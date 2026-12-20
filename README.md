@@ -1,24 +1,27 @@
+<p align="center">
+  <img src="docs/assets/cosmistream-logo.png" alt="CosmiStream" width="360" />
+</p>
+
 # CosmiStream
 
 CosmiStream is a GPLv3+ privacy-first media-center project targeting GNU/Linux, Android and Android TV.
 
-Current bootstrap build includes a runnable GNU/Linux desktop shell with local profiles and navigation for Home, Discover, Library, Calendar, Add-ons and Settings. Integration boundaries are defined for Trakt, Jellyfin, Kodi, add-on providers and libtorrent-based playback. No piracy catalogs or unauthorized-source scrapers are bundled.
+Current bootstrap build includes a runnable GNU/Linux desktop shell with local profiles and navigation for Home, Discover, Library, Calendar, Add-ons and Settings. Integration boundaries are defined for Trakt, Jellyfin, Kodi, add-on providers and libtorrent-based playback. No copyrighted media or curated piracy catalogs are bundled.
 
 ## Run the desktop bootstrap
 
 Requires Java 17+:
 
 ```sh
-java -jar dist/CosmiStream.jar
-```
-
-or:
-
-```sh
+gradle :core:jvmJar
+mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
+javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/CosmiStream.java
+jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar -C build/desktop-classes .
+packaging/prepare-appdir.sh
 dist/CosmiStream.AppDir/AppRun
 ```
 
-Profiles are stored locally under `~/.config/cosmistream/`.
+Profiles are stored locally under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/`.
 
 ## AppImage packaging
 
@@ -29,11 +32,13 @@ Profiles are stored locally under `~/.config/cosmistream/`.
 
 The source tree now includes the shared profile/player/provider APIs, a data-only Stremio-compatible stream/subtitle client, Trakt PKCE OAuth client, Jellyfin HTTP authentication/playback adapter, Kodi JSON-RPC client, and a libtorrent native-worker boundary for GNU/Linux/Android. See `docs/INTEGRATIONS.md`.
 
-The repository intentionally does not bundle unauthorized-stream catalogs or torrent-index scrapers. User-installed compatible add-ons can return ordinary stream URLs or torrent info hashes to the generic stream/torrent pipeline.
+The repository does not bundle copyrighted media or curated unauthorized-stream catalogs. User-installed compatible add-ons can return ordinary stream URLs or torrent info hashes to the generic stream/torrent pipeline, and optional public torrent-index adapters (`BitsearchProvider`, `Bt4gProvider`) are isolated behind `TorrentSearchProvider`.
 
 ## 0.1.0-alpha playback additions
 
 - GNU/Linux mpv JSON-IPC backend (`MpvIpcPlayer`) using `gpu-next`, hardware decoding and colorspace hints.
+- Nuvio-style **Intro / Recap / Credits Skip** (`SkipController`, `IntroDbSkipProvider`, and embedded MKV/MP4 chapter fallback via `ChapterSkipExtractor`) supporting `PROMPT`, `AUTO_SKIP`, and `OFF` per segment type.
+- Nuvio-style **Next Episode ("Up Next")** (`NextEpisodeController`, `SequentialEpisodeCatalog`, `PlaybackAutomationCoordinator`) triggered on credits start or end-of-episode threshold, with configurable countdown, Cancel / Play Now actions, and stream prefetching.
 - HDR negotiation model for SDR, HDR10, HDR10+, HLG and Dolby Vision, including HDR10/SDR fallbacks and tone-mapping decisions.
 - Optional Syncplay process adapter for watch-together rooms.
 - Optional isolated Bitsearch and BT4G-compatible torrent search providers. Provider failures do not affect local/Jellyfin/Kodi/Stremio playback.

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+JAVA_BIN="/app/jre/bin/java"
+if [ ! -x "$JAVA_BIN" ]; then
+  JAVA_BIN="java"
+fi
+exec "$JAVA_BIN" -cp "/app/lib/*" app.cosmistream.CosmiStream "$@"

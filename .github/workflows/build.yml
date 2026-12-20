@@ -1,0 +1,85 @@
+name: Build CosmiStream
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Run core tests and build Android debug APK
+        run: gradle :core:jvmTest :android-app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CosmiStream-Android-debug
+          path: android-app/build/outputs/apk/debug/*.apk
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Test and build core JVM + desktop classes
+        run: |
+          gradle :core:jvmTest :core:jvmJar
+          mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
+          javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/CosmiStream.java
+          cp -r desktop/src/main/resources/* build/desktop-classes/
+          jar --create \
+            --main-class app.cosmistream.CosmiStream \
+            --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar \
+            -C build/desktop-classes .
+      - name: Assemble AppDir
+        run: packaging/prepare-appdir.sh
+      - name: Build AppImage
+        run: |
+          curl -fsSL -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGETOOL="$PWD/appimagetool" packaging/build-appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CosmiStream-AppImage
+          path: dist/*.AppImage
+      - name: Install Flatpak tooling
+        run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      - name: Build Flatpak bundle
+        run: packaging/build-flatpak.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CosmiStream-Flatpak
+          path: dist/*.flatpak
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [apk, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*.apk
+            artifacts/*.AppImage
+            artifacts/*.flatpak

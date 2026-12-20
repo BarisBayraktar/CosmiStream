@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+**/build/
+local.properties
+
+# Distribution & packaging outputs
+dist/
+*.apk
+*.aab
+*.AppImage
+*.flatpak
+appimagetool
+.flatpak-builder/
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*~
+
+# Logs & temporary files
+*.log
+*.hprof

@@ -1,0 +1,37 @@
+app-id: app.cosmistream.CosmiStream
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.openjdk17
+command: cosmistream
+finish-args:
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+modules:
+  - name: openjdk17
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/openjdk17/install.sh
+  - name: cosmistream
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 cosmistream /app/bin/cosmistream
+      - install -Dm644 cosmistream-desktop.jar /app/lib/cosmistream-desktop.jar
+      - install -Dm644 app.cosmistream.CosmiStream.desktop /app/share/applications/app.cosmistream.CosmiStream.desktop
+      - install -Dm644 app.cosmistream.CosmiStream.png /app/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png
+      - install -Dm644 app.cosmistream.CosmiStream-256.png /app/share/icons/hicolor/256x256/apps/app.cosmistream.CosmiStream.png
+    sources:
+      - type: file
+        path: cosmistream
+      - type: file
+        path: ../../dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar
+      - type: file
+        path: app.cosmistream.CosmiStream.desktop
+      - type: file
+        path: ../icons/app.cosmistream.CosmiStream.png
+      - type: file
+        path: ../icons/app.cosmistream.CosmiStream-256.png

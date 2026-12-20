@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=CosmiStream
+Exec=cosmistream
+Icon=app.cosmistream.CosmiStream
+Categories=AudioVideo;Video;
