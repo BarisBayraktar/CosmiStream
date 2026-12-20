@@ -15,7 +15,8 @@ Requires Java 17+:
 ```sh
 gradle :core:jvmJar
 mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
-javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/CosmiStream.java
+javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
+cp -r desktop/src/main/resources/* build/desktop-classes/
 jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar -C build/desktop-classes .
 packaging/prepare-appdir.sh
 dist/CosmiStream.AppDir/AppRun
@@ -36,6 +37,9 @@ The repository does not bundle copyrighted media or curated unauthorized-stream 
 
 ## 0.1.0-alpha playback additions
 
+- Nuvio/Stremio-inspired dark cinema UI for GNU/Linux Desktop and Android / Android TV with hero spotlight, horizontal poster/continue-watching rows, and interactive player HUD.
+- **Custom Themes**: 5 built-in presets (`Cosmic Gold`, `Nuvio Midnight`, `Stremio Deep`, `Emerald Cinema`, `Crimson Theater`) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
+- **Auto-Update**: Automatic HTTPS release checks against CodeFloe Releases with one-click AppImage atomic self-update, Flatpak bundle download, and Android APK update links.
 - GNU/Linux mpv JSON-IPC backend (`MpvIpcPlayer`) using `gpu-next`, hardware decoding and colorspace hints.
 - Nuvio-style **Intro / Recap / Credits Skip** (`SkipController`, `IntroDbSkipProvider`, and embedded MKV/MP4 chapter fallback via `ChapterSkipExtractor`) supporting `PROMPT`, `AUTO_SKIP`, and `OFF` per segment type.
 - Nuvio-style **Next Episode ("Up Next")** (`NextEpisodeController`, `SequentialEpisodeCatalog`, `PlaybackAutomationCoordinator`) triggered on credits start or end-of-episode threshold, with configurable countdown, Cancel / Play Now actions, and stream prefetching.

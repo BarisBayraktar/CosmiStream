@@ -4,4 +4,8 @@ JAVA_BIN="/app/jre/bin/java"
 if [ ! -x "$JAVA_BIN" ]; then
   JAVA_BIN="java"
 fi
-exec "$JAVA_BIN" -cp "/app/lib/*" app.cosmistream.CosmiStream "$@"
+exec "$JAVA_BIN" \
+  -Dawt.useSystemAAFontSettings=on \
+  -Dswing.aatext=true \
+  -cp "/app/lib/*" \
+  app.cosmistream.CosmiStream "$@"

@@ -18,15 +18,49 @@ fi
 cat > "$APP/usr/bin/cosmistream" <<'BIN'
 #!/bin/sh
 set -eu
-HERE="$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")"
-exec java -cp "$HERE/usr/lib/*" app.cosmistream.CosmiStream "$@"
+HERE="${APPDIR:-$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")}"
+
+JAVA_BIN=""
+if [ -x "$HERE/usr/jre/bin/java" ]; then
+  JAVA_BIN="$HERE/usr/jre/bin/java"
+else
+  # Prefer a Java 17+ runtime if host default java is older (e.g. Java 8)
+  for cand in \
+    "${JAVA_HOME:-}/bin/java" \
+    /usr/lib/jvm/java-21-openjdk/bin/java \
+    /usr/lib/jvm/java-17-openjdk/bin/java \
+    /usr/lib/jvm/java-25-openjdk/bin/java \
+    /usr/lib/jvm/java-27-openjdk/bin/java \
+    /usr/lib/jvm/default-runtime/bin/java \
+    "$(command -v java 2>/dev/null || true)"; do
+    if [ -n "$cand" ] && [ -x "$cand" ]; then
+      ver="$("$cand" -version 2>&1 | head -n 1 | sed -n 's/.*"\([0-9][0-9]*\).*/\1/p')"
+      if [ -n "$ver" ] && [ "$ver" -ge 17 ] 2>/dev/null; then
+        JAVA_BIN="$cand"
+        break
+      fi
+    fi
+  done
+fi
+
+if [ -z "$JAVA_BIN" ]; then
+  echo "CosmiStream requires Java 17 or newer, and no bundled JRE was found." >&2
+  exit 1
+fi
+
+exec "$JAVA_BIN" \
+  -Dawt.useSystemAAFontSettings=on \
+  -Dswing.aatext=true \
+  -cp "$HERE/usr/lib/*" \
+  app.cosmistream.CosmiStream "$@"
 BIN
 chmod +x "$APP/usr/bin/cosmistream"
 
 cat > "$APP/AppRun" <<'RUN'
 #!/bin/sh
 set -eu
-HERE="$(dirname "$(readlink -f "$0")")"
+HERE="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+export APPDIR="$HERE"
 exec "$HERE/usr/bin/cosmistream" "$@"
 RUN
 chmod +x "$APP/AppRun"
@@ -35,6 +69,7 @@ cat > "$APP/cosmistream.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=CosmiStream
+Comment=Privacy-first media center
 Exec=cosmistream
 Icon=cosmistream
 Categories=AudioVideo;Video;
@@ -43,5 +78,6 @@ DESKTOP
 cp "$APP/cosmistream.desktop" "$APP/usr/share/applications/cosmistream.desktop"
 
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/cosmistream.png"
+cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/.DirIcon"
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/usr/share/icons/hicolor/256x256/apps/cosmistream.png"
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream.png" "$APP/usr/share/icons/hicolor/512x512/apps/cosmistream.png"

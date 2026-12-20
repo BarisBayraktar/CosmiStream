@@ -1,0 +1,112 @@
+package app.cosmistream.theme
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class AppTheme(
+    val id: String,
+    val name: String,
+    val backgroundHex: String,
+    val sidebarHex: String,
+    val surfaceHex: String,
+    val accentHex: String,
+    val secondaryAccentHex: String,
+    val textHex: String,
+    val mutedTextHex: String,
+    val builtIn: Boolean = false
+) {
+    init {
+        require(id.isNotBlank()) { "Theme id must not be blank" }
+        require(name.isNotBlank()) { "Theme name must not be blank" }
+        validateHex(backgroundHex, "backgroundHex")
+        validateHex(sidebarHex, "sidebarHex")
+        validateHex(surfaceHex, "surfaceHex")
+        validateHex(accentHex, "accentHex")
+        validateHex(secondaryAccentHex, "secondaryAccentHex")
+        validateHex(textHex, "textHex")
+        validateHex(mutedTextHex, "mutedTextHex")
+    }
+
+    companion object {
+        private val HEX_REGEX = Regex("""^#[0-9A-Fa-f]{6}$""")
+        private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+
+        fun validateHex(value: String, field: String) {
+            require(HEX_REGEX.matches(value.trim())) {
+                "Invalid hex color for $field: $value (expected #RRGGBB)"
+            }
+        }
+
+        val BUILT_IN: List<AppTheme> = listOf(
+            AppTheme(
+                id = "cosmic-gold",
+                name = "Cosmic Gold",
+                backgroundHex = "#0A0D16",
+                sidebarHex = "#0E1322",
+                surfaceHex = "#151C2E",
+                accentHex = "#D4A353",
+                secondaryAccentHex = "#6092FF",
+                textHex = "#F5F7FC",
+                mutedTextHex = "#92A0BD",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "nuvio-midnight",
+                name = "Nuvio Midnight",
+                backgroundHex = "#06070B",
+                sidebarHex = "#0B0D14",
+                surfaceHex = "#131622",
+                accentHex = "#8B5CF6",
+                secondaryAccentHex = "#38BDF8",
+                textHex = "#F8FAFC",
+                mutedTextHex = "#94A3B8",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "stremio-deep",
+                name = "Stremio Deep",
+                backgroundHex = "#0C0B1D",
+                sidebarHex = "#12102B",
+                surfaceHex = "#1B183D",
+                accentHex = "#7B5BF5",
+                secondaryAccentHex = "#22D3EE",
+                textHex = "#F4F3FF",
+                mutedTextHex = "#A5A3C7",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "emerald-cinema",
+                name = "Emerald Cinema",
+                backgroundHex = "#081213",
+                sidebarHex = "#0D1A1C",
+                surfaceHex = "#142629",
+                accentHex = "#34D399",
+                secondaryAccentHex = "#60A5FA",
+                textHex = "#F0FDF9",
+                mutedTextHex = "#8FB3AC",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "crimson-theater",
+                name = "Crimson Theater",
+                backgroundHex = "#120A0E",
+                sidebarHex = "#1A0F14",
+                surfaceHex = "#26161E",
+                accentHex = "#F43F5E",
+                secondaryAccentHex = "#FB923C",
+                textHex = "#FFF1F2",
+                mutedTextHex = "#B8959D",
+                builtIn = true
+            )
+        )
+
+        fun toJson(theme: AppTheme): String = json.encodeToString(theme)
+
+        fun fromJson(raw: String): AppTheme {
+            val parsed = json.decodeFromString<AppTheme>(raw)
+            return parsed.copy(builtIn = false)
+        }
+    }
+}

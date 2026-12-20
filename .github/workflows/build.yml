@@ -15,6 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
@@ -39,18 +40,28 @@ jobs:
       - name: Test and build core JVM + desktop classes
         run: |
           gradle :core:jvmTest :core:jvmJar
+          rm -rf build/desktop-classes dist/CosmiStream.AppDir
           mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
-          javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/CosmiStream.java
+          javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
           cp -r desktop/src/main/resources/* build/desktop-classes/
           jar --create \
             --main-class app.cosmistream.CosmiStream \
             --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar \
             -C build/desktop-classes .
+      - name: Bundle minimal Java 17 runtime for AppImage
+        run: |
+          jlink \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported \
+            --strip-debug \
+            --no-man-pages \
+            --no-header-files \
+            --compress=2 \
+            --output dist/CosmiStream.AppDir/usr/jre
       - name: Assemble AppDir
         run: packaging/prepare-appdir.sh
-      - name: Build AppImage
+      - name: Build AppImage (FUSE3 static runtime)
         run: |
-          curl -fsSL -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           APPIMAGETOOL="$PWD/appimagetool" packaging/build-appimage.sh
       - uses: actions/upload-artifact@v4
