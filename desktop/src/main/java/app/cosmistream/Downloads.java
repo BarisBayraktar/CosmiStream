@@ -61,7 +61,7 @@ final class Downloads {
   private static final int MAX_REDIRECTS = 8;
   private static final String USER_AGENT = "CosmiStream/" + AutoUpdateClient.CURRENT_VERSION + " (downloader)";
 
-  enum Kind { HTTP, JELLYFIN, TORRENT }
+  enum Kind { HTTP, JELLYFIN, TORRENT, YTDLP }
 
   enum State {
     QUEUED("Queued"), CONNECTING("Starting"), DOWNLOADING("Downloading"), PAUSED("Paused"),
@@ -99,6 +99,8 @@ final class Downloads {
     volatile String path;
     volatile String etag;
     volatile String lastModified;
+    /** yt-dlp downloads: "mode=video;height=1080;container=mkv;audio=m4a;subs=tr,en;chapters=1;thumb=1". */
+    volatile String ytOptions;
     volatile State state = State.QUEUED;
     volatile String error;
     /** Transient sub-status ("Fetching metadata", "Checking files", "Seeding"). */
@@ -117,6 +119,7 @@ final class Downloads {
     private volatile HttpURLConnection conn;
     private volatile TorrentHandle handle;
     private volatile boolean running;
+    private volatile Process proc;
 
     Item(String id, Kind kind, long addedAt) {
       this.id = id;
@@ -249,6 +252,30 @@ final class Downloads {
     return it;
   }
 
+  /**
+   * Adds a YouTube download done by yt-dlp ({@code url} a youtube.com watch link, {@code options} see
+   * {@link Item#ytOptions}); returns the existing item for the same link and options.
+   */
+  Item addYtDlp(String title, String episode, String source, String mediaId, String url, String options) {
+    if (YouTube.videoIdOf(url) == null) throw new IllegalArgumentException("Not a YouTube video link");
+    Item it;
+    synchronized (this) {
+      for (Item e : items) if (e.kind == Kind.YTDLP && url.equals(e.url) && java.util.Objects.equals(options, e.ytOptions)) return e;
+      it = new Item(newId(), Kind.YTDLP, System.currentTimeMillis());
+      it.title = title;
+      it.episode = episode;
+      it.source = source;
+      it.mediaId = mediaId;
+      it.url = url;
+      it.ytOptions = options;
+      items.add(0, it);
+    }
+    saveSoon(true);
+    fire();
+    pump();
+    return it;
+  }
+
   /** Adds a torrent file download; returns the existing item for the same torrent file. */
   Item addTorrent(String title, String episode, String source, String mediaId, String infoHash, List<String> trackers,
                   Integer fileIdx) {
@@ -372,6 +399,10 @@ final class Downloads {
         deletePartsFile(it);
         try { Files.deleteIfExists(metaDir.resolve(it.infoHash + ".torrent")); } catch (IOException ignored) {}
         updateSeedingFlag();
+      } else if (deleteData && it.kind == Kind.YTDLP) {
+        for (int i = 0; i < 60 && it.running; i++) sleep(50);
+        deleteYtDlpPartials(it);
+        deleteQuietly(it.path);
       } else if (deleteData) {
         // give a running worker a moment to close its file
         for (int i = 0; i < 40 && it.running; i++) sleep(50);
@@ -383,6 +414,12 @@ final class Downloads {
   }
 
   private static void disconnect(Item it) {
+    Process p = it.proc;
+    if (p != null) {
+      // yt-dlp may be running ffmpeg: stop the whole tree; its .part files stay for --continue
+      p.descendants().forEach(ProcessHandle::destroy);
+      p.destroy();
+    }
     HttpURLConnection c = it.conn;
     if (c != null) {
       try { c.disconnect(); } catch (RuntimeException ignored) {}
@@ -407,9 +444,193 @@ final class Downloads {
     }
     for (Item it : toStart) {
       it.stopRequested = false;
-      Thread t = new Thread(() -> runHttp(it), "cosmistream-download-http");
+      Thread t = it.kind == Kind.YTDLP ? new Thread(() -> runYtDlp(it), "cosmistream-download-ytdlp")
+          : new Thread(() -> runHttp(it), "cosmistream-download-http");
       t.setDaemon(true);
       t.start();
+    }
+  }
+
+  // ---- yt-dlp ------------------------------------------------------------------------------------------
+
+  private static final String PROGRESS_PREFIX = "CSPROG ";
+  private static final String PATH_PREFIX = "CSPATH ";
+
+  /** Parsed {@link Item#ytOptions}. */
+  static Map<String, String> ytOptions(String s) {
+    Map<String, String> m = new LinkedHashMap<>();
+    if (s != null) {
+      for (String part : s.split(";")) {
+        int eq = part.indexOf('=');
+        if (eq > 0) m.put(part.substring(0, eq).trim(), part.substring(eq + 1).trim());
+      }
+    }
+    return m;
+  }
+
+  /**
+   * The yt-dlp arguments for a download (format choice, post-processing). Merging, audio conversion and embedding
+   * need ffmpeg; without it a single-file format is chosen and nothing is embedded.
+   */
+  static List<String> ytDlpArgs(Item it, Path dir, boolean ffmpeg) {
+    Map<String, String> o = ytOptions(it.ytOptions);
+    List<String> a = new ArrayList<>(List.of("--newline", "--progress", "--no-playlist", "--continue", "--part",
+        "--progress-template", "download:" + PROGRESS_PREFIX
+            + "%(progress.status)s %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s "
+            + "%(progress.speed)s %(progress.eta)s %(info.format_id)s",
+        "--print", "after_move:" + PATH_PREFIX + "%(filepath)s",
+        "-P", dir.toString(), "-o", "%(title).150B [%(id)s].%(ext)s", "--windows-filenames"));
+    boolean audio = "audio".equals(o.get("mode"));
+    String height = o.getOrDefault("height", "best");
+    String hf = height.matches("\\d{3,4}") ? "[height<=" + height + "]" : "";
+    if (audio) {
+      String fmt = o.getOrDefault("audio", "m4a");
+      if (ffmpeg) {
+        a.addAll(List.of("-f", "ba/b", "-x", "--audio-format", fmt.matches("m4a|opus|mp3") ? fmt : "m4a"));
+      } else {
+        a.addAll(List.of("-f", "ba[ext=m4a]/ba"));
+      }
+    } else if (ffmpeg) {
+      String container = "mp4".equals(o.get("container")) ? "mp4" : "mkv";
+      a.addAll(List.of("-f", "bv" + hf + "+ba/b" + hf + "/b", "--merge-output-format", container,
+          // same resolution: prefer H.264 (+ AAC for mp4), which plays (hardware-decoded) almost everywhere
+          "-S", "res,vcodec:h264" + ("mp4".equals(container) ? ",acodec:aac" : "")));
+    } else {
+      a.addAll(List.of("-f", "b" + hf + "/b"));
+    }
+    if (ffmpeg) {
+      String subs = o.getOrDefault("subs", "");
+      if (!subs.isBlank() && !audio && subs.matches("[A-Za-z0-9,_-]+")) {
+        a.addAll(List.of("--sub-langs", subs, "--embed-subs"));
+      }
+      if ("1".equals(o.get("chapters"))) a.add("--embed-chapters");
+      if ("1".equals(o.get("thumb"))) a.add("--embed-thumbnail");
+    }
+    a.add("--");
+    a.add(it.url);
+    return a;
+  }
+
+  private void runYtDlp(Item it) {
+    try {
+      it.state = State.CONNECTING;
+      it.note = "Starting yt-dlp";
+      fire();
+      Path dir = it.dir != null ? Paths.get(it.dir) : folder.get();
+      Files.createDirectories(dir);
+      it.dir = dir.toString();
+      if (YouTube.videoIdOf(it.url) == null) {
+        fail(it, "Not a YouTube video link");
+        return;
+      }
+      ProcessBuilder pb = new ProcessBuilder(YtDlp.command(ytDlpArgs(it, dir, YtDlp.ffmpegAvailable())));
+      pb.redirectErrorStream(true);
+      Process p = pb.start();
+      p.getOutputStream().close();
+      it.proc = p;
+      if (it.stopRequested) disconnect(it);
+      String lastError = null;
+      String lastFormat = null;
+      int stage = 0;
+      long earlier = 0;
+      long lastSaved = 0;
+      try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = r.readLine()) != null) {
+          if (line.startsWith(PROGRESS_PREFIX)) {
+            String[] f = line.substring(PROGRESS_PREFIX.length()).trim().split("\\s+");
+            // subtitles / thumbnails report no format id: they are not the media
+            if (f.length < 7 || "NA".equals(f[6])) continue;
+            if (lastFormat != null && !lastFormat.equals(f[6])) {
+              earlier += Math.max(0, it.total - earlier);
+              stage++;
+            }
+            lastFormat = f[6];
+            long done = parseLong(f[1]);
+            long total = parseLong(f[2]);
+            if (total <= 0) total = parseLong(f[3]);
+            it.state = State.DOWNLOADING;
+            it.note = "finished".equals(f[0]) ? "Processing\u2026" : stage > 0 ? "Downloading audio (" + (stage + 1) + "/2)" : null;
+            if (done >= 0) it.done = earlier + done;
+            if (total > 0) it.total = earlier + total;
+            long sp = parseLong(f[4]);
+            it.speed = sp > 0 ? sp : 0;
+            long now = System.currentTimeMillis();
+            if (now - lastSaved > 5000) {
+              lastSaved = now;
+              saveSoon(false);
+            }
+          } else if (line.startsWith(PATH_PREFIX)) {
+            String path = line.substring(PATH_PREFIX.length()).trim();
+            if (path.startsWith("/")) {
+              it.path = path;
+              it.fileName = Paths.get(path).getFileName().toString();
+            }
+          } else if (line.startsWith("[Merger]")) {
+            it.note = "Merging video and audio";
+            it.speed = 0;
+            fire();
+          } else if (line.startsWith("[ExtractAudio]")) {
+            it.note = "Converting audio";
+            it.speed = 0;
+            fire();
+          } else if (line.startsWith("[Embed") || line.startsWith("[FFmpegMetadata]")) {
+            it.note = "Embedding subtitles / chapters / thumbnail";
+            it.speed = 0;
+            fire();
+          } else if (line.startsWith("ERROR:")) {
+            lastError = YtDlp.errorLine(line, 1);
+          }
+        }
+      }
+      int code = p.waitFor();
+      if (it.stopRequested) return;
+      if (code == 0 && it.path != null && Files.isRegularFile(Paths.get(it.path))) {
+        it.total = Files.size(Paths.get(it.path));
+        it.done = it.total;
+        it.state = State.COMPLETED;
+        it.finishedAt = System.currentTimeMillis();
+        it.speed = 0;
+        it.note = null;
+        it.error = null;
+        saveSoon(true);
+        fire();
+      } else {
+        fail(it, lastError != null ? lastError : "yt-dlp failed (exit " + code + ")");
+      }
+    } catch (IOException ex) {
+      fail(it, ex.getMessage() != null ? ex.getMessage() : ex.toString());
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+    } finally {
+      it.proc = null;
+      it.running = false;
+      it.speed = 0;
+      pump();
+    }
+  }
+
+  private static long parseLong(String s) {
+    try {
+      return (long) Double.parseDouble(s);
+    } catch (NumberFormatException ex) {
+      return -1;
+    }
+  }
+
+  /** Removes yt-dlp's partial files of {@code it} ("<title> [<id>].f137.mp4.part", ".ytdl", temp fragments). */
+  private static void deleteYtDlpPartials(Item it) {
+    String id = YouTube.videoIdOf(it.url);
+    if (id == null || it.dir == null) return;
+    String marker = "[" + id + "]";
+    try (var files = Files.list(Paths.get(it.dir))) {
+      files.filter(f -> {
+        String n = f.getFileName().toString();
+        return n.contains(marker) && (n.endsWith(".part") || n.endsWith(".ytdl") || n.contains(".part-Frag")
+            || n.matches(".*\\.f\\d+\\.[A-Za-z0-9]+$") || n.endsWith(".temp") || n.contains(".temp."));
+      }).forEach(Downloads::deleteQuietly);
+    } catch (IOException | InvalidPathException ignored) {
+      // folder gone
     }
   }
 
@@ -957,6 +1178,7 @@ final class Downloads {
           if (it.path != null && !it.path.startsWith("/")) it.path = null;
           it.etag = Json.str(m, "etag");
           it.lastModified = Json.str(m, "lastModified");
+          it.ytOptions = Json.str(m, "ytOptions");
           State st = State.valueOf(Json.str(m, "state"));
           it.state = st == State.CONNECTING || st == State.DOWNLOADING ? State.QUEUED : st;
           it.error = Json.str(m, "error");
@@ -1021,6 +1243,7 @@ final class Downloads {
       m.put("path", it.path);
       m.put("etag", it.etag);
       m.put("lastModified", it.lastModified);
+      m.put("ytOptions", it.ytOptions);
       m.put("state", it.state.name());
       m.put("error", it.error);
       m.put("total", it.total);

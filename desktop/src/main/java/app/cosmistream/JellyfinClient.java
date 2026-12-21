@@ -43,8 +43,8 @@ final class JellyfinClient {
   static final long TICKS_PER_MS = 10_000L;
   static final long TICKS_PER_SECOND = 10_000_000L;
   private static final int MAX_BYTES = 16 * 1024 * 1024;
-  private static final String LIST_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,ChildCount";
-  private static final String DETAIL_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,MediaSources,MediaStreams,ChildCount,Path";
+  private static final String LIST_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,ChildCount,ProviderIds";
+  private static final String DETAIL_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,MediaSources,MediaStreams,ChildCount,Path,ProviderIds";
   private static final String IMAGE_TYPES = "&EnableImageTypes=Primary,Backdrop,Thumb";
 
   // ---------------------------------------------------------------------------------------------------------
@@ -115,6 +115,8 @@ final class JellyfinClient {
     String parentThumbItemId;
     String parentThumbTag;
     String path;
+    /** IMDb id from ProviderIds (an episode's own id for episodes); null when the server has none. */
+    String imdbId;
     UserData userData = UserData.EMPTY;
     List<MediaSource> mediaSources = List.of();
     int childCount = -1;
@@ -998,6 +1000,14 @@ final class JellyfinClient {
     it.parentThumbItemId = emptyToNull(str(o, "ParentThumbItemId"));
     it.parentThumbTag = emptyToNull(str(o, "ParentThumbImageTag"));
     it.path = emptyToNull(str(o, "Path"));
+    Map<String, Object> providers = Json.obj(o.get("ProviderIds"));
+    String imdb = null;
+    if (providers != null) {
+      for (Map.Entry<String, Object> pe : providers.entrySet()) {
+        if (pe.getKey().equalsIgnoreCase("Imdb") && pe.getValue() instanceof String v && v.trim().matches("tt\\d+")) imdb = v.trim();
+      }
+    }
+    it.imdbId = imdb;
     Map<String, Object> ud = Json.obj(o.get("UserData"));
     if (ud != null) {
       Long pos = Json.num(ud, "PlaybackPositionTicks");

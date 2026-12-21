@@ -147,7 +147,7 @@ final class EmbeddedMpv implements Closeable {
     mpv.pumpLog(listener);
     try {
       mpv.connect(sock, listener);
-      for (Map.Entry<String, String> e : properties.entrySet()) mpv.command("set_property_string", e.getKey(), e.getValue());
+      for (Map.Entry<String, String> e : properties.entrySet()) mpv.setLoadProperty(e.getKey(), e.getValue());
       mpv.command("loadfile", target(url), "replace");
     } catch (IOException | RuntimeException ex) {
       // Don't leave an uncontrollable mpv running; the caller gets the exception, so suppress onExit.
@@ -317,6 +317,20 @@ final class EmbeddedMpv implements Closeable {
   void setProperty(String name, Object value) { command("set_property", name, value); }
 
   void setPropertyString(String name, String value) { command("set_property_string", name, value); }
+
+  /**
+   * Sets a per-load property. Path-list options ({@code audio-files}, {@code sub-files}) are sent as a one-element
+   * node array, because their string form splits on ':' and would break URLs; "" clears them.
+   */
+  void setLoadProperty(String name, String value) {
+    if (LIST_PROPS.contains(name)) {
+      command("set_property", name, value == null || value.isEmpty() ? List.of() : List.of(value));
+    } else {
+      command("set_property_string", name, value == null ? "" : value);
+    }
+  }
+
+  private static final java.util.Set<String> LIST_PROPS = java.util.Set.of("audio-files", "sub-files", "external-files");
 
   /** Shows {@code text} on mpv's OSD (drawn inside the video, so it is visible even when embedded). */
   void showText(String text, int millis) { command("show-text", text, millis); }

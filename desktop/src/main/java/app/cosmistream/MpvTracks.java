@@ -20,7 +20,9 @@ final class MpvTracks {
     String label() {
       String language = languageName(lang);
       String t = title == null ? "" : title.trim();
-      if (externalFile != null && t.isEmpty()) t = fileName(externalFile);
+      // mpv titles external files after the path's last segment (for URLs: query noise)
+      if (externalFile != null && (t.isEmpty() || externalFile.endsWith(t)
+          || (externalFile.startsWith("http") && t.matches(".*[&=?].*")))) t = fileName(externalFile);
       if (language != null && !t.isEmpty() && !t.equalsIgnoreCase(language) && !t.equalsIgnoreCase(lang)) {
         return language + " \u00B7 " + t;
       }
@@ -221,6 +223,10 @@ final class MpvTracks {
   }
 
   private static String fileName(String path) {
+    // network streams (e.g. YouTube's separate audio): the URL's last segment is noise
+    if (path.startsWith("https://") || path.startsWith("http://")) {
+      return path.contains("googlevideo.com/") ? "YouTube" : "Stream";
+    }
     int i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     return i >= 0 ? path.substring(i + 1) : path;
   }

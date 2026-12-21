@@ -64,6 +64,17 @@ final class JellyfinPlayback implements PlayerOverlay.Context {
     this.playSessionId = info.playSessionId();
   }
 
+  /** Scrobbling identity: movies by IMDb id, episodes by the episode's own IMDb id (Trakt resolves the show). */
+  @Override public PlayerOverlay.Media media() {
+    if (item.imdbId == null) return null;
+    if (item.isMovie()) return new PlayerOverlay.Media("movie", item.imdbId, null, null, null, item.name, null, null);
+    if (item.isEpisode()) {
+      return new PlayerOverlay.Media("episode", null, item.parentIndexNumber >= 0 ? item.parentIndexNumber : null,
+          item.indexNumber >= 0 ? item.indexNumber : null, item.imdbId, item.name, null, null);
+    }
+    return null;
+  }
+
   /**
    * Looks up the media source and builds the first (direct play) source. Blocking: call off the EDT.
    *

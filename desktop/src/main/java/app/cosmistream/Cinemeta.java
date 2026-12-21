@@ -22,6 +22,9 @@ final class Cinemeta {
 
   private Cinemeta() {}
 
+  /** Country and original language of titles whose metadata was loaded ({@code {country, language}}, may be null). */
+  static final java.util.Map<String, String[]> ORIGIN = new java.util.concurrent.ConcurrentHashMap<>();
+
   /** Full metadata for a title: the enriched card, its cast and (for series) its episodes. */
   record Meta(MediaCatalog.MediaCard card, List<String> cast, List<MediaCatalog.EpisodeItem> episodes,
               List<Release> releases) {}
@@ -56,6 +59,9 @@ final class Cinemeta {
     Map<String, Object> m = root == null ? null : Json.obj(root.get("meta"));
     MediaCatalog.MediaCard card = toCard(m, type);
     if (card == null) throw new IOException("No metadata for " + id);
+    String country = Json.str(m, "country");
+    String language = Json.str(m, "language");
+    if (country != null || language != null) ORIGIN.put(id, new String[]{country, language});
     List<String> cast = new ArrayList<>();
     List<Object> castArr = Json.arr(m.get("cast"));
     if (castArr != null) for (Object c : castArr) if (c instanceof String s && cast.size() < 12) cast.add(s);

@@ -70,6 +70,44 @@ final class PlayerOverlay extends JPanel {
    */
   record TrackRef(boolean external, String externalUrl, int ordinal) {}
 
+  /**
+   * What is playing, for scrobbling and online subtitles: {@code type} "movie" or "episode", {@code imdbId} the
+   * movie's or the show's IMDb id, season/episode for episodes ({@code episodeImdbId} when only the episode's own id
+   * is known, e.g. Jellyfin), {@code localFile} for the OpenSubtitles hash and {@code filename} as a release hint.
+   */
+  record Media(String type, String imdbId, Integer season, Integer episode, String episodeImdbId, String title,
+               Path localFile, String filename) {
+    boolean isEpisode() { return "episode".equals(type); }
+
+    /** True when subtitle add-ons can be asked (they need the movie / show IMDb id). */
+    boolean subtitlesLookup() {
+      return imdbId != null && imdbId.matches("tt\\d+") && (!isEpisode() || (season != null && episode != null));
+    }
+  }
+
+  /**
+   * App services the player calls (set once at startup; may be null in tests). Scrobble calls are made on the EDT
+   * and must return at once; {@link #onlineSubtitles} blocks and is called on a background thread.
+   */
+  interface Services {
+    /** {@code action} is "start", "pause" or "stop"; {@code progress} 0..100. */
+    void scrobble(String action, Media media, double progress);
+
+    List<OnlineSubtitles.Sub> onlineSubtitles(Media media);
+
+    List<String> subtitleLanguages();
+
+    boolean autoLoadSubtitles();
+  }
+
+  static volatile Services services;
+
+  /**
+   * A skippable range (e.g. a SponsorBlock segment): drawn on the seek bar; {@code auto} segments are skipped when
+   * playback enters them (with an Undo toast), the others offer a "Skip" button while playing inside them.
+   */
+  record SkipSegment(double start, double end, String category, String label, Color color, boolean auto) {}
+
   /** The next item to offer in the "Up next" card; {@code play} starts it (it replaces this player). */
   record UpNext(String title, String subtitle, Runnable play) {}
 
@@ -102,6 +140,12 @@ final class PlayerOverlay extends JPanel {
 
     /** The player stopped (back, error, replaced by the next item). */
     void onStop(double positionSec, double durationSec, boolean ended);
+
+    /** What is playing (scrobbling, online subtitles); null when unknown. */
+    default Media media() { return null; }
+
+    /** Skippable segments of the current item (asked after each load; answer on the EDT). */
+    default void skipSegments(java.util.function.Consumer<List<SkipSegment>> answer) { answer.accept(List.of()); }
   }
   private static final double[] SPEEDS = {0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0};
 
@@ -160,6 +204,30 @@ final class PlayerOverlay extends JPanel {
   private List<MpvTracks.Chapter> chapters = List.of();
   private double[] autoSkippedIntro;
   private TorrentStreamer.Stats torrentStats;
+
+  // ---- scrobbling / online subtitles (EDT)
+  private String scrobbleState;
+  private boolean onlineRequested;
+  /** null = not searched yet / searching. */
+  private List<OnlineSubtitles.Sub> onlineSubs;
+  private String onlineStatus;
+  private boolean onlineAutoDone;
+  private final java.util.Set<String> onlineExpanded = new java.util.HashSet<>();
+  /** sub-add URLs already added to mpv (selecting again selects the existing track). */
+  private final java.util.Set<String> onlineAdded = new java.util.HashSet<>();
+
+  // ---- skip segments (EDT)
+  private List<SkipSegment> skipSegments = List.of();
+  private final java.util.Set<SkipSegment> skipUndone = new java.util.HashSet<>();
+  private SkipSegment lastAutoSkip;
+  private long lastAutoSkipAt;
+  /** null = hidden, "toast" = after an automatic skip (with Undo), "button" = manual skip offer. */
+  private String skipBarMode;
+  private long skipToastUntil;
+  private Runnable skipBarAction;
+  private final JPanel skipBar = new JPanel(new BorderLayout(14, 0));
+  private final JLabel skipBarText = new JLabel(" ");
+  private final Theme.PillButton skipBarBtn = new Theme.PillButton("Undo", Theme.PillButton.Style.OUTLINE);
 
   // ---- UI
   private final Canvas videoCanvas = new Canvas();
@@ -251,6 +319,7 @@ final class PlayerOverlay extends JPanel {
       if (torrent == null && "stream".equals(sideView)) refreshStreamPanel();
       tickContext();
       updateUpNext(true);
+      if ("toast".equals(skipBarMode) && System.currentTimeMillis() > skipToastUntil) hideSkipBar();
     });
   }
 
@@ -331,7 +400,7 @@ final class PlayerOverlay extends JPanel {
     fileLoaded = false;
     eof = false;
     pos = s.start() > 0 ? s.start() : Double.NaN;
-    for (Map.Entry<String, String> e : propsFor(s).entrySet()) mpv.setPropertyString(e.getKey(), e.getValue());
+    for (Map.Entry<String, String> e : propsFor(s).entrySet()) mpv.setLoadProperty(e.getKey(), e.getValue());
     mpv.command("loadfile", EmbeddedMpv.target(s.url()), "replace");
     refreshAll();
   }
@@ -348,6 +417,167 @@ final class PlayerOverlay extends JPanel {
       lastProgressReport = System.currentTimeMillis();
       ctx.onLoaded(source);
     }
+    scrobble(paused ? "pause" : "start");
+    requestOnlineSubtitles();
+    if (ctx != null) {
+      ctx.skipSegments(list -> {
+        if (stopped) return;
+        skipSegments = list == null ? List.of() : List.copyOf(list);
+        seekBar.repaint();
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- skip segments (SponsorBlock)
+
+  private void checkSegments() {
+    if (!fileLoaded || Double.isNaN(pos) || skipSegments.isEmpty() || seekBar.dragging) return;
+    SkipSegment inside = null;
+    for (SkipSegment sg : skipSegments) {
+      if (pos >= sg.start() && pos < sg.end() - 0.4) {
+        inside = sg;
+        break;
+      }
+    }
+    long now = System.currentTimeMillis();
+    if (inside != null && inside.auto() && !skipUndone.contains(inside) && seekable
+        && !(inside.equals(lastAutoSkip) && now - lastAutoSkipAt < 2500)) {
+      SkipSegment sg = inside;
+      lastAutoSkip = sg;
+      lastAutoSkipAt = now;
+      seekTo(sg.end());
+      osd("Skipped " + sg.label());
+      showSkipBar("toast", "Skipped " + sg.label(), "Undo", () -> {
+        skipUndone.add(sg);
+        seekTo(sg.start());
+        hideSkipBar();
+      });
+      skipToastUntil = now + 6000;
+      return;
+    }
+    if (inside != null && (!inside.auto() || skipUndone.contains(inside))) {
+      SkipSegment sg = inside;
+      if (!"toast".equals(skipBarMode) || now > skipToastUntil) {
+        showSkipBar("button", sg.label() + "  \u00B7  " + fmt(sg.end() - sg.start()), "Skip " + sg.label(), () -> {
+          seekTo(sg.end());
+          hideSkipBar();
+        });
+      }
+    } else if ("button".equals(skipBarMode)) {
+      hideSkipBar();
+    }
+  }
+
+  private void showSkipBar(String mode, String text, String button, Runnable action) {
+    boolean same = mode.equals(skipBarMode) && text.equals(skipBarText.getText());
+    skipBarMode = mode;
+    skipBarAction = action;
+    if (same) return;
+    skipBarText.setText(text);
+    skipBarBtn.setText(button);
+    skipBar.setVisible(true);
+    revalidate();
+    repaint();
+  }
+
+  private void hideSkipBar() {
+    if (skipBarMode == null) return;
+    skipBarMode = null;
+    skipBarAction = null;
+    skipBar.setVisible(false);
+    revalidate();
+    repaint();
+  }
+
+  private Media media() { return ctx == null ? null : ctx.media(); }
+
+  private double progressPercent() {
+    if (!(duration > 0) || Double.isNaN(pos)) return 0;
+    return Math.max(0, Math.min(100, pos / duration * 100.0));
+  }
+
+  /** Sends a scrobble action once per state change (start / pause / stop). */
+  private void scrobble(String action) {
+    Services svc = services;
+    Media m = media();
+    if (svc == null || m == null || !fileLoaded && !"stop".equals(action)) return;
+    if (action.equals(scrobbleState)) return;
+    if ("stop".equals(action) && scrobbleState == null) return;
+    scrobbleState = action;
+    try {
+      svc.scrobble(action, m, eof ? 100 : progressPercent());
+    } catch (RuntimeException ex) {
+      ex.printStackTrace();
+    }
+  }
+
+  // ---------------------------------------------------------------- online subtitles
+
+  private void requestOnlineSubtitles() {
+    Services svc = services;
+    Media m = media();
+    if (onlineRequested || svc == null || m == null || !m.subtitlesLookup()) return;
+    onlineRequested = true;
+    onlineStatus = "Searching\u2026";
+    rebuildTracksPanel();
+    Thread t = new Thread(() -> {
+      List<OnlineSubtitles.Sub> found;
+      try {
+        found = svc.onlineSubtitles(m);
+      } catch (RuntimeException ex) {
+        found = List.of();
+      }
+      List<OnlineSubtitles.Sub> result = found == null ? List.of() : found;
+      SwingUtilities.invokeLater(() -> {
+        if (stopped) return;
+        onlineSubs = result;
+        if (!result.isEmpty()) {
+          List<String> pref = svc.subtitleLanguages();
+          java.util.Iterator<String> first = OnlineSubtitles.grouped(result, pref).keySet().iterator();
+          String lang = first.next();
+          if (OnlineSubtitles.rank(lang, pref) < pref.size()) onlineExpanded.add(lang);
+        }
+        onlineStatus = result.isEmpty() ? "none found" : result.size() + " found";
+        rebuildTracksPanel();
+        maybeAutoLoadOnline();
+      });
+    }, "cosmistream-online-subs");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /**
+   * Loads the best online subtitle in the first preferred language once, unless the stream already has an embedded
+   * (or external) subtitle in one of the preferred languages.
+   */
+  private void maybeAutoLoadOnline() {
+    Services svc = services;
+    if (onlineAutoDone || svc == null || onlineSubs == null || onlineSubs.isEmpty() || !fileLoaded) return;
+    if (!svc.autoLoadSubtitles()) return;
+    List<String> pref = svc.subtitleLanguages();
+    onlineAutoDone = true;
+    for (MpvTracks.Track t : MpvTracks.ofType(tracks, "sub")) {
+      if (t.lang() != null && OnlineSubtitles.rank(t.lang(), pref) < pref.size()) return;
+    }
+    OnlineSubtitles.Sub best = OnlineSubtitles.best(onlineSubs, pref);
+    if (best != null) addOnlineSub(best, true);
+  }
+
+  private void addOnlineSub(OnlineSubtitles.Sub sub, boolean auto) {
+    if (mpv == null) return;
+    String name = OnlineSubtitles.languageName(sub.lang());
+    if (onlineAdded.contains(sub.url())) {
+      for (MpvTracks.Track t : MpvTracks.ofType(tracks, "sub")) {
+        if (t.external() && sub.url().equals(t.externalFile())) {
+          selectTrack("sub", t.id());
+          return;
+        }
+      }
+    }
+    onlineAdded.add(sub.url());
+    String title = sub.addon() + (sub.title().isBlank() ? "" : " \u00B7 " + sub.title());
+    mpv.command("sub-add", sub.url(), "select", title.length() > 80 ? title.substring(0, 80) : title, sub.lang());
+    osd((auto ? "Subtitles loaded: " : "Subtitles: ") + name + " (" + sub.addon() + ")");
   }
 
   private void handleLoadError(String error) {
@@ -393,7 +623,7 @@ final class PlayerOverlay extends JPanel {
     menu.setBackground(Theme.SURFACE_ALT);
     String cur = ctx.currentQuality();
     for (String q : ctx.qualities()) {
-      JMenuItem mi = new JMenuItem((q.equals(cur) ? "\u2713  " : "     ") + q);
+      JMenuItem mi = new JMenuItem((q.equals(cur) ? "\u2022  " : "     ") + q);
       mi.setFont(Theme.font(q.equals(cur) ? Font.BOLD : Font.PLAIN, 13f));
       mi.setForeground(q.equals(cur) ? Theme.GOLD : Theme.TEXT);
       mi.setBackground(Theme.SURFACE_ALT);
@@ -506,6 +736,7 @@ final class PlayerOverlay extends JPanel {
     chromeTimer.stop();
     uiTimer.stop();
     if (statsThread != null) statsThread.interrupt();
+    scrobble("stop");
     if (ctx != null) ctx.onStop(Double.isNaN(pos) ? 0 : pos, duration, eof);
     if (fullscreen) setFullscreen(false);
     if (mpv != null) mpv.close();
@@ -610,6 +841,7 @@ final class PlayerOverlay extends JPanel {
           paused = Boolean.TRUE.equals(v);
           if (ctx != null && fileLoaded && was != paused && !eof) {
             ctx.onProgress(Double.isNaN(pos) ? 0 : pos, paused, paused ? "Pause" : "Unpause");
+            scrobble(paused ? "pause" : "start");
           }
         }
         case "eof-reached" -> eof = Boolean.TRUE.equals(v);
@@ -655,9 +887,13 @@ final class PlayerOverlay extends JPanel {
         default -> { }
       }
     }
-    if (tracksChanged) rebuildTracksPanel();
+    if (tracksChanged) {
+      rebuildTracksPanel();
+      maybeAutoLoadOnline();
+    }
     if (structural) seekBar.repaint();
     checkIntro();
+    checkSegments();
     refreshAll();
     if (loadErrorPending != null) {
       String err = loadErrorPending;
@@ -1113,9 +1349,34 @@ final class PlayerOverlay extends JPanel {
     upNextBar.add(unBtnWrap, BorderLayout.EAST);
     upNextBar.setVisible(false);
 
+    // SponsorBlock "Skipped sponsor · Undo" toast / "Skip" offer (also a Swing bar)
+    skipBar.setBackground(Theme.SURFACE);
+    skipBar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+        new EmptyBorder(8, 22, 8, 22)));
+    skipBarText.setFont(Theme.font(Font.BOLD, 14f));
+    skipBarText.setForeground(Theme.TEXT);
+    skipBarBtn.compact();
+    skipBarBtn.addActionListener(e -> {
+      Runnable r = skipBarAction;
+      if (r != null) r.run();
+      requestFocusInWindow();
+    });
+    JPanel sbWrap = new JPanel(new GridBagLayout());
+    sbWrap.setOpaque(false);
+    sbWrap.add(nf(skipBarBtn));
+    skipBar.add(Theme.iconLabel(Theme.Icon.SKIP_NEXT, 22, Theme.GOLD), BorderLayout.WEST);
+    skipBar.add(skipBarText, BorderLayout.CENTER);
+    skipBar.add(sbWrap, BorderLayout.EAST);
+    skipBar.setVisible(false);
+
+    JPanel bars = new JPanel();
+    bars.setOpaque(false);
+    bars.setLayout(new BoxLayout(bars, BoxLayout.Y_AXIS));
+    bars.add(skipBar);
+    bars.add(upNextBar);
     JPanel south = new JPanel(new BorderLayout());
     south.setOpaque(false);
-    south.add(upNextBar, BorderLayout.NORTH);
+    south.add(bars, BorderLayout.NORTH);
     south.add(controlsBar, BorderLayout.CENTER);
     add(south, BorderLayout.SOUTH);
   }
@@ -1193,6 +1454,7 @@ final class PlayerOverlay extends JPanel {
     for (MpvTracks.Track t : subs) {
       tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == sid, () -> selectTrack("sub", t.id())));
     }
+    addOnlineSection();
     tracksColumn.add(stepper("Subtitle delay", subDelayLabel, () -> stepSubDelay(-0.1), () -> stepSubDelay(0.1),
         () -> { set("sub-delay", 0); osd("Subtitle delay 0 ms"); }));
 
@@ -1219,6 +1481,58 @@ final class PlayerOverlay extends JPanel {
     refreshTrackLabels();
     tracksColumn.revalidate();
     tracksColumn.repaint();
+  }
+
+  /** "Online" subtitles from subtitle add-ons, grouped by language (preferred languages first). */
+  private void addOnlineSection() {
+    Services svc = services;
+    if (!onlineRequested || svc == null) return;
+    sectionHeader(tracksColumn, "Online", onlineStatus);
+    if (onlineSubs == null || onlineSubs.isEmpty()) return;
+    List<String> pref = svc.subtitleLanguages();
+    for (Map.Entry<String, List<OnlineSubtitles.Sub>> g : OnlineSubtitles.grouped(onlineSubs, pref).entrySet()) {
+      String lang = g.getKey();
+      List<OnlineSubtitles.Sub> list = g.getValue();
+      boolean preferred = OnlineSubtitles.rank(lang, pref) < pref.size();
+      boolean open = onlineExpanded.contains(lang);
+      String name = OnlineSubtitles.languageName(lang);
+      JPanel head = new JPanel(new BorderLayout());
+      head.setOpaque(false);
+      head.setBorder(new EmptyBorder(6, 4, 4, 2));
+      head.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      JLabel l = new JLabel(name + (preferred ? "  \u00B7  preferred" : ""));
+      l.setFont(Theme.font(Font.BOLD, 13f));
+      l.setForeground(preferred ? Theme.TEXT : Theme.TEXT_MUTED);
+      l.setIcon(Theme.icon(open ? Theme.Icon.CHEVRON_DOWN : Theme.Icon.CHEVRON_RIGHT, 13, preferred ? Theme.GOLD : Theme.TEXT_MUTED));
+      l.setIconTextGap(8);
+      JLabel n = new JLabel(String.valueOf(list.size()));
+      n.setFont(Theme.font(Font.PLAIN, 12f));
+      n.setForeground(Theme.TEXT_DIM);
+      head.add(l, BorderLayout.WEST);
+      head.add(n, BorderLayout.EAST);
+      head.setAlignmentX(Component.LEFT_ALIGNMENT);
+      head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height));
+      head.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) {
+          if (!onlineExpanded.remove(lang)) onlineExpanded.add(lang);
+          rebuildTracksPanel();
+          requestFocusInWindow();
+        }
+      });
+      tracksColumn.add(head);
+      if (!open) continue;
+      int shown = 0;
+      for (OnlineSubtitles.Sub sub : list) {
+        if (shown++ >= 12) break;
+        boolean selected = false;
+        for (MpvTracks.Track t : MpvTracks.ofType(tracks, "sub")) {
+          if (t.id() == sid && t.external() && sub.url().equals(t.externalFile())) selected = true;
+        }
+        String label = sub.title().isBlank() ? name : sub.title();
+        String detail = sub.addon() + (sub.hashMatch() ? "  \u00B7  matches this file" : "");
+        tracksColumn.add(new OptionRow(label, detail, selected, () -> addOnlineSub(sub, false)));
+      }
+    }
   }
 
   private void refreshTrackLabels() {
@@ -1654,7 +1968,10 @@ final class PlayerOverlay extends JPanel {
       double v = valueAt(e.getX());
       String chapter = null;
       for (MpvTracks.Chapter c : chapters) if (c.time() <= v) chapter = c.title();
-      return fmt(v) + (chapter != null && !chapter.isBlank() ? "  \u00B7  " + chapter : "");
+      String seg = null;
+      for (SkipSegment sg : skipSegments) if (v >= sg.start() && v <= sg.end()) seg = sg.label();
+      return fmt(v) + (chapter != null && !chapter.isBlank() ? "  \u00B7  " + chapter : "")
+          + (seg != null ? "  \u00B7  " + seg : "");
     }
 
     @Override protected void paintComponent(Graphics g) {
@@ -1689,6 +2006,13 @@ final class PlayerOverlay extends JPanel {
         int px = pad + (int) (w * Math.min(1, cur / duration));
         g2.setColor(Theme.GOLD);
         g2.fill(new RoundRectangle2D.Float(pad, y, Math.max(0, px - pad), th, th, th));
+        // skip segments (SponsorBlock), over the progress so they stay visible
+        for (SkipSegment sg : skipSegments) {
+          int x1 = pad + (int) (w * Math.max(0, sg.start()) / duration);
+          int x2 = pad + (int) (w * Math.min(1, sg.end() / duration));
+          g2.setColor(sg.color() == null ? Theme.EMERALD : sg.color());
+          g2.fillRect(x1, y, Math.max(2, x2 - x1), th);
+        }
         // chapter ticks
         g2.setColor(Theme.alpha(Theme.BG, 200));
         for (MpvTracks.Chapter c : chapters) {
