@@ -8,6 +8,8 @@ on:
 
 jobs:
   apk:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -46,6 +48,8 @@ jobs:
           path: android-app/build/outputs/mapping/release/mapping.txt
 
   linux:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -97,6 +101,8 @@ jobs:
           path: dist/*.flatpak
 
   notifier:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -121,7 +127,7 @@ jobs:
           path: notifier/build/libs/cosmistream-notifier.jar
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
     needs: [apk, linux, notifier]
     runs-on: ubuntu-latest
     permissions:
@@ -138,3 +144,28 @@ jobs:
             artifacts/*.AppImage
             artifacts/*.flatpak
             artifacts/cosmistream-notifier.jar
+      # Mirror the release to CodeFloe (Obtainium and Barış' F-Droid Repo read releases from there) without
+      # building anything on CodeFloe's runners. Needs a CodeFloe access token with repository write scope.
+      - uses: actions/checkout@v7
+        with:
+          path: src
+      - name: Publish to the CodeFloe release
+        env:
+          FORGEJO_API: https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream
+          FORGEJO_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
+          TAG: ${{ github.ref_name }}
+          TARGET_COMMIT: ${{ github.sha }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "::error::CODEFLOE_TOKEN secret is not configured" >&2
+            exit 1
+          fi
+          # Obtainium and the F-Droid repo verify the signing certificate on updates: never mirror debug-signed APKs.
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::COSMISTREAM_KEYSTORE_B64 is not configured; refusing to publish debug-signed APKs to CodeFloe" >&2
+            exit 1
+          fi
+          src/packaging/forgejo-release.sh create "$TAG"
+          src/packaging/forgejo-release.sh upload "$TAG" \
+            artifacts/*.apk artifacts/*.AppImage artifacts/*.flatpak artifacts/cosmistream-notifier.jar

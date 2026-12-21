@@ -8,7 +8,17 @@
 
 # CosmiStream
 
+[![Get it on Obtainium](docs/assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.cosmistream.android%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmiStream%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmiStream%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) [![Get it on Barış' F-Droid Repo](docs/assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
+
 CosmiStream is a GPLv3+ privacy-first media-center project targeting GNU/Linux, Android and Android TV.
+
+## Installation
+
+- **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [Setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
+  - Repository URL: `https://barisbayraktar.codefloe.page/fdroid-repo/repo`
+  - Repository SHA-256 fingerprint: `C2:67:0C:2F:59:25:EA:99:7F:4C:24:81:1F:58:CD:C9:78:DE:7D:1E:4B:9E:23:10:40:08:4F:BC:64:91:FF:19`
+- **Obtainium:** tap the *Get it on Obtainium* badge above to track CodeFloe releases directly (prereleases enabled for alpha builds).
+- **Direct download:** Android APKs (per ABI or universal), the GNU/Linux AppImage and the Flatpak bundle are attached to every release on [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream/releases) and [GitHub](https://github.com/BarisBayraktar/CosmiStream/releases).
 
 Current bootstrap build includes a runnable GNU/Linux desktop shell with local profiles and navigation for Home, Discover, Library, Calendar, Add-ons and Settings. Integration boundaries are defined for Trakt, Jellyfin, Kodi, add-on providers and libtorrent-based playback. No copyrighted media or curated piracy catalogs are bundled.
 
@@ -91,4 +101,6 @@ Put it behind a TLS reverse proxy and enter its URL and token in the app. See
 
 `.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes/PRs.
 
-Android release signing reads `COSMISTREAM_KEYSTORE` (path), `COSMISTREAM_KEYSTORE_PASSWORD`, `COSMISTREAM_KEY_ALIAS` and `COSMISTREAM_KEY_PASSWORD` from the environment; in CI set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three others. Without them release APKs are signed with the debug key. R8 keep rules live in `android-app/proguard-rules.pro`; the mapping file is uploaded as a CI artifact for deobfuscating crash traces. Tags matching `v*` also publish those artifacts to the GitHub Release. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
+Android release signing reads `COSMISTREAM_KEYSTORE` (path), `COSMISTREAM_KEYSTORE_PASSWORD`, `COSMISTREAM_KEY_ALIAS` and `COSMISTREAM_KEY_PASSWORD` from the environment; in CI set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three others. Without them release APKs are signed with the debug key. R8 keep rules live in `android-app/proguard-rules.pro`; the mapping file is uploaded as a CI artifact for deobfuscating crash traces. Tags matching `v*` also publish those artifacts to the GitHub Release.
+
+The same release job then mirrors those files to the matching [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source Obtainium and Barış' F-Droid Repo read) via `packaging/forgejo-release.sh`, creating the release if needed; tags with a `-suffix` become pre-releases. Everything is built on GitHub runners only, and the jobs skip themselves if CodeFloe's Actions pick up this workflow. The mirror step needs a `CODEFLOE_TOKEN` secret (CodeFloe access token with repository write scope) and refuses to publish when the release-signing secrets are missing, so debug-signed APKs never reach CodeFloe. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
