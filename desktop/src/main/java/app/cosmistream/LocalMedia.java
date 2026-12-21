@@ -237,10 +237,10 @@ final class LocalMedia {
     Files.createDirectories(cache.getParent());
     Path tmp = Files.createTempDirectory(cache.getParent(), ".grab");
     try {
-      Process p = new ProcessBuilder("mpv", "--no-config", "--really-quiet", "--no-audio", "--ao=null", "--vo=image",
-          "--vo-image-format=jpg", "--vo-image-jpeg-quality=85", "--vo-image-outdir=" + tmp, "--frames=1",
-          "--start=15%", "--vf=scale=480:-2", "--hwdec=no", "--no-sub", "--sub-auto=no", "--ytdl=no",
-          "--", video.toAbsolutePath().toString())
+      Process p = new ProcessBuilder(MpvOptions.filter(List.of("mpv", "--no-config", "--really-quiet", "--no-audio",
+          "--ao=null", "--vo=image", "--vo-image-format=jpg", "--vo-image-jpeg-quality=85", "--vo-image-outdir=" + tmp,
+          "--frames=1", "--start=15%", "--vf=scale=480:-2", "--hwdec=no", "--no-sub", "--sub-auto=no", "--ytdl=no",
+          "--", video.toAbsolutePath().toString())))
           .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
       if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) {
         p.destroyForcibly();

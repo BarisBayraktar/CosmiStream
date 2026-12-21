@@ -133,7 +133,7 @@ final class EmbeddedMpv implements Closeable {
     cmd.addAll(extraOptions);
     // The URL (which may carry the torrent server's secret token) is sent over the private IPC socket
     // with loadfile, not on the command line where other local users could read it via /proc.
-    ProcessBuilder pb = new ProcessBuilder(cmd);
+    ProcessBuilder pb = new ProcessBuilder(MpvOptions.filter(cmd));
     pb.redirectErrorStream(true);
     if (wid != null) pb.environment().remove("WAYLAND_DISPLAY"); // --wid needs mpv's X11 backend
     Process p;
