@@ -88,6 +88,18 @@ jobs:
           curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           APPIMAGETOOL="$PWD/appimagetool" packaging/build-appimage.sh
+      - name: Validate AppImage (runtime finds its SquashFS payload, AppRun is executable)
+        run: |
+          img="$PWD/dist/CosmiStream-x86_64.AppImage"
+          chmod +x "$img"
+          file "$img"
+          "$img" --appimage-offset
+          tmp=$(mktemp -d)
+          (cd "$tmp" && "$img" --appimage-extract >/dev/null)
+          test -x "$tmp/squashfs-root/AppRun"
+          test -f "$tmp/squashfs-root/usr/lib/cosmistream-desktop.jar"
+          ls "$tmp/squashfs-root"/*.desktop
+          rm -rf "$tmp"
       - uses: actions/upload-artifact@v7
         with:
           name: CosmiStream-AppImage
