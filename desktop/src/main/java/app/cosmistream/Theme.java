@@ -6,7 +6,7 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -38,7 +38,10 @@ final class Theme {
       Color mutedText,
       boolean builtIn
   ) {
-    Color surfaceAlt() { return blend(surface, Color.WHITE, 0.08f); }
+    Color surfaceAlt() {
+      double lum = (0.299 * bg.getRed() + 0.587 * bg.getGreen() + 0.114 * bg.getBlue()) / 255.0;
+      return lum > 0.52 ? blend(surface, text, 0.07f) : blend(surface, Color.WHITE, 0.08f);
+    }
     Color border() { return blend(surface, text, 0.14f); }
     Color borderStrong() { return blend(surface, text, 0.28f); }
     Color accentBright() { return blend(accent, Color.WHITE, 0.22f); }
@@ -50,7 +53,12 @@ final class Theme {
     }
   }
 
+  static final String DEFAULT_ID = "nuvio-noir";
+
   static final List<Palette> BUILT_IN = List.of(
+      new Palette("nuvio-noir", "Nuvio Noir",
+          hex("#000000"), hex("#0B0B0C"), hex("#1C1C1E"), hex("#E53935"), hex("#F5C518"),
+          hex("#FFFFFF"), hex("#8E8E93"), true),
       new Palette("cosmic-gold", "Cosmic Gold",
           hex("#0A0D16"), hex("#0E1322"), hex("#151C2E"), hex("#D4A353"), hex("#6092FF"),
           hex("#F5F7FC"), hex("#92A0BD"), true),
@@ -58,8 +66,8 @@ final class Theme {
           hex("#06070B"), hex("#0B0D14"), hex("#131622"), hex("#8B5CF6"), hex("#38BDF8"),
           hex("#F8FAFC"), hex("#94A3B8"), true),
       new Palette("stremio-deep", "Stremio Deep",
-          hex("#0C0B1D"), hex("#12102B"), hex("#1B183D"), hex("#7B5BF5"), hex("#22D3EE"),
-          hex("#F4F3FF"), hex("#A5A3C7"), true),
+          hex("#0F0D1F"), hex("#151330"), hex("#2A2838"), hex("#7B5BF5"), hex("#22D3EE"),
+          hex("#FFFFFF"), hex("#A9A6BF"), true),
       new Palette("emerald-cinema", "Emerald Cinema",
           hex("#081213"), hex("#0D1A1C"), hex("#142629"), hex("#34D399"), hex("#60A5FA"),
           hex("#F0FDF9"), hex("#8FB3AC"), true),
@@ -308,6 +316,10 @@ final class Theme {
     UIManager.put("Button.background", SURFACE_ALT);
     UIManager.put("Button.foreground", TEXT);
     UIManager.put("ToolTip.background", SURFACE_ALT);
+    UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(6, 10, 6, 10));
+    UIManager.put("ToolTip.font", font(Font.BOLD, 12f));
+    UIManager.put("PopupMenu.border", BorderFactory.createEmptyBorder());
+    UIManager.put("PopupMenu.background", SURFACE);
     UIManager.put("ToolTip.foreground", TEXT);
     UIManager.put("ScrollPane.background", BG);
     UIManager.put("Viewport.background", BG);
@@ -320,6 +332,306 @@ final class Theme {
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
   }
 
+  static Color alpha(Color c, int a) {
+    return new Color(c.getRed(), c.getGreen(), c.getBlue(), Math.max(0, Math.min(255, a)));
+  }
+
+  /** True when the active palette is a light theme. */
+  static boolean isLight() {
+    return (0.299 * BG.getRed() + 0.587 * BG.getGreen() + 0.114 * BG.getBlue()) / 255.0 > 0.52;
+  }
+
+  /** Letter-spaced font for uppercase section labels. */
+  static Font tracked(int style, float size, float tracking) {
+    Map<java.awt.font.TextAttribute, Object> attrs = new java.util.HashMap<>();
+    attrs.put(java.awt.font.TextAttribute.TRACKING, tracking);
+    return font(style, size).deriveFont(attrs);
+  }
+
+  // ===========================================================================
+  // Vector icon set (drawn with Java2D so nothing depends on font glyph coverage)
+  // ===========================================================================
+
+  enum Icon {
+    HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
+    ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
+    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN
+  }
+
+  /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
+  static void drawIcon(Graphics g0, Icon icon, double x, double y, double size, Color color) {
+    Graphics2D g = (Graphics2D) g0.create();
+    enableAA(g);
+    g.translate(x, y);
+    double s = size / 24.0;
+    g.scale(s, s);
+    g.setColor(color);
+    float sw = (float) Math.max(1.8, Math.min(2.8, 1.8 / s));
+    g.setStroke(new BasicStroke(sw, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    switch (icon) {
+      case HOME -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(3.8, 10.4); p.lineTo(12, 3.6); p.lineTo(20.2, 10.4); p.lineTo(20.2, 19);
+        p.quadTo(20.2, 20.4, 18.8, 20.4); p.lineTo(14.8, 20.4); p.lineTo(14.8, 15); p.lineTo(9.2, 15);
+        p.lineTo(9.2, 20.4); p.lineTo(5.2, 20.4); p.quadTo(3.8, 20.4, 3.8, 19); p.closePath();
+        g.fill(p); g.draw(p);
+      }
+      case SEARCH -> {
+        g.draw(new Ellipse2D.Double(4, 4, 13, 13));
+        g.draw(new Line2D.Double(15.6, 15.6, 20.4, 20.4));
+      }
+      case COMPASS -> {
+        g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+        Path2D d = new Path2D.Double();
+        d.moveTo(15.8, 8.2); d.lineTo(13.6, 13.6); d.lineTo(8.2, 15.8); d.lineTo(10.4, 10.4); d.closePath();
+        g.fill(d); g.draw(d);
+      }
+      case LIBRARY -> {
+        g.fill(new RoundRectangle2D.Double(3.5, 9.2, 17, 11.3, 4.5, 4.5));
+        g.draw(new Line2D.Double(6.2, 6, 17.8, 6));
+        g.draw(new Line2D.Double(8.8, 2.9, 15.2, 2.9));
+      }
+      case CALENDAR -> {
+        g.draw(new RoundRectangle2D.Double(3.5, 5, 17, 15.8, 4.5, 4.5));
+        g.draw(new Line2D.Double(3.5, 10, 20.5, 10));
+        g.draw(new Line2D.Double(8, 2.8, 8, 6.6));
+        g.draw(new Line2D.Double(16, 2.8, 16, 6.6));
+      }
+      case TV -> {
+        g.draw(new RoundRectangle2D.Double(2.6, 7, 18.8, 13, 4, 4));
+        g.draw(polyline(8, 2.8, 12, 7, 16, 2.8));
+      }
+      case PUZZLE -> {
+        Area a = new Area(new RoundRectangle2D.Double(3.2, 8.4, 14.4, 12.6, 2.6, 2.6));
+        a.add(new Area(new Ellipse2D.Double(10.4 - 2.7, 7.2 - 2.7, 5.4, 5.4)));
+        a.add(new Area(new Ellipse2D.Double(18.8 - 2.7, 14.7 - 2.7, 5.4, 5.4)));
+        g.draw(a);
+      }
+      case GEAR -> {
+        Area a = new Area(new Ellipse2D.Double(12 - 7.2, 12 - 7.2, 14.4, 14.4));
+        for (int i = 0; i < 8; i++) {
+          Area tooth = new Area(new RoundRectangle2D.Double(10.1, 1.8, 3.8, 5, 1.4, 1.4));
+          tooth.transform(AffineTransform.getRotateInstance(Math.toRadians(i * 45), 12, 12));
+          a.add(tooth);
+        }
+        a.subtract(new Area(new Ellipse2D.Double(8.8, 8.8, 6.4, 6.4)));
+        g.fill(a);
+      }
+      case PLAY -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(7.6, 5); p.lineTo(18.8, 12); p.lineTo(7.6, 19); p.closePath();
+        g.fill(p); g.draw(p);
+      }
+      case PAUSE -> {
+        g.fill(new RoundRectangle2D.Double(6, 4.6, 4.2, 14.8, 2, 2));
+        g.fill(new RoundRectangle2D.Double(13.8, 4.6, 4.2, 14.8, 2, 2));
+      }
+      case PLUS -> {
+        g.draw(new Line2D.Double(12, 5, 12, 19));
+        g.draw(new Line2D.Double(5, 12, 19, 12));
+      }
+      case CHECK -> g.draw(polyline(5, 12.6, 10, 17.4, 19.4, 7));
+      case EYE -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(2.4, 12); p.quadTo(12, 1.8, 21.6, 12); p.quadTo(12, 22.2, 2.4, 12); p.closePath();
+        g.draw(p);
+        g.fill(new Ellipse2D.Double(8.8, 8.8, 6.4, 6.4));
+      }
+      case STAR -> {
+        Path2D p = new Path2D.Double();
+        for (int i = 0; i < 10; i++) {
+          double r = i % 2 == 0 ? 9.6 : 4.2;
+          double ang = Math.toRadians(-90 + i * 36);
+          double px = 12 + r * Math.cos(ang);
+          double py = 12.8 + r * Math.sin(ang);
+          if (i == 0) p.moveTo(px, py); else p.lineTo(px, py);
+        }
+        p.closePath();
+        g.setStroke(new BasicStroke(sw * 0.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.fill(p); g.draw(p);
+      }
+      case ARROW_LEFT -> {
+        g.draw(new Line2D.Double(19.5, 12, 5, 12));
+        g.draw(polyline(11, 5.5, 4.6, 12, 11, 18.5));
+      }
+      case CHEVRON_LEFT -> g.draw(polyline(15, 5, 8, 12, 15, 19));
+      case CHEVRON_RIGHT -> g.draw(polyline(9, 5, 16, 12, 9, 19));
+      case CHEVRON_DOWN -> g.draw(polyline(6, 9, 12, 15, 18, 9));
+      case GLOBE -> {
+        g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+        g.draw(new Ellipse2D.Double(8, 3, 8, 18));
+        g.draw(new Line2D.Double(3, 12, 21, 12));
+      }
+      case EXTERNAL -> {
+        g.draw(polyline(18, 13.5, 18, 19.5, 4.5, 19.5, 4.5, 6, 10.5, 6));
+        g.draw(polyline(14, 4, 20, 4, 20, 10));
+        g.draw(new Line2D.Double(20, 4, 11, 13));
+      }
+      case CLOSE -> {
+        g.draw(new Line2D.Double(6, 6, 18, 18));
+        g.draw(new Line2D.Double(18, 6, 6, 18));
+      }
+      case EDIT -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(16, 3.6); p.lineTo(20.4, 8); p.lineTo(8.6, 19.8); p.lineTo(3.6, 20.4); p.lineTo(4.2, 15.4); p.closePath();
+        g.draw(p);
+        g.draw(new Line2D.Double(13.4, 6.2, 17.8, 10.6));
+      }
+      case PALETTE -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(12, 3); p.curveTo(17.5, 3, 21, 6.8, 21, 11.2); p.curveTo(21, 14.2, 18.6, 15.4, 16.4, 15.4);
+        p.lineTo(14.6, 15.4); p.curveTo(13.2, 15.4, 12.6, 16.8, 13.4, 17.9); p.curveTo(14.4, 19.4, 13.6, 21, 12, 21);
+        p.curveTo(7, 21, 3, 17, 3, 12); p.curveTo(3, 7, 7, 3, 12, 3); p.closePath();
+        g.draw(p);
+        g.fill(new Ellipse2D.Double(6.3, 9.8, 2.8, 2.8));
+        g.fill(new Ellipse2D.Double(9.6, 6, 2.8, 2.8));
+        g.fill(new Ellipse2D.Double(14.2, 7, 2.8, 2.8));
+      }
+      case DATABASE -> {
+        g.draw(new Ellipse2D.Double(4.5, 3, 15, 5.4));
+        g.draw(new Line2D.Double(4.5, 5.7, 4.5, 18.3));
+        g.draw(new Line2D.Double(19.5, 5.7, 19.5, 18.3));
+        g.draw(new Arc2D.Double(4.5, 15.6, 15, 5.4, 180, 180, Arc2D.OPEN));
+        g.draw(new Arc2D.Double(4.5, 9.4, 15, 5.4, 180, 180, Arc2D.OPEN));
+      }
+      case LINK -> {
+        Graphics2D r = (Graphics2D) g.create();
+        r.rotate(Math.toRadians(-45), 12, 12);
+        r.draw(new RoundRectangle2D.Double(2.2, 8.6, 11.2, 6.8, 6.8, 6.8));
+        r.draw(new RoundRectangle2D.Double(10.6, 8.6, 11.2, 6.8, 6.8, 6.8));
+        r.dispose();
+      }
+      case SLIDERS -> {
+        g.draw(new Line2D.Double(4, 7, 20, 7));
+        g.draw(new Line2D.Double(4, 12, 20, 12));
+        g.draw(new Line2D.Double(4, 17, 20, 17));
+        g.fill(new Ellipse2D.Double(6.4, 4.4, 5.2, 5.2));
+        g.fill(new Ellipse2D.Double(12.4, 9.4, 5.2, 5.2));
+        g.fill(new Ellipse2D.Double(5.4, 14.4, 5.2, 5.2));
+      }
+      case DOWNLOAD -> {
+        g.draw(new Line2D.Double(12, 3.6, 12, 15));
+        g.draw(polyline(6.6, 9.8, 12, 15.2, 17.4, 9.8));
+        g.draw(new Line2D.Double(4.6, 20, 19.4, 20));
+      }
+      case USER -> {
+        g.draw(new Ellipse2D.Double(8, 3.4, 8, 8));
+        g.draw(new Arc2D.Double(4, 14, 16, 13, 0, 180, Arc2D.OPEN));
+      }
+      case SPARKLE -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(12, 2.5); p.quadTo(13, 11, 21.5, 12); p.quadTo(13, 13, 12, 21.5);
+        p.quadTo(11, 13, 2.5, 12); p.quadTo(11, 11, 12, 2.5); p.closePath();
+        g.fill(p);
+      }
+      case SKIP_NEXT -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(5.5, 5.5); p.lineTo(15, 12); p.lineTo(5.5, 18.5); p.closePath();
+        g.fill(p); g.draw(p);
+        g.draw(new Line2D.Double(18.8, 5.2, 18.8, 18.8));
+      }
+      case REPLAY, FORWARD -> {
+        Graphics2D r = (Graphics2D) g.create();
+        if (icon == Icon.FORWARD) { r.translate(24, 0); r.scale(-1, 1); }
+        r.draw(new Arc2D.Double(4, 4.5, 16, 16, 150, 300, Arc2D.OPEN));
+        r.draw(polyline(14.6, 2.2, 12, 4.5, 14.6, 6.9));
+        r.dispose();
+      }
+      case DISK -> {
+        g.draw(new RoundRectangle2D.Double(3, 6.5, 18, 11, 3.5, 3.5));
+        g.fill(new Ellipse2D.Double(14.6, 10.6, 2.8, 2.8));
+      }
+      case INFO -> {
+        g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+        g.draw(new Line2D.Double(12, 11, 12, 16.4));
+        g.fill(new Ellipse2D.Double(10.8, 6.4, 2.4, 2.4));
+      }
+      case PLAY_CIRCLE -> {
+        g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+        Path2D p = new Path2D.Double();
+        p.moveTo(10.2, 8.6); p.lineTo(15.4, 12); p.lineTo(10.2, 15.4); p.closePath();
+        g.fill(p); g.draw(p);
+      }
+      case FULLSCREEN -> {
+        g.draw(polyline(4, 9, 4, 4, 9, 4));
+        g.draw(polyline(15, 4, 20, 4, 20, 9));
+        g.draw(polyline(20, 15, 20, 20, 15, 20));
+        g.draw(polyline(9, 20, 4, 20, 4, 15));
+      }
+    }
+    g.dispose();
+  }
+
+  private static Path2D polyline(double... pts) {
+    Path2D p = new Path2D.Double();
+    p.moveTo(pts[0], pts[1]);
+    for (int i = 2; i + 1 < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
+    return p;
+  }
+
+  /** Swing Icon wrapper; a null color follows the host component's foreground. */
+  static final class VectorIcon implements javax.swing.Icon {
+    private final Icon kind;
+    private final int size;
+    private final Color color;
+
+    VectorIcon(Icon kind, int size, Color color) {
+      this.kind = kind;
+      this.size = size;
+      this.color = color;
+    }
+
+    @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+      Color col = color != null ? color : (c != null ? c.getForeground() : TEXT);
+      drawIcon(g, kind, x, y, size, col);
+    }
+    @Override public int getIconWidth() { return size; }
+    @Override public int getIconHeight() { return size; }
+  }
+
+  static javax.swing.Icon icon(Icon kind, int size, Color color) {
+    return new VectorIcon(kind, size, color);
+  }
+
+  /** Simple non-interactive icon component. */
+  static JComponent iconLabel(Icon kind, int size, Color color) {
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        drawIcon(g, kind, (getWidth() - size) / 2.0, (getHeight() - size) / 2.0, size, color);
+      }
+    };
+    c.setPreferredSize(new Dimension(size, size));
+    c.setMinimumSize(new Dimension(size, size));
+    c.setMaximumSize(new Dimension(size, size));
+    return c;
+  }
+
+  /** Nuvio-style rounded icon tile: accent at ~18% alpha with an accent icon. */
+  static JComponent iconTile(Icon kind, int tileSize, Color accent) {
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        enableAA(g2);
+        int x = (getWidth() - tileSize) / 2;
+        int y = (getHeight() - tileSize) / 2;
+        g2.setColor(alpha(accent, 46));
+        g2.fillRoundRect(x, y, tileSize, tileSize, tileSize * 3 / 5, tileSize * 3 / 5);
+        double is = tileSize * 0.52;
+        drawIcon(g2, kind, x + (tileSize - is) / 2.0, y + (tileSize - is) / 2.0, is, accent);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(tileSize, tileSize));
+    c.setMinimumSize(new Dimension(tileSize, tileSize));
+    c.setMaximumSize(new Dimension(tileSize, tileSize));
+    return c;
+  }
+
+  // ===========================================================================
+  // Components
+  // ===========================================================================
+
+  /** Rounded fill panel. Strokes are optional and off by default (fills, not borders). */
   static class RoundedPanel extends JPanel {
     private final int radius;
     private Color fillTop;
@@ -327,7 +639,7 @@ final class Theme {
     private Color strokeColor;
 
     RoundedPanel(int radius, Color fill) {
-      this(radius, fill, fill, BORDER);
+      this(radius, fill, fill, null);
     }
 
     RoundedPanel(int radius, Color fillTop, Color fillBottom, Color strokeColor) {
@@ -351,17 +663,20 @@ final class Theme {
       enableAA(g2);
       int w = getWidth();
       int h = getHeight();
-      Shape shape = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, radius, radius);
-      if (fillTop.equals(fillBottom)) {
-        g2.setColor(fillTop);
-      } else {
-        g2.setPaint(new GradientPaint(0, 0, fillTop, w, h, fillBottom));
+      int arc = Math.min(radius, Math.min(w, h));
+      Shape shape = new RoundRectangle2D.Float(0, 0, w, h, arc, arc);
+      if (fillTop != null) {
+        if (fillBottom == null || fillTop.equals(fillBottom)) {
+          g2.setColor(fillTop);
+        } else {
+          g2.setPaint(new GradientPaint(0, 0, fillTop, 0, h, fillBottom));
+        }
+        g2.fill(shape);
       }
-      g2.fill(shape);
       if (strokeColor != null) {
         g2.setColor(strokeColor);
-        g2.setStroke(new BasicStroke(1f));
-        g2.draw(shape);
+        g2.setStroke(new BasicStroke(1.4f));
+        g2.draw(new RoundRectangle2D.Float(0.7f, 0.7f, w - 1.4f, h - 1.4f, arc, arc));
       }
       g2.dispose();
       super.paintComponent(g);
@@ -369,9 +684,10 @@ final class Theme {
   }
 
   static class PillButton extends JButton {
-    enum Style { PRIMARY_GOLD, GLASS, SUBTLE, OUTLINE, DANGER }
+    /** PRIMARY_GOLD = filled accent (name kept for compatibility). WHITE = inverse pill (Nuvio "View Details"). */
+    enum Style { PRIMARY_GOLD, GLASS, SUBTLE, OUTLINE, DANGER, WHITE }
 
-    private final Style style;
+    private Style style;
     private final int radius;
     private boolean hovered = false;
 
@@ -387,14 +703,46 @@ final class Theme {
       setContentAreaFilled(false);
       setBorderPainted(false);
       setFocusPainted(false);
+      setRolloverEnabled(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(font(Font.BOLD, 13.5f));
       setBorder(new EmptyBorder(10, 22, 10, 22));
-      setForeground(style == Style.PRIMARY_GOLD ? NAVY_TEXT : TEXT);
+      setIconTextGap(8);
+      applyStyleForeground();
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
         @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
       });
+    }
+
+    private void applyStyleForeground() {
+      switch (style) {
+        case PRIMARY_GOLD -> setForeground(NAVY_TEXT);
+        case WHITE -> setForeground(BG);
+        case DANGER -> setForeground(DANGER);
+        default -> setForeground(TEXT);
+      }
+    }
+
+    void setStyle(Style s) {
+      this.style = s;
+      applyStyleForeground();
+      repaint();
+    }
+
+    /** Adds a vector icon before the label, tinted with the button's foreground. */
+    PillButton withIcon(Icon kind) {
+      int sz = Math.round(getFont().getSize2D() + 3);
+      javax.swing.Icon ic = new VectorIcon(kind, sz, null);
+      setIcon(ic);
+      setDisabledIcon(ic);
+      return this;
+    }
+
+    PillButton compact() {
+      setBorder(new EmptyBorder(7, 16, 7, 16));
+      setFont(font(Font.BOLD, 12.5f));
+      return this;
     }
 
     @Override
@@ -404,55 +752,64 @@ final class Theme {
       int w = getWidth();
       int h = getHeight();
       int arc = Math.min(radius, h);
-      Shape shape = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, arc, arc);
-
-      if (style == Style.PRIMARY_GOLD) {
-        Color c1 = hovered ? GOLD_BRIGHT : GOLD;
-        Color c2 = hovered ? GOLD : blend(GOLD, Color.BLACK, 0.16f);
-        g2.setPaint(new GradientPaint(0, 0, c1, w, h, c2));
+      Shape shape = new RoundRectangle2D.Float(0, 0, w, h, arc, arc);
+      boolean en = isEnabled();
+      switch (style) {
+        case PRIMARY_GOLD -> {
+          g2.setColor(hovered && en ? GOLD_BRIGHT : GOLD);
+          g2.fill(shape);
+        }
+        case WHITE -> {
+          g2.setColor(hovered && en ? blend(TEXT, BG, 0.12f) : TEXT);
+          g2.fill(shape);
+        }
+        case GLASS -> {
+          g2.setColor(alpha(TEXT, hovered && en ? 48 : 26));
+          g2.fill(shape);
+        }
+        case OUTLINE -> {
+          if (hovered && en) {
+            g2.setColor(alpha(TEXT, 18));
+            g2.fill(shape);
+          }
+          g2.setColor(hovered && en ? TEXT : alpha(TEXT, 90));
+          g2.setStroke(new BasicStroke(1.4f));
+          g2.draw(new RoundRectangle2D.Float(0.7f, 0.7f, w - 1.4f, h - 1.4f, arc, arc));
+        }
+        case DANGER -> {
+          g2.setColor(alpha(DANGER, hovered && en ? 70 : 38));
+          g2.fill(shape);
+        }
+        default -> {
+          g2.setColor(hovered && en ? SURFACE_ALT : SURFACE);
+          g2.fill(shape);
+        }
+      }
+      if (!en) {
+        g2.setColor(alpha(BG, 120));
         g2.fill(shape);
-      } else if (style == Style.GLASS) {
-        g2.setColor(hovered ? new Color(255, 255, 255, 36) : new Color(255, 255, 255, 18));
-        g2.fill(shape);
-        g2.setColor(hovered ? GOLD : new Color(255, 255, 255, 52));
-        g2.draw(shape);
-      } else if (style == Style.OUTLINE) {
-        g2.setColor(hovered ? SURFACE_ALT : new Color(0, 0, 0, 0));
-        g2.fill(shape);
-        g2.setColor(hovered ? GOLD : BORDER_STRONG);
-        g2.setStroke(new BasicStroke(1.2f));
-        g2.draw(shape);
-      } else if (style == Style.DANGER) {
-        g2.setColor(hovered ? new Color(235, 92, 108, 65) : new Color(235, 92, 108, 35));
-        g2.fill(shape);
-        g2.setColor(DANGER);
-        g2.draw(shape);
-      } else {
-        g2.setColor(hovered ? SURFACE_ALT : SURFACE);
-        g2.fill(shape);
-        g2.setColor(hovered ? BORDER_STRONG : BORDER);
-        g2.draw(shape);
       }
       g2.dispose();
       super.paintComponent(g);
     }
   }
 
-  /** Circular translucent icon action button (Prime Video / Stremio Kai style). */
+  /** Circular translucent icon action button (Prime Video / Nuvio style). */
   static class CircleIconButton extends JButton {
     private boolean hovered = false;
     private boolean active = false;
+    private Icon kind;
+    private final int size;
 
-    CircleIconButton(String glyph, String tooltip, int size) {
-      super(glyph);
+    CircleIconButton(Icon kind, String tooltip, int size) {
+      this.kind = kind;
+      this.size = size;
       setToolTipText(tooltip);
       setOpaque(false);
       setContentAreaFilled(false);
       setBorderPainted(false);
       setFocusPainted(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      setFont(font(Font.BOLD, size >= 44 ? 17f : 14f));
-      setForeground(TEXT);
       setPreferredSize(new Dimension(size, size));
       setMinimumSize(new Dimension(size, size));
       setMaximumSize(new Dimension(size, size));
@@ -462,9 +819,13 @@ final class Theme {
       });
     }
 
+    void setKind(Icon kind) {
+      this.kind = kind;
+      repaint();
+    }
+
     void setActive(boolean active) {
       this.active = active;
-      setForeground(active ? NAVY_TEXT : TEXT);
       repaint();
     }
 
@@ -474,39 +835,43 @@ final class Theme {
       enableAA(g2);
       int w = getWidth();
       int h = getHeight();
+      int d = Math.min(w, h);
+      int ox = (w - d) / 2;
+      int oy = (h - d) / 2;
+      Color iconColor;
       if (active) {
-        g2.setColor(GOLD);
-        g2.fillOval(1, 1, w - 2, h - 2);
+        g2.setColor(hovered ? GOLD_BRIGHT : GOLD);
+        g2.fillOval(ox, oy, d, d);
+        iconColor = NAVY_TEXT;
       } else {
-        g2.setColor(hovered ? new Color(255, 255, 255, 42) : new Color(255, 255, 255, 20));
-        g2.fillOval(1, 1, w - 2, h - 2);
-        g2.setColor(hovered ? GOLD : new Color(255, 255, 255, 60));
-        g2.setStroke(new BasicStroke(1.2f));
-        g2.drawOval(1, 1, w - 2, h - 2);
+        g2.setColor(alpha(TEXT, hovered ? 52 : 28));
+        g2.fillOval(ox, oy, d, d);
+        iconColor = TEXT;
       }
+      if (!isEnabled()) iconColor = alpha(iconColor, 90);
+      double is = Math.round(d * 0.46);
+      drawIcon(g2, kind, ox + (d - is) / 2.0, oy + (d - is) / 2.0, is, iconColor);
       g2.dispose();
-      super.paintComponent(g);
     }
   }
 
-  /** Slim icon+label rail button inspired by Stremio Kai / Nuvio left rail. */
+  /** Nuvio left-rail item: icon only, active = accent rounded square with white icon. */
   static class RailButton extends JButton {
-    private final String glyph;
-    private final String label;
+    private final Icon kind;
     private boolean active = false;
     private boolean hovered = false;
 
-    RailButton(String glyph, String label) {
-      this.glyph = glyph;
-      this.label = label;
+    RailButton(Icon kind, String label) {
+      this.kind = kind;
       setToolTipText(label);
+      getAccessibleContext().setAccessibleName(label);
       setOpaque(false);
       setContentAreaFilled(false);
       setBorderPainted(false);
       setFocusPainted(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      setPreferredSize(new Dimension(64, 54));
-      setMaximumSize(new Dimension(64, 54));
+      setPreferredSize(new Dimension(64, 50));
+      setMaximumSize(new Dimension(64, 50));
       setAlignmentX(Component.CENTER_ALIGNMENT);
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
@@ -523,36 +888,77 @@ final class Theme {
     protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       enableAA(g2);
-      int w = getWidth();
-      int h = getHeight();
+      int box = 38;
+      int bx = (getWidth() - box) / 2;
+      int by = (getHeight() - box) / 2;
+      Color ic;
       if (active) {
-        g2.setColor(GOLD_DIM);
-        g2.fillRoundRect(4, 2, w - 8, h - 4, 14, 14);
         g2.setColor(GOLD);
-        g2.fillRoundRect(0, 12, 3, h - 24, 3, 3);
+        g2.fillRoundRect(bx, by, box, box, 20, 20);
+        ic = NAVY_TEXT;
       } else if (hovered) {
-        g2.setColor(new Color(255, 255, 255, 16));
-        g2.fillRoundRect(4, 2, w - 8, h - 4, 14, 14);
+        g2.setColor(alpha(TEXT, 18));
+        g2.fillRoundRect(bx, by, box, box, 20, 20);
+        ic = TEXT;
+      } else {
+        ic = TEXT_MUTED;
       }
-      g2.setFont(font(Font.BOLD, 17f));
-      g2.setColor(active ? GOLD_BRIGHT : (hovered ? TEXT : TEXT_MUTED));
-      FontMetrics fmIcon = g2.getFontMetrics();
-      g2.drawString(glyph, (w - fmIcon.stringWidth(glyph)) / 2, 26);
-
-      g2.setFont(font(active ? Font.BOLD : Font.PLAIN, 10f));
-      g2.setColor(active ? TEXT : TEXT_MUTED);
-      FontMetrics fmLbl = g2.getFontMetrics();
-      g2.drawString(label, (w - fmLbl.stringWidth(label)) / 2, 43);
+      double is = 20;
+      drawIcon(g2, kind, bx + (box - is) / 2.0, by + (box - is) / 2.0, is, ic);
       g2.dispose();
     }
   }
 
+  /** Pill-shaped chip / tab with filled active state (Stremio sort chips). */
+  static class ChipButton extends JButton {
+    private boolean active;
+    private boolean hovered;
+
+    ChipButton(String text, boolean active) {
+      super(text);
+      this.active = active;
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setRolloverEnabled(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setFont(font(Font.BOLD, 13f));
+      setBorder(new EmptyBorder(9, 18, 9, 18));
+      setForeground(active ? NAVY_TEXT : TEXT);
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    void setActive(boolean a) {
+      active = a;
+      setForeground(active ? NAVY_TEXT : TEXT);
+      repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      enableAA(g2);
+      int w = getWidth();
+      int h = getHeight();
+      if (active) g2.setColor(GOLD);
+      else g2.setColor(hovered ? SURFACE_ALT : SURFACE);
+      g2.fillRoundRect(0, 0, w, h, h, h);
+      g2.dispose();
+      super.paintComponent(g);
+    }
+  }
+
+  /** Legacy text nav button (kept for API compatibility). */
   static class NavButton extends JButton {
     private boolean active = false;
     private boolean hovered = false;
 
     NavButton(String icon, String label) {
-      super(icon + "   " + label);
+      super(label);
       setHorizontalAlignment(SwingConstants.LEFT);
       setOpaque(false);
       setContentAreaFilled(false);
@@ -579,16 +985,9 @@ final class Theme {
     protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       enableAA(g2);
-      int w = getWidth();
-      int h = getHeight();
-      if (active) {
-        g2.setColor(GOLD_DIM);
-        g2.fillRoundRect(4, 2, w - 8, h - 4, 12, 12);
-        g2.setColor(GOLD);
-        g2.fillRoundRect(4, 10, 4, h - 20, 4, 4);
-      } else if (hovered) {
-        g2.setColor(new Color(255, 255, 255, 14));
-        g2.fillRoundRect(4, 2, w - 8, h - 4, 12, 12);
+      if (active || hovered) {
+        g2.setColor(active ? SURFACE_ALT : alpha(TEXT, 14));
+        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
       }
       g2.dispose();
       super.paintComponent(g);
@@ -596,21 +995,29 @@ final class Theme {
   }
 
   static JComponent badge(String text, Color bg, Color fg) {
+    return badge(text, bg, fg, null);
+  }
+
+  static JComponent badge(String text, Color bg, Color fg, Icon icon) {
     JLabel label = new JLabel(text) {
       @Override
       protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         enableAA(g2);
         g2.setColor(bg);
-        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 999, 999);
+        g2.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
         g2.dispose();
         super.paintComponent(g);
       }
     };
     label.setOpaque(false);
     label.setForeground(fg);
-    label.setFont(font(Font.BOLD, 11f));
+    label.setFont(font(Font.BOLD, 11.5f));
     label.setBorder(new EmptyBorder(4, 10, 4, 10));
+    if (icon != null) {
+      label.setIcon(new VectorIcon(icon, 12, fg));
+      label.setIconTextGap(5);
+    }
     return label;
   }
 
@@ -622,8 +1029,9 @@ final class Theme {
     ToggleSwitch(boolean initial, java.util.function.Consumer<Boolean> onChange) {
       this.selected = initial;
       this.onChange = onChange;
-      setPreferredSize(new Dimension(48, 26));
-      setMaximumSize(new Dimension(48, 26));
+      setPreferredSize(new Dimension(48, 28));
+      setMinimumSize(new Dimension(48, 28));
+      setMaximumSize(new Dimension(48, 28));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
@@ -642,23 +1050,114 @@ final class Theme {
       enableAA(g2);
       int w = getWidth();
       int h = getHeight();
-      g2.setColor(selected ? GOLD : (hovered ? BORDER_STRONG : BORDER));
+      g2.setColor(selected ? GOLD : blend(SURFACE, TEXT, hovered ? 0.30f : 0.22f));
       g2.fillRoundRect(0, 0, w, h, h, h);
       int knob = h - 6;
       int kx = selected ? w - knob - 3 : 3;
-      g2.setColor(selected ? NAVY_TEXT : TEXT);
+      g2.setColor(new Color(0, 0, 0, 40));
+      g2.fillOval(kx, 4, knob, knob);
+      g2.setColor(Color.WHITE);
       g2.fillOval(kx, 3, knob, knob);
       g2.dispose();
     }
   }
 
+  /**
+   * Responsive wrap grid that tracks the viewport width: cells keep their aspect ratio
+   * and stretch so each row fills the available width (Stremio library grid).
+   */
+  static class WrapGrid extends JPanel implements Scrollable {
+    private final int cellW;
+    private final int cellH;
+    private final int gap;
+
+    WrapGrid(int cellW, int cellH, int gap) {
+      super(null);
+      this.cellW = cellW;
+      this.cellH = cellH;
+      this.gap = gap;
+      setOpaque(false);
+    }
+
+    private int availWidth() {
+      int w = getWidth();
+      if (getParent() instanceof JViewport vp) w = vp.getWidth();
+      Insets in = getInsets();
+      return Math.max(cellW, w - in.left - in.right);
+    }
+
+    private int cols(int avail) {
+      return Math.max(1, (avail + gap) / (cellW + gap));
+    }
+
+    @Override
+    public void doLayout() {
+      Insets in = getInsets();
+      int avail = availWidth();
+      int cols = cols(avail);
+      double cw = (avail - (cols - 1) * gap) / (double) cols;
+      cw = Math.min(cw, cellW * 1.3);
+      double ch = cellH * (cw / cellW);
+      int n = getComponentCount();
+      for (int i = 0; i < n; i++) {
+        Component c = getComponent(i);
+        if (!(c instanceof JLabel) || n > 1) {
+          int r = i / cols;
+          int col = i % cols;
+          c.setBounds((int) Math.round(in.left + col * (cw + gap)), (int) Math.round(in.top + r * (ch + gap)),
+              (int) Math.round(cw), (int) Math.round(ch));
+        } else {
+          Dimension p = c.getPreferredSize();
+          c.setBounds(in.left, in.top, Math.max(p.width, avail), p.height);
+        }
+      }
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+      Insets in = getInsets();
+      int avail = availWidth();
+      int cols = cols(avail);
+      double cw = Math.min((avail - (cols - 1) * gap) / (double) cols, cellW * 1.3);
+      double ch = cellH * (cw / cellW);
+      int n = getComponentCount();
+      int rows = (n + cols - 1) / cols;
+      if (n == 1 && getComponent(0) instanceof JLabel l) {
+        return new Dimension(avail, l.getPreferredSize().height + in.top + in.bottom);
+      }
+      return new Dimension(avail + in.left + in.right, (int) Math.ceil(rows * ch + Math.max(0, rows - 1) * gap) + in.top + in.bottom);
+    }
+
+    @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+    @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 28; }
+    @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - 40; }
+    @Override public boolean getScrollableTracksViewportWidth() { return true; }
+    @Override public boolean getScrollableTracksViewportHeight() { return false; }
+  }
+
+  /** Vertical BoxLayout panel that tracks the viewport width (so wide rows never force horizontal scroll). */
+  static class ScrollColumn extends JPanel implements Scrollable {
+    ScrollColumn() {
+      setOpaque(false);
+      setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+    }
+    @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+    @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 28; }
+    @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - 40; }
+    @Override public boolean getScrollableTracksViewportWidth() { return true; }
+    @Override public boolean getScrollableTracksViewportHeight() { return false; }
+  }
+
   static JScrollPane modernScroll(Component view, boolean horizontal) {
     JScrollPane sp = new JScrollPane(view);
     sp.setBorder(BorderFactory.createEmptyBorder());
+    sp.setViewportBorder(null);
     sp.setOpaque(false);
     sp.getViewport().setOpaque(false);
-    sp.getVerticalScrollBar().setUnitIncrement(24);
-    sp.getHorizontalScrollBar().setUnitIncrement(28);
+    // Simple scroll mode so floating overlays (top bar) repaint correctly while scrolling.
+    sp.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+    sp.getVerticalScrollBar().setUnitIncrement(28);
+    sp.getHorizontalScrollBar().setUnitIncrement(32);
     if (horizontal) {
       sp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
       sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
@@ -675,7 +1174,7 @@ final class Theme {
     bar.setPreferredSize(new Dimension(8, 8));
     bar.setUI(new BasicScrollBarUI() {
       @Override protected void configureScrollBarColors() {
-        thumbColor = new Color(110, 126, 165, 130);
+        thumbColor = alpha(TEXT, 46);
         trackColor = new Color(0, 0, 0, 0);
       }
       @Override protected JButton createDecreaseButton(int orientation) { return zeroButton(); }

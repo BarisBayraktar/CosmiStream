@@ -39,7 +39,21 @@ data class AppTheme(
             }
         }
 
+        const val DEFAULT_ID = "nuvio-noir"
+
         val BUILT_IN: List<AppTheme> = listOf(
+            AppTheme(
+                id = "nuvio-noir",
+                name = "Nuvio Noir",
+                backgroundHex = "#000000",
+                sidebarHex = "#0B0B0C",
+                surfaceHex = "#1C1C1E",
+                accentHex = "#E53935",
+                secondaryAccentHex = "#F5C518",
+                textHex = "#FFFFFF",
+                mutedTextHex = "#8E8E93",
+                builtIn = true
+            ),
             AppTheme(
                 id = "cosmic-gold",
                 name = "Cosmic Gold",
@@ -67,13 +81,13 @@ data class AppTheme(
             AppTheme(
                 id = "stremio-deep",
                 name = "Stremio Deep",
-                backgroundHex = "#0C0B1D",
-                sidebarHex = "#12102B",
-                surfaceHex = "#1B183D",
+                backgroundHex = "#0F0D1F",
+                sidebarHex = "#151330",
+                surfaceHex = "#2A2838",
                 accentHex = "#7B5BF5",
                 secondaryAccentHex = "#22D3EE",
-                textHex = "#F4F3FF",
-                mutedTextHex = "#A5A3C7",
+                textHex = "#FFFFFF",
+                mutedTextHex = "#A9A6BF",
                 builtIn = true
             ),
             AppTheme(

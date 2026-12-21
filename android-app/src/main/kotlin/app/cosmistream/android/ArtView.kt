@@ -1,0 +1,141 @@
+package app.cosmistream.android
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.view.View
+import android.view.ViewOutlineProvider
+import kotlin.math.max
+
+/**
+ * Procedural cinematic artwork used in place of remote posters/backdrops:
+ * a diagonal base gradient, two soft light glows seeded per title, and optional
+ * fades into the page background (bottom) and a status-bar scrim (top).
+ */
+class ArtView(context: Context) : View(context) {
+
+    private var topColor = Color.DKGRAY
+    private var bottomColor = Color.BLACK
+    private var seed = 0
+    private var fadeColor: Int? = null
+    private var fadeStart = 0.45f
+    private var topScrim = false
+    private var cornerRadiusPx = 0f
+
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaintA = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaintB = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun setArt(top: Int, bottom: Int, seed: Int): ArtView {
+        this.topColor = top
+        this.bottomColor = bottom
+        this.seed = seed
+        rebuildShaders()
+        invalidate()
+        return this
+    }
+
+    fun setFade(color: Int?, start: Float = 0.45f, topScrim: Boolean = false): ArtView {
+        this.fadeColor = color
+        this.fadeStart = start
+        this.topScrim = topScrim
+        rebuildShaders()
+        invalidate()
+        return this
+    }
+
+    fun setCornerRadius(px: Float): ArtView {
+        cornerRadiusPx = px
+        if (px > 0f) {
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
+                }
+            }
+            clipToOutline = true
+        } else {
+            clipToOutline = false
+        }
+        invalidateOutline()
+        return this
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rebuildShaders()
+    }
+
+    private fun rebuildShaders() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = max(w, h)
+        basePaint.shader = LinearGradient(0f, 0f, w * 0.6f, h, topColor, bottomColor, Shader.TileMode.CLAMP)
+
+        val ax = w * (0.25f + (seed and 0xFF) / 255f * 0.55f)
+        val ay = h * (0.18f + ((seed shr 8) and 0x7F) / 127f * 0.25f)
+        glowPaintA.shader = RadialGradient(
+            ax, ay, r * 0.62f,
+            intArrayOf(withAlpha(lighten(topColor, 0.42f), 190), withAlpha(lighten(topColor, 0.2f), 70), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+        val bx = w * (0.85f - ((seed shr 4) and 0xFF) / 255f * 0.55f)
+        val by = h * (0.55f + ((seed shr 12) and 0x7F) / 127f * 0.3f)
+        glowPaintB.shader = RadialGradient(
+            bx, by, r * 0.5f,
+            intArrayOf(withAlpha(lighten(bottomColor, 0.32f), 140), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
+        streakPaint.shader = LinearGradient(
+            0f, h * 0.15f, w, h * 0.65f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(22, 255, 255, 255), Color.TRANSPARENT),
+            floatArrayOf(0.3f, 0.5f, 0.7f), Shader.TileMode.CLAMP
+        )
+        fadePaint.shader = fadeColor?.let {
+            LinearGradient(
+                0f, h * fadeStart, 0f, h,
+                intArrayOf(withAlpha(it, 0), withAlpha(it, 200), it),
+                floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        scrimPaint.shader = if (topScrim) {
+            LinearGradient(0f, 0f, 0f, h * 0.22f, Color.argb(120, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        } else null
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (basePaint.shader == null) rebuildShaders()
+        canvas.drawRect(0f, 0f, w, h, basePaint)
+        canvas.drawRect(0f, 0f, w, h, glowPaintA)
+        canvas.drawRect(0f, 0f, w, h, glowPaintB)
+        canvas.drawRect(0f, 0f, w, h, streakPaint)
+        if (scrimPaint.shader != null) canvas.drawRect(0f, 0f, w, h * 0.22f, scrimPaint)
+        if (fadePaint.shader != null) canvas.drawRect(0f, h * fadeStart, w, h, fadePaint)
+    }
+
+    companion object {
+        fun withAlpha(color: Int, alpha: Int): Int =
+            Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
+        fun lighten(color: Int, amount: Float): Int = blend(color, Color.WHITE, amount)
+
+        fun blend(a: Int, b: Int, t: Float): Int {
+            val r = t.coerceIn(0f, 1f)
+            return Color.rgb(
+                (Color.red(a) * (1 - r) + Color.red(b) * r).toInt(),
+                (Color.green(a) * (1 - r) + Color.green(b) * r).toInt(),
+                (Color.blue(a) * (1 - r) + Color.blue(b) * r).toInt()
+            )
+        }
+    }
+}
