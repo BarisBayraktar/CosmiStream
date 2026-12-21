@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7uWsIsPV0N3ApFDXJwQqy+Trl1D3HFt7fJimwreFxbA='; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>CosmiStream · Trakt sign-in</title>
+<style>
+  :root { color-scheme: dark light; --bg:#0b0d14; --card:#151925; --text:#f4f6fb; --muted:#8c94a8; --accent:#f0b44c; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f7fb; --card:#fff; --text:#141824; --muted:#5b6475; --accent:#b7791f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding:16px; }
+  main { width:100%; max-width:460px; background:var(--card); border-radius:20px; padding:28px 24px; text-align:center;
+         box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  h1 { font-size:1.35rem; margin:0 0 8px; }
+  p { color:var(--muted); margin:8px 0; }
+  .code { font: 600 1.6rem/1.2 ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing:.06em; word-break:break-all;
+          background:var(--bg); border-radius:12px; padding:14px; margin:16px 0; user-select:all; }
+  .btn { display:inline-block; margin:6px; padding:11px 20px; border-radius:999px; background:var(--accent); color:#111;
+         font-weight:700; text-decoration:none; border:0; cursor:pointer; font-size:1rem; }
+  .btn.alt { background:transparent; color:var(--text); border:1px solid var(--muted); }
+  .hidden { display:none; }
+  small { color:var(--muted); display:block; margin-top:18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Finishing Trakt sign-in…</h1>
+  <p id="msg">Returning you to CosmiStream.</p>
+  <div id="codebox" class="hidden">
+    <p>If CosmiStream didn't open, enter this code in the app:</p>
+    <div class="code" id="code"></div>
+    <button class="btn" id="copy" type="button">Copy code</button>
+  </div>
+  <div id="links" class="hidden">
+    <a class="btn" id="open-app" href="#">Open CosmiStream</a>
+    <a class="btn alt" id="open-desktop" href="#">Open on this computer</a>
+  </div>
+  <small>CosmiStream uses Trakt but is not endorsed or certified by Trakt.<br>This page doesn't store or send your code anywhere; it only hands it to the CosmiStream app on your device.</small>
+</main>
+<script>
+(function () {
+  "use strict";
+  var q = new URLSearchParams(window.location.search);
+  var code = q.get("code") || "";
+  var state = q.get("state") || "";
+  var error = q.get("error");
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Drop the code from the address bar / history once read.
+  try { history.replaceState(null, "", window.location.pathname); } catch (e) {}
+
+  if (error) {
+    $("title").textContent = "Sign-in was cancelled";
+    $("msg").textContent = q.get("error_description") || "Trakt didn't grant access. You can close this page and try again in CosmiStream.";
+    return;
+  }
+  if (!/^[A-Za-z0-9._~-]{4,512}$/.test(code) || !/^[A-Za-z0-9._~-]{1,256}$/.test(state)) {
+    $("title").textContent = "Nothing to do here";
+    $("msg").textContent = "Start Trakt sign-in from CosmiStream's settings.";
+    return;
+  }
+
+  var qs = "code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state);
+  var appUrl = "cosmistream://trakt/callback?" + qs;
+  // Desktop app listens on a fixed loopback port (see CosmiStream's Trakt settings).
+  var desktopUrl = "http://127.0.0.1:53682/callback?" + qs;
+
+  $("code").textContent = code;
+  $("copy").addEventListener("click", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(code).then(function () { $("copy").textContent = "Copied"; });
+  });
+  $("open-app").href = appUrl;
+  $("open-desktop").href = desktopUrl;
+
+  // The app puts the platform in the state prefix: a.* Android/phone, d.* desktop, t.* TV (type the code).
+  var target = state.split(".")[0];
+  if (target === "t") {
+    $("title").textContent = "Almost done";
+    $("msg").textContent = "Type this code into CosmiStream on your TV.";
+    $("codebox").classList.remove("hidden");
+    $("codebox").firstElementChild.classList.add("hidden");
+    return;
+  }
+  $("codebox").classList.remove("hidden");
+  $("links").classList.remove("hidden");
+  if (target === "a") window.location.replace(appUrl);
+  else if (target === "d") window.location.replace(desktopUrl);
+})();
+</script>
+</body>
+</html>

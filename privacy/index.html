@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CosmiStream · Privacy policy</title>
+<style>
+  :root { color-scheme: dark light; --bg:#0b0d14; --text:#f4f6fb; --muted:#8c94a8; --accent:#f0b44c; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f7fb; --text:#141824; --muted:#5b6475; --accent:#b7791f; } }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { font-size:1.8rem; } h2 { font-size:1.15rem; margin-top:2em; }
+  a { color:var(--accent); } li { margin:4px 0; } .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>CosmiStream privacy policy</h1>
+<p class="muted">Last updated: 21 December 2026</p>
+
+<p>CosmiStream is a free, open-source (GPLv3) media center for Android, Android TV and GNU/Linux, published at
+<a href="https://codefloe.com/BarisBayraktar/CosmiStream">codefloe.com/BarisBayraktar/CosmiStream</a>.
+It has no CosmiStream accounts, no analytics, no ads and no telemetry. The developers run no server that receives your data.</p>
+
+<h2>Data kept on your device</h2>
+<ul>
+  <li>Profiles, library, watch progress, settings, downloads and search history are stored only on your device.</li>
+  <li>Sign-in tokens for services you connect (Trakt, Jellyfin, your notifier) are stored in private app storage and excluded from Android backups.</li>
+</ul>
+
+<h2>Services the app contacts</h2>
+<p>CosmiStream talks directly to these services, only when you use the related feature. Each one receives your IP address and the request itself, and its own privacy policy applies.</p>
+<ul>
+  <li><strong>Trakt</strong> (if you sign in): your Trakt account data the app reads, plus what you watch (scrobbles, history, watchlist, ratings) when you choose to sync it.</li>
+  <li><strong>Cinemeta / Stremio metadata and image services</strong>: catalog, search and title information.</li>
+  <li><strong>Add-ons you install</strong> (for example stream or subtitle add-ons, including OpenSubtitles v3): the title you're looking up.</li>
+  <li><strong>Your Jellyfin server</strong> (if connected): browsing, playback and watch progress.</li>
+  <li><strong>Your own notifier</strong> (if configured): a push endpoint and the list of titles you follow, sent to the server address you entered.</li>
+  <li><strong>YouTube, SponsorBlock and Return YouTube Dislike</strong> (YouTube features): the videos you search for or play. SponsorBlock is queried with a hash prefix, not the video ID.</li>
+  <li><strong>Pluto TV and iptv-org</strong> (Live TV): channel lists and streams.</li>
+  <li><strong>BitTorrent peers</strong> (torrent streams): other peers in the swarm can see your IP address.</li>
+  <li><strong>CodeFloe</strong>: update checks against the project's releases.</li>
+</ul>
+
+<h2>Trakt</h2>
+<p>CosmiStream uses Trakt but is not endorsed or certified by Trakt. Trakt sign-in uses OAuth with PKCE; the sign-in page on this site only passes the one-time code back to the app on your device and stores nothing. You can disconnect in Settings at any time, which revokes the token, and manage connected apps on trakt.tv.</p>
+
+<h2>Your choices</h2>
+<p>Every online service above is optional. Uninstalling the app or clearing its data removes everything it stored. Questions: open an issue on the repository.</p>
+</main>
+</body>
+</html>
