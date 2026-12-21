@@ -3019,9 +3019,19 @@ public final class CosmiStream {
 
     String trailer = MediaCatalog.TRAILERS.get(item.id());
     if (trailer != null) {
-      Theme.CircleIconButton tr = new Theme.CircleIconButton(Theme.Icon.FILM, "Watch the trailer on YouTube", 60);
+      Theme.CircleIconButton tr = new Theme.CircleIconButton(Theme.Icon.FILM,
+          YtDlp.available() ? "Watch the trailer" : "Watch the trailer on YouTube", 60);
       tr.getAccessibleContext().setAccessibleName("Trailer");
-      tr.addActionListener(e -> AutoUpdateClient.openUrl("https://www.youtube.com/watch?v=" + trailer));
+      tr.addActionListener(e -> {
+        // In the app's player via yt-dlp; without yt-dlp fall back to the browser rather than nagging to install.
+        // No Media: a trailer must not be scrobbled to Trakt as the title itself.
+        if (YtDlp.available()) {
+          youtube.play(new YouTube.VideoItem(trailer, item.title() + " · Trailer", null, null, null, -1, -1, null, false),
+              List.of(), 0, false, null);
+        } else {
+          AutoUpdateClient.openUrl(YouTube.watchUrl(trailer));
+        }
+      });
       actions.add(Box.createHorizontalStrut(18));
       actions.add(tr);
     }
