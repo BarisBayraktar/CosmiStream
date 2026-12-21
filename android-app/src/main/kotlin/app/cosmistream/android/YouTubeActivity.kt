@@ -1,0 +1,1434 @@
+package app.cosmistream.android
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import app.cosmistream.android.ArtView.Companion.blend
+import app.cosmistream.android.ArtView.Companion.withAlpha
+import app.cosmistream.theme.AppTheme
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+
+/**
+ * YouTube without ads or an account, on NewPipeExtractor + the embedded mpv player: trending, search, channels,
+ * playlists, local subscriptions / history / Watch later, SponsorBlock, chapters, captions, quality / audio-only,
+ * background audio (YtPlaybackService) and yt-dlp downloads. Code-built UI in CosmiStream's theme; works with touch
+ * and the Android TV D-pad.
+ *
+ * Threading: network on [net]; results are applied only if [serial] still matches the screen that asked.
+ */
+class YouTubeActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_PAGE = "yt_page"
+        const val EXTRA_URL = "yt_url"
+        const val PAGE_SETTINGS = "settings"
+        private const val UA = "CosmiStream-Android/0.1.0-alpha"
+        private const val PREF_SB = "yt_sponsorblock"
+        private const val PREF_SB_CAT = "yt_sb_mode_"
+        private const val PREF_RYD = "yt_ryd"
+        private const val PREF_AUTOPLAY = "yt_autoplay"
+        private const val PREF_BACKGROUND = "yt_background"
+        private const val PREF_HISTORY = "yt_history"
+        private const val PREF_CAPTIONS = "yt_captions_auto"
+        private const val FEED_CACHE_MS = 15 * 60_000L
+    }
+
+    private val net = Executors.newFixedThreadPool(4)
+    private val feedPool = Executors.newFixedThreadPool(4)
+    private val imageExecutor = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+    private val images by lazy { ImageLoader(imageExecutor, main, UA) }
+    private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
+    private val lib by lazy { YtLibrary.get(this) }
+    private var theme: AppTheme = AppTheme.BUILT_IN.first()
+
+    private lateinit var rootContainer: FrameLayout
+    /** Renderers of the pages under the current one (back stack). */
+    private val stack = ArrayList<() -> Unit>()
+    private var current: () -> Unit = {}
+    /** Bumped on every page render; async results check it. */
+    private var serial = 0
+    private var homeTab = "home"
+    private var kioskId: String? = null
+    private var searchQuery = ""
+    private var searchFilter = YouTube.FILTER_VIDEOS
+    private var feedCache: Pair<Long, List<YtItem>>? = null
+    private var feedLoading = false
+    private var backHandler: (() -> Boolean)? = null
+
+    private val tfRegular: Typeface by lazy { Typeface.create("sans-serif", Typeface.NORMAL) }
+    private val tfMedium: Typeface by lazy { Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+    private val tfBold: Typeface by lazy { Typeface.create("sans-serif", Typeface.BOLD) }
+
+    private var onImport: ((Uri?) -> Unit)? = null
+    private val importDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { onImport?.invoke(it) }
+    private var onExport: ((Uri?) -> Unit)? = null
+    private val exportDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onExport?.invoke(it) }
+
+    // region lifecycle
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val custom = prefs.getStringSet("custom_themes", emptySet()).orEmpty().mapNotNull { runCatching { AppTheme.fromJson(it) }.getOrNull() }
+        val id = prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID
+        theme = (AppTheme.BUILT_IN + custom).firstOrNull { it.id == id } ?: AppTheme.BUILT_IN.first()
+        rootContainer = FrameLayout(this).apply { setBackgroundColor(bg()) }
+        setContentView(rootContainer)
+        window.statusBarColor = bg()
+        window.navigationBarColor = bg()
+        lib.historyEnabled = prefs.getBoolean(PREF_HISTORY, true)
+        net.execute { runCatching { YouTube.init(resources.configuration.locales.get(0) ?: Locale.getDefault()) } }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
+        val url = intent.getStringExtra(EXTRA_URL)
+        when {
+            url != null && YouTube.videoIdOf(url) != null -> { show { renderHome() }; openVideo(YtItem(YtItem.Kind.VIDEO, url, "")) }
+            intent.getStringExtra(EXTRA_PAGE) == PAGE_SETTINGS -> { homeTab = "settings"; show { renderHome() } }
+            else -> show { renderHome() }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val p = player ?: return
+        if (isChangingConfigurations) return
+        if (!prefs.getBoolean(PREF_BACKGROUND, true) || !p.fileLoaded) p.pause()
+        // Background audio: stop decoding video nobody sees.
+        else p.setVideoEnabled(false)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!audioOnlyMode) player?.setVideoEnabled(true)
+    }
+
+    override fun onDestroy() {
+        releaseVideo()
+        net.shutdownNow()
+        feedPool.shutdownNow()
+        imageExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Video page: keep the player, only re-layout.
+        if (player != null) layoutPlayer() else current()
+    }
+
+    private fun goBack() {
+        if (backHandler?.invoke() == true) return
+        if (stack.isEmpty()) { finish(); return }
+        releaseVideo()
+        val prev = stack.removeAt(stack.size - 1)
+        current = prev
+        prev()
+    }
+
+    /** Renders [page] as a new screen on top of the current one. */
+    private fun go(page: () -> Unit) {
+        releaseVideo()
+        stack += current
+        show(page)
+    }
+
+    private fun show(page: () -> Unit) {
+        current = page
+        page()
+    }
+
+    // endregion
+
+    // region ui kit
+
+    private fun bg() = Color.parseColor(theme.backgroundHex)
+    private fun surface() = Color.parseColor(theme.surfaceHex)
+    private fun accent() = Color.parseColor(theme.accentHex)
+    private fun fg() = Color.parseColor(theme.textHex)
+    private fun muted() = Color.parseColor(theme.mutedTextHex)
+    private fun outline() = blend(bg(), fg(), 0.28f)
+    private fun onAccent(): Int = if ((0.299 * Color.red(accent()) + 0.587 * Color.green(accent()) + 0.114 * Color.blue(accent())) / 255.0 > 0.52) Color.parseColor("#0B132B") else Color.WHITE
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private fun rounded(fill: Int, radiusDp: Int, stroke: Int? = null, strokeDp: Int = 1) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radiusDp).toFloat()
+        if (stroke != null) setStroke(dp(strokeDp), stroke)
+    }
+
+    private fun interactiveBg(fill: Int, radiusDp: Int, stroke: Int? = null): Drawable {
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), rounded(blend(fill, fg(), 0.06f), radiusDp, accent(), 2))
+            addState(intArrayOf(), rounded(fill, radiusDp, stroke))
+        }
+        return RippleDrawable(ColorStateList.valueOf(withAlpha(fg(), 36)), states, rounded(Color.WHITE, radiusDp))
+    }
+
+    private fun <T : View> clickable(v: T, onClick: () -> Unit): T {
+        v.isFocusable = true
+        v.isClickable = true
+        v.setOnClickListener { onClick() }
+        return v
+    }
+
+    private fun text(value: CharSequence, sp: Float, color: Int = fg(), face: Typeface = tfRegular) = TextView(this).apply {
+        text = value
+        textSize = sp
+        setTextColor(color)
+        typeface = face
+        includeFontPadding = false
+    }
+
+    private fun icon(res: Int, sizeDp: Int, tint: Int) = ImageView(this).apply {
+        setImageResource(res)
+        imageTintList = ColorStateList.valueOf(tint)
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
+
+    private fun lp(w: Int, h: Int, block: LinearLayout.LayoutParams.() -> Unit = {}) = LinearLayout.LayoutParams(w, h).apply(block)
+    private fun vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun hbox() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+    private fun pill(label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        text(label, 14.5f, if (primary) onAccent() else fg(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(if (primary) accent() else surface(), 999)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            clickable(this, onClick)
+        }
+
+    private fun chip(label: String, selected: Boolean, onClick: () -> Unit): View =
+        clickable(text(label, 14f, if (selected) fg() else blend(muted(), fg(), 0.4f), tfMedium).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(if (selected) withAlpha(accent(), 70) else Color.TRANSPARENT, 8, if (selected) null else outline())
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+        }, onClick)
+
+    private fun chipRow(chips: List<View>): View {
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(16), dp(4), dp(16), dp(12))
+        }
+        val row = hbox()
+        chips.forEachIndexed { i, c -> row.addView(c, lp(WRAP, WRAP) { if (i > 0) marginStart = dp(8) }) }
+        hsv.addView(row)
+        return hsv
+    }
+
+    private fun note(msg: String): TextView = text(msg, 14f, muted()).apply { setPadding(dp(20), dp(10), dp(20), dp(10)); setLineSpacing(0f, 1.15f) }
+
+    private fun sectionTitle(title: String): View = text(title, 18f, fg(), tfBold).apply { setPadding(dp(20), dp(18), dp(20), dp(10)) }
+
+    /** A scrolling page with an optional back header. Returns the body to fill. */
+    private fun page(title: String?, showBack: Boolean): LinearLayout {
+        serial++
+        backHandler = null
+        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(bg()) }
+        val body = vbox().apply { setPadding(0, dp(8), 0, dp(32)) }
+        if (title != null) {
+            val head = hbox().apply { setPadding(dp(8), dp(8), dp(20), dp(8)) }
+            if (showBack) {
+                val back = FrameLayout(this).apply {
+                    background = interactiveBg(Color.TRANSPARENT, 999)
+                    addView(icon(R.drawable.ic_back, 24, fg()), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                    contentDescription = "Back"
+                }
+                clickable(back) { goBack() }
+                head.addView(back, lp(dp(48), dp(48)))
+            }
+            head.addView(text(title, 22f, fg(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
+            body.addView(head)
+        }
+        scroll.addView(body)
+        rootContainer.removeAllViews()
+        rootContainer.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        return body
+    }
+
+    private fun bindImage(view: ImageView, url: String?, w: Int, h: Int) {
+        if (url == null) return
+        view.tag = url
+        images.load(url, w, h) { bmp -> if (bmp != null && view.tag == url) view.setImageBitmap(bmp) }
+    }
+
+    private fun runNet(task: () -> Unit) {
+        try { net.execute(task) } catch (e: RejectedExecutionException) { /* destroyed */ }
+    }
+
+    /** Runs [work] off the main thread and hands the result to [done] if the screen is still the same. */
+    private fun <T> load(work: () -> T, done: (Result<T>) -> Unit) {
+        val s = serial
+        runNet {
+            val r = runCatching(work)
+            main.post { if (!isDestroyed && s == serial) done(r) }
+        }
+    }
+
+    private fun errorText(t: Throwable): String = YouTube.friendly(t)
+
+    // endregion
+
+    // region formatting
+
+    private fun count(n: Long, unit: String): String = when {
+        n < 0 -> ""
+        n >= 1_000_000_000 -> String.format(Locale.US, "%.1fB %s", n / 1e9, unit)
+        n >= 1_000_000 -> String.format(Locale.US, "%.1fM %s", n / 1e6, unit)
+        n >= 1_000 -> String.format(Locale.US, "%.1fK %s", n / 1e3, unit)
+        else -> "$n $unit"
+    }.replace(".0", "")
+
+    private fun clock(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    private fun ago(ms: Long): String {
+        if (ms <= 0) return ""
+        val d = (System.currentTimeMillis() - ms) / 1000
+        return when {
+            d < 3600 -> "${(d / 60).coerceAtLeast(1)} min ago"
+            d < 86_400 -> "${d / 3600} h ago"
+            d < 30 * 86_400 -> "${d / 86_400} d ago"
+            d < 365 * 86_400 -> "${d / (30 * 86_400)} mo ago"
+            else -> "${d / (365 * 86_400)} y ago"
+        }
+    }
+
+    // endregion
+
+    // region rows
+
+    private fun itemRow(item: YtItem, onClick: (() -> Unit)? = null): View = when (item.kind) {
+        YtItem.Kind.VIDEO -> videoRow(item, onClick ?: { openVideo(item) })
+        YtItem.Kind.CHANNEL -> channelRow(item.url, item.title, item.thumbnail, listOf(if (item.verified) "✓" else "", count(item.count, "subscribers")).filter { it.isNotBlank() }.joinToString(" "))
+        YtItem.Kind.PLAYLIST -> videoRow(item, onClick ?: { go { renderPlaylist(item.url, item.title) } })
+    }
+
+    private fun videoRow(item: YtItem, onClick: () -> Unit): View {
+        val row = hbox().apply {
+            background = interactiveBg(Color.TRANSPARENT, 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            gravity = Gravity.TOP
+        }
+        val thumbW = dp(168)
+        val thumbH = dp(94)
+        val thumbBox = FrameLayout(this).apply { background = rounded(surface(), 10); clipToOutline = true }
+        val thumb = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        thumbBox.addView(thumb, FrameLayout.LayoutParams(MATCH, MATCH))
+        bindImage(thumb, item.thumbnail, thumbW, thumbH)
+        val badge = when {
+            item.kind == YtItem.Kind.PLAYLIST -> if (item.count >= 0) "${item.count} videos" else "Playlist"
+            item.isLive -> "LIVE"
+            item.durationSec > 0 -> clock(item.durationSec * 1000)
+            else -> null
+        }
+        badge?.let {
+            thumbBox.addView(text(it, 11.5f, Color.WHITE, tfBold).apply {
+                background = rounded(if (item.isLive) Color.parseColor("#CC0000") else Color.argb(200, 0, 0, 0), 4)
+                setPadding(dp(5), dp(2), dp(5), dp(2))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(5), dp(5)) })
+        }
+        if (item.kind == YtItem.Kind.VIDEO) {
+            val h = lib.history.firstOrNull { YouTube.videoIdOf(it.item.url) == item.videoId }
+            if (h != null && h.durationMs > 0) {
+                val pct = (h.positionMs * 100 / h.durationMs).toInt().coerceIn(2, 100)
+                thumbBox.addView(View(this).apply { setBackgroundColor(Color.parseColor("#FF0033")) },
+                    FrameLayout.LayoutParams(thumbW * pct / 100, dp(3), Gravity.BOTTOM or Gravity.START))
+            }
+        }
+        row.addView(thumbBox, lp(thumbW, thumbH))
+        val col = vbox().apply { setPadding(dp(12), 0, 0, 0) }
+        col.addView(text(item.title, 15f, fg(), tfMedium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
+        val meta = listOf(
+            item.uploader + if (item.verified && item.uploader.isNotBlank()) " ✓" else "",
+            if (item.kind == YtItem.Kind.VIDEO) count(item.views, if (item.isLive) "watching" else "views") else "",
+            item.uploadedText ?: ago(item.uploadedAt)
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        col.addView(text(meta, 12.5f, muted()).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5), 0, 0) })
+        row.addView(col, lp(0, WRAP) { weight = 1f })
+        clickable(row, onClick)
+        if (item.kind == YtItem.Kind.VIDEO) row.setOnLongClickListener { videoMenu(row, item); true }
+        return row.apply { layoutParams = lp(MATCH, WRAP) }
+    }
+
+    private fun videoMenu(anchor: View, item: YtItem) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add(0, 1, 0, if (lib.isWatchLater(item.url)) "Remove from Watch later" else "Watch later")
+        menu.menu.add(0, 2, 1, "Download…")
+        if (item.uploaderUrl != null) menu.menu.add(0, 3, 2, "Go to channel")
+        menu.menu.add(0, 4, 3, "Share")
+        menu.setOnMenuItemClickListener { mi ->
+            when (mi.itemId) {
+                1 -> Toast.makeText(this, if (lib.toggleWatchLater(item)) "Saved to Watch later" else "Removed from Watch later", Toast.LENGTH_SHORT).show()
+                2 -> YtDownloadDialog.show(this, item.title, item.uploader, "YouTube", item.url)
+                3 -> item.uploaderUrl?.let { u -> go { renderChannel(u, item.uploader) } }
+                4 -> share(item.title, item.url)
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun share(title: String, url: String) {
+        runCatching {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n$url"), "Share"))
+        }
+    }
+
+    private fun channelRow(url: String, name: String, avatar: String?, sub: String, onLongPress: (() -> Unit)? = null): View {
+        val row = hbox().apply {
+            background = interactiveBg(Color.TRANSPARENT, 12)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(surface(), 999)
+            clipToOutline = true
+        }
+        row.addView(img, lp(dp(48), dp(48)))
+        bindImage(img, avatar, dp(48), dp(48))
+        val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+        col.addView(text(name, 16f, fg(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        if (sub.isNotBlank()) col.addView(text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) })
+        row.addView(col, lp(0, WRAP) { weight = 1f })
+        clickable(row) { go { renderChannel(url, name) } }
+        onLongPress?.let { cb -> row.setOnLongClickListener { cb(); true } }
+        return row
+    }
+
+    /**
+     * Fills [container] from a paged source with a "Load more" button. [onPage] sees every page's items (for queues).
+     */
+    private fun paged(container: LinearLayout, empty: String, onPage: ((List<YtItem>) -> Unit)? = null, first: YtPage? = null, fetch: (Page?) -> YtPage) {
+        val status = note("Loading…")
+        container.addView(status)
+        fun applyPage(p: YtPage, isFirst: Boolean) {
+            container.removeView(status)
+            onPage?.invoke(p.items)
+            if (isFirst && p.items.isEmpty()) container.addView(note(empty))
+            p.items.forEach { container.addView(itemRow(it)) }
+            val next = p.next ?: return
+            lateinit var more: TextView
+            more = pill("Load more") {
+                more.isEnabled = false
+                more.text = "Loading…"
+                load({ fetch(next) }) { r ->
+                    container.removeView(more)
+                    r.onSuccess { applyPage(it, false) }.onFailure { container.addView(note(errorText(it))) }
+                }
+            }
+            container.addView(more, lp(WRAP, WRAP) { setMargins(dp(20), dp(8), 0, dp(8)) })
+        }
+        if (first != null) { applyPage(first, true); return }
+        load({ fetch(null) }) { r ->
+            r.onSuccess { applyPage(it, true) }.onFailure { e ->
+                status.text = errorText(e)
+                container.addView(pill("Retry") {
+                    container.removeAllViews()
+                    paged(container, empty, onPage, null, fetch)
+                }, lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, 0) })
+            }
+        }
+    }
+
+    // endregion
+
+    // region home
+
+    private fun renderHome() {
+        val body = page(null, false)
+        val head = hbox().apply { setPadding(dp(8), dp(4), dp(16), dp(4)) }
+        val back = FrameLayout(this).apply {
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            addView(icon(R.drawable.ic_back, 24, fg()), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            contentDescription = "Back to CosmiStream"
+        }
+        clickable(back) { finish() }
+        head.addView(back, lp(dp(48), dp(48)))
+        head.addView(text("YouTube", 24f, fg(), tfBold).apply { setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
+        body.addView(head)
+        val tabs = listOf("home" to "Trending", "subs" to "Subscriptions", "search" to "Search", "library" to "Library", "settings" to "Settings")
+        body.addView(chipRow(tabs.map { (id, label) -> chip(label, homeTab == id) { homeTab = id; show { renderHome() } } }))
+        when (homeTab) {
+            "subs" -> buildSubscriptions(body)
+            "search" -> buildSearch(body)
+            "library" -> buildLibrary(body)
+            "settings" -> buildSettings(body)
+            else -> buildTrending(body)
+        }
+    }
+
+    private fun buildTrending(body: LinearLayout) {
+        val kiosks = vbox()
+        body.addView(kiosks)
+        val list = vbox()
+        body.addView(list)
+        load({ YouTube.kiosks() }) { r ->
+            val ids = r.getOrNull().orEmpty().filter { it != "live" }
+            if (ids.size > 1) {
+                val names = mapOf("Trending" to "Trending", "trending_music" to "Music", "trending_gaming" to "Gaming",
+                    "trending_movies_and_shows" to "Movies & shows", "trending_podcasts_episodes" to "Podcasts")
+                kiosks.addView(chipRow(ids.map { id -> chip(names[id] ?: id, (kioskId ?: "") == id || (kioskId == null && id == ids.first())) {
+                    kioskId = id
+                    show { renderHome() }
+                } }))
+            }
+        }
+        // No chip picked yet: the first chart that works (YouTube retired the general Trending page in some regions).
+        var resolved: String? = kioskId
+        paged(list, "Nothing trending in your region right now.") { p ->
+            val id = resolved
+            when {
+                p != null -> YouTube.kiosk(id ?: "Trending", p)
+                id == null -> YouTube.trending().also { resolved = it.kiosk }
+                else -> YouTube.kiosk(id, null)
+            }
+        }
+    }
+
+    private fun buildSearch(body: LinearLayout) {
+        val field = EditText(this).apply {
+            hint = "Search YouTube"
+            setText(searchQuery)
+            setTextColor(fg())
+            setHintTextColor(muted())
+            textSize = 16f
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = rounded(Color.TRANSPARENT, 999, outline(), 1)
+            setPadding(dp(18), 0, dp(18), 0)
+        }
+        val results = vbox()
+        fun run() {
+            searchQuery = field.text.toString().trim()
+            results.removeAllViews()
+            if (searchQuery.isEmpty()) return
+            val q = searchQuery
+            val f = searchFilter
+            // A pasted video / channel / playlist link opens directly.
+            YouTube.videoIdOf(q)?.let { id -> openVideo(YtItem(YtItem.Kind.VIDEO, YouTube.watchUrl(id), "")); return }
+            if ("youtube.com/" in q && ("/channel/" in q || "/@" in q)) { go { renderChannel(q, "Channel") }; return }
+            if ("list=" in q) { go { renderPlaylist(q, "Playlist") }; return }
+            paged(results, "No results.") { p -> YouTube.search(q, f, p) }
+        }
+        field.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_DONE) { run(); true } else false
+        }
+        val row = hbox().apply { setPadding(dp(16), 0, dp(16), 0) }
+        row.addView(field, lp(0, dp(50)) { weight = 1f })
+        row.addView(pill("Search", primary = true) { run() }, lp(WRAP, dp(50)) { marginStart = dp(8) })
+        body.addView(row)
+        val filters = listOf(YouTube.FILTER_VIDEOS to "Videos", YouTube.FILTER_CHANNELS to "Channels", YouTube.FILTER_PLAYLISTS to "Playlists", YouTube.FILTER_ALL to "All")
+        body.addView(chipRow(filters.map { (id, label) -> chip(label, searchFilter == id) { searchFilter = id; show { renderHome() } } }).apply {
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        })
+        body.addView(results)
+        if (searchQuery.isNotEmpty()) run() else field.requestFocus()
+    }
+
+    private fun buildSubscriptions(body: LinearLayout) {
+        val subs = lib.subscriptions
+        if (subs.isEmpty()) {
+            body.addView(note("No subscriptions yet. Subscribe on a channel page, or import them from NewPipe, LibreTube or Google Takeout (Library → Import)."))
+            body.addView(pill("Import subscriptions") { importSubscriptions() }, lp(WRAP, WRAP) { setMargins(dp(20), dp(8), 0, 0) })
+            return
+        }
+        val head = hbox().apply { setPadding(dp(20), 0, dp(16), dp(4)) }
+        val status = text("${subs.size} channels", 13.5f, muted())
+        head.addView(status, lp(0, WRAP) { weight = 1f })
+        head.addView(pill("Refresh") { feedCache = null; show { renderHome() } })
+        body.addView(head)
+        val list = vbox()
+        body.addView(list)
+        fun fill(items: List<YtItem>) {
+            list.removeAllViews()
+            if (items.isEmpty()) list.addView(note("No recent uploads."))
+            items.take(150).forEach { list.addView(itemRow(it)) }
+        }
+        val cached = feedCache
+        if (cached != null && System.currentTimeMillis() - cached.first < FEED_CACHE_MS) {
+            fill(cached.second)
+            return
+        }
+        if (feedLoading) { list.addView(note("Updating your feed…")); return }
+        feedLoading = true
+        list.addView(note("Updating your feed…"))
+        val s = serial
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        val failed = java.util.concurrent.atomic.AtomicInteger()
+        val all = java.util.concurrent.ConcurrentLinkedQueue<YtItem>()
+        val remaining = java.util.concurrent.atomic.AtomicInteger(subs.size)
+        for (sub in subs) {
+            try {
+                feedPool.execute {
+                    runCatching { YouTube.feed(sub.url) }.onSuccess { all.addAll(it) }.onFailure { failed.incrementAndGet() }
+                    val n = done.incrementAndGet()
+                    main.post { if (s == serial && !isDestroyed) status.text = "Updating $n / ${subs.size}…" }
+                    if (remaining.decrementAndGet() == 0) {
+                        val merged = all.distinctBy { it.url }.sortedByDescending { it.uploadedAt }
+                        main.post {
+                            feedLoading = false
+                            feedCache = System.currentTimeMillis() to merged
+                            if (isDestroyed || s != serial) return@post
+                            status.text = "${subs.size} channels" + if (failed.get() > 0) " · ${failed.get()} couldn't be loaded" else ""
+                            fill(merged)
+                        }
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                return
+            }
+        }
+    }
+
+    private fun buildLibrary(body: LinearLayout) {
+        val history = lib.history
+        body.addView(sectionTitle("History"))
+        if (history.isEmpty()) body.addView(note(if (lib.historyEnabled) "Videos you watch show up here." else "Watch history is paused (Settings)."))
+        history.take(10).forEach { body.addView(itemRow(it.item)) }
+        if (history.size > 10) body.addView(pill("All history (${history.size})") { go { renderList("History", lib.history.map { it.item }) } }, lp(WRAP, WRAP) { setMargins(dp(20), dp(4), 0, 0) })
+        body.addView(sectionTitle("Watch later"))
+        val later = lib.watchLater
+        if (later.isEmpty()) body.addView(note("Long-press a video (or use the button on its page) to save it for later."))
+        later.take(10).forEach { body.addView(itemRow(it)) }
+        if (later.size > 10) body.addView(pill("All (${later.size})") { go { renderList("Watch later", lib.watchLater) } }, lp(WRAP, WRAP) { setMargins(dp(20), dp(4), 0, 0) })
+        if (later.isNotEmpty()) body.addView(pill("Play all") { openVideo(later.first(), later, 0) }, lp(WRAP, WRAP) { setMargins(dp(20), dp(8), 0, 0) })
+        body.addView(sectionTitle("Subscriptions (${lib.subscriptions.size})"))
+        val actions = hbox().apply { setPadding(dp(20), 0, dp(20), dp(8)) }
+        actions.addView(pill("Import") { importSubscriptions() })
+        actions.addView(pill("Export") { exportSubscriptions() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        body.addView(actions)
+        for (s in lib.subscriptions) {
+            body.addView(channelRow(s.url, s.name, s.avatar, "") {
+                AlertDialog.Builder(this).setTitle(s.name).setMessage("Unsubscribe?")
+                    .setPositiveButton("Unsubscribe") { _, _ -> lib.unsubscribe(s.url); feedCache = null; show { renderHome() } }
+                    .setNegativeButton("Cancel", null).show()
+            })
+        }
+    }
+
+    private fun renderList(title: String, items: List<YtItem>) {
+        val body = page(title, true)
+        if (items.isEmpty()) body.addView(note("Nothing here."))
+        items.forEach { body.addView(itemRow(it)) }
+    }
+
+    private fun importSubscriptions() {
+        onImport = { uri ->
+            if (uri != null) {
+                runNet {
+                    val r = runCatching {
+                        val textIn = contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
+                        YtLibraryCodec.parseImport(textIn)
+                    }
+                    main.post {
+                        r.onSuccess { list ->
+                            val added = lib.importSubscriptions(list)
+                            feedCache = null
+                            Toast.makeText(this, if (list.isEmpty()) "No YouTube channels found in that file" else "Imported $added new of ${list.size} channels", Toast.LENGTH_LONG).show()
+                            current()
+                        }.onFailure { Toast.makeText(this, "Couldn't read the file: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
+        }
+        runCatching { importDoc.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream", "*/*")) }
+            .onFailure { Toast.makeText(this, "No file picker available", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun exportSubscriptions() {
+        val json = YtLibraryCodec.exportNewPipe(lib.subscriptions)
+        onExport = { uri ->
+            if (uri != null) runNet {
+                val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }.isSuccess
+                main.post { Toast.makeText(this, if (ok) "Subscriptions exported (NewPipe format)" else "Export failed", Toast.LENGTH_SHORT).show() }
+            }
+        }
+        runCatching { exportDoc.launch("subscriptions.json") }
+    }
+
+    private fun buildSettings(body: LinearLayout) {
+        fun toggle(title: String, sub: String, key: String, def: Boolean, onChange: (Boolean) -> Unit = {}): View {
+            val r = hbox().apply { background = interactiveBg(Color.TRANSPARENT, 0); setPadding(dp(20), dp(12), dp(20), dp(12)) }
+            val col = vbox()
+            col.addView(text(title, 16f))
+            col.addView(text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) })
+            r.addView(col, lp(0, WRAP) { weight = 1f })
+            val sw = androidx.appcompat.widget.SwitchCompat(this).apply { isChecked = prefs.getBoolean(key, def); isFocusable = false; isClickable = false }
+            r.addView(sw)
+            clickable(r) {
+                sw.isChecked = !sw.isChecked
+                prefs.edit().putBoolean(key, sw.isChecked).apply()
+                onChange(sw.isChecked)
+            }
+            return r
+        }
+        fun action(title: String, sub: String, onClick: (TextView) -> Unit): View {
+            val r = vbox().apply { background = interactiveBg(Color.TRANSPARENT, 0); setPadding(dp(20), dp(12), dp(20), dp(12)) }
+            r.addView(text(title, 16f))
+            val s = text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) }
+            r.addView(s)
+            clickable(r) { onClick(s) }
+            return r
+        }
+        body.addView(sectionTitle("Playback"))
+        val heights = listOf(2160, 1440, 1080, 720, 480, 360)
+        body.addView(action("Default quality", "${prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)}p (lower automatically when not available)") { s ->
+            AlertDialog.Builder(this).setTitle("Default quality").setItems(heights.map { "${it}p" }.toTypedArray()) { _, i ->
+                prefs.edit().putInt(PREF_YT_MAX_HEIGHT, heights[i]).apply()
+                s.text = "${heights[i]}p"
+            }.show()
+        })
+        body.addView(toggle("Autoplay", "Play the next video in the queue or the first related one", PREF_AUTOPLAY, true))
+        body.addView(toggle("Background playback", "Keep playing audio with a media notification when you leave the app", PREF_BACKGROUND, true))
+        body.addView(toggle("Captions", "Turn on captions in your language when the channel provides them", PREF_CAPTIONS, false))
+        body.addView(toggle("Watch history", "Remember watched videos and resume positions on this device", PREF_HISTORY, true) { lib.historyEnabled = it })
+        body.addView(action("Clear watch history", "${lib.history.size} videos") { s ->
+            lib.clearHistory()
+            s.text = "Cleared"
+        })
+        body.addView(sectionTitle("SponsorBlock"))
+        body.addView(note("Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent."))
+        body.addView(toggle("SponsorBlock", "Skip sponsors and other segments", PREF_SB, true))
+        for ((cat, label) in SponsorBlock.CATEGORIES) {
+            val mode = sbMode(cat)
+            body.addView(action(label, modeLabel(mode)) { s ->
+                val modes = SponsorBlock.Mode.entries
+                AlertDialog.Builder(this).setTitle(label).setItems(modes.map { modeLabel(it) }.toTypedArray()) { _, i ->
+                    prefs.edit().putString(PREF_SB_CAT + cat, modes[i].name).apply()
+                    s.text = modeLabel(modes[i])
+                }.show()
+            })
+        }
+        body.addView(toggle("Return YouTube Dislike", "Show estimated dislikes (returnyoutubedislike.com)", PREF_RYD, false))
+        body.addView(sectionTitle("Downloads (yt-dlp)"))
+        body.addView(action("Update yt-dlp", "Fetch the newest yt-dlp release (YouTube changes often)") { s ->
+            s.text = "Updating…"
+            runNet {
+                val msg = YtDlp.update(this)
+                main.post { s.text = msg }
+            }
+        })
+        val ver = text("", 13f, muted()).apply { setPadding(dp(20), 0, dp(20), dp(8)) }
+        body.addView(ver)
+        runNet {
+            val v = YtDlp.version(this)
+            main.post { ver.text = "yt-dlp ${v ?: "not initialised"}" }
+        }
+        body.addView(note("No Google account is used: subscriptions, history and Watch later stay on this device. " +
+            "Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played."))
+    }
+
+    private fun sbMode(cat: String): SponsorBlock.Mode =
+        prefs.getString(PREF_SB_CAT + cat, null)?.let { runCatching { SponsorBlock.Mode.valueOf(it) }.getOrNull() } ?: SponsorBlock.defaultMode(cat)
+
+    private fun modeLabel(m: SponsorBlock.Mode) = when (m) {
+        SponsorBlock.Mode.SKIP -> "Skip automatically"
+        SponsorBlock.Mode.BUTTON -> "Show a skip button"
+        SponsorBlock.Mode.OFF -> "Off"
+    }
+
+    // endregion
+
+    // region channel & playlist
+
+    private fun renderChannel(url: String, name: String, tab: String? = null) {
+        val body = page(name, true)
+        val headBox = vbox()
+        body.addView(headBox)
+        val tabsBox = vbox()
+        body.addView(tabsBox)
+        val list = vbox()
+        body.addView(list)
+        headBox.addView(note("Loading channel…"))
+        load({ YouTube.channel(url) }) { r ->
+            headBox.removeAllViews()
+            r.onFailure { e -> headBox.addView(note(errorText(e))) }
+            r.onSuccess { c ->
+                val head = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
+                val img = ImageView(this).apply { background = rounded(surface(), 999); clipToOutline = true; scaleType = ImageView.ScaleType.CENTER_CROP }
+                head.addView(img, lp(dp(64), dp(64)))
+                bindImage(img, c.avatar, dp(64), dp(64))
+                val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+                col.addView(text(c.name + if (c.verified) " ✓" else "", 18f, fg(), tfBold))
+                col.addView(text(count(c.subscribers, "subscribers"), 13.5f, muted()).apply { setPadding(0, dp(4), 0, 0) })
+                head.addView(col, lp(0, WRAP) { weight = 1f })
+                lateinit var sub: TextView
+                fun label() = if (lib.isSubscribed(c.url)) "Subscribed" else "Subscribe"
+                sub = pill(label(), primary = !lib.isSubscribed(c.url)) {
+                    if (lib.isSubscribed(c.url)) lib.unsubscribe(c.url) else lib.subscribe(YtSubscription(c.url, c.name, c.avatar))
+                    feedCache = null
+                    sub.text = label()
+                }
+                head.addView(sub)
+                headBox.addView(head)
+                if (c.description.isNotBlank()) headBox.addView(text(c.description, 13.5f, muted()).apply {
+                    maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(20), 0, dp(20), dp(8))
+                })
+                val names = mapOf("videos" to "Videos", "shorts" to "Shorts", "livestreams" to "Live", "playlists" to "Playlists", "podcasts" to "Podcasts")
+                val tabs = c.tabs.filter { it.first in names }
+                val selected = tabs.firstOrNull { it.first == tab } ?: tabs.firstOrNull()
+                tabsBox.addView(chipRow(tabs.map { (id, _) -> chip(names[id] ?: id, id == selected?.first) { show { renderChannel(url, name, id) } } }))
+                val handler: ListLinkHandler = selected?.second ?: return@onSuccess
+                paged(list, "Nothing here.") { p -> YouTube.channelTab(handler, p) }
+            }
+        }
+    }
+
+    private fun renderPlaylist(url: String, title: String) {
+        val body = page(title, true)
+        val head = vbox()
+        body.addView(head)
+        val list = vbox()
+        body.addView(list)
+        head.addView(note("Loading playlist…"))
+        val queue = ArrayList<YtItem>()
+        load({ YouTube.playlist(url) }) { r ->
+            head.removeAllViews()
+            r.onFailure { head.addView(note(errorText(it))) }
+            r.onSuccess { pl ->
+                head.addView(text(pl.title, 18f, fg(), tfBold).apply { setPadding(dp(20), 0, dp(20), dp(4)) })
+                head.addView(text(listOf(pl.uploader, if (pl.count >= 0) "${pl.count} videos" else "").filter { it.isNotBlank() }.joinToString(" · "), 13.5f, muted()).apply {
+                    setPadding(dp(20), 0, dp(20), dp(8))
+                })
+                head.addView(pill("Play all", primary = true) { queue.firstOrNull()?.let { openVideo(it, queue.toList(), 0) } },
+                    lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, dp(8)) })
+                paged(list, "This playlist is empty.", onPage = { queue += it.filter { i -> i.kind == YtItem.Kind.VIDEO } }, first = pl.page) { p ->
+                    YouTube.playlistMore(url, p ?: throw IllegalStateException("no page"))
+                }
+            }
+        }
+    }
+
+    // endregion
+
+    // region video page & player
+
+    private var player: MpvPlayer? = null
+    private var playerBox: FrameLayout? = null
+    private var detailsView: View? = null
+    private var fullscreen = false
+    private var tickRunnable: Runnable? = null
+    private var hideRunnable: Runnable? = null
+    private var nowItem: YtItem? = null
+    private var nowVideo: YtVideo? = null
+    private var artwork: Bitmap? = null
+    private var queue: List<YtItem> = emptyList()
+    private var queueIndex = -1
+    /** The current video plays its audio stream only (quality "Audio only"). */
+    private var audioOnlyMode = false
+
+    /** Records the position of the current video and releases the player (leaving the page / switching video). */
+    private fun releaseVideo(keepService: Boolean = false) {
+        val p = player ?: return
+        p.poll()
+        val item = nowItem
+        if (item != null && p.durationMs > 0) lib.recordWatch(item, p.positionMs, p.durationMs)
+        tickRunnable?.let { main.removeCallbacks(it) }
+        hideRunnable?.let { main.removeCallbacks(it) }
+        tickRunnable = null
+        p.release()
+        player = null
+        playerBox = null
+        nowVideo = null
+        YtPlaybackBridge.controller = null
+        // Autoplay to the next video keeps the media service (it may not be startable again from the background).
+        if (!keepService) YtPlaybackService.stop(this)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (fullscreen) setFullscreen(false)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    private fun nextItem(): YtItem? {
+        if (queueIndex >= 0 && queueIndex + 1 < queue.size) return queue[queueIndex + 1]
+        if (!prefs.getBoolean(PREF_AUTOPLAY, true)) return null
+        val v = nowVideo ?: return null
+        val watched = lib.history.take(50).mapNotNull { YouTube.videoIdOf(it.item.url) }.toSet()
+        return v.related.firstOrNull { it.kind == YtItem.Kind.VIDEO && !it.isShort && !it.isLive && it.videoId !in watched }
+            ?: v.related.firstOrNull { it.kind == YtItem.Kind.VIDEO }
+    }
+
+    private fun playNext() {
+        val n = nextItem() ?: return
+        releaseVideo(keepService = true)
+        if (queueIndex >= 0 && queueIndex + 1 < queue.size) openVideo(n, queue, queueIndex + 1, replace = true) else openVideo(n, replace = true)
+    }
+
+    /** Opens the video page (and starts playback). [replace]: swap the current video page instead of stacking another. */
+    private fun openVideo(item: YtItem, q: List<YtItem> = emptyList(), index: Int = -1, replace: Boolean = false) {
+        val page = { renderVideo(item, q, index) }
+        releaseVideo()
+        if (replace) show(page) else go(page)
+    }
+
+    private fun layoutPlayer() {
+        val box = playerBox ?: return
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        box.layoutParams = if (fullscreen) LinearLayout.LayoutParams(MATCH, h) else LinearLayout.LayoutParams(MATCH, minOf(w * 9 / 16, (h * 0.62f).toInt()))
+        detailsView?.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        box.requestLayout()
+    }
+
+    private fun setFullscreen(on: Boolean) {
+        fullscreen = on
+        val ctl = WindowInsetsControllerCompat(window, window.decorView)
+        if (on) {
+            ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(WindowInsetsCompat.Type.systemBars())
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        layoutPlayer()
+    }
+
+    private fun renderVideo(item: YtItem, q: List<YtItem>, index: Int) {
+        queue = q
+        queueIndex = index
+        serial++
+        val s = serial
+        backHandler = { if (fullscreen) { setFullscreen(false); true } else false }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg()) }
+        val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        outer.addView(box)
+        playerBox = box
+        val scroll = ScrollView(this)
+        val details = vbox().apply { setPadding(0, dp(8), 0, dp(32)) }
+        scroll.addView(details)
+        outer.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        detailsView = scroll
+        rootContainer.removeAllViews()
+        rootContainer.addView(outer, FrameLayout.LayoutParams(MATCH, MATCH))
+        layoutPlayer()
+
+        nowItem = item
+        val spinner = ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(accent()) }
+        box.addView(spinner, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        details.addView(text(item.title.ifBlank { "Loading…" }, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0) })
+        if (item.uploader.isNotBlank()) details.addView(text(item.uploader, 14f, muted()).apply { setPadding(dp(16), dp(6), dp(16), 0) })
+
+        load({ YouTube.video(item.url) }) { r ->
+            r.onFailure { e ->
+                box.removeView(spinner)
+                box.addView(text(errorText(e), 15f, Color.WHITE).apply { gravity = Gravity.CENTER; setPadding(dp(24), 0, dp(24), 0) },
+                    FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+                details.addView(pill("Retry") { show { renderVideo(item, q, index) } }, lp(WRAP, WRAP) { setMargins(dp(16), dp(12), 0, 0) })
+            }
+            r.onSuccess { v ->
+                if (s != serial) return@onSuccess
+                box.removeView(spinner)
+                val full = item.copy(title = v.title, uploader = v.uploader, uploaderUrl = v.uploaderUrl, thumbnail = item.thumbnail ?: v.thumbnail,
+                    durationSec = v.durationSec, views = v.views, uploadedAt = v.uploadedAt, verified = v.uploaderVerified, isLive = v.isLive)
+                nowItem = full
+                nowVideo = v
+                artwork = null
+                v.thumbnail?.let { t -> images.load(t, dp(320), dp(180)) { artwork = it } }
+                startPlayer(box, full, v)
+                fillDetails(details, full, v)
+            }
+        }
+    }
+
+    private fun fillDetails(details: LinearLayout, item: YtItem, v: YtVideo) {
+        details.removeAllViews()
+        details.addView(text(v.title, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0); setLineSpacing(0f, 1.1f) })
+        val metaView = text(listOf(count(v.views, if (v.isLive) "watching" else "views"), v.uploadedText ?: ago(v.uploadedAt),
+            if (v.likes >= 0) "👍 " + count(v.likes, "").trim() else "").filter { it.isNotBlank() }.joinToString(" · "), 13.5f, muted()).apply {
+            setPadding(dp(16), dp(6), dp(16), dp(4))
+        }
+        details.addView(metaView)
+        if (prefs.getBoolean(PREF_RYD, false)) {
+            val s = serial
+            runNet {
+                val votes = runCatching { SponsorBlock.votes(v.id, UA) }.getOrNull()
+                main.post {
+                    if (s == serial && votes != null && votes.second >= 0) metaView.append(" · 👎 " + count(votes.second, "").trim())
+                }
+            }
+        }
+        // Channel row + subscribe.
+        val ch = hbox().apply { setPadding(dp(8), dp(6), dp(16), dp(6)) }
+        val chRow = channelRow(v.uploaderUrl ?: "", v.uploader + if (v.uploaderVerified) " ✓" else "", v.uploaderAvatar, count(v.subscribers, "subscribers"))
+        if (v.uploaderUrl == null) chRow.isClickable = false
+        ch.addView(chRow, lp(0, WRAP) { weight = 1f })
+        v.uploaderUrl?.let { cu ->
+            lateinit var sub: TextView
+            fun label() = if (lib.isSubscribed(cu)) "Subscribed" else "Subscribe"
+            sub = pill(label(), primary = !lib.isSubscribed(cu)) {
+                if (lib.isSubscribed(cu)) lib.unsubscribe(cu) else lib.subscribe(YtSubscription(cu, v.uploader, v.uploaderAvatar))
+                feedCache = null
+                sub.text = label()
+            }
+            ch.addView(sub)
+        }
+        details.addView(ch)
+        // Actions.
+        lateinit var later: View
+        later = chip(if (lib.isWatchLater(item.url)) "✓ Watch later" else "Watch later", false) {
+            val on = lib.toggleWatchLater(item)
+            ((later as TextView)).text = if (on) "✓ Watch later" else "Watch later"
+        }
+        val actions = mutableListOf(
+            later,
+            chip("Download", false) { YtDownloadDialog.show(this, v.title, v.uploader, "YouTube", v.url) },
+            chip("Share", false) { share(v.title, v.url) }
+        )
+        if (v.chapters.isNotEmpty()) actions += chip("Chapters (${v.chapters.size})", false) { showChapters(v) }
+        details.addView(chipRow(actions))
+        // Description with clickable timestamps.
+        if (v.description.isNotBlank()) {
+            val desc = text(linkify(v.description), 14f, blend(muted(), fg(), 0.4f)).apply {
+                setPadding(dp(16), dp(4), dp(16), dp(4))
+                setLineSpacing(0f, 1.2f)
+                maxLines = 5
+                ellipsize = TextUtils.TruncateAt.END
+                movementMethod = LinkMovementMethod.getInstance()
+            }
+            details.addView(desc)
+            var expanded = false
+            lateinit var more: TextView
+            more = clickable(text("Show more", 14f, accent(), tfBold).apply { setPadding(dp(16), dp(6), dp(16), dp(8)) }) {
+                expanded = !expanded
+                desc.maxLines = if (expanded) Int.MAX_VALUE else 5
+                more.text = if (expanded) "Show less" else "Show more"
+            }
+            details.addView(more)
+        }
+        if (v.chapters.isNotEmpty()) {
+            details.addView(sectionTitle("Chapters"))
+            for (c in v.chapters) {
+                details.addView(clickable(hbox().apply {
+                    background = interactiveBg(Color.TRANSPARENT, 10)
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                    addView(text(clock(c.startMs), 13.5f, accent(), tfBold), lp(dp(64), WRAP))
+                    addView(text(c.title, 14.5f, fg()), lp(0, WRAP) { weight = 1f })
+                }) { player?.seekTo(c.startMs) })
+            }
+        }
+        if (queueIndex >= 0 && queue.size > 1) {
+            details.addView(sectionTitle("Queue · ${queueIndex + 1} / ${queue.size}"))
+            queue.forEachIndexed { i, qi ->
+                if (i > queueIndex && i <= queueIndex + 10) details.addView(itemRow(qi) { openVideo(qi, queue, i, replace = true) })
+            }
+        }
+        val related = v.related.filter { it.kind != YtItem.Kind.CHANNEL }
+        if (related.isNotEmpty()) {
+            val head = hbox().apply { setPadding(0, 0, dp(16), 0) }
+            head.addView(sectionTitle("Up next"), lp(0, WRAP) { weight = 1f })
+            lateinit var auto: TextView
+            auto = chip("Autoplay: " + if (prefs.getBoolean(PREF_AUTOPLAY, true)) "on" else "off", false) {
+                val on = !prefs.getBoolean(PREF_AUTOPLAY, true)
+                prefs.edit().putBoolean(PREF_AUTOPLAY, on).apply()
+                auto.text = "Autoplay: " + if (on) "on" else "off"
+            } as TextView
+            head.addView(auto)
+            details.addView(head)
+            related.forEach { ri -> details.addView(itemRow(ri) { if (ri.kind == YtItem.Kind.VIDEO) openVideo(ri, replace = true) else go { renderPlaylist(ri.url, ri.title) } }) }
+        }
+    }
+
+    private val TIMESTAMP = Regex("(?<![\\d:])(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\d:])")
+    private val URL_RE = Regex("https?://[^\\s]+")
+
+    /** Description text with tappable timestamps (seek) and links (YouTube links open here, others in the browser). */
+    private fun linkify(desc: String): CharSequence {
+        val sb = SpannableStringBuilder(desc)
+        for (m in TIMESTAMP.findAll(desc)) {
+            val h = m.groupValues[1].toLongOrNull() ?: 0L
+            val ms = ((h * 3600) + m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()) * 1000
+            sb.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) { player?.seekTo(ms) }
+            }, m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        for (m in URL_RE.findAll(desc)) {
+            val url = m.value.trimEnd('.', ',', ')')
+            sb.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) {
+                    when {
+                        YouTube.videoIdOf(url) != null && ("youtube.com" in url || "youtu.be" in url) -> openVideo(YtItem(YtItem.Kind.VIDEO, url, ""), replace = true)
+                        else -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    }
+                }
+            }, m.range.first, m.range.first + url.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
+    }
+
+    private fun showChapters(v: YtVideo) {
+        val labels = v.chapters.map { clock(it.startMs) + "  " + it.title }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Chapters").setItems(labels) { _, i -> player?.seekTo(v.chapters[i].startMs) }.show()
+    }
+
+    /**
+     * Caption languages in priority order: the shared "preferred subtitle languages" setting
+     * (ISO 639-2 codes, see OnlineSubtitles) converted to YouTube's 2-letter codes, then device language, then English.
+     */
+    private fun preferredLangs(): List<String> {
+        val fromSettings = OnlineSubtitles.preferred(prefs).mapNotNull { iso639_1(it) }
+        return (fromSettings + listOfNotNull(prefs.getString("subtitle_language", null)?.takeIf { it.isNotBlank() },
+            Locale.getDefault().language, "en")).distinct()
+    }
+
+    /** "tur" -> "tr"; 2-letter codes pass through; unknown codes are dropped. */
+    private fun iso639_1(code: String): String? {
+        val c = code.lowercase(Locale.ROOT)
+        if (c.length == 2) return c
+        return Locale.getISOLanguages().firstOrNull { iso1 ->
+            runCatching { Locale(iso1).isO3Language }.getOrNull() == c
+        }
+    }
+
+    /** Creates the mpv player in [box], loads [v] and wires controls, SponsorBlock and background playback. */
+    private fun startPlayer(box: FrameLayout, item: YtItem, v: YtVideo) {
+        var onState: () -> Unit = {}
+        var onError: (String) -> Unit = {}
+        val p = try {
+            MpvPlayer(this, object : MpvPlayer.Listener {
+                override fun onStateChanged() = onState()
+                override fun onTracksChanged() = Unit
+                override fun onChaptersChanged() = Unit
+                override fun onError(message: String, httpStatus: Int) = onError(message)
+            })
+        } catch (t: Throwable) {
+            box.addView(text("Player unavailable: ${t.message}", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+            return
+        }
+        player = p
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        box.addView(p.view, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+
+        audioOnlyMode = prefs.getBoolean("yt_audio_only", false)
+        var audioOnly by ::audioOnlyMode
+        var quality: YtQuality = v.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)) ?: v.qualities.first()
+        val langs = preferredLangs()
+        fun loadAt(ms: Long) {
+            val q = YtStreamProxy.playable(if (audioOnly) v.audioOnly ?: quality else quality, LocalMedia.server)
+            val extras = StreamExtras.forYouTube(q, v.subtitles, langs)
+            p.setStreamOptions(extras.userAgent, null, if (q.height == 0) emptyList() else extras.audioUrls)
+            p.setExternalSubtitles(extras.subtitles)
+            p.setVideoEnabled(!audioOnly)
+            p.load(q.url, ms)
+        }
+        loadAt(if (v.isLive) 0L else lib.resumeMs(v.url))
+
+        // Overlay controls.
+        val overlay = FrameLayout(this).apply { setBackgroundColor(Color.argb(90, 0, 0, 0)) }
+        box.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        val bottom = vbox().apply { setPadding(dp(12), dp(4), dp(12), dp(8)) }
+        overlay.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        val segBar = SegmentBar(this)
+        val seek = SeekBar(this).apply {
+            max = 1
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#FF0033"))
+            thumbTintList = ColorStateList.valueOf(Color.parseColor("#FF0033"))
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
+            keyProgressIncrement = 10_000
+            contentDescription = "Seek"
+        }
+        val seekFrame = FrameLayout(this)
+        seekFrame.addView(segBar, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.CENTER_VERTICAL).apply { setMargins(dp(16), 0, dp(16), 0) })
+        seekFrame.addView(seek, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
+        bottom.addView(seekFrame, lp(MATCH, dp(32)))
+        val row = hbox()
+        fun ctl(res: Int, desc: String, mirror: Boolean = false, onClick: () -> Unit): FrameLayout = clickable(FrameLayout(this).apply {
+            background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
+            addView(icon(res, 22, Color.WHITE).apply { if (mirror) scaleX = -1f }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            contentDescription = desc
+        }, onClick)
+        val playBtn = ctl(R.drawable.ic_pause, "Play / pause") { p.togglePause() }
+        row.addView(ctl(R.drawable.ic_replay10, "Back 10 seconds") { p.seekBy(-10_000) }, lp(dp(42), dp(42)))
+        row.addView(playBtn, lp(dp(46), dp(46)) { marginStart = dp(8); marginEnd = dp(8) })
+        row.addView(ctl(R.drawable.ic_replay10, "Forward 10 seconds", mirror = true) { p.seekBy(10_000) }, lp(dp(42), dp(42)))
+        val time = text("0:00 / --:--", 12.5f, Color.WHITE, tfMedium).apply { setPadding(dp(10), 0, 0, 0) }
+        row.addView(time, lp(0, WRAP) { weight = 1f })
+        fun small(label: String, onClick: (TextView) -> Unit): TextView = text(label, 12.5f, Color.WHITE, tfBold).apply {
+            background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            clickable(this) { onClick(this) }
+        }
+        val qualityBtn = small(if (audioOnly) "Audio" else quality.label) { tv ->
+            val opts = v.qualities
+            AlertDialog.Builder(this).setTitle("Quality").setItems(opts.map { it.label + (it.codec?.let { c -> "  ·  " + c.substringBefore('.') } ?: "") }.toTypedArray()) { _, i ->
+                p.poll()
+                val pos = p.positionMs
+                val pick = opts[i]
+                audioOnly = pick.height == 0
+                prefs.edit().putBoolean("yt_audio_only", audioOnly).apply()
+                if (!audioOnly) {
+                    quality = pick
+                    if (pick.height in 1..4320) prefs.edit().putInt(PREF_YT_MAX_HEIGHT, maxOf(pick.height, 144)).apply()
+                }
+                tv.text = if (audioOnly) "Audio" else pick.label
+                loadAt(if (v.isLive) 0L else pos)
+            }.show()
+        }
+        val ccBtn = small("CC") { _ ->
+            val subs = p.tracks.filter { it.type == "sub" }
+            val labels = listOf("Off") + subs.map { it.label() }
+            AlertDialog.Builder(this).setTitle("Captions").setItems(labels.toTypedArray()) { _, i ->
+                p.selectTrack("sub", if (i == 0) null else subs[i - 1].id)
+            }.show()
+        }
+        val speedBtn = small("1×") { tv ->
+            val speeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
+            AlertDialog.Builder(this).setTitle("Speed").setItems(speeds.map { "${it}×" }.toTypedArray()) { _, i ->
+                p.speed = speeds[i]
+                tv.text = "${speeds[i]}×".replace(".0×", "×")
+            }.show()
+        }
+        val nextBtn = ctl(R.drawable.ic_skip_next, "Next video") { playNext() }
+        val fsBtn = small("⛶") { setFullscreen(!fullscreen) }
+        for (b in listOf<View>(ccBtn, speedBtn, qualityBtn)) row.addView(b, lp(WRAP, WRAP) { marginStart = dp(6) })
+        row.addView(nextBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
+        row.addView(fsBtn, lp(WRAP, WRAP) { marginStart = dp(6) })
+        bottom.addView(row, lp(MATCH, WRAP))
+        val chapterLabel = text("", 12.5f, withAlpha(Color.WHITE, 220), tfMedium).apply { setPadding(dp(14), dp(10), dp(14), 0) }
+        overlay.addView(chapterLabel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+
+        // SponsorBlock skip button + toast.
+        val skipBtn = text("", 13.5f, Color.BLACK, tfBold).apply {
+            background = interactiveBg(Color.WHITE, 999)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            visibility = View.GONE
+        }
+        box.addView(skipBtn, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(16), dp(90)) })
+        val toast = text("", 13.5f, Color.WHITE, tfMedium).apply {
+            background = rounded(Color.argb(220, 20, 20, 24), 999)
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            visibility = View.GONE
+        }
+        box.addView(toast, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.BOTTOM).apply { setMargins(dp(16), 0, 0, dp(90)) })
+        var segments: List<SponsorBlock.Segment> = emptyList()
+        val handled = HashSet<String>()
+        var undo: SponsorBlock.Segment? = null
+        val hideToast = Runnable { toast.visibility = View.GONE; undo = null }
+        clickable(toast) { undo?.let { u -> p.seekTo(u.startMs) }; toast.visibility = View.GONE }
+        if (prefs.getBoolean(PREF_SB, true) && !v.isLive) {
+            val cats = SponsorBlock.CATEGORIES.map { it.first }.filter { sbMode(it) != SponsorBlock.Mode.OFF }
+            val s = serial
+            runNet {
+                val segs = runCatching { SponsorBlock.segments(v.id, cats, UA) }.getOrDefault(emptyList())
+                main.post {
+                    if (s != serial || player !== p) return@post
+                    segments = segs
+                    segBar.segments = segs
+                }
+            }
+        }
+
+        // Show / hide controls.
+        fun showControls(focus: Boolean) {
+            overlay.visibility = View.VISIBLE
+            hideRunnable?.let { main.removeCallbacks(it) }
+            val r = Runnable { if (!p.paused && player === p) overlay.visibility = View.GONE }
+            hideRunnable = r
+            main.postDelayed(r, 4000)
+            if (focus && !playBtn.hasFocus()) playBtn.requestFocus()
+        }
+        p.view.setOnClickListener { if (overlay.visibility == View.VISIBLE) overlay.visibility = View.GONE else showControls(false) }
+        overlay.setOnClickListener { overlay.visibility = View.GONE }
+        showControls(false)
+
+        var dragging = false
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) { time.text = clock(progress.toLong()) + " / " + clock(p.durationMs); showControls(false) }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) { dragging = true }
+            override fun onStopTrackingTouch(sb: SeekBar) { dragging = false; p.seekTo(sb.progress.toLong()) }
+        })
+        seek.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                p.seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -10_000 else 10_000)
+                showControls(false)
+                true
+            } else false
+        }
+
+        onError = { msg ->
+            toast.text = "Playback error: $msg"
+            toast.visibility = View.VISIBLE
+        }
+        var lastRecord = 0L
+        var lastPlaying = false
+        val tick = object : Runnable {
+            override fun run() {
+                if (player !== p) return
+                p.poll()
+                val dur = p.durationMs
+                if (!dragging && dur > 0) {
+                    seek.max = dur.toInt()
+                    seek.progress = p.positionMs.toInt()
+                    segBar.durationMs = dur
+                }
+                time.text = clock(p.positionMs) + " / " + if (dur > 0) clock(dur) else if (v.isLive) "LIVE" else "--:--"
+                (playBtn.getChildAt(0) as ImageView).setImageResource(if (p.paused || p.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
+                v.chapters.lastOrNull { it.startMs <= p.positionMs }?.let { chapterLabel.text = it.title }
+                // SponsorBlock.
+                val seg = SponsorBlock.segmentAt(segments, p.positionMs)
+                if (seg != null && seg.uuid !in handled) {
+                    when (sbMode(seg.category)) {
+                        SponsorBlock.Mode.SKIP -> {
+                            handled += seg.uuid
+                            p.seekTo(seg.endMs)
+                            undo = seg
+                            toast.text = "Skipped ${SponsorBlock.label(seg.category).lowercase()} · Undo"
+                            toast.visibility = View.VISIBLE
+                            main.removeCallbacks(hideToast)
+                            main.postDelayed(hideToast, 5000)
+                        }
+                        SponsorBlock.Mode.BUTTON -> {
+                            if (skipBtn.visibility != View.VISIBLE) {
+                                skipBtn.text = "Skip ${SponsorBlock.label(seg.category).lowercase()} ›"
+                                skipBtn.visibility = View.VISIBLE
+                                clickable(skipBtn) { handled += seg.uuid; p.seekTo(seg.endMs); skipBtn.visibility = View.GONE }
+                            }
+                        }
+                        SponsorBlock.Mode.OFF -> Unit
+                    }
+                } else if (seg == null && skipBtn.visibility == View.VISIBLE) {
+                    skipBtn.visibility = View.GONE
+                }
+                val now = System.currentTimeMillis()
+                if (dur > 0 && now - lastRecord > 15_000) {
+                    lastRecord = now
+                    nowItem?.let { lib.recordWatch(it, p.positionMs, dur) }
+                }
+                val playing = p.fileLoaded && !p.paused && !p.eofReached
+                if (playing != lastPlaying) {
+                    lastPlaying = playing
+                    if (playing && prefs.getBoolean(PREF_BACKGROUND, true)) YtPlaybackService.start(this@YouTubeActivity)
+                }
+                if (p.eofReached && dur > 0 && !v.isLive) {
+                    nowItem?.let { lib.recordWatch(it, dur, dur) }
+                    if (nextItem() != null) { playNext(); return }
+                }
+                main.postDelayed(this, 250)
+            }
+        }
+        tickRunnable = tick
+        main.post(tick)
+        onState = { if (p.paused) showControls(false) }
+
+        YtPlaybackBridge.controller = object : YtPlaybackBridge.Controller {
+            override val title get() = v.title
+            override val artist get() = v.uploader
+            override val artwork get() = this@YouTubeActivity.artwork
+            override val isPlaying get() = player === p && p.fileLoaded && !p.paused && !p.eofReached
+            override val positionMs get() = p.positionMs
+            override val durationMs get() = p.durationMs
+            override val hasNext get() = nextItem() != null
+            override fun play() = p.play()
+            override fun pause() = p.pause()
+            override fun next() = playNext()
+            override fun seekTo(ms: Long) = p.seekTo(ms)
+            override fun stop() { p.pause() }
+        }
+
+        // D-pad on the player: OK shows the controls; left / right seek while they're hidden.
+        box.isFocusable = true
+        box.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN || player !== p) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { showControls(true); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (overlay.visibility != View.VISIBLE) { p.seekBy(-10_000); true } else false
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (overlay.visibility != View.VISIBLE) { p.seekBy(10_000); true } else false
+                else -> false
+            }
+        }
+        box.requestFocus()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val p = player
+        if (p != null && event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { p.togglePause(); return true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { p.play(); return true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.pause(); return true }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { playNext(); return true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { p.seekBy(10_000); return true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { p.seekBy(-10_000); return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // endregion
+}
+
+/** Thin bar under the seek bar marking SponsorBlock segments in their category colours. */
+private class SegmentBar(ctx: android.content.Context) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    var segments: List<SponsorBlock.Segment> = emptyList()
+        set(value) { field = value; invalidate() }
+    var durationMs: Long = 0L
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    override fun onDraw(canvas: Canvas) {
+        val d = durationMs
+        if (d <= 0) return
+        for (s in segments) {
+            paint.color = SponsorBlock.color(s.category)
+            val l = width * (s.startMs.toFloat() / d)
+            val r = width * (s.endMs.toFloat() / d)
+            canvas.drawRect(l, 0f, maxOf(r, l + 2f), height.toFloat(), paint)
+        }
+    }
+}

@@ -109,6 +109,8 @@ class MpvPlayer(
     var buffering = false; private set
     var eofReached = false; private set
     var fileLoaded = false; private set
+    /** Counts FILE_LOADED events (a reload / stream switch starts a new file without this player's subtitles). */
+    var loadSerial = 0; private set
 
     var tracks: List<Track> = emptyList(); private set
     var chapters: List<MediaChapter> = emptyList(); private set
@@ -180,6 +182,7 @@ class MpvPlayer(
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 fileLoaded = true
+                loadSerial++
                 // `start` is a global option: don't let it apply to a later reload.
                 runCatching { mpv.setPropertyString("start", "none") }
                 // "auto": add without selecting, so mpv's slang/default selection still decides; the track picker lists them.
@@ -246,6 +249,23 @@ class MpvPlayer(
         readTracks()
         listener.onTracksChanged()
         return after > before
+    }
+
+    /**
+     * Adds a downloaded online subtitle ([path]) to the current file, selecting it when [select]. Returns the new mpv
+     * track id, or null when mpv couldn't load it.
+     */
+    fun addOnlineSubtitle(path: String, title: String, lang: String?, select: Boolean): Int? {
+        if (released || !fileLoaded) return null
+        val before = mpv.getPropertyInt("track-list/count") ?: 0
+        val cmd = arrayListOf("sub-add", path, if (select) "select" else "auto", title)
+        if (lang != null) cmd += lang
+        runCatching { mpv.command(cmd.toTypedArray()) }
+        val after = mpv.getPropertyInt("track-list/count") ?: 0
+        val id = if (after > before) mpv.getPropertyInt("track-list/${after - 1}/id") else null
+        readTracks()
+        listener.onTracksChanged()
+        return id
     }
 
     /** The [ExternalSub.key] of subtitle track [trackId] when it is one of ours, else null. */
@@ -337,6 +357,29 @@ class MpvPlayer(
     fun setExternalSubtitles(subs: List<ExternalSub>) {
         externalSubs = subs
     }
+
+    // region per-stream options (official sources: YouTube DASH audio, IPTV User-Agent / Referer)
+
+    /**
+     * Options for the files loaded from now on: [userAgent] / [referrer] (null = the app defaults) and external audio
+     * files played alongside the video (YouTube's separate DASH audio). Commas in values are fine here (unlike
+     * [setHttpHeaders]): each value is set as a single list item.
+     */
+    fun setStreamOptions(userAgent: String?, referrer: String?, audioFiles: List<String>) {
+        if (released) return
+        runCatching { mpv.setPropertyString("user-agent", userAgent ?: USER_AGENT) }
+        runCatching { mpv.setPropertyString("referrer", referrer.orEmpty()) }
+        runCatching { mpv.command(arrayOf("change-list", "audio-files", "clr", "")) }
+        for (a in audioFiles) runCatching { mpv.command(arrayOf("change-list", "audio-files", "append", a)) }
+    }
+
+    /** Video decoding on / off for the current and later files (audio-only / background playback). */
+    fun setVideoEnabled(enabled: Boolean) {
+        if (released || audioOnly) return
+        runCatching { mpv.setPropertyString("vid", if (enabled) "auto" else "no") }
+    }
+
+    // endregion
 
     private fun loadNow(url: String, startMs: Long) {
         loadsIssued++

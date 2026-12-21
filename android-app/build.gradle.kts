@@ -15,6 +15,15 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-alpha"
+        // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
+        // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
+        // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
+        val traktClientId = (providers.gradleProperty("TRAKT_CLIENT_ID").orNull ?: providers.environmentVariable("TRAKT_CLIENT_ID").orNull)
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: "29ptKY0HRLr8MqeK7j8JAIa1YKGjzVIvrUcIx-SnCmQ"
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${traktClientId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }}\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
     // libtorrent4j ships native libs for 4 ABIs; build one small APK per ABI plus a universal APK
     // (x86/x86_64 kept for emulators and x86 Android TV boxes).
@@ -61,7 +70,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor uses Java 9+ library APIs (List.of, Optional.isEmpty, …) missing below API 33/34.
+        isCoreLibraryDesugaringEnabled = true
     }
+}
+
+// QrCodeTest writes PBM files for checking with zbarimg when run with -Pqr.dump=<dir>.
+tasks.withType<Test>().configureEach {
+    providers.gradleProperty("qr.dump").orNull?.let { systemProperty("qr.dump", it) }
 }
 
 kotlin {
@@ -87,8 +103,22 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-35")
+    // Official YouTube channel episodes (search + stream resolution); GPLv3 like this app. v0.27.1 is the newest tag
+    // built without a Kotlin stdlib dependency (v0.27.2 pulls kotlin-stdlib 2.5, newer than this build's compiler).
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {
+        // Its protobuf-lite messages run on the full protobuf runtime UnifiedPush's Tink already brings (the full
+        // runtime contains the lite classes; both together are duplicate classes).
+        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+    }
+    // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
+    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     // JVM unit tests for the pure notification logic (real org.json instead of android.jar's stubs).
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Live-service checks (YouTube / iptv-org / Pluto TV) are skipped unless COSMISTREAM_LIVE_TESTS=1 is set.
 }

@@ -11,3 +11,26 @@
 # Keep line numbers in crash reports; the mapping file (build/outputs/mapping/release) maps names back.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# NewPipeExtractor (official YouTube channels): the timeago patterns are looked up by class name per language,
+# Rhino runs YouTube's player JavaScript (n / signature deobfuscation) and creates classes reflectively, and the
+# protobuf-lite request messages are (de)serialised through reflection on their fields.
+-keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
+-keep class org.schabi.newpipe.extractor.services.youtube.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-keep class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn javax.script.**
+-dontwarn java.beans.**
+-dontwarn jdk.dynalink.**
+-dontwarn org.jsoup.**
+-dontwarn com.google.re2j.**
+-dontwarn javax.annotation.**
+
+# youtubedl-android (yt-dlp downloads): Jackson maps yt-dlp's JSON onto these classes by reflection.
+-keep class com.yausername.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn com.fasterxml.jackson.databind.ext.**
+-dontwarn org.apache.commons.compress.**

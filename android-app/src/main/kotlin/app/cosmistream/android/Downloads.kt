@@ -61,6 +61,14 @@ object Downloads {
         @Volatile var stop: Stop? = null
         @Volatile var conn: HttpURLConnection? = null
         @Volatile var seeding = false
+        /** yt-dlp process id while a yt-dlp job runs. */
+        @Volatile var processId: String? = null
+    }
+
+    /** Stops a job's network IO (HTTP connection or yt-dlp process) so its thread notices [Job.stop]. */
+    private fun interrupt(job: Job) {
+        runCatching { job.conn?.disconnect() }
+        job.processId?.let { YtDlp.cancel(it) }
     }
 
     private val lock = Any()
@@ -205,6 +213,64 @@ object Downloads {
         return null
     }
 
+    // region yt-dlp (official YouTube uploads)
+
+    /** Adds a yt-dlp download of [pageUrl] with [options] (see [YtDlp.optionsFor]). */
+    fun enqueueYtDlp(ctx: Context, title: String, subtitle: String, source: String, pageUrl: String, options: List<String>): String? {
+        init(ctx)
+        synchronized(lock) {
+            records.values.firstOrNull { it.kind == DownloadRecord.KIND_YTDLP && it.url == pageUrl && it.options == options && it.state != DlState.FAILED }
+                ?.let { return "Already in Downloads" }
+            val r = DownloadRecord(
+                id = UUID.randomUUID().toString(), kind = DownloadRecord.KIND_YTDLP, title = title, subtitle = subtitle, source = source,
+                url = pageUrl, dir = File(baseDir(app), "youtube").path, createdAt = System.currentTimeMillis(), options = options
+            )
+            records[r.id] = r
+        }
+        changed()
+        return null
+    }
+
+    private fun runYtDlpJob(job: Job) = runJob(job, torrent = false, ytdlp = true)
+
+    private fun runYtDlp(job: Job) {
+        val r = get(job.id) ?: return
+        val url = r.url ?: run { fail(job.id, "Missing video URL"); return }
+        setLive(job.id, DownloadLive(stage = "Starting yt-dlp…"))
+        notifyListeners()
+        job.processId = job.id
+        var lastTick = 0L
+        val file = try {
+            YtDlp.download(app, url, File(r.dir), r.options, job.id) { pct, eta, line ->
+                val now = System.currentTimeMillis()
+                if (now - lastTick < 500L) return@download
+                lastTick = now
+                val stage = when {
+                    line.contains("[Merger]") || line.contains("[ExtractAudio]") || line.contains("[VideoConvertor]") -> "Converting…"
+                    line.contains("[Embed") || line.contains("[Metadata]") -> "Embedding…"
+                    pct <= 0f -> "Preparing…"
+                    eta > 0 -> DownloadMath.formatEta(eta) + " left"
+                    else -> null
+                }
+                // yt-dlp reports a percentage, not bytes: progress is kept as per-mille of a nominal 1000.
+                update(job.id) { it.copy(totalBytes = 1000L, doneBytes = (pct * 10).toLong().coerceIn(0L, 1000L)) }
+                setLive(job.id, DownloadLive(stage = stage))
+                notifyListeners()
+            }
+        } catch (t: Throwable) {
+            if (job.stop != null) return
+            fail(job.id, "yt-dlp: " + (t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }?.take(200) ?: t.javaClass.simpleName))
+            return
+        } finally {
+            job.processId = null
+        }
+        if (job.stop != null) return
+        update(job.id) { it.copy(dir = file.parent ?: it.dir, fileName = file.name, totalBytes = file.length(), doneBytes = file.length()) }
+        complete(job.id)
+    }
+
+    // endregion
+
     fun enqueueTorrent(ctx: Context, title: String, subtitle: String, source: String, infoHash: String, fileIdx: Int?, trackers: List<String>): String? {
         init(ctx)
         val hash = infoHash.trim().lowercase()
@@ -229,7 +295,7 @@ object Downloads {
             jobs[id]?.let { job ->
                 if (job.seeding) return@let
                 job.stop = Stop.PAUSE
-                runCatching { job.conn?.disconnect() }
+                interrupt(job)
             }
             if (r.state.isActive) records[id] = r.copy(state = DlState.PAUSED)
         }
@@ -266,7 +332,7 @@ object Downloads {
             if (job != null) {
                 pendingDeletes[id] = r
                 job.stop = Stop.CANCEL
-                runCatching { job.conn?.disconnect() }
+                interrupt(job)
             } else {
                 io.execute { deleteFiles(r) }
             }
@@ -375,7 +441,7 @@ object Downloads {
                 if (job.stop != null) continue
                 if (!allowed) {
                     job.stop = if (job.seeding) Stop.PAUSE else Stop.NETWORK
-                    runCatching { job.conn?.disconnect() }
+                    interrupt(job)
                 } else if (job.seeding && !seedAfter()) {
                     job.stop = Stop.PAUSE
                 }
@@ -399,15 +465,15 @@ object Downloads {
         for (id in toStart) {
             val job = synchronized(lock) { jobs[id] } ?: continue
             val r = get(id) ?: continue
-            Thread({ runJob(job, r.isTorrent) }, "cosmistream-download").apply { isDaemon = true; start() }
+            Thread({ if (r.kind == DownloadRecord.KIND_YTDLP) runYtDlpJob(job) else runJob(job, r.isTorrent) }, "cosmistream-download").apply { isDaemon = true; start() }
         }
         notifyListeners()
         if (hasWork()) DownloadService.start(app)
     }
 
-    private fun runJob(job: Job, torrent: Boolean) {
+    private fun runJob(job: Job, torrent: Boolean, ytdlp: Boolean = false) {
         try {
-            if (torrent) runTorrent(job) else runHttp(job)
+            if (ytdlp) runYtDlp(job) else if (torrent) runTorrent(job) else runHttp(job)
         } catch (t: Throwable) {
             Log.w(TAG, "Download job crashed", t)
             fail(job.id, t.message ?: t.javaClass.simpleName)
@@ -459,6 +525,12 @@ object Downloads {
         } else {
             File(r.dir, ".${r.id}.part").delete()
             r.fileName?.let { File(r.dir, it).takeIf { f -> f.isFile }?.delete() }
+            // yt-dlp: its partial / intermediate files are named "… [<video id>].…".
+            if (r.kind == DownloadRecord.KIND_YTDLP && r.state != DlState.COMPLETED) {
+                r.url?.let { YouTube.videoIdOf(it) }?.let { vid ->
+                    File(r.dir).listFiles()?.filter { it.name.contains("[$vid]") }?.forEach { it.delete() }
+                }
+            }
         }
     }
 
@@ -727,7 +799,7 @@ object Downloads {
         synchronized(lock) {
             for (job in jobs.values) {
                 job.stop = if (job.seeding) Stop.PAUSE else Stop.NETWORK
-                runCatching { job.conn?.disconnect() }
+                interrupt(job)
             }
         }
     }

@@ -364,6 +364,14 @@ internal class JellyfinClient(
         return parseItem(o) ?: throw unexpected(null)
     }
 
+    /** The item's IMDb id from its ProviderIds ("tt…"), or null (online subtitles / Trakt scrobbling). */
+    fun imdbId(id: String): String? {
+        val s = requireSession()
+        val ids = getJson("/Users/${enc(s.userId)}/Items/${enc(id)}?Fields=ProviderIds").optJSONObject("ProviderIds") ?: return null
+        val key = ids.keys().asSequence().firstOrNull { it.equals("Imdb", ignoreCase = true) } ?: return null
+        return ids.optString(key).trim().takeIf { Regex("""tt\d{1,12}""").matches(it) }
+    }
+
     fun seasons(seriesId: String): List<JfItem> {
         val s = requireSession()
         return parseItems(getJson("/Shows/${enc(seriesId)}/Seasons?UserId=${enc(s.userId)}&Fields=$LIST_FIELDS"))
