@@ -9409,7 +9409,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     return@runCatching
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
+                // The list endpoint (newest first) includes pre-releases; /releases/latest would skip them.
+                val json = org.json.JSONArray(body).optJSONObject(0) ?: JSONObject()
                 val tag = json.optString("tag_name").removePrefix("v").removePrefix("V")
                 val htmlUrl = json.optString("html_url", RELEASES_PAGE_URL)
                 var apkUrl: String? = null
@@ -9507,7 +9508,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha"
+        private const val CURRENT_VERSION = "0.1.0-alpha.1"
         private const val HERO_ROTATE_MS = 8_000L
         private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
         private const val TAG_SHELL = "shell"
@@ -9527,7 +9528,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             "tt3091421" to "blender:wing-it"
         )
         private const val RELEASES_API_URL =
-            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases/latest"
+            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=1"
         private const val RELEASES_PAGE_URL =
             "https://codefloe.com/BarisBayraktar/CosmiStream/releases"
     }

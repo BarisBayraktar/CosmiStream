@@ -15,7 +15,29 @@ data class SemVer(
         // Stable release (preRelease == null) is newer than any pre-release of the same version
         if (preRelease == null) return 1
         if (other.preRelease == null) return -1
-        return preRelease.compareTo(other.preRelease)
+        return comparePreRelease(preRelease, other.preRelease)
+    }
+
+    /**
+     * SemVer 2.0 pre-release precedence: dot-separated identifiers compared left to right, numeric ones
+     * numerically and below alphanumeric ones; a shorter list that is a prefix of a longer one sorts first
+     * (alpha < alpha.1 < alpha.2 < alpha.10 < beta).
+     */
+    private fun comparePreRelease(a: String, b: String): Int {
+        val x = a.split('.')
+        val y = b.split('.')
+        for (i in 0 until minOf(x.size, y.size)) {
+            val nx = x[i].toLongOrNull()
+            val ny = y[i].toLongOrNull()
+            val c = when {
+                nx != null && ny != null -> nx.compareTo(ny)
+                nx != null -> -1
+                ny != null -> 1
+                else -> x[i].compareTo(y[i])
+            }
+            if (c != 0) return c
+        }
+        return x.size.compareTo(y.size)
     }
 
     override fun toString(): String =

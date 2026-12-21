@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import java.net.URI
 import java.net.http.HttpClient
@@ -124,11 +123,14 @@ class ReleaseUpdateChecker(
 
     companion object {
         const val DEFAULT_CODEFLOE_API_URL: String =
-            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases/latest"
+            // Not /releases/latest: that skips pre-releases, and CosmiStream's alphas are published as pre-releases.
+            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=1"
         const val MAX_PACKAGE_BYTES: Long = 350L * 1024L * 1024L // 350 MiB
 
+        /** Parses one release object, or the first (newest) entry of a release list. */
         internal fun parseRelease(json: String): ReleaseInfo? {
-            val root = SafeHttp.json.parseToJsonElement(json).jsonObject
+            val element = SafeHttp.json.parseToJsonElement(json)
+            val root = (if (element is JsonArray) element.firstOrNull() else element) as? JsonObject ?: return null
             val tag = (root["tag_name"] as? JsonPrimitive)?.contentOrNull?.trim()
                 ?.takeIf { it.isNotEmpty() } ?: return null
             val version = tag.removePrefix("v").removePrefix("V")

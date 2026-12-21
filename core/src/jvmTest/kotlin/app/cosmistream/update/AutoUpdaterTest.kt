@@ -16,6 +16,12 @@ class AutoUpdaterTest {
         assertTrue(ReleaseAssetMatcher.isNewer("0.9.9", "1.0.0"))
         assertFalse(ReleaseAssetMatcher.isNewer("0.2.0", "0.1.0-alpha"))
         assertFalse(ReleaseAssetMatcher.isNewer("0.1.0-alpha", "0.1.0-alpha"))
+        // SemVer pre-release identifiers: prefix < longer, numeric parts compared as numbers.
+        assertTrue(ReleaseAssetMatcher.isNewer("0.1.0-alpha", "v0.1.0-alpha.1"))
+        assertTrue(ReleaseAssetMatcher.isNewer("0.1.0-alpha.9", "0.1.0-alpha.10"))
+        assertTrue(ReleaseAssetMatcher.isNewer("0.1.0-alpha.2", "0.1.0-beta"))
+        assertFalse(ReleaseAssetMatcher.isNewer("0.1.0-alpha.1", "0.1.0-alpha"))
+        assertFalse(ReleaseAssetMatcher.isNewer("0.1.0", "0.1.0-alpha.1"))
     }
 
     @Test
@@ -57,5 +63,8 @@ class AutoUpdaterTest {
         assertEquals("v0.2.0", release.tagName)
         assertEquals(1, release.assets.size)
         assertEquals(45_000_000L, release.assets[0].sizeBytes)
+        // The release list endpoint (newest first) is parsed from its first entry.
+        assertEquals("v0.2.0", ReleaseUpdateChecker.parseRelease("[$sample]")?.tagName)
+        assertNull(ReleaseUpdateChecker.parseRelease("[]"))
     }
 }

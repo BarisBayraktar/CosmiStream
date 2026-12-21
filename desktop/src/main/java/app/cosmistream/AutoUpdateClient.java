@@ -25,9 +25,11 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.1.0-alpha";
+  static final String CURRENT_VERSION = "0.1.0-alpha.1";
   static final String RELEASES_API_URL =
-      "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases/latest";
+      // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
+      // tag_name and asset URLs in the response all belong to that one release.
+      "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=1";
   static final String RELEASES_PAGE_URL =
       "https://codefloe.com/BarisBayraktar/CosmiStream/releases";
 
@@ -196,27 +198,31 @@ final class AutoUpdateClient {
     } catch (IOException ignored) {}
   }
 
+  /** SemVer 2.0 precedence, including pre-release identifiers (0.1.0-alpha < 0.1.0-alpha.1 < 0.1.0). */
   static boolean isNewer(String current, String candidate) {
-    int[] a = parseSemVer(current);
-    int[] b = parseSemVer(candidate);
+    Matcher a = semVer(current);
+    Matcher b = semVer(candidate);
     if (a == null || b == null) return false;
-    for (int i = 0; i < 4; i++) {
-      if (b[i] != a[i]) return b[i] > a[i];
+    for (int i = 1; i <= 3; i++) {
+      int c = Long.compare(Long.parseLong(b.group(i)), Long.parseLong(a.group(i)));
+      if (c != 0) return c > 0;
     }
-    return false;
+    String pa = a.group(4), pb = b.group(4);
+    if (pa == null || pb == null) return pa != null && pb == null; // a release beats its pre-releases
+    String[] x = pb.split("\\."), y = pa.split("\\.");
+    for (int i = 0; i < Math.min(x.length, y.length); i++) {
+      boolean nx = x[i].matches("\\d+"), ny = y[i].matches("\\d+");
+      int c = nx && ny ? Long.compare(Long.parseLong(x[i]), Long.parseLong(y[i]))
+          : nx ? -1 : ny ? 1 : x[i].compareTo(y[i]);
+      if (c != 0) return c > 0;
+    }
+    return x.length > y.length;
   }
 
-  private static int[] parseSemVer(String raw) {
+  private static Matcher semVer(String raw) {
     if (raw == null) return null;
     Matcher m = Pattern.compile("^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?$").matcher(raw.trim());
-    if (!m.matches()) return null;
-    int preRank = (m.group(4) == null || m.group(4).isEmpty()) ? 1 : 0;
-    return new int[]{
-        Integer.parseInt(m.group(1)),
-        Integer.parseInt(m.group(2)),
-        Integer.parseInt(m.group(3)),
-        preRank
-    };
+    return m.matches() ? m : null;
   }
 
   private static String extractString(String json, String key) {

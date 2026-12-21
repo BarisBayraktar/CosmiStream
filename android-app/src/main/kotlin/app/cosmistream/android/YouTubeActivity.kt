@@ -69,7 +69,7 @@ class YouTubeActivity : AppCompatActivity() {
         const val EXTRA_PAGE = "yt_page"
         const val EXTRA_URL = "yt_url"
         const val PAGE_SETTINGS = "settings"
-        private const val UA = "CosmiStream-Android/0.1.0-alpha"
+        private const val UA = "CosmiStream-Android/0.1.0-alpha.1"
         private const val PREF_SB = "yt_sponsorblock"
         private const val PREF_SB_CAT = "yt_sb_mode_"
         private const val PREF_RYD = "yt_ryd"

@@ -29,7 +29,8 @@ jobs:
         run: |
           # Without the secret the release APKs are signed with the runner's debug key.
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            # Strip whitespace/line breaks a copy-paste may add; anything else invalid still fails here.
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "COSMISTREAM_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
       - name: Run core tests and build Android release APKs (R8)
