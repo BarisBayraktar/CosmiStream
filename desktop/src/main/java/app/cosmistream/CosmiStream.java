@@ -2362,6 +2362,11 @@ public final class CosmiStream {
       @Override public boolean autoLoadSubtitles() {
         return !"false".equalsIgnoreCase(prefs.getProperty(OnlineSubtitles.PREF_AUTOLOAD, "true"));
       }
+
+      @Override public String ageRating(PlayerOverlay.Media media) {
+        if ("false".equalsIgnoreCase(prefs.getProperty("player.rating", "true"))) return null;
+        return trakt.certification(media.imdbId(), media.isEpisode());
+      }
     };
   }
 

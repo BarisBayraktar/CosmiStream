@@ -101,6 +101,9 @@ final class PlayerOverlay extends JPanel {
     List<String> subtitleLanguages();
 
     boolean autoLoadSubtitles();
+
+    /** Age rating of what is playing ("TV-MA", "R"), or null. Blocking; called on a background thread. */
+    default String ageRating(Media media) { return null; }
   }
 
   static volatile Services services;
@@ -297,6 +300,9 @@ final class PlayerOverlay extends JPanel {
   private final Spinner spinner = new Spinner();
   private final JLabel loadingTitle = new JLabel(" ");
   private final JLabel loadingStatus = new JLabel(" ");
+  /** Age rating shown under the title for a few seconds when playback starts (red bar, "TV-MA", its meaning). */
+  private final RatingCard ratingCard = new RatingCard();
+  private boolean ratingRequested;
   private boolean chromeShown = true;
   /** The chrome window is hidden while the app window is inactive or minimized (it must not float over other apps). */
   private boolean chromeSuspended;
@@ -454,6 +460,7 @@ final class PlayerOverlay extends JPanel {
     }
     scrobble(paused ? "pause" : "start");
     requestOnlineSubtitles();
+    requestAgeRating();
     if (ctx != null) {
       ctx.skipSegments(list -> {
         if (stopped) return;
@@ -461,6 +468,48 @@ final class PlayerOverlay extends JPanel {
         seekBar.repaint();
       });
     }
+  }
+
+  /** Looks the age rating up once per playback and shows it for 7 s (floating chrome only). */
+  private void requestAgeRating() {
+    Services svc = services;
+    Media md = media();
+    if (!floating || ratingRequested || svc == null || md == null || md.imdbId() == null) return;
+    ratingRequested = true;
+    Thread t = new Thread(() -> {
+      String rating = svc.ageRating(md);
+      if (rating == null || rating.isBlank()) return;
+      SwingUtilities.invokeLater(() -> {
+        if (stopped) return;
+        ratingCard.set(rating, ratingMeaning(rating));
+        ratingCard.setVisible(true);
+        chromeLayer.relayout();
+        Timer hide = new Timer(7000, e -> {
+          ratingCard.setVisible(false);
+          chromeLayer.relayout();
+        });
+        hide.setRepeats(false);
+        hide.start();
+      });
+    }, "cosmistream-age-rating");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Plain-words meaning of the US TV and film ratings (others are shown without one). */
+  static String ratingMeaning(String rating) {
+    return switch (rating.trim().toUpperCase(Locale.ROOT)) {
+      case "TV-Y" -> "Suitable for all children";
+      case "TV-Y7", "TV-Y7-FV" -> "For children 7 and older";
+      case "TV-G", "G" -> "General audiences";
+      case "TV-PG", "PG" -> "Parental guidance suggested";
+      case "TV-14" -> "Parents strongly cautioned \u00B7 14+";
+      case "PG-13" -> "Parents strongly cautioned \u00B7 13+";
+      case "TV-MA" -> "Mature audiences only";
+      case "R" -> "Restricted \u00B7 under 17 with a parent";
+      case "NC-17" -> "Adults only";
+      default -> null;
+    };
   }
 
   // ---------------------------------------------------------------- skip segments (SponsorBlock)
@@ -1437,6 +1486,8 @@ final class PlayerOverlay extends JPanel {
 
     if (floating) {
       buildLoadingCard();
+      ratingCard.setVisible(false);
+      chromeLayer.add(ratingCard);
       chromeLayer.add(controlsBar);
       chromeLayer.add(skipBar);
       chromeLayer.add(upNextBar);
@@ -2553,6 +2604,11 @@ final class PlayerOverlay extends JPanel {
       int tlMax = Math.max(180, right - m - (topRight.isVisible() ? tr.width + 12 : 0));
       topLeft.setBounds(m, m, Math.min(tl.width, tlMax), topH);
 
+      if (ratingCard.isVisible()) {
+        Dimension rd = ratingCard.getPreferredSize();
+        ratingCard.setBounds(m, m + topH + 12, Math.min(rd.width, right - m), rd.height);
+      }
+
       int bw = Math.max(200, right - m);
       int bh = controlsBar.getPreferredSize().height;
       controlsBar.setBounds(m, h - m - bh, bw, bh);
@@ -2595,6 +2651,44 @@ final class PlayerOverlay extends JPanel {
         return; // shaping refused at runtime: keep the window hidden rather than covering the video
       }
       if (!win.isVisible()) win.setVisible(true);
+    }
+  }
+
+  /** The age-rating card: a red bar, the rating in bold and its meaning underneath. */
+  private final class RatingCard extends JComponent {
+    private String rating = "";
+    private String meaning;
+
+    void set(String rating, String meaning) {
+      this.rating = rating;
+      this.meaning = meaning;
+      FontMetrics a = getFontMetrics(Theme.font(Font.BOLD, 20f));
+      FontMetrics b = getFontMetrics(Theme.font(Font.PLAIN, 13.5f));
+      int w = Math.max(a.stringWidth(rating), meaning == null ? 0 : b.stringWidth(meaning));
+      setPreferredSize(new Dimension(18 + 4 + 14 + w + 22, meaning == null ? 52 : 70));
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      int w = getWidth();
+      int h = getHeight();
+      boolean seeThrough = translucent && !chromeLayer.solid;
+      g2.setColor(seeThrough ? Theme.alpha(Theme.BG, 226) : Theme.BG);
+      g2.fill(new RoundRectangle2D.Float(0, 0, w, h, CARD_RADIUS, CARD_RADIUS));
+      g2.setColor(Theme.DANGER);
+      g2.fill(new RoundRectangle2D.Float(18, 12, 4, h - 24, 4, 4));
+      g2.setFont(Theme.font(Font.BOLD, 20f));
+      g2.setColor(Theme.TEXT);
+      int x = 18 + 4 + 14;
+      g2.drawString(rating, x, meaning == null ? h / 2 + 7 : 34);
+      if (meaning != null) {
+        g2.setFont(Theme.font(Font.PLAIN, 13.5f));
+        g2.setColor(Theme.TEXT_MUTED);
+        g2.drawString(meaning, x, 55);
+      }
+      g2.dispose();
     }
   }
 

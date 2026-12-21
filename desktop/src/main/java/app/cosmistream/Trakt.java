@@ -842,6 +842,27 @@ final class Trakt {
     return new WatchlistChanges(addLocal, removeLocal);
   }
 
+  private final Map<String, String> certifications = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * The age rating ("TV-MA", "R", ...) of a title from Trakt's public title data (works without signing in), or null.
+   * Cached per title; blocking.
+   */
+  String certification(String imdbId, boolean show) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return null;
+    String hit = certifications.get(imdbId);
+    if (hit != null) return hit.isEmpty() ? null : hit;
+    try {
+      Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "?extended=full", null, false, true);
+      String c = r.status() / 100 == 2 ? Json.str(Json.obj(r.json()), "certification") : null;
+      c = c == null ? "" : c.trim();
+      certifications.put(imdbId, c);
+      return c.isEmpty() ? null : c;
+    } catch (IOException ex) {
+      return null;
+    }
+  }
+
   /** "movie" / "show" for an IMDb id via Trakt's id lookup, or null. */
   String lookupType(String imdbId) {
     try {
