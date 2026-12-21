@@ -3356,17 +3356,19 @@ public final class CosmiStream {
         a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.5), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 170)));
         a2.fill(art);
         if (!realArt) paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
-        // Rating chip
-        a2.setFont(Theme.font(Font.BOLD, 11f));
-        FontMetrics fm = a2.getFontMetrics();
-        int rw = fm.stringWidth(item.rating()) + 30;
-        int rx = (int) (ax + aw - rw - 8);
-        int ry = (int) (ay + 8);
-        a2.setColor(new Color(0, 0, 0, 160));
-        a2.fillRoundRect(rx, ry, rw, 22, 11, 11);
-        Theme.drawIcon(a2, Theme.Icon.STAR, rx + 7, ry + 5, 12, new Color(245, 197, 24));
-        a2.setColor(Color.WHITE);
-        a2.drawString(item.rating(), rx + 23, ry + 15);
+        // Rating chip (only with a rating)
+        if (item.rating() != null && !item.rating().isBlank()) {
+          a2.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics fm = a2.getFontMetrics();
+          int rw = fm.stringWidth(item.rating()) + 30;
+          int rx = (int) (ax + aw - rw - 8);
+          int ry = (int) (ay + 8);
+          a2.setColor(new Color(0, 0, 0, 160));
+          a2.fillRoundRect(rx, ry, rw, 22, 11, 11);
+          Theme.drawIcon(a2, Theme.Icon.STAR, rx + 7, ry + 5, 12, new Color(245, 197, 24));
+          a2.setColor(Color.WHITE);
+          a2.drawString(item.rating(), rx + 23, ry + 15);
+        }
         if (watched) {
           a2.setColor(Theme.GOLD);
           a2.fill(new Ellipse2D.Double(ax + 8, ay + 8, 22, 22));
@@ -3424,6 +3426,759 @@ public final class CosmiStream {
     return b;
   }
 
+  // =========================================================================
+  // DETAILS PAGE SECTIONS (one scrolling column over the backdrop)
+  // =========================================================================
+
+  /** "tt..." or "tt..:s:e" whose first stream should start as soon as the add-ons list one (Play was pressed). */
+  private String pendingAutoPlay;
+
+  /** Bumped on every details render: async sections only fill in the page they were started for. */
+  private int detailsGen;
+
+
+  /**
+   * The details page content: hero (logo, meta, genres, synopsis, play), seasons and episode cards, cast, comments,
+   * trailer, show details and "more like this". Comments, the age rating and related titles fill in asynchronously.
+   */
+  private JComponent detailsContent(MediaCatalog.MediaCard item, List<Integer> seasons, int season,
+                                    MediaCatalog.EpisodeItem selectedEpisode, boolean metaPending, boolean isSeries,
+                                    Runnable playFirstStream) {
+    int gen = ++detailsGen;
+    Theme.ScrollColumn col = new Theme.ScrollColumn();
+    col.setBorder(new EmptyBorder(6, 4, 48, 16));
+
+    // ---- hero
+    col.add(detailsTitle(item));
+    col.add(Box.createVerticalStrut(20));
+
+    JPanel meta = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    meta.setOpaque(false);
+    if (item.year() > 0) meta.add(metaText(String.valueOf(item.year()), 18));
+    if (isSeries) {
+      List<Integer> real = new ArrayList<>(seasons);
+      real.removeIf(s -> s == 0);
+      if (!real.isEmpty()) meta.add(metaText(real.size() + (real.size() == 1 ? " Season" : " Seasons"), 18));
+    } else if (item.duration() != null && !item.duration().isBlank()) {
+      meta.add(metaText(item.duration(), 18));
+    }
+    JLabel cert = new JLabel();
+    cert.setFont(Theme.font(Font.BOLD, 13.5f));
+    cert.setForeground(Theme.TEXT_MUTED);
+    cert.setBorder(BorderFactory.createCompoundBorder(new EmptyBorder(0, 0, 0, 18),
+        BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Theme.alpha(Theme.TEXT, 120), 1, true),
+            new EmptyBorder(1, 8, 1, 8))));
+    cert.setVisible(false);
+    meta.add(cert);
+    if (item.rating() != null && !item.rating().isBlank()) meta.add(imdbBadge(item.rating(), 16f));
+    meta.setAlignmentX(Component.LEFT_ALIGNMENT);
+    meta.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+    col.add(meta);
+
+    List<String> genres = MediaCatalog.GENRES.getOrDefault(item.id(),
+        item.genre() == null || item.genre().isBlank() ? List.of() : List.of(item.genre()));
+    if (!genres.isEmpty()) {
+      col.add(Box.createVerticalStrut(12));
+      JLabel g = new JLabel(String.join("  •  ", genres));
+      g.setFont(Theme.font(Font.BOLD, 15f));
+      g.setForeground(Theme.TEXT_MUTED);
+      g.setAlignmentX(Component.LEFT_ALIGNMENT);
+      col.add(g);
+    }
+    if (item.synopsis() != null && !item.synopsis().isBlank()) {
+      col.add(Box.createVerticalStrut(18));
+      JTextArea syn = new JTextArea(item.synopsis());
+      syn.setEditable(false);
+      syn.setFocusable(false);
+      syn.setOpaque(false);
+      syn.setLineWrap(true);
+      syn.setWrapStyleWord(true);
+      syn.setForeground(Theme.TEXT);
+      syn.setFont(Theme.font(Font.PLAIN, 17f));
+      syn.setAlignmentX(Component.LEFT_ALIGNMENT);
+      syn.setMaximumSize(new Dimension(860, 140));
+      col.add(syn);
+    }
+    col.add(Box.createVerticalStrut(28));
+    col.add(detailsActions(item, season, selectedEpisode, isSeries, playFirstStream));
+
+    // ---- seasons + episodes
+    if (isSeries) {
+      List<MediaCatalog.EpisodeItem> eps = MediaCatalog.episodesFor(item, season);
+      if (seasons.size() > 1) {
+        col.add(Box.createVerticalStrut(44));
+        col.add(detailsHeading("Seasons"));
+        JPanel row = flushRow(16);
+        for (int s : seasons) row.add(seasonCard(item, s, s == season));
+        col.add(fullWidth(horizontalScroller(row, 262)));
+      } else {
+        col.add(Box.createVerticalStrut(44));
+      }
+      col.add(Box.createVerticalStrut(seasons.size() > 1 ? 14 : 0));
+      if (seasons.size() <= 1) col.add(detailsHeading(season == 0 ? "Specials" : "Episodes"));
+      if (eps.isEmpty()) {
+        col.add(mutedLine(metaPending ? "Loading episodes…" : "No episodes found."));
+      } else {
+        JPanel row = flushRow(16);
+        for (MediaCatalog.EpisodeItem ep : eps) {
+          boolean sel = selectedEpisode != null && selectedEpisode.season() == ep.season() && selectedEpisode.episode() == ep.episode();
+          row.add(episodeCard(item, ep, sel));
+        }
+        col.add(fullWidth(horizontalScroller(row, 262)));
+      }
+    }
+
+    // ---- cast
+    List<String> cast = MediaCatalog.castFor(item);
+    if (!cast.isEmpty()) {
+      col.add(Box.createVerticalStrut(40));
+      col.add(detailsHeading("Cast"));
+      JPanel row = flushRow(22);
+      for (String name : cast) row.add(castMember(name));
+      col.add(fullWidth(horizontalScroller(row, 168)));
+    }
+
+    // ---- comments (Trakt, async)
+    JPanel commentsBlock = asyncBlock();
+    col.add(commentsBlock);
+
+    // ---- trailer
+    String trailer = MediaCatalog.TRAILERS.get(item.id());
+    if (trailer != null) {
+      col.add(Box.createVerticalStrut(40));
+      col.add(detailsHeading("Trailers"));
+      JPanel row = flushRow(0);
+      row.add(trailerCard(item, trailer));
+      row.setAlignmentX(Component.LEFT_ALIGNMENT);
+      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+      col.add(row);
+    }
+
+    // ---- show details
+    col.add(Box.createVerticalStrut(40));
+    col.add(detailsHeading(isSeries ? "Show Details" : "Movie Details"));
+    JPanel table = new JPanel();
+    table.setOpaque(false);
+    table.setLayout(new BoxLayout(table, BoxLayout.Y_AXIS));
+    table.setAlignmentX(Component.LEFT_ALIGNMENT);
+    String[] origin = Cinemeta.ORIGIN.get(item.id());
+    JLabel certValue = new JLabel("—");
+    addDetailRow(table, "Status", Cinemeta.STATUS.get(item.id()), null);
+    addDetailRow(table, "Release Info", Cinemeta.RELEASE_INFO.getOrDefault(item.id(), item.year() > 0 ? String.valueOf(item.year()) : null), null);
+    addDetailRow(table, "Certification", null, certValue);
+    addDetailRow(table, "Runtime", item.duration(), null);
+    addDetailRow(table, "Origin Country", origin == null ? null : origin[0], null);
+    addDetailRow(table, "Original Language", origin == null ? null : origin[1], null);
+    table.setMaximumSize(new Dimension(860, table.getPreferredSize().height));
+    col.add(table);
+
+    // ---- more like this (Trakt, async)
+    JPanel relatedBlock = asyncBlock();
+    col.add(relatedBlock);
+
+    // ---- async fills
+    boolean show = isSeries;
+    Trakt.IO.execute(() -> {
+      String c = trakt.certification(item.id(), show);
+      SwingUtilities.invokeLater(() -> {
+        if (gen != detailsGen || c == null) return;
+        cert.setText(c);
+        cert.setVisible(true);
+        certValue.setText(c);
+        meta.revalidate();
+      });
+    });
+    Trakt.IO.execute(() -> {
+      List<Trakt.Comment> list = trakt.comments(item.id(), show);
+      SwingUtilities.invokeLater(() -> {
+        if (gen != detailsGen || list.isEmpty()) return;
+        commentsBlock.add(Box.createVerticalStrut(40));
+        commentsBlock.add(detailsHeading("Comments"));
+        JPanel row = flushRow(16);
+        for (Trakt.Comment cm : list) row.add(commentCard(cm));
+        commentsBlock.add(fullWidth(horizontalScroller(row, 236)));
+        commentsBlock.revalidate();
+        commentsBlock.repaint();
+      });
+    });
+    Trakt.IO.execute(() -> {
+      List<Trakt.Related> list = trakt.related(item.id(), show);
+      SwingUtilities.invokeLater(() -> {
+        if (gen != detailsGen || list.isEmpty()) return;
+        relatedBlock.add(Box.createVerticalStrut(40));
+        relatedBlock.add(detailsHeading("More Like This"));
+        JPanel row = flushRow(14);
+        for (Trakt.Related r : list) {
+          MediaCatalog.MediaCard card = relatedCard(r, show);
+          JComponent poster = buildPosterCard(card);
+          poster.setPreferredSize(new Dimension(168, 304));
+          row.add(poster);
+        }
+        relatedBlock.add(fullWidth(horizontalScroller(row, 314)));
+        relatedBlock.revalidate();
+        relatedBlock.repaint();
+      });
+    });
+    return col;
+  }
+
+  private static final Map<BufferedImage, BufferedImage> TRIMMED = new java.util.WeakHashMap<>();
+
+  /** {@code img} without its fully transparent border (logos often carry wide padding), cached. */
+  static BufferedImage trimmed(BufferedImage img) {
+    if (img == null || !img.getColorModel().hasAlpha()) return img;
+    return TRIMMED.computeIfAbsent(img, src -> {
+      int w = src.getWidth();
+      int h = src.getHeight();
+      int minX = w, minY = h, maxX = -1, maxY = -1;
+      for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+          if ((src.getRGB(x, y) >>> 24) > 8) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < 0 || (minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1)) return src;
+      return src.getSubimage(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    });
+  }
+
+  /** A card for a related title (artwork from metahub, which Cinemeta uses too). */
+  private static MediaCatalog.MediaCard relatedCard(Trakt.Related r, boolean show) {
+    MediaCatalog.POSTERS.putIfAbsent(r.imdbId(), "https://images.metahub.space/poster/medium/" + r.imdbId() + "/img");
+    MediaCatalog.BACKGROUNDS.putIfAbsent(r.imdbId(), "https://images.metahub.space/background/medium/" + r.imdbId() + "/img");
+    MediaCatalog.LOGOS.putIfAbsent(r.imdbId(), "https://images.metahub.space/logo/medium/" + r.imdbId() + "/img");
+    int h = r.imdbId().hashCode();
+    return new MediaCatalog.MediaCard(r.imdbId(), r.title(), show ? "Series" : "Movie", r.year(), "", "", "", "", "",
+        null, null, null, 0, Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f),
+        Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f), null);
+  }
+
+  private static JPanel asyncBlock() {
+    JPanel p = new JPanel();
+    p.setOpaque(false);
+    p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+    p.setAlignmentX(Component.LEFT_ALIGNMENT);
+    return p;
+  }
+
+  /** A horizontal row whose first item lines up with the section heading (FlowLayout adds a leading gap). */
+  private static JPanel flushRow(int gap) {
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, gap, 0));
+    row.setOpaque(false);
+    row.setBorder(new EmptyBorder(0, -gap, 0, 0));
+    return row;
+  }
+
+  private static JComponent fullWidth(JComponent c) {
+    c.setAlignmentX(Component.LEFT_ALIGNMENT);
+    c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+    return c;
+  }
+
+  private static JLabel metaText(String text, float size) {
+    JLabel l = new JLabel(text);
+    l.setFont(Theme.font(Font.BOLD, size));
+    l.setForeground(Theme.TEXT);
+    l.setBorder(new EmptyBorder(0, 0, 0, 18));
+    return l;
+  }
+
+  private JLabel mutedLine(String text) {
+    JLabel l = new JLabel(text);
+    l.setFont(Theme.font(Font.PLAIN, 14f));
+    l.setForeground(Theme.TEXT_MUTED);
+    l.setAlignmentX(Component.LEFT_ALIGNMENT);
+    l.setBorder(new EmptyBorder(4, 2, 0, 0));
+    return l;
+  }
+
+  private static JComponent detailsHeading(String text) {
+    JLabel l = new JLabel(text);
+    l.setFont(Theme.font(Font.BOLD, 26f));
+    l.setForeground(Theme.TEXT);
+    l.setAlignmentX(Component.LEFT_ALIGNMENT);
+    l.setBorder(new EmptyBorder(0, 0, 14, 0));
+    return l;
+  }
+
+  /** Yellow "IMDb" mark followed by the rating. */
+  private static JComponent imdbBadge(String rating, float size) {
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        Font mark = Theme.font(Font.BOLD, size * 0.62f);
+        FontMetrics mf = g2.getFontMetrics(mark);
+        int mw = mf.stringWidth("IMDb") + 8;
+        int mh = (int) (size * 0.95);
+        int y = (getHeight() - mh) / 2;
+        g2.setColor(IMDB_YELLOW);
+        g2.fillRoundRect(0, y, mw, mh, 5, 5);
+        g2.setFont(mark);
+        g2.setColor(Color.BLACK);
+        g2.drawString("IMDb", 4, y + (mh + mf.getAscent() - mf.getDescent()) / 2f);
+        g2.setFont(Theme.font(Font.BOLD, size));
+        FontMetrics rf = g2.getFontMetrics();
+        g2.setColor(IMDB_YELLOW);
+        g2.drawString(rating, mw + 7, (getHeight() + rf.getAscent() - rf.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    FontMetrics mf = c.getFontMetrics(Theme.font(Font.BOLD, size * 0.62f));
+    FontMetrics rf = c.getFontMetrics(Theme.font(Font.BOLD, size));
+    c.setPreferredSize(new Dimension(mf.stringWidth("IMDb") + 8 + 7 + rf.stringWidth(rating) + 2, (int) (size * 1.6)));
+    return c;
+  }
+
+  /** The title logo when the metadata has one (scaled to fit), else the title in large type. */
+  private JComponent detailsTitle(MediaCatalog.MediaCard item) {
+    String logoUrl = MediaCatalog.LOGOS.get(item.id());
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        BufferedImage logo = logoUrl == null ? null : trimmed(Artwork.get(logoUrl));
+        if (logo != null) {
+          double s = Math.min(getWidth() / (double) logo.getWidth(), getHeight() / (double) logo.getHeight());
+          int w = (int) (logo.getWidth() * s);
+          int h = (int) (logo.getHeight() * s);
+          g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+          g2.drawImage(logo, 0, getHeight() - h, w, h, null);
+        } else {
+          g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+          float size = item.title().length() > 22 ? 46f : 60f;
+          g2.setFont(Theme.tracked(Font.BOLD, size, -0.01f));
+          g2.setColor(Theme.TEXT);
+          FontMetrics fm = g2.getFontMetrics();
+          g2.drawString(ellipsize(item.title(), fm, getWidth()), 0, getHeight() - fm.getDescent());
+        }
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(460, 150));
+    c.setMaximumSize(new Dimension(Math.max(460, 860), 150));
+    c.setAlignmentX(Component.LEFT_ALIGNMENT);
+    return c;
+  }
+
+  /** Wide white "Play S1 E1" button and a "⋯" menu (library, watched, trailer). */
+  private JComponent detailsActions(MediaCatalog.MediaCard item, int season, MediaCatalog.EpisodeItem selectedEpisode,
+                                    boolean isSeries, Runnable playFirstStream) {
+    MediaCatalog.EpisodeItem target = selectedEpisode;
+    if (isSeries && target == null) target = nextEpisodeToWatch(item, season);
+    MediaCatalog.EpisodeItem ep = target;
+    String label = isSeries && ep != null
+        ? "Play " + (ep.season() == 0 ? "Special " + ep.episode() : "S" + ep.season() + " E" + ep.episode())
+        : "Play";
+    JButton play = new JButton(label) {
+      private boolean hover;
+      {
+        addMouseListener(new MouseAdapter() {
+          @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+          @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+        });
+      }
+
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setColor(hover ? Color.WHITE : new Color(240, 242, 246));
+        g2.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
+        g2.setFont(getFont());
+        FontMetrics fm = g2.getFontMetrics();
+        int icon = 20;
+        float tx = (getWidth() - fm.stringWidth(getText()) - icon - 10) / 2f;
+        Theme.drawIcon(g2, Theme.Icon.PLAY, tx, (getHeight() - icon) / 2.0, icon, new Color(18, 20, 26));
+        g2.setColor(new Color(18, 20, 26));
+        g2.drawString(getText(), tx + icon + 10, (getHeight() + fm.getAscent() - fm.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    play.setFont(Theme.font(Font.BOLD, 17f));
+    play.setContentAreaFilled(false);
+    play.setBorderPainted(false);
+    play.setFocusPainted(false);
+    play.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    play.setPreferredSize(new Dimension(500, 58));
+    play.setMaximumSize(new Dimension(500, 58));
+    play.addActionListener(e -> {
+      if (isSeries && ep != null && selectedEpisode == null) {
+        pendingAutoPlay = item.id() + ":" + ep.season() + ":" + ep.episode(); // picks its first stream when listed
+        showDetailsPage(item, ep.season(), ep);
+      }
+      else if (playFirstStream != null) playFirstStream.run();
+      else openPlayer(item);
+    });
+
+    Theme.CircleIconButton more = new Theme.CircleIconButton(Theme.Icon.EDIT, "More", 58) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int d = Math.min(getWidth(), getHeight());
+        g2.setColor(new Color(0, 0, 0, getModel().isRollover() ? 170 : 130));
+        g2.fillOval((getWidth() - d) / 2, (getHeight() - d) / 2, d, d);
+        g2.setColor(Color.WHITE);
+        for (int i = -1; i <= 1; i++) g2.fillOval(getWidth() / 2 + i * 8 - 2, getHeight() / 2 - 2, 5, 5);
+        g2.dispose();
+      }
+    };
+    String watchKey = selectedEpisode != null
+        ? item.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode() : item.id();
+    String trailer = MediaCatalog.TRAILERS.get(item.id());
+    more.addActionListener(e -> {
+      List<String> opts = new ArrayList<>();
+      String lib = libraryIds.contains(item.id()) ? "Remove from Library" : "Add to Library";
+      String watched = watchedIds.contains(watchKey)
+          ? (selectedEpisode != null ? "Mark episode unwatched" : "Mark as unwatched")
+          : (selectedEpisode != null ? "Mark episode watched" : "Mark as watched");
+      opts.add(lib);
+      opts.add(watched);
+      if (trailer != null) opts.add("Watch trailer");
+      if (item.sampleStreamUrl() != null && !item.sampleStreamUrl().isBlank()) opts.add("Open sample stream in browser");
+      showChoicePopup(more, opts.toArray(new String[0]), null, 240, false, pick -> {
+        if (pick.equals(lib)) {
+          boolean nowIn = !libraryIds.contains(item.id());
+          if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
+          libraryChanged(item.id(), nowIn);
+          saveLibrary();
+          calendarFetched.remove(item.id());
+        } else if (pick.equals(watched)) {
+          setWatched(watchKey, !watchedIds.contains(watchKey), true);
+          showDetailsPage(item, season, selectedEpisode);
+        } else if (pick.equals("Watch trailer")) {
+          playTrailer(item, trailer);
+        } else if (pick.startsWith("Open sample")) {
+          AutoUpdateClient.openUrl(item.sampleStreamUrl());
+        }
+      });
+    });
+
+    JPanel row = new JPanel();
+    row.setOpaque(false);
+    row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+    row.add(play);
+    row.add(Box.createHorizontalStrut(16));
+    row.add(more);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
+    return row;
+  }
+
+  /** The episode a "Play" button starts: the first unwatched one of {@code season} (else its first). */
+  private MediaCatalog.EpisodeItem nextEpisodeToWatch(MediaCatalog.MediaCard item, int season) {
+    List<MediaCatalog.EpisodeItem> eps = MediaCatalog.episodesFor(item, season);
+    for (MediaCatalog.EpisodeItem ep : eps) {
+      if (!ep.watched() && !watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode())) return ep;
+    }
+    return eps.isEmpty() ? null : eps.get(0);
+  }
+
+  /** Trailers play in the app's player via yt-dlp; without it, on youtube.com. Never scrobbled as the title. */
+  private void playTrailer(MediaCatalog.MediaCard item, String trailer) {
+    if (YtDlp.available()) {
+      youtube.play(new YouTube.VideoItem(trailer, item.title() + " · Trailer", null, null, null, -1, -1, null, false),
+          List.of(), 0, false, null);
+    } else {
+      AutoUpdateClient.openUrl(YouTube.watchUrl(trailer));
+    }
+  }
+
+  private static String thumbnailOf(MediaCatalog.MediaCard item, int season, int episode) {
+    Cinemeta.Meta m = MediaCatalog.META.get(item.id());
+    if (m == null) return null;
+    for (Cinemeta.Release r : m.releases()) {
+      if (r.season() == season && r.episode() == episode) return r.thumbnail();
+    }
+    return null;
+  }
+
+  /** Paints {@code url} cover-cropped into the rectangle; false when it isn't loaded (yet). */
+  private static boolean paintCover(Graphics2D g, String url, double x, double y, double w, double h) {
+    BufferedImage img = url == null ? null : Artwork.get(url);
+    if (img == null) return false;
+    Graphics2D gi = (Graphics2D) g.create();
+    gi.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    gi.clip(new Rectangle2D.Double(x, y, w, h));
+    double s = Math.max(w / img.getWidth(), h / img.getHeight());
+    double dw = img.getWidth() * s;
+    double dh = img.getHeight() * s;
+    gi.drawImage(img, (int) Math.round(x + (w - dw) / 2), (int) Math.round(y + (h - dh) / 2), (int) Math.ceil(dw), (int) Math.ceil(dh), null);
+    gi.dispose();
+    return true;
+  }
+
+  /** Season tile: the season's first-episode still cropped to a poster, "Season N" underneath. */
+  private JComponent seasonCard(MediaCatalog.MediaCard item, int season, boolean selected) {
+    String still = thumbnailOf(item, season, 1);
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int ph = (int) (w * 1.5);
+        Shape art = new RoundRectangle2D.Double(2, 2, w - 4, ph - 4, 18, 18);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(art);
+        if (!paintCover(a, still, 2, 2, w - 4, ph - 4)) paintArt(a, item, 2, 2, w - 4, ph - 4, false);
+        a.setPaint(new GradientPaint(0, ph * 0.55f, new Color(0, 0, 0, 0), 0, ph, new Color(0, 0, 0, 170)));
+        a.fill(art);
+        a.setColor(Color.WHITE);
+        a.setFont(Theme.font(Font.BOLD, 30f));
+        String big = season == 0 ? "SP" : String.valueOf(season);
+        a.drawString(big, 14, ph - 16);
+        a.dispose();
+        if (selected || hov[0]) {
+          g2.setColor(selected ? Theme.DANGER : Theme.alpha(Theme.TEXT, 150));
+          g2.setStroke(new BasicStroke(3f));
+          g2.draw(new RoundRectangle2D.Double(2, 2, w - 4, ph - 4, 18, 18));
+        }
+        g2.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 17f));
+        g2.setColor(selected ? Theme.TEXT : Theme.TEXT_MUTED);
+        String label = season == 0 ? "Specials" : "Season " + season;
+        FontMetrics fm = g2.getFontMetrics();
+        g2.drawString(label, (w - fm.stringWidth(label)) / 2f, ph + 26);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(160, 160 * 3 / 2 + 36));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { if (!selected) showDetailsPage(item, season, null); }
+    });
+    return c;
+  }
+
+  /** Landscape episode card: still, "S1 E1" chip, title, synopsis, runtime / IMDb / air date, watched mark. */
+  private JComponent episodeCard(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep, boolean selected) {
+    String still = thumbnailOf(item, ep.season(), ep.episode());
+    String rating = Cinemeta.EPISODE_RATING.get(item.id() + ":" + ep.season() + ":" + ep.episode());
+    boolean watched = ep.watched() || watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode());
+    boolean[] hov = {false};
+    List<String> lines = new ArrayList<>();
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int h = getHeight();
+        Shape card = new RoundRectangle2D.Double(1, 1, w - 2, h - 2, 18, 18);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(card);
+        a.setColor(Theme.SURFACE);
+        a.fillRect(0, 0, w, h);
+        if (!paintCover(a, still, 0, 0, w, h)) paintArt(a, item, 0, 0, w, h, true);
+        a.setPaint(new LinearGradientPaint(0, 0, 0, h, new float[]{0f, 0.22f, 0.55f, 1f},
+            new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 10), new Color(0, 0, 0, 175), new Color(0, 0, 0, 230)}));
+        a.fillRect(0, 0, w, h);
+        int x = 18;
+        // chip
+        String code = ep.season() == 0 ? "SP " + ep.episode() : "S" + ep.season() + " E" + ep.episode();
+        a.setFont(Theme.font(Font.BOLD, 12f));
+        FontMetrics cf = a.getFontMetrics();
+        int cy = h - 152;
+        a.setColor(new Color(255, 255, 255, 46));
+        a.fillRoundRect(x, cy, cf.stringWidth(code) + 18, 24, 12, 12);
+        a.setColor(Color.WHITE);
+        a.drawString(code, x + 9, cy + 16);
+        // title
+        a.setFont(Theme.font(Font.BOLD, 19f));
+        a.drawString(ellipsize(ep.title(), a.getFontMetrics(), w - 2 * x), x, cy + 50);
+        // synopsis, 3 lines
+        a.setFont(Theme.font(Font.PLAIN, 14f));
+        a.setColor(new Color(230, 232, 236));
+        if (lines.isEmpty()) QuickLook.wrap(ep.overview() == null ? "" : ep.overview(), a.getFontMetrics(), w - 2 * x, 3, lines);
+        int ly = cy + 74;
+        for (String l : lines) {
+          a.drawString(l, x, ly);
+          ly += 20;
+        }
+        // footer
+        int fy = h - 16;
+        a.setFont(Theme.font(Font.PLAIN, 14f));
+        FontMetrics ff = a.getFontMetrics();
+        int fx = x;
+        if (ep.duration() != null && !ep.duration().isBlank()) {
+          a.setColor(Color.WHITE);
+          a.drawString(ep.duration(), fx, fy);
+          fx += ff.stringWidth(ep.duration()) + 14;
+        }
+        if (rating != null) {
+          a.setFont(Theme.font(Font.BOLD, 9.5f));
+          FontMetrics mf = a.getFontMetrics();
+          int mw = mf.stringWidth("IMDb") + 6;
+          a.setColor(IMDB_YELLOW);
+          a.fillRoundRect(fx, fy - 12, mw, 14, 4, 4);
+          a.setColor(Color.BLACK);
+          a.drawString("IMDb", fx + 3, fy - 1);
+          a.setFont(Theme.font(Font.BOLD, 14f));
+          a.setColor(IMDB_YELLOW);
+          a.drawString(rating, fx + mw + 6, fy);
+        }
+        if (ep.airDate() != null && !ep.airDate().isBlank()) {
+          a.setFont(Theme.font(Font.PLAIN, 14f));
+          a.setColor(Color.WHITE);
+          a.drawString(ep.airDate(), w - x - a.getFontMetrics().stringWidth(ep.airDate()), fy);
+        }
+        if (watched) {
+          a.setColor(Theme.DANGER);
+          a.fillOval(w - 40, 14, 24, 24);
+          Theme.drawIcon(a, Theme.Icon.CHECK, w - 35, 19, 14, Color.WHITE);
+        }
+        a.dispose();
+        if (selected || hov[0]) {
+          g2.setColor(selected ? Theme.DANGER : Theme.alpha(Color.WHITE, 140));
+          g2.setStroke(new BasicStroke(selected ? 3f : 2f));
+          g2.draw(card);
+        }
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(440, 250));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.setToolTipText(null);
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { showDetailsPage(item, ep.season(), ep); }
+    });
+    return c;
+  }
+
+  /** Round avatar with the name underneath. */
+  private JComponent castMember(String name) {
+    JPanel p = new JPanel();
+    p.setOpaque(false);
+    p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+    JComponent avatar = smallProfileAvatar(name, 112, false);
+    avatar.setAlignmentX(Component.CENTER_ALIGNMENT);
+    JLabel n = new JLabel(name);
+    n.setFont(Theme.font(Font.PLAIN, 16f));
+    n.setForeground(Theme.TEXT);
+    n.setAlignmentX(Component.CENTER_ALIGNMENT);
+    FontMetrics fm = n.getFontMetrics(n.getFont());
+    n.setText(ellipsize(name, fm, 132));
+    n.setToolTipText(name);
+    p.add(avatar);
+    p.add(Box.createVerticalStrut(10));
+    p.add(n);
+    p.setPreferredSize(new Dimension(136, 160));
+    return p;
+  }
+
+  /** A Trakt comment card: user, text (spoilers hidden until clicked), "10/10  117 likes". */
+  private JComponent commentCard(Trakt.Comment cm) {
+    boolean[] reveal = {!cm.spoiler()};
+    List<String> lines = new ArrayList<>();
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int h = getHeight();
+        g2.setColor(Theme.alpha(Theme.BG, 215));
+        g2.fillRoundRect(0, 0, w, h, 20, 20);
+        int x = 20;
+        g2.setFont(Theme.font(Font.BOLD, 16f));
+        g2.setColor(Theme.TEXT);
+        g2.drawString(ellipsize(cm.user(), g2.getFontMetrics(), w - 2 * x), x, 36);
+        g2.setFont(Theme.font(Font.PLAIN, 14.5f));
+        int y = 64;
+        if (!reveal[0]) {
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString("Contains spoilers · click to show", x, y);
+          y += 22;
+        } else {
+          if (lines.isEmpty()) QuickLook.wrap(cm.text().replaceAll("\\s+", " "), g2.getFontMetrics(), w - 2 * x, 5, lines);
+          g2.setColor(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
+          for (String l : lines) {
+            g2.drawString(l, x, y);
+            y += 22;
+          }
+        }
+        g2.setFont(Theme.font(Font.BOLD, 13f));
+        g2.setColor(Theme.TEXT_MUTED);
+        String foot = (cm.rating() > 0 ? cm.rating() + "/10   " : "") + cm.likes() + (cm.likes() == 1 ? " like" : " likes");
+        g2.drawString(foot, x, Math.min(h - 18, y + 8));
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(380, 226));
+    if (cm.spoiler()) {
+      c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      c.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) { reveal[0] = true; c.repaint(); }
+      });
+    }
+    return c;
+  }
+
+  /** YouTube thumbnail with a play mark; plays the trailer. */
+  private JComponent trailerCard(MediaCatalog.MediaCard item, String trailer) {
+    String thumb = "https://i.ytimg.com/vi/" + trailer + "/hqdefault.jpg";
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int ih = 186;
+        Shape art = new RoundRectangle2D.Double(0, 0, w, ih, 16, 16);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(art);
+        if (!paintCover(a, thumb, 0, 0, w, ih)) paintArt(a, item, 0, 0, w, ih, true);
+        a.setColor(new Color(0, 0, 0, hov[0] ? 60 : 90));
+        a.fillRect(0, 0, w, ih);
+        a.setColor(new Color(255, 255, 255, 220));
+        a.fillOval(w / 2 - 28, ih / 2 - 28, 56, 56);
+        Theme.drawIcon(a, Theme.Icon.PLAY, w / 2.0 - 11, ih / 2.0 - 12, 24, new Color(18, 20, 26));
+        a.dispose();
+        g2.setFont(Theme.font(Font.BOLD, 17f));
+        g2.setColor(Theme.TEXT);
+        g2.drawString("Trailer", 0, ih + 28);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(330, 222));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { playTrailer(item, trailer); }
+    });
+    return c;
+  }
+
+  /** One "label  value" row of the details table with a hairline under it; skipped when there is no value. */
+  private static void addDetailRow(JPanel table, String label, String value, JLabel valueLabel) {
+    if (valueLabel == null && (value == null || value.isBlank())) return;
+    JPanel row = new JPanel(new BorderLayout());
+    row.setOpaque(false);
+    row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.alpha(Theme.TEXT, 30)),
+        new EmptyBorder(12, 0, 12, 0)));
+    JLabel l = new JLabel(label);
+    l.setFont(Theme.font(Font.BOLD, 15.5f));
+    l.setForeground(Theme.TEXT_MUTED);
+    l.setPreferredSize(new Dimension(230, 22));
+    JLabel v = valueLabel != null ? valueLabel : new JLabel(value);
+    v.setFont(Theme.font(Font.PLAIN, 15.5f));
+    v.setForeground(Theme.TEXT);
+    row.add(l, BorderLayout.WEST);
+    row.add(v, BorderLayout.CENTER);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setMaximumSize(new Dimension(860, 48));
+    table.add(row);
+  }
+
   void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
     if (quickLook != null) quickLook.hide();
     // A stream is likely picked next: get the torrent session's DHT going now rather than on the first play.
@@ -3438,9 +4193,7 @@ public final class CosmiStream {
     final List<Integer> seasons = MediaCatalog.seasonsFor(item);
     final int season = seasons.isEmpty() || seasons.contains(requestedSeason) ? requestedSeason
         : (seasons.contains(1) ? 1 : seasons.get(0));
-    final int seasonPos = seasons.indexOf(season);
     final String[] providerFilter = {"All"};
-    final String[] epQuery = {""};
 
     JPanel backdrop = new JPanel(new BorderLayout()) {
       @Override
@@ -3500,136 +4253,54 @@ public final class CosmiStream {
     topBar.add(metaWrap, BorderLayout.EAST);
     backdrop.add(topBar, BorderLayout.NORTH);
 
-    // ---------- LEFT COLUMN ----------
-    Theme.ScrollColumn leftCol = new Theme.ScrollColumn();
-    leftCol.setBorder(new EmptyBorder(26, 4, 12, 12));
-
-    JLabel titleLbl = new JLabel(item.title());
-    titleLbl.setFont(Theme.tracked(Font.BOLD, item.title().length() > 16 ? 50f : 64f, -0.01f));
-    titleLbl.setForeground(Theme.TEXT);
-    titleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-    leftCol.add(titleLbl);
-    leftCol.add(Box.createVerticalStrut(14));
-
-    JPanel metaLine = new JPanel();
-    metaLine.setOpaque(false);
-    metaLine.setLayout(new BoxLayout(metaLine, BoxLayout.X_AXIS));
-    metaLine.setAlignmentX(Component.LEFT_ALIGNMENT);
-    for (String part : List.of(item.duration(), String.valueOf(item.year()), item.rating())) {
-      JLabel l = new JLabel(part);
-      l.setFont(Theme.font(Font.BOLD, 16f));
-      l.setForeground(Theme.TEXT);
-      if (part.equals(item.rating())) {
-        l.setIcon(Theme.icon(Theme.Icon.STAR, 15, Theme.INDIGO));
-        l.setIconTextGap(6);
-      }
-      metaLine.add(l);
-      metaLine.add(Box.createHorizontalStrut(22));
-    }
-    metaLine.add(Theme.badge(item.quality(), Theme.alpha(Theme.TEXT, 26), Theme.TEXT));
-    metaLine.setMaximumSize(new Dimension(Integer.MAX_VALUE, metaLine.getPreferredSize().height));
-    leftCol.add(metaLine);
-    leftCol.add(Box.createVerticalStrut(26));
-
-    leftCol.add(detailLabel("Genres"));
-    JPanel genreRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-    genreRow.setOpaque(false);
-    genreRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    genreRow.setBorder(new EmptyBorder(0, -8, 0, 0));
-    genreRow.add(glassChip(item.genre()));
-    genreRow.add(glassChip(item.type()));
-    genreRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, genreRow.getPreferredSize().height));
-    leftCol.add(genreRow);
-    leftCol.add(Box.createVerticalStrut(22));
-
-    leftCol.add(detailLabel("Cast"));
-    JPanel castRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-    castRow.setOpaque(false);
-    castRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    castRow.setBorder(new EmptyBorder(0, -8, 0, 0));
-    for (String member : MediaCatalog.castFor(item)) {
-      Theme.RoundedPanel chip = new Theme.RoundedPanel(999, Theme.alpha(Theme.TEXT, 26));
-      chip.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 4));
-      chip.setBorder(new EmptyBorder(0, 0, 0, 8));
-      chip.add(smallProfileAvatar(member, 26, false));
-      JLabel mLbl = new JLabel(member);
-      mLbl.setFont(Theme.font(Font.BOLD, 13f));
-      mLbl.setForeground(Theme.TEXT);
-      chip.add(mLbl);
-      castRow.add(chip);
-    }
-    castRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, castRow.getPreferredSize().height));
-    leftCol.add(castRow);
-    leftCol.add(Box.createVerticalStrut(22));
-
-    leftCol.add(detailLabel("Summary"));
-    JTextArea syn = new JTextArea(item.synopsis());
-    syn.setEditable(false);
-    syn.setFocusable(false);
-    syn.setOpaque(false);
-    syn.setLineWrap(true);
-    syn.setWrapStyleWord(true);
-    syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.1f));
-    syn.setFont(Theme.font(Font.PLAIN, 15.5f));
-    syn.setMaximumSize(new Dimension(640, 120));
-    syn.setAlignmentX(Component.LEFT_ALIGNMENT);
-    leftCol.add(syn);
-    leftCol.add(Box.createVerticalStrut(28));
-
-    JPanel actionRow = new JPanel();
-    actionRow.setOpaque(false);
-    actionRow.setLayout(new BoxLayout(actionRow, BoxLayout.X_AXIS));
-    actionRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    String playLabel = selectedEpisode != null
-        ? "Play " + selectedEpisode.code()
-        : "Play " + (item.episodeCode() != null ? item.episodeCode() : "Now");
-    Theme.PillButton playNow = new Theme.PillButton(playLabel, Theme.PillButton.Style.PRIMARY_GOLD);
-    playNow.setFont(Theme.font(Font.BOLD, 14.5f));
-    playNow.setBorder(new EmptyBorder(12, 22, 12, 26));
-    playNow.withIcon(Theme.Icon.PLAY);
-    playNow.addActionListener(e -> openPlayer(item));
-
-    boolean inLib = libraryIds.contains(item.id());
-    Theme.CircleIconButton libBtn = new Theme.CircleIconButton(inLib ? Theme.Icon.CHECK : Theme.Icon.PLUS, inLib ? "In Library" : "Add to Library", 46);
-    libBtn.setActive(inLib);
-    libBtn.addActionListener(e -> {
-      boolean nowIn = !libraryIds.contains(item.id());
-      if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
-      libraryChanged(item.id(), nowIn);
-      libBtn.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.PLUS);
-      libBtn.setActive(nowIn);
-      libBtn.setToolTipText(nowIn ? "In Library" : "Add to Library");
-      saveLibrary();
-    });
-
-    String watchKey = selectedEpisode != null
+    boolean isSeries = "Series".equalsIgnoreCase(item.type());
+    boolean showStreams = !isSeries || selectedEpisode != null;
+    String playKey = selectedEpisode != null
         ? item.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode() : item.id();
-    String watchWhat = selectedEpisode != null ? "Episode" : "";
-    boolean isWatched = watchedIds.contains(watchKey);
-    Theme.CircleIconButton watchBtn = new Theme.CircleIconButton(Theme.Icon.EYE,
-        isWatched ? watchWhat + " Marked Watched" : "Mark " + (watchWhat.isEmpty() ? "" : "Episode ") + "as Watched", 46);
-    watchBtn.setActive(isWatched);
-    watchBtn.addActionListener(e -> {
-      boolean now = !watchedIds.contains(watchKey);
-      setWatched(watchKey, now, true);
-      watchBtn.setActive(now);
-      watchBtn.setToolTipText(now ? "Marked Watched" + (trakt.signedIn() ? " (synced to Trakt)" : "") : "Mark as Watched");
-    });
+    if (pendingAutoPlay != null && !pendingAutoPlay.equals(playKey)) pendingAutoPlay = null;
+    // The current stream rows (filled as add-ons answer) and "play the best one": the first playable row.
+    List<JComponent> shownRows = new ArrayList<>();
+    // Prefer the add-ons' streams (ranked by the add-on); an "official upload" found on YouTube is only a loose title
+    // match, so it is picked only once it has been the sole option for a few seconds.
+    long[] pressedAt = {0};
+    Runnable[] playFirstRef = new Runnable[1];
+    playFirstRef[0] = () -> {
+      Runnable youtubeOnly = null;
+      for (JComponent r : shownRows) {
+        if (!(r.getClientProperty("cosmistream.play") instanceof Runnable run)) continue;
+        if (Boolean.TRUE.equals(r.getClientProperty("cosmistream.youtube"))) {
+          if (youtubeOnly == null) youtubeOnly = run;
+          continue;
+        }
+        pendingAutoPlay = null;
+        run.run();
+        return;
+      }
+      if (pressedAt[0] == 0) pressedAt[0] = System.currentTimeMillis();
+      long waited = System.currentTimeMillis() - pressedAt[0];
+      if (youtubeOnly != null && waited >= 5000) {
+        pendingAutoPlay = null;
+        youtubeOnly.run();
+        return;
+      }
+      if (waited > 60_000) { // no add-on answered with a stream: leave the choice to the list
+        pendingAutoPlay = null;
+        return;
+      }
+      pendingAutoPlay = playKey; // wait for the add-ons (their answers re-run this); re-check for the YouTube fallback
+      javax.swing.Timer retry = new javax.swing.Timer(5200, ev -> {
+        if (playKey.equals(pendingAutoPlay) && item.id().equals(detailsItemId)) playFirstRef[0].run();
+      });
+      retry.setRepeats(false);
+      retry.start();
+    };
+    Runnable playFirst = () -> playFirstRef[0].run();
 
-    Theme.CircleIconButton extBtn = new Theme.CircleIconButton(Theme.Icon.EXTERNAL, "Open sample stream in browser", 46);
-    extBtn.addActionListener(e -> { if (item.sampleStreamUrl() != null) AutoUpdateClient.openUrl(item.sampleStreamUrl()); });
+    // ---------- CONTENT (one scrolling column) ----------
+    JComponent content = detailsContent(item, seasons, season, selectedEpisode, metaPending, isSeries,
+        showStreams ? playFirst : null);
 
-    actionRow.add(playNow);
-    actionRow.add(Box.createHorizontalStrut(12));
-    actionRow.add(libBtn);
-    actionRow.add(Box.createHorizontalStrut(10));
-    actionRow.add(watchBtn);
-    actionRow.add(Box.createHorizontalStrut(10));
-    actionRow.add(extBtn);
-    actionRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, actionRow.getPreferredSize().height));
-    leftCol.add(actionRow);
-
-    // ---------- RIGHT PANEL (episodes or streams) ----------
+    // ---------- STREAMS PANEL (movies, or the picked episode) ----------
     Theme.RoundedPanel rightPanel = new Theme.RoundedPanel(26, null) {
       @Override protected void paintComponent(Graphics g) {
         paintFrosted((Graphics2D) g, this, backdrop, item, new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 26, 26));
@@ -3638,135 +4309,13 @@ public final class CosmiStream {
       @Override public Dimension getPreferredSize() {
         Container p = getParent();
         int pw = p != null && p.getWidth() > 0 ? p.getWidth() : 1200;
-        return new Dimension(Math.max(420, Math.min(540, (int) (pw * 0.40))), 400);
+        return new Dimension(Math.max(400, Math.min(500, (int) (pw * 0.34))), 400);
       }
     };
     rightPanel.setLayout(new BorderLayout(0, 12));
     rightPanel.setBorder(new EmptyBorder(22, 18, 14, 14));
 
-    boolean isSeries = "Series".equalsIgnoreCase(item.type());
-    boolean showStreams = !isSeries || selectedEpisode != null;
-
-    if (!showStreams) {
-      JPanel epHeader = new JPanel();
-      epHeader.setOpaque(false);
-      epHeader.setLayout(new BoxLayout(epHeader, BoxLayout.Y_AXIS));
-
-      JPanel seasonBar = new JPanel(new BorderLayout(8, 0));
-      seasonBar.setOpaque(false);
-      seasonBar.setAlignmentX(Component.LEFT_ALIGNMENT);
-      Theme.CircleIconButton prevSeason = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous season", 36);
-      prevSeason.setEnabled(seasonPos > 0);
-      prevSeason.addActionListener(e -> { if (seasonPos > 0) showDetailsPage(item, seasons.get(seasonPos - 1), null); });
-      JLabel seasonTitle = new JLabel(season == 0 ? "Specials" : "Season " + season, SwingConstants.CENTER);
-      seasonTitle.setFont(Theme.font(Font.BOLD, 16.5f));
-      seasonTitle.setForeground(Theme.TEXT);
-      Theme.CircleIconButton nextSeason = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT, "Next season", 36);
-      nextSeason.setEnabled(seasonPos >= 0 && seasonPos < seasons.size() - 1);
-      nextSeason.addActionListener(e -> { if (seasonPos >= 0 && seasonPos < seasons.size() - 1) showDetailsPage(item, seasons.get(seasonPos + 1), null); });
-      seasonBar.add(prevSeason, BorderLayout.WEST);
-      seasonBar.add(seasonTitle, BorderLayout.CENTER);
-      seasonBar.add(nextSeason, BorderLayout.EAST);
-      epHeader.add(seasonBar);
-      epHeader.add(Box.createVerticalStrut(12));
-
-      JPanel epListHolder = new Theme.ScrollColumn();
-
-      Runnable fillEpisodes = () -> {
-        epListHolder.removeAll();
-        String q = epQuery[0].toLowerCase();
-        for (MediaCatalog.EpisodeItem ep : MediaCatalog.episodesFor(item, season)) {
-          if (!q.isEmpty() && !ep.title().toLowerCase().contains(q) && !ep.code().toLowerCase().contains(q)) {
-            continue;
-          }
-          Theme.RoundedPanel epCard = new Theme.RoundedPanel(16, new Color(0, 0, 0, 0));
-          epCard.setLayout(new BorderLayout(14, 0));
-          epCard.setBorder(new EmptyBorder(8, 8, 8, 10));
-          epCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 92));
-          epCard.setAlignmentX(Component.LEFT_ALIGNMENT);
-          epCard.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-          JComponent thumb = new JComponent() {
-            @Override protected void paintComponent(Graphics g) {
-              Graphics2D g2 = (Graphics2D) g.create();
-              Theme.enableAA(g2);
-              g2.clip(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 16, 16));
-              paintArt(g2, item, -ep.episode() * 14, 0, getWidth() + 60, getHeight(), false);
-              g2.setPaint(new GradientPaint(0, getHeight() * 0.4f, new Color(0, 0, 0, 0), 0, getHeight(), new Color(0, 0, 0, 190)));
-              g2.fillRect(0, 0, getWidth(), getHeight());
-              g2.setColor(Color.WHITE);
-              g2.setFont(Theme.font(Font.BOLD, 11.5f));
-              g2.drawString(shortCode(ep.code()), 9, getHeight() - 9);
-              g2.dispose();
-            }
-          };
-          thumb.setPreferredSize(new Dimension(128, 72));
-
-          JPanel epMeta = new JPanel();
-          epMeta.setOpaque(false);
-          epMeta.setLayout(new BoxLayout(epMeta, BoxLayout.Y_AXIS));
-          JLabel epName = new JLabel(ep.episode() + ". " + ep.title());
-          epName.setFont(Theme.font(Font.BOLD, 14.5f));
-          epName.setForeground(Theme.TEXT);
-          JLabel epSub = new JLabel(ep.airDate() + "  ·  " + ep.duration());
-          epSub.setFont(Theme.font(Font.PLAIN, 12f));
-          epSub.setForeground(Theme.TEXT_MUTED);
-          JLabel epDesc = new JLabel(ep.overview());
-          epDesc.setFont(Theme.font(Font.PLAIN, 12.5f));
-          epDesc.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.3f));
-          epMeta.add(Box.createVerticalGlue());
-          epMeta.add(epName);
-          epMeta.add(Box.createVerticalStrut(3));
-          epMeta.add(epSub);
-          epMeta.add(Box.createVerticalStrut(4));
-          epMeta.add(epDesc);
-          epMeta.add(Box.createVerticalGlue());
-
-          epCard.add(thumb, BorderLayout.WEST);
-          epCard.add(epMeta, BorderLayout.CENTER);
-          if (ep.watched() || watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode())) {
-            JPanel badgeWrap = new JPanel(new GridBagLayout());
-            badgeWrap.setOpaque(false);
-            badgeWrap.add(Theme.badge("Watched", Theme.GOLD, Theme.NAVY_TEXT, Theme.Icon.EYE));
-            epCard.add(badgeWrap, BorderLayout.EAST);
-          }
-
-          epCard.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { epCard.setColors(Theme.alpha(Theme.TEXT, 18), null, null); }
-            @Override public void mouseExited(MouseEvent e) { epCard.setColors(new Color(0, 0, 0, 0), null, null); }
-            @Override public void mouseClicked(MouseEvent e) { showDetailsPage(item, season, ep); }
-          });
-          epListHolder.add(epCard);
-          epListHolder.add(Box.createVerticalStrut(4));
-        }
-        if (epListHolder.getComponentCount() == 0) {
-          JLabel none = new JLabel(metaPending ? "Loading episodes..." : (epQuery[0].isEmpty() ? "No episodes found." : "No episodes match."));
-          none.setFont(Theme.font(Font.PLAIN, 13f));
-          none.setForeground(Theme.TEXT_MUTED);
-          none.setBorder(new EmptyBorder(6, 4, 0, 0));
-          epListHolder.add(none);
-        }
-        epListHolder.revalidate();
-        epListHolder.repaint();
-      };
-
-      JTextField epSearch = placeholderField("");
-      epSearch.getDocument().addDocumentListener(new DocumentListener() {
-        private void go() { epQuery[0] = epSearch.getText().trim(); fillEpisodes.run(); }
-        @Override public void insertUpdate(DocumentEvent e) { go(); }
-        @Override public void removeUpdate(DocumentEvent e) { go(); }
-        @Override public void changedUpdate(DocumentEvent e) { go(); }
-      });
-      Theme.RoundedPanel epSearchWrap = searchPill(epSearch, "Search episodes", Integer.MAX_VALUE, 40, Theme.alpha(Theme.TEXT, 20));
-      epSearchWrap.setPreferredSize(new Dimension(300, 40));
-      epSearchWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
-      epSearchWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-      epHeader.add(epSearchWrap);
-
-      fillEpisodes.run();
-      rightPanel.add(epHeader, BorderLayout.NORTH);
-      rightPanel.add(Theme.modernScroll(epListHolder, false), BorderLayout.CENTER);
-    } else {
+    if (showStreams) {
       JPanel streamHeader = new JPanel();
       streamHeader.setOpaque(false);
       streamHeader.setLayout(new BoxLayout(streamHeader, BoxLayout.Y_AXIS));
@@ -3775,7 +4324,7 @@ public final class CosmiStream {
         JPanel headRow = new JPanel(new BorderLayout(10, 0));
         headRow.setOpaque(false);
         headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        Theme.CircleIconButton backToEps = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Back to episodes", 36);
+        Theme.CircleIconButton backToEps = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close streams", 36);
         backToEps.addActionListener(e -> showDetailsPage(item, season, null));
         headRow.add(backToEps, BorderLayout.WEST);
         JLabel epLbl = new JLabel(shortCode(selectedEpisode.code()) + "  ·  " + selectedEpisode.title());
@@ -3855,6 +4404,12 @@ public final class CosmiStream {
         }
         streamList.revalidate();
         streamList.repaint();
+        shownRows.clear();
+        shownRows.addAll(rows);
+        // "Play" was pressed before any stream was listed: start the first one now.
+        if (playKey.equals(pendingAutoPlay) && rows.stream().anyMatch(r -> r.getClientProperty("cosmistream.play") != null)) {
+          SwingUtilities.invokeLater(playFirst);
+        }
       };
 
       Runnable rebuildPills = () -> {
@@ -3899,11 +4454,11 @@ public final class CosmiStream {
       rightPanel.add(streamHeader, BorderLayout.NORTH);
       rightPanel.add(Theme.modernScroll(streamList, false), BorderLayout.CENTER);
     }
-    JPanel split = new JPanel(new BorderLayout(36, 0));
+    JPanel split = new JPanel(new BorderLayout(32, 0));
     split.setOpaque(false);
     split.setBorder(new EmptyBorder(14, 0, 0, 0));
-    split.add(Theme.modernScroll(leftCol, false), BorderLayout.CENTER);
-    split.add(rightPanel, BorderLayout.EAST);
+    split.add(Theme.modernScroll(content, false), BorderLayout.CENTER);
+    if (showStreams) split.add(rightPanel, BorderLayout.EAST);
     backdrop.add(split, BorderLayout.CENTER);
 
     putPage(backdrop, "Details");
@@ -4006,6 +4561,10 @@ public final class CosmiStream {
       }
     };
     play.addActionListener(e -> playIt.run());
+    if (src.url() != null || (raw != null && raw.isTorrent())) {
+      row.putClientProperty("cosmistream.play", playIt);
+      row.putClientProperty("cosmistream.youtube", "YouTube".equals(src.provider()) && raw == null);
+    }
     final boolean[] hov = {false};
     Runnable restyle = () -> row.setColors(hov[0] || row.isFocusOwner() ? hoverFill : clear, null,
         row.isFocusOwner() ? Theme.alpha(Theme.GOLD, 200) : null);

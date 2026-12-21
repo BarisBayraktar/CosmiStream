@@ -863,6 +863,73 @@ final class Trakt {
     }
   }
 
+  /** A public Trakt comment on a title. {@code rating} is the commenter's 1-10 rating (0 = none). */
+  record Comment(String user, String text, int likes, int rating, boolean spoiler) {}
+
+  /** A title Trakt lists as related ("more like this"). */
+  record Related(String imdbId, String title, int year) {}
+
+  private final Map<String, List<Comment>> comments = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, List<Related>> related = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** The most-liked public comments on a title (no sign-in needed); empty when none or offline. Cached; blocking. */
+  List<Comment> comments(String imdbId, boolean show) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return List.of();
+    List<Comment> hit = comments.get(imdbId);
+    if (hit != null) return hit;
+    List<Comment> out = new ArrayList<>();
+    try {
+      Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/comments/likes?limit=12", null, false, true);
+      List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
+      if (arr != null) {
+        for (Object o : arr) {
+          Map<String, Object> c = Json.obj(o);
+          String text = Json.str(c, "comment");
+          if (text == null || text.isBlank()) continue;
+          Map<String, Object> user = Json.obj(c.get("user"));
+          String name = Json.str(user, "name");
+          if (name == null || name.isBlank()) name = Json.str(user, "username");
+          Long likes = Json.num(c, "likes");
+          Long rating = Json.num(Json.obj(c.get("user_stats")), "rating");
+          Object sp = c.get("spoiler");
+          out.add(new Comment(name == null ? "Trakt user" : name, text.strip(), likes == null ? 0 : likes.intValue(),
+              rating == null ? 0 : rating.intValue(), Boolean.TRUE.equals(sp)));
+        }
+      }
+    } catch (IOException ex) {
+      return List.of(); // not cached: try again next time
+    }
+    List<Comment> res = List.copyOf(out);
+    comments.put(imdbId, res);
+    return res;
+  }
+
+  /** Titles Trakt relates to this one (IMDb ids only); empty when none or offline. Cached; blocking. */
+  List<Related> related(String imdbId, boolean show) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return List.of();
+    List<Related> hit = related.get(imdbId);
+    if (hit != null) return hit;
+    List<Related> out = new ArrayList<>();
+    try {
+      Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/related?limit=16", null, false, true);
+      List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
+      if (arr != null) {
+        for (Object o : arr) {
+          Map<String, Object> m = Json.obj(o);
+          String id = imdbOf(m);
+          String title = Json.str(m, "title");
+          Long year = Json.num(m, "year");
+          if (id != null && title != null) out.add(new Related(id, title, year == null ? 0 : year.intValue()));
+        }
+      }
+    } catch (IOException ex) {
+      return List.of();
+    }
+    List<Related> res = List.copyOf(out);
+    related.put(imdbId, res);
+    return res;
+  }
+
   /** "movie" / "show" for an IMDb id via Trakt's id lookup, or null. */
   String lookupType(String imdbId) {
     try {

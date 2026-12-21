@@ -24,6 +24,11 @@ final class Cinemeta {
 
   /** Country and original language of titles whose metadata was loaded ({@code {country, language}}, may be null). */
   static final java.util.Map<String, String[]> ORIGIN = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Series status ("Ended", "Continuing") and release span ("2008\u20132013") by IMDb id, when Cinemeta has them. */
+  static final java.util.Map<String, String> STATUS = new java.util.concurrent.ConcurrentHashMap<>();
+  static final java.util.Map<String, String> RELEASE_INFO = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Episode IMDb ratings by "tt..:season:episode". */
+  static final java.util.Map<String, String> EPISODE_RATING = new java.util.concurrent.ConcurrentHashMap<>();
 
   /** Full metadata for a title: the enriched card, its cast and (for series) its episodes. */
   record Meta(MediaCatalog.MediaCard card, List<String> cast, List<MediaCatalog.EpisodeItem> episodes,
@@ -62,6 +67,10 @@ final class Cinemeta {
     String country = Json.str(m, "country");
     String language = Json.str(m, "language");
     if (country != null || language != null) ORIGIN.put(id, new String[]{country, language});
+    String status = Json.str(m, "status");
+    if (status != null && !status.isBlank()) STATUS.put(id, status);
+    String span = Json.str(m, "releaseInfo");
+    if (span != null && !span.isBlank()) RELEASE_INFO.put(id, span);
     List<String> cast = new ArrayList<>();
     List<Object> castArr = Json.arr(m.get("cast"));
     if (castArr != null) for (Object c : castArr) if (c instanceof String s && cast.size() < 12) cast.add(s);
@@ -87,6 +96,10 @@ final class Cinemeta {
           } catch (java.time.format.DateTimeParseException ignored) {
             // unknown release date
           }
+        }
+        Object er = v.get("rating");
+        if (er != null && !String.valueOf(er).isBlank() && !"0".equals(String.valueOf(er))) {
+          EPISODE_RATING.put(id + ":" + season + ":" + episode, String.valueOf(er));
         }
         String thumb = Json.str(v, "thumbnail");
         releases.add(new Release(season.intValue(), episode.intValue(), title, at,
