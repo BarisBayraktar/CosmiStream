@@ -180,6 +180,29 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   }
 
   /** Starts playback of a movie / episode ({@code resume}: from the saved position). */
+  /** Adds a movie / episode to Downloads (its original file via /Items/{id}/Download). */
+  void download(JellyfinClient.Item it) {
+    JellyfinClient c = client;
+    if (c == null || c.session() == null || !it.isPlayable()) return;
+    String title = it.isEpisode() && it.seriesName != null ? it.seriesName : it.name;
+    String code = it.episodeCode();
+    String ep = it.isEpisode() ? (code != null ? code + " \u00B7 " + it.name : it.name) : null;
+    try {
+      app.downloadJellyfin(title, ep, it.id, c.downloadUrl(it.id));
+    } catch (JellyfinClient.JellyfinException ex) {
+      JOptionPane.showMessageDialog(app.frame(), ex.getMessage(), "Jellyfin", JOptionPane.WARNING_MESSAGE);
+    }
+  }
+
+  /** Auth headers for a Jellyfin download URL of the signed-in server (the token is never stored with the download). */
+  Map<String, String> downloadHeaders(String url) throws IOException {
+    JellyfinClient c = client;
+    JellyfinClient.Session s = c == null ? null : c.session();
+    if (s == null) throw new IOException("Sign in to Jellyfin to download this item");
+    if (url == null || !url.startsWith(s.server() + "/")) throw new IOException("This download belongs to another Jellyfin server");
+    return c.authHeaders();
+  }
+
   void play(JellyfinClient.Item item, boolean resume) {
     JellyfinClient c = client;
     if (c.session() == null) return;
@@ -552,6 +575,9 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       JMenuItem playItem = new JMenuItem(it.userData.positionTicks() > 0 ? "Resume" : "Play");
       playItem.addActionListener(a -> play(it, it.userData.positionTicks() > 0));
       m.add(playItem);
+      JMenuItem dlItem = new JMenuItem("Download");
+      dlItem.addActionListener(a -> download(it));
+      m.add(dlItem);
     }
     if (it.isPlayable() || it.isSeries() || it.isSeason()) {
       boolean played = it.userData.played();
@@ -1062,6 +1088,13 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       });
       row.add(watched);
     }
+    if (item.isPlayable()) {
+      row.add(Box.createHorizontalStrut(10));
+      Theme.CircleIconButton dl = new Theme.CircleIconButton(Theme.Icon.DOWNLOAD, "Download for offline viewing", 46);
+      dl.getAccessibleContext().setAccessibleName("Download");
+      dl.addActionListener(e -> download(item));
+      row.add(dl);
+    }
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
     return row;
   }
@@ -1264,6 +1297,12 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     });
     JPanel eyeWrap = new JPanel(new GridBagLayout());
     eyeWrap.setOpaque(false);
+    Theme.CircleIconButton dlBtn = new Theme.CircleIconButton(Theme.Icon.DOWNLOAD, "Download " + (ep.episodeCode() != null ? ep.episodeCode() : "episode"), 32);
+    dlBtn.getAccessibleContext().setAccessibleName("Download");
+    dlBtn.addActionListener(e -> download(ep));
+    GridBagConstraints dgc = new GridBagConstraints();
+    dgc.insets = new Insets(0, 0, 0, 6);
+    eyeWrap.add(dlBtn, dgc);
     eyeWrap.add(eye);
 
     card.add(thumb, BorderLayout.WEST);

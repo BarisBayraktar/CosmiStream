@@ -69,7 +69,6 @@ public final class CosmiStream {
   private final List<StremioAddons.Addon> stremioAddons = new ArrayList<>(StremioAddons.loadInstalled(CONFIG_DIR));
   /** Bumped every time a Details page builds its stream list; late add-on results for an older page are dropped. */
   private int streamsGen = 0;
-  private static boolean torrentShutdownHookInstalled;
   private final List<MediaCatalog.IptvItem> iptvChannels = new ArrayList<>(MediaCatalog.SAMPLE_IPTV);
   private final List<MediaCatalog.WebSourceItem> webSources = loadWebSources();
 
@@ -111,8 +110,23 @@ public final class CosmiStream {
   /** True while a Jellyfin page (library, details, album) is showing instead of a rail page. */
   private boolean customPage;
   final JellyfinUi jellyfin = new JellyfinUi(this, CONFIG_DIR);
+  /** Per-profile history of opened local files (Home "Local files" row, resume positions). */
+  final LocalMedia localMedia = new LocalMedia(CONFIG_DIR);
+  /** Default download folder; refined in the background from xdg-user-dir (XDG_VIDEOS_DIR). */
+  private volatile Path defaultDownloadFolder = Paths.get(System.getProperty("user.home"), "Videos", "CosmiStream");
+  final Downloads downloads = new Downloads(CONFIG_DIR, this::downloadFolder,
+      () -> Boolean.parseBoolean(prefs.getProperty("download.seed", "false")), this::downloadHeaders);
+  final DownloadsUi downloadsUi = new DownloadsUi(this, downloads, localMedia);
+  /** Command-line arguments (files / folders / links to open once a profile is chosen). */
+  private static List<String> launchArgs = List.of();
+  /** Local files from the command line, ready to play once the main shell is showing. */
+  private List<Path> pendingOpen;
+  /** A magnet / http / stremio link from the command line, opened once the main shell is showing. */
+  private String pendingLink;
+  private int lastCompletedDownloads = -1;
 
   public static void main(String[] args) {
+    launchArgs = List.of(args);
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
     SwingUtilities.invokeLater(() -> {
@@ -290,8 +304,22 @@ public final class CosmiStream {
     frame.setMinimumSize(new Dimension(1120, 720));
     frame.setSize(1380, 860);
     frame.setLocationRelativeTo(null);
-    chooseProfile();
+    installLocalFileInput();
+    List<String> profileNames = profiles();
+    if (!launchArgs.isEmpty() && profileNames.size() == 1) {
+      // Opened with a file (e.g. from the file manager) and only one profile: skip the profile gate.
+      profile = profileNames.get(0);
+      showShell();
+    } else {
+      chooseProfile();
+    }
     frame.setVisible(true);
+    handleLaunchArgs();
+    Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
+    folderProbe.setDaemon(true);
+    folderProbe.start();
+    downloads.addListener(this::downloadsChanged);
+    downloads.startUp();
 
     if (Boolean.parseBoolean(prefs.getProperty("update.auto", "true"))) {
       checkUpdatesAsync(false);
@@ -483,7 +511,7 @@ public final class CosmiStream {
    * Procedural cinematic artwork for a title (gradient sky, glows, planet + ring, stars, vignette).
    * Colors come from the item's artTop / artBottom so every title keeps its identity across themes.
    */
-  private static boolean paintArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
+  static boolean paintArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
     // Real artwork (Cinemeta posters / backdrops) once downloaded; procedural art meanwhile and offline.
     String poster = MediaCatalog.POSTERS.get(item.id());
     String backdrop = MediaCatalog.BACKGROUNDS.getOrDefault(item.id(), poster);
@@ -1561,6 +1589,7 @@ public final class CosmiStream {
     refreshUpdateBanner();
     frame.revalidate();
     frame.repaint();
+    SwingUtilities.invokeLater(this::openPendingLaunchFiles);
   }
 
   private JPanel buildSlimRail() {
@@ -1591,6 +1620,7 @@ public final class CosmiStream {
         {Theme.Icon.HOME, "Home"},
         {Theme.Icon.COMPASS, "Discover"},
         {Theme.Icon.LIBRARY, "Library"},
+        {Theme.Icon.DOWNLOAD, "Downloads"},
         {Theme.Icon.CALENDAR, "Calendar"},
         {Theme.Icon.TV, "IPTV"},
         {Theme.Icon.PUZZLE, "Add-ons"},
@@ -1631,7 +1661,7 @@ public final class CosmiStream {
         l.setBorder(new EmptyBorder(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Calendar", "IPTV", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "IPTV", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(tab, false);
         btn.setBorder(new EmptyBorder(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -1647,7 +1677,8 @@ public final class CosmiStream {
         String text = searchField.getText().trim();
         if (looksLikeLink(text)) {
           // A pasted link (the whole text arrived in one insert) is opened right away; typed ones on Enter.
-          if (inserted && insertLen >= searchField.getText().length() - 1) {
+          boolean local = LocalMedia.looksLikeLocal(text);
+          if (inserted && insertLen >= searchField.getText().length() - 1 && (!local || insertLen > 2)) {
             SwingUtilities.invokeLater(() -> {
               if (openPastedLink(text)) searchField.setText("");
               else applySearch(text);
@@ -1667,7 +1698,7 @@ public final class CosmiStream {
       if (openPastedLink(text)) searchField.setText("");
       else applySearch(text);
     });
-    searchField.setToolTipText("Search titles, or paste a magnet, stremio:// or add-on manifest link");
+    searchField.setToolTipText("Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path");
     Theme.RoundedPanel searchWrap = searchPill(searchField, "Search or paste link", 620, 48,
         Theme.alpha(Theme.blend(Theme.BG, Theme.SURFACE, 0.75f), 205));
 
@@ -1684,6 +1715,18 @@ public final class CosmiStream {
     fullBtn.setRolloverEnabled(true);
     fullBtn.setActive(appFullscreen);
     fullBtn.addActionListener(e -> toggleAppFullscreen());
+
+    Theme.CircleIconButton openBtn = new Theme.CircleIconButton(Theme.Icon.FILE_VIDEO, "Open a video file (Ctrl+O)", 42) {
+      @Override protected void paintComponent(Graphics g) {
+        if (getModel().isRollover()) { super.paintComponent(g); return; }
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.drawIcon(g2, Theme.Icon.FILE_VIDEO, (getWidth() - 22) / 2.0, (getHeight() - 22) / 2.0, 22, Theme.TEXT);
+        g2.dispose();
+      }
+    };
+    openBtn.setRolloverEnabled(true);
+    openBtn.getAccessibleContext().setAccessibleName("Open file");
+    openBtn.addActionListener(e -> openFileChooser());
 
     // Profile: round avatar + chevron (opens the profile switcher)
     JPanel profileTrigger = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -1724,6 +1767,8 @@ public final class CosmiStream {
         profileTrigger.setBounds(px, (h - pp.height) / 2, pp.width, pp.height);
         int fx = px - 22 - 42;
         fullBtn.setBounds(fx, (h - 42) / 2, 42, 42);
+        fx -= 8 + 42;
+        openBtn.setBounds(fx, (h - 42) / 2, 42, 42);
         Dimension sp = searchWrap.getPreferredSize();
         // Centered in the window; pushed right of the nav chips (Top Bar mode) when they would overlap.
         int sw = Math.min(sp.width, Math.max(220, (int) (w * 0.36)));
@@ -1738,6 +1783,7 @@ public final class CosmiStream {
     if (leftNav != null) top.add(leftNav);
     top.add(searchWrap);
     top.add(fullBtn);
+    top.add(openBtn);
     top.add(profileTrigger);
     top.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -1787,7 +1833,8 @@ public final class CosmiStream {
 
   private static boolean looksLikeLink(String t) {
     String l = t.toLowerCase(Locale.ROOT);
-    return l.startsWith("magnet:?") || l.startsWith("stremio://") || l.startsWith("http://") || l.startsWith("https://");
+    return l.startsWith("magnet:?") || l.startsWith("stremio://") || l.startsWith("http://") || l.startsWith("https://")
+        || LocalMedia.looksLikeLocal(t);
   }
 
   private static final java.util.regex.Pattern IMDB_ID_P = java.util.regex.Pattern.compile("\\b(tt\\d{5,10})\\b");
@@ -1801,6 +1848,15 @@ public final class CosmiStream {
    */
   private boolean openPastedLink(String link) {
     String l = link.toLowerCase(Locale.ROOT);
+    if (LocalMedia.looksLikeLocal(link)) {
+      Path p = LocalMedia.toPath(link);
+      if (p == null) {
+        showError("That doesn't look like a file on this computer.");
+        return true;
+      }
+      openLocalPaths(List.of(p), true);
+      return true;
+    }
     if (l.startsWith("magnet:?")) {
       java.util.regex.Matcher m = BTIH_P.matcher(link);
       if (!m.find()) {
@@ -1973,6 +2029,17 @@ public final class CosmiStream {
       popup.setVisible(false);
       openProfileEditor(profile, this::showShell);
     });
+    Theme.PillButton openFileBtn = new Theme.PillButton("Open file\u2026", Theme.PillButton.Style.GLASS).compact();
+    openFileBtn.withIcon(Theme.Icon.FILE_VIDEO);
+    openFileBtn.setToolTipText("Play a video file from this computer (Ctrl+O)");
+    openFileBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+    openFileBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+    openFileBtn.addActionListener(e -> {
+      popup.setVisible(false);
+      openFileChooser();
+    });
+    card.add(openFileBtn);
+    card.add(Box.createVerticalStrut(6));
     card.add(editBtn);
     card.add(Box.createVerticalStrut(6));
     card.add(switchBtn);
@@ -2056,6 +2123,8 @@ public final class CosmiStream {
       putPage(buildLibraryPage(), "Library");
     } else if ("Home".equals(pageName)) {
       putPage(buildHomePage(), "Home");
+    } else if ("Downloads".equals(pageName)) {
+      putPage(downloadsUi.page(), "Downloads");
     }
     pageCards.show(pageHost, pageName);
     pageHost.revalidate();
@@ -2113,8 +2182,15 @@ public final class CosmiStream {
 
   private void putPage(Component page, String name) {
     Component old = pageMap.put(name, page);
+    // Replacing the card that is showing must keep showing it (CardLayout would flip to another card).
+    boolean wasShowing = old != null && old != page && old.getParent() == pageHost && old.isVisible();
     if (old != null && old != page) pageHost.remove(old);
     pageHost.add(page, name);
+    if (wasShowing) {
+      pageCards.show(pageHost, name);
+      pageHost.revalidate();
+      pageHost.repaint();
+    }
   }
 
   private void rebuildPages() {
@@ -2123,6 +2199,7 @@ public final class CosmiStream {
     putPage(buildHomePage(), "Home");
     putPage(buildDiscoverPage(), "Discover");
     putPage(buildLibraryPage(), "Library");
+    putPage(downloadsUi.page(), "Downloads");
     putPage(buildCalendarPage(), "Calendar");
     putPage(buildIptvPage(), "IPTV");
     putPage(buildAddonsPage(), "Add-ons");
@@ -2199,6 +2276,8 @@ public final class CosmiStream {
       content.add(cwWrap);
       content.add(Box.createVerticalStrut(30));
     }
+    JComponent localRow = downloadsUi.homeRow(profile);
+    if (localRow != null) content.add(localRow);
     content.add(jellyfin.homeSection());
 
     List<MediaCatalog.MediaCard> movies = MediaCatalog.CATALOG.stream()
@@ -3549,6 +3628,25 @@ public final class CosmiStream {
     play.setFocusable(false);
     JPanel playWrap = new JPanel(new GridBagLayout());
     playWrap.setOpaque(false);
+    boolean downloadable = raw != null && raw.isTorrent()
+        || src.url() != null && src.url().matches("(?i)https?://.*") && !src.url().toLowerCase(Locale.ROOT).matches(".*\\.m3u8([?#].*)?");
+    Runnable downloadIt = null;
+    if (downloadable) {
+      Theme.CircleIconButton dl = new Theme.CircleIconButton(Theme.Icon.DOWNLOAD, "Download for offline viewing (D)", 40);
+      dl.setFocusable(false);
+      dl.getAccessibleContext().setAccessibleName("Download");
+      downloadIt = () -> {
+        if (downloadStream(item, episode, src, raw)) {
+          dl.setKind(Theme.Icon.CHECK);
+          dl.setToolTipText("In Downloads");
+        }
+      };
+      Runnable d = downloadIt;
+      dl.addActionListener(e -> d.run());
+      GridBagConstraints gc = new GridBagConstraints();
+      gc.insets = new Insets(0, 0, 0, 8);
+      playWrap.add(dl, gc);
+    }
     playWrap.add(play);
 
     row.add(info, BorderLayout.CENTER);
@@ -3599,6 +3697,11 @@ public final class CosmiStream {
     im.put(KeyStroke.getKeyStroke("SPACE"), "play");
     im.put(KeyStroke.getKeyStroke("DOWN"), "next");
     im.put(KeyStroke.getKeyStroke("UP"), "prev");
+    im.put(KeyStroke.getKeyStroke("D"), "download");
+    Runnable downloadRef = downloadIt;
+    am.put("download", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { if (downloadRef != null) downloadRef.run(); }
+    });
     am.put("play", new AbstractAction() {
       @Override public void actionPerformed(java.awt.event.ActionEvent e) { playIt.run(); }
     });
@@ -3715,7 +3818,7 @@ public final class CosmiStream {
   private void playInApp(String title, String subtitle, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
                          PlayerOverlay.Context ctx) {
     String url = source == null ? null : source.url();
-    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/"))) {
       if (torrent != null) torrent.close();
       JOptionPane.showMessageDialog(frame, "There is no playable stream URL for \"" + title + "\".",
           "CosmiStream", JOptionPane.WARNING_MESSAGE);
@@ -3754,7 +3857,7 @@ public final class CosmiStream {
   // 5. DISCOVER / LIBRARY / CALENDAR / IPTV / ADD-ONS
   // =========================================================================
 
-  private JPanel pageRoot() {
+  JPanel pageRoot() {
     JPanel root = new JPanel(new BorderLayout(0, 20));
     root.setOpaque(false);
     root.setBorder(new EmptyBorder(TOP_INSET + 4, SIDE_PAD, 0, SIDE_PAD));
@@ -3780,7 +3883,7 @@ public final class CosmiStream {
   private static final String[] SORT_OPTIONS = {"Recent", "Title", "Rating", "Year"};
 
   /** Segmented control: one rounded track, the selected segment tinted with the accent. */
-  private JComponent segmented(String[] options, String selected, java.util.function.Consumer<String> onPick) {
+  JComponent segmented(String[] options, String selected, java.util.function.Consumer<String> onPick) {
     Theme.RoundedPanel track = new Theme.RoundedPanel(999, Theme.SURFACE);
     track.setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
     track.setBorder(new EmptyBorder(4, 4, 4, 4));
@@ -3941,7 +4044,17 @@ public final class CosmiStream {
     JPanel root = pageRoot();
 
     JPanel bar = filterBar();
-    bar.add(segmented(new String[]{"All", "Movies", "Series"}, libraryTypeFilter, v -> { libraryTypeFilter = v; navigateTo("Library"); }));
+    bar.add(segmented(new String[]{"All", "Movies", "Series", "Downloaded"}, libraryTypeFilter, v -> { libraryTypeFilter = v; navigateTo("Library"); }));
+    if ("Downloaded".equals(libraryTypeFilter)) {
+      JPanel north = new JPanel();
+      north.setOpaque(false);
+      north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+      north.add(jellyfin.librarySection());
+      north.add(bar);
+      root.add(north, BorderLayout.NORTH);
+      root.add(downloadsUi.libraryGrid(profile), BorderLayout.CENTER);
+      return root;
+    }
     bar.add(popupButton("Sort:", SORT_OPTIONS, librarySort, v -> { librarySort = v; navigateTo("Library"); }));
     bar.add(toggleChip("Hide watched", libraryHideWatched, on -> { libraryHideWatched = on; navigateTo("Library"); }));
 
@@ -5212,9 +5325,10 @@ public final class CosmiStream {
           {"Metadata", Theme.Icon.DATABASE, "Providers, language & artwork"},
           {"Sync & Ratings", Theme.Icon.STAR, "Ratings sources & enrichment"}}},
       {"Watching", new Object[][]{
-          {"Player", Theme.Icon.PLAY_CIRCLE, "Skipping, Up Next & HDR"}}},
+          {"Player", Theme.Icon.PLAY_CIRCLE, "Skipping, Up Next & HDR"},
+          {"Downloads", Theme.Icon.DOWNLOAD, "Folder, seeding & local files"}}},
       {"System", new Object[][]{
-          {"Updates & Data", Theme.Icon.DOWNLOAD, "Updates & local data"}}}
+          {"Updates & Data", Theme.Icon.REPLAY, "Updates & local data"}}}
   };
 
   private JComponent buildSettingsPage() {
@@ -5272,6 +5386,7 @@ public final class CosmiStream {
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
       case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
       case "Updates & Data" -> populateBackupUpdateSettings(pane);
+      case "Downloads" -> populateDownloadSettings(pane);
       default -> populateGeneralSettings(pane);
     }
 
@@ -6130,12 +6245,7 @@ public final class CosmiStream {
           + "It needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).");
       return;
     }
-    synchronized (CosmiStream.class) {
-      if (!torrentShutdownHookInstalled) {
-        torrentShutdownHookInstalled = true;
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> TorrentStreamer.shutdown(false), "cosmistream-torrent-exit"));
-      }
-    }
+    TorrentStreamer.installShutdownHook();
     PlayerOverlay.stopMpv(); // also closes the previous player's torrent stream
 
     JDialog dlg = new JDialog(frame, "Starting torrent", true);
@@ -6230,6 +6340,461 @@ public final class CosmiStream {
     worker.setDaemon(true);
     worker.start();
     dlg.setVisible(true); // modal: returns once the worker (or Cancel) disposes it
+  }
+
+  // =========================================================================
+  // LOCAL FILES & DOWNLOADS
+  // =========================================================================
+
+  private static final java.awt.datatransfer.DataFlavor URI_LIST_FLAVOR = uriListFlavor();
+
+  private static java.awt.datatransfer.DataFlavor uriListFlavor() {
+    try {
+      return new java.awt.datatransfer.DataFlavor("text/uri-list;class=java.lang.String");
+    } catch (ClassNotFoundException ex) {
+      return null;
+    }
+  }
+
+  /** Ctrl+O anywhere in the window, and dropping video files / folders onto it. */
+  private void installLocalFileInput() {
+    JRootPane rp = frame.getRootPane();
+    rp.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_O, java.awt.event.InputEvent.CTRL_DOWN_MASK), "cosmistream-open-file");
+    rp.getActionMap().put("cosmistream-open-file", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { openFileChooser(); }
+    });
+    frame.setTransferHandler(new TransferHandler() {
+      @Override public boolean canImport(TransferSupport support) {
+        if (!support.isDrop()) return false;
+        boolean ok = support.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)
+            || URI_LIST_FLAVOR != null && support.isDataFlavorSupported(URI_LIST_FLAVOR);
+        if (ok && (support.getSourceDropActions() & COPY) != 0) support.setDropAction(COPY);
+        return ok;
+      }
+
+      @Override public boolean importData(TransferSupport support) {
+        if (!canImport(support)) return false;
+        List<Path> paths = droppedPaths(support.getTransferable());
+        if (paths.isEmpty()) return false;
+        SwingUtilities.invokeLater(() -> openLocalPaths(paths, false));
+        return true;
+      }
+    });
+  }
+
+  /** Files from a drop: the Java file list when offered, else a text/uri-list (GTK file managers). */
+  static List<Path> droppedPaths(java.awt.datatransfer.Transferable t) {
+    try {
+      if (t.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+        Object data = t.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor);
+        List<java.io.File> files = new ArrayList<>();
+        if (data instanceof List<?> l) for (Object o : l) if (o instanceof java.io.File f) files.add(f);
+        if (!files.isEmpty()) return LocalMedia.fromFiles(files);
+      }
+      if (URI_LIST_FLAVOR != null && t.isDataFlavorSupported(URI_LIST_FLAVOR)) {
+        return LocalMedia.parseUriList((String) t.getTransferData(URI_LIST_FLAVOR));
+      }
+    } catch (java.awt.datatransfer.UnsupportedFlavorException | IOException | RuntimeException ignored) {
+      // nothing usable was dropped
+    }
+    return List.of();
+  }
+
+  /** Files and folders named on the command line (local paths or file:// URIs; links go through the paste handler). */
+  private void handleLaunchArgs() {
+    List<Path> paths = new ArrayList<>();
+    List<String> links = new ArrayList<>();
+    for (String a : launchArgs) {
+      if (a == null || a.isBlank() || a.startsWith("-")) continue;
+      String l = a.toLowerCase(Locale.ROOT);
+      if (l.startsWith("magnet:?") || l.startsWith("http://") || l.startsWith("https://") || l.startsWith("stremio://")) {
+        links.add(a);
+      } else if (LocalMedia.looksLikeLocal(a)) {
+        Path p = LocalMedia.toPath(a);
+        if (p != null) paths.add(p);
+      } else {
+        try {
+          paths.add(Paths.get(a).toAbsolutePath().normalize());
+        } catch (java.nio.file.InvalidPathException ignored) {}
+      }
+    }
+    if (!links.isEmpty() && paths.isEmpty()) {
+      pendingLink = links.get(0);
+      SwingUtilities.invokeLater(this::openPendingLaunchFiles);
+    }
+    if (paths.isEmpty()) return;
+    Thread t = new Thread(() -> {
+      List<Path> files = LocalMedia.expand(paths, true);
+      SwingUtilities.invokeLater(() -> {
+        if (files.isEmpty()) {
+          showError("Nothing to play in:\n" + paths.get(0));
+          return;
+        }
+        pendingOpen = files;
+        openPendingLaunchFiles();
+      });
+    }, "cosmistream-launch-files");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Plays the command-line files once the main shell (not the profile gate) is showing. */
+  private void openPendingLaunchFiles() {
+    if (pageMap.isEmpty() || activePlayer != null) return;
+    if (pendingLink != null) {
+      String link = pendingLink;
+      pendingLink = null;
+      if (!openPastedLink(link)) applySearch(link);
+      return;
+    }
+    if (pendingOpen == null) return;
+    List<Path> files = pendingOpen;
+    pendingOpen = null;
+    playLocalFiles(files, 0, true);
+  }
+
+  /** Plays dropped / pasted / chosen files; folders become a playlist of their videos. IO runs in the background. */
+  void openLocalPaths(List<Path> paths, boolean keepNonVideo) {
+    Thread t = new Thread(() -> {
+      List<Path> files = LocalMedia.expand(paths, keepNonVideo);
+      SwingUtilities.invokeLater(() -> {
+        if (files.isEmpty()) {
+          showError(paths.size() == 1 && !java.nio.file.Files.exists(paths.get(0))
+              ? "File not found:\n" + paths.get(0)
+              : "No video files found (supported: " + String.join(", ", LocalMedia.VIDEO_EXTENSIONS) + ").");
+          return;
+        }
+        if (pageMap.isEmpty()) { // still on the profile gate
+          pendingOpen = files;
+          return;
+        }
+        playLocalFiles(files, 0, true);
+      });
+    }, "cosmistream-open-local");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** "Open file..." dialog (videos filter + All files); multiple files play as a playlist. */
+  void openFileChooser() {
+    JFileChooser fc = new JFileChooser();
+    fc.setDialogTitle("Open video file");
+    fc.setMultiSelectionEnabled(true);
+    fc.setFileSelectionMode(JFileChooser.FILES_ONLY);
+    javax.swing.filechooser.FileNameExtensionFilter videos = new javax.swing.filechooser.FileNameExtensionFilter(
+        "Video files (" + String.join(", ", LocalMedia.VIDEO_EXTENSIONS) + ")", LocalMedia.VIDEO_EXTENSIONS.toArray(new String[0]));
+    fc.addChoosableFileFilter(videos);
+    fc.setAcceptAllFileFilterUsed(true);
+    fc.setFileFilter(videos);
+    String last = prefs.getProperty("local.lastDir", "");
+    java.io.File start = !last.isBlank() ? new java.io.File(last) : downloadFolder().getParent().toFile();
+    if (start.isDirectory()) fc.setCurrentDirectory(start);
+    if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+    java.io.File[] chosen = fc.getSelectedFiles();
+    if (chosen == null || chosen.length == 0) chosen = fc.getSelectedFile() == null ? new java.io.File[0] : new java.io.File[]{fc.getSelectedFile()};
+    if (chosen.length == 0) return;
+    java.io.File dir = chosen[0].getParentFile();
+    if (dir != null) {
+      prefs.setProperty("local.lastDir", dir.getAbsolutePath());
+      savePrefs();
+    }
+    List<Path> paths = new ArrayList<>();
+    for (java.io.File f : chosen) paths.add(f.toPath());
+    paths.sort(LocalMedia.NATURAL);
+    openLocalPaths(paths, true);
+  }
+
+  /** Plays one local file; {@code resume} starts where the profile left off. */
+  void playLocalFile(Path file, String title, boolean resume) {
+    playLocalFiles(List.of(file), 0, resume, title);
+  }
+
+  void playLocalFiles(List<Path> files, int index, boolean resume) {
+    playLocalFiles(files, index, resume, null);
+  }
+
+  private void playLocalFiles(List<Path> files, int index, boolean resume, String titleOverride) {
+    if (files.isEmpty() || index < 0 || index >= files.size()) return;
+    Path p = files.get(index).toAbsolutePath().normalize();
+    String path = p.toString();
+    Downloads.Item dl = downloads.byPath(path);
+    String title = titleOverride != null ? titleOverride
+        : dl != null && dl.title != null ? dl.title + (dl.episode != null ? " " + dl.episode : "") : LocalMedia.displayTitle(p);
+    LocalMedia.Entry e = localMedia.entry(profile, path);
+    double start = 0;
+    if (resume && e != null && e.position() > 5 && (e.duration() <= 0 || e.position() < e.duration() * 0.95)) start = e.position();
+    Path parent = p.getParent();
+    String sub = (files.size() > 1 ? (index + 1) + " of " + files.size() + "  \u00B7  " : "")
+        + (dl != null ? "Downloaded" : "Local file") + (parent != null && parent.getFileName() != null ? "  \u00B7  " + parent.getFileName() : "");
+    PlayerOverlay.Source src = new PlayerOverlay.Source(path, Map.of(), List.of(), start, "Local file");
+    playInApp(title, sub, src, null, localContext(files, index, path, title));
+  }
+
+  /**
+   * Player context for local files: remembers the file in Local files, saves the resume position (every progress
+   * report, so a closed window keeps it too) and offers the next file of a dropped folder as Up next.
+   */
+  private PlayerOverlay.Context localContext(List<Path> files, int index, String path, String title) {
+    String prof = profile;
+    double[] last = {0};
+    return new PlayerOverlay.Context() {
+      @Override public void onLoaded(PlayerOverlay.Source src) { localMedia.touch(prof, path, title); }
+      @Override public void onProgress(double positionSec, boolean paused, String event) {
+        last[0] = positionSec;
+        if (positionSec > 5) localMedia.savePosition(prof, path, title, positionSec, 0, false);
+      }
+      @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
+                                         java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
+      @Override public List<String> qualities() { return List.of(); }
+      @Override public String currentQuality() { return ""; }
+      @Override public void onQuality(String quality, double positionSec, PlayerOverlay.TrackRef audio,
+                                      PlayerOverlay.TrackRef subtitle, java.util.function.Consumer<PlayerOverlay.Source> next) {
+        next.accept(null);
+      }
+      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) {
+        if (index + 1 >= files.size()) {
+          answer.accept(null);
+          return;
+        }
+        Path n = files.get(index + 1);
+        answer.accept(new PlayerOverlay.UpNext(LocalMedia.displayTitle(n), "Next in folder  \u00B7  " + (index + 2) + " of " + files.size(),
+            () -> playLocalFiles(files, index + 1, true)));
+      }
+      @Override public void onStop(double positionSec, double durationSec, boolean ended) {
+        double pos = positionSec > 0 ? positionSec : last[0];
+        boolean finished = ended || (durationSec > 0 && pos / durationSec > 0.95);
+        if (pos > 5 || finished) localMedia.savePosition(prof, path, title, pos, durationSec, finished);
+        SwingUtilities.invokeLater(() -> {
+          if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
+          if (pageMap.containsKey("Library") && "Downloaded".equals(libraryTypeFilter)) putPage(buildLibraryPage(), "Library");
+        });
+      }
+    };
+  }
+
+  void playDownloaded(Downloads.Item it) {
+    if (it.path == null) return;
+    playLocalFile(Paths.get(it.path), it.title + (it.episode != null ? " " + it.episode : ""), true);
+  }
+
+  /** Streams a torrent download from its partial data (the download keeps running when playback stops). */
+  void playWhileDownloading(Downloads.Item it) {
+    String title = it.title + (it.episode != null ? " " + it.episode : "");
+    Thread t = new Thread(() -> {
+      try {
+        TorrentStreamer.Stream s = downloads.streamWhileDownloading(it);
+        SwingUtilities.invokeLater(() -> playInApp(title, "Playing while downloading  \u00B7  " + it.fileName,
+            PlayerOverlay.Source.of(s.url()), s,
+            it.path != null ? localContext(List.of(Paths.get(it.path)), 0, it.path, title) : null));
+      } catch (IOException | RuntimeException ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : ex.toString();
+        SwingUtilities.invokeLater(() -> showError("Couldn't play the download:\n" + msg));
+      }
+    }, "cosmistream-play-download");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** The download folder: the one chosen in Settings, else XDG videos dir / ~/Videos + "CosmiStream". */
+  Path downloadFolder() {
+    String custom = prefs.getProperty("download.folder", "");
+    if (!custom.isBlank()) {
+      try {
+        return Paths.get(custom).toAbsolutePath().normalize();
+      } catch (java.nio.file.InvalidPathException ignored) {}
+    }
+    return defaultDownloadFolder;
+  }
+
+  private Map<String, String> downloadHeaders(Downloads.Item it) throws IOException {
+    if (it.kind != Downloads.Kind.JELLYFIN) return Map.of();
+    return jellyfin.downloadHeaders(it.url);
+  }
+
+  /** Adds a Details-page stream to Downloads; true when it is (now or already) in the list. */
+  private boolean downloadStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                                 MediaCatalog.StreamSource src, StremioAddons.Stream raw) {
+    String ep = episode != null ? shortCode(episode.code()) : null;
+    String source = src.provider() + (src.quality() != null && !src.quality().isBlank() ? " \u00B7 " + src.quality() : "");
+    int before = downloads.items().size();
+    try {
+      Downloads.Item it = raw != null && raw.isTorrent()
+          ? downloads.addTorrent(item.title(), ep, source, item.id(), raw.infoHash(), raw.sources(), raw.fileIdx())
+          : downloads.addHttp(item.title(), ep, source, item.id(), src.url());
+      boolean added = downloads.items().size() > before;
+      toast(added ? "Downloading " + item.title() + (ep != null ? " " + ep : "") : "Already in Downloads (" + it.state.label.toLowerCase(Locale.ROOT) + ")",
+          "View", () -> navigateTo("Downloads"));
+      return true;
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      showError(ex.getMessage());
+      return false;
+    }
+  }
+
+  /** Jellyfin movie / episode download (called by {@link JellyfinUi}). */
+  void downloadJellyfin(String title, String episode, String jellyfinId, String url) {
+    int before = downloads.items().size();
+    try {
+      Downloads.Item it = downloads.addJellyfin(title, episode, jellyfinId, url);
+      boolean added = downloads.items().size() > before;
+      toast(added ? "Downloading " + title + (episode != null ? " " + episode : "") : "Already in Downloads (" + it.state.label.toLowerCase(Locale.ROOT) + ")",
+          "View", () -> navigateTo("Downloads"));
+    } catch (IllegalArgumentException ex) {
+      showError(ex.getMessage());
+    }
+  }
+
+  /** Download list changed (EDT): refresh the Downloads page if it shows, Home / Library when a download finished. */
+  private void downloadsChanged() {
+    if (pageMap.isEmpty()) return;
+    int completed = downloads.completed().size();
+    boolean finishedChanged = completed != lastCompletedDownloads;
+    lastCompletedDownloads = completed;
+    if (pageVisible("Downloads")) refreshDownloadsPage();
+    if (finishedChanged) {
+      refreshHomeIfShowing();
+      if ("Downloaded".equals(libraryTypeFilter)) {
+        if (pageVisible("Library")) navigateTo("Library");
+        else putPage(buildLibraryPage(), "Library");
+      }
+    }
+  }
+
+  private boolean pageVisible(String name) {
+    return name.equals(activePage) && detailsItemId == null && !customPage && activePlayer == null;
+  }
+
+  void refreshDownloadsPage() {
+    putPage(downloadsUi.page(), "Downloads");
+    if (pageVisible("Downloads")) {
+      pageCards.show(pageHost, "Downloads");
+      pageHost.revalidate();
+      pageHost.repaint();
+    }
+  }
+
+  void openDownloadSettings() {
+    activeSettingsSection = "Downloads";
+    putPage(buildSettingsPage(), "Settings");
+    navigateTo("Settings");
+  }
+
+  /** Paints a catalog title's artwork (real or procedural); false when the id is unknown. */
+  boolean paintTitleArt(Graphics2D g, String id, int w, int h) {
+    Cinemeta.Meta meta = MediaCatalog.META.get(id);
+    MediaCatalog.MediaCard card = meta != null ? meta.card() : MediaCatalog.byId(id);
+    if (card == null) return false;
+    paintArt(g, card, 0, 0, w, h, true);
+    return true;
+  }
+
+  private JComponent activeToast;
+
+  /** Small rounded notice at the bottom of the window with an optional action; hides after a few seconds. */
+  void toast(String message, String actionLabel, Runnable action) {
+    JLayeredPane lp = frame.getLayeredPane();
+    if (activeToast != null) lp.remove(activeToast);
+    Theme.RoundedPanel t = new Theme.RoundedPanel(18, Theme.alpha(Theme.SURFACE_ALT, 245), Theme.alpha(Theme.SURFACE_ALT, 245),
+        Theme.alpha(Theme.TEXT, 30));
+    t.setLayout(new BorderLayout(16, 0));
+    t.setBorder(new EmptyBorder(12, 18, 12, 12));
+    JLabel l = new JLabel(message);
+    l.setIcon(Theme.icon(Theme.Icon.DOWNLOAD, 18, Theme.GOLD));
+    l.setIconTextGap(10);
+    l.setFont(Theme.font(Font.BOLD, 14f));
+    l.setForeground(Theme.TEXT);
+    t.add(l, BorderLayout.CENTER);
+    javax.swing.Timer hide = new javax.swing.Timer(4500, null);
+    if (actionLabel != null && action != null) {
+      Theme.PillButton b = new Theme.PillButton(actionLabel, Theme.PillButton.Style.PRIMARY_GOLD).compact();
+      b.addActionListener(e -> {
+        hide.stop();
+        lp.remove(t);
+        lp.repaint();
+        action.run();
+      });
+      t.add(b, BorderLayout.EAST);
+    }
+    Dimension ps = t.getPreferredSize();
+    int w = Math.min(ps.width, lp.getWidth() - 40);
+    t.setBounds((lp.getWidth() - w) / 2, lp.getHeight() - ps.height - 34, w, ps.height);
+    lp.add(t, JLayeredPane.POPUP_LAYER);
+    activeToast = t;
+    lp.revalidate();
+    lp.repaint();
+    hide.setRepeats(false);
+    hide.addActionListener(e -> {
+      lp.remove(t);
+      if (activeToast == t) activeToast = null;
+      lp.repaint();
+    });
+    hide.start();
+  }
+
+  private void populateDownloadSettings(JPanel pane) {
+    settingsPageHeader(pane, "Downloads", "Where offline copies go, torrent seeding and local files");
+
+    Theme.RoundedPanel storage = settingsCard(pane, "Storage");
+    JLabel folderLbl = new JLabel(downloadFolder().toString());
+    folderLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
+    folderLbl.setForeground(Theme.TEXT_MUTED);
+    Theme.PillButton change = new Theme.PillButton("Change\u2026", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.FOLDER);
+    change.addActionListener(e -> {
+      JFileChooser fc = new JFileChooser(downloadFolder().toFile().isDirectory() ? downloadFolder().toFile() : downloadFolder().getParent().toFile());
+      fc.setDialogTitle("Choose the download folder");
+      fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+      fc.setAcceptAllFileFilterUsed(false);
+      if (fc.showDialog(frame, "Use this folder") != JFileChooser.APPROVE_OPTION || fc.getSelectedFile() == null) return;
+      Path chosen = fc.getSelectedFile().toPath().toAbsolutePath().normalize();
+      if (chosen.startsWith(TorrentStreamer.cacheRoot()) || chosen.startsWith(CONFIG_DIR)) {
+        showError("Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).");
+        return;
+      }
+      prefs.setProperty("download.folder", chosen.toString());
+      savePrefs();
+      folderLbl.setText(chosen.toString());
+    });
+    Theme.PillButton reset = new Theme.PillButton("Default", Theme.PillButton.Style.OUTLINE).compact();
+    reset.setToolTipText(defaultDownloadFolder.toString());
+    reset.addActionListener(e -> {
+      prefs.remove("download.folder");
+      savePrefs();
+      folderLbl.setText(downloadFolder().toString());
+    });
+    Theme.PillButton open = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
+    open.addActionListener(e -> DownloadsUi.openFolder(downloadFolder()));
+    JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    btns.setOpaque(false);
+    btns.add(open);
+    btns.add(reset);
+    btns.add(change);
+    addRow(storage, settingsRow("Download Folder", folderLbl, btns));
+    addRow(storage, settingsRow("Parallel Downloads", "Direct (HTTP) downloads run " + Downloads.MAX_HTTP
+        + " at a time; the rest wait in the queue and unfinished ones resume when CosmiStream starts",
+        Theme.badge(String.valueOf(Downloads.MAX_HTTP), Theme.alpha(Theme.GOLD, 40), Theme.GOLD)));
+
+    Theme.RoundedPanel torrents = settingsCard(pane, "Torrents");
+    addRow(torrents, settingsRow("Seed After Download", "Keep sharing finished torrent downloads until CosmiStream quits",
+        new Theme.ToggleSwitch(Boolean.parseBoolean(prefs.getProperty("download.seed", "false")), on -> {
+          prefs.setProperty("download.seed", Boolean.toString(on));
+          savePrefs();
+          if (!on) downloads.stopSeeding();
+        })));
+
+    Theme.RoundedPanel localCard = settingsCard(pane, "Local Files");
+    Theme.PillButton clear = new Theme.PillButton("Clear", Theme.PillButton.Style.OUTLINE).compact();
+    clear.addActionListener(e -> {
+      for (LocalMedia.Entry en : localMedia.recent(profile)) localMedia.remove(profile, en.path(), false);
+      putPage(buildHomePage(), "Home");
+      toast("Local files history cleared for " + profile, null, null);
+    });
+    addRow(localCard, settingsRow("Recently Opened Files", "Forget the Local files row and resume positions of " + profile
+        + " (files stay on disk)", clear));
+    Theme.PillButton openNow = new Theme.PillButton("Open file\u2026", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.FILE_VIDEO);
+    openNow.addActionListener(e -> openFileChooser());
+    addRow(localCard, settingsRow("Play a Local File", "MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. "
+        + "Also: Ctrl+O, drag & drop, or paste a path", openNow));
   }
 
   private JComponent catalogBanner() {

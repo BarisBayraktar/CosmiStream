@@ -83,9 +83,10 @@ cat > "$APP/app.cosmistream.CosmiStream.desktop" <<'DESKTOP'
 Type=Application
 Name=CosmiStream
 Comment=Privacy-first media center
-Exec=cosmistream
+Exec=cosmistream %F
 Icon=app.cosmistream.CosmiStream
-Categories=AudioVideo;Video;
+Categories=AudioVideo;Video;Player;
+MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;
 Terminal=false
 DESKTOP
 cp "$APP/app.cosmistream.CosmiStream.desktop" "$APP/usr/share/applications/app.cosmistream.CosmiStream.desktop"

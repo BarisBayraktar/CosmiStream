@@ -192,6 +192,75 @@ final class LocalMedia {
     return (a.length() - i) - (b.length() - j);
   }
 
+  // ---- thumbnails -----------------------------------------------------------------------------------------
+
+  private static final Map<String, java.awt.image.BufferedImage> THUMBS = new ConcurrentHashMap<>();
+  private static final Set<String> THUMB_PENDING = ConcurrentHashMap.newKeySet();
+  private static final ExecutorService THUMBNAILER = Executors.newFixedThreadPool(2, r -> {
+    Thread t = new Thread(r, "cosmistream-thumbnail");
+    t.setDaemon(true);
+    return t;
+  });
+
+  /**
+   * A frame of the video at {@code path} (about 15% in) for cards, or null while it is being made / when it can't be.
+   * Frames are grabbed with mpv in the background (the path goes after "--" in the argument vector, never through a
+   * shell) and cached as JPEG under the cache dir; {@link Artwork#onLoaded} repaints the UI when one is ready.
+   */
+  static java.awt.image.BufferedImage thumbnail(String path) {
+    if (path == null) return null;
+    java.awt.image.BufferedImage img = THUMBS.get(path);
+    if (img != null || !THUMB_PENDING.add(path)) return img;
+    THUMBNAILER.execute(() -> {
+      java.awt.image.BufferedImage made = null;
+      try {
+        made = makeThumbnail(Paths.get(path));
+      } catch (Exception ignored) {
+        // no mpv, unreadable or not a video: the card keeps its file tile
+      }
+      if (made != null) {
+        THUMBS.put(path, made);
+        Runnable r = Artwork.onLoaded;
+        if (r != null) javax.swing.SwingUtilities.invokeLater(r);
+      }
+    });
+    return null;
+  }
+
+  private static java.awt.image.BufferedImage makeThumbnail(Path video) throws Exception {
+    if (!Files.isRegularFile(video)) return null;
+    String key = video + "|" + Files.size(video) + "|" + Files.getLastModifiedTime(video).toMillis();
+    String hash = java.util.HexFormat.of().formatHex(
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8))).substring(0, 32);
+    Path cache = thumbDir().resolve(hash + ".jpg");
+    if (Files.isRegularFile(cache)) return javax.imageio.ImageIO.read(cache.toFile());
+    Files.createDirectories(cache.getParent());
+    Path tmp = Files.createTempDirectory(cache.getParent(), ".grab");
+    try {
+      Process p = new ProcessBuilder("mpv", "--no-config", "--really-quiet", "--no-audio", "--ao=null", "--vo=image",
+          "--vo-image-format=jpg", "--vo-image-jpeg-quality=85", "--vo-image-outdir=" + tmp, "--frames=1",
+          "--start=15%", "--vf=scale=480:-2", "--hwdec=no", "--no-sub", "--sub-auto=no", "--ytdl=no",
+          "--", video.toAbsolutePath().toString())
+          .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+      if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) {
+        p.destroyForcibly();
+        return null;
+      }
+      Path frame = tmp.resolve("00000001.jpg");
+      if (!Files.isRegularFile(frame)) return null;
+      Files.move(frame, cache, StandardCopyOption.REPLACE_EXISTING);
+      return javax.imageio.ImageIO.read(cache.toFile());
+    } finally {
+      EmbeddedMpv.deleteTree(tmp);
+    }
+  }
+
+  private static Path thumbDir() {
+    String xdg = System.getenv("XDG_CACHE_HOME");
+    Path base = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(System.getProperty("user.home"), ".cache");
+    return base.resolve("cosmistream").resolve("thumbnails");
+  }
+
   // ---- history --------------------------------------------------------------------------------------------
 
   /** Remembered files of {@code profile}, newest first, without the ones found missing. */
