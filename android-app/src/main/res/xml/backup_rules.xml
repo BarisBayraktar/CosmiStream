@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6-11 (full backup). Keep the Jellyfin access token on this device only. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
+</full-backup-content>

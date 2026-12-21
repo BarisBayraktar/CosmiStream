@@ -108,6 +108,10 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
     val view: SurfaceView = SurfaceView(context)
 
     private var surfaceAttached = false
+    /** Extra HTTP request headers ("Name: value") for every stream this player opens; see [setHttpHeaders]. */
+    private var httpHeaders: List<String> = emptyList()
+    /** External subtitles (url, title, lang) added to every file once it is loaded; see [setExternalSubtitles]. */
+    private var externalSubs: List<Triple<String, String?, String?>> = emptyList()
     private var pendingUrl: String? = null
     private var pendingStartMs = 0L
     /** A file is between START_FILE and END_FILE. */
@@ -156,6 +160,13 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
                 fileLoaded = true
                 // `start` is a global option: don't let it apply to a later reload.
                 runCatching { mpv.setPropertyString("start", "none") }
+                // "auto": add without selecting, so mpv's slang/default selection still decides; the track picker lists them.
+                for ((subUrl, title, lang) in externalSubs) {
+                    val cmd = arrayListOf("sub-add", subUrl, "auto")
+                    if (title != null || lang != null) cmd += title.orEmpty()
+                    if (lang != null) cmd += lang
+                    runCatching { mpv.command(cmd.toTypedArray()) }
+                }
                 readTracks()
                 readChapters()
                 listener.onTracksChanged()
@@ -246,6 +257,22 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
             return
         }
         loadNow(url, startMs)
+    }
+
+    /**
+     * Sets HTTP headers sent with every stream request from now on (main file and added subtitles), e.g. an
+     * auth token, so credentials never have to go into the URL. Header lines must not contain commas
+     * (mpv's list separator). Empty clears them.
+     */
+    fun setHttpHeaders(headers: List<String>) {
+        if (released) return
+        httpHeaders = headers.filter { it.isNotBlank() && ',' !in it && '\n' !in it && '\r' !in it }
+        runCatching { mpv.setPropertyString("http-header-fields", httpHeaders.joinToString(",")) }
+    }
+
+    /** External subtitles (url, title, language) added each time a file finishes loading. */
+    fun setExternalSubtitles(subs: List<Triple<String, String?, String?>>) {
+        externalSubs = subs
     }
 
     private fun loadNow(url: String, startMs: Long) {
