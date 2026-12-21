@@ -10,3 +10,5 @@ interface MetadataAddon { suspend fun meta(type:String,id:String):MediaItem? }
 interface StreamAddon { suspend fun streams(type:String,id:String):List<StreamCandidate> }
 interface SubtitleAddon { suspend fun subtitles(type:String,id:String):List<SubtitleCandidate> }
 interface AddonClient: CatalogAddon, MetadataAddon, StreamAddon, SubtitleAddon { val manifest: AddonManifest }
+
+// WebSourceScrapers (factory for web-source addon clients) lives in WebSourceScrapers.kt.

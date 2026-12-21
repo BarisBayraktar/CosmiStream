@@ -657,6 +657,20 @@ final class JellyfinClient {
     }
   }
 
+  /** URL of an item's original file ({@code /Items/{id}/Download}); the token goes in {@link #authHeaders()}. */
+  String downloadUrl(String itemId) throws JellyfinException {
+    return requireSession().server() + "/Items/" + enc(itemId) + "/Download";
+  }
+
+  /** Request headers that authenticate as the signed-in user (for the download manager; never persisted). */
+  Map<String, String> authHeaders() throws JellyfinException {
+    Session s = requireSession();
+    Map<String, String> h = new java.util.LinkedHashMap<>();
+    h.put("Authorization", authHeader(s.token()));
+    h.put("X-Emby-Token", quoteParam(s.token()));
+    return h;
+  }
+
   static String fileNameFrom(String contentDisposition) {
     if (contentDisposition == null) return null;
     java.util.regex.Matcher m = java.util.regex.Pattern.compile("filename\\*=UTF-8''([^;]+)", java.util.regex.Pattern.CASE_INSENSITIVE)

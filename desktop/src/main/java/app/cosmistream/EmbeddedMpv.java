@@ -148,7 +148,7 @@ final class EmbeddedMpv implements Closeable {
     try {
       mpv.connect(sock, listener);
       for (Map.Entry<String, String> e : properties.entrySet()) mpv.command("set_property_string", e.getKey(), e.getValue());
-      mpv.command("loadfile", url, "replace");
+      mpv.command("loadfile", target(url), "replace");
     } catch (IOException | RuntimeException ex) {
       // Don't leave an uncontrollable mpv running; the caller gets the exception, so suppress onExit.
       mpv.closing = true;
@@ -157,6 +157,30 @@ final class EmbeddedMpv implements Closeable {
       throw ex;
     }
     return mpv;
+  }
+
+  /**
+   * What to hand mpv's {@code loadfile} for {@code url}: network URLs unchanged, anything else as an absolute,
+   * normalised local path. The target always goes over IPC (never the command line), and an absolute path starts with
+   * '/', so a file name can neither be parsed as an option (e.g. "-o.mkv") nor as a protocol prefix ("av://...").
+   */
+  static String target(String url) {
+    if (url == null) throw new IllegalArgumentException("nothing to play");
+    String l = url.toLowerCase(java.util.Locale.ROOT);
+    if (l.startsWith("http://") || l.startsWith("https://")) return url;
+    String path = url;
+    if (l.startsWith("file://")) {
+      try {
+        path = Paths.get(java.net.URI.create(url)).toString();
+      } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException ex) {
+        throw new IllegalArgumentException("not a local file: " + url, ex);
+      }
+    } else if (l.matches("^[a-z][a-z0-9+.-]*://.*")) {
+      throw new IllegalArgumentException("unsupported link type");
+    }
+    String abs = Paths.get(path).toAbsolutePath().normalize().toString();
+    if (!abs.startsWith("/")) throw new IllegalArgumentException("not an absolute path: " + abs);
+    return abs;
   }
 
   private static Path createPrivateDir() throws IOException {

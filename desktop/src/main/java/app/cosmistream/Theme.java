@@ -366,7 +366,8 @@ final class Theme {
   enum Icon {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
-    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM
+    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
+    FOLDER, TRASH, FILE_VIDEO
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -578,6 +579,34 @@ final class Theme {
         g.draw(stick);
         g.draw(new Line2D.Double(8.2, 5.1, 9.6, 7.9));
         g.draw(new Line2D.Double(13.4, 3.5, 14.8, 6.3));
+      }
+      case FOLDER -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(3, 7.2); p.quadTo(3, 5, 5.2, 5); p.lineTo(9.4, 5); p.lineTo(11.4, 7.2); p.lineTo(18.8, 7.2);
+        p.quadTo(21, 7.2, 21, 9.4); p.lineTo(21, 17.4); p.quadTo(21, 19.6, 18.8, 19.6); p.lineTo(5.2, 19.6);
+        p.quadTo(3, 19.6, 3, 17.4); p.closePath();
+        g.draw(p);
+        g.draw(new Line2D.Double(3, 10.4, 21, 10.4));
+      }
+      case TRASH -> {
+        g.draw(new Line2D.Double(4, 6.6, 20, 6.6));
+        g.draw(polyline(9.2, 6.4, 9.2, 4, 14.8, 4, 14.8, 6.4));
+        Path2D p = new Path2D.Double();
+        p.moveTo(6, 6.8); p.lineTo(7.1, 19); p.quadTo(7.3, 20.4, 8.7, 20.4); p.lineTo(15.3, 20.4);
+        p.quadTo(16.7, 20.4, 16.9, 19); p.lineTo(18, 6.8);
+        g.draw(p);
+        g.draw(new Line2D.Double(10.2, 10.4, 10.2, 16.6));
+        g.draw(new Line2D.Double(13.8, 10.4, 13.8, 16.6));
+      }
+      case FILE_VIDEO -> {
+        Path2D p = new Path2D.Double();
+        p.moveTo(14, 3); p.lineTo(6.4, 3); p.quadTo(5, 3, 5, 4.4); p.lineTo(5, 19.6); p.quadTo(5, 21, 6.4, 21);
+        p.lineTo(17.6, 21); p.quadTo(19, 21, 19, 19.6); p.lineTo(19, 8); p.closePath();
+        g.draw(p);
+        g.draw(polyline(14, 3, 14, 8, 19, 8));
+        Path2D t = new Path2D.Double();
+        t.moveTo(10.2, 11.4); t.lineTo(14.6, 14.2); t.lineTo(10.2, 17); t.closePath();
+        g.fill(t); g.draw(t);
       }
     }
     g.dispose();

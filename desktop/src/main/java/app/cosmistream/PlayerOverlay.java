@@ -332,7 +332,7 @@ final class PlayerOverlay extends JPanel {
     eof = false;
     pos = s.start() > 0 ? s.start() : Double.NaN;
     for (Map.Entry<String, String> e : propsFor(s).entrySet()) mpv.setPropertyString(e.getKey(), e.getValue());
-    mpv.command("loadfile", s.url(), "replace");
+    mpv.command("loadfile", EmbeddedMpv.target(s.url()), "replace");
     refreshAll();
   }
 

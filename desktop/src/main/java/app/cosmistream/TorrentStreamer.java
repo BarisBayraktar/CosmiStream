@@ -63,6 +63,19 @@ final class TorrentStreamer {
   private static boolean nativeReady;
   /** Streams currently open, keyed by infohash; at most one stream per torrent. Guarded by itself. */
   private static final Map<String, Stream> ACTIVE = new HashMap<>();
+  /**
+   * Torrents owned by the download manager (infohash -> handle + file), kept apart from streaming: a stream of such a
+   * torrent attaches to the download (plays while it downloads) and never removes it or deletes its data. Guarded by
+   * {@link #ACTIVE}.
+   */
+  private static final Map<String, Owned> DOWNLOADS = new HashMap<>();
+  /** "Seed while watching" of the last stream / seeding finished downloads: both lift the upload cap. */
+  private static boolean streamSeeding;
+  private static boolean downloadSeeding;
+  private static boolean shutdownHookInstalled;
+
+  /** A torrent the download manager added: its handle, metadata, the downloaded file and the save directory. */
+  record Owned(TorrentHandle handle, TorrentInfo info, int fileIdx, Path saveDir) {}
 
   private TorrentStreamer() {}
 
@@ -154,9 +167,117 @@ final class TorrentStreamer {
       sm.start(params);
       session = sm;
     }
-    // Without "Seed while watching" upload is capped to a trickle (needed for peer reciprocity).
-    session.uploadRateLimit(seedWhileWatching ? 0 : 32 * 1024);
+    streamSeeding = seedWhileWatching;
+    applyUploadLimit();
     return session;
+  }
+
+  /** The shared session for the download manager (does not change the streaming upload policy). */
+  static synchronized SessionManager downloadSession() throws IOException {
+    ensureNative();
+    if (session == null) session(streamSeeding);
+    return session;
+  }
+
+  /** Finished downloads that keep seeding lift the upload cap (until the app exits). */
+  static synchronized void setDownloadSeeding(boolean seeding) {
+    downloadSeeding = seeding;
+    if (session != null) applyUploadLimit();
+  }
+
+  private static void applyUploadLimit() {
+    // Without "Seed while watching" upload is capped to a trickle (needed for peer reciprocity).
+    session.uploadRateLimit(streamSeeding || downloadSeeding ? 0 : 32 * 1024);
+  }
+
+  /** Stops the session (and with it any seeding) when the JVM exits; deletes the streaming cache only. */
+  static synchronized void installShutdownHook() {
+    if (shutdownHookInstalled) return;
+    shutdownHookInstalled = true;
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> shutdown(false), "cosmistream-torrent-exit"));
+  }
+
+  /** Fetches a magnet's metadata (the .torrent bytes) with the shared session. Blocking. */
+  static byte[] fetchMetadata(String magnet, int timeoutSec) throws IOException {
+    SessionManager sm = downloadSession();
+    Path tmp = cacheRoot().resolve(".meta");
+    Files.createDirectories(tmp);
+    byte[] data = sm.fetchMagnet(magnet, timeoutSec, tmp.toFile());
+    if (data == null) throw new IOException("Could not fetch torrent metadata within " + timeoutSec + "s (no reachable peers?)");
+    return data;
+  }
+
+  /**
+   * Marks {@code hash} as owned by the download manager. A stream of the same torrent that is playing is closed first
+   * (and libtorrent given time to drop it), so its cleanup can't remove the download's torrent or data.
+   */
+  static void claimForDownload(String hash) {
+    Stream previous;
+    synchronized (ACTIVE) {
+      previous = ACTIVE.get(hash);
+      if (previous != null && !previous.owned) previous = null; // already attached to a download
+      if (previous != null) ACTIVE.remove(hash);
+      DOWNLOADS.put(hash, new Owned(null, null, -1, null));
+    }
+    if (previous != null) {
+      previous.close();
+      SessionManager sm = session;
+      for (int i = 0; sm != null && i < 50; i++) {
+        TorrentHandle old = sm.find(Sha1Hash.parseHex(hash));
+        if (old == null || !old.isValid()) break;
+        sleep(100);
+      }
+    }
+  }
+
+  static void registerDownload(String hash, TorrentHandle th, TorrentInfo ti, int fileIdx, Path saveDir) {
+    synchronized (ACTIVE) { DOWNLOADS.put(hash, new Owned(th, ti, fileIdx, saveDir)); }
+  }
+
+  static void unregisterDownload(String hash) {
+    Stream attached;
+    synchronized (ACTIVE) {
+      DOWNLOADS.remove(hash);
+      attached = ACTIVE.get(hash);
+      if (attached != null && attached.owned) attached = null;
+    }
+    if (attached != null) attached.close();
+  }
+
+  static boolean isOwnedByDownload(String hash) {
+    synchronized (ACTIVE) { return DOWNLOADS.containsKey(hash); }
+  }
+
+  /**
+   * A stream served from a torrent the download manager is downloading (play while downloading): reads wait for the
+   * pieces like a normal stream, but closing it leaves the torrent and its data alone. Null when not downloading.
+   */
+  static Stream attach(String hash) throws IOException {
+    Owned o;
+    synchronized (ACTIVE) { o = DOWNLOADS.get(hash); }
+    if (o == null || o.handle() == null || !o.handle().isValid()) return null;
+    SessionManager sm = downloadSession();
+    Stream previous;
+    synchronized (ACTIVE) { previous = ACTIVE.remove(hash); }
+    if (previous != null) previous.close();
+    Stream s = new Stream(sm, o.handle(), o.info(), o.fileIdx(), o.saveDir(), hash, true, false);
+    synchronized (ACTIVE) { ACTIVE.put(hash, s); }
+    s.prioritizeEdges();
+    s.startServer();
+    return s;
+  }
+
+  /** Live stats of a torrent handle (shared with the download manager's progress UI). */
+  static Stats statsOf(TorrentHandle th) {
+    try {
+      TorrentStatus st = th.status();
+      int swarmSeeds = st.numComplete() >= 0 ? st.numComplete() : st.listSeeds();
+      int swarmPeers = st.numIncomplete() >= 0 ? st.numIncomplete() : Math.max(0, st.listPeers() - st.listSeeds());
+      return new Stats(st.numPeers(), st.numSeeds(), swarmSeeds, swarmPeers, st.downloadPayloadRate(),
+          st.uploadPayloadRate(), 0, st.progress(), -1f, String.valueOf(st.state()));
+    } catch (Throwable t) {
+      return Stats.STOPPED;
+    }
   }
 
   /** Stops the session; deletes cached torrent data unless {@code keepCache}. */
@@ -211,6 +332,15 @@ final class TorrentStreamer {
     String hash = ti.infoHash().toHex();
     Sha1Hash sha = Sha1Hash.parseHex(hash);
     Path saveDir = cacheRoot().resolve(hash);
+    if (isOwnedByDownload(hash)) {
+      // Being downloaded: stream from the download instead of adding it again (and later deleting its data).
+      Stream attached = attach(hash);
+      if (attached != null) {
+        checkCancelled(cancelled);
+        return attached;
+      }
+      throw new IOException("This torrent is being prepared for download; try again in a moment, or play it from Downloads.");
+    }
 
     // Same torrent already streaming (e.g. next episode of a season pack): close it and wait until
     // libtorrent has really dropped it, so its removal/cleanup can't race the new download.
@@ -243,7 +373,7 @@ final class TorrentStreamer {
       th.prioritizeFiles(prios);
       th.resume();
 
-      stream = new Stream(sm, th, ti, idx, saveDir, hash, keepCache);
+      stream = new Stream(sm, th, ti, idx, saveDir, hash, keepCache, true);
       synchronized (ACTIVE) { ACTIVE.put(hash, stream); }
       stream.prioritizeEdges();
       stream.startServer();
@@ -275,7 +405,7 @@ final class TorrentStreamer {
     Thread cleanup = new Thread(() -> {
       sleep(1500);
       synchronized (ACTIVE) {
-        if (ACTIVE.containsKey(hash)) return;
+        if (ACTIVE.containsKey(hash) || DOWNLOADS.containsKey(hash)) return;
         deleteTree(saveDir);
       }
     }, "cosmistream-torrent-cleanup");
@@ -327,6 +457,8 @@ final class TorrentStreamer {
     private final String hash;
     private final Semaphore connections = new Semaphore(MAX_CONNECTIONS);
     private final boolean keepCache;
+    /** False for streams attached to a download: closing them never removes the torrent. */
+    private final boolean owned;
     private final long fileOffset;
     private final long fileSize;
     private final int pieceLen;
@@ -338,8 +470,10 @@ final class TorrentStreamer {
     private ServerSocket server;
     private volatile boolean closed;
 
-    private Stream(SessionManager sm, TorrentHandle th, TorrentInfo ti, int idx, Path saveDir, String hash, boolean keepCache) {
+    private Stream(SessionManager sm, TorrentHandle th, TorrentInfo ti, int idx, Path saveDir, String hash, boolean keepCache,
+                   boolean owned) {
       this.sm = sm;
+      this.owned = owned;
       this.th = th;
       this.saveDir = saveDir;
       this.hash = hash;
@@ -600,6 +734,7 @@ final class TorrentStreamer {
       }
       synchronized (ACTIVE) { ACTIVE.remove(hash, this); }
       try { if (server != null) server.close(); } catch (IOException ignored) {}
+      if (!owned) return; // attached to a download: the download manager owns the torrent and its data
       try {
         if (th.isValid()) {
           if (keepCache) sm.remove(th); else sm.remove(th, SessionHandle.DELETE_FILES);
