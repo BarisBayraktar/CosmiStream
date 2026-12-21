@@ -1,8 +1,9 @@
 <resources>
-    <style name="Theme.CosmiStream" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">#0A0D16</item>
-        <item name="android:statusBarColor">#0A0D16</item>
-        <item name="android:navigationBarColor">#0A0D16</item>
-        <item name="colorAccent">#D4A353</item>
+    <style name="Theme.CosmiStream" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="colorAccent">#E53935</item>
+        <item name="colorControlActivated">#E53935</item>
     </style>
 </resources>

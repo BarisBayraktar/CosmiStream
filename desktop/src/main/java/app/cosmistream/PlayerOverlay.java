@@ -35,8 +35,8 @@ final class PlayerOverlay extends JPanel {
   private final JLabel titleLabel = new JLabel();
   private final JLabel timeLabel = new JLabel();
   private final JLabel toastLabel = new JLabel();
-  private final Theme.PillButton playPauseBtn = new Theme.PillButton("❚❚  Pause", Theme.PillButton.Style.PRIMARY_GOLD);
-  private final Theme.PillButton skipIntroPill = new Theme.PillButton("Skip Intro  ⏭", Theme.PillButton.Style.GLASS);
+  private final Theme.PillButton playPauseBtn = new Theme.PillButton("Pause", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PAUSE);
+  private final Theme.PillButton skipIntroPill = skipPill();
   private final Theme.RoundedPanel upNextCard = new Theme.RoundedPanel(18, new Color(18, 24, 42, 242), new Color(12, 16, 30, 248), Theme.GOLD);
   private final JLabel upNextEpLabel = new JLabel();
   private final JLabel upNextSubLabel = new JLabel();
@@ -73,7 +73,8 @@ final class PlayerOverlay extends JPanel {
 
     String ep = item.episodeCode() != null ? "  ·  " + item.episodeCode() : "";
     titleLabel.setText(item.title() + ep);
-    playPauseBtn.setText("❚❚  Pause");
+    playPauseBtn.setText("Pause");
+    playPauseBtn.withIcon(Theme.Icon.PAUSE);
     updateOverlayState();
   }
 
@@ -85,13 +86,19 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
+  private static Theme.PillButton skipPill() {
+    Theme.PillButton b = new Theme.PillButton("Skip Intro", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.SKIP_NEXT);
+    b.setHorizontalTextPosition(SwingConstants.LEADING);
+    return b;
+  }
+
   private void buildUi() {
     // Top translucent chrome bar
     JPanel topBar = new JPanel(new BorderLayout(16, 0));
-    topBar.setBackground(new Color(10, 13, 22));
+    topBar.setBackground(Theme.BG);
     topBar.setBorder(new EmptyBorder(16, 24, 14, 24));
 
-    Theme.PillButton backBtn = new Theme.PillButton("←  Back", Theme.PillButton.Style.SUBTLE);
+    Theme.PillButton backBtn = new Theme.PillButton("Back", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.ARROW_LEFT);
     backBtn.addActionListener(e -> {
       tickTimer.stop();
       onBack.run();
@@ -109,7 +116,8 @@ final class PlayerOverlay extends JPanel {
     right.setOpaque(false);
     right.add(Theme.badge("HDR10 · mpv gpu-next", Theme.GOLD_DIM, Theme.GOLD_BRIGHT));
 
-    Theme.PillButton mpvBtn = new Theme.PillButton("Launch in mpv ↗", Theme.PillButton.Style.GLASS);
+    Theme.PillButton mpvBtn = new Theme.PillButton("Launch in mpv", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.EXTERNAL);
+    mpvBtn.setHorizontalTextPosition(SwingConstants.LEADING);
     mpvBtn.addActionListener(e -> launchExternalMpv());
     right.add(mpvBtn);
 
@@ -179,7 +187,7 @@ final class PlayerOverlay extends JPanel {
     skipIntroPill.addActionListener(e -> {
       positionSec = INTRO_END_SEC;
       introDismissed = true;
-      statusToast = "Skipped Intro → " + formatTime(INTRO_END_SEC);
+      statusToast = "Skipped Intro - " + formatTime(INTRO_END_SEC);
       updateOverlayState();
     });
 
@@ -212,11 +220,13 @@ final class PlayerOverlay extends JPanel {
     leftBtns.setOpaque(false);
     playPauseBtn.addActionListener(e -> {
       playing = !playing;
-      playPauseBtn.setText(playing ? "❚❚  Pause" : "▶  Play");
+      playPauseBtn.setText(playing ? "Pause" : "Play");
+      playPauseBtn.withIcon(playing ? Theme.Icon.PAUSE : Theme.Icon.PLAY);
     });
-    Theme.PillButton back10 = new Theme.PillButton("↺ 10s", Theme.PillButton.Style.SUBTLE);
+    Theme.PillButton back10 = new Theme.PillButton("10s", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.REPLAY);
     back10.addActionListener(e -> { positionSec = Math.max(0, positionSec - 10); updateOverlayState(); });
-    Theme.PillButton fwd10 = new Theme.PillButton("10s ↻", Theme.PillButton.Style.SUBTLE);
+    Theme.PillButton fwd10 = new Theme.PillButton("10s", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.FORWARD);
+    fwd10.setHorizontalTextPosition(SwingConstants.LEADING);
     fwd10.addActionListener(e -> { positionSec = Math.min(DURATION_SEC, positionSec + 10); updateOverlayState(); });
     leftBtns.add(playPauseBtn);
     leftBtns.add(back10);
@@ -269,7 +279,7 @@ final class PlayerOverlay extends JPanel {
       statusToast = "Auto-play cancelled";
       updateOverlayState();
     });
-    Theme.PillButton nextBtn = new Theme.PillButton("▶  Play Next", Theme.PillButton.Style.PRIMARY_GOLD);
+    Theme.PillButton nextBtn = new Theme.PillButton("Play Next", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PLAY);
     nextBtn.setBorder(new EmptyBorder(7, 16, 7, 16));
     nextBtn.addActionListener(e -> advanceToNextEpisode());
     btnRow.add(cancelBtn);
@@ -332,7 +342,7 @@ final class PlayerOverlay extends JPanel {
     if (inIntro && !introDismissed && "AUTO_SKIP".equals(introMode)) {
       positionSec = INTRO_END_SEC;
       introDismissed = true;
-      statusToast = "Auto-skipped Intro → " + formatTime(INTRO_END_SEC);
+      statusToast = "Auto-skipped Intro - " + formatTime(INTRO_END_SEC);
       inIntro = false;
     }
 
@@ -372,7 +382,7 @@ final class PlayerOverlay extends JPanel {
           .start();
       statusToast = "Launched in external mpv (gpu-next / HDR)";
     } catch (IOException ex) {
-      statusToast = "mpv not found in PATH — install mpv for external playback.";
+      statusToast = "mpv not found in PATH - install mpv for external playback.";
     }
     updateOverlayState();
   }

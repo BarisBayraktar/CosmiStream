@@ -41,8 +41,9 @@ The repository does not bundle copyrighted media or curated unauthorized-stream 
 
 ## 0.1.0-alpha playback additions
 
-- Nuvio/Stremio-inspired dark cinema UI for GNU/Linux Desktop and Android / Android TV with hero spotlight, horizontal poster/continue-watching rows, and interactive player HUD.
-- **Custom Themes**: 5 built-in presets (`Cosmic Gold`, `Nuvio Midnight`, `Stremio Deep`, `Emerald Cinema`, `Crimson Theater`) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
+- Nuvio / Stremio Kai / Prime Video–inspired UI for GNU/Linux Desktop and Android / Android TV: minimalist circular profile picker & floating profile switcher, switchable slim left rail or top bar layout, full-bleed hero carousel, split-view Details + Episode & Stream picker, Library sort/category pills, 7-column monthly grid Calendar, two-column Settings, and interactive player HUD.
+- **Custom Themes**: 8 built-in presets (`Nuvio Noir` — the new pure-black/red default —, `OLED Obsidian`, `Cosmic Gold`, `Nuvio Midnight`, `Stremio Deep`, `Emerald Cinema`, `Crimson Theater`, and `Cosmic Light` with automatic dark/light logo switching) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
+- **Metadata Picker (Nuvio-Style)**: Configurable primary and fallback metadata providers (`TMDB`, `Cinemeta`, `TheTVDB`, `AniList`, `AIO / Add-on Native`) per media type (Movies / Series / Anime), metadata locale & original-language artwork fallback, TMDB enrichment, MDBList multi-source ratings (IMDb / RT / Metacritic), RPDB/Fanart.tv poster selection, optional local API key storage, and per-title metadata overrides directly from the Details screen (`MetadataPickerConfig` & `MetadataResolver` in `:core`).
 - **Auto-Update**: Automatic HTTPS release checks against CodeFloe Releases with one-click AppImage atomic self-update, Flatpak bundle download, and Android APK update links.
 - GNU/Linux mpv JSON-IPC backend (`MpvIpcPlayer`) using `gpu-next`, hardware decoding and colorspace hints.
 - Nuvio-style **Intro / Recap / Credits Skip** (`SkipController`, `IntroDbSkipProvider`, and embedded MKV/MP4 chapter fallback via `ChapterSkipExtractor`) supporting `PROMPT`, `AUTO_SKIP`, and `OFF` per segment type.
@@ -52,6 +53,16 @@ The repository does not bundle copyrighted media or curated unauthorized-stream 
 - Optional isolated Bitsearch and BT4G-compatible torrent search providers. Provider failures do not affect local/Jellyfin/Kodi/Stremio playback.
 
 Torrent indexes are optional discovery providers. CosmiStream does not bundle copyrighted media and users are responsible for using torrent functionality lawfully.
+
+### Web Sources
+CosmiStream includes an open & user-configurable **Web Sources** manager (**Add-ons → Web Sources** on Desktop, **Sources** tab on Android):
+- Built-in open directories:
+  - **IHavenoTV** (`https://ihavenotv.com/`) — curated free online documentaries
+  - **Famelack** (`https://famelack.com/`) — free global live TV, news, radio & public webcams
+  - **uflix.cc** (`https://uflix.cc/`) — free ad-supported movies and TV series with multi-language support
+  - **dizilla.so** (`https://dizilla.so/`) — free ad-supported movies and TV series with multi-language support
+  - **supercartoons.net** (`https://supercartoons.net/`) — free ad-supported cartoons and kids' content with multi-language support
+- **Custom HTTPS Sources**: Add or remove your own personal HTTPS media/catalog websites locally via **+ Add Web Source** in the UI (stored locally in `${XDG_CONFIG_HOME:-~/.config}/cosmistream/web_sources.txt` on Desktop as tab-separated `id`, `name`, `url`, `category`, `description`, or in local app preferences on Android).
 
 ### IPTV
 CosmiStream supports user-supplied M3U/M3U8 IPTV playlists and XMLTV EPG sources. IPTV sources and favorites are profile-scoped. Live stream URLs are passed through the normal player pipeline (mpv on GNU/Linux). CosmiStream does not bundle channel lists or provider credentials.

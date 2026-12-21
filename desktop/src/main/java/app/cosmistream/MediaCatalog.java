@@ -64,6 +64,18 @@ final class MediaCatalog {
       new WebSourceItem(
           "open.famelack", "Famelack", "https://famelack.com/", "Live TV & Webcams",
           "Free global live television streams, news broadcasts, radio, and public webcams.", true
+      ),
+      new WebSourceItem(
+          "open.uflix", "uflix.cc", "https://uflix.cc/", "Movies & Series",
+          "Free ad-supported movies and TV series with multi-language support.", true
+      ),
+      new WebSourceItem(
+          "open.dizilla", "dizilla.so", "https://dizilla.so/", "Movies & Series",
+          "Free ad-supported movies and TV series with multi-language support.", true
+      ),
+      new WebSourceItem(
+          "open.supercartoons", "supercartoons.net", "https://supercartoons.net/", "Cartoons & Kids",
+          "Free ad-supported cartoons and kids' content with multi-language support.", true
       )
   );
 

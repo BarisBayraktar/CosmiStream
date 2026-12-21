@@ -49,6 +49,30 @@ data class WebSource(
                 category = "Live TV & Webcams",
                 description = "Free global live television streams, news broadcasts, radio, and public webcams.",
                 builtIn = true
+            ),
+            WebSource(
+                id = "open.uflix",
+                name = "uflix.cc",
+                url = "https://uflix.cc/",
+                category = "Movies & Series",
+                description = "Free ad-supported movies and TV series with multi-language support.",
+                builtIn = true
+            ),
+            WebSource(
+                id = "open.dizilla",
+                name = "dizilla.so",
+                url = "https://dizilla.so/",
+                category = "Movies & Series",
+                description = "Free ad-supported movies and TV series with multi-language support.",
+                builtIn = true
+            ),
+            WebSource(
+                id = "open.supercartoons",
+                name = "supercartoons.net",
+                url = "https://supercartoons.net/",
+                category = "Cartoons & Kids",
+                description = "Free ad-supported cartoons and kids' content with multi-language support.",
+                builtIn = true
             )
         )
     }
