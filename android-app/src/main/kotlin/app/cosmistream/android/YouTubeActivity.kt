@@ -1115,8 +1115,24 @@ class YouTubeActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Chapters").setItems(labels) { _, i -> player?.seekTo(v.chapters[i].startMs) }.show()
     }
 
-    private fun preferredLangs(): List<String> =
-        listOfNotNull(prefs.getString("subtitle_language", null)?.takeIf { it.isNotBlank() }, Locale.getDefault().language, "en").distinct()
+    /**
+     * Caption languages in priority order: the shared "preferred subtitle languages" setting
+     * (ISO 639-2 codes, see OnlineSubtitles) converted to YouTube's 2-letter codes, then device language, then English.
+     */
+    private fun preferredLangs(): List<String> {
+        val fromSettings = OnlineSubtitles.preferred(prefs).mapNotNull { iso639_1(it) }
+        return (fromSettings + listOfNotNull(prefs.getString("subtitle_language", null)?.takeIf { it.isNotBlank() },
+            Locale.getDefault().language, "en")).distinct()
+    }
+
+    /** "tur" -> "tr"; 2-letter codes pass through; unknown codes are dropped. */
+    private fun iso639_1(code: String): String? {
+        val c = code.lowercase(Locale.ROOT)
+        if (c.length == 2) return c
+        return Locale.getISOLanguages().firstOrNull { iso1 ->
+            runCatching { Locale(iso1).isO3Language }.getOrNull() == c
+        }
+    }
 
     /** Creates the mpv player in [box], loads [v] and wires controls, SponsorBlock and background playback. */
     private fun startPlayer(box: FrameLayout, item: YtItem, v: YtVideo) {
