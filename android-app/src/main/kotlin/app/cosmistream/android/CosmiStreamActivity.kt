@@ -8599,7 +8599,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         val remoteTypes = remoteList.associate { it.imdb to it.type }
-        val local = libraryIds.filter { MediaRef.isImdb(it) }.toSet()
+        // Built-in offline samples (Blender open movies) stay local: never push them to the user's Trakt watchlist.
+        val sampleIds = sampleCatalog.map { it.id }.toSet()
+        val local = libraryIds.filter { MediaRef.isImdb(it) && it !in sampleIds }.toSet()
         val m = TraktWatchlistSync.merge(local, remoteTypes.keys, Trakt.watchlistBase(this))
         if (m.addToLibrary.isNotEmpty() || m.removeFromLibrary.isNotEmpty()) {
             libraryIds.addAll(m.addToLibrary)
