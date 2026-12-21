@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.util.Properties;
 
 /**
- * Interactive Nuvio-style playback screen with:
+ * Interactive CosmiStream playback screen with:
  * - Highlighted Intro & Credits bands on the scrubbable timeline
  * - Floating glass "Skip Intro" pill (respects PROMPT / AUTO_SKIP / OFF)
  * - Floating "Up Next" episode card with live countdown, Play Next & Cancel
@@ -101,6 +101,7 @@ final class PlayerOverlay extends JPanel {
     Theme.PillButton backBtn = new Theme.PillButton("Back", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.ARROW_LEFT);
     backBtn.addActionListener(e -> {
       tickTimer.stop();
+      stopMpv();
       onBack.run();
     });
 
@@ -125,7 +126,7 @@ final class PlayerOverlay extends JPanel {
     topBar.add(right, BorderLayout.EAST);
     add(topBar, BorderLayout.NORTH);
 
-    // Center cinematic video stage with layered Nuvio overlays
+    // Center cinematic video stage with layered overlays
     JPanel stage = new JPanel(new BorderLayout()) {
       @Override
       protected void paintComponent(Graphics g) {
@@ -152,7 +153,7 @@ final class PlayerOverlay extends JPanel {
     centerInfo.setLayout(new BoxLayout(centerInfo, BoxLayout.Y_AXIS));
     centerInfo.add(Box.createVerticalGlue());
 
-    JLabel stageHint = new JLabel("COSMISTREAM PLAYER · INTERACTIVE NUVIO HUD PREVIEW");
+    JLabel stageHint = new JLabel("COSMISTREAM PLAYER · INTERACTIVE PLAYER PREVIEW");
     stageHint.setFont(Theme.font(Font.BOLD, 11.5f));
     stageHint.setForeground(Theme.GOLD);
     stageHint.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -332,6 +333,8 @@ final class PlayerOverlay extends JPanel {
         media.sampleStreamUrl()
     );
     loadEpisode(nextCard);
+    // Keep the real player in step with the overlay (otherwise mpv keeps playing the previous episode).
+    launchExternalMpv();
     statusToast = "Now playing " + nextCard.title() + " · " + nextCard.episodeCode();
     updateOverlayState();
   }
@@ -371,21 +374,107 @@ final class PlayerOverlay extends JPanel {
 
   private void launchExternalMpv() {
     String url = media.sampleStreamUrl();
-    if (url == null || url.isBlank()) {
-      statusToast = "No stream URL attached to this item.";
+    launchMpv(this, media.title(), url, msg -> {
+      statusToast = msg;
       updateOverlayState();
+    });
+  }
+
+  /**
+   * Plays {@code url} in an external mpv window. Reports status through {@code status} (on the EDT)
+   * and shows an error dialog when mpv is missing or exits with an error (e.g. the stream failed).
+   */
+  /** The single mpv instance CosmiStream controls; a new launch replaces it. Guarded by PlayerOverlay.class. */
+  private static Process currentMpv;
+  private static boolean shutdownHookInstalled;
+
+  /** Stops the mpv instance started by {@link #launchMpv}, if any. */
+  static synchronized void stopMpv() {
+    Process p = currentMpv;
+    currentMpv = null;
+    if (p != null && p.isAlive()) {
+      p.destroy();
+      Thread reaper = new Thread(() -> {
+        try {
+          if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly();
+        } catch (InterruptedException ex) {
+          p.destroyForcibly();
+        }
+      }, "cosmistream-mpv-stop");
+      reaper.setDaemon(true);
+      reaper.start();
+    }
+  }
+
+  private static synchronized boolean isCurrent(Process p) { return currentMpv == p; }
+
+  private static synchronized void setCurrent(Process p) {
+    currentMpv = p;
+    if (!shutdownHookInstalled) {
+      shutdownHookInstalled = true;
+      Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        Process cur;
+        synchronized (PlayerOverlay.class) { cur = currentMpv; }
+        if (cur != null) cur.destroyForcibly();
+      }, "cosmistream-mpv-exit"));
+    }
+  }
+
+  static void launchMpv(Component parent, String title, String url, java.util.function.Consumer<String> status) {
+    java.util.function.Consumer<String> report = msg -> SwingUtilities.invokeLater(() -> { if (status != null) status.accept(msg); });
+    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+      report.accept("No playable stream URL for " + title + ".");
+      SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
+          "There is no playable stream URL for \"" + title + "\".", "CosmiStream", JOptionPane.WARNING_MESSAGE));
       return;
     }
+    stopMpv(); // one player at a time: never leave an older mpv playing alongside
+    Process proc;
     try {
-      new ProcessBuilder("mpv", "--vo=gpu-next", "--hwdec=auto-safe", "--target-colorspace-hint=yes", url)
-          .inheritIO()
-          .start();
-      statusToast = "Launched in external mpv (gpu-next / HDR)";
+      ProcessBuilder pb = new ProcessBuilder("mpv", "--force-window=immediate", "--hwdec=auto-safe",
+          "--title=" + title + " - CosmiStream", "--", url);
+      pb.redirectErrorStream(true);
+      proc = pb.start();
     } catch (IOException ex) {
-      statusToast = "mpv not found in PATH - install mpv for external playback.";
+      report.accept("mpv is not installed.");
+      SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
+          "CosmiStream plays streams with mpv, but mpv was not found in PATH.\n\n"
+              + "Install it with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
+              + "\"sudo pacman -S mpv\") or Flatpak (io.mpv.Mpv), then try again.\n\nStream URL:\n" + url,
+          "mpv not found", JOptionPane.ERROR_MESSAGE));
+      return;
     }
-    updateOverlayState();
+    setCurrent(proc);
+    report.accept("Opening " + title + " in mpv...");
+    Process p = proc;
+    Thread watcher = new Thread(() -> {
+      java.util.ArrayDeque<String> tail = new java.util.ArrayDeque<>();
+      try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+        String line;
+        while ((line = r.readLine()) != null) {
+          if (tail.size() >= 12) tail.removeFirst();
+          tail.addLast(line);
+        }
+        int code = p.waitFor();
+        boolean stoppedByUs = !isCurrent(p);
+        synchronized (PlayerOverlay.class) { if (currentMpv == p) currentMpv = null; }
+        if (stoppedByUs) return; // replaced or stopped from the app: not a playback failure
+        if (code != 0) {
+          String log = String.join("\n", tail);
+          report.accept("Playback failed (mpv exit code " + code + ").");
+          SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
+              "The stream could not be played (mpv exit code " + code + ").\n\n" + url
+                  + (log.isBlank() ? "" : "\n\nmpv said:\n" + log),
+              "Playback failed", JOptionPane.ERROR_MESSAGE));
+        } else {
+          report.accept("Playback finished.");
+        }
+      } catch (Exception ignored) {}
+    }, "cosmistream-mpv-watch");
+    watcher.setDaemon(true);
+    watcher.start();
   }
+
 
   private static String formatTime(int sec) {
     return String.format("%d:%02d", sec / 60, sec % 60);

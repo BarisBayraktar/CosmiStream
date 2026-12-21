@@ -19,7 +19,7 @@ Requires Java 17+:
 ```sh
 gradle :core:jvmJar
 mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
-javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
+javac --release 17 -cp 'desktop/lib/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
 cp -r desktop/src/main/resources/* build/desktop-classes/
 jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar -C build/desktop-classes .
 packaging/prepare-appdir.sh
@@ -42,7 +42,7 @@ The repository does not bundle copyrighted media or curated unauthorized-stream 
 ## 0.1.0-alpha playback additions
 
 - Nuvio / Stremio Kai / Prime Video–inspired UI for GNU/Linux Desktop and Android / Android TV: minimalist circular profile picker & floating profile switcher, switchable slim left rail or top bar layout, full-bleed hero carousel, split-view Details + Episode & Stream picker, Library sort/category pills, 7-column monthly grid Calendar, two-column Settings, and interactive player HUD.
-- **Custom Themes**: 8 built-in presets (`Nuvio Noir` — the new pure-black/red default —, `OLED Obsidian`, `Cosmic Gold`, `Nuvio Midnight`, `Stremio Deep`, `Emerald Cinema`, `Crimson Theater`, and `Cosmic Light` with automatic dark/light logo switching) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
+- **Custom Themes**: 8 built-in presets (`Event Horizon` — the new default —, `OLED Obsidian`, `Cosmic Gold`, `Midnight Violet`, `Deep Indigo`, `Emerald Cinema`, `Crimson Theater`, and `Cosmic Light` with automatic dark/light logo switching) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
 - **Metadata Picker (Nuvio-Style)**: Configurable primary and fallback metadata providers (`TMDB`, `Cinemeta`, `TheTVDB`, `AniList`, `AIO / Add-on Native`) per media type (Movies / Series / Anime), metadata locale & original-language artwork fallback, TMDB enrichment, MDBList multi-source ratings (IMDb / RT / Metacritic), RPDB/Fanart.tv poster selection, optional local API key storage, and per-title metadata overrides directly from the Details screen (`MetadataPickerConfig` & `MetadataResolver` in `:core`).
 - **Auto-Update**: Automatic HTTPS release checks against CodeFloe Releases with one-click AppImage atomic self-update, Flatpak bundle download, and Android APK update links.
 - GNU/Linux mpv JSON-IPC backend (`MpvIpcPlayer`) using `gpu-next`, hardware decoding and colorspace hints.

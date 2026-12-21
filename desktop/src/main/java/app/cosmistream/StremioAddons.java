@@ -1,0 +1,292 @@
+package app.cosmistream;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.nio.ByteBuffer;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * Minimal client for the Stremio add-on protocol (manifest + stream resource).
+ * Add-ons are installed by the user from their own manifest URLs; nothing is preinstalled.
+ */
+final class StremioAddons {
+  static final int MAX_BYTES = 4 * 1024 * 1024;
+  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
+
+  /** A validated add-on manifest. */
+  record Addon(String manifestUrl, String id, String name, String version, String description,
+               List<String> types, List<String> resources, List<String> streamTypes,
+               List<String> streamIdPrefixes, String rawJson) {
+    String baseUrl() {
+      return manifestUrl.substring(0, manifestUrl.length() - "/manifest.json".length());
+    }
+
+    boolean providesStreams() { return resources.contains("stream"); }
+
+    boolean supportsStream(String type, String id) {
+      if (!providesStreams()) return false;
+      if (!streamTypes.isEmpty() && !streamTypes.contains(type)) return false;
+      if (streamIdPrefixes.isEmpty()) return true;
+      for (String p : streamIdPrefixes) if (id.startsWith(p)) return true;
+      return false;
+    }
+  }
+
+  /** One stream entry returned by an add-on. Either {@code url} or {@code infoHash} is set. */
+  record Stream(String addonName, String name, String title, String url, String infoHash, Integer fileIdx,
+                List<String> sources) {
+    boolean isTorrent() { return infoHash != null; }
+  }
+
+  private static final HttpClient HTTP = HttpClient.newBuilder()
+      .followRedirects(HttpClient.Redirect.NORMAL)
+      .connectTimeout(CONNECT_TIMEOUT)
+      .build();
+
+  static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(4, r -> {
+    Thread t = new Thread(r, "cosmistream-addons");
+    t.setDaemon(true);
+    return t;
+  });
+
+  private StremioAddons() {}
+
+  /** GET with timeouts (covering the whole body, not just the headers) and a hard byte cap. */
+  static String fetchText(String url) throws IOException {
+    URI uri;
+    try {
+      uri = new URI(url);
+    } catch (java.net.URISyntaxException ex) {
+      throw new IOException("Invalid URL: " + ex.getMessage());
+    }
+    String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+    if (!scheme.equals("https") && !scheme.equals("http")) throw new IOException("Only http(s) URLs are supported");
+    HttpRequest req = HttpRequest.newBuilder(uri)
+        .timeout(REQUEST_TIMEOUT)
+        .header("Accept", "application/json")
+        .header("User-Agent", "CosmiStream")
+        .GET().build();
+    CompletableFuture<HttpResponse<byte[]>> f = HTTP.sendAsync(req, info -> new CappedBody(MAX_BYTES));
+    try {
+      HttpResponse<byte[]> resp = f.get(REQUEST_TIMEOUT.toSeconds() + 10, TimeUnit.SECONDS);
+      if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode());
+      return new String(resp.body(), StandardCharsets.UTF_8);
+    } catch (InterruptedException ex) {
+      f.cancel(true);
+      Thread.currentThread().interrupt();
+      throw new IOException("Interrupted");
+    } catch (TimeoutException ex) {
+      f.cancel(true); // aborts the exchange so a trickling server can't hold the connection
+      throw new IOException("Timed out reading response");
+    } catch (ExecutionException ex) {
+      Throwable c = ex.getCause();
+      if (c instanceof IOException io) throw io;
+      throw new IOException(c == null ? "Request failed" : c.toString(), c);
+    }
+  }
+
+  /** Collects the body, failing (and cancelling the transfer) once it exceeds {@code max} bytes. */
+  private static final class CappedBody implements HttpResponse.BodySubscriber<byte[]> {
+    private final int max;
+    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+    private Flow.Subscription subscription;
+
+    CappedBody(int max) { this.max = max; }
+
+    @Override public CompletionStage<byte[]> getBody() { return result; }
+
+    @Override public void onSubscribe(Flow.Subscription s) {
+      subscription = s;
+      s.request(Long.MAX_VALUE);
+    }
+
+    @Override public void onNext(List<ByteBuffer> items) {
+      if (result.isDone()) return;
+      for (ByteBuffer b : items) {
+        if (out.size() + b.remaining() > max) {
+          subscription.cancel();
+          result.completeExceptionally(new IOException("Response larger than " + (max / (1024 * 1024)) + " MB"));
+          return;
+        }
+        byte[] chunk = new byte[b.remaining()];
+        b.get(chunk);
+        out.write(chunk, 0, chunk.length);
+      }
+    }
+
+    @Override public void onError(Throwable t) { result.completeExceptionally(t); }
+
+    @Override public void onComplete() { result.complete(out.toByteArray()); }
+  }
+
+  /** Normalizes user input (accepts stremio:// links and URLs without /manifest.json). */
+  static String normalizeManifestUrl(String raw) throws IOException {
+    String u = raw == null ? "" : raw.trim();
+    if (u.startsWith("stremio://")) u = "https://" + u.substring("stremio://".length());
+    if (!u.startsWith("https://") && !u.startsWith("http://")) throw new IOException("Manifest URL must start with https://");
+    if (!u.endsWith("/manifest.json")) {
+      if (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+      u = u + "/manifest.json";
+    }
+    return u;
+  }
+
+  static Addon fetchManifest(String manifestUrl) throws IOException {
+    String url = normalizeManifestUrl(manifestUrl);
+    String body = fetchText(url);
+    return parseManifest(url, body);
+  }
+
+  static Addon parseManifest(String url, String body) throws IOException {
+    Map<String, Object> m;
+    try {
+      m = Json.obj(Json.parse(body, MAX_BYTES));
+    } catch (Json.ParseException ex) {
+      throw new IOException("Invalid manifest JSON: " + ex.getMessage());
+    }
+    if (m == null) throw new IOException("Manifest is not a JSON object");
+    String id = Json.str(m, "id");
+    String name = Json.str(m, "name");
+    String version = Json.str(m, "version");
+    if (id == null || id.isBlank()) throw new IOException("Manifest has no \"id\"");
+    if (name == null || name.isBlank()) throw new IOException("Manifest has no \"name\"");
+    if (version == null || version.isBlank()) throw new IOException("Manifest has no \"version\"");
+    List<String> types = strings(Json.arr(m.get("types")));
+    List<Object> resList = Json.arr(m.get("resources"));
+    if (resList == null) throw new IOException("Manifest has no \"resources\" list");
+    List<String> resources = new ArrayList<>();
+    List<String> streamTypes = new ArrayList<>(types);
+    List<String> idPrefixes = strings(Json.arr(m.get("idPrefixes")));
+    for (Object r : resList) {
+      if (r instanceof String rs) {
+        resources.add(rs);
+      } else if (Json.obj(r) != null) {
+        Map<String, Object> ro = Json.obj(r);
+        String rn = Json.str(ro, "name");
+        if (rn == null) continue;
+        resources.add(rn);
+        if ("stream".equals(rn)) {
+          List<String> rt = strings(Json.arr(ro.get("types")));
+          if (!rt.isEmpty()) streamTypes = rt;
+          List<String> rp = strings(Json.arr(ro.get("idPrefixes")));
+          if (!rp.isEmpty()) idPrefixes = rp;
+        }
+      }
+    }
+    String desc = Json.str(m, "description");
+    return new Addon(url, id, name, version, desc == null ? "" : desc, types, resources, streamTypes, idPrefixes, body);
+  }
+
+  private static List<String> strings(List<Object> l) {
+    List<String> out = new ArrayList<>();
+    if (l != null) for (Object o : l) if (o instanceof String s) out.add(s);
+    return out;
+  }
+
+  /** Stremio video id: "tt123" for movies, "tt123:season:episode" for series episodes. */
+  static String videoId(String imdbId, Integer season, Integer episode) {
+    if (season == null || episode == null) return imdbId;
+    return imdbId + ":" + season + ":" + episode;
+  }
+
+  static List<Stream> fetchStreams(Addon addon, String type, String videoId) throws IOException {
+    String url = addon.baseUrl() + "/stream/" + type + "/"
+        + URLEncoder.encode(videoId, StandardCharsets.UTF_8).replace("+", "%20").replace("%3A", ":") + ".json";
+    String body = fetchText(url);
+    Map<String, Object> root;
+    try {
+      root = Json.obj(Json.parse(body, MAX_BYTES));
+    } catch (Json.ParseException ex) {
+      throw new IOException("Invalid stream response: " + ex.getMessage());
+    }
+    List<Object> list = root == null ? null : Json.arr(root.get("streams"));
+    List<Stream> out = new ArrayList<>();
+    if (list == null) return out;
+    for (Object o : list) {
+      Map<String, Object> so = Json.obj(o);
+      if (so == null) continue;
+      String surl = Json.str(so, "url");
+      String hash = Json.str(so, "infoHash");
+      if (surl != null && !(surl.startsWith("https://") || surl.startsWith("http://"))) surl = null;
+      if (hash != null && !hash.matches("^[0-9a-fA-F]{40}$")) hash = null;
+      if (surl == null && hash == null) continue; // externalUrl / ytId etc. are not playable here
+      Long idx = Json.num(so, "fileIdx");
+      String title = Json.str(so, "title");
+      if (title == null) title = Json.str(so, "description");
+      out.add(new Stream(addon.name(), nz(Json.str(so, "name")), nz(title), surl,
+          hash == null ? null : hash.toLowerCase(Locale.ROOT), idx == null ? null : idx.intValue(),
+          strings(Json.arr(so.get("sources")))));
+      if (out.size() >= 200) break;
+    }
+    return out;
+  }
+
+  static CompletableFuture<List<Stream>> fetchStreamsAsync(Addon addon, String type, String videoId) {
+    return CompletableFuture.supplyAsync(() -> {
+      try {
+        return fetchStreams(addon, type, videoId);
+      } catch (IOException ex) {
+        throw new java.util.concurrent.CompletionException(ex);
+      }
+    }, EXECUTOR);
+  }
+
+  private static String nz(String s) { return s == null ? "" : s; }
+
+  // ---- persistence: one manifest URL per line + cached manifest JSON ----------
+
+  static List<Addon> loadInstalled(Path configDir) {
+    List<Addon> out = new ArrayList<>();
+    Path list = configDir.resolve("addons.txt");
+    if (!Files.exists(list)) return out;
+    try {
+      for (String line : Files.readAllLines(list, StandardCharsets.UTF_8)) {
+        String url = line.trim();
+        if (url.isEmpty()) continue;
+        Path cache = cacheFile(configDir, url);
+        try {
+          if (Files.exists(cache)) out.add(parseManifest(url, Files.readString(cache, StandardCharsets.UTF_8)));
+        } catch (IOException | RuntimeException ignored) {
+          // skip one bad cached manifest instead of failing add-on loading entirely
+        }
+      }
+    } catch (IOException ignored) {}
+    return out;
+  }
+
+  static void saveInstalled(Path configDir, List<Addon> addons) throws IOException {
+    Files.createDirectories(configDir.resolve("addons"));
+    List<String> lines = new ArrayList<>();
+    for (Addon a : addons) {
+      lines.add(a.manifestUrl());
+      Files.writeString(cacheFile(configDir, a.manifestUrl()), a.rawJson(), StandardCharsets.UTF_8);
+    }
+    Files.write(configDir.resolve("addons.txt"), lines, StandardCharsets.UTF_8);
+  }
+
+  private static Path cacheFile(Path configDir, String url) {
+    return configDir.resolve("addons").resolve(Integer.toHexString(url.hashCode()) + ".json");
+  }
+}

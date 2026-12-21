@@ -1,0 +1,413 @@
+package app.cosmistream.android
+
+import org.libtorrent4j.Priority
+import org.libtorrent4j.SessionHandle
+import org.libtorrent4j.SessionManager
+import org.libtorrent4j.TorrentFlags
+import org.libtorrent4j.TorrentHandle
+import org.libtorrent4j.TorrentInfo
+import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.URLEncoder
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Streams a single file out of a torrent:
+ *  1. resolves magnet metadata,
+ *  2. downloads only the chosen file, sequentially, with deadlines on the pieces the player needs next,
+ *  3. serves it on 127.0.0.1 with HTTP Range support, blocking reads until the requested pieces exist.
+ *
+ * One stream at a time. All callbacks run on the streamer's worker thread.
+ */
+class TorrentStreamer(private val cacheRoot: File) {
+
+    data class Status(val stage: String, val peers: Int, val downloadBytesPerSec: Int, val bufferedPercent: Int)
+
+    interface Callbacks {
+        fun onStatus(status: Status)
+        fun onReady(url: String, fileName: String)
+        fun onError(message: String)
+    }
+
+    // Written by the worker thread, read/cleared by stop()/shutdown() from other threads.
+    // Check-then-act on these goes through [lock]; a resource published after stop()/shutdown()
+    // was requested is torn down by the worker itself.
+    private val lock = Any()
+    @Volatile private var session: SessionManager? = null
+    @Volatile private var handle: TorrentHandle? = null
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var worker: Thread? = null
+    @Volatile private var shutDown = false
+    private val stopped = AtomicBoolean(false)
+    private val activeClients = AtomicInteger(0)
+
+    private val dataDir: File get() = File(cacheRoot, "torrents")
+
+    fun start(infoHash: String, fileIdx: Int?, displayName: String, extraTrackers: List<String>, cb: Callbacks) {
+        stop()
+        synchronized(lock) {
+            stopped.set(false)
+            shutDown = false
+        }
+        val hash = infoHash.trim().lowercase()
+        if (!Regex("^[0-9a-f]{40}$").matches(hash)) {
+            cb.onError("Invalid info hash")
+            return
+        }
+        worker = Thread({ run(hash, fileIdx, displayName, extraTrackers, cb) }, "cosmistream-torrent").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun run(hash: String, fileIdx: Int?, displayName: String, extraTrackers: List<String>, cb: Callbacks) {
+        try {
+            dataDir.mkdirs()
+            val sm = session ?: SessionManager(false).also {
+                it.start()
+                val keep = synchronized(lock) {
+                    if (!shutDown) { session = it; true } else false
+                }
+                if (!keep) {
+                    runCatching { it.stop() }
+                    return
+                }
+            }
+            if (stopped.get()) return
+            cb.onStatus(Status("Finding peers…", 0, 0, 0))
+            val trackers = (extraTrackers + DEFAULT_TRACKERS).distinct()
+            val magnet = buildString {
+                append("magnet:?xt=urn:btih:").append(hash)
+                append("&dn=").append(URLEncoder.encode(displayName, "UTF-8"))
+                for (t in trackers) append("&tr=").append(URLEncoder.encode(t, "UTF-8"))
+            }
+            val meta = sm.fetchMagnet(magnet, METADATA_TIMEOUT_S, dataDir)
+            if (stopped.get()) return
+            if (meta == null) {
+                cb.onError("Couldn't get torrent metadata within ${METADATA_TIMEOUT_S}s. The torrent may have no peers.")
+                return
+            }
+            val ti = TorrentInfo.bdecode(meta)
+            val fs = ti.files()
+            val chosen = when {
+                fileIdx != null && fileIdx in 0 until fs.numFiles() -> fileIdx
+                else -> (0 until fs.numFiles())
+                    .sortedWith(compareByDescending<Int> { isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
+                    .first()
+            }
+            val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.TOP_PRIORITY else Priority.IGNORE }
+            sm.download(ti, dataDir, null, priorities, null, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            val h = sm.find(ti.infoHash()) ?: run {
+                cb.onError("Couldn't start the torrent")
+                return
+            }
+            val keepHandle = synchronized(lock) {
+                if (!stopped.get()) { handle = h; true } else false
+            }
+            if (!keepHandle) {
+                runCatching { sm.remove(h, SessionHandle.DELETE_FILES) }
+                return
+            }
+            h.resume()
+
+            val pieceLen = ti.pieceLength().toLong()
+            val fileOffset = fs.fileOffset(chosen)
+            val fileSize = fs.fileSize(chosen)
+            val firstPiece = (fileOffset / pieceLen).toInt()
+            val lastPiece = ((fileOffset + fileSize - 1) / pieceLen).toInt()
+            val file = File(dataDir, fs.filePath(chosen))
+
+            // Prime the start (playback) and the end (container index, e.g. MP4 moov / MKV cues).
+            val headPieces = (firstPiece..minOf(lastPiece, firstPiece + HEAD_PIECES - 1)).toList()
+            val tailPieces = (maxOf(firstPiece, lastPiece - 1)..lastPiece).toList()
+            (headPieces + tailPieces).forEachIndexed { i, p -> h.setPieceDeadline(p, 500 + i * 100) }
+
+            val needed = (headPieces + tailPieces).distinct()
+            while (!stopped.get()) {
+                val have = needed.count { h.havePiece(it) }
+                val st = h.status()
+                if (st.errorCode().isError()) {
+                    if (!stopped.get()) cb.onError("Torrent error: ${st.errorCode().getMessage()}")
+                    return
+                }
+                cb.onStatus(Status("Buffering", st.numPeers(), st.downloadRate(), have * 100 / needed.size))
+                if (have == needed.size) break
+                Thread.sleep(500)
+            }
+            if (stopped.get()) return
+
+            val token = randomToken()
+            val srv = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+            val keepServer = synchronized(lock) {
+                if (!stopped.get()) { server = srv; true } else false
+            }
+            if (!keepServer) {
+                runCatching { srv.close() }
+                return
+            }
+            Thread({ serve(srv, token, h, file, fileOffset, fileSize, pieceLen, lastPiece) }, "cosmistream-torrent-http")
+                .apply { isDaemon = true; start() }
+
+            cb.onReady("http://127.0.0.1:${srv.localPort}/$token/${URLEncoder.encode(fs.fileName(chosen), "UTF-8")}", fs.fileName(chosen))
+
+            // Keep reporting progress while playing.
+            while (!stopped.get()) {
+                val st = h.status()
+                if (st.errorCode().isError()) {
+                    if (!stopped.get()) cb.onError("Torrent error: ${st.errorCode().getMessage()}")
+                    return
+                }
+                cb.onStatus(Status("Streaming", st.numPeers(), st.downloadRate(), (st.progress() * 100).toInt()))
+                Thread.sleep(1000)
+            }
+        } catch (e: InterruptedException) {
+            // stopped
+        } catch (e: Throwable) {
+            if (!stopped.get()) cb.onError(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun serve(
+        srv: ServerSocket, token: String, h: TorrentHandle, file: File,
+        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int
+    ) {
+        while (!stopped.get() && !srv.isClosed) {
+            val socket = try {
+                srv.accept()
+            } catch (e: IOException) {
+                if (stopped.get() || srv.isClosed) return
+                // Transient failure (e.g. out of file descriptors): back off instead of spinning.
+                try { Thread.sleep(ACCEPT_BACKOFF_MS) } catch (ie: InterruptedException) { return }
+                continue
+            }
+            if (activeClients.incrementAndGet() > MAX_CLIENTS) {
+                activeClients.decrementAndGet()
+                runCatching {
+                    socket.use { writeHead(it.getOutputStream(), "503 Service Unavailable", listOf("Content-Length: 0", "Connection: close")) }
+                }
+                continue
+            }
+            try {
+                Thread({
+                    try {
+                        socket.use { handleClient(it, token, h, file, fileOffset, fileSize, pieceLen, lastPiece) }
+                    } catch (e: Throwable) {
+                        // Never let a client thread crash the app (interrupted, torrent removed, I/O error…).
+                    } finally {
+                        activeClients.decrementAndGet()
+                    }
+                }, "cosmistream-torrent-client").apply { isDaemon = true; start() }
+            } catch (e: Throwable) {
+                activeClients.decrementAndGet()
+                runCatching { socket.close() }
+            }
+        }
+    }
+
+    private fun handleClient(
+        socket: Socket, token: String, h: TorrentHandle, file: File,
+        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int
+    ) {
+        socket.soTimeout = 30_000
+        val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
+        val requestLine = reader.readLine() ?: return
+        var rangeHeader: String? = null
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.isEmpty()) break
+            if (line.startsWith("Range:", ignoreCase = true)) rangeHeader = line.substringAfter(':').trim()
+        }
+        val parts = requestLine.split(' ')
+        val out = socket.getOutputStream()
+        if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD") || !parts[1].startsWith("/$token/")) {
+            writeHead(out, "404 Not Found", listOf("Content-Length: 0"))
+            return
+        }
+        var start = 0L
+        var end = fileSize - 1
+        var partial = false
+        var badRange = false
+        rangeHeader?.let { r ->
+            val m = Regex("""bytes=(\d*)-(\d*)""").find(r)
+            if (m != null) {
+                partial = true
+                val a = m.groupValues[1]
+                val b = m.groupValues[2]
+                // Digits-only per the regex, but may still overflow Long -> treat as unsatisfiable.
+                val aNum = if (a.isEmpty()) null else a.toLongOrNull()
+                val bNum = if (b.isEmpty()) null else b.toLongOrNull()
+                if ((a.isNotEmpty() && aNum == null) || (b.isNotEmpty() && bNum == null)) {
+                    badRange = true
+                } else if (aNum == null && bNum != null) {
+                    start = maxOf(0L, fileSize - bNum)
+                } else {
+                    start = aNum ?: 0L
+                    if (bNum != null) end = minOf(end, bNum)
+                }
+            }
+        }
+        if (badRange || start > end || start >= fileSize) {
+            writeHead(out, "416 Range Not Satisfiable", listOf("Content-Range: bytes */$fileSize", "Content-Length: 0"))
+            return
+        }
+        val length = end - start + 1
+        val headers = mutableListOf(
+            "Content-Type: ${mimeFor(file.name)}",
+            "Accept-Ranges: bytes",
+            "Content-Length: $length",
+            "Connection: close"
+        )
+        if (partial) headers += "Content-Range: bytes $start-$end/$fileSize"
+        writeHead(out, if (partial) "206 Partial Content" else "200 OK", headers)
+        if (parts[0] == "HEAD") return
+
+        var pos = start
+        val buf = ByteArray(64 * 1024)
+        var raf: RandomAccessFile? = null
+        try {
+            while (pos <= end && !stopped.get()) {
+                val piece = ((fileOffset + pos) / pieceLen).toInt()
+                // Pull the next window of pieces forward, then wait for the one we need.
+                for (i in 0 until READAHEAD_PIECES) {
+                    val p = piece + i
+                    if (p > lastPiece) break
+                    if (!h.havePiece(p)) h.setPieceDeadline(p, 200 + i * 150)
+                }
+                var lastDone = -1L
+                var lastProgressAt = System.currentTimeMillis()
+                var polls = 0
+                while (!h.havePiece(piece)) {
+                    if (stopped.get()) return
+                    if (polls++ % 10 == 0) {
+                        // Abandoned connection (seek / stop): free the thread instead of waiting on its piece.
+                        if (clientGone(socket)) return
+                        val st = h.status()
+                        if (st.errorCode().isError()) return
+                        val done = st.totalDone()
+                        val now = System.currentTimeMillis()
+                        if (done != lastDone) {
+                            lastDone = done
+                            lastProgressAt = now
+                        } else if (now - lastProgressAt > STALL_TIMEOUT_MS) {
+                            return
+                        }
+                    }
+                    Thread.sleep(100)
+                }
+                if (raf == null) raf = RandomAccessFile(file, "r")
+                val pieceEndInFile = minOf(end + 1, (piece + 1L) * pieceLen - fileOffset)
+                raf.seek(pos)
+                while (pos < pieceEndInFile) {
+                    val n = raf.read(buf, 0, minOf(buf.size.toLong(), pieceEndInFile - pos).toInt())
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    pos += n
+                }
+            }
+            out.flush()
+        } catch (e: SocketException) {
+            // Player closed the connection (seek / stop) — normal.
+        } finally {
+            raf?.close()
+        }
+    }
+
+    /**
+     * True once the player has closed its side. Players send nothing after the request headers, so a
+     * 1 ms read either times out (still connected) or hits EOF. Not "newest request wins": players may
+     * keep two connections open at once, and aborting the live one truncates playback.
+     */
+    private fun clientGone(socket: Socket): Boolean = try {
+        val old = socket.soTimeout
+        socket.soTimeout = 1
+        try { socket.getInputStream().read() < 0 } finally { socket.soTimeout = old }
+    } catch (e: java.net.SocketTimeoutException) {
+        false
+    } catch (e: IOException) {
+        true
+    }
+
+    private fun writeHead(out: OutputStream, status: String, headers: List<String>) {
+        val sb = StringBuilder("HTTP/1.1 ").append(status).append("\r\n")
+        headers.forEach { sb.append(it).append("\r\n") }
+        sb.append("\r\n")
+        out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+    }
+
+    /** Stops streaming, removes the torrent and deletes downloaded data. */
+    fun stop() {
+        stopped.set(true)
+        var srv: ServerSocket? = null
+        var w: Thread? = null
+        var h: TorrentHandle? = null
+        var sm: SessionManager? = null
+        synchronized(lock) {
+            srv = server; server = null
+            w = worker; worker = null
+            h = handle; handle = null
+            sm = session
+        }
+        runCatching { srv?.close() }
+        w?.interrupt()
+        h?.let { th -> runCatching { sm?.remove(th, SessionHandle.DELETE_FILES) } }
+        runCatching { dataDir.deleteRecursively() }
+    }
+
+    /** Shuts the BitTorrent session down entirely (activity destroyed). */
+    fun shutdown() {
+        stop()
+        var sm: SessionManager? = null
+        synchronized(lock) {
+            shutDown = true
+            sm = session
+            session = null
+        }
+        runCatching { sm?.stop() }
+    }
+
+    private fun randomToken(): String {
+        val b = ByteArray(16)
+        SecureRandom().nextBytes(b)
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val METADATA_TIMEOUT_S = 60
+        private const val HEAD_PIECES = 6
+        private const val READAHEAD_PIECES = 12
+        private const val MAX_CLIENTS = 8
+        private const val STALL_TIMEOUT_MS = 180_000L
+        private const val ACCEPT_BACKOFF_MS = 250L
+        private val VIDEO_EXT = setOf("mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv")
+
+        val DEFAULT_TRACKERS = listOf(
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://exodus.desync.com:6969/announce",
+            "udp://open.demonii.com:1337/announce"
+        )
+
+        fun isVideo(name: String) = name.substringAfterLast('.', "").lowercase() in VIDEO_EXT
+
+        fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "ts", "m2ts" -> "video/mp2t"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
+            else -> "application/octet-stream"
+        }
+    }
+}

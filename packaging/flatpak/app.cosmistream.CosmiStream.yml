@@ -21,6 +21,8 @@ modules:
     build-commands:
       - install -Dm755 cosmistream /app/bin/cosmistream
       - install -Dm644 cosmistream-desktop.jar /app/lib/cosmistream-desktop.jar
+      - install -Dm644 libtorrent4j-2.1.0-35.jar /app/lib/libtorrent4j-2.1.0-35.jar
+      - install -Dm644 libtorrent4j-linux-2.1.0-35.jar /app/lib/libtorrent4j-linux-2.1.0-35.jar
       - install -Dm644 app.cosmistream.CosmiStream.desktop /app/share/applications/app.cosmistream.CosmiStream.desktop
       - install -Dm644 app.cosmistream.CosmiStream.png /app/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png
       - install -Dm644 app.cosmistream.CosmiStream-256.png /app/share/icons/hicolor/256x256/apps/app.cosmistream.CosmiStream.png
@@ -29,6 +31,10 @@ modules:
         path: cosmistream
       - type: file
         path: ../../dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar
+      - type: file
+        path: ../../desktop/lib/libtorrent4j-2.1.0-35.jar
+      - type: file
+        path: ../../desktop/lib/libtorrent4j-linux-2.1.0-35.jar
       - type: file
         path: app.cosmistream.CosmiStream.desktop
       - type: file

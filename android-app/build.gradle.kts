@@ -15,6 +15,16 @@ android {
         versionCode = 1
         versionName = "0.1.0-alpha"
     }
+    // libtorrent4j ships native libs for 4 ABIs; build one small APK per ABI plus a universal APK
+    // (x86/x86_64 kept for emulators and x86 Android TV boxes).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,5 +44,12 @@ dependencies {
     implementation("androidx.leanback:leanback:1.2.0")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    // BitTorrent streaming engine (Java API + native libs per ABI)
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-35")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-35")
 }

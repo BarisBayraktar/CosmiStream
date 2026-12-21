@@ -1,0 +1,265 @@
+package app.cosmistream;
+
+import java.awt.Component;
+import java.io.BufferedReader;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.lang.reflect.Method;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Runs mpv as a child process, embedded into an AWT Canvas via --wid when possible, and controls it
+ * over its JSON IPC socket (a private 0700 directory under $XDG_RUNTIME_DIR or the temp dir).
+ */
+final class EmbeddedMpv implements Closeable {
+
+  /** Thrown when the mpv executable is not installed. */
+  static final class MpvMissingException extends IOException {
+    MpvMissingException(Throwable cause) { super("mpv not found in PATH", cause); }
+  }
+
+  interface Listener {
+    void onProperty(String name, Object value);
+    void onEvent(String event, Map<String, Object> message);
+    /** mpv exited; {@code requested} is true when we asked it to quit. */
+    void onExit(int code, boolean requested, String logTail);
+  }
+
+  private final Process process;
+  private final Path socketDir;
+  private final ArrayDeque<String> logTail = new ArrayDeque<>();
+  private SocketChannel channel;
+  private volatile boolean closing;
+  private volatile boolean startFailed;
+
+  private EmbeddedMpv(Process process, Path socketDir) {
+    this.process = process;
+    this.socketDir = socketDir;
+  }
+
+  /**
+   * Returns the X11 window id of a displayable heavyweight component, or null when the AWT toolkit is
+   * not X11 (or the JDK internals are not accessible; requires --add-exports/--add-opens for sun.awt*).
+   */
+  static Long x11WindowId(Component c) {
+    if (c == null || !c.isDisplayable()) return null;
+    try {
+      Class<?> accessor = Class.forName("sun.awt.AWTAccessor");
+      Object compAccessor = accessor.getMethod("getComponentAccessor").invoke(null);
+      Class<?> caIface = Class.forName("sun.awt.AWTAccessor$ComponentAccessor");
+      Object peer = caIface.getMethod("getPeer", Component.class).invoke(compAccessor, c);
+      if (peer == null) return null;
+      for (String name : new String[]{"getContentWindow", "getWindow"}) {
+        Method m = findMethod(peer.getClass(), name);
+        if (m != null) {
+          m.setAccessible(true);
+          Object v = m.invoke(peer);
+          if (v instanceof Long l && l != 0) return l;
+        }
+      }
+    } catch (Throwable ignored) {
+      // not X11, or module access not granted
+    }
+    return null;
+  }
+
+  private static Method findMethod(Class<?> k, String name) {
+    for (Class<?> c = k; c != null; c = c.getSuperclass()) {
+      try {
+        return c.getDeclaredMethod(name);
+      } catch (NoSuchMethodException ignored) {}
+    }
+    return null;
+  }
+
+  static EmbeddedMpv start(String url, Long wid, String title, Listener listener) throws IOException {
+    Path dir = createPrivateDir();
+    Path sock = dir.resolve("mpv.sock");
+    List<String> cmd = new ArrayList<>(List.of("mpv",
+        "--input-ipc-server=" + sock,
+        "--no-osc", "--no-input-default-bindings", "--keep-open=yes", "--idle=once",
+        "--force-window=yes", "--hwdec=auto-safe", "--msg-level=all=warn",
+        "--title=" + title + " - CosmiStream"));
+    if (wid != null) {
+      cmd.add("--wid=" + wid);
+      cmd.add("--input-cursor=no");
+    }
+    // The URL (which may carry the torrent server's secret token) is sent over the private IPC socket
+    // with loadfile, not on the command line where other local users could read it via /proc.
+    ProcessBuilder pb = new ProcessBuilder(cmd);
+    pb.redirectErrorStream(true);
+    if (wid != null) pb.environment().remove("WAYLAND_DISPLAY"); // --wid needs mpv's X11 backend
+    Process p;
+    try {
+      p = pb.start();
+    } catch (IOException ex) {
+      deleteTree(dir);
+      throw new MpvMissingException(ex);
+    }
+    EmbeddedMpv mpv = new EmbeddedMpv(p, dir);
+    mpv.pumpLog(listener);
+    try {
+      mpv.connect(sock, listener);
+      mpv.command("loadfile", url, "replace");
+    } catch (IOException | RuntimeException ex) {
+      // Don't leave an uncontrollable mpv running; the caller gets the exception, so suppress onExit.
+      mpv.closing = true;
+      mpv.startFailed = true;
+      mpv.killNow();
+      throw ex;
+    }
+    return mpv;
+  }
+
+  private static Path createPrivateDir() throws IOException {
+    String runtime = System.getenv("XDG_RUNTIME_DIR");
+    Path base = (runtime != null && !runtime.isBlank() && Files.isDirectory(Paths.get(runtime)))
+        ? Paths.get(runtime) : Paths.get(System.getProperty("java.io.tmpdir"));
+    return Files.createTempDirectory(base, "cosmistream-mpv-",
+        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+  }
+
+  private void pumpLog(Listener listener) {
+    Thread t = new Thread(() -> {
+      try (BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = r.readLine()) != null) {
+          synchronized (logTail) {
+            if (logTail.size() >= 15) logTail.removeFirst();
+            logTail.addLast(line);
+          }
+        }
+        int code = process.waitFor();
+        String tail;
+        synchronized (logTail) { tail = String.join("\n", logTail); }
+        cleanup();
+        if (!startFailed) listener.onExit(code, closing, tail);
+      } catch (Exception ignored) {}
+    }, "cosmistream-mpv-log");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void connect(Path sock, Listener listener) throws IOException {
+    for (int i = 0; i < 300 && !Files.exists(sock); i++) { // up to 15 s (cold start / hwdec probing)
+      if (!process.isAlive()) throw new IOException("mpv exited during startup");
+      sleep(50);
+    }
+    if (!Files.exists(sock)) throw new IOException("mpv did not open its IPC socket in time");
+    SocketChannel ch = SocketChannel.open(StandardProtocolFamily.UNIX);
+    ch.connect(UnixDomainSocketAddress.of(sock));
+    this.channel = ch;
+    Thread reader = new Thread(() -> readLoop(listener), "cosmistream-mpv-ipc");
+    reader.setDaemon(true);
+    reader.start();
+    String[] props = {"time-pos", "duration", "pause", "volume", "chapter-list", "eof-reached",
+        "paused-for-cache", "cache-buffering-state", "media-title"};
+    for (int i = 0; i < props.length; i++) command("observe_property", i + 1, props[i]);
+  }
+
+  private void readLoop(Listener listener) {
+    ByteBuffer buf = ByteBuffer.allocate(64 * 1024);
+    // Split on raw '\n' bytes and decode whole lines, so multi-byte UTF-8 characters that straddle
+    // two reads are not corrupted.
+    java.io.ByteArrayOutputStream pending = new java.io.ByteArrayOutputStream();
+    try {
+      while (channel.isOpen()) {
+        buf.clear();
+        int n = channel.read(buf);
+        if (n < 0) break;
+        byte[] a = buf.array();
+        int from = 0;
+        for (int i = 0; i < n; i++) {
+          if (a[i] != '\n') continue;
+          pending.write(a, from, i - from);
+          from = i + 1;
+          String line = pending.toString(StandardCharsets.UTF_8);
+          pending.reset();
+          if (line.isBlank()) continue;
+          try {
+            Map<String, Object> msg = Json.obj(Json.parse(line, 4 * 1024 * 1024));
+            if (msg == null) continue;
+            String ev = Json.str(msg, "event");
+            if ("property-change".equals(ev)) listener.onProperty(Json.str(msg, "name"), msg.get("data"));
+            else if (ev != null) listener.onEvent(ev, msg);
+          } catch (Json.ParseException ignored) {
+          } catch (RuntimeException ex) {
+            // a listener bug must not kill the IPC reader (all property updates would stop)
+            ex.printStackTrace();
+          }
+        }
+        pending.write(a, from, n - from);
+        if (pending.size() > 8 * 1024 * 1024) pending.reset();
+      }
+    } catch (IOException ignored) {}
+  }
+
+  /** Sends {"command":[...]} (fire-and-forget). */
+  synchronized void command(Object... args) {
+    if (channel == null || !channel.isOpen()) return;
+    String line = Json.write(Map.of("command", List.of(args))) + "\n";
+    try {
+      ByteBuffer b = ByteBuffer.wrap(line.getBytes(StandardCharsets.UTF_8));
+      while (b.hasRemaining()) channel.write(b);
+    } catch (IOException ignored) {}
+  }
+
+  void setProperty(String name, Object value) { command("set_property", name, value); }
+
+  boolean isAlive() { return process.isAlive(); }
+
+  @Override
+  public void close() {
+    if (closing) return;
+    closing = true;
+    command("quit");
+    Thread killer = new Thread(() -> {
+      try {
+        if (!process.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly();
+      } catch (InterruptedException ignored) {
+        process.destroyForcibly();
+      }
+      cleanup();
+    }, "cosmistream-mpv-stop");
+    killer.setDaemon(true);
+    killer.start();
+  }
+
+  /** Synchronous variant for JVM shutdown hooks. */
+  void killNow() {
+    closing = true;
+    process.destroyForcibly();
+    cleanup();
+  }
+
+  private void cleanup() {
+    try { if (channel != null) channel.close(); } catch (IOException ignored) {}
+    deleteTree(socketDir);
+  }
+
+  static void deleteTree(Path root) {
+    if (root == null || !Files.exists(root)) return;
+    try (var walk = Files.walk(root)) {
+      walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+        try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+      });
+    } catch (IOException ignored) {}
+  }
+
+  private static void sleep(long ms) {
+    try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+  }
+}

@@ -42,7 +42,7 @@ jobs:
           gradle :core:jvmTest :core:jvmJar
           rm -rf build/desktop-classes dist/CosmiStream.AppDir
           mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
-          javac --release 17 -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
+          javac --release 17 -cp 'desktop/lib/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
           cp -r desktop/src/main/resources/* build/desktop-classes/
           jar --create \
             --main-class app.cosmistream.CosmiStream \

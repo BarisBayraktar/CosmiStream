@@ -23,3 +23,7 @@ appimagetool
 # Logs & temporary files
 *.log
 *.hprof
+
+# Local screen recordings & screenshots
+/*.mkv
+/Screenshot_*.png

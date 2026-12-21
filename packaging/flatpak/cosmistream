@@ -5,6 +5,8 @@ if [ ! -x "$JAVA_BIN" ]; then
   JAVA_BIN="java"
 fi
 exec "$JAVA_BIN" \
+  --add-exports=java.desktop/sun.awt=ALL-UNNAMED \
+  --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
   -cp "/app/lib/*" \

@@ -95,19 +95,19 @@ final class MediaCatalog {
     );
   }
 
+  /**
+   * Streams for a title. Only real, playable sources are listed: the sample stream attached to the
+   * item. (Add-on / torrent providers are not wired on desktop yet, so none are faked here.)
+   */
   static List<StreamSource> streamsFor(MediaCard card, String epLabel) {
+    String url = card.sampleStreamUrl();
+    if (url == null || url.isBlank()) return List.of();
     String label = epLabel != null ? card.title() + " " + epLabel : card.title() + " (" + card.year() + ")";
+    boolean hls = url.toLowerCase().contains(".m3u8");
+    String host = url.replaceFirst("^https?://", "").replaceFirst("/.*$", "");
     return List.of(
-        new StreamSource("Open Cinema", "4K DV", label + ".2160p.DV.HDR10+.HEVC.Atmos",
-            "Direct HTTPS · Hardware Decode · IntroDB Skip", "4.8 GB", 412, card.sampleStreamUrl()),
-        new StreamSource("Torrentio", "4K HDR", label + ".2160p.WEB-DL.HDR10.x265.DDP5.1",
-            "Stremio Add-on · Multi-Sub · Eng/Tur", "6.2 GB", 284, card.sampleStreamUrl()),
-        new StreamSource("Torrentio", "1080p", label + ".1080p.BluRay.x264.DTS-HD",
-            "Stremio Add-on · Embedded Chapters", "2.1 GB", 519, card.sampleStreamUrl()),
-        new StreamSource("Jellyfin", "4K Direct", label + " (Local Server Direct Play)",
-            "Self-hosted Jellyfin · Zero Transcoding", "5.4 GB", 0, card.sampleStreamUrl()),
-        new StreamSource("Open Cinema", "720p", label + ".720p.WEB-DL.AAC2.0",
-            "Low-bandwidth fallback · Instant start", "890 MB", 146, card.sampleStreamUrl())
+        new StreamSource("Direct", hls ? "Adaptive" : "MP4", label + " \u00B7 Sample stream",
+            "Direct HTTPS \u00B7 " + host, hls ? "HLS" : "MP4", 0, url)
     );
   }
 
@@ -127,56 +127,56 @@ final class MediaCatalog {
           "A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.",
           "S01E02", "S01E03", "The Obsidian Gate", 0.64,
           new Color(88, 36, 56), new Color(18, 22, 42),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+          "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"
       ),
       new MediaCard(
           "tt2285752", "Tears of Steel", "Movie", 2025, "8.4", "4K · HDR10", "Sci-Fi", "1h 54m",
           "In a neon-drenched Amsterdam under siege by synthetic machines, a group of scientists race to rewrite a crucial memory.",
           null, null, null, 0.38,
           new Color(26, 62, 92), new Color(13, 18, 34),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+          "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
       ),
       new MediaCard(
           "tt4821368", "Cosmos Laundromat", "Series", 2026, "8.7", "4K · HDR10+", "Sci-Fi", "38m",
           "On a windswept island at the edge of reality, a strange traveler offers a chance to live any life across infinite worlds.",
           "S01E04", "S01E05", "First Cycle", 0.82,
           new Color(45, 42, 102), new Color(16, 20, 40),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
+          "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       ),
       new MediaCard(
           "tt9054692", "Spring", "Movie", 2024, "8.6", "4K · HDR10", "Animation", "1h 28m",
           "A shepherdess and her loyal hound confront ancient spirits above the mist to awaken the turning of the seasons.",
           null, null, null, 0.0,
           new Color(32, 78, 72), new Color(15, 24, 34),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+          "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       ),
       new MediaCard(
           "tt2184991", "Charge", "Series", 2026, "8.5", "4K · DV", "Action", "48m",
           "Inside a forgotten orbital power plant, an intruder must outsmart autonomous guardians before the core collapses.",
           "S02E01", "S02E02", "High Voltage", 0.21,
           new Color(98, 62, 26), new Color(19, 21, 36),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+          "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       ),
       new MediaCard(
           "tt0807840", "Elephants Dream", "Movie", 2023, "8.1", "1080p", "Sci-Fi", "1h 42m",
           "Two explorers navigate the impossible gears and surreal corridors of an endless living machine.",
           null, null, null, 0.0,
           new Color(54, 48, 86), new Color(14, 17, 32),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
+          "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       ),
       new MediaCard(
           "tt1254207", "Big Buck Bunny", "Movie", 2024, "8.0", "4K · SDR", "Animation", "1h 12m",
           "A peaceful woodland morning turns into an inventive chain of slapstick contraptions across the forest canopy.",
           null, null, null, 0.0,
           new Color(38, 84, 52), new Color(14, 24, 28),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+          "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
       ),
       new MediaCard(
           "tt3091421", "Wing It!", "Series", 2025, "8.3", "4K · HDR10", "Comedy", "30m",
           "An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket from a suburban backyard.",
           "S01E01", "S01E02", "Booster Ignition", 0.0,
           new Color(88, 52, 92), new Color(18, 19, 36),
-          "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
+          "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       )
   );
 
@@ -190,13 +190,12 @@ final class MediaCatalog {
   );
 
   static final List<IptvItem> SAMPLE_IPTV = List.of(
-      new IptvItem("NASA TV UHD", "Science & Space", "ISS Live Earth Views (4K)", "Deep Space Network Documentary", "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8"),
-      new IptvItem("Blender Open Cinema", "Movies", "Sintel · Director's Cut", "Tears of Steel (4K Remaster)", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"),
-      new IptvItem("World News 24", "News", "Global Evening Briefing", "Tech & Science Weekly", "")
+      new IptvItem("Live HLS Test", "Test Streams", "Unified Streaming live demo channel", "", "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"),
+      new IptvItem("Blender Open Cinema", "Movies", "Sintel trailer (loop)", "", "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4")
   );
 
   static final List<AddonItem> DEFAULT_ADDONS = List.of(
-      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Nuvio-style Intro, Recap & Credits timestamps with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), "Installed", true, true),
+      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Intro, recap & credits timestamps with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), "Installed", true, true),
       new AddonItem("core.stremio", "Stremio HTTP Protocol", "0.1.0", "Data-only catalog, metadata, stream & subtitle add-on bridge.", List.of("CATALOG", "STREAM", "SUBTITLES"), "Installed", true, true),
       new AddonItem("core.jellyfin", "Jellyfin Gateway", "0.1.0", "Connect your self-hosted Jellyfin libraries and direct streams.", List.of("JELLYFIN", "LIBRARY"), "Installed", true, false),
       new AddonItem("core.kodi", "Kodi JSON-RPC Bridge", "0.1.0", "Read Kodi movie/episode libraries and cast playback.", List.of("KODI", "REMOTE"), "Installed", true, false),

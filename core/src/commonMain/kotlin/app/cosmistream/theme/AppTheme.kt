@@ -39,19 +39,19 @@ data class AppTheme(
             }
         }
 
-        const val DEFAULT_ID = "nuvio-noir"
+        const val DEFAULT_ID = "event-horizon"
 
         val BUILT_IN: List<AppTheme> = listOf(
             AppTheme(
-                id = "nuvio-noir",
-                name = "Nuvio Noir",
-                backgroundHex = "#000000",
-                sidebarHex = "#0B0B0C",
-                surfaceHex = "#1C1C1E",
-                accentHex = "#E53935",
-                secondaryAccentHex = "#F5C518",
-                textHex = "#FFFFFF",
-                mutedTextHex = "#8E8E93",
+                id = "event-horizon",
+                name = "Event Horizon",
+                backgroundHex = "#05060B",
+                sidebarHex = "#0A0C14",
+                surfaceHex = "#151925",
+                accentHex = "#F0B44C",
+                secondaryAccentHex = "#7C9CFF",
+                textHex = "#F4F6FB",
+                mutedTextHex = "#8C94A8",
                 builtIn = true
             ),
             AppTheme(
@@ -68,7 +68,7 @@ data class AppTheme(
             ),
             AppTheme(
                 id = "nuvio-midnight",
-                name = "Nuvio Midnight",
+                name = "Midnight Violet",
                 backgroundHex = "#06070B",
                 sidebarHex = "#0B0D14",
                 surfaceHex = "#131622",
@@ -80,7 +80,7 @@ data class AppTheme(
             ),
             AppTheme(
                 id = "stremio-deep",
-                name = "Stremio Deep",
+                name = "Deep Indigo",
                 backgroundHex = "#0F0D1F",
                 sidebarHex = "#151330",
                 surfaceHex = "#2A2838",
@@ -112,6 +112,18 @@ data class AppTheme(
                 secondaryAccentHex = "#FB923C",
                 textHex = "#FFF1F2",
                 mutedTextHex = "#B8959D",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "red-giant",
+                name = "Red Giant",
+                backgroundHex = "#050203",
+                sidebarHex = "#14060A",
+                surfaceHex = "#240B11",
+                accentHex = "#D7263D",
+                secondaryAccentHex = "#D9A93E",
+                textHex = "#FFF8E7",
+                mutedTextHex = "#BFA9A0",
                 builtIn = true
             ),
             AppTheme(

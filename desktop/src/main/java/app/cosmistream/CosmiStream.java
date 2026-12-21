@@ -32,7 +32,7 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * CosmiStream Desktop — Nuvio / Stremio Kai / Prime Video inspired privacy-first media center.
+ * CosmiStream Desktop: a privacy-first, cosmic-themed media center.
  */
 public final class CosmiStream {
   private static final Path CONFIG_DIR = resolveConfigDir();
@@ -72,13 +72,17 @@ public final class CosmiStream {
   private boolean manageProfilesMode = false;
   private String activePage = "Home";
   private String searchQuery = "";
-  private String discoverFilter = "All";
+  private String discoverFilter = "All";      // genre filter
+  private String discoverType = "All";        // All | Movies | Series
+  private String discoverSort = "Recent";
+  private boolean discoverHideWatched = false;
   private String libraryTypeFilter = "All";
-  private String librarySort = "Last Watched";
+  private String librarySort = "Recent";
+  private boolean libraryHideWatched = false;
   private String addonTab = "Installed";
   private String addonSearch = "";
   private String addonTypeFilter = "All";
-  private String activeSettingsSection = "General";
+  private String activeSettingsSection = "Profiles";
   private int heroIndex = 0;
   private YearMonth calendarMonth = YearMonth.now();
   private AutoUpdateClient.UpdateInfo latestUpdate = null;
@@ -252,6 +256,11 @@ public final class CosmiStream {
 
   private void start() {
     Theme.loadCustomThemes(THEMES_DIR);
+    String savedTheme = prefs.getProperty("ui.theme", Theme.DEFAULT_ID);
+    if (!Theme.migrateId(savedTheme).equals(savedTheme)) {
+      prefs.setProperty("ui.theme", Theme.migrateId(savedTheme));
+      savePrefs();
+    }
     Theme.selectById(prefs.getProperty("ui.theme", Theme.DEFAULT_ID));
     frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
     if (appIcon != null) frame.setIconImage(appIcon);
@@ -265,6 +274,8 @@ public final class CosmiStream {
     if (Boolean.parseBoolean(prefs.getProperty("update.auto", "true"))) {
       checkUpdatesAsync(false);
     }
+    String savedM3u = prefs.getProperty("iptv.m3u", "");
+    if (!savedM3u.isBlank()) loadM3uPlaylist(savedM3u, false);
   }
 
   private List<String> profiles() {
@@ -301,11 +312,11 @@ public final class CosmiStream {
   private void promptAddProfile(Runnable onAdded) {
     List<String> currentProfiles = profiles();
     String input = JOptionPane.showInputDialog(frame, "Profile name:");
+    if (input == null || input.isBlank()) return;
     String cleaned = sanitizeProfileName(input);
-    if (cleaned.isEmpty()) return;
-    boolean duplicate = currentProfiles.stream().anyMatch(e -> e.equalsIgnoreCase(cleaned));
-    if (duplicate) {
-      JOptionPane.showMessageDialog(frame, "A profile named \"" + cleaned + "\" already exists.", "CosmiStream", JOptionPane.WARNING_MESSAGE);
+    String err = validateProfileName(input, null);
+    if (err != null) {
+      JOptionPane.showMessageDialog(frame, err, "CosmiStream", JOptionPane.WARNING_MESSAGE);
       return;
     }
     currentProfiles.add(cleaned);
@@ -437,7 +448,7 @@ public final class CosmiStream {
     return s.substring(0, Math.max(0, end)).trim() + dots;
   }
 
-  /** "S01E02" -> "S1 E2" (Nuvio short code). */
+  /** "S01E02" -> "S1 E2" (short episode code). */
   private static String shortCode(String code) {
     if (code == null) return null;
     java.util.regex.Matcher m = java.util.regex.Pattern.compile("S(\\d+)E(\\d+)").matcher(code);
@@ -507,7 +518,7 @@ public final class CosmiStream {
     showRounded(popup, anchor, x, anchor.getHeight() + 6);
   }
 
-  /** Stremio-style rounded dropdown pill ("All  v"). */
+  /** Rounded dropdown pill ("All  v"). */
   private JComponent dropdownPill(String[] options, String selected, int width, java.util.function.Consumer<String> onPick) {
     final boolean[] hov = {false};
     final String[] cur = {selected};
@@ -544,7 +555,7 @@ public final class CosmiStream {
     return c;
   }
 
-  /** Nuvio settings choice: accent value text + chevron; click opens the options popup. */
+  /** Settings choice: accent value text + chevron; click opens the options popup. */
   private JComponent choiceValue(String[] options, String selected, java.util.function.Consumer<String> onPick) {
     JLabel l = new JLabel(selected);
     l.setFont(Theme.font(Font.BOLD, 13.5f));
@@ -604,7 +615,7 @@ public final class CosmiStream {
     };
   }
 
-  /** Bold row header with optional "See All >" (Nuvio / Stremio). */
+  /** Bold row header with optional "See All >". */
   private JComponent rowHeader(String title, Runnable seeAll) {
     JPanel p = new JPanel(new BorderLayout());
     p.setOpaque(false);
@@ -669,7 +680,7 @@ public final class CosmiStream {
 
   /**
    * Horizontal row scroller: no visible scrollbar, plain wheel scrolls the page, shift+wheel scrolls
-   * sideways, and round prev/next arrows appear on hover (Nuvio desktop).
+   * sideways, and round prev/next arrows appear on hover.
    */
   private JComponent horizontalScroller(JComponent row, int height) {
     JScrollPane sp = Theme.modernScroll(row, true);
@@ -739,7 +750,7 @@ public final class CosmiStream {
   }
 
   // =========================================================================
-  // 1. PROFILE GATE (Nuvio "Who's watching?")
+  // 1. PROFILE GATE ("Choose a profile")
   // =========================================================================
 
   private void chooseProfile() {
@@ -749,6 +760,7 @@ public final class CosmiStream {
     }
     List<String> currentProfiles = profiles();
 
+    // Starfield background with a soft accent glow
     JPanel root = new JPanel(new BorderLayout()) {
       @Override
       protected void paintComponent(Graphics g) {
@@ -760,51 +772,70 @@ public final class CosmiStream {
         g2.fillRect(0, 0, w, h);
         Color glow = Theme.isLight()
             ? Theme.blend(Theme.BG, Theme.GOLD, 0.10f)
-            : Theme.blend(Theme.BG, Theme.SURFACE_ALT, 0.85f);
-        radialGlow(g2, w * 0.5, h * 0.38, Math.max(w, h) * 0.62, glow, w, h);
-        radialGlow(g2, w * 0.5, h * 1.05, Math.max(w, h) * 0.45, Theme.alpha(Theme.GOLD, Theme.isLight() ? 26 : 34), w, h);
+            : Theme.blend(Theme.BG, Theme.INDIGO, 0.12f);
+        radialGlow(g2, w * 0.5, h * 0.45, Math.max(w, h) * 0.6, glow, w, h);
+        radialGlow(g2, w * 0.5, h * 1.1, Math.max(w, h) * 0.5, Theme.alpha(Theme.GOLD, Theme.isLight() ? 30 : 40), w, h);
+        java.util.Random rnd = new java.util.Random(7);
+        Color star = Theme.isLight() ? Theme.alpha(Theme.TEXT, 60) : Color.WHITE;
+        for (int i = 0; i < 180; i++) {
+          double sx = rnd.nextDouble() * w;
+          double sy = rnd.nextDouble() * h;
+          double sz = 0.6 + rnd.nextDouble() * 1.8;
+          g2.setColor(Theme.alpha(star, 25 + rnd.nextInt(Theme.isLight() ? 60 : 150)));
+          g2.fill(new Ellipse2D.Double(sx, sy, sz, sz));
+        }
         g2.dispose();
       }
     };
-    root.setBorder(new EmptyBorder(40, 64, 48, 64));
+    root.setBorder(new EmptyBorder(32, 48, 40, 48));
 
-    JPanel north = new JPanel();
+    JPanel north = new JPanel(new BorderLayout());
     north.setOpaque(false);
-    north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
-    JPanel brand = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+    JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     brand.setOpaque(false);
     Image themedLogo = Theme.isLight() && appLogoLight != null ? appLogoLight : appLogo;
-    ImageIcon logoIcon = scaledIcon(themedLogo, 44, 44);
+    ImageIcon logoIcon = scaledIcon(themedLogo, 38, 38);
     if (logoIcon != null) brand.add(new JLabel(logoIcon));
     JLabel wordmark = new JLabel("CosmiStream");
-    wordmark.setFont(Theme.font(Font.BOLD, 22f));
+    wordmark.setFont(Theme.font(Font.BOLD, 19f));
     wordmark.setForeground(Theme.TEXT);
     brand.add(wordmark);
-    north.add(brand);
+    north.add(brand, BorderLayout.WEST);
+
+    Theme.CircleIconButton editBtn = new Theme.CircleIconButton(
+        manageProfilesMode ? Theme.Icon.CHECK : Theme.Icon.EDIT,
+        manageProfilesMode ? "Done editing" : "Edit profiles", 44);
+    editBtn.setActive(manageProfilesMode);
+    editBtn.addActionListener(e -> {
+      manageProfilesMode = !manageProfilesMode;
+      chooseProfile();
+    });
+    JPanel editWrap = new JPanel(new GridBagLayout());
+    editWrap.setOpaque(false);
+    editWrap.add(editBtn);
+    north.add(editWrap, BorderLayout.EAST);
 
     JPanel centerStack = new JPanel();
     centerStack.setOpaque(false);
     centerStack.setLayout(new BoxLayout(centerStack, BoxLayout.Y_AXIS));
 
-    JLabel heading = new JLabel(manageProfilesMode ? "Manage Profiles" : "Who's watching?");
-    heading.setFont(Theme.font(Font.BOLD, 40f));
+    JLabel heading = new JLabel(manageProfilesMode ? "Edit profiles" : "Choose a profile");
+    heading.setFont(Theme.font(Font.BOLD, 36f));
     heading.setForeground(Theme.TEXT);
     heading.setAlignmentX(Component.CENTER_ALIGNMENT);
     centerStack.add(heading);
-    centerStack.add(Box.createVerticalStrut(manageProfilesMode ? 8 : 40));
-    if (manageProfilesMode) {
-      JLabel hint = new JLabel("Select a profile to rename or remove it");
-      hint.setFont(Theme.font(Font.PLAIN, 15f));
-      hint.setForeground(Theme.TEXT_MUTED);
-      hint.setAlignmentX(Component.CENTER_ALIGNMENT);
-      centerStack.add(hint);
-      centerStack.add(Box.createVerticalStrut(32));
-    }
+    centerStack.add(Box.createVerticalStrut(8));
+    JLabel hint = new JLabel(manageProfilesMode ? "Select a profile to rename or remove it" : "Pick who's watching on this device");
+    hint.setFont(Theme.font(Font.PLAIN, 15f));
+    hint.setForeground(Theme.TEXT_MUTED);
+    hint.setAlignmentX(Component.CENTER_ALIGNMENT);
+    centerStack.add(hint);
+    centerStack.add(Box.createVerticalStrut(44));
 
-    JPanel avatarRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 34, 0));
+    JPanel avatarRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 30, 0));
     avatarRow.setOpaque(false);
     for (String name : currentProfiles) {
-      avatarRow.add(circularProfileItem(name, avatarColorFor(name), false, () -> {
+      avatarRow.add(circularProfileItem(name, profileColor(name), false, () -> {
         if (manageProfilesMode) {
           manageSingleProfile(name, currentProfiles);
         } else {
@@ -815,21 +846,7 @@ public final class CosmiStream {
     }
     avatarRow.add(circularProfileItem("Add Profile", Theme.SURFACE_ALT, true, () -> promptAddProfile(this::chooseProfile)));
     centerStack.add(avatarRow);
-    centerStack.add(Box.createVerticalStrut(52));
-
-    Theme.PillButton manageBtn = new Theme.PillButton(
-        manageProfilesMode ? "Done" : "Manage Profiles",
-        manageProfilesMode ? Theme.PillButton.Style.WHITE : Theme.PillButton.Style.OUTLINE
-    );
-    if (!manageProfilesMode) manageBtn.withIcon(Theme.Icon.EDIT);
-    manageBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
-    manageBtn.setBorder(new EmptyBorder(12, 28, 12, 28));
-    manageBtn.setFont(Theme.font(Font.BOLD, 14f));
-    manageBtn.addActionListener(e -> {
-      manageProfilesMode = !manageProfilesMode;
-      chooseProfile();
-    });
-    centerStack.add(manageBtn);
+    centerStack.add(Box.createVerticalStrut(60));
 
     JPanel centerWrap = new JPanel(new GridBagLayout());
     centerWrap.setOpaque(false);
@@ -848,35 +865,399 @@ public final class CosmiStream {
     frame.repaint();
   }
 
-  private void manageSingleProfile(String name, List<String> currentProfiles) {
-    Object[] options = {"Rename", "Delete", "Cancel"};
-    int pick = JOptionPane.showOptionDialog(
-        frame, "Manage profile \"" + name + "\"", "Manage Profiles",
-        JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]
-    );
-    if (pick == 0) {
-      String renamed = sanitizeProfileName(JOptionPane.showInputDialog(frame, "New name for " + name + ":", name));
-      if (!renamed.isEmpty() && !renamed.equals(name)) {
-        int idx = currentProfiles.indexOf(name);
-        if (idx >= 0) {
-          currentProfiles.set(idx, renamed);
-          if (profile.equals(name)) profile = renamed;
-          saveProfiles(currentProfiles);
-          chooseProfile();
-        }
+  // =========================================================================
+  // PROFILE CUSTOMIZER (photo, name, fallback colour)
+  // =========================================================================
+
+  private static final Path AVATARS_DIR = CONFIG_DIR.resolve("avatars");
+  private static final Color[] PROFILE_SWATCHES = {
+      new Color(0xF0B44C), new Color(0xE2725B), new Color(0xD9487A), new Color(0x9B6BF2),
+      new Color(0x7C9CFF), new Color(0x3FB6D9), new Color(0x3FBF8F), new Color(0x8C94A8)
+  };
+  private final Map<String, java.util.Optional<BufferedImage>> avatarCache = new java.util.HashMap<>();
+
+  /** Avatar file for a profile: sanitized lowercase name plus a short hash so similar names never collide. */
+  private static Path avatarFileFor(String name) {
+    String lower = name.toLowerCase(Locale.ROOT);
+    String safe = lower.replaceAll("[^a-z0-9._-]+", "_");
+    if (safe.length() > 40) safe = safe.substring(0, 40);
+    return AVATARS_DIR.resolve(safe + "-" + Integer.toHexString(lower.hashCode()) + ".png");
+  }
+
+  private BufferedImage avatarImage(String name) {
+    return avatarCache.computeIfAbsent(name.toLowerCase(Locale.ROOT), k -> {
+      Path f = avatarFileFor(name);
+      if (Files.exists(f)) {
+        try {
+          return java.util.Optional.ofNullable(ImageIO.read(f.toFile()));
+        } catch (IOException ignored) {}
       }
-    } else if (pick == 1) {
-      if (currentProfiles.size() <= 1) {
-        showError("At least one local profile must remain.");
-        return;
+      return java.util.Optional.empty();
+    }).orElse(null);
+  }
+
+  private static String colorKey(String name) {
+    return "profile." + name + ".color";
+  }
+
+  /** Fallback avatar colour: user-chosen swatch, otherwise derived from the name. */
+  private Color profileColor(String name) {
+    String hex = prefs.getProperty(colorKey(name), "");
+    if (hex.matches("^#[0-9A-Fa-f]{6}$")) return Color.decode(hex);
+    return avatarColorFor(name);
+  }
+
+  /** Paints a profile avatar (photo when present, else coloured initial) clipped to {@code shape}. */
+  private static void paintAvatarContent(Graphics2D g2, String name, BufferedImage photo, Color base, Shape shape, float fontSize) {
+    Rectangle b = shape.getBounds();
+    Graphics2D c = (Graphics2D) g2.create();
+    Theme.enableAA(c);
+    c.clip(shape);
+    if (photo != null) {
+      c.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+      c.drawImage(photo, b.x, b.y, b.width, b.height, null);
+    } else {
+      c.setPaint(new GradientPaint(b.x, b.y, Theme.blend(base, Color.WHITE, 0.24f), b.x + b.width, b.y + b.height, Theme.blend(base, Color.BLACK, 0.32f)));
+      c.fill(shape);
+      c.setColor(Color.WHITE);
+      c.setFont(Theme.font(Font.BOLD, fontSize));
+      String ch = name == null || name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+      FontMetrics fm = c.getFontMetrics();
+      c.drawString(ch, b.x + (b.width - fm.stringWidth(ch)) / 2f, b.y + (b.height + fm.getAscent() - fm.getDescent()) / 2f);
+    }
+    c.dispose();
+  }
+
+  /** Centre-crops to a square and scales to 256x256 with progressive bicubic steps. */
+  private static BufferedImage squareAvatar(BufferedImage src) {
+    int side = Math.min(src.getWidth(), src.getHeight());
+    BufferedImage cur = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = cur.createGraphics();
+    g.drawImage(src, -(src.getWidth() - side) / 2, -(src.getHeight() - side) / 2, null);
+    g.dispose();
+    int target = 256;
+    int size = side;
+    while (size > target) {
+      size = Math.max(target, size / 2);
+      cur = scaleTo(cur, size);
+    }
+    if (size < target) cur = scaleTo(cur, target);
+    return cur;
+  }
+
+  private static BufferedImage scaleTo(BufferedImage src, int size) {
+    BufferedImage dst = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = dst.createGraphics();
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g.drawImage(src, 0, 0, size, size, null);
+    g.dispose();
+    return dst;
+  }
+
+  /** Returns an error message, or null when {@code name} is a valid new name for {@code original}. */
+  private String validateProfileName(String raw, String original) {
+    if (raw == null) return "Please enter a name.";
+    if (raw.chars().anyMatch(ch -> Character.isISOControl(ch) || ch == '/' || ch == '\\')) {
+      return "Names cannot contain slashes or control characters.";
+    }
+    String name = sanitizeProfileName(raw);
+    if (name.isEmpty()) return "Please enter a name.";
+    if (name.length() > 32) return "Names can be at most 32 characters.";
+    for (String other : profiles()) {
+      if (other.equalsIgnoreCase(name) && (original == null || !other.equalsIgnoreCase(original))) {
+        return "A profile named \"" + name + "\" already exists.";
       }
-      currentProfiles.remove(name);
-      if (profile.equals(name)) profile = currentProfiles.get(0);
-      saveProfiles(currentProfiles);
-      chooseProfile();
+    }
+    return null;
+  }
+
+  /** Renames every profile-scoped preference key ("profile.<name>.*"). */
+  private void migrateProfilePrefs(String oldName, String newName) {
+    String prefix = "profile." + oldName + ".";
+    for (String key : new ArrayList<>(prefs.stringPropertyNames())) {
+      // Profile setting names never contain '.', so "profile.Al.x.color" belongs to "Al.x", not "Al".
+      if (key.startsWith(prefix) && key.indexOf('.', prefix.length()) < 0) {
+        String v = prefs.getProperty(key);
+        prefs.remove(key);
+        if (newName != null) prefs.setProperty("profile." + newName + "." + key.substring(prefix.length()), v);
+      }
     }
   }
 
+  private void openProfileEditor(String name, Runnable afterChange) {
+    JDialog dlg = new JDialog(frame, "Edit profile", true);
+    dlg.setUndecorated(true);
+    JComponent editor = buildProfileEditor(name, dlg::dispose, afterChange);
+    dlg.setContentPane(editor);
+    dlg.pack();
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(),
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.setVisible(true);
+  }
+
+  /** Editor panel (also used directly by the screenshot harness). */
+  private JComponent buildProfileEditor(String name, Runnable close, Runnable afterChange) {
+    final BufferedImage[] photo = {avatarImage(name)};
+    final boolean[] photoChanged = {false};
+    final Color[] color = {profileColor(name)};
+    final JTextField nameField = new JTextField(name);
+
+    JPanel root = new JPanel(new BorderLayout(0, 22));
+    root.setBackground(Theme.SURFACE);
+    root.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.alpha(Theme.TEXT, 30), 1),
+        new EmptyBorder(22, 26, 22, 26)));
+
+    // Header
+    JPanel header = new JPanel(new BorderLayout());
+    header.setOpaque(false);
+    JLabel title = new JLabel("Edit profile");
+    title.setFont(Theme.font(Font.BOLD, 22f));
+    title.setForeground(Theme.TEXT);
+    header.add(title, BorderLayout.WEST);
+    Theme.CircleIconButton closeBtn = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close", 34);
+    closeBtn.addActionListener(e -> close.run());
+    header.add(closeBtn, BorderLayout.EAST);
+    root.add(header, BorderLayout.NORTH);
+
+    JPanel body = new JPanel();
+    body.setOpaque(false);
+    body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+
+    // Avatar preview + photo buttons
+    JComponent preview = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        Shape sq = new RoundRectangle2D.Float(0, 0, 132, 132, 56, 56);
+        String n = nameField.getText().trim();
+        paintAvatarContent(g2, n.isEmpty() ? name : n, photo[0], color[0], sq, 54f);
+        g2.dispose();
+      }
+    };
+    preview.setPreferredSize(new Dimension(132, 132));
+    preview.setMaximumSize(new Dimension(132, 132));
+
+    Theme.PillButton chooseBtn = new Theme.PillButton("Choose photo...", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
+    Theme.PillButton removeBtn = new Theme.PillButton("Remove photo", Theme.PillButton.Style.OUTLINE).compact();
+    removeBtn.setEnabled(photo[0] != null);
+    chooseBtn.addActionListener(e -> {
+      JFileChooser fc = new JFileChooser();
+      fc.setDialogTitle("Choose a profile photo");
+      List<String> exts = new ArrayList<>();
+      Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
+      for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
+        if (readable.contains(ext)) exts.add(ext);
+      }
+      fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+          "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0])));
+      fc.setAcceptAllFileFilterUsed(false);
+      if (fc.showOpenDialog(root) != JFileChooser.APPROVE_OPTION) return;
+      try {
+        BufferedImage img = ImageIO.read(fc.getSelectedFile());
+        if (img == null) {
+          showError("That file could not be read as an image.");
+          return;
+        }
+        photo[0] = squareAvatar(img);
+        photoChanged[0] = true;
+        removeBtn.setEnabled(true);
+        preview.repaint();
+      } catch (IOException ex) {
+        showError("Could not read image:\n" + ex.getMessage());
+      }
+    });
+    removeBtn.addActionListener(e -> {
+      photo[0] = null;
+      photoChanged[0] = true;
+      removeBtn.setEnabled(false);
+      preview.repaint();
+    });
+
+    JPanel photoCol = new JPanel();
+    photoCol.setOpaque(false);
+    photoCol.setLayout(new BoxLayout(photoCol, BoxLayout.Y_AXIS));
+    JLabel photoHint = new JLabel("<html>A square crop of your photo is used.<br>Without a photo, the initial is shown<br>on the colour below.</html>");
+    photoHint.setFont(Theme.font(Font.PLAIN, 12.5f));
+    photoHint.setForeground(Theme.TEXT_MUTED);
+    chooseBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+    removeBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+    photoHint.setAlignmentX(Component.LEFT_ALIGNMENT);
+    photoCol.add(Box.createVerticalGlue());
+    photoCol.add(chooseBtn);
+    photoCol.add(Box.createVerticalStrut(10));
+    photoCol.add(removeBtn);
+    photoCol.add(Box.createVerticalStrut(12));
+    photoCol.add(photoHint);
+    photoCol.add(Box.createVerticalGlue());
+
+    JPanel avatarRow = new JPanel();
+    avatarRow.setOpaque(false);
+    avatarRow.setLayout(new BoxLayout(avatarRow, BoxLayout.X_AXIS));
+    avatarRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    avatarRow.add(preview);
+    avatarRow.add(Box.createHorizontalStrut(22));
+    avatarRow.add(photoCol);
+    body.add(avatarRow);
+    body.add(Box.createVerticalStrut(24));
+
+    // Name
+    body.add(sectionLabel("Name"));
+    body.add(Box.createVerticalStrut(8));
+    Theme.RoundedPanel nameWrap = new Theme.RoundedPanel(16, Theme.SURFACE_ALT);
+    nameWrap.setLayout(new BorderLayout());
+    nameWrap.setBorder(new EmptyBorder(10, 14, 10, 14));
+    nameWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    nameWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+    nameField.setOpaque(false);
+    nameField.setBorder(BorderFactory.createEmptyBorder());
+    nameField.setForeground(Theme.TEXT);
+    nameField.setCaretColor(Theme.GOLD);
+    nameField.setFont(Theme.font(Font.BOLD, 15f));
+    nameWrap.add(nameField, BorderLayout.CENTER);
+    body.add(nameWrap);
+    JLabel error = new JLabel(" ");
+    error.setFont(Theme.font(Font.PLAIN, 12.5f));
+    error.setForeground(Theme.DANGER);
+    error.setAlignmentX(Component.LEFT_ALIGNMENT);
+    error.setBorder(new EmptyBorder(6, 6, 0, 0));
+    body.add(error);
+    nameField.getDocument().addDocumentListener(new DocumentListener() {
+      private void go() {
+        String err = validateProfileName(nameField.getText(), name);
+        error.setText(err == null ? " " : err);
+        preview.repaint();
+      }
+      @Override public void insertUpdate(DocumentEvent e) { go(); }
+      @Override public void removeUpdate(DocumentEvent e) { go(); }
+      @Override public void changedUpdate(DocumentEvent e) { go(); }
+    });
+    body.add(Box.createVerticalStrut(14));
+
+    // Colour swatches
+    body.add(sectionLabel("Colour"));
+    body.add(Box.createVerticalStrut(10));
+    JPanel swatches = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    swatches.setOpaque(false);
+    swatches.setBorder(new EmptyBorder(0, -10, 0, 0));
+    swatches.setAlignmentX(Component.LEFT_ALIGNMENT);
+    for (Color sw : PROFILE_SWATCHES) {
+      JComponent chip = new JComponent() {
+        @Override protected void paintComponent(Graphics g) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          boolean sel = sw.getRGB() == color[0].getRGB();
+          g2.setPaint(new GradientPaint(0, 0, Theme.blend(sw, Color.WHITE, 0.2f), 38, 38, Theme.blend(sw, Color.BLACK, 0.25f)));
+          g2.fill(new RoundRectangle2D.Float(4, 4, 30, 30, 13, 13));
+          if (sel) {
+            g2.setColor(Theme.TEXT);
+            g2.setStroke(new BasicStroke(2.2f));
+            g2.draw(new RoundRectangle2D.Float(1, 1, 36, 36, 17, 17));
+            Theme.drawIcon(g2, Theme.Icon.CHECK, 11, 11, 16, Color.WHITE);
+          }
+          g2.dispose();
+        }
+      };
+      chip.setPreferredSize(new Dimension(38, 38));
+      chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      chip.setToolTipText(Theme.toHex(sw));
+      chip.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) {
+          color[0] = sw;
+          swatches.repaint();
+          preview.repaint();
+        }
+      });
+      swatches.add(chip);
+    }
+    swatches.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+    body.add(swatches);
+    root.add(body, BorderLayout.CENTER);
+
+    // Footer
+    JPanel footer = new JPanel(new BorderLayout());
+    footer.setOpaque(false);
+    boolean lastProfile = profiles().size() <= 1;
+    Theme.PillButton deleteBtn = new Theme.PillButton("Delete profile", Theme.PillButton.Style.DANGER).compact();
+    deleteBtn.setEnabled(!lastProfile);
+    deleteBtn.setToolTipText(lastProfile ? "At least one profile must remain" : "Delete this profile");
+    deleteBtn.addActionListener(e -> {
+      int ok = JOptionPane.showConfirmDialog(root,
+          "Delete the profile \"" + name + "\"? Its photo and colour will be removed.",
+          "Delete profile", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+      if (ok != JOptionPane.OK_OPTION) return;
+      List<String> list = profiles();
+      if (list.size() <= 1) return;
+      list.removeIf(p -> p.equals(name));
+      if (!saveProfiles(list)) return;
+      try { Files.deleteIfExists(avatarFileFor(name)); } catch (IOException ignored) {}
+      avatarCache.remove(name.toLowerCase(Locale.ROOT));
+      migrateProfilePrefs(name, null);
+      savePrefs();
+      if (profile.equals(name)) profile = list.get(0);
+      close.run();
+      afterChange.run();
+    });
+    footer.add(deleteBtn, BorderLayout.WEST);
+
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    right.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> close.run());
+    Theme.PillButton save = new Theme.PillButton("Save", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.CHECK);
+    save.addActionListener(e -> {
+      String err = validateProfileName(nameField.getText(), name);
+      if (err != null) {
+        error.setText(err);
+        return;
+      }
+      String newName = sanitizeProfileName(nameField.getText());
+      List<String> list = profiles();
+      int idx = list.indexOf(name);
+      if (idx < 0) list.add(newName); else list.set(idx, newName);
+      if (!saveProfiles(list)) return;
+
+      Path oldFile = avatarFileFor(name);
+      Path newFile = avatarFileFor(newName);
+      try {
+        Files.createDirectories(AVATARS_DIR);
+        if (photoChanged[0]) {
+          Files.deleteIfExists(oldFile);
+          if (photo[0] != null) ImageIO.write(photo[0], "png", newFile.toFile());
+          else Files.deleteIfExists(newFile);
+        } else if (!oldFile.equals(newFile) && Files.exists(oldFile)) {
+          Files.move(oldFile, newFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+      } catch (IOException ex) {
+        showError("Could not save the profile photo:\n" + ex.getMessage());
+      }
+      avatarCache.remove(name.toLowerCase(Locale.ROOT));
+      avatarCache.remove(newName.toLowerCase(Locale.ROOT));
+
+      if (!newName.equals(name)) migrateProfilePrefs(name, newName);
+      prefs.setProperty(colorKey(newName), Theme.toHex(color[0]));
+      savePrefs();
+      if (profile.equals(name)) profile = newName;
+      close.run();
+      afterChange.run();
+    });
+    right.add(cancel);
+    right.add(save);
+    footer.add(right, BorderLayout.EAST);
+    root.add(footer, BorderLayout.SOUTH);
+
+    root.setPreferredSize(new Dimension(540, root.getPreferredSize().height));
+    return root;
+  }
+
+  private void manageSingleProfile(String name, List<String> currentProfiles) {
+    openProfileEditor(name, this::chooseProfile);
+  }
+
+  /** Profile tile: rounded-square ("squircle") avatar with the name below. */
   private JComponent circularProfileItem(String name, Color accent, boolean isAdd, Runnable onClick) {
     JPanel item = new JPanel();
     item.setOpaque(false);
@@ -884,40 +1265,48 @@ public final class CosmiStream {
     item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
     final boolean[] hovered = {false};
-    int size = 140;
+    int size = 136;
     JComponent circle = new JComponent() {
       @Override
       protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
-        int pad = 7;
+        int pad = 5;
         int d = getWidth() - pad * 2;
+        float arc = 56f;
+        Shape sq = new RoundRectangle2D.Float(pad, pad, d, d, arc, arc);
         if (isAdd) {
-          g2.setColor(hovered[0] ? Theme.SURFACE_ALT : Theme.SURFACE);
-          g2.fillOval(pad, pad, d, d);
+          g2.setColor(hovered[0] ? Theme.SURFACE_ALT : Theme.alpha(Theme.SURFACE, 220));
+          g2.fill(sq);
+          g2.setColor(Theme.alpha(Theme.TEXT, hovered[0] ? 90 : 46));
+          g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{6f, 6f}, 0f));
+          g2.draw(new RoundRectangle2D.Float(pad + 1, pad + 1, d - 2, d - 2, arc, arc));
           Theme.drawIcon(g2, Theme.Icon.PLUS, getWidth() / 2.0 - 18, getHeight() / 2.0 - 18, 36,
               hovered[0] ? Theme.TEXT : Theme.TEXT_MUTED);
         } else {
-          g2.setPaint(new RadialGradientPaint(
-              getWidth() * 0.35f, getHeight() * 0.28f, d * 0.85f,
-              new float[]{0f, 1f},
-              new Color[]{Theme.blend(accent, Color.WHITE, 0.28f), Theme.blend(accent, Color.BLACK, 0.38f)}
-          ));
-          g2.fillOval(pad, pad, d, d);
-          String glyph = name.substring(0, 1).toUpperCase();
-          g2.setFont(Theme.font(Font.BOLD, 52f));
-          g2.setColor(Color.WHITE);
-          FontMetrics fm = g2.getFontMetrics();
-          g2.drawString(glyph, (getWidth() - fm.stringWidth(glyph)) / 2, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+          BufferedImage photo = avatarImage(name);
+          paintAvatarContent(g2, name, photo, accent, sq, 52f);
+          if (photo == null) {
+          // small orbit motif
+          Graphics2D o = (Graphics2D) g2.create();
+          o.clip(sq);
+          o.setColor(new Color(255, 255, 255, 34));
+          o.setStroke(new BasicStroke(2f));
+          o.rotate(Math.toRadians(-18), getWidth() / 2.0, getHeight() / 2.0);
+          o.draw(new Ellipse2D.Double(pad - 10, getHeight() * 0.42, d + 20, d * 0.34));
+          o.dispose();
+          }
           if (manageProfilesMode) {
             g2.setColor(new Color(0, 0, 0, 125));
-            g2.fillOval(pad, pad, d, d);
+            g2.fill(sq);
             Theme.drawIcon(g2, Theme.Icon.EDIT, getWidth() / 2.0 - 16, getHeight() / 2.0 - 16, 32, Color.WHITE);
           }
+          if (hovered[0]) {
+            g2.setColor(Theme.GOLD);
+            g2.setStroke(new BasicStroke(2.6f));
+            g2.draw(new RoundRectangle2D.Float(1.5f, 1.5f, getWidth() - 3f, getHeight() - 3f, arc + 8, arc + 8));
+          }
         }
-        g2.setStroke(new BasicStroke(hovered[0] ? 3f : 2f));
-        g2.setColor(hovered[0] ? Theme.TEXT : Theme.alpha(Theme.TEXT, 34));
-        g2.drawOval(2, 2, getWidth() - 4, getHeight() - 4);
         g2.dispose();
       }
     };
@@ -953,7 +1342,7 @@ public final class CosmiStream {
   }
 
   // =========================================================================
-  // 2. MAIN SHELL (Nuvio icon rail + floating Stremio top bar)
+  // 2. MAIN SHELL (icon rail + floating top bar)
   // =========================================================================
 
   private void showShell() {
@@ -1004,18 +1393,21 @@ public final class CosmiStream {
   private JPanel buildSlimRail() {
     JPanel rail = new JPanel(new BorderLayout());
     rail.setBackground(Theme.SIDEBAR);
-    rail.setPreferredSize(new Dimension(68, 0));
+    rail.setPreferredSize(new Dimension(72, 0));
 
+    // Top: CosmiStream mark
     JPanel top = new JPanel(new GridBagLayout());
     top.setOpaque(false);
-    top.setBorder(new EmptyBorder(20, 0, 10, 0));
-    JComponent miniAvatar = smallProfileAvatar(profile, 34, false);
-    miniAvatar.setToolTipText(profile + " (switch profile)");
-    miniAvatar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    miniAvatar.addMouseListener(new MouseAdapter() {
-      @Override public void mouseClicked(MouseEvent e) { showProfilePopover(miniAvatar); }
+    top.setBorder(new EmptyBorder(18, 0, 10, 0));
+    Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+    ImageIcon ic = scaledIcon(themedIcon, 34, 34);
+    JComponent logoLbl = ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 26, Theme.GOLD);
+    logoLbl.setToolTipText("CosmiStream");
+    logoLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    logoLbl.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { navigateTo("Home"); }
     });
-    top.add(miniAvatar);
+    top.add(logoLbl);
     rail.add(top, BorderLayout.NORTH);
 
     JPanel navList = new JPanel();
@@ -1037,25 +1429,22 @@ public final class CosmiStream {
       btn.addActionListener(e -> navigateTo(target));
       railButtons.put(target, btn);
       navList.add(btn);
-      navList.add(Box.createVerticalStrut(6));
+      navList.add(Box.createVerticalStrut(2));
     }
     navList.add(Box.createVerticalGlue());
     rail.add(navList, BorderLayout.CENTER);
 
+    // Bottom: profile avatar (opens the profile switcher)
     JPanel bottom = new JPanel(new GridBagLayout());
     bottom.setOpaque(false);
     bottom.setBorder(new EmptyBorder(10, 0, 20, 0));
-    Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
-    ImageIcon ic = scaledIcon(themedIcon, 28, 28);
-    if (ic != null) {
-      JLabel logoLbl = new JLabel(ic);
-      logoLbl.setToolTipText("CosmiStream");
-      logoLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      logoLbl.addMouseListener(new MouseAdapter() {
-        @Override public void mouseClicked(MouseEvent e) { navigateTo("Home"); }
-      });
-      bottom.add(logoLbl);
-    }
+    JComponent miniAvatar = squircleAvatar(profile, 36, null);
+    miniAvatar.setToolTipText(profile + " (switch profile)");
+    miniAvatar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    miniAvatar.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { showProfilePopover(miniAvatar); }
+    });
+    bottom.add(miniAvatar);
     rail.add(bottom, BorderLayout.SOUTH);
     return rail;
   }
@@ -1100,14 +1489,14 @@ public final class CosmiStream {
       @Override public void removeUpdate(DocumentEvent e) { update(); }
       @Override public void changedUpdate(DocumentEvent e) { update(); }
     });
-    Theme.RoundedPanel searchWrap = searchPill(searchField, "Search or paste link", 440, 44, Theme.SURFACE);
+    Theme.RoundedPanel searchWrap = searchPill(searchField, "Search titles, people, genres", 400, 44, Theme.SURFACE);
 
     // Profile pill (avatar + name + chevron)
     Theme.RoundedPanel profileTrigger = new Theme.RoundedPanel(999, Theme.alpha(Theme.SURFACE, 230));
     profileTrigger.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 5));
     profileTrigger.setBorder(new EmptyBorder(0, 2, 0, 8));
     profileTrigger.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    profileTrigger.add(smallProfileAvatar(profile, 32, false));
+    profileTrigger.add(squircleAvatar(profile, 32, null));
     JLabel profLbl = new JLabel(profile);
     profLbl.setFont(Theme.font(Font.BOLD, 13.5f));
     profLbl.setForeground(Theme.TEXT);
@@ -1144,8 +1533,8 @@ public final class CosmiStream {
         profileTrigger.setBounds(px, (h - pp.height) / 2, pp.width, pp.height);
         Dimension sp = searchWrap.getPreferredSize();
         int sw = sp.width;
-        int sx = (w - sw) / 2;
-        if (sx < leftEnd + 16) sx = leftEnd + 16;
+        // Left-aligned with the page content (or right after the nav chips in Top Bar mode)
+        int sx = leftRef != null ? leftEnd + 16 : SIDE_PAD;
         if (sx + sw > px - 16) sw = Math.max(180, px - 16 - sx);
         searchWrap.setBounds(sx, (h - sp.height) / 2, sw, sp.height);
       }
@@ -1193,7 +1582,7 @@ public final class CosmiStream {
       row.setPreferredSize(new Dimension(cardW - 20, 48));
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      row.add(smallProfileAvatar(pName, 32, false), BorderLayout.WEST);
+      row.add(squircleAvatar(pName, 34, isActive ? Theme.INDIGO : null), BorderLayout.WEST);
       JLabel lbl = new JLabel(pName);
       lbl.setFont(Theme.font(isActive ? Font.BOLD : Font.PLAIN, 14.5f));
       lbl.setForeground(isActive ? Theme.TEXT : Theme.TEXT_MUTED);
@@ -1226,7 +1615,7 @@ public final class CosmiStream {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         g2.setColor(Theme.SURFACE_ALT);
-        g2.fillOval(0, 0, 32, 32);
+        g2.fillRoundRect(0, 0, 32, 32, 14, 14);
         Theme.drawIcon(g2, Theme.Icon.PLUS, 8, 8, 16, Theme.TEXT_MUTED);
         g2.dispose();
       }
@@ -1257,14 +1646,51 @@ public final class CosmiStream {
       popup.setVisible(false);
       chooseProfile();
     });
+    Theme.PillButton editBtn = new Theme.PillButton("Edit profile", Theme.PillButton.Style.GLASS).compact();
+    editBtn.withIcon(Theme.Icon.EDIT);
+    editBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+    editBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+    editBtn.addActionListener(e -> {
+      popup.setVisible(false);
+      openProfileEditor(profile, this::showShell);
+    });
+    card.add(editBtn);
+    card.add(Box.createVerticalStrut(6));
     card.add(switchBtn);
 
     popup.add(card);
     Dimension ps = card.getPreferredSize();
     boolean anchorOnLeft = anchor.getLocationOnScreen().x < frame.getLocationOnScreen().x + frame.getWidth() / 2;
     int x = anchorOnLeft ? anchor.getWidth() + 10 : anchor.getWidth() - Math.max(cardW, ps.width);
-    int y = anchorOnLeft ? 0 : anchor.getHeight() + 8;
+    int y = anchorOnLeft ? anchor.getHeight() - ps.height : anchor.getHeight() + 8;
     showRounded(popup, anchor, x, y);
+  }
+
+  /** Rounded-square ("squircle") profile avatar with the profile initial. */
+  private JComponent squircleAvatar(String name, int size, Color ring) {
+    Color base = profileColor(name);
+    BufferedImage photo = avatarImage(name);
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int d = Math.min(getWidth(), getHeight());
+        float arc = d * 0.42f;
+        int pad = ring != null ? 3 : 0;
+        if (ring != null) {
+          g2.setColor(ring);
+          g2.setStroke(new BasicStroke(2f));
+          g2.draw(new RoundRectangle2D.Float(1, 1, d - 2, d - 2, arc + 4, arc + 4));
+        }
+        paintAvatarContent(g2, name, photo, base,
+            new RoundRectangle2D.Float(pad, pad, d - pad * 2, d - pad * 2, arc, arc), size * 0.44f);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(size, size));
+    c.setMinimumSize(new Dimension(size, size));
+    c.setMaximumSize(new Dimension(size, size));
+    return c;
   }
 
   private JComponent smallProfileAvatar(String name, int size, boolean ring) {
@@ -1350,7 +1776,7 @@ public final class CosmiStream {
     Theme.ScrollColumn content = new Theme.ScrollColumn();
     content.setBorder(new EmptyBorder(0, 0, 44, 0));
 
-    int heroCount = Math.min(5, MediaCatalog.CATALOG.size());
+    int heroCount = Math.min(8, MediaCatalog.CATALOG.size());
     MediaCatalog.MediaCard hero = MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, heroCount));
     content.add(buildHeroCarousel(hero, heroCount));
     content.add(Box.createVerticalStrut(18));
@@ -1366,27 +1792,27 @@ public final class CosmiStream {
       for (MediaCatalog.MediaCard card : inProgress) {
         cwRow.add(buildContinueCard(card));
       }
-      content.add(horizontalScroller(cwRow, 196));
+      content.add(horizontalScroller(cwRow, 240));
       content.add(Box.createVerticalStrut(30));
     }
 
     List<MediaCatalog.MediaCard> movies = MediaCatalog.CATALOG.stream()
         .filter(c -> "Movie".equalsIgnoreCase(c.type()))
         .toList();
-    content.add(rowHeader("Trending Movies", () -> { discoverFilter = "Movie"; rebuildDiscoverPage(); navigateTo("Discover"); }));
+    content.add(rowHeader("Trending Movies", () -> { discoverType = "Movies"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }));
     content.add(horizontalPosterStrip(movies));
     content.add(Box.createVerticalStrut(30));
 
     List<MediaCatalog.MediaCard> series = MediaCatalog.CATALOG.stream()
         .filter(c -> "Series".equalsIgnoreCase(c.type()))
         .toList();
-    content.add(rowHeader("Popular Series", () -> { discoverFilter = "Series"; rebuildDiscoverPage(); navigateTo("Discover"); }));
+    content.add(rowHeader("Popular Series", () -> { discoverType = "Series"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }));
     content.add(horizontalPosterStrip(series));
     content.add(Box.createVerticalStrut(30));
 
     List<MediaCatalog.MediaCard> topRated = new ArrayList<>(MediaCatalog.CATALOG);
     topRated.sort(Comparator.comparing(MediaCatalog.MediaCard::rating).reversed());
-    content.add(rowHeader("Top Rated", () -> { discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }));
+    content.add(rowHeader("Top Rated", () -> { discoverType = "All"; discoverFilter = "All"; discoverSort = "Rating"; rebuildDiscoverPage(); navigateTo("Discover"); }));
     content.add(horizontalPosterStrip(topRated));
 
     JScrollPane sp = Theme.modernScroll(content, false);
@@ -1424,37 +1850,69 @@ public final class CosmiStream {
     prevBtn.addActionListener(e -> { heroIndex = Math.floorMod(heroIndex - 1, count); navigateTo("Home"); });
     nextBtn.addActionListener(e -> { heroIndex = Math.floorMod(heroIndex + 1, count); navigateTo("Home"); });
 
-    // ---- Bottom-left content block ----
+    int activeIdx = Math.floorMod(heroIndex, count);
+
+    // ---- Left-aligned content block ----
     JPanel left = new JPanel();
     left.setOpaque(false);
     left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
+    // Story-style segmented progress: one thin segment per featured title
+    JComponent segments = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int segW = 34;
+        for (int i = 0; i < count; i++) {
+          int x = i * (segW + 6);
+          g2.setColor(i < activeIdx ? Theme.alpha(Theme.TEXT, 170) : Theme.alpha(Theme.TEXT, 50));
+          g2.fillRoundRect(x, 0, segW, 3, 3, 3);
+          if (i == activeIdx) {
+            g2.setColor(Theme.GOLD);
+            g2.fillRoundRect(x, 0, (int) (segW * 0.62), 3, 3, 3);
+          }
+        }
+        g2.dispose();
+      }
+    };
+    Dimension segSize = new Dimension(count * 40 - 6, 12);
+    segments.setPreferredSize(segSize);
+    segments.setMaximumSize(segSize);
+    segments.setAlignmentX(Component.LEFT_ALIGNMENT);
+    segments.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    segments.setToolTipText("Featured " + (activeIdx + 1) + " of " + count);
+    segments.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        int i = Math.max(0, Math.min(count - 1, e.getX() / 40));
+        heroIndex = i;
+        navigateTo("Home");
+      }
+    });
+    left.add(segments);
+    left.add(Box.createVerticalStrut(14));
+
+    JLabel eyebrow = new JLabel("FEATURED  \u00B7  " + (activeIdx + 1) + " / " + count);
+    eyebrow.setFont(Theme.tracked(Font.BOLD, 12f, 0.16f));
+    eyebrow.setForeground(Theme.INDIGO);
+    eyebrow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(eyebrow);
+    left.add(Box.createVerticalStrut(8));
+
     JLabel title = new JLabel(item.title());
-    title.setFont(Theme.tracked(Font.BOLD, item.title().length() > 14 ? 56f : 72f, -0.01f));
+    title.setFont(Theme.tracked(Font.BOLD, item.title().length() > 14 ? 56f : 70f, -0.01f));
     title.setForeground(Theme.TEXT);
     title.setAlignmentX(Component.LEFT_ALIGNMENT);
     left.add(title);
     left.add(Box.createVerticalStrut(10));
 
-    JLabel genreLine = new JLabel(item.genre() + "  •  " + item.type() + "  •  " + item.year());
-    genreLine.setFont(Theme.font(Font.BOLD, 14.5f));
-    genreLine.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.18f));
-    genreLine.setAlignmentX(Component.LEFT_ALIGNMENT);
-    left.add(genreLine);
-    left.add(Box.createVerticalStrut(10));
-
-    JPanel metaRow = new JPanel();
-    metaRow.setOpaque(false);
-    metaRow.setLayout(new BoxLayout(metaRow, BoxLayout.X_AXIS));
-    metaRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    metaRow.add(imdbChip());
-    metaRow.add(Box.createHorizontalStrut(8));
-    JLabel metaTxt = new JLabel(item.rating() + "   •   " + item.quality() + "   •   " + item.duration()
-        + (item.episodeCode() != null ? "   •   " + shortCode(item.episodeCode()) : ""));
-    metaTxt.setFont(Theme.font(Font.BOLD, 13.5f));
-    metaTxt.setForeground(Theme.TEXT);
-    metaRow.add(metaTxt);
-    left.add(metaRow);
+    JLabel metaLine = new JLabel(item.rating() + "   \u00B7   " + item.genre() + "   \u00B7   " + item.type()
+        + "   \u00B7   " + item.year());
+    metaLine.setIcon(Theme.icon(Theme.Icon.STAR, 15, Theme.INDIGO));
+    metaLine.setIconTextGap(7);
+    metaLine.setFont(Theme.font(Font.BOLD, 14.5f));
+    metaLine.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
+    metaLine.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(metaLine);
     left.add(Box.createVerticalStrut(14));
 
     JTextArea syn = new JTextArea(item.synopsis());
@@ -1463,12 +1921,12 @@ public final class CosmiStream {
     syn.setOpaque(false);
     syn.setLineWrap(true);
     syn.setWrapStyleWord(true);
-    syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
+    syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.2f));
     syn.setFont(Theme.font(Font.PLAIN, 15.5f));
-    syn.setSize(new Dimension(580, 200));
+    syn.setSize(new Dimension(560, 200));
     int synH = Math.min(syn.getPreferredSize().height, 48);
-    syn.setPreferredSize(new Dimension(580, synH));
-    syn.setMaximumSize(new Dimension(580, synH));
+    syn.setPreferredSize(new Dimension(560, synH));
+    syn.setMaximumSize(new Dimension(560, synH));
     syn.setAlignmentX(Component.LEFT_ALIGNMENT);
     left.add(syn);
     left.add(Box.createVerticalStrut(22));
@@ -1478,69 +1936,35 @@ public final class CosmiStream {
     actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
     actions.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-    Theme.PillButton detailsBtn = new Theme.PillButton("View Details", Theme.PillButton.Style.WHITE);
-    detailsBtn.setFont(Theme.font(Font.BOLD, 14.5f));
-    detailsBtn.setBorder(new EmptyBorder(12, 26, 12, 26));
-    detailsBtn.addActionListener(e -> showDetailsPage(item, 1, null));
-
-    Theme.PillButton playBtn = new Theme.PillButton("Play " + (item.episodeCode() != null ? item.episodeCode() : "Now"), Theme.PillButton.Style.PRIMARY_GOLD);
+    Theme.PillButton playBtn = new Theme.PillButton(item.episodeCode() != null ? "Play " + shortCode(item.episodeCode()) : "Play",
+        Theme.PillButton.Style.PRIMARY_GOLD);
     playBtn.setFont(Theme.font(Font.BOLD, 14.5f));
     playBtn.setBorder(new EmptyBorder(12, 22, 12, 26));
     playBtn.withIcon(Theme.Icon.PLAY);
     playBtn.addActionListener(e -> openPlayer(item));
 
+    Theme.PillButton infoBtn = new Theme.PillButton("More info", Theme.PillButton.Style.GLASS);
+    infoBtn.setFont(Theme.font(Font.BOLD, 14.5f));
+    infoBtn.setBorder(new EmptyBorder(12, 20, 12, 24));
+    infoBtn.withIcon(Theme.Icon.INFO);
+    infoBtn.addActionListener(e -> showDetailsPage(item, 1, null));
+
     boolean inLib = libraryIds.contains(item.id());
     Theme.CircleIconButton libCircle = new Theme.CircleIconButton(inLib ? Theme.Icon.CHECK : Theme.Icon.PLUS, inLib ? "In Library" : "Add to Library", 46);
-    libCircle.setActive(inLib);
     libCircle.addActionListener(e -> {
       boolean nowIn = !libraryIds.contains(item.id());
       if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
       libCircle.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.PLUS);
-      libCircle.setActive(nowIn);
       libCircle.setToolTipText(nowIn ? "In Library" : "Add to Library");
       saveLibrary();
     });
 
-    actions.add(detailsBtn);
-    actions.add(Box.createHorizontalStrut(12));
     actions.add(playBtn);
+    actions.add(Box.createHorizontalStrut(12));
+    actions.add(infoBtn);
     actions.add(Box.createHorizontalStrut(12));
     actions.add(libCircle);
     left.add(actions);
-
-    // ---- Pager dots (active = elongated pill) ----
-    int activeIdx = Math.floorMod(heroIndex, count);
-    JComponent dots = new JComponent() {
-      @Override protected void paintComponent(Graphics g) {
-        Graphics2D g2 = (Graphics2D) g.create();
-        Theme.enableAA(g2);
-        int x = 0;
-        for (int i = 0; i < count; i++) {
-          boolean sel = i == activeIdx;
-          int dw = sel ? 30 : 8;
-          g2.setColor(sel ? Theme.TEXT : Theme.alpha(Theme.TEXT, 150));
-          g2.fillRoundRect(x, 0, dw, 8, 8, 8);
-          x += dw + 7;
-        }
-        g2.dispose();
-      }
-    };
-    dots.setSize(30 + (count - 1) * 15, 8);
-    dots.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    dots.addMouseListener(new MouseAdapter() {
-      @Override public void mouseClicked(MouseEvent e) {
-        int x = 0;
-        for (int i = 0; i < count; i++) {
-          int dw = i == activeIdx ? 30 : 8;
-          if (e.getX() >= x - 3 && e.getX() <= x + dw + 3) {
-            heroIndex = i;
-            navigateTo("Home");
-            return;
-          }
-          x += dw + 7;
-        }
-      }
-    });
 
     JPanel hero = new JPanel(null) {
       @Override
@@ -1583,8 +2007,6 @@ public final class CosmiStream {
         Dimension lp = left.getPreferredSize();
         int lw = Math.min(Math.max(lp.width, 600), w - SIDE_PAD * 2);
         left.setBounds(SIDE_PAD, h - 36 - lp.height, lw, lp.height);
-        int actionsCenter = h - 36 - 23;
-        dots.setBounds(w - SIDE_PAD - dots.getWidth(), actionsCenter - 4, dots.getWidth(), 8);
         prevBtn.setBounds(14, h / 2 - 23, 46, 46);
         nextBtn.setBounds(w - 60, h / 2 - 23, 46, 46);
       }
@@ -1593,7 +2015,6 @@ public final class CosmiStream {
     hero.add(prevBtn);
     hero.add(nextBtn);
     hero.add(left);
-    hero.add(dots);
     hero.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { prevBtn.setVisible(true); nextBtn.setVisible(true); }
       @Override public void mouseExited(MouseEvent e) {
@@ -1607,88 +2028,76 @@ public final class CosmiStream {
     return hero;
   }
 
-  private static JComponent imdbChip() {
-    JLabel l = new JLabel("IMDb") {
-      @Override protected void paintComponent(Graphics g) {
-        Graphics2D g2 = (Graphics2D) g.create();
-        Theme.enableAA(g2);
-        g2.setColor(new Color(245, 197, 24));
-        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 7, 7);
-        g2.dispose();
-        super.paintComponent(g);
-      }
-    };
-    l.setFont(Theme.font(Font.BOLD, 11.5f));
-    l.setForeground(Color.BLACK);
-    l.setBorder(new EmptyBorder(2, 6, 2, 6));
-    l.setMaximumSize(l.getPreferredSize());
-    return l;
+
+
+
+
+  /** Parses "42m" / "1h 54m" into minutes (0 when unknown). */
+  private static int durationMinutes(String d) {
+    if (d == null) return 0;
+    int mins = 0;
+    java.util.regex.Matcher h = java.util.regex.Pattern.compile("(\\d+)\\s*h").matcher(d);
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*m").matcher(d);
+    if (h.find()) mins += Integer.parseInt(h.group(1)) * 60;
+    if (m.find()) mins += Integer.parseInt(m.group(1));
+    return mins;
   }
 
-  /** Nuvio Continue Watching: landscape art card with overlaid text, Next Up chip and accent progress line. */
+  /** Continue Watching card: art on top with an accent progress edge, title + meta below the art. */
   private JComponent buildContinueCard(MediaCatalog.MediaCard item) {
     final boolean[] hov = {false};
     String code = shortCode(item.episodeCode());
-    String epTitle = episodeTitleFor(item);
-    boolean nextUp = item.nextEpisodeCode() != null;
+    boolean newEpisode = item.nextEpisodeCode() != null;
+    int left = (int) Math.round(durationMinutes(item.duration()) * (1 - item.progress()));
+    String leftStr = left >= 60 ? (left / 60) + "h " + (left % 60) + "m left" : left + "m left";
+    String meta = (code != null ? code + "  \u00B7  " : "") + leftStr;
+    final int artH = 180;
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
-        int h = getHeight();
-        Shape clip = new RoundRectangle2D.Float(0, 0, w, h, 24, 24);
-        g2.setClip(clip);
-        paintArt(g2, item, 0, 0, w, h, false);
-        g2.setPaint(new GradientPaint(0, h * 0.30f, new Color(0, 0, 0, 0), 0, h, new Color(0, 0, 0, 225)));
-        g2.fillRect(0, 0, w, h);
+        Shape clip = new RoundRectangle2D.Float(0, 0, w, artH, 22, 22);
+        Graphics2D a2 = (Graphics2D) g2.create();
+        a2.clip(clip);
+        paintArt(a2, item, 0, 0, w, artH, false);
+        a2.setPaint(new GradientPaint(0, artH * 0.55f, new Color(0, 0, 0, 0), 0, artH, new Color(0, 0, 0, 120)));
+        a2.fillRect(0, 0, w, artH);
         if (hov[0]) {
-          g2.setColor(new Color(255, 255, 255, 16));
-          g2.fillRect(0, 0, w, h);
-          g2.setColor(new Color(0, 0, 0, 120));
-          g2.fillOval(w / 2 - 24, h / 2 - 40, 48, 48);
-          Theme.drawIcon(g2, Theme.Icon.PLAY, w / 2.0 - 11, h / 2.0 - 27, 22, Color.WHITE);
+          a2.setColor(new Color(255, 255, 255, 16));
+          a2.fillRect(0, 0, w, artH);
+          a2.setColor(new Color(0, 0, 0, 130));
+          a2.fillOval(w / 2 - 26, artH / 2 - 26, 52, 52);
+          Theme.drawIcon(a2, Theme.Icon.PLAY, w / 2.0 - 11, artH / 2.0 - 11, 22, Color.WHITE);
         }
-        if (nextUp) {
-          g2.setFont(Theme.font(Font.BOLD, 11.5f));
-          FontMetrics fm = g2.getFontMetrics();
-          int cw = fm.stringWidth("Next Up") + 18;
-          g2.setColor(new Color(0, 0, 0, 215));
-          g2.fillRoundRect(w - cw - 10, 10, cw, 24, 10, 10);
-          g2.setColor(Color.WHITE);
-          g2.drawString("Next Up", w - cw - 1, 10 + (24 + fm.getAscent() - fm.getDescent()) / 2);
-        }
-        int x = 16;
-        int y = h - 18;
-        g2.setFont(Theme.font(Font.PLAIN, 12f));
-        String sub = epTitle != null ? epTitle : (item.duration() + "  •  " + Math.round(item.progress() * 100) + "% watched");
-        g2.setColor(new Color(205, 205, 210));
-        g2.drawString(ellipsize(sub, g2.getFontMetrics(), w - 32), x, y);
-        y -= 20;
-        g2.setFont(Theme.font(Font.BOLD, 16f));
-        g2.setColor(Color.WHITE);
-        g2.drawString(ellipsize(item.title(), g2.getFontMetrics(), w - 32), x, y);
-        if (code != null) {
-          y -= 21;
-          g2.setFont(Theme.font(Font.BOLD, 12f));
-          g2.setColor(new Color(235, 235, 240));
-          g2.drawString(code, x, y);
-        }
-        // Progress line at the bottom edge
-        g2.setColor(new Color(255, 255, 255, 55));
-        g2.fillRect(0, h - 4, w, 4);
-        g2.setColor(Theme.GOLD);
-        g2.fillRect(0, h - 4, (int) Math.round(w * item.progress()), 4);
-        g2.setClip(null);
+        a2.setColor(new Color(255, 255, 255, 50));
+        a2.fillRect(0, artH - 4, w, 4);
+        a2.setColor(Theme.GOLD);
+        a2.fillRect(0, artH - 4, (int) Math.round(w * item.progress()), 4);
+        a2.dispose();
         if (hov[0]) {
-          g2.setColor(Theme.alpha(Theme.TEXT, 200));
+          g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2f));
-          g2.draw(new RoundRectangle2D.Float(1, 1, w - 2, h - 2, 23, 23));
+          g2.draw(new RoundRectangle2D.Float(1, 1, w - 2, artH - 2, 21, 21));
+        }
+        g2.setFont(Theme.font(Font.BOLD, 15f));
+        g2.setColor(Theme.TEXT);
+        g2.drawString(ellipsize(item.title(), g2.getFontMetrics(), w - 8), 2, artH + 24);
+        g2.setFont(Theme.font(Font.PLAIN, 12.5f));
+        FontMetrics fm = g2.getFontMetrics();
+        g2.setColor(Theme.TEXT_MUTED);
+        g2.drawString(meta, 2, artH + 44);
+        if (newEpisode) {
+          int x = 2 + fm.stringWidth(meta) + 14;
+          g2.setColor(Theme.INDIGO);
+          g2.fillOval(x, artH + 44 - 8, 7, 7);
+          g2.setFont(Theme.font(Font.BOLD, 12.5f));
+          g2.drawString("New episode", x + 12, artH + 44);
         }
         g2.dispose();
       }
     };
-    card.setPreferredSize(new Dimension(330, 186));
+    card.setPreferredSize(new Dimension(320, artH + 54));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     card.setToolTipText("Resume " + item.title() + (item.episodeCode() != null ? " " + item.episodeCode() : ""));
     card.addMouseListener(new MouseAdapter() {
@@ -1699,7 +2108,7 @@ public final class CosmiStream {
     return card;
   }
 
-  /** 2:3 rounded poster with title painted on the art, title + year below (Stremio library). */
+  /** 2:3 rounded poster with title painted on the art, title + year below. */
   private JComponent buildPosterCard(MediaCatalog.MediaCard item) {
     final boolean[] hov = {false};
     boolean watched = watchedIds.contains(item.id());
@@ -1871,16 +2280,12 @@ public final class CosmiStream {
       JLabel l = new JLabel(part);
       l.setFont(Theme.font(Font.BOLD, 16f));
       l.setForeground(Theme.TEXT);
+      if (part.equals(item.rating())) {
+        l.setIcon(Theme.icon(Theme.Icon.STAR, 15, Theme.INDIGO));
+        l.setIconTextGap(6);
+      }
       metaLine.add(l);
-      metaLine.add(Box.createHorizontalStrut(part.equals(item.rating()) ? 8 : 22));
-    }
-    metaLine.add(imdbChip());
-    metaLine.add(Box.createHorizontalStrut(14));
-    if (Boolean.parseBoolean(prefs.getProperty("meta.mdblistRatings", "true"))) {
-      metaLine.add(Theme.badge("RT 91%", Theme.alpha(Theme.DANGER, 52), Theme.blend(Theme.DANGER, Theme.TEXT, 0.35f)));
-      metaLine.add(Box.createHorizontalStrut(6));
-      metaLine.add(Theme.badge("MC 84", Theme.alpha(Theme.EMERALD, 48), Theme.blend(Theme.EMERALD, Theme.TEXT, 0.25f)));
-      metaLine.add(Box.createHorizontalStrut(6));
+      metaLine.add(Box.createHorizontalStrut(22));
     }
     metaLine.add(Theme.badge(item.quality(), Theme.alpha(Theme.TEXT, 26), Theme.TEXT));
     metaLine.setMaximumSize(new Dimension(Integer.MAX_VALUE, metaLine.getPreferredSize().height));
@@ -1894,7 +2299,6 @@ public final class CosmiStream {
     genreRow.setBorder(new EmptyBorder(0, -8, 0, 0));
     genreRow.add(glassChip(item.genre()));
     genreRow.add(glassChip(item.type()));
-    genreRow.add(glassChip("Open Cinema"));
     genreRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, genreRow.getPreferredSize().height));
     leftCol.add(genreRow);
     leftCol.add(Box.createVerticalStrut(22));
@@ -2147,6 +2551,12 @@ public final class CosmiStream {
       Runnable[] renderStreamsRef = new Runnable[1];
       renderStreamsRef[0] = () -> {
         streamList.removeAll();
+        if (allStreams.isEmpty()) {
+          JLabel none = new JLabel("No playable streams for this title yet. Install a stream add-on in Add-ons.");
+          none.setFont(Theme.font(Font.PLAIN, 13f));
+          none.setForeground(Theme.TEXT_MUTED);
+          streamList.add(none);
+        }
         for (MediaCatalog.StreamSource src : allStreams) {
           if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) {
             continue;
@@ -2219,8 +2629,11 @@ public final class CosmiStream {
           sCard.addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { sCard.setColors(Theme.alpha(Theme.TEXT, 28), null, null); }
             @Override public void mouseExited(MouseEvent e) { sCard.setColors(base, null, null); }
-            @Override public void mouseClicked(MouseEvent e) { openPlayer(item); }
+            @Override public void mouseClicked(MouseEvent e) {
+              PlayerOverlay.launchMpv(frame, item.title() + (selectedEpisode != null ? " " + selectedEpisode.code() : ""), src.url(), null);
+            }
           });
+          sCard.setToolTipText("Play in mpv: " + src.url());
           streamList.add(sCard);
           streamList.add(Box.createVerticalStrut(8));
         }
@@ -2228,7 +2641,9 @@ public final class CosmiStream {
         streamList.repaint();
       };
 
-      for (String pf : List.of("All", "Open Cinema", "Torrentio", "Jellyfin")) {
+      List<String> providers = new ArrayList<>(List.of("All"));
+      for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
+      for (String pf : providers) {
         Theme.ChipButton pb = new Theme.ChipButton(pf, pf.equals(providerFilter[0]));
         pb.setBorder(new EmptyBorder(7, 14, 7, 14));
         pb.setFont(Theme.font(Font.BOLD, 12.5f));
@@ -2266,6 +2681,8 @@ public final class CosmiStream {
     if (activePlayer != null) activePlayer.stopTimer();
     activePlayer = new PlayerOverlay(item, prefs, () -> showShell());
     frame.setContentPane(activePlayer);
+    // Start real playback in mpv right away; the overlay stays as the in-app control surface.
+    PlayerOverlay.launchMpv(frame, item.title() + (item.episodeCode() != null ? " " + item.episodeCode() : ""), item.sampleStreamUrl(), null);
     frame.revalidate();
     frame.repaint();
   }
@@ -2297,6 +2714,108 @@ public final class CosmiStream {
     return Theme.modernScroll(grid, false);
   }
 
+  private static final String[] SORT_OPTIONS = {"Recent", "Title", "Rating", "Year"};
+
+  /** Segmented control: one rounded track, the selected segment tinted with the accent. */
+  private JComponent segmented(String[] options, String selected, java.util.function.Consumer<String> onPick) {
+    Theme.RoundedPanel track = new Theme.RoundedPanel(999, Theme.SURFACE);
+    track.setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    track.setBorder(new EmptyBorder(4, 4, 4, 4));
+    for (String opt : options) {
+      boolean sel = opt.equals(selected);
+      JLabel seg = new JLabel(opt, SwingConstants.CENTER) {
+        @Override protected void paintComponent(Graphics g) {
+          if (sel) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            Theme.enableAA(g2);
+            g2.setColor(Theme.alpha(Theme.GOLD, 52));
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
+            g2.dispose();
+          }
+          super.paintComponent(g);
+        }
+      };
+      seg.setFont(Theme.font(Font.BOLD, 13f));
+      seg.setForeground(sel ? Theme.GOLD : Theme.TEXT_MUTED);
+      seg.setBorder(new EmptyBorder(8, 20, 8, 20));
+      seg.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      seg.addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { if (!sel) seg.setForeground(Theme.TEXT); }
+        @Override public void mouseExited(MouseEvent e) { if (!sel) seg.setForeground(Theme.TEXT_MUTED); }
+        @Override public void mouseClicked(MouseEvent e) { if (!sel) onPick.accept(opt); }
+      });
+      track.add(seg);
+    }
+    return track;
+  }
+
+  /** Compact popup button "Label: Value v". */
+  private JComponent popupButton(String prefix, String[] options, String selected, java.util.function.Consumer<String> onPick) {
+    JLabel l = new JLabel("<html><span style='color:" + Theme.toHex(Theme.TEXT_MUTED) + "'>" + prefix + "</span>&nbsp;" + selected + "</html>");
+    l.setFont(Theme.font(Font.BOLD, 13f));
+    l.setForeground(Theme.TEXT);
+    l.setIcon(Theme.icon(Theme.Icon.CHEVRON_DOWN, 14, Theme.TEXT_MUTED));
+    l.setHorizontalTextPosition(SwingConstants.LEFT);
+    l.setIconTextGap(10);
+    Theme.RoundedPanel wrap = new Theme.RoundedPanel(999, Theme.SURFACE);
+    wrap.setLayout(new BorderLayout());
+    wrap.setBorder(new EmptyBorder(10, 18, 10, 16));
+    wrap.add(l, BorderLayout.CENTER);
+    wrap.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    wrap.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { wrap.setColors(Theme.SURFACE_ALT, null, null); }
+      @Override public void mouseExited(MouseEvent e) { wrap.setColors(Theme.SURFACE, null, null); }
+      @Override public void mouseClicked(MouseEvent e) { showChoicePopup(wrap, options, selected, wrap.getWidth(), false, onPick); }
+    });
+    return wrap;
+  }
+
+  /** On/off filter chip with an icon; on = accent tint + check. */
+  private JComponent toggleChip(String label, boolean on, java.util.function.Consumer<Boolean> onToggle) {
+    Theme.RoundedPanel chip = new Theme.RoundedPanel(999, on ? Theme.alpha(Theme.GOLD, 52) : Theme.SURFACE);
+    chip.setLayout(new BorderLayout());
+    chip.setBorder(new EmptyBorder(10, 16, 10, 18));
+    JLabel l = new JLabel(label);
+    l.setFont(Theme.font(Font.BOLD, 13f));
+    l.setForeground(on ? Theme.GOLD : Theme.TEXT);
+    l.setIcon(Theme.icon(on ? Theme.Icon.CHECK : Theme.Icon.EYE, 15, on ? Theme.GOLD : Theme.TEXT_MUTED));
+    l.setIconTextGap(8);
+    chip.add(l, BorderLayout.CENTER);
+    chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    chip.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { if (!on) chip.setColors(Theme.SURFACE_ALT, null, null); }
+      @Override public void mouseExited(MouseEvent e) { if (!on) chip.setColors(Theme.SURFACE, null, null); }
+      @Override public void mouseClicked(MouseEvent e) { onToggle.accept(!on); }
+    });
+    return chip;
+  }
+
+  private static boolean matchesType(MediaCatalog.MediaCard item, String type) {
+    if ("Movies".equals(type)) return "Movie".equalsIgnoreCase(item.type());
+    if ("Series".equals(type)) return "Series".equalsIgnoreCase(item.type());
+    return true;
+  }
+
+  /** Recent = most recently added first (insertion order reversed); others by title / rating / year. */
+  private static void sortItems(List<MediaCatalog.MediaCard> items, String sort, List<String> recentOrder) {
+    switch (sort) {
+      case "Title" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::title, String.CASE_INSENSITIVE_ORDER));
+      case "Rating" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::rating).reversed());
+      case "Year" -> items.sort(Comparator.comparingInt(MediaCatalog.MediaCard::year).reversed());
+      default -> {
+        if (recentOrder != null) items.sort(Comparator.comparingInt((MediaCatalog.MediaCard c) -> recentOrder.indexOf(c.id())).reversed());
+      }
+    }
+  }
+
+  private JPanel filterBar() {
+    JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    bar.setOpaque(false);
+    bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+    bar.setBorder(new EmptyBorder(0, -10, 0, 0));
+    return bar;
+  }
+
   private JComponent buildDiscoverPage() {
     JPanel root = pageRoot();
 
@@ -2312,90 +2831,57 @@ public final class CosmiStream {
       top.add(Box.createVerticalStrut(14));
     }
 
-    JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-    filterBar.setOpaque(false);
-    filterBar.setAlignmentX(Component.LEFT_ALIGNMENT);
-    filterBar.setBorder(new EmptyBorder(0, -8, 0, 0));
-    String[] types = {"All", "Movie", "Series"};
-    String typeSel = List.of(types).contains(discoverFilter) ? discoverFilter : "All";
-    filterBar.add(dropdownPill(types, typeSel, 200, v -> {
-      discoverFilter = v;
-      rebuildDiscoverPage();
-    }));
-    filterBar.add(Box.createHorizontalStrut(8));
-    String[] filters = {"All", "Sci-Fi", "Fantasy", "Animation", "Action", "Comedy"};
-    for (String f : filters) {
-      boolean act = f.equals(discoverFilter);
-      Theme.ChipButton pill = new Theme.ChipButton(f, act);
-      pill.addActionListener(e -> {
-        discoverFilter = f;
-        rebuildDiscoverPage();
-      });
-      filterBar.add(pill);
-    }
-    top.add(filterBar);
+    JPanel bar = filterBar();
+    bar.add(segmented(new String[]{"All", "Movies", "Series"}, discoverType, v -> { discoverType = v; rebuildDiscoverPage(); }));
+    bar.add(popupButton("Genre:", new String[]{"All", "Sci-Fi", "Fantasy", "Animation", "Action", "Comedy"}, discoverFilter,
+        v -> { discoverFilter = v; rebuildDiscoverPage(); }));
+    bar.add(popupButton("Sort:", SORT_OPTIONS, discoverSort, v -> { discoverSort = v; rebuildDiscoverPage(); }));
+    bar.add(toggleChip("Hide watched", discoverHideWatched, on -> { discoverHideWatched = on; rebuildDiscoverPage(); }));
+    top.add(bar);
 
     String q = searchQuery.toLowerCase();
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
     for (MediaCatalog.MediaCard item : MediaCatalog.CATALOG) {
-      boolean matchesFilter = "All".equals(discoverFilter)
-          || item.type().equalsIgnoreCase(discoverFilter)
-          || item.genre().equalsIgnoreCase(discoverFilter);
+      boolean matchesGenre = "All".equals(discoverFilter) || item.genre().equalsIgnoreCase(discoverFilter);
       boolean matchesQuery = q.isEmpty()
           || item.title().toLowerCase().contains(q)
           || item.genre().toLowerCase().contains(q)
           || item.synopsis().toLowerCase().contains(q);
-      if (matchesFilter && matchesQuery) items.add(item);
+      if (discoverHideWatched && watchedIds.contains(item.id())) continue;
+      if (matchesType(item, discoverType) && matchesGenre && matchesQuery) items.add(item);
     }
+    List<String> catalogOrder = new ArrayList<>();
+    for (MediaCatalog.MediaCard c : MediaCatalog.CATALOG) catalogOrder.add(0, c.id());
+    sortItems(items, discoverSort, catalogOrder);
 
     root.add(top, BorderLayout.NORTH);
-    root.add(posterGrid(items, "No titles match \"" + searchQuery + "\" under " + discoverFilter + "."), BorderLayout.CENTER);
+    root.add(posterGrid(items, searchQuery.isEmpty() ? "No titles match these filters." : "No titles match \"" + searchQuery + "\"."), BorderLayout.CENTER);
     return root;
   }
 
   private JComponent buildLibraryPage() {
     JPanel root = pageRoot();
 
-    JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-    bar.setOpaque(false);
-    bar.setBorder(new EmptyBorder(0, -8, 0, 0));
-    bar.add(dropdownPill(new String[]{"All", "Movies", "Series"}, libraryTypeFilter, 210, v -> {
-      libraryTypeFilter = v;
-      navigateTo("Library");
-    }));
-    bar.add(Box.createHorizontalStrut(14));
-    String[] sorts = {"Last Watched", "A-Z", "Z-A", "Most Watched", "Watched", "Not Watched"};
-    for (String s : sorts) {
-      Theme.ChipButton pill = new Theme.ChipButton(s, s.equals(librarySort));
-      pill.addActionListener(e -> {
-        librarySort = s;
-        navigateTo("Library");
-      });
-      bar.add(pill);
-    }
+    JPanel bar = filterBar();
+    bar.add(segmented(new String[]{"All", "Movies", "Series"}, libraryTypeFilter, v -> { libraryTypeFilter = v; navigateTo("Library"); }));
+    bar.add(popupButton("Sort:", SORT_OPTIONS, librarySort, v -> { librarySort = v; navigateTo("Library"); }));
+    bar.add(toggleChip("Hide watched", libraryHideWatched, on -> { libraryHideWatched = on; navigateTo("Library"); }));
 
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
     for (MediaCatalog.MediaCard item : MediaCatalog.CATALOG) {
       if (!libraryIds.contains(item.id())) continue;
-      if ("Movies".equals(libraryTypeFilter) && !"Movie".equalsIgnoreCase(item.type())) continue;
-      if ("Series".equals(libraryTypeFilter) && !"Series".equalsIgnoreCase(item.type())) continue;
-      if ("Watched".equals(librarySort) && !watchedIds.contains(item.id())) continue;
-      if ("Not Watched".equals(librarySort) && watchedIds.contains(item.id())) continue;
+      if (!matchesType(item, libraryTypeFilter)) continue;
+      if (libraryHideWatched && watchedIds.contains(item.id())) continue;
       items.add(item);
     }
-    switch (librarySort) {
-      case "A-Z" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::title));
-      case "Z-A" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::title).reversed());
-      case "Most Watched" -> items.sort(Comparator.comparingDouble(MediaCatalog.MediaCard::progress).reversed());
-      default -> {}
-    }
+    sortItems(items, librarySort, new ArrayList<>(libraryIds));
 
     root.add(bar, BorderLayout.NORTH);
-    root.add(posterGrid(items, "No items match this filter in " + profile + "'s library."), BorderLayout.CENTER);
+    root.add(posterGrid(items, "Nothing here yet for " + profile + ". Add titles with the + button."), BorderLayout.CENTER);
     return root;
   }
 
-  /** Stremio-style monthly calendar grid with release chips on air dates. */
+  /** Monthly calendar grid with release chips on air dates. */
   private JComponent buildCalendarPage() {
     JPanel root = pageRoot();
     root.setBorder(new EmptyBorder(TOP_INSET + 4, SIDE_PAD, 28, SIDE_PAD));
@@ -2539,34 +3025,234 @@ public final class CosmiStream {
     return root;
   }
 
+  private static final String IPTV_PRESET_SCIENCE = "https://iptv-org.github.io/iptv/categories/science.m3u";
+  private static final int IPTV_MAX_CHANNELS = 300;
+  private String iptvStatus = "";
+  private boolean iptvLoading = false;
+  /** Incremented per playlist load; only the newest load may publish its result. */
+  private int iptvLoadGen = 0;
+  /** Streams added by hand with "Add stream URL"; kept across playlist reloads. */
+  private final List<MediaCatalog.IptvItem> iptvCustom = new ArrayList<>();
+  /** Status line of the currently built Live TV page, updated in place (no page rebuild). */
+  private JLabel iptvStatusLabel;
+  /** What the playlist field shows when the page is (re)built. */
+  private String iptvFieldText;
+
+  /** Parses an M3U/M3U8 playlist: #EXTINF name + group-title + following http(s) URL (capped). */
+  static List<MediaCatalog.IptvItem> parseM3u(String text, int max) {
+    List<MediaCatalog.IptvItem> out = new ArrayList<>();
+    java.util.regex.Pattern groupP = java.util.regex.Pattern.compile("group-title=\"([^\"]*)\"");
+    String pendingName = null;
+    String pendingGroup = null;
+    for (String raw : text.split("\\r?\\n")) {
+      String line = raw.trim();
+      if (line.isEmpty()) continue;
+      if (line.startsWith("#EXTINF")) {
+        int comma = extinfNameComma(line);
+        pendingName = comma >= 0 ? line.substring(comma + 1).trim() : "Channel";
+        java.util.regex.Matcher gm = groupP.matcher(line);
+        pendingGroup = gm.find() && !gm.group(1).isBlank() ? gm.group(1).split(";")[0].trim() : "Live";
+      } else if (!line.startsWith("#")) {
+        if (line.startsWith("http://") || line.startsWith("https://")) {
+          String name = pendingName != null && !pendingName.isEmpty() ? pendingName : "Channel " + (out.size() + 1);
+          out.add(new MediaCatalog.IptvItem(name, pendingGroup != null ? pendingGroup : "Live", "", "", line));
+          if (out.size() >= max) break;
+        }
+        pendingName = null;
+        pendingGroup = null;
+      }
+    }
+    return out;
+  }
+
+  /** Index of the comma ending the #EXTINF attributes (first comma outside quotes), or -1. */
+  static int extinfNameComma(String line) {
+    boolean quoted = false;
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+      if (c == '"') quoted = !quoted;
+      else if (c == ',' && !quoted) return i;
+    }
+    return -1;
+  }
+
+  private void rebuildIptvChannels(List<MediaCatalog.IptvItem> playlist) {
+    iptvChannels.clear();
+    iptvChannels.addAll(iptvCustom);
+    iptvChannels.addAll(MediaCatalog.SAMPLE_IPTV);
+    if (playlist != null) iptvChannels.addAll(playlist);
+  }
+
+  /** Downloads and parses the playlist in the background, then rebuilds the Live TV page. */
+  private void loadM3uPlaylist(String url, boolean navigate) {
+    iptvFieldText = url == null ? "" : url;
+    if (url == null || url.isBlank()) {
+      // Empty field = forget the saved playlist.
+      iptvLoadGen++;
+      iptvLoading = false;
+      prefs.remove("iptv.m3u");
+      savePrefs();
+      rebuildIptvChannels(null);
+      iptvStatus = "Playlist cleared.";
+      refreshIptvPage(navigate);
+      return;
+    }
+    if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+      iptvStatus = "Playlist URL must start with https:// or http://";
+      refreshIptvPage(navigate);
+      return;
+    }
+    int gen = ++iptvLoadGen;
+    iptvLoading = true;
+    iptvStatus = "Loading playlist...";
+    refreshIptvPage(navigate);
+    Thread t = new Thread(() -> {
+      String status;
+      List<MediaCatalog.IptvItem> parsed = null;
+      try {
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+            .connectTimeout(java.time.Duration.ofSeconds(12)).build();
+        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+            .timeout(java.time.Duration.ofSeconds(25)).header("User-Agent", "CosmiStream").GET().build();
+        java.net.http.HttpResponse<String> resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() / 100 != 2) {
+          status = "Could not load playlist (HTTP " + resp.statusCode() + ").";
+        } else {
+          parsed = parseM3u(resp.body(), IPTV_MAX_CHANNELS);
+          status = parsed.isEmpty() ? "No channels found in that playlist."
+              : "Loaded " + parsed.size() + " channels" + (parsed.size() >= IPTV_MAX_CHANNELS ? " (first " + IPTV_MAX_CHANNELS + ")" : "") + ".";
+        }
+      } catch (Exception ex) {
+        status = "Could not load playlist: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+      }
+      List<MediaCatalog.IptvItem> result = parsed;
+      String finalStatus = status;
+      SwingUtilities.invokeLater(() -> {
+        if (gen != iptvLoadGen) return; // a newer load (or a clear) superseded this one
+        iptvLoading = false;
+        iptvStatus = finalStatus;
+        if (result != null && !result.isEmpty()) {
+          rebuildIptvChannels(result);
+          // Remember the playlist only once it actually loaded, so a typo isn't refetched every start.
+          prefs.setProperty("iptv.m3u", url);
+          savePrefs();
+        }
+        refreshIptvPage(false);
+      });
+    }, "cosmistream-m3u-load");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void refreshIptvPage(boolean navigate) {
+    if (pageMap.isEmpty()) return;
+    putPage(buildIptvPage(), "IPTV");
+    if (navigate || "IPTV".equals(activePage)) navigateTo("IPTV");
+  }
+
+  private void playChannel(MediaCatalog.IptvItem ch) {
+    PlayerOverlay.launchMpv(frame, ch.name(), ch.streamUrl(), msg -> {
+      // Only the status line changes: rebuilding the page would reset scroll and the URL field.
+      iptvStatus = msg;
+      updateIptvStatusLabel();
+    });
+  }
+
+  private static boolean isBadIptvStatus(String s) {
+    return s.startsWith("Could not") || s.startsWith("Playback failed") || s.startsWith("mpv is not")
+        || s.startsWith("No ") || s.startsWith("Playlist URL");
+  }
+
+  private void updateIptvStatusLabel() {
+    if (iptvStatusLabel == null) return;
+    iptvStatusLabel.setText(iptvStatus.isEmpty() ? " " : iptvStatus);
+    iptvStatusLabel.setForeground(isBadIptvStatus(iptvStatus) ? Theme.DANGER : Theme.TEXT_MUTED);
+  }
+
   private JComponent buildIptvPage() {
     JPanel root = pageRoot();
 
+    JPanel north = new JPanel();
+    north.setOpaque(false);
+    north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+
     JPanel head = new JPanel(new BorderLayout());
     head.setOpaque(false);
-    head.add(pageTitle("Live TV", "User-supplied M3U/M3U8 playlists and XMLTV guides"), BorderLayout.WEST);
-    Theme.PillButton addBtn = new Theme.PillButton("Add M3U Source", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PLUS);
+    head.setAlignmentX(Component.LEFT_ALIGNMENT);
+    head.add(pageTitle("Live TV", "Load an M3U playlist; channels play in mpv"), BorderLayout.WEST);
+    Theme.PillButton addBtn = new Theme.PillButton("Add stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
     addBtn.addActionListener(e -> {
-      String url = JOptionPane.showInputDialog(frame, "Enter M3U/M3U8 playlist URL (https://...):");
+      String url = JOptionPane.showInputDialog(frame, "Enter a single live stream URL (http/https, e.g. .m3u8):");
       if (url != null && (url.trim().startsWith("http://") || url.trim().startsWith("https://"))) {
-        iptvChannels.add(new MediaCatalog.IptvItem("Custom M3U Stream", "User Playlist", "Live Stream", "EPG pending", url.trim()));
-        rebuildPages();
-        navigateTo("IPTV");
+        MediaCatalog.IptvItem custom = new MediaCatalog.IptvItem("Custom Stream", "User", "", "", url.trim());
+        iptvCustom.add(0, custom);
+        iptvChannels.add(0, custom);
+        refreshIptvPage(true);
       }
     });
     JPanel addWrap = new JPanel(new GridBagLayout());
     addWrap.setOpaque(false);
     addWrap.add(addBtn);
     head.add(addWrap, BorderLayout.EAST);
+    head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height));
+    north.add(head);
+    north.add(Box.createVerticalStrut(18));
+
+    // Playlist loader row
+    JPanel loader = new JPanel();
+    loader.setOpaque(false);
+    loader.setLayout(new BoxLayout(loader, BoxLayout.X_AXIS));
+    loader.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JTextField m3uField = placeholderField(iptvFieldText != null ? iptvFieldText : prefs.getProperty("iptv.m3u", ""));
+    Theme.RoundedPanel fieldWrap = new Theme.RoundedPanel(999, Theme.SURFACE);
+    fieldWrap.setLayout(new BorderLayout(10, 0));
+    fieldWrap.setBorder(new EmptyBorder(0, 18, 0, 18));
+    m3uField.setOpaque(false);
+    m3uField.setBorder(BorderFactory.createEmptyBorder());
+    m3uField.setForeground(Theme.TEXT);
+    m3uField.setCaretColor(Theme.GOLD);
+    m3uField.setFont(Theme.font(Font.PLAIN, 14f));
+    m3uField.putClientProperty("placeholder", "M3U playlist URL (https://...)");
+    fieldWrap.add(Theme.iconLabel(Theme.Icon.LINK, 17, Theme.TEXT_MUTED), BorderLayout.WEST);
+    fieldWrap.add(m3uField, BorderLayout.CENTER);
+    fieldWrap.setPreferredSize(new Dimension(520, 44));
+    fieldWrap.setMaximumSize(new Dimension(640, 44));
+    Theme.PillButton loadBtn = new Theme.PillButton(iptvLoading ? "Loading..." : "Load", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.DOWNLOAD);
+    loadBtn.setEnabled(!iptvLoading);
+    loadBtn.addActionListener(e -> loadM3uPlaylist(m3uField.getText().trim(), false));
+    m3uField.addActionListener(e -> { if (!iptvLoading) loadM3uPlaylist(m3uField.getText().trim(), false); });
+    Theme.PillButton presetBtn = new Theme.PillButton("iptv-org: Science", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.GLOBE);
+    presetBtn.setEnabled(!iptvLoading);
+    presetBtn.setToolTipText(IPTV_PRESET_SCIENCE);
+    presetBtn.addActionListener(e -> loadM3uPlaylist(IPTV_PRESET_SCIENCE, false));
+    loader.add(fieldWrap);
+    loader.add(Box.createHorizontalStrut(10));
+    loader.add(loadBtn);
+    loader.add(Box.createHorizontalStrut(10));
+    loader.add(presetBtn);
+    loader.add(Box.createHorizontalGlue());
+    loader.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+    north.add(loader);
+    north.add(Box.createVerticalStrut(10));
+    JLabel st = new JLabel();
+    st.setFont(Theme.font(Font.BOLD, 13f));
+    st.setAlignmentX(Component.LEFT_ALIGNMENT);
+    st.setBorder(new EmptyBorder(0, 8, 0, 0));
+    north.add(st);
+    iptvStatusLabel = st;
+    updateIptvStatusLabel();
 
     Theme.ScrollColumn list = new Theme.ScrollColumn();
     list.setBorder(new EmptyBorder(0, 0, 40, 4));
     for (MediaCatalog.IptvItem ch : iptvChannels) {
       Theme.RoundedPanel row = new Theme.RoundedPanel(20, Theme.SURFACE);
       row.setLayout(new BorderLayout(18, 0));
-      row.setBorder(new EmptyBorder(14, 14, 14, 18));
-      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 88));
+      row.setBorder(new EmptyBorder(12, 14, 12, 18));
+      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 80));
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
+      row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      row.setToolTipText(ch.streamUrl());
 
       JPanel info = new JPanel();
       info.setOpaque(false);
@@ -2582,8 +3268,11 @@ public final class CosmiStream {
       titleRow.add(Box.createHorizontalStrut(10));
       titleRow.add(Theme.badge("LIVE", Theme.alpha(Theme.DANGER, 50), Theme.blend(Theme.DANGER, Theme.TEXT, 0.3f)));
       titleRow.add(Box.createHorizontalStrut(6));
-      titleRow.add(Theme.badge(ch.group(), Theme.alpha(Theme.INDIGO, 40), Theme.INDIGO));
-      JLabel epg = new JLabel("Now: " + ch.nowPlaying() + "    ·    Next: " + ch.nextPlaying());
+      titleRow.add(Theme.badge(ch.group(), Theme.alpha(Theme.INDIGO, 56), Theme.blend(Theme.INDIGO, Theme.TEXT, 0.5f)));
+      String host = ch.streamUrl().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+      String sub = ch.nowPlaying() == null || ch.nowPlaying().isBlank() ? host
+          : ch.nowPlaying() + (ch.nextPlaying() == null || ch.nextPlaying().isBlank() ? "" : "    \u00B7    Next: " + ch.nextPlaying()) + "    \u00B7    " + host;
+      JLabel epg = new JLabel(sub);
       epg.setFont(Theme.font(Font.PLAIN, 13f));
       epg.setForeground(Theme.TEXT_MUTED);
       epg.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2593,28 +3282,25 @@ public final class CosmiStream {
       info.add(epg);
       info.add(Box.createVerticalGlue());
 
-      Theme.PillButton watch = new Theme.PillButton("Watch Live", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
-      watch.addActionListener(e -> openPlayer(new MediaCatalog.MediaCard(
-          "iptv", ch.name(), "Live", 2026, "LIVE", "HLS", ch.group(), "Live",
-          ch.nowPlaying(), null, null, null, 0.0,
-          new Color(28, 56, 86), new Color(10, 14, 24), ch.streamUrl()
-      )));
+      Theme.PillButton watch = new Theme.PillButton("Watch", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
+      watch.addActionListener(e -> playChannel(ch));
       JPanel watchWrap = new JPanel(new GridBagLayout());
       watchWrap.setOpaque(false);
       watchWrap.add(watch);
 
-      row.add(Theme.iconTile(Theme.Icon.TV, 56, Theme.GOLD), BorderLayout.WEST);
+      row.add(Theme.iconTile(Theme.Icon.TV, 52, Theme.GOLD), BorderLayout.WEST);
       row.add(info, BorderLayout.CENTER);
       row.add(watchWrap, BorderLayout.EAST);
       row.addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { row.setColors(Theme.SURFACE_ALT, null, null); }
         @Override public void mouseExited(MouseEvent e) { row.setColors(Theme.SURFACE, null, null); }
+        @Override public void mouseClicked(MouseEvent e) { playChannel(ch); }
       });
       list.add(row);
-      list.add(Box.createVerticalStrut(12));
+      list.add(Box.createVerticalStrut(10));
     }
 
-    root.add(head, BorderLayout.NORTH);
+    root.add(north, BorderLayout.NORTH);
     root.add(Theme.modernScroll(list, false), BorderLayout.CENTER);
     return root;
   }
@@ -2631,7 +3317,7 @@ public final class CosmiStream {
     return sb.toString();
   }
 
-  /** Stremio-style Add-ons manager: dropdown toolbar, add button, search, addon cards. */
+  /** Add-ons manager: dropdown toolbar, add button, search, addon cards. */
   private JComponent buildAddonsPage() {
     JPanel root = pageRoot();
 
@@ -2958,22 +3644,21 @@ public final class CosmiStream {
   }
 
   // =========================================================================
-  // 6. SETTINGS (Nuvio grouped cards with icon tiles + right detail pane)
+  // 6. SETTINGS (grouped section list + right detail pane)
   // =========================================================================
 
   private static final Object[][] SETTINGS_GROUPS = {
-      {"Account", new Object[][]{
-          {"General", Theme.Icon.USER, "Profile, layout & basics"}}},
-      {"Appearance", new Object[][]{
-          {"Appearance & Themes", Theme.Icon.PALETTE, "Themes, presets & custom palettes"}}},
+      {"You", new Object[][]{
+          {"Profiles", Theme.Icon.USER, "Profile, layout & privacy"},
+          {"Look & Feel", Theme.Icon.PALETTE, "Themes & custom palettes"}}},
       {"Content", new Object[][]{
-          {"Metadata Picker", Theme.Icon.DATABASE, "Providers, language & ratings"},
-          {"Integrations", Theme.Icon.LINK, "Trakt, Jellyfin, Kodi & add-ons"}}},
-      {"Playback", new Object[][]{
-          {"Playback & Skip", Theme.Icon.PLAY_CIRCLE, "Intro skip & Up Next"},
-          {"Player & HDR", Theme.Icon.SLIDERS, "mpv backend & HDR policy"}}},
-      {"About", new Object[][]{
-          {"Backup & Updates", Theme.Icon.DOWNLOAD, "Updates & local data"}}}
+          {"Sources & Add-ons", Theme.Icon.PUZZLE, "Add-ons, Jellyfin, Kodi"},
+          {"Metadata", Theme.Icon.DATABASE, "Providers, language & artwork"},
+          {"Sync & Ratings", Theme.Icon.STAR, "Ratings sources & enrichment"}}},
+      {"Watching", new Object[][]{
+          {"Player", Theme.Icon.PLAY_CIRCLE, "Skipping, Up Next & HDR"}}},
+      {"System", new Object[][]{
+          {"Updates & Data", Theme.Icon.DOWNLOAD, "Updates & local data"}}}
   };
 
   private JComponent buildSettingsPage() {
@@ -2985,7 +3670,7 @@ public final class CosmiStream {
     Theme.ScrollColumn leftNav = new Theme.ScrollColumn();
     leftNav.setBorder(new EmptyBorder(0, 0, 24, 6));
     JLabel heading = new JLabel("Settings");
-    heading.setFont(Theme.font(Font.BOLD, 30f));
+    heading.setFont(Theme.font(Font.BOLD, 26f));
     heading.setForeground(Theme.TEXT);
     heading.setAlignmentX(Component.LEFT_ALIGNMENT);
     heading.setBorder(new EmptyBorder(0, 4, 18, 0));
@@ -3024,12 +3709,12 @@ public final class CosmiStream {
     pane.setBorder(new EmptyBorder(0, 4, 40, 12));
 
     switch (activeSettingsSection) {
-      case "Appearance & Themes" -> populateThemeSettings(pane);
-      case "Metadata Picker" -> populateMetadataPickerSettings(pane);
-      case "Playback & Skip" -> populatePlaybackSettings(pane);
-      case "Integrations" -> populateIntegrationsSettings(pane);
-      case "Player & HDR" -> populatePlayerSettings(pane);
-      case "Backup & Updates" -> populateBackupUpdateSettings(pane);
+      case "Look & Feel" -> populateThemeSettings(pane);
+      case "Sources & Add-ons" -> populateIntegrationsSettings(pane);
+      case "Metadata" -> populateMetadataPickerSettings(pane);
+      case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
+      case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
+      case "Updates & Data" -> populateBackupUpdateSettings(pane);
       default -> populateGeneralSettings(pane);
     }
 
@@ -3039,13 +3724,26 @@ public final class CosmiStream {
   }
 
   private JComponent settingsNavRow(String sec, Theme.Icon icon, String subtitle, boolean selected) {
-    Color base = selected ? Theme.SURFACE_ALT : new Color(0, 0, 0, 0);
-    Theme.RoundedPanel row = new Theme.RoundedPanel(16, base);
+    Color base = selected ? Theme.alpha(Theme.GOLD, 22) : new Color(0, 0, 0, 0);
+    Theme.RoundedPanel row = new Theme.RoundedPanel(14, base) {
+      @Override protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        if (selected) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          g2.setColor(Theme.GOLD);
+          g2.fillRoundRect(0, 8, 3, getHeight() - 16, 3, 3);
+          g2.dispose();
+        }
+      }
+    };
     row.setLayout(new BorderLayout(14, 0));
-    row.setBorder(new EmptyBorder(10, 10, 10, 12));
+    row.setBorder(new EmptyBorder(10, 16, 10, 12));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    row.add(Theme.iconTile(icon, 38, Theme.GOLD), BorderLayout.WEST);
+    JComponent ic = Theme.iconLabel(icon, 20, selected ? Theme.GOLD : Theme.blend(Theme.GOLD, Theme.TEXT_MUTED, 0.45f));
+    ic.setPreferredSize(new Dimension(24, 24));
+    row.add(ic, BorderLayout.WEST);
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -3059,7 +3757,6 @@ public final class CosmiStream {
     text.add(Box.createVerticalStrut(2));
     text.add(s);
     row.add(text, BorderLayout.CENTER);
-    row.add(Theme.iconLabel(Theme.Icon.CHEVRON_RIGHT, 16, selected ? Theme.GOLD : Theme.TEXT_DIM), BorderLayout.EAST);
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
     row.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { if (!selected) row.setColors(Theme.alpha(Theme.TEXT, 12), null, null); }
@@ -3089,6 +3786,7 @@ public final class CosmiStream {
   /** Adds the page header for a settings section. */
   private void settingsPageHeader(JPanel pane, String title, String subtitle) {
     JPanel h = pageTitle(title, subtitle);
+    ((JLabel) h.getComponent(0)).setFont(Theme.font(Font.BOLD, 26f));
     h.setBorder(new EmptyBorder(0, 4, 0, 0));
     pane.add(h);
     pane.add(Box.createVerticalStrut(28));
@@ -3159,13 +3857,13 @@ public final class CosmiStream {
   }
 
   private void populateGeneralSettings(JPanel pane) {
-    settingsPageHeader(pane, "General", "Profile, layout & application basics");
+    settingsPageHeader(pane, "Profiles", "Who is watching, how the app is laid out, and privacy");
 
     Theme.RoundedPanel profCard = settingsCard(pane, "Profile");
     JPanel profRow = new JPanel(new BorderLayout(14, 0));
     profRow.setOpaque(false);
     profRow.setBorder(new EmptyBorder(14, 18, 14, 18));
-    profRow.add(smallProfileAvatar(profile, 46, false), BorderLayout.WEST);
+    profRow.add(squircleAvatar(profile, 46, null), BorderLayout.WEST);
     JPanel pText = new JPanel();
     pText.setOpaque(false);
     pText.setLayout(new BoxLayout(pText, BoxLayout.Y_AXIS));
@@ -3183,8 +3881,11 @@ public final class CosmiStream {
     profRow.add(pText, BorderLayout.CENTER);
     Theme.PillButton switchProf = new Theme.PillButton("Switch Profile", Theme.PillButton.Style.OUTLINE).compact();
     switchProf.addActionListener(e -> chooseProfile());
-    JPanel spWrap = new JPanel(new GridBagLayout());
+    Theme.PillButton editProf = new Theme.PillButton("Edit Profile", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.EDIT);
+    editProf.addActionListener(e -> openProfileEditor(profile, this::showShell));
+    JPanel spWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
     spWrap.setOpaque(false);
+    spWrap.add(editProf);
     spWrap.add(switchProf);
     profRow.add(spWrap, BorderLayout.EAST);
     profRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, profRow.getPreferredSize().height));
@@ -3211,7 +3912,7 @@ public final class CosmiStream {
   }
 
   private void populateThemeSettings(JPanel pane) {
-    settingsPageHeader(pane, "Appearance", "Built-in dark, OLED and light themes plus custom JSON palettes");
+    settingsPageHeader(pane, "Look & Feel", "Built-in dark, OLED and light themes plus custom JSON palettes");
 
     pane.add(sectionLabel("Theme Presets"));
     pane.add(Box.createVerticalStrut(12));
@@ -3232,14 +3933,14 @@ public final class CosmiStream {
     addRow(custom, settingsRow("Create Custom Theme", "Pick background, surface, accent and text colors", createThemeBtn));
     Theme.PillButton importThemeBtn = new Theme.PillButton("Import", Theme.PillButton.Style.OUTLINE).compact();
     importThemeBtn.addActionListener(e -> openImportThemeDialog());
-    addRow(custom, settingsRow("Import Theme JSON", "Paste a shared CosmiStream / Nuvio-style palette", importThemeBtn));
+    addRow(custom, settingsRow("Import Theme JSON", "Paste a shared CosmiStream palette", importThemeBtn));
     Theme.PillButton exportThemeBtn = new Theme.PillButton("Export", Theme.PillButton.Style.OUTLINE).compact();
     exportThemeBtn.addActionListener(e -> showExportThemeDialog());
     addRow(custom, settingsRow("Export Active Theme", "Copy \"" + Theme.active().name() + "\" as JSON", exportThemeBtn));
   }
 
   private void populateMetadataPickerSettings(JPanel pane) {
-    settingsPageHeader(pane, "Metadata Picker", "Primary metadata providers, language fallback and rating / poster enrichers");
+    settingsPageHeader(pane, "Metadata", "Primary metadata providers, language fallback and artwork");
 
     Theme.RoundedPanel providersCard = settingsCard(pane, "Primary Providers");
     addRow(providersCard, settingsRow("Movies", "Default provider for movie titles, synopses, cast & artwork",
@@ -3253,13 +3954,7 @@ public final class CosmiStream {
     addRow(providersCard, settingsRow("Original-Language Artwork Fallback", "Fall back to original/English backdrops when localized artwork is missing",
         prefToggle("meta.artworkFallback", "true")));
 
-    Theme.RoundedPanel enrichCard = settingsCard(pane, "Enrichment, Ratings & Posters");
-    addRow(enrichCard, settingsRow("TMDB Enrichment", "Enrich Cinemeta / add-on catalogs with TMDB translations, cast & ratings",
-        prefToggle("meta.tmdbEnrich", "true")));
-    addRow(enrichCard, settingsRow("MDBList Multi-Source Ratings", "Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages",
-        prefToggle("meta.mdblistRatings", "true")));
-    addRow(enrichCard, settingsRow("Per-Episode Ratings", "Display individual episode ratings inside season episode lists",
-        prefToggle("meta.episodeRatings", "true")));
+    Theme.RoundedPanel enrichCard = settingsCard(pane, "Artwork & Keys");
     addRow(enrichCard, settingsRow("Poster / Artwork Provider", "RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider",
         prefChoice(MediaCatalog.ARTWORK_PROVIDERS, "meta.artworkProvider", "Match Primary")));
     Theme.PillButton keysBtn = new Theme.PillButton("Configure", Theme.PillButton.Style.OUTLINE).compact();
@@ -3267,8 +3962,29 @@ public final class CosmiStream {
     addRow(enrichCard, settingsRow("Provider API Keys (Optional)", "Store personal TMDB, TheTVDB, MDBList or RPDB keys locally", keysBtn));
   }
 
+  private void populateSyncRatingsSettings(JPanel pane) {
+    settingsPageHeader(pane, "Sync & Ratings", "Rating sources and catalog enrichment");
+
+    Theme.RoundedPanel ratings = settingsCard(pane, "Ratings");
+    addRow(ratings, settingsRow("MDBList Multi-Source Ratings", "Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages",
+        prefToggle("meta.mdblistRatings", "true")));
+    addRow(ratings, settingsRow("Per-Episode Ratings", "Display individual episode ratings inside season episode lists",
+        prefToggle("meta.episodeRatings", "true")));
+
+    Theme.RoundedPanel enrich = settingsCard(pane, "Enrichment");
+    addRow(enrich, settingsRow("TMDB Enrichment", "Enrich add-on catalogs with TMDB translations, cast & ratings",
+        prefToggle("meta.tmdbEnrich", "true")));
+    Theme.PillButton syncBtn = new Theme.PillButton("Set up", Theme.PillButton.Style.OUTLINE).compact();
+    syncBtn.addActionListener(e -> {
+      activeSettingsSection = "Sources & Add-ons";
+      putPage(buildSettingsPage(), "Settings");
+      navigateTo("Settings");
+    });
+    addRow(enrich, settingsRow("Watch History Sync", "Connect Trakt to sync history, watchlist and the release calendar", syncBtn));
+  }
+
   private void populatePlaybackSettings(JPanel pane) {
-    settingsPageHeader(pane, "Playback & Skip", "Intro / recap / credits skipping and Up Next automation");
+    settingsPageHeader(pane, "Player", "Segment skipping, Up Next automation and the video pipeline");
 
     String[] modes = {"PROMPT", "AUTO_SKIP", "OFF"};
     Theme.RoundedPanel skipCard = settingsCard(pane, "Skip Segments");
@@ -3284,7 +4000,7 @@ public final class CosmiStream {
   }
 
   private void populateIntegrationsSettings(JPanel pane) {
-    settingsPageHeader(pane, "Integrations", "Connect Trakt, Jellyfin, Kodi and Stremio add-ons");
+    settingsPageHeader(pane, "Sources & Add-ons", "Where CosmiStream finds catalogs, streams and libraries");
 
     Theme.RoundedPanel card = settingsCard(pane, "Connected Providers");
     String[] providers = {"Trakt (PKCE OAuth)", "Jellyfin Server", "Kodi JSON-RPC", "Syncplay Room"};
@@ -3292,12 +4008,10 @@ public final class CosmiStream {
         choiceValue(providers, providers[0], v -> {})));
     Theme.PillButton manageAddons = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
-    addRow(card, settingsRow("Stremio Protocol Add-ons", "Install or toggle catalog, stream and subtitle add-ons", manageAddons));
+    addRow(card, settingsRow("Add-on Manager", "Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)", manageAddons));
   }
 
   private void populatePlayerSettings(JPanel pane) {
-    settingsPageHeader(pane, "Player & HDR", "mpv JSON-IPC backend, hardware decoding and HDR negotiation");
-
     Theme.RoundedPanel videoCard = settingsCard(pane, "Video & HDR Pipeline");
     addRow(videoCard, settingsRow("HDR Negotiation Policy", "Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping",
         prefChoice(new String[]{"AUTO", "PASSTHROUGH", "TONE_MAP", "FORCE_SDR"}, "hdr.policy", "AUTO")));
@@ -3306,7 +4020,7 @@ public final class CosmiStream {
   }
 
   private void populateBackupUpdateSettings(JPanel pane) {
-    settingsPageHeader(pane, "Backup & Updates", "Application updates and local configuration export");
+    settingsPageHeader(pane, "Updates & Data", "Application updates and local configuration export");
 
     Theme.RoundedPanel updateCard = settingsCard(pane, "Application");
     updateStatusLabel = new JLabel("Version " + AutoUpdateClient.CURRENT_VERSION + "  ·  Package: " + AutoUpdateClient.detectMode());

@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Dynamic Nuvio / Stremio inspired theme engine supporting built-in presets
+ * CosmiStream theme engine supporting built-in presets
  * and user-created / imported custom themes persisted under ~/.config/cosmistream/themes/.
  */
 final class Theme {
@@ -53,19 +53,22 @@ final class Theme {
     }
   }
 
-  static final String DEFAULT_ID = "nuvio-noir";
+  static final String DEFAULT_ID = "event-horizon";
 
   static final List<Palette> BUILT_IN = List.of(
-      new Palette("nuvio-noir", "Nuvio Noir",
-          hex("#000000"), hex("#0B0B0C"), hex("#1C1C1E"), hex("#E53935"), hex("#F5C518"),
-          hex("#FFFFFF"), hex("#8E8E93"), true),
+      new Palette("event-horizon", "Event Horizon",
+          hex("#05060B"), hex("#0A0C14"), hex("#151925"), hex("#F0B44C"), hex("#7C9CFF"),
+          hex("#F4F6FB"), hex("#8C94A8"), true),
+      new Palette("red-giant", "Red Giant",
+          hex("#050203"), hex("#14060A"), hex("#240B11"), hex("#D7263D"), hex("#D9A93E"),
+          hex("#FFF8E7"), hex("#BFA9A0"), true),
       new Palette("cosmic-gold", "Cosmic Gold",
           hex("#0A0D16"), hex("#0E1322"), hex("#151C2E"), hex("#D4A353"), hex("#6092FF"),
           hex("#F5F7FC"), hex("#92A0BD"), true),
-      new Palette("nuvio-midnight", "Nuvio Midnight",
+      new Palette("nuvio-midnight", "Midnight Violet",
           hex("#06070B"), hex("#0B0D14"), hex("#131622"), hex("#8B5CF6"), hex("#38BDF8"),
           hex("#F8FAFC"), hex("#94A3B8"), true),
-      new Palette("stremio-deep", "Stremio Deep",
+      new Palette("stremio-deep", "Deep Indigo",
           hex("#0F0D1F"), hex("#151330"), hex("#2A2838"), hex("#7B5BF5"), hex("#22D3EE"),
           hex("#FFFFFF"), hex("#A9A6BF"), true),
       new Palette("emerald-cinema", "Emerald Cinema",
@@ -208,8 +211,16 @@ final class Theme {
         + "}";
   }
 
+  /** Ids of removed built-in themes mapped to their closest current palette. */
+  private static final Map<String, String> LEGACY_IDS = Map.of("nuvio-noir", "red-giant");
+
+  /** Resolves a saved theme id, translating removed built-in ids. */
+  static String migrateId(String id) {
+    return id == null ? DEFAULT_ID : LEGACY_IDS.getOrDefault(id, id);
+  }
+
   static void selectById(String id) {
-    Palette target = ALL_THEMES.getOrDefault(id, BUILT_IN.get(0));
+    Palette target = ALL_THEMES.getOrDefault(migrateId(id), BUILT_IN.get(0));
     applyPalette(target);
   }
 
@@ -606,7 +617,7 @@ final class Theme {
     return c;
   }
 
-  /** Nuvio-style rounded icon tile: accent at ~18% alpha with an accent icon. */
+  /** Rounded icon tile: accent at ~18% alpha with an accent icon. */
   static JComponent iconTile(Icon kind, int tileSize, Color accent) {
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
@@ -684,7 +695,7 @@ final class Theme {
   }
 
   static class PillButton extends JButton {
-    /** PRIMARY_GOLD = filled accent (name kept for compatibility). WHITE = inverse pill (Nuvio "View Details"). */
+    /** PRIMARY_GOLD = filled accent (name kept for compatibility). WHITE = inverse (text-coloured) pill. */
     enum Style { PRIMARY_GOLD, GLASS, SUBTLE, OUTLINE, DANGER, WHITE }
 
     private Style style;
@@ -794,7 +805,7 @@ final class Theme {
     }
   }
 
-  /** Circular translucent icon action button (Prime Video / Nuvio style). */
+  /** Circular translucent icon action button. */
   static class CircleIconButton extends JButton {
     private boolean hovered = false;
     private boolean active = false;
@@ -855,14 +866,19 @@ final class Theme {
     }
   }
 
-  /** Nuvio left-rail item: icon only, active = accent rounded square with white icon. */
+  /**
+   * CosmiStream rail item: muted icon; the active item is drawn in the accent colour with a
+   * 3px accent bar on the rail's left edge and a small label under the icon.
+   */
   static class RailButton extends JButton {
     private final Icon kind;
+    private final String label;
     private boolean active = false;
     private boolean hovered = false;
 
     RailButton(Icon kind, String label) {
       this.kind = kind;
+      this.label = label;
       setToolTipText(label);
       getAccessibleContext().setAccessibleName(label);
       setOpaque(false);
@@ -870,8 +886,8 @@ final class Theme {
       setBorderPainted(false);
       setFocusPainted(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      setPreferredSize(new Dimension(64, 50));
-      setMaximumSize(new Dimension(64, 50));
+      setPreferredSize(new Dimension(72, 58));
+      setMaximumSize(new Dimension(72, 58));
       setAlignmentX(Component.CENTER_ALIGNMENT);
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
@@ -881,6 +897,7 @@ final class Theme {
 
     void setActive(boolean active) {
       this.active = active;
+      setToolTipText(active ? null : label);
       repaint();
     }
 
@@ -888,28 +905,25 @@ final class Theme {
     protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       enableAA(g2);
-      int box = 38;
-      int bx = (getWidth() - box) / 2;
-      int by = (getHeight() - box) / 2;
-      Color ic;
+      int w = getWidth();
+      int h = getHeight();
+      double is = 22;
       if (active) {
         g2.setColor(GOLD);
-        g2.fillRoundRect(bx, by, box, box, 20, 20);
-        ic = NAVY_TEXT;
-      } else if (hovered) {
-        g2.setColor(alpha(TEXT, 18));
-        g2.fillRoundRect(bx, by, box, box, 20, 20);
-        ic = TEXT;
+        g2.fillRoundRect(0, 10, 3, h - 20, 3, 3);
+        drawIcon(g2, kind, (w - is) / 2.0, 9, is, GOLD);
+        g2.setFont(font(Font.BOLD, 10f));
+        FontMetrics fm = g2.getFontMetrics();
+        g2.setColor(GOLD);
+        g2.drawString(label, (w - fm.stringWidth(label)) / 2f, 47f);
       } else {
-        ic = TEXT_MUTED;
+        drawIcon(g2, kind, (w - is) / 2.0, (h - is) / 2.0, is, hovered ? TEXT : TEXT_MUTED);
       }
-      double is = 20;
-      drawIcon(g2, kind, bx + (box - is) / 2.0, by + (box - is) / 2.0, is, ic);
       g2.dispose();
     }
   }
 
-  /** Pill-shaped chip / tab with filled active state (Stremio sort chips). */
+  /** Pill-shaped chip with an accent-tinted active state. */
   static class ChipButton extends JButton {
     private boolean active;
     private boolean hovered;
@@ -925,7 +939,7 @@ final class Theme {
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(font(Font.BOLD, 13f));
       setBorder(new EmptyBorder(9, 18, 9, 18));
-      setForeground(active ? NAVY_TEXT : TEXT);
+      setForeground(active ? GOLD : TEXT);
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
         @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
@@ -934,7 +948,7 @@ final class Theme {
 
     void setActive(boolean a) {
       active = a;
-      setForeground(active ? NAVY_TEXT : TEXT);
+      setForeground(active ? GOLD : TEXT);
       repaint();
     }
 
@@ -944,7 +958,7 @@ final class Theme {
       enableAA(g2);
       int w = getWidth();
       int h = getHeight();
-      if (active) g2.setColor(GOLD);
+      if (active) g2.setColor(alpha(GOLD, hovered ? 70 : 52));
       else g2.setColor(hovered ? SURFACE_ALT : SURFACE);
       g2.fillRoundRect(0, 0, w, h, h, h);
       g2.dispose();
@@ -1064,7 +1078,7 @@ final class Theme {
 
   /**
    * Responsive wrap grid that tracks the viewport width: cells keep their aspect ratio
-   * and stretch so each row fills the available width (Stremio library grid).
+   * and stretch so each row fills the available width (library / discover grid).
    */
   static class WrapGrid extends JPanel implements Scrollable {
     private final int cellW;

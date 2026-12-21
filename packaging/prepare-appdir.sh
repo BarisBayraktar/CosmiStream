@@ -16,6 +16,11 @@ if [ -d "$ROOT/core/build/libs" ]; then
   done
 fi
 
+# Third-party desktop jars (libtorrent4j Java API + Linux native library)
+for jar in "$ROOT/desktop/lib"/*.jar; do
+  [ -f "$jar" ] && cp "$jar" "$APP/usr/lib/"
+done
+
 cat > "$APP/usr/bin/cosmistream" <<'BIN'
 #!/bin/sh
 set -eu
@@ -49,7 +54,10 @@ if [ -z "$JAVA_BIN" ]; then
   exit 1
 fi
 
+# --add-exports/--add-opens: EmbeddedMpv reads the X11 window id to embed mpv (--wid).
 exec "$JAVA_BIN" \
+  --add-exports=java.desktop/sun.awt=ALL-UNNAMED \
+  --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
   -cp "$HERE/usr/lib/*" \
