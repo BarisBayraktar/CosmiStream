@@ -11,6 +11,11 @@ finish-args:
   - --socket=wayland
   - --socket=pulseaudio
   - --device=dri
+  # Downloads are saved to ~/Videos/CosmiStream (read/write).
+  - --filesystem=xdg-videos
+  # Opening local video/subtitle files (Open file..., drag-and-drop, command-line paths). Swing's file
+  # chooser doesn't use the document portal, so it needs read access to the files it browses.
+  - --filesystem=home:ro
 modules:
   - name: openjdk17
     buildsystem: simple
