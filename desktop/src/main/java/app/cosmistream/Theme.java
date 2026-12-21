@@ -65,7 +65,13 @@ final class Theme {
           hex("#F0FDF9"), hex("#8FB3AC"), true),
       new Palette("crimson-theater", "Crimson Theater",
           hex("#120A0E"), hex("#1A0F14"), hex("#26161E"), hex("#F43F5E"), hex("#FB923C"),
-          hex("#FFF1F2"), hex("#B8959D"), true)
+          hex("#FFF1F2"), hex("#B8959D"), true),
+      new Palette("oled-obsidian", "OLED Obsidian",
+          hex("#06070A"), hex("#0A0B0F"), hex("#13151B"), hex("#D4A353"), hex("#6092FF"),
+          hex("#F8FAFC"), hex("#94A3B8"), true),
+      new Palette("cosmic-light", "Cosmic Light",
+          hex("#FAF6EC"), hex("#F3ECDC"), hex("#FFFDF8"), hex("#B8842E"), hex("#2563EB"),
+          hex("#0E1629"), hex("#5A657D"), true)
   );
 
   // Active live theme colors (updated atomically when switching themes)
@@ -363,7 +369,7 @@ final class Theme {
   }
 
   static class PillButton extends JButton {
-    enum Style { PRIMARY_GOLD, GLASS, SUBTLE, DANGER }
+    enum Style { PRIMARY_GOLD, GLASS, SUBTLE, OUTLINE, DANGER }
 
     private final Style style;
     private final int radius;
@@ -406,9 +412,15 @@ final class Theme {
         g2.setPaint(new GradientPaint(0, 0, c1, w, h, c2));
         g2.fill(shape);
       } else if (style == Style.GLASS) {
-        g2.setColor(hovered ? new Color(255, 255, 255, 34) : new Color(255, 255, 255, 18));
+        g2.setColor(hovered ? new Color(255, 255, 255, 36) : new Color(255, 255, 255, 18));
         g2.fill(shape);
-        g2.setColor(hovered ? GOLD : new Color(255, 255, 255, 48));
+        g2.setColor(hovered ? GOLD : new Color(255, 255, 255, 52));
+        g2.draw(shape);
+      } else if (style == Style.OUTLINE) {
+        g2.setColor(hovered ? SURFACE_ALT : new Color(0, 0, 0, 0));
+        g2.fill(shape);
+        g2.setColor(hovered ? GOLD : BORDER_STRONG);
+        g2.setStroke(new BasicStroke(1.2f));
         g2.draw(shape);
       } else if (style == Style.DANGER) {
         g2.setColor(hovered ? new Color(235, 92, 108, 65) : new Color(235, 92, 108, 35));
@@ -423,6 +435,115 @@ final class Theme {
       }
       g2.dispose();
       super.paintComponent(g);
+    }
+  }
+
+  /** Circular translucent icon action button (Prime Video / Stremio Kai style). */
+  static class CircleIconButton extends JButton {
+    private boolean hovered = false;
+    private boolean active = false;
+
+    CircleIconButton(String glyph, String tooltip, int size) {
+      super(glyph);
+      setToolTipText(tooltip);
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setFont(font(Font.BOLD, size >= 44 ? 17f : 14f));
+      setForeground(TEXT);
+      setPreferredSize(new Dimension(size, size));
+      setMinimumSize(new Dimension(size, size));
+      setMaximumSize(new Dimension(size, size));
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    void setActive(boolean active) {
+      this.active = active;
+      setForeground(active ? NAVY_TEXT : TEXT);
+      repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      enableAA(g2);
+      int w = getWidth();
+      int h = getHeight();
+      if (active) {
+        g2.setColor(GOLD);
+        g2.fillOval(1, 1, w - 2, h - 2);
+      } else {
+        g2.setColor(hovered ? new Color(255, 255, 255, 42) : new Color(255, 255, 255, 20));
+        g2.fillOval(1, 1, w - 2, h - 2);
+        g2.setColor(hovered ? GOLD : new Color(255, 255, 255, 60));
+        g2.setStroke(new BasicStroke(1.2f));
+        g2.drawOval(1, 1, w - 2, h - 2);
+      }
+      g2.dispose();
+      super.paintComponent(g);
+    }
+  }
+
+  /** Slim icon+label rail button inspired by Stremio Kai / Nuvio left rail. */
+  static class RailButton extends JButton {
+    private final String glyph;
+    private final String label;
+    private boolean active = false;
+    private boolean hovered = false;
+
+    RailButton(String glyph, String label) {
+      this.glyph = glyph;
+      this.label = label;
+      setToolTipText(label);
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setPreferredSize(new Dimension(64, 54));
+      setMaximumSize(new Dimension(64, 54));
+      setAlignmentX(Component.CENTER_ALIGNMENT);
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    void setActive(boolean active) {
+      this.active = active;
+      repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      enableAA(g2);
+      int w = getWidth();
+      int h = getHeight();
+      if (active) {
+        g2.setColor(GOLD_DIM);
+        g2.fillRoundRect(4, 2, w - 8, h - 4, 14, 14);
+        g2.setColor(GOLD);
+        g2.fillRoundRect(0, 12, 3, h - 24, 3, 3);
+      } else if (hovered) {
+        g2.setColor(new Color(255, 255, 255, 16));
+        g2.fillRoundRect(4, 2, w - 8, h - 4, 14, 14);
+      }
+      g2.setFont(font(Font.BOLD, 17f));
+      g2.setColor(active ? GOLD_BRIGHT : (hovered ? TEXT : TEXT_MUTED));
+      FontMetrics fmIcon = g2.getFontMetrics();
+      g2.drawString(glyph, (w - fmIcon.stringWidth(glyph)) / 2, 26);
+
+      g2.setFont(font(active ? Font.BOLD : Font.PLAIN, 10f));
+      g2.setColor(active ? TEXT : TEXT_MUTED);
+      FontMetrics fmLbl = g2.getFontMetrics();
+      g2.drawString(label, (w - fmLbl.stringWidth(label)) / 2, 43);
+      g2.dispose();
     }
   }
 

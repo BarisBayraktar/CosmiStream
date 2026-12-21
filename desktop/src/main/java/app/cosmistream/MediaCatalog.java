@@ -28,11 +28,86 @@ final class MediaCatalog {
       String sampleStreamUrl
   ) {}
 
-  record CalendarSlot(String dayLabel, String showTitle, String episodeCode, String episodeTitle, String airTime) {}
+  record CalendarSlot(int dayOffset, String dayLabel, String showTitle, String episodeCode, String episodeTitle, String airTime, Color accent) {}
+
+  record EpisodeItem(int season, int episode, String title, String duration, String airDate, String overview, boolean watched) {
+    String code() {
+      return String.format("S%02dE%02d", season, episode);
+    }
+  }
+
+  record StreamSource(String provider, String quality, String title, String details, String size, int seeders, String url) {}
 
   record IptvItem(String name, String group, String nowPlaying, String nextPlaying, String streamUrl) {}
 
-  record AddonItem(String id, String name, String version, String description, List<String> caps, boolean enabled) {}
+  record WebSourceItem(String id, String name, String url, String category, String description, boolean builtIn) {}
+
+  record AddonItem(String id, String name, String version, String description, List<String> caps, String category, boolean installed, boolean enabled) {}
+
+  static final String[] METADATA_PROVIDERS = {
+      "TMDB", "Cinemeta", "TheTVDB", "AniList", "AIO / Add-on Native"
+  };
+
+  static final String[] METADATA_LANGUAGES = {
+      "en-US", "tr-TR", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "pt-BR"
+  };
+
+  static final String[] ARTWORK_PROVIDERS = {
+      "Match Primary", "TMDB", "RPDB", "Fanart.tv"
+  };
+
+  static final List<WebSourceItem> DEFAULT_WEB_SOURCES = List.of(
+      new WebSourceItem(
+          "open.ihavenotv", "IHavenoTV", "https://ihavenotv.com/", "Documentaries",
+          "Curated free online documentaries covering science, history, nature, and culture.", true
+      ),
+      new WebSourceItem(
+          "open.famelack", "Famelack", "https://famelack.com/", "Live TV & Webcams",
+          "Free global live television streams, news broadcasts, radio, and public webcams.", true
+      )
+  );
+
+  static List<EpisodeItem> episodesFor(MediaCard card, int season) {
+    if (!"Series".equalsIgnoreCase(card.type())) return List.of();
+    return List.of(
+        new EpisodeItem(season, 1, "Pilot: Beyond the Horizon", "44m", "Oct 04",
+            "An unexpected signal pulls the crew into uncharted territory.", true),
+        new EpisodeItem(season, 2, card.nextEpisodeTitle() != null ? "Echoes of the Gate" : "Second Crossing", "42m", "Oct 11",
+            card.synopsis(), true),
+        new EpisodeItem(season, 3, card.nextEpisodeTitle() != null ? card.nextEpisodeTitle() : "The Fracture", "46m", "Oct 18",
+            "New alliances form as the countdown accelerates toward the core.", false),
+        new EpisodeItem(season, 4, "Orbital Silence", "41m", "Oct 25",
+            "Trapped between two worlds, every choice carries an irreversible cost.", false),
+        new EpisodeItem(season, 5, "First Light", "52m", "Nov 01",
+            "The season finale converges on the truth hidden since the beginning.", false)
+    );
+  }
+
+  static List<StreamSource> streamsFor(MediaCard card, String epLabel) {
+    String label = epLabel != null ? card.title() + " " + epLabel : card.title() + " (" + card.year() + ")";
+    return List.of(
+        new StreamSource("Open Cinema", "4K DV", label + ".2160p.DV.HDR10+.HEVC.Atmos",
+            "Direct HTTPS · Hardware Decode · IntroDB Skip", "4.8 GB", 412, card.sampleStreamUrl()),
+        new StreamSource("Torrentio", "4K HDR", label + ".2160p.WEB-DL.HDR10.x265.DDP5.1",
+            "Stremio Add-on · Multi-Sub · Eng/Tur", "6.2 GB", 284, card.sampleStreamUrl()),
+        new StreamSource("Torrentio", "1080p", label + ".1080p.BluRay.x264.DTS-HD",
+            "Stremio Add-on · Embedded Chapters", "2.1 GB", 519, card.sampleStreamUrl()),
+        new StreamSource("Jellyfin", "4K Direct", label + " (Local Server Direct Play)",
+            "Self-hosted Jellyfin · Zero Transcoding", "5.4 GB", 0, card.sampleStreamUrl()),
+        new StreamSource("Open Cinema", "720p", label + ".720p.WEB-DL.AAC2.0",
+            "Low-bandwidth fallback · Instant start", "890 MB", 146, card.sampleStreamUrl())
+    );
+  }
+
+  static List<String> castFor(MediaCard card) {
+    return switch (card.id()) {
+      case "tt1727587" -> List.of("Halina Reijn", "Thom Hoffman", "Colin Levy", "Ton Roosendaal");
+      case "tt2285752" -> List.of("Derek de Lint", "Sergio Hasselbaink", "Rogier Schippers", "Ian Hubert");
+      case "tt4821368" -> List.of("Pierre Bokma", "Reinout Scholten", "Mathieu Auvray");
+      case "tt2184991" -> List.of("Hjalti Hjalmarsson", "Andy Goralczyk", "Julien Kaspar");
+      default -> List.of("Blender Studio Ensemble", "Open Cinema Cast", "Guest Director");
+    };
+  }
 
   static final List<MediaCard> CATALOG = List.of(
       new MediaCard(
@@ -94,10 +169,12 @@ final class MediaCatalog {
   );
 
   static final List<CalendarSlot> CALENDAR = List.of(
-      new CalendarSlot("Today", "Sintel", "S01E03", "The Obsidian Gate", "21:00"),
-      new CalendarSlot("Today", "Charge", "S02E02", "High Voltage", "22:30"),
-      new CalendarSlot("Tomorrow", "Cosmos Laundromat", "S01E05", "First Cycle", "20:00"),
-      new CalendarSlot("This Week", "Wing It!", "S01E02", "Booster Ignition", "Fri 19:00")
+      new CalendarSlot(0, "Today", "Sintel", "S01E03", "The Obsidian Gate", "21:00", new Color(140, 56, 86)),
+      new CalendarSlot(0, "Today", "Charge", "S02E02", "High Voltage", "22:30", new Color(156, 100, 44)),
+      new CalendarSlot(1, "Tomorrow", "Cosmos Laundromat", "S01E05", "First Cycle", "20:00", new Color(78, 72, 168)),
+      new CalendarSlot(3, "In 3 Days", "Wing It!", "S01E02", "Booster Ignition", "19:00", new Color(138, 78, 146)),
+      new CalendarSlot(5, "This Week", "Sintel", "S01E04", "Orbital Silence", "21:00", new Color(140, 56, 86)),
+      new CalendarSlot(8, "Next Week", "Charge", "S02E03", "Core Overload", "22:00", new Color(156, 100, 44))
   );
 
   static final List<IptvItem> SAMPLE_IPTV = List.of(
@@ -107,11 +184,14 @@ final class MediaCatalog {
   );
 
   static final List<AddonItem> DEFAULT_ADDONS = List.of(
-      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Nuvio-style Intro, Recap & Credits timestamps with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), true),
-      new AddonItem("core.stremio", "Stremio HTTP Protocol", "0.1.0", "Data-only catalog, metadata, stream & subtitle add-on bridge.", List.of("CATALOG", "STREAM", "SUBTITLES"), true),
-      new AddonItem("core.jellyfin", "Jellyfin Gateway", "0.1.0", "Connect your self-hosted Jellyfin libraries and direct streams.", List.of("JELLYFIN", "LIBRARY"), false),
-      new AddonItem("core.kodi", "Kodi JSON-RPC Bridge", "0.1.0", "Read Kodi movie/episode libraries and cast playback.", List.of("KODI", "REMOTE"), false),
-      new AddonItem("core.trakt", "Trakt Sync & Calendar", "0.1.0", "PKCE OAuth scrobbling, watchlist, history and release calendar.", List.of("SYNC", "CALENDAR"), false)
+      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Nuvio-style Intro, Recap & Credits timestamps with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), "Installed", true, true),
+      new AddonItem("core.stremio", "Stremio HTTP Protocol", "0.1.0", "Data-only catalog, metadata, stream & subtitle add-on bridge.", List.of("CATALOG", "STREAM", "SUBTITLES"), "Installed", true, true),
+      new AddonItem("core.jellyfin", "Jellyfin Gateway", "0.1.0", "Connect your self-hosted Jellyfin libraries and direct streams.", List.of("JELLYFIN", "LIBRARY"), "Installed", true, false),
+      new AddonItem("core.kodi", "Kodi JSON-RPC Bridge", "0.1.0", "Read Kodi movie/episode libraries and cast playback.", List.of("KODI", "REMOTE"), "Installed", true, false),
+      new AddonItem("core.trakt", "Trakt Sync & Calendar", "0.1.0", "PKCE OAuth scrobbling, watchlist, history and release calendar.", List.of("SYNC", "CALENDAR"), "Installed", true, false),
+      new AddonItem("community.cinemeta", "Cinemeta Catalog", "3.0.14", "Official metadata provider for movie and series catalogs.", List.of("CATALOG", "META"), "Stremio Addons", false, false),
+      new AddonItem("community.opensubs", "OpenSubtitles v3", "0.24.0", "Multi-language subtitle discovery across movies and TV shows.", List.of("SUBTITLES"), "Community", false, false),
+      new AddonItem("community.watchhub", "WatchHub Links", "1.15.0", "Find official streaming availability across supported services.", List.of("STREAM"), "Community", false, false)
   );
 
   private MediaCatalog() {}

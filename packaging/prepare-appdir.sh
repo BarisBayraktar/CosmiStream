@@ -6,6 +6,7 @@ mkdir -p \
   "$APP/usr/bin" \
   "$APP/usr/lib" \
   "$APP/usr/share/applications" \
+  "$APP/usr/share/metainfo" \
   "$APP/usr/share/icons/hicolor/256x256/apps" \
   "$APP/usr/share/icons/hicolor/512x512/apps"
 
@@ -65,19 +66,24 @@ exec "$HERE/usr/bin/cosmistream" "$@"
 RUN
 chmod +x "$APP/AppRun"
 
-cat > "$APP/cosmistream.desktop" <<'DESKTOP'
+rm -f "$APP/cosmistream.desktop" "$APP/cosmistream.png" \
+  "$APP/usr/share/applications/cosmistream.desktop" \
+  "$APP/usr/share/metainfo/cosmistream.appdata.xml"
+
+cat > "$APP/app.cosmistream.CosmiStream.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=CosmiStream
 Comment=Privacy-first media center
 Exec=cosmistream
-Icon=cosmistream
+Icon=app.cosmistream.CosmiStream
 Categories=AudioVideo;Video;
 Terminal=false
 DESKTOP
-cp "$APP/cosmistream.desktop" "$APP/usr/share/applications/cosmistream.desktop"
+cp "$APP/app.cosmistream.CosmiStream.desktop" "$APP/usr/share/applications/app.cosmistream.CosmiStream.desktop"
+cp "$ROOT/packaging/metainfo/app.cosmistream.CosmiStream.appdata.xml" "$APP/usr/share/metainfo/app.cosmistream.CosmiStream.appdata.xml"
 
-cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/cosmistream.png"
+cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/app.cosmistream.CosmiStream.png"
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/.DirIcon"
-cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/usr/share/icons/hicolor/256x256/apps/cosmistream.png"
-cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream.png" "$APP/usr/share/icons/hicolor/512x512/apps/cosmistream.png"
+cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/usr/share/icons/hicolor/256x256/apps/app.cosmistream.CosmiStream.png"
+cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream.png" "$APP/usr/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png"

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.cosmistream.CosmiStream</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>CosmiStream</name>
+  <summary>Privacy-first media center</summary>
+  <description>
+    <p>
+      CosmiStream is a privacy-first media center targeting GNU/Linux, Android,
+      and Android TV with local profiles, custom themes, Intro/Recap/Credits
+      skip, Next Episode automation, IPTV support, and pluggable integrations.
+    </p>
+  </description>
+  <launchable type="desktop-id">app.cosmistream.CosmiStream.desktop</launchable>
+  <url type="homepage">https://codefloe.com/BarisBayraktar/CosmiStream</url>
+  <developer id="app.cosmistream">
+    <name>BarisBayraktar</name>
+  </developer>
+  <provides>
+    <binary>cosmistream</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0-alpha" date="2026-12-21" />
+  </releases>
+</component>

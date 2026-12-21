@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/assets/cosmistream-logo.png" alt="CosmiStream" width="360" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cosmistream-logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/cosmistream-logo-light.png" />
+    <img src="docs/assets/cosmistream-logo.png" alt="CosmiStream" width="200" />
+  </picture>
 </p>
 
 # CosmiStream

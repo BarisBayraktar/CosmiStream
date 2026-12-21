@@ -25,6 +25,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import app.cosmistream.metadata.ArtworkProvider
+import app.cosmistream.metadata.MetadataProvider
 import app.cosmistream.model.MediaId
 import app.cosmistream.playback.EpisodeRef
 import app.cosmistream.playback.NextEpisodeConfig
@@ -36,6 +38,7 @@ import app.cosmistream.playback.SkipOverlayState
 import app.cosmistream.playback.SkipPreferences
 import app.cosmistream.playback.SkipSegment
 import app.cosmistream.playback.SkipSegmentType
+import app.cosmistream.sources.WebSource
 import app.cosmistream.theme.AppTheme
 import app.cosmistream.update.ReleaseAssetMatcher
 import org.json.JSONObject
@@ -89,8 +92,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
 
     private var activeTab = "Home"
-    private var activeTheme: AppTheme = AppTheme.BUILT_IN.first()
+    private var activeProfile = "Default"
+    private var profiles = mutableListOf("Default")
+    private var heroIndex = 0
+    private var libraryFilter = "All"
+    private var librarySort = "Last Watched"
+    private var activeTheme: AppTheme = AppTheme.BUILT_IN.firstOrNull { it.id == "oled-obsidian" } ?: AppTheme.BUILT_IN.first()
     private var customThemes = mutableListOf<AppTheme>()
+    private var customWebSources = mutableListOf<WebSource>()
     private var libraryIds = mutableSetOf("tt1727587", "tt4821368")
     private var latestVersion: String? = null
     private var latestApkUrl: String? = null
@@ -106,7 +115,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         deepLinkNotice = parseMediaDeepLink(intent?.data)
         rootContainer = FrameLayout(this)
         setContentView(rootContainer)
-        renderShell()
+        if (deepLinkNotice != null) renderShell() else renderProfileGate()
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
@@ -125,9 +134,43 @@ class CosmiStreamActivity : AppCompatActivity() {
         for (entry in rawCustom) {
             runCatching { AppTheme.fromJson(entry) }.getOrNull()?.let { customThemes += it }
         }
-        val savedThemeId = prefs.getString("theme_id", "cosmic-gold") ?: "cosmic-gold"
+        val savedThemeId = prefs.getString("theme_id", "oled-obsidian") ?: "oled-obsidian"
         activeTheme = allThemes().firstOrNull { it.id == savedThemeId } ?: AppTheme.BUILT_IN.first()
         prefs.getStringSet("library_ids", null)?.let { libraryIds = it.toMutableSet() }
+        val savedProfiles = prefs.getStringSet("profiles", null)?.filter { it.isNotBlank() }?.sorted()
+        if (!savedProfiles.isNullOrEmpty()) {
+            profiles = savedProfiles.toMutableList()
+        }
+        activeProfile = prefs.getString("active_profile", profiles.first()) ?: profiles.first()
+        customWebSources.clear()
+        for (raw in prefs.getStringSet("custom_web_sources", emptySet()).orEmpty()) {
+            val parts = raw.split("|")
+            if (parts.size >= 4) {
+                runCatching {
+                    WebSource(parts[0], parts[1], parts[2], parts[3], parts.getOrElse(4) { "Custom HTTPS source" }, false)
+                }.getOrNull()?.let { customWebSources += it }
+            }
+        }
+    }
+
+    private fun allWebSources(): List<WebSource> = WebSource.BUILT_IN_OPEN_SOURCES + customWebSources
+
+    private fun saveCustomWebSources() {
+        val encoded = customWebSources.map {
+            listOf(it.id, it.name, it.url, it.category, it.description).joinToString("|") { s -> s.replace("|", " ") }
+        }.toSet()
+        prefs.edit().putStringSet("custom_web_sources", encoded).apply()
+    }
+
+    private fun activeMetadataProviderFor(item: ShowItem): MetadataProvider {
+        val override = prefs.getString("meta_override_${item.id}", null)
+        val raw = override ?: if (item.type.equals("Series", ignoreCase = true)) {
+            prefs.getString("meta_series_provider", MetadataProvider.TMDB.name)
+        } else {
+            prefs.getString("meta_movie_provider", MetadataProvider.TMDB.name)
+        }
+        return runCatching { MetadataProvider.valueOf(raw ?: MetadataProvider.TMDB.name) }
+            .getOrDefault(MetadataProvider.TMDB)
     }
 
     private fun allThemes(): List<AppTheme> = AppTheme.BUILT_IN + customThemes
@@ -192,13 +235,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(18), dp(14), dp(18), dp(14))
         }
 
-        val iconWrap = FrameLayout(this).apply {
-            background = roundedBg(Color.parseColor("#FDF6E3"), 10, accentColor(), 1)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(ImageView(this@CosmiStreamActivity).apply {
-                setImageResource(R.mipmap.ic_launcher)
-                layoutParams = FrameLayout.LayoutParams(dp(28), dp(28))
-            })
+        val isLightSidebar = (0.299 * Color.red(sidebarColor()) + 0.587 * Color.green(sidebarColor()) + 0.114 * Color.blue(sidebarColor())) / 255.0 > 0.52
+        val iconView = ImageView(this).apply {
+            setImageResource(if (isLightSidebar) R.drawable.ic_logo_light else R.drawable.ic_logo_dark)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
         }
         val brand = TextView(this).apply {
             text = "CosmiStream"
@@ -207,7 +247,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(10), 0, dp(18), 0)
         }
-        topBar.addView(iconWrap)
+        topBar.addView(iconView)
         topBar.addView(brand)
 
         val navScroll = HorizontalScrollView(this).apply {
@@ -218,7 +258,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        for (tab in listOf("Home", "Discover", "Library", "IPTV", "Settings")) {
+        for (tab in listOf("Home", "Discover", "Library", "Sources", "IPTV", "Settings")) {
             val active = tab == activeTab
             val pill = TextView(this).apply {
                 text = tab
@@ -240,6 +280,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         navScroll.addView(navRow)
         topBar.addView(navScroll)
+
+        // Top-right Profile Switcher Pill (Screenshot 1 inspired)
+        val profilePill = pillButton("◉ $activeProfile ▾", primary = false) {
+            showProfileSwitcherDialog()
+        }
+        topBar.addView(profilePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8)
+        })
         shell.addView(topBar)
 
         // Optional Auto-Update Banner
@@ -270,7 +318,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         when (activeTab) {
             "Home" -> buildHome(body)
             "Discover" -> buildGridSection(body, "Discover", catalog)
-            "Library" -> buildGridSection(body, "My Library", catalog.filter { it.id in libraryIds })
+            "Library" -> buildLibrarySection(body)
+            "Sources" -> buildSourcesSection(body)
             "IPTV" -> buildIptv(body)
             "Settings" -> buildSettings(body)
         }
@@ -307,8 +356,161 @@ class CosmiStreamActivity : AppCompatActivity() {
         return bar
     }
 
+    private fun renderProfileGate() {
+        stopPlayerTick()
+        window.statusBarColor = bgColor()
+        window.navigationBarColor = bgColor()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(bgColor())
+            setPadding(dp(24), dp(36), dp(24), dp(32))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        root.addView(TextView(this).apply {
+            text = "Who's watching?"
+            setTextColor(textColor())
+            textSize = 28f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(32))
+        })
+
+        val rowScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val avatarPalette = listOf("#3E60B2", "#AC722E", "#308A6C", "#8E4286", "#B83E4A")
+        for ((idx, name) in profiles.withIndex()) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener {
+                    activeProfile = name
+                    prefs.edit().putString("active_profile", name).apply()
+                    renderShell()
+                }
+            }
+            val circle = TextView(this).apply {
+                text = name.first().uppercaseChar().toString()
+                textSize = 32f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = focusableBg(Color.parseColor(avatarPalette[idx % avatarPalette.size]), 999, Color.TRANSPARENT)
+                layoutParams = LinearLayout.LayoutParams(dp(92), dp(92))
+            }
+            col.addView(circle)
+            col.addView(TextView(this).apply {
+                text = name
+                setTextColor(textColor())
+                textSize = 15f
+                setPadding(0, dp(10), 0, 0)
+            })
+            row.addView(col)
+        }
+
+        // Circular "+ Add New" profile item
+        val addCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { showAddProfileDialog { renderProfileGate() } }
+        }
+        addCol.addView(TextView(this).apply {
+            text = "+"
+            textSize = 36f
+            setTextColor(mutedColor())
+            gravity = Gravity.CENTER
+            background = focusableBg(surfaceColor(), 999)
+            layoutParams = LinearLayout.LayoutParams(dp(92), dp(92))
+        })
+        addCol.addView(TextView(this).apply {
+            text = "Add New"
+            setTextColor(mutedColor())
+            textSize = 15f
+            setPadding(0, dp(10), 0, 0)
+        })
+        row.addView(addCol)
+        rowScroll.addView(row)
+        root.addView(rowScroll)
+
+        // Bottom logo anchor
+        val isLightBg = (0.299 * Color.red(bgColor()) + 0.587 * Color.green(bgColor()) + 0.114 * Color.blue(bgColor())) / 255.0 > 0.52
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(44), 0, 0)
+            addView(ImageView(this@CosmiStreamActivity).apply {
+                setImageResource(if (isLightBg) R.drawable.ic_logo_light else R.drawable.ic_logo_dark)
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            })
+            addView(TextView(this@CosmiStreamActivity).apply {
+                text = "CosmiStream"
+                setTextColor(textColor())
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), 0, 0, 0)
+            })
+        }
+        root.addView(brandRow)
+
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    private fun showProfileSwitcherDialog() {
+        val options = (profiles + "+ Add Profile" + "Profile Picker Screen").toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Switch Profile ($activeProfile)")
+            .setItems(options) { _, which ->
+                when {
+                    which < profiles.size -> {
+                        activeProfile = profiles[which]
+                        prefs.edit().putString("active_profile", activeProfile).apply()
+                        renderShell()
+                    }
+                    which == profiles.size -> showAddProfileDialog { renderShell() }
+                    else -> renderProfileGate()
+                }
+            }
+            .show()
+    }
+
+    private fun showAddProfileDialog(onDone: () -> Unit) {
+        val input = EditText(this).apply { hint = "Profile name" }
+        AlertDialog.Builder(this)
+            .setTitle("Add Profile")
+            .setView(input)
+            .setPositiveButton("Add") { _, _ ->
+                val clean = input.text.toString().trim()
+                if (clean.isNotEmpty() && profiles.none { it.equals(clean, ignoreCase = true) }) {
+                    profiles.add(clean)
+                    activeProfile = clean
+                    prefs.edit()
+                        .putStringSet("profiles", profiles.toSet())
+                        .putString("active_profile", clean)
+                        .apply()
+                    onDone()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun buildHome(body: LinearLayout) {
-        val hero = catalog.first()
+        val hero = catalog[heroIndex.mod(catalog.size)]
         val heroCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(
@@ -318,11 +520,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), accentColor())
             }
-            setPadding(dp(20), dp(22), dp(20), dp(22))
+            setPadding(dp(20), dp(22), dp(20), dp(18))
         }
 
         val badgeRow = TextView(this).apply {
-            text = "★ ${hero.rating}   ·   ${hero.quality}   ·   INTRO SKIP · UP NEXT"
+            text = "★ ${hero.rating}   ·   ${hero.quality}   ·   ${hero.type}   ·   INTRO SKIP"
             setTextColor(accentColor())
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
@@ -347,22 +549,51 @@ class CosmiStreamActivity : AppCompatActivity() {
         val playBtn = pillButton("▶  Play ${hero.epCode ?: "Now"}", primary = true) {
             openPlayerOverlay(hero)
         }
+        val detailsBtn = pillButton("View Details", primary = false) {
+            openDetailsView(hero)
+        }
         val inLib = hero.id in libraryIds
-        val libBtn = pillButton(if (inLib) "✓ In Library" else "+ My Library", primary = false) {
+        val libBtn = pillButton(if (inLib) "✓ Library" else "+ Library", primary = false) {
             if (hero.id in libraryIds) libraryIds.remove(hero.id) else libraryIds.add(hero.id)
             prefs.edit().putStringSet("library_ids", libraryIds).apply()
             renderShell()
         }
-        (libBtn.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(10)
         btnRow.addView(playBtn)
+        btnRow.addView(detailsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8)
+        })
         btnRow.addView(libBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginStart = dp(10)
+            marginStart = dp(8)
+        })
+
+        // Carousel prev / dots / next row
+        val carouselRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, 0)
+        }
+        carouselRow.addView(pillButton("‹", primary = false) {
+            heroIndex = (heroIndex - 1).mod(catalog.size)
+            renderShell()
+        })
+        val dots = TextView(this).apply {
+            text = catalog.indices.joinToString("  ") { if (it == heroIndex.mod(catalog.size)) "●" else "○" }
+            setTextColor(accentColor())
+            textSize = 12f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        carouselRow.addView(dots)
+        carouselRow.addView(pillButton("›", primary = false) {
+            heroIndex = (heroIndex + 1).mod(catalog.size)
+            renderShell()
         })
 
         heroCard.addView(badgeRow)
         heroCard.addView(heroTitle)
         heroCard.addView(heroSyn)
         heroCard.addView(btnRow)
+        heroCard.addView(carouselRow)
         body.addView(heroCard)
 
         // Continue Watching row
@@ -372,6 +603,169 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Trending row
         body.addView(sectionTitle("Trending on CosmiStream"))
         body.addView(horizontalRow(catalog, wide = false))
+    }
+
+    private fun buildLibrarySection(body: LinearLayout) {
+        body.addView(sectionTitle("Library · $activeProfile"))
+        val filterScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (f in listOf("All", "Movie", "Series")) {
+            filterRow.addView(pillButton(f, primary = f == libraryFilter) {
+                libraryFilter = f
+                renderShell()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(8)
+                }
+            })
+        }
+        for (s in listOf("Last Watched", "A-Z", "Z-A")) {
+            filterRow.addView(pillButton(s, primary = s == librarySort) {
+                librarySort = s
+                renderShell()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(8)
+                }
+            })
+        }
+        filterScroll.addView(filterRow)
+        body.addView(filterScroll)
+
+        var items = catalog.filter { it.id in libraryIds && (libraryFilter == "All" || it.type.equals(libraryFilter, ignoreCase = true)) }
+        items = when (librarySort) {
+            "A-Z" -> items.sortedBy { it.title }
+            "Z-A" -> items.sortedByDescending { it.title }
+            else -> items
+        }
+        if (items.isEmpty()) {
+            body.addView(TextView(this).apply {
+                text = "Nothing in $activeProfile's library for this filter."
+                setTextColor(mutedColor())
+                textSize = 14f
+                setPadding(0, dp(14), 0, 0)
+            })
+        } else {
+            body.addView(horizontalRow(items, wide = false).apply { setPadding(0, dp(14), 0, 0) })
+        }
+    }
+
+    /** Full-screen Nuvio / Stremio Kai-style Details + Episodes + Stream Sources view. */
+    private fun openDetailsView(item: ShowItem) {
+        stopPlayerTick()
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(bgColor())
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(32))
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(pillButton("← Back", primary = false) { renderShell() })
+        val curProv = activeMetadataProviderFor(item)
+        val curLang = prefs.getString("meta_language", "en-US") ?: "en-US"
+        topRow.addView(pillButton("Metadata: ${curProv.name} ($curLang) ▾", primary = false) {
+            val allProvs = MetadataProvider.entries
+            val labels = (listOf("Auto (Settings Default)") + allProvs.map { it.displayName }).toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Metadata Picker · ${item.title}")
+                .setItems(labels) { _, which ->
+                    val ed = prefs.edit()
+                    if (which == 0) ed.remove("meta_override_${item.id}")
+                    else ed.putString("meta_override_${item.id}", allProvs[which - 1].name)
+                    ed.apply()
+                    openDetailsView(item)
+                }
+                .show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10)
+            }
+        })
+        col.addView(topRow)
+        col.addView(TextView(this).apply {
+            text = item.title
+            setTextColor(textColor())
+            textSize = 30f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        val mdblistSuffix = if (prefs.getBoolean("meta_mdblist", true)) "  ·  🍅 91%  ·  MC 84" else ""
+        col.addView(TextView(this).apply {
+            text = "${item.year}  ·  ${item.type}  ·  ${item.duration}  ·  ★ ${item.rating}$mdblistSuffix  ·  ${curProv.name}"
+            setTextColor(accentColor())
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        })
+        col.addView(TextView(this).apply {
+            text = item.synopsis
+            setTextColor(mutedColor())
+            textSize = 14.5f
+            setPadding(0, dp(10), 0, dp(16))
+        })
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(pillButton("▶ Play ${item.epCode ?: "Now"}", primary = true) { openPlayerOverlay(item) })
+        val inLib = item.id in libraryIds
+        actions.addView(pillButton(if (inLib) "✓ In Library" else "+ Library", primary = false) {
+            if (item.id in libraryIds) libraryIds.remove(item.id) else libraryIds.add(item.id)
+            prefs.edit().putStringSet("library_ids", libraryIds).apply()
+            openDetailsView(item)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10)
+            }
+        })
+        col.addView(actions)
+
+        col.addView(sectionTitle("Available Streams"))
+        val streams = listOf(
+            Triple("Open Cinema · 4K DV", "${item.title}.2160p.DV.HDR10+.HEVC", "4.8 GB · Direct HTTPS · IntroDB Skip"),
+            Triple("Torrentio · 4K HDR", "${item.title}.2160p.WEB-DL.x265", "6.2 GB · 284 seeders · Multi-Sub"),
+            Triple("Jellyfin · Direct Play", "${item.title} (Local Server)", "5.4 GB · Zero Transcoding")
+        )
+        for ((tag, title, sub) in streams) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = focusableBg(surfaceColor(), 14)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { openPlayerOverlay(item) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = tag
+                setTextColor(accentColor())
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+            })
+            card.addView(TextView(this).apply {
+                text = title
+                setTextColor(textColor())
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            })
+            card.addView(TextView(this).apply {
+                text = sub
+                setTextColor(mutedColor())
+                textSize = 12f
+            })
+            col.addView(card)
+        }
+
+        scroll.addView(col)
+        rootContainer.removeAllViews()
+        rootContainer.addView(scroll)
     }
 
     private fun buildGridSection(body: LinearLayout, title: String, items: List<ShowItem>) {
@@ -386,6 +780,81 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         body.addView(horizontalRow(items, wide = false))
+    }
+
+    private fun buildSourcesSection(body: LinearLayout) {
+        body.addView(sectionTitle("Open & Custom Web Sources"))
+        body.addView(pillButton("+ Add HTTPS Web Source", primary = true) { showAddWebSourceDialog() })
+        for (src in allWebSources()) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = focusableBg(surfaceColor(), 14)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { openUrl(src.url) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(10)
+                }
+            }
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            info.addView(TextView(this).apply {
+                text = "${src.name}  ·  ${src.category}"
+                setTextColor(textColor())
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+            })
+            info.addView(TextView(this).apply {
+                text = src.description
+                setTextColor(mutedColor())
+                textSize = 12.5f
+            })
+            card.addView(info)
+            card.addView(TextView(this).apply {
+                text = "OPEN ↗"
+                setTextColor(accentColor())
+                setTypeface(null, Typeface.BOLD)
+                textSize = 12.5f
+            })
+            body.addView(card)
+        }
+    }
+
+    private fun showAddWebSourceDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(6))
+        }
+        val nameIn = EditText(this).apply { hint = "Source name" }
+        val urlIn = EditText(this).apply { hint = "https://..."; setText("https://") }
+        val catIn = EditText(this).apply { hint = "Category"; setText("Web Media") }
+        layout.addView(nameIn); layout.addView(urlIn); layout.addView(catIn)
+        AlertDialog.Builder(this)
+            .setTitle("Add Custom Web Source")
+            .setView(layout)
+            .setPositiveButton("Add") { _, _ ->
+                runCatching {
+                    val ws = WebSource(
+                        id = "custom-${System.currentTimeMillis()}",
+                        name = nameIn.text.toString().trim(),
+                        url = urlIn.text.toString().trim(),
+                        category = catIn.text.toString().trim().ifEmpty { "Web Media" },
+                        description = "User-added HTTPS web source",
+                        builtIn = false
+                    )
+                    customWebSources.add(ws)
+                    saveCustomWebSources()
+                    renderShell()
+                }.onFailure { err ->
+                    Toast.makeText(this, err.message ?: "Invalid https:// URL", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun buildIptv(body: LinearLayout) {
@@ -488,7 +957,43 @@ class CosmiStreamActivity : AppCompatActivity() {
             layoutParams = lp
         })
 
-        // 2. Intro Skip & Next Episode
+        // 2. Metadata Picker (Nuvio-Style)
+        body.addView(sectionTitle("Metadata Picker (Nuvio-Style)"))
+        val movieProv = prefs.getString("meta_movie_provider", MetadataProvider.TMDB.name) ?: MetadataProvider.TMDB.name
+        body.addView(settingToggleCard("Movies Metadata Provider", "Tap to cycle TMDB / CINEMETA / TVDB / ADDON_NATIVE", movieProv) {
+            val vals = MetadataProvider.entries
+            val next = vals[(vals.indexOfFirst { it.name == movieProv } + 1) % vals.size]
+            prefs.edit().putString("meta_movie_provider", next.name).apply()
+            renderShell()
+        })
+        val seriesProv = prefs.getString("meta_series_provider", MetadataProvider.TMDB.name) ?: MetadataProvider.TMDB.name
+        body.addView(settingToggleCard("Series Metadata Provider", "Tap to cycle provider for TV series & episodes", seriesProv) {
+            val vals = MetadataProvider.entries
+            val next = vals[(vals.indexOfFirst { it.name == seriesProv } + 1) % vals.size]
+            prefs.edit().putString("meta_series_provider", next.name).apply()
+            renderShell()
+        })
+        val langs = listOf("en-US", "tr-TR", "de-DE", "es-ES", "fr-FR", "ja-JP")
+        val curLang = prefs.getString("meta_language", "en-US") ?: "en-US"
+        body.addView(settingToggleCard("Metadata Language", "Preferred language for titles, synopses & artwork", curLang) {
+            val next = langs[(langs.indexOf(curLang) + 1) % langs.size]
+            prefs.edit().putString("meta_language", next).apply()
+            renderShell()
+        })
+        val artProv = prefs.getString("meta_artwork_provider", ArtworkProvider.PRIMARY_PROVIDER.name) ?: ArtworkProvider.PRIMARY_PROVIDER.name
+        body.addView(settingToggleCard("Poster / Artwork Provider", "Match primary, TMDB, RPDB, or Fanart.tv", artProv) {
+            val vals = ArtworkProvider.entries
+            val next = vals[(vals.indexOfFirst { it.name == artProv } + 1) % vals.size]
+            prefs.edit().putString("meta_artwork_provider", next.name).apply()
+            renderShell()
+        })
+        val mdblistOn = prefs.getBoolean("meta_mdblist", true)
+        body.addView(settingToggleCard("MDBList Multi-Source Ratings", "Show IMDb, Rotten Tomatoes & Metacritic ratings", if (mdblistOn) "ON" else "OFF") {
+            prefs.edit().putBoolean("meta_mdblist", !mdblistOn).apply()
+            renderShell()
+        })
+
+        // 3. Intro Skip & Next Episode
         body.addView(sectionTitle("Intro Skip & Next Episode (Nuvio-Style)"))
         val introMode = prefs.getString("skip_intro", "PROMPT") ?: "PROMPT"
         body.addView(settingToggleCard("Skip Intro Mode", "Tap to cycle PROMPT / AUTO_SKIP / OFF", introMode) {
@@ -752,7 +1257,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 isFocusable = true
                 isClickable = true
-                setOnClickListener { openPlayerOverlay(item) }
+                setOnClickListener { if (wide) openPlayerOverlay(item) else openDetailsView(item) }
                 val lp = LinearLayout.LayoutParams(w, h)
                 lp.marginEnd = dp(12)
                 layoutParams = lp

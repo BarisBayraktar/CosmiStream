@@ -99,6 +99,30 @@ data class AppTheme(
                 textHex = "#FFF1F2",
                 mutedTextHex = "#B8959D",
                 builtIn = true
+            ),
+            AppTheme(
+                id = "oled-obsidian",
+                name = "OLED Obsidian",
+                backgroundHex = "#06070A",
+                sidebarHex = "#0A0B0F",
+                surfaceHex = "#13151B",
+                accentHex = "#D4A353",
+                secondaryAccentHex = "#6092FF",
+                textHex = "#F8FAFC",
+                mutedTextHex = "#94A3B8",
+                builtIn = true
+            ),
+            AppTheme(
+                id = "cosmic-light",
+                name = "Cosmic Light",
+                backgroundHex = "#FAF6EC",
+                sidebarHex = "#F3ECDC",
+                surfaceHex = "#FFFDF8",
+                accentHex = "#B8842E",
+                secondaryAccentHex = "#2563EB",
+                textHex = "#0E1629",
+                mutedTextHex = "#5A657D",
+                builtIn = true
             )
         )
 
