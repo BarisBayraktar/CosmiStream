@@ -23,7 +23,11 @@ final class Cinemeta {
   private Cinemeta() {}
 
   /** Full metadata for a title: the enriched card, its cast and (for series) its episodes. */
-  record Meta(MediaCatalog.MediaCard card, List<String> cast, List<MediaCatalog.EpisodeItem> episodes) {}
+  record Meta(MediaCatalog.MediaCard card, List<String> cast, List<MediaCatalog.EpisodeItem> episodes,
+              List<Release> releases) {}
+
+  /** A series episode with its exact release instant (null when unknown) and still image URL (may be null). */
+  record Release(int season, int episode, String title, java.time.Instant released, String thumbnail) {}
 
   /** "movie" / "series" for a card type. */
   static String apiType(MediaCatalog.MediaCard card) {
@@ -56,8 +60,9 @@ final class Cinemeta {
     List<Object> castArr = Json.arr(m.get("cast"));
     if (castArr != null) for (Object c : castArr) if (c instanceof String s && cast.size() < 12) cast.add(s);
     List<MediaCatalog.EpisodeItem> eps = new ArrayList<>();
+    List<Release> releases = new ArrayList<>();
     List<Object> videos = Json.arr(m.get("videos"));
-    if ("series".equals(type) && videos != null) {
+    if (("series".equals(type) || "series".equalsIgnoreCase(Json.str(m, "type"))) && videos != null) {
       for (Object vo : videos) {
         Map<String, Object> v = Json.obj(vo);
         if (v == null) continue;
@@ -69,20 +74,36 @@ final class Cinemeta {
         String air = released != null && released.length() >= 10 ? shortDate(released.substring(0, 10)) : "";
         String overview = firstNonBlank(Json.str(v, "overview"), Json.str(v, "description"), "");
         eps.add(new MediaCatalog.EpisodeItem(season.intValue(), episode.intValue(), title, card.duration(), air, overview, false));
+        java.time.Instant at = null;
+        if (released != null) {
+          try {
+            at = java.time.Instant.parse(released);
+          } catch (java.time.format.DateTimeParseException ignored) {
+            // unknown release date
+          }
+        }
+        String thumb = Json.str(v, "thumbnail");
+        releases.add(new Release(season.intValue(), episode.intValue(), title, at,
+            thumb != null && thumb.startsWith("https://") ? thumb : null));
       }
       // Specials (season 0) only when there is nothing else.
       if (eps.stream().anyMatch(e -> e.season() > 0)) eps.removeIf(e -> e.season() == 0);
       eps.sort(Comparator.comparingInt(MediaCatalog.EpisodeItem::season).thenComparingInt(MediaCatalog.EpisodeItem::episode));
+      releases.sort(Comparator.comparingInt(Release::season).thenComparingInt(Release::episode));
     }
-    return new Meta(card, cast, eps);
+    return new Meta(card, cast, eps, releases);
   }
 
-  /** Looks a title up by id when its type is unknown (e.g. a library entry): tries movie, then series. */
+  /**
+   * Looks a title up by id when its type is unknown (e.g. a library entry): tries series, then movie.
+   * (Cinemeta's movie endpoint can answer a series id with an unrelated movie, while its series endpoint
+   * answers a movie id with an empty object.)
+   */
   static Meta metaAnyType(String id) throws IOException {
     try {
-      return meta("movie", id);
-    } catch (IOException ex) {
       return meta("series", id);
+    } catch (IOException ex) {
+      return meta("movie", id);
     }
   }
 
@@ -119,6 +140,15 @@ final class Cinemeta {
     String background = Json.str(m, "background");
     if (poster != null && poster.startsWith("https://")) MediaCatalog.POSTERS.put(id, poster);
     if (background != null && background.startsWith("https://")) MediaCatalog.BACKGROUNDS.put(id, background);
+    String logo = Json.str(m, "logo");
+    if (logo != null && logo.startsWith("https://")) MediaCatalog.LOGOS.put(id, logo);
+    String trailer = trailerId(m);
+    if (trailer != null) MediaCatalog.TRAILERS.put(id, trailer);
+    if (genres != null) {
+      List<String> all = new ArrayList<>();
+      for (Object g : genres) if (g instanceof String s && !s.isBlank() && all.size() < 4) all.add(s);
+      if (!all.isEmpty()) MediaCatalog.GENRES.put(id, List.copyOf(all));
+    }
     int h = id.hashCode();
     Color top = Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
     Color bottom = Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
@@ -126,6 +156,26 @@ final class Cinemeta {
         "HD", genre, runtime, synopsis, null, null, null, 0.0, top, bottom, null);
     MediaCatalog.KNOWN.merge(id, card, Cinemeta::richer);
     return card;
+  }
+
+  /** First YouTube id from {@code trailerStreams[].ytId} or {@code trailers[].source} (Trailer type first). */
+  private static String trailerId(Map<String, Object> m) {
+    List<Object> ts = Json.arr(m.get("trailerStreams"));
+    if (ts != null) {
+      for (Object o : ts) {
+        String yt = Json.str(Json.obj(o), "ytId");
+        if (yt != null && yt.matches("[A-Za-z0-9_-]{6,20}")) return yt;
+      }
+    }
+    List<Object> tr = Json.arr(m.get("trailers"));
+    if (tr != null) {
+      for (Object o : tr) {
+        Map<String, Object> t = Json.obj(o);
+        String src = Json.str(t, "source");
+        if (src != null && src.matches("[A-Za-z0-9_-]{6,20}")) return src;
+      }
+    }
+    return null;
   }
 
   /** Keeps whichever card carries more information (meta responses are richer than catalog entries). */

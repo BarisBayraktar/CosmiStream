@@ -366,7 +366,7 @@ final class Theme {
   enum Icon {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
-    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN
+    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -568,6 +568,16 @@ final class Theme {
         g.draw(polyline(15, 4, 20, 4, 20, 9));
         g.draw(polyline(20, 15, 20, 20, 15, 20));
         g.draw(polyline(9, 20, 4, 20, 4, 15));
+      }
+      case FILM -> {
+        // clapperboard: body, hinged stick with diagonal stripes
+        g.draw(new RoundRectangle2D.Double(3.5, 10, 17, 10.5, 3, 3));
+        g.draw(new Line2D.Double(3.5, 10, 20.5, 10));
+        Path2D stick = new Path2D.Double();
+        stick.moveTo(3.2, 9.6); stick.lineTo(19.4, 4.6); stick.lineTo(18.4, 1.9); stick.lineTo(2.4, 6.6); stick.closePath();
+        g.draw(stick);
+        g.draw(new Line2D.Double(8.2, 5.1, 9.6, 7.9));
+        g.draw(new Line2D.Double(13.4, 3.5, 14.8, 6.3));
       }
     }
     g.dispose();

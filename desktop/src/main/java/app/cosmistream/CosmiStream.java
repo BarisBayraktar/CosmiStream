@@ -679,6 +679,12 @@ public final class CosmiStream {
 
   /** Rounded dropdown pill ("All  v"). */
   private JComponent dropdownPill(String[] options, String selected, int width, java.util.function.Consumer<String> onPick) {
+    return dropdownPill(options, selected, width, null, onPick);
+  }
+
+  /** As above; {@code fill} (null = surface colours) for dropdowns on translucent panels. */
+  private JComponent dropdownPill(String[] options, String selected, int width, Color fill,
+                                  java.util.function.Consumer<String> onPick) {
     final boolean[] hov = {false};
     final String[] cur = {selected};
     JComponent c = new JComponent() {
@@ -687,13 +693,15 @@ public final class CosmiStream {
         Theme.enableAA(g2);
         int w = getWidth();
         int h = getHeight();
-        g2.setColor(hov[0] ? Theme.SURFACE_ALT : Theme.SURFACE);
+        if (fill != null) g2.setColor(hov[0] ? Theme.alpha(fill, Math.min(255, fill.getAlpha() * 2)) : fill);
+        else g2.setColor(hov[0] ? Theme.SURFACE_ALT : Theme.SURFACE);
         g2.fillRoundRect(0, 0, w, h, h, h);
-        g2.setFont(Theme.font(Font.BOLD, 13.5f));
+        g2.setFont(Theme.font(Font.BOLD, fill != null ? 16f : 13.5f));
         g2.setColor(Theme.TEXT);
         FontMetrics fm = g2.getFontMetrics();
         g2.drawString(ellipsize(cur[0], fm, w - 56), 20, (h + fm.getAscent() - fm.getDescent()) / 2);
-        Theme.drawIcon(g2, Theme.Icon.CHEVRON_DOWN, w - 34, (h - 16) / 2.0, 16, Theme.TEXT_MUTED);
+        Theme.drawIcon(g2, Theme.Icon.CHEVRON_DOWN, w - (fill != null ? 44 : 34), (h - 16) / 2.0, 16,
+            fill != null ? Theme.TEXT : Theme.TEXT_MUTED);
         g2.dispose();
       }
     };
@@ -776,19 +784,24 @@ public final class CosmiStream {
 
   /** Bold row header with optional "See All >". */
   JComponent rowHeader(String title, Runnable seeAll) {
+    return rowHeader(title, seeAll, 20f);
+  }
+
+  /** Row header with a custom title size (Home's large "Continue watching"). */
+  JComponent rowHeader(String title, Runnable seeAll, float size) {
     JPanel p = new JPanel(new BorderLayout());
     p.setOpaque(false);
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
     p.setBorder(new EmptyBorder(0, SIDE_PAD, 12, SIDE_PAD));
     JLabel t = new JLabel(title);
-    t.setFont(Theme.font(Font.BOLD, 20f));
+    t.setFont(Theme.font(size > 20f ? Font.PLAIN : Font.BOLD, size));
     t.setForeground(Theme.TEXT);
     p.add(t, BorderLayout.WEST);
     if (seeAll != null) {
       JLabel more = new JLabel("See All");
-      more.setFont(Theme.font(Font.BOLD, 13f));
+      more.setFont(Theme.font(size > 20f ? Font.PLAIN : Font.BOLD, size > 20f ? 17f : 13f));
       more.setForeground(Theme.TEXT_MUTED);
-      more.setIcon(Theme.icon(Theme.Icon.CHEVRON_RIGHT, 14, null));
+      more.setIcon(Theme.icon(Theme.Icon.CHEVRON_RIGHT, size > 20f ? 18 : 14, null));
       more.setHorizontalTextPosition(SwingConstants.LEFT);
       more.setIconTextGap(4);
       more.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1594,17 +1607,10 @@ public final class CosmiStream {
     navList.add(Box.createVerticalGlue());
     rail.add(navList, BorderLayout.CENTER);
 
-    // Bottom: profile avatar (opens the profile switcher)
-    JPanel bottom = new JPanel(new GridBagLayout());
+    // Bottom spacer balancing the logo (the profile avatar lives in the top bar).
+    JPanel bottom = new JPanel();
     bottom.setOpaque(false);
-    bottom.setBorder(new EmptyBorder(10, 0, 20, 0));
-    JComponent miniAvatar = squircleAvatar(profile, 36, null);
-    miniAvatar.setToolTipText(profile + " (switch profile)");
-    miniAvatar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    miniAvatar.addMouseListener(new MouseAdapter() {
-      @Override public void mouseClicked(MouseEvent e) { showProfilePopover(miniAvatar); }
-    });
-    bottom.add(miniAvatar);
+    bottom.setPreferredSize(new Dimension(72, 62));
     rail.add(bottom, BorderLayout.SOUTH);
     return rail;
   }
@@ -1637,52 +1643,76 @@ public final class CosmiStream {
 
     JTextField searchField = placeholderField(searchQuery);
     searchField.getDocument().addDocumentListener(new DocumentListener() {
-      private void update() {
-        searchQuery = searchField.getText().trim();
-        scheduleCinemetaSearch();
-        if (!searchQuery.isEmpty() && !"Discover".equals(activePage)) {
-          navigateTo("Discover");
-        } else {
-          rebuildDiscoverPage();
+      private void update(boolean inserted, int insertLen) {
+        String text = searchField.getText().trim();
+        if (looksLikeLink(text)) {
+          // A pasted link (the whole text arrived in one insert) is opened right away; typed ones on Enter.
+          if (inserted && insertLen >= searchField.getText().length() - 1) {
+            SwingUtilities.invokeLater(() -> {
+              if (openPastedLink(text)) searchField.setText("");
+              else applySearch(text);
+            });
+          }
+          return;
         }
+        applySearch(text);
       }
-      @Override public void insertUpdate(DocumentEvent e) { update(); }
-      @Override public void removeUpdate(DocumentEvent e) { update(); }
-      @Override public void changedUpdate(DocumentEvent e) { update(); }
+      @Override public void insertUpdate(DocumentEvent e) { update(true, e.getLength()); }
+      @Override public void removeUpdate(DocumentEvent e) { update(false, 0); }
+      @Override public void changedUpdate(DocumentEvent e) { update(false, 0); }
     });
-    Theme.RoundedPanel searchWrap = searchPill(searchField, "Search titles, people, genres", 400, 44, Theme.SURFACE);
+    searchField.addActionListener(e -> {
+      String text = searchField.getText().trim();
+      if (!looksLikeLink(text)) return;
+      if (openPastedLink(text)) searchField.setText("");
+      else applySearch(text);
+    });
+    searchField.setToolTipText("Search titles, or paste a magnet, stremio:// or add-on manifest link");
+    Theme.RoundedPanel searchWrap = searchPill(searchField, "Search or paste link", 620, 48,
+        Theme.alpha(Theme.blend(Theme.BG, Theme.SURFACE, 0.75f), 205));
 
-    // Profile pill (avatar + name + chevron)
-    Theme.RoundedPanel profileTrigger = new Theme.RoundedPanel(999, Theme.alpha(Theme.SURFACE, 230));
-    profileTrigger.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 5));
-    profileTrigger.setBorder(new EmptyBorder(0, 2, 0, 8));
+    Theme.CircleIconButton fullBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN,
+        appFullscreen ? "Exit fullscreen" : "Fullscreen", 42) {
+      @Override protected void paintComponent(Graphics g) {
+        // icon only (no disc) until hovered, like the rest of the floating bar
+        if (getModel().isRollover() || appFullscreen) { super.paintComponent(g); return; }
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.drawIcon(g2, Theme.Icon.FULLSCREEN, (getWidth() - 22) / 2.0, (getHeight() - 22) / 2.0, 22, Theme.TEXT);
+        g2.dispose();
+      }
+    };
+    fullBtn.setRolloverEnabled(true);
+    fullBtn.setActive(appFullscreen);
+    fullBtn.addActionListener(e -> toggleAppFullscreen());
+
+    // Profile: round avatar + chevron (opens the profile switcher)
+    JPanel profileTrigger = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    profileTrigger.setOpaque(false);
     profileTrigger.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    profileTrigger.add(squircleAvatar(profile, 32, null));
-    JLabel profLbl = new JLabel(profile);
-    profLbl.setFont(Theme.font(Font.BOLD, 13.5f));
-    profLbl.setForeground(Theme.TEXT);
-    profLbl.setIcon(Theme.icon(Theme.Icon.CHEVRON_DOWN, 14, Theme.TEXT_MUTED));
-    profLbl.setHorizontalTextPosition(SwingConstants.LEFT);
-    profLbl.setIconTextGap(8);
-    profileTrigger.add(profLbl);
-    profileTrigger.addMouseListener(new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { profileTrigger.setColors(Theme.SURFACE_ALT, null, null); }
-      @Override public void mouseExited(MouseEvent e) { profileTrigger.setColors(Theme.alpha(Theme.SURFACE, 230), null, null); }
+    profileTrigger.setToolTipText(profile + " (switch profile)");
+    JComponent avatar = squircleAvatar(profile, 40, Theme.GOLD);
+    profileTrigger.add(avatar);
+    JComponent chev = Theme.iconLabel(Theme.Icon.CHEVRON_DOWN, 16, Theme.TEXT_MUTED);
+    profileTrigger.add(chev);
+    MouseAdapter openProfiles = new MouseAdapter() {
       @Override public void mouseClicked(MouseEvent e) { showProfilePopover(profileTrigger); }
-    });
+    };
+    profileTrigger.addMouseListener(openProfiles);
+    avatar.addMouseListener(openProfiles);
+    chev.addMouseListener(openProfiles);
 
     final JComponent leftRef = leftNav;
     JPanel top = new JPanel(null) {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.BG, 215), 0, getHeight(), Theme.alpha(Theme.BG, 0)));
+        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.BG, 190), 0, getHeight(), Theme.alpha(Theme.BG, 0)));
         g2.fillRect(0, 0, getWidth(), getHeight());
         g2.dispose();
       }
       @Override public void doLayout() {
         int w = getWidth();
         int h = getHeight();
-        int pad = 24;
+        int pad = 28;
         int leftEnd = pad;
         if (leftRef != null) {
           Dimension lp = leftRef.getPreferredSize();
@@ -1692,18 +1722,22 @@ public final class CosmiStream {
         Dimension pp = profileTrigger.getPreferredSize();
         int px = w - pad - pp.width;
         profileTrigger.setBounds(px, (h - pp.height) / 2, pp.width, pp.height);
+        int fx = px - 22 - 42;
+        fullBtn.setBounds(fx, (h - 42) / 2, 42, 42);
         Dimension sp = searchWrap.getPreferredSize();
-        int sw = sp.width;
-        // Left-aligned with the page content (or right after the nav chips in Top Bar mode)
-        int sx = leftRef != null ? leftEnd + 16 : SIDE_PAD;
-        if (sx + sw > px - 16) sw = Math.max(180, px - 16 - sx);
+        // Centered in the window; pushed right of the nav chips (Top Bar mode) when they would overlap.
+        int sw = Math.min(sp.width, Math.max(220, (int) (w * 0.36)));
+        int sx = (w - sw) / 2;
+        if (sx < leftEnd + 16) sx = leftEnd + 16;
+        if (sx + sw > fx - 16) sw = Math.max(180, fx - 16 - sx);
         searchWrap.setBounds(sx, (h - sp.height) / 2, sw, sp.height);
       }
-      @Override public Dimension getPreferredSize() { return new Dimension(800, 72); }
+      @Override public Dimension getPreferredSize() { return new Dimension(800, 80); }
     };
     top.setOpaque(false);
     if (leftNav != null) top.add(leftNav);
     top.add(searchWrap);
+    top.add(fullBtn);
     top.add(profileTrigger);
     top.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -1714,6 +1748,130 @@ public final class CosmiStream {
     wrapper.add(top);
     wrapper.add(updateBannerSlot);
     return wrapper;
+  }
+
+  private boolean appFullscreen;
+  private Rectangle windowedBounds;
+  private int windowedState;
+
+  /** Window fullscreen toggle from the top bar (the player has its own). */
+  private void toggleAppFullscreen() {
+    GraphicsDevice gd = frame.getGraphicsConfiguration() != null
+        ? frame.getGraphicsConfiguration().getDevice()
+        : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+    appFullscreen = !appFullscreen;
+    if (appFullscreen) {
+      windowedBounds = frame.getBounds();
+      windowedState = frame.getExtendedState();
+      if (gd.isFullScreenSupported()) gd.setFullScreenWindow(frame);
+      else frame.setExtendedState(Frame.MAXIMIZED_BOTH);
+    } else {
+      if (gd.getFullScreenWindow() == frame) gd.setFullScreenWindow(null);
+      else frame.setExtendedState(Frame.NORMAL);
+      if ((windowedState & Frame.MAXIMIZED_BOTH) != 0) frame.setExtendedState(windowedState);
+      else if (windowedBounds != null) frame.setBounds(windowedBounds);
+    }
+    showShell();
+  }
+
+  /** Top-bar search: Cinemeta + Jellyfin search, results shown on Discover. */
+  private void applySearch(String text) {
+    searchQuery = text;
+    scheduleCinemetaSearch();
+    if (!searchQuery.isEmpty() && !"Discover".equals(activePage)) {
+      navigateTo("Discover");
+    } else {
+      rebuildDiscoverPage();
+    }
+  }
+
+  private static boolean looksLikeLink(String t) {
+    String l = t.toLowerCase(Locale.ROOT);
+    return l.startsWith("magnet:?") || l.startsWith("stremio://") || l.startsWith("http://") || l.startsWith("https://");
+  }
+
+  private static final java.util.regex.Pattern IMDB_ID_P = java.util.regex.Pattern.compile("\\b(tt\\d{5,10})\\b");
+  private static final java.util.regex.Pattern BTIH_P = java.util.regex.Pattern.compile(
+      "xt=urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})");
+
+  /**
+   * Handles a link pasted into the top search field: magnet links start a torrent, add-on manifests
+   * (https or stremio://) open the Add add-on dialog prefilled, Stremio/IMDb title links open Details,
+   * direct media URLs play; anything else falls back to a title search. Returns true when handled.
+   */
+  private boolean openPastedLink(String link) {
+    String l = link.toLowerCase(Locale.ROOT);
+    if (l.startsWith("magnet:?")) {
+      java.util.regex.Matcher m = BTIH_P.matcher(link);
+      if (!m.find()) {
+        showError("That magnet link has no BitTorrent info hash.");
+        return true;
+      }
+      String hash = m.group(1).length() == 32 ? base32ToHex(m.group(1)) : m.group(1).toLowerCase(Locale.ROOT);
+      List<String> sources = new ArrayList<>();
+      String name = "Magnet link";
+      for (String part : link.substring(link.indexOf('?') + 1).split("&")) {
+        int eq = part.indexOf('=');
+        if (eq < 0) continue;
+        String key = part.substring(0, eq);
+        String val = java.net.URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
+        if (key.equals("tr") && sources.size() < 20) sources.add("tracker:" + val);
+        if (key.equals("dn") && !val.isBlank()) name = val;
+      }
+      playTorrent(name, new StremioAddons.Stream("Magnet", name, name, null, hash, null, sources), null);
+      return true;
+    }
+    if (l.contains("manifest.json")) {
+      openAddAddonModal(link);
+      return true;
+    }
+    java.util.regex.Matcher idm = IMDB_ID_P.matcher(link);
+    if ((l.startsWith("stremio://") || l.contains("imdb.com/") || l.contains("strem.io/")) && idm.find()) {
+      String id = idm.group(1);
+      MediaCatalog.MediaCard known = MediaCatalog.byId(id);
+      if (known != null) {
+        showDetailsPage(known, 1, null);
+      } else {
+        Thread t = new Thread(() -> {
+          try {
+            Cinemeta.Meta meta = Cinemeta.metaAnyType(id);
+            MediaCatalog.META.put(id, meta);
+            SwingUtilities.invokeLater(() -> showDetailsPage(meta.card(), 1, null));
+          } catch (IOException | RuntimeException ex) {
+            SwingUtilities.invokeLater(() -> showError("Couldn't find " + id + " on Cinemeta."));
+          }
+        }, "cosmistream-link-meta");
+        t.setDaemon(true);
+        t.start();
+      }
+      return true;
+    }
+    if (l.startsWith("stremio://")) {
+      openAddAddonModal(link);
+      return true;
+    }
+    if (l.matches("https?://\\S+\\.(m3u8|mp4|mkv|webm|mov|m4v|ts|avi)([?#]\\S*)?")) {
+      String file = link.replaceFirst("[?#].*$", "");
+      playInApp(file.substring(file.lastIndexOf('/') + 1), "Pasted link", link, null);
+      return true;
+    }
+    return false; // an ordinary web page: let it be searched as text
+  }
+
+  private static String base32ToHex(String b32) {
+    String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    StringBuilder hex = new StringBuilder();
+    long buffer = 0;
+    int bits = 0;
+    for (char c : b32.toUpperCase(Locale.ROOT).toCharArray()) {
+      buffer = (buffer << 5) | alphabet.indexOf(c);
+      bits += 5;
+      while (bits >= 4) {
+        bits -= 4;
+        hex.append(Character.forDigit((int) ((buffer >> bits) & 0xF), 16));
+      }
+    }
+    return hex.toString();
   }
 
   /** Floating profile switcher popover. */
@@ -1989,29 +2147,56 @@ public final class CosmiStream {
     Theme.ScrollColumn content = new Theme.ScrollColumn();
     content.setBorder(new EmptyBorder(0, 0, 44, 0));
 
-    if (catalogStatus != null) content.add(catalogBanner());
     int heroCount = Math.min(8, MediaCatalog.CATALOG.size());
     if (heroCount == 0) {
-      content.add(Box.createVerticalStrut(TOP_INSET));
+      heroAdvance = null;
+      content.add(Box.createVerticalStrut(TOP_INSET + 8));
+      if (catalogStatus != null) content.add(catalogBanner());
       content.add(jellyfin.homeSection());
       return Theme.modernScroll(content, false);
     }
-    MediaCatalog.MediaCard hero = MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, heroCount));
-    content.add(buildHeroCarousel(hero, heroCount));
-    content.add(Box.createVerticalStrut(18));
+    content.add(buildHeroCarousel(heroCount));
+    if (catalogStatus != null) content.add(catalogBanner());
+    content.add(Box.createVerticalStrut(6));
 
-    List<MediaCatalog.MediaCard> inProgress = MediaCatalog.CATALOG.stream()
-        .filter(c -> c.progress() > 0.0)
-        .toList();
-    if (!inProgress.isEmpty()) {
-      content.add(rowHeader("Continue Watching", null));
-      JPanel cwRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
+    // Continue watching: titles played from add-on streams (per profile), plus offline samples with progress.
+    final int[] cwWidth = {460};
+    List<JComponent> cwCards = new ArrayList<>();
+    for (ContinueEntry ce : continueEntries()) {
+      MediaCatalog.MediaCard card = MediaCatalog.byId(ce.id());
+      Cinemeta.Meta meta = MediaCatalog.META.get(ce.id());
+      if (meta != null) card = meta.card();
+      if (card == null) continue;
+      cwCards.add(buildContinueCard(card, ce, cwWidth));
+    }
+    for (MediaCatalog.MediaCard c : MediaCatalog.CATALOG) {
+      if (c.progress() > 0.0) cwCards.add(buildContinueCard(c, null, cwWidth));
+    }
+    ensureContinueMetas();
+    if (!cwCards.isEmpty()) {
+      content.add(rowHeader("Continue watching", () -> {
+        libraryTypeFilter = "All";
+        navigateTo("Library");
+      }, 26f));
+      JPanel cwRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
       cwRow.setOpaque(false);
-      cwRow.setBorder(new EmptyBorder(0, SIDE_PAD - 16, 0, SIDE_PAD));
-      for (MediaCatalog.MediaCard card : inProgress) {
-        cwRow.add(buildContinueCard(card));
+      cwRow.setBorder(new EmptyBorder(0, SIDE_PAD, 0, SIDE_PAD - 32));
+      for (JComponent c : cwCards) {
+        c.setBorder(new EmptyBorder(0, 0, 0, 32));
+        cwRow.add(c);
       }
-      content.add(horizontalScroller(cwRow, 240));
+      JComponent cwScroller = horizontalScroller(cwRow, 380);
+      cwScroller.setPreferredSize(null);
+      JComponent cwWrap = new JPanel(new BorderLayout()) {
+        @Override public Dimension getPreferredSize() {
+          return new Dimension(800, cwWidth[0] * 9 / 16 + 86);
+        }
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+      };
+      cwWrap.setOpaque(false);
+      cwWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+      cwWrap.add(cwScroller, BorderLayout.CENTER);
+      content.add(cwWrap);
       content.add(Box.createVerticalStrut(30));
     }
     content.add(jellyfin.homeSection());
@@ -2036,13 +2221,16 @@ public final class CosmiStream {
     content.add(horizontalPosterStrip(topRated));
 
     JScrollPane sp = Theme.modernScroll(content, false);
-    // Hero height follows the viewport height (~2/3), so re-layout when the window is resized.
+    // Hero height follows the viewport height and the Continue watching cards its width (about three
+    // across), so re-layout when the window is resized.
     sp.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
-      private int lastH = -1;
+      private Dimension last;
       @Override public void componentResized(java.awt.event.ComponentEvent e) {
-        int h = sp.getViewport().getHeight();
-        if (h != lastH) {
-          lastH = h;
+        Dimension d = sp.getViewport().getSize();
+        if (!d.equals(last)) {
+          last = d;
+          int avail = Math.max(600, d.width - SIDE_PAD);
+          cwWidth[0] = Math.max(300, Math.min(620, (int) (avail / 3.3) - 32));
           content.revalidate();
         }
       }
@@ -2062,78 +2250,376 @@ public final class CosmiStream {
     return horizontalScroller(row, 314);
   }
 
-  private JComponent buildHeroCarousel(MediaCatalog.MediaCard item, int count) {
-    Theme.CircleIconButton prevBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous", 46);
-    Theme.CircleIconButton nextBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT, "Next", 46);
-    prevBtn.setVisible(false);
-    nextBtn.setVisible(false);
-    prevBtn.addActionListener(e -> { heroIndex = Math.floorMod(heroIndex - 1, count); navigateTo("Home"); });
-    nextBtn.addActionListener(e -> { heroIndex = Math.floorMod(heroIndex + 1, count); navigateTo("Home"); });
+  // ---- hero carousel --------------------------------------------------------
 
-    int activeIdx = Math.floorMod(heroIndex, count);
+  private static final int HERO_ROTATE_MS = 8000;
+  private static final int HERO_TICK_MS = 100;
+  /** Auto-rotation clock: advances the visible hero; paused on hover, by the user, and off Home. */
+  private javax.swing.Timer heroTimer;
+  private boolean heroPaused;
+  private int heroElapsed;
+  /** Advances the hero that is currently built (null when Home has no hero). */
+  private Runnable heroAdvance;
+  private JComponent heroView;
+  private JComponent heroDashes;
 
-    // ---- Left-aligned content block ----
+  private void heroTick() {
+    JComponent view = heroView;
+    if (heroAdvance == null || view == null || !view.isShowing() || heroPaused) return;
+    if (!"Home".equals(activePage) || detailsItemId != null || customPage || activePlayer != null) return;
+    PointerInfo pi = MouseInfo.getPointerInfo();
+    if (pi != null) {
+      Point p = new Point(pi.getLocation());
+      SwingUtilities.convertPointFromScreen(p, view);
+      if (view.contains(p) && frame.isFocused()) return; // hovering: hold the current title
+    }
+    heroElapsed += HERO_TICK_MS;
+    if (heroElapsed >= HERO_ROTATE_MS) {
+      heroElapsed = 0;
+      heroAdvance.run();
+    } else if (heroDashes != null) {
+      heroDashes.repaint();
+    }
+  }
+
+  private static final Color IMDB_YELLOW = new Color(245, 197, 24);
+
+  /** Small yellow "IMDb" badge for rating lines. */
+  static JComponent imdbBadge(float size) {
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setColor(IMDB_YELLOW);
+        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 6, 6);
+        g2.setColor(new Color(10, 10, 10));
+        g2.setFont(Theme.font(Font.BOLD, size));
+        FontMetrics fm = g2.getFontMetrics();
+        g2.drawString("IMDb", (getWidth() - fm.stringWidth("IMDb")) / 2f, (getHeight() + fm.getAscent() - fm.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    FontMetrics fm = c.getFontMetrics(Theme.font(Font.BOLD, size));
+    Dimension d = new Dimension(fm.stringWidth("IMDb") + 12, Math.round(size + 9));
+    c.setPreferredSize(d);
+    c.setMaximumSize(d);
+    c.setToolTipText("IMDb rating");
+    return c;
+  }
+
+  /** All genres known for a title ("Action, Adventure, Drama"). */
+  private static String genresOf(MediaCatalog.MediaCard item) {
+    List<String> g = MediaCatalog.GENRES.get(item.id());
+    if (g != null && !g.isEmpty()) return String.join(", ", g);
+    return item.genre() == null ? "" : item.genre();
+  }
+
+  /** Runtime as "155 min" (series: per episode). */
+  private static String runtimeLabel(MediaCatalog.MediaCard item) {
+    int m = durationMinutes(item.duration());
+    return m > 0 ? m + " min" : (item.duration() == null ? "" : item.duration());
+  }
+
+  private static final Map<BufferedImage, BufferedImage> SILHOUETTES = new java.util.WeakHashMap<>();
+
+  /** Logo alpha mask filled with one colour (title logos are mostly white; light themes need dark ink). */
+  private static BufferedImage silhouette(BufferedImage src, Color ink) {
+    BufferedImage cached = SILHOUETTES.get(src);
+    if (cached != null && cached.getRGB(0, 0) >>> 24 == 0 && cached.getProperty("ink") != null) return cached;
+    if (cached != null) return cached;
+    BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = out.createGraphics();
+    g.drawImage(src, 0, 0, null);
+    g.setComposite(AlphaComposite.SrcIn);
+    g.setColor(ink);
+    g.fillRect(0, 0, src.getWidth(), src.getHeight());
+    g.dispose();
+    SILHOUETTES.put(src, out);
+    return out;
+  }
+
+  /**
+   * Paints a title's logo image fitted into (x, y, w, h), anchored left (or centered) and bottom; returns
+   * false when the logo isn't available (yet), so callers can draw the title as text instead.
+   */
+  private static boolean paintLogo(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h,
+                                   boolean center, boolean forceLight) {
+    BufferedImage logo = Artwork.get(MediaCatalog.LOGOS.get(item.id()));
+    if (logo == null || logo.getColorModel().getTransparency() == java.awt.Transparency.OPAQUE) return false;
+    double scale = Math.min(w / logo.getWidth(), h / logo.getHeight());
+    int dw = (int) Math.round(logo.getWidth() * scale);
+    int dh = (int) Math.round(logo.getHeight() * scale);
+    int dx = (int) Math.round(center ? x + (w - dw) / 2 : x);
+    int dy = (int) Math.round(center ? y + (h - dh) / 2 : y + h - dh);
+    Graphics2D g2 = (Graphics2D) g.create();
+    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+    BufferedImage img = Theme.isLight() && !forceLight ? silhouette(logo, Theme.TEXT) : logo;
+    g2.drawImage(img, dx, dy, dw, dh, null);
+    g2.dispose();
+    return true;
+  }
+
+  /** Wrapped bold title text, bottom-aligned in the box (fallback for a missing logo). */
+  private static void paintTitleText(Graphics2D g, String title, int x, int y, int w, int h, float size, Color color) {
+    Graphics2D g2 = (Graphics2D) g.create();
+    Theme.enableAA(g2);
+    Font f = Theme.tracked(Font.BOLD, size, -0.01f);
+    g2.setFont(f);
+    FontMetrics fm = g2.getFontMetrics();
+    while (fm.stringWidth(title) > w * 2 && f.getSize2D() > 28) {
+      f = f.deriveFont(f.getSize2D() - 4f);
+      g2.setFont(f);
+      fm = g2.getFontMetrics();
+    }
+    List<String> lines = new ArrayList<>();
+    StringBuilder cur = new StringBuilder();
+    for (String word : title.split(" ")) {
+      String test = cur.length() == 0 ? word : cur + " " + word;
+      if (fm.stringWidth(test) > w && cur.length() > 0) {
+        lines.add(cur.toString());
+        cur = new StringBuilder(word);
+      } else {
+        cur = new StringBuilder(test);
+      }
+    }
+    if (cur.length() > 0) lines.add(cur.toString());
+    if (lines.size() > 2) {
+      lines = new ArrayList<>(lines.subList(0, 2));
+      lines.set(1, ellipsize(lines.get(1) + " …", fm, w));
+    }
+    int lh = fm.getAscent() + fm.getDescent() - 4;
+    int base = y + h - fm.getDescent() - (lines.size() - 1) * lh;
+    g2.setColor(color);
+    for (int i = 0; i < lines.size(); i++) g2.drawString(lines.get(i), x, base + i * lh);
+    g2.dispose();
+  }
+
+  private JComponent buildHeroCarousel(int count) {
+    final MediaCatalog.MediaCard[] cur = {MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, count))};
+    final MediaCatalog.MediaCard[] prev = {null};
+    final long[] fadeStart = {0};
+    final int fadeMs = 450;
+    javax.swing.Timer fade = new javax.swing.Timer(16, null);
+
     JPanel left = new JPanel();
     left.setOpaque(false);
     left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
-    // Story-style segmented progress: one thin segment per featured title
-    JComponent segments = new JComponent() {
+    JPanel hero = new JPanel(null) {
+      @Override public boolean isOptimizedDrawingEnabled() { return false; }
+
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
-        int segW = 34;
+        int w = getWidth();
+        int h = getHeight();
+        g2.setColor(Theme.BG);
+        g2.fillRect(0, 0, w, h);
+        float t = prev[0] == null ? 1f : Math.min(1f, (System.currentTimeMillis() - fadeStart[0]) / (float) fadeMs);
+        if (prev[0] != null && t < 1f) paintArt(g2, prev[0], 0, 0, w, h, true);
+        Graphics2D a2 = (Graphics2D) g2.create();
+        if (t < 1f) a2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, t));
+        paintArt(a2, cur[0], 0, 0, w, h, true);
+        a2.dispose();
+        Color bg = Theme.BG;
+        boolean light = Theme.isLight();
+        // Darken: left-to-right scrim behind the text, a bottom fade into the page, a light top fade for the bar.
+        g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.72), 0f,
+            new float[]{0f, 0.3f, 0.62f, 1f},
+            new Color[]{Theme.alpha(bg, light ? 245 : 235), Theme.alpha(bg, light ? 215 : 190),
+                Theme.alpha(bg, light ? 110 : 70), Theme.alpha(bg, 0)}));
+        g2.fillRect(0, 0, (int) (w * 0.72) + 1, h);
+        g2.setColor(Theme.alpha(bg, light ? 40 : 60));
+        g2.fillRect(0, 0, w, h);
+        g2.setPaint(new LinearGradientPaint(0f, (float) (h * 0.48), 0f, (float) h,
+            new float[]{0f, 0.6f, 1f}, new Color[]{Theme.alpha(bg, 0), Theme.alpha(bg, 175), bg}));
+        g2.fillRect(0, (int) (h * 0.48), w, h - (int) (h * 0.48) + 1);
+        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 130), 0, 150, Theme.alpha(bg, 0)));
+        g2.fillRect(0, 0, w, 150);
+        g2.dispose();
+      }
+
+      @Override public Dimension getPreferredSize() {
+        JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, this);
+        int vh = (vp != null && vp.getHeight() > 0) ? vp.getHeight() : 820;
+        int h = (int) Math.max(540, Math.min(860, vh * 0.63));
+        return new Dimension(800, h);
+      }
+
+      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    hero.setAlignmentX(Component.LEFT_ALIGNMENT);
+    fade.addActionListener(e -> {
+      hero.repaint();
+      if (System.currentTimeMillis() - fadeStart[0] >= fadeMs) {
+        fade.stop();
+        prev[0] = null;
+      }
+    });
+
+    // ---- bottom-right controls: prev, one dash per title, next, pause/play ----
+    JComponent dashes = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int active = Math.floorMod(heroIndex, count);
+        int x = 0;
+        int y = getHeight() / 2 - 2;
         for (int i = 0; i < count; i++) {
-          int x = i * (segW + 6);
-          g2.setColor(i < activeIdx ? Theme.alpha(Theme.TEXT, 170) : Theme.alpha(Theme.TEXT, 50));
-          g2.fillRoundRect(x, 0, segW, 3, 3, 3);
-          if (i == activeIdx) {
-            g2.setColor(Theme.GOLD);
-            g2.fillRoundRect(x, 0, (int) (segW * 0.62), 3, 3, 3);
+          int segW = i == active ? 52 : 30;
+          g2.setColor(Theme.alpha(Theme.TEXT, i == active ? 70 : 60));
+          g2.fillRoundRect(x, y, segW, 4, 4, 4);
+          if (i == active) {
+            float p = heroPaused ? 1f : Math.min(1f, heroElapsed / (float) HERO_ROTATE_MS);
+            g2.setColor(Theme.TEXT);
+            g2.fillRoundRect(x, y, Math.max(4, Math.round(segW * (heroPaused ? 1f : 0.25f + 0.75f * p))), 4, 4, 4);
           }
+          x += segW + 8;
         }
         g2.dispose();
       }
     };
-    Dimension segSize = new Dimension(count * 40 - 6, 12);
-    segments.setPreferredSize(segSize);
-    segments.setMaximumSize(segSize);
-    segments.setAlignmentX(Component.LEFT_ALIGNMENT);
-    segments.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    segments.setToolTipText("Featured " + (activeIdx + 1) + " of " + count);
-    segments.addMouseListener(new MouseAdapter() {
+    Dimension dashSize = new Dimension(count * 38 + 22 - 8, 24);
+    dashes.setPreferredSize(dashSize);
+    dashes.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    dashes.setToolTipText("Featured titles");
+    heroDashes = dashes;
+
+    Theme.CircleIconButton prevBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous", 40);
+    Theme.CircleIconButton nextBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT, "Next", 40);
+    Theme.CircleIconButton pauseBtn = new Theme.CircleIconButton(heroPaused ? Theme.Icon.PLAY : Theme.Icon.PAUSE,
+        heroPaused ? "Resume rotation" : "Pause rotation", 40);
+
+    java.util.function.IntConsumer show = idx -> {
+      int target = Math.floorMod(idx, count);
+      if (target == Math.floorMod(heroIndex, count) && prev[0] == null && left.getComponentCount() > 0) return;
+      heroIndex = target;
+      heroElapsed = 0;
+      MediaCatalog.MediaCard next = MediaCatalog.CATALOG.size() > target ? MediaCatalog.CATALOG.get(target) : cur[0];
+      if (next != cur[0] && left.getComponentCount() > 0) {
+        prev[0] = cur[0];
+        fadeStart[0] = System.currentTimeMillis();
+        fade.restart();
+      }
+      cur[0] = next;
+      fillHeroInfo(left, next);
+      hero.revalidate();
+      hero.repaint();
+    };
+    prevBtn.addActionListener(e -> show.accept(heroIndex - 1));
+    nextBtn.addActionListener(e -> show.accept(heroIndex + 1));
+    pauseBtn.addActionListener(e -> {
+      heroPaused = !heroPaused;
+      pauseBtn.setKind(heroPaused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
+      pauseBtn.setToolTipText(heroPaused ? "Resume rotation" : "Pause rotation");
+      dashes.repaint();
+    });
+    dashes.addMouseListener(new MouseAdapter() {
       @Override public void mouseClicked(MouseEvent e) {
-        int i = Math.max(0, Math.min(count - 1, e.getX() / 40));
-        heroIndex = i;
-        navigateTo("Home");
+        int active = Math.floorMod(heroIndex, count);
+        int x = 0;
+        for (int i = 0; i < count; i++) {
+          int segW = i == active ? 52 : 30;
+          if (e.getX() < x + segW + 4) { show.accept(i); return; }
+          x += segW + 8;
+        }
       }
     });
-    left.add(segments);
-    left.add(Box.createVerticalStrut(14));
 
-    JLabel eyebrow = new JLabel("FEATURED  \u00B7  " + (activeIdx + 1) + " / " + count);
-    eyebrow.setFont(Theme.tracked(Font.BOLD, 12f, 0.16f));
-    eyebrow.setForeground(Theme.INDIGO);
-    eyebrow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    left.add(eyebrow);
-    left.add(Box.createVerticalStrut(8));
+    JPanel controls = new JPanel();
+    controls.setOpaque(false);
+    controls.setLayout(new BoxLayout(controls, BoxLayout.X_AXIS));
+    controls.add(prevBtn);
+    controls.add(Box.createHorizontalStrut(14));
+    controls.add(dashes);
+    controls.add(Box.createHorizontalStrut(14));
+    controls.add(nextBtn);
+    controls.add(Box.createHorizontalStrut(14));
+    controls.add(pauseBtn);
 
-    JLabel title = new JLabel(item.title());
-    title.setFont(Theme.tracked(Font.BOLD, item.title().length() > 14 ? 56f : 70f, -0.01f));
-    title.setForeground(Theme.TEXT);
-    title.setAlignmentX(Component.LEFT_ALIGNMENT);
-    left.add(title);
-    left.add(Box.createVerticalStrut(10));
+    hero.setLayout(new LayoutManager() {
+      @Override public void addLayoutComponent(String name, Component comp) {}
+      @Override public void removeLayoutComponent(Component comp) {}
+      @Override public Dimension preferredLayoutSize(Container parent) { return hero.getPreferredSize(); }
+      @Override public Dimension minimumLayoutSize(Container parent) { return new Dimension(400, 400); }
+      @Override public void layoutContainer(Container parent) {
+        int w = hero.getWidth();
+        int h = hero.getHeight();
+        int lw = Math.min(Math.max(520, (int) (w * 0.42)), w - SIDE_PAD * 2);
+        left.setSize(lw, 10);
+        Dimension lp = left.getPreferredSize();
+        int bottom = h - 40;
+        left.setBounds(SIDE_PAD + 4, Math.max(TOP_INSET + 10, bottom - lp.height), lw, lp.height);
+        Dimension cp = controls.getPreferredSize();
+        controls.setBounds(w - SIDE_PAD - cp.width, bottom - cp.height + 4 - 24, cp.width, cp.height);
+      }
+    });
+    hero.add(controls);
+    hero.add(left);
 
-    JLabel metaLine = new JLabel(item.rating() + "   \u00B7   " + item.genre() + "   \u00B7   " + item.type()
-        + "   \u00B7   " + item.year());
-    metaLine.setIcon(Theme.icon(Theme.Icon.STAR, 15, Theme.INDIGO));
-    metaLine.setIconTextGap(7);
-    metaLine.setFont(Theme.font(Font.BOLD, 14.5f));
-    metaLine.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
-    metaLine.setAlignmentX(Component.LEFT_ALIGNMENT);
-    left.add(metaLine);
-    left.add(Box.createVerticalStrut(14));
+    heroView = hero;
+    heroAdvance = () -> show.accept(heroIndex + 1);
+    if (heroTimer == null) {
+      heroTimer = new javax.swing.Timer(HERO_TICK_MS, e -> heroTick());
+      heroTimer.start();
+    }
+    fillHeroInfo(left, cur[0]);
+    return hero;
+  }
+
+  /** Logo (or title), meta line, synopsis and the Watch / Library / Trailer actions for one hero title. */
+  private void fillHeroInfo(JPanel left, MediaCatalog.MediaCard item) {
+    left.removeAll();
+
+    JComponent logo = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int lw = Math.min(getWidth(), 460);
+        if (!paintLogo(g2, item, 0, 0, lw, getHeight(), false, false)) {
+          paintTitleText(g2, item.title(), 0, 0, getWidth(), getHeight(), item.title().length() > 18 ? 54f : 68f, Theme.TEXT);
+        }
+        g2.dispose();
+      }
+    };
+    logo.setAlignmentX(Component.LEFT_ALIGNMENT);
+    logo.setPreferredSize(new Dimension(460, 168));
+    logo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 168));
+    logo.setToolTipText(item.title());
+    left.add(logo);
+    left.add(Box.createVerticalStrut(26));
+
+    JPanel meta = new JPanel();
+    meta.setOpaque(false);
+    meta.setLayout(new BoxLayout(meta, BoxLayout.X_AXIS));
+    meta.setAlignmentX(Component.LEFT_ALIGNMENT);
+    java.util.function.BiConsumer<String, Font> part = (text, font) -> {
+      if (text == null || text.isBlank()) return;
+      if (meta.getComponentCount() > 0) meta.add(Box.createHorizontalStrut(30));
+      JLabel l = new JLabel(text);
+      l.setFont(font);
+      l.setForeground(Theme.TEXT);
+      meta.add(l);
+    };
+    part.accept(item.year() > 0 ? String.valueOf(item.year()) : null, Theme.font(Font.BOLD, 19f));
+    part.accept(runtimeLabel(item), Theme.font(Font.BOLD, 19f));
+    if (item.rating() != null && !item.rating().isBlank()) {
+      part.accept(item.rating(), Theme.font(Font.BOLD, 16.5f));
+      meta.add(Box.createHorizontalStrut(10));
+      meta.add(imdbBadge(11.5f));
+    }
+    String genres = genresOf(item);
+    if (!genres.isBlank()) {
+      meta.add(Box.createHorizontalStrut(30));
+      JLabel gl = new JLabel(genres);
+      gl.setFont(Theme.font(Font.PLAIN, 17f));
+      gl.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
+      meta.add(gl);
+    }
+    meta.setMaximumSize(new Dimension(Integer.MAX_VALUE, meta.getPreferredSize().height));
+    left.add(meta);
+    left.add(Box.createVerticalStrut(20));
 
     JTextArea syn = new JTextArea(item.synopsis());
     syn.setEditable(false);
@@ -2141,116 +2627,62 @@ public final class CosmiStream {
     syn.setOpaque(false);
     syn.setLineWrap(true);
     syn.setWrapStyleWord(true);
-    syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.2f));
-    syn.setFont(Theme.font(Font.PLAIN, 15.5f));
-    syn.setSize(new Dimension(560, 200));
-    int synH = Math.min(syn.getPreferredSize().height, 48);
-    syn.setPreferredSize(new Dimension(560, synH));
-    syn.setMaximumSize(new Dimension(560, synH));
+    syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.16f));
+    syn.setFont(Theme.font(Font.PLAIN, 16.5f));
     syn.setAlignmentX(Component.LEFT_ALIGNMENT);
-    left.add(syn);
-    left.add(Box.createVerticalStrut(22));
+    int synW = 640;
+    syn.setSize(new Dimension(synW, 400));
+    int lineH = syn.getFontMetrics(syn.getFont()).getHeight();
+    int synH = Math.min(syn.getPreferredSize().height, lineH * 3);
+    syn.setPreferredSize(new Dimension(synW, synH));
+    syn.setMaximumSize(new Dimension(synW, synH));
+    if (!item.synopsis().isBlank()) {
+      left.add(syn);
+      left.add(Box.createVerticalStrut(30));
+    }
 
     JPanel actions = new JPanel();
     actions.setOpaque(false);
     actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
     actions.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-    Theme.PillButton playBtn = new Theme.PillButton(item.episodeCode() != null ? "Play " + shortCode(item.episodeCode()) : "Play",
-        Theme.PillButton.Style.PRIMARY_GOLD);
-    playBtn.setFont(Theme.font(Font.BOLD, 14.5f));
-    playBtn.setBorder(new EmptyBorder(12, 22, 12, 26));
-    playBtn.withIcon(Theme.Icon.PLAY);
-    playBtn.addActionListener(e -> openPlayer(item));
-
-    Theme.PillButton infoBtn = new Theme.PillButton("More info", Theme.PillButton.Style.GLASS);
-    infoBtn.setFont(Theme.font(Font.BOLD, 14.5f));
-    infoBtn.setBorder(new EmptyBorder(12, 20, 12, 24));
-    infoBtn.withIcon(Theme.Icon.INFO);
-    infoBtn.addActionListener(e -> showDetailsPage(item, 1, null));
+    Theme.PillButton watch = new Theme.PillButton("Watch", Theme.PillButton.Style.PRIMARY_GOLD);
+    watch.setFont(Theme.font(Font.BOLD, 18f));
+    watch.setBorder(new EmptyBorder(17, 34, 17, 40));
+    watch.setIconTextGap(14);
+    watch.withIcon(Theme.Icon.PLAY);
+    watch.setToolTipText("Watch " + item.title());
+    watch.addActionListener(e -> openPlayer(item));
+    actions.add(watch);
+    actions.add(Box.createHorizontalStrut(20));
 
     boolean inLib = libraryIds.contains(item.id());
-    Theme.CircleIconButton libCircle = new Theme.CircleIconButton(inLib ? Theme.Icon.CHECK : Theme.Icon.PLUS, inLib ? "In Library" : "Add to Library", 46);
-    libCircle.addActionListener(e -> {
+    Theme.CircleIconButton lib = new Theme.CircleIconButton(inLib ? Theme.Icon.CHECK : Theme.Icon.LIBRARY,
+        inLib ? "In your Library (click to remove)" : "Add to Library", 60);
+    lib.setActive(inLib);
+    lib.getAccessibleContext().setAccessibleName("Library");
+    lib.addActionListener(e -> {
       boolean nowIn = !libraryIds.contains(item.id());
       if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
-      libCircle.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.PLUS);
-      libCircle.setToolTipText(nowIn ? "In Library" : "Add to Library");
+      lib.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.LIBRARY);
+      lib.setActive(nowIn);
+      lib.setToolTipText(nowIn ? "In your Library (click to remove)" : "Add to Library");
       saveLibrary();
+      calendarFetched.remove(item.id());
     });
+    actions.add(lib);
 
-    actions.add(playBtn);
-    actions.add(Box.createHorizontalStrut(12));
-    actions.add(infoBtn);
-    actions.add(Box.createHorizontalStrut(12));
-    actions.add(libCircle);
+    String trailer = MediaCatalog.TRAILERS.get(item.id());
+    if (trailer != null) {
+      Theme.CircleIconButton tr = new Theme.CircleIconButton(Theme.Icon.FILM, "Watch the trailer on YouTube", 60);
+      tr.getAccessibleContext().setAccessibleName("Trailer");
+      tr.addActionListener(e -> AutoUpdateClient.openUrl("https://www.youtube.com/watch?v=" + trailer));
+      actions.add(Box.createHorizontalStrut(18));
+      actions.add(tr);
+    }
+    actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, actions.getPreferredSize().height));
     left.add(actions);
-
-    JPanel hero = new JPanel(null) {
-      @Override
-      protected void paintComponent(Graphics g) {
-        Graphics2D g2 = (Graphics2D) g.create();
-        Theme.enableAA(g2);
-        int w = getWidth();
-        int h = getHeight();
-        g2.setColor(Theme.BG);
-        g2.fillRect(0, 0, w, h);
-        paintArt(g2, item, 0, 0, w, h, true);
-        // Left fade into background (multi-stop so there is no visible seam)
-        g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.66), 0f,
-            new float[]{0f, 0.25f, 0.55f, 1f},
-            new Color[]{Theme.alpha(Theme.BG, 250), Theme.alpha(Theme.BG, 215), Theme.alpha(Theme.BG, 90), Theme.alpha(Theme.BG, 0)}));
-        g2.fillRect(0, 0, (int) (w * 0.66) + 1, h);
-        // Bottom fade
-        g2.setPaint(new GradientPaint(0, (float) (h * 0.42), Theme.alpha(Theme.BG, 0), 0, h, Theme.BG));
-        g2.fillRect(0, (int) (h * 0.42), w, h - (int) (h * 0.42) + 1);
-        // Top fade for the floating bar
-        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.BG, 150), 0, 120, Theme.alpha(Theme.BG, 0)));
-        g2.fillRect(0, 0, w, 120);
-        g2.dispose();
-      }
-
-      @Override
-      public Dimension getPreferredSize() {
-        JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, this);
-        int vh = (vp != null && vp.getHeight() > 0) ? vp.getHeight() : 820;
-        int h = (int) Math.max(500, Math.min(820, vh * 0.66));
-        return new Dimension(800, h);
-      }
-
-      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
-
-      @Override
-      public void doLayout() {
-        int w = getWidth();
-        int h = getHeight();
-        Dimension lp = left.getPreferredSize();
-        int lw = Math.min(Math.max(lp.width, 600), w - SIDE_PAD * 2);
-        left.setBounds(SIDE_PAD, h - 36 - lp.height, lw, lp.height);
-        prevBtn.setBounds(14, h / 2 - 23, 46, 46);
-        nextBtn.setBounds(w - 60, h / 2 - 23, 46, 46);
-      }
-    };
-    hero.setAlignmentX(Component.LEFT_ALIGNMENT);
-    hero.add(prevBtn);
-    hero.add(nextBtn);
-    hero.add(left);
-    hero.addMouseListener(new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { prevBtn.setVisible(true); nextBtn.setVisible(true); }
-      @Override public void mouseExited(MouseEvent e) {
-        Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), hero);
-        if (!new Rectangle(0, 0, hero.getWidth(), hero.getHeight()).contains(p)) {
-          prevBtn.setVisible(false);
-          nextBtn.setVisible(false);
-        }
-      }
-    });
-    return hero;
   }
-
-
-
-
 
   /** Parses "42m" / "1h 54m" into minutes (0 when unknown). */
   private static int durationMinutes(String d) {
@@ -2263,67 +2695,253 @@ public final class CosmiStream {
     return mins;
   }
 
-  /** Continue Watching card: art on top with an accent progress edge, title + meta below the art. */
-  private JComponent buildContinueCard(MediaCatalog.MediaCard item) {
+  // ---- Continue watching ------------------------------------------------------
+
+  /** A title played from an add-on stream: where the profile left off (season/episode 0 for movies). */
+  record ContinueEntry(String id, int season, int episode, double position, double duration, long at) {
+    double progress() { return duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0; }
+    String encode() {
+      return id + "," + season + "," + episode + "," + Math.round(position) + "," + Math.round(duration) + "," + at;
+    }
+    static ContinueEntry decode(String s) {
+      String[] p = s.split(",");
+      if (p.length != 6 || !p[0].matches("tt\\d+")) return null;
+      try {
+        return new ContinueEntry(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]),
+            Double.parseDouble(p[3]), Double.parseDouble(p[4]), Long.parseLong(p[5]));
+      } catch (NumberFormatException ex) {
+        return null;
+      }
+    }
+  }
+
+  private static final int CONTINUE_MAX = 20;
+
+  private String continueKey() { return "continue." + profile; }
+
+  /** Newest first. */
+  private List<ContinueEntry> continueEntries() {
+    List<ContinueEntry> out = new ArrayList<>();
+    for (String s : prefs.getProperty(continueKey(), "").split(";")) {
+      ContinueEntry e = ContinueEntry.decode(s.trim());
+      if (e != null) out.add(e);
+    }
+    out.sort(Comparator.comparingLong(ContinueEntry::at).reversed());
+    return out;
+  }
+
+  private void saveContinue(ContinueEntry entry, boolean remove) {
+    List<ContinueEntry> list = continueEntries();
+    list.removeIf(e -> e.id().equals(entry.id()));
+    if (!remove) list.add(0, entry);
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < list.size() && i < CONTINUE_MAX; i++) {
+      if (sb.length() > 0) sb.append(';');
+      sb.append(list.get(i).encode());
+    }
+    prefs.setProperty(continueKey(), sb.toString());
+    savePrefs();
+  }
+
+  /**
+   * Player context for an add-on stream of a Cinemeta title: remembers the position for Continue watching
+   * (finished movies drop out; series stay so new episodes show up).
+   */
+  private PlayerOverlay.Context continueContext(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep) {
+    if (item == null || item.id() == null || !item.id().matches("tt\\d+") || MediaCatalog.isSample(item)) return null;
+    int season = ep != null ? ep.season() : 0;
+    int episode = ep != null ? ep.episode() : 0;
+    double[] last = {0, 0};
+    return new PlayerOverlay.Context() {
+      @Override public void onLoaded(PlayerOverlay.Source src) {
+        SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, 0, 0, System.currentTimeMillis()), false));
+      }
+      @Override public void onProgress(double positionSec, boolean paused, String event) { last[0] = positionSec; }
+      @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
+                                         java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
+      @Override public List<String> qualities() { return List.of(); }
+      @Override public String currentQuality() { return ""; }
+      @Override public void onQuality(String quality, double positionSec, PlayerOverlay.TrackRef audio,
+                                      PlayerOverlay.TrackRef subtitle, java.util.function.Consumer<PlayerOverlay.Source> next) {
+        next.accept(null);
+      }
+      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) { answer.accept(null); }
+      @Override public void onStop(double positionSec, double durationSec, boolean ended) {
+        double pos = positionSec > 0 ? positionSec : last[0];
+        last[1] = durationSec;
+        boolean done = ended || (durationSec > 0 && pos / durationSec > 0.92);
+        SwingUtilities.invokeLater(() -> {
+          if (pos < 5 && !done) return; // barely started: keep whatever was there before
+          ContinueEntry e = new ContinueEntry(item.id(), season, episode, done ? durationSec : pos,
+              durationSec, System.currentTimeMillis());
+          saveContinue(e, done && season == 0);
+          if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
+        });
+      }
+    };
+  }
+
+  private final Set<String> continueMetaTried = new java.util.HashSet<>();
+
+  /** Loads metadata (episodes, artwork) for Continue watching titles that aren't known yet. */
+  private void ensureContinueMetas() {
+    List<String> todo = new ArrayList<>();
+    for (ContinueEntry e : continueEntries()) {
+      if (!MediaCatalog.META.containsKey(e.id()) && continueMetaTried.add(e.id())) todo.add(e.id());
+    }
+    if (todo.isEmpty()) return;
+    Thread t = new Thread(() -> {
+      boolean any = false;
+      for (String id : todo) {
+        try {
+          MediaCatalog.MediaCard known = MediaCatalog.byId(id);
+          Cinemeta.Meta meta = known != null ? Cinemeta.meta(Cinemeta.apiType(known), id) : Cinemeta.metaAnyType(id);
+          MediaCatalog.META.put(id, meta);
+          any = true;
+        } catch (IOException | RuntimeException ignored) {
+          // offline: the card falls back to what is known
+        }
+      }
+      if (any) SwingUtilities.invokeLater(this::refreshHomeIfShowing);
+    }, "cosmistream-continue-meta");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Episodes released (by now) after the one the profile watched last. */
+  private static int newEpisodesSince(String id, int season, int episode) {
+    Cinemeta.Meta meta = MediaCatalog.META.get(id);
+    if (meta == null || season <= 0) return 0;
+    java.time.Instant now = java.time.Instant.now();
+    int n = 0;
+    for (Cinemeta.Release r : meta.releases()) {
+      if (r.season() <= 0 || r.released() == null || r.released().isAfter(now)) continue;
+      if (r.season() > season || (r.season() == season && r.episode() > episode)) n++;
+    }
+    return n;
+  }
+
+  /**
+   * Continue watching card: 16:9 backdrop (with the title logo) in a rounded frame, a "+N" new-episodes
+   * badge, a progress edge; large title with "★ rating • year • genres" beside or below it.
+   */
+  private JComponent buildContinueCard(MediaCatalog.MediaCard item, ContinueEntry entry, int[] widthRef) {
     final boolean[] hov = {false};
-    String code = shortCode(item.episodeCode());
-    boolean newEpisode = item.nextEpisodeCode() != null;
-    int left = (int) Math.round(durationMinutes(item.duration()) * (1 - item.progress()));
-    String leftStr = left >= 60 ? (left / 60) + "h " + (left % 60) + "m left" : left + "m left";
-    String meta = (code != null ? code + "  \u00B7  " : "") + leftStr;
-    final int artH = 180;
+    double progress = entry != null ? entry.progress() : item.progress();
+    String code = entry != null && entry.season() > 0 ? "S" + entry.season() + " E" + entry.episode() : shortCode(item.episodeCode());
+    int newEps = entry != null ? newEpisodesSince(item.id(), entry.season(), entry.episode()) : (item.nextEpisodeCode() != null ? 1 : 0);
+    StringBuilder metaB = new StringBuilder();
+    boolean rated = item.rating() != null && !item.rating().isBlank();
+    if (rated) metaB.append(item.rating());
+    if (item.year() > 0) metaB.append(metaB.length() > 0 ? "  \u2022  " : "").append(item.year());
+    String genres = genresOf(item);
+    if (!genres.isBlank()) metaB.append(metaB.length() > 0 ? "  \u2022  " : "").append(genres);
+    String meta = metaB.toString();
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
-        int w = getWidth();
-        Shape clip = new RoundRectangle2D.Float(0, 0, w, artH, 22, 22);
+        int w = getWidth() - getInsets().right;
+        int artH = w * 9 / 16;
+        Shape clip = new RoundRectangle2D.Float(0, 0, w, artH, 18, 18);
         Graphics2D a2 = (Graphics2D) g2.create();
         a2.clip(clip);
-        paintArt(a2, item, 0, 0, w, artH, false);
-        a2.setPaint(new GradientPaint(0, artH * 0.55f, new Color(0, 0, 0, 0), 0, artH, new Color(0, 0, 0, 120)));
+        paintArt(a2, item, 0, 0, w, artH, true);
+        a2.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 40), 0, artH, new Color(0, 0, 0, 120)));
         a2.fillRect(0, 0, w, artH);
+        paintLogo(a2, item, w * 0.18, artH * 0.24, w * 0.64, artH * 0.48, true, true);
         if (hov[0]) {
-          a2.setColor(new Color(255, 255, 255, 16));
+          a2.setColor(new Color(255, 255, 255, 18));
           a2.fillRect(0, 0, w, artH);
-          a2.setColor(new Color(0, 0, 0, 130));
-          a2.fillOval(w / 2 - 26, artH / 2 - 26, 52, 52);
-          Theme.drawIcon(a2, Theme.Icon.PLAY, w / 2.0 - 11, artH / 2.0 - 11, 22, Color.WHITE);
+          a2.setColor(new Color(0, 0, 0, 140));
+          a2.fillOval(w / 2 - 30, artH / 2 - 30, 60, 60);
+          Theme.drawIcon(a2, Theme.Icon.PLAY, w / 2.0 - 12, artH / 2.0 - 12, 24, Color.WHITE);
         }
-        a2.setColor(new Color(255, 255, 255, 50));
-        a2.fillRect(0, artH - 4, w, 4);
-        a2.setColor(Theme.GOLD);
-        a2.fillRect(0, artH - 4, (int) Math.round(w * item.progress()), 4);
+        if (code != null) {
+          a2.setFont(Theme.font(Font.BOLD, 12.5f));
+          FontMetrics cf = a2.getFontMetrics();
+          int cw = cf.stringWidth(code) + 18;
+          a2.setColor(new Color(0, 0, 0, 150));
+          a2.fillRoundRect(12, artH - 40, cw, 26, 10, 10);
+          a2.setColor(Color.WHITE);
+          a2.drawString(code, 21, artH - 40 + (26 + cf.getAscent() - cf.getDescent()) / 2);
+        }
+        if (progress > 0 && progress < 1) {
+          a2.setColor(new Color(255, 255, 255, 60));
+          a2.fillRect(0, artH - 5, w, 5);
+          a2.setColor(Theme.GOLD);
+          a2.fillRect(0, artH - 5, (int) Math.round(w * progress), 5);
+        }
+        if (newEps > 0) {
+          String b = "+" + newEps;
+          a2.setFont(Theme.font(Font.BOLD, 14f));
+          FontMetrics bf = a2.getFontMetrics();
+          int bw = bf.stringWidth(b) + 18;
+          a2.setColor(new Color(20, 20, 24, 175));
+          a2.fillRoundRect(w - bw - 14, 14, bw, 28, 10, 10);
+          a2.setColor(Color.WHITE);
+          a2.drawString(b, w - bw - 14 + 9, 14 + (28 + bf.getAscent() - bf.getDescent()) / 2);
+        }
         a2.dispose();
-        if (hov[0]) {
+        if (hov[0] || isFocusOwner()) {
           g2.setColor(Theme.GOLD);
-          g2.setStroke(new BasicStroke(2f));
-          g2.draw(new RoundRectangle2D.Float(1, 1, w - 2, artH - 2, 21, 21));
+          g2.setStroke(new BasicStroke(2.4f));
+          g2.draw(new RoundRectangle2D.Float(1.2f, 1.2f, w - 2.4f, artH - 2.4f, 17, 17));
         }
-        g2.setFont(Theme.font(Font.BOLD, 15f));
+        // Title, with the meta line beside it when both fit, else below.
+        g2.setFont(Theme.font(Font.BOLD, 21f));
+        FontMetrics tf = g2.getFontMetrics();
+        g2.setFont(Theme.font(Font.PLAIN, 15f));
+        FontMetrics mf = g2.getFontMetrics();
+        int ty = artH + 14 + tf.getAscent();
+        int tw = tf.stringWidth(item.title());
+        int star = rated ? 19 : 0; // the star is drawn as an icon (fonts often lack U+2605)
+        boolean inline = tw + 18 + star + mf.stringWidth(meta) <= w - 6;
+        g2.setFont(tf.getFont());
         g2.setColor(Theme.TEXT);
-        g2.drawString(ellipsize(item.title(), g2.getFontMetrics(), w - 8), 2, artH + 24);
-        g2.setFont(Theme.font(Font.PLAIN, 12.5f));
-        FontMetrics fm = g2.getFontMetrics();
+        g2.drawString(inline ? item.title() : ellipsize(item.title(), tf, w - 6), 4, ty);
+        g2.setFont(mf.getFont());
         g2.setColor(Theme.TEXT_MUTED);
-        g2.drawString(meta, 2, artH + 44);
-        if (newEpisode) {
-          int x = 2 + fm.stringWidth(meta) + 14;
-          g2.setColor(Theme.INDIGO);
-          g2.fillOval(x, artH + 44 - 8, 7, 7);
-          g2.setFont(Theme.font(Font.BOLD, 12.5f));
-          g2.drawString("New episode", x + 12, artH + 44);
-        }
+        int mx = inline ? 4 + tw + 18 : 4;
+        int my = inline ? ty - 1 : ty + mf.getHeight() + 4;
+        if (rated) Theme.drawIcon(g2, Theme.Icon.STAR, mx, my - mf.getAscent() + 2, 14, Theme.TEXT_MUTED);
+        g2.drawString(inline ? meta : ellipsize(meta, mf, w - 6 - star), mx + star, my);
         g2.dispose();
       }
+
+      @Override public Dimension getPreferredSize() {
+        int w = widthRef[0];
+        return new Dimension(w + getInsets().right, w * 9 / 16 + 78);
+      }
     };
-    card.setPreferredSize(new Dimension(320, artH + 54));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText("Resume " + item.title() + (item.episodeCode() != null ? " " + item.episodeCode() : ""));
+    card.setFocusable(true);
+    String tip = (entry != null ? "Continue " : "Resume ") + item.title() + (code != null ? " · " + code : "");
+    card.setToolTipText(tip);
+    Runnable open = () -> {
+      if (entry != null && entry.season() > 0) {
+        MediaCatalog.EpisodeItem ep = null;
+        for (MediaCatalog.EpisodeItem e : MediaCatalog.episodesFor(item, entry.season())) {
+          if (e.episode() == entry.episode()) ep = e;
+        }
+        showDetailsPage(item, entry.season(), ep);
+      } else {
+        openPlayer(item);
+      }
+    };
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { openPlayer(item); }
+      @Override public void mouseClicked(MouseEvent e) { open.run(); }
+    });
+    card.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) { card.repaint(); card.scrollRectToVisible(new Rectangle(0, 0, card.getWidth(), card.getHeight())); }
+      @Override public void focusLost(java.awt.event.FocusEvent e) { card.repaint(); }
+    });
+    card.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
+    card.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "open");
+    card.getActionMap().put("open", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { open.run(); }
     });
     return card;
   }
@@ -2382,7 +3000,7 @@ public final class CosmiStream {
         g2.drawString(t, (w - tf.stringWidth(t)) / 2f, (float) ty);
         g2.setFont(Theme.font(Font.PLAIN, 12f));
         FontMetrics yf = g2.getFontMetrics();
-        String yr = item.year() + "  •  " + item.type();
+        String yr = item.year() + "  \u2022  " + item.type();
         g2.setColor(Theme.TEXT_MUTED);
         g2.drawString(yr, (w - yf.stringWidth(yr)) / 2f, (float) (ty + 18));
         g2.dispose();
@@ -2614,7 +3232,11 @@ public final class CosmiStream {
     leftCol.add(actionRow);
 
     // ---------- RIGHT PANEL (episodes or streams) ----------
-    Theme.RoundedPanel rightPanel = new Theme.RoundedPanel(22, Theme.alpha(Theme.blend(Theme.BG, Theme.SURFACE, 0.35f), 222)) {
+    Theme.RoundedPanel rightPanel = new Theme.RoundedPanel(26, null) {
+      @Override protected void paintComponent(Graphics g) {
+        paintFrosted((Graphics2D) g, this, backdrop, item, new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 26, 26));
+        super.paintComponent(g);
+      }
       @Override public Dimension getPreferredSize() {
         Container p = getParent();
         int pw = p != null && p.getWidth() > 0 ? p.getWidth() : 1200;
@@ -2622,7 +3244,7 @@ public final class CosmiStream {
       }
     };
     rightPanel.setLayout(new BorderLayout(0, 12));
-    rightPanel.setBorder(new EmptyBorder(18, 16, 16, 16));
+    rightPanel.setBorder(new EmptyBorder(22, 18, 14, 14));
 
     boolean isSeries = "Series".equalsIgnoreCase(item.type());
     boolean showStreams = !isSeries || selectedEpisode != null;
@@ -2751,10 +3373,10 @@ public final class CosmiStream {
       streamHeader.setOpaque(false);
       streamHeader.setLayout(new BoxLayout(streamHeader, BoxLayout.Y_AXIS));
 
-      JPanel headRow = new JPanel(new BorderLayout(10, 0));
-      headRow.setOpaque(false);
-      headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
       if (isSeries && selectedEpisode != null) {
+        JPanel headRow = new JPanel(new BorderLayout(10, 0));
+        headRow.setOpaque(false);
+        headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         Theme.CircleIconButton backToEps = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Back to episodes", 36);
         backToEps.addActionListener(e -> showDetailsPage(item, season, null));
         headRow.add(backToEps, BorderLayout.WEST);
@@ -2762,160 +3384,101 @@ public final class CosmiStream {
         epLbl.setFont(Theme.font(Font.BOLD, 15.5f));
         epLbl.setForeground(Theme.TEXT);
         headRow.add(epLbl, BorderLayout.CENTER);
-      } else {
-        JLabel sTitle = new JLabel("Streams");
-        sTitle.setFont(Theme.font(Font.BOLD, 17f));
-        sTitle.setForeground(Theme.TEXT);
-        headRow.add(sTitle, BorderLayout.WEST);
+        headRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        streamHeader.add(headRow);
+        streamHeader.add(Box.createVerticalStrut(12));
       }
-      headRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
-      streamHeader.add(headRow);
-      streamHeader.add(Box.createVerticalStrut(12));
 
       JPanel streamList = new Theme.ScrollColumn();
+      streamList.setBorder(new EmptyBorder(4, 0, 8, 0));
 
-      JPanel filterPills = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-      filterPills.setOpaque(false);
-      filterPills.setAlignmentX(Component.LEFT_ALIGNMENT);
-      filterPills.setBorder(new EmptyBorder(0, -6, 0, 0));
+      // Add-on filter: full-width rounded "All v" dropdown (rebuilt as add-ons answer).
+      JPanel filterHolder = new JPanel(new BorderLayout());
+      filterHolder.setOpaque(false);
+      filterHolder.setAlignmentX(Component.LEFT_ALIGNMENT);
+      filterHolder.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
 
       List<MediaCatalog.StreamSource> allStreams = new ArrayList<>(MediaCatalog.streamsFor(
           item, selectedEpisode != null ? selectedEpisode.code() : null
       ));
-      // Torrent streams have no URL; they are looked up here (identity, not record equality) on click.
-      Map<MediaCatalog.StreamSource, StremioAddons.Stream> torrentOf = new java.util.IdentityHashMap<>();
+      // The add-on's own stream (raw name / title text; torrent info) behind each row, by identity.
+      Map<MediaCatalog.StreamSource, StremioAddons.Stream> streamOf = new java.util.IdentityHashMap<>();
       String[] streamsNote = {null};
 
       Runnable[] renderStreamsRef = new Runnable[1];
       renderStreamsRef[0] = () -> {
         streamList.removeAll();
         if (streamsNote[0] != null) {
-          JLabel note = new JLabel(streamsNote[0]);
+          JTextArea note = new JTextArea(streamsNote[0]);
+          note.setEditable(false);
+          note.setFocusable(false);
+          note.setOpaque(false);
+          note.setLineWrap(true);
+          note.setWrapStyleWord(true);
           note.setFont(Theme.font(Font.PLAIN, 12.5f));
           note.setForeground(Theme.TEXT_MUTED);
           note.setAlignmentX(Component.LEFT_ALIGNMENT);
-          note.setBorder(new EmptyBorder(0, 2, 10, 0));
+          note.setBorder(new EmptyBorder(0, 10, 10, 6));
           streamList.add(note);
         }
         if (allStreams.isEmpty() && streamsNote[0] == null) {
-          JLabel none = new JLabel("No playable streams for this title yet. Install a stream add-on in Add-ons.");
+          JTextArea none = new JTextArea("No playable streams for this title yet. Install a stream add-on in Add-ons.");
+          none.setEditable(false);
+          none.setFocusable(false);
+          none.setOpaque(false);
+          none.setLineWrap(true);
+          none.setWrapStyleWord(true);
           none.setFont(Theme.font(Font.PLAIN, 13f));
           none.setForeground(Theme.TEXT_MUTED);
+          none.setAlignmentX(Component.LEFT_ALIGNMENT);
+          none.setBorder(new EmptyBorder(0, 10, 0, 6));
           streamList.add(none);
         }
+        // Group by add-on, in the order the add-ons answered.
+        Map<String, List<MediaCatalog.StreamSource>> groups = new LinkedHashMap<>();
         for (MediaCatalog.StreamSource src : allStreams) {
-          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) {
-            continue;
+          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
+          groups.computeIfAbsent(src.provider(), k -> new ArrayList<>()).add(src);
+        }
+        List<JComponent> rows = new ArrayList<>();
+        for (Map.Entry<String, List<MediaCatalog.StreamSource>> grp : groups.entrySet()) {
+          JLabel section = new JLabel(grp.getKey().toUpperCase(Locale.ROOT));
+          section.setFont(Theme.tracked(Font.BOLD, 13f, 0.06f));
+          section.setForeground(Theme.TEXT_MUTED);
+          section.setAlignmentX(Component.LEFT_ALIGNMENT);
+          section.setBorder(new EmptyBorder(streamList.getComponentCount() == 0 ? 6 : 18, 10, 8, 0));
+          streamList.add(section);
+          for (MediaCatalog.StreamSource src : grp.getValue()) {
+            JComponent row = streamRow(item, selectedEpisode, src, streamOf.get(src), rows);
+            rows.add(row);
+            streamList.add(row);
+            streamList.add(Box.createVerticalStrut(4));
           }
-          Color base = Theme.alpha(Theme.TEXT, 14);
-          Theme.RoundedPanel sCard = new Theme.RoundedPanel(16, base);
-          sCard.setLayout(new BorderLayout(14, 0));
-          sCard.setBorder(new EmptyBorder(12, 14, 12, 14));
-          sCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 92));
-          sCard.setAlignmentX(Component.LEFT_ALIGNMENT);
-          sCard.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-          JPanel leftTag = new JPanel();
-          leftTag.setOpaque(false);
-          leftTag.setLayout(new BoxLayout(leftTag, BoxLayout.Y_AXIS));
-          leftTag.setPreferredSize(new Dimension(92, 60));
-          JLabel prov = new JLabel(src.provider());
-          prov.setFont(Theme.font(Font.BOLD, 12f));
-          prov.setForeground(Theme.GOLD);
-          JLabel qual = new JLabel(src.quality());
-          qual.setFont(Theme.font(Font.BOLD, 15f));
-          qual.setForeground(Theme.TEXT);
-          leftTag.add(Box.createVerticalGlue());
-          leftTag.add(prov);
-          leftTag.add(Box.createVerticalStrut(4));
-          leftTag.add(qual);
-          leftTag.add(Box.createVerticalGlue());
-
-          JPanel info = new JPanel();
-          info.setOpaque(false);
-          info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-          JLabel nameLbl = new JLabel(src.title());
-          nameLbl.setFont(Theme.font(Font.BOLD, 13.5f));
-          nameLbl.setForeground(Theme.TEXT);
-          JLabel detLbl = new JLabel(src.details());
-          detLbl.setFont(Theme.font(Font.PLAIN, 12f));
-          detLbl.setForeground(Theme.TEXT_MUTED);
-          JPanel stats = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-          stats.setOpaque(false);
-          stats.setAlignmentX(Component.LEFT_ALIGNMENT);
-          JLabel sizeLbl = new JLabel(src.size());
-          sizeLbl.setFont(Theme.font(Font.BOLD, 12f));
-          sizeLbl.setForeground(Theme.EMERALD);
-          sizeLbl.setIcon(Theme.icon(Theme.Icon.DISK, 13, Theme.EMERALD));
-          sizeLbl.setIconTextGap(5);
-          stats.add(sizeLbl);
-          JLabel seedLbl = new JLabel(src.seeders() > 0 ? String.valueOf(src.seeders()) : (src.url() == null ? "Torrent" : "Direct"));
-          seedLbl.setFont(Theme.font(Font.BOLD, 12f));
-          seedLbl.setForeground(Theme.EMERALD);
-          seedLbl.setIcon(Theme.icon(src.seeders() > 0 ? Theme.Icon.USER : Theme.Icon.LINK, 13, Theme.EMERALD));
-          seedLbl.setIconTextGap(5);
-          seedLbl.setBorder(new EmptyBorder(0, 14, 0, 0));
-          stats.add(seedLbl);
-          info.add(nameLbl);
-          info.add(Box.createVerticalStrut(3));
-          info.add(detLbl);
-          info.add(Box.createVerticalStrut(5));
-          info.add(stats);
-          nameLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-          detLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-          JComponent playIc = Theme.iconLabel(Theme.Icon.PLAY_CIRCLE, 26, Theme.TEXT_MUTED);
-          JPanel playWrap = new JPanel(new GridBagLayout());
-          playWrap.setOpaque(false);
-          playWrap.add(playIc);
-
-          sCard.add(leftTag, BorderLayout.WEST);
-          sCard.add(info, BorderLayout.CENTER);
-          sCard.add(playWrap, BorderLayout.EAST);
-          sCard.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { sCard.setColors(Theme.alpha(Theme.TEXT, 28), null, null); }
-            @Override public void mouseExited(MouseEvent e) { sCard.setColors(base, null, null); }
-            @Override public void mouseClicked(MouseEvent e) {
-              String playTitle = item.title() + (selectedEpisode != null ? " " + selectedEpisode.code() : "");
-              StremioAddons.Stream torrent = torrentOf.get(src);
-              if (torrent != null) playTorrent(playTitle, torrent);
-              else playInApp(playTitle, src.provider()
-                  + (src.quality() != null && !src.quality().isBlank() ? " \u00B7 " + src.quality() : ""), src.url(), null);
-            }
-          });
-          sCard.setToolTipText(src.url() != null ? "Play: " + src.url() : "Stream torrent (" + src.details() + ")");
-          streamList.add(sCard);
-          streamList.add(Box.createVerticalStrut(8));
         }
         streamList.revalidate();
         streamList.repaint();
       };
 
       Runnable rebuildPills = () -> {
-      filterPills.removeAll();
-      List<String> providers = new ArrayList<>(List.of("All"));
-      for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
-      if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
-      for (String pf : providers) {
-        Theme.ChipButton pb = new Theme.ChipButton(pf, pf.equals(providerFilter[0]));
-        pb.setBorder(new EmptyBorder(7, 14, 7, 14));
-        pb.setFont(Theme.font(Font.BOLD, 12.5f));
-        pb.addActionListener(e -> {
-          providerFilter[0] = pf;
-          for (Component c : filterPills.getComponents()) {
-            if (c instanceof Theme.ChipButton b) b.setActive(b.getText().equals(pf));
-          }
-          renderStreamsRef[0].run();
-        });
-        filterPills.add(pb);
-      }
-      filterPills.setMaximumSize(new Dimension(Integer.MAX_VALUE, filterPills.getPreferredSize().height));
-      filterPills.revalidate();
-      filterPills.repaint();
+        List<String> providers = new ArrayList<>(List.of("All"));
+        for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
+        if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
+        filterHolder.removeAll();
+        JComponent dd = dropdownPill(providers.toArray(new String[0]), providerFilter[0], 300,
+            Theme.alpha(Theme.TEXT, Theme.isLight() ? 16 : 22), v -> {
+              providerFilter[0] = v;
+              renderStreamsRef[0].run();
+            });
+        dd.setPreferredSize(new Dimension(300, 50));
+        dd.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        dd.setToolTipText("Filter streams by add-on");
+        filterHolder.add(dd, BorderLayout.CENTER);
+        filterHolder.revalidate();
+        filterHolder.repaint();
       };
       rebuildPills.run();
-      streamHeader.add(filterPills);
-      fetchAddonStreams(item, selectedEpisode, allStreams, torrentOf, streamsNote, () -> {
+      streamHeader.add(filterHolder);
+      fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, () -> {
         rebuildPills.run();
         renderStreamsRef[0].run();
       });
@@ -2924,7 +3487,6 @@ public final class CosmiStream {
       rightPanel.add(streamHeader, BorderLayout.NORTH);
       rightPanel.add(Theme.modernScroll(streamList, false), BorderLayout.CENTER);
     }
-
     JPanel split = new JPanel(new BorderLayout(36, 0));
     split.setOpaque(false);
     split.setBorder(new EmptyBorder(14, 0, 0, 0));
@@ -2939,6 +3501,186 @@ public final class CosmiStream {
     pageCards.show(pageHost, "Details");
     pageHost.revalidate();
     pageHost.repaint();
+  }
+
+  /**
+   * One stream in the Details list: bold first line from the add-on's stream name (its lines joined), then
+   * the add-on's description lines (wrapping; emoji markers drawn as icons), and a round play button.
+   * Rows are focusable: Up / Down move between them, Enter / Space play.
+   */
+  private JComponent streamRow(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                               MediaCatalog.StreamSource src, StremioAddons.Stream raw, List<JComponent> siblings) {
+    String headline;
+    String description;
+    if (raw != null) {
+      headline = raw.name() == null ? "" : raw.name().replaceAll("\\s*\\R\\s*", " ").replaceAll("\\s{2,}", " ").trim();
+      if (headline.isEmpty()) headline = src.provider() + (src.quality().isBlank() ? "" : " " + src.quality());
+      description = raw.title() == null ? "" : raw.title().strip();
+    } else {
+      headline = src.provider() + (src.quality() == null || src.quality().isBlank() ? "" : " " + src.quality());
+      description = src.title() + "\n" + src.details() + (src.size() == null || src.size().isBlank() ? "" : " · " + src.size());
+    }
+    Color hoverFill = Theme.alpha(Theme.TEXT, Theme.isLight() ? 14 : 18);
+    Color clear = new Color(0, 0, 0, 0);
+    Theme.RoundedPanel row = new Theme.RoundedPanel(16, clear) {
+      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    row.setLayout(new BorderLayout(14, 0));
+    row.setBorder(new EmptyBorder(14, 12, 14, 10));
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    row.setFocusable(true);
+
+    JPanel info = new JPanel();
+    info.setOpaque(false);
+    info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+    JLabel name = new JLabel(headline);
+    name.setFont(Theme.font(Font.BOLD, 16.5f));
+    name.setForeground(Theme.TEXT);
+    name.setAlignmentX(Component.LEFT_ALIGNMENT);
+    info.add(name);
+    RichLines desc = new RichLines(description, Theme.font(Font.PLAIN, 14f), Theme.blend(Theme.TEXT, Theme.BG, 0.30f));
+    if (!desc.isEmpty()) {
+      info.add(Box.createVerticalStrut(7));
+      info.add(desc);
+    }
+
+    Theme.CircleIconButton play = new Theme.CircleIconButton(Theme.Icon.PLAY, "Play", 48);
+    play.setFocusable(false);
+    JPanel playWrap = new JPanel(new GridBagLayout());
+    playWrap.setOpaque(false);
+    playWrap.add(play);
+
+    row.add(info, BorderLayout.CENTER);
+    row.add(playWrap, BorderLayout.EAST);
+    String tip = raw != null && raw.isTorrent() ? "Stream torrent" : (src.url() != null ? "Play: " + src.url() : "Play");
+    row.setToolTipText(tip);
+    row.getAccessibleContext().setAccessibleName(headline + ". " + description.replace('\n', ' '));
+
+    Runnable playIt = () -> {
+      String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+      PlayerOverlay.Context ctx = continueContext(item, episode);
+      if (raw != null && raw.isTorrent()) {
+        playTorrent(playTitle, raw, ctx);
+      } else {
+        playInApp(playTitle, src.provider() + (src.quality() != null && !src.quality().isBlank() ? " · " + src.quality() : ""),
+            PlayerOverlay.Source.of(src.url()), null, ctx);
+      }
+    };
+    play.addActionListener(e -> playIt.run());
+    final boolean[] hov = {false};
+    Runnable restyle = () -> row.setColors(hov[0] || row.isFocusOwner() ? hoverFill : clear, null,
+        row.isFocusOwner() ? Theme.alpha(Theme.GOLD, 200) : null);
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; restyle.run(); }
+      @Override public void mouseExited(MouseEvent e) {
+        Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), row);
+        if (!row.contains(p)) { hov[0] = false; restyle.run(); }
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e)) playIt.run();
+      }
+    };
+    row.addMouseListener(ma);
+    info.addMouseListener(ma);
+    name.addMouseListener(ma);
+    desc.addMouseListener(ma);
+    play.addMouseListener(ma);
+    row.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) {
+        restyle.run();
+        row.scrollRectToVisible(new Rectangle(0, -8, row.getWidth(), row.getHeight() + 16));
+      }
+      @Override public void focusLost(java.awt.event.FocusEvent e) { restyle.run(); }
+    });
+    InputMap im = row.getInputMap(JComponent.WHEN_FOCUSED);
+    ActionMap am = row.getActionMap();
+    im.put(KeyStroke.getKeyStroke("ENTER"), "play");
+    im.put(KeyStroke.getKeyStroke("SPACE"), "play");
+    im.put(KeyStroke.getKeyStroke("DOWN"), "next");
+    im.put(KeyStroke.getKeyStroke("UP"), "prev");
+    am.put("play", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { playIt.run(); }
+    });
+    am.put("next", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+        int i = siblings.indexOf(row);
+        if (i >= 0 && i + 1 < siblings.size()) siblings.get(i + 1).requestFocusInWindow();
+      }
+    });
+    am.put("prev", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+        int i = siblings.indexOf(row);
+        if (i > 0) siblings.get(i - 1).requestFocusInWindow();
+      }
+    });
+    return row;
+  }
+
+  private static final Map<BufferedImage, BufferedImage> BLURRED = new java.util.WeakHashMap<>();
+
+  /** Cheap strong blur (downscale, then smooth upscale) for frosted panels; cached per image. */
+  static BufferedImage blurred(BufferedImage src) {
+    BufferedImage b = BLURRED.get(src);
+    if (b != null) return b;
+    int sw = Math.max(8, src.getWidth() / 24);
+    int sh = Math.max(8, src.getHeight() / 24);
+    BufferedImage small = new BufferedImage(sw, sh, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = small.createGraphics();
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+    g.drawImage(src, 0, 0, sw, sh, null);
+    g.dispose();
+    int mw = Math.max(16, src.getWidth() / 4);
+    int mh = Math.max(16, src.getHeight() / 4);
+    b = new BufferedImage(mw, mh, BufferedImage.TYPE_INT_RGB);
+    g = b.createGraphics();
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    g.drawImage(small, 0, 0, mw, mh, null);
+    g.dispose();
+    BLURRED.put(src, b);
+    return b;
+  }
+
+  /**
+   * Paints the frosted-glass fill of a panel that sits over a full-bleed backdrop: the backdrop's artwork,
+   * blurred and aligned with what is behind the panel, under a translucent tint of the page colour.
+   */
+  private static void paintFrosted(Graphics2D g, JComponent panel, JComponent backdrop, MediaCatalog.MediaCard item,
+                                   Shape shape) {
+    Graphics2D g2 = (Graphics2D) g.create();
+    Theme.enableAA(g2);
+    g2.clip(shape);
+    String poster = MediaCatalog.POSTERS.get(item.id());
+    BufferedImage img = Artwork.get(MediaCatalog.BACKGROUNDS.getOrDefault(item.id(), poster));
+    boolean light = Theme.isLight();
+    if (img != null && backdrop != null) {
+      BufferedImage bl = blurred(img);
+      Point off = SwingUtilities.convertPoint(panel, 0, 0, backdrop);
+      double w = backdrop.getWidth();
+      double h = backdrop.getHeight();
+      double scale = Math.max(w / img.getWidth(), h / img.getHeight());
+      double dw = img.getWidth() * scale;
+      double dh = img.getHeight() * scale;
+      g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      g2.drawImage(bl, (int) Math.round((w - dw) / 2) - off.x, (int) Math.round((h - dh) * 0.3) - off.y,
+          (int) Math.ceil(dw), (int) Math.ceil(dh), null);
+      g2.setColor(Theme.alpha(Theme.BG, light ? 200 : 150));
+    } else {
+      g2.setColor(Theme.alpha(Theme.blend(Theme.BG, Theme.SURFACE, 0.35f), 222));
+    }
+    Rectangle r = shape.getBounds();
+    g2.fillRect(r.x, r.y, r.width, r.height);
+    g2.setColor(Theme.alpha(Theme.TEXT, light ? 8 : 10));
+    g2.fillRect(r.x, r.y, r.width, r.height);
+    g2.setClip(null);
+    g2.setColor(Theme.alpha(Theme.TEXT, light ? 30 : 22));
+    g2.setStroke(new BasicStroke(1f));
+    if (shape instanceof RoundRectangle2D rr) {
+      g2.draw(new RoundRectangle2D.Double(rr.getX() + 0.5, rr.getY() + 0.5, rr.getWidth() - 1, rr.getHeight() - 1,
+          rr.getArcWidth(), rr.getArcHeight()));
+    }
+    g2.dispose();
   }
 
   private void openPlayer(MediaCatalog.MediaCard item) {
@@ -3242,148 +3984,524 @@ public final class CosmiStream {
     return root;
   }
 
-  /** Monthly calendar grid with release chips on air dates. */
+  // ---- Calendar ---------------------------------------------------------------
+
+  /** Day picked on the Calendar (null: today, or the month's first day with releases). */
+  private LocalDate calendarSelected;
+  /** Series ids whose Cinemeta metadata was requested for the Calendar (success or not). */
+  private final Set<String> calendarFetched = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private boolean calendarLoading;
+
+  /** An episode on the Calendar. */
+  private record CalendarEpisode(MediaCatalog.MediaCard show, Cinemeta.Release release, java.time.ZonedDateTime at) {}
+
+  /** Series to follow: library titles, Continue watching titles (movies are filtered out once known). */
+  private List<String> calendarIds() {
+    LinkedHashSet<String> ids = new LinkedHashSet<>();
+    for (String id : libraryIds) if (id.matches("tt\\d+")) ids.add(id);
+    for (ContinueEntry e : continueEntries()) ids.add(e.id());
+    List<String> out = new ArrayList<>();
+    for (String id : ids) {
+      Cinemeta.Meta meta = MediaCatalog.META.get(id);
+      MediaCatalog.MediaCard card = meta != null ? meta.card() : MediaCatalog.KNOWN.get(id);
+      if (card != null && !"Series".equalsIgnoreCase(card.type())) continue;
+      out.add(id);
+    }
+    return out;
+  }
+
+  /** Fetches (in the background) Cinemeta metadata of followed series that the Calendar hasn't loaded yet. */
+  private void ensureCalendarMetas() {
+    List<String> todo = new ArrayList<>();
+    for (String id : calendarIds()) {
+      Cinemeta.Meta meta = MediaCatalog.META.get(id);
+      boolean hasReleases = meta != null && !meta.releases().isEmpty();
+      if (!hasReleases && calendarFetched.add(id)) todo.add(id);
+    }
+    if (todo.isEmpty()) return;
+    calendarLoading = true;
+    Thread t = new Thread(() -> {
+      for (String id : todo) {
+        try {
+          MediaCatalog.MediaCard known = MediaCatalog.KNOWN.get(id);
+          Cinemeta.Meta meta = known != null && "Series".equalsIgnoreCase(known.type())
+              ? Cinemeta.meta("series", id) : Cinemeta.metaAnyType(id);
+          MediaCatalog.META.put(id, meta);
+        } catch (IOException | RuntimeException ignored) {
+          // unknown id / offline: simply not on the calendar
+        }
+      }
+      SwingUtilities.invokeLater(() -> {
+        calendarLoading = false;
+        refreshCalendarPage();
+      });
+    }, "cosmistream-calendar-meta");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void refreshCalendarPage() {
+    if (pageMap.isEmpty()) return;
+    putPage(buildCalendarPage(), "Calendar");
+    if ("Calendar".equals(activePage) && detailsItemId == null && !customPage) {
+      pageCards.show(pageHost, "Calendar");
+      pageHost.revalidate();
+      pageHost.repaint();
+    }
+  }
+
+  /** Followed series' episodes by local release date. */
+  private Map<LocalDate, List<CalendarEpisode>> calendarEpisodes() {
+    Map<LocalDate, List<CalendarEpisode>> byDate = new java.util.HashMap<>();
+    java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+    for (String id : calendarIds()) {
+      Cinemeta.Meta meta = MediaCatalog.META.get(id);
+      if (meta == null) continue;
+      for (Cinemeta.Release r : meta.releases()) {
+        if (r.released() == null || r.season() <= 0) continue;
+        java.time.ZonedDateTime at = r.released().atZone(zone);
+        byDate.computeIfAbsent(at.toLocalDate(), k -> new ArrayList<>()).add(new CalendarEpisode(meta.card(), r, at));
+      }
+    }
+    for (List<CalendarEpisode> l : byDate.values()) {
+      l.sort(Comparator.comparing((CalendarEpisode c) -> c.show().title())
+          .thenComparingInt(c -> c.release().season()).thenComparingInt(c -> c.release().episode()));
+    }
+    return byDate;
+  }
+
+  /** Month grid with release posters on air dates and the selected day's episodes on the right. */
   private JComponent buildCalendarPage() {
-    JPanel root = pageRoot();
-    root.setBorder(new EmptyBorder(TOP_INSET + 4, SIDE_PAD, 28, SIDE_PAD));
+    ensureCalendarMetas();
+    LocalDate today = LocalDate.now();
+    Map<LocalDate, List<CalendarEpisode>> byDate = calendarEpisodes();
+    boolean following = !calendarIds().isEmpty();
 
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    JPanel titleBox = pageTitle("Calendar", "Upcoming episodes from your library");
-    header.add(titleBox, BorderLayout.WEST);
+    LocalDate selected = calendarSelected;
+    if (selected == null || !YearMonth.from(selected).equals(calendarMonth)) {
+      selected = YearMonth.from(today).equals(calendarMonth) ? today : null;
+      if (selected == null || !byDate.containsKey(selected)) {
+        for (int d = 1; d <= calendarMonth.lengthOfMonth(); d++) {
+          if (byDate.containsKey(calendarMonth.atDay(d))) { selected = calendarMonth.atDay(d); break; }
+        }
+      }
+      if (selected == null) selected = YearMonth.from(today).equals(calendarMonth) ? today : calendarMonth.atDay(1);
+    }
+    final LocalDate sel = selected;
+    java.util.function.Consumer<YearMonth> goMonth = ym -> {
+      calendarMonth = ym;
+      calendarSelected = null;
+      refreshCalendarPage();
+    };
 
+    JPanel root = new JPanel(new BorderLayout(30, 0));
+    root.setOpaque(false);
+    root.setBorder(new EmptyBorder(TOP_INSET + 6, SIDE_PAD, 28, SIDE_PAD));
+
+    // ---- header: "<  Dec      2027 / January      Feb  >" ----
     YearMonth prevM = calendarMonth.minusMonths(1);
     YearMonth nextM = calendarMonth.plusMonths(1);
-    JPanel monthNav = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
-    monthNav.setOpaque(false);
-    Theme.CircleIconButton prevBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT,
-        prevM.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH), 38);
-    prevBtn.addActionListener(e -> { calendarMonth = prevM; putPage(buildCalendarPage(), "Calendar"); navigateTo("Calendar"); });
-    Theme.CircleIconButton nextBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT,
-        nextM.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH), 38);
-    nextBtn.addActionListener(e -> { calendarMonth = nextM; putPage(buildCalendarPage(), "Calendar"); navigateTo("Calendar"); });
-    JPanel monthLbls = new JPanel();
-    monthLbls.setOpaque(false);
-    monthLbls.setLayout(new BoxLayout(monthLbls, BoxLayout.Y_AXIS));
+    JPanel header = new JPanel(new GridBagLayout());
+    header.setOpaque(false);
+    header.setBorder(new EmptyBorder(0, 0, 18, 0));
+    JComponent prevNav = monthNavLink(Theme.Icon.CHEVRON_LEFT, prevM, true, () -> goMonth.accept(prevM));
+    JComponent nextNav = monthNavLink(Theme.Icon.CHEVRON_RIGHT, nextM, false, () -> goMonth.accept(nextM));
+    JPanel title = new JPanel();
+    title.setOpaque(false);
+    title.setLayout(new BoxLayout(title, BoxLayout.Y_AXIS));
     JLabel yearLbl = new JLabel(String.valueOf(calendarMonth.getYear()));
-    yearLbl.setFont(Theme.font(Font.BOLD, 12.5f));
+    yearLbl.setFont(Theme.font(Font.PLAIN, 17f));
     yearLbl.setForeground(Theme.TEXT_MUTED);
     yearLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
     JLabel monthLbl = new JLabel(calendarMonth.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
-    monthLbl.setFont(Theme.font(Font.BOLD, 22f));
+    monthLbl.setFont(Theme.font(Font.BOLD, 28f));
     monthLbl.setForeground(Theme.TEXT);
     monthLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
-    monthLbls.add(yearLbl);
-    monthLbls.add(monthLbl);
-    monthLbls.setPreferredSize(new Dimension(150, monthLbls.getPreferredSize().height));
-    monthNav.add(prevBtn);
-    monthNav.add(monthLbls);
-    monthNav.add(nextBtn);
-
-    Theme.PillButton todayBtn = new Theme.PillButton("Today", Theme.PillButton.Style.SUBTLE).compact();
-    todayBtn.addActionListener(e -> { calendarMonth = YearMonth.now(); putPage(buildCalendarPage(), "Calendar"); navigateTo("Calendar"); });
-    JPanel east = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
-    east.setOpaque(false);
-    east.add(monthNav);
-    east.add(todayBtn);
-    JPanel eastWrap = new JPanel(new GridBagLayout());
-    eastWrap.setOpaque(false);
-    eastWrap.add(east);
-    header.add(eastWrap, BorderLayout.EAST);
-
-    LocalDate today = LocalDate.now();
-    Map<LocalDate, List<MediaCatalog.CalendarSlot>> byDate = new LinkedHashMap<>();
-    for (MediaCatalog.CalendarSlot slot : MediaCatalog.CALENDAR) {
-      byDate.computeIfAbsent(today.plusDays(slot.dayOffset()), k -> new ArrayList<>()).add(slot);
+    title.add(yearLbl);
+    title.add(monthLbl);
+    title.setPreferredSize(new Dimension(230, title.getPreferredSize().height));
+    if (!YearMonth.from(today).equals(calendarMonth)) {
+      monthLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      monthLbl.setToolTipText("Back to this month");
+      monthLbl.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) { goMonth.accept(YearMonth.from(today)); }
+      });
     }
+    header.add(prevNav);
+    header.add(title);
+    header.add(nextNav);
 
-    JPanel calContainer = new JPanel(new BorderLayout(0, 10));
-    calContainer.setOpaque(false);
-
-    JPanel daysHeader = new JPanel(new GridLayout(1, 7, 8, 0));
-    daysHeader.setOpaque(false);
+    // ---- weekday names + grid ----
+    JPanel days = new JPanel(new GridLayout(1, 7, 3, 0));
+    days.setOpaque(false);
+    days.setBorder(new EmptyBorder(0, 0, 12, 0));
     for (DayOfWeek dow : DayOfWeek.values()) {
-      JLabel dLbl = new JLabel(dow.getDisplayName(TextStyle.FULL, Locale.ENGLISH), SwingConstants.CENTER);
-      dLbl.setFont(Theme.font(Font.BOLD, 13f));
-      dLbl.setForeground(Theme.TEXT_MUTED);
-      daysHeader.add(dLbl);
+      JLabel dLbl = new JLabel(dow.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+      dLbl.setFont(Theme.font(Font.PLAIN, 17f));
+      dLbl.setForeground(Theme.TEXT);
+      dLbl.setBorder(new EmptyBorder(0, 12, 0, 0));
+      days.add(dLbl);
     }
-    calContainer.add(daysHeader, BorderLayout.NORTH);
 
-    JPanel grid = new JPanel(new GridLayout(6, 7, 8, 8));
+    LocalDate first = calendarMonth.atDay(1);
+    int lead = first.getDayOfWeek().getValue() - 1;
+    int weeks = (lead + calendarMonth.lengthOfMonth() + 6) / 7;
+    JPanel grid = new JPanel(new GridLayout(weeks, 7, 3, 3));
     grid.setOpaque(false);
-    LocalDate firstOfMonth = calendarMonth.atDay(1);
-    int leadEmpty = firstOfMonth.getDayOfWeek().getValue() - 1;
-    LocalDate gridStart = firstOfMonth.minusDays(leadEmpty);
-
-    for (int cellIdx = 0; cellIdx < 42; cellIdx++) {
-      LocalDate d = gridStart.plusDays(cellIdx);
-      boolean inMonth = d.getMonth() == calendarMonth.getMonth();
-      boolean isToday = d.equals(today);
-      Color cellFill = inMonth ? Theme.blend(Theme.BG, Theme.SURFACE, 0.8f) : Theme.blend(Theme.BG, Theme.SURFACE, 0.3f);
-      Theme.RoundedPanel cell = new Theme.RoundedPanel(16, cellFill);
-      cell.setLayout(new BorderLayout(0, 4));
-      cell.setBorder(new EmptyBorder(8, 8, 8, 8));
-
-      String dayStr = String.valueOf(d.getDayOfMonth());
-      JComponent num = new JComponent() {
-        @Override protected void paintComponent(Graphics g) {
-          Graphics2D g2 = (Graphics2D) g.create();
-          Theme.enableAA(g2);
-          g2.setFont(Theme.font(Font.BOLD, 13f));
-          FontMetrics fm = g2.getFontMetrics();
-          if (isToday) {
-            g2.setColor(Theme.GOLD);
-            g2.fillOval(0, 0, 26, 26);
-            g2.setColor(Theme.NAVY_TEXT);
-            g2.drawString(dayStr, (26 - fm.stringWidth(dayStr)) / 2, (26 + fm.getAscent() - fm.getDescent()) / 2);
-          } else {
-            g2.setColor(inMonth ? Theme.TEXT : Theme.TEXT_DIM);
-            g2.drawString(dayStr, 6, (26 + fm.getAscent() - fm.getDescent()) / 2);
-          }
-          g2.dispose();
-        }
-      };
-      num.setPreferredSize(new Dimension(30, 26));
-      cell.add(num, BorderLayout.NORTH);
-
-      List<MediaCatalog.CalendarSlot> slots = byDate.get(d);
-      if (slots != null && !slots.isEmpty()) {
-        JPanel slotCol = new JPanel();
-        slotCol.setOpaque(false);
-        slotCol.setLayout(new BoxLayout(slotCol, BoxLayout.Y_AXIS));
-        for (MediaCatalog.CalendarSlot slot : slots) {
-          Theme.RoundedPanel chip = new Theme.RoundedPanel(10, Theme.alpha(slot.accent(), 215));
-          chip.setLayout(new BorderLayout());
-          chip.setBorder(new EmptyBorder(4, 8, 4, 6));
-          chip.setAlignmentX(Component.LEFT_ALIGNMENT);
-          chip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-          chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-          JLabel sLbl = new JLabel(slot.showTitle() + "  " + shortCode(slot.episodeCode()));
-          sLbl.setFont(Theme.font(Font.BOLD, 11f));
-          sLbl.setForeground(Color.WHITE);
-          chip.add(sLbl, BorderLayout.CENTER);
-          chip.setToolTipText(slot.showTitle() + " " + slot.episodeCode() + " - " + slot.episodeTitle() + " (" + slot.airTime() + ")");
-          chip.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) {
-              MediaCatalog.CATALOG.stream()
-                  .filter(c -> c.title().equalsIgnoreCase(slot.showTitle()))
-                  .findFirst()
-                  .ifPresent(card -> showDetailsPage(card, 1, null));
-            }
-          });
-          slotCol.add(chip);
-          slotCol.add(Box.createVerticalStrut(4));
-        }
-        cell.add(slotCol, BorderLayout.CENTER);
+    Color cellFill = Theme.isLight() ? Theme.blend(Theme.BG, Theme.TEXT, 0.06f) : Theme.blend(Theme.BG, Theme.SURFACE, 0.72f);
+    for (int i = 0; i < weeks * 7; i++) {
+      int dayNum = i - lead + 1;
+      if (dayNum < 1 || dayNum > calendarMonth.lengthOfMonth()) {
+        JPanel empty = new JPanel();
+        empty.setOpaque(false);
+        grid.add(empty);
+        continue;
       }
-      grid.add(cell);
+      LocalDate d = calendarMonth.atDay(dayNum);
+      grid.add(calendarDayCell(d, byDate.getOrDefault(d, List.of()), d.equals(sel), d.equals(today), cellFill));
     }
-    calContainer.add(grid, BorderLayout.CENTER);
 
-    root.add(header, BorderLayout.NORTH);
-    root.add(calContainer, BorderLayout.CENTER);
+    JPanel calCol = new JPanel(new BorderLayout());
+    calCol.setOpaque(false);
+    calCol.add(header, BorderLayout.NORTH);
+    JPanel body = new JPanel(new BorderLayout());
+    body.setOpaque(false);
+    body.add(days, BorderLayout.NORTH);
+    body.add(grid, BorderLayout.CENTER);
+    calCol.add(body, BorderLayout.CENTER);
+
+    root.add(calCol, BorderLayout.CENTER);
+    root.add(calendarDayPanel(sel, byDate.getOrDefault(sel, List.of()), following), BorderLayout.EAST);
     return root;
+  }
+
+  /** "<  Dec" / "Feb  >" month link next to the month title. */
+  private JComponent monthNavLink(Theme.Icon icon, YearMonth target, boolean iconFirst, Runnable go) {
+    JLabel l = new JLabel(target.getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH));
+    l.setFont(Theme.font(Font.PLAIN, 19f));
+    l.setForeground(Theme.TEXT_MUTED);
+    l.setIcon(Theme.icon(icon, 20, null));
+    l.setIconTextGap(26);
+    l.setHorizontalTextPosition(iconFirst ? SwingConstants.RIGHT : SwingConstants.LEFT);
+    l.setBorder(new EmptyBorder(8, 14, 8, 14));
+    l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    l.setToolTipText(target.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + target.getYear());
+    l.setFocusable(true);
+    l.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { l.setForeground(Theme.TEXT); }
+      @Override public void mouseExited(MouseEvent e) { l.setForeground(Theme.TEXT_MUTED); }
+      @Override public void mouseClicked(MouseEvent e) { go.run(); }
+    });
+    l.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "go");
+    l.getActionMap().put("go", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { go.run(); }
+    });
+    return l;
+  }
+
+  /** One day: number top-left, release posters (scrolling sideways when many); click selects it. */
+  private JComponent calendarDayCell(LocalDate d, List<CalendarEpisode> eps, boolean selected, boolean today, Color fill) {
+    final boolean[] hov = {false};
+    JPanel cell = new JPanel(new BorderLayout(0, 6)) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        Color f = selected ? Theme.blend(fill, Theme.GOLD, Theme.isLight() ? 0.14f : 0.10f)
+            : hov[0] ? Theme.blend(fill, Theme.TEXT, 0.05f) : fill;
+        g2.setColor(f);
+        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+        if (selected) {
+          g2.setColor(Theme.alpha(Theme.GOLD, 200));
+          g2.setStroke(new BasicStroke(1.6f));
+          g2.drawRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 12, 12);
+        }
+        g2.dispose();
+      }
+    };
+    cell.setOpaque(false);
+    cell.setBorder(new EmptyBorder(10, 12, 8, 8));
+    cell.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    String dayStr = String.valueOf(d.getDayOfMonth());
+    JComponent num = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setFont(Theme.font(today ? Font.BOLD : Font.PLAIN, 17f));
+        FontMetrics fm = g2.getFontMetrics();
+        int base = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
+        if (today) {
+          int dw = Math.max(28, fm.stringWidth(dayStr) + 14);
+          g2.setColor(Theme.GOLD);
+          g2.fillRoundRect(-6, 0, dw, getHeight(), getHeight(), getHeight());
+          g2.setColor(Theme.NAVY_TEXT);
+          g2.drawString(dayStr, -6 + (dw - fm.stringWidth(dayStr)) / 2, base);
+        } else {
+          g2.setColor(Theme.TEXT);
+          g2.drawString(dayStr, 0, base);
+        }
+        g2.dispose();
+      }
+    };
+    num.setPreferredSize(new Dimension(40, 26));
+    cell.add(num, BorderLayout.NORTH);
+    String when = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", "
+        + d.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + d.getDayOfMonth();
+    cell.getAccessibleContext().setAccessibleName(when + (eps.isEmpty() ? "" : ", " + eps.size() + " episodes"));
+
+    Runnable pick = () -> {
+      calendarSelected = d;
+      refreshCalendarPage();
+    };
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; cell.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; cell.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { pick.run(); }
+    };
+    cell.addMouseListener(ma);
+    num.addMouseListener(ma);
+
+    if (!eps.isEmpty()) {
+      // one poster per show (with an episode count when several air that day)
+      Map<String, List<CalendarEpisode>> byShow = new LinkedHashMap<>();
+      for (CalendarEpisode ce : eps) byShow.computeIfAbsent(ce.show().id(), k -> new ArrayList<>()).add(ce);
+      PosterStrip strip = new PosterStrip(new ArrayList<>(byShow.values()));
+      ToolTipManager.sharedInstance().registerComponent(strip);
+      JScrollPane sc = Theme.modernScroll(strip, true);
+      sc.getHorizontalScrollBar().setPreferredSize(new Dimension(4, 4));
+      sc.addMouseListener(ma);
+      sc.getViewport().addMouseListener(ma);
+      strip.addMouseListener(ma);
+      cell.add(sc, BorderLayout.CENTER);
+    }
+    return cell;
+  }
+
+  private static String compactCode(int season, int episode) {
+    return "S" + season + "E" + episode;
+  }
+
+  /** Right panel: "Thursday, January 14" and that day's episodes. */
+  private JComponent calendarDayPanel(LocalDate day, List<CalendarEpisode> eps, boolean following) {
+    Theme.RoundedPanel panel = new Theme.RoundedPanel(22, Theme.isLight()
+        ? Theme.blend(Theme.BG, Theme.TEXT, 0.05f) : Theme.blend(Theme.BG, Theme.SURFACE, 0.62f)) {
+      @Override public Dimension getPreferredSize() {
+        int pw = frame.getWidth() > 0 ? frame.getWidth() : 1400;
+        return new Dimension(Math.max(340, Math.min(470, (int) (pw * 0.24))), 300);
+      }
+    };
+    panel.setLayout(new BorderLayout(0, 14));
+    panel.setBorder(new EmptyBorder(22, 16, 16, 16));
+    JLabel head = new JLabel(day.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", "
+        + day.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + day.getDayOfMonth());
+    head.setFont(Theme.font(Font.BOLD, 19f));
+    head.setForeground(Theme.TEXT);
+    head.setBorder(new EmptyBorder(0, 8, 0, 0));
+    panel.add(head, BorderLayout.NORTH);
+
+    Theme.ScrollColumn list = new Theme.ScrollColumn();
+    String emptyText = null;
+    if (!following) emptyText = "Add series to your Library to see their episodes here.";
+    else if (eps.isEmpty() && calendarLoading) emptyText = "Loading episodes…";
+    else if (eps.isEmpty()) emptyText = "No episodes on this day.";
+    if (emptyText != null) {
+      JTextArea msg = new JTextArea(emptyText);
+      msg.setEditable(false);
+      msg.setFocusable(false);
+      msg.setOpaque(false);
+      msg.setLineWrap(true);
+      msg.setWrapStyleWord(true);
+      msg.setFont(Theme.font(Font.PLAIN, 14.5f));
+      msg.setForeground(Theme.TEXT_MUTED);
+      msg.setBorder(new EmptyBorder(4, 8, 0, 8));
+      msg.setAlignmentX(Component.LEFT_ALIGNMENT);
+      list.add(msg);
+      if (!following) {
+        list.add(Box.createVerticalStrut(14));
+        Theme.PillButton browse = new Theme.PillButton("Browse series", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+        browse.withIcon(Theme.Icon.COMPASS);
+        browse.setAlignmentX(Component.LEFT_ALIGNMENT);
+        browse.addActionListener(e -> { discoverType = "Series"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); });
+        JPanel bw = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        bw.setOpaque(false);
+        bw.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bw.add(browse);
+        list.add(bw);
+      }
+    }
+    if (calendarLoading && !eps.isEmpty()) {
+      JLabel more = new JLabel("Loading more episodes…");
+      more.setFont(Theme.font(Font.PLAIN, 12.5f));
+      more.setForeground(Theme.TEXT_MUTED);
+      more.setBorder(new EmptyBorder(0, 8, 8, 0));
+      list.add(more);
+    }
+    for (CalendarEpisode ce : eps) {
+      list.add(calendarEpisodeCard(ce));
+      list.add(Box.createVerticalStrut(10));
+    }
+    panel.add(Theme.modernScroll(list, false), BorderLayout.CENTER);
+    // The panel hugs its content (like a popover) but never grows taller than the page.
+    JPanel holder = new JPanel(new BorderLayout()) {
+      @Override public void doLayout() {
+        int h = getHeight();
+        int content = head.getPreferredSize().height + 14 + list.getPreferredSize().height + 22 + 16 + 4;
+        panel.setBounds(0, 0, getWidth(), Math.min(h, Math.max(160, content)));
+      }
+      @Override public Dimension getPreferredSize() { return new Dimension(panel.getPreferredSize().width, 300); }
+    };
+    holder.setOpaque(false);
+    holder.add(panel);
+    return holder;
+  }
+
+  private JComponent calendarEpisodeCard(CalendarEpisode ce) {
+    Color base = Theme.alpha(Theme.TEXT, Theme.isLight() ? 12 : 14);
+    Theme.RoundedPanel card = new Theme.RoundedPanel(14, base);
+    card.setLayout(new BorderLayout(16, 0));
+    card.setBorder(new EmptyBorder(10, 10, 10, 12));
+    card.setAlignmentX(Component.LEFT_ALIGNMENT);
+    card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 104));
+    card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    card.setFocusable(true);
+    Cinemeta.Release r = ce.release();
+    JComponent thumb = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.clip(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 12, 12));
+        BufferedImage still = Artwork.get(r.thumbnail());
+        if (still != null) {
+          double s = Math.max(getWidth() / (double) still.getWidth(), getHeight() / (double) still.getHeight());
+          int dw = (int) Math.ceil(still.getWidth() * s);
+          int dh = (int) Math.ceil(still.getHeight() * s);
+          g2.drawImage(still, (getWidth() - dw) / 2, (getHeight() - dh) / 2, dw, dh, null);
+        } else {
+          paintArt(g2, ce.show(), 0, 0, getWidth(), getHeight(), true);
+        }
+        g2.dispose();
+      }
+    };
+    thumb.setPreferredSize(new Dimension(136, 77));
+    JPanel text = new JPanel();
+    text.setOpaque(false);
+    text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+    JLabel code = new JLabel(compactCode(r.season(), r.episode()));
+    code.setFont(Theme.font(Font.BOLD, 13.5f));
+    code.setForeground(Theme.GOLD);
+    JLabel show = new JLabel(ce.show().title());
+    show.setFont(Theme.font(Font.BOLD, 17f));
+    show.setForeground(Theme.TEXT);
+    java.time.ZonedDateTime at = ce.at();
+    boolean timeKnown = !(at.withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalTime().equals(java.time.LocalTime.MIDNIGHT));
+    String epTitle = r.title() == null || r.title().isBlank() || r.title().equalsIgnoreCase("TBA")
+        || r.title().matches("Episode \\d+") ? null : r.title();
+    String when = timeKnown ? String.format(Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute()) : "TBA";
+    JLabel sub = new JLabel(epTitle != null ? epTitle + "  ·  " + when : when);
+    sub.setFont(Theme.font(Font.PLAIN, 14f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    text.add(Box.createVerticalGlue());
+    text.add(code);
+    text.add(Box.createVerticalStrut(2));
+    text.add(show);
+    text.add(Box.createVerticalStrut(2));
+    text.add(sub);
+    text.add(Box.createVerticalGlue());
+    card.add(thumb, BorderLayout.WEST);
+    card.add(text, BorderLayout.CENTER);
+    String name = ce.show().title() + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
+    card.setToolTipText(name);
+    card.getAccessibleContext().setAccessibleName(name);
+    Runnable open = () -> {
+      MediaCatalog.EpisodeItem ep = null;
+      for (MediaCatalog.EpisodeItem e : MediaCatalog.episodesFor(ce.show(), r.season())) {
+        if (e.episode() == r.episode()) ep = e;
+      }
+      showDetailsPage(ce.show(), r.season(), ep);
+    };
+    card.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { card.setColors(Theme.alpha(Theme.TEXT, 30), null, null); }
+      @Override public void mouseExited(MouseEvent e) { card.setColors(card.isFocusOwner() ? Theme.alpha(Theme.TEXT, 30) : base, null, null); }
+      @Override public void mouseClicked(MouseEvent e) { open.run(); }
+    });
+    card.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) { card.setColors(Theme.alpha(Theme.TEXT, 30), null, Theme.GOLD); }
+      @Override public void focusLost(java.awt.event.FocusEvent e) { card.setColors(base, null, null); }
+    });
+    card.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
+    card.getActionMap().put("open", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { open.run(); }
+    });
+    return card;
+  }
+
+  /** Release posters inside a calendar day; as tall as the cell allows, scrolling sideways when many. */
+  private static final class PosterStrip extends JPanel implements Scrollable {
+    private static final int GAP = 6;
+    private final List<List<CalendarEpisode>> groups;
+    private int laidOutHeight = -1;
+
+    PosterStrip(List<List<CalendarEpisode>> groups) {
+      this.groups = groups;
+      setOpaque(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+
+    private int posterH() { return Math.max(24, getHeight() > 0 ? getHeight() - 8 : 80); }
+
+    private int posterW() { return (int) Math.round(posterH() / 1.45); }
+
+    @Override public Dimension getPreferredSize() {
+      return new Dimension(groups.size() * (posterW() + GAP), 80);
+    }
+
+    @Override public void setBounds(int x, int y, int w, int h) {
+      super.setBounds(x, y, w, h);
+      if (h != laidOutHeight) {
+        laidOutHeight = h;
+        SwingUtilities.invokeLater(this::revalidate);
+      }
+    }
+
+    @Override public String getToolTipText(MouseEvent e) {
+      int i = e.getX() / (posterW() + GAP);
+      if (i < 0 || i >= groups.size()) return null;
+      List<CalendarEpisode> g = groups.get(i);
+      StringBuilder tip = new StringBuilder(g.get(0).show().title());
+      for (CalendarEpisode ce : g) tip.append("  ").append(compactCode(ce.release().season(), ce.release().episode()));
+      return tip.toString();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int h = posterH();
+      int w = posterW();
+      for (int i = 0; i < groups.size(); i++) {
+        List<CalendarEpisode> group = groups.get(i);
+        int x = i * (w + GAP);
+        Graphics2D p2 = (Graphics2D) g2.create();
+        p2.clip(new RoundRectangle2D.Float(x, 0, w, h, 8, 8));
+        paintArt(p2, group.get(0).show(), x, 0, w, h, false);
+        if (group.size() > 1) {
+          String n = "\u00D7" + group.size();
+          p2.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics fm = p2.getFontMetrics();
+          int bw = fm.stringWidth(n) + 10;
+          p2.setColor(new Color(0, 0, 0, 170));
+          p2.fillRoundRect(x + w - bw - 3, h - 21, bw, 18, 8, 8);
+          p2.setColor(Color.WHITE);
+          p2.drawString(n, x + w - bw - 3 + 5, h - 21 + (18 + fm.getAscent() - fm.getDescent()) / 2);
+        }
+        p2.dispose();
+      }
+      g2.dispose();
+    }
+
+    @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+    @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return posterW() + GAP; }
+    @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.width; }
+    @Override public boolean getScrollableTracksViewportWidth() { return false; }
+    @Override public boolean getScrollableTracksViewportHeight() { return true; }
   }
 
   private static final String IPTV_PRESET_SCIENCE = "https://iptv-org.github.io/iptv/categories/science.m3u";
@@ -3926,6 +5044,11 @@ public final class CosmiStream {
   }
 
   private void openAddAddonModal() {
+    openAddAddonModal(null);
+  }
+
+  /** Add add-on dialog; {@code prefill} (may be null) is a pasted manifest / stremio:// link. */
+  private void openAddAddonModal(String prefill) {
     JDialog dlg = new JDialog(frame, "Add addon", true);
     dlg.setSize(460, 210);
     dlg.setLocationRelativeTo(frame);
@@ -3947,7 +5070,7 @@ public final class CosmiStream {
     top.add(Box.createVerticalStrut(4));
     top.add(sub);
 
-    JTextField urlField = new JTextField("https://");
+    JTextField urlField = new JTextField(prefill != null && !prefill.isBlank() ? prefill.trim() : "https://");
     urlField.setBackground(Theme.SURFACE_ALT);
     urlField.setForeground(Theme.TEXT);
     urlField.setCaretColor(Theme.GOLD);
@@ -4914,7 +6037,7 @@ public final class CosmiStream {
    */
   private void fetchAddonStreams(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                  List<MediaCatalog.StreamSource> out,
-                                 Map<MediaCatalog.StreamSource, StremioAddons.Stream> torrentOf,
+                                 Map<MediaCatalog.StreamSource, StremioAddons.Stream> streamOf,
                                  String[] note, Runnable changed) {
     int gen = ++streamsGen;
     boolean series = "Series".equalsIgnoreCase(item.type());
@@ -4950,7 +6073,7 @@ public final class CosmiStream {
           for (StremioAddons.Stream st : streams) {
             MediaCatalog.StreamSource src = toStreamSource(st);
             out.add(src);
-            if (st.isTorrent()) torrentOf.put(src, st);
+            streamOf.put(src, st);
           }
         }
         if (pending[0] > 0) {
@@ -4997,8 +6120,11 @@ public final class CosmiStream {
         st.isTorrent() ? null : st.url());
   }
 
-  /** Fetches torrent metadata, buffers the start of the file, then plays it in mpv via the loopback server. */
-  private void playTorrent(String title, StremioAddons.Stream st) {
+  /**
+   * Fetches torrent metadata, buffers the start of the file, then plays it in mpv via the loopback server.
+   * {@code ctx} (may be null) is the playback context, e.g. Continue watching bookkeeping.
+   */
+  private void playTorrent(String title, StremioAddons.Stream st, PlayerOverlay.Context ctx) {
     if (!TorrentStreamer.isAvailable()) {
       showError("Torrent streaming isn't available on this system.\n"
           + "It needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).");
@@ -5082,7 +6208,7 @@ public final class CosmiStream {
             ready.close();
             return;
           }
-          playInApp(title, ready.fileName(), ready.url(), ready);
+          playInApp(title, ready.fileName(), PlayerOverlay.Source.of(ready.url()), ready, ctx);
         });
       } catch (java.io.InterruptedIOException | InterruptedException ex) {
         if (ts != null) ts.close();

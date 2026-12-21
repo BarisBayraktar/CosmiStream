@@ -29,8 +29,6 @@ final class MediaCatalog {
       String sampleStreamUrl
   ) {}
 
-  record CalendarSlot(int dayOffset, String dayLabel, String showTitle, String episodeCode, String episodeTitle, String airTime, Color accent) {}
-
   record EpisodeItem(int season, int episode, String title, String duration, String airDate, String overview, boolean watched) {
     String code() {
       return String.format("S%02dE%02d", season, episode);
@@ -88,6 +86,12 @@ final class MediaCatalog {
   static final Map<String, MediaCard> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
   static final Map<String, String> POSTERS = new java.util.concurrent.ConcurrentHashMap<>();
   static final Map<String, String> BACKGROUNDS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Cinemeta title-logo image URLs (transparent PNG), by IMDb id. */
+  static final Map<String, String> LOGOS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** First YouTube trailer id from Cinemeta ({@code trailers} / {@code trailerStreams}), by IMDb id. */
+  static final Map<String, String> TRAILERS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** All genres of a title (cards keep only the first), by IMDb id. */
+  static final Map<String, List<String>> GENRES = new java.util.concurrent.ConcurrentHashMap<>();
   /** Full metadata fetched for the Details page, by IMDb id. */
   static final Map<String, Cinemeta.Meta> META = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -224,15 +228,6 @@ final class MediaCatalog {
           new Color(88, 52, 92), new Color(18, 19, 36),
           "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
       )
-  );
-
-  static final List<CalendarSlot> CALENDAR = List.of(
-      new CalendarSlot(0, "Today", "Sintel", "S01E03", "The Obsidian Gate", "21:00", new Color(140, 56, 86)),
-      new CalendarSlot(0, "Today", "Charge", "S02E02", "High Voltage", "22:30", new Color(156, 100, 44)),
-      new CalendarSlot(1, "Tomorrow", "Cosmos Laundromat", "S01E05", "First Cycle", "20:00", new Color(78, 72, 168)),
-      new CalendarSlot(3, "In 3 Days", "Wing It!", "S01E02", "Booster Ignition", "19:00", new Color(138, 78, 146)),
-      new CalendarSlot(5, "This Week", "Sintel", "S01E04", "Orbital Silence", "21:00", new Color(140, 56, 86)),
-      new CalendarSlot(8, "Next Week", "Charge", "S02E03", "Core Overload", "22:00", new Color(156, 100, 44))
   );
 
   static final List<IptvItem> SAMPLE_IPTV = List.of(
