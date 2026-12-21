@@ -49,9 +49,11 @@ android {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("COSMISTREAM_KEYSTORE_PASSWORD")
+                val storePass = System.getenv("COSMISTREAM_KEYSTORE_PASSWORD")
+                storePassword = storePass
                 keyAlias = System.getenv("COSMISTREAM_KEY_ALIAS")
-                keyPassword = System.getenv("COSMISTREAM_KEY_PASSWORD")
+                // keytool's default (RETURN at the key password prompt) gives the key the keystore's password.
+                keyPassword = System.getenv("COSMISTREAM_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: storePass
             }
         }
     }
