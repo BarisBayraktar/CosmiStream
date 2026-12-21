@@ -65,7 +65,7 @@ class TraktCoreTest {
     fun authorizeUrl() {
         val url = TraktPkce.authorizeUrl("cid", TraktPkce.REDIRECT, "a.st8", "chal")
         assertEquals("https://trakt.tv/oauth/authorize?response_type=code&client_id=cid" +
-            "&redirect_uri=https%3A%2F%2Fbarisbayraktar.codefloe.page%2FCosmiStream%2Ftrakt%2Fcallback%2F" +
+            "&redirect_uri=https%3A%2F%2Fbarisbayraktar.codefloe.page%2Fcosmistream%2Ftrakt%2Fcallback%2F" +
             "&state=a.st8&code_challenge=chal&code_challenge_method=S256", url)
         // The bounce page routes by state prefix: a. -> back into the app, t. -> shows the code to type.
         val app = TraktPkce.newState(toApp = true)

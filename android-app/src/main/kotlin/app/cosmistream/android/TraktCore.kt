@@ -109,7 +109,7 @@ internal sealed class TraktCallback {
  */
 internal object TraktPkce {
     const val AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
-    const val REDIRECT = "https://barisbayraktar.codefloe.page/CosmiStream/trakt/callback/"
+    const val REDIRECT = "https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/"
     const val APP_CALLBACK = "cosmistream://trakt/callback"
     private const val STATE_APP = "a."
     private const val STATE_TYPED = "t."
