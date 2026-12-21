@@ -1,0 +1,4 @@
+First signed release (0.1.0-alpha.1).
+- Torrents start faster: the player starts as soon as the first piece is in
+- Update checks now find alpha releases
+- Version comparison follows SemVer pre-release order

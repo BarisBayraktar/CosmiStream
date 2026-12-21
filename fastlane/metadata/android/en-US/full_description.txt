@@ -1,0 +1,23 @@
+CosmiStream is a GPLv3+ privacy-first media center for Android and Android TV (with a GNU/Linux desktop app).
+
+<b>Watch</b>
+<ul>
+<li>Browse trending and popular movies and series, with a Library, Continue watching and a release Calendar</li>
+<li>Play streams from Stremio-compatible add-ons you install yourself, torrents (streamed while they download), your own Jellyfin server, local files and downloads</li>
+<li>Official full episodes and movies from verified YouTube channels, plus a LibreTube-style YouTube page (no Google account)</li>
+<li>Live TV channels and Pluto TV</li>
+<li>Built-in mpv player with audio and subtitle tracks, online subtitles, skip intro and SponsorBlock</li>
+</ul>
+
+<b>Sync</b>
+<ul>
+<li>Trakt: scrobbling, watch history and watchlist (optional sign-in)</li>
+<li>Release notifications through your own self-hosted notifier over UnifiedPush</li>
+</ul>
+
+<b>Privacy</b>
+No ads, no analytics, no Google services. Profiles are stored locally on the device.
+
+CosmiStream does not bundle or curate any copyrighted media; what it plays comes from the sources you add.
+
+Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Trakt (ratings, comments, related titles; your account only if you sign in), YouTube (via NewPipeExtractor), subtitle add-ons, and BitTorrent peers when you stream a torrent.
