@@ -60,7 +60,7 @@ final class Theme {
           hex("#05060B"), hex("#0A0C14"), hex("#151925"), hex("#F0B44C"), hex("#7C9CFF"),
           hex("#F4F6FB"), hex("#8C94A8"), true),
       new Palette("red-giant", "Red Giant",
-          hex("#050203"), hex("#14060A"), hex("#240B11"), hex("#D7263D"), hex("#D9A93E"),
+          hex("#050203"), hex("#000000"), hex("#240B11"), hex("#D7263D"), hex("#D9A93E"),
           hex("#FFF8E7"), hex("#BFA9A0"), true),
       new Palette("cosmic-gold", "Cosmic Gold",
           hex("#0A0D16"), hex("#0E1322"), hex("#151C2E"), hex("#D4A353"), hex("#6092FF"),
