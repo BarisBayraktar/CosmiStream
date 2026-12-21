@@ -28,16 +28,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The in-app player screen. mpv renders into a heavyweight {@link Canvas} (X11 {@code --wid}) and is driven
- * over its JSON IPC socket ({@link EmbeddedMpv}); every control lives in Swing bars around the video
- * (lightweight components cannot be painted over the native video window):
+ * over its JSON IPC socket ({@link EmbeddedMpv}). Lightweight Swing can't paint over the native video window, so
+ * the controls float above it in a separate borderless window shaped to its cards (clicks elsewhere reach the
+ * video; see-through with a compositor, solid without), auto-hiding after 3 s of inactivity while playing:
  * <ul>
- *   <li>top bar: back, title/status, torrent health signal, tracks / stream-info toggles, fullscreen</li>
- *   <li>bottom bar: seek bar (chapters, intro band, buffered range), play/pause, \u00B110 s, volume, time,
- *       "Skip intro" (from mpv chapters), fullscreen</li>
- *   <li>collapsible right panel: audio / subtitle / video tracks, delays and speed; torrent peer stats</li>
+ *   <li>top-left card: back, title and status; top-right: torrent health / stream info, quality</li>
+ *   <li>bottom card: elapsed | seek bar (chapters, intro band, buffered range, skip segments) | time left, play,
+ *       \u00B110 s, volume, status chip, "Skip intro", tracks, screenshot, fullscreen; LIVE chip for live streams</li>
+ *   <li>centered loading card while the stream opens or buffers; "Up next" and skip-segment cards</li>
+ *   <li>right drawer: audio / subtitle / video tracks, delays and speed; stream / torrent stats</li>
  * </ul>
- * When the window id is unavailable (Wayland-only toolkit or JDK internals not exported) mpv opens its own
- * window and this screen acts as a remote control; tracks, seeking and stats still work over IPC.
+ * Without shaped-window support, or with {@code player.overlay=false}, the same cards dock around the video
+ * ({@code player.overlay.style=opaque} forces solid cards). When the window id is unavailable (Wayland-only toolkit
+ * or JDK internals not exported) mpv opens its own window and this screen acts as a remote control.
  */
 final class PlayerOverlay extends JPanel {
 
@@ -225,7 +228,7 @@ final class PlayerOverlay extends JPanel {
   private String skipBarMode;
   private long skipToastUntil;
   private Runnable skipBarAction;
-  private final JPanel skipBar = new JPanel(new BorderLayout(14, 0));
+  private final Card skipBar = new Card(new BorderLayout(14, 0));
   private final JLabel skipBarText = new JLabel(" ");
   private final Theme.PillButton skipBarBtn = new Theme.PillButton("Undo", Theme.PillButton.Style.OUTLINE);
 
@@ -233,8 +236,8 @@ final class PlayerOverlay extends JPanel {
   private final Canvas videoCanvas = new Canvas();
   private final JPanel stage = new JPanel(new BorderLayout());
   private final JPanel topBar = new JPanel(new BorderLayout(16, 0));
-  private final JPanel controlsBar = new JPanel(new BorderLayout(0, 8));
-  private final JPanel sidePanel = new JPanel(new BorderLayout());
+  private final Card controlsBar = new Card(new BorderLayout(0, 6));
+  private final Card sidePanel = new Card(new BorderLayout());
   private final CardLayout sideCards = new CardLayout();
   private final JPanel sideBody = new JPanel(sideCards);
   private final Theme.ChipButton tracksTab = new Theme.ChipButton("Audio & Subtitles", true);
@@ -245,9 +248,8 @@ final class PlayerOverlay extends JPanel {
   private final JLabel titleLabel = new JLabel();
   private final JLabel statusLabel = new JLabel(" ");
   private final SignalChip signalChip = new SignalChip();
-  private final Theme.PillButton tracksBtn = new Theme.PillButton("Audio & Subtitles", Theme.PillButton.Style.GLASS);
   private final Theme.PillButton qualityBtn = new Theme.PillButton("Quality", Theme.PillButton.Style.GLASS);
-  private final JPanel upNextBar = new JPanel(new BorderLayout(16, 0));
+  private final Card upNextBar = new Card(new BorderLayout(16, 0));
   private final JLabel upNextTitle = new JLabel(" ");
   private final JLabel upNextNote = new JLabel(" ");
   private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 46);
@@ -255,7 +257,12 @@ final class PlayerOverlay extends JPanel {
   private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 38);
   private final VolumeBar volumeBar = new VolumeBar();
   private final SeekBar seekBar = new SeekBar();
-  private final JLabel timeLabel = new JLabel("0:00 / 0:00");
+  private final JLabel elapsedLabel = new JLabel("0:00");
+  private final JLabel remainingLabel = new JLabel("--:--");
+  /** Right-hand time shows the time left ("-12:34"); clicking it switches to the total duration. */
+  private boolean showRemaining = true;
+  private final JPanel seekRow = new JPanel(new BorderLayout(12, 0));
+  private final JComponent liveChip = Theme.badge("\u25CF  LIVE", Theme.alpha(Theme.DANGER, 50), Theme.DANGER);
   private final JComponent bufferingBadge = Theme.badge("Buffering", Theme.alpha(Theme.GOLD, 46), Theme.GOLD_BRIGHT);
   private final Theme.PillButton skipIntroBtn = new Theme.PillButton("Skip Intro", Theme.PillButton.Style.WHITE);
   private final JLabel speedLabel = new JLabel();
@@ -275,6 +282,27 @@ final class PlayerOverlay extends JPanel {
   private final Timer chromeTimer;
   private long lastActivity = System.currentTimeMillis();
   private final Timer uiTimer;
+
+  // ---- floating chrome: the controls live in a shaped, borderless window stacked over the video (lightweight
+  // Swing can't paint over mpv's native window). Only the cards' outlines are part of the window shape, so clicks
+  // anywhere else reach the video. Without shaped-window support (or with player.overlay=false) they dock around it.
+  private final boolean floating;
+  /** Cards are drawn see-through (needs per-pixel translucency, i.e. a compositor); otherwise solid. */
+  private final boolean translucent;
+  private JWindow chromeWindow;
+  private final ChromeLayer chromeLayer = new ChromeLayer();
+  private final Card topLeft = new Card(new BorderLayout(12, 0));
+  private final Card topRight = new Card(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+  private final Card loadingCard = new Card(new BorderLayout(16, 0));
+  private final Spinner spinner = new Spinner();
+  private final JLabel loadingTitle = new JLabel(" ");
+  private final JLabel loadingStatus = new JLabel(" ");
+  private boolean chromeShown = true;
+  /** The chrome window is hidden while the app window is inactive or minimized (it must not float over other apps). */
+  private boolean chromeSuspended;
+  private java.awt.event.AWTEventListener activityHook;
+  private java.awt.event.ComponentListener chromeFollower;
+  private java.awt.event.WindowAdapter frameWatcher;
   private Thread statsThread;
 
   /**
@@ -300,6 +328,12 @@ final class PlayerOverlay extends JPanel {
     this.torrent = torrent;
     this.ctx = ctx;
     this.onBack = onBack;
+    GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+    boolean wantOverlay = !"false".equalsIgnoreCase(prefs.getProperty("player.overlay", "true"));
+    this.floating = wantOverlay && !GraphicsEnvironment.isHeadless()
+        && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
+    this.translucent = floating && !"opaque".equalsIgnoreCase(prefs.getProperty("player.overlay.style", ""))
+        && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
     // Lightweight popups/tooltips would be hidden behind the native video window.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false);
     ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
@@ -337,6 +371,7 @@ final class PlayerOverlay extends JPanel {
     }
     if (previous != null && previous != this) previous.stop();
     requestFocusInWindow();
+    attachChrome();
     chromeTimer.start();
     uiTimer.start();
     if (torrent != null) startStatsPoller();
@@ -478,6 +513,7 @@ final class PlayerOverlay extends JPanel {
     skipBar.setVisible(true);
     revalidate();
     repaint();
+    chromeLayer.relayout();
   }
 
   private void hideSkipBar() {
@@ -487,6 +523,7 @@ final class PlayerOverlay extends JPanel {
     skipBar.setVisible(false);
     revalidate();
     repaint();
+    chromeLayer.relayout();
   }
 
   private Media media() { return ctx == null ? null : ctx.media(); }
@@ -688,6 +725,7 @@ final class PlayerOverlay extends JPanel {
     upNextBar.setVisible(true);
     revalidate();
     repaint();
+    chromeLayer.relayout();
   }
 
   private void refreshUpNextText() {
@@ -700,6 +738,7 @@ final class PlayerOverlay extends JPanel {
     upNextBar.setVisible(false);
     revalidate();
     repaint();
+    chromeLayer.relayout();
   }
 
   private void cancelUpNext() {
@@ -739,6 +778,8 @@ final class PlayerOverlay extends JPanel {
     scrobble("stop");
     if (ctx != null) ctx.onStop(Double.isNaN(pos) ? 0 : pos, duration, eof);
     if (fullscreen) setFullscreen(false);
+    detachChrome();
+    spinner.setRunning(false);
     if (mpv != null) mpv.close();
     if (torrent != null) torrent.close();
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
@@ -1031,6 +1072,7 @@ final class PlayerOverlay extends JPanel {
     if (skipIntroBtn.isVisible() != show) {
       skipIntroBtn.setVisible(show);
       controlsBar.revalidate();
+      chromeLayer.relayout();
     }
   }
 
@@ -1139,15 +1181,12 @@ final class PlayerOverlay extends JPanel {
   // =====================================================================================
 
   private void buildTopBar() {
-    topBar.setBackground(Theme.BG);
-    topBar.setBorder(new EmptyBorder(12, 18, 12, 18));
-
     Theme.CircleIconButton back = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back (Esc)", 40);
     back.addActionListener(e -> goBack());
     nf(back);
 
     titleLabel.setText(title);
-    titleLabel.setFont(Theme.font(Font.BOLD, 17f));
+    titleLabel.setFont(Theme.font(Font.BOLD, 16f));
     titleLabel.setForeground(Theme.TEXT);
     statusLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
     statusLabel.setForeground(Theme.TEXT_MUTED);
@@ -1157,22 +1196,22 @@ final class PlayerOverlay extends JPanel {
     titles.add(titleLabel);
     titles.add(Box.createVerticalStrut(2));
     titles.add(statusLabel);
+    JPanel titleWrap = new JPanel(new GridBagLayout());
+    titleWrap.setOpaque(false);
+    titleWrap.add(titles);
 
-    JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
-    left.setOpaque(false);
-    left.add(back);
-    left.add(titles);
+    topLeft.add(back, BorderLayout.WEST);
+    topLeft.add(titleWrap, BorderLayout.CENTER);
 
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    right.setOpaque(false);
     if (torrent != null) {
       signalChip.set(0, "Connecting\u2026");
       signalChip.addActionListener(e -> toggleSide("stream"));
-      right.add(nf(signalChip));
+      topRight.add(nf(signalChip));
     } else {
       Theme.PillButton info = new Theme.PillButton("Stream", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.INFO);
+      info.setToolTipText("Stream details");
       info.addActionListener(e -> toggleSide("stream"));
-      right.add(nf(info));
+      topRight.add(nf(info));
     }
     if (ctx != null && !ctx.qualities().isEmpty()) {
       qualityBtn.setText("Quality: " + ctx.currentQuality());
@@ -1180,17 +1219,26 @@ final class PlayerOverlay extends JPanel {
       qualityBtn.withIcon(Theme.Icon.SLIDERS);
       qualityBtn.setToolTipText("Streaming quality (lower values transcode on the server)");
       qualityBtn.addActionListener(e -> pickQuality(qualityBtn));
-      right.add(nf(qualityBtn));
+      topRight.add(nf(qualityBtn));
     }
-    tracksBtn.compact();
-    tracksBtn.withIcon(Theme.Icon.SLIDERS);
-    tracksBtn.setToolTipText("Audio, subtitles and video tracks (C / A to cycle)");
-    tracksBtn.addActionListener(e -> toggleSide("tracks"));
-    right.add(nf(tracksBtn));
 
-    topBar.add(left, BorderLayout.WEST);
-    topBar.add(right, BorderLayout.EAST);
-    add(topBar, BorderLayout.NORTH);
+    if (floating) {
+      topLeft.setBorder(new EmptyBorder(8, 8, 8, 20));
+      topRight.setBorder(new EmptyBorder(8, 8, 8, 8));
+      chromeLayer.add(topLeft);
+      chromeLayer.add(topRight);
+    } else {
+      topLeft.setBackground(Theme.BG);
+      topRight.setBackground(Theme.BG);
+      topBar.setBackground(Theme.BG);
+      topBar.setBorder(new EmptyBorder(12, 18, 12, 18));
+      JPanel rightWrap = new JPanel(new GridBagLayout());
+      rightWrap.setOpaque(false);
+      rightWrap.add(topRight);
+      topBar.add(topLeft, BorderLayout.WEST);
+      topBar.add(rightWrap, BorderLayout.EAST);
+      add(topBar, BorderLayout.NORTH);
+    }
   }
 
   private void buildStage() {
@@ -1259,28 +1307,49 @@ final class PlayerOverlay extends JPanel {
 
   private void buildControls() {
     controlsBar.setBackground(Theme.BG);
-    controlsBar.setBorder(new EmptyBorder(10, 22, 14, 22));
-    controlsBar.add(seekBar, BorderLayout.NORTH);
+    controlsBar.setBorder(floating ? new EmptyBorder(12, 18, 12, 18) : new EmptyBorder(10, 22, 14, 22));
 
+    // Row 1: elapsed | seek bar | time left (click: total). Live streams show a LIVE chip instead.
+    for (JLabel l : new JLabel[]{elapsedLabel, remainingLabel}) {
+      l.setFont(Theme.font(Font.BOLD, 12.5f));
+      l.setForeground(Theme.TEXT_MUTED);
+    }
+    remainingLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+    remainingLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    remainingLabel.setToolTipText("Show time left / total");
+    remainingLabel.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        showRemaining = !showRemaining;
+        refreshAll();
+      }
+    });
+    seekRow.setOpaque(false);
+    seekRow.add(elapsedLabel, BorderLayout.WEST);
+    seekRow.add(seekBar, BorderLayout.CENTER);
+    seekRow.add(remainingLabel, BorderLayout.EAST);
+    controlsBar.add(seekRow, BorderLayout.NORTH);
+
+    // Row 2: transport + volume | status | actions
     playBtn.setActive(true);
     playBtn.addActionListener(e -> togglePause());
-    Theme.CircleIconButton back10 = new Theme.CircleIconButton(Theme.Icon.REPLAY, "Back 10 s (\u2190)", 38);
+    GlyphButton back10 = new GlyphButton(Glyph.BACK10, "Back 10 s (\u2190)", 40);
     back10.addActionListener(e -> seekRelative(-10));
-    Theme.CircleIconButton fwd10 = new Theme.CircleIconButton(Theme.Icon.FORWARD, "Forward 10 s (\u2192)", 38);
+    GlyphButton fwd10 = new GlyphButton(Glyph.FWD10, "Forward 10 s (\u2192)", 40);
     fwd10.addActionListener(e -> seekRelative(10));
     muteBtn.addActionListener(e -> toggleMute());
-    timeLabel.setFont(Theme.font(Font.BOLD, 13f));
-    timeLabel.setForeground(Theme.TEXT_MUTED);
-    timeLabel.setBorder(new EmptyBorder(0, 8, 0, 0));
 
-    JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     left.setOpaque(false);
     left.add(nf(playBtn));
+    left.add(Box.createHorizontalStrut(4));
     left.add(nf(back10));
     left.add(nf(fwd10));
+    left.add(Box.createHorizontalStrut(6));
     left.add(nf(muteBtn));
     left.add(volumeBar);
-    left.add(timeLabel);
+    liveChip.setVisible(false);
+    left.add(Box.createHorizontalStrut(6));
+    left.add(liveChip);
 
     JPanel center = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
     center.setOpaque(false);
@@ -1294,30 +1363,32 @@ final class PlayerOverlay extends JPanel {
     skipIntroBtn.setVisible(false);
     skipIntroBtn.addActionListener(e -> skipIntro());
 
-    GlyphButton subsBtn = new GlyphButton(Glyph.SUBTITLES, "Subtitles (C cycles)", 38);
+    GlyphButton subsBtn = new GlyphButton(Glyph.SUBTITLES, "Audio & subtitles (T)", 40);
     subsBtn.addActionListener(e -> toggleSide("tracks"));
-    GlyphButton shotBtn = new GlyphButton(Glyph.CAMERA, "Screenshot (S)", 38);
+    GlyphButton shotBtn = new GlyphButton(Glyph.CAMERA, "Screenshot (S)", 40);
     shotBtn.addActionListener(e -> takeScreenshot());
     fullscreenBtn.addActionListener(e -> setFullscreen(!fullscreen));
 
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
     right.setOpaque(false);
     right.add(nf(skipIntroBtn));
+    right.add(Box.createHorizontalStrut(4));
     right.add(nf(subsBtn));
     right.add(nf(shotBtn));
     right.add(nf(fullscreenBtn));
 
     JPanel row = new JPanel(new BorderLayout());
     row.setOpaque(false);
-    row.add(left, BorderLayout.WEST);
-    row.add(center, BorderLayout.CENTER);
-    row.add(right, BorderLayout.EAST);
+    row.add(center(left), BorderLayout.WEST);
+    row.add(center(center), BorderLayout.CENTER);
+    row.add(center(right), BorderLayout.EAST);
     controlsBar.add(row, BorderLayout.CENTER);
 
-    // "Up next" card (a Swing bar: nothing lightweight can be painted over the native video window)
+    // "Up next" card
     upNextBar.setBackground(Theme.SURFACE);
-    upNextBar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-        new EmptyBorder(10, 22, 10, 22)));
+    upNextBar.setBorder(floating ? new EmptyBorder(14, 18, 14, 16)
+        : BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+            new EmptyBorder(10, 22, 10, 22)));
     JPanel unText = new JPanel();
     unText.setOpaque(false);
     unText.setLayout(new BoxLayout(unText, BoxLayout.Y_AXIS));
@@ -1341,18 +1412,16 @@ final class PlayerOverlay extends JPanel {
     unButtons.setOpaque(false);
     unButtons.add(nf(unCancel));
     unButtons.add(nf(unPlay));
-    JPanel unBtnWrap = new JPanel(new GridBagLayout());
-    unBtnWrap.setOpaque(false);
-    unBtnWrap.add(unButtons);
     upNextBar.add(Theme.iconLabel(Theme.Icon.SKIP_NEXT, 26, Theme.GOLD), BorderLayout.WEST);
     upNextBar.add(unText, BorderLayout.CENTER);
-    upNextBar.add(unBtnWrap, BorderLayout.EAST);
+    upNextBar.add(center(unButtons), BorderLayout.EAST);
     upNextBar.setVisible(false);
 
-    // SponsorBlock "Skipped sponsor · Undo" toast / "Skip" offer (also a Swing bar)
+    // SponsorBlock "Skipped sponsor · Undo" toast / "Skip" offer
     skipBar.setBackground(Theme.SURFACE);
-    skipBar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-        new EmptyBorder(8, 22, 8, 22)));
+    skipBar.setBorder(floating ? new EmptyBorder(10, 16, 10, 12)
+        : BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+            new EmptyBorder(8, 22, 8, 22)));
     skipBarText.setFont(Theme.font(Font.BOLD, 14f));
     skipBarText.setForeground(Theme.TEXT);
     skipBarBtn.compact();
@@ -1361,14 +1430,18 @@ final class PlayerOverlay extends JPanel {
       if (r != null) r.run();
       requestFocusInWindow();
     });
-    JPanel sbWrap = new JPanel(new GridBagLayout());
-    sbWrap.setOpaque(false);
-    sbWrap.add(nf(skipBarBtn));
     skipBar.add(Theme.iconLabel(Theme.Icon.SKIP_NEXT, 22, Theme.GOLD), BorderLayout.WEST);
     skipBar.add(skipBarText, BorderLayout.CENTER);
-    skipBar.add(sbWrap, BorderLayout.EAST);
+    skipBar.add(center(nf(skipBarBtn)), BorderLayout.EAST);
     skipBar.setVisible(false);
 
+    if (floating) {
+      buildLoadingCard();
+      chromeLayer.add(controlsBar);
+      chromeLayer.add(skipBar);
+      chromeLayer.add(upNextBar);
+      return;
+    }
     JPanel bars = new JPanel();
     bars.setOpaque(false);
     bars.setLayout(new BoxLayout(bars, BoxLayout.Y_AXIS));
@@ -1381,10 +1454,36 @@ final class PlayerOverlay extends JPanel {
     add(south, BorderLayout.SOUTH);
   }
 
+  /** Centered "Connecting… / Buffering…" card shown over the (still black) video until playback runs. */
+  private void buildLoadingCard() {
+    loadingCard.setBorder(new EmptyBorder(18, 20, 18, 26));
+    loadingTitle.setFont(Theme.font(Font.BOLD, 16f));
+    loadingTitle.setForeground(Theme.TEXT);
+    loadingStatus.setFont(Theme.font(Font.PLAIN, 13f));
+    loadingStatus.setForeground(Theme.TEXT_MUTED);
+    JPanel words = new JPanel();
+    words.setOpaque(false);
+    words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+    words.add(loadingTitle);
+    words.add(Box.createVerticalStrut(4));
+    words.add(loadingStatus);
+    loadingCard.add(center(spinner), BorderLayout.WEST);
+    loadingCard.add(center(words), BorderLayout.CENTER);
+    chromeLayer.add(loadingCard);
+  }
+
+  /** Wraps {@code c} so it is vertically centered in a BorderLayout slot. */
+  private static JComponent center(JComponent c) {
+    JPanel p = new JPanel(new GridBagLayout());
+    p.setOpaque(false);
+    p.add(c);
+    return p;
+  }
+
   private void buildSidePanel() {
     sidePanel.setBackground(Theme.SIDEBAR);
     sidePanel.setPreferredSize(new Dimension(SIDE_WIDTH, 10));
-    sidePanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, Theme.BORDER));
+    if (!floating) sidePanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, Theme.BORDER));
 
     JPanel head = new JPanel(new BorderLayout(8, 0));
     head.setOpaque(false);
@@ -1412,7 +1511,8 @@ final class PlayerOverlay extends JPanel {
     sideBody.add(Theme.modernScroll(streamColumn, false), "stream");
     sidePanel.add(sideBody, BorderLayout.CENTER);
     sidePanel.setVisible(false);
-    stage.add(sidePanel, BorderLayout.EAST);
+    if (floating) chromeLayer.add(sidePanel);
+    else stage.add(sidePanel, BorderLayout.EAST);
     rebuildTracksPanel();
   }
 
@@ -1425,6 +1525,7 @@ final class PlayerOverlay extends JPanel {
     }
     stage.revalidate();
     stage.repaint();
+    chromeLayer.relayout();
     requestFocusInWindow();
   }
 
@@ -1436,6 +1537,7 @@ final class PlayerOverlay extends JPanel {
     if (!sidePanel.isVisible()) {
       sidePanel.setVisible(true);
       stage.revalidate();
+      chromeLayer.relayout();
     }
     if ("stream".equals(view)) refreshStreamPanel();
     requestFocusInWindow();
@@ -1724,15 +1826,25 @@ final class PlayerOverlay extends JPanel {
     muteBtn.setGlyph(muted || volume <= 0 ? Glyph.MUTED : Glyph.VOLUME);
     volumeBar.repaint();
     seekBar.repaint();
+
     boolean live = fileLoaded && !(duration > 0);
-    String time = live ? "LIVE" : fmt(seekBar.dragging ? seekBar.dragValue : pos) + " / " + fmt(duration);
-    if (speed != 1.0) time += "  \u00B7  " + speedText(speed);
-    timeLabel.setText(time);
-    bufferingBadge.setVisible(buffering || seeking || (!fileLoaded && mpv != null));
-    if (bufferingBadge instanceof JLabel bl) {
-      bl.setText(!fileLoaded ? "Loading" : buffering ? (bufferingState >= 0 ? "Buffering " + bufferingState + "%" : "Buffering")
-          : "Seeking");
-    }
+    double cur = seekBar.dragging ? seekBar.dragValue : pos;
+    elapsedLabel.setText(fileLoaded ? fmt(cur) : "0:00");
+    if (!(duration > 0)) remainingLabel.setText("--:--");
+    else if (showRemaining) remainingLabel.setText("-" + fmt(Math.max(0, duration - (Double.isNaN(cur) ? 0 : cur))));
+    else remainingLabel.setText(fmt(duration));
+    seekRow.setVisible(!live);
+    liveChip.setVisible(live);
+
+    String chip = !fileLoaded ? (mpv == null ? "Starting" : "Loading")
+        : buffering ? (bufferingState >= 0 ? "Buffering " + bufferingState + "%" : "Buffering")
+        : seeking ? "Seeking"
+        : speed != 1.0 ? speedText(speed) : null;
+    // The centered loading card already says "Connecting / Buffering"; the bar chip would repeat it.
+    if (floating && !eof && (!fileLoaded || (buffering && !paused))) chip = speed != 1.0 ? speedText(speed) : null;
+    bufferingBadge.setVisible(chip != null);
+    if (chip != null && bufferingBadge instanceof JLabel bl) bl.setText(chip);
+
     String status;
     if (!fileLoaded) status = mpv == null ? "Starting player\u2026" : "Opening stream\u2026";
     else if (buffering) status = "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026");
@@ -1740,10 +1852,41 @@ final class PlayerOverlay extends JPanel {
     else if (eof) status = "Finished";
     else if (paused) status = "Paused";
     else status = subtitle != null && !subtitle.isBlank() ? subtitle
-          : mediaTitle != null && !mediaTitle.equals(title) ? mediaTitle : "Playing";
+          : mediaTitle != null && !mediaTitle.equals(title) ? mediaTitle : live ? "Live" : "Playing";
     setStatus(status);
+    refreshLoadingCard();
     refreshTrackLabels();
     refreshHealth();
+  }
+
+  /** The centered loading card: while the stream opens, and while it buffers during playback. */
+  private void refreshLoadingCard() {
+    if (!floating) return;
+    boolean show = !eof && (!fileLoaded || (buffering && !paused));
+    if (show) {
+      String text;
+      if (torrent != null) {
+        TorrentStreamer.Stats st = torrentStats;
+        text = st == null ? "Finding peers\u2026"
+            : (fileLoaded ? "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "") + "  \u00B7  " : "")
+              + st.peers() + (st.peers() == 1 ? " peer" : " peers") + "  \u00B7  \u2193 " + rate(st.downloadRate());
+      } else if (!fileLoaded) {
+        String host = source == null ? null : hostOf(source.url());
+        text = mpv == null ? "Starting player\u2026"
+            : host == null || !host.contains(".") ? "Opening stream\u2026" : "Connecting to " + host + "\u2026";
+      } else {
+        text = "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026");
+      }
+      boolean changed = !text.equals(loadingStatus.getText()) || !title.equals(loadingTitle.getText());
+      loadingTitle.setText(title);
+      loadingStatus.setText(text);
+      if (changed && loadingCard.isVisible()) chromeLayer.relayout(); // width may have changed
+    }
+    if (loadingCard.isVisible() != show) {
+      loadingCard.setVisible(show);
+      chromeLayer.relayout();
+    }
+    spinner.setRunning(show);
   }
 
   private void setStatus(String s) {
@@ -1817,29 +1960,145 @@ final class PlayerOverlay extends JPanel {
     }
     fullscreenBtn.setActive(on);
     fullscreenBtn.setToolTipText(on ? "Exit fullscreen (F / Esc)" : "Fullscreen (F)");
+    SwingUtilities.invokeLater(this::syncChrome);
     activity();
     requestFocusInWindow();
   }
 
   private void activity() {
     lastActivity = System.currentTimeMillis();
-    if (fullscreen && !controlsBar.isVisible()) showChrome(true);
+    if (!chromeShown) showChrome(true);
   }
 
+  /** Hides the controls after 3 s without mouse/keyboard activity (floating: always; docked: in fullscreen). */
   private void autoHideChrome() {
-    if (!fullscreen) return;
+    if (!chromeShown) return;
+    if (!floating && !fullscreen) return;
     boolean idle = System.currentTimeMillis() - lastActivity > 3000;
-    if (idle && !paused && !seekBar.dragging && controlsBar.isVisible()) showChrome(false);
+    boolean keep = paused || eof || !fileLoaded || seekBar.dragging || sidePanel.isVisible() || !embedded
+        || upNextShown || pointerOverChrome();
+    if (idle && !keep) showChrome(false);
   }
 
   private void showChrome(boolean show) {
-    controlsBar.setVisible(show);
-    topBar.setVisible(show);
+    chromeShown = show;
+    if (floating) {
+      topLeft.setVisible(show);
+      topRight.setVisible(show);
+      controlsBar.setVisible(show);
+      chromeLayer.relayout();
+    } else {
+      controlsBar.setVisible(show);
+      topBar.setVisible(show);
+      revalidate();
+      repaint();
+    }
     Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
     videoCanvas.setCursor(c);
     setCursor(c);
-    revalidate();
-    repaint();
+  }
+
+  private boolean pointerOverChrome() {
+    if (!floating || chromeWindow == null || !chromeWindow.isShowing()) return false;
+    try {
+      PointerInfo pi = MouseInfo.getPointerInfo();
+      if (pi == null) return false;
+      Point p = new Point(pi.getLocation());
+      SwingUtilities.convertPointFromScreen(p, chromeLayer);
+      for (Component c : chromeLayer.getComponents()) {
+        if (c.isVisible() && c.getBounds().contains(p)) return true;
+      }
+    } catch (RuntimeException ignored) {}
+    return false;
+  }
+
+  // ---------------------------------------------------------------- floating chrome window
+
+  /** Creates the chrome window over the video and keeps it in place. EDT; floating mode only. */
+  private void attachChrome() {
+    if (!floating || chromeWindow != null) return;
+    JWindow w = new JWindow(frame);
+    w.setType(Window.Type.UTILITY);        // stays with (and above) the app window, no taskbar entry
+    w.setFocusableWindowState(false);      // clicks never take keyboard focus from the player
+    w.setAutoRequestFocus(false);
+    if (translucent) {
+      try {
+        w.setBackground(new Color(0, 0, 0, 0));
+      } catch (RuntimeException | Error ex) { // per-pixel translucency refused: cards are drawn solid
+        chromeLayer.solid = true;
+      }
+    } else {
+      chromeLayer.solid = true;
+    }
+    chromeLayer.setOpaque(false);
+    w.setContentPane(chromeLayer);
+    chromeWindow = w;
+
+    chromeFollower = new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) { syncChrome(); }
+      @Override public void componentMoved(java.awt.event.ComponentEvent e) { syncChrome(); }
+      @Override public void componentShown(java.awt.event.ComponentEvent e) { syncChrome(); }
+      @Override public void componentHidden(java.awt.event.ComponentEvent e) { syncChrome(); }
+    };
+    addComponentListener(chromeFollower);
+    frame.addComponentListener(chromeFollower);
+    frameWatcher = new java.awt.event.WindowAdapter() {
+      @Override public void windowActivated(java.awt.event.WindowEvent e) { setChromeSuspended(false); }
+      @Override public void windowDeiconified(java.awt.event.WindowEvent e) { setChromeSuspended(false); }
+      @Override public void windowIconified(java.awt.event.WindowEvent e) { setChromeSuspended(true); }
+      @Override public void windowDeactivated(java.awt.event.WindowEvent e) {
+        // Keep it while one of our own windows (dialogs, menus) takes over; hide it for other apps.
+        Window to = e.getOppositeWindow();
+        boolean ours = false;
+        for (Window o = to; o != null; o = o.getOwner()) if (o == frame) ours = true;
+        if (!ours) setChromeSuspended(true);
+      }
+    };
+    frame.addWindowListener(frameWatcher);
+    // Mouse movement over the cards counts as activity (the canvas only sees moves over the bare video).
+    activityHook = ev -> {
+      if (ev.getSource() instanceof Component c && SwingUtilities.getWindowAncestor(c) == chromeWindow) activity();
+    };
+    Toolkit.getDefaultToolkit().addAWTEventListener(activityHook,
+        AWTEvent.MOUSE_MOTION_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_WHEEL_EVENT_MASK);
+    chromeSuspended = !frame.isActive();
+    SwingUtilities.invokeLater(this::syncChrome);
+  }
+
+  private void detachChrome() {
+    if (chromeWindow == null) return;
+    removeComponentListener(chromeFollower);
+    frame.removeComponentListener(chromeFollower);
+    frame.removeWindowListener(frameWatcher);
+    Toolkit.getDefaultToolkit().removeAWTEventListener(activityHook);
+    chromeWindow.setVisible(false);
+    chromeWindow.dispose();
+    chromeWindow = null;
+  }
+
+  private void setChromeSuspended(boolean s) {
+    if (chromeSuspended == s) return;
+    chromeSuspended = s;
+    syncChrome();
+  }
+
+  /** Places the chrome window exactly over the video area (this panel), or hides it. */
+  private void syncChrome() {
+    JWindow w = chromeWindow;
+    if (w == null) return;
+    if (stopped || !isShowing() || chromeSuspended || getWidth() < 50 || getHeight() < 50) {
+      if (w.isVisible()) w.setVisible(false);
+      return;
+    }
+    Point p = getLocationOnScreen();
+    Rectangle r = new Rectangle(p.x, p.y, getWidth(), getHeight());
+    if (!r.equals(w.getBounds()) || chromeLayer.getWidth() != r.width || chromeLayer.getHeight() != r.height) {
+      w.setBounds(r);
+      chromeLayer.setSize(r.width, r.height); // before the window's first layout pass
+      chromeLayer.relayout();
+    } else {
+      chromeLayer.applyShape();
+    }
   }
 
   private static Cursor blank;
@@ -2222,7 +2481,155 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
-  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA }
+
+  // =====================================================================================
+  // Floating chrome building blocks
+  // =====================================================================================
+
+  private static final int CARD_RADIUS = 20;
+
+  /**
+   * A control group. Floating: a rounded card (see-through when the window is translucent). Docked: a flat bar in its
+   * background color, as before.
+   */
+  private final class Card extends JPanel {
+    Card(LayoutManager layout) {
+      super(layout);
+      setOpaque(false);
+      setBackground(Theme.BG);
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      if (!floating) {
+        g2.setColor(getBackground());
+        g2.fillRect(0, 0, getWidth(), getHeight());
+      } else {
+        boolean seeThrough = translucent && !chromeLayer.solid;
+        Color base = getBackground();
+        // Solid cards get no anti-aliased edge (the window shape is a hard edge already).
+        g2.setColor(seeThrough ? Theme.alpha(base, this == sidePanel ? 246 : 236) : base);
+        g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), CARD_RADIUS, CARD_RADIUS));
+        g2.setColor(Theme.alpha(Theme.TEXT, 24));
+        g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, CARD_RADIUS, CARD_RADIUS));
+      }
+      g2.dispose();
+    }
+  }
+
+  /** Content of the chrome window: positions the cards over the video and shapes the window to them. */
+  private final class ChromeLayer extends JPanel {
+    /** Cards are painted opaque (no per-pixel translucency available). */
+    boolean solid;
+
+    ChromeLayer() {
+      super(null);
+      setOpaque(false);
+    }
+
+    /** Re-positions the cards and re-applies the window shape (call after any card's visibility/size changes). */
+    void relayout() {
+      if (!floating) return;
+      doLayout();
+      applyShape();
+      repaint();
+    }
+
+    @Override public void doLayout() {
+      int w = getWidth();
+      int h = getHeight();
+      if (w <= 0 || h <= 0) return;
+      int m = w < 760 ? 10 : 16;
+      boolean side = sidePanel.isVisible();
+      int sideW = side ? Math.min(SIDE_WIDTH, w - 2 * m) : 0;
+      int right = side ? w - m - sideW - 12 : w - m; // right edge of the area left of the drawer
+      if (side) sidePanel.setBounds(w - m - sideW, m, sideW, h - 2 * m);
+
+      Dimension tr = topRight.getPreferredSize();
+      Dimension tl = topLeft.getPreferredSize();
+      int topH = Math.max(tl.height, tr.height);
+      topRight.setBounds(right - tr.width, m, tr.width, topH);
+      int tlMax = Math.max(180, right - m - (topRight.isVisible() ? tr.width + 12 : 0));
+      topLeft.setBounds(m, m, Math.min(tl.width, tlMax), topH);
+
+      int bw = Math.max(200, right - m);
+      int bh = controlsBar.getPreferredSize().height;
+      controlsBar.setBounds(m, h - m - bh, bw, bh);
+
+      int y = (controlsBar.isVisible() ? h - m - bh : h - m) - 12;
+      for (Card c : new Card[]{upNextBar, skipBar}) {
+        if (!c.isVisible()) continue;
+        Dimension d = c.getPreferredSize();
+        int cw = Math.min(Math.max(d.width, 380), Math.min(640, bw));
+        c.setBounds(right - cw, y - d.height, cw, d.height);
+        y -= d.height + 10;
+      }
+
+      if (loadingCard.isVisible()) {
+        Dimension d = loadingCard.getPreferredSize();
+        int cw = Math.min(Math.max(d.width, 340), bw);
+        loadingCard.setBounds(m + (bw - cw) / 2, Math.max(m, (h - d.height) / 2), cw, d.height);
+      }
+      for (Component c : getComponents()) if (c.isVisible()) c.validate();
+    }
+
+    /** Window shape = the visible cards, so everything else (the bare video) gets the clicks. */
+    void applyShape() {
+      JWindow win = chromeWindow;
+      if (win == null) return;
+      java.awt.geom.Area area = new java.awt.geom.Area();
+      for (Component c : getComponents()) {
+        if (!c.isVisible() || c.getWidth() <= 0 || c.getHeight() <= 0) continue;
+        area.add(new java.awt.geom.Area(new RoundRectangle2D.Float(c.getX(), c.getY(), c.getWidth(), c.getHeight(),
+            CARD_RADIUS, CARD_RADIUS)));
+      }
+      boolean canShow = !area.isEmpty() && !stopped && !chromeSuspended && PlayerOverlay.this.isShowing();
+      if (!canShow) {
+        if (win.isVisible()) win.setVisible(false);
+        return;
+      }
+      try {
+        win.setShape(area);
+      } catch (RuntimeException ex) {
+        return; // shaping refused at runtime: keep the window hidden rather than covering the video
+      }
+      if (!win.isVisible()) win.setVisible(true);
+    }
+  }
+
+  /** Indeterminate progress ring for the loading card. */
+  private static final class Spinner extends JComponent {
+    private final Timer timer = new Timer(33, e -> repaint());
+    private double angle;
+
+    Spinner() {
+      setOpaque(false);
+      setPreferredSize(new Dimension(36, 36));
+    }
+
+    void setRunning(boolean on) {
+      if (on && !timer.isRunning()) timer.start();
+      else if (!on && timer.isRunning()) timer.stop();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      angle = (angle + 9) % 360;
+      int d = Math.min(getWidth(), getHeight()) - 6;
+      int x = (getWidth() - d) / 2;
+      int y = (getHeight() - d) / 2;
+      g2.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g2.setColor(Theme.alpha(Theme.TEXT, 30));
+      g2.drawOval(x, y, d, d);
+      g2.setColor(Theme.GOLD);
+      g2.draw(new java.awt.geom.Arc2D.Double(x, y, d, d, -angle, 100, java.awt.geom.Arc2D.OPEN));
+      g2.dispose();
+    }
+  }
+
+  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA, BACK10, FWD10 }
 
   /** Circle button with glyphs Theme.Icon doesn't have (speaker, CC, camera). */
   private static final class GlyphButton extends JButton {
@@ -2289,6 +2696,31 @@ final class PlayerOverlay extends JPanel {
           g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.62, y + s * 0.5, x + s * 0.8, y + s * 0.5));
           g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.2, y + s * 0.68, x + s * 0.36, y + s * 0.68));
           g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.48, y + s * 0.68, x + s * 0.8, y + s * 0.68));
+        }
+        case BACK10, FWD10 -> {
+          // Circular arrow (open at the top) with "10" inside: counter-clockwise for back, clockwise for forward.
+          boolean back = glyph == Glyph.BACK10;
+          double cx = ox + d / 2.0;
+          double cy = oy + d / 2.0;
+          double r = d * 0.3;
+          g2.setStroke(new BasicStroke((float) (d * 0.045), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+          double startDeg = back ? 115 : 65;   // gap at the top; the arrowhead sits at the start of the arc
+          double extent = back ? 290 : -290;
+          g2.draw(new java.awt.geom.Arc2D.Double(cx - r, cy - r, 2 * r, 2 * r, startDeg, extent, java.awt.geom.Arc2D.OPEN));
+          double a = Math.toRadians(startDeg);
+          double ax = cx + r * Math.cos(a);
+          double ay = cy - r * Math.sin(a);
+          double head = d * 0.11;
+          double dir = back ? 1 : -1; // arrowhead points away from the arc, along the tangent
+          Path2D ah = new Path2D.Double();
+          ah.moveTo(ax + dir * head, ay - head * 0.35);
+          ah.lineTo(ax, ay);
+          ah.lineTo(ax + dir * head * 0.2, ay + head);
+          g2.draw(ah);
+          g2.setFont(Theme.font(Font.BOLD, (float) (d * 0.24)));
+          FontMetrics fm = g2.getFontMetrics();
+          String t = "10";
+          g2.drawString(t, (float) (cx - fm.stringWidth(t) / 2.0), (float) (cy + fm.getAscent() * 0.36));
         }
         case CAMERA -> {
           g2.draw(new RoundRectangle2D.Double(x, y + s * 0.24, s, s * 0.66, s * 0.18, s * 0.18));
