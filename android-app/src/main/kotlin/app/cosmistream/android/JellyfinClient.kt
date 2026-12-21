@@ -539,6 +539,15 @@ internal class JellyfinClient(
         return o
     }
 
+    /** Original-file download URL (GET /Items/{id}/Download); credentials go in [downloadHeaders]. */
+    fun downloadUrl(itemId: String): String = "${requireSession().server}/Items/${enc(itemId)}/Download"
+
+    /** Header lines for [downloadUrl]: the same auth as [download] (MediaBrowser Authorization + legacy X-Emby-Token). */
+    fun downloadHeaders(): List<String> {
+        val s = requireSession()
+        return listOf("Authorization: ${authHeader(s.token)}", "X-Emby-Token: ${quoteParam(s.token)}")
+    }
+
     /**
      * Downloads the original file of [itemId] (GET /Items/{id}/Download) into [dest] (written to a temp file first).
      * [onProgress] gets (bytes, total or -1) and returns false to cancel (throws [JellyfinException] "Cancelled").

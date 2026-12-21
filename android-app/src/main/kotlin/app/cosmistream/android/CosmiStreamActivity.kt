@@ -284,6 +284,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         cb?.invoke(granted)
         refreshNotifyPage()
     }
+    /** Storage Access Framework picker (videos, subtitles); [onDocumentPicked] is set right before launching. */
+    private var onDocumentPicked: ((Uri?) -> Unit)? = null
+    /** A system picker covers the activity: onStop must not tear the player down meanwhile. */
+    private var pickingDocument = false
+    private val pickDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pickingDocument = false
+        val cb = onDocumentPicked
+        onDocumentPicked = null
+        cb?.invoke(uri)
+    }
+    /** Opened local files / links with their resume position (persisted as "recent_files"). */
+    private var recentFiles: List<RecentFile> = emptyList()
+    private val downloadsListener: () -> Unit = { downloadsRefresh?.invoke() }
+    /** Updates the Downloads screen in place while it is shown. */
+    private var downloadsRefresh: (() -> Unit)? = null
     // Settings -> Notifications (main thread only)
     private val notifierPrefs by lazy { ReleaseNotifications.notifierPrefs(this) }
     private val notifierPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -404,6 +419,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedState()
+        recentFiles = RecentFiles.decode(prefs.getString("recent_files", null))
+        Downloads.init(applicationContext)
+        Downloads.addListener(downloadsListener)
+        // Opened from "Open with", a link or a download notification (not when re-created after process death).
+        val external = intent?.takeIf { savedInstanceState == null && isExternalIntent(it) }
         loadCatalogs()
         if (jellyfin != null) loadJellyfinHome()
         deepLinkNotice = parseMediaDeepLink(intent?.data)
@@ -445,11 +465,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
 
-        val skipGate = deepLinkNotice != null || detailsLink != null ||
+        val skipGate = deepLinkNotice != null || detailsLink != null || external != null ||
             (prefs.getBoolean("remember_profile", false) && prefs.contains("active_profile"))
         if (skipGate) renderShell() else renderProfileGate(fromShell = false)
         // Opened from a release notification: straight to that title (Back returns to Home).
         detailsLink?.let { openDetailsLink(it) }
+        external?.let { handleExternalIntent(it) }
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
@@ -461,6 +482,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         setIntent(intent)
         // A release notification tapped while the app is open (CLEAR_TOP | SINGLE_TOP delivers it here).
         DetailsLink.parse(intent.data?.toString())?.let { openDetailsLink(it) }
+        if (isExternalIntent(intent)) handleExternalIntent(intent)
     }
 
     private fun openDetailsLink(link: DetailsLink) {
@@ -477,7 +499,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         super.onStop()
         // Don't keep leeching/seeding (or holding the decoder) in the background. Leave the player for its
         // exit screen (details / shell / live TV) so coming back shows a usable UI, not a dead player view.
-        if (!isChangingConfigurations && (mpvPlayer != null || torrentStreamer != null)) {
+        if (!isChangingConfigurations && !pickingDocument && (mpvPlayer != null || torrentStreamer != null)) {
             val exit = playerExit
             playerExit = null
             stopPlayerTick()
@@ -494,6 +516,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         mainHandler.removeCallbacks(libraryRefresh)
         notifierPrefs.unregisterOnSharedPreferenceChangeListener(notifierPrefsListener)
+        Downloads.removeListener(downloadsListener)
         executor.shutdownNow()
         netExecutor.shutdownNow()
         imageExecutor.shutdownNow()
@@ -1143,6 +1166,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun resetTransientState() {
         screenTag = ""
+        downloadsRefresh = null
         jfHomeSection = null
         jfLibSection = null
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -2319,6 +2343,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun buildLibrary(body: LinearLayout) {
         pageHeader(body, "Library", showBack = false)
+        buildLocalSection(body)
         if (jellyfin != null) {
             val section = vbox()
             jfLibSection = section
@@ -2595,9 +2620,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                         for (st in results) {
                             val isTorrent = st.url == null
                             val subtitle = listOfNotNull(shortEp(epCode), st.addon).joinToString(" · ")
+                            val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
+                            val canDownload = isTorrent || DownloadMath.isDownloadableUrl(st.url)
+                            val onDownload: (() -> Unit)? = if (!canDownload) null else { ->
+                                if (isTorrent) confirmTorrentNotice { downloadStream(item.title, epLabel, st) } else downloadStream(item.title, epLabel, st)
+                            }
                             val card = streamCard(st.addon, st.name.lineSequence().firstOrNull()?.take(14) ?: "",
                                 st.title.ifBlank { item.title },
-                                if (isTorrent) "Torrent · streamed via the built-in engine" else (runCatching { Uri.parse(st.url).host }.getOrNull() ?: "")) {
+                                if (isTorrent) "Torrent · streamed via the built-in engine" else (runCatching { Uri.parse(st.url).host }.getOrNull() ?: ""),
+                                onDownload) {
                                 if (isTorrent) {
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
                                 } else {
@@ -2833,7 +2864,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
-    private fun streamCard(provider: String, quality: String, title: String, sub: String, onClick: () -> Unit): View {
+    private fun streamCard(provider: String, quality: String, title: String, sub: String, onDownload: (() -> Unit)? = null, onClick: () -> Unit): View {
         val card = hbox().apply {
             background = interactiveBg(surfaceColor(), 18)
             setPadding(dp(16), dp(14), dp(14), dp(14))
@@ -2849,7 +2880,44 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(right, lp(0, WRAP) { weight = 1f })
         card.addView(icon(R.drawable.ic_play, 22, accentColor()), lp(dp(22), dp(22)) { marginStart = dp(8) })
         clickable(card, onClick)
-        return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+        if (onDownload == null) return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+        // Separate D-pad stop next to the card: right from the card reaches Download.
+        val wrap = hbox()
+        wrap.addView(card, lp(0, WRAP) { weight = 1f })
+        val dl = FrameLayout(this).apply {
+            background = interactiveBg(surfaceColor(), 18)
+            addView(icon(R.drawable.ic_download, 22, textColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            contentDescription = "Download"
+        }
+        clickable(dl, onDownload)
+        wrap.addView(dl, lp(dp(56), MATCH) { marginStart = dp(8) })
+        return wrap.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+    }
+
+    /** Queues an add-on stream (direct file or torrent) for download. */
+    private fun downloadStream(title: String, epLabel: String, st: AddonStream) {
+        val hash = st.infoHash
+        val msg = if (st.url == null && hash != null) {
+            Downloads.enqueueTorrent(this, title, epLabel, st.addon, hash, st.fileIdx, st.trackers)
+        } else {
+            Downloads.enqueueHttp(this, title, epLabel, st.addon, st.url ?: return)
+        }
+        downloadQueued(msg)
+    }
+
+    /** Toast for an enqueue result; asks once for the notification permission (progress / finished alerts). */
+    private fun downloadQueued(error: String?) {
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val waiting = Downloads.list().firstOrNull()?.state == DlState.WAITING_NETWORK
+        Toast.makeText(this, if (waiting) "Added to Downloads · ${Downloads.waitingReason().lowercase()}" else "Added to Downloads",
+            Toast.LENGTH_SHORT).show()
+        if (!prefs.getBoolean("dl_notify_asked", false)) {
+            prefs.edit().putBoolean("dl_notify_asked", true).apply()
+            requestNotifyPermission()
+        }
     }
 
     // endregion
@@ -3935,6 +4003,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                 toggleViews["item"] = circle
                 actionsRow.addView(action, lp(dp(96), WRAP))
                 if (focus) circle.requestFocus()
+            }
+            // Original file of the movie / the episode the main button plays (GET /Items/{id}/Download).
+            val dlTarget = playTarget()?.takeIf { x -> x.isPlayable && x.mediaType != "Audio" }
+            if (dlTarget != null) {
+                actionsRow.addView(roundAction(R.drawable.ic_download, "Download", false) {
+                    val label = listOf(jfEpLabel(dlTarget), if (dlTarget.isEpisode) dlTarget.name else "").filter { x -> x.isNotBlank() }.joinToString(" · ")
+                    val msg = runCatching {
+                        Downloads.enqueueHttp(this, jfDisplayTitle(dlTarget), label, "Jellyfin", c.downloadUrl(dlTarget.id), c.downloadHeaders())
+                    }.getOrElse { e -> jfError(e) }
+                    downloadQueued(msg)
+                }, lp(dp(96), WRAP))
             }
             actionsRow.visibility = if (actionsRow.childCount > 0) View.VISIBLE else View.GONE
         }
@@ -5714,6 +5793,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     PAGE_DATA -> buildAdvancedPage(body)
                     PAGE_JELLYFIN -> buildJellyfinPage(body)
                     PAGE_NOTIFY -> buildNotifyPage(body)
+                    PAGE_DOWNLOADS -> buildDownloadsSettingsPage(body)
                 }
             }
         }
@@ -5757,6 +5837,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(groupLabel("App"))
         body.addView(group(listOf(
             row(PAGE_NOTIFY, notifySummary(), R.drawable.ic_notifications) { openSettings(PAGE_NOTIFY) },
+            row(PAGE_DOWNLOADS, downloadsSummary(), R.drawable.ic_download) { openSettings(PAGE_DOWNLOADS) },
             row(PAGE_UPDATES, if (latestVersion != null) "v$latestVersion available" else "v$CURRENT_VERSION", R.drawable.ic_download) { openSettings(PAGE_UPDATES) },
             row(PAGE_DATA, "Startup behaviour and local data", R.drawable.ic_build) { openSettings(PAGE_DATA) }
         ), hasIcons = true))
@@ -6397,6 +6478,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         torrent: AddonStream? = null,
         startPositionMs: Long = 0L,
         jellyfin: JfPlayback? = null,
+        /** Saves the resume position of a local file / download (called once when the player closes). */
+        onProgress: ((Long, Long) -> Unit)? = null,
         onExit: () -> Unit
     ) {
         resetTransientState()
@@ -6433,7 +6516,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             player.setHttpHeaders(jellyfin.headers)
             player.setExternalSubtitles(jellyfin.subtitles)
         }
-        if (url != null) player.load(url, startPositionMs)
+        // content:// documents go to mpv as a file descriptor, or (fallback) over the loopback server.
+        var localViaHttp = false
+        fun playable(u: String): String = LocalMedia.mpvUrl(this, u, localViaHttp) ?: u
+        if (url != null) player.load(playable(url), startPositionMs)
         if (jellyfin != null) {
             // Runs once from releasePlayer() (after a final poll): tell the server where playback stopped, and end
             // this device's transcode so the server stops encoding.
@@ -6452,6 +6538,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 if (started) jfHomeStale = true
             }
+        } else if (onProgress != null) {
+            progressRecorder = { if (player.durationMs > 0L) onProgress(player.positionMs, player.durationMs) }
         } else if (item != null) {
             progressRecorder = { recordProgress(item, player.positionMs, player.durationMs) }
         }
@@ -6677,7 +6765,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             } else if (jellyfin != null) {
                 player.load(jellyfin.url, resumeMs)
             } else if (url != null) {
-                player.load(url, resumeMs)
+                player.load(playable(url), resumeMs)
             }
         }
         errorBox.addView(retryPill, lp(WRAP, WRAP) { topMargin = dp(16) })
@@ -6786,7 +6874,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun signed(ms: Long) = (if (ms > 0) "+" else if (ms < 0) "−" else "") + String.format(java.util.Locale.US, "%.2f s", kotlin.math.abs(ms) / 1000.0)
 
         clickable(audioChip) { openSheet("Audio track", audioChip) { trackRows("audio", allowOff = false) } }
-        clickable(subsChip) { openSheet("Subtitles", subsChip) { trackRows("sub", allowOff = true) } }
+        clickable(subsChip) {
+            openSheet("Subtitles", subsChip) {
+                trackRows("sub", allowOff = true) + SheetRow("Add subtitle file…", "SRT, ASS or VTT from this device") {
+                    openDocument(arrayOf("*/*")) { uri ->
+                        if (mpvPlayer !== player) return@openDocument
+                        val name = LocalMedia.displayName(this, uri)
+                        // fd first; a copy in the cache (subtitles are small) lets mpv also go by the file extension.
+                        val ok = LocalMedia.subtitleFd(this, uri)?.let { player.addSubtitleFile(it, name) } == true ||
+                            LocalMedia.copySubtitle(this, uri)?.let { player.addSubtitleFile(it.path, name) } == true
+                        Toast.makeText(this, if (ok) "Subtitle added: $name" else "Couldn't load that subtitle file", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
         clickable(videoChip) { openSheet("Video track", videoChip) { trackRows("video", allowOff = false) } }
         clickable(speedChip) {
             openSheet("Playback speed", speedChip) {
@@ -7127,7 +7228,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (sheet.visibility == View.VISIBLE && sheetOpener in listOf(audioChip, subsChip, videoChip)) renderSheet(-1)
         }
         onPlayerError = { message, httpStatus ->
-            if (!jfHandleError(message, httpStatus)) showError(message)
+            if (url != null && LocalMedia.isContent(url) && !localViaHttp) {
+                // mpv couldn't use the document's file descriptor: serve it over loopback instead.
+                localViaHttp = true
+                if (player.positionMs > 0L) resumeMs = player.positionMs
+                player.load(playable(url), resumeMs)
+            } else if (!jfHandleError(message, httpStatus)) {
+                showError(message)
+            }
         }
 
         var torrentCard: View? = null
@@ -7493,6 +7601,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
+        // Local files / downloads served to the player over loopback are only reachable while it plays.
+        if (mpvPlayer != null) LocalMedia.server.unpublishAll()
         playerKeyHandler = null
         playerHideRunnable?.let { mainHandler.removeCallbacks(it) }
         playerHideRunnable = null
@@ -7513,6 +7623,413 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun stopPlayerTick() {
         playerTickRunnable?.let { mainHandler.removeCallbacks(it) }
         playerTickRunnable = null
+    }
+
+    // endregion
+
+    // region local files & downloads
+
+    /** "Open with" (video file / link) or a download notification. */
+    private fun isExternalIntent(intent: Intent): Boolean = when (intent.action) {
+        Downloads.ACTION_OPEN, Downloads.ACTION_SHOW -> true
+        Intent.ACTION_VIEW -> intent.data?.scheme?.lowercase() in setOf("content", "file", "http", "https")
+        else -> false
+    }
+
+    private fun handleExternalIntent(intent: Intent) {
+        when (intent.action) {
+            Downloads.ACTION_OPEN -> {
+                val id = intent.getStringExtra(Downloads.EXTRA_ID)
+                if (id != null && Downloads.get(id)?.state == DlState.COMPLETED) playDownload(id) { renderDownloads { renderShell() } }
+                else renderDownloads { renderShell() }
+            }
+            Downloads.ACTION_SHOW -> renderDownloads { renderShell() }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                // A grant from "Open with" can sometimes be made persistent (only when the sender allowed it).
+                val persisted = uri.scheme.equals("content", true) &&
+                    (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 && LocalMedia.persistRead(this, uri)
+                openLocalMedia(uri, persisted)
+            }
+        }
+        // Handled once: a configuration change or Back must not replay it.
+        intent.action = Intent.ACTION_MAIN
+        intent.data = null
+    }
+
+    /** Opens the system file picker; [onPicked] runs when the user picked something. */
+    private fun openDocument(types: Array<String>, onPicked: (Uri) -> Unit) {
+        onDocumentPicked = { uri -> if (uri != null) onPicked(uri) }
+        pickingDocument = true
+        try {
+            pickDocument.launch(types)
+        } catch (e: Exception) {
+            // No DocumentsUI (some Android TV builds).
+            pickingDocument = false
+            onDocumentPicked = null
+            Toast.makeText(this, "This device has no file picker. Open the video from a file manager with \"Open with\" instead.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun pickVideoFile() {
+        openDocument(LocalMedia.VIDEO_MIME_TYPES) { uri ->
+            openLocalMedia(uri, LocalMedia.persistRead(this, uri))
+        }
+    }
+
+    /** Plays a local document / file / link in the player, resuming where it was left (Recent files). */
+    private fun openLocalMedia(uri: Uri, persisted: Boolean, onExit: () -> Unit = { renderShell() }) {
+        val key = uri.toString()
+        val name = LocalMedia.displayName(this, uri)
+        val old = recentFiles.firstOrNull { it.uri == key }
+        saveRecent(RecentFiles.upsert(recentFiles, RecentFile(key, name, old?.positionMs ?: 0L, old?.durationMs ?: 0L,
+            System.currentTimeMillis(), persisted)))
+        val sub = when (uri.scheme?.lowercase()) {
+            "http", "https" -> uri.host ?: "Link"
+            else -> "Local file"
+        }
+        openPlayer(name, sub, key, null, startPositionMs = old?.resumeMs ?: 0L,
+            onProgress = { pos, dur -> saveRecent(RecentFiles.withProgress(recentFiles, key, pos, dur, System.currentTimeMillis())) },
+            onExit = onExit)
+    }
+
+    private fun saveRecent(list: List<RecentFile>) {
+        for (gone in RecentFiles.dropped(recentFiles, list)) {
+            if (gone.persisted) LocalMedia.releaseRead(this, Uri.parse(gone.uri))
+        }
+        recentFiles = list
+        prefs.edit().putString("recent_files", RecentFiles.encode(list)).apply()
+    }
+
+    /** Library: Open file / Downloads actions and the Recent files list. */
+    private fun buildLocalSection(body: LinearLayout) {
+        val actions = hbox().apply { setPadding(dp(20), dp(2), dp(20), dp(6)) }
+        actions.addView(pill("Open file", primary = false) { pickVideoFile() }.apply { contentDescription = "Open a video file" })
+        val active = Downloads.list().count { it.state.isActive }
+        actions.addView(pill(if (active > 0) "Downloads · $active" else "Downloads", primary = false) {
+            renderDownloads { renderShell() }
+        }, lp(WRAP, WRAP) { marginStart = dp(10) })
+        body.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(actions)
+        })
+        if (recentFiles.isEmpty()) return
+        body.addView(sectionTitle("Recent files", "Clear") {
+            AlertDialog.Builder(this)
+                .setTitle("Clear recent files?")
+                .setMessage("The files themselves aren't touched.")
+                .setPositiveButton("Clear") { _, _ -> saveRecent(emptyList()); renderShell() }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+        val list = vbox().apply { setPadding(dp(12), 0, dp(12), 0) }
+        for (rf in recentFiles.take(8)) {
+            val row = hbox().apply {
+                background = interactiveBg(Color.TRANSPARENT, 14)
+                setPadding(dp(12), dp(10), dp(4), dp(10))
+            }
+            row.addView(iconTile(R.drawable.ic_movie, 40))
+            val col = vbox().apply { setPadding(dp(14), 0, dp(8), 0) }
+            col.addView(text(rf.name, 15.5f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE })
+            val where = if (rf.uri.startsWith("http")) (Uri.parse(rf.uri).host ?: "Link") else "Local file"
+            val detail = if (rf.resumeMs > 0L) "Resume at ${formatTime(rf.resumeMs)} · ${rf.percent}% · $where" else where
+            col.addView(text(detail, 13f, mutedColor(), tfRegular).apply { setPadding(0, dp(3), 0, 0) })
+            row.addView(col, lp(0, WRAP) { weight = 1f })
+            clickable(row) { openLocalMedia(Uri.parse(rf.uri), rf.persisted) }
+            row.contentDescription = "Play ${rf.name}"
+            val remove = FrameLayout(this).apply {
+                background = interactiveBg(Color.TRANSPARENT, 999)
+                addView(icon(R.drawable.ic_close, 20, mutedColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                contentDescription = "Remove ${rf.name} from recent files"
+            }
+            clickable(remove) {
+                saveRecent(RecentFiles.remove(recentFiles, rf.uri))
+                renderShell()
+            }
+            val line = hbox()
+            line.addView(row, lp(0, WRAP) { weight = 1f })
+            line.addView(remove, lp(dp(44), dp(44)) { marginStart = dp(4) })
+            list.addView(line, lp(MATCH, WRAP) { bottomMargin = dp(2) })
+        }
+        body.addView(list)
+    }
+
+    private fun downloadsSummary(): String {
+        val all = Downloads.list()
+        val active = all.count { it.state.isActive }
+        val done = all.count { it.state == DlState.COMPLETED }
+        return when {
+            active > 0 -> "$active in progress" + if (done > 0) " · $done downloaded" else ""
+            done > 0 -> "$done downloaded"
+            else -> if (Downloads.wifiOnly()) "Wi-Fi only" else "Any network"
+        }
+    }
+
+    /** Plays finished download [id] (or a torrent while it downloads) and remembers the position. */
+    private fun playDownload(id: String, onExit: () -> Unit) {
+        val r = Downloads.get(id) ?: return
+        val url = Downloads.playableUrl(id)
+        if (url == null) {
+            Toast.makeText(this, if (r.state == DlState.COMPLETED) "The downloaded file is missing" else "Nothing to play yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val start = if (r.positionMs >= 5_000L && (r.durationMs <= 0L || r.positionMs < r.durationMs - 15_000L)) r.positionMs else 0L
+        openPlayer(r.title, r.subtitle.ifBlank { if (r.state == DlState.COMPLETED) "Downloaded" else "Downloading" }, url, null,
+            startPositionMs = start, onProgress = { pos, dur -> Downloads.setPosition(id, pos, dur) }, onExit = onExit)
+    }
+
+    private fun downloadStatus(r: DownloadRecord): String {
+        val live = Downloads.live(r.id)
+        val parts = ArrayList<String>()
+        val size = when {
+            r.totalBytes > 0 -> "${formatBytes(r.doneBytes)} of ${formatBytes(r.totalBytes)}"
+            r.doneBytes > 0 -> formatBytes(r.doneBytes)
+            else -> null
+        }
+        val peers = if (r.isTorrent && live != null && live.peers >= 0) "${live.peers} peers (${live.seeds.coerceAtLeast(0)} seeds)" else null
+        when (r.state) {
+            DlState.DOWNLOADING -> {
+                live?.stage?.let { parts += it }
+                if (r.totalBytes > 0) parts += "${r.percent}%"
+                size?.let { parts += it }
+                val rate = live?.bytesPerSec ?: 0L
+                if (rate > 0) parts += DownloadService.rateText(rate)
+                DownloadMath.formatEta(DownloadMath.etaSeconds(r.totalBytes, r.doneBytes, rate)).takeIf { it.isNotEmpty() }?.let { parts += "$it left" }
+                peers?.let { parts += it }
+            }
+            DlState.QUEUED -> { parts += "Queued"; size?.let { parts += it } }
+            DlState.WAITING_NETWORK -> { parts += Downloads.waitingReason(); size?.let { parts += it } }
+            DlState.PAUSED -> { parts += "Paused"; if (r.totalBytes > 0) parts += "${r.percent}%"; size?.let { parts += it } }
+            DlState.FAILED -> parts += "Failed" + (r.error?.let { ": $it" } ?: "")
+            DlState.COMPLETED -> {
+                if (Downloads.isSeeding(r.id)) {
+                    parts += "Seeding"
+                    parts += "↑ " + DownloadService.rateText(live?.uploadBytesPerSec ?: 0L)
+                    peers?.let { parts += it }
+                } else {
+                    parts += "Downloaded"
+                }
+                if (r.totalBytes > 0) parts += formatBytes(r.totalBytes)
+                if (r.exportedUri != null) parts += "in Movies"
+            }
+        }
+        return parts.joinToString(" · ")
+    }
+
+    /**
+     * Downloads screen: one card per download with progress, size, speed, ETA and its actions. Progress updates in
+     * place; the list is rebuilt (keeping D-pad focus) only when a download's state changes.
+     */
+    private fun renderDownloads(onExit: () -> Unit) {
+        resetTransientState()
+        screenTag = TAG_DOWNLOADS
+        rerender = { renderDownloads(onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true }
+        val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
+        pageHeader(body, "Downloads", showBack = true) { onExit() }
+        val summary = text("", 13.5f, mutedColor(), tfMedium).apply { setPadding(dp(24), 0, dp(24), dp(10)) }
+        body.addView(summary)
+        val top = hbox().apply { setPadding(dp(20), 0, dp(20), dp(8)) }
+        top.addView(pill("Open file", primary = false) { pickVideoFile() })
+        top.addView(pill("Settings", primary = false) {
+            activeTab = Tab.SETTINGS
+            settingsPage = PAGE_DOWNLOADS
+            renderShell()
+        }, lp(WRAP, WRAP) { marginStart = dp(10) })
+        body.addView(top)
+        val list = vbox().apply { setPadding(dp(16), dp(4), dp(16), 0) }
+        body.addView(list)
+
+        class RowViews(val bar: ProgressBar, val status: TextView)
+        val rows = HashMap<String, RowViews>()
+        var lastKey: String? = null
+
+        fun action(label: String, primary: Boolean, tag: String, onClick: () -> Unit): View =
+            pill(label, primary, onClick).apply {
+                this.tag = tag
+                textSize = 14f
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+            }
+
+        fun buildRow(r: DownloadRecord): View {
+            val card = vbox().apply {
+                background = rounded(surfaceColor(), 18)
+                setPadding(dp(16), dp(14), dp(16), dp(12))
+            }
+            card.addView(text(r.title, 16f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            val meta = listOf(r.subtitle, r.source, if (r.isTorrent) "Torrent" else (r.fileName ?: "")).filter { it.isNotBlank() }.joinToString(" · ")
+            if (meta.isNotEmpty()) card.addView(text(meta, 13f, mutedColor(), tfRegular).apply {
+                setPadding(0, dp(3), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            })
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = r.percent
+                isIndeterminate = r.state == DlState.DOWNLOADING && r.totalBytes <= 0
+                progressTintList = ColorStateList.valueOf(accentColor())
+                progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 40))
+                visibility = if (r.state == DlState.COMPLETED) View.GONE else View.VISIBLE
+            }
+            card.addView(bar, lp(MATCH, dp(6)) { topMargin = dp(10) })
+            val status = text(downloadStatus(r), 13f,
+                if (r.state == DlState.FAILED) Color.parseColor("#FF6B6B") else blend(mutedColor(), textColor(), 0.3f), tfMedium).apply {
+                setPadding(0, dp(8), 0, 0)
+            }
+            card.addView(status)
+            rows[r.id] = RowViews(bar, status)
+
+            val buttons = hbox().apply { setPadding(0, dp(10), 0, 0) }
+            fun add(v: View) = buttons.addView(v, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            val canPlay = r.state == DlState.COMPLETED || (r.isTorrent && r.state == DlState.DOWNLOADING && r.fileName != null)
+            if (canPlay) add(action(if (r.state == DlState.COMPLETED) "Play" else "Play now", true, "dl:${r.id}:play") {
+                playDownload(r.id) { renderDownloads(onExit) }
+            })
+            when (r.state) {
+                DlState.DOWNLOADING, DlState.QUEUED, DlState.WAITING_NETWORK ->
+                    add(action("Pause", false, "dl:${r.id}:pause") { Downloads.pause(r.id) })
+                DlState.PAUSED -> add(action("Resume", !canPlay, "dl:${r.id}:resume") { Downloads.resume(r.id) })
+                DlState.FAILED -> add(action("Retry", true, "dl:${r.id}:resume") { Downloads.resume(r.id) })
+                DlState.COMPLETED -> {
+                    if (Downloads.isSeeding(r.id)) add(action("Stop seeding", false, "dl:${r.id}:seed") { Downloads.stopSeeding() })
+                    if (r.exportedUri == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        add(action("Move to Movies", false, "dl:${r.id}:export") { exportDownload(r) })
+                    }
+                }
+            }
+            add(action(if (r.state == DlState.COMPLETED) (if (r.exportedUri != null) "Remove" else "Delete") else "Cancel", false, "dl:${r.id}:delete") {
+                confirmDeleteDownload(r)
+            })
+            card.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(buttons) })
+            return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(12) } }
+        }
+
+        fun refresh() {
+            val all = Downloads.list()
+            val key = all.joinToString("|") { "${it.id}:${it.state}:${Downloads.isSeeding(it.id)}:${it.exportedUri != null}:${it.fileName != null}" }
+            if (key != lastKey) {
+                lastKey = key
+                val focusedTag = rootContainer.findFocus()?.tag as? String
+                list.removeAllViews()
+                rows.clear()
+                if (all.isEmpty()) {
+                    list.addView(emptyState(R.drawable.ic_download, "No downloads yet",
+                        "Use the download button next to an add-on stream or on a Jellyfin movie or episode. Downloads continue in the background."))
+                }
+                all.forEach { list.addView(buildRow(it)) }
+                // Same button again, else the same download's first button.
+                val again = focusedTag?.let { t -> list.findViewWithTag<View>(t) ?: list.findViewWithTag<View>(t.substringBeforeLast(':') + ":play")
+                    ?: list.findViewWithTag<View>(t.substringBeforeLast(':') + ":delete") }
+                again?.requestFocus()
+            } else {
+                for (r in all) {
+                    val v = rows[r.id] ?: continue
+                    v.bar.isIndeterminate = r.state == DlState.DOWNLOADING && r.totalBytes <= 0
+                    v.bar.progress = r.percent
+                    v.status.text = downloadStatus(r)
+                }
+            }
+            val active = all.count { it.state.isActive }
+            summary.text = listOfNotNull(
+                if (active > 0) "$active in progress" else null,
+                if (Downloads.wifiOnly()) "Wi-Fi only" else "Any network",
+                "Max ${Downloads.maxConcurrent()} at once"
+            ).joinToString(" · ")
+        }
+        downloadsRefresh = { if (screenTag == TAG_DOWNLOADS) refresh() }
+        refresh()
+
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        backAction = { onExit() }
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        (list.findViewWithTag<View>(Downloads.list().firstOrNull()?.let { "dl:${it.id}:play" }) ?: top.getChildAt(0)).requestFocus()
+    }
+
+    private fun confirmDeleteDownload(r: DownloadRecord) {
+        val finished = r.state == DlState.COMPLETED
+        val (title, message, button) = when {
+            r.exportedUri != null -> Triple("Remove from Downloads?", "The file stays in your Movies folder.", "Remove")
+            finished -> Triple("Delete download?", "\"${r.title}\" is deleted from this device.", "Delete")
+            else -> Triple("Cancel download?", "What has been downloaded so far is deleted.", "Cancel download")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(button) { _, _ -> Downloads.delete(r.id) }
+            .setNegativeButton(if (finished) "Keep" else "Keep downloading", null)
+            .show()
+    }
+
+    /** Moves a finished file to the shared Movies collection (MediaStore) in the background. */
+    private fun exportDownload(r: DownloadRecord) {
+        Toast.makeText(this, "Moving \"${r.title}\" to Movies…", Toast.LENGTH_SHORT).show()
+        Thread({
+            val err = runCatching { Downloads.exportToMovies(r.id) }.getOrElse { it.message ?: "Couldn't move the file" }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                Toast.makeText(this, err ?: "Moved to Movies/CosmiStream", Toast.LENGTH_SHORT).show()
+            }
+        }, "cosmistream-export").start()
+    }
+
+    private fun onDownloadsSettingsPage(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_DOWNLOADS
+
+    private fun buildDownloadsSettingsPage(body: LinearLayout) {
+        body.addView(group(listOf(
+            row("Open downloads", downloadsSummary(), R.drawable.ic_download, trailing = chevron()) {
+                renderDownloads { renderShell() }
+            }
+        ), hasIcons = true))
+        body.addView(groupLabel("Network"))
+        val maxValue = valueText(Downloads.maxConcurrent().toString())
+        body.addView(group(listOf(
+            toggleRow("Wi-Fi only", "Pause downloads on mobile data and metered networks", Downloads.PREF_WIFI_ONLY, true) {
+                Downloads.settingsChanged()
+            },
+            row("Downloads at the same time", "Others wait in the queue", trailing = maxValue) {
+                val options = listOf("1", "2", "3")
+                choose("Downloads at the same time", options, Downloads.maxConcurrent().toString()) { i ->
+                    prefs.edit().putInt(Downloads.PREF_MAX_CONCURRENT, i + 1).apply()
+                    (maxValue as TextView).text = options[i]
+                    Downloads.settingsChanged()
+                }
+            },
+            toggleRow("Seed after download", "Keep sharing finished torrents while downloads run. Uses upload bandwidth; " +
+                "your IP address stays visible to peers.", Downloads.PREF_SEED, false) {
+                Downloads.settingsChanged()
+            }
+        ), hasIcons = false))
+        body.addView(groupLabel("Storage"))
+        val used = valueText("…")
+        body.addView(group(listOf(
+            row("Storage used", "Downloads are kept in the app's own folder; uninstalling the app deletes them. " +
+                "Use \"Move to Movies\" to keep a file.", trailing = used),
+            row("Delete finished downloads", "Removes downloaded files from this device") {
+                AlertDialog.Builder(this)
+                    .setTitle("Delete finished downloads?")
+                    .setMessage("Files already moved to Movies stay there.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        val n = Downloads.clearFinished()
+                        Toast.makeText(this, if (n == 0) "Nothing to delete" else "Deleted $n download${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+                        mainHandler.postDelayed({ if (onDownloadsSettingsPage()) renderShell() }, 600L)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        ), hasIcons = false))
+        body.addView(text(Downloads.baseDir(this).path, 12f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(10), dp(24), 0) })
+        val app = applicationContext
+        try {
+            executor.execute {
+                val bytes = runCatching { Downloads.storageUsed(app) }.getOrDefault(0L)
+                mainHandler.post { if (onDownloadsSettingsPage() && used.isAttachedToWindow) (used as TextView).text = formatBytes(bytes) }
+            }
+        } catch (e: RejectedExecutionException) {
+            // Activity destroyed.
+        }
     }
 
     // endregion
@@ -7609,6 +8126,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_DATA = "Startup & data"
         private const val PAGE_JELLYFIN = "Jellyfin"
         private const val PAGE_NOTIFY = "Notifications"
+        private const val PAGE_DOWNLOADS = "Downloads"
+        private const val TAG_DOWNLOADS = "downloads"
         private const val NO_DISTRIBUTOR_TEXT = "No UnifiedPush distributor is installed. Install ntfy (F-Droid or Play Store) " +
             "or another UnifiedPush distributor, then come back and connect."
         private const val JF_LOG_TAG = "CosmiStreamJellyfin"

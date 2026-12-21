@@ -234,6 +234,20 @@ class MpvPlayer(
         return true
     }
 
+    /**
+     * Adds and selects a subtitle file the user picked ([url]: a path or `fdclose://<fd>`) for the current file only.
+     * True when mpv got a new subtitle track.
+     */
+    fun addSubtitleFile(url: String, title: String): Boolean {
+        if (released || !fileLoaded) return false
+        val before = mpv.getPropertyInt("track-list/count") ?: 0
+        runCatching { mpv.command(arrayOf("sub-add", url, "select", title)) }
+        val after = mpv.getPropertyInt("track-list/count") ?: 0
+        readTracks()
+        listener.onTracksChanged()
+        return after > before
+    }
+
     /** The [ExternalSub.key] of subtitle track [trackId] when it is one of ours, else null. */
     fun externalSubKey(trackId: Int): Int? = externalSubTracks[trackId]
 
