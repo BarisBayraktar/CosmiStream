@@ -118,7 +118,7 @@ data class AppTheme(
                 id = "red-giant",
                 name = "Red Giant",
                 backgroundHex = "#050203",
-                sidebarHex = "#14060A",
+                sidebarHex = "#000000",
                 surfaceHex = "#240B11",
                 accentHex = "#D7263D",
                 secondaryAccentHex = "#D9A93E",

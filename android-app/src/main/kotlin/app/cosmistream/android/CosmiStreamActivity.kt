@@ -1227,7 +1227,9 @@ class CosmiStreamActivity : AppCompatActivity() {
      * behind the active icon, labels underneath.
      */
     private fun buildBottomNav(): View {
-        val container = blend(bgColor(), surfaceColor(), 0.85f)
+        // Themes that pick a pure-black navigation colour (Red Giant) get a black bar; others keep the tinted one.
+        val container = if (Color.parseColor(activeTheme.sidebarHex) == Color.BLACK) Color.BLACK
+            else blend(bgColor(), surfaceColor(), 0.85f)
         val bar = hbox().apply {
             gravity = Gravity.TOP
             setBackgroundColor(container)
