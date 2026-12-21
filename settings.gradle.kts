@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CosmiStream"
 include(":core", ":android-app")
+include(":notifier")

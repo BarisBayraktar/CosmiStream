@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6-11 (full backup). Keep the Jellyfin access token on this device only. -->
+<!-- Android 6-11 (full backup). Keep the Jellyfin and notifier access tokens (and the push keys) on this device only. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
+    <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
+    <!-- Download list: may hold Jellyfin auth headers; the files it points to aren't backed up anyway. -->
+    <exclude domain="file" path="downloads.json" />
 </full-backup-content>
