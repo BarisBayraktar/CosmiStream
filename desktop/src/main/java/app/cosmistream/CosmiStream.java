@@ -41,6 +41,7 @@ public final class CosmiStream {
   private static final Path PLAYBACK_PREFS_FILE = CONFIG_DIR.resolve("playback.properties");
   private static final Path LIBRARY_FILE = CONFIG_DIR.resolve("library.txt");
   private static final Path WEB_SOURCES_FILE = CONFIG_DIR.resolve("web_sources.txt");
+  private static final Path WATCHED_FILE = CONFIG_DIR.resolve("watched.txt");
 
   private static final Color[] AVATAR_PALETTE = {
       new Color(62, 96, 178),
@@ -50,7 +51,7 @@ public final class CosmiStream {
       new Color(184, 62, 74)
   };
 
-  private final JFrame frame = new JFrame("CosmiStream");
+  final JFrame frame = new JFrame("CosmiStream");
   private final CardLayout pageCards = new CardLayout();
   private final JPanel pageHost = new JPanel(pageCards);
   private final Map<String, Theme.RailButton> railButtons = new LinkedHashMap<>();
@@ -61,15 +62,18 @@ public final class CosmiStream {
   private final Image appIconLight = loadImage("/app/cosmistream/icon-light.png");
   private final Image appLogo = loadImage("/app/cosmistream/logo.png");
   private final Image appLogoLight = loadImage("/app/cosmistream/logo-light.png");
-  private final Properties prefs = loadPrefs();
+  final Properties prefs = loadPrefs();
   private final Set<String> libraryIds = loadLibrary();
-  private final Set<String> watchedIds = new LinkedHashSet<>(List.of("tt2285752"));
+  /** Watched titles ("tt1") and episodes ("tt1:2:3"); persisted, merged with Trakt history. */
+  private final Set<String> watchedIds = loadWatched();
+  final Trakt trakt = new Trakt(CONFIG_DIR);
+  final TraktUi traktUi = new TraktUi(this, trakt);
+  private boolean traktSyncing;
   private final List<MediaCatalog.AddonItem> addons = new ArrayList<>(MediaCatalog.DEFAULT_ADDONS);
   /** Real Stremio add-ons installed from manifest URLs (persisted in addons.txt + cached manifests). */
   private final List<StremioAddons.Addon> stremioAddons = new ArrayList<>(StremioAddons.loadInstalled(CONFIG_DIR));
   /** Bumped every time a Details page builds its stream list; late add-on results for an older page are dropped. */
   private int streamsGen = 0;
-  private final List<MediaCatalog.IptvItem> iptvChannels = new ArrayList<>(MediaCatalog.SAMPLE_IPTV);
   private final List<MediaCatalog.WebSourceItem> webSources = loadWebSources();
 
   private String profile = "Default";
@@ -110,6 +114,10 @@ public final class CosmiStream {
   /** True while a Jellyfin page (library, details, album) is showing instead of a rail page. */
   private boolean customPage;
   final JellyfinUi jellyfin = new JellyfinUi(this, CONFIG_DIR);
+  /** Live TV: channel lists, favourites and Pluto TV. */
+  final LiveTv liveTv = new LiveTv(this, CONFIG_DIR);
+  /** YouTube page, player context, downloads and the Details-page official-upload source (yt-dlp). */
+  final YouTubeUi youtube = new YouTubeUi(this, CONFIG_DIR);
   /** Per-profile history of opened local files (Home "Local files" row, resume positions). */
   final LocalMedia localMedia = new LocalMedia(CONFIG_DIR);
   /** Default download folder; refined in the background from xdg-user-dir (XDG_VIDEOS_DIR). */
@@ -208,7 +216,7 @@ public final class CosmiStream {
     return p;
   }
 
-  private void savePrefs() {
+  void savePrefs() {
     try {
       Files.createDirectories(CONFIG_DIR);
       try (OutputStream out = Files.newOutputStream(PLAYBACK_PREFS_FILE)) {
@@ -235,6 +243,28 @@ public final class CosmiStream {
       ids.add("tt2184991");
     }
     return ids;
+  }
+
+  private static Set<String> loadWatched() {
+    Set<String> ids = new LinkedHashSet<>();
+    if (Files.exists(WATCHED_FILE)) {
+      try {
+        for (String line : Files.readAllLines(WATCHED_FILE, StandardCharsets.UTF_8)) {
+          String s = line.trim();
+          if (s.matches("tt\\d+(:\\d+:\\d+)?")) ids.add(s);
+        }
+      } catch (IOException ignored) {}
+    } else {
+      ids.add("tt2285752");
+    }
+    return ids;
+  }
+
+  private void saveWatched() {
+    try {
+      Files.createDirectories(CONFIG_DIR);
+      Files.write(WATCHED_FILE, watchedIds, StandardCharsets.UTF_8);
+    } catch (IOException ignored) {}
   }
 
   private void saveLibrary() {
@@ -324,10 +354,12 @@ public final class CosmiStream {
     if (Boolean.parseBoolean(prefs.getProperty("update.auto", "true"))) {
       checkUpdatesAsync(false);
     }
-    String savedM3u = prefs.getProperty("iptv.m3u", "");
-    if (!savedM3u.isBlank()) loadM3uPlaylist(savedM3u, false);
     Artwork.onLoaded = frame::repaint;
+    installPlayerServices();
     loadCatalog();
+    if (trakt.signedIn()) traktSync(null);
+    javax.swing.Timer traktTimer = new javax.swing.Timer(30 * 60 * 1000, e -> { if (trakt.signedIn()) traktSync(null); });
+    traktTimer.start();
   }
 
   // ---- Cinemeta catalog ---------------------------------------------------
@@ -666,7 +698,7 @@ public final class CosmiStream {
   }
 
   /** Rounded options popup (used by dropdown pills and settings choice rows). */
-  private void showChoicePopup(Component anchor, String[] options, String selected, int minWidth, boolean alignRight,
+  void showChoicePopup(Component anchor, String[] options, String selected, int minWidth, boolean alignRight,
                                java.util.function.Consumer<String> onPick) {
     JPopupMenu popup = new JPopupMenu();
     popup.setBorder(BorderFactory.createEmptyBorder());
@@ -706,12 +738,12 @@ public final class CosmiStream {
   }
 
   /** Rounded dropdown pill ("All  v"). */
-  private JComponent dropdownPill(String[] options, String selected, int width, java.util.function.Consumer<String> onPick) {
+  JComponent dropdownPill(String[] options, String selected, int width, java.util.function.Consumer<String> onPick) {
     return dropdownPill(options, selected, width, null, onPick);
   }
 
   /** As above; {@code fill} (null = surface colours) for dropdowns on translucent panels. */
-  private JComponent dropdownPill(String[] options, String selected, int width, Color fill,
+  JComponent dropdownPill(String[] options, String selected, int width, Color fill,
                                   java.util.function.Consumer<String> onPick) {
     final boolean[] hov = {false};
     final String[] cur = {selected};
@@ -751,7 +783,7 @@ public final class CosmiStream {
   }
 
   /** Settings choice: accent value text + chevron; click opens the options popup. */
-  private JComponent choiceValue(String[] options, String selected, java.util.function.Consumer<String> onPick) {
+  JComponent choiceValue(String[] options, String selected, java.util.function.Consumer<String> onPick) {
     JLabel l = new JLabel(selected);
     l.setFont(Theme.font(Font.BOLD, 13.5f));
     l.setForeground(Theme.GOLD);
@@ -774,7 +806,7 @@ public final class CosmiStream {
   }
 
   /** Rounded search field pill with a drawn magnifier. */
-  private Theme.RoundedPanel searchPill(JTextField field, String placeholder, int width, int height, Color fill) {
+  Theme.RoundedPanel searchPill(JTextField field, String placeholder, int width, int height, Color fill) {
     Theme.RoundedPanel wrap = new Theme.RoundedPanel(999, fill);
     wrap.setLayout(new BorderLayout(10, 0));
     wrap.setBorder(new EmptyBorder(0, 20, 0, 16));
@@ -869,7 +901,7 @@ public final class CosmiStream {
     return pageTitle(title, subtitle);
   }
 
-  private JLabel sectionLabel(String text) {
+  JLabel sectionLabel(String text) {
     JLabel l = new JLabel(text.toUpperCase(Locale.ROOT));
     l.setFont(Theme.tracked(Font.BOLD, 12f, 0.12f));
     l.setForeground(Theme.TEXT_MUTED);
@@ -1623,6 +1655,7 @@ public final class CosmiStream {
         {Theme.Icon.DOWNLOAD, "Downloads"},
         {Theme.Icon.CALENDAR, "Calendar"},
         {Theme.Icon.TV, "IPTV"},
+        {Theme.Icon.PLAY_CIRCLE, "YouTube"},
         {Theme.Icon.PUZZLE, "Add-ons"},
         {Theme.Icon.GEAR, "Settings"}
     };
@@ -1661,7 +1694,7 @@ public final class CosmiStream {
         l.setBorder(new EmptyBorder(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "IPTV", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "IPTV", "YouTube", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(tab, false);
         btn.setBorder(new EmptyBorder(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -2159,6 +2192,160 @@ public final class CosmiStream {
     }
   }
 
+  // ---- Trakt ------------------------------------------------------------------
+
+  /** Trakt sign-in / app changed: rebuild Settings and Home. */
+  void traktChanged() {
+    if (pageMap.isEmpty()) return;
+    putPage(buildSettingsPage(), "Settings");
+    putPage(buildHomePage(), "Home");
+    if (detailsItemId == null && !customPage) navigateTo(activePage);
+  }
+
+  private boolean traktOn(String feature) {
+    return trakt.signedIn() && !"false".equalsIgnoreCase(prefs.getProperty("trakt." + feature, "true"));
+  }
+
+  /** "movie" / "show" for an id the app knows, else null. */
+  private static String traktTypeOf(String id) {
+    Cinemeta.Meta meta = MediaCatalog.META.get(id);
+    MediaCatalog.MediaCard c = meta != null ? meta.card() : MediaCatalog.byId(id);
+    if (c == null) return null;
+    return "Series".equalsIgnoreCase(c.type()) ? "show" : "movie";
+  }
+
+  /**
+   * Full Trakt sync in the background: watched marks, watchlist and Library, Up next. {@code done} (may be null)
+   * gets null or an error message on the EDT.
+   */
+  void traktSync(java.util.function.Consumer<String> done) {
+    if (traktSyncing || !trakt.signedIn()) {
+      if (done != null) done.accept(traktSyncing ? null : "Not signed in to Trakt");
+      return;
+    }
+    traktSyncing = true;
+    Set<String> library = new LinkedHashSet<>(libraryIds);
+    Map<String, String> types = new java.util.HashMap<>();
+    for (String id : library) {
+      String t = traktTypeOf(id);
+      if (t != null) types.put(id, t);
+    }
+    boolean syncWatchlist = traktOn("watchlist");
+    Trakt.IO.execute(() -> {
+      Trakt.SyncResult r = null;
+      String err = null;
+      try {
+        r = trakt.sync(syncWatchlist ? library : null, types::get);
+      } catch (IOException | RuntimeException ex) {
+        err = "Trakt sync failed: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+      }
+      Trakt.SyncResult result = r;
+      String error = err;
+      SwingUtilities.invokeLater(() -> {
+        traktSyncing = false;
+        if (result != null) {
+          if (traktOn("history")) {
+            watchedIds.addAll(result.watched());
+            saveWatched();
+          }
+          if (syncWatchlist) {
+            libraryIds.addAll(result.libraryAdd());
+            libraryIds.removeAll(result.libraryRemove());
+            saveLibrary();
+          }
+          ensureTraktMetas();
+          if (!pageMap.isEmpty()) {
+            putPage(buildLibraryPage(), "Library");
+            refreshHomeIfShowing();
+          }
+        }
+        if (done != null) done.accept(error);
+      });
+    });
+  }
+
+  /** Marks a title ("tt1") or episode ("tt1:2:3") watched / unwatched and mirrors it to Trakt history. */
+  private void setWatched(String key, boolean watched, boolean pushToTrakt) {
+    boolean changed = watched ? watchedIds.add(key) : watchedIds.remove(key);
+    if (!changed) return;
+    saveWatched();
+    if (!pushToTrakt || !traktOn("history")) return;
+    String[] p = key.split(":");
+    Trakt.Ref ref;
+    if (p.length == 3) {
+      ref = Trakt.Ref.episode(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+    } else {
+      String t = traktTypeOf(key);
+      ref = "show".equals(t) ? Trakt.Ref.show(key) : Trakt.Ref.movie(key);
+    }
+    Trakt.IO.execute(() -> trakt.history(List.of(ref), watched));
+  }
+
+  /** The Library changed in the app: follow on the Trakt watchlist. */
+  private void libraryChanged(String id, boolean nowIn) {
+    if (!traktOn("watchlist") || id == null || !id.matches("tt\\d+")) return;
+    String type = traktTypeOf(id);
+    Trakt.IO.execute(() -> {
+      String t = type != null ? type : trakt.lookupType(id);
+      if (t != null) trakt.watchlist(new Trakt.Ref(t, id, 0, 0), nowIn);
+    });
+  }
+
+  private final Set<String> traktMetaTried = new java.util.HashSet<>();
+
+  /** Loads metadata (artwork, episodes) for Trakt Up next titles that aren't known yet. */
+  private void ensureTraktMetas() {
+    List<Trakt.UpNext> todo = new ArrayList<>();
+    for (Trakt.UpNext u : trakt.upNext()) {
+      if (!MediaCatalog.META.containsKey(u.imdbId()) && traktMetaTried.add(u.imdbId())) todo.add(u);
+    }
+    if (todo.isEmpty()) return;
+    Thread t = new Thread(() -> {
+      boolean any = false;
+      for (Trakt.UpNext u : todo) {
+        try {
+          MediaCatalog.META.put(u.imdbId(), Cinemeta.meta(u.series() ? "series" : "movie", u.imdbId()));
+          any = true;
+        } catch (IOException | RuntimeException ignored) {
+          // offline
+        }
+      }
+      if (any) SwingUtilities.invokeLater(this::refreshHomeIfShowing);
+    }, "cosmistream-trakt-meta");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Wires the player to Trakt scrobbling and subtitle add-ons. */
+  private void installPlayerServices() {
+    PlayerOverlay.services = new PlayerOverlay.Services() {
+      @Override public void scrobble(String action, PlayerOverlay.Media media, double progress) {
+        if (!traktOn("scrobble")) return;
+        Trakt.IO.execute(() -> {
+          boolean recorded = trakt.scrobble(action, media, progress);
+          if (recorded && media.imdbId() != null) {
+            String key = media.isEpisode() && media.season() != null && media.episode() != null
+                ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.isEpisode() ? null : media.imdbId();
+            if (key != null) SwingUtilities.invokeLater(() -> setWatched(key, true, false));
+          }
+        });
+      }
+
+      @Override public List<OnlineSubtitles.Sub> onlineSubtitles(PlayerOverlay.Media media) {
+        List<OnlineSubtitles.Source> sources = OnlineSubtitles.sources(prefs, new ArrayList<>(stremioAddons), a -> isAddonEnabled(a));
+        OnlineSubtitles.Query q = new OnlineSubtitles.Query(media.isEpisode() ? "series" : "movie", media.imdbId(),
+            media.season(), media.episode(), media.localFile(), media.filename());
+        return OnlineSubtitles.fetchAll(sources, q);
+      }
+
+      @Override public List<String> subtitleLanguages() { return OnlineSubtitles.preferredLanguages(prefs); }
+
+      @Override public boolean autoLoadSubtitles() {
+        return !"false".equalsIgnoreCase(prefs.getProperty(OnlineSubtitles.PREF_AUTOLOAD, "true"));
+      }
+    };
+  }
+
   /** Sign-in state changed: rebuild the pages that show Jellyfin content. */
   void jellyfinChanged() {
     if (pageMap.isEmpty()) return;
@@ -2168,6 +2355,35 @@ public final class CosmiStream {
     putPage(buildLibraryPage(), "Library");
     rebuildDiscoverPage();
     if (detailsItemId == null && !customPage) navigateTo(activePage);
+  }
+
+  /** Details-page row for an official YouTube upload ("YouTube · <channel> ✓"). */
+  private static MediaCatalog.StreamSource youTubeSource(YouTube.VideoItem v) {
+    String channel = (v.channel() == null ? "" : "\u00B7 " + v.channel()) + (Boolean.TRUE.equals(v.verified()) ? " \u2713" : "");
+    String details = (v.durationSec() > 0 ? YouTube.duration(v.durationSec()) + "  \u00B7  " : "")
+        + (v.views() >= 0 ? YouTube.count(v.views()) + " views  \u00B7  " : "") + "Official upload \u00B7 plays in CosmiStream";
+    return new MediaCatalog.StreamSource("YouTube", channel, v.title(), details, "", 0, v.url());
+  }
+
+  private void playYouTubeSource(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode, MediaCatalog.StreamSource src) {
+    String ytId = YouTube.videoIdOf(src.url());
+    if (ytId == null) {
+      youtube.offerInstall(null);
+      return;
+    }
+    boolean series = "Series".equalsIgnoreCase(item.type());
+    PlayerOverlay.Media media = item.id() != null && item.id().matches("tt\\d+")
+        ? new PlayerOverlay.Media(series ? "episode" : "movie", item.id(), episode != null ? episode.season() : null,
+            episode != null ? episode.episode() : null, null, item.title(), null, null)
+        : null;
+    String channel = src.quality() == null ? null : src.quality().replace("\u00B7", "").replace("\u2713", "").trim();
+    youtube.play(new YouTube.VideoItem(ytId, src.title(), channel, null, null, -1, -1, null, false), List.of(), -1, false, media);
+  }
+
+  /** Rebuilds the Settings page in place (e.g. after installing yt-dlp). */
+  void refreshSettings() {
+    if (pageMap.isEmpty()) return;
+    putPage(buildSettingsPage(), "Settings");
   }
 
   void openJellyfinSettings() {
@@ -2202,6 +2418,7 @@ public final class CosmiStream {
     putPage(downloadsUi.page(), "Downloads");
     putPage(buildCalendarPage(), "Calendar");
     putPage(buildIptvPage(), "IPTV");
+    putPage(youtube.page(), "YouTube");
     putPage(buildAddonsPage(), "Add-ons");
     putPage(buildSettingsPage(), "Settings");
   }
@@ -2276,6 +2493,8 @@ public final class CosmiStream {
       content.add(cwWrap);
       content.add(Box.createVerticalStrut(30));
     }
+    JComponent traktRow = traktUpNextRow(cwWidth);
+    if (traktRow != null) content.add(traktRow);
     JComponent localRow = downloadsUi.homeRow(profile);
     if (localRow != null) content.add(localRow);
     content.add(jellyfin.homeSection());
@@ -2315,6 +2534,52 @@ public final class CosmiStream {
       }
     });
     return sp;
+  }
+
+  /** "Up next (Trakt)": Trakt resume points and next episodes (titles already in Continue watching are skipped). */
+  private JComponent traktUpNextRow(int[] cwWidth) {
+    if (!traktOn("upnext")) return null;
+    Set<String> inContinue = new java.util.HashSet<>();
+    for (ContinueEntry ce : continueEntries()) inContinue.add(ce.id());
+    List<JComponent> cards = new ArrayList<>();
+    for (Trakt.UpNext u : trakt.upNext()) {
+      if (inContinue.contains(u.imdbId())) continue;
+      Cinemeta.Meta meta = MediaCatalog.META.get(u.imdbId());
+      MediaCatalog.MediaCard card = meta != null ? meta.card() : MediaCatalog.byId(u.imdbId());
+      if (card == null) continue;
+      double dur = 1000;
+      ContinueEntry entry = new ContinueEntry(u.imdbId(), u.season(), u.episode(), u.progress() * dur, dur, u.at());
+      cards.add(buildContinueCard(card, entry, cwWidth));
+      if (cards.size() >= 15) break;
+    }
+    ensureTraktMetas();
+    if (cards.isEmpty()) return null;
+    JPanel block = new JPanel() {
+      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    block.setOpaque(false);
+    block.setLayout(new BoxLayout(block, BoxLayout.Y_AXIS));
+    block.setAlignmentX(Component.LEFT_ALIGNMENT);
+    block.add(rowHeader("Up next (Trakt)", null, 26f));
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    row.setOpaque(false);
+    row.setBorder(new EmptyBorder(0, SIDE_PAD, 0, SIDE_PAD - 32));
+    for (JComponent c : cards) {
+      c.setBorder(new EmptyBorder(0, 0, 0, 32));
+      row.add(c);
+    }
+    JComponent scroller = horizontalScroller(row, 380);
+    scroller.setPreferredSize(null);
+    JComponent wrap = new JPanel(new BorderLayout()) {
+      @Override public Dimension getPreferredSize() { return new Dimension(800, cwWidth[0] * 9 / 16 + 86); }
+      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    wrap.setOpaque(false);
+    wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    wrap.add(scroller, BorderLayout.CENTER);
+    block.add(wrap);
+    block.add(Box.createVerticalStrut(30));
+    return block;
   }
 
   private JComponent horizontalPosterStrip(List<MediaCatalog.MediaCard> items) {
@@ -2743,6 +3008,7 @@ public final class CosmiStream {
     lib.addActionListener(e -> {
       boolean nowIn = !libraryIds.contains(item.id());
       if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
+      libraryChanged(item.id(), nowIn);
       lib.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.LIBRARY);
       lib.setActive(nowIn);
       lib.setToolTipText(nowIn ? "In your Library (click to remove)" : "Add to Library");
@@ -2831,7 +3097,10 @@ public final class CosmiStream {
     int season = ep != null ? ep.season() : 0;
     int episode = ep != null ? ep.episode() : 0;
     double[] last = {0, 0};
+    PlayerOverlay.Media media = new PlayerOverlay.Media(ep != null ? "episode" : "movie", item.id(),
+        ep != null ? season : null, ep != null ? episode : null, null, item.title(), null, null);
     return new PlayerOverlay.Context() {
+      @Override public PlayerOverlay.Media media() { return media; }
       @Override public void onLoaded(PlayerOverlay.Source src) {
         SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, 0, 0, System.currentTimeMillis()), false));
       }
@@ -2854,6 +3123,10 @@ public final class CosmiStream {
           ContinueEntry e = new ContinueEntry(item.id(), season, episode, done ? durationSec : pos,
               durationSec, System.currentTimeMillis());
           saveContinue(e, done && season == 0);
+          if (done) {
+            // Trakt gets it from the scrobble; push history only when scrobbling is off.
+            setWatched(season > 0 ? item.id() + ":" + season + ":" + episode : item.id(), true, !traktOn("scrobble"));
+          }
           if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
         });
       }
@@ -3116,7 +3389,7 @@ public final class CosmiStream {
     return b;
   }
 
-  private void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
+  void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
     Cinemeta.Meta metaInfo = MediaCatalog.META.get(requested.id());
     final MediaCatalog.MediaCard item = metaInfo != null ? metaInfo.card() : requested;
     boolean metaPending = metaInfo == null && !MediaCatalog.isSample(requested) && !metaFailed.contains(requested.id());
@@ -3281,20 +3554,25 @@ public final class CosmiStream {
     libBtn.addActionListener(e -> {
       boolean nowIn = !libraryIds.contains(item.id());
       if (nowIn) libraryIds.add(item.id()); else libraryIds.remove(item.id());
+      libraryChanged(item.id(), nowIn);
       libBtn.setKind(nowIn ? Theme.Icon.CHECK : Theme.Icon.PLUS);
       libBtn.setActive(nowIn);
       libBtn.setToolTipText(nowIn ? "In Library" : "Add to Library");
       saveLibrary();
     });
 
-    boolean isWatched = watchedIds.contains(item.id());
-    Theme.CircleIconButton watchBtn = new Theme.CircleIconButton(Theme.Icon.EYE, isWatched ? "Marked Watched" : "Mark as Watched", 46);
+    String watchKey = selectedEpisode != null
+        ? item.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode() : item.id();
+    String watchWhat = selectedEpisode != null ? "Episode" : "";
+    boolean isWatched = watchedIds.contains(watchKey);
+    Theme.CircleIconButton watchBtn = new Theme.CircleIconButton(Theme.Icon.EYE,
+        isWatched ? watchWhat + " Marked Watched" : "Mark " + (watchWhat.isEmpty() ? "" : "Episode ") + "as Watched", 46);
     watchBtn.setActive(isWatched);
     watchBtn.addActionListener(e -> {
-      boolean now = !watchedIds.contains(item.id());
-      if (now) watchedIds.add(item.id()); else watchedIds.remove(item.id());
+      boolean now = !watchedIds.contains(watchKey);
+      setWatched(watchKey, now, true);
       watchBtn.setActive(now);
-      watchBtn.setToolTipText(now ? "Marked Watched" : "Mark as Watched");
+      watchBtn.setToolTipText(now ? "Marked Watched" + (trakt.signedIn() ? " (synced to Trakt)" : "") : "Mark as Watched");
     });
 
     Theme.CircleIconButton extBtn = new Theme.CircleIconButton(Theme.Icon.EXTERNAL, "Open sample stream in browser", 46);
@@ -3405,7 +3683,7 @@ public final class CosmiStream {
 
           epCard.add(thumb, BorderLayout.WEST);
           epCard.add(epMeta, BorderLayout.CENTER);
-          if (ep.watched()) {
+          if (ep.watched() || watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode())) {
             JPanel badgeWrap = new JPanel(new GridBagLayout());
             badgeWrap.setOpaque(false);
             badgeWrap.add(Theme.badge("Watched", Theme.GOLD, Theme.NAVY_TEXT, Theme.Icon.EYE));
@@ -3561,6 +3839,20 @@ public final class CosmiStream {
         rebuildPills.run();
         renderStreamsRef[0].run();
       });
+      int ytGen = streamsGen;
+      youtube.officialUploads(item, selectedEpisode, (vids, err) -> {
+        if (ytGen != streamsGen) return; // the user moved on
+        for (YouTube.VideoItem v : vids) allStreams.add(youTubeSource(v));
+        if (vids.isEmpty() && err != null && !YtDlp.available()) {
+          allStreams.add(new MediaCatalog.StreamSource("YouTube", "\u00B7 yt-dlp needed",
+              "Official full episodes from verified YouTube channels", "Install yt-dlp to look for them (Settings \u203A YouTube)",
+              "", 0, null));
+        }
+        if (!allStreams.isEmpty()) {
+          rebuildPills.run();
+          renderStreamsRef[0].run();
+        }
+      });
       renderStreamsRef[0].run();
 
       rightPanel.add(streamHeader, BorderLayout.NORTH);
@@ -3613,10 +3905,13 @@ public final class CosmiStream {
     JPanel info = new JPanel();
     info.setOpaque(false);
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+    boolean ytVerified = raw == null && "YouTube".equals(src.provider()) && headline.endsWith(" \u2713");
+    if (ytVerified) headline = headline.substring(0, headline.length() - 2);
     JLabel name = new JLabel(headline);
     name.setFont(Theme.font(Font.BOLD, 16.5f));
     name.setForeground(Theme.TEXT);
     name.setAlignmentX(Component.LEFT_ALIGNMENT);
+    if (ytVerified) YouTubeUi.verified(name, true, 15); // official channel (drawn: fonts often lack U+2713)
     info.add(name);
     RichLines desc = new RichLines(description, Theme.font(Font.PLAIN, 14f), Theme.blend(Theme.TEXT, Theme.BG, 0.30f));
     if (!desc.isEmpty()) {
@@ -3657,6 +3952,10 @@ public final class CosmiStream {
 
     Runnable playIt = () -> {
       String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+      if ("YouTube".equals(src.provider()) && raw == null) {
+        playYouTubeSource(item, episode, src);
+        return;
+      }
       PlayerOverlay.Context ctx = continueContext(item, episode);
       if (raw != null && raw.isTorrent()) {
         playTorrent(playTitle, raw, ctx);
@@ -3815,7 +4114,7 @@ public final class CosmiStream {
    * As above with a full {@link PlayerOverlay.Source} (per-playback mpv properties such as auth headers, external
    * subtitles, start position) and an optional playback context (Jellyfin reporting, fallbacks, up next).
    */
-  private void playInApp(String title, String subtitle, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
+  void playInApp(String title, String subtitle, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
                          PlayerOverlay.Context ctx) {
     String url = source == null ? null : source.url();
     if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/"))) {
@@ -4617,280 +4916,9 @@ public final class CosmiStream {
     @Override public boolean getScrollableTracksViewportHeight() { return true; }
   }
 
-  private static final String IPTV_PRESET_SCIENCE = "https://iptv-org.github.io/iptv/categories/science.m3u";
-  private static final int IPTV_MAX_CHANNELS = 300;
-  private String iptvStatus = "";
-  private boolean iptvLoading = false;
-  /** Incremented per playlist load; only the newest load may publish its result. */
-  private int iptvLoadGen = 0;
-  /** Streams added by hand with "Add stream URL"; kept across playlist reloads. */
-  private final List<MediaCatalog.IptvItem> iptvCustom = new ArrayList<>();
-  /** Status line of the currently built Live TV page, updated in place (no page rebuild). */
-  private JLabel iptvStatusLabel;
-  /** What the playlist field shows when the page is (re)built. */
-  private String iptvFieldText;
-
-  /** Parses an M3U/M3U8 playlist: #EXTINF name + group-title + following http(s) URL (capped). */
-  static List<MediaCatalog.IptvItem> parseM3u(String text, int max) {
-    List<MediaCatalog.IptvItem> out = new ArrayList<>();
-    java.util.regex.Pattern groupP = java.util.regex.Pattern.compile("group-title=\"([^\"]*)\"");
-    String pendingName = null;
-    String pendingGroup = null;
-    for (String raw : text.split("\\r?\\n")) {
-      String line = raw.trim();
-      if (line.isEmpty()) continue;
-      if (line.startsWith("#EXTINF")) {
-        int comma = extinfNameComma(line);
-        pendingName = comma >= 0 ? line.substring(comma + 1).trim() : "Channel";
-        java.util.regex.Matcher gm = groupP.matcher(line);
-        pendingGroup = gm.find() && !gm.group(1).isBlank() ? gm.group(1).split(";")[0].trim() : "Live";
-      } else if (!line.startsWith("#")) {
-        if (line.startsWith("http://") || line.startsWith("https://")) {
-          String name = pendingName != null && !pendingName.isEmpty() ? pendingName : "Channel " + (out.size() + 1);
-          out.add(new MediaCatalog.IptvItem(name, pendingGroup != null ? pendingGroup : "Live", "", "", line));
-          if (out.size() >= max) break;
-        }
-        pendingName = null;
-        pendingGroup = null;
-      }
-    }
-    return out;
-  }
-
-  /** Index of the comma ending the #EXTINF attributes (first comma outside quotes), or -1. */
-  static int extinfNameComma(String line) {
-    boolean quoted = false;
-    for (int i = 0; i < line.length(); i++) {
-      char c = line.charAt(i);
-      if (c == '"') quoted = !quoted;
-      else if (c == ',' && !quoted) return i;
-    }
-    return -1;
-  }
-
-  private void rebuildIptvChannels(List<MediaCatalog.IptvItem> playlist) {
-    iptvChannels.clear();
-    iptvChannels.addAll(iptvCustom);
-    iptvChannels.addAll(MediaCatalog.SAMPLE_IPTV);
-    if (playlist != null) iptvChannels.addAll(playlist);
-  }
-
-  /** Downloads and parses the playlist in the background, then rebuilds the Live TV page. */
-  private void loadM3uPlaylist(String url, boolean navigate) {
-    iptvFieldText = url == null ? "" : url;
-    if (url == null || url.isBlank()) {
-      // Empty field = forget the saved playlist.
-      iptvLoadGen++;
-      iptvLoading = false;
-      prefs.remove("iptv.m3u");
-      savePrefs();
-      rebuildIptvChannels(null);
-      iptvStatus = "Playlist cleared.";
-      refreshIptvPage(navigate);
-      return;
-    }
-    if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-      iptvStatus = "Playlist URL must start with https:// or http://";
-      refreshIptvPage(navigate);
-      return;
-    }
-    int gen = ++iptvLoadGen;
-    iptvLoading = true;
-    iptvStatus = "Loading playlist...";
-    refreshIptvPage(navigate);
-    Thread t = new Thread(() -> {
-      String status;
-      List<MediaCatalog.IptvItem> parsed = null;
-      try {
-        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
-            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-            .connectTimeout(java.time.Duration.ofSeconds(12)).build();
-        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-            .timeout(java.time.Duration.ofSeconds(25)).header("User-Agent", "CosmiStream").GET().build();
-        java.net.http.HttpResponse<String> resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() / 100 != 2) {
-          status = "Could not load playlist (HTTP " + resp.statusCode() + ").";
-        } else {
-          parsed = parseM3u(resp.body(), IPTV_MAX_CHANNELS);
-          status = parsed.isEmpty() ? "No channels found in that playlist."
-              : "Loaded " + parsed.size() + " channels" + (parsed.size() >= IPTV_MAX_CHANNELS ? " (first " + IPTV_MAX_CHANNELS + ")" : "") + ".";
-        }
-      } catch (Exception ex) {
-        status = "Could not load playlist: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-      }
-      List<MediaCatalog.IptvItem> result = parsed;
-      String finalStatus = status;
-      SwingUtilities.invokeLater(() -> {
-        if (gen != iptvLoadGen) return; // a newer load (or a clear) superseded this one
-        iptvLoading = false;
-        iptvStatus = finalStatus;
-        if (result != null && !result.isEmpty()) {
-          rebuildIptvChannels(result);
-          // Remember the playlist only once it actually loaded, so a typo isn't refetched every start.
-          prefs.setProperty("iptv.m3u", url);
-          savePrefs();
-        }
-        refreshIptvPage(false);
-      });
-    }, "cosmistream-m3u-load");
-    t.setDaemon(true);
-    t.start();
-  }
-
-  private void refreshIptvPage(boolean navigate) {
-    if (pageMap.isEmpty()) return;
-    putPage(buildIptvPage(), "IPTV");
-    if (navigate || "IPTV".equals(activePage)) navigateTo("IPTV");
-  }
-
-  private void playChannel(MediaCatalog.IptvItem ch) {
-    playInApp(ch.name(), "Live TV", ch.streamUrl(), null);
-  }
-
-  private static boolean isBadIptvStatus(String s) {
-    return s.startsWith("Could not") || s.startsWith("Playback failed") || s.startsWith("mpv is not")
-        || s.startsWith("No ") || s.startsWith("Playlist URL");
-  }
-
-  private void updateIptvStatusLabel() {
-    if (iptvStatusLabel == null) return;
-    iptvStatusLabel.setText(iptvStatus.isEmpty() ? " " : iptvStatus);
-    iptvStatusLabel.setForeground(isBadIptvStatus(iptvStatus) ? Theme.DANGER : Theme.TEXT_MUTED);
-  }
-
+  /** Live TV page (iptv-org country / category lists, favourites, Pluto TV, own playlists). */
   private JComponent buildIptvPage() {
-    JPanel root = pageRoot();
-
-    JPanel north = new JPanel();
-    north.setOpaque(false);
-    north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
-
-    JPanel head = new JPanel(new BorderLayout());
-    head.setOpaque(false);
-    head.setAlignmentX(Component.LEFT_ALIGNMENT);
-    head.add(pageTitle("Live TV", "Load an M3U playlist; channels play in mpv"), BorderLayout.WEST);
-    Theme.PillButton addBtn = new Theme.PillButton("Add stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
-    addBtn.addActionListener(e -> {
-      String url = JOptionPane.showInputDialog(frame, "Enter a single live stream URL (http/https, e.g. .m3u8):");
-      if (url != null && (url.trim().startsWith("http://") || url.trim().startsWith("https://"))) {
-        MediaCatalog.IptvItem custom = new MediaCatalog.IptvItem("Custom Stream", "User", "", "", url.trim());
-        iptvCustom.add(0, custom);
-        iptvChannels.add(0, custom);
-        refreshIptvPage(true);
-      }
-    });
-    JPanel addWrap = new JPanel(new GridBagLayout());
-    addWrap.setOpaque(false);
-    addWrap.add(addBtn);
-    head.add(addWrap, BorderLayout.EAST);
-    head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height));
-    north.add(head);
-    north.add(Box.createVerticalStrut(18));
-
-    // Playlist loader row
-    JPanel loader = new JPanel();
-    loader.setOpaque(false);
-    loader.setLayout(new BoxLayout(loader, BoxLayout.X_AXIS));
-    loader.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JTextField m3uField = placeholderField(iptvFieldText != null ? iptvFieldText : prefs.getProperty("iptv.m3u", ""));
-    Theme.RoundedPanel fieldWrap = new Theme.RoundedPanel(999, Theme.SURFACE);
-    fieldWrap.setLayout(new BorderLayout(10, 0));
-    fieldWrap.setBorder(new EmptyBorder(0, 18, 0, 18));
-    m3uField.setOpaque(false);
-    m3uField.setBorder(BorderFactory.createEmptyBorder());
-    m3uField.setForeground(Theme.TEXT);
-    m3uField.setCaretColor(Theme.GOLD);
-    m3uField.setFont(Theme.font(Font.PLAIN, 14f));
-    m3uField.putClientProperty("placeholder", "M3U playlist URL (https://...)");
-    fieldWrap.add(Theme.iconLabel(Theme.Icon.LINK, 17, Theme.TEXT_MUTED), BorderLayout.WEST);
-    fieldWrap.add(m3uField, BorderLayout.CENTER);
-    fieldWrap.setPreferredSize(new Dimension(520, 44));
-    fieldWrap.setMaximumSize(new Dimension(640, 44));
-    Theme.PillButton loadBtn = new Theme.PillButton(iptvLoading ? "Loading..." : "Load", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.DOWNLOAD);
-    loadBtn.setEnabled(!iptvLoading);
-    loadBtn.addActionListener(e -> loadM3uPlaylist(m3uField.getText().trim(), false));
-    m3uField.addActionListener(e -> { if (!iptvLoading) loadM3uPlaylist(m3uField.getText().trim(), false); });
-    Theme.PillButton presetBtn = new Theme.PillButton("iptv-org: Science", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.GLOBE);
-    presetBtn.setEnabled(!iptvLoading);
-    presetBtn.setToolTipText(IPTV_PRESET_SCIENCE);
-    presetBtn.addActionListener(e -> loadM3uPlaylist(IPTV_PRESET_SCIENCE, false));
-    loader.add(fieldWrap);
-    loader.add(Box.createHorizontalStrut(10));
-    loader.add(loadBtn);
-    loader.add(Box.createHorizontalStrut(10));
-    loader.add(presetBtn);
-    loader.add(Box.createHorizontalGlue());
-    loader.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-    north.add(loader);
-    north.add(Box.createVerticalStrut(10));
-    JLabel st = new JLabel();
-    st.setFont(Theme.font(Font.BOLD, 13f));
-    st.setAlignmentX(Component.LEFT_ALIGNMENT);
-    st.setBorder(new EmptyBorder(0, 8, 0, 0));
-    north.add(st);
-    iptvStatusLabel = st;
-    updateIptvStatusLabel();
-
-    Theme.ScrollColumn list = new Theme.ScrollColumn();
-    list.setBorder(new EmptyBorder(0, 0, 40, 4));
-    for (MediaCatalog.IptvItem ch : iptvChannels) {
-      Theme.RoundedPanel row = new Theme.RoundedPanel(20, Theme.SURFACE);
-      row.setLayout(new BorderLayout(18, 0));
-      row.setBorder(new EmptyBorder(12, 14, 12, 18));
-      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 80));
-      row.setAlignmentX(Component.LEFT_ALIGNMENT);
-      row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      row.setToolTipText(ch.streamUrl());
-
-      JPanel info = new JPanel();
-      info.setOpaque(false);
-      info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-      JPanel titleRow = new JPanel();
-      titleRow.setOpaque(false);
-      titleRow.setLayout(new BoxLayout(titleRow, BoxLayout.X_AXIS));
-      titleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-      JLabel name = new JLabel(ch.name());
-      name.setFont(Theme.font(Font.BOLD, 16f));
-      name.setForeground(Theme.TEXT);
-      titleRow.add(name);
-      titleRow.add(Box.createHorizontalStrut(10));
-      titleRow.add(Theme.badge("LIVE", Theme.alpha(Theme.DANGER, 50), Theme.blend(Theme.DANGER, Theme.TEXT, 0.3f)));
-      titleRow.add(Box.createHorizontalStrut(6));
-      titleRow.add(Theme.badge(ch.group(), Theme.alpha(Theme.INDIGO, 56), Theme.blend(Theme.INDIGO, Theme.TEXT, 0.5f)));
-      String host = ch.streamUrl().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
-      String sub = ch.nowPlaying() == null || ch.nowPlaying().isBlank() ? host
-          : ch.nowPlaying() + (ch.nextPlaying() == null || ch.nextPlaying().isBlank() ? "" : "    \u00B7    Next: " + ch.nextPlaying()) + "    \u00B7    " + host;
-      JLabel epg = new JLabel(sub);
-      epg.setFont(Theme.font(Font.PLAIN, 13f));
-      epg.setForeground(Theme.TEXT_MUTED);
-      epg.setAlignmentX(Component.LEFT_ALIGNMENT);
-      info.add(Box.createVerticalGlue());
-      info.add(titleRow);
-      info.add(Box.createVerticalStrut(6));
-      info.add(epg);
-      info.add(Box.createVerticalGlue());
-
-      Theme.PillButton watch = new Theme.PillButton("Watch", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
-      watch.addActionListener(e -> playChannel(ch));
-      JPanel watchWrap = new JPanel(new GridBagLayout());
-      watchWrap.setOpaque(false);
-      watchWrap.add(watch);
-
-      row.add(Theme.iconTile(Theme.Icon.TV, 52, Theme.GOLD), BorderLayout.WEST);
-      row.add(info, BorderLayout.CENTER);
-      row.add(watchWrap, BorderLayout.EAST);
-      row.addMouseListener(new MouseAdapter() {
-        @Override public void mouseEntered(MouseEvent e) { row.setColors(Theme.SURFACE_ALT, null, null); }
-        @Override public void mouseExited(MouseEvent e) { row.setColors(Theme.SURFACE, null, null); }
-        @Override public void mouseClicked(MouseEvent e) { playChannel(ch); }
-      });
-      list.add(row);
-      list.add(Box.createVerticalStrut(10));
-    }
-
-    root.add(north, BorderLayout.NORTH);
-    root.add(Theme.modernScroll(list, false), BorderLayout.CENTER);
-    return root;
+    return liveTv.buildPage();
   }
 
   private static String titleCase(String s) {
@@ -5322,10 +5350,13 @@ public final class CosmiStream {
       {"Content", new Object[][]{
           {"Sources & Add-ons", Theme.Icon.PUZZLE, "Add-ons, Jellyfin, Kodi"},
           {"Jellyfin", Theme.Icon.TV, "Your media server: sign-in & libraries"},
+          {"Trakt", Theme.Icon.EYE, "Scrobbling, history & watchlist sync"},
           {"Metadata", Theme.Icon.DATABASE, "Providers, language & artwork"},
-          {"Sync & Ratings", Theme.Icon.STAR, "Ratings sources & enrichment"}}},
+          {"Sync & Ratings", Theme.Icon.STAR, "Ratings sources & enrichment"},
+          {"YouTube", Theme.Icon.PLAY_CIRCLE, "yt-dlp, SponsorBlock & quality"}}},
       {"Watching", new Object[][]{
           {"Player", Theme.Icon.PLAY_CIRCLE, "Skipping, Up Next & HDR"},
+          {"Subtitles", Theme.Icon.GLOBE, "Online subtitles & languages"},
           {"Downloads", Theme.Icon.DOWNLOAD, "Folder, seeding & local files"}}},
       {"System", new Object[][]{
           {"Updates & Data", Theme.Icon.REPLAY, "Updates & local data"}}}
@@ -5382,6 +5413,9 @@ public final class CosmiStream {
       case "Look & Feel" -> populateThemeSettings(pane);
       case "Sources & Add-ons" -> populateIntegrationsSettings(pane);
       case "Jellyfin" -> jellyfin.populateSettings(pane);
+      case "YouTube" -> youtube.populateSettings(pane);
+      case "Trakt" -> traktUi.populateSettings(pane);
+      case "Subtitles" -> populateSubtitleSettings(pane);
       case "Metadata" -> populateMetadataPickerSettings(pane);
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
       case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
@@ -5517,14 +5551,14 @@ public final class CosmiStream {
     return row;
   }
 
-  private Theme.ToggleSwitch prefToggle(String key, String def) {
+  Theme.ToggleSwitch prefToggle(String key, String def) {
     return new Theme.ToggleSwitch(
         Boolean.parseBoolean(prefs.getProperty(key, def)),
         on -> { prefs.setProperty(key, Boolean.toString(on)); savePrefs(); }
     );
   }
 
-  private JComponent prefChoice(String[] opts, String key, String def) {
+  JComponent prefChoice(String[] opts, String key, String def) {
     return choiceValue(opts, prefs.getProperty(key, def), v -> { prefs.setProperty(key, v); savePrefs(); });
   }
 
@@ -5646,13 +5680,11 @@ public final class CosmiStream {
     Theme.RoundedPanel enrich = settingsCard(pane, "Enrichment");
     addRow(enrich, settingsRow("TMDB Enrichment", "Enrich add-on catalogs with TMDB translations, cast & ratings",
         prefToggle("meta.tmdbEnrich", "true")));
-    Theme.PillButton syncBtn = new Theme.PillButton("Set up", Theme.PillButton.Style.OUTLINE).compact();
-    syncBtn.addActionListener(e -> {
-      activeSettingsSection = "Sources & Add-ons";
-      putPage(buildSettingsPage(), "Settings");
-      navigateTo("Settings");
-    });
-    addRow(enrich, settingsRow("Watch History Sync", "Connect Trakt to sync history, watchlist and the release calendar", syncBtn));
+    Theme.PillButton syncBtn = new Theme.PillButton(trakt.signedIn() ? "Open" : "Set up", Theme.PillButton.Style.OUTLINE).compact();
+    syncBtn.addActionListener(e -> openSettingsSection("Trakt"));
+    addRow(enrich, settingsRow("Watch History Sync", trakt.signedIn()
+        ? "Trakt connected" + (trakt.username().isBlank() ? "" : " as " + trakt.username())
+        : "Connect Trakt to scrobble and sync history, watchlist and resume points", syncBtn));
   }
 
   private void populatePlaybackSettings(JPanel pane) {
@@ -5675,12 +5707,149 @@ public final class CosmiStream {
     settingsPageHeader(pane, "Sources & Add-ons", "Where CosmiStream finds catalogs, streams and libraries");
 
     Theme.RoundedPanel card = settingsCard(pane, "Connected Providers");
-    String[] providers = {"Trakt (PKCE OAuth)", "Jellyfin Server", "Kodi JSON-RPC", "Syncplay Room"};
-    addRow(card, settingsRow("Add Integration", "Select metadata, scrobbling or self-hosted library provider",
-        choiceValue(providers, providers[0], v -> {})));
+    Theme.PillButton traktBtn = new Theme.PillButton(trakt.signedIn() ? "Manage" : "Connect", Theme.PillButton.Style.OUTLINE).compact();
+    traktBtn.addActionListener(e -> openSettingsSection("Trakt"));
+    addRow(card, settingsRow("Trakt", trakt.signedIn()
+        ? "Connected" + (trakt.username().isBlank() ? "" : " as " + trakt.username()) + "  \u00B7  scrobbling, history, watchlist"
+        : "Scrobbling, watched history, watchlist and Up next", traktBtn));
+    Theme.PillButton jfBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
+    jfBtn.addActionListener(e -> openSettingsSection("Jellyfin"));
+    addRow(card, settingsRow("Jellyfin Server", "Browse and play your own media server", jfBtn));
+    Theme.PillButton subsBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
+    subsBtn.addActionListener(e -> openSettingsSection("Subtitles"));
+    addRow(card, settingsRow("Online Subtitles", "OpenSubtitles v3 and installed subtitle add-ons", subsBtn));
     Theme.PillButton manageAddons = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
     addRow(card, settingsRow("Add-on Manager", "Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)", manageAddons));
+  }
+
+  private void openSettingsSection(String section) {
+    activeSettingsSection = section;
+    putPage(buildSettingsPage(), "Settings");
+    navigateTo("Settings");
+  }
+
+  private void populateSubtitleSettings(JPanel pane) {
+    settingsPageHeader(pane, "Subtitles", "Online subtitles from Stremio subtitle add-ons, in your languages");
+
+    Theme.RoundedPanel langs = settingsCard(pane, "Languages");
+    List<String> pref = OnlineSubtitles.preferredLanguages(prefs);
+    List<String> names = new ArrayList<>();
+    for (String l : pref) names.add(OnlineSubtitles.languageName(l));
+    Theme.PillButton edit = new Theme.PillButton("Edit", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.EDIT);
+    edit.addActionListener(e -> openSubtitleLanguagesDialog());
+    addRow(langs, settingsRow("Preferred Languages", "In order: " + String.join(", ", names)
+        + (prefs.getProperty(OnlineSubtitles.PREF_LANGS, "").isBlank() ? "  (system language, then English)" : ""), edit));
+    addRow(langs, settingsRow("Auto-load Subtitles", "Load the best match in your first language when the stream has none in your languages",
+        prefToggle(OnlineSubtitles.PREF_AUTOLOAD, "true")));
+
+    Theme.RoundedPanel sources = settingsCard(pane, "Sources");
+    addRow(sources, settingsRow("OpenSubtitles v3", "Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed",
+        prefToggle(OnlineSubtitles.PREF_BUILTIN, "true")));
+    List<String> subAddons = new ArrayList<>();
+    for (StremioAddons.Addon a : stremioAddons) if (a.resources().contains("subtitles")) subAddons.add(a.name());
+    Theme.PillButton manage = new Theme.PillButton("Add-ons", Theme.PillButton.Style.OUTLINE).compact();
+    manage.addActionListener(e -> navigateTo("Add-ons"));
+    addRow(sources, settingsRow("Installed Subtitle Add-ons", subAddons.isEmpty()
+        ? "None yet: any Stremio add-on with the \"subtitles\" resource is used automatically"
+        : String.join(", ", subAddons), manage));
+    addRow(sources, settingsRow("How matching works", "Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash",
+        new JLabel()));
+  }
+
+  /** Ordered list editor for the preferred subtitle languages. */
+  private void openSubtitleLanguagesDialog() {
+    JDialog dlg = new JDialog(frame, "Subtitle Languages", true);
+    DefaultListModel<String> model = new DefaultListModel<>();
+    for (String l : OnlineSubtitles.preferredLanguages(prefs)) model.addElement(l);
+    JList<String> list = new JList<>(model);
+    list.setCellRenderer(new DefaultListCellRenderer() {
+      @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
+        JLabel c = (JLabel) super.getListCellRendererComponent(l, (i + 1) + ".  " + OnlineSubtitles.languageName((String) v), i, sel, foc);
+        c.setBorder(new EmptyBorder(8, 12, 8, 12));
+        c.setFont(Theme.font(Font.BOLD, 14f));
+        c.setBackground(sel ? Theme.alpha(Theme.GOLD, 60) : Theme.SURFACE_ALT);
+        c.setForeground(Theme.TEXT);
+        return c;
+      }
+    });
+    list.setBackground(Theme.SURFACE_ALT);
+    list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+    List<String> addable = new ArrayList<>();
+    for (String code : OnlineSubtitles.COMMON) addable.add(OnlineSubtitles.languageName(code) + "  (" + code + ")");
+    addable.sort(String::compareToIgnoreCase);
+    JComboBox<String> add = new JComboBox<>(addable.toArray(new String[0]));
+    Theme.PillButton addBtn = new Theme.PillButton("Add", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
+    addBtn.addActionListener(e -> {
+      String s = (String) add.getSelectedItem();
+      if (s == null) return;
+      String code = s.substring(s.lastIndexOf('(') + 1, s.length() - 1);
+      if (!model.contains(code)) model.addElement(code);
+    });
+    Theme.PillButton up = new Theme.PillButton("Up", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton down = new Theme.PillButton("Down", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton remove = new Theme.PillButton("Remove", Theme.PillButton.Style.DANGER).compact();
+    up.addActionListener(e -> {
+      int i = list.getSelectedIndex();
+      if (i > 0) { String v = model.remove(i); model.add(i - 1, v); list.setSelectedIndex(i - 1); }
+    });
+    down.addActionListener(e -> {
+      int i = list.getSelectedIndex();
+      if (i >= 0 && i < model.size() - 1) { String v = model.remove(i); model.add(i + 1, v); list.setSelectedIndex(i + 1); }
+    });
+    remove.addActionListener(e -> { int i = list.getSelectedIndex(); if (i >= 0 && model.size() > 1) model.remove(i); });
+    Theme.PillButton reset = new Theme.PillButton("Use system default", Theme.PillButton.Style.SUBTLE).compact();
+    Theme.PillButton save = new Theme.PillButton("Save", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    reset.addActionListener(e -> {
+      prefs.remove(OnlineSubtitles.PREF_LANGS);
+      savePrefs();
+      dlg.dispose();
+    });
+    save.addActionListener(e -> {
+      List<String> codes = new ArrayList<>();
+      for (int i = 0; i < model.size(); i++) codes.add(model.get(i));
+      prefs.setProperty(OnlineSubtitles.PREF_LANGS, String.join(",", codes));
+      savePrefs();
+      dlg.dispose();
+    });
+    JPanel body = new JPanel(new BorderLayout(0, 12));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(new EmptyBorder(18, 20, 16, 20));
+    JLabel head = new JLabel("Preferred subtitle languages, first is used for auto-load");
+    head.setFont(Theme.font(Font.BOLD, 14f));
+    head.setForeground(Theme.TEXT);
+    JPanel order = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    order.setOpaque(false);
+    order.add(up);
+    order.add(down);
+    order.add(remove);
+    JPanel addRowP = new JPanel(new BorderLayout(8, 0));
+    addRowP.setOpaque(false);
+    addRowP.add(add, BorderLayout.CENTER);
+    addRowP.add(addBtn, BorderLayout.EAST);
+    JPanel center = new JPanel(new BorderLayout(0, 10));
+    center.setOpaque(false);
+    JScrollPane sp = new JScrollPane(list);
+    sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
+    center.add(sp, BorderLayout.CENTER);
+    JPanel controls = new JPanel(new BorderLayout(0, 10));
+    controls.setOpaque(false);
+    controls.add(order, BorderLayout.NORTH);
+    controls.add(addRowP, BorderLayout.SOUTH);
+    center.add(controls, BorderLayout.SOUTH);
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    foot.setOpaque(false);
+    foot.add(reset);
+    foot.add(save);
+    body.add(head, BorderLayout.NORTH);
+    body.add(center, BorderLayout.CENTER);
+    body.add(foot, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setSize(460, 480);
+    dlg.setLocationRelativeTo(frame);
+    dlg.setVisible(true);
+    putPage(buildSettingsPage(), "Settings");
+    navigateTo("Settings");
   }
 
   private void populatePlayerSettings(JPanel pane) {
@@ -6538,7 +6707,9 @@ public final class CosmiStream {
   private PlayerOverlay.Context localContext(List<Path> files, int index, String path, String title) {
     String prof = profile;
     double[] last = {0};
+    PlayerOverlay.Media media = localMediaInfo(path, title);
     return new PlayerOverlay.Context() {
+      @Override public PlayerOverlay.Media media() { return media; }
       @Override public void onLoaded(PlayerOverlay.Source src) { localMedia.touch(prof, path, title); }
       @Override public void onProgress(double positionSec, boolean paused, String event) {
         last[0] = positionSec;
@@ -6571,6 +6742,24 @@ public final class CosmiStream {
         });
       }
     };
+  }
+
+  /**
+   * Scrobble / subtitle identity of a local file: downloads remember their IMDb id and episode ("S1 E2"); other
+   * files have none (subtitle add-ons need an IMDb id), so they only get Trakt-less playback.
+   */
+  private PlayerOverlay.Media localMediaInfo(String path, String title) {
+    Downloads.Item dl = downloads.byPath(path);
+    if (dl == null || dl.mediaId == null || !dl.mediaId.matches("tt\\d+")) return null;
+    Path file = Paths.get(path);
+    String name = file.getFileName() == null ? null : file.getFileName().toString();
+    java.util.regex.Matcher m = dl.episode == null ? null
+        : java.util.regex.Pattern.compile("S(\\d+)\\s*E(\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(dl.episode);
+    if (m != null && m.find()) {
+      return new PlayerOverlay.Media("episode", dl.mediaId, Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+          null, title, file, name);
+    }
+    return new PlayerOverlay.Media("movie", dl.mediaId, null, null, null, title, file, name);
   }
 
   void playDownloaded(Downloads.Item it) {
@@ -6616,6 +6805,15 @@ public final class CosmiStream {
   private boolean downloadStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                  MediaCatalog.StreamSource src, StremioAddons.Stream raw) {
     String ep = episode != null ? shortCode(episode.code()) : null;
+    if ("YouTube".equals(src.provider()) && raw == null) {
+      String ytId = YouTube.videoIdOf(src.url());
+      if (ytId == null) {
+        youtube.offerInstall(null);
+      } else {
+        youtube.openDownloadDialog(new YouTube.VideoItem(ytId, src.title(), null, null, null, -1, -1, null, false), item.id(), ep);
+      }
+      return false;
+    }
     String source = src.provider() + (src.quality() != null && !src.quality().isBlank() ? " \u00B7 " + src.quality() : "");
     int before = downloads.items().size();
     try {
@@ -6819,7 +7017,7 @@ public final class CosmiStream {
     return wrap;
   }
 
-  private void showError(String message) {
+  void showError(String message) {
     JOptionPane.showMessageDialog(frame, message, "CosmiStream", JOptionPane.ERROR_MESSAGE);
   }
 }

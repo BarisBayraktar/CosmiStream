@@ -1,0 +1,1007 @@
+package app.cosmistream;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Function;
+
+/**
+ * Trakt.tv client: OAuth 2.0 authorization code + PKCE (S256, public client: no secret anywhere) with a loopback
+ * redirect (or the out-of-band code as fallback), token refresh / revoke, scrobbling, watched history, watchlist sync
+ * and resume points. Tokens (and the optional own API app) live in an owner-only file in the config dir; writes that
+ * fail offline go to a small persisted queue that is replayed on the next successful sync.
+ * <p>
+ * Every method that talks to Trakt blocks; callers run them off the EDT ({@link #IO} is a single ordered thread).
+ */
+final class Trakt {
+  /** API base; -DTRAKT_API_URL / env can point at Trakt's staging API (https only, or a loopback mock). */
+  static final String API = apiBase();
+  /**
+   * The registered redirect: a static https bounce page (Trakt production apps only accept https redirects on the
+   * owner's domain). For a state starting with "d." it forwards the browser to the loopback listener below, and it
+   * always shows the code with a copy button as the paste fallback. Used verbatim (trailing slash) in the authorize
+   * request, the code exchange and refreshes.
+   */
+  static final String REDIRECT_URI = "https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/";
+  /** Where the bounce page forwards the browser (fixed port / path). */
+  static final int LOOPBACK_PORT = 53682;
+  /** CosmiStream's public PKCE client id (public by design: PKCE apps have no secret). */
+  static final String DEFAULT_CLIENT_ID = "29ptKY0HRLr8MqeK7j8JAIa1YKGjzVIvrUcIx-SnCmQ";
+  static final String AUTHORIZE_URL = "https://trakt.tv/oauth/authorize";
+  static final String APPS_URL = "https://trakt.tv/oauth/applications";
+  private static final int QUEUE_MAX = 200;
+
+  /** One ordered worker for all Trakt traffic (scrobbles keep their start / pause / stop order). */
+  static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
+    Thread t = new Thread(r, "cosmistream-trakt");
+    t.setDaemon(true);
+    return t;
+  });
+
+  /** Trakt answered with an error (message is user-presentable). */
+  static final class TraktException extends IOException {
+    final int status;
+
+    TraktException(int status, String msg) {
+      super(msg);
+      this.status = status;
+    }
+  }
+
+  /** {@code source}: "own" (Settings), "env" (TRAKT_CLIENT_ID) or "default". */
+  record Credentials(String clientId, String source) {
+    boolean usable() { return clientId != null && !clientId.isBlank(); }
+    boolean own() { return "own".equals(source); }
+  }
+
+  /** One authorization attempt: PKCE verifier / S256 challenge, anti-CSRF state and the redirect it uses. */
+  record Pkce(String verifier, String challenge, String state, String redirectUri) {}
+
+  /** A title or episode: {@code type} "movie", "show" or "episode" (episode = show id + season + number). */
+  record Ref(String type, String imdbId, int season, int episode) {
+    static Ref movie(String id) { return new Ref("movie", id, 0, 0); }
+    static Ref show(String id) { return new Ref("show", id, 0, 0); }
+    static Ref episode(String showId, int s, int e) { return new Ref("episode", showId, s, e); }
+    /** The app's watched key: "tt1" for titles, "tt1:2:3" for episodes. */
+    String key() { return "episode".equals(type) ? imdbId + ":" + season + ":" + episode : imdbId; }
+  }
+
+  /** A resume point or next episode for the Home "Up next (Trakt)" row. */
+  record UpNext(String imdbId, boolean series, int season, int episode, String title, double progress, long at) {}
+
+  /** What a full sync found. Watchlist changes are already merged three-way (see {@link #syncWatchlist}). */
+  record SyncResult(Set<String> watched, Set<String> libraryAdd, Set<String> libraryRemove, List<UpNext> upNext,
+                    String user) {}
+
+  private final Path accountFile;
+  private final Path stateFile;
+  private final HttpClient http = HttpClient.newBuilder()
+      .followRedirects(HttpClient.Redirect.NORMAL)
+      .connectTimeout(Duration.ofSeconds(12))
+      .build();
+  private final Properties account = new Properties();
+  /** Watchlist ids at the last sync (three-way merge base) and the offline queue. */
+  private final Set<String> watchlistSnapshot = new LinkedHashSet<>();
+  private boolean haveSnapshot;
+  private final List<Map<String, Object>> queue = new ArrayList<>();
+  private final List<UpNext> upNext = new ArrayList<>();
+  private volatile long lastSync;
+
+  Trakt(Path configDir) {
+    this.accountFile = configDir.resolve("trakt.properties");
+    this.stateFile = configDir.resolve("trakt_state.json");
+    loadAccount();
+    loadState();
+  }
+
+  // =====================================================================================================
+  // Credentials & account
+  // =====================================================================================================
+
+  /** The user's own API app (Settings) if set, else TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET (env or -D). */
+  synchronized Credentials credentials() {
+    String id = account.getProperty("own.clientId", "");
+    if (!id.isBlank()) return new Credentials(id.trim(), "own");
+    String env = setting("TRAKT_CLIENT_ID");
+    if (!env.isBlank()) return new Credentials(env, "env");
+    return new Credentials(DEFAULT_CLIENT_ID, "default");
+  }
+
+  private static String apiBase() {
+    String v = setting("TRAKT_API_URL");
+    if (v.startsWith("https://") || v.matches("http://(127\\.0\\.0\\.1|localhost)(:\\d+)?(/.*)?")) {
+      return v.endsWith("/") ? v.substring(0, v.length() - 1) : v;
+    }
+    return "https://api.trakt.tv";
+  }
+
+  private static String setting(String name) {
+    String v = System.getProperty(name);
+    if (v == null || v.isBlank()) v = System.getenv(name);
+    return v == null ? "" : v.trim();
+  }
+
+  synchronized boolean hasOwnApp() { return !account.getProperty("own.clientId", "").isBlank(); }
+
+  synchronized String ownClientId() { return account.getProperty("own.clientId", ""); }
+
+  /** Saves (or with a blank id, clears) the user's own PKCE app. Changing it signs out (tokens belong to the app). */
+  synchronized void setOwnApp(String clientId) throws IOException {
+    String id = clientId == null ? "" : clientId.trim();
+    if (!id.equals(account.getProperty("own.clientId", ""))) clearTokens();
+    account.remove("own.clientSecret"); // older builds stored one; PKCE needs none
+    if (id.isEmpty()) account.remove("own.clientId"); else account.setProperty("own.clientId", id);
+    saveAccount();
+  }
+
+  synchronized boolean signedIn() { return !account.getProperty("access_token", "").isBlank(); }
+
+  synchronized String username() { return account.getProperty("user", ""); }
+
+  long lastSync() { return lastSync; }
+
+  synchronized List<UpNext> upNext() { return new ArrayList<>(upNext); }
+
+  synchronized int queued() { return queue.size(); }
+
+  private void clearTokens() {
+    for (String k : List.of("access_token", "refresh_token", "expires_at", "user", "redirect_uri")) account.remove(k);
+  }
+
+  // =====================================================================================================
+  // OAuth authorization code + PKCE
+  // =====================================================================================================
+
+  /** A fresh verifier (64 random bytes, base64url), its S256 challenge and a random "d.…" state. */
+  static Pkce newPkce() {
+    java.security.SecureRandom rnd = new java.security.SecureRandom();
+    byte[] v = new byte[64];
+    rnd.nextBytes(v);
+    byte[] st = new byte[24];
+    rnd.nextBytes(st);
+    java.util.Base64.Encoder b64 = java.util.Base64.getUrlEncoder().withoutPadding();
+    String verifier = b64.encodeToString(v);
+    return new Pkce(verifier, challengeOf(verifier), "d." + b64.encodeToString(st), REDIRECT_URI);
+  }
+
+  static String challengeOf(String verifier) {
+    try {
+      byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+      return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(d);
+    } catch (java.security.NoSuchAlgorithmException ex) {
+      throw new IllegalStateException(ex);
+    }
+  }
+
+  /** The trakt.tv authorize page for {@code p}. */
+  String authorizeUrl(Pkce p) {
+    return AUTHORIZE_URL + "?response_type=code&client_id=" + enc(credentials().clientId())
+        + "&redirect_uri=" + enc(p.redirectUri()) + "&state=" + enc(p.state())
+        + "&code_challenge=" + enc(p.challenge()) + "&code_challenge_method=S256";
+  }
+
+  private static String enc(String s) { return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8); }
+
+  /** Exchanges an authorization code (with the verifier) for tokens and stores them. */
+  void exchangeCode(String code, Pkce p) throws IOException {
+    if (code == null || code.isBlank()) throw new TraktException(0, "No authorization code");
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("code", code.trim());
+    body.put("client_id", credentials().clientId());
+    body.put("redirect_uri", p.redirectUri());
+    body.put("code_verifier", p.verifier());
+    body.put("grant_type", "authorization_code");
+    Resp r = send("POST", "/oauth/token", body, false, true);
+    if (r.status() != 200) {
+      String msg = "Trakt refused the code (HTTP " + r.status() + ")";
+      try {
+        String d = Json.str(Json.obj(r.json()), "error_description");
+        if (d != null && !d.isBlank()) msg = "Trakt: " + d;
+      } catch (IOException ignored) {
+        // keep the generic message
+      }
+      throw new TraktException(r.status(), msg);
+    }
+    synchronized (this) { account.setProperty("redirect_uri", p.redirectUri()); }
+    storeTokens(Json.obj(r.json()));
+    fetchUser();
+  }
+
+  /**
+   * One-shot loopback receiver for the redirect on 127.0.0.1:{@value #LOOPBACK_PORT}/callback (plain ServerSocket:
+   * the packaged runtime has no jdk.httpserver). {@link #open} fails when the port is busy (use the OOB fallback).
+   */
+  static final class Loopback implements java.io.Closeable {
+    private final java.net.ServerSocket server;
+    private volatile boolean closed;
+
+    private Loopback(java.net.ServerSocket server) { this.server = server; }
+
+    static Loopback open() throws IOException {
+      java.net.ServerSocket ss = new java.net.ServerSocket();
+      try {
+        ss.bind(new java.net.InetSocketAddress(java.net.InetAddress.getByName("127.0.0.1"), LOOPBACK_PORT), 4);
+        ss.setSoTimeout(1000);
+      } catch (IOException ex) {
+        ss.close();
+        throw ex;
+      }
+      return new Loopback(ss);
+    }
+
+    /**
+     * Waits for {@code /callback} with the expected state (other requests get a 404) and returns the code; throws
+     * when Trakt reports an error, the state doesn't match, the wait is cancelled or {@code timeoutMs} passes.
+     */
+    String awaitCode(String expectedState, long timeoutMs) throws IOException {
+      long deadline = System.currentTimeMillis() + timeoutMs;
+      while (!closed && System.currentTimeMillis() < deadline) {
+        java.net.Socket sock;
+        try {
+          sock = server.accept();
+        } catch (java.net.SocketTimeoutException ex) {
+          continue;
+        } catch (IOException ex) {
+          if (closed) break;
+          throw ex;
+        }
+        try (sock) {
+          sock.setSoTimeout(5000);
+          String target = readRequestTarget(sock.getInputStream());
+          if (target == null || !target.startsWith("/callback")) {
+            respond(sock, 404, "Not found");
+            continue;
+          }
+          Map<String, String> q = query(target);
+          if (q.containsKey("error")) {
+            respond(sock, 200, "Sign-in was cancelled. You can close this tab and return to CosmiStream.");
+            throw new TraktException(0, "Trakt: " + q.getOrDefault("error_description", q.get("error")));
+          }
+          if (!expectedState.equals(q.get("state")) || q.get("code") == null) {
+            respond(sock, 400, "This sign-in link doesn't match the one CosmiStream opened. Please try again.");
+            continue; // keep waiting for the real redirect
+          }
+          respond(sock, 200, "Signed in to Trakt. You can close this tab and return to CosmiStream.");
+          return q.get("code");
+        }
+      }
+      throw new TraktException(0, closed ? "Sign-in cancelled" : "Timed out waiting for the browser");
+    }
+
+    private static String readRequestTarget(InputStream in) throws IOException {
+      StringBuilder line = new StringBuilder();
+      int total = 0;
+      String first = null;
+      int c;
+      while ((c = in.read()) != -1 && total++ < 16_384) {
+        if (c == '\n') {
+          String l = line.toString().trim();
+          if (first == null) first = l;
+          else if (l.isEmpty()) break;
+          line.setLength(0);
+        } else {
+          line.append((char) c);
+        }
+      }
+      if (first == null) return null;
+      String[] parts = first.split(" ");
+      return parts.length >= 2 && "GET".equals(parts[0]) ? parts[1] : null;
+    }
+
+    private static Map<String, String> query(String target) {
+      Map<String, String> out = new LinkedHashMap<>();
+      int qi = target.indexOf('?');
+      if (qi < 0) return out;
+      for (String kv : target.substring(qi + 1).split("&")) {
+        int eq = kv.indexOf('=');
+        if (eq <= 0) continue;
+        out.put(java.net.URLDecoder.decode(kv.substring(0, eq), StandardCharsets.UTF_8),
+            java.net.URLDecoder.decode(kv.substring(eq + 1), StandardCharsets.UTF_8));
+      }
+      return out;
+    }
+
+    private static void respond(java.net.Socket sock, int status, String message) throws IOException {
+      String html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>CosmiStream</title></head>"
+          + "<body style=\"font-family:sans-serif;background:#0b0d17;color:#f2ead3;display:flex;align-items:center;"
+          + "justify-content:center;height:90vh\"><p style=\"font-size:20px\">" + message + "</p></body></html>";
+      byte[] b = html.getBytes(StandardCharsets.UTF_8);
+      String head = "HTTP/1.1 " + status + (status == 200 ? " OK" : status == 404 ? " Not Found" : " Bad Request")
+          + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + b.length
+          + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+      OutputStream out = sock.getOutputStream();
+      out.write(head.getBytes(StandardCharsets.US_ASCII));
+      out.write(b);
+      out.flush();
+    }
+
+    @Override public void close() {
+      closed = true;
+      try {
+        server.close();
+      } catch (IOException ignored) {
+        // already closed
+      }
+    }
+  }
+
+  private void fetchUser() {
+    try {
+      Map<String, Object> s = Json.obj(call("GET", "/users/settings", null).json());
+      Map<String, Object> u = s == null ? null : Json.obj(s.get("user"));
+      String name = Json.str(u, "username");
+      if (name != null) {
+        synchronized (this) {
+          account.setProperty("user", name);
+          saveAccountQuietly();
+        }
+      }
+    } catch (IOException ignored) {
+      // the name is cosmetic
+    }
+  }
+
+  private synchronized void storeTokens(Map<String, Object> t) throws IOException {
+    String access = Json.str(t, "access_token");
+    String refresh = Json.str(t, "refresh_token");
+    if (access == null || access.isBlank()) throw new TraktException(0, "Trakt sent no access token");
+    Long created = Json.num(t, "created_at");
+    Long expires = Json.num(t, "expires_in");
+    long start = created != null ? created : Instant.now().getEpochSecond();
+    account.setProperty("access_token", access);
+    if (refresh != null) account.setProperty("refresh_token", refresh);
+    account.setProperty("expires_at", String.valueOf(start + (expires != null ? expires : 86_400)));
+    saveAccount();
+  }
+
+  /** Refreshes the access token; false when there is nothing to refresh with or Trakt refused (signed out). */
+  private boolean refresh() throws IOException {
+    Credentials c = credentials();
+    String rt;
+    synchronized (this) { rt = account.getProperty("refresh_token", ""); }
+    if (rt.isBlank() || !c.usable()) return false;
+    Map<String, Object> body = new LinkedHashMap<>();
+    String redirect;
+    synchronized (this) { redirect = account.getProperty("redirect_uri", REDIRECT_URI); }
+    body.put("refresh_token", rt);
+    body.put("client_id", c.clientId());
+    body.put("redirect_uri", redirect);
+    body.put("grant_type", "refresh_token");
+    Resp r = send("POST", "/oauth/token", body, false, true);
+    if (r.status() == 200) {
+      storeTokens(Json.obj(r.json()));
+      return true;
+    }
+    if (r.status() == 400 || r.status() == 401) {
+      synchronized (this) {
+        clearTokens();
+        saveAccount();
+      }
+    }
+    return false;
+  }
+
+  /** Revokes the token on Trakt (best effort) and forgets it locally. */
+  void signOut() {
+    Credentials c = credentials();
+    String token;
+    synchronized (this) { token = account.getProperty("access_token", ""); }
+    if (!token.isBlank() && c.usable()) {
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("token", token);
+      body.put("client_id", c.clientId());
+      try {
+        send("POST", "/oauth/revoke", body, false, true);
+      } catch (IOException ex) {
+        System.err.println("Trakt: revoke failed (" + ex.getMessage() + "); forgetting the token anyway");
+      }
+    }
+    synchronized (this) {
+      clearTokens();
+      queue.clear();
+      upNext.clear();
+      watchlistSnapshot.clear();
+      haveSnapshot = false;
+      saveAccountQuietly();
+      saveState();
+    }
+  }
+
+  // =====================================================================================================
+  // HTTP
+  // =====================================================================================================
+
+  record Resp(int status, String body, Map<String, List<String>> headers) {
+    Object json() throws IOException {
+      if (body == null || body.isBlank()) return null;
+      try {
+        return Json.parse(body, StremioAddons.MAX_BYTES);
+      } catch (Json.ParseException ex) {
+        throw new IOException("Invalid answer from Trakt");
+      }
+    }
+  }
+
+  /** Authenticated API call: refreshes once on 401 (or near expiry), waits out 429 Retry-After once. */
+  Resp call(String method, String path, Object body) throws IOException {
+    if (!signedIn()) throw new TraktException(401, "Not signed in to Trakt");
+    long expiresAt;
+    synchronized (this) { expiresAt = parseLong(account.getProperty("expires_at", "0")); }
+    if (expiresAt > 0 && expiresAt - Instant.now().getEpochSecond() < 3600) refresh();
+    Resp r = send(method, path, body, true, true);
+    if (r.status() == 401 && refresh()) r = send(method, path, body, true, true);
+    if (r.status() == 429) {
+      long wait = retryAfter(r);
+      if (wait <= 30) {
+        sleep(wait * 1000);
+        r = send(method, path, body, true, true);
+      }
+    }
+    if (r.status() == 401) throw new TraktException(401, "Trakt sign-in expired; sign in again");
+    if (r.status() / 100 != 2) throw new TraktException(r.status(), "Trakt answered HTTP " + r.status());
+    return r;
+  }
+
+  private static long retryAfter(Resp r) {
+    for (Map.Entry<String, List<String>> e : r.headers().entrySet()) {
+      if (e.getKey() != null && e.getKey().equalsIgnoreCase("retry-after") && !e.getValue().isEmpty()) {
+        return Math.max(1, parseLong(e.getValue().get(0).trim()));
+      }
+    }
+    return 2;
+  }
+
+  /** @param lenient return non-2xx answers instead of throwing */
+  private Resp send(String method, String path, Object body, boolean auth, boolean lenient) throws IOException {
+    Credentials c = credentials();
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(API + path))
+        .timeout(Duration.ofSeconds(25))
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .header("User-Agent", "CosmiStream/" + AutoUpdateClient.CURRENT_VERSION)
+        .header("trakt-api-version", "2");
+    if (!c.clientId().isBlank()) b.header("trakt-api-key", c.clientId());
+    if (auth) {
+      String token;
+      synchronized (this) { token = account.getProperty("access_token", ""); }
+      b.header("Authorization", "Bearer " + token);
+    }
+    String payload = body == null ? null : Json.write(body);
+    switch (method) {
+      case "GET" -> b.GET();
+      case "DELETE" -> b.DELETE();
+      default -> b.method(method, payload == null ? HttpRequest.BodyPublishers.noBody()
+          : HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
+    }
+    HttpResponse<String> resp;
+    try {
+      resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new IOException("Interrupted");
+    }
+    Resp r = new Resp(resp.statusCode(), resp.body(), resp.headers().map());
+    if (!lenient && r.status() / 100 != 2) {
+      String msg = "Trakt answered HTTP " + r.status();
+      try {
+        Map<String, Object> err = Json.obj(r.json());
+        String d = Json.str(err, "error_description");
+        if (d != null && !d.isBlank()) msg = "Trakt: " + d;
+      } catch (IOException ignored) {
+        // plain-text error
+      }
+      throw new TraktException(r.status(), msg);
+    }
+    return r;
+  }
+
+  // =====================================================================================================
+  // Bodies
+  // =====================================================================================================
+
+  private static Map<String, Object> ids(String imdb) {
+    Map<String, Object> ids = new LinkedHashMap<>();
+    ids.put("imdb", imdb);
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("ids", ids);
+    return m;
+  }
+
+  /** {@code {"movies":[…],"shows":[…]}} for history / watchlist writes (episodes nest under their show). */
+  static Map<String, Object> itemsBody(Collection<Ref> refs) {
+    List<Object> movies = new ArrayList<>();
+    Map<String, Map<String, Object>> shows = new LinkedHashMap<>();
+    for (Ref r : refs) {
+      switch (r.type()) {
+        case "movie" -> movies.add(ids(r.imdbId()));
+        case "show" -> shows.computeIfAbsent(r.imdbId(), k -> ids(k));
+        case "episode" -> {
+          Map<String, Object> show = shows.computeIfAbsent(r.imdbId(), k -> ids(k));
+          @SuppressWarnings("unchecked")
+          List<Object> seasons = (List<Object>) show.computeIfAbsent("seasons", k -> new ArrayList<>());
+          Map<String, Object> season = null;
+          for (Object o : seasons) {
+            Map<String, Object> so = Json.obj(o);
+            if (so != null && Long.valueOf(r.season()).equals(Json.num(so, "number"))) season = so;
+          }
+          if (season == null) {
+            season = new LinkedHashMap<>();
+            season.put("number", (long) r.season());
+            season.put("episodes", new ArrayList<>());
+            seasons.add(season);
+          }
+          Map<String, Object> ep = new LinkedHashMap<>();
+          ep.put("number", (long) r.episode());
+          Json.arr(season.get("episodes")).add(ep);
+        }
+        default -> { }
+      }
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    if (!movies.isEmpty()) body.put("movies", movies);
+    if (!shows.isEmpty()) body.put("shows", new ArrayList<>(shows.values()));
+    return body;
+  }
+
+  /** Scrobble body for what the player is showing, or null when it has no usable IMDb id. */
+  static Map<String, Object> scrobbleBody(PlayerOverlay.Media m, double progress) {
+    if (m == null) return null;
+    Map<String, Object> body = new LinkedHashMap<>();
+    boolean idOk = m.imdbId() != null && m.imdbId().matches("tt\\d+");
+    if (m.isEpisode()) {
+      if (idOk && m.season() != null && m.episode() != null) {
+        body.put("show", ids(m.imdbId()));
+        Map<String, Object> ep = new LinkedHashMap<>();
+        ep.put("season", (long) m.season());
+        ep.put("number", (long) m.episode());
+        body.put("episode", ep);
+      } else if (m.episodeImdbId() != null && m.episodeImdbId().matches("tt\\d+")) {
+        body.put("episode", ids(m.episodeImdbId()));
+      } else {
+        return null;
+      }
+    } else if (idOk) {
+      body.put("movie", ids(m.imdbId()));
+    } else {
+      return null;
+    }
+    body.put("progress", Math.round(Math.max(0, Math.min(100, progress)) * 100) / 100.0);
+    body.put("app_version", AutoUpdateClient.CURRENT_VERSION);
+    return body;
+  }
+
+  // =====================================================================================================
+  // Writes (queued when offline)
+  // =====================================================================================================
+
+  /**
+   * Scrobbles {@code action} ("start" / "pause" / "stop"). A stop at 80 % or more that can't reach Trakt is queued
+   * as a history entry instead. Returns true when Trakt recorded a watch (stop ≥ 80 %).
+   */
+  boolean scrobble(String action, PlayerOverlay.Media m, double progress) {
+    Map<String, Object> body = scrobbleBody(m, progress);
+    if (body == null || !signedIn()) return false;
+    try {
+      Resp r = call("POST", "/scrobble/" + action, body);
+      Map<String, Object> o = Json.obj(r.json());
+      return "stop".equals(action) && o != null && "scrobble".equals(Json.str(o, "action"));
+    } catch (TraktException ex) {
+      if (ex.status == 409) return "stop".equals(action) && progress >= 80; // already scrobbled recently
+      System.err.println("Trakt: scrobble " + action + " failed (" + ex.getMessage() + ")");
+    } catch (IOException ex) {
+      System.err.println("Trakt: scrobble " + action + " failed (" + ex.getMessage() + ")");
+      if ("stop".equals(action) && progress >= 80) {
+        Ref ref = m.isEpisode() && m.season() != null && m.episode() != null
+            ? Ref.episode(m.imdbId(), m.season(), m.episode()) : m.isEpisode() ? null : Ref.movie(m.imdbId());
+        if (ref != null) enqueue("POST", "/sync/history", itemsBody(List.of(ref)));
+      }
+    }
+    return false;
+  }
+
+  /** Adds or removes watched history entries; queued on failure. */
+  void history(Collection<Ref> refs, boolean add) {
+    if (refs.isEmpty() || !signedIn()) return;
+    write("POST", add ? "/sync/history" : "/sync/history/remove", itemsBody(refs));
+  }
+
+  /** Adds or removes a watchlist entry and keeps the merge base in step (so the next sync doesn't undo it). */
+  void watchlist(Ref ref, boolean add) {
+    if (!signedIn() || ref == null) return;
+    synchronized (this) {
+      if (add) watchlistSnapshot.add(ref.imdbId()); else watchlistSnapshot.remove(ref.imdbId());
+      saveState();
+    }
+    write("POST", add ? "/sync/watchlist" : "/sync/watchlist/remove", itemsBody(List.of(ref)));
+  }
+
+  private void write(String method, String path, Map<String, Object> body) {
+    try {
+      call(method, path, body);
+    } catch (TraktException ex) {
+      if (ex.status == 0 || ex.status >= 500 || ex.status == 429) enqueue(method, path, body);
+      else System.err.println("Trakt: " + path + " failed (" + ex.getMessage() + ")");
+    } catch (IOException ex) {
+      enqueue(method, path, body);
+    }
+  }
+
+  private synchronized void enqueue(String method, String path, Map<String, Object> body) {
+    Map<String, Object> op = new LinkedHashMap<>();
+    op.put("method", method);
+    op.put("path", path);
+    op.put("body", body);
+    queue.add(op);
+    while (queue.size() > QUEUE_MAX) queue.remove(0);
+    saveState();
+  }
+
+  /** Replays queued writes in order; stops at the first one that still can't get through. */
+  void flushQueue() throws IOException {
+    while (true) {
+      Map<String, Object> op;
+      synchronized (this) {
+        if (queue.isEmpty()) return;
+        op = queue.get(0);
+      }
+      try {
+        call(Json.str(op, "method"), Json.str(op, "path"), op.get("body"));
+      } catch (TraktException ex) {
+        if (ex.status == 0 || ex.status >= 500 || ex.status == 429 || ex.status == 401) throw ex;
+        // a 4xx the server will never accept: drop it
+      }
+      synchronized (this) {
+        if (!queue.isEmpty() && queue.get(0) == op) queue.remove(0);
+        saveState();
+      }
+    }
+  }
+
+  // =====================================================================================================
+  // Sync
+  // =====================================================================================================
+
+  /**
+   * Full sync: replays the queue, imports watched movies and episodes, merges the watchlist with the Library
+   * three-way, and loads resume points plus next episodes for the Home row.
+   *
+   * @param library the Library's ids now
+   * @param typeOf  "movie" / "show" for a Library id when the app knows it (null = unknown; looked up on Trakt)
+   */
+  SyncResult sync(Set<String> library, Function<String, String> typeOf) throws IOException {
+    flushQueue();
+    Set<String> watched = new LinkedHashSet<>();
+    List<Object> movies = Json.arr(call("GET", "/sync/watched/movies", null).json());
+    if (movies != null) {
+      for (Object o : movies) {
+        String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get("movie")));
+        if (id != null) watched.add(id);
+      }
+    }
+    List<Object> shows = Json.arr(call("GET", "/sync/watched/shows", null).json());
+    List<Object[]> recentShows = new ArrayList<>(); // {imdb, traktId, lastWatched}
+    if (shows != null) {
+      for (Object o : shows) {
+        Map<String, Object> so = Json.obj(o);
+        Map<String, Object> show = so == null ? null : Json.obj(so.get("show"));
+        String id = imdbOf(show);
+        if (id == null) continue;
+        List<Object> seasons = Json.arr(so.get("seasons"));
+        if (seasons != null) {
+          for (Object s : seasons) {
+            Map<String, Object> sm = Json.obj(s);
+            Long sn = Json.num(sm, "number");
+            List<Object> eps = sm == null ? null : Json.arr(sm.get("episodes"));
+            if (sn == null || eps == null) continue;
+            for (Object e : eps) {
+              Long en = Json.num(Json.obj(e), "number");
+              if (en != null) watched.add(id + ":" + sn + ":" + en);
+            }
+          }
+        }
+        Map<String, Object> sids = Json.obj(show.get("ids"));
+        Long traktId = Json.num(sids, "trakt");
+        String last = Json.str(so, "last_watched_at");
+        if (traktId != null) recentShows.add(new Object[]{id, traktId, parseInstant(last)});
+      }
+    }
+
+    WatchlistChanges lib = library == null ? new WatchlistChanges(Set.of(), Set.of()) : syncWatchlist(library, typeOf);
+
+    // Resume points + next episodes.
+    List<UpNext> next = new ArrayList<>();
+    Set<String> seen = new LinkedHashSet<>();
+    List<Object> playback = Json.arr(call("GET", "/sync/playback?limit=30", null).json());
+    if (playback != null) {
+      for (Object o : playback) {
+        Map<String, Object> p = Json.obj(o);
+        if (p == null) continue;
+        double progress = p.get("progress") instanceof Number n ? n.doubleValue() : 0;
+        long at = parseInstant(Json.str(p, "paused_at"));
+        if ("movie".equals(Json.str(p, "type"))) {
+          Map<String, Object> mv = Json.obj(p.get("movie"));
+          String id = imdbOf(mv);
+          if (id != null && seen.add(id)) next.add(new UpNext(id, false, 0, 0, Json.str(mv, "title"), progress / 100.0, at));
+        } else if ("episode".equals(Json.str(p, "type"))) {
+          Map<String, Object> ep = Json.obj(p.get("episode"));
+          String id = imdbOf(Json.obj(p.get("show")));
+          Long s = Json.num(ep, "season");
+          Long e = Json.num(ep, "number");
+          if (id != null && s != null && e != null && seen.add(id)) {
+            next.add(new UpNext(id, true, s.intValue(), e.intValue(), Json.str(ep, "title"), progress / 100.0, at));
+          }
+        }
+      }
+    }
+    recentShows.sort((a, b) -> Long.compare((Long) b[2], (Long) a[2]));
+    int asked = 0;
+    for (Object[] rs : recentShows) {
+      if (asked >= 10) break;
+      String id = (String) rs[0];
+      if (seen.contains(id)) continue;
+      asked++;
+      try {
+        Map<String, Object> prog = Json.obj(call("GET", "/shows/" + rs[1] + "/progress/watched?hidden=false&specials=false", null).json());
+        Map<String, Object> ne = prog == null ? null : Json.obj(prog.get("next_episode"));
+        Long s = Json.num(ne, "season");
+        Long e = Json.num(ne, "number");
+        if (s != null && e != null && seen.add(id)) {
+          next.add(new UpNext(id, true, s.intValue(), e.intValue(), Json.str(ne, "title"), 0, (Long) rs[2]));
+        }
+      } catch (TraktException ex) {
+        if (ex.status == 429) break;
+      }
+    }
+    next.sort((a, b) -> Long.compare(b.at(), a.at()));
+    synchronized (this) {
+      upNext.clear();
+      upNext.addAll(next);
+      lastSync = System.currentTimeMillis();
+      saveState();
+    }
+    return new SyncResult(watched, lib.add(), lib.remove(), next, username());
+  }
+
+  /**
+   * Three-way watchlist ↔ Library merge against the ids seen at the last sync. Returns {add to Library, remove
+   * from Library}; changes made in the app are pushed to Trakt.
+   */
+  record WatchlistChanges(Set<String> add, Set<String> remove) {}
+
+  WatchlistChanges syncWatchlist(Set<String> library, Function<String, String> typeOf) throws IOException {
+    Map<String, String> remote = new LinkedHashMap<>(); // imdb -> movie|show
+    for (String kind : List.of("movies", "shows")) {
+      List<Object> list = Json.arr(call("GET", "/sync/watchlist/" + kind, null).json());
+      if (list == null) continue;
+      String single = kind.equals("movies") ? "movie" : "show";
+      for (Object o : list) {
+        String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get(single)));
+        if (id != null) remote.put(id, single);
+      }
+    }
+    Set<String> base;
+    boolean first;
+    synchronized (this) {
+      base = new LinkedHashSet<>(watchlistSnapshot);
+      first = !haveSnapshot;
+    }
+    Set<String> addLocal = new LinkedHashSet<>();
+    Set<String> removeLocal = new LinkedHashSet<>();
+    List<Ref> pushAdd = new ArrayList<>();
+    List<Ref> pushRemove = new ArrayList<>();
+    for (String id : remote.keySet()) {
+      if (library.contains(id)) continue;
+      if (first || !base.contains(id)) addLocal.add(id);          // added on Trakt (or first sync)
+      else pushRemove.add(new Ref(remote.get(id), id, 0, 0));     // removed in the app
+    }
+    for (String id : library) {
+      if (remote.containsKey(id) || !id.matches("tt\\d+")) continue;
+      // Built-in offline samples (Blender open movies) stay local: never push them to the user's Trakt watchlist.
+      if (MediaCatalog.SAMPLES.stream().anyMatch(c -> c.id().equals(id))) continue;
+      if (!first && base.contains(id)) {
+        removeLocal.add(id);                                      // removed on Trakt
+      } else {
+        String type = typeOf.apply(id);
+        if (type == null) type = lookupType(id);
+        if (type != null) pushAdd.add(new Ref(type, id, 0, 0));   // added in the app
+      }
+    }
+    if (!pushAdd.isEmpty()) write("POST", "/sync/watchlist", itemsBody(pushAdd));
+    if (!pushRemove.isEmpty()) write("POST", "/sync/watchlist/remove", itemsBody(pushRemove));
+    Set<String> merged = new LinkedHashSet<>(library);
+    merged.addAll(addLocal);
+    merged.removeAll(removeLocal);
+    for (Ref r : pushRemove) merged.remove(r.imdbId());
+    synchronized (this) {
+      watchlistSnapshot.clear();
+      watchlistSnapshot.addAll(merged);
+      haveSnapshot = true;
+      saveState();
+    }
+    return new WatchlistChanges(addLocal, removeLocal);
+  }
+
+  /** "movie" / "show" for an IMDb id via Trakt's id lookup, or null. */
+  String lookupType(String imdbId) {
+    try {
+      List<Object> hits = Json.arr(call("GET", "/search/imdb/" + imdbId + "?type=movie,show", null).json());
+      if (hits != null && !hits.isEmpty()) {
+        String t = Json.str(Json.obj(hits.get(0)), "type");
+        if ("movie".equals(t) || "show".equals(t)) return t;
+      }
+    } catch (IOException ignored) {
+      // unknown
+    }
+    return null;
+  }
+
+  private static String imdbOf(Map<String, Object> media) {
+    Map<String, Object> ids = media == null ? null : Json.obj(media.get("ids"));
+    String id = Json.str(ids, "imdb");
+    return id != null && id.matches("tt\\d+") ? id : null;
+  }
+
+  private static long parseInstant(String s) {
+    if (s == null) return 0;
+    try {
+      return Instant.parse(s).toEpochMilli();
+    } catch (java.time.format.DateTimeParseException ex) {
+      return 0;
+    }
+  }
+
+  private static long parseLong(String s) {
+    try {
+      return Long.parseLong(s);
+    } catch (NumberFormatException ex) {
+      return 0;
+    }
+  }
+
+  private static void sleep(long ms) {
+    try {
+      Thread.sleep(ms);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  // =====================================================================================================
+  // Persistence
+  // =====================================================================================================
+
+  private synchronized void loadAccount() {
+    if (!Files.exists(accountFile)) return;
+    try (InputStream in = Files.newInputStream(accountFile)) {
+      account.load(in);
+    } catch (IOException ex) {
+      System.err.println("Trakt: couldn't read the account file (" + ex.getClass().getSimpleName() + ")");
+    }
+  }
+
+  private void saveAccountQuietly() {
+    try {
+      saveAccount();
+    } catch (IOException ex) {
+      System.err.println("Trakt: couldn't save the account (" + ex.getClass().getSimpleName() + ")");
+    }
+  }
+
+  /** Owner-only (0600) file written via a private temp file + atomic move. */
+  private synchronized void saveAccount() throws IOException {
+    Path dir = accountFile.toAbsolutePath().getParent();
+    Files.createDirectories(dir);
+    Path tmp;
+    try {
+      tmp = Files.createTempFile(dir, ".trakt-", ".tmp",
+          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+    } catch (UnsupportedOperationException e) {
+      tmp = Files.createTempFile(dir, ".trakt-", ".tmp");
+    }
+    try {
+      try (OutputStream out = Files.newOutputStream(tmp)) {
+        account.store(out, "CosmiStream Trakt account (contains access tokens; keep private)");
+      }
+      Files.move(tmp, accountFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      try {
+        Files.setPosixFilePermissions(accountFile, PosixFilePermissions.fromString("rw-------"));
+      } catch (UnsupportedOperationException ignored) {
+        // non-POSIX file system
+      }
+    } finally {
+      Files.deleteIfExists(tmp);
+    }
+  }
+
+  private synchronized void loadState() {
+    if (!Files.exists(stateFile)) return;
+    try {
+      Map<String, Object> m = Json.obj(Json.parse(Files.readString(stateFile, StandardCharsets.UTF_8)));
+      if (m == null) return;
+      List<Object> snap = Json.arr(m.get("watchlist"));
+      if (snap != null) {
+        haveSnapshot = true;
+        for (Object o : snap) if (o instanceof String s) watchlistSnapshot.add(s);
+      }
+      List<Object> q = Json.arr(m.get("queue"));
+      if (q != null) for (Object o : q) if (Json.obj(o) != null) queue.add(Json.obj(o));
+      List<Object> un = Json.arr(m.get("upNext"));
+      if (un != null) {
+        for (Object o : un) {
+          Map<String, Object> u = Json.obj(o);
+          String id = Json.str(u, "id");
+          if (id == null || !id.matches("tt\\d+")) continue;
+          Long s = Json.num(u, "s");
+          Long e = Json.num(u, "e");
+          Long at = Json.num(u, "at");
+          double p = u.get("p") instanceof Number n ? n.doubleValue() : 0;
+          upNext.add(new UpNext(id, Boolean.TRUE.equals(u.get("series")), s == null ? 0 : s.intValue(),
+              e == null ? 0 : e.intValue(), Json.str(u, "title"), p, at == null ? 0 : at));
+        }
+      }
+      Long ls = Json.num(m, "lastSync");
+      lastSync = ls == null ? 0 : ls;
+    } catch (IOException | Json.ParseException ex) {
+      System.err.println("Trakt: couldn't read the sync state (" + ex.getMessage() + ")");
+    }
+  }
+
+  private synchronized void saveState() {
+    Map<String, Object> m = new LinkedHashMap<>();
+    if (haveSnapshot) m.put("watchlist", new ArrayList<Object>(watchlistSnapshot));
+    m.put("queue", new ArrayList<Object>(queue));
+    List<Object> un = new ArrayList<>();
+    for (UpNext u : upNext) {
+      Map<String, Object> o = new LinkedHashMap<>();
+      o.put("id", u.imdbId());
+      o.put("series", u.series());
+      o.put("s", (long) u.season());
+      o.put("e", (long) u.episode());
+      o.put("title", u.title());
+      o.put("p", u.progress());
+      o.put("at", u.at());
+      un.add(o);
+    }
+    m.put("upNext", un);
+    m.put("lastSync", lastSync);
+    try {
+      Files.createDirectories(stateFile.toAbsolutePath().getParent());
+      Path tmp = stateFile.resolveSibling(stateFile.getFileName() + ".tmp");
+      Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8);
+      Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException ex) {
+      System.err.println("Trakt: couldn't save the sync state (" + ex.getClass().getSimpleName() + ")");
+    }
+  }
+
+  /** "2 minutes ago"-style age for the Settings status line. */
+  static String ago(long millis) {
+    if (millis <= 0) return "never";
+    long s = Math.max(0, (System.currentTimeMillis() - millis) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return (s / 60) + " min ago";
+    if (s < 86_400) return (s / 3600) + " h ago";
+    return (s / 86_400) + " d ago";
+  }
+}
