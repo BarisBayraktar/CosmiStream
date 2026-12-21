@@ -25,6 +25,31 @@ android {
             isUniversalApk = true
         }
     }
+    // Release signing comes from the environment (CI secrets). Without it, release builds fall back to
+    // the debug key so the minified APK can still be installed and tested locally.
+    val releaseKeystore = System.getenv("COSMISTREAM_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("COSMISTREAM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("COSMISTREAM_KEY_ALIAS")
+                keyPassword = System.getenv("COSMISTREAM_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // R8: shrink, optimize and obfuscate code, then drop unused resources.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
