@@ -421,11 +421,26 @@ final class PlayerOverlay extends JPanel {
   }
 
   static void launchMpv(Component parent, String title, String url, java.util.function.Consumer<String> status) {
+    launchMpv(parent, title, url, status, null);
+  }
+
+  /**
+   * As above; {@code onExit} (may be null) runs exactly once, off the EDT, when this playback ends for any
+   * reason: mpv exits, is stopped/replaced from the app, or could not be started at all.
+   */
+  static void launchMpv(Component parent, String title, String url, java.util.function.Consumer<String> status,
+                        Runnable onExit) {
+    Runnable exitHook = () -> {
+      if (onExit != null) {
+        try { onExit.run(); } catch (RuntimeException ex) { ex.printStackTrace(); }
+      }
+    };
     java.util.function.Consumer<String> report = msg -> SwingUtilities.invokeLater(() -> { if (status != null) status.accept(msg); });
     if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
       report.accept("No playable stream URL for " + title + ".");
       SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
           "There is no playable stream URL for \"" + title + "\".", "CosmiStream", JOptionPane.WARNING_MESSAGE));
+      exitHook.run();
       return;
     }
     stopMpv(); // one player at a time: never leave an older mpv playing alongside
@@ -442,6 +457,7 @@ final class PlayerOverlay extends JPanel {
               + "Install it with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
               + "\"sudo pacman -S mpv\") or Flatpak (io.mpv.Mpv), then try again.\n\nStream URL:\n" + url,
           "mpv not found", JOptionPane.ERROR_MESSAGE));
+      exitHook.run();
       return;
     }
     setCurrent(proc);
@@ -469,7 +485,10 @@ final class PlayerOverlay extends JPanel {
         } else {
           report.accept("Playback finished.");
         }
-      } catch (Exception ignored) {}
+      } catch (Exception ignored) {
+      } finally {
+        exitHook.run();
+      }
     }, "cosmistream-mpv-watch");
     watcher.setDaemon(true);
     watcher.start();

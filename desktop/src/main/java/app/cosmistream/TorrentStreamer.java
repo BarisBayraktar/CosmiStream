@@ -149,16 +149,14 @@ final class TorrentStreamer {
 
   static String magnetFor(String infoHash, List<String> sources) {
     StringBuilder sb = new StringBuilder("magnet:?xt=urn:btih:").append(infoHash.toLowerCase(Locale.ROOT));
-    int n = 0;
+    java.util.LinkedHashSet<String> trackers = new java.util.LinkedHashSet<>();
     if (sources != null) {
       for (String s : sources) {
-        if (s.startsWith("tracker:") && n < 20) {
-          sb.append("&tr=").append(URLEncoder.encode(s.substring("tracker:".length()), StandardCharsets.UTF_8));
-          n++;
-        }
+        if (s.startsWith("tracker:") && trackers.size() < 20) trackers.add(s.substring("tracker:".length()));
       }
     }
-    for (String t : FALLBACK_TRACKERS) sb.append("&tr=").append(URLEncoder.encode(t, StandardCharsets.UTF_8));
+    trackers.addAll(FALLBACK_TRACKERS);
+    for (String t : trackers) sb.append("&tr=").append(URLEncoder.encode(t, StandardCharsets.UTF_8));
     return sb.toString();
   }
 

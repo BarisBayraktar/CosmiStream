@@ -65,6 +65,11 @@ public final class CosmiStream {
   private final Set<String> libraryIds = loadLibrary();
   private final Set<String> watchedIds = new LinkedHashSet<>(List.of("tt2285752"));
   private final List<MediaCatalog.AddonItem> addons = new ArrayList<>(MediaCatalog.DEFAULT_ADDONS);
+  /** Real Stremio add-ons installed from manifest URLs (persisted in addons.txt + cached manifests). */
+  private final List<StremioAddons.Addon> stremioAddons = new ArrayList<>(StremioAddons.loadInstalled(CONFIG_DIR));
+  /** Bumped every time a Details page builds its stream list; late add-on results for an older page are dropped. */
+  private int streamsGen = 0;
+  private static boolean torrentShutdownHookInstalled;
   private final List<MediaCatalog.IptvItem> iptvChannels = new ArrayList<>(MediaCatalog.SAMPLE_IPTV);
   private final List<MediaCatalog.WebSourceItem> webSources = loadWebSources();
 
@@ -2544,14 +2549,25 @@ public final class CosmiStream {
       filterPills.setAlignmentX(Component.LEFT_ALIGNMENT);
       filterPills.setBorder(new EmptyBorder(0, -6, 0, 0));
 
-      List<MediaCatalog.StreamSource> allStreams = MediaCatalog.streamsFor(
+      List<MediaCatalog.StreamSource> allStreams = new ArrayList<>(MediaCatalog.streamsFor(
           item, selectedEpisode != null ? selectedEpisode.code() : null
-      );
+      ));
+      // Torrent streams have no URL; they are looked up here (identity, not record equality) on click.
+      Map<MediaCatalog.StreamSource, StremioAddons.Stream> torrentOf = new java.util.IdentityHashMap<>();
+      String[] streamsNote = {null};
 
       Runnable[] renderStreamsRef = new Runnable[1];
       renderStreamsRef[0] = () -> {
         streamList.removeAll();
-        if (allStreams.isEmpty()) {
+        if (streamsNote[0] != null) {
+          JLabel note = new JLabel(streamsNote[0]);
+          note.setFont(Theme.font(Font.PLAIN, 12.5f));
+          note.setForeground(Theme.TEXT_MUTED);
+          note.setAlignmentX(Component.LEFT_ALIGNMENT);
+          note.setBorder(new EmptyBorder(0, 2, 10, 0));
+          streamList.add(note);
+        }
+        if (allStreams.isEmpty() && streamsNote[0] == null) {
           JLabel none = new JLabel("No playable streams for this title yet. Install a stream add-on in Add-ons.");
           none.setFont(Theme.font(Font.PLAIN, 13f));
           none.setForeground(Theme.TEXT_MUTED);
@@ -2603,7 +2619,7 @@ public final class CosmiStream {
           sizeLbl.setIcon(Theme.icon(Theme.Icon.DISK, 13, Theme.EMERALD));
           sizeLbl.setIconTextGap(5);
           stats.add(sizeLbl);
-          JLabel seedLbl = new JLabel(src.seeders() > 0 ? String.valueOf(src.seeders()) : "Direct");
+          JLabel seedLbl = new JLabel(src.seeders() > 0 ? String.valueOf(src.seeders()) : (src.url() == null ? "Torrent" : "Direct"));
           seedLbl.setFont(Theme.font(Font.BOLD, 12f));
           seedLbl.setForeground(Theme.EMERALD);
           seedLbl.setIcon(Theme.icon(src.seeders() > 0 ? Theme.Icon.USER : Theme.Icon.LINK, 13, Theme.EMERALD));
@@ -2630,10 +2646,13 @@ public final class CosmiStream {
             @Override public void mouseEntered(MouseEvent e) { sCard.setColors(Theme.alpha(Theme.TEXT, 28), null, null); }
             @Override public void mouseExited(MouseEvent e) { sCard.setColors(base, null, null); }
             @Override public void mouseClicked(MouseEvent e) {
-              PlayerOverlay.launchMpv(frame, item.title() + (selectedEpisode != null ? " " + selectedEpisode.code() : ""), src.url(), null);
+              String playTitle = item.title() + (selectedEpisode != null ? " " + selectedEpisode.code() : "");
+              StremioAddons.Stream torrent = torrentOf.get(src);
+              if (torrent != null) playTorrent(playTitle, torrent);
+              else PlayerOverlay.launchMpv(frame, playTitle, src.url(), null);
             }
           });
-          sCard.setToolTipText("Play in mpv: " + src.url());
+          sCard.setToolTipText(src.url() != null ? "Play in mpv: " + src.url() : "Stream torrent in mpv (" + src.details() + ")");
           streamList.add(sCard);
           streamList.add(Box.createVerticalStrut(8));
         }
@@ -2641,8 +2660,11 @@ public final class CosmiStream {
         streamList.repaint();
       };
 
+      Runnable rebuildPills = () -> {
+      filterPills.removeAll();
       List<String> providers = new ArrayList<>(List.of("All"));
       for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
+      if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
       for (String pf : providers) {
         Theme.ChipButton pb = new Theme.ChipButton(pf, pf.equals(providerFilter[0]));
         pb.setBorder(new EmptyBorder(7, 14, 7, 14));
@@ -2657,7 +2679,15 @@ public final class CosmiStream {
         filterPills.add(pb);
       }
       filterPills.setMaximumSize(new Dimension(Integer.MAX_VALUE, filterPills.getPreferredSize().height));
+      filterPills.revalidate();
+      filterPills.repaint();
+      };
+      rebuildPills.run();
       streamHeader.add(filterPills);
+      fetchAddonStreams(item, selectedEpisode, allStreams, torrentOf, streamsNote, () -> {
+        rebuildPills.run();
+        renderStreamsRef[0].run();
+      });
       renderStreamsRef[0].run();
 
       rightPanel.add(streamHeader, BorderLayout.NORTH);
@@ -3402,6 +3432,37 @@ public final class CosmiStream {
         list.add(Box.createVerticalStrut(12));
       }
     } else {
+      if ("Installed".equals(addonTab)) {
+        for (StremioAddons.Addon sa : new ArrayList<>(stremioAddons)) {
+          List<String> caps = new ArrayList<>();
+          for (String r : sa.resources()) caps.add(titleCase(r));
+          boolean qMatch = q.isEmpty() || sa.name().toLowerCase().contains(q) || sa.description().toLowerCase().contains(q);
+          boolean tMatch = "All".equals(addonTypeFilter) || caps.contains(addonTypeFilter);
+          if (!qMatch || !tMatch) continue;
+          boolean on = isAddonEnabled(sa);
+          List<JComponent> controls = new ArrayList<>();
+          Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(on, v -> {
+            setAddonEnabled(sa, v);
+            savePrefs();
+          });
+          toggle.setToolTipText("Enable / disable");
+          controls.add(toggle);
+          Theme.PillButton uninst = new Theme.PillButton("Uninstall", Theme.PillButton.Style.OUTLINE);
+          uninst.setBorder(new EmptyBorder(9, 26, 9, 26));
+          uninst.addActionListener(e -> {
+            stremioAddons.remove(sa);
+            setAddonEnabled(sa, true); // drop it from the disabled list
+            saveStremioAddons();
+            putPage(buildAddonsPage(), "Add-ons");
+            navigateTo("Add-ons");
+          });
+          controls.add(uninst);
+          list.add(addonCard(Theme.Icon.PUZZLE, sa.name(), "v" + sa.version(),
+              List.of(on ? "Enabled" : "Disabled", "Stremio"),
+              String.join("  ·  ", caps), sa.description().isBlank() ? sa.manifestUrl() : sa.description(), controls));
+          list.add(Box.createVerticalStrut(12));
+        }
+      }
       for (int i = 0; i < addons.size(); i++) {
         final int idx = i;
         MediaCatalog.AddonItem addon = addons.get(i);
@@ -3564,15 +3625,45 @@ public final class CosmiStream {
     install.setBorder(new EmptyBorder(7, 20, 7, 20));
     install.addActionListener(e -> {
       String u = urlField.getText().trim();
-      if (!u.startsWith("https://") || u.length() <= 10) {
-        showError("Please enter a valid https:// manifest URL.");
+      if (u.isEmpty() || u.equals("https://")) {
+        showError("Please enter the add-on's manifest URL.");
         return;
       }
-      addons.add(new MediaCatalog.AddonItem("user." + addons.size(), "Custom Stremio Add-on", "1.0.0", u, List.of("NETWORK", "STREAM"), "Installed", true, true));
-      addonTab = "Installed";
-      dlg.dispose();
-      putPage(buildAddonsPage(), "Add-ons");
-      navigateTo("Add-ons");
+      install.setEnabled(false);
+      install.setText("Installing...");
+      Thread t = new Thread(() -> {
+        StremioAddons.Addon fetched = null;
+        String err = null;
+        try {
+          fetched = StremioAddons.fetchManifest(u);
+        } catch (IOException | RuntimeException ex) {
+          err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        }
+        StremioAddons.Addon result = fetched;
+        String error = err;
+        SwingUtilities.invokeLater(() -> {
+          if (result == null) {
+            install.setEnabled(true);
+            install.setText("Install");
+            showError("Couldn't install the add-on: " + error);
+            return;
+          }
+          stremioAddons.removeIf(a -> a.manifestUrl().equals(result.manifestUrl()) || a.id().equals(result.id()));
+          stremioAddons.add(result);
+          setAddonEnabled(result, true);
+          saveStremioAddons();
+          addonTab = "Installed";
+          dlg.dispose();
+          putPage(buildAddonsPage(), "Add-ons");
+          navigateTo("Add-ons");
+          if (!result.providesStreams()) {
+            JOptionPane.showMessageDialog(frame, "\"" + result.name() + "\" was installed, but it doesn't provide streams,\n"
+                + "so it won't add anything to the Streams list.", "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
+          }
+        });
+      }, "cosmistream-addon-install");
+      t.setDaemon(true);
+      t.start();
     });
     footer.add(cancel);
     footer.add(install);
@@ -4450,6 +4541,226 @@ public final class CosmiStream {
     }, "cosmistream-update-download");
     dl.setDaemon(true);
     dl.start();
+  }
+
+  // ---- Stremio add-ons & torrent playback ---------------------------------
+
+  private boolean isAddonEnabled(StremioAddons.Addon a) {
+    return !List.of(prefs.getProperty("stremio.disabled", "").split(" ")).contains(a.manifestUrl());
+  }
+
+  private void setAddonEnabled(StremioAddons.Addon a, boolean enabled) {
+    Set<String> off = new LinkedHashSet<>();
+    for (String u : prefs.getProperty("stremio.disabled", "").split(" ")) if (!u.isBlank()) off.add(u);
+    if (enabled) off.remove(a.manifestUrl()); else off.add(a.manifestUrl());
+    prefs.setProperty("stremio.disabled", String.join(" ", off));
+  }
+
+  private void saveStremioAddons() {
+    savePrefs();
+    try {
+      StremioAddons.saveInstalled(CONFIG_DIR, stremioAddons);
+    } catch (IOException ex) {
+      showError("Couldn't save add-ons: " + ex.getMessage());
+    }
+  }
+
+  /**
+   * Asks every enabled stream add-on for streams of {@code item} (IMDb id; series need an episode) and
+   * appends them to {@code out} on the EDT, calling {@code changed} after each add-on answers.
+   */
+  private void fetchAddonStreams(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                                 List<MediaCatalog.StreamSource> out,
+                                 Map<MediaCatalog.StreamSource, StremioAddons.Stream> torrentOf,
+                                 String[] note, Runnable changed) {
+    int gen = ++streamsGen;
+    boolean series = "Series".equalsIgnoreCase(item.type());
+    String type = series ? "series" : "movie";
+    List<StremioAddons.Addon> enabled = new ArrayList<>();
+    for (StremioAddons.Addon a : stremioAddons) if (isAddonEnabled(a) && a.providesStreams()) enabled.add(a);
+    if (enabled.isEmpty()) return;
+    if (item.id() == null || !item.id().startsWith("tt")) {
+      note[0] = "Add-on streams need an IMDb id, and this title has none.";
+      return;
+    }
+    if (series && episode == null) {
+      note[0] = "Pick an episode to search your add-ons for streams.";
+      return;
+    }
+    String videoId = series ? StremioAddons.videoId(item.id(), episode.season(), episode.episode()) : item.id();
+    List<StremioAddons.Addon> asked = new ArrayList<>();
+    for (StremioAddons.Addon a : enabled) if (a.supportsStream(type, videoId)) asked.add(a);
+    if (asked.isEmpty()) {
+      note[0] = "None of your enabled add-ons provide " + type + " streams for this title.";
+      return;
+    }
+    int[] pending = {asked.size()};
+    List<String> failed = new ArrayList<>();
+    note[0] = "Searching " + asked.size() + " add-on" + (asked.size() == 1 ? "" : "s") + " for streams...";
+    for (StremioAddons.Addon a : asked) {
+      StremioAddons.fetchStreamsAsync(a, type, videoId).whenComplete((streams, err) -> SwingUtilities.invokeLater(() -> {
+        if (gen != streamsGen) return; // the user moved on to another title / episode
+        pending[0]--;
+        if (err != null) {
+          failed.add(a.name());
+        } else {
+          for (StremioAddons.Stream st : streams) {
+            MediaCatalog.StreamSource src = toStreamSource(st);
+            out.add(src);
+            if (st.isTorrent()) torrentOf.put(src, st);
+          }
+        }
+        if (pending[0] > 0) {
+          note[0] = "Searching " + asked.size() + " add-on" + (asked.size() == 1 ? "" : "s") + " for streams... ("
+              + (asked.size() - pending[0]) + " done)";
+        } else if (!failed.isEmpty()) {
+          note[0] = "Couldn't reach: " + String.join(", ", failed);
+        } else {
+          note[0] = null;
+        }
+        changed.run();
+      }));
+    }
+  }
+
+  private static final java.util.regex.Pattern SIZE_P = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)", java.util.regex.Pattern.CASE_INSENSITIVE);
+  private static final java.util.regex.Pattern SEEDS_P = java.util.regex.Pattern.compile("\uD83D\uDC64\\s*(\\d+)");
+  private static final java.util.regex.Pattern RES_P = java.util.regex.Pattern.compile("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /** Maps an add-on stream to the Details list row (name/title lines carry quality, size and seeders). */
+  static MediaCatalog.StreamSource toStreamSource(StremioAddons.Stream st) {
+    String all = st.name() + "\n" + st.title();
+    String[] lines = st.title().split("\\r?\\n");
+    String headline = lines.length > 0 && !lines[0].isBlank() ? lines[0].trim() : st.name().replace('\n', ' ').trim();
+    StringBuilder rest = new StringBuilder();
+    for (int i = 1; i < lines.length; i++) {
+      if (lines[i].isBlank()) continue;
+      if (rest.length() > 0) rest.append(" \u00B7 ");
+      rest.append(lines[i].trim());
+    }
+    java.util.regex.Matcher m = RES_P.matcher(all);
+    String quality = m.find() ? m.group(1).toLowerCase(Locale.ROOT).replace("2160p", "4K").replace("4k", "4K") : st.name().replace('\n', ' ').trim();
+    if (quality.isBlank()) quality = st.isTorrent() ? "Torrent" : "Stream";
+    if (quality.length() > 12) quality = quality.substring(0, 12);
+    m = SIZE_P.matcher(all);
+    String size = m.find() ? m.group(1) + " " + m.group(2).toUpperCase(Locale.ROOT) : (st.isTorrent() ? "Torrent" : "HTTP");
+    m = SEEDS_P.matcher(all);
+    int seeds = 0;
+    if (m.find()) {
+      try { seeds = Integer.parseInt(m.group(1)); } catch (NumberFormatException ignored) {}
+    }
+    String details = rest.length() > 0 ? rest.toString() : (st.isTorrent() ? "BitTorrent" : "Direct HTTP");
+    return new MediaCatalog.StreamSource(st.addonName(), quality, headline, details, size, seeds,
+        st.isTorrent() ? null : st.url());
+  }
+
+  /** Fetches torrent metadata, buffers the start of the file, then plays it in mpv via the loopback server. */
+  private void playTorrent(String title, StremioAddons.Stream st) {
+    if (!TorrentStreamer.isAvailable()) {
+      showError("Torrent streaming isn't available on this system.\n"
+          + "It needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).");
+      return;
+    }
+    synchronized (CosmiStream.class) {
+      if (!torrentShutdownHookInstalled) {
+        torrentShutdownHookInstalled = true;
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> TorrentStreamer.shutdown(false), "cosmistream-torrent-exit"));
+      }
+    }
+    PlayerOverlay.stopMpv(); // also closes the previous torrent through its exit hook
+
+    JDialog dlg = new JDialog(frame, "Starting torrent", true);
+    dlg.setUndecorated(true);
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), new EmptyBorder(20, 24, 18, 24)));
+    JLabel head = new JLabel(title);
+    head.setFont(Theme.font(Font.BOLD, 16f));
+    head.setForeground(Theme.TEXT);
+    JLabel status = new JLabel("Starting torrent engine...");
+    status.setFont(Theme.font(Font.PLAIN, 13f));
+    status.setForeground(Theme.TEXT_MUTED);
+    JProgressBar bar = new JProgressBar(0, 100);
+    bar.setIndeterminate(true);
+    JPanel mid = new JPanel(new BorderLayout(0, 10));
+    mid.setOpaque(false);
+    mid.add(status, BorderLayout.NORTH);
+    mid.add(bar, BorderLayout.CENTER);
+    java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE);
+    cancel.setBorder(new EmptyBorder(7, 18, 7, 18));
+    cancel.addActionListener(e -> {
+      cancelled.set(true);
+      dlg.dispose();
+    });
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+    foot.setOpaque(false);
+    foot.add(cancel);
+    body.add(head, BorderLayout.NORTH);
+    body.add(mid, BorderLayout.CENTER);
+    body.add(foot, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setSize(460, 170);
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> { cancelled.set(true); dlg.dispose(); },
+        KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+    java.util.function.Consumer<String> say = msg -> SwingUtilities.invokeLater(() -> status.setText(msg));
+    boolean seed = Boolean.parseBoolean(prefs.getProperty("torrent.seed", "false"));
+    Thread worker = new Thread(() -> {
+      TorrentStreamer.Stream ts = null;
+      try {
+        ts = TorrentStreamer.open(TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(),
+            seed, false, 60, say, cancelled::get);
+        long started = System.currentTimeMillis();
+        while (!cancelled.get()) {
+          TorrentStreamer.Stats s = ts.stats();
+          int pct = s.bufferedPercent();
+          String rate = s.downloadRate() >= 1024 * 1024
+              ? String.format(Locale.ROOT, "%.1f MB/s", s.downloadRate() / (1024.0 * 1024))
+              : (s.downloadRate() / 1024) + " KB/s";
+          say.accept("Buffering " + pct + "%  \u00B7  " + s.peers() + " peers  \u00B7  " + rate);
+          SwingUtilities.invokeLater(() -> { bar.setIndeterminate(false); bar.setValue(pct); });
+          if (pct >= 100) break;
+          if (System.currentTimeMillis() - started > 180_000) {
+            throw new IOException("Nothing downloaded for 3 minutes. The torrent may have no active peers.");
+          }
+          Thread.sleep(500);
+        }
+        TorrentStreamer.Stream ready = ts;
+        if (cancelled.get()) {
+          ready.close();
+          return;
+        }
+        SwingUtilities.invokeLater(() -> {
+          dlg.dispose();
+          if (cancelled.get()) {
+            ready.close();
+            return;
+          }
+          PlayerOverlay.launchMpv(frame, title, ready.url(), null, ready::close);
+        });
+      } catch (java.io.InterruptedIOException | InterruptedException ex) {
+        if (ts != null) ts.close();
+      } catch (Exception ex) {
+        if (ts != null) ts.close();
+        String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        SwingUtilities.invokeLater(() -> {
+          dlg.dispose();
+          if (!cancelled.get()) showError("Couldn't start the torrent:\n" + msg);
+        });
+      } catch (LinkageError ex) {
+        if (ts != null) ts.close();
+        SwingUtilities.invokeLater(() -> {
+          dlg.dispose();
+          showError("The torrent engine failed to load: " + ex);
+        });
+      }
+    }, "cosmistream-torrent-open");
+    worker.setDaemon(true);
+    worker.start();
+    dlg.setVisible(true); // modal: returns once the worker (or Cancel) disposes it
   }
 
   private void showError(String message) {
