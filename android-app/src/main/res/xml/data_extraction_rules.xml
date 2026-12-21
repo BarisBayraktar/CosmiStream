@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+. Keep the Jellyfin access token out of cloud backups and device transfers. -->
+<!-- Android 12+. Keep the Jellyfin and notifier access tokens (and the push keys) out of cloud backups and device transfers. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
+        <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
+        <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
     </device-transfer>
 </data-extraction-rules>

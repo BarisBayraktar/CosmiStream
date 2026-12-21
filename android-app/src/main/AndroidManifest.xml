@@ -2,6 +2,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Release notifications for followed series / movies (asked at runtime on Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:theme="@style/Theme.CosmiStream"
         android:label="CosmiStream"
@@ -28,6 +30,14 @@
                 <data android:scheme="cosmistream" />
             </intent-filter>
         </activity>
+        <!-- UnifiedPush: endpoint updates and (decrypted) pushes from the user's distributor, e.g. ntfy. -->
+        <service
+            android:name=".CosmiPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Hands downloaded Jellyfin books to a reader app (content:// URI, read-only grant per intent). -->
         <provider
             android:name="androidx.core.content.FileProvider"

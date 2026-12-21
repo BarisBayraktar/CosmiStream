@@ -123,7 +123,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val artTopHex: String = artPalette(id).first,
         val artBottomHex: String = artPalette(id).second,
         /** Openly licensed sample stream; only set for the built-in offline samples. */
-        val streamUrl: String? = null
+        val streamUrl: String? = null,
+        /** Release instant (ISO) from the full Cinemeta meta; for movies it decides "Notify me" vs "Follow". */
+        val released: String? = null
     ) {
         val isSeries: Boolean get() = type.equals("Series", ignoreCase = true)
         val isSample: Boolean get() = streamUrl != null
@@ -271,6 +273,33 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, "cosmistream-avatar-decode").start()
         }
     }
+    /** Runs after the Android 13+ notification permission prompt (granted or not). */
+    private var onNotifyPermission: ((Boolean) -> Unit)? = null
+    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val cb = onNotifyPermission
+        onNotifyPermission = null
+        if (!granted) {
+            Toast.makeText(this, "Notifications are blocked. Allow them in Android settings to get release alerts.", Toast.LENGTH_LONG).show()
+        }
+        cb?.invoke(granted)
+        refreshNotifyPage()
+    }
+    // Settings -> Notifications (main thread only)
+    private val notifierPrefs by lazy { ReleaseNotifications.notifierPrefs(this) }
+    private val notifierPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == ReleaseNotifications.KEY_STATUS_REV) mainHandler.post {
+            // Fresh status from the push service / worker replaces the last Connect / test message.
+            if (!notifyFormBusy) notifyFormStatus = null
+            refreshNotifyPage()
+        }
+    }
+    private var notifySection: LinearLayout? = null
+    private var notifyFormServer = ""
+    private var notifyFormToken = ""
+    private var notifyFormBusy = false
+    private var notifyFormRequest = 0
+    /** Connect / test feedback shown on the Notifications page (else the notifier status). */
+    private var notifyFormStatus: Pair<String, Boolean>? = null
     private var activeTheme: AppTheme = AppTheme.BUILT_IN.first()
     private var customThemes = mutableListOf<AppTheme>()
     private var customWebSources = mutableListOf<WebSource>()
@@ -378,6 +407,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         loadCatalogs()
         if (jellyfin != null) loadJellyfinHome()
         deepLinkNotice = parseMediaDeepLink(intent?.data)
+        val detailsLink = DetailsLink.parse(intent?.data?.toString())
+        ReleaseNotifications.onAppStart(this)
+        notifierPrefs.registerOnSharedPreferenceChangeListener(notifierPrefsListener)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
@@ -413,13 +445,27 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
 
-        val skipGate = deepLinkNotice != null ||
+        val skipGate = deepLinkNotice != null || detailsLink != null ||
             (prefs.getBoolean("remember_profile", false) && prefs.contains("active_profile"))
         if (skipGate) renderShell() else renderProfileGate(fromShell = false)
+        // Opened from a release notification: straight to that title (Back returns to Home).
+        detailsLink?.let { openDetailsLink(it) }
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // A release notification tapped while the app is open (CLEAR_TOP | SINGLE_TOP delivers it here).
+        DetailsLink.parse(intent.data?.toString())?.let { openDetailsLink(it) }
+    }
+
+    private fun openDetailsLink(link: DetailsLink) {
+        val ep = if (link.season != null && link.episode != null) link.season to link.episode else null
+        openDetailsView(itemForId(link.id, link.type), ep)
     }
 
     override fun onPause() {
@@ -447,6 +493,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         stopHeroRotation()
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         mainHandler.removeCallbacks(libraryRefresh)
+        notifierPrefs.unregisterOnSharedPreferenceChangeListener(notifierPrefsListener)
         executor.shutdownNow()
         netExecutor.shutdownNow()
         imageExecutor.shutdownNow()
@@ -547,6 +594,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         saveLibrary()
         saveItemCache()
+        // Library series are followed automatically.
+        ReleaseNotifications.followsChanged(this)
     }
 
     /**
@@ -794,7 +843,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             progress = base?.progress ?: 0,
             artTopHex = base?.artTopHex ?: top,
             artBottomHex = base?.artBottomHex ?: bottom,
-            streamUrl = base?.streamUrl
+            streamUrl = base?.streamUrl,
+            released = m.released ?: base?.released
         )
     }
 
@@ -864,7 +914,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     err != null -> friendlyError(err)
                     else -> "Cinemeta has no details for this title"
                 }
-                if (result != null && id in libraryIds) saveItemCache()
+                if (result != null && id in libraryIds) {
+                    saveItemCache()
+                    // A library entry of unknown type turned out to be a series: it's followed now.
+                    if (result.isSeries && !(base.typeKnown && base.isSeries)) ReleaseNotifications.followsChanged(this)
+                }
                 for (cb in callbacks) cb(result, message)
             }
         }
@@ -2410,6 +2464,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             toggleLibrary(item)
             openDetailsView(item, selected)
         }, lp(0, WRAP) { weight = 1f })
+        // Release notifications: follow / unfollow (or mute, for library series). Rebuilt when the meta arrives.
+        val bellSlot = FrameLayout(this)
+        actions.addView(bellSlot, lp(0, WRAP) { weight = 1f })
         val curProv = activeMetadataProviderFor(item)
         actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false) { showMetadataPicker(item) }, lp(0, WRAP) { weight = 1f })
         actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false) {
@@ -2467,6 +2524,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.joinToString("\n")
             infoView.text = info
             infoView.visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
+            refreshBell(bellSlot, item)
             val sel = selected
             playText.text = when {
                 item.streamUrl != null -> if (progressFor(item) > 0) "Resume" else "Play"
@@ -5179,6 +5237,377 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region settings
 
+    // region notifications
+
+    /** Details bell: follow / unfollow, or mute / unmute for series that are followed through the Library. */
+    private fun refreshBell(slot: FrameLayout, item: ShowItem) {
+        val hadFocus = slot.hasFocus()
+        slot.removeAllViews()
+        if (!item.hasImdbId || !item.typeKnown) return
+        val libSeries = item.isSeries && item.id in libraryIds
+        val muted = item.id in ReleaseNotifications.muted(this)
+        val explicit = ReleaseNotifications.isExplicitlyFollowed(this, item.id)
+        val following = if (libSeries) !muted else explicit
+        val upcoming = !item.isSeries && ReleaseTexts.parseInstant(item.released)?.isAfter(java.time.Instant.now()) == true
+        val label = when {
+            libSeries && muted -> "Muted"
+            following -> "Following"
+            upcoming -> "Notify me"
+            else -> "Follow"
+        }
+        val iconRes = when {
+            libSeries && muted -> R.drawable.ic_notifications_off
+            following -> R.drawable.ic_notifications_active
+            else -> R.drawable.ic_notifications
+        }
+        val view = roundAction(iconRes, label, following) {
+            when {
+                libSeries -> {
+                    ReleaseNotifications.setMuted(this, item.id, !muted)
+                    if (muted) ensureNotificationsOn()
+                    Toast.makeText(this, if (muted) "You'll be notified about new episodes of ${item.title}"
+                        else "Muted ${item.title}. It stays in your Library.", Toast.LENGTH_SHORT).show()
+                }
+                explicit -> {
+                    ReleaseNotifications.unfollow(this, item.id)
+                    Toast.makeText(this, "Unfollowed ${item.title}", Toast.LENGTH_SHORT).show()
+                }
+                else -> {
+                    ReleaseNotifications.follow(this, Follow(item.id, item.stremioType, item.title, item.poster))
+                    ensureNotificationsOn()
+                    Toast.makeText(this, when {
+                        item.isSeries -> "You'll be notified about new episodes of ${item.title}"
+                        upcoming -> "You'll be notified when ${item.title} comes out"
+                        else -> "Following ${item.title}"
+                    }, Toast.LENGTH_SHORT).show()
+                }
+            }
+            refreshBell(slot, item)
+        }
+        slot.addView(view, FrameLayout.LayoutParams(MATCH, WRAP))
+        if (hadFocus) (view as? ViewGroup)?.getChildAt(0)?.requestFocus()
+    }
+
+    /** Following something turns release notifications on (once) and asks for the Android 13+ permission. */
+    private fun ensureNotificationsOn() {
+        if (!ReleaseNotifications.isEnabled(this)) {
+            ReleaseNotifications.setEnabled(this, true)
+            Toast.makeText(this, "Release notifications turned on", Toast.LENGTH_SHORT).show()
+        }
+        requestNotifyPermission()
+    }
+
+    private fun requestNotifyPermission(onResult: (Boolean) -> Unit = {}) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            onNotifyPermission = onResult
+            try {
+                notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } catch (e: Exception) {
+                onNotifyPermission = null
+                onResult(false)
+            }
+            return
+        }
+        onResult(ReleaseNotifications.canPost(this))
+    }
+
+    private fun openNotificationSettings() {
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+        }.onFailure {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        }
+    }
+
+    private fun notifySummary(): String = when (ReleaseNotifications.mode(this)) {
+        ReleaseNotifications.Mode.OFF -> "Off"
+        ReleaseNotifications.Mode.PUSH -> "Push via your notifier"
+        ReleaseNotifications.Mode.LOCAL -> "On · checked on this device"
+    }
+
+    private fun distributorLabel(pkg: String): String = runCatching {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    private fun onNotifyPage(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_NOTIFY
+
+    /** Re-renders the Notifications page content in place (status / mode / follows changed). */
+    private fun refreshNotifyPage() {
+        if (isDestroyed || !onNotifyPage()) return
+        val section = notifySection?.takeIf { it.isAttachedToWindow } ?: return
+        // Don't pull the form out from under someone typing; the status line catches up on the next change.
+        if (section.findFocus() is EditText) return
+        rebuildKeepingFocus(section) { buildNotifyContent(section) }
+    }
+
+    private fun buildNotifyPage(body: LinearLayout) {
+        val section = vbox()
+        notifySection = section
+        buildNotifyContent(section)
+        body.addView(section, lp(MATCH, WRAP))
+    }
+
+    private fun buildNotifyContent(body: LinearLayout) {
+        body.removeAllViews()
+        val ctx = this
+        val enabled = ReleaseNotifications.isEnabled(ctx)
+        val mode = ReleaseNotifications.mode(ctx)
+        val errorColor = Color.parseColor("#FF6B6B")
+        fun note(msg: String, color: Int = mutedColor()): TextView = text(msg, 14f, color, tfRegular).apply {
+            setPadding(dp(24), dp(12), dp(24), 0)
+            setLineSpacing(0f, 1.15f)
+        }
+
+        // Master switch, mode and test
+        body.addView(groupLabel("Release alerts"))
+        val masterSwitch = toggle(enabled) {}
+        val rows = ArrayList<View>()
+        rows += row("Release notifications", "New episodes of followed series, and followed movies when they come out", trailing = masterSwitch) {
+            val v = !masterSwitch.isChecked
+            masterSwitch.isChecked = v
+            ReleaseNotifications.setEnabled(ctx, v)
+            if (v) requestNotifyPermission()
+            refreshNotifyPage()
+        }
+        if (enabled && !ReleaseNotifications.canPost(ctx)) {
+            rows += row("Notifications are blocked", "Allow notifications for CosmiStream in Android settings", R.drawable.ic_info) {
+                if (Build.VERSION.SDK_INT >= 33) requestNotifyPermission { granted -> if (!granted) openNotificationSettings() }
+                else openNotificationSettings()
+            }
+        }
+        val dist = ReleaseNotifications.distributor(ctx)
+        val modeSub = when (mode) {
+            ReleaseNotifications.Mode.OFF -> "Turn on release notifications to get alerts."
+            ReleaseNotifications.Mode.PUSH -> "Your CosmiStream notifier pushes alerts through ${dist?.let { distributorLabel(it) } ?: "your distributor"}, usually within minutes of a release."
+            ReleaseNotifications.Mode.LOCAL -> {
+                val last = ReleaseNotifications.localLastRun(ctx)
+                val lastText = if (last > 0) "Last check " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() +
+                    (ReleaseNotifications.localLastResult(ctx)?.let { " · $it" } ?: "") else "First check within the hour"
+                val why = if (ReleaseNotifications.isPushConfigured(ctx)) "Push isn't working yet, so" else "No notifier connected:"
+                "$why CosmiStream checks Cinemeta itself about every 6 hours. $lastText."
+            }
+        }
+        rows += row("Mode", modeSub, trailing = valueText(when (mode) {
+            ReleaseNotifications.Mode.OFF -> "Off"
+            ReleaseNotifications.Mode.PUSH -> "Push"
+            ReleaseNotifications.Mode.LOCAL -> "Local"
+        }))
+        rows += row("Send test notification", if (mode == ReleaseNotifications.Mode.PUSH) "Sent by your notifier through UnifiedPush" else "Posted by this device",
+            R.drawable.ic_notifications) {
+            requestNotifyPermission { granted ->
+                if (!granted) {
+                    notifyFormStatus = "Allow notifications first (Android settings → Apps → CosmiStream → Notifications)." to true
+                    refreshNotifyPage()
+                    return@requestNotifyPermission
+                }
+                notifyFormStatus = "Sending…" to false
+                refreshNotifyPage()
+                ReleaseNotifications.sendTest(ctx) { err ->
+                    if (isDestroyed) return@sendTest
+                    notifyFormStatus = if (err == null) "Test sent. It should appear in a few seconds." to false else "Test failed: $err" to true
+                    refreshNotifyPage()
+                }
+            }
+        }
+        if (mode == ReleaseNotifications.Mode.LOCAL) {
+            rows += row("Check now", "Look for new episodes and releases right away", R.drawable.ic_sync) {
+                ReleaseNotifications.checkNow(ctx)
+                Toast.makeText(ctx, "Checking followed titles…", Toast.LENGTH_SHORT).show()
+            }
+        }
+        body.addView(group(rows, hasIcons = true))
+
+        // Followed titles
+        val muted = ReleaseNotifications.muted(ctx)
+        val library = ReleaseNotifications.librarySeries(ctx)
+        val libIds = library.mapTo(HashSet()) { it.id }
+        val explicit = ReleaseNotifications.explicitFollows(ctx).filter { it.id !in libIds }
+        val active = library.count { it.id !in muted } + explicit.size
+        body.addView(groupLabel("Followed titles ($active)"))
+        if (library.isEmpty() && explicit.isEmpty()) {
+            body.addView(note("Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies."))
+        } else {
+            val followRows = ArrayList<View>()
+            for (f in library) {
+                val isMuted = f.id in muted
+                val sw = toggle(!isMuted) {}
+                followRows += row(f.title, if (isMuted) "From Library · muted" else "From Library · new episodes", trailing = sw) {
+                    ReleaseNotifications.setMuted(ctx, f.id, !isMuted)
+                    refreshNotifyPage()
+                }
+            }
+            for (f in explicit) {
+                val kind = if (f.type == "series") "Series · new episodes" else "Movie · release"
+                followRows += row(f.title, kind, trailing = text("Unfollow", 14f, accentColor(), tfBold)) {
+                    AlertDialog.Builder(ctx)
+                        .setTitle(f.title)
+                        .setMessage("Stop notifications for ${f.title}?")
+                        .setPositiveButton("Unfollow") { _, _ ->
+                            ReleaseNotifications.unfollow(ctx, f.id)
+                            refreshNotifyPage()
+                        }
+                        .setNeutralButton("Open details") { _, _ -> openDetailsView(itemForId(f.id, f.type, f.title, f.poster)) }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            body.addView(group(followRows, hasIcons = false))
+        }
+
+        // Notifier (UnifiedPush)
+        body.addView(groupLabel("Push notifier (UnifiedPush)"))
+        val distributors = ReleaseNotifications.installedDistributors(ctx)
+        val status = text("", 14f, mutedColor(), tfMedium).apply {
+            setPadding(dp(24), dp(12), dp(24), 0)
+            setLineSpacing(0f, 1.15f)
+            visibility = View.GONE
+        }
+        fun setStatus(msg: String?, error: Boolean) {
+            status.text = msg.orEmpty()
+            status.setTextColor(if (error) errorColor else mutedColor())
+            status.visibility = if (msg.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+        val shown = notifyFormStatus ?: ReleaseNotifications.status(ctx)
+        setStatus(shown?.first, shown?.second ?: false)
+
+        if (ReleaseNotifications.isPushConfigured(ctx)) {
+            val server = ReleaseNotifications.server(ctx)
+            val last = ReleaseNotifications.lastSync(ctx)
+            body.addView(group(listOf(
+                row("Notifier", server + if (last > 0) "\nFollows sent " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "",
+                    R.drawable.ic_globe),
+                row("Distributor", if (distributors.isEmpty()) "None installed" else "Delivers pushes to CosmiStream", R.drawable.ic_notifications,
+                    trailing = valueText(dist?.let { distributorLabel(it) } ?: "None")) {
+                    if (distributors.isEmpty()) {
+                        notifyFormStatus = NO_DISTRIBUTOR_TEXT to true
+                        refreshNotifyPage()
+                    } else {
+                        pickDistributor(force = true) { pkg ->
+                            notifyFormStatus = null
+                            ReleaseNotifications.register(ctx, pkg)
+                            refreshNotifyPage()
+                        }
+                    }
+                },
+                row("Reconnect", "Fetch the server key again and re-register this device", R.drawable.ic_sync) {
+                    notifyFormServer = server
+                    notifyConnect(server, ReleaseNotifications.token(ctx))
+                },
+                row("Disconnect", "Remove this device from the notifier and use local checks", R.drawable.ic_close) {
+                    AlertDialog.Builder(ctx)
+                        .setTitle("Disconnect the notifier?")
+                        .setMessage("CosmiStream removes this device from $server and goes back to checking for releases itself.")
+                        .setPositiveButton("Disconnect") { _, _ ->
+                            notifyFormServer = server
+                            notifyFormStatus = null
+                            ReleaseNotifications.disconnect(ctx)
+                            refreshNotifyPage()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            ), hasIcons = true))
+            body.addView(status)
+            if (distributors.isEmpty()) body.addView(note(NO_DISTRIBUTOR_TEXT, errorColor))
+            return
+        }
+
+        if (notifyFormServer.isEmpty()) notifyFormServer = ReleaseNotifications.server(ctx)
+        val form = vbox().apply { setPadding(dp(18), dp(4), dp(18), 0) }
+        val serverField = jfField("Notifier address (https://notify.example.com)", notifyFormServer,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_NEXT) { notifyFormServer = it }
+        val tokenField = jfField("Access token", notifyFormToken,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE) { notifyFormToken = it }
+        form.addView(serverField, lp(MATCH, dp(54)) { bottomMargin = dp(12) })
+        form.addView(tokenField, lp(MATCH, dp(54)))
+        body.addView(form)
+        val buttons = hbox().apply { setPadding(dp(18), dp(16), dp(18), 0) }
+        val connectPill = pill(if (notifyFormBusy) "Connecting…" else "Connect", primary = true) {
+            notifyConnect(notifyFormServer, notifyFormToken)
+        }
+        if (notifyFormBusy) connectPill.alpha = 0.5f
+        buttons.addView(connectPill)
+        body.addView(buttons)
+        tokenField.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { notifyConnect(notifyFormServer, notifyFormToken); true } else false
+        }
+        body.addView(status)
+        if (distributors.isEmpty()) body.addView(note(NO_DISTRIBUTOR_TEXT, errorColor))
+        body.addView(note("For instant alerts, run the CosmiStream notifier on your server and install a UnifiedPush distributor " +
+            "such as ntfy (F-Droid or Play Store). Enter the notifier's address and access token, then pick the distributor. " +
+            "The token stays on this device and isn't backed up. Without a notifier, CosmiStream checks for releases itself every few hours."))
+    }
+
+    /** Connect: check the notifier and fetch its VAPID key, pick a distributor, register. Results land via the push service. */
+    private fun notifyConnect(rawServer: String, rawToken: String) {
+        if (notifyFormBusy) return
+        val server = NotifierConfig.normalizeServer(rawServer)
+        val token = rawToken.trim()
+        if (server == null) {
+            notifyFormStatus = "Enter the notifier's address, e.g. https://notify.example.com" to true
+            refreshNotifyPage()
+            return
+        }
+        if (token.isEmpty()) {
+            notifyFormStatus = "Enter the notifier's access token" to true
+            refreshNotifyPage()
+            return
+        }
+        if (ReleaseNotifications.installedDistributors(this).isEmpty()) {
+            notifyFormStatus = NO_DISTRIBUTOR_TEXT to true
+            refreshNotifyPage()
+            return
+        }
+        val request = ++notifyFormRequest
+        notifyFormBusy = true
+        notifyFormStatus = "Contacting the notifier…" to false
+        notifySection?.let { s -> if (s.findFocus() is EditText) s.findFocus()?.clearFocus() }
+        refreshNotifyPage()
+        val app = applicationContext
+        runNet {
+            val r = runCatching { ReleaseNotifications.prepare(app, server, token) }
+            mainHandler.post {
+                if (isDestroyed || request != notifyFormRequest) return@post
+                notifyFormBusy = false
+                r.onSuccess {
+                    notifyFormToken = ""
+                    notifyFormStatus = null
+                    pickDistributor(force = false) { pkg ->
+                        ReleaseNotifications.register(this, pkg)
+                        if (!ReleaseNotifications.isEnabled(this)) ReleaseNotifications.setEnabled(this, true)
+                        requestNotifyPermission()
+                        refreshNotifyPage()
+                    }
+                }.onFailure { e ->
+                    notifyFormStatus = ReleaseNotifications.errorText(e) to true
+                }
+                refreshNotifyPage()
+            }
+        }
+    }
+
+    /** Uses the current / only distributor, or asks which one ([force] always asks when there are several). */
+    private fun pickDistributor(force: Boolean, onPick: (String) -> Unit) {
+        val all = ReleaseNotifications.installedDistributors(this)
+        if (all.isEmpty()) return
+        val current = ReleaseNotifications.distributor(this)
+        if (all.size == 1) { onPick(all.first()); return }
+        if (!force && current != null && current in all) { onPick(current); return }
+        val labels = all.map { distributorLabel(it) }
+        AlertDialog.Builder(this)
+            .setTitle("Push distributor")
+            .setSingleChoiceItems(labels.toTypedArray(), all.indexOf(current).coerceAtLeast(-1)) { d, which ->
+                d.dismiss()
+                onPick(all[which])
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // endregion
+
     private fun iconTile(res: Int, sizeDp: Int = 44): View = FrameLayout(this).apply {
         background = rounded(withAlpha(accentColor(), 40), (sizeDp * 0.32f).toInt())
         addView(icon(res, (sizeDp * 0.55f).toInt(), accentColor()),
@@ -5284,6 +5713,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     PAGE_UPDATES -> buildUpdatesPage(body)
                     PAGE_DATA -> buildAdvancedPage(body)
                     PAGE_JELLYFIN -> buildJellyfinPage(body)
+                    PAGE_NOTIFY -> buildNotifyPage(body)
                 }
             }
         }
@@ -5326,6 +5756,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         ), hasIcons = true))
         body.addView(groupLabel("App"))
         body.addView(group(listOf(
+            row(PAGE_NOTIFY, notifySummary(), R.drawable.ic_notifications) { openSettings(PAGE_NOTIFY) },
             row(PAGE_UPDATES, if (latestVersion != null) "v$latestVersion available" else "v$CURRENT_VERSION", R.drawable.ic_download) { openSettings(PAGE_UPDATES) },
             row(PAGE_DATA, "Startup behaviour and local data", R.drawable.ic_build) { openSettings(PAGE_DATA) }
         ), hasIcons = true))
@@ -5670,7 +6101,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 AlertDialog.Builder(this)
                     .setTitle("Clear library?")
                     .setMessage("This removes every saved title. It can't be undone.")
-                    .setPositiveButton("Clear") { _, _ -> libraryIds.clear(); saveLibrary(); renderShell() }
+                    .setPositiveButton("Clear") { _, _ ->
+                        libraryIds.clear()
+                        saveLibrary()
+                        ReleaseNotifications.followsChanged(this)
+                        renderShell()
+                    }
                     .setNegativeButton("Cancel", null)
                     .show()
             },
@@ -7172,6 +7608,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_UPDATES = "Updates"
         private const val PAGE_DATA = "Startup & data"
         private const val PAGE_JELLYFIN = "Jellyfin"
+        private const val PAGE_NOTIFY = "Notifications"
+        private const val NO_DISTRIBUTOR_TEXT = "No UnifiedPush distributor is installed. Install ntfy (F-Droid or Play Store) " +
+            "or another UnifiedPush distributor, then come back and connect."
         private const val JF_LOG_TAG = "CosmiStreamJellyfin"
         private const val JF_PAGE_SIZE = 60
         /** View collection types that get a "Latest in …" row on Home. */

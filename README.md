@@ -69,6 +69,22 @@ CosmiStream includes an open & user-configurable **Web Sources** manager (**Add-
 ### IPTV
 CosmiStream supports user-supplied M3U/M3U8 IPTV playlists and XMLTV EPG sources. IPTV sources and favorites are profile-scoped. Live stream URLs are passed through the normal player pipeline (mpv on GNU/Linux). CosmiStream does not bundle channel lists or provider credentials.
 
+## Self-hosted notifier (new episodes & releases)
+
+`notifier/` is an optional, self-hosted service (Java 17, no third-party dependencies, GPLv3) that sends
+**UnifiedPush** notifications to the Android app for new episodes of followed series and for upcoming and
+released followed movies, using Cinemeta release data. Messages are standard WebPush (RFC 8291 encrypted,
+VAPID-signed), so they work with any UnifiedPush distributor such as ntfy.
+
+```sh
+docker build -t cosmistream-notifier notifier
+docker run -d -e NOTIFIER_TOKEN="$(openssl rand -hex 32)" -v cosmistream-notifier-data:/data \
+  -p 127.0.0.1:8080:8080 cosmistream-notifier
+```
+
+Put it behind a TLS reverse proxy and enter its URL and token in the app. See
+[`notifier/README.md`](notifier/README.md) for configuration, the HTTP API and the payload format.
+
 ## Automated builds
 
-`.github/workflows/build.yml` builds an Android debug APK, GNU/Linux AppImage, and Flatpak bundle on pushes/PRs. Tags matching `v*` also publish those artifacts to the GitHub Release. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
+`.github/workflows/build.yml` builds an Android debug APK, GNU/Linux AppImage, Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes/PRs. Tags matching `v*` also publish those artifacts to the GitHub Release. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.

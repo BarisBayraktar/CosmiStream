@@ -51,6 +51,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.2.0")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
+    // Release notifications: UnifiedPush (push from the self-hosted notifier) + WorkManager (local fallback checks).
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    implementation("androidx.work:work-runtime:2.10.0")
     // Playback engine: embedded libmpv (FFmpeg + libass) with native libs for all four ABIs.
     implementation("dev.jdtech.mpv:libmpv:1.0.0")
     // BitTorrent streaming engine (Java API + native libs per ABI)
@@ -59,4 +62,8 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-35")
+
+    // JVM unit tests for the pure notification logic (real org.json instead of android.jar's stubs).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

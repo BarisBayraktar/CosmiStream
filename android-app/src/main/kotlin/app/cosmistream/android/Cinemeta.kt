@@ -35,7 +35,9 @@ internal data class CinemetaMeta(
     val runtime: String,
     val genres: List<String>,
     val cast: List<String>,
-    val videos: List<CinemetaVideo>
+    val videos: List<CinemetaVideo>,
+    /** ISO-8601 release timestamp (full meta only; for movies the premiere / release date), if known. */
+    val released: String? = null
 )
 
 /**
@@ -95,7 +97,8 @@ internal object Cinemeta {
             runtime = str(o, "runtime"),
             genres = genres,
             cast = strings(o.optJSONArray("cast")),
-            videos = videos
+            videos = videos,
+            released = str(o, "released").ifEmpty { null }
         )
     }
 
