@@ -338,6 +338,29 @@ class MpvPlayer(
         externalSubs = subs
     }
 
+    // region per-stream options (official sources: YouTube DASH audio, IPTV User-Agent / Referer)
+
+    /**
+     * Options for the files loaded from now on: [userAgent] / [referrer] (null = the app defaults) and external audio
+     * files played alongside the video (YouTube's separate DASH audio). Commas in values are fine here (unlike
+     * [setHttpHeaders]): each value is set as a single list item.
+     */
+    fun setStreamOptions(userAgent: String?, referrer: String?, audioFiles: List<String>) {
+        if (released) return
+        runCatching { mpv.setPropertyString("user-agent", userAgent ?: USER_AGENT) }
+        runCatching { mpv.setPropertyString("referrer", referrer.orEmpty()) }
+        runCatching { mpv.command(arrayOf("change-list", "audio-files", "clr", "")) }
+        for (a in audioFiles) runCatching { mpv.command(arrayOf("change-list", "audio-files", "append", a)) }
+    }
+
+    /** Video decoding on / off for the current and later files (audio-only / background playback). */
+    fun setVideoEnabled(enabled: Boolean) {
+        if (released || audioOnly) return
+        runCatching { mpv.setPropertyString("vid", if (enabled) "auto" else "no") }
+    }
+
+    // endregion
+
     private fun loadNow(url: String, startMs: Long) {
         loadsIssued++
         eofReached = false

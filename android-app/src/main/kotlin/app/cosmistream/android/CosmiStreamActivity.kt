@@ -2251,6 +2251,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         liveEntry.addView(chevron())
         clickable(liveEntry) { renderLiveTv { renderShell() } }
         body.addView(liveEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
+        // region official sources: YouTube entry
+        val ytEntry = hbox().apply {
+            background = interactiveBg(surfaceColor(), 16)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        ytEntry.addView(icon(R.drawable.ic_play, 24, accentColor()))
+        val ytCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+        ytCol.addView(text("YouTube", 16f, textColor(), tfBold))
+        ytCol.addView(text("Search, trending, subscriptions — no ads, SponsorBlock", 13f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
+        ytEntry.addView(ytCol, lp(0, WRAP) { weight = 1f })
+        ytEntry.addView(chevron())
+        clickable(ytEntry) { startActivity(Intent(this, YouTubeActivity::class.java)) }
+        body.addView(ytEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
+        // endregion
 
         catalogNotice()?.let { body.addView(it, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(16)) }) }
 
@@ -2588,6 +2602,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     openPlayerOverlay(item) { openDetailsView(item, selected) }
                 })
             }
+            // region official sources: YouTube rows
+            addOfficialYouTubeRows(streamCol, item, sel, video, { token == streamToken && screenTag == tag && streamCol.isAttachedToWindow }) {
+                openDetailsView(item, selected)
+            }
+            // endregion
             when {
                 !item.hasImdbId -> if (sampleUrl == null) note("Add-on streams need an IMDb id, and this title doesn't have one.")
                 !item.typeKnown -> {
@@ -5997,6 +6016,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             row("Live TV", "Channels and M3U playlist", R.drawable.ic_tv, trailing = chevron()) { renderLiveTv { renderShell() } }
         ), hasIcons = true))
+        // region official sources: settings
+        body.addView(groupLabel("Official free sources"))
+        val ytHeights = listOf(2160, 1440, 1080, 720, 480)
+        val curHeight = prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)
+        body.addView(group(listOf(
+            toggleRow("YouTube episodes on Details", "Full episodes / films the rights holder uploads to a verified channel", PREF_YT_EPISODES, true),
+            row("YouTube quality", "Highest resolution to play", R.drawable.ic_movie, trailing = valueText("${curHeight}p")) {
+                choose("YouTube quality", ytHeights.map { "${it}p" }, "${curHeight}p") { i ->
+                    prefs.edit().putInt(PREF_YT_MAX_HEIGHT, ytHeights[i]).apply()
+                    rerender()
+                }
+            },
+            row("YouTube", "Subscriptions, SponsorBlock, yt-dlp downloads", R.drawable.ic_play, trailing = chevron()) {
+                startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_PAGE, YouTubeActivity.PAGE_SETTINGS))
+            }
+        ), hasIcons = true))
+        // endregion
     }
 
     private fun addonCard(addon: AddonRow, customUrl: String? = null): View {
@@ -6255,6 +6291,430 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region player
 
+    // region official sources (android-sources): YouTube episodes on Details, Live TV country / category browser, Pluto TV
+
+    /** Official-source lookups (YouTube search / resolve, iptv-org, Pluto TV); kept off the add-on stream executor. */
+    private val officialExecutor = Executors.newFixedThreadPool(2)
+
+    private fun runOfficial(task: () -> Unit) {
+        try {
+            officialExecutor.execute(task)
+        } catch (e: RejectedExecutionException) {
+            // Activity destroyed.
+        }
+    }
+
+    /**
+     * Adds "YouTube · <channel> ✓" stream rows to [container] for the movie / selected episode when its rights holder
+     * publishes it on a verified YouTube channel. [isCurrent] says whether the Details screen still shows this list.
+     */
+    private fun addOfficialYouTubeRows(container: LinearLayout, item: ShowItem, sel: Pair<Int, Int>?, video: CinemetaVideo?,
+                                       isCurrent: () -> Boolean, onBack: () -> Unit) {
+        if (!prefs.getBoolean(PREF_YT_EPISODES, true)) return
+        if (item.isSample || !item.typeKnown || (item.isSeries && sel == null)) return
+        val box = vbox()
+        container.addView(box)
+        box.addView(text("Looking for official uploads on YouTube…", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
+        val episodes = item.videos.map { it.season to it.episode }
+        val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
+        val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
+        val subtitle = listOfNotNull(shortEp(epCode), "YouTube").joinToString(" · ")
+        runOfficial {
+            val result = runCatching {
+                val orig = if (item.hasImdbId) runCatching { OfficialTitles.lookup(item.id, USER_AGENT) }.getOrNull() else null
+                val titles = listOfNotNull(orig?.title, item.title).distinctBy { YouTubeEpisodes.normalize(it) }
+                val abs = sel?.let { YouTubeEpisodes.absoluteNumber(episodes, it.first, it.second) }
+                YouTubeEpisodes.find(YouTubeEpisodes.Query(titles, !item.isSeries, sel?.first, sel?.second, abs, item.year, orig?.isTurkish))
+            }
+            mainHandler.post {
+                if (isDestroyed || !isCurrent()) return@post
+                box.removeAllViews()
+                result.onSuccess { matches ->
+                    for (m in matches) {
+                        val v = m.item
+                        val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
+                        box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", v.title,
+                            onDownload = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
+                            playOfficialYouTube(v, item.title, subtitle, playItem, onBack)
+                        })
+                    }
+                }.onFailure {
+                    box.addView(text("YouTube: " + YouTube.friendly(it.cause ?: it), 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
+                }
+            }
+        }
+    }
+
+    private fun formatClock(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        else String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    /** Resolves [v]'s streams (DASH video ≤ the preferred height + audio, captions) and plays them in the embedded player. */
+    private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit) {
+        Toast.makeText(this, "Opening ${v.uploader} on YouTube…", Toast.LENGTH_SHORT).show()
+        val serial = detailsSerial
+        runOfficial {
+            val result = runCatching { YouTube.video(v.url) }
+            mainHandler.post {
+                if (isDestroyed || serial != detailsSerial) return@post
+                result.onSuccess { info ->
+                    // googlevideo URLs go through the loopback chunk proxy (YtStreamProxy).
+                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
+                    if (q == null) {
+                        Toast.makeText(this, "No playable stream", Toast.LENGTH_LONG).show()
+                        return@onSuccess
+                    }
+                    val langs = listOf(java.util.Locale.getDefault().language, "en").distinct()
+                    openPlayer(title, subtitle, q.url, playItem, extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { onBack() }
+                }.onFailure {
+                    Toast.makeText(this, "YouTube: " + YouTube.friendly(it.cause ?: it), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    // Live TV: iptv-org countries / categories, favourites, Pluto TV.
+
+    private var iptvCountries: List<IptvCountry> = emptyList()
+    private var iptvCategories: List<IptvCategory> = emptyList()
+    private val iptvPlaylistCache = HashMap<String, Pair<Long, List<IptvChannel>>>()
+    private var plutoSession: PlutoSession? = null
+    private var plutoData: Triple<List<PlutoChannel>, List<PlutoCategory>, Map<String, List<PlutoProgram>>>? = null
+    private var plutoLoadedAt = 0L
+
+    private fun deviceCountry(): String =
+        (resources.configuration.locales.get(0)?.country?.takeIf { it.length == 2 } ?: java.util.Locale.getDefault().country).uppercase()
+
+    /** "Browse" rows on the Live TV screen. */
+    private fun liveBrowseRows(onBack: () -> Unit): View {
+        val code = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
+        val country = iptvCountries.firstOrNull { it.code == code }
+        val favs = iptvFavourites().size
+        return group(listOf(
+            row("Channels by country", country?.let { "${it.flag} ${it.name} · all countries (iptv-org)" } ?: "All countries (iptv-org)", R.drawable.ic_globe, trailing = chevron()) {
+                renderIptvCountries(onBack)
+            },
+            row("Channels by category", "News, movies, kids, music, sports…", R.drawable.ic_explore, trailing = chevron()) { renderIptvCategories(onBack) },
+            row("Pluto TV", "Free, ad-supported channels where Pluto TV is available", R.drawable.ic_tv, trailing = chevron()) { renderPlutoTv(onBack) },
+            row("Favourite channels", if (favs > 0) "$favs channels" else "Star channels to keep them here", R.drawable.ic_star, trailing = chevron()) {
+                renderIptvChannelList("Favourite channels", null, onBack)
+            }
+        ), hasIcons = true)
+    }
+
+    private fun liveScreen(title: String, onBack: () -> Unit, build: (LinearLayout) -> Unit) {
+        resetTransientState()
+        screenTag = "live:$title"
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this)
+        val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
+        pageHeader(body, title, showBack = true) { onBack() }
+        build(body)
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        backAction = { onBack() }
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    private fun searchField(hint: String, onChange: (String) -> Unit): EditText = EditText(this).apply {
+        this.hint = hint
+        setTextColor(textColor())
+        setHintTextColor(mutedColor())
+        textSize = 15f
+        setSingleLine()
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+        setPadding(dp(14), 0, dp(14), 0)
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
+        })
+    }
+
+    private fun loadIptvIndex(onDone: (String?) -> Unit) {
+        if (iptvCountries.isNotEmpty() && iptvCategories.isNotEmpty()) { onDone(null); return }
+        runOfficial {
+            val c = runCatching { IptvOrg.parseCountries(httpGet(IptvOrg.COUNTRIES_URL)) }
+            val k = runCatching { IptvOrg.parseCategories(httpGet(IptvOrg.CATEGORIES_URL)) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                c.getOrNull()?.let { iptvCountries = it }
+                k.getOrNull()?.let { iptvCategories = it }
+                onDone((c.exceptionOrNull() ?: k.exceptionOrNull())?.let { friendlyError(it) })
+            }
+        }
+    }
+
+    private fun renderIptvCountries(onBack: () -> Unit) {
+        val tag = "live:countries#${++detailsSerial}"
+        rerender = { renderIptvCountries(onBack) }
+        liveScreen("Countries", { renderLiveTv(onBack) }) { body ->
+            screenTag = tag
+            val list = vbox()
+            var query = ""
+            fun fill() {
+                list.removeAllViews()
+                if (iptvCountries.isEmpty()) {
+                    list.addView(text("Loading countries…", 14f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(8), dp(24), 0) })
+                    return
+                }
+                val mine = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
+                val q = YouTubeEpisodes.normalize(query)
+                val shown = iptvCountries.filter { q.isEmpty() || YouTubeEpisodes.normalize(it.name).contains(q) || it.code.equals(query.trim(), true) }
+                    .sortedByDescending { it.code == mine }
+                list.addView(group(shown.map { c ->
+                    row("${c.flag}  ${c.name}", if (c.code == mine) "Your country" else c.code, trailing = chevron()) {
+                        prefs.edit().putString(PREF_IPTV_COUNTRY, c.code).apply()
+                        renderIptvChannelList("${c.flag} ${c.name}", IptvOrg.countryPlaylist(c.code)) { renderIptvCountries(onBack) }
+                    }
+                }, hasIcons = false))
+            }
+            body.addView(searchField("Search countries") { query = it; fill() }, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+            body.addView(list)
+            fill()
+            loadIptvIndex { err ->
+                if (screenTag != tag) return@loadIptvIndex
+                if (err != null && iptvCountries.isEmpty()) {
+                    list.removeAllViews()
+                    list.addView(text("Couldn't load the country list: $err", 14f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(8), dp(24), 0) })
+                } else fill()
+            }
+        }
+    }
+
+    private fun renderIptvCategories(onBack: () -> Unit) {
+        val tag = "live:categories#${++detailsSerial}"
+        rerender = { renderIptvCategories(onBack) }
+        liveScreen("Categories", { renderLiveTv(onBack) }) { body ->
+            screenTag = tag
+            val list = vbox()
+            fun fill(err: String?) {
+                list.removeAllViews()
+                when {
+                    iptvCategories.isNotEmpty() -> list.addView(group(iptvCategories.map { c ->
+                        row(c.name, null, trailing = chevron()) {
+                            renderIptvChannelList(c.name, IptvOrg.categoryPlaylist(c.id)) { renderIptvCategories(onBack) }
+                        }
+                    }, hasIcons = false))
+                    err != null -> list.addView(text("Couldn't load categories: $err", 14f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(8), dp(24), 0) })
+                    else -> list.addView(text("Loading categories…", 14f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(8), dp(24), 0) })
+                }
+            }
+            body.addView(list)
+            fill(null)
+            loadIptvIndex { err -> if (screenTag == tag) fill(err) }
+        }
+    }
+
+    private fun iptvFavourites(): List<IptvChannel> = runCatching {
+        val arr = org.json.JSONArray(prefs.getString(PREF_IPTV_FAVOURITES, "[]"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            fun s(k: String) = o.optString(k).takeIf { it.isNotEmpty() }
+            IptvChannel(o.optString("name"), o.optString("group"), s("url") ?: return@mapNotNull null, s("logo"), s("tvgId"), s("ua"), s("ref"))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun setIptvFavourite(ch: IptvChannel, on: Boolean) {
+        val list = iptvFavourites().filterNot { it.key == ch.key } + (if (on) listOf(ch) else emptyList())
+        val arr = org.json.JSONArray()
+        for (c in list) arr.put(JSONObject().put("name", c.name).put("group", c.group).put("url", c.url).put("logo", c.logo ?: "")
+            .put("tvgId", c.tvgId ?: "").put("ua", c.userAgent ?: "").put("ref", c.referrer ?: ""))
+        prefs.edit().putString(PREF_IPTV_FAVOURITES, arr.toString()).apply()
+    }
+
+    /** Channel row with logo, resolution / group line and a favourite star (separate D-pad stop on the right). */
+    private fun channelRow(name: String, sub: String, logo: String?, favourite: Boolean?, onFavourite: ((Boolean) -> Unit)?, onClick: () -> Unit): View {
+        val wrap = hbox().apply { setPadding(dp(20), 0, dp(12), 0) }
+        val r = hbox().apply {
+            background = interactiveBg(Color.TRANSPARENT, 12)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+        val logoView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(raisedColor(), 8)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        r.addView(logoView, lp(dp(56), dp(40)) { marginEnd = dp(14) })
+        if (logo != null) images.load(logo, dp(56), dp(40)) { bmp -> if (bmp != null && logoView.isAttachedToWindow) logoView.setImageBitmap(bmp) }
+        else logoView.setImageResource(R.drawable.ic_tv)
+        val col = vbox()
+        col.addView(text(name, 16f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        if (sub.isNotBlank()) col.addView(text(sub, 13f, mutedColor(), tfRegular).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+        r.addView(col, lp(0, WRAP) { weight = 1f })
+        clickable(r, onClick)
+        wrap.addView(r, lp(0, WRAP) { weight = 1f })
+        if (favourite != null && onFavourite != null) {
+            var on: Boolean = favourite
+            val star = icon(R.drawable.ic_star, 24, if (on) accentColor() else outlineColor()).apply {
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = interactiveBg(Color.TRANSPARENT, 999)
+                contentDescription = "Favourite"
+            }
+            clickable(star) {
+                on = !on
+                star.imageTintList = ColorStateList.valueOf(if (on) accentColor() else outlineColor())
+                onFavourite(on)
+            }
+            wrap.addView(star, lp(dp(44), dp(44)))
+        }
+        return wrap
+    }
+
+    /** Channels of an iptv-org playlist ([url]), or the favourites when [url] is null. */
+    private fun renderIptvChannelList(title: String, url: String?, onBack: () -> Unit) {
+        val tag = "live:list#${++detailsSerial}"
+        rerender = { renderIptvChannelList(title, url, onBack) }
+        val back = { if (url == null) renderLiveTv(onBack) else onBack() }
+        liveScreen(title, back) { body ->
+            screenTag = tag
+            val hideFlaky = prefs.getBoolean(PREF_IPTV_HIDE_FLAKY, true)
+            var group: String? = null
+            var query = ""
+            val chips = vbox()
+            val list = vbox()
+            val status = text("", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(4), dp(24), dp(8)) }
+            var all: List<IptvChannel> = if (url == null) iptvFavourites() else emptyList()
+            fun fill() {
+                list.removeAllViews()
+                val favKeys = iptvFavourites().map { it.key }.toSet()
+                val q = YouTubeEpisodes.normalize(query)
+                val visible = all.filter { url == null || !hideFlaky || (!it.geoBlocked && !it.notAlwaysOn) }
+                val shown = visible.filter { (group == null || it.group == group) && (q.isEmpty() || YouTubeEpisodes.normalize(it.name).contains(q)) }
+                status.text = when {
+                    all.isEmpty() && url == null -> "No favourites yet: tap the star next to a channel."
+                    all.isEmpty() -> status.text
+                    else -> "${shown.size} of ${all.size} channels" + if (url != null && hideFlaky && visible.size < all.size) " · ${all.size - visible.size} geo-blocked / not 24/7 hidden" else ""
+                }
+                for (ch in shown.take(400)) {
+                    val sub = listOfNotNull(ch.resolution, ch.group.takeIf { it.isNotBlank() }, if (ch.geoBlocked) "Geo-blocked" else null,
+                        if (ch.notAlwaysOn) "Not 24/7" else null).joinToString(" · ")
+                    list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
+                        openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null, extras = StreamExtras.forIptv(ch)) {
+                            renderIptvChannelList(title, url, onBack)
+                        }
+                    })
+                }
+            }
+            fun fillChips() {
+                chips.removeAllViews()
+                val groups = all.map { it.group }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                if (groups.size < 2) return
+                val views = listOf(filterChip("All", group == null) { group = null; fillChips(); fill() }) +
+                    groups.map { g -> filterChip(g, group == g) { group = g; fillChips(); fill() } }
+                chips.addView(chipRow(*views.toTypedArray()))
+            }
+            body.addView(searchField("Search channels") { query = it; fill() }, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+            if (url != null) {
+                body.addView(toggleRow("Hide geo-blocked & not 24/7", "Channels iptv-org marks as region-locked or not always on air",
+                    PREF_IPTV_HIDE_FLAKY, true) { renderIptvChannelList(title, url, onBack) })
+            }
+            body.addView(chips)
+            body.addView(status)
+            body.addView(list)
+            body.addView(text("Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. " +
+                "Region-locked channels only work inside their country.", 12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
+            if (url == null) { fill(); return@liveScreen }
+            val cached = iptvPlaylistCache[url]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.second
+            if (cached != null) {
+                all = cached
+                fillChips(); fill()
+                return@liveScreen
+            }
+            status.text = "Loading channels…"
+            runOfficial {
+                val r = runCatching { IptvOrg.parseM3u(httpGet(url, 16 * 1024 * 1024)) }
+                mainHandler.post {
+                    if (isDestroyed || screenTag != tag) return@post
+                    r.onSuccess {
+                        iptvPlaylistCache[url] = System.currentTimeMillis() to it
+                        all = it
+                        if (it.isEmpty()) status.text = "No channels listed here."
+                        fillChips(); fill()
+                    }.onFailure { status.text = "Couldn't load channels: ${friendlyError(it)}" }
+                }
+            }
+        }
+    }
+
+    private fun plutoClientId(): String = prefs.getString(PREF_PLUTO_CLIENT, null) ?: java.util.UUID.randomUUID().toString().also {
+        prefs.edit().putString(PREF_PLUTO_CLIENT, it).apply()
+    }
+
+    private fun renderPlutoTv(onBack: () -> Unit, categoryId: String? = null) {
+        val tag = "live:pluto#${++detailsSerial}"
+        rerender = { renderPlutoTv(onBack, categoryId) }
+        liveScreen("Pluto TV", { renderLiveTv(onBack) }) { body ->
+            screenTag = tag
+            val status = text("", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(4), dp(24), dp(8)) }
+            val chips = vbox()
+            val list = vbox()
+            body.addView(chips)
+            body.addView(status)
+            body.addView(list)
+            body.addView(text("Pluto TV is free and ad-supported; its channel line-up depends on the country you're in.",
+                12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
+            fun fill() {
+                val (channels, categories, guide) = plutoData ?: return
+                val session = plutoSession ?: return
+                if (channels.isEmpty()) {
+                    status.text = "Pluto TV has no channels for your region" + (session.country?.let { " ($it)" } ?: "") + "."
+                    return
+                }
+                val cats = categories.filter { c -> c.channelIds.isNotEmpty() || channels.any { c.id in it.categoryIds } }
+                val views = listOf(filterChip("All", categoryId == null) { renderPlutoTv(onBack, null) }) +
+                    cats.map { c -> filterChip(c.name, categoryId == c.id) { renderPlutoTv(onBack, c.id) } }
+                chips.addView(chipRow(*views.toTypedArray()))
+                val cat = cats.firstOrNull { it.id == categoryId }
+                val shown = if (cat == null) channels else channels.filter { cat.id in it.categoryIds || it.id in cat.channelIds }
+                status.text = "${shown.size} channels"
+                val now = System.currentTimeMillis()
+                for (ch in shown.take(400)) {
+                    val (cur, next) = PlutoTv.nowNext(guide[ch.id], now)
+                    val sub = listOfNotNull(
+                        cur?.let { "Now: " + it.title + (it.episode?.let { e -> " · $e" } ?: "") },
+                        next?.let { "Next: " + it.title }
+                    ).joinToString("\n").ifBlank { ch.summary.take(90) }
+                    list.addView(channelRow("${ch.number}  ${ch.name}", sub, ch.logo, null, null) {
+                        val s = plutoSession ?: return@channelRow
+                        openPlayer(ch.name, cur?.title ?: "Pluto TV", PlutoTv.streamUrl(s, ch.id), null,
+                            extras = StreamExtras(userAgent = YouTube.BROWSER_USER_AGENT)) { renderPlutoTv(onBack, categoryId) }
+                    })
+                }
+            }
+            val fresh = plutoData != null && (plutoSession?.expiresAt ?: 0L) > System.currentTimeMillis() &&
+                System.currentTimeMillis() - plutoLoadedAt < 10 * 60_000L
+            if (fresh) { fill(); return@liveScreen }
+            status.text = "Connecting to Pluto TV…"
+            val clientId = plutoClientId()
+            runOfficial {
+                val r = runCatching {
+                    val s = PlutoTv.boot(clientId, USER_AGENT)
+                    val channels = PlutoTv.channels(s, USER_AGENT)
+                    val categories = runCatching { PlutoTv.categories(s, USER_AGENT) }.getOrDefault(emptyList())
+                    val guide = runCatching { PlutoTv.timelines(s, channels.map { it.id }, USER_AGENT) }.getOrDefault(emptyMap())
+                    s to Triple(channels, categories, guide)
+                }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    r.onSuccess { (s, data) ->
+                        plutoSession = s
+                        plutoData = data
+                        plutoLoadedAt = System.currentTimeMillis()
+                        if (screenTag == tag) fill()
+                    }.onFailure { if (screenTag == tag) status.text = "Couldn't reach Pluto TV: ${friendlyError(it)}" }
+                }
+            }
+        }
+    }
+
+    // endregion
+
     // region live tv & add-on streams
 
     private var screenTag = ""
@@ -6273,6 +6733,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
         pageHeader(body, "Live TV", showBack = true) { onExit() }
+
+        // region official sources: Live TV browse
+        body.addView(groupLabel("Browse"))
+        body.addView(liveBrowseRows(onExit))
+        // endregion
 
         body.addView(groupLabel("Playlist"))
         val inputRow = hbox().apply { setPadding(dp(20), 0, dp(20), 0) }
@@ -6482,6 +6947,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         jellyfin: JfPlayback? = null,
         /** Saves the resume position of a local file / download (called once when the player closes). */
         onProgress: ((Long, Long) -> Unit)? = null,
+        /** Official sources: per-stream User-Agent / Referer, YouTube's separate audio, subtitles (StreamExtras.kt). */
+        extras: StreamExtras? = null,
         onExit: () -> Unit
     ) {
         resetTransientState()
@@ -6518,6 +6985,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             player.setHttpHeaders(jellyfin.headers)
             player.setExternalSubtitles(jellyfin.subtitles)
         }
+        // region official sources: stream extras
+        if (extras != null) {
+            player.setStreamOptions(extras.userAgent, extras.referrer, extras.audioUrls)
+            if (extras.subtitles.isNotEmpty()) player.setExternalSubtitles(extras.subtitles)
+        }
+        // endregion
         // content:// documents go to mpv as a file descriptor, or (fallback) over the loopback server.
         var localViaHttp = false
         fun playable(u: String): String = LocalMedia.mpvUrl(this, u, localViaHttp) ?: u

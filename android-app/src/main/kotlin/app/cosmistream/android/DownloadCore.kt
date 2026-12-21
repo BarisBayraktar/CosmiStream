@@ -28,7 +28,7 @@ enum class DlState {
 /** One download, persisted as JSON in filesDir/downloads.json. */
 data class DownloadRecord(
     val id: String,
-    /** [KIND_HTTP] or [KIND_TORRENT]. */
+    /** [KIND_HTTP], [KIND_TORRENT] or [KIND_YTDLP]. */
     val kind: String,
     val title: String,
     /** Episode / quality line ("S1 E2 · Pilot"); may be empty. */
@@ -60,7 +60,9 @@ data class DownloadRecord(
     val exportedUri: String? = null,
     /** Playback resume position of the finished file. */
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    /** yt-dlp downloads: format / post-processing arguments (url = the video page). */
+    val options: List<String> = emptyList()
 ) {
     val isTorrent: Boolean get() = kind == KIND_TORRENT
     val percent: Int get() = if (totalBytes > 0) (doneBytes * 100 / totalBytes).toInt().coerceIn(0, 100) else 0
@@ -72,6 +74,7 @@ data class DownloadRecord(
             .put("createdAt", createdAt).put("completedAt", completedAt)
             .put("positionMs", positionMs).put("durationMs", durationMs)
             .put("headers", JSONArray(headers)).put("trackers", JSONArray(trackers))
+        if (options.isNotEmpty()) o.put("options", JSONArray(options))
         url?.let { o.put("url", it) }
         infoHash?.let { o.put("infoHash", it) }
         fileIdx?.let { o.put("fileIdx", it) }
@@ -85,10 +88,12 @@ data class DownloadRecord(
     companion object {
         const val KIND_HTTP = "http"
         const val KIND_TORRENT = "torrent"
+        /** Official-channel videos fetched with yt-dlp (see YtDlp). */
+        const val KIND_YTDLP = "ytdlp"
 
         fun fromJson(o: JSONObject): DownloadRecord? {
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: return null
-            val kind = o.optString("kind").takeIf { it == KIND_HTTP || it == KIND_TORRENT } ?: return null
+            val kind = o.optString("kind").takeIf { it == KIND_HTTP || it == KIND_TORRENT || it == KIND_YTDLP } ?: return null
             val dir = o.optString("dir").takeIf { it.isNotBlank() } ?: return null
             fun optStr(key: String): String? = if (o.has(key) && !o.isNull(key)) o.optString(key).takeIf { it.isNotEmpty() } else null
             fun strings(key: String): List<String> {
@@ -117,7 +122,8 @@ data class DownloadRecord(
                 completedAt = o.optLong("completedAt", 0L),
                 exportedUri = optStr("exportedUri"),
                 positionMs = o.optLong("positionMs", 0L).coerceAtLeast(0L),
-                durationMs = o.optLong("durationMs", 0L).coerceAtLeast(0L)
+                durationMs = o.optLong("durationMs", 0L).coerceAtLeast(0L),
+                options = strings("options")
             )
         }
 

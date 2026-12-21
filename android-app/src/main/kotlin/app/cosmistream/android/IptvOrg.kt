@@ -1,0 +1,115 @@
+package app.cosmistream.android
+
+import org.json.JSONArray
+
+/**
+ * iptv-org (https://github.com/iptv-org/iptv, public-domain index of publicly available channels): country and
+ * category lists plus a full M3U parser (logos, groups, per-channel User-Agent / Referer, status labels).
+ * Pure functions; fetching happens in the caller (background thread).
+ */
+internal data class IptvCountry(val code: String, val name: String, val flag: String)
+
+internal data class IptvCategory(val id: String, val name: String)
+
+internal data class IptvChannel(
+    val name: String,
+    /** First group-title entry ("News"); "" when none. */
+    val group: String,
+    val url: String,
+    val logo: String? = null,
+    val tvgId: String? = null,
+    /** From #EXTVLCOPT:http-user-agent / #EXTINF user-agent="…". */
+    val userAgent: String? = null,
+    /** From #EXTVLCOPT:http-referrer / #EXTINF http-referrer="…". */
+    val referrer: String? = null,
+    /** "[Geo-blocked]" in the name: only plays inside its country. */
+    val geoBlocked: Boolean = false,
+    /** "[Not 24/7]": not always on air. */
+    val notAlwaysOn: Boolean = false
+) {
+    /** Name without the "(1080p)" / "[Geo-blocked]" decorations. */
+    val cleanName: String get() = name.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\(\\d{3,4}[pi]\\)"), "").trim().ifEmpty { name }
+    /** "1080p", when the name says. */
+    val resolution: String? get() = Regex("\\((\\d{3,4}[pi])\\)").find(name)?.groupValues?.get(1)
+    /** Stable key for favourites. */
+    val key: String get() = tvgId?.takeIf { it.isNotBlank() } ?: url
+}
+
+internal object IptvOrg {
+    const val COUNTRIES_URL = "https://iptv-org.github.io/api/countries.json"
+    const val CATEGORIES_URL = "https://iptv-org.github.io/api/categories.json"
+
+    fun countryPlaylist(code: String) = "https://iptv-org.github.io/iptv/countries/${code.lowercase()}.m3u"
+    fun categoryPlaylist(id: String) = "https://iptv-org.github.io/iptv/categories/${id.lowercase()}.m3u"
+
+    fun parseCountries(json: String): List<IptvCountry> {
+        val arr = JSONArray(json)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val code = o.optString("code").takeIf { it.length == 2 } ?: return@mapNotNull null
+            IptvCountry(code.uppercase(), o.optString("name").ifEmpty { code }, o.optString("flag"))
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    fun parseCategories(json: String): List<IptvCategory> {
+        val arr = JSONArray(json)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            IptvCategory(id, o.optString("name").ifEmpty { id })
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    private val ATTR = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
+
+    /** Parses an extended M3U playlist (up to [limit] channels). */
+    fun parseM3u(text: String, limit: Int = 5000): List<IptvChannel> {
+        val out = ArrayList<IptvChannel>()
+        var name: String? = null
+        var attrs: Map<String, String> = emptyMap()
+        var ua: String? = null
+        var ref: String? = null
+        fun reset() { name = null; attrs = emptyMap(); ua = null; ref = null }
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    // The display name follows the last comma that isn't inside a quoted attribute.
+                    val afterAttrs = line.replace(ATTR, "")
+                    name = afterAttrs.substringAfter(',', "").trim().ifEmpty { null }
+                    attrs = ATTR.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+                    attrs["user-agent"]?.takeIf { it.isNotBlank() }?.let { ua = it }
+                    attrs["http-referrer"]?.takeIf { it.isNotBlank() }?.let { ref = it }
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(':')
+                    val key = opt.substringBefore('=').trim().lowercase()
+                    val value = opt.substringAfter('=', "").trim()
+                    when (key) {
+                        "http-user-agent" -> ua = value.ifEmpty { null }
+                        "http-referrer", "http-referer" -> ref = value.ifEmpty { null }
+                    }
+                }
+                line.isEmpty() || line.startsWith("#") -> Unit
+                line.startsWith("http://") || line.startsWith("https://") -> {
+                    val n = name ?: line.substringAfterLast('/')
+                    out += IptvChannel(
+                        name = n,
+                        group = attrs["group-title"].orEmpty().split(';').first().trim(),
+                        url = line,
+                        logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") },
+                        tvgId = attrs["tvg-id"]?.takeIf { it.isNotBlank() },
+                        userAgent = ua,
+                        referrer = ref,
+                        geoBlocked = n.contains("[Geo-blocked]", ignoreCase = true),
+                        notAlwaysOn = n.contains("[Not 24/7]", ignoreCase = true)
+                    )
+                    reset()
+                    if (out.size >= limit) return out
+                }
+                else -> reset()
+            }
+        }
+        return out
+    }
+}

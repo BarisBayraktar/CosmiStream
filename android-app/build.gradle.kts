@@ -61,6 +61,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor uses Java 9+ library APIs (List.of, Optional.isEmpty, …) missing below API 33/34.
+        isCoreLibraryDesugaringEnabled = true
     }
 }
 
@@ -87,8 +89,22 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-35")
+    // Official YouTube channel episodes (search + stream resolution); GPLv3 like this app. v0.27.1 is the newest tag
+    // built without a Kotlin stdlib dependency (v0.27.2 pulls kotlin-stdlib 2.5, newer than this build's compiler).
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {
+        // Its protobuf-lite messages run on the full protobuf runtime UnifiedPush's Tink already brings (the full
+        // runtime contains the lite classes; both together are duplicate classes).
+        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+    }
+    // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
+    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     // JVM unit tests for the pure notification logic (real org.json instead of android.jar's stubs).
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Live-service checks (YouTube / iptv-org / Pluto TV) are skipped unless COSMISTREAM_LIVE_TESTS=1 is set.
 }
