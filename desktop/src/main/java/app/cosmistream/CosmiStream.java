@@ -3421,6 +3421,11 @@ public final class CosmiStream {
 
   void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
     if (quickLook != null) quickLook.hide();
+    // A stream is likely picked next: get the torrent session's DHT going now rather than on the first play.
+    // Only for people who stream torrents (no BitTorrent traffic for those who never do).
+    if ("true".equals(prefs.getProperty("torrent.used"))) {
+      TorrentStreamer.warmUp(Boolean.parseBoolean(prefs.getProperty("torrent.seed", "false")));
+    }
     Cinemeta.Meta metaInfo = MediaCatalog.META.get(requested.id());
     final MediaCatalog.MediaCard item = metaInfo != null ? metaInfo.card() : requested;
     boolean metaPending = metaInfo == null && !MediaCatalog.isSample(requested) && !metaFailed.contains(requested.id());
@@ -6487,6 +6492,10 @@ public final class CosmiStream {
 
     java.util.function.Consumer<String> say = msg -> SwingUtilities.invokeLater(() -> status.setText(msg));
     boolean seed = Boolean.parseBoolean(prefs.getProperty("torrent.seed", "false"));
+    if (!"true".equals(prefs.getProperty("torrent.used"))) {
+      prefs.setProperty("torrent.used", "true"); // from now on the session warms up when a title opens
+      savePrefs();
+    }
     Thread worker = new Thread(() -> {
       TorrentStreamer.Stream ts = null;
       try {
@@ -6501,7 +6510,9 @@ public final class CosmiStream {
               : (s.downloadRate() / 1024) + " KB/s";
           say.accept("Buffering " + pct + "%  \u00B7  " + s.peers() + " peers  \u00B7  " + rate);
           SwingUtilities.invokeLater(() -> { bar.setIndeterminate(false); bar.setValue(pct); });
-          if (pct >= 100) break;
+          // Start the player once the container header is on disk: mpv buffers the rest itself (its loading card
+          // shows peers and speed), instead of this dialog waiting for the whole start buffer first.
+          if (pct >= 100 || ts.headerReady()) break;
           if (System.currentTimeMillis() - started > 180_000) {
             throw new IOException("Nothing downloaded for 3 minutes. The torrent may have no active peers.");
           }

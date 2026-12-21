@@ -157,8 +157,7 @@ final class TorrentStreamer {
     if (session == null) {
       SessionManager sm = new SessionManager(false);
       SettingsPack sp = new SettingsPack();
-      sp.setEnableDht(true);
-      sp.connectionsLimit(200);
+      tuneForStreaming(sp);
       SessionParams params = new SessionParams(sp);
       // POSIX disk I/O instead of libtorrent 2's mmap storage: the mmap backend installs process-wide
       // SIGSEGV/SIGBUS handlers that replace the JVM's own, which crashes the JVM (seen when stopping
@@ -170,6 +169,51 @@ final class TorrentStreamer {
     streamSeeding = seedWhileWatching;
     applyUploadLimit();
     return session;
+  }
+
+  /** DHT bootstrap routers: without them a fresh session takes much longer to find its first peers. */
+  static final String DHT_BOOTSTRAP = "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,"
+      + "dht.transmissionbt.com:6881,router.bitcomet.com:6881";
+
+  /**
+   * Settings that get a stream going sooner: connect to many peers quickly at the start, give up on dead ones
+   * fast, announce to every tracker at once instead of tier by tier, and re-request slow pieces sooner.
+   */
+  static void tuneForStreaming(SettingsPack sp) {
+    sp.setEnableDht(true);
+    sp.setDhtBootstrapNodes(DHT_BOOTSTRAP);
+    sp.connectionsLimit(200);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), 200);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), 80);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), 7);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true);
+  }
+
+  /**
+   * Starts the session in the background so its DHT is warm by the time a stream is picked (called when a title's
+   * page opens; does nothing if it is already running).
+   */
+  static void warmUp(boolean seedWhileWatching) {
+    if (session != null) return;
+    Thread t = new Thread(() -> {
+      try {
+        session(seedWhileWatching);
+      } catch (Throwable ignored) {
+        // the engine failed to load: playing a torrent reports it
+      }
+    }, "cosmistream-torrent-warmup");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** The info hash (lower-case hex) of a magnet link, or null when it has none in hex form. */
+  static String hashOf(String magnet) {
+    java.util.regex.Matcher m = Pattern.compile("xt=urn:btih:([0-9a-fA-F]{40})").matcher(magnet);
+    return m.find() ? m.group(1).toLowerCase(Locale.ROOT) : null;
   }
 
   /** The shared session for the download manager (does not change the streaming upload policy). */
@@ -320,6 +364,8 @@ final class TorrentStreamer {
   static Stream open(String magnet, Integer fileIdx, boolean seedWhileWatching, boolean keepCache,
                      int metadataTimeoutSec, Consumer<String> progress, BooleanSupplier cancelled) throws IOException {
     SessionManager sm = session(seedWhileWatching);
+    String knownHash = hashOf(magnet);
+    if (knownHash != null) return openDirect(sm, magnet, knownHash, fileIdx, keepCache, metadataTimeoutSec, progress, cancelled);
     report(progress, "Finding peers and fetching torrent metadata...");
     Path tmp = cacheRoot().resolve(".meta");
     Files.createDirectories(tmp);
@@ -381,6 +427,88 @@ final class TorrentStreamer {
       return stream;
     } catch (IOException | RuntimeException ex) {
       // Don't leave a torrent downloading/seeding in the session with nothing able to close it.
+      if (stream != null) {
+        stream.close();
+      } else {
+        try {
+          TorrentHandle th = sm.find(sha);
+          if (th != null && th.isValid()) {
+            if (keepCache) sm.remove(th); else sm.remove(th, SessionHandle.DELETE_FILES);
+          }
+        } catch (Throwable ignored) {}
+        if (!keepCache) scheduleCleanup(hash, saveDir);
+      }
+      throw ex;
+    }
+  }
+
+  /**
+   * Adds the magnet itself and waits for its metadata on that torrent, so the peers found meanwhile keep
+   * downloading (fetching the metadata separately and re-adding the torrent dropped them and started over).
+   */
+  private static Stream openDirect(SessionManager sm, String magnet, String hash, Integer fileIdx, boolean keepCache,
+                                   int metadataTimeoutSec, Consumer<String> progress, BooleanSupplier cancelled)
+      throws IOException {
+    Sha1Hash sha = Sha1Hash.parseHex(hash);
+    if (isOwnedByDownload(hash)) {
+      Stream attached = attach(hash);
+      if (attached != null) {
+        checkCancelled(cancelled);
+        return attached;
+      }
+      throw new IOException("This torrent is being prepared for download; try again in a moment, or play it from Downloads.");
+    }
+    Stream previous;
+    synchronized (ACTIVE) { previous = ACTIVE.remove(hash); }
+    if (previous != null) {
+      previous.close();
+      for (int i = 0; i < 50; i++) {
+        TorrentHandle old = sm.find(sha);
+        if (old == null || !old.isValid()) break;
+        sleep(100);
+      }
+    }
+    checkCancelled(cancelled);
+    Path saveDir = cacheRoot().resolve(hash);
+    Files.createDirectories(saveDir);
+    report(progress, "Finding peers...");
+    sm.download(magnet, saveDir.toFile(), TorrentFlags.SEQUENTIAL_DOWNLOAD);
+    Stream stream = null;
+    try {
+      TorrentHandle th = null;
+      for (int i = 0; i < 100 && (th == null || !th.isValid()); i++) {
+        th = sm.find(sha);
+        if (th == null || !th.isValid()) sleep(100);
+      }
+      if (th == null || !th.isValid()) throw new IOException("Torrent could not be added");
+      th.resume();
+      long deadline = System.currentTimeMillis() + metadataTimeoutSec * 1000L;
+      while (!th.status().hasMetadata()) {
+        checkCancelled(cancelled);
+        if (System.currentTimeMillis() > deadline) {
+          throw new IOException("Could not fetch torrent metadata within " + metadataTimeoutSec + "s (no reachable peers?)");
+        }
+        int peers = th.status().numPeers();
+        report(progress, peers > 0 ? "Fetching torrent info from " + peers + (peers == 1 ? " peer..." : " peers...")
+            : "Finding peers...");
+        sleep(150);
+      }
+      TorrentInfo ti = th.torrentFile();
+      if (ti == null) throw new IOException("Torrent metadata unavailable");
+      FileStorage fs = ti.files();
+      int idx = chooseFile(fs, fileIdx);
+      Priority[] prios = Priority.array(Priority.IGNORE, ti.numFiles());
+      prios[idx] = Priority.DEFAULT;
+      th.prioritizeFiles(prios);
+      th.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD);
+      report(progress, "Starting " + fs.fileName(idx) + "...");
+      stream = new Stream(sm, th, ti, idx, saveDir, hash, keepCache, true);
+      synchronized (ACTIVE) { ACTIVE.put(hash, stream); }
+      stream.prioritizeEdges();
+      stream.startServer();
+      checkCancelled(cancelled);
+      return stream;
+    } catch (IOException | RuntimeException ex) {
       if (stream != null) {
         stream.close();
       } else {
@@ -497,6 +625,15 @@ final class TorrentStreamer {
     String url() {
       return "http://127.0.0.1:" + server.getLocalPort() + "/" + token + "/"
           + URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    /** True once the file's first piece (the container header) is on disk: mpv can start probing. */
+    boolean headerReady() {
+      try {
+        return th.havePiece(firstPiece);
+      } catch (Throwable t) {
+        return false;
+      }
     }
 
     /** First pieces (container header) and last pieces (MP4 moov / MKV cues) first. */

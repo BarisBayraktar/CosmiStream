@@ -528,6 +528,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Lets the final Jellyfin "stopped" report finish.
         jfReportExecutor.shutdown()
         // Lets the queued torrent shutdown (session, HTTP server, cache) finish on its own thread.
+        onTorrentThread { TorrentStreamer.stopSessionNow() }
         torrentExecutor.shutdown()
     }
 
@@ -2450,6 +2451,9 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private fun openDetailsView(start: ShowItem, selectedEp: Pair<Int, Int>? = null) {
         resetTransientState()
+        // A stream is likely picked next: get the shared torrent session's DHT going now (only for people who
+        // stream torrents, so there is no BitTorrent traffic for those who never do).
+        if (prefs.getBoolean("torrent_used", false)) TorrentStreamer.warmUp()
         val known = knownItems[start.id]
         // Richest copy we have, keeping the per-entry resume state (episode, progress) from [start].
         var item = if (known != null) {
@@ -7770,6 +7774,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 statusLine.text = ""
                 bar.progress = 0
                 status.visibility = View.VISIBLE
+                if (!prefs.getBoolean("torrent_used", false)) prefs.edit().putBoolean("torrent_used", true).apply()
                 val streamer = TorrentStreamer(cacheDir).also { torrentStreamer = it }
                 val callbacks = object : TorrentStreamer.Callbacks {
                     override fun onStatus(st: TorrentStreamer.Status) = mainHandler.post {

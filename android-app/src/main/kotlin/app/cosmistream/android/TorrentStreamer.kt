@@ -5,6 +5,7 @@ import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SessionParams
 import org.libtorrent4j.SettingsPack
+import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
@@ -97,15 +98,13 @@ class TorrentStreamer(private val cacheRoot: File) {
     private fun run(hash: String, fileIdx: Int?, displayName: String, extraTrackers: List<String>, cb: Callbacks) {
         try {
             dataDir.mkdirs()
-            val sm = session ?: SessionManager(false).also {
-                // POSIX disk I/O instead of libtorrent 2's mmap storage, which installs process-wide
-                // SIGSEGV/SIGBUS handlers (on desktop this crashed the JVM; avoid it on ART too).
-                it.start(SessionParams(SettingsPack()).apply { setPosixDiskIO() })
+            // One session shared by every stream (and warmed up when a title opens), so its DHT and peers are ready.
+            val sm = session ?: acquireSession().also {
                 val keep = synchronized(lock) {
                     if (!shutDown) { session = it; true } else false
                 }
                 if (!keep) {
-                    runCatching { it.stop() }
+                    releaseSessionLater()
                     return
                 }
             }
@@ -117,23 +116,25 @@ class TorrentStreamer(private val cacheRoot: File) {
                 append("&dn=").append(URLEncoder.encode(displayName, "UTF-8"))
                 for (t in trackers) append("&tr=").append(URLEncoder.encode(t, "UTF-8"))
             }
-            val meta = sm.fetchMagnet(magnet, METADATA_TIMEOUT_S, dataDir)
+            // Add the magnet itself and wait for its metadata on that torrent: the peers found meanwhile keep
+            // downloading (fetching the metadata separately and re-adding the torrent dropped them).
+            val sha = Sha1Hash.parseHex(hash)
+            // The same torrent from the previous stream (e.g. the next episode of a season pack) may still be
+            // being removed from the shared session; adding it again before that finishes would be a no-op.
+            for (i in 0 until 50) {
+                val old = sm.find(sha)
+                if (old == null || !old.isValid) break
+                Thread.sleep(100)
+            }
             if (stopped.get()) return
-            if (meta == null) {
-                cb.onError("Couldn't get torrent metadata within ${METADATA_TIMEOUT_S}s. The torrent may have no peers.")
-                return
+            sm.download(magnet, dataDir, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            var found: TorrentHandle? = null
+            for (i in 0 until 100) {
+                found = sm.find(sha)
+                if (found != null && found.isValid) break
+                Thread.sleep(100)
             }
-            val ti = TorrentInfo.bdecode(meta)
-            val fs = ti.files()
-            val chosen = when {
-                fileIdx != null && fileIdx in 0 until fs.numFiles() -> fileIdx
-                else -> (0 until fs.numFiles())
-                    .sortedWith(compareByDescending<Int> { isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
-                    .first()
-            }
-            val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.TOP_PRIORITY else Priority.IGNORE }
-            sm.download(ti, dataDir, null, priorities, null, TorrentFlags.SEQUENTIAL_DOWNLOAD)
-            val h = sm.find(ti.infoHash()) ?: run {
+            val h = found?.takeIf { it.isValid } ?: run {
                 cb.onError("Couldn't start the torrent")
                 return
             }
@@ -145,6 +146,32 @@ class TorrentStreamer(private val cacheRoot: File) {
                 return
             }
             h.resume()
+            val metaDeadline = System.currentTimeMillis() + METADATA_TIMEOUT_S * 1000L
+            while (!h.status().hasMetadata()) {
+                if (stopped.get()) return
+                if (System.currentTimeMillis() > metaDeadline) {
+                    cb.onError("Couldn't get torrent metadata within ${METADATA_TIMEOUT_S}s. The torrent may have no peers.")
+                    return
+                }
+                val peers = h.status().numPeers()
+                cb.onStatus(Status(if (peers > 0) "Fetching torrent info…" else "Finding peers…", peers, 0, 0))
+                Thread.sleep(150)
+            }
+            if (stopped.get()) return
+            val ti = h.torrentFile() ?: run {
+                cb.onError("Torrent metadata unavailable")
+                return
+            }
+            val fs = ti.files()
+            val chosen = when {
+                fileIdx != null && fileIdx in 0 until fs.numFiles() -> fileIdx
+                else -> (0 until fs.numFiles())
+                    .sortedWith(compareByDescending<Int> { isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
+                    .first()
+            }
+            val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.TOP_PRIORITY else Priority.IGNORE }
+            h.prioritizeFiles(priorities)
+            h.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
 
             val pieceLen = ti.pieceLength().toLong()
             val fileOffset = fs.fileOffset(chosen)
@@ -167,7 +194,9 @@ class TorrentStreamer(private val cacheRoot: File) {
                     return
                 }
                 cb.onStatus(statusOf("Buffering", st, have * 100 / needed.size))
-                if (have == needed.size) break
+                // Hand the stream to the player once the container header is in: it buffers the rest itself
+                // (reads block until pieces arrive) instead of waiting here for the whole head and tail.
+                if (have == needed.size || h.havePiece(firstPiece)) break
                 Thread.sleep(500)
             }
             if (stopped.get()) return
@@ -398,7 +427,8 @@ class TorrentStreamer(private val cacheRoot: File) {
             sm = session
             session = null
         }
-        runCatching { sm?.stop() }
+        // The shared session stays up a few minutes for the next stream (see releaseSessionLater).
+        if (sm != null) releaseSessionLater()
     }
 
     private fun statusOf(stage: String, st: TorrentStatus, bufferedPercent: Int): Status {
@@ -429,6 +459,69 @@ class TorrentStreamer(private val cacheRoot: File) {
 
     companion object {
         private const val METADATA_TIMEOUT_S = 60
+        /** How long the shared session stays up after the last stream (keeps its DHT warm for the next one). */
+        private const val SESSION_IDLE_MS = 5 * 60 * 1000L
+        private const val DHT_BOOTSTRAP = "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881," +
+            "dht.transmissionbt.com:6881,router.bitcomet.com:6881"
+
+        private val sessionLock = Any()
+        private var shared: SessionManager? = null
+        private var idleGeneration = 0L
+        private val idleTimer by lazy { java.util.Timer("cosmistream-torrent-idle", true) }
+
+        /** The shared session (started on first use) with settings that find peers and start streams sooner. */
+        fun acquireSession(): SessionManager = synchronized(sessionLock) {
+            idleGeneration++ // cancels a pending idle stop
+            shared ?: SessionManager(false).also { sm ->
+                val sp = SettingsPack()
+                sp.setEnableDht(true)
+                sp.setDhtBootstrapNodes(DHT_BOOTSTRAP)
+                sp.connectionsLimit(200)
+                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), 200)
+                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), 80)
+                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), 7)
+                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20)
+                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10)
+                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false)
+                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+                // POSIX disk I/O instead of libtorrent 2's mmap storage, which installs process-wide
+                // SIGSEGV/SIGBUS handlers (on desktop this crashed the JVM; avoid it on ART too).
+                sm.start(SessionParams(sp).apply { setPosixDiskIO() })
+                shared = sm
+            }
+        }
+
+        /** Stops the shared session after [SESSION_IDLE_MS] unless a stream (or warm-up) uses it again. */
+        fun releaseSessionLater() {
+            val gen = synchronized(sessionLock) { ++idleGeneration }
+            idleTimer.schedule(object : java.util.TimerTask() {
+                override fun run() {
+                    val sm = synchronized(sessionLock) {
+                        if (idleGeneration != gen) return
+                        shared.also { shared = null }
+                    }
+                    runCatching { sm?.stop() }
+                }
+            }, SESSION_IDLE_MS)
+        }
+
+        /** Starts the session in the background when a title opens, so a stream picked next connects faster. */
+        fun warmUp() {
+            Thread({
+                runCatching { acquireSession() }
+                releaseSessionLater()
+            }, "cosmistream-torrent-warmup").apply { isDaemon = true; start() }
+        }
+
+        /** Stops the shared session now (the app is closing). */
+        fun stopSessionNow() {
+            val sm = synchronized(sessionLock) {
+                idleGeneration++
+                shared.also { shared = null }
+            }
+            runCatching { sm?.stop() }
+        }
         private const val HEAD_PIECES = 6
         private const val READAHEAD_PIECES = 12
         private const val MAX_CLIENTS = 8
