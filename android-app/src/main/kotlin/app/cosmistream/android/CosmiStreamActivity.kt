@@ -428,7 +428,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (jellyfin != null) loadJellyfinHome()
         deepLinkNotice = parseMediaDeepLink(intent?.data)
         val detailsLink = DetailsLink.parse(intent?.data?.toString())
+        val traktCallback = intent?.data?.toString()?.takeIf { savedInstanceState == null && TraktPkce.isCallback(it) }
         ReleaseNotifications.onAppStart(this)
+        traktOnAppStart()
         notifierPrefs.registerOnSharedPreferenceChangeListener(notifierPrefsListener)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -465,12 +467,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
 
-        val skipGate = deepLinkNotice != null || detailsLink != null || external != null ||
+        val skipGate = deepLinkNotice != null || detailsLink != null || external != null || traktCallback != null ||
             (prefs.getBoolean("remember_profile", false) && prefs.contains("active_profile"))
         if (skipGate) renderShell() else renderProfileGate(fromShell = false)
         // Opened from a release notification: straight to that title (Back returns to Home).
         detailsLink?.let { openDetailsLink(it) }
         external?.let { handleExternalIntent(it) }
+        traktCallback?.let { traktHandleCallback(it); intent.data = null }
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
@@ -482,6 +485,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         setIntent(intent)
         // A release notification tapped while the app is open (CLEAR_TOP | SINGLE_TOP delivers it here).
         DetailsLink.parse(intent.data?.toString())?.let { openDetailsLink(it) }
+        if (traktHandleCallback(intent.data?.toString())) intent.data = null
         if (isExternalIntent(intent)) handleExternalIntent(intent)
     }
 
@@ -617,6 +621,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         saveLibrary()
         saveItemCache()
+        traktLibraryChanged(item, item.id in libraryIds)
         // Library series are followed automatically.
         ReleaseNotifications.followsChanged(this)
     }
@@ -1792,6 +1797,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             body.addView(sectionTitle("Keep watching"))
             body.addView(continueRow(continueItems))
         }
+        buildTraktHome(body)
         if (jellyfin != null) {
             val section = vbox()
             jfHomeSection = section
@@ -2018,6 +2024,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addView(icon(R.drawable.ic_check, 14, onAccentColor()), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         }
+        traktPosterBadge(card, item)
         bindArt(art, item.poster, widthPx, (widthPx * 1.5f).toInt()) {
             wordmark.visibility = View.GONE
             art.setFade(Color.argb(90, 0, 0, 0), 0.8f)
@@ -2504,6 +2511,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             runCatching { startActivity(Intent.createChooser(share, "Share ${item.title}")) }
         }, lp(0, WRAP) { weight = 1f })
+        val traktSlot = traktDetailsSlot(actions)
         content.addView(actions)
 
         val synopsisView = text("", 16f, blend(mutedColor(), textColor(), 0.35f), tfRegular).apply {
@@ -2552,6 +2560,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             infoView.text = info
             infoView.visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
             refreshBell(bellSlot, item)
+            traktRefreshDetails(traktSlot, item, selected) { renderEpisodes(false) }
             val sel = selected
             playText.text = when {
                 item.streamUrl != null -> if (progressFor(item) > 0) "Resume" else "Play"
@@ -2853,6 +2862,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(7), dp(3), dp(7), dp(3))
             }, lp(WRAP, WRAP) { if (metaText.isNotEmpty()) marginStart = dp(8) })
         }
+        traktEpisodeBadge(metaRow, item, ep)
         if (metaRow.childCount > 0) info.addView(metaRow)
         if (ep.overview.isNotBlank()) {
             info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
@@ -5559,19 +5569,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             body.addView(group(listOf(
                 row("Notifier", server + if (last > 0) "\nFollows sent " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "",
                     R.drawable.ic_globe),
-                row("Distributor", if (distributors.isEmpty()) "None installed" else "Delivers pushes to CosmiStream", R.drawable.ic_notifications,
-                    trailing = valueText(dist?.let { distributorLabel(it) } ?: "None")) {
-                    if (distributors.isEmpty()) {
-                        notifyFormStatus = NO_DISTRIBUTOR_TEXT to true
-                        refreshNotifyPage()
-                    } else {
-                        pickDistributor(force = true) { pkg ->
-                            notifyFormStatus = null
-                            ReleaseNotifications.register(ctx, pkg)
-                            refreshNotifyPage()
-                        }
-                    }
-                },
+                notifyDistributorRow(distributors, configured = true),
                 row("Reconnect", "Fetch the server key again and re-register this device", R.drawable.ic_sync) {
                     notifyFormServer = server
                     notifyConnect(server, ReleaseNotifications.token(ctx))
@@ -5594,6 +5592,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (distributors.isEmpty()) body.addView(note(NO_DISTRIBUTOR_TEXT, errorColor))
             return
         }
+        // Always show what UnifiedPush finds, so an installed distributor (Sunup, ntfy, …) is visibly recognised.
+        body.addView(group(listOf(notifyDistributorRow(distributors, configured = false)), hasIcons = true))
+        body.addView(note(NOTIFY_ROLES_TEXT))
 
         if (notifyFormServer.isEmpty()) notifyFormServer = ReleaseNotifications.server(ctx)
         val form = vbox().apply { setPadding(dp(18), dp(4), dp(18), 0) }
@@ -5615,10 +5616,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (actionId == EditorInfo.IME_ACTION_DONE) { notifyConnect(notifyFormServer, notifyFormToken); true } else false
         }
         body.addView(status)
-        if (distributors.isEmpty()) body.addView(note(NO_DISTRIBUTOR_TEXT, errorColor))
-        body.addView(note("For instant alerts, run the CosmiStream notifier on your server and install a UnifiedPush distributor " +
-            "such as ntfy (F-Droid or Play Store). Enter the notifier's address and access token, then pick the distributor. " +
-            "The token stays on this device and isn't backed up. Without a notifier, CosmiStream checks for releases itself every few hours."))
+        body.addView(note("Enter your notifier's address and access token, then CosmiStream registers with the distributor above. " +
+            "The token stays on this device and isn't backed up."))
     }
 
     /** Connect: check the notifier and fetch its VAPID key, pick a distributor, register. Results land via the push service. */
@@ -5685,6 +5684,36 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /** The distributor UnifiedPush would use: the one in use / saved, else the system default when there is one. */
+    private fun defaultDistributor(all: List<String>): String? {
+        ReleaseNotifications.distributor(this)?.takeIf { it in all }?.let { return it }
+        val resolved = runCatching { org.unifiedpush.android.connector.UnifiedPush.resolveDefaultDistributor(this) }.getOrNull()
+        return (resolved as? org.unifiedpush.android.connector.data.ResolvedDistributor.Found)?.packageName?.takeIf { it in all } ?: all.firstOrNull()
+    }
+
+    /** "Distributor" row: every detected distributor app by name, the one in use, and picking another. */
+    private fun notifyDistributorRow(distributors: List<String>, configured: Boolean): View {
+        if (distributors.isEmpty()) {
+            return row("Distributor", NO_DISTRIBUTOR_TEXT, R.drawable.ic_notifications, trailing = valueText("None")) {
+                refreshNotifyPage()
+                Toast.makeText(this, if (ReleaseNotifications.installedDistributors(this).isEmpty()) "Still no distributor found" else "Distributor found",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+        val chosen = defaultDistributor(distributors)
+        val lines = distributors.map { pkg -> distributorLabel(pkg) + " ✓ detected" + if (distributors.size > 1 && pkg == chosen) " · in use" else "" }
+        val sub = lines.joinToString("\n") + if (distributors.size > 1) "\nTap to choose which one delivers CosmiStream's pushes" else ""
+        return row("Distributor", sub, R.drawable.ic_notifications, trailing = valueText(chosen?.let { distributorLabel(it) } ?: "")) {
+            if (distributors.size < 2) return@row
+            pickDistributor(force = true) { pkg ->
+                notifyFormStatus = null
+                if (configured) ReleaseNotifications.register(this, pkg)
+                else runCatching { org.unifiedpush.android.connector.UnifiedPush.saveDistributor(this, pkg) }
+                refreshNotifyPage()
+            }
+        }
     }
 
     // endregion
@@ -5831,8 +5860,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             row(PAGE_SOURCES, "Add-ons, web sources and live TV", R.drawable.ic_extension) { openSettings(PAGE_SOURCES) },
             row(PAGE_METADATA, "Providers, language and artwork", R.drawable.ic_movie) { openSettings(PAGE_METADATA) },
-            row(PAGE_PLAYER, "Intro skip and auto-play", R.drawable.ic_play) { openSettings(PAGE_PLAYER) },
-            row(PAGE_SYNC, "Trakt and MDBList ratings", R.drawable.ic_sync) { openSettings(PAGE_SYNC) },
+            row(PAGE_PLAYER, "Intro skip, auto-play and subtitles", R.drawable.ic_play) { openSettings(PAGE_PLAYER) },
+            row(PAGE_SYNC, if (traktSignedIn()) "Trakt" + (Trakt.username(this)?.let { " · $it" } ?: " connected") else "Trakt and MDBList ratings",
+                R.drawable.ic_sync) { openSettings(PAGE_SYNC) },
             row(PAGE_JELLYFIN, jellyfin?.session?.let { s -> "${s.serverName.ifBlank { s.server }} · ${s.userName}" } ?: "Connect your media server",
                 R.drawable.ic_link) { openSettings(PAGE_JELLYFIN) }
         ), hasIcons = true))
@@ -6133,19 +6163,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             toggleRow("Auto-play next episode", "Show the Up Next countdown when credits start", "next_autoplay", true)
         ), hasIcons = false))
+        buildSubtitleSettings(body)
     }
 
     private fun buildTrackingPage(body: LinearLayout) {
-        body.addView(groupLabel("Accounts"))
-        body.addView(group(listOf(
-            row("Trakt", "Scrobbling and watchlist sync", R.drawable.ic_sync, trailing = text("Not connected", 13f, mutedColor(), tfMedium)) {
-                AlertDialog.Builder(this)
-                    .setTitle("Trakt")
-                    .setMessage("Trakt sign-in isn't available in the Android app yet. Scrobbling and watchlist sync will appear here once it's wired up.")
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
-        ), hasIcons = true))
+        buildTraktPage(body)
         body.addView(groupLabel("Ratings"))
         body.addView(group(listOf(
             toggleRow("MDBList ratings", "Use MDBList for IMDb, Rotten Tomatoes and Metacritic scores (not fetched on Android yet)", "meta_mdblist", true)
@@ -6876,9 +6898,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun signed(ms: Long) = (if (ms > 0) "+" else if (ms < 0) "−" else "") + String.format(java.util.Locale.US, "%.2f s", kotlin.math.abs(ms) / 1000.0)
 
         clickable(audioChip) { openSheet("Audio track", audioChip) { trackRows("audio", allowOff = false) } }
+        // Online subtitles + Trakt scrobbling for this player (android-integrations).
+        val extras = PlayerExtras(player, item, jellyfin) {
+            if (sheet.visibility == View.VISIBLE && sheetOpener === subsChip) renderSheet(-1)
+        }
+        playerExtrasRelease = { extras.onRelease() }
         clickable(subsChip) {
             openSheet("Subtitles", subsChip) {
-                trackRows("sub", allowOff = true) + SheetRow("Add subtitle file…", "SRT, ASS or VTT from this device") {
+                trackRows("sub", allowOff = true) + extras.rows() + SheetRow("Add subtitle file…", "SRT, ASS or VTT from this device") {
                     openDocument(arrayOf("*/*")) { uri ->
                         if (mpvPlayer !== player) return@openDocument
                         val name = LocalMedia.displayName(this, uri)
@@ -7216,6 +7243,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // endregion
 
         onState = {
+            extras.onState()
             refreshPlayIcon()
             if (player.paused) {
                 showControls(null)
@@ -7224,6 +7252,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         onTracks = {
             jfApplyTrackRestore()
+            extras.onTracks()
             val videos = player.tracks.count { it.type == "video" }
             videoChip.visibility = if (videos > 1) View.VISIBLE else View.GONE
             audioChip.visibility = if (player.tracks.any { it.type == "audio" }) View.VISIBLE else View.GONE
@@ -7426,6 +7455,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             override fun run() {
                 if (mpvPlayer !== player) return
                 player.poll()
+                extras.onState()
                 val dur = player.durationMs
                 val pos = player.positionMs
                 if (jellyfin != null && player.fileLoaded) {
@@ -7547,6 +7577,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         playerTickRunnable = tick
         mainHandler.post(tick)
+        extras.start()
 
         playerExit = onExit
         backAction = {
@@ -7610,11 +7641,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         playerHideRunnable = null
         val recorder = progressRecorder
         progressRecorder = null
+        val extrasRelease = playerExtrasRelease
+        playerExtrasRelease = null
         val p = mpvPlayer ?: return
         mpvPlayer = null
         runCatching {
             p.poll()
             recorder?.invoke()
+            extrasRelease?.invoke()
         }
         p.release()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -8036,6 +8070,851 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // endregion
 
+    // region trakt (android-integrations)
+
+    // Sign-in state (main thread only): the authorize link shown for another device, and the code typed in.
+    private var traktOob: String? = null
+    private var traktCodeInput = ""
+    private var traktFlowSerial = 0
+    private var traktBusy = false
+    private var traktStatus: Pair<String, Boolean>? = null
+    private var traktSection: LinearLayout? = null
+    private var traktHomeSection: LinearLayout? = null
+    private var traktSyncing = false
+    private val traktHomeRefresh = Runnable { traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } } }
+
+    private val traktSyncMinMs = 10 * 60_000L
+
+    private fun onTraktPage(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_SYNC
+
+    private fun traktSignedIn(): Boolean = Trakt.isSignedIn(this)
+
+    /** App start: sync when signed in and the last sync is older than a few minutes. */
+    private fun traktOnAppStart() {
+        if (traktSignedIn() && System.currentTimeMillis() - Trakt.lastSync(this) > traktSyncMinMs) traktSync(interactive = false)
+    }
+
+    private fun refreshTraktPage() {
+        if (isDestroyed || !onTraktPage()) return
+        val section = traktSection?.takeIf { it.isAttachedToWindow } ?: return
+        if (section.findFocus() is EditText) return
+        rebuildKeepingFocus(section) { buildTraktContent(section) }
+    }
+
+    /** Pulls watched / up next / watchlist from Trakt, then merges the watchlist with the Library (main thread). */
+    private fun traktSync(interactive: Boolean) {
+        if (traktSyncing || !traktSignedIn()) return
+        traktSyncing = true
+        if (interactive) { traktStatus = "Syncing with Trakt…" to false; refreshTraktPage() }
+        Trakt.sync(this) { result, error ->
+            traktSyncing = false
+            if (isDestroyed) return@sync
+            if (result != null) traktApplyWatchlist(result.watchlist)
+            if (interactive || onTraktPage()) traktStatus = if (error != null) error to true else null
+            refreshTraktPage()
+            mainHandler.removeCallbacks(traktHomeRefresh)
+            mainHandler.post(traktHomeRefresh)
+        }
+    }
+
+    /** Two-way watchlist <-> Library merge against the last agreed snapshot. */
+    private fun traktApplyWatchlist(remoteList: List<TraktListItem>?) {
+        if (remoteList == null || !Trakt.option(this, Trakt.KEY_WATCHLIST_SYNC)) return
+        for (w in remoteList) {
+            if (w.imdb !in knownItems) {
+                knownItems[w.imdb] = ShowItem(w.imdb, w.title, if (w.type == "series") "Series" else "Movie", w.year, "", "", "")
+            }
+        }
+        val remoteTypes = remoteList.associate { it.imdb to it.type }
+        val local = libraryIds.filter { MediaRef.isImdb(it) }.toSet()
+        val m = TraktWatchlistSync.merge(local, remoteTypes.keys, Trakt.watchlistBase(this))
+        if (m.addToLibrary.isNotEmpty() || m.removeFromLibrary.isNotEmpty()) {
+            libraryIds.addAll(m.addToLibrary)
+            libraryIds.removeAll(m.removeFromLibrary)
+            saveLibrary()
+            saveItemCache()
+            ReleaseNotifications.followsChanged(this)
+            if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) {
+                mainHandler.removeCallbacks(libraryRefresh)
+                mainHandler.postDelayed(libraryRefresh, 150L)
+            }
+        }
+        val add = m.addToTrakt.mapNotNull { id -> knownItems[id]?.takeIf { it.typeKnown }?.let { id to it.stremioType } }
+        val remove = m.removeFromTrakt.mapNotNull { id -> remoteTypes[id]?.let { id to it } }
+        Trakt.pushWatchlist(this, add, remove)
+        // Titles whose type isn't known yet stay out of the snapshot, so the next sync pushes them.
+        Trakt.setWatchlistBase(this, m.snapshot - (m.addToTrakt - add.map { it.first }.toSet()))
+    }
+
+    /** Library add / remove -> Trakt watchlist. */
+    private fun traktLibraryChanged(item: ShowItem, added: Boolean) {
+        if (!item.hasImdbId || !item.typeKnown || item.isSample || !traktSignedIn()) return
+        Trakt.setWatchlisted(this, item.id, item.stremioType, added)
+    }
+
+    private fun traktRefOf(item: ShowItem, season: Int? = null, episode: Int? = null): MediaRef? =
+        if (item.isSample || !item.typeKnown) null else MediaRef.of(item.id, item.stremioType, season, episode, item.title)
+
+    // region settings page
+
+    private fun buildTraktPage(body: LinearLayout) {
+        val section = vbox()
+        traktSection = section
+        buildTraktContent(section)
+        body.addView(section, lp(MATCH, WRAP))
+    }
+
+    private fun buildTraktContent(body: LinearLayout) {
+        body.removeAllViews()
+        val ctx = this
+        val errorColor = Color.parseColor("#FF6B6B")
+        fun note(msg: String, color: Int = mutedColor()): TextView = text(msg, 14f, color, tfRegular).apply {
+            setPadding(dp(24), dp(12), dp(24), 0)
+            setLineSpacing(0f, 1.15f)
+        }
+        body.addView(groupLabel("Trakt"))
+        val creds = Trakt.credentials(ctx)
+        val ownAppRow = row("Use your own Trakt API app",
+            when {
+                creds?.custom == true -> "Using your app (client ID ${creds.clientId.take(8)}…)"
+                Trakt.hasBuildCredentials() -> "Using CosmiStream's app. Optional."
+                else -> "Needed to sign in: create a free API app on trakt.tv and enter its client ID"
+            }, R.drawable.ic_build, trailing = chevron()) { showTraktCredentialsDialog() }
+        when {
+            creds == null -> {
+                body.addView(group(listOf(
+                    row("Trakt isn't set up", "This build has no Trakt API app. Create one at trakt.tv/oauth/applications " +
+                        "(redirect URI ${TraktPkce.REDIRECT}), then enter its client ID below.", R.drawable.ic_info),
+                    ownAppRow
+                ), hasIcons = true))
+            }
+            traktSignedIn() -> {
+                val last = Trakt.lastSync(ctx)
+                val pending = Trakt.pendingChanges(ctx)
+                val syncSub = listOfNotNull(
+                    if (traktSyncing) "Syncing…" else if (last > 0) "Last synced " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "Not synced yet",
+                    if (pending > 0) "$pending change${if (pending == 1) "" else "s"} waiting to upload" else null
+                ).joinToString(" · ")
+                val scrobble = toggle(Trakt.option(ctx, Trakt.KEY_SCROBBLE)) {}
+                val watchlist = toggle(Trakt.option(ctx, Trakt.KEY_WATCHLIST_SYNC)) {}
+                val upNext = toggle(Trakt.option(ctx, Trakt.KEY_UP_NEXT_HOME)) {}
+                body.addView(group(listOf(
+                    row("Signed in", Trakt.username(ctx)?.let { "as $it" } ?: "Trakt account connected", R.drawable.ic_person),
+                    row("Sync now", syncSub, R.drawable.ic_sync) { traktSync(interactive = true) },
+                    row("Scrobble while watching", "Tell Trakt what you're watching (movies and episodes with an IMDb id)", trailing = scrobble) {
+                        val v = !scrobble.isChecked; scrobble.isChecked = v; Trakt.setOption(ctx, Trakt.KEY_SCROBBLE, v)
+                    },
+                    row("Watchlist ↔ Library", "Keep your Trakt watchlist and the Library in step, both ways", trailing = watchlist) {
+                        val v = !watchlist.isChecked; watchlist.isChecked = v; Trakt.setOption(ctx, Trakt.KEY_WATCHLIST_SYNC, v)
+                        if (v) traktSync(interactive = true)
+                    },
+                    row("Up next on Home", "Resume points and next episodes from Trakt", trailing = upNext) {
+                        val v = !upNext.isChecked; upNext.isChecked = v; Trakt.setOption(ctx, Trakt.KEY_UP_NEXT_HOME, v)
+                    },
+                    ownAppRow,
+                    row("Disconnect", "Sign out and revoke CosmiStream's access", R.drawable.ic_close) {
+                        AlertDialog.Builder(ctx)
+                            .setTitle("Disconnect Trakt?")
+                            .setMessage("CosmiStream stops scrobbling and syncing, and forgets the synced watch history on this device.")
+                            .setPositiveButton("Disconnect") { _, _ ->
+                                traktStatus = null
+                                Trakt.signOut(ctx) { refreshTraktPage() }
+                                refreshTraktPage()
+                                traktHomeSection?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                ), hasIcons = true))
+                (Trakt.lastError(ctx)?.takeIf { traktStatus == null })?.let { body.addView(note(it, errorColor)) }
+            }
+            traktOob != null -> {
+                // Other device / no browser: the authorize link as text + QR, and the code Trakt shows after approval.
+                val url = traktOob!!
+                val card = vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = rounded(surfaceColor(), 20)
+                    setPadding(dp(20), dp(20), dp(20), dp(20))
+                }
+                card.addView(text("Scan with your phone, or open this link on any device, and approve CosmiStream. " +
+                    "Trakt then shows a code: type it below.", 14f, mutedColor(), tfMedium).apply {
+                    gravity = Gravity.CENTER
+                    setLineSpacing(0f, 1.15f)
+                })
+                traktQrBitmap(url)?.let { bmp ->
+                    card.addView(ImageView(this).apply {
+                        setImageBitmap(bmp)
+                        contentDescription = "QR code of the Trakt sign-in link"
+                    }, lp(dp(220), dp(220)) { topMargin = dp(14); bottomMargin = dp(10) })
+                }
+                card.addView(text(url, 12f, textColor(), tfRegular).apply {
+                    setTextIsSelectable(true)
+                    setPadding(0, dp(4), 0, dp(12))
+                })
+                val codeField = jfField("Code from Trakt", traktCodeInput,
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_DONE) { traktCodeInput = it }
+                codeField.setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == EditorInfo.IME_ACTION_DONE) { traktSubmitCode(traktCodeInput); true } else false
+                }
+                card.addView(codeField, lp(MATCH, dp(54)))
+                val buttons = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+                buttons.addView(pill(if (traktBusy) "Signing in…" else "Sign in", primary = true) { traktSubmitCode(traktCodeInput) })
+                if (traktHasBrowser()) buttons.addView(pill("Open here", primary = false) { openUrl(url) }, lp(WRAP, WRAP) { marginStart = dp(10) })
+                buttons.addView(pill("Cancel", primary = false) {
+                    traktFlowSerial++
+                    traktOob = null
+                    traktCodeInput = ""
+                    traktStatus = null
+                    traktBusy = false
+                    Trakt.cancelSignIn(ctx)
+                    refreshTraktPage()
+                }, lp(WRAP, WRAP) { marginStart = dp(10) })
+                card.addView(buttons)
+                body.addView(card, lp(MATCH, WRAP) { setMargins(dp(18), dp(6), dp(18), 0) })
+            }
+            else -> {
+                val rows = ArrayList<View>()
+                if (traktHasBrowser() && !traktIsTv()) {
+                    rows += row(if (traktBusy) "Signing in…" else "Sign in with Trakt", "Scrobbling, watched history, watchlist and Up next. " +
+                        "Opens trakt.tv in your browser and comes back here.", R.drawable.ic_link) { traktStartSignIn(otherDevice = false) }
+                    rows += row("Sign in on another device", "Show a link and QR code, then type the code Trakt gives you", R.drawable.ic_open_in_new) {
+                        traktStartSignIn(otherDevice = true)
+                    }
+                } else {
+                    rows += row(if (traktBusy) "Signing in…" else "Sign in with Trakt", "Scrobbling, watched history, watchlist and Up next. " +
+                        "Scan a QR code with your phone, approve, and type the code Trakt shows.", R.drawable.ic_link) { traktStartSignIn(otherDevice = true) }
+                }
+                rows += ownAppRow
+                body.addView(group(rows, hasIcons = true))
+            }
+        }
+        traktStatus?.let { (msg, err) -> body.addView(note(msg, if (err) errorColor else mutedColor())) }
+        body.addView(note("CosmiStream uses Trakt but is not endorsed or certified by Trakt."))
+    }
+
+    private fun traktIsTv(): Boolean = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+    private fun traktHasBrowser(): Boolean = runCatching {
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://trakt.tv/")).resolveActivity(packageManager) != null
+    }.getOrDefault(false)
+
+    private fun traktQrBitmap(text: String): Bitmap? = runCatching {
+        val qr = QrCode.encode(text, QrCode.Ecc.L)
+        val quiet = 4
+        val n = qr.size + quiet * 2
+        val scale = maxOf(1, dp(220) / n)
+        val bmp = Bitmap.createBitmap(n * scale, n * scale, Bitmap.Config.RGB_565)
+        bmp.eraseColor(Color.WHITE)
+        val px = IntArray(scale * scale) { Color.BLACK }
+        for (y in 0 until qr.size) for (x in 0 until qr.size) {
+            if (qr.get(x, y)) bmp.setPixels(px, 0, scale, (x + quiet) * scale, (y + quiet) * scale, scale, scale)
+        }
+        bmp
+    }.getOrNull()
+
+    /** Starts the PKCE sign-in: in this device's browser (app redirect) or for another device (out-of-band code). */
+    private fun traktStartSignIn(otherDevice: Boolean) {
+        if (traktBusy) return
+        traktFlowSerial++
+        traktStatus = null
+        traktCodeInput = ""
+        val url = Trakt.beginSignIn(this, toApp = !otherDevice)
+        if (url == null) {
+            traktStatus = "No Trakt API app is configured." to true
+        } else if (otherDevice) {
+            traktOob = url
+        } else {
+            traktOob = null
+            traktStatus = "Approve CosmiStream in the browser; you'll come back here automatically." to false
+            if (runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isFailure) {
+                // No browser after all: fall back to the other-device flow.
+                traktOob = Trakt.beginSignIn(this, toApp = false)
+                traktStatus = null
+            }
+        }
+        refreshTraktPage()
+    }
+
+    private fun traktSubmitCode(raw: String) {
+        val code = TraktPkce.cleanTypedCode(raw)
+        if (code == null) {
+            traktStatus = "Type the code Trakt shows after you approve CosmiStream." to true
+            refreshTraktPage()
+            return
+        }
+        traktSection?.findFocus()?.clearFocus()
+        traktExchange(code)
+    }
+
+    /** cosmistream://trakt/callback?code=…&state=… from the browser. Returns true when it was one. */
+    private fun traktHandleCallback(uri: String?): Boolean {
+        if (!TraktPkce.isCallback(uri)) return false
+        activeTab = Tab.SETTINGS
+        settingsPage = PAGE_SYNC
+        traktOob = null
+        when (val r = TraktPkce.parseCallback(uri, Trakt.pendingSignIn(this)?.state)) {
+            is TraktCallback.Code -> traktExchange(r.code)
+            is TraktCallback.Failed -> traktStatus = r.message to true
+        }
+        renderShell()
+        return true
+    }
+
+    /** POST /oauth/token with the code and the pending PKCE verifier, then the first sync. */
+    private fun traktExchange(code: String) {
+        if (traktBusy) return
+        val serial = ++traktFlowSerial
+        traktBusy = true
+        traktStatus = "Signing in…" to false
+        refreshTraktPage()
+        val app = applicationContext
+        runNet {
+            val r = runCatching { Trakt.exchangeCode(app, code) }
+            mainHandler.post {
+                if (isDestroyed || serial != traktFlowSerial) return@post
+                traktBusy = false
+                r.onSuccess {
+                    traktOob = null
+                    traktCodeInput = ""
+                    traktStatus = "Signed in" + (Trakt.username(app)?.let { " as $it" } ?: "") + ". Syncing…" to false
+                    Toast.makeText(this, "Trakt connected", Toast.LENGTH_SHORT).show()
+                    refreshTraktPage()
+                    traktSync(interactive = true)
+                }.onFailure { e ->
+                    traktStatus = (e.message ?: friendlyError(e)) to true
+                    refreshTraktPage()
+                }
+            }
+        }
+    }
+
+    private fun showTraktCredentialsDialog() {
+        val layout = vbox().apply { setPadding(dp(22), dp(8), dp(22), 0) }
+        layout.addView(text("Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI " +
+            "${TraktPkce.REDIRECT}, then paste its client ID here (no secret needed). " +
+            "Leave empty to use CosmiStream's app.", 14f, mutedColor(), tfRegular).apply { setLineSpacing(0f, 1.15f); setPadding(0, 0, 0, dp(8)) })
+        val idIn = EditText(this).apply { hint = "Client ID"; setText(Trakt.customClientId(this@CosmiStreamActivity)); setSingleLine() }
+        layout.addView(idIn)
+        AlertDialog.Builder(this)
+            .setTitle("Your own Trakt API app")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val wasSignedIn = traktSignedIn()
+                Trakt.setCustomClientId(this, idIn.text.toString())
+                traktFlowSerial++
+                traktOob = null
+                traktBusy = false
+                traktStatus = if (wasSignedIn && !traktSignedIn()) "API app changed: sign in again." to false else null
+                refreshTraktPage()
+            }
+            .setNeutralButton("Open trakt.tv") { _, _ -> openUrl(Trakt.APPS_URL) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // endregion
+
+
+    // region home & details
+
+    /** Home: "Up next" from Trakt (resume points and next episodes). Rebuilt in place after a sync. */
+    private fun buildTraktHome(body: LinearLayout) {
+        val section = vbox()
+        traktHomeSection = section
+        buildTraktHomeContent(section)
+        body.addView(section)
+    }
+
+    private fun buildTraktHomeContent(section: LinearLayout) {
+        section.removeAllViews()
+        if (!traktSignedIn() || !Trakt.option(this, Trakt.KEY_UP_NEXT_HOME)) return
+        // Local "Keep watching" already shows titles resumed on this device.
+        val local = continueWatching().map { it.id }.toSet()
+        val list = Trakt.upNext(this).filter { it.ref.imdb !in local }
+        if (list.isEmpty()) return
+        section.addView(sectionTitle("Up next on Trakt"))
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(20), 0, dp(8), 0)
+        }
+        val row = hbox().apply { gravity = Gravity.TOP }
+        val w = minOf((screenW() * 0.6f).toInt(), dp(320))
+        val h = (w * 0.5625f).toInt()
+        val missing = ArrayList<ShowItem>()
+        for (u in list) {
+            val known = knownItems[u.ref.imdb]
+            val base = known ?: itemForId(u.ref.imdb, u.ref.type, u.title).also { missing += it }
+            val epCode = if (u.ref.isEpisode) episodeCode(u.ref.season!!, u.ref.episode!!) else null
+            val item = base.copy(epCode = epCode, epTitle = u.episodeTitle, progress = u.progress.toInt())
+            val col = vbox().apply {
+                background = interactiveBg(Color.TRANSPARENT, 14)
+                contentDescription = item.title
+            }
+            val art = FrameLayout(this)
+            val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+                .setCornerRadius(dpf(14f))
+            art.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
+            bindArt(artView, item.background ?: item.poster, w, h)
+            art.addView(FrameLayout(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(130, 0, 0, 0)) }
+                addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            if (u.progress >= 1.0) {
+                art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = u.progress.toInt()
+                    progressTintList = ColorStateList.valueOf(accentColor())
+                    progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
+                }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
+            }
+            col.addView(art, lp(w, h))
+            col.addView(text(item.title, 15.5f, textColor(), tfBold).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(10), dp(2), 0)
+            }, lp(w, WRAP))
+            val detail = listOfNotNull(
+                shortEp(epCode)?.let { if (u.progress >= 1.0) it else "Next: $it" },
+                u.episodeTitle,
+                if (u.progress >= 1.0) "${u.progress.toInt()}% watched" else null
+            ).joinToString(" · ")
+            col.addView(text(detail, 13f, mutedColor(), tfMedium).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+            }, lp(w, WRAP))
+            clickable(col) { openDetailsView(item, u.ref.season?.let { s -> u.ref.episode?.let { e -> s to e } }) }
+            row.addView(col, lp(w, WRAP) { marginEnd = dp(14) })
+        }
+        hsv.addView(row)
+        section.addView(hsv)
+        for (stub in missing) {
+            fetchMeta(stub) { full, _ ->
+                if (full == null) return@fetchMeta
+                mainHandler.removeCallbacks(traktHomeRefresh)
+                if (screenTag == TAG_SHELL && activeTab == Tab.HOME) mainHandler.postDelayed(traktHomeRefresh, 300L)
+            }
+        }
+    }
+
+    /** Poster badge for movies Trakt says were watched. */
+    private fun traktPosterBadge(card: FrameLayout, item: ShowItem) {
+        if (item.isSeries || !traktSignedIn()) return
+        val ref = traktRefOf(item) ?: return
+        if (!Trakt.watched(this).isWatched(ref)) return
+        card.addView(FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(170, 0, 0, 0)) }
+            addView(icon(R.drawable.ic_check, 14, Color.WHITE), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
+            contentDescription = "Watched"
+        }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
+    }
+
+    /** Episode card: "Watched" tag when Trakt has the episode in the history. */
+    private fun traktEpisodeBadge(metaRow: LinearLayout, item: ShowItem, ep: CinemetaVideo) {
+        if (!traktSignedIn()) return
+        val ref = traktRefOf(item, ep.season, ep.episode) ?: return
+        if (!Trakt.watched(this).isWatched(ref)) return
+        metaRow.addView(text("Watched", 11.5f, textColor(), tfBold).apply {
+            background = rounded(Color.TRANSPARENT, 6, outlineColor(), 1)
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+        }, lp(WRAP, WRAP) { if (metaRow.childCount > 0) marginStart = dp(8) })
+    }
+
+    /** Details action slot (only when signed in to Trakt). */
+    private fun traktDetailsSlot(actions: LinearLayout): FrameLayout? {
+        if (!traktSignedIn()) return null
+        val slot = FrameLayout(this)
+        actions.addView(slot, lp(0, WRAP) { weight = 1f })
+        return slot
+    }
+
+    /**
+     * Details "Watched" action for the movie or the selected episode: click toggles the Trakt history, long-press rates.
+     * [onChanged] refreshes the episode list.
+     */
+    private fun traktRefreshDetails(slot: FrameLayout?, item: ShowItem, selected: Pair<Int, Int>?, onChanged: () -> Unit) {
+        slot ?: return
+        val hadFocus = slot.hasFocus()
+        slot.removeAllViews()
+        val ref = if (item.isSeries) selected?.let { traktRefOf(item, it.first, it.second) } else traktRefOf(item)
+        if (ref == null || !item.hasImdbId) return
+        val watched = Trakt.watched(this).isWatched(ref)
+        val label = when {
+            ref.isEpisode -> if (watched) "Ep. watched" else "Mark ep."
+            else -> if (watched) "Watched" else "Mark watched"
+        }
+        val view = roundAction(R.drawable.ic_check, label, watched) {
+            Trakt.setWatched(this, listOf(ref), !watched)
+            Toast.makeText(this, if (watched) "Removed from your Trakt history" else "Added to your Trakt history", Toast.LENGTH_SHORT).show()
+            traktRefreshDetails(slot, item, selected, onChanged)
+            onChanged()
+        }
+        val circle = (view as ViewGroup).getChildAt(0)
+        circle.contentDescription = "$label. Long-press to rate on Trakt"
+        circle.setOnLongClickListener { showTraktRating(ref, item.title); true }
+        slot.addView(view, FrameLayout.LayoutParams(MATCH, WRAP))
+        if (hadFocus) circle.requestFocus()
+    }
+
+    private fun showTraktRating(ref: MediaRef, title: String) {
+        val labels = listOf("Remove rating") + (10 downTo 1).map { r ->
+            "$r · " + when (r) { 10 -> "Totally ninja!"; 9 -> "Superb"; 8 -> "Great"; 7 -> "Good"; 6 -> "Fair"; 5 -> "Meh"; 4 -> "Poor"; 3 -> "Bad"; 2 -> "Terrible"; else -> "Weak sauce :(" }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rate " + (if (ref.isEpisode) "S${ref.season} E${ref.episode} of " else "") + title)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val rating = if (which == 0) null else 11 - which
+                Trakt.rate(this, ref, rating)
+                Toast.makeText(this, if (rating == null) "Rating removed" else "Rated $rating/10 on Trakt", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // endregion
+
+    // endregion
+
+    // region online subtitles (android-integrations)
+
+    /**
+     * Per-player online subtitles (Stremio subtitle add-ons) and Trakt scrobbling. Created by [openPlayer]; every
+     * callback checks that its player is still the open one.
+     */
+    private inner class PlayerExtras(
+        private val player: MpvPlayer,
+        private val item: ShowItem?,
+        private val jellyfin: JfPlayback?,
+        /** Re-renders the subtitle sheet when it is open. */
+        private val refreshSheet: () -> Unit
+    ) {
+        var ref: MediaRef? = null; private set
+        private var resolving = false
+        private var searching = false
+        private var searched = false
+        private var subs: List<OnlineSubtitle> = emptyList()
+        private var errors: List<String> = emptyList()
+        private var addonCount = 0
+        private val expanded = HashSet<String>()
+        private var expandedInit = false
+        /** Downloaded online subtitles (key -> file) and their mpv track ids in the current file. */
+        private val files = LinkedHashMap<String, Pair<OnlineSubtitle, File>>()
+        private val trackOf = HashMap<String, Int>()
+        private var selectedKey: String? = null
+        private var seenSerial = 0
+        private var autoDone = false
+        private var downloading: String? = null
+        private var scrobbling = false
+        private var everScrobbled = false
+
+        private fun current() = mpvPlayer === player && !isDestroyed
+
+        fun start() {
+            val it = item
+            when {
+                jellyfin != null -> resolveJellyfin(jellyfin)
+                it != null && it.hasImdbId && !it.isSample -> {
+                    val ep = parseEp(it.epCode)
+                    setRef(MediaRef.of(it.id, it.stremioType, ep?.first, ep?.second, it.title))
+                }
+            }
+        }
+
+        private fun resolveJellyfin(jf: JfPlayback) {
+            val x = jf.item
+            if (!x.isMovie && !x.isEpisode) return
+            resolving = true
+            val c = jf.client
+            runJf {
+                val imdb = runCatching { if (x.isEpisode) x.seriesId?.let { c.imdbId(it) } else c.imdbId(x.id) }.getOrNull()
+                mainHandler.post {
+                    if (!current()) return@post
+                    resolving = false
+                    val r = if (x.isEpisode) MediaRef.of(imdb, "series", x.parentIndexNumber, x.indexNumber, x.seriesName.orEmpty())
+                        else MediaRef.of(imdb, "movie", title = x.name)
+                    if (r != null) setRef(r) else refreshSheet()
+                }
+            }
+        }
+
+        fun setRef(r: MediaRef?) {
+            ref = r
+            if (r != null) search()
+            onState()
+            refreshSheet()
+        }
+
+        private fun search() {
+            val r = ref ?: return
+            if (searching) return
+            searching = true
+            val ua = USER_AGENT
+            val custom = customAddonUrls.toList()
+            try {
+                executor.execute {
+                    val addons = OnlineSubtitles.addons(prefs, custom, ua)
+                    val result = OnlineSubtitles.search(addons, r.type, r.stremioId, emptyMap(), ua)
+                    mainHandler.post {
+                        if (!current() || ref != r) return@post
+                        searching = false
+                        searched = true
+                        subs = result.subtitles
+                        errors = result.errors
+                        addonCount = result.addons
+                        maybeAutoLoad()
+                        refreshSheet()
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                searching = false
+            }
+        }
+
+        /** A new file was loaded (first load, retry, stream switch): add the downloaded subtitles again. */
+        fun onTracks() {
+            if (!player.fileLoaded) return
+            if (player.loadSerial != seenSerial) {
+                seenSerial = player.loadSerial
+                trackOf.clear()
+                for ((key, pair) in files) {
+                    val (sub, file) = pair
+                    player.addOnlineSubtitle(file.path, trackTitle(sub), trackLang(sub), select = key == selectedKey)?.let { trackOf[key] = it }
+                }
+            }
+            maybeAutoLoad()
+        }
+
+        private fun maybeAutoLoad() {
+            if (autoDone || !searched || !player.fileLoaded || !OnlineSubtitles.autoLoad(prefs)) return
+            autoDone = true
+            val embedded = player.tracks.filter { it.type == "sub" }.map { it.lang }
+            val pick = SubtitlesCore.pickAuto(subs, OnlineSubtitles.preferred(prefs), embedded) ?: return
+            selectOnline(pick, announce = true)
+        }
+
+        private fun trackTitle(sub: OnlineSubtitle) = (if (sub.lang == "pob") "Brazil · " else "") + sub.source + " (online)"
+        private fun trackLang(sub: OnlineSubtitle) = if (sub.lang == "pob") "por" else sub.lang.takeIf { it != "und" }
+
+        /** Downloads (once) and selects [sub]. */
+        fun selectOnline(sub: OnlineSubtitle, announce: Boolean = false) {
+            trackOf[sub.key]?.let { id ->
+                selectedKey = sub.key
+                player.selectTrack("sub", id)
+                return
+            }
+            if (downloading == sub.key) return
+            downloading = sub.key
+            val app = applicationContext
+            if (!announce) Toast.makeText(app, "Loading subtitle…", Toast.LENGTH_SHORT).show()
+            try {
+                executor.execute {
+                    val r = runCatching { OnlineSubtitles.download(app, sub, USER_AGENT) }
+                    mainHandler.post {
+                        if (downloading == sub.key) downloading = null
+                        if (!current()) return@post
+                        val file = r.getOrElse { e ->
+                            if (!announce) Toast.makeText(app, "Couldn't load that subtitle: ${e.message ?: "error"}", Toast.LENGTH_SHORT).show()
+                            return@post
+                        }
+                        files[sub.key] = sub to file
+                        val id = player.addOnlineSubtitle(file.path, trackTitle(sub), trackLang(sub), select = true)
+                        if (id == null) {
+                            Toast.makeText(app, "The player couldn't read that subtitle", Toast.LENGTH_SHORT).show()
+                            return@post
+                        }
+                        trackOf[sub.key] = id
+                        selectedKey = sub.key
+                        if (announce) Toast.makeText(app, "Subtitles: ${SubtitlesCore.languageName(sub.lang)} (${sub.source})", Toast.LENGTH_SHORT).show()
+                        refreshSheet()
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                downloading = null
+            }
+        }
+
+        /** Rows appended to the player's subtitle sheet. */
+        fun rows(): List<SheetRow> {
+            val out = ArrayList<SheetRow>()
+            val r = ref
+            val status = when {
+                r == null && resolving -> "Looking up the title…"
+                r == null -> "Needs the title's IMDb id"
+                searching -> "Searching subtitle add-ons…"
+                !searched -> ""
+                subs.isEmpty() && errors.isNotEmpty() -> "Couldn't reach: " + errors.joinToString("; ")
+                subs.isEmpty() && addonCount == 0 -> "No subtitle add-ons enabled (Settings → Player)"
+                subs.isEmpty() -> "None found"
+                else -> "${subs.size} found in ${subs.map { it.lang }.distinct().size} languages" +
+                    if (errors.isNotEmpty()) " · some add-ons failed" else ""
+            }
+            out += SheetRow("Online subtitles", status, keepOpen = true) {
+                when {
+                    r == null && !resolving -> askImdbId()
+                    r != null && searched && subs.isEmpty() -> { searched = false; search() }
+                }
+            }
+            if (r == null || subs.isEmpty()) return out
+            val groups = SubtitlesCore.group(subs, OnlineSubtitles.preferred(prefs), OnlineSubtitles.maxPerLanguage(prefs))
+            if (!expandedInit) {
+                expandedInit = true
+                groups.firstOrNull { (lang, _) -> lang in OnlineSubtitles.preferred(prefs) }?.let { expanded += it.first }
+            }
+            val selectedTrack = player.tracks.firstOrNull { it.type == "sub" && it.selected }?.id
+            for ((lang, list) in groups) {
+                val open = lang in expanded
+                val total = subs.count { it.lang == lang }
+                out += SheetRow((if (open) "▾ " else "▸ ") + SubtitlesCore.languageName(lang), "$total available", keepOpen = true) {
+                    if (!expanded.remove(lang)) expanded += lang
+                }
+                if (!open) continue
+                list.forEachIndexed { i, sub ->
+                    val on = selectedTrack != null && trackOf[sub.key] == selectedTrack
+                    out += SheetRow("    " + (sub.release ?: "Subtitle ${i + 1}"),
+                        "    ${SubtitlesCore.languageName(lang)} · ${sub.source}" + if (downloading == sub.key) " · loading…" else "",
+                        selected = on) { selectOnline(sub) }
+                }
+            }
+            return out
+        }
+
+        /** Local files / downloads: let the user say which title it is. */
+        private fun askImdbId() {
+            val input = EditText(this@CosmiStreamActivity).apply {
+                hint = "tt0903747  or  tt0903747 1 2"
+                setSingleLine()
+            }
+            val box = vbox().apply { setPadding(dp(22), dp(8), dp(22), 0) }
+            box.addView(text("Enter the IMDb id (from the title's imdb.com address). For an episode add season and episode numbers.",
+                14f, mutedColor(), tfRegular).apply { setPadding(0, 0, 0, dp(6)) })
+            box.addView(input)
+            AlertDialog.Builder(this@CosmiStreamActivity)
+                .setTitle("Find online subtitles")
+                .setView(box)
+                .setPositiveButton("Search") { _, _ ->
+                    val m = Regex("""(tt\d{1,12})(?:\D+(\d{1,4})\D+(\d{1,5}))?""").find(input.text.toString().trim())
+                    val r = m?.let {
+                        val s = it.groupValues[2].toIntOrNull()
+                        val e = it.groupValues[3].toIntOrNull()
+                        MediaRef.of(it.groupValues[1], if (s != null && e != null) "series" else "movie", s, e)
+                    }
+                    if (r == null) Toast.makeText(this@CosmiStreamActivity, "That isn't an IMDb id (tt…)", Toast.LENGTH_SHORT).show()
+                    else if (current()) { searched = false; autoDone = false; setRef(r) }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        private fun progress(): Double {
+            val dur = player.durationMs
+            return if (dur > 0L) (player.positionMs * 100.0 / dur).coerceIn(0.0, 100.0) else 0.0
+        }
+
+        /** Play / pause changed: scrobble start / pause (Trakt, when signed in). */
+        fun onState() {
+            val r = ref ?: return
+            if (!player.fileLoaded || player.durationMs <= 0L) return
+            val playing = !player.paused && !player.eofReached
+            if (playing && !scrobbling) {
+                scrobbling = true
+                everScrobbled = true
+                Trakt.scrobble(this@CosmiStreamActivity, "start", r, progress())
+            } else if (!playing && scrobbling) {
+                scrobbling = false
+                Trakt.scrobble(this@CosmiStreamActivity, "pause", r, progress())
+            }
+        }
+
+        /** Player closing (after a final poll): scrobble stop. */
+        fun onRelease() {
+            val r = ref ?: return
+            if (!everScrobbled) return
+            scrobbling = false
+            Trakt.scrobble(this@CosmiStreamActivity, "stop", r, progress())
+        }
+    }
+
+    /** Released with the player (see [releasePlayer]). */
+    private var playerExtrasRelease: (() -> Unit)? = null
+
+    // endregion
+
+    // region subtitles settings (android-integrations)
+
+    private fun buildSubtitleSettings(body: LinearLayout) {
+        body.addView(groupLabel("Subtitles"))
+        val preferred = OnlineSubtitles.preferred(prefs)
+        val prefText = preferred.joinToString(", ") { SubtitlesCore.languageName(it) }.ifBlank { "None" }
+        val maxValues = listOf(3, 5, 10, 0)
+        val maxLabels = listOf("3", "5", "10", "All")
+        val curMax = OnlineSubtitles.maxPerLanguage(prefs)
+        body.addView(group(listOf(
+            row("Preferred languages", prefText, trailing = chevron()) { showSubtitleLanguages() },
+            toggleRow("Auto-load online subtitles", "When a video has no subtitles in a preferred language, add the best online match",
+                OnlineSubtitles.KEY_AUTO, true),
+            row("Results per language", "Online subtitles listed per language in the player",
+                trailing = valueText(maxLabels[maxValues.indexOf(curMax).takeIf { it >= 0 } ?: 1])) {
+                choose("Results per language", maxLabels, maxLabels[maxValues.indexOf(curMax).takeIf { it >= 0 } ?: 1]) { i ->
+                    prefs.edit().putInt(OnlineSubtitles.KEY_MAX, maxValues[i]).apply(); renderShell()
+                }
+            },
+            toggleRow("OpenSubtitles v3", "Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide " +
+                "subtitles are asked too.", OnlineSubtitles.KEY_BUILTIN, true)
+        ), hasIcons = false))
+    }
+
+    /** Ordered preferred subtitle languages: tap one to move it up or remove it; add more from a list. */
+    private fun showSubtitleLanguages() {
+        val current = OnlineSubtitles.preferred(prefs).toMutableList()
+        fun save() {
+            prefs.edit().putString(OnlineSubtitles.KEY_PREFERRED, SubtitlesCore.encodePreferred(current)).apply()
+            if (screenTag == TAG_SHELL && settingsPage == PAGE_PLAYER) renderShell()
+        }
+        val labels = current.mapIndexed { i, c -> "${i + 1}. ${SubtitlesCore.languageName(c)}" } + "+ Add language" + "Reset to default"
+        AlertDialog.Builder(this)
+            .setTitle("Preferred subtitle languages")
+            .setItems(labels.toTypedArray()) { _, which ->
+                when {
+                    which < current.size -> {
+                        val code = current[which]
+                        val options = listOfNotNull(if (which > 0) "Move up" else null, "Remove")
+                        AlertDialog.Builder(this)
+                            .setTitle(SubtitlesCore.languageName(code))
+                            .setItems(options.toTypedArray()) { _, o ->
+                                if (options[o] == "Move up") { current.removeAt(which); current.add(which - 1, code) } else current.removeAt(which)
+                                save()
+                                showSubtitleLanguages()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    which == current.size -> {
+                        val choices = SubtitlesCore.COMMON_LANGUAGES.filter { it !in current }
+                            .sortedBy { SubtitlesCore.languageName(it).lowercase() }
+                        AlertDialog.Builder(this)
+                            .setTitle("Add language")
+                            .setItems(choices.map { SubtitlesCore.languageName(it) }.toTypedArray()) { _, i ->
+                                current += choices[i]
+                                save()
+                                showSubtitleLanguages()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    else -> {
+                        prefs.edit().remove(OnlineSubtitles.KEY_PREFERRED).apply()
+                        current.clear(); current += SubtitlesCore.defaultPreferred()
+                        save()
+                    }
+                }
+            }
+            .setNegativeButton("Done", null)
+            .show()
+    }
+
+    // endregion
+
     // region updates & links
 
     private fun checkForUpdates(interactive: Boolean) {
@@ -8130,8 +9009,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_NOTIFY = "Notifications"
         private const val PAGE_DOWNLOADS = "Downloads"
         private const val TAG_DOWNLOADS = "downloads"
-        private const val NO_DISTRIBUTOR_TEXT = "No UnifiedPush distributor is installed. Install ntfy (F-Droid or Play Store) " +
-            "or another UnifiedPush distributor, then come back and connect."
+        private const val NO_DISTRIBUTOR_TEXT = "No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush " +
+            "(F-Droid or Play Store), then come back here."
+        private const val NOTIFY_ROLES_TEXT = "Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, " +
+            "NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. " +
+            "Until a notifier is connected, CosmiStream checks for new releases on this device every few hours."
         private const val JF_LOG_TAG = "CosmiStreamJellyfin"
         private const val JF_PAGE_SIZE = 60
         /** View collection types that get a "Latest in …" row on Home. */

@@ -15,6 +15,15 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-alpha"
+        // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
+        // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
+        // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/CosmiStream/trakt/callback/
+        val traktClientId = (providers.gradleProperty("TRAKT_CLIENT_ID").orNull ?: providers.environmentVariable("TRAKT_CLIENT_ID").orNull)
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: "29ptKY0HRLr8MqeK7j8JAIa1YKGjzVIvrUcIx-SnCmQ"
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${traktClientId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }}\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
     // libtorrent4j ships native libs for 4 ABIs; build one small APK per ABI plus a universal APK
     // (x86/x86_64 kept for emulators and x86 Android TV boxes).
@@ -62,6 +71,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// QrCodeTest writes PBM files for checking with zbarimg when run with -Pqr.dump=<dir>.
+tasks.withType<Test>().configureEach {
+    providers.gradleProperty("qr.dump").orNull?.let { systemProperty("qr.dump", it) }
 }
 
 kotlin {
