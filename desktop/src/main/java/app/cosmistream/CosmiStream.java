@@ -64,6 +64,8 @@ public final class CosmiStream {
   private final Image appLogoLight = loadImage("/app/cosmistream/logo-light.png");
   final Properties prefs = loadPrefs();
   private final Set<String> libraryIds = loadLibrary();
+  /** Hover quick look for poster cards (created with the main window). */
+  private QuickLook quickLook;
   /** Watched titles ("tt1") and episodes ("tt1:2:3"); persisted, merged with Trakt history. */
   private final Set<String> watchedIds = loadWatched();
   final Trakt trakt = new Trakt(CONFIG_DIR);
@@ -355,6 +357,22 @@ public final class CosmiStream {
       checkUpdatesAsync(false);
     }
     Artwork.onLoaded = frame::repaint;
+    quickLook = new QuickLook(frame, new QuickLook.Actions() {
+      @Override public void openDetails(MediaCatalog.MediaCard item) { showDetailsPage(item, 1, null); }
+      @Override public boolean isWatched(String id) { return watchedIds.contains(id); }
+      @Override public void setWatched(String id, boolean watched) {
+        CosmiStream.this.setWatched(id, watched, true);
+        frame.repaint(); // poster check marks
+      }
+      @Override public boolean inLibrary(String id) { return libraryIds.contains(id); }
+      @Override public void setInLibrary(String id, boolean in) {
+        if (in) libraryIds.add(id); else libraryIds.remove(id);
+        libraryChanged(id, in);
+        saveLibrary();
+        calendarFetched.remove(id);
+      }
+      @Override public boolean trailers() { return !"false".equalsIgnoreCase(prefs.getProperty("quicklook.trailers", "true")); }
+    });
     installPlayerServices();
     loadCatalog();
     if (trakt.signedIn()) traktSync(null);
@@ -2142,6 +2160,7 @@ public final class CosmiStream {
   }
 
   void navigateTo(String pageName) {
+    if (quickLook != null) quickLook.hide();
     activePage = pageName;
     detailsItemId = null;
     customPage = false;
@@ -3376,6 +3395,7 @@ public final class CosmiStream {
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
       @Override public void mouseClicked(MouseEvent e) { showDetailsPage(item, 1, null); }
     });
+    if (quickLook != null) quickLook.install(card, item);
     return card;
   }
 
@@ -3400,6 +3420,7 @@ public final class CosmiStream {
   }
 
   void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
+    if (quickLook != null) quickLook.hide();
     Cinemeta.Meta metaInfo = MediaCatalog.META.get(requested.id());
     final MediaCatalog.MediaCard item = metaInfo != null ? metaInfo.card() : requested;
     boolean metaPending = metaInfo == null && !MediaCatalog.isSample(requested) && !metaFailed.contains(requested.id());
