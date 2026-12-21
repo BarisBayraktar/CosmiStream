@@ -1,0 +1,159 @@
+# mpv for CosmiStream's embedded/remote player (the sandbox can't use the host's mpv).
+# Lean build for the org.freedesktop 26.08 runtime: OpenGL/EGL video (X11 for --wid embedding, Wayland
+# for the separate-window fallback), VA-API decoding, PulseAudio/PipeWire/ALSA, libass subtitles.
+# FFmpeg is built decode-focused (only PNG/MJPEG encoders, for screenshots). Module recipes follow
+# Flathub's io.mpv.Mpv (https://github.com/flathub/io.mpv.Mpv), trimmed to what CosmiStream uses.
+name: mpv
+buildsystem: meson
+config-opts:
+  - -Dwerror=false
+  - -Dbuild-date=false
+  - -Dcplayer=true
+  - -Dlibmpv=false
+  - -Dmanpage-build=disabled
+  - -Dhtml-build=disabled
+  - -Dpdf-build=disabled
+  # features CosmiStream needs
+  - -Duchardet=enabled
+  - -Dlcms2=enabled
+  - -Djpeg=enabled
+  - -Dzlib=enabled
+  - -Dx11=enabled
+  - -Dwayland=enabled
+  - -Dgl=enabled
+  - -Dgl-x11=enabled
+  - -Degl=enabled
+  - -Degl-x11=enabled
+  - -Degl-wayland=enabled
+  - -Dplain-gl=enabled
+  - -Dvaapi=enabled
+  - -Dvaapi-x11=enabled
+  - -Dvaapi-wayland=enabled
+  - -Dpulse=enabled
+  - -Dpipewire=enabled
+  - -Dalsa=enabled
+  # not needed (CosmiStream draws its own controls; keeps the build small)
+  - -Dlua=disabled
+  - -Djavascript=disabled
+  - -Dcdda=disabled
+  - -Ddvdnav=disabled
+  - -Ddvbin=disabled
+  - -Dlibbluray=disabled
+  - -Dlibarchive=disabled
+  - -Dvapoursynth=disabled
+  - -Drubberband=disabled
+  - -Dzimg=disabled
+  - -Dvulkan=disabled
+  - -Dshaderc=disabled
+  - -Dspirv-cross=disabled
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/applications
+  - /share/bash-completion
+  - /share/fish
+  - /share/icons
+  - /share/man
+  - /share/metainfo
+  - /share/zsh
+sources:
+  - type: git
+    url: https://github.com/mpv-player/mpv.git
+    tag: v0.42.0
+    commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+
+modules:
+  # Required by mpv's X11 backend; not in the Freedesktop SDK.
+  - name: libXpresent
+    buildsystem: autotools
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/man
+      - '*.la'
+    sources:
+      - type: git
+        url: https://gitlab.freedesktop.org/xorg/lib/libxpresent.git
+        tag: libXpresent-1.0.2
+        commit: 4d92149372461bf575e8a09b1064a2884c38c3aa
+
+  # Subtitle charset detection.
+  - name: uchardet
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_STATIC=0
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    cleanup:
+      - /bin
+      - /include
+      - /lib/pkgconfig
+      - /share/man
+    sources:
+      - type: archive
+        url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+
+  # Subtitle rendering (ASS/SSA, styled SRT).
+  - name: libass
+    config-opts:
+      - --disable-static
+      - --enable-asm
+      - --enable-harfbuzz
+      - --enable-fontconfig
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - '*.la'
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.3/libass-0.17.3.tar.xz
+        sha256: eae425da50f0015c21f7b3a9c7262a910f0218af469e22e2931462fed3c50959
+
+  # Demuxing/decoding. Native decoders cover H.264/HEVC/VP9/AAC/AC-3/E-AC-3/DTS/TrueHD/FLAC/Opus;
+  # AV1 via dav1d from the SDK. No external encoder libraries are bundled.
+  - name: ffmpeg
+    config-opts:
+      - --disable-debug
+      - --disable-doc
+      - --disable-static
+      - --enable-shared
+      - --disable-programs
+      - --enable-gpl
+      - --enable-version3
+      - --enable-gnutls
+      - --enable-libdav1d
+      - --enable-libxml2
+      - --enable-libdrm
+      - --enable-vaapi
+      - --disable-encoders
+      - --enable-encoder=png,mjpeg
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/ffmpeg
+    sources:
+      - type: git
+        url: https://git.ffmpeg.org/ffmpeg.git
+        tag: n9.1
+        commit: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
+
+  # GPU rendering for vo=gpu-next (OpenGL only; no Vulkan/shader compiler needed).
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=disabled
+      - -Dopengl=enabled
+      - -Dglslang=disabled
+      - -Dshaderc=disabled
+      - -Dlcms=enabled
+      - -Ddemos=false
+      - -Dtests=false
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65

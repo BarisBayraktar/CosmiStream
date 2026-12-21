@@ -1,6 +1,6 @@
 app-id: app.cosmistream.CosmiStream
 runtime: org.freedesktop.Platform
-runtime-version: '24.08'
+runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.openjdk17
@@ -21,6 +21,8 @@ modules:
     buildsystem: simple
     build-commands:
       - /usr/lib/sdk/openjdk17/install.sh
+  # Player engine: the app runs `mpv` from PATH (/app/bin inside the sandbox).
+  - mpv.yml
   - name: cosmistream
     buildsystem: simple
     build-commands:
