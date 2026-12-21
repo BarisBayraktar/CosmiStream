@@ -89,4 +89,6 @@ Put it behind a TLS reverse proxy and enter its URL and token in the app. See
 
 ## Automated builds
 
-`.github/workflows/build.yml` builds an Android debug APK, GNU/Linux AppImage, Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes/PRs. Tags matching `v*` also publish those artifacts to the GitHub Release. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
+`.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes/PRs.
+
+Android release signing reads `COSMISTREAM_KEYSTORE` (path), `COSMISTREAM_KEYSTORE_PASSWORD`, `COSMISTREAM_KEY_ALIAS` and `COSMISTREAM_KEY_PASSWORD` from the environment; in CI set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three others. Without them release APKs are signed with the debug key. R8 keep rules live in `android-app/proguard-rules.pro`; the mapping file is uploaded as a CI artifact for deobfuscating crash traces. Tags matching `v*` also publish those artifacts to the GitHub Release. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
