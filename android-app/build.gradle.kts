@@ -7,10 +7,11 @@ plugins {
 
 android {
     namespace = "app.cosmistream.android"
-    compileSdk = 35
+    // libmpv 1.0.0's AAR metadata requires compileSdk >= 36 and minSdk >= 26 (Android 8.0).
+    compileSdk = 36
     defaultConfig {
         applicationId = "app.cosmistream.android"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-alpha"
@@ -23,6 +24,13 @@ android {
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             isUniversalApk = true
+        }
+    }
+    packaging {
+        jniLibs {
+            // Compress native libs in the APK (libmpv's FFmpeg + libtorrent4j are ~40 MB per ABI uncompressed);
+            // they're extracted at install time. Roughly halves the download size of the sideloaded APKs.
+            useLegacyPackaging = true
         }
     }
     compileOptions {
@@ -43,9 +51,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.2.0")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
-    implementation("androidx.media3:media3-ui:1.5.1")
+    // Playback engine: embedded libmpv (FFmpeg + libass) with native libs for all four ABIs.
+    implementation("dev.jdtech.mpv:libmpv:1.0.0")
     // BitTorrent streaming engine (Java API + native libs per ABI)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35")

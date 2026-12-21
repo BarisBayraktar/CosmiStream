@@ -3,557 +3,1634 @@ package app.cosmistream;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Interactive CosmiStream playback screen with:
- * - Highlighted Intro & Credits bands on the scrubbable timeline
- * - Floating glass "Skip Intro" pill (respects PROMPT / AUTO_SKIP / OFF)
- * - Floating "Up Next" episode card with live countdown, Play Next & Cancel
- * - Direct launch button for native mpv playback on GNU/Linux
+ * The in-app player screen. mpv renders into a heavyweight {@link Canvas} (X11 {@code --wid}) and is driven
+ * over its JSON IPC socket ({@link EmbeddedMpv}); every control lives in Swing bars around the video
+ * (lightweight components cannot be painted over the native video window):
+ * <ul>
+ *   <li>top bar: back, title/status, torrent health signal, tracks / stream-info toggles, fullscreen</li>
+ *   <li>bottom bar: seek bar (chapters, intro band, buffered range), play/pause, \u00B110 s, volume, time,
+ *       "Skip intro" (from mpv chapters), fullscreen</li>
+ *   <li>collapsible right panel: audio / subtitle / video tracks, delays and speed; torrent peer stats</li>
+ * </ul>
+ * When the window id is unavailable (Wayland-only toolkit or JDK internals not exported) mpv opens its own
+ * window and this screen acts as a remote control; tracks, seeking and stats still work over IPC.
  */
 final class PlayerOverlay extends JPanel {
-  private static final int DURATION_SEC = 150;
-  private static final int INTRO_START_SEC = 10;
-  private static final int INTRO_END_SEC = 38;
-  private static final int CREDITS_START_SEC = 132;
 
-  private MediaCatalog.MediaCard media;
+  /** The single active player; a new playback replaces it. Guarded by PlayerOverlay.class. */
+  private static PlayerOverlay current;
+  private static boolean shutdownHookInstalled;
+
+  private static final int SIDE_WIDTH = 344;
+  private static final double[] SPEEDS = {0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0};
+
+  private final JFrame frame;
   private final Properties prefs;
+  private final String title;
+  private final String subtitle;
+  private final String url;
+  private final TorrentStreamer.Stream torrent;
   private final Runnable onBack;
 
-  private int positionSec = 8;
-  private boolean playing = true;
-  private boolean introDismissed = false;
-  private boolean nextCancelled = false;
-  private int nextCountdown = 10;
-  private String statusToast = "";
+  // ---- mpv / lifecycle (EDT unless noted)
+  private EmbeddedMpv mpv;
+  private boolean embedded;
+  private volatile boolean stopped;
+  /** mpv's file_error when loading failed (set from the IPC thread). */
+  private volatile String loadError;
+  private final ConcurrentLinkedQueue<Object[]> inbox = new ConcurrentLinkedQueue<>();
+  private final AtomicBoolean drainScheduled = new AtomicBoolean();
 
+  // ---- playback state mirrored from mpv (EDT)
+  private double pos = Double.NaN;
+  private double duration = Double.NaN;
+  private double cacheAhead = Double.NaN;
+  private long cacheSpeed;
+  private boolean paused;
+  private boolean eof;
+  private boolean buffering;
+  private boolean seeking;
+  private int bufferingState = -1;
+  private boolean seekable;
+  private boolean fileLoaded;
+  private boolean muted;
+  private double volume = 100;
+  private double speed = 1.0;
+  private double subDelay;
+  private double audioDelay;
+  private long aid;
+  private long sid;
+  private long vid;
+  private String mediaTitle;
+  private List<MpvTracks.Track> tracks = List.of();
+  private List<MpvTracks.Chapter> chapters = List.of();
+  private double[] autoSkippedIntro;
+  private TorrentStreamer.Stats torrentStats;
+
+  // ---- UI
+  private final Canvas videoCanvas = new Canvas();
+  private final JPanel stage = new JPanel(new BorderLayout());
+  private final JPanel topBar = new JPanel(new BorderLayout(16, 0));
+  private final JPanel controlsBar = new JPanel(new BorderLayout(0, 8));
+  private final JPanel sidePanel = new JPanel(new BorderLayout());
+  private final CardLayout sideCards = new CardLayout();
+  private final JPanel sideBody = new JPanel(sideCards);
+  private final Theme.ChipButton tracksTab = new Theme.ChipButton("Audio & Subtitles", true);
+  private final Theme.ChipButton streamTab = new Theme.ChipButton("Stream", false);
+  private final Theme.ScrollColumn tracksColumn = new Theme.ScrollColumn();
+  private final Theme.ScrollColumn streamColumn = new Theme.ScrollColumn();
+  private String sideView;
   private final JLabel titleLabel = new JLabel();
-  private final JLabel timeLabel = new JLabel();
-  private final JLabel toastLabel = new JLabel();
-  private final Theme.PillButton playPauseBtn = new Theme.PillButton("Pause", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PAUSE);
-  private final Theme.PillButton skipIntroPill = skipPill();
-  private final Theme.RoundedPanel upNextCard = new Theme.RoundedPanel(18, new Color(18, 24, 42, 242), new Color(12, 16, 30, 248), Theme.GOLD);
-  private final JLabel upNextEpLabel = new JLabel();
-  private final JLabel upNextSubLabel = new JLabel();
-  private final JProgressBar upNextBar = new JProgressBar(0, 100);
-  private final TimelineBar timeline = new TimelineBar();
-  private final Timer tickTimer;
+  private final JLabel statusLabel = new JLabel(" ");
+  private final SignalChip signalChip = new SignalChip();
+  private final Theme.PillButton tracksBtn = new Theme.PillButton("Audio & Subtitles", Theme.PillButton.Style.GLASS);
+  private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 46);
+  private final GlyphButton muteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 38);
+  private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 38);
+  private final VolumeBar volumeBar = new VolumeBar();
+  private final SeekBar seekBar = new SeekBar();
+  private final JLabel timeLabel = new JLabel("0:00 / 0:00");
+  private final JComponent bufferingBadge = Theme.badge("Buffering", Theme.alpha(Theme.GOLD, 46), Theme.GOLD_BRIGHT);
+  private final Theme.PillButton skipIntroBtn = new Theme.PillButton("Skip Intro", Theme.PillButton.Style.WHITE);
+  private final JLabel speedLabel = new JLabel();
+  private final JLabel subDelayLabel = new JLabel();
+  private final JLabel audioDelayLabel = new JLabel();
 
-  PlayerOverlay(MediaCatalog.MediaCard media, Properties prefs, Runnable onBack) {
-    this.media = media;
+  // stream-info widgets (rebuilt in place)
+  private final SignalBars bigBars = new SignalBars(36);
+  private final JLabel healthWord = new JLabel(" ");
+  private final JLabel healthNote = new JLabel(" ");
+  private final JPanel statsGrid = new JPanel(new GridBagLayout());
+  private final JProgressBar torrentProgress = new JProgressBar(0, 1000);
+
+  private boolean fullscreen;
+  private Rectangle windowedBounds;
+  private int windowedState;
+  private final Timer chromeTimer;
+  private long lastActivity = System.currentTimeMillis();
+  private final Timer uiTimer;
+  private Thread statsThread;
+
+  /**
+   * @param torrent optional torrent stream behind {@code url}: its stats feed the health panel and it is
+   *                closed when playback ends
+   */
+  PlayerOverlay(JFrame frame, Properties prefs, String title, String subtitle, String url,
+                TorrentStreamer.Stream torrent, Runnable onBack) {
+    this.frame = frame;
     this.prefs = prefs;
+    this.title = title == null || title.isBlank() ? "CosmiStream" : title;
+    this.subtitle = subtitle;
+    this.url = url;
+    this.torrent = torrent;
     this.onBack = onBack;
+    // Lightweight popups/tooltips would be hidden behind the native video window.
+    JPopupMenu.setDefaultLightWeightPopupEnabled(false);
+    ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
+
     setLayout(new BorderLayout());
     setBackground(Color.BLACK);
+    setFocusable(true);
+    buildTopBar();
+    buildStage();
+    buildControls();
+    buildSidePanel();
+    installKeys();
+    refreshAll();
 
-    buildUi();
-    loadEpisode(media);
-
-    tickTimer = new Timer(1000, e -> onTick());
-    tickTimer.start();
+    chromeTimer = new Timer(500, e -> autoHideChrome());
+    uiTimer = new Timer(1000, e -> {
+      if (torrent == null && "stream".equals(sideView)) refreshStreamPanel();
+    });
   }
 
-  void stopTimer() {
-    tickTimer.stop();
+  // =====================================================================================
+  // Lifecycle
+  // =====================================================================================
+
+  /** Starts mpv. Call after this panel is in the (visible) frame, on the EDT. */
+  void start() {
+    PlayerOverlay previous;
+    synchronized (PlayerOverlay.class) {
+      previous = current;
+      current = this;
+      installShutdownHook();
+    }
+    if (previous != null && previous != this) previous.stop();
+    requestFocusInWindow();
+    chromeTimer.start();
+    uiTimer.start();
+    if (torrent != null) startStatsPoller();
+    setStatus("Opening stream\u2026");
+    // Run after layout so the canvas has its native window.
+    SwingUtilities.invokeLater(() -> {
+      if (stopped) return;
+      boolean allowEmbed = !"false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true"));
+      Long wid = allowEmbed ? EmbeddedMpv.x11WindowId(videoCanvas) : null;
+      embedded = wid != null;
+      if (!embedded) showRemotePanel();
+      Listener listener = new Listener();
+      Thread t = new Thread(() -> {
+        try {
+          EmbeddedMpv m = EmbeddedMpv.start(url, wid, title, listener);
+          SwingUtilities.invokeLater(() -> {
+            if (stopped) {
+              m.close();
+              return;
+            }
+            mpv = m;
+            applyInitialSettings();
+          });
+        } catch (EmbeddedMpv.MpvMissingException ex) {
+          SwingUtilities.invokeLater(() -> failAndGoBack("mpv not found",
+              "CosmiStream plays streams with mpv, but mpv was not found in PATH.\n\n"
+                  + "Install it with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
+                  + "\"sudo pacman -S mpv\"), then try again."));
+        } catch (IOException | RuntimeException ex) {
+          String msg = ex.getMessage() != null ? ex.getMessage() : ex.toString();
+          SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed", "Could not start mpv:\n" + msg));
+        }
+      }, "cosmistream-mpv-start");
+      t.setDaemon(true);
+      t.start();
+    });
   }
 
-  private void loadEpisode(MediaCatalog.MediaCard item) {
-    this.media = item;
-    this.positionSec = 8;
-    this.playing = true;
-    this.introDismissed = false;
-    this.nextCancelled = false;
-    this.nextCountdown = configuredCountdown();
-    this.statusToast = "";
-
-    String ep = item.episodeCode() != null ? "  ·  " + item.episodeCode() : "";
-    titleLabel.setText(item.title() + ep);
-    playPauseBtn.setText("Pause");
-    playPauseBtn.withIcon(Theme.Icon.PAUSE);
-    updateOverlayState();
-  }
-
-  private int configuredCountdown() {
-    try {
-      return Math.max(3, Math.min(30, Integer.parseInt(prefs.getProperty("next.countdown", "10"))));
-    } catch (NumberFormatException ex) {
-      return 10;
+  private void applyInitialSettings() {
+    String v = prefs.getProperty("player.volume");
+    if (v != null) {
+      try {
+        mpv.setProperty("volume", Math.max(0, Math.min(130, Double.parseDouble(v))));
+      } catch (NumberFormatException ignored) {}
     }
   }
 
-  private static Theme.PillButton skipPill() {
-    Theme.PillButton b = new Theme.PillButton("Skip Intro", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.SKIP_NEXT);
-    b.setHorizontalTextPosition(SwingConstants.LEADING);
-    return b;
+  /** Stops mpv and closes the torrent stream. Idempotent; does not navigate. */
+  void stop() {
+    if (stopped) return;
+    stopped = true;
+    synchronized (PlayerOverlay.class) {
+      if (current == this) current = null;
+    }
+    chromeTimer.stop();
+    uiTimer.stop();
+    if (statsThread != null) statsThread.interrupt();
+    if (fullscreen) setFullscreen(false);
+    if (mpv != null) mpv.close();
+    if (torrent != null) torrent.close();
+    if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
   }
 
-  private void buildUi() {
-    // Top translucent chrome bar
-    JPanel topBar = new JPanel(new BorderLayout(16, 0));
+  /** Kept for callers of the old overlay API. */
+  void stopTimer() { stop(); }
+
+  /** Stops the active player, if any (mpv and its torrent stream). */
+  static void stopMpv() {
+    PlayerOverlay p;
+    synchronized (PlayerOverlay.class) { p = current; }
+    if (p == null) return;
+    if (SwingUtilities.isEventDispatchThread()) p.stop();
+    else SwingUtilities.invokeLater(p::stop);
+  }
+
+  private static void installShutdownHook() {
+    if (shutdownHookInstalled) return;
+    shutdownHookInstalled = true;
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+      PlayerOverlay p;
+      synchronized (PlayerOverlay.class) { p = current; }
+      if (p == null) return;
+      EmbeddedMpv m = p.mpv;
+      if (m != null) m.killNow();
+      if (p.torrent != null) p.torrent.close();
+    }, "cosmistream-mpv-exit"));
+  }
+
+  private void goBack() {
+    if (fullscreen) setFullscreen(false);
+    stop();
+    onBack.run();
+  }
+
+  private void failAndGoBack(String heading, String message) {
+    if (stopped) return;
+    goBack();
+    JOptionPane.showMessageDialog(frame, message, heading, JOptionPane.ERROR_MESSAGE);
+  }
+
+  /** mpv \u2192 EDT bridge: queue every update and drain them in one EDT task (time-pos changes per frame). */
+  private final class Listener implements EmbeddedMpv.Listener {
+    @Override public void onProperty(String name, Object value) {
+      inbox.add(new Object[]{name, value});
+      scheduleDrain();
+    }
+
+    @Override public void onEvent(String event, Map<String, Object> message) {
+      if ("end-file".equals(event) && "error".equals(Json.str(message, "reason"))) {
+        String err = Json.str(message, "file_error");
+        loadError = err != null ? err : "loading failed";
+      }
+      if ("file-loaded".equals(event) || "end-file".equals(event)) {
+        inbox.add(new Object[]{"@" + event, message});
+        scheduleDrain();
+      }
+    }
+
+    @Override public void onExit(int code, boolean requested, String logTail) {
+      if (requested) return;
+      SwingUtilities.invokeLater(() -> {
+        if (stopped) return;
+        String err = loadError;
+        if (err != null || code != 0) {
+          String detail = err != null ? "mpv: " + err : "mpv exit code " + code;
+          String tail = logTail == null ? "" : logTail.strip();
+          if (tail.length() > 1200) tail = tail.substring(tail.length() - 1200);
+          failAndGoBack("Playback failed", "The stream could not be played (" + detail + ")."
+              + (tail.isEmpty() ? "" : "\n\nmpv said:\n" + tail));
+        } else {
+          goBack(); // the user closed mpv's own window (remote mode)
+        }
+      });
+    }
+  }
+
+  private void scheduleDrain() {
+    if (drainScheduled.compareAndSet(false, true)) SwingUtilities.invokeLater(this::drain);
+  }
+
+  private void drain() {
+    drainScheduled.set(false);
+    if (stopped) {
+      inbox.clear();
+      return;
+    }
+    boolean tracksChanged = false;
+    boolean structural = false;
+    Object[] e;
+    while ((e = inbox.poll()) != null) {
+      String name = (String) e[0];
+      Object v = e[1];
+      switch (name) {
+        case "time-pos" -> pos = MpvTracks.dbl(v);
+        case "duration" -> { duration = MpvTracks.dbl(v); structural = true; }
+        case "pause" -> paused = Boolean.TRUE.equals(v);
+        case "eof-reached" -> eof = Boolean.TRUE.equals(v);
+        case "paused-for-cache" -> {
+          boolean b = Boolean.TRUE.equals(v);
+          if (b && !buffering && mpv != null) mpv.showText("Buffering\u2026", 1500);
+          buffering = b;
+        }
+        case "cache-buffering-state" -> {
+          bufferingState = v instanceof Number n ? n.intValue() : -1;
+          if (buffering && mpv != null && bufferingState >= 0) mpv.showText("Buffering " + bufferingState + "%", 1500);
+        }
+        case "demuxer-cache-duration" -> cacheAhead = MpvTracks.dbl(v);
+        case "cache-speed" -> cacheSpeed = v instanceof Number n ? n.longValue() : 0;
+        case "seekable" -> seekable = Boolean.TRUE.equals(v);
+        case "seeking" -> seeking = Boolean.TRUE.equals(v);
+        case "volume" -> { if (v instanceof Number n) volume = n.doubleValue(); }
+        case "mute" -> muted = Boolean.TRUE.equals(v);
+        case "speed" -> { if (v instanceof Number n) speed = n.doubleValue(); }
+        case "sub-delay" -> { if (v instanceof Number n) subDelay = n.doubleValue(); }
+        case "audio-delay" -> { if (v instanceof Number n) audioDelay = n.doubleValue(); }
+        case "media-title" -> mediaTitle = v instanceof String s ? s : null;
+        case "chapter-list" -> { chapters = MpvTracks.parseChapters(v); structural = true; }
+        case "track-list" -> { tracks = MpvTracks.parseTracks(v); tracksChanged = true; }
+        case "aid" -> { aid = MpvTracks.trackId(v); tracksChanged = true; }
+        case "sid" -> { sid = MpvTracks.trackId(v); tracksChanged = true; }
+        case "vid" -> { vid = MpvTracks.trackId(v); tracksChanged = true; }
+        case "@file-loaded" -> { fileLoaded = true; structural = true; }
+        default -> { }
+      }
+    }
+    if (tracksChanged) rebuildTracksPanel();
+    if (structural) seekBar.repaint();
+    checkIntro();
+    refreshAll();
+  }
+
+  // =====================================================================================
+  // Commands
+  // =====================================================================================
+
+  private void cmd(Object... args) {
+    if (mpv != null) mpv.command(args);
+  }
+
+  private void set(String prop, Object value) {
+    if (mpv != null) mpv.setProperty(prop, value);
+  }
+
+  private void osd(String text) {
+    if (mpv != null) mpv.showText(text, 1400);
+  }
+
+  private void togglePause() {
+    if (eof) {
+      cmd("seek", 0, "absolute");
+      set("pause", false);
+      return;
+    }
+    set("pause", !paused);
+  }
+
+  private void seekRelative(double seconds) {
+    if (!seekable && fileLoaded) {
+      osd("This stream can't be seeked");
+      return;
+    }
+    cmd("seek", seconds, "relative");
+    osd((seconds > 0 ? "+" : "\u2212") + Math.round(Math.abs(seconds)) + " s");
+  }
+
+  private void seekTo(double seconds) {
+    if (!seekable && fileLoaded) return;
+    cmd("seek", Math.max(0, seconds), "absolute");
+  }
+
+  private void changeVolume(double delta) {
+    double v = Math.max(0, Math.min(130, Math.round(volume + delta)));
+    set("volume", v);
+    if (muted && delta > 0) set("mute", false);
+    osd("Volume " + Math.round(v) + "%");
+  }
+
+  private void toggleMute() {
+    set("mute", !muted);
+    osd(!muted ? "Muted" : "Unmuted");
+  }
+
+  private void stepSpeed(int dir) {
+    int idx = 3;
+    double best = Double.MAX_VALUE;
+    for (int i = 0; i < SPEEDS.length; i++) {
+      double d = Math.abs(SPEEDS[i] - speed);
+      if (d < best) { best = d; idx = i; }
+    }
+    double nv = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, idx + dir))];
+    set("speed", nv);
+    osd("Speed " + speedText(nv));
+  }
+
+  private void stepSubDelay(double delta) {
+    double nv = Math.round((subDelay + delta) * 10) / 10.0;
+    set("sub-delay", nv);
+    osd("Subtitle delay " + delayText(nv));
+  }
+
+  private void stepAudioDelay(double delta) {
+    double nv = Math.round((audioDelay + delta) * 10) / 10.0;
+    set("audio-delay", nv);
+    osd("Audio delay " + delayText(nv));
+  }
+
+  private void selectTrack(String type, long id) {
+    String prop = switch (type) {
+      case "audio" -> "aid";
+      case "video" -> "vid";
+      default -> "sid";
+    };
+    set(prop, id <= 0 ? "no" : (Object) id);
+    if (id <= 0) {
+      osd("Subtitles off");
+    } else {
+      for (MpvTracks.Track t : tracks) {
+        if (t.id() == id && t.type().equals(type)) osd(("sub".equals(type) ? "Subtitles: " : "audio".equals(type) ? "Audio: " : "Video: ") + t.label());
+      }
+    }
+  }
+
+  private void cycleTrack(String type) {
+    List<MpvTracks.Track> list = MpvTracks.ofType(tracks, type);
+    if (list.isEmpty()) {
+      osd("sub".equals(type) ? "No subtitles" : "No other audio tracks");
+      return;
+    }
+    long cur = "sub".equals(type) ? sid : aid;
+    List<Long> ids = new ArrayList<>();
+    if ("sub".equals(type)) ids.add(0L);
+    for (MpvTracks.Track t : list) ids.add(t.id());
+    int i = ids.indexOf(cur);
+    selectTrack(type, ids.get((i + 1) % ids.size()));
+  }
+
+  private void skipIntro() {
+    double[] r = MpvTracks.introRangeAt(chapters, pos, duration);
+    if (r == null) return;
+    seekTo(r[1]);
+    osd("Skipped intro");
+  }
+
+  private void checkIntro() {
+    String mode = prefs.getProperty("skip.intro", "PROMPT");
+    double[] r = fileLoaded && !Double.isNaN(pos) ? MpvTracks.introRangeAt(chapters, pos, duration) : null;
+    boolean show = r != null && !"OFF".equalsIgnoreCase(mode);
+    if (r != null && "AUTO_SKIP".equalsIgnoreCase(mode) && seekable) {
+      // Skip each intro once, so seeking back into it on purpose is respected.
+      if (autoSkippedIntro == null || autoSkippedIntro[0] != r[0]) {
+        autoSkippedIntro = r;
+        seekTo(r[1]);
+        osd("Intro skipped");
+      }
+      show = false;
+    }
+    if (skipIntroBtn.isVisible() != show) {
+      skipIntroBtn.setVisible(show);
+      controlsBar.revalidate();
+    }
+  }
+
+  private void takeScreenshot() {
+    if (mpv == null) return;
+    Path dir = picturesDir().resolve("CosmiStream");
+    try {
+      Files.createDirectories(dir);
+    } catch (IOException ex) {
+      osd("Screenshot failed: " + ex.getMessage());
+      return;
+    }
+    String safe = title.replaceAll("[^\\p{L}\\p{N} ._-]+", "").trim();
+    if (safe.isEmpty()) safe = "screenshot";
+    String file = safe + " " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss")) + ".png";
+    Path target = dir.resolve(file);
+    mpv.request("screenshot-to-file", target.toString(), "subtitles").whenComplete((r, ex) ->
+        SwingUtilities.invokeLater(() -> osd(ex == null ? "Screenshot saved to " + target : "Screenshot failed")));
+  }
+
+  private static Path picturesDir() {
+    Path home = Paths.get(System.getProperty("user.home"));
+    String xdg = System.getenv("XDG_PICTURES_DIR");
+    if (xdg != null && !xdg.isBlank()) return Paths.get(xdg);
+    Path p = home.resolve("Pictures");
+    return Files.isDirectory(p) ? p : home;
+  }
+
+  // =====================================================================================
+  // Torrent stats
+  // =====================================================================================
+
+  private void startStatsPoller() {
+    statsThread = new Thread(() -> {
+      while (!stopped) {
+        TorrentStreamer.Stats s = torrent.stats();
+        SwingUtilities.invokeLater(() -> {
+          if (stopped) return;
+          torrentStats = s;
+          refreshHealth();
+          if ("stream".equals(sideView)) refreshStreamPanel();
+        });
+        try {
+          Thread.sleep(1000);
+        } catch (InterruptedException ex) {
+          return;
+        }
+      }
+    }, "cosmistream-torrent-stats");
+    statsThread.setDaemon(true);
+    statsThread.start();
+  }
+
+  /** Bytes per second the stream needs at 1x (file size / duration), or NaN when unknown. */
+  private double neededRate() {
+    if (torrent == null || !(duration > 0)) return Double.NaN;
+    return torrent.fileSize() / duration;
+  }
+
+  /**
+   * Torrent health 0..4 from connected peers and from how the download rate compares with the stream's
+   * bitrate (file size / duration); a fully downloaded file is always 4.
+   */
+  static int healthLevel(TorrentStreamer.Stats s, double neededBytesPerSec, double bufferedAheadSec) {
+    if (s == null) return 0;
+    if (s.progress() >= 0.999f) return 4;
+    if (s.peers() <= 0) return 0;
+    int byPeers = s.peers() >= 25 ? 4 : s.peers() >= 10 ? 3 : s.peers() >= 4 ? 2 : 1;
+    if (!(neededBytesPerSec > 0)) return byPeers;
+    double ratio = s.downloadRate() / neededBytesPerSec;
+    int byRate = ratio >= 2.0 ? 4 : ratio >= 1.2 ? 3 : ratio >= 0.7 ? 2 : ratio > 0.05 ? 1 : 0;
+    int level = (int) Math.round((byPeers + byRate) / 2.0);
+    if (bufferedAheadSec >= 60) level = Math.max(level, 3); // well buffered: playback is safe for now
+    return Math.max(1, Math.min(4, level));
+  }
+
+  static String healthName(int level) {
+    return switch (level) {
+      case 4 -> "Excellent";
+      case 3 -> "Good";
+      case 2 -> "Fair";
+      case 1 -> "Weak";
+      default -> "No peers";
+    };
+  }
+
+  private static Color healthColor(int level) {
+    return switch (level) {
+      case 4, 3 -> Theme.EMERALD;
+      case 2 -> Theme.GOLD;
+      default -> Theme.DANGER;
+    };
+  }
+
+  private void refreshHealth() {
+    if (torrent == null) return;
+    TorrentStreamer.Stats s = torrentStats;
+    int level = healthLevel(s, neededRate(), cacheAhead);
+    signalChip.set(level, s == null ? "Connecting\u2026" : s.peers() + (s.peers() == 1 ? " peer" : " peers"));
+    signalChip.setToolTipText(s == null ? "Torrent health" : healthName(level) + " \u00B7 " + s.peers() + " peers ("
+        + s.seeds() + " seeds) \u00B7 \u2193 " + rate(s.downloadRate()) + " \u00B7 \u2191 " + rate(s.uploadRate()));
+  }
+
+  // =====================================================================================
+  // UI construction
+  // =====================================================================================
+
+  private void buildTopBar() {
     topBar.setBackground(Theme.BG);
-    topBar.setBorder(new EmptyBorder(16, 24, 14, 24));
+    topBar.setBorder(new EmptyBorder(12, 18, 12, 18));
 
-    Theme.PillButton backBtn = new Theme.PillButton("Back", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.ARROW_LEFT);
-    backBtn.addActionListener(e -> {
-      tickTimer.stop();
-      stopMpv();
-      onBack.run();
-    });
+    Theme.CircleIconButton back = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back (Esc)", 40);
+    back.addActionListener(e -> goBack());
+    nf(back);
 
-    titleLabel.setFont(Theme.font(Font.BOLD, 18f));
+    titleLabel.setText(title);
+    titleLabel.setFont(Theme.font(Font.BOLD, 17f));
     titleLabel.setForeground(Theme.TEXT);
+    statusLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
+    statusLabel.setForeground(Theme.TEXT_MUTED);
+    JPanel titles = new JPanel();
+    titles.setOpaque(false);
+    titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+    titles.add(titleLabel);
+    titles.add(Box.createVerticalStrut(2));
+    titles.add(statusLabel);
 
     JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
     left.setOpaque(false);
-    left.add(backBtn);
-    left.add(titleLabel);
+    left.add(back);
+    left.add(titles);
 
     JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
     right.setOpaque(false);
-    right.add(Theme.badge("HDR10 · mpv gpu-next", Theme.GOLD_DIM, Theme.GOLD_BRIGHT));
-
-    Theme.PillButton mpvBtn = new Theme.PillButton("Launch in mpv", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.EXTERNAL);
-    mpvBtn.setHorizontalTextPosition(SwingConstants.LEADING);
-    mpvBtn.addActionListener(e -> launchExternalMpv());
-    right.add(mpvBtn);
+    if (torrent != null) {
+      signalChip.set(0, "Connecting\u2026");
+      signalChip.addActionListener(e -> toggleSide("stream"));
+      right.add(nf(signalChip));
+    } else {
+      Theme.PillButton info = new Theme.PillButton("Stream", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.INFO);
+      info.addActionListener(e -> toggleSide("stream"));
+      right.add(nf(info));
+    }
+    tracksBtn.compact();
+    tracksBtn.withIcon(Theme.Icon.SLIDERS);
+    tracksBtn.setToolTipText("Audio, subtitles and video tracks (C / A to cycle)");
+    tracksBtn.addActionListener(e -> toggleSide("tracks"));
+    right.add(nf(tracksBtn));
 
     topBar.add(left, BorderLayout.WEST);
     topBar.add(right, BorderLayout.EAST);
     add(topBar, BorderLayout.NORTH);
+  }
 
-    // Center cinematic video stage with layered overlays
-    JPanel stage = new JPanel(new BorderLayout()) {
-      @Override
-      protected void paintComponent(Graphics g) {
+  private void buildStage() {
+    stage.setBackground(Color.BLACK);
+    videoCanvas.setBackground(Color.BLACK);
+    videoCanvas.setFocusable(false);
+    videoCanvas.setMinimumSize(new Dimension(160, 90));
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseMoved(MouseEvent e) { activity(); }
+      @Override public void mouseDragged(MouseEvent e) { activity(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        activity();
+        if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) setFullscreen(!fullscreen);
+        requestFocusInWindow();
+      }
+      @Override public void mouseWheelMoved(MouseWheelEvent e) { changeVolume(-e.getWheelRotation() * 5); }
+    };
+    videoCanvas.addMouseListener(ma);
+    videoCanvas.addMouseMotionListener(ma);
+    videoCanvas.addMouseWheelListener(ma);
+    stage.add(videoCanvas, BorderLayout.CENTER);
+    add(stage, BorderLayout.CENTER);
+    addMouseMotionListener(ma);
+  }
+
+  /** Replaces the video canvas with a "playing in mpv's window" panel (remote-control mode). */
+  private void showRemotePanel() {
+    stage.remove(videoCanvas);
+    JPanel remote = new JPanel(new GridBagLayout()) {
+      @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
         int h = getHeight();
-        Color top = media != null ? media.artTop().darker() : new Color(24, 30, 56);
-        Color bot = new Color(6, 8, 15);
-        g2.setPaint(new RadialGradientPaint(
-            w * 0.5f, h * 0.42f, Math.max(w, h) * 0.65f,
-            new float[]{0f, 1f}, new Color[]{top, bot}
-        ));
+        g2.setPaint(new RadialGradientPaint(w * 0.5f, h * 0.45f, Math.max(w, h) * 0.6f,
+            new float[]{0f, 1f}, new Color[]{Theme.alpha(Theme.GOLD, 40), new Color(6, 8, 15)}));
         g2.fillRect(0, 0, w, h);
         g2.dispose();
       }
     };
-    stage.setOpaque(false);
-    stage.setBorder(new EmptyBorder(24, 32, 24, 32));
+    JPanel col = new JPanel();
+    col.setOpaque(false);
+    col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+    JComponent icon = Theme.iconLabel(Theme.Icon.EXTERNAL, 40, Theme.GOLD);
+    icon.setAlignmentX(Component.CENTER_ALIGNMENT);
+    JLabel head = new JLabel("Playing in the mpv window");
+    head.setFont(Theme.font(Font.BOLD, 20f));
+    head.setForeground(Theme.TEXT);
+    head.setAlignmentX(Component.CENTER_ALIGNMENT);
+    JLabel note = new JLabel("<html><div style='text-align:center;width:420px'>The video couldn't be embedded here "
+        + "(it needs an X11/XWayland session and the launcher's JDK flags), so mpv opened its own window. "
+        + "These controls, tracks and stream stats still drive it.</div></html>");
+    note.setFont(Theme.font(Font.PLAIN, 13f));
+    note.setForeground(Theme.TEXT_MUTED);
+    note.setAlignmentX(Component.CENTER_ALIGNMENT);
+    col.add(icon);
+    col.add(Box.createVerticalStrut(14));
+    col.add(head);
+    col.add(Box.createVerticalStrut(8));
+    col.add(note);
+    remote.add(col);
+    stage.add(remote, BorderLayout.CENTER);
+    stage.revalidate();
+    stage.repaint();
+  }
 
-    // Center artwork caption
-    JPanel centerInfo = new JPanel();
-    centerInfo.setOpaque(false);
-    centerInfo.setLayout(new BoxLayout(centerInfo, BoxLayout.Y_AXIS));
-    centerInfo.add(Box.createVerticalGlue());
+  private void buildControls() {
+    controlsBar.setBackground(Theme.BG);
+    controlsBar.setBorder(new EmptyBorder(10, 22, 14, 22));
+    controlsBar.add(seekBar, BorderLayout.NORTH);
 
-    JLabel stageHint = new JLabel("COSMISTREAM PLAYER · INTERACTIVE PLAYER PREVIEW");
-    stageHint.setFont(Theme.font(Font.BOLD, 11.5f));
-    stageHint.setForeground(Theme.GOLD);
-    stageHint.setAlignmentX(Component.CENTER_ALIGNMENT);
-    centerInfo.add(stageHint);
-    centerInfo.add(Box.createVerticalStrut(10));
-
-    toastLabel.setFont(Theme.font(Font.BOLD, 15f));
-    toastLabel.setForeground(Theme.TEXT);
-    toastLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-    centerInfo.add(toastLabel);
-    centerInfo.add(Box.createVerticalStrut(16));
-
-    // Quick jump demo pills so user can test Skip Intro and Up Next instantly
-    JPanel jumpRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
-    jumpRow.setOpaque(false);
-    Theme.PillButton toIntro = new Theme.PillButton("Jump to Intro (0:12)", Theme.PillButton.Style.GLASS);
-    toIntro.addActionListener(e -> { introDismissed = false; positionSec = 12; updateOverlayState(); });
-    Theme.PillButton toCredits = new Theme.PillButton("Jump to Credits / Up Next (2:12)", Theme.PillButton.Style.GLASS);
-    toCredits.addActionListener(e -> { nextCancelled = false; nextCountdown = configuredCountdown(); positionSec = CREDITS_START_SEC; updateOverlayState(); });
-    jumpRow.add(toIntro);
-    jumpRow.add(toCredits);
-    centerInfo.add(jumpRow);
-    centerInfo.add(Box.createVerticalGlue());
-    stage.add(centerInfo, BorderLayout.CENTER);
-
-    // Bottom-right floating overlays (Skip Intro pill + Up Next card)
-    JPanel overlayDock = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-    overlayDock.setOpaque(false);
-
-    skipIntroPill.setFont(Theme.font(Font.BOLD, 14f));
-    skipIntroPill.setBorder(new EmptyBorder(12, 24, 12, 24));
-    skipIntroPill.addActionListener(e -> {
-      positionSec = INTRO_END_SEC;
-      introDismissed = true;
-      statusToast = "Skipped Intro - " + formatTime(INTRO_END_SEC);
-      updateOverlayState();
-    });
-
-    buildUpNextCard();
-
-    JPanel overlayStack = new JPanel();
-    overlayStack.setOpaque(false);
-    overlayStack.setLayout(new BoxLayout(overlayStack, BoxLayout.Y_AXIS));
-    skipIntroPill.setAlignmentX(Component.RIGHT_ALIGNMENT);
-    upNextCard.setAlignmentX(Component.RIGHT_ALIGNMENT);
-    overlayStack.add(skipIntroPill);
-    overlayStack.add(Box.createVerticalStrut(10));
-    overlayStack.add(upNextCard);
-    overlayDock.add(overlayStack);
-
-    stage.add(overlayDock, BorderLayout.SOUTH);
-    add(stage, BorderLayout.CENTER);
-
-    // Bottom player controls & scrubbable timeline
-    JPanel controls = new JPanel(new BorderLayout(0, 10));
-    controls.setBackground(new Color(10, 13, 22));
-    controls.setBorder(new EmptyBorder(14, 28, 20, 28));
-
-    controls.add(timeline, BorderLayout.NORTH);
-
-    JPanel bar = new JPanel(new BorderLayout());
-    bar.setOpaque(false);
-
-    JPanel leftBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-    leftBtns.setOpaque(false);
-    playPauseBtn.addActionListener(e -> {
-      playing = !playing;
-      playPauseBtn.setText(playing ? "Pause" : "Play");
-      playPauseBtn.withIcon(playing ? Theme.Icon.PAUSE : Theme.Icon.PLAY);
-    });
-    Theme.PillButton back10 = new Theme.PillButton("10s", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.REPLAY);
-    back10.addActionListener(e -> { positionSec = Math.max(0, positionSec - 10); updateOverlayState(); });
-    Theme.PillButton fwd10 = new Theme.PillButton("10s", Theme.PillButton.Style.SUBTLE).withIcon(Theme.Icon.FORWARD);
-    fwd10.setHorizontalTextPosition(SwingConstants.LEADING);
-    fwd10.addActionListener(e -> { positionSec = Math.min(DURATION_SEC, positionSec + 10); updateOverlayState(); });
-    leftBtns.add(playPauseBtn);
-    leftBtns.add(back10);
-    leftBtns.add(fwd10);
-
+    playBtn.setActive(true);
+    playBtn.addActionListener(e -> togglePause());
+    Theme.CircleIconButton back10 = new Theme.CircleIconButton(Theme.Icon.REPLAY, "Back 10 s (\u2190)", 38);
+    back10.addActionListener(e -> seekRelative(-10));
+    Theme.CircleIconButton fwd10 = new Theme.CircleIconButton(Theme.Icon.FORWARD, "Forward 10 s (\u2192)", 38);
+    fwd10.addActionListener(e -> seekRelative(10));
+    muteBtn.addActionListener(e -> toggleMute());
     timeLabel.setFont(Theme.font(Font.BOLD, 13f));
     timeLabel.setForeground(Theme.TEXT_MUTED);
+    timeLabel.setBorder(new EmptyBorder(0, 8, 0, 0));
 
-    bar.add(leftBtns, BorderLayout.WEST);
-    bar.add(timeLabel, BorderLayout.EAST);
-    controls.add(bar, BorderLayout.SOUTH);
-    add(controls, BorderLayout.SOUTH);
+    JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    left.setOpaque(false);
+    left.add(nf(playBtn));
+    left.add(nf(back10));
+    left.add(nf(fwd10));
+    left.add(nf(muteBtn));
+    left.add(volumeBar);
+    left.add(timeLabel);
+
+    JPanel center = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+    center.setOpaque(false);
+    bufferingBadge.setVisible(false);
+    center.add(bufferingBadge);
+
+    skipIntroBtn.compact();
+    skipIntroBtn.withIcon(Theme.Icon.SKIP_NEXT);
+    skipIntroBtn.setHorizontalTextPosition(SwingConstants.LEADING);
+    skipIntroBtn.setToolTipText("Skip to the end of the intro chapter (I)");
+    skipIntroBtn.setVisible(false);
+    skipIntroBtn.addActionListener(e -> skipIntro());
+
+    GlyphButton subsBtn = new GlyphButton(Glyph.SUBTITLES, "Subtitles (C cycles)", 38);
+    subsBtn.addActionListener(e -> toggleSide("tracks"));
+    GlyphButton shotBtn = new GlyphButton(Glyph.CAMERA, "Screenshot (S)", 38);
+    shotBtn.addActionListener(e -> takeScreenshot());
+    fullscreenBtn.addActionListener(e -> setFullscreen(!fullscreen));
+
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    right.setOpaque(false);
+    right.add(nf(skipIntroBtn));
+    right.add(nf(subsBtn));
+    right.add(nf(shotBtn));
+    right.add(nf(fullscreenBtn));
+
+    JPanel row = new JPanel(new BorderLayout());
+    row.setOpaque(false);
+    row.add(left, BorderLayout.WEST);
+    row.add(center, BorderLayout.CENTER);
+    row.add(right, BorderLayout.EAST);
+    controlsBar.add(row, BorderLayout.CENTER);
+    add(controlsBar, BorderLayout.SOUTH);
   }
 
-  private void buildUpNextCard() {
-    upNextCard.setLayout(new BorderLayout(12, 10));
-    upNextCard.setBorder(new EmptyBorder(16, 18, 16, 18));
-    upNextCard.setPreferredSize(new Dimension(340, 148));
-    upNextCard.setMaximumSize(new Dimension(340, 148));
+  private void buildSidePanel() {
+    sidePanel.setBackground(Theme.SIDEBAR);
+    sidePanel.setPreferredSize(new Dimension(SIDE_WIDTH, 10));
+    sidePanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, Theme.BORDER));
 
-    JLabel tag = new JLabel("UP NEXT");
-    tag.setFont(Theme.font(Font.BOLD, 11f));
-    tag.setForeground(Theme.GOLD);
-
-    upNextEpLabel.setFont(Theme.font(Font.BOLD, 15f));
-    upNextEpLabel.setForeground(Theme.TEXT);
-    upNextSubLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
-    upNextSubLabel.setForeground(Theme.TEXT_MUTED);
-
-    JPanel textCol = new JPanel();
-    textCol.setOpaque(false);
-    textCol.setLayout(new BoxLayout(textCol, BoxLayout.Y_AXIS));
-    textCol.add(tag);
-    textCol.add(Box.createVerticalStrut(4));
-    textCol.add(upNextEpLabel);
-    textCol.add(Box.createVerticalStrut(2));
-    textCol.add(upNextSubLabel);
-
-    upNextBar.setPreferredSize(new Dimension(300, 5));
-    upNextBar.setBorderPainted(false);
-    upNextBar.setBackground(Theme.SURFACE_ALT);
-    upNextBar.setForeground(Theme.GOLD);
-
-    JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-    btnRow.setOpaque(false);
-    Theme.PillButton cancelBtn = new Theme.PillButton("Cancel", Theme.PillButton.Style.SUBTLE);
-    cancelBtn.setBorder(new EmptyBorder(7, 14, 7, 14));
-    cancelBtn.addActionListener(e -> {
-      nextCancelled = true;
-      statusToast = "Auto-play cancelled";
-      updateOverlayState();
-    });
-    Theme.PillButton nextBtn = new Theme.PillButton("Play Next", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PLAY);
-    nextBtn.setBorder(new EmptyBorder(7, 16, 7, 16));
-    nextBtn.addActionListener(e -> advanceToNextEpisode());
-    btnRow.add(cancelBtn);
-    btnRow.add(nextBtn);
-
-    JPanel bottom = new JPanel(new BorderLayout(0, 10));
-    bottom.setOpaque(false);
-    bottom.add(upNextBar, BorderLayout.NORTH);
-    bottom.add(btnRow, BorderLayout.SOUTH);
-
-    upNextCard.add(textCol, BorderLayout.CENTER);
-    upNextCard.add(bottom, BorderLayout.SOUTH);
-  }
-
-  private void onTick() {
-    if (!playing) return;
-    if (positionSec < DURATION_SEC) {
-      positionSec++;
+    JPanel head = new JPanel(new BorderLayout(8, 0));
+    head.setOpaque(false);
+    head.setBorder(new EmptyBorder(14, 16, 10, 12));
+    JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    tabs.setOpaque(false);
+    for (Theme.ChipButton c : new Theme.ChipButton[]{tracksTab, streamTab}) {
+      c.setFont(Theme.font(Font.BOLD, 12.5f));
+      c.setBorder(new EmptyBorder(7, 14, 7, 14));
+      tabs.add(nf(c));
     }
-    boolean hasNext = media.nextEpisodeCode() != null;
-    boolean autoPlay = Boolean.parseBoolean(prefs.getProperty("next.autoplay", "true"));
-    if (hasNext && !nextCancelled && positionSec >= CREDITS_START_SEC && autoPlay) {
-      nextCountdown--;
-      if (nextCountdown <= 0) {
-        advanceToNextEpisode();
-        return;
+    tracksTab.addActionListener(e -> showSide("tracks"));
+    streamTab.addActionListener(e -> showSide("stream"));
+    Theme.CircleIconButton close = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close panel", 30);
+    close.addActionListener(e -> toggleSide(sideView));
+    head.add(tabs, BorderLayout.CENTER);
+    head.add(nf(close), BorderLayout.EAST);
+    sidePanel.add(head, BorderLayout.NORTH);
+
+    tracksColumn.setBorder(new EmptyBorder(4, 16, 18, 14));
+    streamColumn.setBorder(new EmptyBorder(4, 16, 18, 14));
+    buildStreamColumn();
+    sideBody.setOpaque(false);
+    sideBody.add(Theme.modernScroll(tracksColumn, false), "tracks");
+    sideBody.add(Theme.modernScroll(streamColumn, false), "stream");
+    sidePanel.add(sideBody, BorderLayout.CENTER);
+    sidePanel.setVisible(false);
+    stage.add(sidePanel, BorderLayout.EAST);
+    rebuildTracksPanel();
+  }
+
+  private void toggleSide(String view) {
+    if (sidePanel.isVisible() && view != null && view.equals(sideView)) {
+      sidePanel.setVisible(false);
+      sideView = null;
+    } else {
+      showSide(view == null ? "tracks" : view);
+    }
+    stage.revalidate();
+    stage.repaint();
+    requestFocusInWindow();
+  }
+
+  private void showSide(String view) {
+    sideView = view;
+    sideCards.show(sideBody, view);
+    tracksTab.setActive("tracks".equals(view));
+    streamTab.setActive("stream".equals(view));
+    if (!sidePanel.isVisible()) {
+      sidePanel.setVisible(true);
+      stage.revalidate();
+    }
+    if ("stream".equals(view)) refreshStreamPanel();
+    requestFocusInWindow();
+  }
+
+  // ---------------------------------------------------------------- tracks panel
+
+  private void rebuildTracksPanel() {
+    tracksColumn.removeAll();
+    List<MpvTracks.Track> subs = MpvTracks.ofType(tracks, "sub");
+    List<MpvTracks.Track> audio = MpvTracks.ofType(tracks, "audio");
+    List<MpvTracks.Track> video = MpvTracks.ofType(tracks, "video");
+
+    sectionHeader(tracksColumn, "Subtitles", subs.isEmpty() ? "none in this stream" : subs.size() + " available");
+    tracksColumn.add(new OptionRow("Off", "No subtitles", sid == 0, () -> selectTrack("sub", 0)));
+    for (MpvTracks.Track t : subs) {
+      tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == sid, () -> selectTrack("sub", t.id())));
+    }
+    tracksColumn.add(stepper("Subtitle delay", subDelayLabel, () -> stepSubDelay(-0.1), () -> stepSubDelay(0.1),
+        () -> { set("sub-delay", 0); osd("Subtitle delay 0 ms"); }));
+
+    sectionHeader(tracksColumn, "Audio", audio.isEmpty() ? (fileLoaded ? "no audio" : "loading\u2026") : audio.size() + " available");
+    for (MpvTracks.Track t : audio) {
+      tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == aid, () -> selectTrack("audio", t.id())));
+    }
+    tracksColumn.add(stepper("Audio delay", audioDelayLabel, () -> stepAudioDelay(-0.1), () -> stepAudioDelay(0.1),
+        () -> { set("audio-delay", 0); osd("Audio delay 0 ms"); }));
+
+    List<MpvTracks.Track> realVideo = new ArrayList<>();
+    for (MpvTracks.Track t : video) if (!t.image()) realVideo.add(t);
+    if (!video.isEmpty()) {
+      sectionHeader(tracksColumn, "Video", video.size() + (video.size() == 1 ? " track" : " tracks"));
+      for (MpvTracks.Track t : video) {
+        tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == vid, () -> selectTrack("video", t.id())));
       }
+      if (realVideo.isEmpty()) tracksColumn.add(new OptionRow("Off", "Audio only", vid == 0, () -> selectTrack("video", 0)));
     }
-    updateOverlayState();
+
+    sectionHeader(tracksColumn, "Playback", null);
+    tracksColumn.add(stepper("Speed", speedLabel, () -> stepSpeed(-1), () -> stepSpeed(1),
+        () -> { set("speed", 1.0); osd("Speed 1\u00D7"); }));
+    refreshTrackLabels();
+    tracksColumn.revalidate();
+    tracksColumn.repaint();
   }
 
-  private void advanceToNextEpisode() {
-    if (media.nextEpisodeCode() == null) return;
-    MediaCatalog.MediaCard nextCard = new MediaCatalog.MediaCard(
-        media.id(),
-        media.title(),
-        media.type(),
-        media.year(),
-        media.rating(),
-        media.quality(),
-        media.genre(),
-        media.duration(),
-        media.synopsis(),
-        media.nextEpisodeCode(),
-        null,
-        null,
-        0.0,
-        media.artTop().brighter(),
-        media.artBottom(),
-        media.sampleStreamUrl()
-    );
-    loadEpisode(nextCard);
-    // Keep the real player in step with the overlay (otherwise mpv keeps playing the previous episode).
-    launchExternalMpv();
-    statusToast = "Now playing " + nextCard.title() + " · " + nextCard.episodeCode();
-    updateOverlayState();
+  private void refreshTrackLabels() {
+    speedLabel.setText(speedText(speed));
+    subDelayLabel.setText(delayText(subDelay));
+    audioDelayLabel.setText(delayText(audioDelay));
   }
 
-  private void updateOverlayState() {
-    String introMode = prefs.getProperty("skip.intro", "PROMPT");
-    boolean inIntro = positionSec >= INTRO_START_SEC && positionSec < INTRO_END_SEC;
-    if (inIntro && !introDismissed && "AUTO_SKIP".equals(introMode)) {
-      positionSec = INTRO_END_SEC;
-      introDismissed = true;
-      statusToast = "Auto-skipped Intro - " + formatTime(INTRO_END_SEC);
-      inIntro = false;
+  private static void sectionHeader(JPanel col, String text, String note) {
+    JPanel row = new JPanel(new BorderLayout());
+    row.setOpaque(false);
+    row.setBorder(new EmptyBorder(16, 2, 8, 2));
+    JLabel l = new JLabel(text.toUpperCase(Locale.ROOT));
+    l.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
+    l.setForeground(Theme.GOLD);
+    row.add(l, BorderLayout.WEST);
+    if (note != null) {
+      JLabel n = new JLabel(note);
+      n.setFont(Theme.font(Font.PLAIN, 11.5f));
+      n.setForeground(Theme.TEXT_DIM);
+      row.add(n, BorderLayout.EAST);
     }
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+    col.add(row);
+  }
 
-    boolean showSkip = inIntro && !introDismissed && "PROMPT".equals(introMode);
-    skipIntroPill.setVisible(showSkip);
-
-    boolean hasNext = media.nextEpisodeCode() != null;
-    boolean showUpNext = hasNext && !nextCancelled && positionSec >= CREDITS_START_SEC;
-    upNextCard.setVisible(showUpNext);
-    if (showUpNext) {
-      boolean autoPlay = Boolean.parseBoolean(prefs.getProperty("next.autoplay", "true"));
-      upNextEpLabel.setText(media.nextEpisodeCode() + " · " + media.nextEpisodeTitle());
-      upNextSubLabel.setText(autoPlay ? ("Playing in " + Math.max(1, nextCountdown) + "s") : "Ready when you are");
-      int total = configuredCountdown();
-      int pct = autoPlay ? Math.max(0, Math.min(100, (int) ((total - nextCountdown) * 100.0 / total))) : 0;
-      upNextBar.setValue(pct);
-      upNextBar.setVisible(autoPlay);
+  private JComponent stepper(String label, JLabel value, Runnable minus, Runnable plus, Runnable reset) {
+    JPanel row = new JPanel(new BorderLayout(8, 0));
+    row.setOpaque(false);
+    row.setBorder(new EmptyBorder(8, 4, 4, 0));
+    JLabel l = new JLabel(label);
+    l.setFont(Theme.font(Font.PLAIN, 13f));
+    l.setForeground(Theme.TEXT_MUTED);
+    l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    l.setToolTipText("Click to reset");
+    l.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { reset.run(); }
+    });
+    value.setFont(Theme.font(Font.BOLD, 13f));
+    value.setForeground(Theme.TEXT);
+    value.setHorizontalAlignment(SwingConstants.CENTER);
+    value.setPreferredSize(new Dimension(70, 26));
+    Theme.PillButton m = new Theme.PillButton("\u2212", Theme.PillButton.Style.SUBTLE);
+    Theme.PillButton p = new Theme.PillButton("+", Theme.PillButton.Style.SUBTLE);
+    for (Theme.PillButton b : new Theme.PillButton[]{m, p}) {
+      b.setBorder(new EmptyBorder(4, 12, 4, 12));
+      b.setFont(Theme.font(Font.BOLD, 14f));
+      nf(b);
     }
+    m.addActionListener(e -> minus.run());
+    p.addActionListener(e -> plus.run());
+    JPanel ctl = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+    ctl.setOpaque(false);
+    ctl.add(m);
+    ctl.add(value);
+    ctl.add(p);
+    row.add(l, BorderLayout.WEST);
+    row.add(ctl, BorderLayout.EAST);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+    return row;
+  }
 
-    timeLabel.setText(formatTime(positionSec) + "  /  " + formatTime(DURATION_SEC));
-    toastLabel.setText(statusToast.isEmpty() ? media.synopsis() : statusToast);
-    timeline.repaint();
+  // ---------------------------------------------------------------- stream panel
+
+  private void buildStreamColumn() {
+    streamColumn.removeAll();
+    sectionHeader(streamColumn, torrent != null ? "Torrent health" : "Stream", null);
+    JPanel hero = new JPanel(new BorderLayout(14, 0));
+    hero.setOpaque(false);
+    hero.setBorder(new EmptyBorder(4, 2, 10, 2));
+    healthWord.setFont(Theme.font(Font.BOLD, 18f));
+    healthWord.setForeground(Theme.TEXT);
+    healthNote.setFont(Theme.font(Font.PLAIN, 12.5f));
+    healthNote.setForeground(Theme.TEXT_MUTED);
+    JPanel words = new JPanel();
+    words.setOpaque(false);
+    words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+    words.add(healthWord);
+    words.add(Box.createVerticalStrut(3));
+    words.add(healthNote);
+    if (torrent != null) hero.add(bigBars, BorderLayout.WEST);
+    hero.add(words, BorderLayout.CENTER);
+    hero.setAlignmentX(Component.LEFT_ALIGNMENT);
+    hero.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+    streamColumn.add(hero);
+
+    if (torrent != null) {
+      torrentProgress.setBorderPainted(false);
+      torrentProgress.setBackground(Theme.SURFACE_ALT);
+      torrentProgress.setForeground(Theme.GOLD);
+      torrentProgress.setPreferredSize(new Dimension(10, 5));
+      torrentProgress.setMaximumSize(new Dimension(Integer.MAX_VALUE, 5));
+      torrentProgress.setAlignmentX(Component.LEFT_ALIGNMENT);
+      streamColumn.add(torrentProgress);
+      streamColumn.add(Box.createVerticalStrut(6));
+    }
+    statsGrid.setOpaque(false);
+    statsGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+    streamColumn.add(statsGrid);
+    streamColumn.add(Box.createVerticalGlue());
+  }
+
+  private void refreshStreamPanel() {
+    List<String[]> rows = new ArrayList<>();
+    if (torrent != null) {
+      TorrentStreamer.Stats s = torrentStats;
+      int level = healthLevel(s, neededRate(), cacheAhead);
+      bigBars.setLevel(level);
+      healthWord.setText(s == null ? "Connecting\u2026" : healthName(level));
+      healthWord.setForeground(s == null ? Theme.TEXT : healthColor(level));
+      double need = neededRate();
+      healthNote.setText(s == null ? "Waiting for peer statistics" : "\u2193 " + rate(s.downloadRate())
+          + (need > 0 ? "  \u00B7  stream needs ~" + rate((long) need) : ""));
+      if (s != null) {
+        torrentProgress.setValue(Math.round(s.progress() * 1000));
+        rows.add(new String[]{"Connected", s.peers() + " peers \u00B7 " + s.seeds() + " seeds"});
+        rows.add(new String[]{"Swarm", (s.swarmSeeds() >= 0 ? s.swarmSeeds() + " seeds" : "? seeds") + " \u00B7 "
+            + (s.swarmPeers() >= 0 ? s.swarmPeers() + " leechers" : "? leechers")});
+        rows.add(new String[]{"Download", rate(s.downloadRate())});
+        rows.add(new String[]{"Upload", rate(s.uploadRate())});
+        rows.add(new String[]{"Downloaded", String.format(Locale.ROOT, "%.1f%% of %s", s.progress() * 100, size(torrent.fileSize()))});
+        rows.add(new String[]{"Start buffer", s.bufferedPercent() + "%"});
+        rows.add(new String[]{"Availability", s.availability() >= 0
+            ? String.format(Locale.ROOT, "%.2f copies", s.availability()) : "unknown"});
+        rows.add(new String[]{"State", prettyState(s.state())});
+      }
+      rows.add(new String[]{"File", torrent.fileName()});
+    } else {
+      boolean live = fileLoaded && !(duration > 0);
+      healthWord.setText(!fileLoaded ? "Connecting\u2026" : buffering ? "Buffering" : live ? "Live stream" : "Streaming");
+      healthWord.setForeground(buffering ? Theme.GOLD : Theme.TEXT);
+      healthNote.setText(hostOf(url));
+      if (cacheSpeed > 0) rows.add(new String[]{"Network", rate(cacheSpeed)});
+    }
+    rows.add(new String[]{"Buffered ahead", cacheAhead >= 0 ? String.format(Locale.ROOT, "%.0f s", cacheAhead) : "\u2014"});
+    if (buffering) rows.add(new String[]{"Buffering", bufferingState >= 0 ? bufferingState + "%" : "\u2026"});
+    rows.add(new String[]{"Seekable", fileLoaded ? (seekable ? "yes" : "no") : "\u2014"});
+    MpvTracks.Track v = selected("video", vid);
+    if (v != null && !v.details().isEmpty()) rows.add(new String[]{"Video", v.details()});
+    MpvTracks.Track a = selected("audio", aid);
+    if (a != null) {
+      String lang = MpvTracks.languageName(a.lang());
+      String d = a.details();
+      rows.add(new String[]{"Audio", lang == null ? (d.isEmpty() ? a.label() : d) : lang + (d.isEmpty() ? "" : " \u00B7 " + d)});
+    }
+    rows.add(new String[]{"Output", embedded ? "Embedded (mpv --wid)" : "Separate mpv window"});
+
+    statsGrid.removeAll();
+    GridBagConstraints c = new GridBagConstraints();
+    c.gridy = 0;
+    c.insets = new Insets(5, 2, 5, 8);
+    c.anchor = GridBagConstraints.NORTHWEST;
+    for (String[] r : rows) {
+      JLabel k = new JLabel(r[0]);
+      k.setFont(Theme.font(Font.PLAIN, 12.5f));
+      k.setForeground(Theme.TEXT_MUTED);
+      JLabel val = new JLabel("<html>" + escape(r[1]) + "</html>");
+      val.setFont(Theme.font(Font.BOLD, 12.5f));
+      val.setForeground(Theme.TEXT);
+      c.gridx = 0;
+      c.weightx = 0;
+      c.fill = GridBagConstraints.NONE;
+      statsGrid.add(k, c);
+      c.gridx = 1;
+      c.weightx = 1;
+      c.fill = GridBagConstraints.HORIZONTAL;
+      statsGrid.add(val, c);
+      c.gridy++;
+    }
+    statsGrid.setMaximumSize(new Dimension(Integer.MAX_VALUE, statsGrid.getPreferredSize().height));
+    streamColumn.revalidate();
+    streamColumn.repaint();
+  }
+
+  private MpvTracks.Track selected(String type, long id) {
+    for (MpvTracks.Track t : tracks) if (t.type().equals(type) && t.id() == id) return t;
+    return null;
+  }
+
+  // =====================================================================================
+  // Refresh
+  // =====================================================================================
+
+  private void refreshAll() {
+    playBtn.setKind(eof ? Theme.Icon.REPLAY : paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
+    muteBtn.setGlyph(muted || volume <= 0 ? Glyph.MUTED : Glyph.VOLUME);
+    volumeBar.repaint();
+    seekBar.repaint();
+    boolean live = fileLoaded && !(duration > 0);
+    String time = live ? "LIVE" : fmt(seekBar.dragging ? seekBar.dragValue : pos) + " / " + fmt(duration);
+    if (speed != 1.0) time += "  \u00B7  " + speedText(speed);
+    timeLabel.setText(time);
+    bufferingBadge.setVisible(buffering || seeking || (!fileLoaded && mpv != null));
+    if (bufferingBadge instanceof JLabel bl) {
+      bl.setText(!fileLoaded ? "Loading" : buffering ? (bufferingState >= 0 ? "Buffering " + bufferingState + "%" : "Buffering")
+          : "Seeking");
+    }
+    String status;
+    if (!fileLoaded) status = mpv == null ? "Starting player\u2026" : "Opening stream\u2026";
+    else if (buffering) status = "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026");
+    else if (seeking) status = "Seeking\u2026";
+    else if (eof) status = "Finished";
+    else if (paused) status = "Paused";
+    else status = subtitle != null && !subtitle.isBlank() ? subtitle
+          : mediaTitle != null && !mediaTitle.equals(title) ? mediaTitle : "Playing";
+    setStatus(status);
+    refreshTrackLabels();
+    refreshHealth();
+  }
+
+  private void setStatus(String s) {
+    statusLabel.setText(s == null || s.isEmpty() ? " " : s);
+  }
+
+  // =====================================================================================
+  // Keyboard, fullscreen, auto-hide
+  // =====================================================================================
+
+  private void installKeys() {
+    InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
+    ActionMap am = getActionMap();
+    bind(im, am, "SPACE", "pause", this::togglePause);
+    bind(im, am, "K", "pause2", this::togglePause);
+    bind(im, am, "LEFT", "back10", () -> seekRelative(-10));
+    bind(im, am, "RIGHT", "fwd10", () -> seekRelative(10));
+    bind(im, am, "shift LEFT", "back60", () -> seekRelative(-60));
+    bind(im, am, "shift RIGHT", "fwd60", () -> seekRelative(60));
+    bind(im, am, "UP", "volUp", () -> changeVolume(5));
+    bind(im, am, "DOWN", "volDown", () -> changeVolume(-5));
+    bind(im, am, "F", "fullscreen", () -> setFullscreen(!fullscreen));
+    bind(im, am, "M", "mute", this::toggleMute);
+    bind(im, am, "C", "cycleSub", () -> cycleTrack("sub"));
+    bind(im, am, "A", "cycleAudio", () -> cycleTrack("audio"));
+    bind(im, am, "Z", "subDelayMinus", () -> stepSubDelay(-0.1));
+    bind(im, am, "X", "subDelayPlus", () -> stepSubDelay(0.1));
+    bind(im, am, "OPEN_BRACKET", "slower", () -> stepSpeed(-1));
+    bind(im, am, "CLOSE_BRACKET", "faster", () -> stepSpeed(1));
+    bind(im, am, "S", "screenshot", this::takeScreenshot);
+    bind(im, am, "I", "skipIntro", () -> { if (skipIntroBtn.isVisible()) skipIntro(); });
+    bind(im, am, "PAGE_UP", "nextChapter", () -> cmd("add", "chapter", 1));
+    bind(im, am, "PAGE_DOWN", "prevChapter", () -> cmd("add", "chapter", -1));
+    bind(im, am, "T", "tracks", () -> toggleSide("tracks"));
+    bind(im, am, "ESCAPE", "escape", () -> {
+      if (fullscreen) setFullscreen(false);
+      else goBack();
+    });
+    bind(im, am, "BACK_SPACE", "back", this::goBack);
+    bind(im, am, "alt LEFT", "back2", this::goBack);
+    im.put(KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, InputEvent.SHIFT_DOWN_MASK), "back");
+  }
+
+  private void bind(InputMap im, ActionMap am, String key, String name, Runnable r) {
+    im.put(KeyStroke.getKeyStroke(key), name);
+    am.put(name, new AbstractAction() {
+      @Override public void actionPerformed(ActionEvent e) {
+        activity();
+        r.run();
+      }
+    });
+  }
+
+  private void setFullscreen(boolean on) {
+    if (on == fullscreen) return;
+    GraphicsDevice gd = frame.getGraphicsConfiguration() != null
+        ? frame.getGraphicsConfiguration().getDevice()
+        : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+    fullscreen = on;
+    if (on) {
+      windowedBounds = frame.getBounds();
+      windowedState = frame.getExtendedState();
+      if (gd.isFullScreenSupported()) gd.setFullScreenWindow(frame);
+      else frame.setExtendedState(Frame.MAXIMIZED_BOTH);
+    } else {
+      if (gd.getFullScreenWindow() == frame) gd.setFullScreenWindow(null);
+      else frame.setExtendedState(Frame.NORMAL);
+      if ((windowedState & Frame.MAXIMIZED_BOTH) != 0) frame.setExtendedState(windowedState);
+      else if (windowedBounds != null) frame.setBounds(windowedBounds);
+      showChrome(true);
+    }
+    fullscreenBtn.setActive(on);
+    fullscreenBtn.setToolTipText(on ? "Exit fullscreen (F / Esc)" : "Fullscreen (F)");
+    activity();
+    requestFocusInWindow();
+  }
+
+  private void activity() {
+    lastActivity = System.currentTimeMillis();
+    if (fullscreen && !controlsBar.isVisible()) showChrome(true);
+  }
+
+  private void autoHideChrome() {
+    if (!fullscreen) return;
+    boolean idle = System.currentTimeMillis() - lastActivity > 3000;
+    if (idle && !paused && !seekBar.dragging && controlsBar.isVisible()) showChrome(false);
+  }
+
+  private void showChrome(boolean show) {
+    controlsBar.setVisible(show);
+    topBar.setVisible(show);
+    Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
+    videoCanvas.setCursor(c);
+    setCursor(c);
     revalidate();
     repaint();
   }
 
-  private void launchExternalMpv() {
-    String url = media.sampleStreamUrl();
-    launchMpv(this, media.title(), url, msg -> {
-      statusToast = msg;
-      updateOverlayState();
-    });
-  }
+  private static Cursor blank;
 
-  /**
-   * Plays {@code url} in an external mpv window. Reports status through {@code status} (on the EDT)
-   * and shows an error dialog when mpv is missing or exits with an error (e.g. the stream failed).
-   */
-  /** The single mpv instance CosmiStream controls; a new launch replaces it. Guarded by PlayerOverlay.class. */
-  private static Process currentMpv;
-  private static boolean shutdownHookInstalled;
-
-  /** Stops the mpv instance started by {@link #launchMpv}, if any. */
-  static synchronized void stopMpv() {
-    Process p = currentMpv;
-    currentMpv = null;
-    if (p != null && p.isAlive()) {
-      p.destroy();
-      Thread reaper = new Thread(() -> {
-        try {
-          if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly();
-        } catch (InterruptedException ex) {
-          p.destroyForcibly();
-        }
-      }, "cosmistream-mpv-stop");
-      reaper.setDaemon(true);
-      reaper.start();
-    }
-  }
-
-  private static synchronized boolean isCurrent(Process p) { return currentMpv == p; }
-
-  private static synchronized void setCurrent(Process p) {
-    currentMpv = p;
-    if (!shutdownHookInstalled) {
-      shutdownHookInstalled = true;
-      Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-        Process cur;
-        synchronized (PlayerOverlay.class) { cur = currentMpv; }
-        if (cur != null) cur.destroyForcibly();
-      }, "cosmistream-mpv-exit"));
-    }
-  }
-
-  static void launchMpv(Component parent, String title, String url, java.util.function.Consumer<String> status) {
-    launchMpv(parent, title, url, status, null);
-  }
-
-  /**
-   * As above; {@code onExit} (may be null) runs exactly once, off the EDT, when this playback ends for any
-   * reason: mpv exits, is stopped/replaced from the app, or could not be started at all.
-   */
-  static void launchMpv(Component parent, String title, String url, java.util.function.Consumer<String> status,
-                        Runnable onExit) {
-    Runnable exitHook = () -> {
-      if (onExit != null) {
-        try { onExit.run(); } catch (RuntimeException ex) { ex.printStackTrace(); }
+  private static Cursor blankCursor() {
+    if (blank == null) {
+      try {
+        blank = Toolkit.getDefaultToolkit().createCustomCursor(
+            new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), new Point(0, 0), "blank");
+      } catch (RuntimeException ex) {
+        blank = Cursor.getDefaultCursor();
       }
-    };
-    java.util.function.Consumer<String> report = msg -> SwingUtilities.invokeLater(() -> { if (status != null) status.accept(msg); });
-    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
-      report.accept("No playable stream URL for " + title + ".");
-      SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
-          "There is no playable stream URL for \"" + title + "\".", "CosmiStream", JOptionPane.WARNING_MESSAGE));
-      exitHook.run();
-      return;
     }
-    stopMpv(); // one player at a time: never leave an older mpv playing alongside
-    Process proc;
+    return blank;
+  }
+
+  // =====================================================================================
+  // Helpers
+  // =====================================================================================
+
+  private static <T extends JComponent> T nf(T c) {
+    c.setFocusable(false); // keep keyboard focus on the player (Space must not "click" a button)
+    return c;
+  }
+
+  static String fmt(double sec) {
+    if (Double.isNaN(sec) || sec < 0 || Double.isInfinite(sec)) return "0:00";
+    long s = (long) sec;
+    return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+  }
+
+  static String rate(long bytesPerSec) {
+    if (bytesPerSec >= 1024 * 1024) return String.format(Locale.ROOT, "%.1f MB/s", bytesPerSec / (1024.0 * 1024));
+    if (bytesPerSec >= 1024) return (bytesPerSec / 1024) + " KB/s";
+    return bytesPerSec + " B/s";
+  }
+
+  private static String size(long bytes) {
+    if (bytes >= 1L << 30) return String.format(Locale.ROOT, "%.2f GB", bytes / (double) (1L << 30));
+    return String.format(Locale.ROOT, "%.0f MB", bytes / (double) (1L << 20));
+  }
+
+  private static String speedText(double s) {
+    return (s == Math.rint(s) ? String.format(Locale.ROOT, "%.0f", s) : String.format(Locale.ROOT, "%.2f", s).replaceAll("0$", "")) + "\u00D7";
+  }
+
+  private static String delayText(double d) {
+    long ms = Math.round(d * 1000);
+    return (ms > 0 ? "+" : "") + ms + " ms";
+  }
+
+  private static String prettyState(String s) {
+    if (s == null) return "";
+    String t = s.toLowerCase(Locale.ROOT).replace('_', ' ');
+    return t.isEmpty() ? t : Character.toUpperCase(t.charAt(0)) + t.substring(1);
+  }
+
+  private static String hostOf(String u) {
     try {
-      ProcessBuilder pb = new ProcessBuilder("mpv", "--force-window=immediate", "--hwdec=auto-safe",
-          "--title=" + title + " - CosmiStream", "--", url);
-      pb.redirectErrorStream(true);
-      proc = pb.start();
-    } catch (IOException ex) {
-      report.accept("mpv is not installed.");
-      SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
-          "CosmiStream plays streams with mpv, but mpv was not found in PATH.\n\n"
-              + "Install it with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
-              + "\"sudo pacman -S mpv\") or Flatpak (io.mpv.Mpv), then try again.\n\nStream URL:\n" + url,
-          "mpv not found", JOptionPane.ERROR_MESSAGE));
-      exitHook.run();
-      return;
+      String h = java.net.URI.create(u).getHost();
+      if (h == null) return "Direct stream";
+      return h.equals("127.0.0.1") || h.equals("localhost") ? "Local stream" : h;
+    } catch (RuntimeException ex) {
+      return "Direct stream";
     }
-    setCurrent(proc);
-    report.accept("Opening " + title + " in mpv...");
-    Process p = proc;
-    Thread watcher = new Thread(() -> {
-      java.util.ArrayDeque<String> tail = new java.util.ArrayDeque<>();
-      try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-        String line;
-        while ((line = r.readLine()) != null) {
-          if (tail.size() >= 12) tail.removeFirst();
-          tail.addLast(line);
-        }
-        int code = p.waitFor();
-        boolean stoppedByUs = !isCurrent(p);
-        synchronized (PlayerOverlay.class) { if (currentMpv == p) currentMpv = null; }
-        if (stoppedByUs) return; // replaced or stopped from the app: not a playback failure
-        if (code != 0) {
-          String log = String.join("\n", tail);
-          report.accept("Playback failed (mpv exit code " + code + ").");
-          SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(parent,
-              "The stream could not be played (mpv exit code " + code + ").\n\n" + url
-                  + (log.isBlank() ? "" : "\n\nmpv said:\n" + log),
-              "Playback failed", JOptionPane.ERROR_MESSAGE));
-        } else {
-          report.accept("Playback finished.");
-        }
-      } catch (Exception ignored) {
-      } finally {
-        exitHook.run();
-      }
-    }, "cosmistream-mpv-watch");
-    watcher.setDaemon(true);
-    watcher.start();
   }
 
-
-  private static String formatTime(int sec) {
-    return String.format("%d:%02d", sec / 60, sec % 60);
+  private static String escape(String s) {
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
   }
 
-  private final class TimelineBar extends JComponent {
-    TimelineBar() {
-      setPreferredSize(new Dimension(600, 20));
+  // =====================================================================================
+  // Components
+  // =====================================================================================
+
+  /** Seek bar with played / buffered ranges, chapter ticks and intro bands; click or drag to seek. */
+  private final class SeekBar extends JComponent {
+    boolean dragging;
+    double dragValue;
+    private int hoverX = -1;
+
+    SeekBar() {
+      setPreferredSize(new Dimension(600, 22));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setToolTipText("");
       MouseAdapter ma = new MouseAdapter() {
-        @Override public void mousePressed(MouseEvent e) { seekFromX(e.getX()); }
-        @Override public void mouseDragged(MouseEvent e) { seekFromX(e.getX()); }
+        @Override public void mousePressed(MouseEvent e) {
+          if (!canSeek()) return;
+          dragging = true;
+          dragValue = valueAt(e.getX());
+          refreshAll();
+        }
+        @Override public void mouseDragged(MouseEvent e) {
+          activity();
+          hoverX = e.getX();
+          if (!dragging) return;
+          dragValue = valueAt(e.getX());
+          refreshAll();
+        }
+        @Override public void mouseReleased(MouseEvent e) {
+          if (!dragging) return;
+          dragging = false;
+          dragValue = valueAt(e.getX());
+          pos = dragValue; // optimistic until mpv reports the new time-pos
+          seekTo(dragValue);
+          refreshAll();
+          requestFocusInWindowOfPlayer();
+        }
+        @Override public void mouseMoved(MouseEvent e) { hoverX = e.getX(); activity(); repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hoverX = -1; repaint(); }
       };
       addMouseListener(ma);
       addMouseMotionListener(ma);
     }
 
-    private void seekFromX(int x) {
-      int w = Math.max(1, getWidth());
-      double ratio = Math.max(0.0, Math.min(1.0, (double) x / w));
-      positionSec = (int) Math.round(ratio * DURATION_SEC);
-      if (positionSec < INTRO_START_SEC) introDismissed = false;
-      if (positionSec < CREDITS_START_SEC) {
-        nextCancelled = false;
-        nextCountdown = configuredCountdown();
-      }
-      updateOverlayState();
+    private boolean canSeek() { return duration > 0 && (seekable || !fileLoaded); }
+
+    private double valueAt(int x) {
+      int pad = 7;
+      double r = Math.max(0, Math.min(1, (x - pad) / (double) Math.max(1, getWidth() - 2 * pad)));
+      return r * (duration > 0 ? duration : 0);
     }
 
-    @Override
-    protected void paintComponent(Graphics g) {
+    @Override public String getToolTipText(MouseEvent e) {
+      if (!(duration > 0)) return null;
+      double v = valueAt(e.getX());
+      String chapter = null;
+      for (MpvTracks.Chapter c : chapters) if (c.time() <= v) chapter = c.title();
+      return fmt(v) + (chapter != null && !chapter.isBlank() ? "  \u00B7  " + chapter : "");
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int pad = 7;
+      int w = getWidth() - 2 * pad;
+      boolean hot = hoverX >= 0 || dragging;
+      int th = hot ? 6 : 4;
+      int y = getHeight() / 2 - th / 2;
+      g2.setColor(Theme.alpha(Theme.TEXT, 34));
+      g2.fill(new RoundRectangle2D.Float(pad, y, w, th, th, th));
+      if (duration > 0) {
+        double cur = dragging ? dragValue : (Double.isNaN(pos) ? 0 : pos);
+        // buffered ahead (demuxer cache)
+        if (cacheAhead > 0 && !Double.isNaN(pos)) {
+          int bx = pad + (int) (w * Math.min(1, pos / duration));
+          int bw = (int) (w * Math.min(1, cacheAhead / duration));
+          g2.setColor(Theme.alpha(Theme.TEXT, 70));
+          g2.fill(new RoundRectangle2D.Float(bx, y, Math.min(bw, pad + w - bx), th, th, th));
+        }
+        // intro chapters
+        for (int i = 0; i < chapters.size(); i++) {
+          MpvTracks.Chapter c = chapters.get(i);
+          if (!MpvTracks.isIntroTitle(c.title())) continue;
+          double end = i + 1 < chapters.size() ? chapters.get(i + 1).time() : duration;
+          int x1 = pad + (int) (w * c.time() / duration);
+          int x2 = pad + (int) (w * Math.min(1, end / duration));
+          g2.setColor(Theme.alpha(Theme.GOLD, 120));
+          g2.fill(new RoundRectangle2D.Float(x1, y, Math.max(3, x2 - x1), th, th, th));
+        }
+        int px = pad + (int) (w * Math.min(1, cur / duration));
+        g2.setColor(Theme.GOLD);
+        g2.fill(new RoundRectangle2D.Float(pad, y, Math.max(0, px - pad), th, th, th));
+        // chapter ticks
+        g2.setColor(Theme.alpha(Theme.BG, 200));
+        for (MpvTracks.Chapter c : chapters) {
+          if (c.time() <= 0.5) continue;
+          int cx = pad + (int) (w * c.time() / duration);
+          g2.fillRect(cx - 1, y, 2, th);
+        }
+        if (hoverX >= 0 && !dragging) {
+          g2.setColor(Theme.alpha(Theme.TEXT, 120));
+          g2.fillRect(Math.max(pad, Math.min(pad + w, hoverX)) - 1, y - 2, 2, th + 4);
+        }
+        int knob = hot ? 14 : 10;
+        g2.setColor(Theme.TEXT);
+        g2.fillOval(px - knob / 2, getHeight() / 2 - knob / 2, knob, knob);
+      }
+      g2.dispose();
+    }
+  }
+
+  private void requestFocusInWindowOfPlayer() {
+    requestFocusInWindow();
+  }
+
+  /** Horizontal volume slider (0-100 %, mpv allows up to 130 via keys/wheel). */
+  private final class VolumeBar extends JComponent {
+    VolumeBar() {
+      setPreferredSize(new Dimension(92, 30));
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setToolTipText("Volume (\u2191 / \u2193, mouse wheel)");
+      MouseAdapter ma = new MouseAdapter() {
+        @Override public void mousePressed(MouseEvent e) { setFrom(e.getX()); }
+        @Override public void mouseDragged(MouseEvent e) { setFrom(e.getX()); }
+        @Override public void mouseWheelMoved(MouseWheelEvent e) { changeVolume(-e.getWheelRotation() * 5); }
+      };
+      addMouseListener(ma);
+      addMouseMotionListener(ma);
+      addMouseWheelListener(ma);
+    }
+
+    private void setFrom(int x) {
+      double v = Math.round(Math.max(0, Math.min(1, (x - 6) / (double) Math.max(1, getWidth() - 12))) * 100);
+      volume = v;
+      set("volume", v);
+      if (muted && v > 0) set("mute", false);
+      repaint();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int w = getWidth() - 12;
+      int y = getHeight() / 2 - 2;
+      g2.setColor(Theme.alpha(Theme.TEXT, 34));
+      g2.fillRoundRect(6, y, w, 4, 4, 4);
+      double r = Math.max(0, Math.min(1, volume / 100.0));
+      int px = 6 + (int) (w * r);
+      g2.setColor(muted ? Theme.TEXT_DIM : Theme.TEXT);
+      g2.fillRoundRect(6, y, px - 6, 4, 4, 4);
+      g2.fillOval(px - 5, getHeight() / 2 - 5, 10, 10);
+      g2.dispose();
+    }
+  }
+
+  /** A selectable row in the tracks panel (radio-style). */
+  private final class OptionRow extends JComponent {
+    private final String label;
+    private final String detail;
+    private final boolean selected;
+    private boolean hovered;
+
+    OptionRow(String label, String detail, boolean selected, Runnable action) {
+      this.label = label;
+      this.detail = detail == null ? "" : detail;
+      this.selected = selected;
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setAlignmentX(Component.LEFT_ALIGNMENT);
+      int h = this.detail.isEmpty() ? 38 : 52;
+      setPreferredSize(new Dimension(SIDE_WIDTH - 40, h));
+      setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
+      setToolTipText(this.detail.isEmpty() ? label : label + " \u2014 " + this.detail);
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+        @Override public void mouseClicked(MouseEvent e) {
+          action.run();
+          requestFocusInWindowOfPlayer();
+        }
+      });
+    }
+
+    @Override protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       Theme.enableAA(g2);
       int w = getWidth();
-      int y = getHeight() / 2 - 3;
-      int h = 6;
-
-      // Track
-      g2.setColor(Theme.SURFACE_ALT);
-      g2.fillRoundRect(0, y, w, h, h, h);
-
-      // Intro band (gold)
-      int ix1 = (int) (w * (INTRO_START_SEC / (double) DURATION_SEC));
-      int ix2 = (int) (w * (INTRO_END_SEC / (double) DURATION_SEC));
-      g2.setColor(new Color(212, 163, 83, 145));
-      g2.fillRoundRect(ix1, y, Math.max(4, ix2 - ix1), h, h, h);
-
-      // Credits band (indigo)
-      int cx1 = (int) (w * (CREDITS_START_SEC / (double) DURATION_SEC));
-      g2.setColor(new Color(96, 146, 255, 145));
-      g2.fillRoundRect(cx1, y, w - cx1, h, h, h);
-
-      // Played progress
-      int px = (int) (w * (positionSec / (double) DURATION_SEC));
-      g2.setColor(Theme.GOLD);
-      g2.fillRoundRect(0, y, px, h, h, h);
-
-      // Scrubber thumb
+      int h = getHeight() - 4;
+      if (selected || hovered) {
+        g2.setColor(selected ? Theme.alpha(Theme.GOLD, hovered ? 52 : 36) : Theme.alpha(Theme.TEXT, 16));
+        g2.fill(new RoundRectangle2D.Float(0, 2, w, h, 12, 12));
+      }
+      // radio
+      int cy = 2 + h / 2;
+      g2.setStroke(new BasicStroke(1.6f));
+      g2.setColor(selected ? Theme.GOLD : Theme.alpha(Theme.TEXT, 110));
+      g2.drawOval(12, cy - 8, 16, 16);
+      if (selected) g2.fillOval(16, cy - 4, 8, 8);
+      int tx = 40;
+      FontMetrics fm;
+      g2.setFont(Theme.font(Font.BOLD, 13f));
+      fm = g2.getFontMetrics();
       g2.setColor(Theme.TEXT);
-      g2.fillOval(Math.max(0, Math.min(w - 14, px - 7)), y - 4, 14, 14);
+      if (detail.isEmpty()) {
+        g2.drawString(clip(label, fm, w - tx - 10), tx, cy + fm.getAscent() / 2 - 2);
+      } else {
+        g2.drawString(clip(label, fm, w - tx - 10), tx, cy - 3);
+        g2.setFont(Theme.font(Font.PLAIN, 11.5f));
+        FontMetrics fm2 = g2.getFontMetrics();
+        g2.setColor(Theme.TEXT_MUTED);
+        g2.drawString(clip(detail, fm2, w - tx - 10), tx, cy + fm2.getAscent() + 1);
+      }
+      g2.dispose();
+    }
+  }
+
+  private static String clip(String s, FontMetrics fm, int max) {
+    if (fm.stringWidth(s) <= max) return s;
+    String e = "\u2026";
+    int n = s.length();
+    while (n > 0 && fm.stringWidth(s.substring(0, n) + e) > max) n--;
+    return s.substring(0, n) + e;
+  }
+
+  /** 0-4 signal bars. */
+  private static final class SignalBars extends JComponent {
+    private int level;
+    private final int size;
+
+    SignalBars(int size) {
+      this.size = size;
+      setPreferredSize(new Dimension(size, size));
+      setMinimumSize(new Dimension(size, size));
+      setOpaque(false);
+    }
+
+    void setLevel(int l) {
+      if (l != level) {
+        level = l;
+        repaint();
+      }
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      paintBars(g2, level, (getWidth() - size) / 2, (getHeight() - size) / 2, size);
+      g2.dispose();
+    }
+  }
+
+  static void paintBars(Graphics2D g2, int level, int x, int y, int size) {
+    double gap = size * 0.08;
+    double bw = (size - 3 * gap) / 4.0;
+    Color on = healthColor(level);
+    for (int i = 0; i < 4; i++) {
+      double bh = size * (0.3 + 0.7 * (i + 1) / 4.0);
+      double bx = x + i * (bw + gap);
+      double by = y + size - bh;
+      g2.setColor(i < level ? on : Theme.alpha(Theme.TEXT, 40));
+      g2.fill(new RoundRectangle2D.Double(bx, by, bw, bh, bw * 0.6, bw * 0.6));
+    }
+  }
+
+  /** Top-bar chip: signal bars + peer count; opens the stream panel. */
+  private static final class SignalChip extends JButton {
+    private int level;
+    private boolean hovered;
+
+    SignalChip() {
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setFont(Theme.font(Font.BOLD, 12.5f));
+      setForeground(Theme.TEXT);
+      setBorder(new EmptyBorder(7, 38, 7, 14));
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    void set(int level, String text) {
+      this.level = level;
+      if (!text.equals(getText())) setText(text);
+      repaint();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int h = getHeight();
+      g2.setColor(Theme.alpha(Theme.TEXT, hovered ? 48 : 26));
+      g2.fillRoundRect(0, 0, getWidth(), h, h, h);
+      paintBars(g2, level, 14, (h - 16) / 2, 16);
+      g2.dispose();
+      super.paintComponent(g);
+    }
+  }
+
+  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA }
+
+  /** Circle button with glyphs Theme.Icon doesn't have (speaker, CC, camera). */
+  private static final class GlyphButton extends JButton {
+    private Glyph glyph;
+    private boolean hovered;
+
+    GlyphButton(Glyph glyph, String tip, int size) {
+      this.glyph = glyph;
+      setToolTipText(tip);
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setPreferredSize(new Dimension(size, size));
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    void setGlyph(Glyph g) {
+      if (g != glyph) {
+        glyph = g;
+        repaint();
+      }
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int d = Math.min(getWidth(), getHeight());
+      int ox = (getWidth() - d) / 2;
+      int oy = (getHeight() - d) / 2;
+      g2.setColor(Theme.alpha(Theme.TEXT, hovered ? 52 : 28));
+      g2.fillOval(ox, oy, d, d);
+      double s = d * 0.46;
+      double x = ox + (d - s) / 2.0;
+      double y = oy + (d - s) / 2.0;
+      g2.setColor(Theme.TEXT);
+      g2.setStroke(new BasicStroke((float) (s * 0.1), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      switch (glyph) {
+        case VOLUME, MUTED -> {
+          Path2D sp = new Path2D.Double();
+          sp.moveTo(x, y + s * 0.36);
+          sp.lineTo(x + s * 0.22, y + s * 0.36);
+          sp.lineTo(x + s * 0.5, y + s * 0.1);
+          sp.lineTo(x + s * 0.5, y + s * 0.9);
+          sp.lineTo(x + s * 0.22, y + s * 0.64);
+          sp.lineTo(x, y + s * 0.64);
+          sp.closePath();
+          g2.fill(sp);
+          if (glyph == Glyph.VOLUME) {
+            g2.draw(new java.awt.geom.Arc2D.Double(x + s * 0.42, y + s * 0.3, s * 0.32, s * 0.4, -55, 110, java.awt.geom.Arc2D.OPEN));
+            g2.draw(new java.awt.geom.Arc2D.Double(x + s * 0.42, y + s * 0.12, s * 0.56, s * 0.76, -55, 110, java.awt.geom.Arc2D.OPEN));
+          } else {
+            g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.66, y + s * 0.34, x + s * 0.98, y + s * 0.66));
+            g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.98, y + s * 0.34, x + s * 0.66, y + s * 0.66));
+          }
+        }
+        case SUBTITLES -> {
+          g2.draw(new RoundRectangle2D.Double(x, y + s * 0.14, s, s * 0.72, s * 0.2, s * 0.2));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.2, y + s * 0.5, x + s * 0.5, y + s * 0.5));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.62, y + s * 0.5, x + s * 0.8, y + s * 0.5));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.2, y + s * 0.68, x + s * 0.36, y + s * 0.68));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.48, y + s * 0.68, x + s * 0.8, y + s * 0.68));
+        }
+        case CAMERA -> {
+          g2.draw(new RoundRectangle2D.Double(x, y + s * 0.24, s, s * 0.66, s * 0.18, s * 0.18));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.32, y + s * 0.24, x + s * 0.4, y + s * 0.1));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.4, y + s * 0.1, x + s * 0.6, y + s * 0.1));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.6, y + s * 0.1, x + s * 0.68, y + s * 0.24));
+          g2.draw(new java.awt.geom.Ellipse2D.Double(x + s * 0.32, y + s * 0.38, s * 0.36, s * 0.36));
+        }
+      }
       g2.dispose();
     }
   }

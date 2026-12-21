@@ -19,12 +19,20 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Runs mpv as a child process, embedded into an AWT Canvas via --wid when possible, and controls it
  * over its JSON IPC socket (a private 0700 directory under $XDG_RUNTIME_DIR or the temp dir).
  */
 final class EmbeddedMpv implements Closeable {
+
+  /** Properties observed for the player UI; each change arrives through {@link Listener#onProperty}. */
+  static final String[] OBSERVED = {"time-pos", "duration", "pause", "volume", "mute", "speed", "chapter-list",
+      "chapter", "eof-reached", "paused-for-cache", "cache-buffering-state", "demuxer-cache-duration",
+      "cache-speed", "seekable", "seeking", "media-title", "track-list", "aid", "sid", "vid", "sub-delay", "audio-delay"};
 
   /** Thrown when the mpv executable is not installed. */
   static final class MpvMissingException extends IOException {
@@ -41,6 +49,8 @@ final class EmbeddedMpv implements Closeable {
   private final Process process;
   private final Path socketDir;
   private final ArrayDeque<String> logTail = new ArrayDeque<>();
+  private final Map<Long, CompletableFuture<Object>> replies = new ConcurrentHashMap<>();
+  private final AtomicLong nextRequestId = new AtomicLong(1000);
   private SocketChannel channel;
   private volatile boolean closing;
   private volatile boolean startFailed;
@@ -86,17 +96,31 @@ final class EmbeddedMpv implements Closeable {
   }
 
   static EmbeddedMpv start(String url, Long wid, String title, Listener listener) throws IOException {
+    return start(url, wid, title, listener, List.of());
+  }
+
+  /** As above with extra mpv options (e.g. {@code --vo=null --ao=null} for headless tests). */
+  static EmbeddedMpv start(String url, Long wid, String title, Listener listener, List<String> extraOptions)
+      throws IOException {
     Path dir = createPrivateDir();
     Path sock = dir.resolve("mpv.sock");
     List<String> cmd = new ArrayList<>(List.of("mpv",
         "--input-ipc-server=" + sock,
-        "--no-osc", "--no-input-default-bindings", "--keep-open=yes", "--idle=once",
-        "--force-window=yes", "--hwdec=auto-safe", "--msg-level=all=warn",
+        "--no-osc", "--keep-open=yes", "--idle=once", "--force-window=yes", "--hwdec=auto-safe",
+        "--msg-level=all=warn", "--osd-bar=no", "--sub-auto=fuzzy", "--screenshot-format=png",
         "--title=" + title + " - CosmiStream"));
     if (wid != null) {
+      // Embedded: mpv must not take mouse or keyboard input, so the events reach the Java window
+      // (X11 propagates events the child window does not select to its parent, the AWT Canvas).
       cmd.add("--wid=" + wid);
       cmd.add("--input-cursor=no");
+      cmd.add("--input-vo-keyboard=no");
+      cmd.add("--no-input-default-bindings");
+      cmd.add("--cursor-autohide=no");
     }
+    // Without --wid mpv has its own window and keeps its default key bindings there (the in-app
+    // controls still work as a remote over IPC).
+    cmd.addAll(extraOptions);
     // The URL (which may carry the torrent server's secret token) is sent over the private IPC socket
     // with loadfile, not on the command line where other local users could read it via /proc.
     ProcessBuilder pb = new ProcessBuilder(cmd);
@@ -165,9 +189,7 @@ final class EmbeddedMpv implements Closeable {
     Thread reader = new Thread(() -> readLoop(listener), "cosmistream-mpv-ipc");
     reader.setDaemon(true);
     reader.start();
-    String[] props = {"time-pos", "duration", "pause", "volume", "chapter-list", "eof-reached",
-        "paused-for-cache", "cache-buffering-state", "media-title"};
-    for (int i = 0; i < props.length; i++) command("observe_property", i + 1, props[i]);
+    for (int i = 0; i < OBSERVED.length; i++) command("observe_property", i + 1, OBSERVED[i]);
   }
 
   private void readLoop(Listener listener) {
@@ -193,7 +215,15 @@ final class EmbeddedMpv implements Closeable {
             Map<String, Object> msg = Json.obj(Json.parse(line, 4 * 1024 * 1024));
             if (msg == null) continue;
             String ev = Json.str(msg, "event");
-            if ("property-change".equals(ev)) listener.onProperty(Json.str(msg, "name"), msg.get("data"));
+            Long rid = ev == null ? Json.num(msg, "request_id") : null;
+            if (rid != null) {
+              CompletableFuture<Object> f = replies.remove(rid);
+              if (f != null) {
+                String err = Json.str(msg, "error");
+                if (err == null || "success".equals(err)) f.complete(msg.get("data"));
+                else f.completeExceptionally(new IOException("mpv: " + err));
+              }
+            } else if ("property-change".equals(ev)) listener.onProperty(Json.str(msg, "name"), msg.get("data"));
             else if (ev != null) listener.onEvent(ev, msg);
           } catch (Json.ParseException ignored) {
           } catch (RuntimeException ex) {
@@ -205,19 +235,47 @@ final class EmbeddedMpv implements Closeable {
         if (pending.size() > 8 * 1024 * 1024) pending.reset();
       }
     } catch (IOException ignored) {}
+    IOException gone = new IOException("mpv connection closed");
+    replies.values().forEach(f -> f.completeExceptionally(gone));
+    replies.clear();
   }
 
   /** Sends {"command":[...]} (fire-and-forget). */
-  synchronized void command(Object... args) {
-    if (channel == null || !channel.isOpen()) return;
-    String line = Json.write(Map.of("command", List.of(args))) + "\n";
+  void command(Object... args) {
+    send(Map.of("command", List.of(args)));
+  }
+
+  /**
+   * Sends a command and returns its reply's {@code data}; the future fails when mpv reports an error
+   * or the connection closes.
+   */
+  CompletableFuture<Object> request(Object... args) {
+    long id = nextRequestId.getAndIncrement();
+    CompletableFuture<Object> f = new CompletableFuture<>();
+    replies.put(id, f);
+    if (!send(Map.of("command", List.of(args), "request_id", id))) {
+      replies.remove(id);
+      f.completeExceptionally(new IOException("mpv is not running"));
+    }
+    return f;
+  }
+
+  private synchronized boolean send(Map<String, Object> message) {
+    if (channel == null || !channel.isOpen()) return false;
+    String line = Json.write(message) + "\n";
     try {
       ByteBuffer b = ByteBuffer.wrap(line.getBytes(StandardCharsets.UTF_8));
       while (b.hasRemaining()) channel.write(b);
-    } catch (IOException ignored) {}
+      return true;
+    } catch (IOException ignored) {
+      return false;
+    }
   }
 
   void setProperty(String name, Object value) { command("set_property", name, value); }
+
+  /** Shows {@code text} on mpv's OSD (drawn inside the video, so it is visible even when embedded). */
+  void showText(String text, int millis) { command("show-text", text, millis); }
 
   boolean isAlive() { return process.isAlive(); }
 

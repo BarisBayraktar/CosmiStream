@@ -906,7 +906,7 @@ public final class CosmiStream {
 
   private void chooseProfile() {
     if (activePlayer != null) {
-      activePlayer.stopTimer();
+      activePlayer.stop();
       activePlayer = null;
     }
     List<String> currentProfiles = profiles();
@@ -1498,7 +1498,7 @@ public final class CosmiStream {
 
   private void showShell() {
     if (activePlayer != null) {
-      activePlayer.stopTimer();
+      activePlayer.stop();
       activePlayer = null;
     }
     manageProfilesMode = false;
@@ -2816,10 +2816,11 @@ public final class CosmiStream {
               String playTitle = item.title() + (selectedEpisode != null ? " " + selectedEpisode.code() : "");
               StremioAddons.Stream torrent = torrentOf.get(src);
               if (torrent != null) playTorrent(playTitle, torrent);
-              else PlayerOverlay.launchMpv(frame, playTitle, src.url(), null);
+              else playInApp(playTitle, src.provider()
+                  + (src.quality() != null && !src.quality().isBlank() ? " \u00B7 " + src.quality() : ""), src.url(), null);
             }
           });
-          sCard.setToolTipText(src.url() != null ? "Play in mpv: " + src.url() : "Stream torrent in mpv (" + src.details() + ")");
+          sCard.setToolTipText(src.url() != null ? "Play: " + src.url() : "Stream torrent (" + src.details() + ")");
           streamList.add(sCard);
           streamList.add(Box.createVerticalStrut(8));
         }
@@ -2887,13 +2888,47 @@ public final class CosmiStream {
       }
       return;
     }
-    if (activePlayer != null) activePlayer.stopTimer();
-    activePlayer = new PlayerOverlay(item, prefs, () -> showShell());
+    playInApp(item.title() + (item.episodeCode() != null ? " " + item.episodeCode() : ""),
+        item.type() + (item.year() > 0 ? " \u00B7 " + item.year() : ""), item.sampleStreamUrl(), null);
+  }
+
+  /**
+   * Opens the embedded player screen for {@code url}. {@code torrent} (may be null) is the torrent stream
+   * behind the URL: the player shows its peer stats and closes it when playback ends. Back returns to the
+   * page that was showing before.
+   */
+  private void playInApp(String title, String subtitle, String url, TorrentStreamer.Stream torrent) {
+    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+      if (torrent != null) torrent.close();
+      JOptionPane.showMessageDialog(frame, "There is no playable stream URL for \"" + title + "\".",
+          "CosmiStream", JOptionPane.WARNING_MESSAGE);
+      return;
+    }
+    Container previous = frame.getContentPane();
+    if (activePlayer != null) {
+      activePlayer.stop();
+      if (previous == activePlayer) previous = null;
+      activePlayer = null;
+    }
+    PlayerOverlay.stopMpv();
+    Container back = previous;
+    PlayerOverlay[] self = new PlayerOverlay[1];
+    self[0] = new PlayerOverlay(frame, prefs, title, subtitle, url, torrent, () -> {
+      if (activePlayer != self[0]) return; // a newer playback already replaced this one
+      activePlayer = null;
+      if (back != null) {
+        frame.setContentPane(back);
+        frame.revalidate();
+        frame.repaint();
+      } else {
+        showShell();
+      }
+    });
+    activePlayer = self[0];
     frame.setContentPane(activePlayer);
-    // Start real playback in mpv right away; the overlay stays as the in-app control surface.
-    PlayerOverlay.launchMpv(frame, item.title() + (item.episodeCode() != null ? " " + item.episodeCode() : ""), item.sampleStreamUrl(), null);
     frame.revalidate();
     frame.repaint();
+    activePlayer.start();
   }
 
   // =========================================================================
@@ -3393,11 +3428,7 @@ public final class CosmiStream {
   }
 
   private void playChannel(MediaCatalog.IptvItem ch) {
-    PlayerOverlay.launchMpv(frame, ch.name(), ch.streamUrl(), msg -> {
-      // Only the status line changes: rebuilding the page would reset scroll and the URL field.
-      iptvStatus = msg;
-      updateIptvStatusLabel();
-    });
+    playInApp(ch.name(), "Live TV", ch.streamUrl(), null);
   }
 
   private static boolean isBadIptvStatus(String s) {
@@ -4878,7 +4909,7 @@ public final class CosmiStream {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> TorrentStreamer.shutdown(false), "cosmistream-torrent-exit"));
       }
     }
-    PlayerOverlay.stopMpv(); // also closes the previous torrent through its exit hook
+    PlayerOverlay.stopMpv(); // also closes the previous player's torrent stream
 
     JDialog dlg = new JDialog(frame, "Starting torrent", true);
     dlg.setUndecorated(true);
@@ -4950,7 +4981,7 @@ public final class CosmiStream {
             ready.close();
             return;
           }
-          PlayerOverlay.launchMpv(frame, title, ready.url(), null, ready::close);
+          playInApp(title, ready.fileName(), ready.url(), ready);
         });
       } catch (java.io.InterruptedIOException | InterruptedException ex) {
         if (ts != null) ts.close();

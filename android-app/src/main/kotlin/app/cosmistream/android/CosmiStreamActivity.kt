@@ -24,6 +24,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -38,20 +39,12 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
@@ -63,6 +56,7 @@ import app.cosmistream.android.ArtView.Companion.withAlpha
 import app.cosmistream.metadata.ArtworkProvider
 import app.cosmistream.metadata.MetadataProvider
 import app.cosmistream.model.MediaId
+import app.cosmistream.playback.ChapterSkipExtractor
 import app.cosmistream.playback.EpisodeRef
 import app.cosmistream.playback.NextEpisodeConfig
 import app.cosmistream.playback.NextEpisodeController
@@ -285,7 +279,10 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var latestReleaseUrl: String = RELEASES_PAGE_URL
     private var deepLinkNotice: String? = null
     private var playerTickRunnable: Runnable? = null
-    private var exo: ExoPlayer? = null
+    private var mpvPlayer: MpvPlayer? = null
+    /** Key routing for the open player (D-pad seek / play-pause while its controls are hidden). */
+    private var playerKeyHandler: ((KeyEvent) -> Boolean)? = null
+    private var playerHideRunnable: Runnable? = null
     private var torrentStreamer: TorrentStreamer? = null
     /** Exit action of the currently open player; used to leave the player when the app is backgrounded. */
     private var playerExit: (() -> Unit)? = null
@@ -378,14 +375,14 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        exo?.pause()
+        mpvPlayer?.pause()
     }
 
     override fun onStop() {
         super.onStop()
         // Don't keep leeching/seeding (or holding the decoder) in the background. Leave the player for its
         // exit screen (details / shell / live TV) so coming back shows a usable UI, not a dead player view.
-        if (!isChangingConfigurations && (exo != null || torrentStreamer != null)) {
+        if (!isChangingConfigurations && (mpvPlayer != null || torrentStreamer != null)) {
             val exit = playerExit
             playerExit = null
             stopPlayerTick()
@@ -593,7 +590,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Called when a player showing [item] is released: remember where playback stopped. */
     private fun recordProgress(item: ShowItem, positionMs: Long, durationMs: Long) {
-        if (durationMs == C.TIME_UNSET || durationMs <= 0L || positionMs < 0L) return
+        if (durationMs <= 0L || positionMs < 0L) return
         val percent = positionMs * 100 / durationMs
         val ep = parseEp(item.epCode)
         when {
@@ -3479,9 +3476,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         openPlayer(item.title, shortEp(item.epCode), url, item, onExit = onExit, startPositionMs = resumeMs)
     }
 
+    /** One choice in the player's side sheet (tracks, speed, fit, sync). */
+    private class SheetRow(
+        val label: String,
+        val detail: String? = null,
+        val selected: Boolean = false,
+        /** Re-render the sheet instead of closing it after the click (stepper rows). */
+        val keepOpen: Boolean = false,
+        val onClick: () -> Unit
+    )
+
     /**
-     * Real playback through Media3 ExoPlayer (progressive, HLS) with the stock controller,
-     * plus intro-skip / next-episode overlays driven by the actual playback position.
+     * Playback through embedded libmpv ([MpvPlayer]) with CosmiStream's own controls: seek bar, ±10 s,
+     * audio / subtitle / video track picker, speed, fit, A/V-sub sync, torrent peer-health panel, plus
+     * intro-skip (sample segments or mpv chapters) and next-episode overlays driven by the playback position.
      */
     private fun openPlayer(
         title: String,
@@ -3495,23 +3503,29 @@ class CosmiStreamActivity : AppCompatActivity() {
         resetTransientState()
         rerender = { }
 
-        // Long read timeout: torrent-backed reads block until the needed pieces arrive.
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(90_000)
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("CosmiStream-Android/$CURRENT_VERSION")
-        val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory)))
-            .build()
-        exo = player
-        var currentUrl = url.orEmpty()
-        if (url != null) {
-            if (startPositionMs > 0L) player.setMediaItem(MediaItem.fromUri(url), startPositionMs) else player.setMediaItem(MediaItem.fromUri(url))
-            player.prepare()
+        // The listener is created before the views it drives; these are filled in below.
+        var onState: () -> Unit = {}
+        var onTracks: () -> Unit = {}
+        var onChapters: () -> Unit = {}
+        var onPlayerError: (String) -> Unit = {}
+        val player = try {
+            MpvPlayer(this, object : MpvPlayer.Listener {
+                override fun onStateChanged() = onState()
+                override fun onTracksChanged() = onTracks()
+                override fun onChaptersChanged() = onChapters()
+                override fun onError(message: String) = onPlayerError(message)
+            })
+        } catch (t: Throwable) {
+            // Missing native library for this ABI, or mpv failed to initialise.
+            Toast.makeText(this, "Player unavailable: ${t.message ?: t.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            onExit()
+            return
         }
-        if (item != null) progressRecorder = { recordProgress(item, player.currentPosition, player.duration) }
-        player.playWhenReady = true
+        mpvPlayer = player
+        var currentUrl = url.orEmpty()
+        var resumeMs = startPositionMs
+        if (url != null) player.load(url, startPositionMs)
+        if (item != null) progressRecorder = { recordProgress(item, player.positionMs, player.durationMs) }
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -3520,74 +3534,496 @@ class CosmiStreamActivity : AppCompatActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val playerView = PlayerView(this).apply {
-            this.player = player
-            useController = true
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-            keepScreenOn = true
+        val white = Color.WHITE
+        val dim = withAlpha(Color.WHITE, 190)
+        val glass = Color.argb(120, 0, 0, 0)
+        val stage = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            // Focus sink while the controls are hidden (keys are handled in playerKeyHandler).
+            isFocusable = true
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
         }
-        stage.addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH))
+        stage.addView(player.view, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        val touchLayer = View(this)
+        stage.addView(touchLayer, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        val spinner = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(accentColor())
+            visibility = View.GONE
+        }
+        stage.addView(spinner, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+
+        // region top bar
         val topBar = hbox().apply {
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(14), dp(16), dp(28))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(170, 0, 0, 0), Color.TRANSPARENT))
         }
         val back = FrameLayout(this).apply {
-            background = interactiveBg(Color.argb(120, 0, 0, 0), 999)
-            addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            background = interactiveBg(glass, 999)
+            addView(icon(R.drawable.ic_back, 24, white), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             contentDescription = "Back"
         }
         clickable(back) { onExit() }
         topBar.addView(back, lp(dp(46), dp(46)))
         val titleCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        titleCol.addView(text(title, 18f, Color.WHITE, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        subtitle?.let { titleCol.addView(text(it, 13.5f, withAlpha(Color.WHITE, 190), tfMedium).apply { setPadding(0, dp(3), 0, 0) }) }
+        titleCol.addView(text(title, 18f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        subtitle?.let { titleCol.addView(text(it, 13.5f, dim, tfMedium).apply { setPadding(0, dp(3), 0, 0) }) }
         topBar.addView(titleCol, lp(0, WRAP) { weight = 1f })
         stage.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
-        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> topBar.visibility = v })
+        // endregion
 
-        // Error overlay
+        // region bottom controls
+        val controls = vbox().apply {
+            setPadding(dp(20), dp(36), dp(20), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
+        }
+        val posText = text("0:00", 13.5f, white, tfMedium)
+        val durText = text("--:--", 13.5f, dim, tfMedium)
+        val seekBar = SeekBar(this).apply {
+            max = 1
+            keyProgressIncrement = SEEK_STEP_MS.toInt()
+            progressTintList = ColorStateList.valueOf(accentColor())
+            thumbTintList = ColorStateList.valueOf(accentColor())
+            secondaryProgressTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 110))
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
+            isFocusable = true
+            contentDescription = "Seek"
+        }
+        val seekRow = hbox()
+        seekRow.addView(posText, lp(dp(64), WRAP))
+        seekRow.addView(seekBar, lp(0, WRAP) { weight = 1f })
+        seekRow.addView(durText.apply { gravity = Gravity.END }, lp(dp(64), WRAP))
+        controls.addView(seekRow, lp(MATCH, WRAP))
+
+        fun roundButton(res: Int, sizeDp: Int, iconDp: Int, desc: String, mirror: Boolean = false): FrameLayout =
+            FrameLayout(this).apply {
+                background = interactiveBg(glass, 999)
+                addView(icon(res, iconDp, white).apply { if (mirror) scaleX = -1f }, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
+                contentDescription = desc
+                layoutParams = lp(dp(sizeDp), dp(sizeDp))
+            }
+
+        fun chip(label: String): LinearLayout = hbox().apply {
+            background = interactiveBg(glass, 999)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            addView(text(label, 14f, white, tfBold))
+            isFocusable = true
+            isClickable = true
+            contentDescription = label
+        }
+
+        val buttonRow = hbox().apply { setPadding(0, dp(8), 0, 0) }
+        val rewindBtn = roundButton(R.drawable.ic_replay10, 48, 24, "Back 10 seconds")
+        val playBtn = roundButton(R.drawable.ic_pause, 58, 32, "Play / pause")
+        val playIcon = playBtn.getChildAt(0) as ImageView
+        val forwardBtn = roundButton(R.drawable.ic_replay10, 48, 24, "Forward 10 seconds", mirror = true)
+        buttonRow.addView(rewindBtn)
+        buttonRow.addView(playBtn, lp(dp(58), dp(58)) { marginStart = dp(12); marginEnd = dp(12) })
+        buttonRow.addView(forwardBtn)
+        buttonRow.addView(View(this), lp(0, 1) { weight = 1f })
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val chipRow = hbox()
+        chipScroll.addView(chipRow)
+        buttonRow.addView(chipScroll, lp(WRAP, WRAP))
+        val audioChip = chip("Audio")
+        val subsChip = chip("Subtitles")
+        val videoChip = chip("Video").apply { visibility = View.GONE }
+        val speedChip = chip("Speed")
+        val fitChip = chip("Fit")
+        val syncChip = chip("Sync")
+        val peersBars = SignalBarsView(this).apply { activeColor = white }
+        val peersChip = hbox().apply {
+            background = interactiveBg(glass, 999)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            addView(peersBars, lp(dp(18), dp(14)) { marginEnd = dp(8) })
+            addView(text("Peers", 14f, white, tfBold))
+            isFocusable = true
+            isClickable = true
+            contentDescription = "Torrent health"
+            visibility = if (torrent?.infoHash != null) View.VISIBLE else View.GONE
+        }
+        for (c in listOf(peersChip, audioChip, subsChip, videoChip, speedChip, fitChip, syncChip)) {
+            chipRow.addView(c, lp(WRAP, WRAP) { marginStart = dp(8) })
+        }
+        controls.addView(buttonRow, lp(MATCH, WRAP))
+        stage.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        // endregion
+
+        // region torrent health panel
+        var healthPinned = false
+        var lastTorrentStatus: TorrentStreamer.Status? = null
+        val health = vbox().apply {
+            background = rounded(Color.argb(215, 12, 12, 16), 18)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            visibility = View.GONE
+        }
+        val healthHead = hbox()
+        val healthBars = SignalBarsView(this)
+        healthHead.addView(healthBars, lp(dp(28), dp(22)) { marginEnd = dp(12) })
+        val healthHeadText = vbox()
+        val healthTitle = text("Connecting…", 16f, white, tfBold)
+        healthHeadText.addView(healthTitle)
+        healthHeadText.addView(text("PEER STRENGTH", 11f, withAlpha(Color.WHITE, 150), tfBold).apply { letterSpacing = 0.1f; setPadding(0, dp(3), 0, 0) })
+        healthHead.addView(healthHeadText, lp(0, WRAP) { weight = 1f })
+        health.addView(healthHead)
+        val healthBody = text("", 13.5f, dim, tfMedium).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, dp(10), 0, 0) }
+        health.addView(healthBody)
+        stage.addView(health, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(78), dp(16), 0)
+        })
+
+        fun strengthWord(bars: Int) = when (bars) {
+            0 -> "No peers"
+            1 -> "Weak"
+            2 -> "Fair"
+            3 -> "Good"
+            else -> "Excellent"
+        }
+        fun strengthColor(bars: Int) = when (bars) {
+            0, 1 -> Color.parseColor("#FF6B6B")
+            2 -> Color.parseColor("#FFC857")
+            else -> Color.parseColor("#4CD97B")
+        }
+
+        fun refreshHealth() {
+            val st = lastTorrentStatus ?: return
+            val bars = st.signalBars
+            healthBars.bars = bars
+            healthBars.activeColor = strengthColor(bars)
+            peersBars.bars = bars
+            peersBars.activeColor = strengthColor(bars)
+            healthTitle.text = "${strengthWord(bars)} · ${st.stage.removeSuffix("…")}"
+            val lines = ArrayList<String>()
+            lines += "Connected: ${st.peers} peers · ${st.seeds} seeds"
+            if (st.swarmSeeds >= 0) lines += "Swarm: ${st.swarmSeeds} seeds · ${(st.swarmPeers - st.swarmSeeds).coerceAtLeast(0)} leechers"
+            lines += "↓ ${formatRate(st.downloadBytesPerSec)}   ↑ ${formatRate(st.uploadBytesPerSec)}"
+            if (st.totalBytes > 0L) {
+                lines += "Downloaded ${st.progressPercent}% (${formatBytes(st.downloadedBytes)} of ${formatBytes(st.totalBytes)})"
+            }
+            if (st.availability >= 0f) {
+                lines += "Availability " + String.format(java.util.Locale.US, "%.2f", st.availability) +
+                    if (st.availability < 1f) " (incomplete swarm)" else ""
+            }
+            if (player.fileLoaded && player.bufferedToMs > player.positionMs) {
+                lines += "Buffered ahead ${(player.bufferedToMs - player.positionMs) / 1000}s"
+            }
+            healthBody.text = lines.joinToString("\n")
+        }
+        // endregion
+
+        // region error overlay
         val errorBox = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
             background = rounded(Color.argb(220, 20, 20, 24), 20)
             setPadding(dp(24), dp(20), dp(24), dp(20))
             visibility = View.GONE
         }
-        val errorText = text("", 15f, Color.WHITE, tfMedium).apply { gravity = Gravity.CENTER }
-        errorBox.addView(text("Can't play this stream", 18f, Color.WHITE, tfBold).apply { setPadding(0, 0, 0, dp(8)) })
+        val errorText = text("", 15f, white, tfMedium).apply { gravity = Gravity.CENTER }
+        errorBox.addView(text("Can't play this stream", 18f, white, tfBold).apply { setPadding(0, 0, 0, dp(8)) })
         errorBox.addView(errorText)
         // Re-runs the whole torrent attempt (metadata, engine, local server); set below for torrent streams.
         var startTorrent: (() -> Unit)? = null
-        errorBox.addView(pill("Retry", primary = true) {
+        val retryPill = pill("Retry", primary = true) {
             errorBox.visibility = View.GONE
+            if (player.positionMs > 0L) resumeMs = player.positionMs
             val restartTorrent = startTorrent
             if (restartTorrent != null) {
                 restartTorrent()
-            } else {
-                if (url != null) player.setMediaItem(MediaItem.fromUri(url))
-                player.prepare()
-                player.play()
+            } else if (url != null) {
+                player.load(url, resumeMs)
             }
-        }, lp(WRAP, WRAP) { topMargin = dp(16) })
-        stage.addView(errorBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER).apply { setMargins(dp(24), 0, dp(24), 0) })
-        player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                errorText.text = "${error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()}\n$currentUrl"
-                errorBox.visibility = View.VISIBLE
+        }
+        errorBox.addView(retryPill, lp(WRAP, WRAP) { topMargin = dp(16) })
+        // endregion
+
+        // region side sheet (tracks, speed, fit, sync)
+        val sheet = vbox().apply {
+            background = rounded(Color.argb(238, 16, 16, 20), 20)
+            setPadding(dp(10), dp(16), dp(10), dp(12))
+            visibility = View.GONE
+            isClickable = true // don't let taps fall through to the touch layer
+        }
+        val sheetTitle = text("", 13f, withAlpha(Color.WHITE, 160), tfBold).apply {
+            letterSpacing = 0.1f
+            setPadding(dp(12), 0, dp(12), dp(10))
+        }
+        sheet.addView(sheetTitle)
+        val sheetScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val sheetList = vbox()
+        sheetScroll.addView(sheetList)
+        sheet.addView(sheetScroll, lp(MATCH, WRAP))
+        stage.addView(sheet, FrameLayout.LayoutParams(dp(340), WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            setMargins(dp(16), dp(16), dp(16), dp(16))
+        })
+        var sheetOpener: View? = null
+        var sheetRows: () -> List<SheetRow> = { emptyList() }
+        // endregion
+
+        // region visibility & interaction
+        var controlsVisible = true
+        fun hideNow() {
+            controlsVisible = false
+            controls.visibility = View.GONE
+            topBar.visibility = View.GONE
+            stage.requestFocus()
+        }
+        val hideRunnable = Runnable {
+            if (mpvPlayer === player && sheet.visibility != View.VISIBLE && !player.paused) hideNow()
+        }
+        playerHideRunnable = hideRunnable
+        fun showControls(focus: View?) {
+            val wasHidden = !controlsVisible
+            controlsVisible = true
+            controls.visibility = View.VISIBLE
+            topBar.visibility = View.VISIBLE
+            if (focus != null) focus.requestFocus() else if (wasHidden) playBtn.requestFocus()
+            mainHandler.removeCallbacks(hideRunnable)
+            mainHandler.postDelayed(hideRunnable, CONTROLS_HIDE_MS)
+        }
+
+        fun closeSheet() {
+            sheet.visibility = View.GONE
+            val opener = sheetOpener
+            sheetOpener = null
+            showControls(opener)
+        }
+
+        fun renderSheet(focusIndex: Int) {
+            sheetList.removeAllViews()
+            val rows = sheetRows()
+            var focusView: View? = null
+            rows.forEachIndexed { i, row ->
+                val v = hbox().apply {
+                    background = interactiveBg(Color.TRANSPARENT, 12)
+                    setPadding(dp(12), dp(11), dp(12), dp(11))
+                    isFocusable = true
+                    isClickable = true
+                }
+                v.addView(icon(R.drawable.ic_check, 20, accentColor()).apply {
+                    visibility = if (row.selected) View.VISIBLE else View.INVISIBLE
+                }, lp(dp(20), dp(20)) { marginEnd = dp(12) })
+                val col = vbox()
+                col.addView(text(row.label, 15f, white, if (row.selected) tfBold else tfMedium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                row.detail?.takeIf { it.isNotBlank() }?.let {
+                    col.addView(text(it, 12.5f, withAlpha(Color.WHITE, 150), tfRegular).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
+                }
+                v.addView(col, lp(0, WRAP) { weight = 1f })
+                v.setOnClickListener {
+                    row.onClick()
+                    if (row.keepOpen) renderSheet(i) else closeSheet()
+                }
+                sheetList.addView(v, lp(MATCH, WRAP))
+                if (i == focusIndex || (focusIndex < 0 && row.selected) || focusView == null && i == 0) focusView = v
+            }
+            if (rows.isEmpty()) sheetList.addView(text("Nothing to choose here.", 14f, dim, tfMedium).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) })
+            sheet.post { focusView?.requestFocus() }
+        }
+
+        fun openSheet(title: String, opener: View, rows: () -> List<SheetRow>) {
+            sheetTitle.text = title.uppercase()
+            sheetOpener = opener
+            sheetRows = rows
+            mainHandler.removeCallbacks(hideRunnable)
+            sheet.visibility = View.VISIBLE
+            renderSheet(-1)
+        }
+
+        fun trackRows(type: String, allowOff: Boolean): List<SheetRow> {
+            val list = player.tracks.filter { it.type == type }
+            val rows = ArrayList<SheetRow>()
+            if (allowOff) rows += SheetRow("Off", selected = list.none { it.selected }) { player.selectTrack(type, null) }
+            list.forEach { t -> rows += SheetRow(t.label(), t.detail(), t.selected) { player.selectTrack(type, t.id) } }
+            return rows
+        }
+
+        fun signed(ms: Long) = (if (ms > 0) "+" else if (ms < 0) "−" else "") + String.format(java.util.Locale.US, "%.2f s", kotlin.math.abs(ms) / 1000.0)
+
+        clickable(audioChip) { openSheet("Audio track", audioChip) { trackRows("audio", allowOff = false) } }
+        clickable(subsChip) { openSheet("Subtitles", subsChip) { trackRows("sub", allowOff = true) } }
+        clickable(videoChip) { openSheet("Video track", videoChip) { trackRows("video", allowOff = false) } }
+        clickable(speedChip) {
+            openSheet("Playback speed", speedChip) {
+                val cur = player.speed
+                SPEEDS.map { s ->
+                    SheetRow(if (s == 1.0) "Normal (1×)" else "${s}×", selected = kotlin.math.abs(cur - s) < 0.01) {
+                        player.speed = s
+                        (speedChip.getChildAt(0) as TextView).text = if (s == 1.0) "Speed" else "${s}×"
+                    }
+                }
+            }
+        }
+        clickable(fitChip) {
+            openSheet("Picture", fitChip) {
+                MpvPlayer.Fit.values().map { f ->
+                    SheetRow(f.label, selected = player.fit == f) {
+                        player.fit = f
+                        (fitChip.getChildAt(0) as TextView).text = if (f == MpvPlayer.Fit.FIT) "Fit" else f.label.substringBefore(" ")
+                    }
+                }
+            }
+        }
+        clickable(syncChip) {
+            openSheet("Sync", syncChip) {
+                val sub = player.subDelayMs
+                val audio = player.audioDelayMs
+                listOf(
+                    SheetRow("Subtitles earlier (−100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub - DELAY_STEP_MS },
+                    SheetRow("Subtitles later (+100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub + DELAY_STEP_MS },
+                    SheetRow("Audio earlier (−100 ms)", "Audio delay ${signed(audio)}", keepOpen = true) { player.audioDelayMs = audio - DELAY_STEP_MS },
+                    SheetRow("Audio later (+100 ms)", "Audio delay ${signed(audio)}", keepOpen = true) { player.audioDelayMs = audio + DELAY_STEP_MS },
+                    SheetRow("Reset both", keepOpen = true) { player.subDelayMs = 0L; player.audioDelayMs = 0L }
+                )
+            }
+        }
+        clickable(peersChip) {
+            healthPinned = !healthPinned
+            refreshHealth()
+            health.visibility = if (healthPinned) View.VISIBLE else View.GONE
+            showControls(peersChip)
+        }
+
+        fun refreshPlayIcon() {
+            playIcon.setImageResource(if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
+        }
+        clickable(playBtn) { player.togglePause(); refreshPlayIcon(); showControls(playBtn) }
+        clickable(rewindBtn) { player.seekBy(-SEEK_STEP_MS); showControls(rewindBtn) }
+        clickable(forwardBtn) { player.seekBy(SEEK_STEP_MS); showControls(forwardBtn) }
+
+        // Seek bar: touch drags seek on release; D-pad steps seek after a short pause in key presses.
+        var dragging = false
+        var pendingSeekMs = -1L
+        val seekCommit = Runnable {
+            if (pendingSeekMs >= 0L && mpvPlayer === player) player.seekTo(pendingSeekMs)
+            pendingSeekMs = -1L
+        }
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                posText.text = formatTime(progress.toLong())
+                if (dragging) return // committed in onStopTrackingTouch; the controls stay up meanwhile
+                pendingSeekMs = progress.toLong()
+                mainHandler.removeCallbacks(seekCommit)
+                mainHandler.postDelayed(seekCommit, 350L)
+                showControls(null)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {
+                dragging = true
+                mainHandler.removeCallbacks(hideRunnable)
+            }
+            override fun onStopTrackingTouch(sb: SeekBar) {
+                dragging = false
+                player.seekTo(sb.progress.toLong())
+                showControls(null)
             }
         })
 
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                when {
+                    sheet.visibility == View.VISIBLE -> closeSheet()
+                    controlsVisible -> { mainHandler.removeCallbacks(hideRunnable); hideNow() }
+                    else -> showControls(null)
+                }
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val w = touchLayer.width
+                when {
+                    e.x < w / 3f -> player.seekBy(-SEEK_STEP_MS)
+                    e.x > w * 2f / 3f -> player.seekBy(SEEK_STEP_MS)
+                    else -> { player.togglePause(); refreshPlayIcon() }
+                }
+                showControls(null)
+                return true
+            }
+        })
+        touchLayer.setOnTouchListener { _, ev -> gestures.onTouchEvent(ev) }
+
+        // Skip / up-next views (created further down for titles only).
+        var skipPill: LinearLayout? = null
+        var skipLabel: TextView? = null
+        var upNextCard: LinearLayout? = null
+        var upNextTitle: TextView? = null
+        var upNextSub: TextView? = null
+        var playNextPill: View? = null
+        var dock: LinearLayout? = null
+
+        playerKeyHandler = handler@{ e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { player.togglePause(); refreshPlayIcon(); showControls(null); return@handler true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); refreshPlayIcon(); showControls(null); return@handler true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); refreshPlayIcon(); showControls(null); return@handler true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekBy(LONG_SEEK_MS); showControls(null); return@handler true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { player.seekBy(-LONG_SEEK_MS); showControls(null); return@handler true }
+            }
+            if (sheet.visibility == View.VISIBLE || errorBox.visibility == View.VISIBLE) return@handler false
+            // The up-next card has its own buttons: plain focus navigation.
+            if (!controlsVisible && upNextCard?.visibility == View.VISIBLE) return@handler false
+            if (controlsVisible) {
+                // Normal focus navigation; just keep the controls up.
+                if (e.keyCode != KeyEvent.KEYCODE_BACK) {
+                    mainHandler.removeCallbacks(hideRunnable)
+                    mainHandler.postDelayed(hideRunnable, CONTROLS_HIDE_MS)
+                }
+                return@handler false
+            }
+            // Controls hidden: the D-pad drives playback directly (OK = play/pause or Skip Intro, left/right = ±10 s).
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    val skip = skipPill
+                    if (skip != null && skip.visibility == View.VISIBLE) {
+                        // "OK" on the remote takes the on-screen Skip Intro prompt, like other TV players.
+                        skip.performClick()
+                    } else {
+                        player.togglePause(); refreshPlayIcon(); showControls(playBtn)
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { player.seekBy(-SEEK_STEP_MS); showControls(seekBar); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { player.seekBy(SEEK_STEP_MS); showControls(seekBar); true }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { showControls(playBtn); true }
+                else -> false
+            }
+        }
+        // endregion
+
+        onState = {
+            refreshPlayIcon()
+            if (player.paused) {
+                showControls(null)
+                mainHandler.removeCallbacks(hideRunnable)
+            }
+        }
+        onTracks = {
+            val videos = player.tracks.count { it.type == "video" }
+            videoChip.visibility = if (videos > 1) View.VISIBLE else View.GONE
+            audioChip.visibility = if (player.tracks.any { it.type == "audio" }) View.VISIBLE else View.GONE
+            if (sheet.visibility == View.VISIBLE && sheetOpener in listOf(audioChip, subsChip, videoChip)) renderSheet(-1)
+        }
+        onPlayerError = { message ->
+            spinner.visibility = View.GONE
+            errorText.text = if (currentUrl.isNotBlank()) "$message\n$currentUrl" else message
+            errorBox.visibility = View.VISIBLE
+            if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE
+            retryPill.requestFocus()
+        }
+
+        var torrentCard: View? = null
         if (torrent?.infoHash != null) {
             val status = vbox().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = rounded(Color.argb(200, 12, 12, 16), 20)
                 setPadding(dp(24), dp(18), dp(24), dp(18))
             }
-            val statusTitle = text("Connecting…", 17f, Color.WHITE, tfBold)
-            val statusLine = text("", 13.5f, withAlpha(Color.WHITE, 200), tfMedium).apply { setPadding(0, dp(6), 0, 0) }
+            torrentCard = status
+            val statusTitle = text("Connecting…", 17f, white, tfBold)
+            val statusLine = text("", 13.5f, dim, tfMedium).apply { setPadding(0, dp(6), 0, 0) }
             val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progressTintList = ColorStateList.valueOf(accentColor())
@@ -3601,7 +4037,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             startTorrent = {
                 torrentStreamer?.let { old -> torrentStreamer = null; onTorrentThread { old.shutdown() } }
                 player.stop()
-                player.clearMediaItems()
+                lastTorrentStatus = null
                 statusTitle.text = "Connecting…"
                 statusLine.text = ""
                 bar.progress = 0
@@ -3610,140 +4046,229 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val callbacks = object : TorrentStreamer.Callbacks {
                     override fun onStatus(st: TorrentStreamer.Status) = mainHandler.post {
                         if (streamer !== torrentStreamer) return@post
+                        lastTorrentStatus = st
+                        refreshHealth()
                         if (st.stage == "Streaming") {
                             status.visibility = View.GONE
                         } else {
                             statusTitle.text = st.stage
-                            statusLine.text = "${st.peers} peers · ${formatRate(st.downloadBytesPerSec)} · ${st.bufferedPercent}%"
+                            statusLine.text = "${st.peers} peers (${st.seeds} seeds) · ${formatRate(st.downloadBytesPerSec)} · ${st.bufferedPercent}%"
                             bar.progress = st.bufferedPercent
                         }
                     }.let { }
                     override fun onReady(url: String, fileName: String) = mainHandler.post {
                         if (streamer !== torrentStreamer) return@post
                         currentUrl = fileName
-                        player.setMediaItem(MediaItem.fromUri(url))
-                        player.prepare()
+                        player.load(url, resumeMs)
                     }.let { }
                     override fun onError(message: String) = mainHandler.post {
                         if (streamer !== torrentStreamer) return@post
                         status.visibility = View.GONE
-                        errorText.text = message
-                        errorBox.visibility = View.VISIBLE
+                        onPlayerError(message)
                     }.let { }
                 }
                 onTorrentThread { streamer.start(infoHash, torrent.fileIdx, title, torrent.trackers, callbacks) }
             }
             startTorrent?.invoke()
         }
+        // Above the torrent card so Retry stays tappable.
+        stage.addView(errorBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER).apply { setMargins(dp(24), 0, dp(24), 0) })
 
+        // region skip intro / next episode
+        var skipCtrl: SkipController? = null
+        var nextCtrl: NextEpisodeController? = null
+        var segmentsLoaded = false
         if (item != null) {
             val introMode = runCatching {
                 SkipBehavior.valueOf(prefs.getString("skip_intro", "PROMPT") ?: "PROMPT")
             }.getOrDefault(SkipBehavior.PROMPT)
-            val skipCtrl = SkipController(SkipPreferences(intro = introMode))
-            val nextCtrl = NextEpisodeController(
+            val sc = SkipController(SkipPreferences(intro = introMode))
+            val nc = NextEpisodeController(
                 NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10)
             )
-            nextCtrl.setNextEpisode(parseEp(item.nextEpCode)?.let { (season, episode) ->
+            nc.setNextEpisode(parseEp(item.nextEpCode)?.let { (season, episode) ->
                 EpisodeRef(MediaId(imdb = item.id), item.title, season, episode, item.nextEpTitle)
             })
-            var segmentsLoaded = false
+            skipCtrl = sc
+            nextCtrl = nc
 
-            val dock = vbox().apply {
+            val d = vbox().apply {
                 gravity = Gravity.END
-                setPadding(dp(20), 0, dp(24), dp(96))
+                setPadding(dp(20), 0, dp(24), dp(40))
             }
-            val skipPill = hbox().apply {
+            dock = d
+            val sp = hbox().apply {
                 background = interactiveBg(accentColor(), 14)
                 setPadding(dp(20), dp(12), dp(16), dp(12))
                 visibility = View.GONE
                 isFocusable = true
                 isClickable = true
             }
-            val skipLabel = text("Skip Intro", 16f, onAccentColor(), tfBold)
-            skipPill.addView(skipLabel)
-            skipPill.addView(icon(R.drawable.ic_skip_next, 22, onAccentColor()), lp(dp(22), dp(22)) { marginStart = dp(6) })
-            dock.addView(skipPill, lp(WRAP, WRAP))
+            val sl = text("Skip Intro", 16f, onAccentColor(), tfBold)
+            sp.addView(sl)
+            sp.addView(icon(R.drawable.ic_skip_next, 22, onAccentColor()), lp(dp(22), dp(22)) { marginStart = dp(6) })
+            d.addView(sp, lp(WRAP, WRAP))
+            skipPill = sp
+            skipLabel = sl
 
-            val upNextCard = vbox().apply {
+            val card = vbox().apply {
                 background = rounded(withAlpha(surfaceColor(), 240), 22)
                 setPadding(dp(18), dp(16), dp(18), dp(16))
                 visibility = View.GONE
             }
-            val upNextTitle = text("", 16f, textColor(), tfBold)
-            val upNextSub = text("", 13.5f, accentColor(), tfMedium).apply { setPadding(0, dp(4), 0, dp(12)) }
-            val upNextBtns = hbox()
-            upNextBtns.addView(pill("Cancel", primary = false) { nextCtrl.cancel(); upNextCard.visibility = View.GONE })
-            upNextBtns.addView(pill("Play next", primary = true) {
+            val ut = text("", 16f, textColor(), tfBold)
+            val us = text("", 13.5f, accentColor(), tfMedium).apply { setPadding(0, dp(4), 0, dp(12)) }
+            val btns = hbox()
+            btns.addView(pill("Cancel", primary = false) { nc.cancel(); card.visibility = View.GONE })
+            val playNext = pill("Play next", primary = true) {
                 Toast.makeText(this, "Starting ${item.nextEpCode} · ${item.nextEpTitle}", Toast.LENGTH_SHORT).show()
                 player.seekTo(0)
-                nextCtrl.cancel()
-                upNextCard.visibility = View.GONE
-            }, lp(WRAP, WRAP) { marginStart = dp(10) })
-            upNextCard.addView(text("NEXT EPISODE", 12f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(0, 0, 0, dp(4)) })
-            upNextCard.addView(upNextTitle)
-            upNextCard.addView(upNextSub)
-            upNextCard.addView(upNextBtns)
-            dock.addView(upNextCard, lp(dp(300), WRAP) { topMargin = dp(12) })
-            stage.addView(dock, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                player.play()
+                nc.cancel()
+                card.visibility = View.GONE
+            }
+            btns.addView(playNext, lp(WRAP, WRAP) { marginStart = dp(10) })
+            playNextPill = playNext
+            card.addView(text("NEXT EPISODE", 12f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(0, 0, 0, dp(4)) })
+            card.addView(ut)
+            card.addView(us)
+            card.addView(btns)
+            d.addView(card, lp(dp(300), WRAP) { topMargin = dp(12) })
+            upNextCard = card
+            upNextTitle = ut
+            upNextSub = us
+            // Below the controls in z-order is fine: the dock moves up while the controls are visible.
+            stage.addView(d, stage.indexOfChild(controls), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
 
-            val tick = object : Runnable {
-                override fun run() {
-                    val dur = player.duration
-                    val pos = player.currentPosition
-                    if (!segmentsLoaded && item.isSample && url == item.streamUrl && dur != C.TIME_UNSET && dur > 60_000L) {
-                        // Demo segment data for the built-in samples only; real titles would need IntroDB / chapters.
-                        skipCtrl.load(listOf(
+            onChapters = {
+                // Built-in samples use demo segments; anything else gets intro/recap/credits from mpv chapters.
+                if (!item.isSample || url != item.streamUrl) {
+                    val segs = runCatching { ChapterSkipExtractor.fromChapters(player.chapters, "chapters") }.getOrDefault(emptyList())
+                    sc.load(segs)
+                    segmentsLoaded = segs.isNotEmpty()
+                }
+            }
+        }
+        // endregion
+
+        val tick = object : Runnable {
+            override fun run() {
+                if (mpvPlayer !== player) return
+                player.poll()
+                val dur = player.durationMs
+                val pos = player.positionMs
+                refreshPlayIcon()
+                val busy = (torrentCard?.visibility == View.VISIBLE) || errorBox.visibility == View.VISIBLE
+                spinner.visibility = if (player.buffering && !busy) View.VISIBLE else View.GONE
+                if (dur > 0L) {
+                    seekBar.isEnabled = true
+                    if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    if (!dragging && pendingSeekMs < 0L) {
+                        seekBar.progress = pos.toInt()
+                        posText.text = formatTime(pos)
+                    }
+                    seekBar.secondaryProgress = player.bufferedToMs.coerceAtMost(dur).toInt()
+                    durText.text = formatTime(dur)
+                } else {
+                    seekBar.isEnabled = false
+                    posText.text = formatTime(pos)
+                    durText.text = if (player.fileLoaded) "LIVE" else "--:--"
+                }
+                if (torrent?.infoHash != null) {
+                    val autoShow = player.buffering && lastTorrentStatus != null
+                    health.visibility = if (healthPinned || autoShow) View.VISIBLE else View.GONE
+                    if (health.visibility == View.VISIBLE) refreshHealth()
+                }
+                dock?.setPadding(dp(20), 0, dp(24), if (controlsVisible) dp(150) else dp(40))
+
+                val sc = skipCtrl
+                val nc = nextCtrl
+                if (item != null && sc != null && nc != null) {
+                    if (!segmentsLoaded && item.isSample && url == item.streamUrl && dur > 60_000L) {
+                        // Demo segment data for the built-in samples only; real titles use mpv chapters (above).
+                        sc.load(listOf(
                             SkipSegment(SkipSegmentType.INTRO, 10_000L, 38_000L, "introdb"),
                             SkipSegment(SkipSegmentType.CREDITS, dur - 20_000L, dur, "introdb")
                         ))
                         segmentsLoaded = true
                     }
-                    if (segmentsLoaded) {
-                        when (val st = skipCtrl.evaluate(pos)) {
+                    val skipView = skipPill!!
+                    val card = upNextCard!!
+                    if (segmentsLoaded && player.fileLoaded) {
+                        when (val st = sc.evaluate(pos)) {
                             is SkipOverlayState.AutoSkip -> {
                                 player.seekTo(st.targetMs)
-                                skipPill.visibility = View.GONE
+                                skipView.visibility = View.GONE
                             }
                             is SkipOverlayState.Prompt -> {
-                                skipLabel.text = st.label
-                                skipPill.setOnClickListener {
-                                    skipCtrl.markSkipped(st.segment)
+                                skipLabel!!.text = st.label
+                                skipView.setOnClickListener {
+                                    sc.markSkipped(st.segment)
                                     player.seekTo(st.segment.endMs)
-                                    skipPill.visibility = View.GONE
+                                    skipView.visibility = View.GONE
                                 }
-                                skipPill.visibility = View.VISIBLE
+                                skipView.visibility = View.VISIBLE
                             }
-                            SkipOverlayState.Hidden -> skipPill.visibility = View.GONE
+                            SkipOverlayState.Hidden -> skipView.visibility = View.GONE
                         }
-                        when (val n = nextCtrl.evaluate(pos, dur, skipCtrl.creditsStartMs(), pos)) {
+                    } else {
+                        skipView.visibility = View.GONE
+                    }
+                    if (player.fileLoaded && dur > 0L) {
+                        when (val n = nc.evaluate(pos, dur, sc.creditsStartMs(), pos)) {
                             is NextEpisodeOverlayState.UpNext -> {
-                                upNextTitle.text = n.next.displayTitle()
-                                upNextSub.text = n.secondsRemaining?.let { "Playing in ${it}s" } ?: "Ready"
-                                upNextCard.visibility = View.VISIBLE
-                                skipPill.visibility = View.GONE
+                                upNextTitle!!.text = n.next.displayTitle()
+                                upNextSub!!.text = n.secondsRemaining?.let { "Playing in ${it}s" } ?: "Ready"
+                                if (card.visibility != View.VISIBLE && !controlsVisible) playNextPill?.requestFocus()
+                                card.visibility = View.VISIBLE
+                                skipView.visibility = View.GONE
                             }
                             is NextEpisodeOverlayState.TriggerPlay -> {
                                 Toast.makeText(this@CosmiStreamActivity, "Playing ${n.next.displayTitle()}", Toast.LENGTH_SHORT).show()
-                                nextCtrl.cancel()
-                                upNextCard.visibility = View.GONE
+                                nc.cancel()
+                                card.visibility = View.GONE
                                 player.seekTo(0)
                             }
-                            NextEpisodeOverlayState.Hidden -> upNextCard.visibility = View.GONE
+                            NextEpisodeOverlayState.Hidden -> card.visibility = View.GONE
                         }
                     }
-                    mainHandler.postDelayed(this, 500L)
                 }
+                mainHandler.postDelayed(this, 500L)
             }
-            playerTickRunnable = tick
-            mainHandler.post(tick)
         }
+        playerTickRunnable = tick
+        mainHandler.post(tick)
 
         playerExit = onExit
-        backAction = { onExit() }
+        backAction = {
+            if (sheet.visibility == View.VISIBLE) closeSheet() else onExit()
+        }
         rootContainer.removeAllViews()
         rootContainer.addView(stage)
-        playerView.requestFocus()
+        showControls(playBtn)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handler = playerKeyHandler
+        if (handler != null && handler(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** "1:02:03" / "4:05". */
+    private fun formatTime(ms: Long): String {
+        val total = (ms.coerceAtLeast(0L) / 1000L)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
+        else String.format(java.util.Locale.US, "%d:%02d", m, s)
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1_000_000_000.0)
+        bytes >= 1_000_000L -> String.format(java.util.Locale.US, "%.0f MB", bytes / 1_000_000.0)
+        bytes >= 1_000L -> "${bytes / 1_000} KB"
+        else -> "$bytes B"
     }
 
     private fun formatRate(bytesPerSec: Int): String = when {
@@ -3769,12 +4294,18 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
+        playerKeyHandler = null
+        playerHideRunnable?.let { mainHandler.removeCallbacks(it) }
+        playerHideRunnable = null
         val recorder = progressRecorder
         progressRecorder = null
-        val p = exo ?: return
-        runCatching { recorder?.invoke() }
+        val p = mpvPlayer ?: return
+        mpvPlayer = null
+        runCatching {
+            p.poll()
+            recorder?.invoke()
+        }
         p.release()
-        exo = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
@@ -3891,6 +4422,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val HOME_ROW_SIZE = 25
         private const val SEARCH_DEBOUNCE_MS = 400L
         private const val STREAM_CACHE_MS = 5 * 60_000L
+        private const val SEEK_STEP_MS = 10_000L
+        private const val LONG_SEEK_MS = 30_000L
+        private const val CONTROLS_HIDE_MS = 4_000L
+        private const val DELAY_STEP_MS = 100L
+        private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
         /** Made-up ids that older builds gave some samples, mapped to the corrected sample ids (one-time migration). */
         private val LEGACY_SAMPLE_IDS = mapOf(
             "tt4821368" to "tt4957236",

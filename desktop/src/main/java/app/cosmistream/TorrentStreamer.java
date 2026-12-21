@@ -66,8 +66,24 @@ final class TorrentStreamer {
 
   private TorrentStreamer() {}
 
-  /** Live statistics for the buffering UI. */
-  record Stats(int peers, int downloadRate, int bufferedPercent, float progress, String state) {}
+  /**
+   * Live statistics for the buffering / torrent-health UI.
+   *
+   * @param peers         connected peers (seeds included)
+   * @param seeds         connected seeds
+   * @param swarmSeeds    seeds in the swarm (tracker scrape, else known peers in the peer list; -1 unknown)
+   * @param swarmPeers    leechers in the swarm (same sources; -1 unknown)
+   * @param downloadRate  payload download rate, bytes/s
+   * @param uploadRate    payload upload rate, bytes/s
+   * @param bufferedPercent share of the first pieces of the file that are downloaded (startup buffer)
+   * @param progress      0..1 progress of the selected file's torrent (wanted pieces)
+   * @param availability  distributed copies of the torrent among connected peers (-1 when unknown)
+   * @param state         libtorrent state name
+   */
+  record Stats(int peers, int seeds, int swarmSeeds, int swarmPeers, int downloadRate, int uploadRate,
+               int bufferedPercent, float progress, float availability, String state) {
+    static final Stats STOPPED = new Stats(0, 0, -1, -1, 0, 0, 0, 0f, -1f, "stopped");
+  }
 
   static Path cacheRoot() {
     String xdg = System.getenv("XDG_CACHE_HOME");
@@ -130,7 +146,12 @@ final class TorrentStreamer {
       SettingsPack sp = new SettingsPack();
       sp.setEnableDht(true);
       sp.connectionsLimit(200);
-      sm.start(new SessionParams(sp));
+      SessionParams params = new SessionParams(sp);
+      // POSIX disk I/O instead of libtorrent 2's mmap storage: the mmap backend installs process-wide
+      // SIGSEGV/SIGBUS handlers that replace the JVM's own, which crashes the JVM (seen when stopping
+      // the session after the Swing UI is up).
+      params.setPosixDiskIO();
+      sm.start(params);
       session = sm;
     }
     // Without "Seed while watching" upload is capped to a trickle (needed for peer reciprocity).
@@ -359,14 +380,19 @@ final class TorrentStreamer {
 
     Stats stats() {
       try {
-        TorrentStatus st = th.status();
+        TorrentStatus st = th.status(TorrentHandle.QUERY_DISTRIBUTED_COPIES);
         int want = Math.min(6, lastPiece - firstPiece + 1);
         int have = 0;
         for (int i = 0; i < want; i++) if (th.havePiece(firstPiece + i)) have++;
-        return new Stats(st.numPeers(), st.downloadPayloadRate(), want == 0 ? 100 : have * 100 / want,
-            st.progress(), String.valueOf(st.state()));
+        // numComplete/numIncomplete come from tracker scrapes (-1 when no tracker reported them);
+        // fall back to the peers libtorrent knows about (DHT/PEX/trackers), connected or not.
+        int swarmSeeds = st.numComplete() >= 0 ? st.numComplete() : st.listSeeds();
+        int swarmPeers = st.numIncomplete() >= 0 ? st.numIncomplete() : Math.max(0, st.listPeers() - st.listSeeds());
+        return new Stats(st.numPeers(), st.numSeeds(), swarmSeeds, swarmPeers, st.downloadPayloadRate(),
+            st.uploadPayloadRate(), want == 0 ? 100 : have * 100 / want, st.progress(), st.distributedCopies(),
+            String.valueOf(st.state()));
       } catch (Throwable t) {
-        return new Stats(0, 0, 0, 0f, "stopped");
+        return Stats.STOPPED;
       }
     }
 
@@ -596,7 +622,8 @@ final class TorrentStreamer {
     System.out.println("URL " + s.url());
     for (int i = 0; i < 600; i++) {
       Stats st = s.stats();
-      System.out.println("stats peers=" + st.peers() + " rate=" + st.downloadRate() + " buffered=" + st.bufferedPercent() + "% progress=" + st.progress());
+      System.out.println("stats peers=" + st.peers() + " seeds=" + st.seeds() + " swarm=" + st.swarmSeeds() + "/" + st.swarmPeers()
+          + " avail=" + st.availability() + " up=" + st.uploadRate() + " rate=" + st.downloadRate() + " buffered=" + st.bufferedPercent() + "% progress=" + st.progress());
       Thread.sleep(2000);
       if (args.length > 1 && i * 2 >= Integer.parseInt(args[1])) break;
     }

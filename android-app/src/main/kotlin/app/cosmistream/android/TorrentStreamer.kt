@@ -3,9 +3,12 @@ package app.cosmistream.android
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
+import org.libtorrent4j.SessionParams
+import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.TorrentStatus
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
@@ -31,7 +34,28 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class TorrentStreamer(private val cacheRoot: File) {
 
-    data class Status(val stage: String, val peers: Int, val downloadBytesPerSec: Int, val bufferedPercent: Int)
+    /**
+     * Engine snapshot. [peers]/[seeds] are connected peers (seeds included in [peers]); [swarmPeers]/[swarmSeeds]
+     * are the tracker-reported swarm size (-1 when unknown); [availability] is libtorrent's distributed copies
+     * (-1 when unknown); [progressPercent] is how much of the chosen file is on disk.
+     */
+    data class Status(
+        val stage: String,
+        val peers: Int,
+        val downloadBytesPerSec: Int,
+        val bufferedPercent: Int,
+        val seeds: Int = 0,
+        val uploadBytesPerSec: Int = 0,
+        val progressPercent: Int = 0,
+        val swarmPeers: Int = -1,
+        val swarmSeeds: Int = -1,
+        val availability: Float = -1f,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L
+    ) {
+        /** 0..4 bars of "peer strength" for the player's signal indicator. */
+        val signalBars: Int get() = TorrentStreamer.signalBars(peers, seeds, downloadBytesPerSec)
+    }
 
     interface Callbacks {
         fun onStatus(status: Status)
@@ -74,7 +98,9 @@ class TorrentStreamer(private val cacheRoot: File) {
         try {
             dataDir.mkdirs()
             val sm = session ?: SessionManager(false).also {
-                it.start()
+                // POSIX disk I/O instead of libtorrent 2's mmap storage, which installs process-wide
+                // SIGSEGV/SIGBUS handlers (on desktop this crashed the JVM; avoid it on ART too).
+                it.start(SessionParams(SettingsPack()).apply { setPosixDiskIO() })
                 val keep = synchronized(lock) {
                     if (!shutDown) { session = it; true } else false
                 }
@@ -140,7 +166,7 @@ class TorrentStreamer(private val cacheRoot: File) {
                     if (!stopped.get()) cb.onError("Torrent error: ${st.errorCode().getMessage()}")
                     return
                 }
-                cb.onStatus(Status("Buffering", st.numPeers(), st.downloadRate(), have * 100 / needed.size))
+                cb.onStatus(statusOf("Buffering", st, have * 100 / needed.size))
                 if (have == needed.size) break
                 Thread.sleep(500)
             }
@@ -167,7 +193,7 @@ class TorrentStreamer(private val cacheRoot: File) {
                     if (!stopped.get()) cb.onError("Torrent error: ${st.errorCode().getMessage()}")
                     return
                 }
-                cb.onStatus(Status("Streaming", st.numPeers(), st.downloadRate(), (st.progress() * 100).toInt()))
+                cb.onStatus(statusOf("Streaming", st, (st.progress() * 100).toInt()))
                 Thread.sleep(1000)
             }
         } catch (e: InterruptedException) {
@@ -375,6 +401,26 @@ class TorrentStreamer(private val cacheRoot: File) {
         runCatching { sm?.stop() }
     }
 
+    private fun statusOf(stage: String, st: TorrentStatus, bufferedPercent: Int): Status {
+        // Scrape counts (numComplete/numIncomplete) are -1 until a tracker answers; fall back to the peer list.
+        val swarmSeeds = st.numComplete().takeIf { it >= 0 } ?: st.listSeeds()
+        val swarmLeechers = st.numIncomplete().takeIf { it >= 0 } ?: (st.listPeers() - st.listSeeds()).coerceAtLeast(0)
+        return Status(
+            stage = stage,
+            peers = st.numPeers(),
+            downloadBytesPerSec = st.downloadPayloadRate(),
+            bufferedPercent = bufferedPercent.coerceIn(0, 100),
+            seeds = st.numSeeds(),
+            uploadBytesPerSec = st.uploadPayloadRate(),
+            progressPercent = (st.progress() * 100).toInt().coerceIn(0, 100),
+            swarmPeers = swarmSeeds + swarmLeechers,
+            swarmSeeds = swarmSeeds,
+            availability = st.distributedCopies(),
+            downloadedBytes = st.totalWantedDone(),
+            totalBytes = st.totalWanted()
+        )
+    }
+
     private fun randomToken(): String {
         val b = ByteArray(16)
         SecureRandom().nextBytes(b)
@@ -397,6 +443,28 @@ class TorrentStreamer(private val cacheRoot: File) {
             "udp://exodus.desync.com:6969/announce",
             "udp://open.demonii.com:1337/announce"
         )
+
+        /**
+         * Peer strength in bars (0..4): the mean of a seed score and a speed score, rounded up,
+         * so a well-seeded but idle torrent and a fast torrent with few seeds both read as healthy.
+         */
+        fun signalBars(peers: Int, seeds: Int, downloadBytesPerSec: Int): Int {
+            if (peers <= 0) return 0
+            val bySeeds = when {
+                seeds >= 10 -> 4
+                seeds >= 5 -> 3
+                seeds >= 2 -> 2
+                else -> 1
+            }
+            val bySpeed = when {
+                downloadBytesPerSec >= 2_000_000 -> 4
+                downloadBytesPerSec >= 700_000 -> 3
+                downloadBytesPerSec >= 150_000 -> 2
+                downloadBytesPerSec > 0 -> 1
+                else -> 0
+            }
+            return ((bySeeds + bySpeed + 1) / 2).coerceIn(1, 4)
+        }
 
         fun isVideo(name: String) = name.substringAfterLast('.', "").lowercase() in VIDEO_EXT
 
