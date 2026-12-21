@@ -74,6 +74,11 @@ final class StremioAddons {
 
   /** GET with timeouts (covering the whole body, not just the headers) and a hard byte cap. */
   static String fetchText(String url) throws IOException {
+    return new String(fetchBytes(url, "application/json", MAX_BYTES), StandardCharsets.UTF_8);
+  }
+
+  /** As {@link #fetchText} but returns raw bytes (e.g. images), capped at {@code maxBytes}. */
+  static byte[] fetchBytes(String url, String accept, int maxBytes) throws IOException {
     URI uri;
     try {
       uri = new URI(url);
@@ -84,14 +89,14 @@ final class StremioAddons {
     if (!scheme.equals("https") && !scheme.equals("http")) throw new IOException("Only http(s) URLs are supported");
     HttpRequest req = HttpRequest.newBuilder(uri)
         .timeout(REQUEST_TIMEOUT)
-        .header("Accept", "application/json")
+        .header("Accept", accept)
         .header("User-Agent", "CosmiStream")
         .GET().build();
-    CompletableFuture<HttpResponse<byte[]>> f = HTTP.sendAsync(req, info -> new CappedBody(MAX_BYTES));
+    CompletableFuture<HttpResponse<byte[]>> f = HTTP.sendAsync(req, info -> new CappedBody(maxBytes));
     try {
       HttpResponse<byte[]> resp = f.get(REQUEST_TIMEOUT.toSeconds() + 10, TimeUnit.SECONDS);
       if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode());
-      return new String(resp.body(), StandardCharsets.UTF_8);
+      return resp.body();
     } catch (InterruptedException ex) {
       f.cancel(true);
       Thread.currentThread().interrupt();

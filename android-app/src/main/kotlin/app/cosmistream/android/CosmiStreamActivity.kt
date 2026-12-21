@@ -95,42 +95,66 @@ class CosmiStreamActivity : AppCompatActivity() {
     private data class ShowItem(
         val id: String,
         val title: String,
+        /** "Movie" or "Series". */
         val type: String,
         val year: Int,
+        /** IMDb rating ("8.4"), or "" when unknown. */
         val rating: String,
-        val quality: String,
         val genre: String,
-        val language: String,
-        val duration: String,
         val synopsis: String,
-        val epCode: String?,
-        val nextEpCode: String?,
-        val nextEpTitle: String?,
-        val progress: Int,
-        val artTopHex: String,
-        val artBottomHex: String,
-        /** Openly licensed sample stream used for the built-in demo catalog. */
-        val streamUrl: String
+        /** "1h 54m" / "42m", or "" when unknown. */
+        val duration: String = "",
+        val quality: String = "",
+        val language: String = "",
+        val releaseInfo: String = if (year > 0) year.toString() else "",
+        val genres: List<String> = if (genre.isBlank()) emptyList() else listOf(genre),
+        val cast: List<String> = emptyList(),
+        val poster: String? = null,
+        val background: String? = null,
+        /** Real episodes from Cinemeta meta (series only); empty until [metaLoaded]. */
+        val videos: List<CinemetaVideo> = emptyList(),
+        /** True once the full Cinemeta meta (description, cast, episodes) has been merged in. */
+        val metaLoaded: Boolean = false,
+        /** False for stubs built from a bare id (old library entry, deep link) whose movie/series type is unknown. */
+        val typeKnown: Boolean = true,
+        /** Episode to resume / play ("S01E02"); per-entry state, never stored in [knownItems]. */
+        val epCode: String? = null,
+        val epTitle: String? = null,
+        val nextEpCode: String? = null,
+        val nextEpTitle: String? = null,
+        val progress: Int = 0,
+        val artTopHex: String = artPalette(id).first,
+        val artBottomHex: String = artPalette(id).second,
+        /** Openly licensed sample stream; only set for the built-in offline samples. */
+        val streamUrl: String? = null
     ) {
         val isSeries: Boolean get() = type.equals("Series", ignoreCase = true)
+        val isSample: Boolean get() = streamUrl != null
+        /** Stremio content type used by Cinemeta and stream add-ons. */
+        val stremioType: String get() = if (isSeries) "series" else "movie"
+        val hasImdbId: Boolean get() = id.length > 2 && id.startsWith("tt") && id.substring(2).all { it.isDigit() }
         val seed: Int get() = id.hashCode()
-
-        /** Minutes remaining based on [progress] and a "1h 54m" / "42m" duration string. */
-        fun minutesLeft(): Int {
-            val h = Regex("""(\d+)h""").find(duration)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-            val m = Regex("""(\d+)m""").find(duration)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-            return ((h * 60 + m) * (100 - progress) / 100).coerceAtLeast(1)
-        }
-
-        /** "S01E02" -> "S1 E2". */
-        fun shortEp(code: String?): String? {
-            if (code == null) return null
-            val m = Regex("""S(\d+)E(\d+)""").find(code) ?: return code
-            return "S${m.groupValues[1].toInt()} E${m.groupValues[2].toInt()}"
-        }
     }
 
-    private data class EpisodeRow(val number: Int, val title: String, val duration: String, val airDate: String, val overview: String, val watched: Boolean)
+    /** A continue-watching entry (persisted as JSON under "watch_progress"). */
+    private data class WatchRecord(
+        val id: String,
+        /** Stremio type: "movie" / "series". */
+        val type: String,
+        val title: String,
+        val poster: String?,
+        val background: String?,
+        val season: Int,
+        val episode: Int,
+        val epTitle: String?,
+        val positionMs: Long,
+        val durationMs: Long,
+        val updated: Long
+    ) {
+        val percent: Int get() = if (durationMs > 0) (positionMs * 100 / durationMs).toInt().coerceIn(0, 100) else 0
+        val epCode: String? get() = if (season > 0 && episode > 0) episodeCode(season, episode) else null
+        val minutesLeft: Int get() = ((durationMs - positionMs) / 60_000L).toInt().coerceAtLeast(1)
+    }
 
     private data class AddonRow(
         val id: String,
@@ -141,31 +165,35 @@ class CosmiStreamActivity : AppCompatActivity() {
         val protected: Boolean
     )
 
-    private val catalog = listOf(
-        ShowItem("tt1727587", "Sintel", "Series", 2026, "8.9", "4K · DV", "Fantasy", "EN", "42m",
+    /**
+     * Offline fallback: Blender open movies with openly licensed sample streams. Shown only when Cinemeta
+     * can't be reached. Titles without a known IMDb id use local "blender:" ids (no add-on lookups for them).
+     */
+    private val sampleCatalog = listOf(
+        ShowItem("tt1727587", "Sintel", "Movie", 2010, "", "Fantasy",
             "A lone wanderer crosses frozen realms searching for the dragon she once rescued.",
-            "S01E02", "S01E03", "The Obsidian Gate", 64, "#7A2B45", "#12162A", SAMPLE_SINTEL),
-        ShowItem("tt2285752", "Tears of Steel", "Movie", 2025, "8.4", "4K · HDR10", "Sci-Fi", "EN", "1h 54m",
+            duration = "14m", quality = "Sample", language = "EN", artTopHex = "#7A2B45", artBottomHex = "#12162A", streamUrl = SAMPLE_SINTEL),
+        ShowItem("tt2285752", "Tears of Steel", "Movie", 2012, "", "Sci-Fi",
             "Scientists race to rewrite a crucial memory inside a neon-drenched Amsterdam.",
-            null, null, null, 38, "#1A4A70", "#0D1222", SAMPLE_TEARS),
-        ShowItem("tt4821368", "Cosmos Laundromat", "Series", 2026, "8.7", "4K · HDR10+", "Sci-Fi", "EN", "38m",
+            duration = "12m", quality = "Sample", language = "EN", artTopHex = "#1A4A70", artBottomHex = "#0D1222", streamUrl = SAMPLE_TEARS),
+        ShowItem("tt4957236", "Cosmos Laundromat", "Movie", 2015, "", "Sci-Fi",
             "A strange traveler offers a chance to live any life across infinite worlds.",
-            "S01E04", "S01E05", "First Cycle", 82, "#3A3488", "#101428", SAMPLE_BUNNY),
-        ShowItem("tt9054692", "Spring", "Movie", 2024, "8.6", "4K · HDR10", "Animation", "EN", "1h 28m",
+            duration = "12m", quality = "Sample", language = "EN", artTopHex = "#3A3488", artBottomHex = "#101428", streamUrl = SAMPLE_BUNNY),
+        ShowItem("blender:spring", "Spring", "Movie", 2019, "", "Animation",
             "A shepherdess and her hound confront ancient spirits above the mist.",
-            null, null, null, 0, "#24635A", "#0F1822", SAMPLE_BIPBOP),
-        ShowItem("tt2184991", "Charge", "Series", 2026, "8.5", "4K · DV", "Action", "EN", "48m",
-            "An intruder outsmarts autonomous guardians inside an orbital power plant.",
-            "S02E01", "S02E02", "High Voltage", 21, "#7A4A1C", "#131524", SAMPLE_BIPBOP),
-        ShowItem("tt0807840", "Elephants Dream", "Movie", 2023, "8.1", "1080p", "Sci-Fi", "EN", "1h 42m",
+            duration = "8m", quality = "Sample", language = "EN", artTopHex = "#24635A", artBottomHex = "#0F1822", streamUrl = SAMPLE_BIPBOP),
+        ShowItem("blender:charge", "Charge", "Movie", 2022, "", "Action",
+            "An intruder outsmarts autonomous guardians inside a heavily guarded power plant.",
+            duration = "4m", quality = "Sample", language = "EN", artTopHex = "#7A4A1C", artBottomHex = "#131524", streamUrl = SAMPLE_BIPBOP),
+        ShowItem("tt0807840", "Elephants Dream", "Movie", 2006, "", "Sci-Fi",
             "Two explorers navigate the impossible gears and surreal corridors of an endless living machine.",
-            null, null, null, 0, "#4A3F7A", "#0E1120", SAMPLE_TEARS),
-        ShowItem("tt1254207", "Big Buck Bunny", "Movie", 2024, "8.0", "4K · SDR", "Animation", "EN", "1h 12m",
+            duration = "11m", quality = "Sample", language = "EN", artTopHex = "#4A3F7A", artBottomHex = "#0E1120", streamUrl = SAMPLE_TEARS),
+        ShowItem("tt1254207", "Big Buck Bunny", "Movie", 2008, "", "Animation",
             "A peaceful woodland morning turns into an inventive chain of slapstick contraptions.",
-            null, null, null, 0, "#2F6B3F", "#0E181C", SAMPLE_BUNNY),
-        ShowItem("tt3091421", "Wing It!", "Series", 2025, "8.3", "4K · HDR10", "Comedy", "EN", "30m",
+            duration = "10m", quality = "Sample", language = "EN", artTopHex = "#2F6B3F", artBottomHex = "#0E181C", streamUrl = SAMPLE_BUNNY),
+        ShowItem("blender:wing-it", "Wing It!", "Movie", 2023, "", "Comedy",
             "An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket.",
-            "S01E01", "S01E02", "Booster Ignition", 0, "#74407A", "#121324", SAMPLE_BIPBOP)
+            duration = "4m", quality = "Sample", language = "EN", artTopHex = "#74407A", artBottomHex = "#121324", streamUrl = SAMPLE_BIPBOP)
     )
 
     private val builtInAddons = listOf(
@@ -198,7 +226,12 @@ class CosmiStreamActivity : AppCompatActivity() {
      * cache dir) and is only shutdown() — never shutdownNow() — on destroy, so queued teardown still runs.
      */
     private val torrentExecutor = Executors.newSingleThreadExecutor()
+    /** Cinemeta catalog / search / meta requests (kept apart from slow add-on stream lookups on [executor]). */
+    private val netExecutor = Executors.newFixedThreadPool(3)
+    /** Poster / backdrop downloads and decoding. */
+    private val imageExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val images by lazy { ImageLoader(imageExecutor, mainHandler, USER_AGENT) }
     private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
 
     private var activeTab = Tab.HOME
@@ -244,7 +277,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var activeTheme: AppTheme = AppTheme.BUILT_IN.first()
     private var customThemes = mutableListOf<AppTheme>()
     private var customWebSources = mutableListOf<WebSource>()
-    private var libraryIds = mutableSetOf("tt1727587", "tt4821368")
+    private var libraryIds = mutableSetOf<String>()
     private var installedAddons = mutableSetOf("core.introdb", "core.stremio", "community.cinemeta")
     private var customAddonUrls = mutableSetOf<String>()
     private var latestVersion: String? = null
@@ -257,6 +290,28 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Exit action of the currently open player; used to leave the player when the app is backgrounded. */
     private var playerExit: (() -> Unit)? = null
     private var heroRotateRunnable: Runnable? = null
+    private var heroItems: List<ShowItem> = emptyList()
+
+    // Cinemeta catalog state (main thread only)
+    private enum class CatalogState { LOADING, READY, FAILED }
+    private var catalogState = CatalogState.LOADING
+    private var catalogError: String? = null
+    private var catalogRequest = 0
+    private var topMovies: List<ShowItem> = emptyList()
+    private var topSeries: List<ShowItem> = emptyList()
+    /** Every title seen so far by id (samples, catalogs, search, meta, persisted cache) so bare ids still resolve. */
+    private val knownItems = HashMap<String, ShowItem>()
+    private val metaInFlight = HashMap<String, MutableList<(ShowItem?, String?) -> Unit>>()
+    private val searchCache = LinkedHashMap<String, List<ShowItem>>()
+    private val searchErrors = HashMap<String, String>()
+    private var searchRunnable: Runnable? = null
+    private val libraryRefresh = Runnable { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() }
+    /** Add-on stream results by "type|videoId|manifests" with the time they were fetched. */
+    private val streamCache = HashMap<String, Triple<Long, List<AddonStream>, List<String>>>()
+    private var watchRecords = mutableListOf<WatchRecord>()
+    /** Saves the open player's position into [watchRecords]; invoked once when the player is released. */
+    private var progressRecorder: (() -> Unit)? = null
+    private var detailsSerial = 0
 
     private var topInset = 0
     private var bottomInset = 0
@@ -275,6 +330,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedState()
+        loadCatalogs()
         deepLinkNotice = parseMediaDeepLink(intent?.data)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -343,7 +399,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         releasePlayer()
         stopPlayerTick()
         stopHeroRotation()
+        searchRunnable?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.removeCallbacks(libraryRefresh)
         executor.shutdownNow()
+        netExecutor.shutdownNow()
+        imageExecutor.shutdownNow()
         // Lets the queued torrent shutdown (session, HTTP server, cache) finish on its own thread.
         torrentExecutor.shutdown()
     }
@@ -375,6 +435,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         val savedThemeId = prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID
         activeTheme = allThemes().firstOrNull { it.id == savedThemeId } ?: AppTheme.BUILT_IN.first()
         prefs.getStringSet("library_ids", null)?.let { libraryIds = it.toMutableSet() }
+        if (!prefs.getBoolean("library_migrated_v2", false)) {
+            // Older builds gave some built-in samples made-up IMDb ids; point saved entries at the fixed sample ids.
+            // Runs once, so a real title that happens to share one of those ids can be added later.
+            val migrated = libraryIds.map { LEGACY_SAMPLE_IDS[it] ?: it }.toMutableSet()
+            val ed = prefs.edit().putBoolean("library_migrated_v2", true)
+            if (migrated != libraryIds) {
+                libraryIds = migrated
+                ed.putStringSet("library_ids", libraryIds.toSet())
+            }
+            ed.apply()
+        }
+        knownItems.clear()
+        for (sample in sampleCatalog) knownItems[sample.id] = sample
+        loadItemCache()
+        loadWatchRecords()
         prefs.getStringSet("installed_addons", null)?.let { installedAddons = it.toMutableSet() }
         prefs.getStringSet("custom_addon_urls", null)?.let { customAddonUrls = it.toMutableSet() }
         val savedProfiles = prefs.getStringSet("profiles", null)?.filter { it.isNotBlank() }?.sorted()
@@ -414,9 +489,139 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun toggleLibrary(item: ShowItem) {
-        if (item.id in libraryIds) libraryIds.remove(item.id) else libraryIds.add(item.id)
+        if (item.id in libraryIds) {
+            libraryIds.remove(item.id)
+        } else {
+            libraryIds.add(item.id)
+            if (item.id !in knownItems) knownItems[item.id] = stripEntryState(item)
+        }
         saveLibrary()
+        saveItemCache()
     }
+
+    /**
+     * Small per-title cache (type, name, artwork) for library entries, so they render with a title and poster
+     * offline and without a meta request. New key; "library_ids" keeps its old StringSet format.
+     */
+    private fun saveItemCache() {
+        val obj = JSONObject()
+        for (id in libraryIds) {
+            val entry = knownItems[id] ?: continue
+            if (entry.isSample || !entry.typeKnown) continue
+            obj.put(id, JSONObject().apply {
+                put("type", entry.stremioType)
+                put("name", entry.title)
+                put("year", entry.year)
+                put("releaseInfo", entry.releaseInfo)
+                put("rating", entry.rating)
+                put("genre", entry.genre)
+                entry.poster?.let { u -> put("poster", u) }
+                entry.background?.let { u -> put("background", u) }
+            })
+        }
+        prefs.edit().putString("item_cache", obj.toString()).apply()
+    }
+
+    private fun loadItemCache() {
+        val raw = prefs.getString("item_cache", null) ?: return
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            if (id in knownItems) continue
+            val o = obj.optJSONObject(id) ?: continue
+            val name = o.optString("name").takeIf { it.isNotBlank() } ?: continue
+            val genre = o.optString("genre")
+            knownItems[id] = ShowItem(
+                id = id,
+                title = name,
+                type = if (o.optString("type") == "series") "Series" else "Movie",
+                year = o.optInt("year", 0),
+                rating = o.optString("rating"),
+                genre = genre,
+                synopsis = "",
+                releaseInfo = o.optString("releaseInfo"),
+                poster = o.optString("poster").takeIf { it.startsWith("http") },
+                background = o.optString("background").takeIf { it.startsWith("http") }
+            )
+        }
+    }
+
+    private fun loadWatchRecords() {
+        watchRecords.clear()
+        val raw = prefs.getString("watch_progress", null) ?: return
+        val arr = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+            watchRecords += WatchRecord(
+                id = id,
+                type = if (o.optString("type") == "series") "series" else "movie",
+                title = o.optString("title").ifBlank { id },
+                poster = o.optString("poster").takeIf { it.startsWith("http") },
+                background = o.optString("background").takeIf { it.startsWith("http") },
+                season = o.optInt("season", 0),
+                episode = o.optInt("episode", 0),
+                epTitle = o.optString("epTitle").takeIf { it.isNotBlank() },
+                positionMs = o.optLong("positionMs", 0L),
+                durationMs = o.optLong("durationMs", 0L),
+                updated = o.optLong("updated", 0L)
+            )
+        }
+        watchRecords.sortByDescending { it.updated }
+    }
+
+    private fun saveWatchRecords() {
+        val arr = org.json.JSONArray()
+        for (r in watchRecords) {
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("type", r.type)
+                put("title", r.title)
+                r.poster?.let { put("poster", it) }
+                r.background?.let { put("background", it) }
+                put("season", r.season)
+                put("episode", r.episode)
+                r.epTitle?.let { put("epTitle", it) }
+                put("positionMs", r.positionMs)
+                put("durationMs", r.durationMs)
+                put("updated", r.updated)
+            })
+        }
+        prefs.edit().putString("watch_progress", arr.toString()).apply()
+    }
+
+    /** Called when a player showing [item] is released: remember where playback stopped. */
+    private fun recordProgress(item: ShowItem, positionMs: Long, durationMs: Long) {
+        if (durationMs == C.TIME_UNSET || durationMs <= 0L || positionMs < 0L) return
+        val percent = positionMs * 100 / durationMs
+        val ep = parseEp(item.epCode)
+        when {
+            percent >= 95 -> watchRecords.removeAll { it.id == item.id }
+            positionMs >= 30_000L -> {
+                watchRecords.removeAll { it.id == item.id }
+                watchRecords.add(0, WatchRecord(
+                    id = item.id,
+                    type = item.stremioType,
+                    title = item.title,
+                    poster = item.poster,
+                    background = item.background,
+                    season = ep?.first ?: 0,
+                    episode = ep?.second ?: 0,
+                    epTitle = item.epTitle,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    updated = System.currentTimeMillis()
+                ))
+                while (watchRecords.size > 30) watchRecords.removeAt(watchRecords.lastIndex)
+            }
+            else -> return
+        }
+        saveWatchRecords()
+    }
+
+    private fun progressFor(item: ShowItem): Int =
+        watchRecords.firstOrNull { it.id == item.id }?.percent ?: item.progress
 
     private fun activeMetadataProviderFor(item: ShowItem): MetadataProvider {
         val override = prefs.getString("meta_override_${item.id}", null)
@@ -434,6 +639,244 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun saveCustomThemes() {
         val set = customThemes.map { AppTheme.toJson(it) }.toSet()
         prefs.edit().putStringSet("custom_themes", set).apply()
+    }
+
+    // endregion
+
+    // region Cinemeta catalog, meta & artwork
+
+    /** Runs Cinemeta work on [netExecutor]; silently dropped once the activity is destroyed. */
+    private fun runNet(task: () -> Unit) {
+        try {
+            netExecutor.execute { task() }
+        } catch (e: RejectedExecutionException) {
+            // Activity destroyed; nothing to deliver results to.
+        }
+    }
+
+    private fun friendlyError(t: Throwable): String = when (t) {
+        is java.net.UnknownHostException -> "No internet connection"
+        is java.net.SocketTimeoutException -> "The request timed out"
+        is java.net.ConnectException -> "Couldn't connect"
+        is org.json.JSONException -> "Unexpected response"
+        else -> t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+    }
+
+    /** Fetches the top movie and series catalogs; re-renders the shell when they arrive. */
+    private fun loadCatalogs() {
+        val request = ++catalogRequest
+        catalogState = CatalogState.LOADING
+        catalogError = null
+        runNet {
+            val movies = runCatching { Cinemeta.topCatalog("movie", USER_AGENT) }
+            val series = runCatching { Cinemeta.topCatalog("series", USER_AGENT) }
+            mainHandler.post {
+                if (isDestroyed || request != catalogRequest) return@post
+                val m = movies.getOrNull().orEmpty()
+                val sr = series.getOrNull().orEmpty()
+                val failure = movies.exceptionOrNull() ?: series.exceptionOrNull()
+                if (m.isEmpty() && sr.isEmpty()) {
+                    catalogState = CatalogState.FAILED
+                    catalogError = failure?.let { friendlyError(it) } ?: "Cinemeta returned an empty catalog"
+                } else {
+                    topMovies = m.map { remember(showItemFrom(it, knownItems[it.id], full = false)) }
+                    topSeries = sr.map { remember(showItemFrom(it, knownItems[it.id], full = false)) }
+                    catalogState = CatalogState.READY
+                    catalogError = failure?.let { "Some rows couldn't be loaded (${friendlyError(it)})" }
+                }
+                onCatalogChanged()
+            }
+        }
+    }
+
+    private fun retryCatalogs() {
+        images.clearFailures()
+        searchErrors.clear()
+        loadCatalogs()
+        renderShell()
+    }
+
+    private fun onCatalogChanged() {
+        if (screenTag != TAG_SHELL) return
+        // Don't rebuild Explore while the user is typing a search (it would reset the text field).
+        if (activeTab == Tab.HOME || activeTab == Tab.LIBRARY || (activeTab == Tab.EXPLORE && searchQuery.isBlank())) {
+            renderShell()
+        }
+    }
+
+    /** Stores [item] (without per-entry resume state) as the best-known copy of its id, and returns it. */
+    private fun remember(item: ShowItem): ShowItem {
+        val clean = stripEntryState(item)
+        val prev = knownItems[clean.id]
+        if (prev == null || !prev.metaLoaded || clean.metaLoaded) knownItems[clean.id] = clean
+        return clean
+    }
+
+    private fun stripEntryState(item: ShowItem): ShowItem =
+        item.copy(epCode = null, epTitle = null, nextEpCode = null, nextEpTitle = null, progress = 0)
+
+    /** Converts Cinemeta data to a [ShowItem], keeping anything [base] knows that the meta lacks. */
+    private fun showItemFrom(m: CinemetaMeta, base: ShowItem?, full: Boolean): ShowItem {
+        val year = Regex("""\d{4}""").find(m.releaseInfo)?.value?.toIntOrNull() ?: base?.year ?: 0
+        val rating = m.imdbRating.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0.0 } ?: base?.rating.orEmpty()
+        val (top, bottom) = artPalette(m.id)
+        return ShowItem(
+            id = m.id,
+            title = m.name,
+            type = if (m.type == "series") "Series" else "Movie",
+            year = year,
+            rating = rating,
+            genre = m.genres.firstOrNull() ?: base?.genre.orEmpty(),
+            synopsis = m.description.ifBlank { base?.synopsis.orEmpty() },
+            duration = formatRuntime(m.runtime).ifBlank { base?.duration.orEmpty() },
+            quality = base?.quality.orEmpty(),
+            language = base?.language.orEmpty(),
+            releaseInfo = m.releaseInfo.ifBlank { base?.releaseInfo.orEmpty() },
+            genres = m.genres.ifEmpty { base?.genres.orEmpty() },
+            cast = m.cast.ifEmpty { base?.cast.orEmpty() },
+            poster = m.poster ?: base?.poster,
+            background = m.background ?: base?.background,
+            videos = if (full) m.videos else base?.videos.orEmpty(),
+            metaLoaded = full || base?.metaLoaded == true,
+            typeKnown = true,
+            epCode = base?.epCode,
+            epTitle = base?.epTitle,
+            progress = base?.progress ?: 0,
+            artTopHex = base?.artTopHex ?: top,
+            artBottomHex = base?.artBottomHex ?: bottom,
+            streamUrl = base?.streamUrl
+        )
+    }
+
+    /** "49 min" / "2h 10min" -> "49m" / "2h 10m". */
+    private fun formatRuntime(raw: String): String {
+        if (raw.isBlank()) return ""
+        val h = Regex("""(\d+)\s*h""").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val m = Regex("""(\d+)\s*m""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+            ?: if (h == 0) raw.trim().toIntOrNull() ?: 0 else 0
+        val total = h * 60 + m
+        return when {
+            total <= 0 -> ""
+            total < 60 -> "${total}m"
+            total % 60 == 0 -> "${total / 60}h"
+            else -> "${total / 60}h ${total % 60}m"
+        }
+    }
+
+    /** Best-known item for [id], or a stub that the details screen completes from Cinemeta. */
+    private fun itemForId(id: String, type: String? = null, title: String? = null, poster: String? = null, background: String? = null): ShowItem =
+        knownItems[id] ?: ShowItem(
+            id = id,
+            title = title ?: id,
+            type = if (type == "series") "Series" else "Movie",
+            year = 0,
+            rating = "",
+            genre = "",
+            synopsis = "",
+            poster = poster,
+            background = background,
+            typeKnown = type != null
+        )
+
+    /**
+     * Fetches the full Cinemeta meta for [item] (cached in [knownItems]). Tries the item's type first, then the
+     * other one, so stubs of unknown type resolve too. [onDone] runs on the main thread with the merged item, or
+     * null and an error message.
+     */
+    private fun fetchMeta(item: ShowItem, onDone: (ShowItem?, String?) -> Unit) {
+        knownItems[item.id]?.takeIf { it.metaLoaded }?.let { onDone(it, null); return }
+        if (!item.hasImdbId) { onDone(null, "Cinemeta only knows titles by IMDb id"); return }
+        val id = item.id
+        metaInFlight[id]?.let { it += onDone; return }
+        metaInFlight[id] = mutableListOf(onDone)
+        val types = if (item.typeKnown && item.isSeries) listOf("series", "movie") else listOf("movie", "series")
+        val base = knownItems[id] ?: item
+        runNet {
+            var found: CinemetaMeta? = null
+            var error: Throwable? = null
+            for (t in types) {
+                try {
+                    found = Cinemeta.meta(t, id, USER_AGENT)
+                } catch (e: Exception) {
+                    error = e
+                    break
+                }
+                if (found != null) break
+            }
+            val meta = found
+            val err = error
+            mainHandler.post {
+                if (isDestroyed) return@post
+                val callbacks = metaInFlight.remove(id).orEmpty()
+                val result = meta?.let { remember(showItemFrom(it, base, full = true)) }
+                val message = when {
+                    result != null -> null
+                    err != null -> friendlyError(err)
+                    else -> "Cinemeta has no details for this title"
+                }
+                if (result != null && id in libraryIds) saveItemCache()
+                for (cb in callbacks) cb(result, message)
+            }
+        }
+    }
+
+    /**
+     * Shows [url] in [art] once downloaded (generated art stays visible while loading and on failure).
+     * Results are applied only if [art] still wants that URL and is still on screen.
+     */
+    private fun bindArt(art: ArtView, url: String?, reqW: Int, reqH: Int, onShown: (() -> Unit)? = null) {
+        art.tag = url
+        if (url.isNullOrBlank()) {
+            art.setImage(null)
+            return
+        }
+        val cached = images.get(url, reqW)
+        if (cached != null) {
+            art.setImage(cached)
+            onShown?.invoke()
+            return
+        }
+        art.setImage(null)
+        images.load(url, reqW, reqH) { bmp ->
+            if (bmp == null || isDestroyed || art.tag != url || !art.isAttachedToWindow) return@load
+            art.setImage(bmp, fadeIn = true)
+            onShown?.invoke()
+        }
+    }
+
+    /** Catalog status card (offline / partial failure) with a Retry action; nothing while loading or healthy. */
+    private fun catalogNotice(): View? {
+        val message = catalogError ?: return null
+        val failed = catalogState == CatalogState.FAILED
+        val bar = hbox().apply {
+            background = rounded(surfaceColor(), 20)
+            setPadding(dp(16), dp(14), dp(12), dp(14))
+            layoutParams = lp(MATCH, WRAP) { setMargins(dp(18), dp(18), dp(18), 0) }
+        }
+        bar.addView(iconTile(R.drawable.ic_info, 40))
+        val col = vbox().apply { setPadding(dp(14), 0, dp(10), 0) }
+        col.addView(text(if (failed) "Can't reach Cinemeta" else "Catalog partly loaded", 16f, textColor(), tfBold))
+        col.addView(text(if (failed) "$message. Showing the built-in sample films instead." else message,
+            13.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(3), 0, 0) })
+        bar.addView(col, lp(0, WRAP) { weight = 1f })
+        bar.addView(pill("Retry", primary = true) { retryCatalogs() })
+        return bar
+    }
+
+    private fun loadingBlock(message: String): View {
+        val col = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(40), dp(40), dp(40), dp(24))
+        }
+        col.addView(ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(accentColor())
+        }, lp(dp(36), dp(36)))
+        col.addView(text(message, 14.5f, mutedColor(), tfMedium).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+        })
+        return col
     }
 
     // endregion
@@ -596,6 +1039,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun resetTransientState() {
         screenTag = ""
+        searchRunnable?.let { mainHandler.removeCallbacks(it) }
+        searchRunnable = null
         stopPlayerTick()
         stopHeroRotation()
         releasePlayer()
@@ -603,6 +1048,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun renderShell() {
         resetTransientState()
+        screenTag = TAG_SHELL
         rerender = { renderShell() }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
@@ -1082,11 +1528,39 @@ class CosmiStreamActivity : AppCompatActivity() {
         val eyebrow: TextView,
         val title: TextView,
         val meta: TextView,
-        val synopsis: TextView
+        val synopsis: TextView,
+        val heightPx: Int
     )
+
+    /** Hero items: popular titles with a backdrop, alternating movies and series (samples when offline). */
+    private fun featuredItems(): List<ShowItem> = when (catalogState) {
+        CatalogState.LOADING -> emptyList()
+        CatalogState.FAILED -> sampleCatalog
+        CatalogState.READY -> {
+            val withArt = interleave(topMovies.filter { it.background != null }, topSeries.filter { it.background != null })
+            (withArt.ifEmpty { interleave(topMovies, topSeries) }).take(8)
+        }
+    }
+
+    private fun interleave(a: List<ShowItem>, b: List<ShowItem>): List<ShowItem> {
+        val out = ArrayList<ShowItem>(a.size + b.size)
+        val seen = HashSet<String>()
+        for (i in 0 until maxOf(a.size, b.size)) {
+            a.getOrNull(i)?.let { if (seen.add(it.id)) out += it }
+            b.getOrNull(i)?.let { if (seen.add(it.id)) out += it }
+        }
+        return out
+    }
+
+    /** Samples play directly; everything else opens details, where add-on streams are listed. */
+    private fun playOrDetails(item: ShowItem) {
+        if (item.streamUrl != null) openPlayerOverlay(item) else openDetailsView(item)
+    }
 
     private fun buildHome(body: LinearLayout) {
         val heroHeight = (screenH() * 0.66f).toInt().coerceIn(dp(440), dp(700))
+        heroItems = featuredItems()
+        if (heroIndex !in heroItems.indices) heroIndex = 0
         val hero = FrameLayout(this)
         val art = ArtView(this).setFade(bgColor(), 0.38f, topScrim = true)
         hero.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1126,7 +1600,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         play.addView(icon(R.drawable.ic_play, 24, onAccentColor()))
         play.addView(text("Play", 16f, onAccentColor(), tfBold).apply { setPadding(dp(6), 0, 0, 0) })
-        clickable(play) { openPlayerOverlay(catalog[heroIndex.mod(catalog.size)]) }
+        clickable(play) { heroItems.getOrNull(heroIndex)?.let { playOrDetails(it) } }
         val info = hbox().apply {
             gravity = Gravity.CENTER
             background = interactiveBg(Color.argb(70, 255, 255, 255), 14)
@@ -1134,9 +1608,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         info.addView(icon(R.drawable.ic_info, 22, Color.WHITE))
         info.addView(text("More info", 16f, Color.WHITE, tfBold).apply { setPadding(dp(8), 0, 0, 0) })
-        clickable(info) { openDetailsView(catalog[heroIndex.mod(catalog.size)]) }
+        clickable(info) { heroItems.getOrNull(heroIndex)?.let { openDetailsView(it) } }
         buttons.addView(play, lp(WRAP, dp(50)))
         buttons.addView(info, lp(WRAP, dp(50)) { marginStart = dp(10) })
+        if (heroItems.isEmpty()) buttons.visibility = View.INVISIBLE
 
         content.addView(segments, lp(MATCH, WRAP))
         content.addView(eyebrow)
@@ -1146,20 +1621,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         content.addView(buttons)
         hero.addView(content, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
 
-        val views = HeroViews(art, content, segments, eyebrow, title, meta, synopsis)
+        val views = HeroViews(art, content, segments, eyebrow, title, meta, synopsis, heroHeight)
         bindHero(views, animate = false)
 
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 if (kotlin.math.abs(velocityX) < kotlin.math.abs(velocityY) || kotlin.math.abs(velocityX) < 600f) return false
-                heroIndex = (heroIndex + if (velocityX < 0) 1 else -1).mod(catalog.size)
+                if (heroItems.isEmpty()) return false
+                heroIndex = (heroIndex + if (velocityX < 0) 1 else -1).mod(heroItems.size)
                 bindHero(views, animate = true)
                 scheduleHeroRotation(views)
                 return true
             }
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                openDetailsView(catalog[heroIndex.mod(catalog.size)])
+                heroItems.getOrNull(heroIndex)?.let { openDetailsView(it) }
                 return true
             }
         })
@@ -1170,41 +1646,87 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (latestVersion != null) body.addView(buildUpdateBanner())
         deepLinkNotice?.let { mediaId ->
             body.addView(text("Opened from link: $mediaId", 13f, accentColor(), tfMedium).apply {
-                setPadding(dp(20), dp(12), dp(20), 0)
+                setPadding(dp(20), dp(12), dp(20), dp(4))
+                background = interactiveBg(Color.TRANSPARENT, 8)
+                clickable(this) { openDetailsView(itemForId(mediaId)) }
             })
         }
+        catalogNotice()?.let { body.addView(it) }
 
-        val continueItems = catalog.filter { it.progress > 0 }
+        val continueItems = continueWatching()
         if (continueItems.isNotEmpty()) {
             body.addView(sectionTitle("Keep watching"))
             body.addView(continueRow(continueItems))
         }
-        body.addView(sectionTitle("Top rated", "More") { discoverSort = "Top rated"; switchTab(Tab.EXPLORE) })
-        body.addView(posterRow(catalog.sortedByDescending { it.rating }))
-        body.addView(sectionTitle("Series", "More") { discoverType = "Series"; switchTab(Tab.EXPLORE) })
-        body.addView(posterRow(catalog.filter { it.isSeries }))
-        body.addView(sectionTitle("Movies", "More") { discoverType = "Movies"; switchTab(Tab.EXPLORE) })
-        body.addView(posterRow(catalog.filter { !it.isSeries }))
+        when (catalogState) {
+            CatalogState.LOADING -> body.addView(loadingBlock("Loading popular titles from Cinemeta…"))
+            CatalogState.FAILED -> {
+                body.addView(sectionTitle("Sample films", "More") { switchTab(Tab.EXPLORE) })
+                body.addView(posterRow(sampleCatalog))
+            }
+            CatalogState.READY -> {
+                val topRated = (topMovies + topSeries)
+                    .filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+                    .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+                    .take(HOME_ROW_SIZE)
+                if (topRated.isNotEmpty()) {
+                    body.addView(sectionTitle("Top rated", "More") { discoverType = "All"; discoverSort = "Top rated"; switchTab(Tab.EXPLORE) })
+                    body.addView(posterRow(topRated))
+                }
+                if (topSeries.isNotEmpty()) {
+                    body.addView(sectionTitle("Popular series", "More") { discoverType = "Series"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
+                    body.addView(posterRow(topSeries.take(HOME_ROW_SIZE)))
+                }
+                if (topMovies.isNotEmpty()) {
+                    body.addView(sectionTitle("Popular movies", "More") { discoverType = "Movies"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
+                    body.addView(posterRow(topMovies.take(HOME_ROW_SIZE)))
+                }
+            }
+        }
     }
 
+    /** Persisted continue-watching entries (most recent first). */
+    private fun continueWatching(): List<WatchRecord> = watchRecords.filter { it.percent in 1..94 }
+
     private fun metaLine(item: ShowItem, extra: List<String> = emptyList()): CharSequence {
-        val plain = (listOf("★ ${item.rating}", item.genre, item.type, item.year.toString()) + extra).joinToString("  ·  ")
+        val parts = ArrayList<String>()
+        if (item.rating.isNotBlank()) parts += "★ ${item.rating}"
+        if (item.genre.isNotBlank()) parts += item.genre
+        if (item.typeKnown) parts += item.type
+        val year = item.releaseInfo.ifBlank { if (item.year > 0) item.year.toString() else "" }
+        if (year.isNotBlank()) parts += year
+        parts += extra.filter { it.isNotBlank() }
+        val plain = parts.joinToString("  ·  ")
         return android.text.SpannableString(plain).apply {
-            setSpan(android.text.style.ForegroundColorSpan(highlightColor()), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (plain.startsWith("★")) {
+                setSpan(android.text.style.ForegroundColorSpan(highlightColor()), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 
     private fun bindHero(v: HeroViews, animate: Boolean) {
-        val idx = heroIndex.mod(catalog.size)
-        val item = catalog[idx]
+        val items = heroItems
+        if (items.isEmpty()) {
+            v.art.setArt(blend(bgColor(), accentColor(), 0.22f), bgColor(), "cosmistream".hashCode())
+            bindArt(v.art, null, 0, 0)
+            v.eyebrow.text = "CINEMETA"
+            v.title.text = if (catalogState == CatalogState.LOADING) "Loading…" else "Nothing to show"
+            v.meta.text = ""
+            v.synopsis.text = if (catalogState == CatalogState.LOADING) "Fetching popular movies and series." else ""
+            v.segments.removeAllViews()
+            return
+        }
+        val idx = heroIndex.mod(items.size)
+        val item = items[idx]
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-            v.eyebrow.text = "FEATURED  ·  ${idx + 1} / ${catalog.size}"
+            bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx)
+            v.eyebrow.text = "FEATURED  ·  ${idx + 1} / ${items.size}"
             v.title.text = item.title
             v.meta.text = metaLine(item)
             v.synopsis.text = item.synopsis
             v.segments.removeAllViews()
-            for (i in catalog.indices) {
+            for (i in items.indices) {
                 val color = when {
                     i == idx -> accentColor()
                     i < idx -> withAlpha(Color.WHITE, 200)
@@ -1231,7 +1753,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         stopHeroRotation()
         val r = object : Runnable {
             override fun run() {
-                heroIndex = (heroIndex + 1).mod(catalog.size)
+                if (heroItems.isEmpty()) return
+                heroIndex = (heroIndex + 1).mod(heroItems.size)
                 bindHero(v, animate = true)
                 mainHandler.postDelayed(this, HERO_ROTATE_MS)
             }
@@ -1263,7 +1786,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Keep-watching cards: 16:9 art with a progress edge, title and time remaining underneath. */
-    private fun continueRow(items: List<ShowItem>): View {
+    private fun continueRow(records: List<WatchRecord>): View {
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -1272,21 +1795,25 @@ class CosmiStreamActivity : AppCompatActivity() {
         val row = hbox().apply { gravity = Gravity.TOP }
         val w = minOf((screenW() * 0.6f).toInt(), dp(320))
         val h = (w * 0.5625f).toInt()
-        for (item in items) {
+        for (rec in records) {
+            val item = itemForId(rec.id, rec.type, rec.title, rec.poster, rec.background)
+                .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
             val col = vbox().apply {
                 background = interactiveBg(Color.TRANSPARENT, 14)
                 contentDescription = item.title
             }
             val art = FrameLayout(this)
-            art.addView(ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-                .setCornerRadius(dpf(14f)), FrameLayout.LayoutParams(MATCH, MATCH))
+            val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+                .setCornerRadius(dpf(14f))
+            art.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
+            bindArt(artView, rec.background ?: item.background ?: rec.poster ?: item.poster, w, h)
             art.addView(FrameLayout(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(130, 0, 0, 0)) }
                 addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
             art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
-                progress = item.progress
+                progress = rec.percent
                 progressTintList = ColorStateList.valueOf(accentColor())
                 progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
             }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
@@ -1297,16 +1824,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(2), dp(10), dp(2), 0)
             }, lp(w, WRAP))
             val meta = hbox().apply { setPadding(dp(2), dp(4), dp(2), dp(4)) }
-            meta.addView(text(listOfNotNull(item.shortEp(item.epCode), "${item.minutesLeft()}m left").joinToString(" · "),
-                13f, mutedColor(), tfMedium))
-            if (item.nextEpCode != null) {
-                meta.addView(View(this).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(highlightColor()) }
-                }, lp(dp(6), dp(6)) { marginStart = dp(8); marginEnd = dp(5) })
-                meta.addView(text("New episode", 13f, highlightColor(), tfMedium))
-            }
+            meta.addView(text(listOfNotNull(shortEp(rec.epCode), "${rec.minutesLeft}m left").joinToString(" · "),
+                13f, mutedColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             col.addView(meta)
-            clickable(col) { openPlayerOverlay(item) }
+            // Samples resume in the player; other titles open details on the saved episode to pick a stream.
+            clickable(col) { playOrDetails(item) }
             col.setOnLongClickListener { openDetailsView(item); true }
             row.addView(col, lp(w, WRAP) { marginEnd = dp(14) })
         }
@@ -1335,11 +1857,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             foreground = focusRingForeground(16)
             contentDescription = item.title
         }
-        card.addView(ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+        val art = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(Color.argb(200, 0, 0, 0), 0.55f)
-            .setCornerRadius(dpf(16f)), FrameLayout.LayoutParams(MATCH, MATCH))
+            .setCornerRadius(dpf(16f))
+        card.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
         val scale = widthPx / dpf(128f)
-        card.addView(text(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack).apply {
+        // Title wordmark over the generated art; hidden once the real poster (which carries its own title) shows.
+        val wordmark = text(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack)
+        card.addView(wordmark.apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.02f
             maxLines = 3
@@ -1352,10 +1877,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addView(icon(R.drawable.ic_check, 14, onAccentColor()), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         }
-        if (item.progress in 1..99) {
+        bindArt(art, item.poster, widthPx, (widthPx * 1.5f).toInt()) {
+            wordmark.visibility = View.GONE
+            art.setFade(Color.argb(90, 0, 0, 0), 0.8f)
+        }
+        val watched = progressFor(item)
+        if (watched in 1..99) {
             card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
-                progress = item.progress
+                progress = watched
                 progressTintList = ColorStateList.valueOf(accentColor())
                 progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
             }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(6)) })
@@ -1474,23 +2004,65 @@ class CosmiStreamActivity : AppCompatActivity() {
         return row
     }
 
-    private fun filteredDiscover(): List<ShowItem> {
-        var items = catalog.filter {
+    /** Browse source for Explore: the Cinemeta catalogs (popularity order) or the samples when offline. */
+    private fun discoverBase(): List<ShowItem> = when (catalogState) {
+        CatalogState.READY -> interleave(topMovies, topSeries)
+        CatalogState.FAILED -> sampleCatalog
+        CatalogState.LOADING -> emptyList()
+    }
+
+    private fun filteredDiscover(source: List<ShowItem>): List<ShowItem> {
+        var items = source.filter {
             when (discoverType) {
-                "Movies" -> !it.isSeries
+                "Movies" -> it.typeKnown && !it.isSeries
                 "Series" -> it.isSeries
                 else -> true
             }
         }
-        if (discoverGenre != "All") items = items.filter { it.genre == discoverGenre }
-        val q = searchQuery.trim()
-        if (q.isNotEmpty()) items = items.filter { it.title.contains(q, ignoreCase = true) || it.genre.contains(q, ignoreCase = true) }
+        if (discoverGenre != "All") items = items.filter { discoverGenre in it.genres || it.genre == discoverGenre }
         return when (discoverSort) {
             "Top rated" -> items.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             "Newest" -> items.sortedByDescending { it.year }
-            "Title" -> items.sortedBy { it.title }
+            "Title" -> items.sortedBy { it.title.lowercase() }
             else -> items
         }
+    }
+
+    private fun searchKey(query: String) = discoverType + "|" + query.trim().lowercase()
+
+    /** Debounced Cinemeta search for [query] in the current type filter; [onDone] runs on the main thread. */
+    private fun scheduleSearch(query: String, onDone: () -> Unit) {
+        searchRunnable?.let { mainHandler.removeCallbacks(it) }
+        val key = searchKey(query)
+        val types = when (discoverType) {
+            "Movies" -> listOf("movie")
+            "Series" -> listOf("series")
+            else -> listOf("movie", "series")
+        }
+        val r = Runnable {
+            searchRunnable = null
+            runNet {
+                val results = types.map { t -> runCatching { Cinemeta.search(t, query, USER_AGENT) } }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    val ok = results.mapNotNull { it.getOrNull() }
+                    if (ok.isEmpty()) {
+                        val err = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                        searchErrors[key] = err?.let { friendlyError(it) } ?: "Search failed"
+                    } else {
+                        val lists = ok.map { metas -> metas.map { m -> remember(showItemFrom(m, knownItems[m.id], full = false)) } }
+                        val merged = if (lists.size == 2) interleave(lists[0], lists[1]) else lists[0]
+                        searchErrors.remove(key)
+                        searchCache.remove(key)
+                        searchCache[key] = merged
+                        while (searchCache.size > 40) searchCache.remove(searchCache.keys.first())
+                    }
+                    onDone()
+                }
+            }
+        }
+        searchRunnable = r
+        mainHandler.postDelayed(r, SEARCH_DEBOUNCE_MS)
     }
 
     private fun buildSearch(body: LinearLayout) {
@@ -1503,7 +2075,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         field.addView(icon(R.drawable.ic_search, 24, textColor()))
         val input = EditText(this).apply {
-            hint = "Search titles and genres"
+            hint = "Search movies and series"
             setText(searchQuery)
             setSelection(searchQuery.length)
             setTextColor(textColor())
@@ -1539,11 +2111,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(liveEntry) { renderLiveTv { renderShell() } }
         body.addView(liveEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
 
+        catalogNotice()?.let { body.addView(it, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(16)) }) }
+
         body.addView(filterBar(
             segmented(listOf("All", "Movies", "Series"), discoverType) { discoverType = it; renderShell() },
             sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; renderShell() }
         ))
-        val genres = listOf("All") + catalog.map { it.genre }.distinct().sorted()
+        val genreCounts = HashMap<String, Int>()
+        for (item in discoverBase()) for (g in item.genres) genreCounts[g] = (genreCounts[g] ?: 0) + 1
+        val topGenres = genreCounts.entries.sortedByDescending { it.value }.take(14).map { it.key }.toMutableList()
+        if (discoverGenre != "All" && discoverGenre !in topGenres) topGenres += discoverGenre
+        val genres = listOf("All") + topGenres.sorted()
         body.addView(chipRow(*genres.map { g ->
             filterChip(g, g == discoverGenre) { discoverGenre = g; renderShell() }
         }.toTypedArray()))
@@ -1551,11 +2129,54 @@ class CosmiStreamActivity : AppCompatActivity() {
         val results = vbox()
         fun refresh() {
             results.removeAllViews()
-            val items = filteredDiscover()
-            if (items.isEmpty()) {
-                results.addView(emptyState(R.drawable.ic_search, "No results", "Try a different title or clear the filters."))
-            } else {
-                results.addView(posterGrid(items))
+            val q = searchQuery.trim()
+            if (q.isEmpty()) {
+                if (catalogState == CatalogState.LOADING) {
+                    results.addView(loadingBlock("Loading catalog from Cinemeta…"))
+                    return
+                }
+                val items = filteredDiscover(discoverBase())
+                if (items.isEmpty()) {
+                    results.addView(emptyState(R.drawable.ic_search, "No results", "Try a different type or clear the filters."))
+                } else {
+                    results.addView(posterGrid(items))
+                }
+                return
+            }
+            val key = searchKey(q)
+            val cached = searchCache[key]
+            val error = searchErrors[key]
+            when {
+                cached != null -> {
+                    val items = filteredDiscover(cached)
+                    if (items.isEmpty()) {
+                        results.addView(emptyState(R.drawable.ic_search, "No results", "Cinemeta found nothing for \"$q\"."))
+                    } else {
+                        results.addView(posterGrid(items))
+                    }
+                }
+                error != null -> {
+                    // Offline: say so, offer Retry, and still show local matches (samples and titles seen earlier).
+                    results.addView(emptyState(R.drawable.ic_search, "Search unavailable", "$error. Check your connection and try again."))
+                    results.addView(pill("Retry", primary = true) {
+                        searchErrors.remove(key)
+                        images.clearFailures()
+                        refresh()
+                    }, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16) })
+                    val local = filteredDiscover((sampleCatalog + knownItems.values).distinctBy { it.id }
+                        .filter { it.title.contains(q, ignoreCase = true) })
+                    if (local.isNotEmpty()) {
+                        results.addView(sectionTitle("Saved on this device"))
+                        results.addView(posterGrid(local))
+                    }
+                }
+                else -> {
+                    results.addView(loadingBlock("Searching Cinemeta…"))
+                    scheduleSearch(q) {
+                        // Apply only if Explore still shows this query.
+                        if (results.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && searchQuery.trim() == q) refresh()
+                    }
+                }
             }
         }
         refresh()
@@ -1563,7 +2184,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                searchQuery = s?.toString().orEmpty()
+                val next = s?.toString().orEmpty()
+                if (next == searchQuery) return
+                searchQuery = next
                 clear.visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
                 refresh()
             }
@@ -1578,24 +2201,38 @@ class CosmiStreamActivity : AppCompatActivity() {
             segmented(listOf("All", "Movies", "Series"), libraryFilter) { libraryFilter = it; renderShell() },
             sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() }
         ))
-        var items = catalog.filter {
-            it.id in libraryIds && when (libraryFilter) {
-                "Movies" -> !it.isSeries
+        // Library stores bare ids; resolve each from what we know, and fetch Cinemeta meta for the rest.
+        val missing = ArrayList<ShowItem>()
+        val all = libraryIds.map { id ->
+            knownItems[id] ?: itemForId(id).also { missing += it }
+        }
+        var items = all.filter {
+            when (libraryFilter) {
+                "Movies" -> it.typeKnown && !it.isSeries
                 "Series" -> it.isSeries
                 else -> true
             }
         }
+        val lastWatched = watchRecords.associate { it.id to it.updated }
         items = when (librarySort) {
-            "Title" -> items.sortedBy { it.title }
+            "Title" -> items.sortedBy { it.title.lowercase() }
             "Rating" -> items.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             "Year" -> items.sortedByDescending { it.year }
-            else -> items.sortedByDescending { it.progress }
+            else -> items.sortedWith(compareByDescending<ShowItem> { lastWatched[it.id] ?: 0L }.thenBy { it.title.lowercase() })
         }
         if (items.isEmpty()) {
             body.addView(emptyState(R.drawable.ic_library, "Nothing here yet",
                 "Titles you add from a details page show up in $activeProfile's library."))
         } else {
             body.addView(posterGrid(items))
+        }
+        for (stub in missing) {
+            fetchMeta(stub) { full, _ ->
+                if (full == null) return@fetchMeta
+                // Coalesce several arrivals into one re-render, and only while the library is on screen.
+                mainHandler.removeCallbacks(libraryRefresh)
+                mainHandler.postDelayed(libraryRefresh, 150L)
+            }
         }
     }
 
@@ -1617,26 +2254,41 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region details
 
-    private fun episodesFor(item: ShowItem): List<EpisodeRow> {
-        val current = Regex("""E(\d+)""").find(item.epCode ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        val titles = listOf("Pilot: Beyond the Horizon", "Echoes of the Gate", item.nextEpTitle ?: "The Fracture", "Orbital Silence", "First Light")
-        val overviews = listOf(
-            "An unexpected signal pulls the crew into uncharted territory.",
-            item.synopsis,
-            "New alliances form as the countdown accelerates toward the core.",
-            "Trapped between two worlds, every choice carries an irreversible cost.",
-            "The season finale converges on the truth hidden since the beginning."
-        )
-        val dates = listOf("Oct 04", "Oct 11", "Oct 18", "Oct 25", "Nov 01")
-        return titles.indices.map { i ->
-            EpisodeRow(i + 1, titles[i], item.duration, dates[i], overviews[i], watched = i + 1 < current)
-        }
+    private fun formatAirDate(iso: String?): String {
+        if (iso.isNullOrBlank() || iso.length < 10) return ""
+        return runCatching {
+            val utc = java.util.TimeZone.getTimeZone("UTC")
+            val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }
+                .parse(iso.substring(0, 10)) ?: return ""
+            val label = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).apply { timeZone = utc }.format(date)
+            if (date.time > System.currentTimeMillis()) "Upcoming · $label" else label
+        }.getOrDefault("")
     }
 
-    /** Full-screen details: backdrop with a left-aligned title block, actions, episodes and streams. */
-    private fun openDetailsView(item: ShowItem) {
+    /**
+     * Full-screen details: backdrop with a left-aligned title block, actions, episodes and streams.
+     * Renders immediately from what is known, then fills in Cinemeta meta (description, cast, real seasons and
+     * episodes) in place, so focus and scroll position survive. [selectedEp] is the (season, episode) whose
+     * streams are listed; it defaults to the resume episode, then the first episode once meta arrives.
+     */
+    private fun openDetailsView(start: ShowItem, selectedEp: Pair<Int, Int>? = null) {
         resetTransientState()
-        rerender = { openDetailsView(item) }
+        val known = knownItems[start.id]
+        // Richest copy we have, keeping the per-entry resume state (episode, progress) from [start].
+        var item = if (known != null) {
+            known.copy(epCode = start.epCode, epTitle = start.epTitle, progress = start.progress,
+                streamUrl = known.streamUrl ?: start.streamUrl)
+        } else start
+        // Unique per render, so callbacks from an earlier visit to the same title never touch this screen.
+        val tag = "details:${item.id}#${++detailsSerial}"
+        screenTag = tag
+        var selected: Pair<Int, Int>? = selectedEp ?: parseEp(item.epCode)
+        var shownSeason: Int? = selected?.first
+        var metaError: String? = null
+        var streamToken = 0
+        lateinit var renderEpisodes: (Boolean) -> Unit
+        lateinit var loadMeta: () -> Unit
+        rerender = { openDetailsView(item, selected) }
         applySystemBarAppearance(lightContent = true)
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
@@ -1648,110 +2300,310 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val backdropH = (screenH() * 0.52f).toInt().coerceIn(dp(360), dp(560))
         val backdrop = FrameLayout(this)
-        backdrop.addView(ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-            .setFade(bgColor(), 0.35f, topScrim = true), FrameLayout.LayoutParams(MATCH, MATCH))
+        val backdropArt = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+            .setFade(bgColor(), 0.35f, topScrim = true)
+        backdrop.addView(backdropArt, FrameLayout.LayoutParams(MATCH, MATCH))
         val titleBlock = vbox().apply { setPadding(dp(20), 0, dp(20), dp(4)) }
-        titleBlock.addView(text(item.type.uppercase() + "  ·  " + item.quality, 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.12f })
-        titleBlock.addView(text(item.title, 36f, Color.WHITE, tfBlack).apply {
+        val eyebrowView = text("", 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.12f }
+        titleBlock.addView(eyebrowView)
+        val titleView = text(item.title, 36f, Color.WHITE, tfBlack).apply {
             letterSpacing = -0.02f
             setLineSpacing(0f, 0.9f)
             setPadding(0, dp(8), 0, 0)
             setShadowLayer(dpf(14f), 0f, dpf(3f), Color.argb(140, 0, 0, 0))
-        })
-        titleBlock.addView(text("", 14f, withAlpha(Color.WHITE, 220), tfMedium).apply {
-            text = metaLine(item, listOf(item.duration, item.language))
-            setPadding(0, dp(10), 0, 0)
-        })
+        }
+        titleBlock.addView(titleView)
+        val metaView = text("", 14f, withAlpha(Color.WHITE, 220), tfMedium).apply { setPadding(0, dp(10), 0, 0) }
+        titleBlock.addView(metaView)
         backdrop.addView(titleBlock, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         col.addView(backdrop, lp(MATCH, backdropH))
 
         val content = vbox().apply { setPadding(dp(20), dp(18), dp(20), 0) }
 
-        val playLabel = item.shortEp(item.epCode)?.let { "Play $it" } ?: if (item.progress > 0) "Resume" else "Play"
         val play = hbox().apply {
             gravity = Gravity.CENTER
             background = interactiveBg(accentColor(), 999)
         }
         play.addView(icon(R.drawable.ic_play, 24, onAccentColor()))
-        play.addView(text(playLabel, 16f, onAccentColor(), tfBold).apply { setPadding(dp(8), 0, 0, 0) })
-        clickable(play) { openPlayerOverlay(item) { openDetailsView(item) } }
+        val playText = text("", 16f, onAccentColor(), tfBold).apply { setPadding(dp(8), 0, 0, 0) }
+        play.addView(playText)
         content.addView(play, lp(MATCH, dp(52)))
 
         val inLib = item.id in libraryIds
         val actions = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(4)) }
         actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib) {
             toggleLibrary(item)
-            openDetailsView(item)
+            openDetailsView(item, selected)
         }, lp(0, WRAP) { weight = 1f })
         val curProv = activeMetadataProviderFor(item)
         actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false) { showMetadataPicker(item) }, lp(0, WRAP) { weight = 1f })
         actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false) {
+            val yearPart = if (item.year > 0) " (${item.year})" else ""
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "${item.title} (${item.year}) · cosmistream://media/${item.id}")
+                putExtra(Intent.EXTRA_TEXT, "${item.title}$yearPart · cosmistream://media/${item.id}")
             }
             runCatching { startActivity(Intent.createChooser(share, "Share ${item.title}")) }
         }, lp(0, WRAP) { weight = 1f })
         content.addView(actions)
 
-        content.addView(text(item.synopsis, 16f, blend(mutedColor(), textColor(), 0.35f), tfRegular).apply {
+        val synopsisView = text("", 16f, blend(mutedColor(), textColor(), 0.35f), tfRegular).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(14), 0, 0)
-        })
-        val curLang = prefs.getString("meta_language", "en-US") ?: "en-US"
-        val ratingsLine = buildString {
-            append("Metadata: ${curProv.displayName} · $curLang")
         }
-        content.addView(text(ratingsLine, 13.5f, mutedColor(), tfMedium).apply { setPadding(0, dp(10), 0, 0) })
+        content.addView(synopsisView)
+        val infoView = text("", 13.5f, mutedColor(), tfRegular).apply {
+            setLineSpacing(0f, 1.2f)
+            setPadding(0, dp(10), 0, 0)
+        }
+        content.addView(infoView)
+        val curLang = prefs.getString("meta_language", "en-US") ?: "en-US"
+        content.addView(text("Metadata: ${curProv.displayName} · $curLang · details from Cinemeta", 13.5f, mutedColor(), tfMedium).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
         col.addView(content)
 
-        if (item.isSeries) {
-            col.addView(sectionTitle("Episodes"))
-            col.addView(chipRow(filterChip("Season 1", true) {}))
-            val eps = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
-            for (ep in episodesFor(item)) eps.addView(episodeCard(item, ep))
-            col.addView(eps)
+        val episodesSection = vbox()
+        col.addView(episodesSection)
+
+        val streamsHeader = sectionTitle("Streams")
+        col.addView(streamsHeader)
+        val streamsLabel = text("", 13.5f, accentColor(), tfBold).apply {
+            setPadding(dp(22), 0, dp(22), dp(10))
+            visibility = View.GONE
+        }
+        col.addView(streamsLabel)
+        val streamCol = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
+        col.addView(streamCol)
+        col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+
+        fun selectedVideo(): CinemetaVideo? = selected?.let { sel -> item.videos.firstOrNull { it.season == sel.first && it.episode == sel.second } }
+
+        fun refreshHeader() {
+            eyebrowView.text = (listOf(if (item.typeKnown) item.type.uppercase() else "") + item.quality)
+                .filter { it.isNotBlank() }.joinToString("  ·  ")
+            titleView.text = item.title
+            metaView.text = metaLine(item, listOf(item.duration, item.language))
+            synopsisView.text = item.synopsis.ifBlank { if (item.metaLoaded) "No description available." else "" }
+            synopsisView.visibility = if (synopsisView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            val info = buildList {
+                if (item.genres.isNotEmpty()) add(item.genres.joinToString(" · "))
+                if (item.cast.isNotEmpty()) add("Cast: " + item.cast.take(6).joinToString(", "))
+            }.joinToString("\n")
+            infoView.text = info
+            infoView.visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
+            val sel = selected
+            playText.text = when {
+                item.streamUrl != null -> if (progressFor(item) > 0) "Resume" else "Play"
+                item.isSeries && sel != null -> "Play S${sel.first} E${sel.second}"
+                item.isSeries -> "Episodes"
+                else -> "Play"
+            }
+            if (backdropArt.tag == null) bindArt(backdropArt, item.background ?: item.poster, screenW(), backdropH)
         }
 
-        col.addView(sectionTitle("Streams"))
-        val streamCol = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
-        val host = runCatching { Uri.parse(item.streamUrl).host }.getOrNull() ?: "web"
-        streamCol.addView(streamCard("Direct", "Sample", "${item.title} · openly licensed sample", host) {
-            openPlayerOverlay(item) { openDetailsView(item) }
-        })
-        col.addView(streamCol)
-        if (customAddonUrls.isEmpty()) {
-            col.addView(text("Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.",
-                13.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), dp(4), dp(22), 0) })
-        } else {
-            val loading = text("Loading streams from ${customAddonUrls.size} add-on(s)…", 13.5f, mutedColor(), tfRegular).apply {
-                setPadding(dp(2), dp(4), 0, dp(8))
+        fun scrollToStreams() {
+            if (scroll.isInTouchMode) scroll.post { scroll.smoothScrollTo(0, streamsHeader.top) }
+        }
+
+        /** Lists the sample stream and add-on streams for the movie or the selected episode. */
+        fun loadStreams(focusFirst: Boolean) {
+            val token = ++streamToken
+            streamCol.removeAllViews()
+            val sel = selected
+            val video = selectedVideo()
+            if (item.isSeries && sel != null) {
+                streamsLabel.text = listOfNotNull("S${sel.first} E${sel.second}", video?.title).joinToString(" · ")
+                streamsLabel.visibility = View.VISIBLE
+            } else {
+                streamsLabel.visibility = View.GONE
             }
-            streamCol.addView(loading)
-            fetchAddonStreams(item) { results, errors ->
-                if (!streamCol.isAttachedToWindow) return@fetchAddonStreams
-                streamCol.removeView(loading)
-                for (st in results) {
-                    val isTorrent = st.url == null
-                    streamCol.addView(streamCard(st.addon, st.name.lineSequence().firstOrNull()?.take(14) ?: "",
-                        st.title.ifBlank { item.title },
-                        if (isTorrent) "Torrent · streamed via the built-in engine" else (runCatching { Uri.parse(st.url).host }.getOrNull() ?: "")) {
-                        if (isTorrent) {
-                            confirmTorrentNotice { openPlayer(item.title, st.addon, null, item, torrent = st) { openDetailsView(item) } }
-                        } else {
-                            openPlayer(item.title, st.addon, st.url!!, item) { openDetailsView(item) }
+            fun note(msg: String) {
+                streamCol.addView(text(msg, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
+            }
+            val sampleUrl = item.streamUrl
+            if (sampleUrl != null) {
+                val host = runCatching { Uri.parse(sampleUrl).host }.getOrNull() ?: "web"
+                streamCol.addView(streamCard("Direct", "Sample", "${item.title} · openly licensed sample", host) {
+                    openPlayerOverlay(item) { openDetailsView(item, selected) }
+                })
+            }
+            when {
+                !item.hasImdbId -> if (sampleUrl == null) note("Add-on streams need an IMDb id, and this title doesn't have one.")
+                !item.typeKnown -> {
+                    val err = metaError
+                    note(if (err != null) "Couldn't load this title: $err" else "Loading details…")
+                    if (err != null) {
+                        streamCol.addView(pill("Retry", primary = true) { loadMeta() }, lp(WRAP, WRAP) { bottomMargin = dp(8) })
+                    }
+                }
+                item.isSeries && sel == null -> note(when {
+                    metaError != null -> "Couldn't load the episode list: $metaError"
+                    !item.metaLoaded -> "Loading episodes…"
+                    item.videos.isEmpty() -> "Cinemeta lists no episodes for this series yet."
+                    else -> "Pick an episode to see its streams."
+                })
+                customAddonUrls.isEmpty() -> note("Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.")
+                else -> {
+                    val loading = text("Loading streams from ${customAddonUrls.size} add-on(s)…", 13.5f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(2), dp(4), 0, dp(8))
+                    }
+                    streamCol.addView(loading)
+                    // Stremio video ids: "tt…" for movies, "tt…:season:episode" for series episodes.
+                    val type = item.stremioType
+                    val videoId = if (item.isSeries && sel != null) "${item.id}:${sel.first}:${sel.second}" else item.id
+                    val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
+                    val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
+                    val ret = selected
+                    fetchAddonStreams(type, videoId) { results, errors ->
+                        if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@fetchAddonStreams
+                        streamCol.removeView(loading)
+                        var first: View? = null
+                        for (st in results) {
+                            val isTorrent = st.url == null
+                            val subtitle = listOfNotNull(shortEp(epCode), st.addon).joinToString(" · ")
+                            val card = streamCard(st.addon, st.name.lineSequence().firstOrNull()?.take(14) ?: "",
+                                st.title.ifBlank { item.title },
+                                if (isTorrent) "Torrent · streamed via the built-in engine" else (runCatching { Uri.parse(st.url).host }.getOrNull() ?: "")) {
+                                if (isTorrent) {
+                                    confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
+                                } else {
+                                    openPlayer(item.title, subtitle, st.url!!, playItem) { openDetailsView(item, ret) }
+                                }
+                            }
+                            if (first == null) first = card
+                            streamCol.addView(card)
                         }
-                    })
+                        val summary = when {
+                            results.isEmpty() && errors.isEmpty() -> "Your add-ons returned no streams for this title."
+                            errors.isNotEmpty() -> "Some add-ons failed: " + errors.joinToString("; ")
+                            else -> null
+                        }
+                        summary?.let { note(it) }
+                        if (focusFirst) first?.requestFocus()
+                    }
                 }
-                val summary = when {
-                    results.isEmpty() && errors.isEmpty() -> "Your add-ons returned no streams for this title."
-                    errors.isNotEmpty() -> "Some add-ons failed: " + errors.joinToString("; ")
-                    else -> null
-                }
-                summary?.let { streamCol.addView(text(it, 13f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, 0) }) }
             }
         }
-        col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+
+        val episodeCards = ArrayList<Pair<CinemetaVideo, View>>()
+
+        fun markSelectedEpisode() {
+            for ((v, card) in episodeCards) {
+                val on = selected == (v.season to v.episode)
+                card.background = interactiveBg(if (on) withAlpha(accentColor(), 40) else Color.TRANSPARENT, 16)
+            }
+        }
+
+        renderEpisodes = render@{ focusSeasonChip ->
+            episodesSection.removeAllViews()
+            episodeCards.clear()
+            if (!item.isSeries) return@render
+            episodesSection.addView(sectionTitle("Episodes"))
+            val vids = item.videos
+            if (vids.isEmpty()) {
+                val err = metaError
+                episodesSection.addView(text(when {
+                    err != null -> "Couldn't load episodes: $err"
+                    !item.metaLoaded && item.hasImdbId -> "Loading episodes…"
+                    else -> "No episode list available for this series."
+                }, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) })
+                if (err != null) {
+                    episodesSection.addView(pill("Retry", primary = true) { loadMeta() },
+                        lp(WRAP, WRAP) { setMargins(dp(20), dp(4), 0, dp(8)) })
+                }
+                return@render
+            }
+            val seasons = vids.map { it.season }.distinct()
+            val season = shownSeason?.takeIf { it in seasons } ?: seasons.first()
+            shownSeason = season
+            var focusChip: View? = null
+            val chips = seasons.map { sn ->
+                filterChip(if (sn == 0) "Specials" else "Season $sn", sn == season) {
+                    shownSeason = sn
+                    renderEpisodes(true)
+                }.also { if (sn == season) focusChip = it }
+            }
+            episodesSection.addView(chipRow(*chips.toTypedArray()))
+            val list = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
+            val resume = parseEp(item.epCode)
+            for (v in vids.filter { it.season == season }) {
+                val card = episodeCard(item, v, isResume = resume == (v.season to v.episode)) {
+                    selected = v.season to v.episode
+                    markSelectedEpisode()
+                    refreshHeader()
+                    loadStreams(focusFirst = true)
+                    scrollToStreams()
+                }
+                episodeCards += v to card
+                list.addView(card)
+            }
+            episodesSection.addView(list)
+            markSelectedEpisode()
+            // Keep D-pad focus on the season row after it is rebuilt.
+            if (focusSeasonChip) focusChip?.requestFocus()
+        }
+
+        /** Series: keep a valid selected episode (resume episode if listed, else the first one). */
+        fun ensureSelection() {
+            if (!item.isSeries || item.videos.isEmpty()) return
+            val sel = selected
+            if (sel == null || item.videos.none { it.season == sel.first && it.episode == sel.second }) {
+                val firstEp = item.videos.first()
+                selected = firstEp.season to firstEp.episode
+                shownSeason = firstEp.season
+            }
+            if (shownSeason == null) shownSeason = selected?.first
+        }
+
+        /** Applies freshly loaded meta in place. */
+        fun applyMeta(full: ShowItem) {
+            item = full.copy(epCode = item.epCode, epTitle = item.epTitle, progress = item.progress,
+                streamUrl = item.streamUrl ?: full.streamUrl)
+            metaError = null
+            ensureSelection()
+            refreshHeader()
+            renderEpisodes(false)
+            loadStreams(focusFirst = false)
+        }
+
+        loadMeta = {
+            metaError = null
+            renderEpisodes(false)
+            fetchMeta(item) { full, err ->
+                if (screenTag != tag) return@fetchMeta
+                if (full != null) {
+                    applyMeta(full)
+                } else {
+                    metaError = err
+                    renderEpisodes(false)
+                    loadStreams(focusFirst = false)
+                }
+            }
+        }
+
+        clickable(play) {
+            when {
+                item.streamUrl != null -> openPlayerOverlay(item) { openDetailsView(item, selected) }
+                else -> {
+                    if (customAddonUrls.isEmpty()) {
+                        Toast.makeText(this, "Install a Stremio add-on in Settings → Sources & add-ons to get streams", Toast.LENGTH_LONG).show()
+                    }
+                    if (scroll.isInTouchMode) {
+                        scrollToStreams()
+                    } else {
+                        (0 until streamCol.childCount).map { streamCol.getChildAt(it) }.firstOrNull { it.isFocusable }?.requestFocus()
+                            ?: episodeCards.firstOrNull { selected == (it.first.season to it.first.episode) }?.second?.requestFocus()
+                    }
+                }
+            }
+        }
+
+        if (item.metaLoaded) ensureSelection()
+        refreshHeader()
+        renderEpisodes(false)
+        loadStreams(focusFirst = false)
+        if (!item.metaLoaded && item.hasImdbId) loadMeta()
 
         scroll.addView(col)
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1803,41 +2655,48 @@ class CosmiStreamActivity : AppCompatActivity() {
         return col
     }
 
-    private fun episodeCard(item: ShowItem, ep: EpisodeRow): View {
+    private fun episodeCard(item: ShowItem, ep: CinemetaVideo, isResume: Boolean, onClick: () -> Unit): View {
         val card = hbox().apply {
             gravity = Gravity.TOP
             background = interactiveBg(Color.TRANSPARENT, 16)
             setPadding(0, dp(8), 0, dp(8))
         }
         val thumbW = dp(132)
+        val thumbH = (thumbW * 0.56f).toInt()
         val thumb = FrameLayout(this)
-        thumb.addView(ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed + ep.number * 7919)
-            .setCornerRadius(dpf(12f)), FrameLayout.LayoutParams(MATCH, MATCH))
+        val art = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex),
+            item.seed + (ep.season * 1000 + ep.episode) * 7919).setCornerRadius(dpf(12f))
+        thumb.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        bindArt(art, ep.thumbnail, thumbW, thumbH)
         thumb.addView(FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(140, 0, 0, 0)) }
             addView(icon(R.drawable.ic_play, 20, Color.WHITE), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
-        card.addView(thumb, lp(thumbW, (thumbW * 0.56f).toInt()))
+        card.addView(thumb, lp(thumbW, thumbH))
         val info = vbox().apply { setPadding(dp(14), dp(2), 0, 0) }
-        info.addView(text("${ep.number}. ${ep.title}", 15.5f, textColor(), tfBold).apply {
+        info.addView(text("${ep.episode}. ${ep.title}", 15.5f, textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
         val metaRow = hbox().apply { setPadding(0, dp(5), 0, dp(5)) }
-        metaRow.addView(text("${ep.airDate} · ${ep.duration}", 13f, mutedColor(), tfMedium))
-        if (ep.watched) {
-            metaRow.addView(text("Watched", 11.5f, onAccentColor(), tfBold).apply {
+        val metaText = listOf(formatAirDate(ep.released), item.duration).filter { it.isNotBlank() }.joinToString(" · ")
+        if (metaText.isNotEmpty()) metaRow.addView(text(metaText, 13f, mutedColor(), tfMedium))
+        if (isResume) {
+            metaRow.addView(text("In progress", 11.5f, onAccentColor(), tfBold).apply {
                 background = rounded(accentColor(), 6)
                 setPadding(dp(7), dp(3), dp(7), dp(3))
-            }, lp(WRAP, WRAP) { marginStart = dp(8) })
+            }, lp(WRAP, WRAP) { if (metaText.isNotEmpty()) marginStart = dp(8) })
         }
-        info.addView(metaRow)
-        info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        })
+        if (metaRow.childCount > 0) info.addView(metaRow)
+        if (ep.overview.isNotBlank()) {
+            info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
         card.addView(info, lp(0, WRAP) { weight = 1f })
-        clickable(card) { openPlayerOverlay(item) { openDetailsView(item) } }
+        card.contentDescription = "Episode ${ep.episode}, ${ep.title}"
+        clickable(card, onClick)
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
@@ -2554,56 +3413,85 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    /** Queries every user-installed Stremio-protocol add-on: GET {base}/stream/{type}/{id}.json */
-    private fun fetchAddonStreams(item: ShowItem, onDone: (List<AddonStream>, List<String>) -> Unit) {
-        val type = if (item.isSeries) "series" else "movie"
-        val epMatch = Regex("""S(\d+)E(\d+)""").find(item.epCode ?: "")
-        val id = if (item.isSeries && epMatch != null) {
-            "${item.id}:${epMatch.groupValues[1].toInt()}:${epMatch.groupValues[2].toInt()}"
-        } else item.id
+    /**
+     * Queries every user-installed Stremio-protocol add-on: GET {base}/stream/{type}/{id}.json, where [type] is
+     * "movie" with id "tt…" or "series" with id "tt…:season:episode". Results are cached for a few minutes.
+     */
+    private fun fetchAddonStreams(type: String, id: String, onDone: (List<AddonStream>, List<String>) -> Unit) {
         val manifests = customAddonUrls.toList()
-        executor.execute {
-            val results = ArrayList<AddonStream>()
-            val errors = ArrayList<String>()
-            for (manifest in manifests) {
-                val base = manifest.removeSuffix("/manifest.json")
-                val label = runCatching { Uri.parse(manifest).host }.getOrNull() ?: "add-on"
-                runCatching {
-                    val json = JSONObject(httpGet("$base/stream/$type/${Uri.encode(id, ":")}.json"))
-                    val arr = json.optJSONArray("streams") ?: return@runCatching
-                    for (i in 0 until minOf(arr.length(), 30)) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        val url = o.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                        val hash = o.optString("infoHash").takeIf { it.isNotBlank() }
-                        if (url == null && hash == null) continue
-                        val fileIdx = o.optInt("fileIdx", -1).takeIf { it >= 0 }
-                        val trackers = ArrayList<String>()
-                        o.optJSONArray("sources")?.let { src ->
-                            for (j in 0 until src.length()) {
-                                val t = src.optString(j)
-                                if (t.startsWith("tracker:")) trackers += t.removePrefix("tracker:")
-                            }
-                        }
-                        results += AddonStream(label, o.optString("name"), o.optString("title", o.optString("description")),
-                            url, hash?.lowercase(), fileIdx, trackers)
-                    }
-                }.onFailure { errors += "$label (${it.message})" }
+        val cacheKey = type + "|" + id + "|" + manifests.sorted().joinToString(",")
+        streamCache[cacheKey]?.let { (fetchedAt, cachedResults, cachedErrors) ->
+            if (System.currentTimeMillis() - fetchedAt < STREAM_CACHE_MS) {
+                onDone(cachedResults, cachedErrors)
+                return
             }
-            mainHandler.post { onDone(results, errors) }
+        }
+        try {
+            executor.execute {
+                val results = ArrayList<AddonStream>()
+                val errors = ArrayList<String>()
+                for (manifest in manifests) {
+                    val base = manifest.removeSuffix("/manifest.json")
+                    val label = runCatching { Uri.parse(manifest).host }.getOrNull() ?: "add-on"
+                    runCatching {
+                        val json = JSONObject(httpGet("$base/stream/$type/${Uri.encode(id, ":")}.json"))
+                        val arr = json.optJSONArray("streams") ?: return@runCatching
+                        for (i in 0 until minOf(arr.length(), 30)) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val url = o.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                            val hash = o.optString("infoHash").takeIf { it.isNotBlank() }
+                            if (url == null && hash == null) continue
+                            val fileIdx = o.optInt("fileIdx", -1).takeIf { it >= 0 }
+                            val trackers = ArrayList<String>()
+                            o.optJSONArray("sources")?.let { src ->
+                                for (j in 0 until src.length()) {
+                                    val t = src.optString(j)
+                                    if (t.startsWith("tracker:")) trackers += t.removePrefix("tracker:")
+                                }
+                            }
+                            results += AddonStream(label, o.optString("name"), o.optString("title", o.optString("description")),
+                                url, hash?.lowercase(), fileIdx, trackers)
+                        }
+                    }.onFailure { errors += "$label (${it.message})" }
+                }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    // Only cache complete answers; a failed add-on is retried next time.
+                    if (errors.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), results, errors)
+                    onDone(results, errors)
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            // Activity destroyed.
         }
     }
 
     // endregion
 
+    /** Plays a built-in sample's direct stream (resuming saved progress); other titles open details instead. */
     private fun openPlayerOverlay(item: ShowItem, onExit: () -> Unit = { renderShell() }) {
-        openPlayer(item.title, item.shortEp(item.epCode), item.streamUrl, item, onExit = onExit)
+        val url = item.streamUrl
+        if (url == null) {
+            openDetailsView(item)
+            return
+        }
+        val resumeMs = watchRecords.firstOrNull { it.id == item.id }?.positionMs ?: 0L
+        openPlayer(item.title, shortEp(item.epCode), url, item, onExit = onExit, startPositionMs = resumeMs)
     }
 
     /**
      * Real playback through Media3 ExoPlayer (progressive, HLS) with the stock controller,
      * plus intro-skip / next-episode overlays driven by the actual playback position.
      */
-    private fun openPlayer(title: String, subtitle: String?, url: String?, item: ShowItem?, torrent: AddonStream? = null, onExit: () -> Unit) {
+    private fun openPlayer(
+        title: String,
+        subtitle: String?,
+        url: String?,
+        item: ShowItem?,
+        torrent: AddonStream? = null,
+        startPositionMs: Long = 0L,
+        onExit: () -> Unit
+    ) {
         resetTransientState()
         rerender = { }
 
@@ -2619,9 +3507,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         exo = player
         var currentUrl = url.orEmpty()
         if (url != null) {
-            player.setMediaItem(MediaItem.fromUri(url))
+            if (startPositionMs > 0L) player.setMediaItem(MediaItem.fromUri(url), startPositionMs) else player.setMediaItem(MediaItem.fromUri(url))
             player.prepare()
         }
+        if (item != null) progressRecorder = { recordProgress(item, player.currentPosition, player.duration) }
         player.playWhenReady = true
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -2755,7 +3644,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             val nextCtrl = NextEpisodeController(
                 NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10)
             )
-            nextCtrl.setNextEpisode(item.nextEpCode?.let { EpisodeRef(MediaId(imdb = item.id), item.title, 1, 3, item.nextEpTitle) })
+            nextCtrl.setNextEpisode(parseEp(item.nextEpCode)?.let { (season, episode) ->
+                EpisodeRef(MediaId(imdb = item.id), item.title, season, episode, item.nextEpTitle)
+            })
             var segmentsLoaded = false
 
             val dock = vbox().apply {
@@ -2800,8 +3691,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 override fun run() {
                     val dur = player.duration
                     val pos = player.currentPosition
-                    if (!segmentsLoaded && dur != C.TIME_UNSET && dur > 60_000L) {
-                        // Demo catalog segment data; real titles get IntroDB / chapter segments from :core.
+                    if (!segmentsLoaded && item.isSample && url == item.streamUrl && dur != C.TIME_UNSET && dur > 60_000L) {
+                        // Demo segment data for the built-in samples only; real titles would need IntroDB / chapters.
                         skipCtrl.load(listOf(
                             SkipSegment(SkipSegmentType.INTRO, 10_000L, 38_000L, "introdb"),
                             SkipSegment(SkipSegmentType.CREDITS, dur - 20_000L, dur, "introdb")
@@ -2878,7 +3769,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
+        val recorder = progressRecorder
+        progressRecorder = null
         val p = exo ?: return
+        runCatching { recorder?.invoke() }
         p.release()
         exo = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -2992,9 +3886,47 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
         private const val CURRENT_VERSION = "0.1.0-alpha"
         private const val HERO_ROTATE_MS = 8_000L
+        private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
+        private const val TAG_SHELL = "shell"
+        private const val HOME_ROW_SIZE = 25
+        private const val SEARCH_DEBOUNCE_MS = 400L
+        private const val STREAM_CACHE_MS = 5 * 60_000L
+        /** Made-up ids that older builds gave some samples, mapped to the corrected sample ids (one-time migration). */
+        private val LEGACY_SAMPLE_IDS = mapOf(
+            "tt4821368" to "tt4957236",
+            "tt9054692" to "blender:spring",
+            "tt2184991" to "blender:charge",
+            "tt3091421" to "blender:wing-it"
+        )
         private const val RELEASES_API_URL =
             "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases/latest"
         private const val RELEASES_PAGE_URL =
             "https://codefloe.com/BarisBayraktar/CosmiStream/releases"
     }
+}
+
+private val ART_PALETTE = listOf(
+    "#7A2B45" to "#12162A", "#1A4A70" to "#0D1222", "#3A3488" to "#101428", "#24635A" to "#0F1822",
+    "#7A4A1C" to "#131524", "#4A3F7A" to "#0E1120", "#2F6B3F" to "#0E181C", "#74407A" to "#121324"
+)
+
+/** Stable generated-art colours per title id (used while artwork loads, or when there is none). */
+private fun artPalette(id: String): Pair<String, String> = ART_PALETTE[(id.hashCode() and 0x7FFFFFFF) % ART_PALETTE.size]
+
+/** (1, 2) -> "S01E02" (ASCII digits regardless of locale). */
+private fun episodeCode(season: Int, episode: Int): String =
+    "S" + season.toString().padStart(2, '0') + "E" + episode.toString().padStart(2, '0')
+
+/** "S01E02" -> (1, 2). */
+private fun parseEp(code: String?): Pair<Int, Int>? {
+    val m = Regex("""S(\d+)E(\d+)""").find(code ?: return null) ?: return null
+    val season = m.groupValues[1].toIntOrNull() ?: return null
+    val episode = m.groupValues[2].toIntOrNull() ?: return null
+    return season to episode
+}
+
+/** "S01E02" -> "S1 E2". */
+private fun shortEp(code: String?): String? {
+    val (season, episode) = parseEp(code) ?: return code
+    return "S$season E$episode"
 }

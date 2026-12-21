@@ -1,9 +1,12 @@
 package app.cosmistream.android
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -13,9 +16,10 @@ import android.view.ViewOutlineProvider
 import kotlin.math.max
 
 /**
- * Procedural cinematic artwork used in place of remote posters/backdrops:
- * a diagonal base gradient, two soft light glows seeded per title, and optional
- * fades into the page background (bottom) and a status-bar scrim (top).
+ * Cinematic artwork: a remote poster/backdrop bitmap ([setImage], centre-cropped) drawn over procedural
+ * fallback art (a diagonal base gradient and two soft light glows seeded per title), which shows while the
+ * image loads or when it fails. Optional fades into the page background (bottom) and a status-bar scrim (top)
+ * are drawn on top of either.
  */
 class ArtView(context: Context) : View(context) {
 
@@ -33,6 +37,46 @@ class ArtView(context: Context) : View(context) {
     private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val imageMatrix = Matrix()
+    private var image: Bitmap? = null
+    private var imageAnimator: ValueAnimator? = null
+
+    /** Shows [bitmap] centre-cropped over the generated art (null returns to the generated art). */
+    fun setImage(bitmap: Bitmap?, fadeIn: Boolean = false): ArtView {
+        imageAnimator?.cancel()
+        imageAnimator = null
+        image = bitmap
+        rebuildImageMatrix()
+        if (bitmap != null && fadeIn) {
+            imagePaint.alpha = 0
+            imageAnimator = ValueAnimator.ofInt(0, 255).apply {
+                duration = 220L
+                addUpdateListener {
+                    imagePaint.alpha = it.animatedValue as Int
+                    invalidate()
+                }
+                start()
+            }
+        } else {
+            imagePaint.alpha = 255
+        }
+        invalidate()
+        return this
+    }
+
+    fun hasImage(): Boolean = image != null
+
+    private fun rebuildImageMatrix() {
+        val bmp = image ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f || bmp.width <= 0 || bmp.height <= 0) return
+        val scale = max(w / bmp.width, h / bmp.height)
+        imageMatrix.reset()
+        imageMatrix.setScale(scale, scale)
+        imageMatrix.postTranslate((w - bmp.width * scale) / 2f, (h - bmp.height * scale) / 2f)
+    }
 
     fun setArt(top: Int, bottom: Int, seed: Int): ArtView {
         this.topColor = top
@@ -71,6 +115,7 @@ class ArtView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         rebuildShaders()
+        rebuildImageMatrix()
     }
 
     private fun rebuildShaders() {
@@ -119,8 +164,16 @@ class ArtView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, w, h, glowPaintA)
         canvas.drawRect(0f, 0f, w, h, glowPaintB)
         canvas.drawRect(0f, 0f, w, h, streakPaint)
+        image?.let { canvas.drawBitmap(it, imageMatrix, imagePaint) }
         if (scrimPaint.shader != null) canvas.drawRect(0f, 0f, w, h * 0.22f, scrimPaint)
         if (fadePaint.shader != null) canvas.drawRect(0f, h * fadeStart, w, h, fadePaint)
+    }
+
+    override fun onDetachedFromWindow() {
+        imageAnimator?.cancel()
+        imageAnimator = null
+        imagePaint.alpha = 255
+        super.onDetachedFromWindow()
     }
 
     companion object {

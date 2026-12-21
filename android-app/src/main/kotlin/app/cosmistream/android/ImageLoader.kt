@@ -1,0 +1,121 @@
+package app.cosmistream.android
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.util.LruCache
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+
+/**
+ * Tiny poster/backdrop loader: downloads on [executor], decodes downsampled (inSampleSize) to roughly the
+ * requested size, and keeps decoded bitmaps in an in-memory LRU cache sized to 1/8 of the heap.
+ *
+ * [get] and [load] must be called on the main thread; callbacks are delivered on the main thread via [main].
+ */
+internal class ImageLoader(
+    private val executor: ExecutorService,
+    private val main: Handler,
+    private val userAgent: String
+) {
+    private val cache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(8 * 1024, 96 * 1024)
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    /** Main-thread only: requests in flight, so the same image is fetched once. */
+    private val inFlight = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
+
+    /** Main-thread only: URLs that failed recently; not retried until [clearFailures]. */
+    private val failed = HashSet<String>()
+
+    private fun key(url: String, reqW: Int) = url + "|" + bucket(reqW)
+
+    /** Width buckets so a poster requested at slightly different sizes shares one cache entry. */
+    private fun bucket(reqW: Int): Int = when {
+        reqW <= 200 -> 200
+        reqW <= 400 -> 400
+        reqW <= 800 -> 800
+        else -> 1600
+    }
+
+    fun get(url: String, reqW: Int): Bitmap? = cache.get(key(url, reqW))
+
+    fun clearFailures() = failed.clear()
+
+    /** Loads [url]; [onResult] gets the bitmap, or null on failure. May call back synchronously on a cache hit. */
+    fun load(url: String, reqW: Int, reqH: Int, onResult: (Bitmap?) -> Unit) {
+        val k = key(url, reqW)
+        cache.get(k)?.let { onResult(it); return }
+        if (k in failed) { onResult(null); return }
+        inFlight[k]?.let { it += onResult; return }
+        inFlight[k] = mutableListOf(onResult)
+        val targetW = bucket(reqW)
+        val targetH = if (reqW > 0) (reqH.toLong() * targetW / reqW).toInt() else reqH
+        try {
+            executor.execute {
+                val bmp = runCatching { fetch(url, targetW, targetH) }.getOrNull()
+                main.post {
+                    if (bmp != null) cache.put(k, bmp) else failed += k
+                    val callbacks = inFlight.remove(k).orEmpty()
+                    for (cb in callbacks) cb(bmp)
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            inFlight.remove(k)
+            onResult(null)
+        }
+    }
+
+    private fun fetch(url: String, reqW: Int, reqH: Int): Bitmap? {
+        val bytes = download(url, 8 * 1024 * 1024)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= reqW && bounds.outHeight / (sample * 2) >= reqH) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun download(url: String, maxBytes: Int): ByteArray {
+        var current = url
+        // Follows up to 3 redirects manually so an http <-> https hop (which HttpURLConnection refuses) still works.
+        repeat(4) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 20_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", userAgent)
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("HTTP $code")
+                    current = URL(URL(current), loc).toString()
+                    if (!current.startsWith("https://") && !current.startsWith("http://")) throw IllegalStateException("bad redirect")
+                    return@repeat
+                }
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                return conn.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > maxBytes) throw IllegalStateException("image too large")
+                    }
+                    out.toByteArray()
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("too many redirects")
+    }
+}

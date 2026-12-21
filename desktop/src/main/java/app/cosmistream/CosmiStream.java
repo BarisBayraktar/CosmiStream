@@ -89,6 +89,18 @@ public final class CosmiStream {
   private String addonTypeFilter = "All";
   private String activeSettingsSection = "Profiles";
   private int heroIndex = 0;
+  /** Null when the Cinemeta catalog is loaded; otherwise a loading / offline message for Home. */
+  private String catalogStatus = "Loading catalog from Cinemeta...";
+  private boolean catalogLoading = false;
+  /** Cinemeta search results for {@link #searchResultsFor}. */
+  private List<MediaCatalog.MediaCard> searchResults = List.of();
+  private String searchResultsFor = "";
+  private javax.swing.Timer searchDebounce;
+  /** IMDb id of the title whose Details page is showing (null elsewhere). */
+  private String detailsItemId;
+  private final Set<String> metaInFlight = new java.util.HashSet<>();
+  private final Set<String> metaFailed = new java.util.HashSet<>();
+  private final Set<String> libraryLookups = new java.util.HashSet<>();
   private YearMonth calendarMonth = YearMonth.now();
   private AutoUpdateClient.UpdateInfo latestUpdate = null;
   private JPanel updateBannerSlot;
@@ -281,6 +293,118 @@ public final class CosmiStream {
     }
     String savedM3u = prefs.getProperty("iptv.m3u", "");
     if (!savedM3u.isBlank()) loadM3uPlaylist(savedM3u, false);
+    Artwork.onLoaded = frame::repaint;
+    loadCatalog();
+  }
+
+  // ---- Cinemeta catalog ---------------------------------------------------
+
+  /** Loads popular movies + series from Cinemeta; falls back to the offline samples when unreachable. */
+  private void loadCatalog() {
+    if (catalogLoading) return;
+    catalogLoading = true;
+    catalogStatus = "Loading catalog from Cinemeta...";
+    refreshCatalogPages();
+    Thread t = new Thread(() -> {
+      List<MediaCatalog.MediaCard> movies = null;
+      List<MediaCatalog.MediaCard> series = null;
+      String err = null;
+      try {
+        movies = Cinemeta.catalog("movie", null);
+        series = Cinemeta.catalog("series", null);
+      } catch (IOException | RuntimeException ex) {
+        err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+      }
+      List<MediaCatalog.MediaCard> m = movies;
+      List<MediaCatalog.MediaCard> sr = series;
+      String error = err;
+      SwingUtilities.invokeLater(() -> {
+        catalogLoading = false;
+        MediaCatalog.CATALOG.clear();
+        if (error == null && m != null && sr != null && !(m.isEmpty() && sr.isEmpty())) {
+          // Interleave so the hero carousel mixes movies and series.
+          for (int i = 0; i < Math.max(m.size(), sr.size()); i++) {
+            if (i < m.size()) MediaCatalog.CATALOG.add(m.get(i));
+            if (i < sr.size()) MediaCatalog.CATALOG.add(sr.get(i));
+          }
+          catalogStatus = null;
+        } else {
+          MediaCatalog.CATALOG.addAll(MediaCatalog.SAMPLES);
+          catalogStatus = "Couldn't reach Cinemeta" + (error != null ? " (" + error + ")" : "")
+              + ". Showing offline open-movie samples.";
+        }
+        refreshCatalogPages();
+      });
+    }, "cosmistream-catalog");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void refreshCatalogPages() {
+    if (pageMap.isEmpty()) return;
+    putPage(buildDiscoverPage(), "Discover");
+    if ("Home".equals(activePage) || "Library".equals(activePage) || "Discover".equals(activePage)) {
+      if (detailsItemId == null) navigateTo(activePage);
+    } else {
+      putPage(buildHomePage(), "Home");
+    }
+  }
+
+  /** Debounced Cinemeta search for the top search box; results merge into Discover. */
+  private void scheduleCinemetaSearch() {
+    if (searchDebounce == null) {
+      searchDebounce = new javax.swing.Timer(400, e -> runCinemetaSearch());
+      searchDebounce.setRepeats(false);
+    }
+    searchDebounce.restart();
+  }
+
+  private void runCinemetaSearch() {
+    String q = searchQuery;
+    if (q.length() < 2 || q.equals(searchResultsFor)) return;
+    Thread t = new Thread(() -> {
+      List<MediaCatalog.MediaCard> found = new ArrayList<>();
+      try {
+        found.addAll(Cinemeta.catalog("movie", q));
+        found.addAll(Cinemeta.catalog("series", q));
+      } catch (IOException | RuntimeException ignored) {
+        // offline: Discover keeps showing local matches
+      }
+      SwingUtilities.invokeLater(() -> {
+        if (!q.equals(searchQuery)) return; // user kept typing
+        searchResults = found;
+        searchResultsFor = q;
+        rebuildDiscoverPage();
+      });
+    }, "cosmistream-search");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Fetches full metadata (episodes, cast...) for a title, then re-shows its Details page if still open. */
+  private void loadMetaThenRefresh(MediaCatalog.MediaCard item, int season, MediaCatalog.EpisodeItem ep) {
+    String id = item.id();
+    if (metaInFlight.contains(id) || metaFailed.contains(id)) return;
+    metaInFlight.add(id);
+    String type = Cinemeta.apiType(item);
+    Thread t = new Thread(() -> {
+      Cinemeta.Meta meta = null;
+      try {
+        meta = Cinemeta.meta(type, id);
+      } catch (IOException | RuntimeException ignored) {}
+      Cinemeta.Meta result = meta;
+      SwingUtilities.invokeLater(() -> {
+        metaInFlight.remove(id);
+        if (result == null) {
+          metaFailed.add(id);
+        } else {
+          MediaCatalog.META.put(id, result);
+        }
+        if (id.equals(detailsItemId)) showDetailsPage(item, season, ep);
+      });
+    }, "cosmistream-meta");
+    t.setDaemon(true);
+    t.start();
   }
 
   private List<String> profiles() {
@@ -351,7 +475,29 @@ public final class CosmiStream {
    * Procedural cinematic artwork for a title (gradient sky, glows, planet + ring, stars, vignette).
    * Colors come from the item's artTop / artBottom so every title keeps its identity across themes.
    */
-  private static void paintArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
+  private static boolean paintArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
+    // Real artwork (Cinemeta posters / backdrops) once downloaded; procedural art meanwhile and offline.
+    String poster = MediaCatalog.POSTERS.get(item.id());
+    String backdrop = MediaCatalog.BACKGROUNDS.getOrDefault(item.id(), poster);
+    java.awt.image.BufferedImage img = Artwork.get(rich || w > h * 1.15 ? backdrop : poster);
+    if (img == null && poster != null) img = Artwork.get(poster);
+    if (img != null) {
+      Graphics2D gi = (Graphics2D) g.create();
+      gi.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      gi.clip(new Rectangle2D.Double(x, y, w, h));
+      double scale = Math.max(w / img.getWidth(), h / img.getHeight());
+      double dw = img.getWidth() * scale;
+      double dh = img.getHeight() * scale;
+      gi.drawImage(img, (int) Math.round(x + (w - dw) / 2), (int) Math.round(y + (h - dh) * 0.3),
+          (int) Math.ceil(dw), (int) Math.ceil(dh), null);
+      gi.dispose();
+      return true;
+    }
+    paintProceduralArt(g, item, x, y, w, h, rich);
+    return false;
+  }
+
+  private static void paintProceduralArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
     Color top = item.artTop();
     Color bottom = item.artBottom();
     java.util.Random rnd = new java.util.Random(item.id().hashCode() * 31L + item.title().length());
@@ -1484,6 +1630,7 @@ public final class CosmiStream {
     searchField.getDocument().addDocumentListener(new DocumentListener() {
       private void update() {
         searchQuery = searchField.getText().trim();
+        scheduleCinemetaSearch();
         if (!searchQuery.isEmpty() && !"Discover".equals(activePage)) {
           navigateTo("Discover");
         } else {
@@ -1729,6 +1876,7 @@ public final class CosmiStream {
 
   private void navigateTo(String pageName) {
     activePage = pageName;
+    detailsItemId = null;
     for (Map.Entry<String, Theme.RailButton> e : railButtons.entrySet()) {
       e.getValue().setActive(e.getKey().equals(pageName));
     }
@@ -1781,7 +1929,11 @@ public final class CosmiStream {
     Theme.ScrollColumn content = new Theme.ScrollColumn();
     content.setBorder(new EmptyBorder(0, 0, 44, 0));
 
+    if (catalogStatus != null) content.add(catalogBanner());
     int heroCount = Math.min(8, MediaCatalog.CATALOG.size());
+    if (heroCount == 0) {
+      return Theme.modernScroll(content, false);
+    }
     MediaCatalog.MediaCard hero = MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, heroCount));
     content.add(buildHeroCarousel(hero, heroCount));
     content.add(Box.createVerticalStrut(18));
@@ -2133,10 +2285,10 @@ public final class CosmiStream {
         Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 20, 20);
         Graphics2D a2 = (Graphics2D) g2.create();
         a2.clip(art);
-        paintArt(a2, item, ax, ay, aw, ah, false);
+        boolean realArt = paintArt(a2, item, ax, ay, aw, ah, false);
         a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.5), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 170)));
         a2.fill(art);
-        paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
+        if (!realArt) paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
         // Rating chip
         a2.setFont(Theme.font(Font.BOLD, 11f));
         FontMetrics fm = a2.getFontMetrics();
@@ -2204,7 +2356,15 @@ public final class CosmiStream {
     return b;
   }
 
-  private void showDetailsPage(MediaCatalog.MediaCard item, int season, MediaCatalog.EpisodeItem selectedEpisode) {
+  private void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
+    Cinemeta.Meta metaInfo = MediaCatalog.META.get(requested.id());
+    final MediaCatalog.MediaCard item = metaInfo != null ? metaInfo.card() : requested;
+    boolean metaPending = metaInfo == null && !MediaCatalog.isSample(requested) && !metaFailed.contains(requested.id());
+    if (metaPending) loadMetaThenRefresh(requested, requestedSeason, selectedEpisode);
+    final List<Integer> seasons = MediaCatalog.seasonsFor(item);
+    final int season = seasons.isEmpty() || seasons.contains(requestedSeason) ? requestedSeason
+        : (seasons.contains(1) ? 1 : seasons.get(0));
+    final int seasonPos = seasons.indexOf(season);
     final String[] providerFilter = {"All"};
     final String[] epQuery = {""};
 
@@ -2413,14 +2573,14 @@ public final class CosmiStream {
       seasonBar.setOpaque(false);
       seasonBar.setAlignmentX(Component.LEFT_ALIGNMENT);
       Theme.CircleIconButton prevSeason = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous season", 36);
-      prevSeason.setEnabled(season > 1);
-      prevSeason.addActionListener(e -> { if (season > 1) showDetailsPage(item, season - 1, null); });
-      JLabel seasonTitle = new JLabel("Season " + season, SwingConstants.CENTER);
+      prevSeason.setEnabled(seasonPos > 0);
+      prevSeason.addActionListener(e -> { if (seasonPos > 0) showDetailsPage(item, seasons.get(seasonPos - 1), null); });
+      JLabel seasonTitle = new JLabel(season == 0 ? "Specials" : "Season " + season, SwingConstants.CENTER);
       seasonTitle.setFont(Theme.font(Font.BOLD, 16.5f));
       seasonTitle.setForeground(Theme.TEXT);
       Theme.CircleIconButton nextSeason = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT, "Next season", 36);
-      nextSeason.setEnabled(season < 3);
-      nextSeason.addActionListener(e -> { if (season < 3) showDetailsPage(item, season + 1, null); });
+      nextSeason.setEnabled(seasonPos >= 0 && seasonPos < seasons.size() - 1);
+      nextSeason.addActionListener(e -> { if (seasonPos >= 0 && seasonPos < seasons.size() - 1) showDetailsPage(item, seasons.get(seasonPos + 1), null); });
       seasonBar.add(prevSeason, BorderLayout.WEST);
       seasonBar.add(seasonTitle, BorderLayout.CENTER);
       seasonBar.add(nextSeason, BorderLayout.EAST);
@@ -2495,6 +2655,13 @@ public final class CosmiStream {
           });
           epListHolder.add(epCard);
           epListHolder.add(Box.createVerticalStrut(4));
+        }
+        if (epListHolder.getComponentCount() == 0) {
+          JLabel none = new JLabel(metaPending ? "Loading episodes..." : (epQuery[0].isEmpty() ? "No episodes found." : "No episodes match."));
+          none.setFont(Theme.font(Font.PLAIN, 13f));
+          none.setForeground(Theme.TEXT_MUTED);
+          none.setBorder(new EmptyBorder(6, 4, 0, 0));
+          epListHolder.add(none);
         }
         epListHolder.revalidate();
         epListHolder.repaint();
@@ -2702,12 +2869,24 @@ public final class CosmiStream {
     backdrop.add(split, BorderLayout.CENTER);
 
     putPage(backdrop, "Details");
+    detailsItemId = item.id();
     pageCards.show(pageHost, "Details");
     pageHost.revalidate();
     pageHost.repaint();
   }
 
   private void openPlayer(MediaCatalog.MediaCard item) {
+    if (item.sampleStreamUrl() == null || item.sampleStreamUrl().isBlank()) {
+      // Catalog titles have no built-in stream: streams come from add-ons on the Details page.
+      if (item.id().equals(detailsItemId)) {
+        JOptionPane.showMessageDialog(frame,
+            "Pick a stream from the Streams list" + ("Series".equalsIgnoreCase(item.type()) ? " after choosing an episode" : "") + ".\n"
+                + "If it's empty, install a stream add-on under Add-ons.", "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
+      } else {
+        showDetailsPage(item, 1, null);
+      }
+      return;
+    }
     if (activePlayer != null) activePlayer.stopTimer();
     activePlayer = new PlayerOverlay(item, prefs, () -> showShell());
     frame.setContentPane(activePlayer);
@@ -2871,9 +3050,21 @@ public final class CosmiStream {
 
     String q = searchQuery.toLowerCase();
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
-    for (MediaCatalog.MediaCard item : MediaCatalog.CATALOG) {
+    List<MediaCatalog.MediaCard> pool = new ArrayList<>(MediaCatalog.CATALOG);
+    Set<String> poolIds = new java.util.HashSet<>();
+    for (MediaCatalog.MediaCard c : pool) poolIds.add(c.id());
+    // Remote search hits match by title on Cinemeta's side, so they skip the local text filter.
+    Set<String> remoteHits = new java.util.HashSet<>();
+    if (!searchQuery.isEmpty() && searchQuery.equals(searchResultsFor)) {
+      for (MediaCatalog.MediaCard c : searchResults) {
+        remoteHits.add(c.id());
+        if (poolIds.add(c.id())) pool.add(c);
+      }
+    }
+    for (MediaCatalog.MediaCard item : pool) {
       boolean matchesGenre = "All".equals(discoverFilter) || item.genre().equalsIgnoreCase(discoverFilter);
       boolean matchesQuery = q.isEmpty()
+          || remoteHits.contains(item.id())
           || item.title().toLowerCase().contains(q)
           || item.genre().toLowerCase().contains(q)
           || item.synopsis().toLowerCase().contains(q);
@@ -2881,7 +3072,7 @@ public final class CosmiStream {
       if (matchesType(item, discoverType) && matchesGenre && matchesQuery) items.add(item);
     }
     List<String> catalogOrder = new ArrayList<>();
-    for (MediaCatalog.MediaCard c : MediaCatalog.CATALOG) catalogOrder.add(0, c.id());
+    for (MediaCatalog.MediaCard c : pool) catalogOrder.add(0, c.id());
     sortItems(items, discoverSort, catalogOrder);
 
     root.add(top, BorderLayout.NORTH);
@@ -2898,13 +3089,33 @@ public final class CosmiStream {
     bar.add(toggleChip("Hide watched", libraryHideWatched, on -> { libraryHideWatched = on; navigateTo("Library"); }));
 
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
-    for (MediaCatalog.MediaCard item : MediaCatalog.CATALOG) {
-      if (!libraryIds.contains(item.id())) continue;
+    List<String> missing = new ArrayList<>();
+    for (String id : libraryIds) {
+      MediaCatalog.MediaCard item = MediaCatalog.byId(id);
+      if (item == null) {
+        if (id.matches("tt\\d+") && libraryLookups.add(id)) missing.add(id);
+        continue;
+      }
       if (!matchesType(item, libraryTypeFilter)) continue;
       if (libraryHideWatched && watchedIds.contains(item.id())) continue;
       items.add(item);
     }
     sortItems(items, librarySort, new ArrayList<>(libraryIds));
+    if (!missing.isEmpty()) {
+      Thread t = new Thread(() -> {
+        boolean any = false;
+        for (String id : missing) {
+          try {
+            Cinemeta.Meta meta = Cinemeta.metaAnyType(id);
+            MediaCatalog.META.put(id, meta);
+            any = true;
+          } catch (IOException | RuntimeException ignored) {}
+        }
+        if (any) SwingUtilities.invokeLater(() -> { if ("Library".equals(activePage) && detailsItemId == null) navigateTo("Library"); });
+      }, "cosmistream-library-meta");
+      t.setDaemon(true);
+      t.start();
+    }
 
     root.add(bar, BorderLayout.NORTH);
     root.add(posterGrid(items, "Nothing here yet for " + profile + ". Add titles with the + button."), BorderLayout.CENTER);
@@ -4761,6 +4972,28 @@ public final class CosmiStream {
     worker.setDaemon(true);
     worker.start();
     dlg.setVisible(true); // modal: returns once the worker (or Cancel) disposes it
+  }
+
+  private JComponent catalogBanner() {
+    Theme.RoundedPanel banner = new Theme.RoundedPanel(16, Theme.alpha(Theme.TEXT, 18));
+    banner.setLayout(new BorderLayout(14, 0));
+    banner.setBorder(new EmptyBorder(12, 18, 12, 14));
+    JLabel msg = new JLabel(catalogStatus);
+    msg.setFont(Theme.font(Font.BOLD, 13f));
+    msg.setForeground(catalogLoading ? Theme.TEXT_MUTED : Theme.DANGER);
+    banner.add(msg, BorderLayout.CENTER);
+    if (!catalogLoading) {
+      Theme.PillButton retry = new Theme.PillButton("Retry", Theme.PillButton.Style.OUTLINE).compact();
+      retry.addActionListener(e -> loadCatalog());
+      banner.add(retry, BorderLayout.EAST);
+    }
+    JPanel wrap = new JPanel(new BorderLayout());
+    wrap.setOpaque(false);
+    wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    wrap.setBorder(new EmptyBorder(18, SIDE_PAD, 8, SIDE_PAD));
+    wrap.add(banner, BorderLayout.CENTER);
+    wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
+    return wrap;
   }
 
   private void showError(String message) {

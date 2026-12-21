@@ -1,0 +1,182 @@
+package app.cosmistream.android
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** One episode from a Cinemeta series meta (`videos[]`). */
+internal data class CinemetaVideo(
+    /** Stremio video id, "tt…:season:episode". */
+    val id: String,
+    val season: Int,
+    val episode: Int,
+    val title: String,
+    /** ISO-8601 release timestamp, if known. */
+    val released: String?,
+    val overview: String,
+    val thumbnail: String?
+)
+
+/** A catalog entry or full meta object from Cinemeta. Fields missing in catalog responses are empty. */
+internal data class CinemetaMeta(
+    val id: String,
+    /** Stremio type: "movie" or "series". */
+    val type: String,
+    val name: String,
+    val poster: String?,
+    val background: String?,
+    val logo: String?,
+    val description: String,
+    val releaseInfo: String,
+    val imdbRating: String,
+    val runtime: String,
+    val genres: List<String>,
+    val cast: List<String>,
+    val videos: List<CinemetaVideo>
+)
+
+/**
+ * Minimal client for the official Stremio Cinemeta add-on (public, no key).
+ * All functions do blocking network IO: call them off the main thread only.
+ */
+internal object Cinemeta {
+    const val BASE_URL = "https://v3-cinemeta.strem.io"
+
+    /** GET /catalog/{type}/top.json */
+    fun topCatalog(type: String, userAgent: String): List<CinemetaMeta> =
+        parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top.json", userAgent)), type)
+
+    /** GET /catalog/{type}/top/search={query}.json */
+    fun search(type: String, query: String, userAgent: String): List<CinemetaMeta> {
+        val q = URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
+        return parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top/search=$q.json", userAgent)), type)
+    }
+
+    /** GET /meta/{type}/{id}.json; null when Cinemeta has no meta of that type for the id (it answers `{}`). */
+    fun meta(type: String, id: String, userAgent: String): CinemetaMeta? {
+        val safeId = URLEncoder.encode(id, "UTF-8")
+        val json = JSONObject(get("$BASE_URL/meta/$type/$safeId.json", userAgent))
+        val o = json.optJSONObject("meta") ?: return null
+        return parseMeta(o, type)
+    }
+
+    private fun parseMetas(json: JSONObject, fallbackType: String): List<CinemetaMeta> {
+        val arr = json.optJSONArray("metas") ?: return emptyList()
+        val out = ArrayList<CinemetaMeta>(arr.length())
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val m = parseMeta(o, fallbackType) ?: continue
+            if (seen.add(m.id)) out += m
+        }
+        return out
+    }
+
+    fun parseMeta(o: JSONObject, fallbackType: String): CinemetaMeta? {
+        val id = str(o, "id").ifEmpty { str(o, "imdb_id") }
+        val name = str(o, "name")
+        if (id.isEmpty() || name.isEmpty()) return null
+        val type = str(o, "type").ifEmpty { fallbackType }
+        val genres = strings(o.optJSONArray("genres")).ifEmpty { strings(o.optJSONArray("genre")) }
+        val videos = if (type == "series") parseVideos(id, o.optJSONArray("videos")) else emptyList()
+        return CinemetaMeta(
+            id = id,
+            type = type,
+            name = name,
+            poster = url(o, "poster"),
+            background = url(o, "background"),
+            logo = url(o, "logo"),
+            description = str(o, "description"),
+            releaseInfo = str(o, "releaseInfo").ifEmpty { str(o, "year") },
+            imdbRating = str(o, "imdbRating"),
+            runtime = str(o, "runtime"),
+            genres = genres,
+            cast = strings(o.optJSONArray("cast")),
+            videos = videos
+        )
+    }
+
+    /** Episodes sorted by season/episode; season 0 (specials) only when there is nothing else. */
+    private fun parseVideos(showId: String, arr: JSONArray?): List<CinemetaVideo> {
+        if (arr == null) return emptyList()
+        val all = ArrayList<CinemetaVideo>()
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val v = arr.optJSONObject(i) ?: continue
+            val season = v.optInt("season", -1)
+            val episode = v.optInt("episode", v.optInt("number", -1))
+            if (season < 0 || episode < 0) continue
+            val id = str(v, "id").ifEmpty { "$showId:$season:$episode" }
+            if (!seen.add(id)) continue
+            all += CinemetaVideo(
+                id = id,
+                season = season,
+                episode = episode,
+                title = str(v, "title").ifEmpty { str(v, "name") }.ifEmpty { "Episode $episode" },
+                released = str(v, "released").ifEmpty { str(v, "firstAired") }.ifEmpty { null },
+                overview = str(v, "overview").ifEmpty { str(v, "description") },
+                thumbnail = url(v, "thumbnail")
+            )
+        }
+        val regular = all.filter { it.season > 0 }
+        val chosen = if (regular.isNotEmpty()) regular else all
+        return chosen.sortedWith(compareBy<CinemetaVideo>({ it.season }, { it.episode }))
+    }
+
+    /** Non-null, trimmed string value; JSON null and non-strings other than numbers become "". */
+    private fun str(o: JSONObject, key: String): String {
+        if (!o.has(key) || o.isNull(key)) return ""
+        val v = o.opt(key)
+        return when (v) {
+            is String -> v.trim()
+            is Number -> v.toString()
+            else -> ""
+        }
+    }
+
+    private fun url(o: JSONObject, key: String): String? =
+        str(o, key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+    private fun strings(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i, "").trim()
+            if (s.isNotEmpty() && s != "null") out += s
+        }
+        return out
+    }
+
+    private fun get(url: String, userAgent: String, maxBytes: Int = 8 * 1024 * 1024): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            // Cinemeta answers catalog requests with a 307 to another https host; same-protocol redirects
+            // are followed automatically by HttpURLConnection.
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", userAgent)
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val bytes = conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes) throw IllegalStateException("response too large")
+                }
+                out.toByteArray()
+            }
+            return String(bytes, Charsets.UTF_8)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

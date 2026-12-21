@@ -2,6 +2,7 @@ package app.cosmistream;
 
 import java.awt.Color;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Curated open-cinema catalog data and stream/episode metadata for the CosmiStream shell.
@@ -79,8 +80,49 @@ final class MediaCatalog {
       )
   );
 
+  // ---- live catalog (Cinemeta) ------------------------------------------------
+
+  /** Titles shown on Home/Discover. Filled from Cinemeta at startup (EDT writes; offline fallback: SAMPLES). */
+  static final List<MediaCard> CATALOG = new java.util.concurrent.CopyOnWriteArrayList<>();
+  /** Every title seen so far (catalog, search, library lookups), by IMDb id. */
+  static final Map<String, MediaCard> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
+  static final Map<String, String> POSTERS = new java.util.concurrent.ConcurrentHashMap<>();
+  static final Map<String, String> BACKGROUNDS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Full metadata fetched for the Details page, by IMDb id. */
+  static final Map<String, Cinemeta.Meta> META = new java.util.concurrent.ConcurrentHashMap<>();
+
+  static boolean isSample(MediaCard card) {
+    for (MediaCard s : SAMPLES) if (s.id().equals(card.id())) return true;
+    return false;
+  }
+
+  static MediaCard byId(String id) {
+    MediaCard c = KNOWN.get(id);
+    if (c != null) return c;
+    for (MediaCard s : SAMPLES) if (s.id().equals(id)) return s;
+    return null;
+  }
+
+  /** Season numbers available for a series (real ones from Cinemeta, 1..3 for offline samples). */
+  static List<Integer> seasonsFor(MediaCard card) {
+    Cinemeta.Meta meta = META.get(card.id());
+    if (meta != null) {
+      List<Integer> out = new java.util.ArrayList<>();
+      for (EpisodeItem e : meta.episodes()) if (!out.contains(e.season())) out.add(e.season());
+      return out;
+    }
+    return isSample(card) && "Series".equalsIgnoreCase(card.type()) ? List.of(1, 2, 3) : List.of();
+  }
+
   static List<EpisodeItem> episodesFor(MediaCard card, int season) {
     if (!"Series".equalsIgnoreCase(card.type())) return List.of();
+    Cinemeta.Meta meta = META.get(card.id());
+    if (meta != null) {
+      List<EpisodeItem> out = new java.util.ArrayList<>();
+      for (EpisodeItem e : meta.episodes()) if (e.season() == season) out.add(e);
+      return out;
+    }
+    if (!isSample(card)) return List.of(); // real series: episodes arrive with its metadata
     return List.of(
         new EpisodeItem(season, 1, "Pilot: Beyond the Horizon", "44m", "Oct 04",
             "An unexpected signal pulls the crew into uncharted territory.", true),
@@ -112,6 +154,9 @@ final class MediaCatalog {
   }
 
   static List<String> castFor(MediaCard card) {
+    Cinemeta.Meta meta = META.get(card.id());
+    if (meta != null) return meta.cast();
+    if (!isSample(card)) return List.of();
     return switch (card.id()) {
       case "tt1727587" -> List.of("Halina Reijn", "Thom Hoffman", "Colin Levy", "Ton Roosendaal");
       case "tt2285752" -> List.of("Derek de Lint", "Sergio Hasselbaink", "Rogier Schippers", "Ian Hubert");
@@ -121,7 +166,8 @@ final class MediaCatalog {
     };
   }
 
-  static final List<MediaCard> CATALOG = List.of(
+  /** Offline fallback when Cinemeta is unreachable: Blender open movies with real, free streams. */
+  static final List<MediaCard> SAMPLES = List.of(
       new MediaCard(
           "tt1727587", "Sintel", "Series", 2026, "8.9", "4K · DV", "Fantasy", "42m",
           "A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.",

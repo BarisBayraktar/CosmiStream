@@ -1,0 +1,162 @@
+package app.cosmistream;
+
+import java.awt.Color;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Client for Stremio's official Cinemeta add-on (public catalog + metadata keyed by IMDb id). Titles from
+ * here carry real IMDb ids, so stream add-ons can find streams for them. All calls block; run off the EDT.
+ */
+final class Cinemeta {
+  static final String BASE = "https://v3-cinemeta.strem.io";
+  private static final Pattern YEAR = Pattern.compile("(\\d{4})");
+
+  private Cinemeta() {}
+
+  /** Full metadata for a title: the enriched card, its cast and (for series) its episodes. */
+  record Meta(MediaCatalog.MediaCard card, List<String> cast, List<MediaCatalog.EpisodeItem> episodes) {}
+
+  /** "movie" / "series" for a card type. */
+  static String apiType(MediaCatalog.MediaCard card) {
+    return "Series".equalsIgnoreCase(card.type()) ? "series" : "movie";
+  }
+
+  /** Popular titles ("top" catalog), or search results when {@code query} is non-blank. */
+  static List<MediaCatalog.MediaCard> catalog(String type, String query) throws IOException {
+    String url = BASE + "/catalog/" + type + "/top"
+        + (query == null || query.isBlank() ? "" : "/search=" + URLEncoder.encode(query.trim(), StandardCharsets.UTF_8).replace("+", "%20"))
+        + ".json";
+    Map<String, Object> root = parse(StremioAddons.fetchText(url));
+    List<MediaCatalog.MediaCard> out = new ArrayList<>();
+    List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
+    if (metas == null) return out;
+    for (Object o : metas) {
+      MediaCatalog.MediaCard c = toCard(Json.obj(o), type);
+      if (c != null) out.add(c);
+    }
+    return out;
+  }
+
+  /** Fetches {@code /meta/<type>/<id>.json}. */
+  static Meta meta(String type, String id) throws IOException {
+    Map<String, Object> root = parse(StremioAddons.fetchText(BASE + "/meta/" + type + "/" + id + ".json"));
+    Map<String, Object> m = root == null ? null : Json.obj(root.get("meta"));
+    MediaCatalog.MediaCard card = toCard(m, type);
+    if (card == null) throw new IOException("No metadata for " + id);
+    List<String> cast = new ArrayList<>();
+    List<Object> castArr = Json.arr(m.get("cast"));
+    if (castArr != null) for (Object c : castArr) if (c instanceof String s && cast.size() < 12) cast.add(s);
+    List<MediaCatalog.EpisodeItem> eps = new ArrayList<>();
+    List<Object> videos = Json.arr(m.get("videos"));
+    if ("series".equals(type) && videos != null) {
+      for (Object vo : videos) {
+        Map<String, Object> v = Json.obj(vo);
+        if (v == null) continue;
+        Long season = Json.num(v, "season");
+        Long episode = Json.num(v, "episode");
+        if (season == null || episode == null) continue;
+        String title = firstNonBlank(Json.str(v, "name"), Json.str(v, "title"), "Episode " + episode);
+        String released = Json.str(v, "released");
+        String air = released != null && released.length() >= 10 ? shortDate(released.substring(0, 10)) : "";
+        String overview = firstNonBlank(Json.str(v, "overview"), Json.str(v, "description"), "");
+        eps.add(new MediaCatalog.EpisodeItem(season.intValue(), episode.intValue(), title, card.duration(), air, overview, false));
+      }
+      // Specials (season 0) only when there is nothing else.
+      if (eps.stream().anyMatch(e -> e.season() > 0)) eps.removeIf(e -> e.season() == 0);
+      eps.sort(Comparator.comparingInt(MediaCatalog.EpisodeItem::season).thenComparingInt(MediaCatalog.EpisodeItem::episode));
+    }
+    return new Meta(card, cast, eps);
+  }
+
+  /** Looks a title up by id when its type is unknown (e.g. a library entry): tries movie, then series. */
+  static Meta metaAnyType(String id) throws IOException {
+    try {
+      return meta("movie", id);
+    } catch (IOException ex) {
+      return meta("series", id);
+    }
+  }
+
+  private static Map<String, Object> parse(String body) throws IOException {
+    try {
+      return Json.obj(Json.parse(body, StremioAddons.MAX_BYTES));
+    } catch (Json.ParseException ex) {
+      throw new IOException("Invalid Cinemeta response: " + ex.getMessage());
+    }
+  }
+
+  /** Maps a Cinemeta meta object to a card and records its artwork URLs. Returns null without an IMDb id. */
+  static MediaCatalog.MediaCard toCard(Map<String, Object> m, String fallbackType) {
+    if (m == null) return null;
+    String id = Json.str(m, "imdb_id");
+    if (id == null || !id.startsWith("tt")) id = Json.str(m, "id");
+    String name = Json.str(m, "name");
+    if (id == null || !id.matches("tt\\d+") || name == null || name.isBlank()) return null;
+    String type = firstNonBlank(Json.str(m, "type"), fallbackType, "movie");
+    boolean series = "series".equalsIgnoreCase(type);
+    String releaseInfo = firstNonBlank(Json.str(m, "releaseInfo"), Json.str(m, "year"), "");
+    Matcher ym = YEAR.matcher(releaseInfo);
+    int year = ym.find() ? Integer.parseInt(ym.group(1)) : 0;
+    Object ratingObj = m.get("imdbRating");
+    String rating = ratingObj == null ? "" : String.valueOf(ratingObj);
+    if (rating.equals("0") || rating.equals("0.0") || rating.equals("null")) rating = "";
+    List<Object> genres = Json.arr(m.get("genres"));
+    if (genres == null) genres = Json.arr(m.get("genre"));
+    String genre = "";
+    if (genres != null) for (Object g : genres) if (g instanceof String s && !s.isBlank()) { genre = s; break; }
+    String runtime = normalizeRuntime(Json.str(m, "runtime"));
+    String synopsis = firstNonBlank(Json.str(m, "description"), "");
+    String poster = Json.str(m, "poster");
+    String background = Json.str(m, "background");
+    if (poster != null && poster.startsWith("https://")) MediaCatalog.POSTERS.put(id, poster);
+    if (background != null && background.startsWith("https://")) MediaCatalog.BACKGROUNDS.put(id, background);
+    int h = id.hashCode();
+    Color top = Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
+    Color bottom = Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
+    MediaCatalog.MediaCard card = new MediaCatalog.MediaCard(id, name.trim(), series ? "Series" : "Movie", year, rating,
+        "HD", genre, runtime, synopsis, null, null, null, 0.0, top, bottom, null);
+    MediaCatalog.KNOWN.merge(id, card, Cinemeta::richer);
+    return card;
+  }
+
+  /** Keeps whichever card carries more information (meta responses are richer than catalog entries). */
+  private static MediaCatalog.MediaCard richer(MediaCatalog.MediaCard a, MediaCatalog.MediaCard b) {
+    int sa = a.synopsis().length() + a.genre().length() + a.duration().length() + a.rating().length();
+    int sb = b.synopsis().length() + b.genre().length() + b.duration().length() + b.rating().length();
+    return sb >= sa ? b : a;
+  }
+
+  /** "148 min" -> "2h 28m"; already formatted values pass through. */
+  static String normalizeRuntime(String raw) {
+    if (raw == null || raw.isBlank()) return "";
+    Matcher mm = Pattern.compile("^(\\d+)\\s*min").matcher(raw.trim().toLowerCase(Locale.ROOT));
+    if (mm.find()) {
+      int min = Integer.parseInt(mm.group(1));
+      return min >= 60 ? (min / 60) + "h " + (min % 60) + "m" : min + "m";
+    }
+    return raw.trim();
+  }
+
+  private static String shortDate(String iso) {
+    try {
+      java.time.LocalDate d = java.time.LocalDate.parse(iso);
+      return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) + " " + d.getDayOfMonth() + ", " + d.getYear();
+    } catch (java.time.format.DateTimeParseException ex) {
+      return iso;
+    }
+  }
+
+  private static String firstNonBlank(String... values) {
+    for (String v : values) if (v != null && !v.isBlank()) return v;
+    return "";
+  }
+}
