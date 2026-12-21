@@ -30,3 +30,10 @@ appimagetool
 /Screenshot_*.png
 /ArcoLinux_*.jpg
 /ArcoLinux_*.png
+
+# Signing keys and secrets: never commit
+*.jks
+*.keystore
+*.p12
+*.b64
+secrets.env
