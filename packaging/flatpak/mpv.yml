@@ -82,6 +82,8 @@ modules:
     buildsystem: cmake-ninja
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      # install to /app/lib (pkg-config and the runtime linker don't search /app/lib64)
+      - -DCMAKE_INSTALL_LIBDIR=lib
       - -DBUILD_STATIC=0
       - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     cleanup:
@@ -99,7 +101,6 @@ modules:
     config-opts:
       - --disable-static
       - --enable-asm
-      - --enable-harfbuzz
       - --enable-fontconfig
     cleanup:
       - /include
@@ -142,6 +143,8 @@ modules:
   - name: libplacebo
     buildsystem: meson
     config-opts:
+      # install to /app/lib (pkg-config and the runtime linker don't search /app/lib64)
+      - --libdir=lib
       - -Dvulkan=disabled
       - -Dopengl=enabled
       - -Dglslang=disabled
