@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -54,14 +56,27 @@ internal data class JfStream(
     val isForced: Boolean,
     val isDefault: Boolean,
     /** Server-relative delivery URL (only set when the server provides one). */
-    val deliveryUrl: String?
-)
+    val deliveryUrl: String?,
+    /** "External" / "Embed" / "Encode" / "Hls" as decided by the server for the requested profile; null when absent. */
+    val deliveryMethod: String? = null
+) {
+    /** Image-based subtitle formats (no text delivery; the server burns them in when transcoding). */
+    val isImageSubtitle: Boolean
+        get() = codec.lowercase() in setOf("pgssub", "pgs", "dvdsub", "dvbsub", "vobsub", "hdmv_pgs_subtitle", "dvd_subtitle")
+}
 
 internal data class JfMediaSource(
     val id: String,
     val container: String,
     val name: String,
-    val streams: List<JfStream>
+    val streams: List<JfStream>,
+    /** Server-relative HLS URL (…/master.m3u8?…) when the server decided to transcode / remux; null otherwise. */
+    val transcodingUrl: String? = null,
+    val supportsDirectPlay: Boolean = true,
+    /** Total bitrate in bit/s; 0 when unknown. */
+    val bitrate: Long = 0L,
+    val defaultAudioStreamIndex: Int? = null,
+    val defaultSubtitleStreamIndex: Int? = null
 )
 
 /** A Jellyfin BaseItemDto, reduced to what the app shows. */
@@ -97,8 +112,27 @@ internal data class JfItem(
     val parentThumbTag: String? = null,
     val userData: JfUserData = JfUserData.EMPTY,
     val mediaSources: List<JfMediaSource> = emptyList(),
-    val childCount: Int = -1
+    val childCount: Int = -1,
+    /** "Video" / "Audio" / "Photo" / "Book"; empty for folders. */
+    val mediaType: String = "",
+    val album: String? = null,
+    val albumId: String? = null,
+    val albumPrimaryTag: String? = null,
+    val albumArtist: String? = null,
+    val artists: List<String> = emptyList(),
+    /** File container / extension ("epub", "pdf", "mkv", …); empty when unknown. */
+    val container: String = ""
 ) {
+    val isMusicAlbum: Boolean get() = type == "MusicAlbum"
+    val isMusicArtist: Boolean get() = type == "MusicArtist"
+    val isAudio: Boolean get() = type == "Audio"
+    val isPhoto: Boolean get() = type == "Photo"
+    val isPhotoFolder: Boolean get() = type == "PhotoAlbum" || type == "Folder"
+    val isBook: Boolean get() = type == "Book"
+    /** Things a "Mark watched" toggle makes sense for. */
+    val canMarkPlayed: Boolean get() = isMovie || isEpisode || isSeries || type == "Season" || type == "Video" || type == "MusicVideo"
+    /** "Artist" line for music: album artist, else the track's artists. */
+    val artistLine: String get() = artists.joinToString(", ").ifBlank { albumArtist.orEmpty() }
     val isSeries: Boolean get() = type == "Series"
     val isEpisode: Boolean get() = type == "Episode"
     val isMovie: Boolean get() = type == "Movie"
@@ -111,8 +145,27 @@ internal data class JfItem(
 /** A page of a library listing. */
 internal data class JfPage(val items: List<JfItem>, val total: Int, val start: Int)
 
-/** Data for direct play: chosen media source and the server's play session id (may be null). */
+/** Chosen media source and the server's play session id (may be null). */
 internal data class JfPlaybackInfo(val source: JfMediaSource?, val playSessionId: String?)
+
+/**
+ * What to ask POST /Items/{id}/PlaybackInfo for. The defaults mean "direct play whatever the file is" (mpv plays
+ * every container / codec); [forceTranscode] makes the server hand out an HLS transcoding URL capped at [maxBitrate].
+ */
+internal data class JfPlayRequest(
+    val mediaSourceId: String? = null,
+    /** bit/s; null = no limit (original quality). */
+    val maxBitrate: Long? = null,
+    val forceTranscode: Boolean = false,
+    val startMs: Long = 0L,
+    /** Jellyfin stream index (MediaStream.Index); null = server default. */
+    val audioStreamIndex: Int? = null,
+    /** Jellyfin stream index; -1 = subtitles off, null = server default. */
+    val subtitleStreamIndex: Int? = null
+)
+
+/** A finished download from /Items/{id}/Download. */
+internal data class JfDownload(val file: File, val contentType: String?, val fileName: String?)
 
 /** A user-facing failure (message is safe to show; never contains the token or password). */
 internal class JellyfinException(message: String, val unauthorized: Boolean = false, cause: Throwable? = null) :
@@ -148,6 +201,9 @@ internal class JellyfinClient(
     }
 
     private fun requireSession(): JellyfinSession = session ?: throw JellyfinException("Not signed in to Jellyfin", unauthorized = true)
+
+    /** This device's id as sent in the Authorization header (identifies its transcodes on the server). */
+    val deviceId: String get() = deviceIdParam
 
     // region connect
 
@@ -198,6 +254,90 @@ internal class JellyfinClient(
         return parseItems(getJson("/Shows/NextUp?UserId=${enc(s.userId)}&Limit=$limit$series&Fields=$LIST_FIELDS&EnableImageTypes=Primary,Backdrop,Thumb"))
     }
 
+    /**
+     * The episode after [episode] in its series (across seasons), or null at the end. Uses
+     * /Shows/{id}/Episodes?StartItemId=…, falling back to the full episode list for servers that ignore StartItemId.
+     */
+    fun nextEpisode(episode: JfItem): JfItem? {
+        val s = requireSession()
+        val seriesId = episode.seriesId ?: return null
+        val base = "/Shows/${enc(seriesId)}/Episodes?UserId=${enc(s.userId)}&Fields=$LIST_FIELDS&IsMissing=false&EnableImageTypes=Primary,Backdrop,Thumb"
+        val near = parseItems(getJson("$base&StartItemId=${enc(episode.id)}&Limit=2"))
+        if (near.firstOrNull()?.id == episode.id) return near.getOrNull(1)
+        val all = parseItems(getJson(base))
+        val i = all.indexOfFirst { it.id == episode.id }
+        if (i >= 0) return all.getOrNull(i + 1)
+        return all.filter { it.parentIndexNumber > 0 }
+            .sortedWith(compareBy<JfItem> { it.parentIndexNumber }.thenBy { it.indexNumber })
+            .firstOrNull {
+                it.parentIndexNumber > episode.parentIndexNumber ||
+                    (it.parentIndexNumber == episode.parentIndexNumber && it.indexNumber > episode.indexNumber)
+            }
+    }
+
+    /** Library-wide search (debounce on the caller's side). */
+    fun search(term: String, limit: Int = 40): List<JfItem> {
+        val s = requireSession()
+        val q = term.trim()
+        if (q.isEmpty()) return emptyList()
+        return parseItems(getJson("/Users/${enc(s.userId)}/Items?searchTerm=${enc(q)}&Recursive=true" +
+            "&IncludeItemTypes=$SEARCH_TYPES&Limit=$limit&Fields=$LIST_FIELDS&EnableImageTypes=Primary,Backdrop,Thumb&EnableTotalRecordCount=false"))
+    }
+
+    /** POST (played) / DELETE (unplayed) /Users/{uid}/PlayedItems/{id}; returns the new UserData when the server sends it. */
+    fun setPlayed(itemId: String, played: Boolean): JfUserData? {
+        val s = requireSession()
+        val body = request(if (played) "POST" else "DELETE", "${s.server}/Users/${enc(s.userId)}/PlayedItems/${enc(itemId)}",
+            null, s.token, authCall = false)
+        return runCatching { parseUserData(JSONObject(body)) }.getOrNull()
+    }
+
+    /** Generic /Users/{uid}/Items listing. [extra] is appended verbatim (already encoded, starting with '&'). */
+    fun query(
+        parentId: String?, includeTypes: String?, recursive: Boolean, sortBy: String, start: Int, limit: Int,
+        sortOrder: String = "Ascending", extra: String = ""
+    ): JfPage {
+        val s = requireSession()
+        val sb = StringBuilder("/Users/").append(enc(s.userId)).append("/Items?SortBy=").append(enc(sortBy))
+            .append("&SortOrder=").append(enc(sortOrder)).append("&Recursive=").append(recursive)
+            .append("&StartIndex=").append(start).append("&Limit=").append(limit)
+            .append("&Fields=").append(LIST_FIELDS).append("&EnableTotalRecordCount=true")
+        if (parentId != null) sb.append("&ParentId=").append(enc(parentId))
+        if (includeTypes != null) sb.append("&IncludeItemTypes=").append(includeTypes)
+        sb.append(extra)
+        val o = getJson(sb.toString())
+        val items = parseItems(o)
+        return JfPage(items, o.optInt("TotalRecordCount", start + items.size), start)
+    }
+
+    fun musicAlbums(parentId: String, start: Int, limit: Int): JfPage =
+        query(parentId, "MusicAlbum", recursive = true, sortBy = "SortName", start = start, limit = limit)
+
+    /** GET /Artists/AlbumArtists of a music library. */
+    fun musicArtists(parentId: String, start: Int, limit: Int): JfPage {
+        val s = requireSession()
+        val o = getJson("/Artists/AlbumArtists?ParentId=${enc(parentId)}&UserId=${enc(s.userId)}&SortBy=SortName&SortOrder=Ascending" +
+            "&StartIndex=$start&Limit=$limit&Fields=$LIST_FIELDS&EnableTotalRecordCount=true")
+        val items = parseItems(o)
+        return JfPage(items, o.optInt("TotalRecordCount", start + items.size), start)
+    }
+
+    /** Albums of an artist, newest first. */
+    fun artistAlbums(artistId: String): List<JfItem> =
+        query(null, "MusicAlbum", recursive = true, sortBy = "ProductionYear,SortName", start = 0, limit = 300,
+            sortOrder = "Descending", extra = "&AlbumArtistIds=${enc(artistId)}").items
+
+    /** An album's tracks in disc / track order. */
+    fun albumTracks(albumId: String): List<JfItem> =
+        query(albumId, "Audio", recursive = true, sortBy = "ParentIndexNumber,IndexNumber,SortName", start = 0, limit = 1000).items
+
+    /** One level of a photo / home-video library: folders, albums, photos and videos. */
+    fun folderItems(parentId: String, start: Int, limit: Int): JfPage =
+        query(parentId, "Photo,PhotoAlbum,Folder,Video", recursive = false, sortBy = "SortName", start = start, limit = limit)
+
+    fun books(parentId: String, start: Int, limit: Int): JfPage =
+        query(parentId, "Book", recursive = true, sortBy = "SortName", start = start, limit = limit)
+
     /** POST /Sessions/Logout: revokes this device's access token on the server (best effort). */
     fun logout() = post("/Sessions/Logout", JSONObject())
 
@@ -235,20 +375,65 @@ internal class JellyfinClient(
     }
 
     /**
-     * Media sources (with streams) and a play session id. Uses GET /Items/{id}/PlaybackInfo; falls back to the
-     * item's own MediaSources when the server refuses that call.
+     * Media sources (with streams) and a play session id from POST /Items/{id}/PlaybackInfo with a DeviceProfile
+     * (see [JfPlayRequest]). For plain direct play it falls back to GET …/PlaybackInfo and then to the item's own
+     * MediaSources when the server refuses the POST; a transcoding request has no fallback.
      */
-    fun playbackInfo(itemId: String, mediaSourceId: String? = null): JfPlaybackInfo {
+    fun playbackInfo(itemId: String, mediaSourceId: String? = null, req: JfPlayRequest = JfPlayRequest()): JfPlaybackInfo {
         val s = requireSession()
+        val r = if (req.mediaSourceId == null && mediaSourceId != null) req.copy(mediaSourceId = mediaSourceId) else req
         val (sources, session) = try {
-            val o = getJson("/Items/${enc(itemId)}/PlaybackInfo?UserId=${enc(s.userId)}")
+            val o = postJson("/Items/${enc(itemId)}/PlaybackInfo?${playbackQuery(s, r)}", playbackBody(s, r))
             parseSources(o.optJSONArray("MediaSources")) to str(o, "PlaySessionId").ifEmpty { null }
         } catch (e: JellyfinException) {
-            if (e.unauthorized) throw e
-            item(itemId).mediaSources to null
+            if (e.unauthorized || r.forceTranscode) throw e
+            try {
+                val o = getJson("/Items/${enc(itemId)}/PlaybackInfo?UserId=${enc(s.userId)}")
+                parseSources(o.optJSONArray("MediaSources")) to str(o, "PlaySessionId").ifEmpty { null }
+            } catch (e2: JellyfinException) {
+                if (e2.unauthorized) throw e2
+                item(itemId).mediaSources to null
+            }
         }
-        val source = sources.firstOrNull { it.id == mediaSourceId } ?: sources.firstOrNull()
+        val source = sources.firstOrNull { it.id == r.mediaSourceId } ?: sources.firstOrNull()
+        if (r.forceTranscode && source != null && source.transcodingUrl.isNullOrEmpty()) {
+            throw JellyfinException("The server didn't offer a transcoded stream (is transcoding allowed for this user?)")
+        }
         return JfPlaybackInfo(source, session)
+    }
+
+    private fun playbackQuery(s: JellyfinSession, r: JfPlayRequest): String {
+        val sb = StringBuilder("UserId=").append(enc(s.userId))
+            .append("&StartTimeTicks=").append(r.startMs.coerceAtLeast(0L) * TICKS_PER_MS)
+            .append("&IsPlayback=true&AutoOpenLiveStream=true")
+            .append("&MaxStreamingBitrate=").append(r.maxBitrate ?: MAX_BITRATE)
+            .append("&EnableDirectPlay=").append(!r.forceTranscode)
+            .append("&EnableDirectStream=").append(!r.forceTranscode)
+            .append("&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true")
+        r.mediaSourceId?.let { sb.append("&MediaSourceId=").append(enc(it)) }
+        r.audioStreamIndex?.let { sb.append("&AudioStreamIndex=").append(it) }
+        r.subtitleStreamIndex?.let { sb.append("&SubtitleStreamIndex=").append(it) }
+        return sb.toString()
+    }
+
+    private fun playbackBody(s: JellyfinSession, r: JfPlayRequest): JSONObject {
+        val bitrate = r.maxBitrate ?: MAX_BITRATE
+        val o = JSONObject()
+            .put("UserId", s.userId)
+            .put("StartTimeTicks", r.startMs.coerceAtLeast(0L) * TICKS_PER_MS)
+            .put("IsPlayback", true)
+            .put("AutoOpenLiveStream", true)
+            .put("MaxStreamingBitrate", bitrate)
+            .put("EnableDirectPlay", !r.forceTranscode)
+            .put("EnableDirectStream", !r.forceTranscode)
+            .put("EnableTranscoding", true)
+            .put("AllowVideoStreamCopy", true)
+            .put("AllowAudioStreamCopy", true)
+            .put("DeviceProfile", deviceProfile(bitrate))
+        r.mediaSourceId?.let { o.put("MediaSourceId", it) }
+        r.audioStreamIndex?.let { o.put("AudioStreamIndex", it) }
+        r.subtitleStreamIndex?.let { o.put("SubtitleStreamIndex", it) }
+        return o
     }
 
     // endregion
@@ -272,19 +457,52 @@ internal class JellyfinClient(
     }
 
     /**
+     * The server's HLS transcoding URL for [source] as an absolute URL (it already carries the server's own
+     * PlaySessionId / api_key parameters), or null when the server didn't transcode.
+     */
+    fun transcodeUrl(source: JfMediaSource): String? {
+        val s = requireSession()
+        val u = source.transcodingUrl?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true) -> u
+            u.startsWith("/") -> s.server + u
+            else -> s.server + "/" + u
+        }
+    }
+
+    /** Audio file as-is (mpv decodes every format). Credentials go in [mpvHeaders]. */
+    fun audioUrl(itemId: String): String {
+        val s = requireSession()
+        return "${s.server}/Audio/${enc(itemId)}/stream?static=true"
+    }
+
+    /**
+     * [url] with `api_key=<token>` appended (unless it already has one). Only for the fallback when a server or proxy
+     * ignores the auth headers: the token then ends up in the URL (and possibly in proxy logs), so it isn't the default.
+     */
+    fun withApiKey(url: String): String {
+        val s = requireSession()
+        if (Regex("[?&](api_key|ApiKey)=", RegexOption.IGNORE_CASE).containsMatchIn(url)) return url
+        return url + (if ('?' in url) "&" else "?") + "api_key=" + enc(s.token)
+    }
+
+    /**
      * HTTP header lines for mpv's `http-header-fields` (comma-separated list, so values must not contain commas):
-     * the legacy token header plus a token-only MediaBrowser Authorization header.
+     * the MediaBrowser Authorization header first (the scheme Jellyfin 10.11 requires), then legacy X-Emby-Token
+     * for older servers. FFmpeg's HTTP client (and its HLS demuxer, for segments) sends these with every request.
      */
     fun mpvHeaders(): List<String> {
         val t = quoteParam(requireSession().token)
-        return listOf("X-Emby-Token: $t", "Authorization: MediaBrowser Token=\"$t\"")
+        return listOf("Authorization: MediaBrowser Token=\"$t\"", "X-Emby-Token: $t")
     }
 
-    fun reportStart(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean) =
-        post("/Sessions/Playing", playState(itemId, mediaSourceId, playSessionId, positionMs, paused, null))
+    fun reportStart(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean,
+                    playMethod: String = PLAY_DIRECT, audioStreamIndex: Int? = null, subtitleStreamIndex: Int? = null) =
+        post("/Sessions/Playing", playState(itemId, mediaSourceId, playSessionId, positionMs, paused, null, playMethod, audioStreamIndex, subtitleStreamIndex))
 
-    fun reportProgress(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean, event: String) =
-        post("/Sessions/Playing/Progress", playState(itemId, mediaSourceId, playSessionId, positionMs, paused, event))
+    fun reportProgress(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean, event: String,
+                       playMethod: String = PLAY_DIRECT, audioStreamIndex: Int? = null, subtitleStreamIndex: Int? = null) =
+        post("/Sessions/Playing/Progress", playState(itemId, mediaSourceId, playSessionId, positionMs, paused, event, playMethod, audioStreamIndex, subtitleStreamIndex))
 
     fun reportStopped(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long) {
         val o = JSONObject()
@@ -295,7 +513,17 @@ internal class JellyfinClient(
         post("/Sessions/Playing/Stopped", o)
     }
 
-    private fun playState(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean, event: String?): JSONObject {
+    /** DELETE /Videos/ActiveEncodings: stops this device's transcode for [playSessionId] (frees the server's CPU / disk). */
+    fun stopTranscoding(playSessionId: String) {
+        val s = requireSession()
+        request("DELETE", "${s.server}/Videos/ActiveEncodings?DeviceId=${enc(deviceIdParam)}&PlaySessionId=${enc(playSessionId)}",
+            null, s.token, authCall = false)
+    }
+
+    private fun playState(
+        itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean, event: String?,
+        playMethod: String, audioStreamIndex: Int?, subtitleStreamIndex: Int?
+    ): JSONObject {
         val o = JSONObject()
             .put("ItemId", itemId)
             .put("MediaSourceId", mediaSourceId)
@@ -303,10 +531,98 @@ internal class JellyfinClient(
             .put("IsPaused", paused)
             .put("IsMuted", false)
             .put("CanSeek", true)
-            .put("PlayMethod", "DirectPlay")
+            .put("PlayMethod", playMethod)
         if (!playSessionId.isNullOrEmpty()) o.put("PlaySessionId", playSessionId)
         if (event != null) o.put("EventName", event)
+        audioStreamIndex?.let { o.put("AudioStreamIndex", it) }
+        subtitleStreamIndex?.let { o.put("SubtitleStreamIndex", it) }
         return o
+    }
+
+    /**
+     * Downloads the original file of [itemId] (GET /Items/{id}/Download) into [dest] (written to a temp file first).
+     * [onProgress] gets (bytes, total or -1) and returns false to cancel (throws [JellyfinException] "Cancelled").
+     */
+    fun download(itemId: String, dest: File, onProgress: (Long, Long) -> Boolean): JfDownload {
+        val s = requireSession()
+        val conn = try {
+            URL("${s.server}/Items/${enc(itemId)}/Download").openConnection() as HttpURLConnection
+        } catch (e: Exception) {
+            throw JellyfinException("Invalid server address", cause = e)
+        }
+        val tmp = File(dest.path + ".part")
+        try {
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", userAgent)
+            conn.setRequestProperty("Authorization", authHeader(s.token))
+            conn.setRequestProperty("X-Emby-Token", quoteParam(s.token))
+            val code = conn.responseCode
+            when {
+                code == 401 -> throw JellyfinException("Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.", unauthorized = true)
+                code == 403 -> throw JellyfinException("This user isn't allowed to download from the server")
+                code == 404 -> throw JellyfinException("The file isn't available on the server (HTTP 404)")
+                code !in 200..299 -> throw JellyfinException("Jellyfin server error (HTTP $code)")
+            }
+            val total = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+            dest.parentFile?.mkdirs()
+            var done = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (done > MAX_DOWNLOAD_BYTES) throw JellyfinException("The file is too large to open on this device")
+                        if (!onProgress(done, total)) throw JellyfinException("Cancelled")
+                    }
+                }
+            }
+            if (total > 0 && done < total) throw JellyfinException("The download was cut short; try again")
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) throw JellyfinException("Couldn't save the file on this device")
+            return JfDownload(dest, conn.contentType, contentDispositionName(conn.getHeaderField("Content-Disposition")))
+        } catch (e: JellyfinException) {
+            tmp.delete()
+            throw e
+        } catch (e: IOException) {
+            tmp.delete()
+            throw JellyfinException("Download failed: ${e.javaClass.simpleName}", cause = e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Device profile for mpv: direct play of any container / codec; when the server has to transcode, HLS with
+     * H.264 (or HEVC) + AAC/AC3 in MPEG-TS; text subtitles as external files, image subtitles burned in.
+     */
+    private fun deviceProfile(maxBitrate: Long): JSONObject {
+        val subs = JSONArray()
+        for (f in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt")) subs.put(JSONObject().put("Format", f).put("Method", "External"))
+        for (f in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text", "pgssub", "dvdsub", "dvbsub", "sub")) {
+            subs.put(JSONObject().put("Format", f).put("Method", "Embed"))
+        }
+        return JSONObject()
+            .put("Name", "CosmiStream mpv")
+            .put("MaxStreamingBitrate", maxBitrate)
+            .put("MaxStaticBitrate", maxBitrate)
+            .put("MusicStreamingTranscodingBitrate", 320_000)
+            .put("DirectPlayProfiles", JSONArray()
+                .put(JSONObject().put("Type", "Video"))
+                .put(JSONObject().put("Type", "Audio")))
+            .put("TranscodingProfiles", JSONArray()
+                .put(JSONObject().put("Container", "ts").put("Type", "Video").put("Protocol", "hls").put("Context", "Streaming")
+                    .put("VideoCodec", "h264,hevc").put("AudioCodec", "aac,mp3,ac3,eac3").put("MaxAudioChannels", "6")
+                    .put("MinSegments", 1).put("BreakOnNonKeyFrames", true))
+                .put(JSONObject().put("Container", "mp3").put("Type", "Audio").put("Protocol", "http").put("Context", "Streaming")
+                    .put("AudioCodec", "mp3").put("MaxAudioChannels", "2")))
+            .put("ContainerProfiles", JSONArray())
+            .put("CodecProfiles", JSONArray())
+            .put("SubtitleProfiles", subs)
     }
 
     // endregion
@@ -324,6 +640,22 @@ internal class JellyfinClient(
         sb.append("?fillWidth=").append(fillWidth).append("&quality=90")
         if (!tag.isNullOrEmpty()) sb.append("&tag=").append(enc(tag))
         return sb.toString()
+    }
+
+    /** `{server}/Items/{id}/Images/Primary?maxWidth=..&maxHeight=..` (aspect kept: photos, album art). */
+    fun primaryImageUrl(itemId: String, tag: String?, maxWidth: Int, maxHeight: Int = maxWidth): String {
+        val s = requireSession()
+        val sb = StringBuilder(s.server).append("/Items/").append(enc(itemId)).append("/Images/Primary?maxWidth=").append(maxWidth)
+            .append("&maxHeight=").append(maxHeight).append("&quality=90")
+        if (!tag.isNullOrEmpty()) sb.append("&tag=").append(enc(tag))
+        return sb.toString()
+    }
+
+    /** Square music art: the item's own Primary image, else its album's. */
+    fun musicArtUrl(item: JfItem, size: Int = 400): String? = when {
+        item.primaryTag != null -> imageUrl(item.id, "Primary", item.primaryTag, size)
+        item.albumId != null && item.albumPrimaryTag != null -> imageUrl(item.albumId, "Primary", item.albumPrimaryTag, size)
+        else -> null
     }
 
     /** Portrait poster: the item's Primary image, or the series poster for episodes / seasons. */
@@ -373,6 +705,12 @@ internal class JellyfinClient(
         request("POST", s.server + path, body.toString(), s.token, authCall = false)
     }
 
+    private fun postJson(path: String, body: JSONObject): JSONObject {
+        val s = requireSession()
+        val text = request("POST", s.server + path, body.toString(), s.token, authCall = false)
+        return try { JSONObject(text) } catch (e: JSONException) { throw unexpected(e) }
+    }
+
     private fun request(method: String, url: String, body: String?, token: String?, authCall: Boolean): String {
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
@@ -389,10 +727,11 @@ internal class JellyfinClient(
             conn.setRequestProperty("User-Agent", userAgent)
             conn.setRequestProperty("Authorization", authHeader(token))
             if (!token.isNullOrEmpty()) conn.setRequestProperty("X-Emby-Token", quoteParam(token))
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
+            if (body != null || method == "POST") {
+                // A body-less POST still sends "Content-Length: 0" (some proxies reject POSTs without a length).
+                val bytes = body.orEmpty().toByteArray(Charsets.UTF_8)
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                if (bytes.isNotEmpty()) conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }
             }
@@ -442,7 +781,13 @@ internal class JellyfinClient(
 
     companion object {
         const val TICKS_PER_MS = 10_000L
+        const val PLAY_DIRECT = "DirectPlay"
+        const val PLAY_TRANSCODE = "Transcode"
+        /** "No limit" for MaxStreamingBitrate (what Jellyfin's own clients send for "Auto"). */
+        const val MAX_BITRATE = 120_000_000L
         private const val MAX_BYTES = 16 * 1024 * 1024
+        private const val MAX_DOWNLOAD_BYTES = 2L * 1024 * 1024 * 1024
+        private const val SEARCH_TYPES = "Movie,Series,Episode,MusicAlbum,Audio,Photo,Book"
         private const val LIST_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,ChildCount"
         private const val DETAIL_FIELDS = "Overview,ProductionYear,Genres,PremiereDate,CommunityRating,OfficialRating,MediaSources,MediaStreams,ChildCount"
 
@@ -536,16 +881,39 @@ internal class JellyfinClient(
                 parentBackdropTags = strings(o.optJSONArray("ParentBackdropImageTags")),
                 parentThumbItemId = str(o, "ParentThumbItemId").ifEmpty { null },
                 parentThumbTag = str(o, "ParentThumbImageTag").ifEmpty { null },
-                userData = if (ud == null) JfUserData.EMPTY else JfUserData(
-                    played = ud.optBoolean("Played", false),
-                    positionTicks = ud.optLong("PlaybackPositionTicks", 0L).coerceAtLeast(0L),
-                    playedPercentage = ud.optDouble("PlayedPercentage", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                    unplayedCount = if (ud.has("UnplayedItemCount") && !ud.isNull("UnplayedItemCount")) ud.optInt("UnplayedItemCount", -1) else -1
-                ),
+                userData = if (ud == null) JfUserData.EMPTY else parseUserData(ud),
                 mediaSources = parseSources(o.optJSONArray("MediaSources")),
-                childCount = if (o.has("ChildCount") && !o.isNull("ChildCount")) o.optInt("ChildCount", -1) else -1
+                childCount = if (o.has("ChildCount") && !o.isNull("ChildCount")) o.optInt("ChildCount", -1) else -1,
+                mediaType = str(o, "MediaType"),
+                album = str(o, "Album").ifEmpty { null },
+                albumId = str(o, "AlbumId").ifEmpty { null },
+                albumPrimaryTag = str(o, "AlbumPrimaryImageTag").ifEmpty { null },
+                albumArtist = str(o, "AlbumArtist").ifEmpty { null },
+                artists = strings(o.optJSONArray("Artists")),
+                container = str(o, "Container")
             )
         }
+
+        fun parseUserData(ud: JSONObject): JfUserData = JfUserData(
+            played = ud.optBoolean("Played", false),
+            positionTicks = ud.optLong("PlaybackPositionTicks", 0L).coerceAtLeast(0L),
+            playedPercentage = ud.optDouble("PlayedPercentage", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+            unplayedCount = if (ud.has("UnplayedItemCount") && !ud.isNull("UnplayedItemCount")) ud.optInt("UnplayedItemCount", -1) else -1
+        )
+
+        /** `attachment; filename="Book.epub"; filename*=UTF-8''Book.epub` -> "Book.epub". */
+        fun contentDispositionName(header: String?): String? {
+            if (header.isNullOrBlank()) return null
+            Regex("filename\\*=(?:UTF-8|utf-8)''([^;]+)").find(header)?.let { m ->
+                return runCatching { java.net.URLDecoder.decode(m.groupValues[1].trim(), "UTF-8") }.getOrNull()?.let { safeFileName(it) }
+            }
+            Regex("filename=\"?([^\";]+)\"?").find(header)?.let { return safeFileName(it.groupValues[1].trim()) }
+            return null
+        }
+
+        /** Strips path parts and characters that aren't safe in a file name. */
+        fun safeFileName(name: String): String? =
+            name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ ()\\[\\]-]"), "_").trim().takeIf { it.isNotEmpty() && it != "." && it != ".." }
 
         fun parseSources(arr: JSONArray?): List<JfMediaSource> {
             if (arr == null) return emptyList()
@@ -568,10 +936,22 @@ internal class JellyfinClient(
                         isExternal = so.optBoolean("IsExternal", false),
                         isForced = so.optBoolean("IsForced", false),
                         isDefault = so.optBoolean("IsDefault", false),
-                        deliveryUrl = str(so, "DeliveryUrl").ifEmpty { null }
+                        deliveryUrl = str(so, "DeliveryUrl").ifEmpty { null },
+                        deliveryMethod = str(so, "DeliveryMethod").ifEmpty { null }
                     )
                 }
-                out += JfMediaSource(id, str(o, "Container"), str(o, "Name"), streams)
+                fun optIndex(key: String): Int? = if (o.has(key) && !o.isNull(key)) o.optInt(key, -1).takeIf { it >= -1 } else null
+                out += JfMediaSource(
+                    id = id,
+                    container = str(o, "Container"),
+                    name = str(o, "Name"),
+                    streams = streams,
+                    transcodingUrl = str(o, "TranscodingUrl").ifEmpty { null },
+                    supportsDirectPlay = o.optBoolean("SupportsDirectPlay", true),
+                    bitrate = o.optLong("Bitrate", 0L).coerceAtLeast(0L),
+                    defaultAudioStreamIndex = optIndex("DefaultAudioStreamIndex"),
+                    defaultSubtitleStreamIndex = optIndex("DefaultSubtitleStreamIndex")
+                )
             }
             return out
         }

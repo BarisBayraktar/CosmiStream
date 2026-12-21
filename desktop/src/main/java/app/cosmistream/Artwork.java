@@ -42,8 +42,16 @@ final class Artwork {
 
   private Artwork() {}
 
+  /**
+   * An extra origin (e.g. a LAN Jellyfin server, "http://192.168.1.10:8096/") whose plain-http images may be
+   * loaded; everything else must be https. Ends with "/" so "http://host:8096evil" doesn't match.
+   */
+  static volatile String trustedHttpOrigin;
+
   static BufferedImage get(String url) {
-    if (url == null || !url.startsWith("https://")) return null;
+    if (url == null) return null;
+    String origin = trustedHttpOrigin;
+    if (!url.startsWith("https://") && !(origin != null && url.startsWith(origin))) return null;
     BufferedImage img = CACHE.get(url);
     if (img != null || FAILED.contains(url) || !IN_FLIGHT.add(url)) return img;
     POOL.execute(() -> {

@@ -27,3 +27,5 @@ appimagetool
 # Local screen recordings & screenshots
 /*.mkv
 /Screenshot_*.png
+/ArcoLinux_*.jpg
+/ArcoLinux_*.png

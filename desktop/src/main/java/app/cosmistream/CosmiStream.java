@@ -35,7 +35,7 @@ import java.util.Set;
  * CosmiStream Desktop: a privacy-first, cosmic-themed media center.
  */
 public final class CosmiStream {
-  private static final Path CONFIG_DIR = resolveConfigDir();
+  static final Path CONFIG_DIR = resolveConfigDir();
   private static final Path THEMES_DIR = CONFIG_DIR.resolve("themes");
   private static final Path PROFILES_FILE = CONFIG_DIR.resolve("profiles.txt");
   private static final Path PLAYBACK_PREFS_FILE = CONFIG_DIR.resolve("playback.properties");
@@ -106,6 +106,11 @@ public final class CosmiStream {
   private JPanel updateBannerSlot;
   private JLabel updateStatusLabel;
   private PlayerOverlay activePlayer;
+  /** Where Back from the player returns to (kept when one playback replaces another, e.g. the next episode). */
+  private Container playerReturn;
+  /** True while a Jellyfin page (library, details, album) is showing instead of a rail page. */
+  private boolean customPage;
+  final JellyfinUi jellyfin = new JellyfinUi(this, CONFIG_DIR);
 
   public static void main(String[] args) {
     System.setProperty("awt.useSystemAAFontSettings", "on");
@@ -344,7 +349,8 @@ public final class CosmiStream {
     if (pageMap.isEmpty()) return;
     putPage(buildDiscoverPage(), "Discover");
     if ("Home".equals(activePage) || "Library".equals(activePage) || "Discover".equals(activePage)) {
-      if (detailsItemId == null) navigateTo(activePage);
+      if (detailsItemId == null && !customPage) navigateTo(activePage);
+      else putPage(buildHomePage(), "Home");
     } else {
       putPage(buildHomePage(), "Home");
     }
@@ -361,7 +367,9 @@ public final class CosmiStream {
 
   private void runCinemetaSearch() {
     String q = searchQuery;
-    if (q.length() < 2 || q.equals(searchResultsFor)) return;
+    if (q.length() < 2) return;
+    jellyfin.search(q, () -> { if (q.equals(searchQuery)) rebuildDiscoverPage(); });
+    if (q.equals(searchResultsFor)) return;
     Thread t = new Thread(() -> {
       List<MediaCatalog.MediaCard> found = new ArrayList<>();
       try {
@@ -459,8 +467,8 @@ public final class CosmiStream {
   // SHARED PAINTING HELPERS (artwork, popups, dropdowns, headers)
   // =========================================================================
 
-  private static final int TOP_INSET = 76;
-  private static final int SIDE_PAD = 40;
+  static final int TOP_INSET = 76;
+  static final int SIDE_PAD = 40;
 
   private static void radialGlow(Graphics2D g, double cx, double cy, double r, Color c, double w, double h) {
     if (r <= 1) return;
@@ -591,7 +599,7 @@ public final class CosmiStream {
     g2.dispose();
   }
 
-  private static String ellipsize(String s, FontMetrics fm, int maxW) {
+  static String ellipsize(String s, FontMetrics fm, int maxW) {
     if (fm.stringWidth(s) <= maxW) return s;
     String dots = "...";
     int end = s.length();
@@ -747,7 +755,7 @@ public final class CosmiStream {
     return wrap;
   }
 
-  private static JTextField placeholderField(String text) {
+  static JTextField placeholderField(String text) {
     return new JTextField(text) {
       @Override
       protected void paintComponent(Graphics g) {
@@ -767,7 +775,7 @@ public final class CosmiStream {
   }
 
   /** Bold row header with optional "See All >". */
-  private JComponent rowHeader(String title, Runnable seeAll) {
+  JComponent rowHeader(String title, Runnable seeAll) {
     JPanel p = new JPanel(new BorderLayout());
     p.setOpaque(false);
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -796,7 +804,7 @@ public final class CosmiStream {
   }
 
   /** Large page title + muted subtitle. */
-  private JPanel pageTitle(String title, String subtitle) {
+  JPanel pageTitle(String title, String subtitle) {
     JPanel p = new JPanel();
     p.setOpaque(false);
     p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
@@ -833,7 +841,7 @@ public final class CosmiStream {
    * Horizontal row scroller: no visible scrollbar, plain wheel scrolls the page, shift+wheel scrolls
    * sideways, and round prev/next arrows appear on hover.
    */
-  private JComponent horizontalScroller(JComponent row, int height) {
+  JComponent horizontalScroller(JComponent row, int height) {
     JScrollPane sp = Theme.modernScroll(row, true);
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     sp.setWheelScrollingEnabled(false);
@@ -1533,6 +1541,7 @@ public final class CosmiStream {
     mainArea.add(pageHost);
 
     shell.add(mainArea, BorderLayout.CENTER);
+    shell.add(jellyfin.music().bar(), BorderLayout.SOUTH);
 
     frame.setContentPane(shell);
     navigateTo(activePage);
@@ -1874,9 +1883,11 @@ public final class CosmiStream {
     return c;
   }
 
-  private void navigateTo(String pageName) {
+  void navigateTo(String pageName) {
     activePage = pageName;
     detailsItemId = null;
+    customPage = false;
+    jellyfin.invalidate();
     for (Map.Entry<String, Theme.RailButton> e : railButtons.entrySet()) {
       e.getValue().setActive(e.getKey().equals(pageName));
     }
@@ -1891,6 +1902,55 @@ public final class CosmiStream {
     pageCards.show(pageHost, pageName);
     pageHost.revalidate();
     pageHost.repaint();
+  }
+
+  // ---- hooks for JellyfinUi -------------------------------------------------
+
+  JFrame frame() { return frame; }
+
+  String activePage() { return activePage; }
+
+  boolean isCustomPageShowing() { return customPage && activePlayer == null; }
+
+  /** Shows a Jellyfin page in place of the current page (the rail keeps its active entry). */
+  void showCustomPage(Component page) {
+    putPage(page, "Jellyfin");
+    detailsItemId = null;
+    customPage = true;
+    pageCards.show(pageHost, "Jellyfin");
+    pageHost.revalidate();
+    pageHost.repaint();
+  }
+
+  /** Rebuilds Home (Jellyfin rows changed); re-shows it only when it is the visible page. */
+  void refreshHomeIfShowing() {
+    if (pageMap.isEmpty()) return;
+    if ("Home".equals(activePage) && detailsItemId == null && !customPage && activePlayer == null) {
+      navigateTo("Home");
+    } else {
+      putPage(buildHomePage(), "Home");
+    }
+  }
+
+  /** Sign-in state changed: rebuild the pages that show Jellyfin content. */
+  void jellyfinChanged() {
+    if (pageMap.isEmpty()) return;
+    putPage(buildSettingsPage(), "Settings");
+    putPage(buildAddonsPage(), "Add-ons");
+    putPage(buildHomePage(), "Home");
+    putPage(buildLibraryPage(), "Library");
+    rebuildDiscoverPage();
+    if (detailsItemId == null && !customPage) navigateTo(activePage);
+  }
+
+  void openJellyfinSettings() {
+    activeSettingsSection = "Jellyfin";
+    putPage(buildSettingsPage(), "Settings");
+    navigateTo("Settings");
+  }
+
+  void playJellyfin(String title, String subtitle, PlayerOverlay.Source source, PlayerOverlay.Context ctx) {
+    playInApp(title, subtitle, source, null, ctx);
   }
 
   private void putPage(Component page, String name) {
@@ -1932,6 +1992,8 @@ public final class CosmiStream {
     if (catalogStatus != null) content.add(catalogBanner());
     int heroCount = Math.min(8, MediaCatalog.CATALOG.size());
     if (heroCount == 0) {
+      content.add(Box.createVerticalStrut(TOP_INSET));
+      content.add(jellyfin.homeSection());
       return Theme.modernScroll(content, false);
     }
     MediaCatalog.MediaCard hero = MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, heroCount));
@@ -1952,6 +2014,7 @@ public final class CosmiStream {
       content.add(horizontalScroller(cwRow, 240));
       content.add(Box.createVerticalStrut(30));
     }
+    content.add(jellyfin.homeSection());
 
     List<MediaCatalog.MediaCard> movies = MediaCatalog.CATALOG.stream()
         .filter(c -> "Movie".equalsIgnoreCase(c.type()))
@@ -2340,7 +2403,7 @@ public final class CosmiStream {
   // 4. DETAILS (full-bleed backdrop + right episodes / streams panel)
   // =========================================================================
 
-  private JLabel detailLabel(String text) {
+  JLabel detailLabel(String text) {
     JLabel l = new JLabel(text);
     l.setFont(Theme.font(Font.BOLD, 13.5f));
     l.setForeground(Theme.TEXT_MUTED);
@@ -2349,7 +2412,7 @@ public final class CosmiStream {
     return l;
   }
 
-  private JComponent glassChip(String text) {
+  JComponent glassChip(String text) {
     JComponent b = Theme.badge(text, Theme.alpha(Theme.TEXT, 26), Theme.TEXT);
     b.setFont(Theme.font(Font.BOLD, 13f));
     ((JLabel) b).setBorder(new EmptyBorder(7, 16, 7, 16));
@@ -2871,6 +2934,8 @@ public final class CosmiStream {
 
     putPage(backdrop, "Details");
     detailsItemId = item.id();
+    customPage = false;
+    jellyfin.invalidate();
     pageCards.show(pageHost, "Details");
     pageHost.revalidate();
     pageHost.repaint();
@@ -2898,22 +2963,34 @@ public final class CosmiStream {
    * page that was showing before.
    */
   private void playInApp(String title, String subtitle, String url, TorrentStreamer.Stream torrent) {
+    playInApp(title, subtitle, PlayerOverlay.Source.of(url), torrent, null);
+  }
+
+  /**
+   * As above with a full {@link PlayerOverlay.Source} (per-playback mpv properties such as auth headers, external
+   * subtitles, start position) and an optional playback context (Jellyfin reporting, fallbacks, up next).
+   */
+  private void playInApp(String title, String subtitle, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
+                         PlayerOverlay.Context ctx) {
+    String url = source == null ? null : source.url();
     if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
       if (torrent != null) torrent.close();
       JOptionPane.showMessageDialog(frame, "There is no playable stream URL for \"" + title + "\".",
           "CosmiStream", JOptionPane.WARNING_MESSAGE);
       return;
     }
+    jellyfin.music().stop();
     Container previous = frame.getContentPane();
     if (activePlayer != null) {
       activePlayer.stop();
-      if (previous == activePlayer) previous = null;
+      if (previous == activePlayer) previous = playerReturn;
       activePlayer = null;
     }
     PlayerOverlay.stopMpv();
     Container back = previous;
+    playerReturn = back;
     PlayerOverlay[] self = new PlayerOverlay[1];
-    self[0] = new PlayerOverlay(frame, prefs, title, subtitle, url, torrent, () -> {
+    self[0] = new PlayerOverlay(frame, prefs, title, subtitle, source, torrent, ctx, () -> {
       if (activePlayer != self[0]) return; // a newer playback already replaced this one
       activePlayer = null;
       if (back != null) {
@@ -3075,6 +3152,9 @@ public final class CosmiStream {
       top.add(Box.createVerticalStrut(14));
     }
 
+    JComponent fromJellyfin = jellyfin.searchSection(searchQuery);
+    if (fromJellyfin != null) top.add(fromJellyfin);
+
     JPanel bar = filterBar();
     bar.add(segmented(new String[]{"All", "Movies", "Series"}, discoverType, v -> { discoverType = v; rebuildDiscoverPage(); }));
     bar.add(popupButton("Genre:", new String[]{"All", "Sci-Fi", "Fantasy", "Animation", "Action", "Comedy"}, discoverFilter,
@@ -3146,13 +3226,18 @@ public final class CosmiStream {
             any = true;
           } catch (IOException | RuntimeException ignored) {}
         }
-        if (any) SwingUtilities.invokeLater(() -> { if ("Library".equals(activePage) && detailsItemId == null) navigateTo("Library"); });
+        if (any) SwingUtilities.invokeLater(() -> { if ("Library".equals(activePage) && detailsItemId == null && !customPage) navigateTo("Library"); });
       }, "cosmistream-library-meta");
       t.setDaemon(true);
       t.start();
     }
 
-    root.add(bar, BorderLayout.NORTH);
+    JPanel north = new JPanel();
+    north.setOpaque(false);
+    north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+    north.add(jellyfin.librarySection());
+    north.add(bar);
+    root.add(north, BorderLayout.NORTH);
     root.add(posterGrid(items, "Nothing here yet for " + profile + ". Add titles with the + button."), BorderLayout.CENTER);
     return root;
   }
@@ -3713,6 +3798,20 @@ public final class CosmiStream {
         boolean tMatch = "All".equals(addonTypeFilter) || addon.caps().stream().anyMatch(c -> titleCase(c).equals(addonTypeFilter));
         if (!tabMatch || !qMatch || !tMatch) continue;
 
+        if ("core.jellyfin".equals(addon.id())) {
+          // Real integration: status from the saved account, configured in Settings -> Jellyfin.
+          boolean on = jellyfin.connected();
+          Theme.PillButton cfg = new Theme.PillButton(on ? "Manage" : "Connect", on ? Theme.PillButton.Style.OUTLINE
+              : Theme.PillButton.Style.PRIMARY_GOLD);
+          cfg.setBorder(new EmptyBorder(9, 26, 9, 26));
+          cfg.addActionListener(e -> openJellyfinSettings());
+          list.add(addonCard(Theme.Icon.TV, "Jellyfin", "server",
+              List.of(on ? "Connected" : "Not connected"), "Library  \u00B7  Streams  \u00B7  Music  \u00B7  Photos  \u00B7  Books",
+              jellyfin.statusLine(), List.of(cfg)));
+          list.add(Box.createVerticalStrut(12));
+          continue;
+        }
+
         List<JComponent> controls = new ArrayList<>();
         if (addon.installed()) {
           Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(addon.enabled(), on ->
@@ -3986,6 +4085,7 @@ public final class CosmiStream {
           {"Look & Feel", Theme.Icon.PALETTE, "Themes & custom palettes"}}},
       {"Content", new Object[][]{
           {"Sources & Add-ons", Theme.Icon.PUZZLE, "Add-ons, Jellyfin, Kodi"},
+          {"Jellyfin", Theme.Icon.TV, "Your media server: sign-in & libraries"},
           {"Metadata", Theme.Icon.DATABASE, "Providers, language & artwork"},
           {"Sync & Ratings", Theme.Icon.STAR, "Ratings sources & enrichment"}}},
       {"Watching", new Object[][]{
@@ -4044,6 +4144,7 @@ public final class CosmiStream {
     switch (activeSettingsSection) {
       case "Look & Feel" -> populateThemeSettings(pane);
       case "Sources & Add-ons" -> populateIntegrationsSettings(pane);
+      case "Jellyfin" -> jellyfin.populateSettings(pane);
       case "Metadata" -> populateMetadataPickerSettings(pane);
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
       case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
@@ -4117,7 +4218,7 @@ public final class CosmiStream {
   }
 
   /** Adds the page header for a settings section. */
-  private void settingsPageHeader(JPanel pane, String title, String subtitle) {
+  void settingsPageHeader(JPanel pane, String title, String subtitle) {
     JPanel h = pageTitle(title, subtitle);
     ((JLabel) h.getComponent(0)).setFont(Theme.font(Font.BOLD, 26f));
     h.setBorder(new EmptyBorder(0, 4, 0, 0));
@@ -4126,7 +4227,7 @@ public final class CosmiStream {
   }
 
   /** Uppercase section label + grouped rounded card; rows are added with {@link #addRow}. */
-  private Theme.RoundedPanel settingsCard(JPanel pane, String label) {
+  Theme.RoundedPanel settingsCard(JPanel pane, String label) {
     pane.add(sectionLabel(label));
     pane.add(Box.createVerticalStrut(10));
     Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE) {
@@ -4140,19 +4241,19 @@ public final class CosmiStream {
     return card;
   }
 
-  private void addRow(JPanel card, JComponent row) {
+  void addRow(JPanel card, JComponent row) {
     if (card.getComponentCount() > 0) card.add(insetDivider(20));
     card.add(row);
   }
 
-  private JPanel settingsRow(String title, String subtitle, JComponent control) {
+  JPanel settingsRow(String title, String subtitle, JComponent control) {
     JLabel sub = new JLabel(subtitle);
     sub.setFont(Theme.font(Font.PLAIN, 12.5f));
     sub.setForeground(Theme.TEXT_MUTED);
     return settingsRow(title, sub, control);
   }
 
-  private JPanel settingsRow(String title, JLabel subtitleLabel, JComponent control) {
+  JPanel settingsRow(String title, JLabel subtitleLabel, JComponent control) {
     JPanel row = new JPanel(new BorderLayout(18, 0));
     row.setOpaque(false);
     row.setAlignmentX(Component.LEFT_ALIGNMENT);

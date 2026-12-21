@@ -102,6 +102,16 @@ final class EmbeddedMpv implements Closeable {
   /** As above with extra mpv options (e.g. {@code --vo=null --ao=null} for headless tests). */
   static EmbeddedMpv start(String url, Long wid, String title, Listener listener, List<String> extraOptions)
       throws IOException {
+    return start(url, wid, title, listener, extraOptions, Map.of());
+  }
+
+  /**
+   * As above; {@code properties} are set with {@code set_property_string} over the private IPC socket before the
+   * first {@code loadfile} (for values that must not appear on the command line, e.g. {@code http-header-fields}
+   * carrying an access token, or per-file options such as {@code start}).
+   */
+  static EmbeddedMpv start(String url, Long wid, String title, Listener listener, List<String> extraOptions,
+                           Map<String, String> properties) throws IOException {
     Path dir = createPrivateDir();
     Path sock = dir.resolve("mpv.sock");
     List<String> cmd = new ArrayList<>(List.of("mpv",
@@ -137,6 +147,7 @@ final class EmbeddedMpv implements Closeable {
     mpv.pumpLog(listener);
     try {
       mpv.connect(sock, listener);
+      for (Map.Entry<String, String> e : properties.entrySet()) mpv.command("set_property_string", e.getKey(), e.getValue());
       mpv.command("loadfile", url, "replace");
     } catch (IOException | RuntimeException ex) {
       // Don't leave an uncontrollable mpv running; the caller gets the exception, so suppress onExit.
@@ -152,8 +163,15 @@ final class EmbeddedMpv implements Closeable {
     String runtime = System.getenv("XDG_RUNTIME_DIR");
     Path base = (runtime != null && !runtime.isBlank() && Files.isDirectory(Paths.get(runtime)))
         ? Paths.get(runtime) : Paths.get(System.getProperty("java.io.tmpdir"));
-    return Files.createTempDirectory(base, "cosmistream-mpv-",
-        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+    var perms = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+    try {
+      return Files.createTempDirectory(base, "cosmistream-mpv-", perms);
+    } catch (IOException ex) {
+      // e.g. a read-only runtime dir in a sandbox: fall back to the temp dir (still a private 0700 directory)
+      Path tmp = Paths.get(System.getProperty("java.io.tmpdir"));
+      if (tmp.equals(base)) throw ex;
+      return Files.createTempDirectory(tmp, "cosmistream-mpv-", perms);
+    }
   }
 
   private void pumpLog(Listener listener) {
@@ -273,6 +291,8 @@ final class EmbeddedMpv implements Closeable {
   }
 
   void setProperty(String name, Object value) { command("set_property", name, value); }
+
+  void setPropertyString(String name, String value) { command("set_property_string", name, value); }
 
   /** Shows {@code text} on mpv's OSD (drawn inside the video, so it is visible even when embedded). */
   void showText(String text, int millis) { command("show-text", text, millis); }

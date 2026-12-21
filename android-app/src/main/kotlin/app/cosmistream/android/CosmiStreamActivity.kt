@@ -342,6 +342,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         var focusId: String? = null
     }
     private var jfLibCache: JfLibCache? = null
+    /** Pages of the music / photo / book grids, per screen (kept while drilling into folders and back). */
+    private val jfGridCaches = HashMap<String, JfLibCache>()
+    private var jfMusicArtists = false
+    // Explore: Jellyfin search results per query (debounced like the Cinemeta search).
+    private val jfSearchCache = LinkedHashMap<String, List<JfItem>>()
+    private val jfSearchErrors = HashMap<String, String>()
+    private var jfSearchRunnable: Runnable? = null
+    private var jfSearchClient: JellyfinClient? = null
+    private val jfSearchInFlight = HashSet<String>()
     // Settings form (kept across re-renders; the password only in memory until sign-in)
     private var jfFormUrl = ""
     private var jfFormUser = ""
@@ -1084,6 +1093,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         jfLibSection = null
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         searchRunnable = null
+        jfSearchRunnable?.let { mainHandler.removeCallbacks(it) }
+        jfSearchRunnable = null
         stopPlayerTick()
         stopHeroRotation()
         releasePlayer()
@@ -2125,7 +2136,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         field.addView(icon(R.drawable.ic_search, 24, textColor()))
         val input = EditText(this).apply {
-            hint = "Search movies and series"
+            hint = if (jellyfin != null) "Search movies, series and your Jellyfin" else "Search movies and series"
             setText(searchQuery)
             setSelection(searchQuery.length)
             setTextColor(textColor())
@@ -2177,9 +2188,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         }.toTypedArray()))
 
         val results = vbox()
+        val jfSection = vbox()
         fun refresh() {
             results.removeAllViews()
             val q = searchQuery.trim()
+            if (q.isNotEmpty() && jellyfin != null) {
+                results.addView(jfSection)
+                buildJfSearchSection(jfSection, q, discoverType) {
+                    screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && searchQuery.trim() == q
+                }
+            }
             if (q.isEmpty()) {
                 if (catalogState == CatalogState.LOADING) {
                     results.addView(loadingBlock("Loading catalog from Cinemeta…"))
@@ -2780,15 +2798,103 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region jellyfin
 
-    /** Direct-play context handed to [openPlayer] for a Jellyfin item (headers, external subs, progress reporting). */
+    /**
+     * Jellyfin context handed to [openPlayer]: stream, headers, external subs and what to report. Mutable because the
+     * player can switch streams mid-playback (transcoding fallback, quality change, api_key fallback).
+     */
     private class JfPlayback(
         val client: JellyfinClient,
-        val itemId: String,
-        val mediaSourceId: String,
-        val playSessionId: String?,
-        val headers: List<String>,
-        val subtitles: List<Triple<String, String?, String?>>
-    )
+        val item: JfItem,
+        var source: JfMediaSource,
+        var playSessionId: String?,
+        /** [JellyfinClient.PLAY_DIRECT] or [JellyfinClient.PLAY_TRANSCODE]. */
+        var playMethod: String,
+        var url: String,
+        var subtitles: List<MpvPlayer.ExternalSub>,
+        /** Bitrate cap of the current stream (bit/s); null = original quality. */
+        var maxBitrate: Long?,
+        /** Stream indexes the server was asked for (transcodes carry only that audio track); null = server default. */
+        var audioIndex: Int?,
+        var subtitleIndex: Int?,
+        /** Leaves the player for the item last played (auto-play of the next episode keeps the same destination). */
+        val exitTo: (JfItem) -> Unit
+    ) {
+        val itemId: String get() = item.id
+        val mediaSourceId: String get() = source.id
+        val headers: List<String> get() = client.mpvHeaders()
+        val transcoding: Boolean get() = playMethod == JellyfinClient.PLAY_TRANSCODE
+    }
+
+    /** Preferred streaming quality from the player's Quality menu (bit/s); null = original / direct play. */
+    private fun jfPreferredBitrate(): Long? = prefs.getLong("jf_max_bitrate", 0L).takeIf { it > 0L }
+
+    private fun jfQualityLabel(bitrate: Long?): String = if (bitrate == null) "Original" else "${bitrate / 1_000_000} Mbps"
+
+    /**
+     * Stream URL and subtitles for [source]: the server's HLS transcode when it handed one out (or direct play isn't
+     * allowed), else the file itself. Subtitles get an api_key fallback URL for servers that ignore auth headers.
+     */
+    private fun jfPlaybackFor(
+        c: JellyfinClient, item: JfItem, source: JfMediaSource, playSessionId: String?, transcode: Boolean, maxBitrate: Long?,
+        audioIndex: Int?, subtitleIndex: Int?, apiKeyInUrl: Boolean, exitTo: (JfItem) -> Unit
+    ): JfPlayback {
+        val hls = c.transcodeUrl(source)?.takeIf { transcode || !source.supportsDirectPlay }
+        val transcoding = hls != null
+        val base = hls ?: c.streamUrl(item.id, source.id, playSessionId)
+        val subs = source.streams
+            .filter { st ->
+                st.type == "Subtitle" && st.index >= 0 &&
+                    (st.isExternal || (transcoding && st.deliveryMethod == "External" && !st.isImageSubtitle))
+            }
+            .map { st ->
+                val title = listOfNotNull(st.title, if (st.isForced) "Forced" else null).joinToString(" · ").ifBlank { null }
+                val subUrl = c.subtitleUrl(item.id, source, st)
+                MpvPlayer.ExternalSub(
+                    url = if (apiKeyInUrl) c.withApiKey(subUrl) else subUrl,
+                    title = title ?: st.language?.let { MpvPlayer.displayLanguage(it) } ?: "External",
+                    lang = st.language,
+                    fallbackUrl = c.withApiKey(subUrl),
+                    key = st.index
+                )
+            }
+        return JfPlayback(
+            client = c, item = item, source = source, playSessionId = playSessionId,
+            playMethod = if (transcoding) JellyfinClient.PLAY_TRANSCODE else JellyfinClient.PLAY_DIRECT,
+            url = if (apiKeyInUrl) c.withApiKey(base) else base,
+            subtitles = subs,
+            maxBitrate = if (transcoding) maxBitrate else null,
+            audioIndex = audioIndex, subtitleIndex = subtitleIndex,
+            exitTo = exitTo
+        )
+    }
+
+    /**
+     * Asks the server how to play [item] (direct play, or a transcode at the preferred quality) off the main thread,
+     * then opens the player, unless [isCurrent] says the user moved on meanwhile. [onFail] gets a user-facing message.
+     */
+    private fun jfStartPlayback(
+        c: JellyfinClient, item: JfItem, startMs: Long, exitTo: (JfItem) -> Unit, isCurrent: () -> Boolean, onFail: (String) -> Unit
+    ) {
+        val pref = jfPreferredBitrate()
+        runJf {
+            val r = runCatching {
+                if (pref == null) c.playbackInfo(item.id, req = JfPlayRequest(startMs = startMs)) to null
+                else try {
+                    c.playbackInfo(item.id, req = JfPlayRequest(maxBitrate = pref, forceTranscode = true, startMs = startMs)) to pref
+                } catch (e: JellyfinException) {
+                    // No transcoding for this user / server: play the original instead.
+                    if (e.unauthorized) throw e
+                    c.playbackInfo(item.id, req = JfPlayRequest(startMs = startMs)) to null
+                }
+            }
+            mainHandler.post {
+                if (isDestroyed || !isCurrent()) return@post
+                val (info, bitrate) = r.getOrElse { e -> onFail(jfError(e)); return@post }
+                val source = info.source ?: run { onFail("This item has no playable media on the server."); return@post }
+                playJellyfin(c, item, source, info.playSessionId, startMs, bitrate, exitTo)
+            }
+        }
+    }
 
     private fun jfDeviceId(): String {
         jfPrefs.getString("device_id", null)?.takeIf { it.isNotBlank() }?.let { return it }
@@ -2835,6 +2941,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         jfPrefs.edit().remove("server").remove("user_id").remove("token").remove("user_name").remove("server_name").apply()
         jfResetHome()
         jfLibCache = null
+        jfGridCaches.clear()
+        jfSearchCache.clear()
+        jfSearchErrors.clear()
         // Revoke the token on the server too; failures don't matter (it's forgotten locally either way).
         if (old != null) jfReport { old.logout() }
     }
@@ -2965,20 +3074,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         if (jfAuthExpired) jfHomeError?.let { container.addView(jfNotice(it)) }
         val back = { renderShell() }
+        val toggle: (JfItem) -> Unit = { jfQuickTogglePlayed(it) { _, ok -> if (ok) loadJellyfinHome() } }
         if (jfResume.isNotEmpty()) {
             container.addView(sectionTitle("Continue watching (Jellyfin)"))
-            container.addView(jfWideRow(c, jfResume, showProgress = true) { openJfItem(it, back) })
+            container.addView(jfWideRow(c, jfResume, showProgress = true, onLongPress = toggle) { openJfItem(it, back) })
         }
         if (jfNextUp.isNotEmpty()) {
             container.addView(sectionTitle("Next up"))
-            container.addView(jfWideRow(c, jfNextUp, showProgress = false) { openJfItem(it, back) })
+            container.addView(jfWideRow(c, jfNextUp, showProgress = false, onLongPress = toggle) { openJfItem(it, back) })
         }
         for (view in jfViews) {
             val items = jfLatest[view.id] ?: continue
             val browsable = view.collectionType in JF_BROWSABLE_TYPES
             container.addView(if (browsable) sectionTitle("Latest in ${view.name}", "All") { openJellyfinLibrary(view) }
                 else sectionTitle("Latest in ${view.name}"))
-            container.addView(jfPosterRow(c, items) { openJfItem(it, back) })
+            container.addView(jfPosterRow(c, items, onLongPress = toggle) { openJfItem(it, back) })
         }
     }
 
@@ -3031,7 +3141,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             jfHomeState == JfState.LOADING || jfHomeState == JfState.IDLE ->
                 container.addView(text("Loading libraries…", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) })
             jfHomeError != null -> container.addView(jfNotice(jfHomeError!!))
-            else -> container.addView(text("No movie or TV libraries on this server.", 13.5f, mutedColor(), tfRegular).apply {
+            else -> container.addView(text("No libraries on this server.", 13.5f, mutedColor(), tfRegular).apply {
                 setPadding(dp(22), 0, dp(22), dp(8))
             })
         }
@@ -3083,7 +3193,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun jfWideRow(c: JellyfinClient, items: List<JfItem>, showProgress: Boolean, onClick: (JfItem) -> Unit): View {
+    private fun jfWideRow(c: JellyfinClient, items: List<JfItem>, showProgress: Boolean, onLongPress: ((JfItem) -> Unit)? = null, onClick: (JfItem) -> Unit): View {
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3131,13 +3241,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(2), dp(4), dp(2), dp(4))
             }, lp(w, WRAP))
             clickable(col) { onClick(item) }
+            if (onLongPress != null && item.canMarkPlayed) col.setOnLongClickListener { onLongPress(item); true }
             row.addView(col, lp(w, WRAP) { marginEnd = dp(14) })
         }
         hsv.addView(row)
         return hsv
     }
 
-    private fun jfPosterRow(c: JellyfinClient, items: List<JfItem>, onClick: (JfItem) -> Unit): View {
+    private fun jfPosterRow(c: JellyfinClient, items: List<JfItem>, onLongPress: ((JfItem) -> Unit)? = null, onClick: (JfItem) -> Unit): View {
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3145,7 +3256,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val row = hbox()
         val w = dp(128)
-        for (item in items) row.addView(jfPosterCard(c, item, w) { onClick(item) }, lp(w, (w * 1.5f).toInt()) { marginEnd = dp(12) })
+        for (item in items) {
+            val card = jfPosterCard(c, item, w) { onClick(item) }
+            if (onLongPress != null && item.canMarkPlayed) card.setOnLongClickListener { onLongPress(item); true }
+            row.addView(card, lp(w, (w * 1.5f).toInt()) { marginEnd = dp(12) })
+        }
         hsv.addView(row)
         return hsv
     }
@@ -3185,7 +3300,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 minWidth = dp(22)
             }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
         }
-        bindArt(art, c.posterUrl(item, 400), widthPx, (widthPx * 1.5f).toInt()) {
+        bindArt(art, c.posterUrl(item, 400) ?: c.musicArtUrl(item, 400), widthPx, (widthPx * 1.5f).toInt()) {
             wordmark.visibility = View.GONE
             art.setFade(Color.argb(90, 0, 0, 0), 0.8f)
         }
@@ -3215,6 +3330,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 )
                 openJellyfinDetails(seriesId, seed, focusEpisode = item.takeIf { it.isEpisode }, onBack = onBack)
             }
+            item.isMusicAlbum -> openJfAlbum(item, onBack)
+            item.isMusicArtist -> openJfArtist(item, onBack)
+            item.isAudio -> jfPlayTrack(item, onBack)
+            item.isPhoto -> jellyfin?.let { c -> openJfPhotoViewer(c, listOf(item), 0, onBack) }
+            item.isBook -> jfOpenBook(item)
+            item.type == "PhotoAlbum" || (item.type == "Folder" && item.mediaType.isEmpty() && item.collectionType.isEmpty()) ->
+                openJfPhotoFolder(item, onBack)
             item.isFolder -> openJellyfinLibrary(item)
             else -> openJellyfinDetails(item.id, item, onBack = onBack)
         }
@@ -3223,6 +3345,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Paginated grid of a library's movies and series (sorted by name), with "Load more". */
     private fun openJellyfinLibrary(view: JfItem) {
         val c = jellyfin ?: run { renderShell(); return }
+        val toShell = { jfGridCaches.clear(); renderShell() }
+        when (view.collectionType) {
+            "music" -> { openJfMusicLibrary(view); return }
+            "photos", "homevideos" -> { openJfPhotoFolder(view, toShell); return }
+            "books" -> { openJfBooks(view); return }
+        }
         resetTransientState()
         val tag = "jflib:${view.id}#${++detailsSerial}"
         screenTag = tag
@@ -3270,6 +3398,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val card = jfPosterCard(c, item, cellW) {
                         cache.focusId = item.id
                         openJfItem(item) { openJellyfinLibrary(view) }
+                    }
+                    if (item.canMarkPlayed) card.setOnLongClickListener {
+                        // Long-press (touch, or a long OK on a remote): toggle watched in place.
+                        jfQuickTogglePlayed(item, apply = { updated ->
+                            val i = cache.items.indexOfFirst { it.id == updated.id }
+                            if (i >= 0 && screenTag == tag) {
+                                cache.items[i] = updated
+                                renderGrid(updated.id)
+                            }
+                        }) { _, _ -> }
+                        true
                     }
                     cardsById[item.id] = card
                     row.addView(card, lp(cellW, cellH) { if (i > 0) marginStart = gap })
@@ -3401,6 +3540,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         content.addView(statusView)
+        val actionsRow = hbox().apply { setPadding(0, dp(14), 0, 0) }
+        content.addView(actionsRow, lp(MATCH, WRAP))
         val synopsisView = text("", 16f, blend(mutedColor(), textColor(), 0.35f), tfRegular).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(14), 0, 0)
@@ -3423,6 +3564,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             statusView.text = msg.orEmpty()
             statusView.visibility = if (msg.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
+
 
         /** What the main button plays: the movie / episode itself, or the series' target episode. */
         fun playTarget(): JfItem? {
@@ -3484,25 +3626,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             playPending = true
             showStatus("Preparing playback…")
             refreshPlay()
-            runJf {
-                val r = runCatching { c.playbackInfo(x.id) }
-                mainHandler.post {
-                    if (isDestroyed || screenTag != tag) return@post
-                    playPending = false
-                    val info = r.getOrElse { e ->
-                        showStatus("Can't play: ${jfError(e)}")
-                        refreshPlay()
-                        return@post
-                    }
-                    val source = info.source
-                    if (source == null) {
-                        showStatus("This item has no playable media on the server.")
-                        refreshPlay()
-                        return@post
-                    }
-                    showStatus(null)
-                    playJellyfin(c, x, source, info.playSessionId, startMs) { openJellyfinDetails(itemId, item ?: seed, target, onBack) }
-                }
+            // Back from the player (also after auto-playing further episodes) lands here, on the episode last played.
+            val exitTo: (JfItem) -> Unit = { last ->
+                openJellyfinDetails(itemId, item ?: seed, if (last.isEpisode && last.seriesId == itemId) last else target, onBack)
+            }
+            jfStartPlayback(c, x, startMs, exitTo, isCurrent = { screenTag == tag }) { msg ->
+                playPending = false
+                showStatus("Can't play: $msg")
+                refreshPlay()
             }
         }
 
@@ -3522,6 +3653,66 @@ class CosmiStreamActivity : AppCompatActivity() {
         lateinit var renderEpisodes: (Boolean) -> Unit
         lateinit var loadEpisodes: (String) -> Unit
         val episodeCards = ArrayList<Pair<JfItem, View>>()
+
+        lateinit var renderActions: (Boolean) -> Unit
+        /** Focus targets that survive a re-render: episode id / "season" / "item" -> the view to focus. */
+        val toggleViews = HashMap<String, View>()
+        /** Rebuilds the screen's state after a watched toggle (optimistic: the server is told afterwards). */
+        fun applyPlayed(target0: JfItem, played: Boolean) {
+            val it = item
+            fun flip(x: JfItem): JfItem = x.copy(userData = x.userData.copy(played = played,
+                positionTicks = if (played) 0L else x.userData.positionTicks, playedPercentage = if (played) 0.0 else x.userData.playedPercentage))
+            when {
+                it != null && target0.id == it.id -> {
+                    item = flip(it).let { x -> if (x.isSeries) x.copy(userData = x.userData.copy(unplayedCount = if (played) 0 else x.userData.unplayedCount)) else x }
+                    if (it.isSeries) {
+                        for (k in episodesBySeason.keys.toList()) episodesBySeason[k] = episodesBySeason[k]!!.map(::flip)
+                        seasons = seasons.map(::flip)
+                    }
+                }
+                target0.type == "Season" -> {
+                    seasons = seasons.map { s -> if (s.id == target0.id) flip(s) else s }
+                    episodesBySeason[target0.id]?.let { eps -> episodesBySeason[target0.id] = eps.map(::flip) }
+                }
+                else -> for (k in episodesBySeason.keys.toList()) {
+                    episodesBySeason[k] = episodesBySeason[k]!!.map { e -> if (e.id == target0.id) flip(e) else e }
+                }
+            }
+            target = target?.let { t -> episodesBySeason.values.flatten().firstOrNull { e -> e.id == t.id } ?: t }
+        }
+
+        /** Marks [x] (item, season or episode) watched / unwatched: UI first, then the server; reverts on failure. */
+        fun togglePlayed(x: JfItem, refocus: () -> Unit) {
+            val played = !x.userData.played
+            val before = Triple(item, seasons, HashMap(episodesBySeason))
+            val beforeTarget = target
+            applyPlayed(x, played)
+            refreshHeader()
+            refreshPlay()
+            renderActions(false)
+            renderEpisodes(false)
+            refocus()
+            jfHomeStale = true
+            runJf {
+                val r = runCatching { c.setPlayed(x.id, played) }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    r.onFailure { e ->
+                        Toast.makeText(this, "Couldn't update \"${x.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show()
+                        if (screenTag != tag) return@post
+                        item = before.first
+                        seasons = before.second
+                        episodesBySeason.clear()
+                        episodesBySeason.putAll(before.third)
+                        target = beforeTarget
+                        refreshHeader()
+                        refreshPlay()
+                        renderActions(false)
+                        renderEpisodes(false)
+                    }
+                }
+            }
+        }
 
         fun markTarget() {
             for ((ep, card) in episodeCards) {
@@ -3553,6 +3744,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }.also { chip -> if (s.id == seasonId) focusChip = chip }
             }
             episodesSection.addView(chipRow(*chips.toTypedArray()))
+            seasons.firstOrNull { s -> s.id == seasonId }?.let { season ->
+                val label = if (season.userData.played) "Mark season unwatched" else "Mark season watched"
+                val seasonToggle = pill(label, primary = false) { togglePlayed(season) { toggleViews["season"]?.requestFocus() } }
+                seasonToggle.contentDescription = label
+                toggleViews["season"] = seasonToggle
+                episodesSection.addView(seasonToggle, lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, dp(12)) })
+            }
             val eps = episodesBySeason[seasonId]
             val err = episodeErrors[seasonId]
             when {
@@ -3566,7 +3764,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else -> {
                     val list = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
                     for (ep in eps) {
-                        val card = jfEpisodeCard(c, it, ep) {
+                        val card = jfEpisodeCard(c, it, ep, onToggleWatched = { togglePlayed(ep) { toggleViews[ep.id]?.requestFocus() } },
+                            registerToggle = { v -> toggleViews[ep.id] = v }) {
                             target = ep
                             markTarget()
                             refreshPlay()
@@ -3657,11 +3856,29 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                     refreshHeader()
                     refreshPlay()
+                    renderActions(false)
                     renderEpisodes(false)
                     // TV: start on the main action once it means something.
                     if (!scroll.isInTouchMode && !root.hasFocus()) play.requestFocus()
                 }
             }
+        }
+
+        renderActions = { focus ->
+            actionsRow.removeAllViews()
+            val it = item
+            if (it != null && it.canMarkPlayed) {
+                val played = it.userData.played
+                val action = roundAction(R.drawable.ic_check, if (played) "Watched" else "Mark watched", played) {
+                    togglePlayed(it) { toggleViews["item"]?.requestFocus() }
+                }
+                val circle = (action as LinearLayout).getChildAt(0)
+                circle.contentDescription = if (played) "Watched. Mark as unwatched" else "Mark as watched"
+                toggleViews["item"] = circle
+                actionsRow.addView(action, lp(dp(96), WRAP))
+                if (focus) circle.requestFocus()
+            }
+            actionsRow.visibility = if (actionsRow.childCount > 0) View.VISIBLE else View.GONE
         }
 
         clickable(play) {
@@ -3680,6 +3897,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         refreshHeader()
         refreshPlay()
+        renderActions(false)
         loadAll()
 
         scroll.addView(col)
@@ -3698,7 +3916,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         play.requestFocus()
     }
 
-    private fun jfEpisodeCard(c: JellyfinClient, series: JfItem, ep: JfItem, onClick: () -> Unit): View {
+    /**
+     * Episode row: still + title / date / state. [onToggleWatched] adds a D-pad reachable watched toggle at the end
+     * (also on long-press of the row); [registerToggle] receives that button so the caller can refocus it.
+     */
+    private fun jfEpisodeCard(
+        c: JellyfinClient, series: JfItem, ep: JfItem, onToggleWatched: (() -> Unit)? = null,
+        registerToggle: (View) -> Unit = {}, onClick: () -> Unit
+    ): View {
         val card = hbox().apply {
             gravity = Gravity.TOP
             background = interactiveBg(Color.TRANSPARENT, 16)
@@ -3758,29 +3983,1015 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(info, lp(0, WRAP) { weight = 1f })
         card.contentDescription = listOfNotNull("Episode ${ep.indexNumber}", ep.name, badge).joinToString(", ")
         clickable(card, onClick)
+        if (onToggleWatched != null) {
+            val played = ep.userData.played
+            val toggle = FrameLayout(this).apply {
+                background = interactiveBg(if (played) withAlpha(accentColor(), 60) else Color.TRANSPARENT, 999,
+                    if (played) null else outlineColor())
+                addView(icon(R.drawable.ic_check, 20, if (played) accentColor() else mutedColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                contentDescription = if (played) "Watched. Mark episode ${ep.indexNumber} unwatched" else "Mark episode ${ep.indexNumber} watched"
+            }
+            clickable(toggle) { onToggleWatched() }
+            card.addView(toggle, lp(dp(40), dp(40)) { marginStart = dp(8); gravity = Gravity.CENTER_VERTICAL })
+            registerToggle(toggle)
+            card.setOnLongClickListener { onToggleWatched(); true }
+        }
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
-    /** Opens the embedded player on a Jellyfin direct-play stream (token in HTTP headers, external subs added). */
-    private fun playJellyfin(c: JellyfinClient, item: JfItem, source: JfMediaSource, playSessionId: String?, startMs: Long, onExit: () -> Unit) {
-        val url = c.streamUrl(item.id, source.id, playSessionId)
-        val subs = source.streams
-            .filter { it.type == "Subtitle" && it.isExternal && it.index >= 0 }
-            .map { st ->
-                val title = listOfNotNull(st.title, if (st.isForced) "Forced" else null).joinToString(" · ").ifBlank { null }
-                Triple(c.subtitleUrl(item.id, source, st), title ?: st.language?.let { MpvPlayer.displayLanguage(it) } ?: "External", st.language)
-            }
-        val playback = JfPlayback(c, item.id, source.id, playSessionId, c.mpvHeaders(), subs)
+    /** Opens the embedded player on a Jellyfin stream (token in HTTP headers, external subs added, progress reported). */
+    private fun playJellyfin(
+        c: JellyfinClient, item: JfItem, source: JfMediaSource, playSessionId: String?, startMs: Long, maxBitrate: Long?,
+        exitTo: (JfItem) -> Unit
+    ) {
+        val playback = jfPlaybackFor(c, item, source, playSessionId, transcode = maxBitrate != null, maxBitrate = maxBitrate,
+            audioIndex = null, subtitleIndex = null,
+            apiKeyInUrl = false, exitTo = exitTo)
         val title = jfDisplayTitle(item)
         val subtitle = if (item.isEpisode) listOf(jfEpLabel(item), item.name).filter { it.isNotBlank() }.joinToString(" · ")
             else item.year.takeIf { it > 0 }?.toString()
-        // Minimal ShowItem so the player's chapter-based intro skip works; Jellyfin progress is reported to the server instead.
+        // Minimal ShowItem so the player's chapter-based intro skip / up-next works; Jellyfin progress is reported to the server.
         val showItem = ShowItem(
             id = "jellyfin:${item.id}", title = title, type = if (item.isEpisode) "Series" else "Movie",
             year = item.year, rating = "", genre = item.genres.firstOrNull().orEmpty(), synopsis = item.overview
         )
-        openPlayer(title, subtitle, url, showItem, startPositionMs = startMs, jellyfin = playback, onExit = onExit)
+        openPlayer(title, subtitle, playback.url, showItem, startPositionMs = startMs, jellyfin = playback, onExit = { exitTo(item) })
     }
+
+    /**
+     * Watched toggle from a card's long-press: [apply] updates the UI at once (and again with the old item if the
+     * server refuses); [onDone] gets the new item and whether the server accepted it.
+     */
+    private fun jfQuickTogglePlayed(item: JfItem, apply: ((JfItem) -> Unit)? = null, onDone: (JfItem, Boolean) -> Unit) {
+        val c = jellyfin ?: return
+        val played = !item.userData.played
+        val ud = item.userData
+        val updated = item.copy(userData = ud.copy(
+            played = played,
+            positionTicks = if (played) 0L else ud.positionTicks,
+            playedPercentage = if (played) 0.0 else ud.playedPercentage,
+            unplayedCount = if (played && item.isSeries) 0 else ud.unplayedCount
+        ))
+        apply?.invoke(updated)
+        Toast.makeText(this, "${jfDisplayTitle(item)}: marked ${if (played) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+        jfHomeStale = true
+        runJf {
+            val r = runCatching { c.setPlayed(item.id, played) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                r.onFailure { e ->
+                    apply?.invoke(item)
+                    Toast.makeText(this, "Couldn't update \"${item.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show()
+                }
+                onDone(updated, r.isSuccess)
+            }
+        }
+    }
+
+    // region jellyfin grids (music, photos, books)
+
+    private enum class JfTileShape { POSTER, SQUARE }
+
+    /**
+     * Paged grid of Jellyfin items with "Load more", like the movie library screen. Pages stay in [jfGridCaches]
+     * under [key] so coming back from an item restores the list and the focused tile.
+     */
+    private fun openJfGrid(
+        key: String,
+        title: String,
+        shape: JfTileShape,
+        emptyText: String,
+        fetch: (JellyfinClient, Int, Int) -> JfPage,
+        onBack: () -> Unit,
+        reopen: () -> Unit,
+        header: ((LinearLayout) -> Unit)? = null,
+        onOpen: (JfItem, List<JfItem>) -> Unit
+    ) {
+        val c = jellyfin ?: run { renderShell(); return }
+        resetTransientState()
+        val tag = "jfgrid:$key#${++detailsSerial}"
+        screenTag = tag
+        rerender = reopen
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val cache = jfGridCaches[key]?.takeIf { it.client === c } ?: JfLibCache(key, c).also { jfGridCaches[key] = it }
+        var loading = false
+        var error: String? = null
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val body = vbox()
+        pageHeader(body, title, showBack = true) { onBack() }
+        header?.invoke(body)
+        val countText = text("", 13.5f, mutedColor(), tfMedium).apply { setPadding(dp(22), 0, dp(22), dp(10)) }
+        body.addView(countText)
+        val grid = vbox()
+        body.addView(grid)
+        val footer = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        body.addView(footer, lp(MATCH, WRAP))
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        lateinit var loadPage: () -> Unit
+        val tiles = HashMap<String, View>()
+
+        fun renderGrid(focusId: String?) {
+            grid.removeAllViews()
+            tiles.clear()
+            val sidePad = dp(20)
+            val gap = dp(12)
+            val widthDp = screenW() / resources.displayMetrics.density
+            val cols = maxOf(3, (widthDp / (if (shape == JfTileShape.SQUARE) 140f else 150f)).toInt())
+            val cellW = (screenW() - sidePad * 2 - gap * (cols - 1)) / cols
+            val inner = vbox().apply { setPadding(sidePad, dp(4), sidePad, 0) }
+            for (chunk in cache.items.chunked(cols)) {
+                val row = hbox().apply { gravity = Gravity.TOP }
+                for ((i, item) in chunk.withIndex()) {
+                    val open = {
+                        cache.focusId = item.id
+                        onOpen(item, cache.items.toList())
+                    }
+                    val tile = if (shape == JfTileShape.POSTER) jfPosterCard(c, item, cellW, open) else jfSquareTile(c, item, cellW, open)
+                    tiles[item.id] = tile
+                    row.addView(tile, lp(cellW, if (shape == JfTileShape.POSTER) (cellW * 1.5f).toInt() else WRAP) { if (i > 0) marginStart = gap })
+                }
+                inner.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+            }
+            grid.addView(inner)
+            countText.text = if (cache.total > 0) "${cache.items.size} of ${cache.total}" else ""
+            focusId?.let { id -> tiles[id]?.let { v -> v.post { v.requestFocus() } } }
+        }
+
+        fun renderFooter() {
+            footer.removeAllViews()
+            val err = error
+            when {
+                loading -> footer.addView(loadingBlock(if (cache.items.isEmpty()) "Loading $title…" else "Loading more…"))
+                err != null -> {
+                    footer.addView(text(err, 14f, mutedColor(), tfRegular).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) })
+                    footer.addView(pill("Retry", primary = true) { loadPage() })
+                }
+                cache.total >= 0 && cache.items.size < cache.total ->
+                    footer.addView(pill("Load more", primary = false) { loadPage() }, lp(WRAP, WRAP) { topMargin = dp(4) })
+                cache.total == 0 -> footer.addView(emptyState(R.drawable.ic_library, "Nothing here", emptyText))
+            }
+        }
+
+        loadPage = {
+            if (!loading) {
+                loading = true
+                error = null
+                renderFooter()
+                val start = cache.items.size
+                runJf {
+                    val r = runCatching { fetch(c, start, JF_PAGE_SIZE) }
+                    mainHandler.post {
+                        if (isDestroyed || screenTag != tag || !grid.isAttachedToWindow) return@post
+                        loading = false
+                        r.onSuccess { page ->
+                            val known = cache.items.mapTo(HashSet()) { it.id }
+                            val fresh = page.items.filter { known.add(it.id) }
+                            cache.items += fresh
+                            cache.total = if (page.items.size < JF_PAGE_SIZE) cache.items.size else maxOf(page.total, cache.items.size)
+                            renderGrid(if (start > 0) fresh.firstOrNull()?.id else null)
+                        }.onFailure { error = jfError(it) }
+                        renderFooter()
+                    }
+                }
+            }
+        }
+
+        renderGrid(cache.focusId)
+        renderFooter()
+        if (cache.items.isEmpty()) loadPage()
+
+        backAction = onBack
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    /** Square tile (album art, artist, photo, folder) with a title / subtitle under it (photos: picture only). */
+    private fun jfSquareTile(c: JellyfinClient, item: JfItem, w: Int, onClick: () -> Unit): View {
+        val col = vbox().apply {
+            background = interactiveBg(Color.TRANSPARENT, 14)
+            contentDescription = listOf(item.name, if (item.isMusicAlbum) item.artistLine else "").filter { it.isNotBlank() }.joinToString(", ")
+        }
+        val frame = FrameLayout(this)
+        val (top, bottom) = artPalette(item.id)
+        val art = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), item.id.hashCode()).setCornerRadius(dpf(12f))
+        frame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        val url = when {
+            item.isPhoto -> c.primaryImageUrl(item.id, item.primaryTag, 400)
+            item.isMusicAlbum || item.isAudio -> c.musicArtUrl(item, 400)
+            item.primaryTag != null -> c.imageUrl(item.id, "Primary", item.primaryTag, 400)
+            else -> null
+        }
+        val glyphRes = when {
+            item.isPhoto -> null
+            item.isPhotoFolder || item.isFolder -> R.drawable.ic_library
+            item.type == "Video" -> R.drawable.ic_play
+            item.isMusicArtist -> R.drawable.ic_person
+            else -> null
+        }
+        if (glyphRes != null) {
+            frame.addView(FrameLayout(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(140, 0, 0, 0)) }
+                addView(icon(glyphRes, 18, Color.WHITE), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(8)) })
+        }
+        bindArt(art, url, w, w)
+        col.addView(frame, lp(w, w))
+        if (!item.isPhoto) {
+            col.addView(text(item.name, 14.5f, textColor(), tfBold).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(8), dp(2), 0)
+            }, lp(w, WRAP))
+            val sub = when {
+                item.isMusicAlbum -> listOf(item.artistLine, if (item.year > 0) item.year.toString() else "").filter { it.isNotBlank() }.joinToString(" · ")
+                (item.isPhotoFolder || item.isFolder) && item.childCount > 0 -> "${item.childCount} item${if (item.childCount == 1) "" else "s"}"
+                else -> ""
+            }
+            if (sub.isNotEmpty()) {
+                col.addView(text(sub, 12.5f, mutedColor(), tfMedium).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(2), dp(3), dp(2), dp(4))
+                }, lp(w, WRAP))
+            }
+        }
+        clickable(col, onClick)
+        return col
+    }
+
+    /** Music library: albums or album artists (segmented switch), each opening its own screen. */
+    private fun openJfMusicLibrary(view: JfItem) {
+        val artists = jfMusicArtists
+        val reopen = { openJfMusicLibrary(view) }
+        openJfGrid(
+            key = "music:${view.id}:${if (artists) "artists" else "albums"}",
+            title = view.name,
+            shape = JfTileShape.SQUARE,
+            emptyText = if (artists) "No artists in this library." else "No albums in this library.",
+            fetch = { c, start, limit -> if (artists) c.musicArtists(view.id, start, limit) else c.musicAlbums(view.id, start, limit) },
+            onBack = { jfGridCaches.clear(); renderShell() },
+            reopen = reopen,
+            header = { body ->
+                val row = hbox().apply { setPadding(dp(20), 0, dp(20), dp(12)) }
+                row.addView(segmented(listOf("Albums", "Artists"), if (artists) "Artists" else "Albums") { pick ->
+                    jfMusicArtists = pick == "Artists"
+                    if (jfMusicArtists != artists) openJfMusicLibrary(view)
+                }, lp(0, dp(40)) { weight = 1f })
+                body.addView(row)
+            }
+        ) { item, _ -> if (item.isMusicArtist) openJfArtist(item, reopen) else openJfAlbum(item, reopen) }
+    }
+
+    private fun openJfArtist(artist: JfItem, onBack: () -> Unit) {
+        val reopen = { openJfArtist(artist, onBack) }
+        openJfGrid(
+            key = "artist:${artist.id}",
+            title = artist.name,
+            shape = JfTileShape.SQUARE,
+            emptyText = "No albums by ${artist.name} on this server.",
+            fetch = { c, start, _ -> if (start > 0) JfPage(emptyList(), start, start) else c.artistAlbums(artist.id).let { JfPage(it, it.size, 0) } },
+            onBack = onBack,
+            reopen = reopen
+        ) { item, _ -> openJfAlbum(item, reopen) }
+    }
+
+    /** Album: cover, title, artist, Play / Shuffle, and the track list (tap a track to play the album from there). */
+    private fun openJfAlbum(seed: JfItem, onBack: () -> Unit) {
+        val c = jellyfin ?: run { renderShell(); return }
+        resetTransientState()
+        val tag = "jfalbum:${seed.id}#${++detailsSerial}"
+        screenTag = tag
+        rerender = { openJfAlbum(seed, onBack) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        var album = seed
+        var tracks: List<JfItem>? = null
+        var error: String? = null
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val body = vbox()
+        pageHeader(body, "", showBack = true) { onBack() }
+        val head = hbox().apply { gravity = Gravity.TOP; setPadding(dp(20), 0, dp(20), 0) }
+        val coverW = minOf((screenW() * 0.36f).toInt(), dp(200))
+        val (top, bottom) = artPalette(seed.id)
+        val cover = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), seed.id.hashCode()).setCornerRadius(dpf(14f))
+        head.addView(cover, lp(coverW, coverW))
+        val info = vbox().apply { setPadding(dp(18), dp(4), 0, 0) }
+        info.addView(text("ALBUM · JELLYFIN", 12f, highlightColor(), tfBold).apply { letterSpacing = 0.12f })
+        val titleView = text(seed.name, 24f, textColor(), tfBlack).apply { setPadding(0, dp(8), 0, 0); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        info.addView(titleView)
+        val artistView = text("", 15f, blend(mutedColor(), textColor(), 0.4f), tfMedium).apply { setPadding(0, dp(6), 0, 0) }
+        info.addView(artistView)
+        val metaView = text("", 13.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(6), 0, 0) }
+        info.addView(metaView)
+        head.addView(info, lp(0, WRAP) { weight = 1f })
+        body.addView(head)
+        val buttons = hbox().apply { setPadding(dp(20), dp(18), dp(20), dp(6)) }
+        val playBtn = pill("Play", primary = true) {}
+        val shuffleBtn = pill("Shuffle", primary = false) {}
+        buttons.addView(playBtn)
+        buttons.addView(shuffleBtn, lp(WRAP, WRAP) { marginStart = dp(10) })
+        body.addView(buttons)
+        val list = vbox().apply { setPadding(dp(12), dp(8), dp(12), 0) }
+        body.addView(list)
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val reopen = { openJfAlbum(album, onBack) }
+        var loadTracks: () -> Unit = {}
+        fun play(queue: List<JfItem>, index: Int) {
+            if (queue.isNotEmpty()) openJfAudioPlayer(c, queue, index.coerceIn(0, queue.lastIndex), reopen)
+        }
+
+        fun render() {
+            artistView.text = album.artistLine
+            titleView.text = album.name
+            bindArt(cover, c.musicArtUrl(album, 400), coverW, coverW)
+            list.removeAllViews()
+            val t = tracks
+            val err = error
+            val totalMs = t?.sumOf { it.runtimeMs } ?: album.runtimeMs
+            metaView.text = listOfNotNull(
+                album.year.takeIf { it > 0 }?.toString(),
+                t?.let { "${it.size} track${if (it.size == 1) "" else "s"}" },
+                jfRuntime(totalMs).ifBlank { null }
+            ).joinToString(" · ")
+            when {
+                t == null && err != null -> {
+                    list.addView(text("Couldn't load the tracks: $err", 14f, mutedColor(), tfRegular).apply { setPadding(dp(10), dp(12), dp(10), dp(8)) })
+                    list.addView(pill("Retry", primary = true) { error = null; render(); loadTracks() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                }
+                t == null -> list.addView(loadingBlock("Loading tracks…"))
+                t.isEmpty() -> list.addView(text("This album has no tracks.", 14f, mutedColor(), tfRegular).apply { setPadding(dp(10), dp(12), dp(10), dp(8)) })
+                else -> {
+                    val multiDisc = t.map { it.parentIndexNumber }.distinct().size > 1
+                    t.forEachIndexed { i, tr -> list.addView(jfTrackRow(tr, i, multiDisc, album.albumArtist ?: album.artistLine) { play(t, i) }) }
+                }
+            }
+            playBtn.alpha = if (t.isNullOrEmpty()) 0.5f else 1f
+            shuffleBtn.alpha = playBtn.alpha
+        }
+
+        fun loadTracksNow() {
+            runJf {
+                val r = runCatching {
+                    val full = if (album.albumArtist == null && album.artists.isEmpty()) runCatching { c.item(album.id) }.getOrNull() else null
+                    full to c.albumTracks(album.id)
+                }
+                mainHandler.post {
+                    if (isDestroyed || screenTag != tag) return@post
+                    r.onSuccess { (full, list) ->
+                        full?.let { album = it }
+                        tracks = list
+                    }.onFailure { error = jfError(it) }
+                    render()
+                    if (!scroll.isInTouchMode && !root.hasFocus()) playBtn.requestFocus()
+                }
+            }
+        }
+        loadTracks = { loadTracksNow() }
+        clickable(playBtn) { tracks?.let { play(it, 0) } }
+        clickable(shuffleBtn) { tracks?.takeIf { it.isNotEmpty() }?.let { play(it.shuffled(), 0) } }
+        render()
+        loadTracksNow()
+
+        backAction = onBack
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        playBtn.requestFocus()
+    }
+
+    private fun jfTrackRow(track: JfItem, position: Int, showDisc: Boolean, albumArtist: String, onClick: () -> Unit): View {
+        val row = hbox().apply {
+            background = interactiveBg(Color.TRANSPARENT, 12)
+            setPadding(dp(10), dp(11), dp(10), dp(11))
+        }
+        val number = when {
+            track.indexNumber > 0 && showDisc && track.parentIndexNumber > 0 -> "${track.parentIndexNumber}.${track.indexNumber}"
+            track.indexNumber > 0 -> track.indexNumber.toString()
+            else -> (position + 1).toString()
+        }
+        row.addView(text(number, 14f, mutedColor(), tfMedium).apply { gravity = Gravity.END }, lp(dp(34), WRAP) { marginEnd = dp(14) })
+        val col = vbox()
+        col.addView(text(track.name, 15.5f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        val artists = track.artists.joinToString(", ")
+        if (artists.isNotBlank() && !artists.equals(albumArtist, ignoreCase = true)) {
+            col.addView(text(artists, 13f, mutedColor(), tfRegular).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+        }
+        row.addView(col, lp(0, WRAP) { weight = 1f })
+        if (track.runtimeMs > 0L) row.addView(text(formatTime(track.runtimeMs), 13.5f, mutedColor(), tfMedium), lp(WRAP, WRAP) { marginStart = dp(10) })
+        row.contentDescription = "${track.name}${if (artists.isNotBlank()) ", $artists" else ""}"
+        clickable(row, onClick)
+        return row
+    }
+
+    /** A single track (search result): plays its album from that track, or just the track. */
+    private fun jfPlayTrack(track: JfItem, onBack: () -> Unit) {
+        val c = jellyfin ?: return
+        val tag = screenTag
+        Toast.makeText(this, "Loading ${track.name}…", Toast.LENGTH_SHORT).show()
+        runJf {
+            val queue = track.albumId?.let { id -> runCatching { c.albumTracks(id) }.getOrNull() }
+                ?.takeIf { list -> list.any { it.id == track.id } } ?: listOf(track)
+            mainHandler.post {
+                if (isDestroyed || screenTag != tag) return@post
+                openJfAudioPlayer(c, queue, queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0), onBack)
+            }
+        }
+    }
+
+    /**
+     * Now playing: audio-only mpv over a queue of tracks (cover, title / artist, seek, prev / play-pause / next,
+     * queue list). Each track is reported to Jellyfin (Playing / Progress / Stopped). Playback ends when leaving the
+     * screen or the app (no background service).
+     */
+    private fun openJfAudioPlayer(c: JellyfinClient, queue: List<JfItem>, startIndex: Int, onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "jfaudio#${++detailsSerial}"
+        screenTag = tag
+        rerender = { }
+        var onState: () -> Unit = {}
+        var onError: (String, Int) -> Unit = { _, _ -> }
+        val player = try {
+            MpvPlayer(this, object : MpvPlayer.Listener {
+                override fun onStateChanged() = onState()
+                override fun onTracksChanged() = Unit
+                override fun onChaptersChanged() = Unit
+                override fun onError(message: String, httpStatus: Int) = onError(message, httpStatus)
+            }, audioOnly = true)
+        } catch (t: Throwable) {
+            Toast.makeText(this, "Player unavailable: ${t.message ?: t.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            onExit()
+            return
+        }
+        mpvPlayer = player
+        player.setHttpHeaders(c.mpvHeaders())
+        // The player stops when the app goes to the background (onStop); keep the screen from timing out meanwhile.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+
+        var index = startIndex.coerceIn(0, queue.lastIndex)
+        var started = false
+        var lastReportAt = 0L
+        var lastPos = -1L
+        var lastPaused = false
+        var apiKey = false
+        var failures = 0
+        var advancedFrom = -1
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val body = vbox()
+        pageHeader(body, "Now playing", showBack = true) { onExit() }
+        val coverW = minOf((screenW() * 0.62f).toInt(), (screenH() * 0.42f).toInt(), dp(340))
+        val (top, bottom) = artPalette(queue[index].albumId ?: queue[index].id)
+        val cover = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), index).setCornerRadius(dpf(18f))
+        body.addView(cover, lp(coverW, coverW) { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
+        val titleView = text("", 22f, textColor(), tfBlack).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        body.addView(titleView, lp(MATCH, WRAP) { setMargins(dp(24), dp(18), dp(24), 0) })
+        val artistView = text("", 15f, mutedColor(), tfMedium).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        body.addView(artistView, lp(MATCH, WRAP) { setMargins(dp(24), dp(6), dp(24), 0) })
+        val errorView = text("", 13.5f, Color.parseColor("#FF6B6B"), tfMedium).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        body.addView(errorView, lp(MATCH, WRAP) { setMargins(dp(24), dp(8), dp(24), 0) })
+
+        val posText = text("0:00", 13f, mutedColor(), tfMedium)
+        val durText = text("--:--", 13f, mutedColor(), tfMedium).apply { gravity = Gravity.END }
+        val seekBar = SeekBar(this).apply {
+            max = 1
+            keyProgressIncrement = SEEK_STEP_MS.toInt()
+            progressTintList = ColorStateList.valueOf(accentColor())
+            thumbTintList = ColorStateList.valueOf(accentColor())
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 50))
+            contentDescription = "Seek"
+        }
+        val seekRow = hbox().apply { setPadding(dp(16), dp(14), dp(16), 0) }
+        seekRow.addView(posText, lp(dp(52), WRAP))
+        seekRow.addView(seekBar, lp(0, WRAP) { weight = 1f })
+        seekRow.addView(durText, lp(dp(52), WRAP))
+        body.addView(seekRow, lp(MATCH, WRAP))
+
+        fun circleButton(res: Int, sizeDp: Int, iconDp: Int, desc: String, primary: Boolean, mirror: Boolean = false): FrameLayout =
+            FrameLayout(this).apply {
+                background = interactiveBg(if (primary) accentColor() else surfaceColor(), 999)
+                addView(icon(res, iconDp, if (primary) onAccentColor() else textColor()).apply { if (mirror) scaleX = -1f },
+                    FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
+                contentDescription = desc
+            }
+        val controlsRow = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)) }
+        val prevBtn = circleButton(R.drawable.ic_skip_next, 52, 26, "Previous track", primary = false, mirror = true)
+        val playBtn = circleButton(R.drawable.ic_pause, 66, 32, "Play / pause", primary = true)
+        val playIcon = playBtn.getChildAt(0) as ImageView
+        val nextBtn = circleButton(R.drawable.ic_skip_next, 52, 26, "Next track", primary = false)
+        controlsRow.addView(prevBtn, lp(dp(52), dp(52)))
+        controlsRow.addView(playBtn, lp(dp(66), dp(66)) { marginStart = dp(22); marginEnd = dp(22) })
+        controlsRow.addView(nextBtn, lp(dp(52), dp(52)))
+        body.addView(controlsRow, lp(MATCH, WRAP))
+
+        val queueSection = vbox().apply { setPadding(dp(12), 0, dp(12), 0) }
+        body.addView(queueSection)
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val queueRows = ArrayList<View>()
+        lateinit var playIndex: (Int, Long) -> Unit
+        fun renderQueue() {
+            queueSection.removeAllViews()
+            queueRows.clear()
+            if (queue.size <= 1) return
+            queueSection.addView(text("QUEUE", 12.5f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(dp(10), dp(18), 0, dp(6)) })
+            queue.forEachIndexed { i, tr ->
+                val row = jfTrackRow(tr, i, showDisc = false, albumArtist = tr.albumArtist.orEmpty()) { playIndex(i, 0L) }
+                if (i == index) row.background = interactiveBg(withAlpha(accentColor(), 40), 12)
+                queueRows += row
+                queueSection.addView(row)
+            }
+        }
+
+        fun reportStopped() {
+            if (!started) return
+            val tr = queue[index]
+            val pos = if (player.fileLoaded) player.positionMs else lastPos.coerceAtLeast(0L)
+            started = false
+            jfPendingReport = jfReport { c.reportStopped(tr.id, tr.id, null, pos) }
+            jfHomeStale = true
+        }
+
+        fun showTrack() {
+            val tr = queue[index]
+            titleView.text = tr.name
+            artistView.text = listOf(tr.artistLine, tr.album.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+            bindArt(cover, c.musicArtUrl(tr, 800), coverW, coverW)
+            errorView.visibility = View.GONE
+            prevBtn.alpha = if (index > 0) 1f else 0.5f
+            nextBtn.alpha = if (index < queue.lastIndex) 1f else 0.5f
+            renderQueue()
+        }
+
+        playIndex = { i, startMs ->
+            reportStopped()
+            index = i.coerceIn(0, queue.lastIndex)
+            advancedFrom = -1
+            lastPos = -1L
+            showTrack()
+            val url = c.audioUrl(queue[index].id)
+            player.load(if (apiKey) c.withApiKey(url) else url, startMs)
+        }
+
+        fun refreshPlayIcon() {
+            playIcon.setImageResource(if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
+        }
+        onState = { refreshPlayIcon() }
+        onError = { message, status ->
+            if ((status == 401 || status == 403) && !apiKey) {
+                apiKey = true
+                player.load(c.withApiKey(c.audioUrl(queue[index].id)), 0L)
+            } else {
+                failures++
+                errorView.text = "Can't play “${queue[index].name}”: $message"
+                errorView.visibility = View.VISIBLE
+                // Skip a broken track, but don't loop through a queue that fails entirely.
+                if (index < queue.lastIndex && failures < queue.size) mainHandler.postDelayed({
+                    if (mpvPlayer === player && screenTag == tag) playIndex(index + 1, 0L)
+                }, 1_500L)
+            }
+        }
+        clickable(playBtn) { player.togglePause(); refreshPlayIcon() }
+        clickable(prevBtn) {
+            // Like most players: restart the track unless it just began.
+            if (player.positionMs > 3_000L || index == 0) player.seekTo(0L) else playIndex(index - 1, 0L)
+        }
+        clickable(nextBtn) { if (index < queue.lastIndex) playIndex(index + 1, 0L) }
+
+        var dragging = false
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                posText.text = formatTime(progress.toLong())
+                if (!dragging) player.seekTo(progress.toLong())
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) { dragging = true }
+            override fun onStopTrackingTouch(sb: SeekBar) { dragging = false; player.seekTo(sb.progress.toLong()) }
+        })
+
+        playerKeyHandler = handler@{ e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { player.togglePause(); refreshPlayIcon(); true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); refreshPlayIcon(); true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); refreshPlayIcon(); true }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { nextBtn.performClick(); true }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { prevBtn.performClick(); true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekBy(SEEK_STEP_MS); true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { player.seekBy(-SEEK_STEP_MS); true }
+                else -> false
+            }
+        }
+        progressRecorder = { reportStopped() }
+
+        val tick = object : Runnable {
+            override fun run() {
+                if (mpvPlayer !== player) return
+                player.poll()
+                val pos = player.positionMs
+                val dur = player.durationMs.takeIf { it > 0L } ?: queue[index].runtimeMs
+                if (player.fileLoaded) {
+                    failures = 0
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val paused = player.paused || player.eofReached
+                    val tr = queue[index]
+                    if (!started) {
+                        started = true
+                        lastReportAt = now
+                        jfReport { c.reportStart(tr.id, tr.id, null, pos, paused) }
+                    } else if (paused != lastPaused || now - lastReportAt >= JF_PROGRESS_INTERVAL_MS ||
+                        (lastPos >= 0L && kotlin.math.abs(pos - lastPos) > 4_000L)) {
+                        val event = if (paused != lastPaused) (if (paused) "Pause" else "Unpause") else "TimeUpdate"
+                        lastReportAt = now
+                        jfReport { c.reportProgress(tr.id, tr.id, null, pos, paused, event) }
+                    }
+                    lastPos = pos
+                    lastPaused = paused
+                    // keep-open pauses on the last frame: move on to the next track once.
+                    if (player.eofReached && advancedFrom != index) {
+                        advancedFrom = index
+                        if (index < queue.lastIndex) playIndex(index + 1, 0L)
+                    }
+                }
+                if (dur > 0L) {
+                    seekBar.isEnabled = true
+                    if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    if (!dragging) {
+                        seekBar.progress = pos.toInt()
+                        posText.text = formatTime(pos)
+                    }
+                    durText.text = formatTime(dur)
+                } else {
+                    seekBar.isEnabled = false
+                }
+                refreshPlayIcon()
+                mainHandler.postDelayed(this, 500L)
+            }
+        }
+        playerTickRunnable = tick
+        mainHandler.post(tick)
+
+        playIndex(index, 0L)
+        // Leaving the app stops the music (onStop releases the player); come back to the album, not a dead screen.
+        playerExit = onExit
+        backAction = onExit
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        playBtn.requestFocus()
+    }
+
+    /** Photo / home-video library level: folders open the next level, photos the viewer, videos their details. */
+    private fun openJfPhotoFolder(folder: JfItem, onBack: () -> Unit) {
+        val reopen = { openJfPhotoFolder(folder, onBack) }
+        openJfGrid(
+            key = "photos:${folder.id}",
+            title = folder.name,
+            shape = JfTileShape.SQUARE,
+            emptyText = "This folder is empty.",
+            fetch = { c, start, limit -> c.folderItems(folder.id, start, limit) },
+            onBack = onBack,
+            reopen = reopen
+        ) { item, loaded ->
+            val c = jellyfin
+            when {
+                item.isPhoto && c != null -> {
+                    val photos = loaded.filter { it.isPhoto }
+                    openJfPhotoViewer(c, photos, photos.indexOfFirst { it.id == item.id }.coerceAtLeast(0), reopen)
+                }
+                item.isPhotoFolder || item.isFolder -> openJfPhotoFolder(item, reopen)
+                else -> openJfItem(item, reopen)
+            }
+        }
+    }
+
+    /** Full-screen photos: left / right (D-pad, swipe or the arrows), OK / tap toggles the overlay. */
+    private fun openJfPhotoViewer(c: JellyfinClient, photos: List<JfItem>, start: Int, onExit: () -> Unit) {
+        if (photos.isEmpty()) { onExit(); return }
+        resetTransientState()
+        val tag = "jfphoto#${++detailsSerial}"
+        screenTag = tag
+        rerender = { }
+        applySystemBarAppearance(lightContent = true)
+        var index = start.coerceIn(0, photos.lastIndex)
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFocusable = true
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        }
+        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        root.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+        val spinner = ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(accentColor()) }
+        root.addView(spinner, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        val failText = text("Couldn't load this photo", 15f, Color.WHITE, tfMedium).apply { visibility = View.GONE }
+        root.addView(failText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        val overlay = FrameLayout(this)
+        root.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        val topBar = hbox().apply {
+            setPadding(dp(16), topInset + dp(10), dp(16), dp(24))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(170, 0, 0, 0), Color.TRANSPARENT))
+        }
+        val back = FrameLayout(this).apply {
+            background = interactiveBg(Color.argb(120, 0, 0, 0), 999)
+            addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            contentDescription = "Back"
+        }
+        clickable(back) { onExit() }
+        topBar.addView(back, lp(dp(46), dp(46)))
+        val nameView = text("", 16f, Color.WHITE, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(dp(14), 0, dp(10), 0) }
+        topBar.addView(nameView, lp(0, WRAP) { weight = 1f })
+        val countView = text("", 14f, withAlpha(Color.WHITE, 200), tfMedium)
+        topBar.addView(countView)
+        overlay.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        fun arrow(res: Int, desc: String, gravity: Int): FrameLayout = FrameLayout(this).apply {
+            background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
+            addView(icon(res, 28, Color.WHITE), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+            contentDescription = desc
+            overlay.addView(this, FrameLayout.LayoutParams(dp(52), dp(52), gravity or Gravity.CENTER_VERTICAL).apply { setMargins(dp(14), 0, dp(14), 0) })
+        }
+        val prev = arrow(R.drawable.ic_chevron_left, "Previous photo", Gravity.START)
+        val next = arrow(R.drawable.ic_chevron_right, "Next photo", Gravity.END)
+
+        val reqW = screenW().coerceAtMost(1920)
+        val reqH = screenH().coerceAtMost(1920)
+        fun urlOf(p: JfItem) = c.primaryImageUrl(p.id, p.primaryTag, reqW, reqH)
+        fun show(i: Int) {
+            index = i
+            val p = photos[i]
+            nameView.text = p.name
+            countView.text = if (photos.size > 1) "${i + 1} / ${photos.size}" else ""
+            prev.visibility = if (i > 0) View.VISIBLE else View.INVISIBLE
+            next.visibility = if (i < photos.lastIndex) View.VISIBLE else View.INVISIBLE
+            root.contentDescription = p.name
+            failText.visibility = View.GONE
+            val cached = images.get(urlOf(p), reqW)
+            if (cached != null) {
+                image.setImageBitmap(cached)
+                spinner.visibility = View.GONE
+            } else {
+                image.setImageDrawable(null)
+                spinner.visibility = View.VISIBLE
+                images.load(urlOf(p), reqW, reqH) { bmp ->
+                    if (isDestroyed || screenTag != tag || index != i) return@load
+                    spinner.visibility = View.GONE
+                    if (bmp != null) image.setImageBitmap(bmp) else failText.visibility = View.VISIBLE
+                }
+            }
+            // Warm the neighbours so left / right feel instant.
+            photos.getOrNull(i + 1)?.let { n -> images.load(urlOf(n), reqW, reqH) { } }
+            photos.getOrNull(i - 1)?.let { n -> images.load(urlOf(n), reqW, reqH) { } }
+        }
+        fun step(d: Int) {
+            val target = index + d
+            if (target in photos.indices) show(target)
+        }
+        clickable(prev) { step(-1) }
+        clickable(next) { step(1) }
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                overlay.visibility = if (overlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                return true
+            }
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                if (kotlin.math.abs(dx) < dp(60) || kotlin.math.abs(velocityX) < kotlin.math.abs(velocityY)) return false
+                step(if (dx < 0) 1 else -1)
+                return true
+            }
+        })
+        image.setOnTouchListener { _, ev -> gestures.onTouchEvent(ev) }
+        playerKeyHandler = handler@{ e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
+            // With the back button focused, D-pad keys navigate normally; otherwise they page through photos.
+            if (back.isFocused) return@handler false
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { step(-1); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> { step(1); true }
+                KeyEvent.KEYCODE_DPAD_UP -> { overlay.visibility = View.VISIBLE; back.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    overlay.visibility = if (overlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    true
+                }
+                else -> false
+            }
+        }
+        show(index)
+        backAction = onExit
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        root.requestFocus()
+    }
+
+    private fun openJfBooks(view: JfItem) {
+        openJfGrid(
+            key = "books:${view.id}",
+            title = view.name,
+            shape = JfTileShape.POSTER,
+            emptyText = "No books in this library.",
+            fetch = { c, start, limit -> c.books(view.id, start, limit) },
+            onBack = { jfGridCaches.clear(); renderShell() },
+            reopen = { openJfBooks(view) }
+        ) { item, _ -> if (item.isBook) jfOpenBook(item) else openJfItem(item) { openJfBooks(view) } }
+    }
+
+    /**
+     * Downloads a book (GET /Items/{id}/Download) into the app cache with a cancellable progress dialog, then hands
+     * it to a reader app (ACTION_VIEW through the FileProvider). A downloaded copy is reused for a week.
+     */
+    private fun jfOpenBook(book: JfItem) {
+        val c = jellyfin ?: return
+        val dir = File(cacheDir, JF_BOOK_DIR)
+        val safeId = book.id.filter { it.isLetterOrDigit() }.ifEmpty { "book" }
+        val existing = dir.listFiles()?.firstOrNull { it.name.startsWith("$safeId.") && it.isFile && it.length() > 0 && !it.name.endsWith(".part") }
+        if (existing != null && System.currentTimeMillis() - existing.lastModified() < JF_BOOK_MAX_AGE_MS) {
+            jfViewFile(existing, jfMimeFor(existing.extension, null), book.name)
+            return
+        }
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+            progressTintList = ColorStateList.valueOf(accentColor())
+        }
+        val label = text("Downloading from your Jellyfin server…", 14f, textColor(), tfRegular).apply { setPadding(0, 0, 0, dp(12)) }
+        val box = vbox().apply { setPadding(dp(24), dp(12), dp(24), dp(4)); addView(label); addView(bar, lp(MATCH, WRAP)) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(book.name)
+            .setView(box)
+            .setNegativeButton("Cancel") { _, _ -> cancelled.set(true) }
+            .setOnCancelListener { cancelled.set(true) }
+            .show()
+        runJf {
+            // Old downloads: keep the cache small.
+            dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > JF_BOOK_MAX_AGE_MS }?.forEach { it.delete() }
+            var lastUiAt = 0L
+            val r = runCatching {
+                val tmp = File(dir, "$safeId.download")
+                val dl = c.download(book.id, tmp) { done, total ->
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastUiAt > 200L) {
+                        lastUiAt = now
+                        mainHandler.post {
+                            if (total > 0L) {
+                                bar.isIndeterminate = false
+                                bar.progress = (done * 100 / total).toInt()
+                                label.text = "Downloading… ${formatBytes(done)} of ${formatBytes(total)}"
+                            } else {
+                                label.text = "Downloading… ${formatBytes(done)}"
+                            }
+                        }
+                    }
+                    !cancelled.get()
+                }
+                val ext = (dl.fileName?.substringAfterLast('.', "")?.takeIf { it.length in 2..5 }
+                    ?: book.container.split(',').firstOrNull()?.trim()?.takeIf { it.length in 2..5 }
+                    ?: jfExtensionForMime(dl.contentType)).lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "bin" }
+                val dest = File(dir, "$safeId.$ext")
+                if (dest.exists()) dest.delete()
+                if (!dl.file.renameTo(dest)) throw JellyfinException("Couldn't save the book on this device")
+                dest to jfMimeFor(ext, dl.contentType)
+            }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                runCatching { dialog.dismiss() }
+                if (cancelled.get()) return@post
+                r.onSuccess { (file, mime) -> jfViewFile(file, mime, book.name) }
+                    .onFailure { e -> Toast.makeText(this, "Couldn't open \"${book.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    /** ACTION_VIEW for a cached file through the FileProvider; explains what to do when no app handles the type. */
+    private fun jfViewFile(file: File, mime: String, name: String) {
+        val uri = try {
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
+        } catch (e: IllegalArgumentException) {
+            Toast.makeText(this, "Couldn't share the file with a reader app", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            val ext = file.extension.uppercase().ifEmpty { "this" }
+            AlertDialog.Builder(this)
+                .setTitle("No app can open $ext files")
+                .setMessage("\"$name\" was downloaded, but nothing on this device opens $ext files ($mime). " +
+                    "Install an e-book or document reader that supports $ext (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+    private fun jfMimeFor(ext: String, serverType: String?): String {
+        val fromServer = serverType?.substringBefore(';')?.trim()?.lowercase()
+            ?.takeIf { it.isNotEmpty() && it != "application/octet-stream" && it != "binary/octet-stream" }
+        return when (ext.lowercase()) {
+            "epub" -> "application/epub+zip"
+            "pdf" -> "application/pdf"
+            "mobi" -> "application/x-mobipocket-ebook"
+            "azw", "azw3" -> "application/vnd.amazon.ebook"
+            "fb2" -> "application/x-fictionbook+xml"
+            "cbz" -> "application/vnd.comicbook+zip"
+            "cbr" -> "application/vnd.comicbook-rar"
+            "cb7" -> "application/x-cb7"
+            "djvu" -> "image/vnd.djvu"
+            "txt" -> "text/plain"
+            else -> fromServer ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase()) ?: "application/octet-stream"
+        }
+    }
+
+    private fun jfExtensionForMime(mime: String?): String = when (mime?.substringBefore(';')?.trim()?.lowercase()) {
+        "application/epub+zip" -> "epub"
+        "application/pdf" -> "pdf"
+        "application/x-mobipocket-ebook" -> "mobi"
+        "application/vnd.comicbook+zip" -> "cbz"
+        "application/vnd.comicbook-rar" -> "cbr"
+        null, "" -> "bin"
+        else -> android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime.substringBefore(';').trim()) ?: "bin"
+    }
+
+    // endregion
+
+    // region jellyfin search (Explore)
+
+    /** "From your Jellyfin" results for [q] (debounced); rebuilds [container] when they arrive if [isCurrent]. */
+    private fun buildJfSearchSection(container: LinearLayout, q: String, typeFilter: String, isCurrent: () -> Boolean) {
+        container.removeAllViews()
+        val c = jellyfin ?: return
+        if (jfSearchClient !== c) {
+            jfSearchCache.clear()
+            jfSearchErrors.clear()
+            jfSearchClient = c
+        }
+        val key = q.trim().lowercase()
+        if (key.isEmpty()) return
+        val cached = jfSearchCache[key]
+        val err = jfSearchErrors[key]
+        val title = sectionTitle("From your Jellyfin")
+        when {
+            cached != null -> {
+                val shown = cached.filter {
+                    when (typeFilter) {
+                        "Movies" -> it.isMovie
+                        "Series" -> it.isSeries || it.isEpisode
+                        else -> true
+                    }
+                }
+                if (shown.isEmpty()) return
+                container.addView(title)
+                container.addView(jfPosterRow(c, shown) { openJfItem(it) { renderShell() } })
+            }
+            err != null -> {
+                container.addView(title)
+                container.addView(text("Jellyfin search failed: $err", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) })
+            }
+            else -> {
+                container.addView(title)
+                container.addView(text("Searching your Jellyfin…", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) })
+                if (key in jfSearchInFlight) return
+                jfSearchRunnable?.let { mainHandler.removeCallbacks(it) }
+                val r = Runnable {
+                    jfSearchRunnable = null
+                    jfSearchInFlight += key
+                    runJf {
+                        val res = runCatching { c.search(q.trim(), 30) }
+                        mainHandler.post {
+                            jfSearchInFlight -= key
+                            if (isDestroyed || jellyfin !== c) return@post
+                            res.onSuccess {
+                                jfSearchErrors.remove(key)
+                                jfSearchCache.remove(key)
+                                jfSearchCache[key] = it
+                                while (jfSearchCache.size > 30) jfSearchCache.remove(jfSearchCache.keys.first())
+                            }.onFailure { jfSearchErrors[key] = jfError(it) }
+                            if (isCurrent() && container.isAttachedToWindow) buildJfSearchSection(container, q, typeFilter, isCurrent)
+                        }
+                    }
+                }
+                jfSearchRunnable = r
+                mainHandler.postDelayed(r, SEARCH_DEBOUNCE_MS)
+            }
+        }
+    }
+
+    // endregion
 
     // region jellyfin settings
 
@@ -4759,13 +5970,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         var onState: () -> Unit = {}
         var onTracks: () -> Unit = {}
         var onChapters: () -> Unit = {}
-        var onPlayerError: (String) -> Unit = {}
+        var onPlayerError: (String, Int) -> Unit = { _, _ -> }
         val player = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
                 override fun onStateChanged() = onState()
                 override fun onTracksChanged() = onTracks()
                 override fun onChaptersChanged() = onChapters()
-                override fun onError(message: String) = onPlayerError(message)
+                override fun onError(message: String, httpStatus: Int) = onPlayerError(message, httpStatus)
             })
         } catch (t: Throwable) {
             // Missing native library for this ABI, or mpv failed to initialise.
@@ -4788,14 +5999,22 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         if (url != null) player.load(url, startPositionMs)
         if (jellyfin != null) {
-            // Runs once from releasePlayer() (after a final poll): tell the server where playback stopped.
+            // Runs once from releasePlayer() (after a final poll): tell the server where playback stopped, and end
+            // this device's transcode so the server stops encoding.
             progressRecorder = {
-                if (jfStarted) {
-                    val pos = if (player.fileLoaded) player.positionMs else jfLastPos.coerceAtLeast(0L)
-                    val jf = jellyfin
-                    jfPendingReport = jfReport { jf.client.reportStopped(jf.itemId, jf.mediaSourceId, jf.playSessionId, pos) }
-                    jfHomeStale = true
+                val jf = jellyfin
+                val pos = if (player.fileLoaded) player.positionMs else jfLastPos.coerceAtLeast(0L)
+                val started = jfStarted
+                val msid = jf.mediaSourceId
+                val psid = jf.playSessionId
+                val transcodeSession = psid.takeIf { jf.transcoding }
+                if (started || transcodeSession != null) {
+                    jfPendingReport = jfReport {
+                        if (started) jf.client.reportStopped(jf.itemId, msid, psid, pos)
+                        if (transcodeSession != null) jf.client.stopTranscoding(transcodeSession)
+                    }
                 }
+                if (started) jfHomeStale = true
             }
         } else if (item != null) {
             progressRecorder = { recordProgress(item, player.positionMs, player.durationMs) }
@@ -4844,6 +6063,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         titleCol.addView(text(title, 18f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         subtitle?.let { titleCol.addView(text(it, 13.5f, dim, tfMedium).apply { setPadding(0, dp(3), 0, 0) }) }
         topBar.addView(titleCol, lp(0, WRAP) { weight = 1f })
+        // Jellyfin: shows when the server transcodes (fallback or a lower quality).
+        val jfBadge = text("TRANSCODING", 11.5f, onAccentColor(), tfBold).apply {
+            letterSpacing = 0.08f
+            background = rounded(accentColor(), 6)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            visibility = View.GONE
+        }
+        topBar.addView(jfBadge, lp(WRAP, WRAP) { marginStart = dp(10) })
         stage.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         // endregion
 
@@ -4909,6 +6136,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val speedChip = chip("Speed")
         val fitChip = chip("Fit")
         val syncChip = chip("Sync")
+        val qualityChip = chip("Quality").apply {
+            visibility = if (jellyfin != null) View.VISIBLE else View.GONE
+            contentDescription = "Streaming quality"
+        }
         val peersBars = SignalBarsView(this).apply { activeColor = white }
         val peersChip = hbox().apply {
             background = interactiveBg(glass, 999)
@@ -4920,7 +6151,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             contentDescription = "Torrent health"
             visibility = if (torrent?.infoHash != null) View.VISIBLE else View.GONE
         }
-        for (c in listOf(peersChip, audioChip, subsChip, videoChip, speedChip, fitChip, syncChip)) {
+        for (c in listOf(peersChip, audioChip, subsChip, videoChip, qualityChip, speedChip, fitChip, syncChip)) {
             chipRow.addView(c, lp(WRAP, WRAP) { marginStart = dp(8) })
         }
         controls.addView(buttonRow, lp(MATCH, WRAP))
@@ -5007,6 +6238,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             val restartTorrent = startTorrent
             if (restartTorrent != null) {
                 restartTorrent()
+            } else if (jellyfin != null) {
+                player.load(jellyfin.url, resumeMs)
             } else if (url != null) {
                 player.load(url, resumeMs)
             }
@@ -5267,6 +6500,182 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // endregion
 
+        fun showError(message: String) {
+            spinner.visibility = View.GONE
+            // Jellyfin URLs can carry an api_key after the auth fallback: never put them on screen.
+            errorText.text = if (currentUrl.isNotBlank() && jellyfin == null) "$message\n$currentUrl" else message
+            errorBox.visibility = View.VISIBLE
+            if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE
+            retryPill.requestFocus()
+        }
+
+        // region jellyfin stream switching (auth fallback, transcoding fallback, quality)
+        var jfApiKey = false
+        var jfDirectFailed = false
+        var jfSwitchSerial = 0
+        /** (audio, subtitle) Jellyfin stream indexes to re-select once the switched stream's tracks are known. */
+        var jfRestoreTracks: Pair<Int?, Int?>? = null
+
+        fun jfRefreshBadge() {
+            val jf = jellyfin ?: return
+            jfBadge.visibility = if (jf.transcoding) View.VISIBLE else View.GONE
+            jfBadge.text = if (jf.maxBitrate != null) "TRANSCODING · ${jfQualityLabel(jf.maxBitrate)}" else "TRANSCODING"
+            (qualityChip.getChildAt(0) as TextView).text = if (jf.maxBitrate == null) "Quality" else jfQualityLabel(jf.maxBitrate)
+        }
+
+        /** Jellyfin's non-external streams of [type] in file order (mpv lists the file's own tracks in the same order). */
+        fun jfEmbedded(type: String): List<JfStream> =
+            jellyfin?.source?.streams.orEmpty().filter { it.type == type && !it.isExternal }.sortedBy { it.index }
+
+        /** Jellyfin index of the audio track playing now (null when unknown). */
+        fun jfAudioIndexNow(): Int? {
+            val jf = jellyfin ?: return null
+            if (jf.transcoding) return jf.audioIndex
+            val own = player.tracks.filter { it.type == "audio" && !it.external }
+            val sel = own.indexOfFirst { it.selected }
+            return if (sel >= 0) jfEmbedded("Audio").getOrNull(sel)?.index else null
+        }
+
+        /** Jellyfin index of the subtitle shown now; -1 = off; null = unknown. */
+        fun jfSubIndexNow(): Int? {
+            val jf = jellyfin ?: return null
+            if (!player.fileLoaded) return jf.subtitleIndex
+            val subs = player.tracks.filter { it.type == "sub" }
+            val sel = subs.firstOrNull { it.selected } ?: return if (jf.transcoding && jf.subtitleIndex != null &&
+                jfEmbedded("Subtitle").any { it.index == jf.subtitleIndex && it.isImageSubtitle }) jf.subtitleIndex else -1
+            player.externalSubKey(sel.id)?.let { return it }
+            if (jf.transcoding) return jf.subtitleIndex
+            val i = subs.filter { !it.external }.indexOfFirst { it.id == sel.id }
+            return if (i >= 0) jfEmbedded("Subtitle").getOrNull(i)?.index else null
+        }
+
+        /** After a stream switch: select the same audio / subtitle again (by Jellyfin index). */
+        fun jfApplyTrackRestore() {
+            val (audioIdx, subIdx) = jfRestoreTracks ?: return
+            val jf = jellyfin ?: return
+            if (!player.fileLoaded) return
+            jfRestoreTracks = null
+            if (!jf.transcoding && audioIdx != null) {
+                val pos = jfEmbedded("Audio").indexOfFirst { it.index == audioIdx }
+                player.tracks.filter { it.type == "audio" && !it.external }.getOrNull(pos)
+                    ?.let { if (!it.selected) player.selectTrack("audio", it.id) }
+            }
+            when {
+                subIdx == null -> Unit
+                subIdx < 0 -> player.selectTrack("sub", null)
+                else -> {
+                    val target = player.externalSubTrack(subIdx) ?: if (!jf.transcoding) {
+                        val pos = jfEmbedded("Subtitle").indexOfFirst { it.index == subIdx }
+                        player.tracks.filter { it.type == "sub" && !it.external }.getOrNull(pos)?.id
+                    } else null
+                    // Transcoding without a text track for it: the server burns that subtitle into the picture.
+                    if (target != null) player.selectTrack("sub", target) else if (jf.transcoding) player.selectTrack("sub", null)
+                }
+            }
+        }
+
+        /**
+         * Re-requests PlaybackInfo (direct play, or a transcode capped at [maxBitrate]) and reloads at the current
+         * position with the same audio / subtitle streams. The old play session is reported stopped and its
+         * transcode ended; the new one reports Playing on the next tick.
+         */
+        fun jfSwitch(transcode: Boolean, maxBitrate: Long?, notice: String) {
+            val jf = jellyfin ?: return
+            val serial = ++jfSwitchSerial
+            val pos = (if (player.fileLoaded) player.positionMs else 0L).takeIf { it > 0L } ?: resumeMs
+            val audioIdx = jfAudioIndexNow()
+            val subIdx = jfSubIndexNow()
+            errorBox.visibility = View.GONE
+            Toast.makeText(this, notice, Toast.LENGTH_SHORT).show()
+            val c = jf.client
+            runJf {
+                val r = runCatching {
+                    c.playbackInfo(jf.itemId, req = JfPlayRequest(mediaSourceId = jf.mediaSourceId, maxBitrate = maxBitrate,
+                        forceTranscode = transcode, startMs = pos, audioStreamIndex = audioIdx, subtitleStreamIndex = subIdx))
+                }
+                mainHandler.post {
+                    if (isDestroyed || mpvPlayer !== player || serial != jfSwitchSerial) return@post
+                    val info = r.getOrElse { e -> showError("Couldn't switch the stream: ${jfError(e)}"); return@post }
+                    val src = info.source ?: run { showError("The server has no playable stream for this item."); return@post }
+                    val next = jfPlaybackFor(c, jf.item, src, info.playSessionId, transcode, maxBitrate, audioIdx, subIdx, jfApiKey, jf.exitTo)
+                    val oldMsid = jf.mediaSourceId
+                    val oldPsid = jf.playSessionId
+                    val oldTranscode = oldPsid?.takeIf { jf.transcoding && it != next.playSessionId }
+                    val reportPos = if (player.fileLoaded) player.positionMs else pos
+                    if (jfStarted || oldTranscode != null) {
+                        val started = jfStarted
+                        jfReport {
+                            if (started) c.reportStopped(jf.itemId, oldMsid, oldPsid, reportPos)
+                            if (oldTranscode != null) c.stopTranscoding(oldTranscode)
+                        }
+                    }
+                    jf.source = next.source
+                    jf.playSessionId = next.playSessionId
+                    jf.playMethod = next.playMethod
+                    jf.url = next.url
+                    jf.subtitles = next.subtitles
+                    jf.maxBitrate = next.maxBitrate
+                    jf.audioIndex = audioIdx
+                    jf.subtitleIndex = subIdx
+                    jfStarted = false
+                    jfLastPos = -1L
+                    jfRestoreTracks = audioIdx to subIdx
+                    resumeMs = reportPos
+                    player.setExternalSubtitles(jf.subtitles)
+                    player.load(jf.url, reportPos)
+                    jfRefreshBadge()
+                }
+            }
+        }
+
+        /**
+         * Jellyfin recovery before showing an error: 401/403 -> once more with api_key in the URL (servers / proxies
+         * that drop the auth headers); any other failure of direct play -> once with server transcoding (HLS).
+         */
+        fun jfHandleError(message: String, httpStatus: Int): Boolean {
+            val jf = jellyfin ?: return false
+            if (player.positionMs > 0L) resumeMs = player.positionMs
+            Log.w(JF_LOG_TAG, "Jellyfin playback failed (HTTP $httpStatus, ${jf.playMethod}): $message")
+            if ((httpStatus == 401 || httpStatus == 403) && !jfApiKey) {
+                jfApiKey = true
+                jf.url = jf.client.withApiKey(jf.url)
+                jf.subtitles = jf.subtitles.map { it.copy(url = it.fallbackUrl ?: it.url) }
+                player.setExternalSubtitles(jf.subtitles)
+                player.load(jf.url, resumeMs)
+                return true
+            }
+            if (!jf.transcoding && !jfDirectFailed) {
+                jfDirectFailed = true
+                jfSwitch(transcode = true, maxBitrate = jf.maxBitrate, notice = "Direct play failed · switching to server transcoding…")
+                return true
+            }
+            return false
+        }
+
+        clickable(qualityChip) {
+            openSheet("Quality", qualityChip) {
+                val jf = jellyfin ?: return@openSheet emptyList()
+                val current = jf.maxBitrate
+                listOf<Long?>(null).plus(JF_BITRATES).map { b ->
+                    val detail = when {
+                        b != null -> "Transcoded by the server"
+                        jfDirectFailed -> "Transcoded at full quality (direct play failed)"
+                        jf.source.bitrate > 0L -> "Direct play · ${String.format(java.util.Locale.US, "%.1f", jf.source.bitrate / 1_000_000.0)} Mbps file"
+                        else -> "Direct play"
+                    }
+                    SheetRow(if (b == null) "Auto (original)" else jfQualityLabel(b), detail, selected = b == current) {
+                        prefs.edit().putLong("jf_max_bitrate", b ?: 0L).apply()
+                        if (b != current) {
+                            jfSwitch(transcode = b != null || jfDirectFailed, maxBitrate = b,
+                                notice = if (b == null) "Switching to original quality…" else "Switching to ${jfQualityLabel(b)}…")
+                        }
+                    }
+                }
+            }
+        }
+        jfRefreshBadge()
+        // endregion
+
         onState = {
             refreshPlayIcon()
             if (player.paused) {
@@ -5275,17 +6684,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         onTracks = {
+            jfApplyTrackRestore()
             val videos = player.tracks.count { it.type == "video" }
             videoChip.visibility = if (videos > 1) View.VISIBLE else View.GONE
             audioChip.visibility = if (player.tracks.any { it.type == "audio" }) View.VISIBLE else View.GONE
             if (sheet.visibility == View.VISIBLE && sheetOpener in listOf(audioChip, subsChip, videoChip)) renderSheet(-1)
         }
-        onPlayerError = { message ->
-            spinner.visibility = View.GONE
-            errorText.text = if (currentUrl.isNotBlank()) "$message\n$currentUrl" else message
-            errorBox.visibility = View.VISIBLE
-            if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE
-            retryPill.requestFocus()
+        onPlayerError = { message, httpStatus ->
+            if (!jfHandleError(message, httpStatus)) showError(message)
         }
 
         var torrentCard: View? = null
@@ -5338,7 +6744,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     override fun onError(message: String) = mainHandler.post {
                         if (streamer !== torrentStreamer) return@post
                         status.visibility = View.GONE
-                        onPlayerError(message)
+                        onPlayerError(message, 0)
                     }.let { }
                 }
                 onTorrentThread { streamer.start(infoHash, torrent.fileIdx, title, torrent.trackers, callbacks) }
@@ -5352,13 +6758,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         var skipCtrl: SkipController? = null
         var nextCtrl: NextEpisodeController? = null
         var segmentsLoaded = false
+        // Jellyfin episodes: the next episode (fetched below) and how to start it.
+        var jfNextEp: JfItem? = null
+        var jfNextStarting = false
+        var jfPlayNext: (() -> Unit)? = null
         if (item != null) {
             val introMode = runCatching {
                 SkipBehavior.valueOf(prefs.getString("skip_intro", "PROMPT") ?: "PROMPT")
             }.getOrDefault(SkipBehavior.PROMPT)
             val sc = SkipController(SkipPreferences(intro = introMode))
             val nc = NextEpisodeController(
-                NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10)
+                if (jellyfin != null) {
+                    // Up Next at the credits chapter, else in the last ~30 s.
+                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10,
+                        fallbackTriggerRemainingMs = 30_000L, triggerAtProgressRatio = 0.5)
+                } else {
+                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10)
+                }
             )
             nc.setNextEpisode(parseEp(item.nextEpCode)?.let { (season, episode) ->
                 EpisodeRef(MediaId(imdb = item.id), item.title, season, episode, item.nextEpTitle)
@@ -5395,6 +6811,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val btns = hbox()
             btns.addView(pill("Cancel", primary = false) { nc.cancel(); card.visibility = View.GONE })
             val playNext = pill("Play next", primary = true) {
+                jfPlayNext?.let { start -> start(); return@pill }
                 Toast.makeText(this, "Starting ${item.nextEpCode} · ${item.nextEpTitle}", Toast.LENGTH_SHORT).show()
                 player.seekTo(0)
                 player.play()
@@ -5403,7 +6820,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             btns.addView(playNext, lp(WRAP, WRAP) { marginStart = dp(10) })
             playNextPill = playNext
-            card.addView(text("NEXT EPISODE", 12f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(0, 0, 0, dp(4)) })
+            card.addView(text(if (jellyfin != null) "UP NEXT" else "NEXT EPISODE", 12f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(0, 0, 0, dp(4)) })
             card.addView(ut)
             card.addView(us)
             card.addView(btns)
@@ -5413,6 +6830,40 @@ class CosmiStreamActivity : AppCompatActivity() {
             upNextSub = us
             // Below the controls in z-order is fine: the dock moves up while the controls are visible.
             stage.addView(d, stage.indexOfChild(controls), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+
+            val jfEp = jellyfin?.item?.takeIf { it.isEpisode && it.seriesId != null }
+            if (jellyfin != null && jfEp != null) {
+                val c = jellyfin.client
+                runJf {
+                    val next = runCatching { c.nextEpisode(jfEp) }.onFailure { Log.w(JF_LOG_TAG, "Next episode lookup failed: ${it.message}") }.getOrNull()
+                    mainHandler.post {
+                        if (isDestroyed || mpvPlayer !== player || next == null) return@post
+                        jfNextEp = next
+                        nc.setNextEpisode(EpisodeRef(
+                            showId = MediaId(imdb = next.seriesId),
+                            showTitle = next.seriesName ?: jfEp.seriesName.orEmpty(),
+                            season = next.parentIndexNumber.coerceAtLeast(0),
+                            episode = next.indexNumber.coerceAtLeast(1),
+                            title = next.name
+                        ))
+                    }
+                }
+                jfPlayNext = start@{
+                    val next = jfNextEp ?: return@start
+                    if (jfNextStarting) return@start
+                    jfNextStarting = true
+                    nc.cancel()
+                    card.visibility = View.GONE
+                    Toast.makeText(this, "Starting ${listOf(jfEpLabel(next), next.name).filter { it.isNotBlank() }.joinToString(" · ")}…",
+                        Toast.LENGTH_SHORT).show()
+                    val resume = if (!next.userData.played && next.userData.positionMs >= 5_000L) next.userData.positionMs else 0L
+                    // The old episode is reported stopped when the new player replaces this one (releasePlayer).
+                    jfStartPlayback(c, next, resume, jellyfin.exitTo, isCurrent = { mpvPlayer === player }) { msg ->
+                        jfNextStarting = false
+                        showError("Couldn't start the next episode: $msg")
+                    }
+                }
+            }
 
             onChapters = {
                 // Built-in samples use demo segments; anything else gets intro/recap/credits from mpv chapters.
@@ -5436,10 +6887,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val now = android.os.SystemClock.elapsedRealtime()
                     val paused = player.paused || player.eofReached
                     val jf = jellyfin
+                    // Snapshot: the fields change when the player switches stream.
+                    val msid = jf.mediaSourceId
+                    val psid = jf.playSessionId
+                    val method = jf.playMethod
+                    val audioIdx = jfAudioIndexNow()
+                    val subIdx = jfSubIndexNow()
                     if (!jfStarted) {
                         jfStarted = true
                         jfLastReportAt = now
-                        jfReport { jf.client.reportStart(jf.itemId, jf.mediaSourceId, jf.playSessionId, pos, paused) }
+                        jfReport { jf.client.reportStart(jf.itemId, msid, psid, pos, paused, method, audioIdx, subIdx) }
                     } else {
                         val expected = jfLastPos + if (jfLastPaused) 0L else (now - jfLastTickAt)
                         val event = when {
@@ -5450,7 +6907,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                         if (event != null) {
                             jfLastReportAt = now
-                            jfReport { jf.client.reportProgress(jf.itemId, jf.mediaSourceId, jf.playSessionId, pos, paused, event) }
+                            jfReport { jf.client.reportProgress(jf.itemId, msid, psid, pos, paused, event, method, audioIdx, subIdx) }
                         }
                     }
                     jfLastPos = pos
@@ -5519,15 +6976,21 @@ class CosmiStreamActivity : AppCompatActivity() {
                             is NextEpisodeOverlayState.UpNext -> {
                                 upNextTitle!!.text = n.next.displayTitle()
                                 upNextSub!!.text = n.secondsRemaining?.let { "Playing in ${it}s" } ?: "Ready"
+                                if (jfNextStarting) upNextSub!!.text = "Starting…"
                                 if (card.visibility != View.VISIBLE && !controlsVisible) playNextPill?.requestFocus()
                                 card.visibility = View.VISIBLE
                                 skipView.visibility = View.GONE
                             }
                             is NextEpisodeOverlayState.TriggerPlay -> {
-                                Toast.makeText(this@CosmiStreamActivity, "Playing ${n.next.displayTitle()}", Toast.LENGTH_SHORT).show()
-                                nc.cancel()
-                                card.visibility = View.GONE
-                                player.seekTo(0)
+                                val jfStart = jfPlayNext
+                                if (jfStart != null) {
+                                    jfStart()
+                                } else {
+                                    Toast.makeText(this@CosmiStreamActivity, "Playing ${n.next.displayTitle()}", Toast.LENGTH_SHORT).show()
+                                    nc.cancel()
+                                    card.visibility = View.GONE
+                                    player.seekTo(0)
+                                }
                             }
                             NextEpisodeOverlayState.Hidden -> card.visibility = View.GONE
                         }
@@ -5712,10 +7175,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val JF_LOG_TAG = "CosmiStreamJellyfin"
         private const val JF_PAGE_SIZE = 60
         /** View collection types that get a "Latest in …" row on Home. */
-        private val JF_LATEST_TYPES = setOf("movies", "tvshows", "homevideos", "boxsets", "musicvideos", "")
-        /** View collection types browsable as movies + series. */
-        private val JF_BROWSABLE_TYPES = setOf("movies", "tvshows", "boxsets", "")
+        private val JF_LATEST_TYPES = setOf("movies", "tvshows", "homevideos", "boxsets", "musicvideos", "music", "")
+        /** View collection types with a library screen (movies + series grid, music, photo / home-video folders, books). */
+        private val JF_BROWSABLE_TYPES = setOf("movies", "tvshows", "boxsets", "", "music", "photos", "homevideos", "books")
+        /** Quality menu caps (bit/s); anything below the original forces a server transcode. */
+        private val JF_BITRATES = listOf(20_000_000L, 10_000_000L, 8_000_000L, 4_000_000L, 2_000_000L, 1_000_000L)
         private const val JF_PROGRESS_INTERVAL_MS = 10_000L
+        private const val JF_BOOK_DIR = "jellyfin-books"
+        private const val JF_BOOK_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
         private const val AVATAR_PX = 256
         private const val SAMPLE_SINTEL = "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"
         private const val SAMPLE_TEARS = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"

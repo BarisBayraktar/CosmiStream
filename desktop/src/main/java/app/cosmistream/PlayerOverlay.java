@@ -46,15 +46,83 @@ final class PlayerOverlay extends JPanel {
   private static boolean shutdownHookInstalled;
 
   private static final int SIDE_WIDTH = 344;
+
+  /**
+   * What mpv loads: the URL, mpv properties applied over IPC right before {@code loadfile} (e.g.
+   * {@code http-header-fields}; never on the command line), external subtitles added once the file is loaded,
+   * the start position in seconds and a label for the Stream panel (e.g. "Direct play").
+   */
+  record Source(String url, Map<String, String> props, List<ExternalSub> subs, double start, String label) {
+    Source {
+      props = props == null ? Map.of() : props;
+      subs = subs == null ? List.of() : subs;
+    }
+
+    static Source of(String url) { return new Source(url, Map.of(), List.of(), 0, null); }
+  }
+
+  /** An external subtitle for mpv's {@code sub-add}; {@code select} makes it the active subtitle. */
+  record ExternalSub(String url, String title, String lang, boolean select) {}
+
+  /**
+   * The selected audio / subtitle track, so a context can map it to its own stream ids: external tracks by the
+   * URL they were added from, embedded ones by their position among the embedded tracks of that type.
+   */
+  record TrackRef(boolean external, String externalUrl, int ordinal) {}
+
+  /** The next item to offer in the "Up next" card; {@code play} starts it (it replaces this player). */
+  record UpNext(String title, String subtitle, Runnable play) {}
+
+  /**
+   * Optional playback context (e.g. a Jellyfin session): progress reporting, load-failure fallbacks, quality
+   * switching and the next episode. Every method is called on the EDT; implementations do network work in the
+   * background and answer through the callbacks on the EDT.
+   */
+  interface Context {
+    /** {@code src} finished loading and is playing. */
+    void onLoaded(Source src);
+
+    /** Position report: every 10 s while playing and on pause / unpause / seek ({@code event}). */
+    void onProgress(double positionSec, boolean paused, String event);
+
+    /** Loading or playing {@code failed} failed; answer with a replacement source, or null to give up. */
+    void onLoadFailed(Source failed, String error, double positionSec, java.util.function.Consumer<Source> next);
+
+    /** Quality choices for the player menu (empty = no menu). */
+    List<String> qualities();
+
+    String currentQuality();
+
+    /** The user picked {@code quality}; answer with the source to load (null = keep playing as is). */
+    void onQuality(String quality, double positionSec, TrackRef audio, TrackRef subtitle,
+                   java.util.function.Consumer<Source> next);
+
+    /** Looks up what plays next; answer null when nothing does. */
+    void upNext(java.util.function.Consumer<UpNext> answer);
+
+    /** The player stopped (back, error, replaced by the next item). */
+    void onStop(double positionSec, double durationSec, boolean ended);
+  }
   private static final double[] SPEEDS = {0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0};
 
   private final JFrame frame;
   private final Properties prefs;
   private final String title;
   private final String subtitle;
-  private final String url;
+  /** The source mpv is playing (replaced by fallbacks and quality changes). */
+  private Source source;
   private final TorrentStreamer.Stream torrent;
+  private final Context ctx;
   private final Runnable onBack;
+  /** mpv properties set by the current source (cleared when the next source doesn't set them). */
+  private final java.util.Set<String> sourceProps = new java.util.HashSet<>();
+  private boolean handlingLoadError;
+  private long lastProgressReport;
+  private UpNext upNext;
+  private boolean upNextRequested;
+  private boolean upNextCancelled;
+  private boolean upNextShown;
+  private int upNextSeconds;
 
   // ---- mpv / lifecycle (EDT unless noted)
   private EmbeddedMpv mpv;
@@ -62,6 +130,8 @@ final class PlayerOverlay extends JPanel {
   private volatile boolean stopped;
   /** mpv's file_error when loading failed (set from the IPC thread). */
   private volatile String loadError;
+  /** A load / playback error to hand to the context after the current drain (EDT). */
+  private String loadErrorPending;
   private final ConcurrentLinkedQueue<Object[]> inbox = new ConcurrentLinkedQueue<>();
   private final AtomicBoolean drainScheduled = new AtomicBoolean();
 
@@ -108,6 +178,10 @@ final class PlayerOverlay extends JPanel {
   private final JLabel statusLabel = new JLabel(" ");
   private final SignalChip signalChip = new SignalChip();
   private final Theme.PillButton tracksBtn = new Theme.PillButton("Audio & Subtitles", Theme.PillButton.Style.GLASS);
+  private final Theme.PillButton qualityBtn = new Theme.PillButton("Quality", Theme.PillButton.Style.GLASS);
+  private final JPanel upNextBar = new JPanel(new BorderLayout(16, 0));
+  private final JLabel upNextTitle = new JLabel(" ");
+  private final JLabel upNextNote = new JLabel(" ");
   private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 46);
   private final GlyphButton muteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 38);
   private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 38);
@@ -141,12 +215,22 @@ final class PlayerOverlay extends JPanel {
    */
   PlayerOverlay(JFrame frame, Properties prefs, String title, String subtitle, String url,
                 TorrentStreamer.Stream torrent, Runnable onBack) {
+    this(frame, prefs, title, subtitle, Source.of(url), torrent, null, onBack);
+  }
+
+  /**
+   * @param source  what to play (URL plus per-playback mpv properties and external subtitles)
+   * @param ctx     optional playback context (progress reporting, fallbacks, quality, up next); may be null
+   */
+  PlayerOverlay(JFrame frame, Properties prefs, String title, String subtitle, Source source,
+                TorrentStreamer.Stream torrent, Context ctx, Runnable onBack) {
     this.frame = frame;
     this.prefs = prefs;
     this.title = title == null || title.isBlank() ? "CosmiStream" : title;
     this.subtitle = subtitle;
-    this.url = url;
+    this.source = source;
     this.torrent = torrent;
+    this.ctx = ctx;
     this.onBack = onBack;
     // Lightweight popups/tooltips would be hidden behind the native video window.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false);
@@ -165,6 +249,8 @@ final class PlayerOverlay extends JPanel {
     chromeTimer = new Timer(500, e -> autoHideChrome());
     uiTimer = new Timer(1000, e -> {
       if (torrent == null && "stream".equals(sideView)) refreshStreamPanel();
+      tickContext();
+      updateUpNext(true);
     });
   }
 
@@ -194,9 +280,14 @@ final class PlayerOverlay extends JPanel {
       embedded = wid != null;
       if (!embedded) showRemotePanel();
       Listener listener = new Listener();
+      Source first = source;
+      Map<String, String> props = propsFor(first);
+      // With a context, a failed load must not end mpv (idle=once would): the context retries another way.
+      // ytdl=no: a failed URL must not be handed to youtube-dl (its command line would expose an api_key).
+      List<String> extra = ctx != null ? List.of("--idle=yes", "--ytdl=no") : List.of();
       Thread t = new Thread(() -> {
         try {
-          EmbeddedMpv m = EmbeddedMpv.start(url, wid, title, listener);
+          EmbeddedMpv m = EmbeddedMpv.start(first.url(), wid, title, listener, extra, props);
           SwingUtilities.invokeLater(() -> {
             if (stopped) {
               m.close();
@@ -220,6 +311,182 @@ final class PlayerOverlay extends JPanel {
     });
   }
 
+  /** mpv properties for {@code s}: its own, a reset for those the previous source set, and the start position. */
+  private Map<String, String> propsFor(Source s) {
+    Map<String, String> props = new java.util.LinkedHashMap<>();
+    for (String k : sourceProps) {
+      if (!s.props().containsKey(k)) props.put(k, k.equals("aid") || k.equals("sid") || k.equals("vid") ? "auto" : "");
+    }
+    props.putAll(s.props());
+    sourceProps.clear();
+    sourceProps.addAll(s.props().keySet());
+    props.put("start", s.start() > 0.5 ? String.format(Locale.ROOT, "+%.3f", s.start()) : "none");
+    return props;
+  }
+
+  /** Loads {@code s} into the running mpv (fallbacks, quality changes). */
+  private void loadSource(Source s) {
+    if (stopped || mpv == null) return;
+    source = s;
+    fileLoaded = false;
+    eof = false;
+    pos = s.start() > 0 ? s.start() : Double.NaN;
+    for (Map.Entry<String, String> e : propsFor(s).entrySet()) mpv.setPropertyString(e.getKey(), e.getValue());
+    mpv.command("loadfile", s.url(), "replace");
+    refreshAll();
+  }
+
+  /** After a file loaded: external subtitles, then tell the context. */
+  private void onFileLoaded() {
+    if (mpv != null) {
+      for (ExternalSub sub : source.subs()) {
+        mpv.command("sub-add", sub.url(), sub.select() ? "select" : "auto",
+            sub.title() == null ? "" : sub.title(), sub.lang() == null ? "" : sub.lang());
+      }
+    }
+    if (ctx != null) {
+      lastProgressReport = System.currentTimeMillis();
+      ctx.onLoaded(source);
+    }
+  }
+
+  private void handleLoadError(String error) {
+    if (ctx == null || stopped || handlingLoadError) return;
+    handlingLoadError = true;
+    loadError = null;
+    double at = fileLoaded && !Double.isNaN(pos) ? pos : source.start();
+    setStatus("Trying another way to play\u2026");
+    ctx.onLoadFailed(source, error, at, next -> {
+      handlingLoadError = false;
+      if (stopped) return;
+      if (next == null) {
+        failAndGoBack("Playback failed", "The stream could not be played (mpv: " + error + ").");
+      } else {
+        osd(next.label() != null ? "Retrying: " + next.label() : "Retrying\u2026");
+        loadSource(next);
+      }
+    });
+  }
+
+  private void tickContext() {
+    if (ctx == null || stopped || !fileLoaded || paused) return;
+    long now = System.currentTimeMillis();
+    if (now - lastProgressReport >= 10_000) {
+      lastProgressReport = now;
+      ctx.onProgress(Double.isNaN(pos) ? 0 : pos, paused, "TimeUpdate");
+    }
+  }
+
+  private TrackRef trackRef(String type, long id) {
+    int ordinal = 0;
+    for (MpvTracks.Track t : tracks) {
+      if (!t.type().equals(type)) continue;
+      if (t.id() == id) return t.external() ? new TrackRef(true, t.externalFile(), -1) : new TrackRef(false, null, ordinal);
+      if (!t.external()) ordinal++;
+    }
+    return null;
+  }
+
+  private void pickQuality(Component anchor) {
+    if (ctx == null) return;
+    JPopupMenu menu = new JPopupMenu();
+    menu.setBackground(Theme.SURFACE_ALT);
+    String cur = ctx.currentQuality();
+    for (String q : ctx.qualities()) {
+      JMenuItem mi = new JMenuItem((q.equals(cur) ? "\u2713  " : "     ") + q);
+      mi.setFont(Theme.font(q.equals(cur) ? Font.BOLD : Font.PLAIN, 13f));
+      mi.setForeground(q.equals(cur) ? Theme.GOLD : Theme.TEXT);
+      mi.setBackground(Theme.SURFACE_ALT);
+      mi.addActionListener(e -> {
+        if (q.equals(ctx.currentQuality())) return;
+        double at = Double.isNaN(pos) ? 0 : pos;
+        setStatus("Switching to " + q + "\u2026");
+        osd("Quality: " + q);
+        ctx.onQuality(q, at, trackRef("audio", aid), trackRef("sub", sid), next -> {
+          if (stopped) return;
+          if (next != null) loadSource(next);
+          qualityBtn.setText("Quality: " + ctx.currentQuality());
+        });
+      });
+      menu.add(mi);
+    }
+    menu.show(anchor, 0, anchor.getHeight() + 4);
+  }
+
+  // ---------------------------------------------------------------- up next
+
+  private int countdownSeconds() {
+    try {
+      return Math.max(3, Math.min(60, Integer.parseInt(prefs.getProperty("next.countdown", "10").trim())));
+    } catch (NumberFormatException e) {
+      return 10;
+    }
+  }
+
+  /** Shows the "Up next" card near the end (countdown per {@code next.countdown}; none when auto-play is off). */
+  private void updateUpNext(boolean tick) {
+    if (ctx == null || stopped || !fileLoaded || !(duration > 0) || upNextCancelled) return;
+    double remaining = duration - (Double.isNaN(pos) ? 0 : pos);
+    int countdown = countdownSeconds();
+    if (!upNextRequested && (remaining <= countdown + 60 || eof)) {
+      upNextRequested = true;
+      ctx.upNext(n -> {
+        if (stopped) return;
+        upNext = n;
+        updateUpNext(false);
+      });
+    }
+    if (upNext == null) return;
+    boolean inWindow = eof || remaining <= countdown + 0.5;
+    if (!upNextShown && inWindow) {
+      boolean autoplay = !"false".equalsIgnoreCase(prefs.getProperty("next.autoplay", "true"));
+      showUpNext(autoplay ? countdown : -1);
+    } else if (upNextShown && !eof && remaining > countdown + 3) {
+      hideUpNext(); // the user seeked back
+    } else if (upNextShown && tick && upNextSeconds > 0 && (!paused || eof)) {
+      upNextSeconds--;
+      refreshUpNextText();
+      if (upNextSeconds == 0) playUpNext();
+    }
+  }
+
+  private void showUpNext(int seconds) {
+    upNextShown = true;
+    upNextSeconds = seconds;
+    upNextTitle.setText(upNext.title());
+    refreshUpNextText();
+    upNextBar.setVisible(true);
+    revalidate();
+    repaint();
+  }
+
+  private void refreshUpNextText() {
+    String sub = upNext != null && upNext.subtitle() != null ? upNext.subtitle() : "";
+    upNextNote.setText(upNextSeconds > 0 ? (sub.isEmpty() ? "" : sub + "  \u00B7  ") + "Playing in " + upNextSeconds + " s" : sub);
+  }
+
+  private void hideUpNext() {
+    upNextShown = false;
+    upNextBar.setVisible(false);
+    revalidate();
+    repaint();
+  }
+
+  private void cancelUpNext() {
+    upNextCancelled = true;
+    hideUpNext();
+    osd("Up next cancelled");
+    requestFocusInWindow();
+  }
+
+  private void playUpNext() {
+    UpNext n = upNext;
+    if (n == null) return;
+    upNextCancelled = true;
+    hideUpNext();
+    n.play().run();
+  }
+
   private void applyInitialSettings() {
     String v = prefs.getProperty("player.volume");
     if (v != null) {
@@ -239,6 +506,7 @@ final class PlayerOverlay extends JPanel {
     chromeTimer.stop();
     uiTimer.stop();
     if (statsThread != null) statsThread.interrupt();
+    if (ctx != null) ctx.onStop(Double.isNaN(pos) ? 0 : pos, duration, eof);
     if (fullscreen) setFullscreen(false);
     if (mpv != null) mpv.close();
     if (torrent != null) torrent.close();
@@ -337,7 +605,13 @@ final class PlayerOverlay extends JPanel {
       switch (name) {
         case "time-pos" -> pos = MpvTracks.dbl(v);
         case "duration" -> { duration = MpvTracks.dbl(v); structural = true; }
-        case "pause" -> paused = Boolean.TRUE.equals(v);
+        case "pause" -> {
+          boolean was = paused;
+          paused = Boolean.TRUE.equals(v);
+          if (ctx != null && fileLoaded && was != paused && !eof) {
+            ctx.onProgress(Double.isNaN(pos) ? 0 : pos, paused, paused ? "Pause" : "Unpause");
+          }
+        }
         case "eof-reached" -> eof = Boolean.TRUE.equals(v);
         case "paused-for-cache" -> {
           boolean b = Boolean.TRUE.equals(v);
@@ -351,7 +625,14 @@ final class PlayerOverlay extends JPanel {
         case "demuxer-cache-duration" -> cacheAhead = MpvTracks.dbl(v);
         case "cache-speed" -> cacheSpeed = v instanceof Number n ? n.longValue() : 0;
         case "seekable" -> seekable = Boolean.TRUE.equals(v);
-        case "seeking" -> seeking = Boolean.TRUE.equals(v);
+        case "seeking" -> {
+          boolean was = seeking;
+          seeking = Boolean.TRUE.equals(v);
+          if (ctx != null && fileLoaded && was && !seeking) {
+            lastProgressReport = System.currentTimeMillis();
+            ctx.onProgress(Double.isNaN(pos) ? 0 : pos, paused, "TimeUpdate");
+          }
+        }
         case "volume" -> { if (v instanceof Number n) volume = n.doubleValue(); }
         case "mute" -> muted = Boolean.TRUE.equals(v);
         case "speed" -> { if (v instanceof Number n) speed = n.doubleValue(); }
@@ -363,7 +644,14 @@ final class PlayerOverlay extends JPanel {
         case "aid" -> { aid = MpvTracks.trackId(v); tracksChanged = true; }
         case "sid" -> { sid = MpvTracks.trackId(v); tracksChanged = true; }
         case "vid" -> { vid = MpvTracks.trackId(v); tracksChanged = true; }
-        case "@file-loaded" -> { fileLoaded = true; structural = true; }
+        case "@file-loaded" -> { fileLoaded = true; structural = true; onFileLoaded(); }
+        case "@end-file" -> {
+          Map<String, Object> m = Json.obj(v);
+          if (ctx != null && m != null && "error".equals(Json.str(m, "reason"))) {
+            String err = Json.str(m, "file_error");
+            loadErrorPending = err != null ? err : "loading failed";
+          }
+        }
         default -> { }
       }
     }
@@ -371,6 +659,12 @@ final class PlayerOverlay extends JPanel {
     if (structural) seekBar.repaint();
     checkIntro();
     refreshAll();
+    if (loadErrorPending != null) {
+      String err = loadErrorPending;
+      loadErrorPending = null;
+      handleLoadError(err);
+    }
+    updateUpNext(false);
   }
 
   // =====================================================================================
@@ -644,6 +938,14 @@ final class PlayerOverlay extends JPanel {
       info.addActionListener(e -> toggleSide("stream"));
       right.add(nf(info));
     }
+    if (ctx != null && !ctx.qualities().isEmpty()) {
+      qualityBtn.setText("Quality: " + ctx.currentQuality());
+      qualityBtn.compact();
+      qualityBtn.withIcon(Theme.Icon.SLIDERS);
+      qualityBtn.setToolTipText("Streaming quality (lower values transcode on the server)");
+      qualityBtn.addActionListener(e -> pickQuality(qualityBtn));
+      right.add(nf(qualityBtn));
+    }
     tracksBtn.compact();
     tracksBtn.withIcon(Theme.Icon.SLIDERS);
     tracksBtn.setToolTipText("Audio, subtitles and video tracks (C / A to cycle)");
@@ -775,7 +1077,47 @@ final class PlayerOverlay extends JPanel {
     row.add(center, BorderLayout.CENTER);
     row.add(right, BorderLayout.EAST);
     controlsBar.add(row, BorderLayout.CENTER);
-    add(controlsBar, BorderLayout.SOUTH);
+
+    // "Up next" card (a Swing bar: nothing lightweight can be painted over the native video window)
+    upNextBar.setBackground(Theme.SURFACE);
+    upNextBar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+        new EmptyBorder(10, 22, 10, 22)));
+    JPanel unText = new JPanel();
+    unText.setOpaque(false);
+    unText.setLayout(new BoxLayout(unText, BoxLayout.Y_AXIS));
+    JLabel unHead = new JLabel("UP NEXT");
+    unHead.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
+    unHead.setForeground(Theme.GOLD);
+    upNextTitle.setFont(Theme.font(Font.BOLD, 15f));
+    upNextTitle.setForeground(Theme.TEXT);
+    upNextNote.setFont(Theme.font(Font.PLAIN, 12.5f));
+    upNextNote.setForeground(Theme.TEXT_MUTED);
+    unText.add(unHead);
+    unText.add(Box.createVerticalStrut(2));
+    unText.add(upNextTitle);
+    unText.add(Box.createVerticalStrut(2));
+    unText.add(upNextNote);
+    Theme.PillButton unPlay = new Theme.PillButton("Play now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
+    unPlay.addActionListener(e -> playUpNext());
+    Theme.PillButton unCancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    unCancel.addActionListener(e -> cancelUpNext());
+    JPanel unButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    unButtons.setOpaque(false);
+    unButtons.add(nf(unCancel));
+    unButtons.add(nf(unPlay));
+    JPanel unBtnWrap = new JPanel(new GridBagLayout());
+    unBtnWrap.setOpaque(false);
+    unBtnWrap.add(unButtons);
+    upNextBar.add(Theme.iconLabel(Theme.Icon.SKIP_NEXT, 26, Theme.GOLD), BorderLayout.WEST);
+    upNextBar.add(unText, BorderLayout.CENTER);
+    upNextBar.add(unBtnWrap, BorderLayout.EAST);
+    upNextBar.setVisible(false);
+
+    JPanel south = new JPanel(new BorderLayout());
+    south.setOpaque(false);
+    south.add(upNextBar, BorderLayout.NORTH);
+    south.add(controlsBar, BorderLayout.CENTER);
+    add(south, BorderLayout.SOUTH);
   }
 
   private void buildSidePanel() {
@@ -1010,7 +1352,8 @@ final class PlayerOverlay extends JPanel {
       boolean live = fileLoaded && !(duration > 0);
       healthWord.setText(!fileLoaded ? "Connecting\u2026" : buffering ? "Buffering" : live ? "Live stream" : "Streaming");
       healthWord.setForeground(buffering ? Theme.GOLD : Theme.TEXT);
-      healthNote.setText(hostOf(url));
+      healthNote.setText(hostOf(source.url()));
+      if (source.label() != null) rows.add(new String[]{"Method", source.label()});
       if (cacheSpeed > 0) rows.add(new String[]{"Network", rate(cacheSpeed)});
     }
     rows.add(new String[]{"Buffered ahead", cacheAhead >= 0 ? String.format(Locale.ROOT, "%.0f s", cacheAhead) : "\u2014"});

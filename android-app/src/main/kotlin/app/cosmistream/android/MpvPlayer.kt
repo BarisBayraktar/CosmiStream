@@ -21,16 +21,30 @@ import java.util.Locale
  * thread, and every posted callback re-checks [released], so nothing reaches the listener after [release].
  * Fast-changing values (position, cache) are read on demand by [poll] instead of being observed.
  */
-class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolder.Callback {
+class MpvPlayer(
+    context: Context,
+    private val listener: Listener,
+    /** No video output / surface at all (music): files load immediately and video tracks (cover art) are ignored. */
+    private val audioOnly: Boolean = false
+) : SurfaceHolder.Callback {
 
     interface Listener {
         /** pause / file state changed (main thread). */
         fun onStateChanged()
         fun onTracksChanged()
         fun onChaptersChanged()
-        /** The file couldn't be opened or playback ended abnormally (main thread). */
-        fun onError(message: String)
+        /**
+         * The file couldn't be opened or playback ended abnormally (main thread). [httpStatus] is the last HTTP error
+         * status FFmpeg logged for this file (401, 403, 404, 5xx…), or 0 when none was seen.
+         */
+        fun onError(message: String, httpStatus: Int)
     }
+
+    /**
+     * An external subtitle added to every file once it is loaded. [fallbackUrl] is tried when [url] can't be loaded
+     * (e.g. the server ignores auth headers). [key] is the caller's id for it (see [externalSubKey]).
+     */
+    data class ExternalSub(val url: String, val title: String?, val lang: String?, val fallbackUrl: String? = null, val key: Int = -1)
 
     data class Track(
         /** "video", "audio" or "sub". */
@@ -101,6 +115,8 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
 
     /** mpv's last error-level log line (written on mpv's thread). */
     @Volatile private var lastError: String? = null
+    /** Last HTTP error status FFmpeg / mpv logged for the current file (written on mpv's thread); 0 = none. */
+    @Volatile private var lastHttpStatus = 0
     @Volatile var released = false; private set
 
     private val main = Handler(Looper.getMainLooper())
@@ -110,8 +126,10 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
     private var surfaceAttached = false
     /** Extra HTTP request headers ("Name: value") for every stream this player opens; see [setHttpHeaders]. */
     private var httpHeaders: List<String> = emptyList()
-    /** External subtitles (url, title, lang) added to every file once it is loaded; see [setExternalSubtitles]. */
-    private var externalSubs: List<Triple<String, String?, String?>> = emptyList()
+    /** External subtitles added to every file once it is loaded; see [setExternalSubtitles]. */
+    private var externalSubs: List<ExternalSub> = emptyList()
+    /** mpv track id -> [ExternalSub.key] of the subtitles added to the current file. */
+    private val externalSubTracks = HashMap<Int, Int>()
     private var pendingUrl: String? = null
     private var pendingStartMs = 0L
     /** A file is between START_FILE and END_FILE. */
@@ -143,13 +161,17 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
         override fun event(eventId: Int) {
             // Capture the file's last error here, in mpv's callback order (log lines are delivered from the same event
             // loop), rather than on the main thread where a late post could clear or overwrite it.
-            if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) lastError = null
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) {
+                lastError = null
+                lastHttpStatus = 0
+            }
             val errorAtEnd = if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE) lastError else null
-            onMain { onEvent(eventId, errorAtEnd) }
+            val statusAtEnd = if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE) lastHttpStatus else 0
+            onMain { onEvent(eventId, errorAtEnd, statusAtEnd) }
         }
     }
 
-    private fun onEvent(eventId: Int, errorAtEnd: String?) {
+    private fun onEvent(eventId: Int, errorAtEnd: String?, statusAtEnd: Int) {
         when (eventId) {
             MPVLib.MpvEvent.MPV_EVENT_START_FILE -> {
                 startsSeen++
@@ -161,11 +183,9 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
                 // `start` is a global option: don't let it apply to a later reload.
                 runCatching { mpv.setPropertyString("start", "none") }
                 // "auto": add without selecting, so mpv's slang/default selection still decides; the track picker lists them.
-                for ((subUrl, title, lang) in externalSubs) {
-                    val cmd = arrayListOf("sub-add", subUrl, "auto")
-                    if (title != null || lang != null) cmd += title.orEmpty()
-                    if (lang != null) cmd += lang
-                    runCatching { mpv.command(cmd.toTypedArray()) }
+                externalSubTracks.clear()
+                for (sub in externalSubs) {
+                    if (!addSubtitle(sub, sub.url) && sub.fallbackUrl != null) addSubtitle(sub, sub.fallbackUrl)
                 }
                 readTracks()
                 readChapters()
@@ -180,7 +200,7 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
                 if (startsSeen >= loadsIssued && stoppedLoad != loadsIssued) {
                     // keep-open=yes: a normal EOF pauses on the last frame, so an END_FILE we didn't ask for is a failure.
                     val reason = errorAtEnd ?: if (wasLoaded) "Playback stopped unexpectedly" else "Couldn't open the stream"
-                    listener.onError(reason)
+                    listener.onError(reason, statusAtEnd)
                 }
                 listener.onStateChanged()
             }
@@ -189,6 +209,11 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
 
     private val logObserver = object : MPVLib.LogObserver {
         override fun logMessage(prefix: String, level: Int, text: String) {
+            if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN) {
+                // FFmpeg: "HTTP error 401 Unauthorized" (warning) / "Server returned 403 Forbidden (access denied)";
+                // mpv's own stream_lavf / curl: "HTTP error 401".
+                httpStatusIn(text)?.let { lastHttpStatus = it }
+            }
             if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR) {
                 lastError = "$prefix: ${text.trim()}"
                 Log.w(TAG, "[$prefix] ${text.trim()}")
@@ -196,15 +221,39 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
         }
     }
 
+    /** Adds [url] for [sub]; true when mpv got a new subtitle track (sub-add runs synchronously). */
+    private fun addSubtitle(sub: ExternalSub, url: String): Boolean {
+        val before = mpv.getPropertyInt("track-list/count") ?: 0
+        val cmd = arrayListOf("sub-add", url, "auto")
+        if (sub.title != null || sub.lang != null) cmd += sub.title.orEmpty()
+        if (sub.lang != null) cmd += sub.lang
+        runCatching { mpv.command(cmd.toTypedArray()) }
+        val after = mpv.getPropertyInt("track-list/count") ?: 0
+        if (after <= before) return false
+        mpv.getPropertyInt("track-list/${after - 1}/id")?.let { externalSubTracks[it] = sub.key }
+        return true
+    }
+
+    /** The [ExternalSub.key] of subtitle track [trackId] when it is one of ours, else null. */
+    fun externalSubKey(trackId: Int): Int? = externalSubTracks[trackId]
+
+    /** mpv subtitle track id of the external subtitle with [key], or null. */
+    fun externalSubTrack(key: Int): Int? = externalSubTracks.entries.firstOrNull { it.value == key }?.key
+
     init {
         val ctx = context.applicationContext
         mpv = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
         try {
-            mpv.setOptionString("vo", VO)
-            mpv.setOptionString("gpu-context", "android")
-            mpv.setOptionString("opengl-es", "yes")
-            mpv.setOptionString("hwdec", "mediacodec,mediacodec-copy")
-            mpv.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            if (audioOnly) {
+                mpv.setOptionString("vo", "null")
+                mpv.setOptionString("vid", "no")
+            } else {
+                mpv.setOptionString("vo", VO)
+                mpv.setOptionString("gpu-context", "android")
+                mpv.setOptionString("opengl-es", "yes")
+                mpv.setOptionString("hwdec", "mediacodec,mediacodec-copy")
+                mpv.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            }
             mpv.setOptionString("ao", "audiotrack,opensles")
             val caFile = caBundle(ctx)
             mpv.setOptionString("tls-verify", if (caFile != null) "yes" else "no")
@@ -243,7 +292,7 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
             released = true
             throw t
         }
-        view.holder.addCallback(this)
+        if (!audioOnly) view.holder.addCallback(this)
     }
 
     // region control
@@ -251,7 +300,7 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
     /** Opens [url] (replacing the current file), starting at [startMs]. Deferred until the surface exists. */
     fun load(url: String, startMs: Long = 0L) {
         if (released) return
-        if (!surfaceAttached) {
+        if (!surfaceAttached && !audioOnly) {
             pendingUrl = url
             pendingStartMs = startMs
             return
@@ -270,8 +319,8 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
         runCatching { mpv.setPropertyString("http-header-fields", httpHeaders.joinToString(",")) }
     }
 
-    /** External subtitles (url, title, language) added each time a file finishes loading. */
-    fun setExternalSubtitles(subs: List<Triple<String, String?, String?>>) {
+    /** External subtitles added each time a file finishes loading. */
+    fun setExternalSubtitles(subs: List<ExternalSub>) {
         externalSubs = subs
     }
 
@@ -504,6 +553,15 @@ class MpvPlayer(context: Context, private val listener: Listener) : SurfaceHolde
         private const val VO = "gpu"
         private const val USER_AGENT = "CosmiStream-Android/0.1.0-alpha"
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+
+        private val HTTP_STATUS = Regex("""(?:HTTP error|Server returned|HTTP/\d(?:\.\d)?)\s+([45])(\d\d|XX)""", RegexOption.IGNORE_CASE)
+
+        /** "HTTP error 401 Unauthorized" -> 401; "Server returned 5XX Server Error reply" -> 500; else null. */
+        fun httpStatusIn(text: String): Int? {
+            val m = HTTP_STATUS.find(text) ?: return null
+            val tail = m.groupValues[2]
+            return m.groupValues[1].toInt() * 100 + (if (tail.equals("XX", ignoreCase = true)) 0 else tail.toInt())
+        }
 
         private fun Locale.isO3LanguageOrNull(): String? = runCatching { isO3Language }.getOrNull()?.takeIf { it.isNotBlank() }
 
