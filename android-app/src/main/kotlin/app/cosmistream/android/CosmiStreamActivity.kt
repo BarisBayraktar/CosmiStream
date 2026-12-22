@@ -10879,7 +10879,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.11"
+        private const val CURRENT_VERSION = "0.2.0"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

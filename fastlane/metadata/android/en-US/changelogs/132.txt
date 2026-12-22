@@ -1,0 +1,5 @@
+- New built-in profile pictures (space and cinema collections)
+- Desktop: redesigned Settings with search, Manage Profiles, About and an Add-on Marketplace (700+ community add-ons)
+- Desktop: Interface Zoom (80-200%) and Text Size sliders, Auto follows your desktop scale
+- Desktop: choose the player: built-in mpv, built-in VLC or an external player
+- Desktop: Calendar also follows series you have watched
