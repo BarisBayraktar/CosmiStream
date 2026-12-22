@@ -326,6 +326,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var customThemes = mutableListOf<AppTheme>()
     private var customWebSources = mutableListOf<WebSource>()
     private var libraryIds = mutableSetOf<String>()
+    private var watchedIds = mutableSetOf<String>()
     private var installedAddons = mutableSetOf("core.introdb", "core.stremio", "community.cinemeta")
     private var customAddonUrls = mutableSetOf<String>()
     private var latestVersion: String? = null
@@ -334,6 +335,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var deepLinkNotice: String? = null
     private var playerTickRunnable: Runnable? = null
     private var mpvPlayer: MpvPlayer? = null
+    private var watchTogether: WatchTogetherClient? = null
     /** Key routing for the open player (D-pad seek / play-pause while its controls are hidden). */
     private var playerKeyHandler: ((KeyEvent) -> Boolean)? = null
     private var playerHideRunnable: Runnable? = null
@@ -569,6 +571,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val savedThemeId = prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID
         activeTheme = allThemes().firstOrNull { it.id == savedThemeId } ?: AppTheme.BUILT_IN.first()
         prefs.getStringSet("library_ids", null)?.let { libraryIds = it.toMutableSet() }
+        prefs.getStringSet("watched_ids", null)?.let { watchedIds = it.toMutableSet() }
         if (!prefs.getBoolean("library_migrated_v2", false)) {
             // Older builds gave some built-in samples made-up IMDb ids; point saved entries at the fixed sample ids.
             // Runs once, so a real title that happens to share one of those ids can be added later.
@@ -621,6 +624,50 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun saveLibrary() {
         prefs.edit().putStringSet("library_ids", libraryIds.toSet()).apply()
+    }
+
+    private fun saveWatchedIds() {
+        prefs.edit().putStringSet("watched_ids", watchedIds.toSet()).apply()
+    }
+
+    private fun watchedKey(itemId: String, season: Int = 0, episode: Int = 0): String =
+        if (season > 0 && episode > 0) "$itemId:$season:$episode" else itemId
+
+    private fun isWatchedLocallyOrTrakt(item: ShowItem, season: Int = 0, episode: Int = 0): Boolean {
+        if (watchedKey(item.id, season, episode) in watchedIds) return true
+        if (traktSignedIn()) {
+            val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
+            if (ref != null && Trakt.watched(this).isWatched(ref)) return true
+        }
+        return false
+    }
+
+    private fun setWatchedState(item: ShowItem, season: Int = 0, episode: Int = 0, watched: Boolean) {
+        val key = watchedKey(item.id, season, episode)
+        if (watched) watchedIds.add(key) else watchedIds.remove(key)
+        saveWatchedIds()
+        if (traktSignedIn()) {
+            val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
+            if (ref != null) Trakt.setWatched(this, listOf(ref), watched)
+        }
+    }
+
+    private fun setSeasonWatchedState(item: ShowItem, season: Int, watched: Boolean) {
+        val eps = item.videos.filter { it.season == season }
+        if (eps.isEmpty()) return
+        val refs = mutableListOf<MediaRef>()
+        for (ep in eps) {
+            val key = watchedKey(item.id, ep.season, ep.episode)
+            if (watched) watchedIds.add(key) else watchedIds.remove(key)
+            if (traktSignedIn()) traktRefOf(item, ep.season, ep.episode)?.let { refs += it }
+        }
+        saveWatchedIds()
+        if (refs.isNotEmpty()) Trakt.setWatched(this, refs, watched)
+    }
+
+    private fun episodeProgressFor(item: ShowItem, season: Int, episode: Int): Int {
+        val rec = watchRecords.firstOrNull { it.id == item.id && it.season == season && it.episode == episode }
+        return rec?.percent ?: 0
     }
 
     private fun toggleLibrary(item: ShowItem) {
@@ -735,7 +782,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val percent = positionMs * 100 / durationMs
         val ep = parseEp(item.epCode)
         when {
-            percent >= 95 -> watchRecords.removeAll { it.id == item.id }
+            percent >= 85 -> {
+                setWatchedState(item, ep?.first ?: 0, ep?.second ?: 0, true)
+                watchRecords.removeAll { it.id == item.id }
+            }
             positionMs >= 30_000L -> {
                 watchRecords.removeAll { it.id == item.id }
                 watchRecords.add(0, WatchRecord(
@@ -2886,16 +2936,44 @@ class CosmiStreamActivity : AppCompatActivity() {
             shownSeason = season
             var focusChip: View? = null
             val chips = seasons.map { sn ->
-                filterChip(if (sn == 0) "Specials" else "Season $sn", sn == season) {
+                val seasonVids = vids.filter { it.season == sn }
+                val watchedCount = seasonVids.count { isWatchedLocallyOrTrakt(item, it.season, it.episode) }
+                val base = if (sn == 0) "Specials" else "Season $sn"
+                val label = when {
+                    seasonVids.isNotEmpty() && watchedCount >= seasonVids.size -> "$base ✓"
+                    watchedCount > 0 -> "$base · $watchedCount/${seasonVids.size}"
+                    else -> base
+                }
+                filterChip(label, sn == season) {
                     shownSeason = sn
                     renderEpisodes(true)
-                }.also { if (sn == season) focusChip = it }
+                }.also { chip ->
+                    if (sn == season) focusChip = chip
+                    chip.setOnLongClickListener {
+                        val allDone = seasonVids.isNotEmpty() && watchedCount >= seasonVids.size
+                        setSeasonWatchedState(item, sn, !allDone)
+                        Toast.makeText(this, "$base marked ${if (!allDone) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                        refreshHeader()
+                        renderEpisodes(false)
+                        true
+                    }
+                }
             }
             episodesSection.addView(chipRow(*chips.toTypedArray()))
             val list = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
             val resume = parseEp(item.epCode)
             for (v in vids.filter { it.season == season }) {
-                val card = episodeCard(item, v, isResume = resume == (v.season to v.episode)) {
+                val card = episodeCard(
+                    item, v,
+                    isResume = resume == (v.season to v.episode),
+                    onToggleWatched = {
+                        val nowWatched = !isWatchedLocallyOrTrakt(item, v.season, v.episode)
+                        setWatchedState(item, v.season, v.episode, nowWatched)
+                        Toast.makeText(this, "S${v.season} E${v.episode} marked ${if (nowWatched) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                        refreshHeader()
+                        renderEpisodes(false)
+                    }
+                ) {
                     selected = v.season to v.episode
                     markSelectedEpisode()
                     refreshHeader()
@@ -3022,11 +3100,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         return col
     }
 
-    private fun episodeCard(item: ShowItem, ep: CinemetaVideo, isResume: Boolean, onClick: () -> Unit): View {
+    private fun episodeCard(
+        item: ShowItem,
+        ep: CinemetaVideo,
+        isResume: Boolean,
+        onToggleWatched: () -> Unit,
+        onClick: () -> Unit
+    ): View {
+        val watched = isWatchedLocallyOrTrakt(item, ep.season, ep.episode)
+        val epPct = if (watched) 0 else episodeProgressFor(item, ep.season, ep.episode)
+        val inProgress = !watched && (isResume || epPct in 1..99)
         val card = hbox().apply {
-            gravity = Gravity.TOP
+            gravity = Gravity.CENTER_VERTICAL
             background = interactiveBg(Color.TRANSPARENT, 16)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(8), dp(4), dp(8))
         }
         val thumbW = dp(132)
         val thumbH = (thumbW * 0.56f).toInt()
@@ -3035,26 +3122,48 @@ class CosmiStreamActivity : AppCompatActivity() {
             item.seed + (ep.season * 1000 + ep.episode) * 7919).setCornerRadius(dpf(12f))
         thumb.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
         bindArt(art, ep.thumbnail, thumbW, thumbH)
+        if (watched) {
+            thumb.addView(View(this).apply { background = rounded(Color.argb(95, 0, 0, 0), 12) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
         thumb.addView(FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(140, 0, 0, 0)) }
             addView(icon(R.drawable.ic_play, 20, Color.WHITE), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+        if (watched) {
+            thumb.addView(FrameLayout(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22C55E")) }
+                addView(icon(R.drawable.ic_check, 13, Color.WHITE), FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER))
+                contentDescription = "Watched"
+            }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) })
+        } else if (epPct in 1..99) {
+            thumb.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = epPct
+                progressTintList = ColorStateList.valueOf(accentColor())
+                progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 75))
+            }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM).apply { setMargins(dp(6), 0, dp(6), dp(5)) })
+        }
         card.addView(thumb, lp(thumbW, thumbH))
-        val info = vbox().apply { setPadding(dp(14), dp(2), 0, 0) }
-        info.addView(text("${ep.episode}. ${ep.title}", 15.5f, textColor(), tfBold).apply {
+        val info = vbox().apply { setPadding(dp(14), dp(2), dp(8), 0) }
+        info.addView(text("${ep.episode}. ${ep.title}", 15.5f, if (watched) blend(textColor(), mutedColor(), 0.35f) else textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
-        val metaRow = hbox().apply { setPadding(0, dp(5), 0, dp(5)) }
+        val metaRow = hbox().apply { setPadding(0, dp(5), 0, dp(5)); gravity = Gravity.CENTER_VERTICAL }
         val metaText = listOf(formatAirDate(ep.released), item.duration).filter { it.isNotBlank() }.joinToString(" · ")
         if (metaText.isNotEmpty()) metaRow.addView(text(metaText, 13f, mutedColor(), tfMedium))
-        if (isResume) {
-            metaRow.addView(text("In progress", 11.5f, onAccentColor(), tfBold).apply {
+        if (watched) {
+            metaRow.addView(text("✓ Watched", 11.5f, Color.WHITE, tfBold).apply {
+                background = rounded(Color.parseColor("#16A34A"), 6)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+            }, lp(WRAP, WRAP) { if (metaText.isNotEmpty()) marginStart = dp(8) })
+        } else if (inProgress) {
+            val progLabel = if (epPct in 1..99) "In progress · $epPct%" else "In progress"
+            metaRow.addView(text(progLabel, 11.5f, onAccentColor(), tfBold).apply {
                 background = rounded(accentColor(), 6)
                 setPadding(dp(7), dp(3), dp(7), dp(3))
             }, lp(WRAP, WRAP) { if (metaText.isNotEmpty()) marginStart = dp(8) })
         }
-        traktEpisodeBadge(metaRow, item, ep)
         if (metaRow.childCount > 0) info.addView(metaRow)
         if (ep.overview.isNotBlank()) {
             info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
@@ -3063,8 +3172,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             })
         }
         card.addView(info, lp(0, WRAP) { weight = 1f })
-        card.contentDescription = "Episode ${ep.episode}, ${ep.title}"
+        val watchBtn = FrameLayout(this).apply {
+            background = interactiveBg(if (watched) withAlpha(Color.parseColor("#22C55E"), 52) else surfaceColor(), 999)
+            addView(
+                icon(R.drawable.ic_check, 18, if (watched) Color.parseColor("#4ADE80") else mutedColor()),
+                FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+            )
+            contentDescription = if (watched) "Watched. Mark episode ${ep.episode} unwatched" else "Mark episode ${ep.episode} watched"
+        }
+        clickable(watchBtn) { onToggleWatched() }
+        card.addView(watchBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
+        card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
         clickable(card, onClick)
+        card.setOnLongClickListener { onToggleWatched(); true }
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
@@ -7016,11 +7136,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                     all.isEmpty() -> status.text
                     else -> "${shown.size} of ${all.size} channels" + if (url != null && hideFlaky && visible.size < all.size) " · ${all.size - visible.size} geo-blocked / not 24/7 hidden" else ""
                 }
-                for (ch in shown.take(400)) {
+                val visibleList = shown.take(400)
+                val liveEntries = visibleList.map { c ->
+                    LiveChannelEntry(c.cleanName, c.group.ifBlank { title }, c.url, StreamExtras.forIptv(c))
+                }
+                for ((idx, ch) in visibleList.withIndex()) {
                     val sub = listOfNotNull(ch.resolution, ch.group.takeIf { it.isNotBlank() }, if (ch.geoBlocked) "Geo-blocked" else null,
                         if (ch.notAlwaysOn) "Not 24/7" else null).joinToString(" · ")
                     list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
-                        openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null, extras = StreamExtras.forIptv(ch)) {
+                        openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null,
+                            extras = StreamExtras.forIptv(ch), liveChannels = liveEntries, liveIndex = idx) {
                             renderIptvChannelList(title, url, onBack)
                         }
                     })
@@ -7099,7 +7224,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val shown = if (cat == null) channels else channels.filter { cat.id in it.categoryIds || it.id in cat.channelIds }
                 status.text = "${shown.size} channels"
                 val now = System.currentTimeMillis()
-                for (ch in shown.take(400)) {
+                val visiblePluto = shown.take(400)
+                val sNow = plutoSession
+                val plutoEntries = if (sNow != null) visiblePluto.map { c ->
+                    val (curP, _) = PlutoTv.nowNext(guide[c.id], now)
+                    LiveChannelEntry(c.name, curP?.title ?: "Pluto TV", PlutoTv.streamUrl(sNow, c.id),
+                        StreamExtras(userAgent = YouTube.BROWSER_USER_AGENT))
+                } else emptyList()
+                for ((idx, ch) in visiblePluto.withIndex()) {
                     val (cur, next) = PlutoTv.nowNext(guide[ch.id], now)
                     val sub = listOfNotNull(
                         cur?.let { "Now: " + it.title + (it.episode?.let { e -> " · $e" } ?: "") },
@@ -7108,7 +7240,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     list.addView(channelRow("${ch.number}  ${ch.name}", sub, ch.logo, null, null) {
                         val s = plutoSession ?: return@channelRow
                         openPlayer(ch.name, cur?.title ?: "Pluto TV", PlutoTv.streamUrl(s, ch.id), null,
-                            extras = StreamExtras(userAgent = YouTube.BROWSER_USER_AGENT)) { renderPlutoTv(onBack, categoryId) }
+                            extras = StreamExtras(userAgent = YouTube.BROWSER_USER_AGENT),
+                            liveChannels = plutoEntries, liveIndex = idx) { renderPlutoTv(onBack, categoryId) }
                     })
                 }
             }
@@ -7303,12 +7436,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         playlistStatus?.let { body.addView(text(it, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(4), dp(24), 0) }) }
 
         body.addView(groupLabel("Channels"))
-        val channels = builtInChannels + playlistChannels
-        body.addView(group(channels.take(300).map { ch ->
+        val channels = (builtInChannels + playlistChannels).take(300)
+        val liveEntries = channels.map { c -> LiveChannelEntry(c.name, c.group.ifBlank { "Live TV" }, c.url) }
+        body.addView(group(channels.mapIndexed { idx, ch ->
             row(ch.name, ch.group.ifBlank { Uri.parse(ch.url).host ?: "" }, R.drawable.ic_tv, trailing = text("LIVE", 11f, onAccentColor(), tfBold).apply {
                 background = rounded(accentColor(), 6)
                 setPadding(dp(7), dp(3), dp(7), dp(3))
-            }) { openPlayer(ch.name, ch.group, ch.url, null) { refresh() } }
+            }) { openPlayer(ch.name, ch.group, ch.url, null, liveChannels = liveEntries, liveIndex = idx) { refresh() } }
         }, hasIcons = true))
         body.addView(text("Only add playlists of channels you're allowed to watch. Streams play directly from their source.",
             12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
@@ -7467,6 +7601,13 @@ class CosmiStreamActivity : AppCompatActivity() {
      * audio / subtitle / video track picker, speed, fit, A/V-sub sync, torrent peer-health panel, plus
      * intro-skip (sample segments or mpv chapters) and next-episode overlays driven by the playback position.
      */
+    private data class LiveChannelEntry(
+        val name: String,
+        val group: String,
+        val url: String,
+        val extras: StreamExtras? = null
+    )
+
     private fun openPlayer(
         title: String,
         subtitle: String?,
@@ -7479,6 +7620,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         onProgress: ((Long, Long) -> Unit)? = null,
         /** Official sources: per-stream User-Agent / Referer, YouTube's separate audio, subtitles (StreamExtras.kt). */
         extras: StreamExtras? = null,
+        /** Optional Live TV channel list for in-player Prev / Next / Channel Guide zapping. */
+        liveChannels: List<LiveChannelEntry>? = null,
+        liveIndex: Int = -1,
         onExit: () -> Unit
     ) {
         resetTransientState()
@@ -7593,6 +7737,27 @@ class CosmiStreamActivity : AppCompatActivity() {
         titleCol.addView(text(title, 18.5f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         subtitle?.let { titleCol.addView(text(it, 13f, dim, tfMedium).apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }) }
         topBar.addView(titleCol, lp(0, WRAP) { weight = 1f })
+        // Live TV jump-to-live pill: shown for live streams; tap to return to live edge after pause/rewind.
+        val liveBadge = text("● LIVE", 11.5f, Color.WHITE, tfBold).apply {
+            letterSpacing = 0.05f
+            background = interactiveBg(accentColor(), 999)
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            visibility = if (liveChannels != null) View.VISIBLE else View.GONE
+            contentDescription = "Jump to live"
+        }
+        clickable(liveBadge) {
+            player.jumpToLive()
+            Toast.makeText(this, "Back to Live", Toast.LENGTH_SHORT).show()
+        }
+        topBar.addView(liveBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
+        // Watch Together room badge: shown when connected to a Syncplay room.
+        val wtBadge = text("", 11f, Color.parseColor("#38C98E"), tfBold).apply {
+            letterSpacing = 0.04f
+            background = rounded(Color.argb(185, 6, 7, 10), 999)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            visibility = View.GONE
+        }
+        topBar.addView(wtBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         // Fallback engine badge: shown when libVLC stepped in for libmpv.
         val vlcBadge = text("VLC", 11f, white, tfBold).apply {
             letterSpacing = 0.08f
@@ -7691,6 +7856,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         val speedChip = chip("Speed")
         val fitChip = chip("Fit")
         val syncChip = chip("Sync")
+        val wtChip = chip("Watch Together")
+        val hasLiveList = liveChannels != null && liveChannels.size > 1 && liveIndex in liveChannels.indices
+        val prevChChip = chip("‹ Prev CH").apply {
+            visibility = if (hasLiveList) View.VISIBLE else View.GONE
+            contentDescription = "Previous channel"
+        }
+        val channelsChip = chip("Channels").apply {
+            visibility = if (liveChannels != null && liveChannels.isNotEmpty()) View.VISIBLE else View.GONE
+            contentDescription = "Browse and switch channels"
+        }
+        val nextChChip = chip("Next CH ›").apply {
+            visibility = if (hasLiveList) View.VISIBLE else View.GONE
+            contentDescription = "Next channel"
+        }
         val qualityChip = chip("Quality").apply {
             visibility = if (jellyfin != null) View.VISIBLE else View.GONE
             contentDescription = "Streaming quality"
@@ -7706,9 +7885,41 @@ class CosmiStreamActivity : AppCompatActivity() {
             contentDescription = "Torrent health"
             visibility = if (torrent?.infoHash != null) View.VISIBLE else View.GONE
         }
-        for ((idx, c) in listOf(peersChip, audioChip, subsChip, videoChip, qualityChip, speedChip, fitChip, syncChip).withIndex()) {
+        for ((idx, c) in listOf(prevChChip, channelsChip, nextChChip, peersChip, audioChip, subsChip, videoChip, qualityChip, wtChip, speedChip, fitChip, syncChip).withIndex()) {
             chipRow.addView(c, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(6) })
         }
+
+        fun zapToChannel(targetIndex: Int) {
+            val chs = liveChannels ?: return
+            if (chs.isEmpty()) return
+            val wrapped = ((targetIndex % chs.size) + chs.size) % chs.size
+            val ch = chs[wrapped]
+            Toast.makeText(this, "${wrapped + 1}/${chs.size} · ${ch.name}", Toast.LENGTH_SHORT).show()
+            releasePlayer()
+            openPlayer(ch.name, ch.group, ch.url, null, extras = ch.extras, liveChannels = chs, liveIndex = wrapped, onExit = onExit)
+        }
+
+        fun openChannelsPicker() {
+            val chs = liveChannels ?: return
+            if (chs.isEmpty()) return
+            val labels = chs.mapIndexed { i, c ->
+                val mark = if (i == liveIndex) "● " else ""
+                val grp = c.group.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                "$mark${i + 1}. ${c.name}$grp"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Live TV Channels (${chs.size})")
+                .setItems(labels) { dlg, which ->
+                    dlg.dismiss()
+                    if (which != liveIndex) zapToChannel(which)
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+
+        clickable(prevChChip) { zapToChannel(liveIndex - 1) }
+        clickable(nextChChip) { zapToChannel(liveIndex + 1) }
+        clickable(channelsChip) { openChannelsPicker() }
         val dockWrap = hbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
         dockWrap.addView(actionDock, lp(WRAP, WRAP))
         controls.addView(dockWrap, lp(MATCH, WRAP))
@@ -7981,15 +8192,37 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun refreshPlayIcon() {
             playIcon.setImageResource(if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
         }
-        clickable(playBtn) { player.togglePause(); refreshPlayIcon(); showControls(playBtn) }
-        clickable(rewindBtn) { player.seekBy(-SEEK_STEP_MS); showControls(rewindBtn) }
-        clickable(forwardBtn) { player.seekBy(SEEK_STEP_MS); showControls(forwardBtn) }
+        clickable(wtChip) {
+            mainHandler.removeCallbacks(hideRunnable)
+            openAndroidWatchTogetherDialog(title, player, wtBadge, wtChip)
+        }
+        clickable(playBtn) {
+            player.togglePause()
+            refreshPlayIcon()
+            watchTogether?.notifyLocalAction(player.positionMs, player.paused, false)
+            showControls(playBtn)
+        }
+        clickable(rewindBtn) {
+            val target = (player.positionMs - SEEK_STEP_MS).coerceAtLeast(0L)
+            player.seekBy(-SEEK_STEP_MS)
+            watchTogether?.notifyLocalAction(target, player.paused, true)
+            showControls(rewindBtn)
+        }
+        clickable(forwardBtn) {
+            val target = player.positionMs + SEEK_STEP_MS
+            player.seekBy(SEEK_STEP_MS)
+            watchTogether?.notifyLocalAction(target, player.paused, true)
+            showControls(forwardBtn)
+        }
 
         // Seek bar: touch drags seek on release; D-pad steps seek after a short pause in key presses.
         var dragging = false
         var pendingSeekMs = -1L
         val seekCommit = Runnable {
-            if (pendingSeekMs >= 0L && mpvPlayer === player) player.seekTo(pendingSeekMs)
+            if (pendingSeekMs >= 0L && mpvPlayer === player) {
+                player.seekTo(pendingSeekMs)
+                watchTogether?.notifyLocalAction(pendingSeekMs, player.paused, true)
+            }
             pendingSeekMs = -1L
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -8008,7 +8241,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             override fun onStopTrackingTouch(sb: SeekBar) {
                 dragging = false
-                player.seekTo(sb.progress.toLong())
+                val target = sb.progress.toLong()
+                player.seekTo(target)
+                watchTogether?.notifyLocalAction(target, player.paused, true)
                 showControls(null)
             }
         })
@@ -8026,9 +8261,21 @@ class CosmiStreamActivity : AppCompatActivity() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val w = touchLayer.width
                 when {
-                    e.x < w / 3f -> player.seekBy(-SEEK_STEP_MS)
-                    e.x > w * 2f / 3f -> player.seekBy(SEEK_STEP_MS)
-                    else -> { player.togglePause(); refreshPlayIcon() }
+                    e.x < w / 3f -> {
+                        val target = (player.positionMs - SEEK_STEP_MS).coerceAtLeast(0L)
+                        player.seekBy(-SEEK_STEP_MS)
+                        watchTogether?.notifyLocalAction(target, player.paused, true)
+                    }
+                    e.x > w * 2f / 3f -> {
+                        val target = (player.positionMs + SEEK_STEP_MS).coerceAtLeast(0L)
+                        player.seekBy(SEEK_STEP_MS)
+                        watchTogether?.notifyLocalAction(target, player.paused, true)
+                    }
+                    else -> {
+                        player.togglePause()
+                        refreshPlayIcon()
+                        watchTogether?.notifyLocalAction(player.positionMs, player.paused, false)
+                    }
                 }
                 showControls(null)
                 return true
@@ -8048,11 +8295,42 @@ class CosmiStreamActivity : AppCompatActivity() {
         playerKeyHandler = handler@{ e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@handler false
             when (e.keyCode) {
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { player.togglePause(); refreshPlayIcon(); showControls(null); return@handler true }
-                KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); refreshPlayIcon(); showControls(null); return@handler true }
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); refreshPlayIcon(); showControls(null); return@handler true }
-                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekBy(LONG_SEEK_MS); showControls(null); return@handler true }
-                KeyEvent.KEYCODE_MEDIA_REWIND -> { player.seekBy(-LONG_SEEK_MS); showControls(null); return@handler true }
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                    if (hasLiveList) { zapToChannel(liveIndex + 1); return@handler true }
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    if (hasLiveList) { zapToChannel(liveIndex - 1); return@handler true }
+                }
+                KeyEvent.KEYCODE_GUIDE -> {
+                    if (liveChannels != null && liveChannels.isNotEmpty()) { openChannelsPicker(); return@handler true }
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> {
+                    player.togglePause(); refreshPlayIcon()
+                    watchTogether?.notifyLocalAction(player.positionMs, player.paused, false)
+                    showControls(null); return@handler true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    player.play(); refreshPlayIcon()
+                    watchTogether?.notifyLocalAction(player.positionMs, false, false)
+                    showControls(null); return@handler true
+                }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    player.pause(); refreshPlayIcon()
+                    watchTogether?.notifyLocalAction(player.positionMs, true, false)
+                    showControls(null); return@handler true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    val target = (player.positionMs + LONG_SEEK_MS).coerceAtLeast(0L)
+                    player.seekBy(LONG_SEEK_MS)
+                    watchTogether?.notifyLocalAction(target, player.paused, true)
+                    showControls(null); return@handler true
+                }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    val target = (player.positionMs - LONG_SEEK_MS).coerceAtLeast(0L)
+                    player.seekBy(-LONG_SEEK_MS)
+                    watchTogether?.notifyLocalAction(target, player.paused, true)
+                    showControls(null); return@handler true
+                }
             }
             if (sheet.visibility == View.VISIBLE || errorBox.visibility == View.VISIBLE) return@handler false
             // The up-next card has its own buttons: plain focus navigation.
@@ -8073,12 +8351,24 @@ class CosmiStreamActivity : AppCompatActivity() {
                         // "OK" on the remote takes the on-screen Skip Intro prompt, like other TV players.
                         skip.performClick()
                     } else {
-                        player.togglePause(); refreshPlayIcon(); showControls(playBtn)
+                        player.togglePause(); refreshPlayIcon()
+                        watchTogether?.notifyLocalAction(player.positionMs, player.paused, false)
+                        showControls(playBtn)
                     }
                     true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> { player.seekBy(-SEEK_STEP_MS); showControls(seekBar); true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { player.seekBy(SEEK_STEP_MS); showControls(seekBar); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    val target = (player.positionMs - SEEK_STEP_MS).coerceAtLeast(0L)
+                    player.seekBy(-SEEK_STEP_MS)
+                    watchTogether?.notifyLocalAction(target, player.paused, true)
+                    showControls(seekBar); true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val target = (player.positionMs + SEEK_STEP_MS).coerceAtLeast(0L)
+                    player.seekBy(SEEK_STEP_MS)
+                    watchTogether?.notifyLocalAction(target, player.paused, true)
+                    showControls(seekBar); true
+                }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { showControls(playBtn); true }
                 else -> false
             }
@@ -8516,6 +8806,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 spinner.visibility = if (player.buffering && !busy) View.VISIBLE else View.GONE
                 centerTransport.alpha = if (controlsVisible && spinner.visibility != View.VISIBLE && !busy) 1f else if (controlsVisible) 0f else centerTransport.alpha
                 if (dur > 0L) {
+                    liveBadge.visibility = View.GONE
                     seekBar.isEnabled = true
                     if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     if (!dragging && pendingSeekMs < 0L) {
@@ -8525,8 +8816,26 @@ class CosmiStreamActivity : AppCompatActivity() {
                     seekBar.secondaryProgress = player.bufferedToMs.coerceAtMost(dur).toInt()
                     durText.text = if (showRemainingTime) "−${formatTime((dur - pos).coerceAtLeast(0L))}" else formatTime(dur)
                 } else {
-                    seekBar.isEnabled = false
-                    posText.text = formatTime(pos)
+                    val isLiveNow = player.fileLoaded || liveChannels != null
+                    liveBadge.visibility = if (isLiveNow) View.VISIBLE else View.GONE
+                    val cacheEnd = player.bufferedToMs.coerceAtLeast(pos)
+                    val behindMs = (cacheEnd - pos).coerceAtLeast(0L)
+                    if (isLiveNow) {
+                        liveBadge.text = if (player.paused || behindMs >= 5_000L) "● GO LIVE (−${formatTime(behindMs)})" else "● LIVE"
+                    }
+                    if (player.fileLoaded && cacheEnd > 2_000L) {
+                        seekBar.isEnabled = true
+                        val maxInt = cacheEnd.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        if (seekBar.max != maxInt) seekBar.max = maxInt
+                        if (!dragging && pendingSeekMs < 0L) {
+                            seekBar.progress = pos.coerceAtMost(cacheEnd).toInt()
+                            posText.text = if (behindMs >= 5_000L) "−${formatTime(behindMs)}" else "LIVE"
+                        }
+                        seekBar.secondaryProgress = maxInt
+                    } else {
+                        seekBar.isEnabled = false
+                        posText.text = formatTime(pos)
+                    }
                     durText.text = if (player.fileLoaded) "LIVE" else "--:--"
                 }
                 if (torrent?.infoHash != null) {
@@ -8654,7 +8963,147 @@ class CosmiStreamActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun openAndroidWatchTogetherDialog(
+        mediaTitle: String,
+        player: MpvPlayer,
+        wtBadge: TextView,
+        wtChip: LinearLayout
+    ) {
+        val active = watchTogether
+        val card = vbox().apply {
+            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+        }
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(card)
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            window?.setLayout((contentWidthPx() * 0.88f).toInt().coerceAtMost(dp(460)), WRAP)
+        }
+        val wtChipLabel = wtChip.getChildAt(0) as? TextView
+
+        if (active != null && active.connected) {
+            val mems = active.currentMembers()
+            card.addView(text("Watch Together · ${active.room}", 18f, textColor(), tfBold))
+            card.addView(text("Server: ${active.serverDisplay}", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, dp(10)) })
+            card.addView(text("Watching (${mems.size}): ${mems.joinToString(", ")}", 14f, textColor(), tfMedium).apply { setPadding(0, 0, 0, dp(16)) })
+            val btnRow = hbox().apply { gravity = Gravity.END }
+            btnRow.addView(pill("Leave Room", primary = false) {
+                active.close()
+                watchTogether = null
+                wtBadge.visibility = View.GONE
+                wtChipLabel?.text = "Watch Together"
+                Toast.makeText(this, "Left Watch Together room", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            })
+            btnRow.addView(pill("Done", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+            card.addView(btnRow, lp(MATCH, WRAP))
+            dialog.show()
+            return
+        }
+
+        card.addView(text("Watch Together (Syncplay)", 18f, textColor(), tfBold))
+        card.addView(text("Sync play, pause and seek with friends on PC or Android/TV.", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, dp(12)) })
+
+        fun styledField(hintText: String, initial: String, isPassword: Boolean = false): EditText = EditText(this).apply {
+            hint = hintText
+            setText(initial)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 14.5f
+            setSingleLine()
+            if (isPassword) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = rounded(bgColor(), 10, outlineColor(), 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        val serverIn = styledField("Server (syncplay.pl:8999)", prefs.getString("wt_server", "syncplay.pl:8999") ?: "syncplay.pl:8999")
+        val defaultRoom = prefs.getString("wt_room", null)?.takeIf { it.isNotBlank() }
+            ?: ("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
+        val roomIn = styledField("Room name", defaultRoom)
+        val userIn = styledField("Display name", prefs.getString("wt_user", activeProfile) ?: activeProfile)
+        val passIn = styledField("Server password (optional)", "", isPassword = true)
+
+        val roomRow = hbox()
+        roomRow.addView(roomIn, lp(0, WRAP) { weight = 1f })
+        roomRow.addView(pill("Random", primary = false) {
+            roomIn.setText("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+
+        card.addView(serverIn, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+        card.addView(roomRow, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+        card.addView(userIn, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+        card.addView(passIn, lp(MATCH, WRAP) { bottomMargin = dp(16) })
+
+        val btnRow = hbox().apply { gravity = Gravity.END }
+        btnRow.addView(pill("Cancel", primary = false) { dialog.dismiss() })
+        btnRow.addView(pill("Join Room", primary = true) {
+            val srv = serverIn.text.toString().trim().ifEmpty { "syncplay.pl:8999" }
+            val rm = roomIn.text.toString().trim()
+            val usr = userIn.text.toString().trim().ifEmpty { activeProfile }
+            val pw = passIn.text.toString()
+            if (rm.isEmpty()) {
+                Toast.makeText(this, "Enter a room name", Toast.LENGTH_SHORT).show()
+                return@pill
+            }
+            prefs.edit().putString("wt_server", srv).putString("wt_room", rm).putString("wt_user", usr).apply()
+            watchTogether?.close()
+            wtChipLabel?.text = "Connecting…"
+            val client = WatchTogetherClient(
+                server = srv,
+                room = rm,
+                username = usr,
+                password = pw,
+                snapshot = object : WatchTogetherClient.PlaybackSnapshot {
+                    override fun positionMs(): Long = player.positionMs
+                    override fun durationMs(): Long = player.durationMs
+                    override fun isPaused(): Boolean = player.paused
+                    override fun fileName(): String = mediaTitle
+                },
+                listener = object : WatchTogetherClient.Listener {
+                    override fun onConnected(room: String, username: String, members: List<String>) = mainHandler.post {
+                        if (mpvPlayer !== player) return@post
+                        wtBadge.text = "● $room · ${members.size}"
+                        wtBadge.visibility = View.VISIBLE
+                        wtChipLabel?.text = "Sync · ${members.size}"
+                        Toast.makeText(this@CosmiStreamActivity, "Joined Watch Together: $room", Toast.LENGTH_SHORT).show()
+                    }.let { }
+                    override fun onMembersChanged(members: List<String>) = mainHandler.post {
+                        if (mpvPlayer !== player) return@post
+                        wtBadge.text = "● $rm · ${members.size}"
+                        wtChipLabel?.text = "Sync · ${members.size}"
+                    }.let { }
+                    override fun onRemoteState(positionMs: Long, paused: Boolean, doSeek: Boolean, setBy: String?) = mainHandler.post {
+                        if (mpvPlayer !== player) return@post
+                        if (doSeek) player.seekTo(positionMs)
+                        if (paused && !player.paused) player.pause()
+                        else if (!paused && player.paused) player.play()
+                        if (!setBy.isNullOrBlank()) {
+                            val act = if (doSeek) "seeked to ${formatTime(positionMs)}" else if (paused) "paused" else "resumed"
+                            Toast.makeText(this@CosmiStreamActivity, "$setBy $act", Toast.LENGTH_SHORT).show()
+                        }
+                    }.let { }
+                    override fun onNotice(message: String) = mainHandler.post {
+                        if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, message, Toast.LENGTH_SHORT).show()
+                    }.let { }
+                    override fun onDisconnected(reason: String) = mainHandler.post {
+                        watchTogether = null
+                        wtBadge.visibility = View.GONE
+                        wtChipLabel?.text = "Watch Together"
+                        if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, "Watch Together: $reason", Toast.LENGTH_SHORT).show()
+                    }.let { }
+                }
+            )
+            watchTogether = client
+            client.connectAsync()
+            dialog.dismiss()
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        card.addView(btnRow, lp(MATCH, WRAP))
+        dialog.show()
+    }
+
     private fun releasePlayer() {
+        watchTogether?.let { wt -> watchTogether = null; wt.close() }
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
         // Local files / downloads served to the player over loopback are only reachable while it plays.
         if (mpvPlayer != null) LocalMedia.server.unpublishAll()
@@ -9522,61 +9971,57 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    /** Poster badge for movies Trakt says were watched. */
+    /** Poster badge for movies marked watched locally or on Trakt. */
     private fun traktPosterBadge(card: FrameLayout, item: ShowItem) {
-        if (item.isSeries || !traktSignedIn()) return
-        val ref = traktRefOf(item) ?: return
-        if (!Trakt.watched(this).isWatched(ref)) return
+        if (item.isSeries) return
+        if (!isWatchedLocallyOrTrakt(item)) return
         card.addView(FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(170, 0, 0, 0)) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22C55E")) }
             addView(icon(R.drawable.ic_check, 14, Color.WHITE), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
             contentDescription = "Watched"
         }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
     }
 
-    /** Episode card: "Watched" tag when Trakt has the episode in the history. */
-    private fun traktEpisodeBadge(metaRow: LinearLayout, item: ShowItem, ep: CinemetaVideo) {
-        if (!traktSignedIn()) return
-        val ref = traktRefOf(item, ep.season, ep.episode) ?: return
-        if (!Trakt.watched(this).isWatched(ref)) return
-        metaRow.addView(text("Watched", 11.5f, textColor(), tfBold).apply {
-            background = rounded(Color.TRANSPARENT, 6, outlineColor(), 1)
-            setPadding(dp(7), dp(3), dp(7), dp(3))
-        }, lp(WRAP, WRAP) { if (metaRow.childCount > 0) marginStart = dp(8) })
-    }
-
-    /** Details action slot (only when signed in to Trakt). */
+    /** Details watched action slot (works locally and mirrors to Trakt when signed in). */
     private fun traktDetailsSlot(actions: LinearLayout): FrameLayout? {
-        if (!traktSignedIn()) return null
         val slot = FrameLayout(this)
         actions.addView(slot, lp(0, WRAP) { weight = 1f })
         return slot
     }
 
     /**
-     * Details "Watched" action for the movie or the selected episode: click toggles the Trakt history, long-press rates.
+     * Details "Watched" action for the movie or the selected episode: click toggles local watched state
+     * (and Trakt history when signed in); long-press rates on Trakt when signed in.
      * [onChanged] refreshes the episode list.
      */
     private fun traktRefreshDetails(slot: FrameLayout?, item: ShowItem, selected: Pair<Int, Int>?, onChanged: () -> Unit) {
         slot ?: return
         val hadFocus = slot.hasFocus()
         slot.removeAllViews()
-        val ref = if (item.isSeries) selected?.let { traktRefOf(item, it.first, it.second) } else traktRefOf(item)
-        if (ref == null || !item.hasImdbId) return
-        val watched = Trakt.watched(this).isWatched(ref)
+        val season = if (item.isSeries) (selected?.first ?: return) else 0
+        val episode = if (item.isSeries) (selected?.second ?: return) else 0
+        val watched = isWatchedLocallyOrTrakt(item, season, episode)
         val label = when {
-            ref.isEpisode -> if (watched) "Ep. watched" else "Mark ep."
+            item.isSeries -> if (watched) "Ep. watched" else "Mark ep."
             else -> if (watched) "Watched" else "Mark watched"
         }
         val view = roundAction(R.drawable.ic_check, label, watched) {
-            Trakt.setWatched(this, listOf(ref), !watched)
-            Toast.makeText(this, if (watched) "Removed from your Trakt history" else "Added to your Trakt history", Toast.LENGTH_SHORT).show()
+            setWatchedState(item, season, episode, !watched)
+            val msg = if (traktSignedIn()) {
+                if (watched) "Marked unwatched (synced to Trakt)" else "Marked watched (synced to Trakt)"
+            } else {
+                if (watched) "Marked unwatched" else "Marked watched"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             traktRefreshDetails(slot, item, selected, onChanged)
             onChanged()
         }
         val circle = (view as ViewGroup).getChildAt(0)
-        circle.contentDescription = "$label. Long-press to rate on Trakt"
-        circle.setOnLongClickListener { showTraktRating(ref, item.title); true }
+        circle.contentDescription = if (traktSignedIn()) "$label. Long-press to rate on Trakt" else label
+        if (traktSignedIn()) {
+            val ref = if (item.isSeries) traktRefOf(item, season, episode) else traktRefOf(item)
+            if (ref != null) circle.setOnLongClickListener { showTraktRating(ref, item.title); true }
+        }
         slot.addView(view, FrameLayout.LayoutParams(MATCH, WRAP))
         if (hadFocus) circle.requestFocus()
     }
@@ -10254,7 +10699,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.6"
+        private const val CURRENT_VERSION = "0.1.0-alpha.7"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

@@ -58,13 +58,14 @@ object BackupManager {
 
         val profiles = prefs.getStringSet("profiles", emptySet()).orEmpty().sorted()
         val library = prefs.getStringSet("library_ids", emptySet()).orEmpty().sorted()
+        val watched = prefs.getStringSet("watched_ids", emptySet()).orEmpty().sorted()
         val addons = prefs.getStringSet("custom_addon_urls", emptySet()).orEmpty().sorted()
 
         root.put("activeProfile", prefs.getString("active_profile", "").orEmpty())
         root.put("themeId", prefs.getString("theme_id", "event-horizon").orEmpty())
         root.put("profiles", JSONArray(profiles))
         root.put("library", JSONArray(library))
-        root.put("watched", JSONArray())
+        root.put("watched", JSONArray(watched))
         root.put("addonUrls", JSONArray(addons))
 
         val androidPrefs = JSONObject()
@@ -138,6 +139,7 @@ object BackupManager {
             }
             arrayToSet(root.optJSONArray("profiles"))?.let { ed.putStringSet("profiles", it) }
             arrayToSet(root.optJSONArray("library"))?.let { ed.putStringSet("library_ids", it) }
+            arrayToSet(root.optJSONArray("watched"))?.let { ed.putStringSet("watched_ids", it) }
             arrayToSet(root.optJSONArray("addonUrls"))?.let { ed.putStringSet("custom_addon_urls", it) }
             root.optString("activeProfile").takeIf { it.isNotBlank() }?.let { ed.putString("active_profile", it) }
             root.optString("themeId").takeIf { it.isNotBlank() }?.let { ed.putString("theme_id", it) }

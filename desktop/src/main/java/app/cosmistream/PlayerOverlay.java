@@ -117,6 +117,10 @@ final class PlayerOverlay extends JPanel {
   /** The next item to offer in the "Up next" card; {@code play} starts it (it replaces this player). */
   record UpNext(String title, String subtitle, Runnable play) {}
 
+  /** Live TV channel item and in-player channel switcher callback. */
+  record ChannelItem(String name, String subtitle) {}
+  record ChannelGuide(List<ChannelItem> channels, int currentIndex, java.util.function.IntConsumer onSwitch) {}
+
   /**
    * Optional playback context (e.g. a Jellyfin session): progress reporting, load-failure fallbacks, quality
    * switching and the next episode. Every method is called on the EDT; implementations do network work in the
@@ -152,6 +156,9 @@ final class PlayerOverlay extends JPanel {
 
     /** Skippable segments of the current item (asked after each load; answer on the EDT). */
     default void skipSegments(java.util.function.Consumer<List<SkipSegment>> answer) { answer.accept(List.of()); }
+
+    /** Live TV channel list for in-player Prev / Next / Guide zapping; null for non-Live-TV playback. */
+    default ChannelGuide channelGuide() { return null; }
   }
   private static final double[] SPEEDS = {0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0};
 
@@ -177,6 +184,8 @@ final class PlayerOverlay extends JPanel {
   // ---- mpv / lifecycle (EDT unless noted)
   private EmbeddedMpv mpv;
   private volatile boolean triedVlcFallback;
+  private WatchTogetherClient watchTogether;
+  private final Theme.PillButton wtBtn = new Theme.PillButton("Watch Together", Theme.PillButton.Style.GLASS).compact();
   private boolean embedded;
   private volatile boolean stopped;
   /** mpv's file_error when loading failed (set from the IPC thread). */
@@ -268,7 +277,10 @@ final class PlayerOverlay extends JPanel {
   /** Right-hand time shows the time left ("-12:34"); clicking it switches to the total duration. */
   private boolean showRemaining = true;
   private final JPanel seekRow = new JPanel(new BorderLayout(12, 0));
-  private final JComponent liveChip = Theme.badge("\u25CF  LIVE", Theme.alpha(Theme.DANGER, 50), Theme.DANGER);
+  private final Theme.PillButton liveJumpBtn = new Theme.PillButton("\u25CF  LIVE", Theme.PillButton.Style.GLASS).compact();
+  private final Theme.PillButton channelsBtn = new Theme.PillButton("Channels", Theme.PillButton.Style.GLASS).compact();
+  private final Theme.PillButton prevChBtn = new Theme.PillButton("\u2039 CH", Theme.PillButton.Style.GLASS).compact();
+  private final Theme.PillButton nextChBtn = new Theme.PillButton("CH \u203A", Theme.PillButton.Style.GLASS).compact();
   private final JComponent bufferingBadge = Theme.badge("Buffering", Theme.alpha(Theme.GOLD, 46), Theme.GOLD_BRIGHT);
   private final Theme.PillButton skipIntroBtn = new Theme.PillButton("Skip Intro", Theme.PillButton.Style.WHITE);
   private final JLabel speedLabel = new JLabel();
@@ -313,6 +325,53 @@ final class PlayerOverlay extends JPanel {
   private java.awt.event.ComponentListener chromeFollower;
   private java.awt.event.WindowAdapter frameWatcher;
   private Thread statsThread;
+
+  /**
+   * Translucent floating chrome windows that must always repaint full-bounds.
+   * Workaround for OpenJDK X11/XWayland/KWin per-pixel translucent JWindow partial-repaint wipes,
+   * where repainting a single dirty label (e.g. the 1 Hz elapsed clock) clears everything outside its rect.
+   */
+  private static final java.util.List<JWindow> FULL_REPAINT_WINDOWS = new java.util.concurrent.CopyOnWriteArrayList<>();
+  private static boolean chromeRepaintManagerInstalled;
+
+  private static void ensureChromeRepaintManager() {
+    if (chromeRepaintManagerInstalled) return;
+    chromeRepaintManagerInstalled = true;
+    RepaintManager cur = RepaintManager.currentManager(null);
+    if (cur instanceof ChromeRepaintManager) return;
+    RepaintManager.setCurrentManager(new ChromeRepaintManager());
+  }
+
+  private static final class ChromeRepaintManager extends RepaintManager {
+    @Override public void addDirtyRegion(JComponent c, int x, int y, int w, int h) {
+      if (!FULL_REPAINT_WINDOWS.isEmpty() && c != null) {
+        Window win = SwingUtilities.getWindowAncestor(c);
+        if (win instanceof JWindow jw && FULL_REPAINT_WINDOWS.contains(jw)
+            && jw.getWidth() > 0 && jw.getHeight() > 0) {
+          JRootPane rp = jw.getRootPane();
+          if (rp != null) {
+            super.addDirtyRegion(rp, 0, 0, rp.getWidth() > 0 ? rp.getWidth() : jw.getWidth(),
+                rp.getHeight() > 0 ? rp.getHeight() : jw.getHeight());
+            return;
+          }
+        }
+      }
+      super.addDirtyRegion(c, x, y, w, h);
+    }
+
+    @Override public void addDirtyRegion(Window window, int x, int y, int w, int h) {
+      if (window instanceof JWindow jw && FULL_REPAINT_WINDOWS.contains(jw)
+          && jw.getWidth() > 0 && jw.getHeight() > 0) {
+        JRootPane rp = jw.getRootPane();
+        if (rp != null) {
+          super.addDirtyRegion(rp, 0, 0, rp.getWidth() > 0 ? rp.getWidth() : jw.getWidth(),
+              rp.getHeight() > 0 ? rp.getHeight() : jw.getHeight());
+          return;
+        }
+      }
+      super.addDirtyRegion(window, x, y, w, h);
+    }
+  }
 
   /**
    * @param torrent optional torrent stream behind {@code url}: its stats feed the health panel and it is
@@ -899,6 +958,7 @@ final class PlayerOverlay extends JPanel {
     detachChrome();
     spinner.setRunning(false);
     if (mpv != null) mpv.close();
+    if (watchTogether != null) { watchTogether.close(); watchTogether = null; }
     if (torrent != null) torrent.close();
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
   }
@@ -1087,23 +1147,166 @@ final class PlayerOverlay extends JPanel {
     if (eof) {
       cmd("seek", 0, "absolute");
       set("pause", false);
+      if (watchTogether != null) watchTogether.notifyLocalAction(0.0, false, true);
       return;
     }
-    set("pause", !paused);
+    boolean nextPaused = !paused;
+    set("pause", nextPaused);
+    if (watchTogether != null) watchTogether.notifyLocalAction(Double.isNaN(pos) ? 0.0 : pos, nextPaused, false);
   }
 
   private void seekRelative(double seconds) {
-    if (!seekable && fileLoaded) {
+    boolean live = fileLoaded && !(duration > 0);
+    if (!seekable && fileLoaded && !live) {
       osd("This stream can't be seeked");
       return;
     }
     cmd("seek", seconds, "relative");
+    double target = Math.max(0.0, (Double.isNaN(pos) ? 0.0 : pos) + seconds);
+    if (watchTogether != null) watchTogether.notifyLocalAction(target, paused, true);
     osd((seconds > 0 ? "+" : "\u2212") + Math.round(Math.abs(seconds)) + " s");
+  }
+
+  private void jumpToLive() {
+    if (mpv == null) return;
+    if (cacheAhead > 1.0) cmd("seek", Math.max(0, cacheAhead - 0.5), "relative");
+    else cmd("seek", 100, "absolute-percent");
+    set("pause", false);
+    osd("Back to Live");
+  }
+
+  private void switchChannelBy(int delta) {
+    ChannelGuide g = ctx == null ? null : ctx.channelGuide();
+    if (g == null || g.channels().size() <= 1) return;
+    int n = g.channels().size();
+    int next = ((g.currentIndex() + delta) % n + n) % n;
+    g.onSwitch().accept(next);
+  }
+
+  private void openChannelGuideDialog() {
+    ChannelGuide g = ctx == null ? null : ctx.channelGuide();
+    if (g == null || g.channels().isEmpty()) return;
+    JDialog dlg = new JDialog(frame, "Live TV Channels (" + g.channels().size() + ")", true);
+    dlg.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    JPanel root = new JPanel(new BorderLayout(0, 10));
+    root.setBackground(Theme.BG);
+    root.setBorder(new EmptyBorder(16, 16, 16, 16));
+
+    JTextField search = new JTextField();
+    search.setFont(Theme.font(Font.PLAIN, 14f));
+    search.setForeground(Theme.TEXT);
+    search.setCaretColor(Theme.TEXT);
+    search.setBackground(Theme.SURFACE);
+    search.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER), new EmptyBorder(8, 12, 8, 12)));
+    search.setToolTipText("Filter channels…");
+    JLabel hint = new JLabel("Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)");
+    hint.setFont(Theme.font(Font.PLAIN, 12f));
+    hint.setForeground(Theme.TEXT_MUTED);
+    JPanel north = new JPanel(new BorderLayout(0, 6));
+    north.setOpaque(false);
+    north.add(search, BorderLayout.CENTER);
+    north.add(hint, BorderLayout.SOUTH);
+    root.add(north, BorderLayout.NORTH);
+
+    record IndexedChannel(int index, ChannelItem item) {
+      @Override public String toString() {
+        String sub = item.subtitle() == null || item.subtitle().isBlank() ? "" : "  ·  " + item.subtitle();
+        return (index + 1) + ".  " + item.name() + sub;
+      }
+    }
+    DefaultListModel<IndexedChannel> lm = new DefaultListModel<>();
+    JList<IndexedChannel> jl = new JList<>(lm);
+    jl.setBackground(Theme.SURFACE);
+    jl.setForeground(Theme.TEXT);
+    jl.setSelectionBackground(Theme.alpha(Theme.DANGER, 175));
+    jl.setSelectionForeground(Color.WHITE);
+    jl.setFont(Theme.font(Font.PLAIN, 14f));
+    jl.setFixedCellHeight(38);
+    jl.setCellRenderer((l, val, idx, sel, foc) -> {
+      JLabel lbl = new JLabel((val.index() == g.currentIndex() ? "\u25CF  " : "    ") + val.toString());
+      lbl.setOpaque(true);
+      lbl.setBorder(new EmptyBorder(0, 10, 0, 10));
+      lbl.setFont(Theme.font(val.index() == g.currentIndex() ? Font.BOLD : Font.PLAIN, 14f));
+      if (sel) {
+        lbl.setBackground(Theme.alpha(Theme.DANGER, 185));
+        lbl.setForeground(Color.WHITE);
+      } else {
+        lbl.setBackground(val.index() == g.currentIndex() ? Theme.SURFACE_ALT : Theme.SURFACE);
+        lbl.setForeground(val.index() == g.currentIndex() ? Theme.GOLD_BRIGHT : Theme.TEXT);
+      }
+      return lbl;
+    });
+
+    Runnable fill = () -> {
+      String q = search.getText().trim().toLowerCase(Locale.ROOT);
+      lm.clear();
+      int selIdx = -1;
+      for (int i = 0; i < g.channels().size(); i++) {
+        ChannelItem ch = g.channels().get(i);
+        if (q.isEmpty() || ch.name().toLowerCase(Locale.ROOT).contains(q)
+            || (ch.subtitle() != null && ch.subtitle().toLowerCase(Locale.ROOT).contains(q))) {
+          if (i == g.currentIndex()) selIdx = lm.size();
+          lm.addElement(new IndexedChannel(i, ch));
+        }
+      }
+      if (!lm.isEmpty()) {
+        jl.setSelectedIndex(selIdx >= 0 ? selIdx : 0);
+        jl.ensureIndexIsVisible(jl.getSelectedIndex());
+      }
+    };
+    search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+      @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { fill.run(); }
+      @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { fill.run(); }
+      @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { fill.run(); }
+    });
+    Runnable pick = () -> {
+      IndexedChannel ic = jl.getSelectedValue();
+      if (ic == null) return;
+      dlg.dispose();
+      if (ic.index() != g.currentIndex()) g.onSwitch().accept(ic.index());
+    };
+    jl.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e)) pick.run();
+      }
+    });
+    search.addActionListener(e -> pick.run());
+    search.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "down");
+    search.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), "up");
+    search.getActionMap().put("down", new AbstractAction() {
+      @Override public void actionPerformed(ActionEvent e) {
+        int n = lm.size();
+        if (n > 0) {
+          int i = Math.min(n - 1, jl.getSelectedIndex() + 1);
+          jl.setSelectedIndex(i); jl.ensureIndexIsVisible(i);
+        }
+      }
+    });
+    search.getActionMap().put("up", new AbstractAction() {
+      @Override public void actionPerformed(ActionEvent e) {
+        if (!lm.isEmpty()) {
+          int i = Math.max(0, jl.getSelectedIndex() - 1);
+          jl.setSelectedIndex(i); jl.ensureIndexIsVisible(i);
+        }
+      }
+    });
+    root.add(Theme.modernScroll(jl, false), BorderLayout.CENTER);
+    dlg.setContentPane(root);
+    dlg.setSize(520, Math.min(620, Math.max(380, frame.getHeight() - 100)));
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
+        JComponent.WHEN_IN_FOCUSED_WINDOW);
+    fill.run();
+    SwingUtilities.invokeLater(search::requestFocusInWindow);
+    dlg.setVisible(true);
   }
 
   private void seekTo(double seconds) {
     if (!seekable && fileLoaded) return;
-    cmd("seek", Math.max(0, seconds), "absolute");
+    double target = Math.max(0.0, seconds);
+    cmd("seek", target, "absolute");
+    if (watchTogether != null) watchTogether.notifyLocalAction(target, paused, true);
   }
 
   private void changeVolume(double delta) {
@@ -1294,7 +1497,10 @@ final class PlayerOverlay extends JPanel {
     if (torrent == null) return;
     TorrentStreamer.Stats s = torrentStats;
     int level = healthLevel(s, neededRate(), cacheAhead);
-    signalChip.set(level, s == null ? "Connecting\u2026" : s.peers() + (s.peers() == 1 ? " peer" : " peers"));
+    String nextText = s == null ? "Connecting\u2026" : s.peers() + (s.peers() == 1 ? " peer" : " peers");
+    boolean textChanged = !nextText.equals(signalChip.getText());
+    signalChip.set(level, nextText);
+    if (textChanged && floating && topRight.isVisible()) chromeLayer.relayout();
     signalChip.setToolTipText(s == null ? "Torrent health" : healthName(level) + " \u00B7 " + s.peers() + " peers ("
         + s.seeds() + " seeds) \u00B7 \u2193 " + rate(s.downloadRate()) + " \u00B7 \u2191 " + rate(s.uploadRate()));
   }
@@ -1336,6 +1542,17 @@ final class PlayerOverlay extends JPanel {
       info.addActionListener(e -> toggleSide("stream"));
       topRight.add(nf(info));
     }
+    wtBtn.setToolTipText("Watch Together (Syncplay room)");
+    wtBtn.addActionListener(e -> openWatchTogetherDialog());
+    topRight.add(nf(wtBtn));
+
+    if (ctx != null && ctx.channelGuide() != null && !ctx.channelGuide().channels().isEmpty()) {
+      channelsBtn.withIcon(Theme.Icon.TV);
+      channelsBtn.setToolTipText("Browse & switch Live TV channels (G)");
+      channelsBtn.addActionListener(e -> openChannelGuideDialog());
+      topRight.add(nf(channelsBtn));
+    }
+
     if (ctx != null && !ctx.qualities().isEmpty()) {
       qualityBtn.setText("Quality: " + ctx.currentQuality());
       qualityBtn.compact();
@@ -1385,6 +1602,236 @@ final class PlayerOverlay extends JPanel {
     stage.add(videoCanvas, BorderLayout.CENTER);
     add(stage, BorderLayout.CENTER);
     addMouseMotionListener(ma);
+  }
+
+  private void openWatchTogetherDialog() {
+    JDialog dlg = new JDialog(frame, "Watch Together", true);
+    dlg.setResizable(false);
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(Theme.BG);
+    root.setBorder(new EmptyBorder(16, 16, 16, 16));
+
+    Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    card.setLayout(new BorderLayout(0, 14));
+    card.setBorder(new EmptyBorder(20, 22, 18, 22));
+
+    WatchTogetherClient active = watchTogether;
+    JLabel head = new JLabel(active != null && active.isConnected()
+        ? "Watch Together  \u00B7  " + active.room() : "Watch Together (Syncplay)");
+    head.setFont(Theme.font(Font.BOLD, 17f));
+    head.setForeground(Theme.TEXT);
+    card.add(head, BorderLayout.NORTH);
+
+    JPanel body = new JPanel();
+    body.setOpaque(false);
+    body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    foot.setOpaque(false);
+
+    if (active != null && active.isConnected()) {
+      JLabel srv = new JLabel("Server: " + active.server());
+      srv.setFont(Theme.font(Font.PLAIN, 12.5f));
+      srv.setForeground(Theme.TEXT_MUTED);
+      srv.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+      List<String> mems = active.members();
+      JLabel who = new JLabel("Watching (" + mems.size() + "): " + String.join(", ", mems));
+      who.setFont(Theme.font(Font.BOLD, 13f));
+      who.setForeground(Theme.TEXT);
+      who.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+      JTextField chatIn = new JTextField();
+      chatIn.setBackground(Theme.BG);
+      chatIn.setForeground(Theme.TEXT);
+      chatIn.setCaretColor(Theme.GOLD);
+      chatIn.setBorder(BorderFactory.createCompoundBorder(
+          BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(8, 10, 8, 10)));
+      Theme.PillButton sendBtn = new Theme.PillButton("Send", Theme.PillButton.Style.OUTLINE).compact();
+      Runnable sendChat = () -> {
+        String txt = chatIn.getText().trim();
+        if (!txt.isEmpty()) {
+          active.sendChat(txt);
+          osd("You: " + txt);
+          chatIn.setText("");
+        }
+      };
+      chatIn.addActionListener(e -> sendChat.run());
+      sendBtn.addActionListener(e -> sendChat.run());
+      JPanel chatRow = new JPanel(new BorderLayout(8, 0));
+      chatRow.setOpaque(false);
+      chatRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+      chatRow.add(chatIn, BorderLayout.CENTER);
+      chatRow.add(sendBtn, BorderLayout.EAST);
+
+      body.add(srv);
+      body.add(Box.createVerticalStrut(8));
+      body.add(who);
+      body.add(Box.createVerticalStrut(14));
+      body.add(chatRow);
+
+      Theme.PillButton copyBtn = new Theme.PillButton("Copy Room", Theme.PillButton.Style.OUTLINE).compact();
+      copyBtn.addActionListener(e -> {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+            new java.awt.datatransfer.StringSelection(active.room()), null);
+        copyBtn.setText("Copied!");
+      });
+      Theme.PillButton leaveBtn = new Theme.PillButton("Leave Room", Theme.PillButton.Style.OUTLINE).compact();
+      leaveBtn.addActionListener(e -> {
+        active.close();
+        watchTogether = null;
+        wtBtn.setText("Watch Together");
+        if (floating && topRight.isVisible()) chromeLayer.relayout();
+        chromeLayer.relayout();
+        osd("Left Watch Together room");
+        dlg.dispose();
+      });
+      Theme.PillButton closeBtn = new Theme.PillButton("Done", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+      closeBtn.addActionListener(e -> dlg.dispose());
+      foot.add(copyBtn);
+      foot.add(leaveBtn);
+      foot.add(closeBtn);
+    } else {
+      JTextField serverIn = wtField(prefs.getProperty("wt.server", "syncplay.pl:8999"));
+      JTextField roomIn = wtField(prefs.getProperty("wt.room", "cosmi-" + (1000 + new java.util.Random().nextInt(9000))));
+      JTextField userIn = wtField(prefs.getProperty("wt.user", System.getProperty("user.name", "CosmiStream")));
+      JPasswordField passIn = new JPasswordField(prefs.getProperty("wt.pass", ""));
+      passIn.setBackground(Theme.BG);
+      passIn.setForeground(Theme.TEXT);
+      passIn.setCaretColor(Theme.GOLD);
+      passIn.setBorder(BorderFactory.createCompoundBorder(
+          BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+
+      Theme.PillButton randBtn = new Theme.PillButton("Random", Theme.PillButton.Style.OUTLINE).compact();
+      randBtn.addActionListener(e -> roomIn.setText("cosmi-" + (1000 + new java.util.Random().nextInt(9000))));
+      JPanel roomRow = new JPanel(new BorderLayout(8, 0));
+      roomRow.setOpaque(false);
+      roomRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+      roomRow.add(roomIn, BorderLayout.CENTER);
+      roomRow.add(randBtn, BorderLayout.EAST);
+
+      body.add(wtLabel("Server (Syncplay host:port)"));
+      body.add(serverIn);
+      body.add(Box.createVerticalStrut(10));
+      body.add(wtLabel("Room name (share with friends on PC or Android/TV)"));
+      body.add(roomRow);
+      body.add(Box.createVerticalStrut(10));
+      body.add(wtLabel("Your display name"));
+      body.add(userIn);
+      body.add(Box.createVerticalStrut(10));
+      body.add(wtLabel("Server password (optional, blank for syncplay.pl)"));
+      body.add(passIn);
+
+      Theme.PillButton cancelBtn = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+      cancelBtn.addActionListener(e -> dlg.dispose());
+      Theme.PillButton joinBtn = new Theme.PillButton("Join Room", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+      joinBtn.addActionListener(e -> {
+        String srv = serverIn.getText().trim();
+        String rm = roomIn.getText().trim();
+        String usr = userIn.getText().trim();
+        String pw = new String(passIn.getPassword());
+        if (srv.isEmpty() || rm.isEmpty() || usr.isEmpty()) return;
+        prefs.setProperty("wt.server", srv);
+        prefs.setProperty("wt.room", rm);
+        prefs.setProperty("wt.user", usr);
+        joinWatchTogether(srv, rm, usr, pw);
+        dlg.dispose();
+      });
+      foot.add(cancelBtn);
+      foot.add(joinBtn);
+    }
+
+    card.add(body, BorderLayout.CENTER);
+    card.add(foot, BorderLayout.SOUTH);
+    root.add(card, BorderLayout.CENTER);
+    dlg.setContentPane(root);
+    dlg.setSize(470, active != null && active.isConnected() ? 235 : 375);
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.setVisible(true);
+    requestFocusInWindow();
+  }
+
+  private static JLabel wtLabel(String text) {
+    JLabel l = new JLabel(text);
+    l.setFont(Theme.font(Font.BOLD, 12f));
+    l.setForeground(Theme.TEXT_MUTED);
+    l.setAlignmentX(Component.LEFT_ALIGNMENT);
+    l.setBorder(new EmptyBorder(0, 0, 4, 0));
+    return l;
+  }
+
+  private static JTextField wtField(String value) {
+    JTextField f = new JTextField(value);
+    f.setBackground(Theme.BG);
+    f.setForeground(Theme.TEXT);
+    f.setCaretColor(Theme.GOLD);
+    f.setFont(Theme.font(Font.PLAIN, 13f));
+    f.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+    f.setAlignmentX(Component.LEFT_ALIGNMENT);
+    return f;
+  }
+
+  private void joinWatchTogether(String server, String room, String username, String password) {
+    if (watchTogether != null) watchTogether.close();
+    wtBtn.setText("Connecting\u2026");
+    chromeLayer.relayout();
+    WatchTogetherClient client = new WatchTogetherClient(server, room, username, password,
+        new WatchTogetherClient.PlaybackSnapshot() {
+          @Override public double positionSeconds() { return Double.isNaN(pos) ? 0.0 : pos; }
+          @Override public double durationSeconds() { return Double.isNaN(duration) ? 0.0 : duration; }
+          @Override public boolean isPaused() { return paused; }
+          @Override public String fileName() { return title; }
+        },
+        new WatchTogetherClient.Listener() {
+          @Override public void onConnected(String r, String u, List<String> mems) {
+            SwingUtilities.invokeLater(() -> {
+              if (stopped) return;
+              wtBtn.setText("Sync \u00B7 " + r + " (" + mems.size() + ")");
+              chromeLayer.relayout();
+              osd("Joined Watch Together: " + r);
+            });
+          }
+          @Override public void onMembersChanged(List<String> mems) {
+            SwingUtilities.invokeLater(() -> {
+              if (stopped || watchTogether == null) return;
+              wtBtn.setText("Sync \u00B7 " + watchTogether.room() + " (" + mems.size() + ")");
+              if (floating && topRight.isVisible()) chromeLayer.relayout();
+              chromeLayer.relayout();
+            });
+          }
+          @Override public void onRemoteState(double positionSec, boolean remotePaused, boolean doSeek, String setBy) {
+            SwingUtilities.invokeLater(() -> {
+              if (stopped || mpv == null) return;
+              if (doSeek) {
+                pos = positionSec;
+                cmd("seek", Math.max(0.0, positionSec), "absolute");
+              }
+              if (remotePaused != paused) {
+                set("pause", remotePaused);
+              }
+              if (setBy != null && !setBy.isBlank()) {
+                osd(setBy + (doSeek ? " seeked to " + fmt(positionSec) : (remotePaused ? " paused" : " resumed")));
+              }
+            });
+          }
+          @Override public void onNotice(String message) {
+            SwingUtilities.invokeLater(() -> { if (!stopped) osd(message); });
+          }
+          @Override public void onDisconnected(String reason) {
+            SwingUtilities.invokeLater(() -> {
+              if (stopped) return;
+              watchTogether = null;
+              wtBtn.setText("Watch Together");
+        if (floating && topRight.isVisible()) chromeLayer.relayout();
+              chromeLayer.relayout();
+              osd("Watch Together disconnected: " + reason);
+            });
+          }
+        });
+    watchTogether = client;
+    client.connectAsync();
   }
 
   /** Replaces the video canvas with a "playing in mpv's window" panel (remote-control mode). */
@@ -1479,15 +1926,25 @@ final class PlayerOverlay extends JPanel {
     left.add(volumeBar);
     left.add(Box.createHorizontalStrut(4));
     left.add(nf(speedChipBtn));
-    liveChip.setVisible(false);
-    left.add(liveChip);
+    liveJumpBtn.setToolTipText("Jump back to Live edge (L)");
+    liveJumpBtn.addActionListener(e -> jumpToLive());
+    liveJumpBtn.setVisible(false);
+    left.add(nf(liveJumpBtn));
     left.add(vlcBadge);
+
+    boolean hasChannels = ctx != null && ctx.channelGuide() != null && ctx.channelGuide().channels().size() > 1;
+    prevChBtn.setToolTipText("Previous channel (PgDn / P)");
+    prevChBtn.addActionListener(e -> switchChannelBy(-1));
+    nextChBtn.setToolTipText("Next channel (PgUp / N)");
+    nextChBtn.addActionListener(e -> switchChannelBy(1));
 
     JPanel center = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
     center.setOpaque(false);
+    if (hasChannels) center.add(nf(prevChBtn));
     center.add(nf(back10));
     center.add(nf(playBtn));
     center.add(nf(fwd10));
+    if (hasChannels) center.add(nf(nextChBtn));
 
     skipIntroBtn.compact();
     skipIntroBtn.withIcon(Theme.Icon.SKIP_NEXT);
@@ -1973,7 +2430,14 @@ final class PlayerOverlay extends JPanel {
     else if (showRemaining) remainingLabel.setText("-" + fmt(Math.max(0, duration - (Double.isNaN(cur) ? 0 : cur))));
     else remainingLabel.setText(fmt(duration));
     seekRow.setVisible(!live);
-    liveChip.setVisible(live);
+    liveJumpBtn.setVisible(live);
+    if (live) {
+      double behind = Math.max(0.0, cacheAhead);
+      String liveText = (paused || behind >= 5.0)
+          ? "\u25CF  GO LIVE (\u2212" + fmt(behind) + ")"
+          : "\u25CF  LIVE";
+      if (!liveText.equals(liveJumpBtn.getText())) liveJumpBtn.setText(liveText);
+    }
 
     String chip = !fileLoaded ? (mpv == null ? "Starting" : "Loading")
         : buffering ? (bufferingState >= 0 ? "Buffering " + bufferingState + "%" : "Buffering")
@@ -2057,8 +2521,18 @@ final class PlayerOverlay extends JPanel {
     bind(im, am, "CLOSE_BRACKET", "faster", () -> stepSpeed(1));
     bind(im, am, "S", "screenshot", this::takeScreenshot);
     bind(im, am, "I", "skipIntro", () -> { if (skipIntroBtn.isVisible()) skipIntro(); });
-    bind(im, am, "PAGE_UP", "nextChapter", () -> cmd("add", "chapter", 1));
-    bind(im, am, "PAGE_DOWN", "prevChapter", () -> cmd("add", "chapter", -1));
+    bind(im, am, "L", "jumpLive", () -> { if (fileLoaded && !(duration > 0)) jumpToLive(); });
+    bind(im, am, "G", "channelGuide", this::openChannelGuideDialog);
+    bind(im, am, "N", "nextChannel", () -> switchChannelBy(1));
+    bind(im, am, "P", "prevChannel", () -> switchChannelBy(-1));
+    bind(im, am, "PAGE_UP", "nextChapter", () -> {
+      if (ctx != null && ctx.channelGuide() != null) switchChannelBy(1);
+      else cmd("add", "chapter", 1);
+    });
+    bind(im, am, "PAGE_DOWN", "prevChapter", () -> {
+      if (ctx != null && ctx.channelGuide() != null) switchChannelBy(-1);
+      else cmd("add", "chapter", -1);
+    });
     bind(im, am, "T", "tracks", () -> toggleSide("tracks"));
     bind(im, am, "ESCAPE", "escape", () -> {
       if (fullscreen) setFullscreen(false);
@@ -2163,6 +2637,8 @@ final class PlayerOverlay extends JPanel {
     if (translucent) {
       try {
         w.setBackground(new Color(0, 0, 0, 0));
+        w.getRootPane().setOpaque(false);
+        w.getLayeredPane().setOpaque(false);
       } catch (RuntimeException | Error ex) { // per-pixel translucency refused: cards are drawn solid
         chromeLayer.solid = true;
       }
@@ -2172,6 +2648,10 @@ final class PlayerOverlay extends JPanel {
     chromeLayer.setOpaque(false);
     w.setContentPane(chromeLayer);
     chromeWindow = w;
+    if (translucent && !chromeLayer.solid) {
+      ensureChromeRepaintManager();
+      FULL_REPAINT_WINDOWS.add(w);
+    }
 
     chromeFollower = new java.awt.event.ComponentAdapter() {
       @Override public void componentResized(java.awt.event.ComponentEvent e) { syncChrome(); }
@@ -2206,6 +2686,7 @@ final class PlayerOverlay extends JPanel {
 
   private void detachChrome() {
     if (chromeWindow == null) return;
+    FULL_REPAINT_WINDOWS.remove(chromeWindow);
     removeComponentListener(chromeFollower);
     frame.removeComponentListener(chromeFollower);
     frame.removeWindowListener(frameWatcher);
@@ -2667,11 +3148,18 @@ final class PlayerOverlay extends JPanel {
       } else {
         boolean seeThrough = translucent && !chromeLayer.solid;
         Color base = getBackground();
-        int alpha = this == sidePanel ? 238 : 205;
+        int alpha = this == sidePanel ? 238 : 208;
         RoundRectangle2D shape = new RoundRectangle2D.Float(0, 0, w, h, CARD_RADIUS, CARD_RADIUS);
-        g2.setColor(seeThrough ? Theme.alpha(base, alpha) : base);
-        g2.fill(shape);
-        g2.setColor(Theme.alpha(Theme.TEXT, 18));
+        if (seeThrough) {
+          g2.setComposite(AlphaComposite.Src);
+          g2.setColor(Theme.alpha(base, alpha));
+          g2.fill(shape);
+          g2.setComposite(AlphaComposite.SrcOver);
+        } else {
+          g2.setColor(base);
+          g2.fill(shape);
+        }
+        g2.setColor(Theme.alpha(Theme.TEXT, 30));
         g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, CARD_RADIUS, CARD_RADIUS));
       }
       g2.dispose();
@@ -2686,6 +3174,15 @@ final class PlayerOverlay extends JPanel {
     ChromeLayer() {
       super(null);
       setOpaque(false);
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      if (translucent && !solid) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.Clear);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.dispose();
+      }
     }
 
     /** Re-positions the cards and re-applies the window shape (call after any card's visibility/size changes). */

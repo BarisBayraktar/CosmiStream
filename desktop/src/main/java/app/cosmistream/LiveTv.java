@@ -1107,12 +1107,51 @@ final class LiveTv {
   // =========================================================================================================
 
   void play(Channel c) {
+    List<Channel> currentList = new ArrayList<>();
+    for (int i = 0; i < model.size(); i++) currentList.add(model.get(i));
+    if (currentList.isEmpty()) currentList.addAll(loaded);
+    int idx = -1;
+    for (int i = 0; i < currentList.size(); i++) {
+      if (currentList.get(i).key().equals(c.key())) { idx = i; break; }
+    }
+    if (idx < 0) {
+      currentList.add(0, c);
+      idx = 0;
+    }
+    playFromList(currentList, idx);
+  }
+
+  private void playFromList(List<Channel> channels, int index) {
+    if (channels.isEmpty() || index < 0 || index >= channels.size()) return;
+    Channel c = channels.get(index);
+    List<PlayerOverlay.ChannelItem> guideItems = new ArrayList<>(channels.size());
+    for (Channel ch : channels) {
+      String sub = ch.info() != null && !ch.info().isBlank() ? ch.info() : ch.group();
+      guideItems.add(new PlayerOverlay.ChannelItem(ch.name(), sub == null ? "" : sub));
+    }
+    PlayerOverlay.ChannelGuide guide = new PlayerOverlay.ChannelGuide(guideItems, index,
+        nextIdx -> playFromList(channels, nextIdx));
+    PlayerOverlay.Context liveCtx = new PlayerOverlay.Context() {
+      @Override public void onLoaded(PlayerOverlay.Source src) {}
+      @Override public void onProgress(double positionSec, boolean paused, String event) {}
+      @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
+                                         java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
+      @Override public List<String> qualities() { return List.of(); }
+      @Override public String currentQuality() { return ""; }
+      @Override public void onQuality(String quality, double positionSec, PlayerOverlay.TrackRef audio,
+                                      PlayerOverlay.TrackRef subtitle, java.util.function.Consumer<PlayerOverlay.Source> next) {
+        next.accept(null);
+      }
+      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) { answer.accept(null); }
+      @Override public void onStop(double positionSec, double durationSec, boolean ended) {}
+      @Override public PlayerOverlay.ChannelGuide channelGuide() { return guide; }
+    };
     if (c.plutoId() != null) {
       Thread t = new Thread(() -> {
         try {
           String url = pluto.streamUrl(c.plutoId());
           SwingUtilities.invokeLater(() -> app.playInApp(c.name(), "Pluto TV  ·  Live",
-              new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Pluto TV"), null, null));
+              new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Pluto TV"), null, liveCtx));
         } catch (IOException | RuntimeException ex) {
           String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
           SwingUtilities.invokeLater(() -> app.showError("Couldn't start the Pluto TV channel:\n" + msg));
@@ -1126,7 +1165,7 @@ final class LiveTv {
     if (c.userAgent() != null && !c.userAgent().isBlank()) props.put("user-agent", c.userAgent());
     if (c.referrer() != null && !c.referrer().isBlank()) props.put("referrer", c.referrer());
     app.playInApp(c.name(), "Live TV" + (c.group() == null || c.group().isBlank() ? "" : "  ·  " + c.group()),
-        new PlayerOverlay.Source(c.url(), props, List.of(), 0, "Live"), null, null);
+        new PlayerOverlay.Source(c.url(), props, List.of(), 0, "Live"), null, liveCtx);
   }
 
   private void toggleFavourite(Channel c) {

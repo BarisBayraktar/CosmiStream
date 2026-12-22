@@ -1,0 +1,3 @@
+- Built-in Watch Together rooms (Syncplay protocol) across Desktop, Android, and Android TV with synced play/pause/seek, live members, and quick chat
+- Live TV timeshift (pause, rewind/forward in cache, and jump back to Live) plus easy in-player channel surfing (Prev/Next channel, channel picker, and TV remote CH+/CH-/Guide keys)
+- Clear watched and in-progress indicators on episode cards and seasons (local watched history without needing Trakt, synced in backups, 1-tap/D-pad toggle, and full-season mark watched)

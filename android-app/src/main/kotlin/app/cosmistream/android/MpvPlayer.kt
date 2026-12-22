@@ -430,9 +430,10 @@ class MpvPlayer(
                 m.setOptionString("user-agent", USER_AGENT)
                 m.setOptionString("network-timeout", "120")
                 m.setOptionString("cache", "yes")
-                m.setOptionString("demuxer-max-bytes", "${64 * 1024 * 1024}")
-                m.setOptionString("demuxer-max-back-bytes", "${32 * 1024 * 1024}")
+                m.setOptionString("demuxer-max-bytes", "${96 * 1024 * 1024}")
+                m.setOptionString("demuxer-max-back-bytes", "${96 * 1024 * 1024}")
                 m.setOptionString("demuxer-readahead-secs", "30")
+                m.setOptionString("force-seekable", "yes")
                 m.setOptionString("force-window", "no")
                 m.setOptionString("idle", "yes")
                 m.setOptionString("keep-open", "yes")
@@ -622,7 +623,37 @@ class MpvPlayer(
         mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", target / 1000.0), "absolute"))
     }
 
-    fun seekBy(deltaMs: Long) = seekTo(positionMs + deltaMs)
+    fun seekBy(deltaMs: Long) {
+        if (released || !fileLoaded) return
+        if (usingVlc) {
+            vlc?.seekTo((positionMs + deltaMs).coerceAtLeast(0L))
+            syncFromVlc()
+            return
+        }
+        if (durationMs <= 0L) {
+            // Live TV timeshift: seek relatively inside mpv's demuxer cache buffer.
+            mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", deltaMs / 1000.0), "relative"))
+            return
+        }
+        seekTo(positionMs + deltaMs)
+    }
+
+    /** Jumps back to the live edge of a timeshifted live stream and resumes playback. */
+    fun jumpToLive() {
+        if (released || !fileLoaded) return
+        if (usingVlc) {
+            vlc?.play()
+            syncFromVlc()
+            return
+        }
+        val behindMs = (bufferedToMs - positionMs).coerceAtLeast(0L)
+        if (behindMs > 1_000L) {
+            mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", (behindMs - 500L) / 1000.0), "relative"))
+        } else {
+            mpv?.command(arrayOf("seek", "100", "absolute-percent"))
+        }
+        mpv?.setPropertyBoolean("pause", false)
+    }
 
     /** [type] "video" / "audio" / "sub"; null id turns the track type off. */
     fun selectTrack(type: String, id: Int?) {
@@ -872,7 +903,7 @@ class MpvPlayer(
     companion object {
         private const val TAG = "CosmiStreamMpv"
         private const val VO = "gpu"
-        private const val USER_AGENT = "CosmiStream-Android/0.1.0-alpha.6"
+        private const val USER_AGENT = "CosmiStream-Android/0.1.0-alpha.7"
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         private val HTTP_STATUS = Regex("""(?:HTTP error|Server returned|HTTP/\d(?:\.\d)?)\s+([45])(\d\d|XX)""", RegexOption.IGNORE_CASE)

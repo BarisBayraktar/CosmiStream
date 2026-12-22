@@ -3092,13 +3092,31 @@ public final class CosmiStream {
     }
     static ContinueEntry decode(String s) {
       String[] p = s.split(",");
-      if (p.length != 6 || !p[0].matches("tt\\d+")) return null;
+      if (p.length != 6 || p[0].isBlank()) return null;
       try {
         return new ContinueEntry(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]),
             Double.parseDouble(p[3]), Double.parseDouble(p[4]), Long.parseLong(p[5]));
       } catch (NumberFormatException ex) {
         return null;
       }
+    }
+  }
+
+  /** Playback progress in [0, 1] for a specific episode (or movie when season == 0), else 0. */
+  private double episodeProgressFor(String itemId, int season, int episode) {
+    if (itemId == null || itemId.isBlank()) return 0.0;
+    for (ContinueEntry e : continueEntries()) {
+      if (itemId.equals(e.id()) && e.season() == season && e.episode() == episode) return e.progress();
+    }
+    return 0.0;
+  }
+
+  /** Marks every episode in {@code season} of {@code item} watched or unwatched. */
+  private void setSeasonWatched(MediaCatalog.MediaCard item, int season, boolean watched) {
+    List<MediaCatalog.EpisodeItem> eps = MediaCatalog.episodesFor(item, season);
+    if (eps.isEmpty()) return;
+    for (MediaCatalog.EpisodeItem ep : eps) {
+      setWatched(item.id() + ":" + ep.season() + ":" + ep.episode(), watched, true);
     }
   }
 
@@ -3135,7 +3153,7 @@ public final class CosmiStream {
    * (finished movies drop out; series stay so new episodes show up).
    */
   private PlayerOverlay.Context continueContext(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep) {
-    if (item == null || item.id() == null || !item.id().matches("tt\\d+") || MediaCatalog.isSample(item)) return null;
+    if (item == null || item.id() == null || item.id().isBlank() || MediaCatalog.isSample(item)) return null;
     int season = ep != null ? ep.season() : 0;
     int episode = ep != null ? ep.episode() : 0;
     double[] last = {0, 0};
@@ -3159,7 +3177,7 @@ public final class CosmiStream {
       @Override public void onStop(double positionSec, double durationSec, boolean ended) {
         double pos = positionSec > 0 ? positionSec : last[0];
         last[1] = durationSec;
-        boolean done = ended || (durationSec > 0 && pos / durationSec > 0.92);
+        boolean done = ended || (durationSec > 0 && pos / durationSec >= 0.85);
         SwingUtilities.invokeLater(() -> {
           if (pos < 5 && !done) return; // barely started: keep whatever was there before
           ContinueEntry e = new ContinueEntry(item.id(), season, episode, done ? durationSec : pos,
@@ -3170,6 +3188,7 @@ public final class CosmiStream {
             setWatched(season > 0 ? item.id() + ":" + season + ":" + episode : item.id(), true, !traktOn("scrobble"));
           }
           if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
+          if (item.id().equals(detailsItemId)) showDetailsPage(item, season > 0 ? season : 1, null);
         });
       }
     };
@@ -3518,7 +3537,7 @@ public final class CosmiStream {
         col.add(detailsHeading("Seasons"));
         JPanel row = flushRow(16);
         for (int s : seasons) row.add(seasonCard(item, s, s == season));
-        col.add(fullWidth(horizontalScroller(row, 262)));
+        col.add(fullWidth(horizontalScroller(row, 286)));
       } else {
         col.add(Box.createVerticalStrut(44));
       }
@@ -3920,9 +3939,17 @@ public final class CosmiStream {
     return true;
   }
 
-  /** Season tile: the season's first-episode still cropped to a poster, "Season N" underneath. */
+  /** Season tile: the season's first-episode still cropped to a poster, "Season N" underneath, plus watched badge. */
   private JComponent seasonCard(MediaCatalog.MediaCard item, int season, boolean selected) {
     String still = thumbnailOf(item, season, 1);
+    List<MediaCatalog.EpisodeItem> seasonEps = MediaCatalog.episodesFor(item, season);
+    int totalEps = seasonEps.size();
+    int watchedEps = 0;
+    for (MediaCatalog.EpisodeItem ep : seasonEps) {
+      if (ep.watched() || watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode())) watchedEps++;
+    }
+    final int total = totalEps;
+    final int done = watchedEps;
     boolean[] hov = {false};
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
@@ -3936,6 +3963,22 @@ public final class CosmiStream {
         if (!paintCover(a, still, 2, 2, w - 4, ph - 4)) paintArt(a, item, 2, 2, w - 4, ph - 4, false);
         a.setPaint(new GradientPaint(0, ph * 0.55f, new Color(0, 0, 0, 0), 0, ph, new Color(0, 0, 0, 170)));
         a.fill(art);
+        if (total > 0 && done >= total) {
+          a.setColor(new Color(34, 197, 94, 235));
+          a.fillOval(w - 38, 12, 26, 26);
+          Theme.drawIcon(a, Theme.Icon.CHECK, w - 32, 18, 14, Color.WHITE);
+        } else if (done > 0) {
+          String badge = done + "/" + total;
+          a.setFont(Theme.font(Font.BOLD, 11.5f));
+          FontMetrics bfm = a.getFontMetrics();
+          int bw = bfm.stringWidth(badge) + 16;
+          a.setColor(new Color(0, 0, 0, 190));
+          a.fillRoundRect(w - bw - 10, 12, bw, 22, 11, 11);
+          a.setColor(new Color(255, 255, 255, 65));
+          a.drawRoundRect(w - bw - 10, 12, bw, 22, 11, 11);
+          a.setColor(Color.WHITE);
+          a.drawString(badge, w - bw - 2, 27);
+        }
         a.setColor(Color.WHITE);
         a.setFont(Theme.font(Font.BOLD, 30f));
         String big = season == 0 ? "SP" : String.valueOf(season);
@@ -3954,22 +3997,43 @@ public final class CosmiStream {
         g2.dispose();
       }
     };
-    c.setPreferredSize(new Dimension(160, 160 * 3 / 2 + 36));
+    c.setPreferredSize(new Dimension(160, 160 * 3 / 2 + 38));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { if (!selected) showDetailsPage(item, season, null); }
+      @Override public void mousePressed(MouseEvent e) { maybePopup(e); }
+      @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
+      private void maybePopup(MouseEvent e) {
+        if (!e.isPopupTrigger() || total == 0) return;
+        JPopupMenu menu = new JPopupMenu();
+        String sLabel = season == 0 ? "Specials" : "Season " + season;
+        boolean allDone = done >= total;
+        JMenuItem mi = new JMenuItem(allDone ? "Mark " + sLabel + " unwatched" : "Mark " + sLabel + " watched");
+        mi.addActionListener(ev -> {
+          setSeasonWatched(item, season, !allDone);
+          showDetailsPage(item, season, null);
+        });
+        menu.add(mi);
+        menu.show(c, e.getX(), e.getY());
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e) && !selected) showDetailsPage(item, season, null);
+      }
     });
     return c;
   }
 
-  /** Landscape episode card: still, "S1 E1" chip, title, synopsis, runtime / IMDb / air date, watched mark. */
+  /** Landscape episode card: still, "S1 E1" chip, title, synopsis, runtime / IMDb / air date, watched & progress indicators. */
   private JComponent episodeCard(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep, boolean selected) {
     String still = thumbnailOf(item, ep.season(), ep.episode());
-    String rating = Cinemeta.EPISODE_RATING.get(item.id() + ":" + ep.season() + ":" + ep.episode());
-    boolean watched = ep.watched() || watchedIds.contains(item.id() + ":" + ep.season() + ":" + ep.episode());
+    String epKey = item.id() + ":" + ep.season() + ":" + ep.episode();
+    String rating = Cinemeta.EPISODE_RATING.get(epKey);
+    boolean watched = ep.watched() || watchedIds.contains(epKey);
+    double progress = watched ? 0.0 : episodeProgressFor(item.id(), ep.season(), ep.episode());
     boolean[] hov = {false};
+    boolean[] badgeHov = {false};
+    Rectangle[] badgeBounds = {new Rectangle(0, 0, 0, 0)};
     List<String> lines = new ArrayList<>();
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
@@ -3984,8 +4048,12 @@ public final class CosmiStream {
         a.setColor(Theme.SURFACE);
         a.fillRect(0, 0, w, h);
         if (!paintCover(a, still, 0, 0, w, h)) paintArt(a, item, 0, 0, w, h, true);
+        if (watched) {
+          a.setColor(new Color(0, 0, 0, 88));
+          a.fillRect(0, 0, w, h);
+        }
         a.setPaint(new LinearGradientPaint(0, 0, 0, h, new float[]{0f, 0.22f, 0.55f, 1f},
-            new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 10), new Color(0, 0, 0, 175), new Color(0, 0, 0, 230)}));
+            new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 10), new Color(0, 0, 0, 175), new Color(0, 0, 0, 232)}));
         a.fillRect(0, 0, w, h);
         int x = 18;
         // chip
@@ -3999,6 +4067,7 @@ public final class CosmiStream {
         a.drawString(code, x + 9, cy + 16);
         // title
         a.setFont(Theme.font(Font.BOLD, 19f));
+        a.setColor(watched ? new Color(225, 227, 232) : Color.WHITE);
         a.drawString(ellipsize(ep.title(), a.getFontMetrics(), w - 2 * x), x, cy + 50);
         // synopsis, 3 lines
         a.setFont(Theme.font(Font.PLAIN, 14f));
@@ -4010,7 +4079,7 @@ public final class CosmiStream {
           ly += 20;
         }
         // footer
-        int fy = h - 16;
+        int fy = h - (progress > 0.02 ? 20 : 16);
         a.setFont(Theme.font(Font.PLAIN, 14f));
         FontMetrics ff = a.getFontMetrics();
         int fx = x;
@@ -4036,10 +4105,63 @@ public final class CosmiStream {
           a.setColor(Color.WHITE);
           a.drawString(ep.airDate(), w - x - a.getFontMetrics().stringWidth(ep.airDate()), fy);
         }
+        // Top-right watched / resume / quick-mark pill
         if (watched) {
+          String tag = "WATCHED";
+          a.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics tf = a.getFontMetrics();
+          int bw = tf.stringWidth(tag) + 34;
+          int bh = 26;
+          int bx = w - bw - 14;
+          int by = 14;
+          badgeBounds[0] = new Rectangle(bx, by, bw, bh);
+          a.setColor(badgeHov[0] ? new Color(22, 163, 74, 245) : new Color(34, 197, 94, 230));
+          a.fillRoundRect(bx, by, bw, bh, 13, 13);
+          Theme.drawIcon(a, Theme.Icon.CHECK, bx + 9, by + 6, 14, Color.WHITE);
+          a.setColor(Color.WHITE);
+          a.drawString(tag, bx + 26, by + 17);
+        } else if (progress > 0.02) {
+          int pct = Math.min(99, Math.max(1, (int) Math.round(progress * 100)));
+          String tag = badgeHov[0] ? "Mark watched" : (pct + "% · RESUME");
+          a.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics tf = a.getFontMetrics();
+          int bw = tf.stringWidth(tag) + 22;
+          int bh = 26;
+          int bx = w - bw - 14;
+          int by = 14;
+          badgeBounds[0] = new Rectangle(bx, by, bw, bh);
+          a.setColor(badgeHov[0] ? Theme.alpha(Theme.DANGER, 235) : new Color(0, 0, 0, 195));
+          a.fillRoundRect(bx, by, bw, bh, 13, 13);
+          a.setColor(Theme.alpha(Theme.DANGER, 210));
+          a.drawRoundRect(bx, by, bw, bh, 13, 13);
+          a.setColor(Color.WHITE);
+          a.drawString(tag, bx + 11, by + 17);
+        } else if (hov[0]) {
+          String tag = "Mark watched";
+          a.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics tf = a.getFontMetrics();
+          int bw = tf.stringWidth(tag) + 32;
+          int bh = 26;
+          int bx = w - bw - 14;
+          int by = 14;
+          badgeBounds[0] = new Rectangle(bx, by, bw, bh);
+          a.setColor(badgeHov[0] ? Theme.alpha(Theme.DANGER, 230) : new Color(0, 0, 0, 180));
+          a.fillRoundRect(bx, by, bw, bh, 13, 13);
+          a.setColor(new Color(255, 255, 255, 70));
+          a.drawRoundRect(bx, by, bw, bh, 13, 13);
+          Theme.drawIcon(a, Theme.Icon.CHECK, bx + 9, by + 6, 13, Color.WHITE);
+          a.setColor(Color.WHITE);
+          a.drawString(tag, bx + 25, by + 17);
+        } else {
+          badgeBounds[0] = new Rectangle(0, 0, 0, 0);
+        }
+        // Bottom progress bar for in-progress episodes
+        if (progress > 0.02) {
+          int barH = 5;
+          a.setColor(new Color(255, 255, 255, 55));
+          a.fillRect(0, h - barH, w, barH);
           a.setColor(Theme.DANGER);
-          a.fillOval(w - 40, 14, 24, 24);
-          Theme.drawIcon(a, Theme.Icon.CHECK, w - 35, 19, 14, Color.WHITE);
+          a.fillRect(0, h - barH, Math.max(8, (int) Math.round(w * progress)), barH);
         }
         a.dispose();
         if (selected || hov[0]) {
@@ -4052,12 +4174,52 @@ public final class CosmiStream {
     };
     c.setPreferredSize(new Dimension(440, 250));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(null);
-    c.addMouseListener(new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
-      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { showDetailsPage(item, ep.season(), ep); }
-    });
+    c.setToolTipText(watched ? "Watched · click badge or right-click to toggle" : "Click to view streams · right-click to mark watched");
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; badgeHov[0] = badgeBounds[0].contains(e.getPoint()); c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; badgeHov[0] = false; c.repaint(); }
+      @Override public void mouseMoved(MouseEvent e) {
+        boolean b = badgeBounds[0].contains(e.getPoint());
+        if (b != badgeHov[0]) { badgeHov[0] = b; c.repaint(); }
+      }
+      @Override public void mousePressed(MouseEvent e) { maybePopup(e); }
+      @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
+      private void maybePopup(MouseEvent e) {
+        if (!e.isPopupTrigger()) return;
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem toggleEp = new JMenuItem(watched ? "Mark episode unwatched" : "Mark episode watched");
+        toggleEp.addActionListener(ev -> {
+          setWatched(epKey, !watched, true);
+          showDetailsPage(item, ep.season(), selected ? ep : null);
+        });
+        menu.add(toggleEp);
+        String sLabel = ep.season() == 0 ? "Specials" : "Season " + ep.season();
+        JMenuItem markSeason = new JMenuItem("Mark all of " + sLabel + " watched");
+        markSeason.addActionListener(ev -> {
+          setSeasonWatched(item, ep.season(), true);
+          showDetailsPage(item, ep.season(), selected ? ep : null);
+        });
+        menu.add(markSeason);
+        JMenuItem unmarkSeason = new JMenuItem("Mark all of " + sLabel + " unwatched");
+        unmarkSeason.addActionListener(ev -> {
+          setSeasonWatched(item, ep.season(), false);
+          showDetailsPage(item, ep.season(), selected ? ep : null);
+        });
+        menu.add(unmarkSeason);
+        menu.show(c, e.getX(), e.getY());
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        if (badgeBounds[0].width > 0 && badgeBounds[0].contains(e.getPoint())) {
+          setWatched(epKey, !watched, true);
+          showDetailsPage(item, ep.season(), selected ? ep : null);
+          return;
+        }
+        showDetailsPage(item, ep.season(), ep);
+      }
+    };
+    c.addMouseListener(ma);
+    c.addMouseMotionListener(ma);
     return c;
   }
 
