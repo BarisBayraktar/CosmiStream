@@ -1680,9 +1680,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         previewRow.addView(photoButtons)
         body.addView(previewRow, lp(MATCH, WRAP))
 
-        // Built-in avatars (Cinema + Space classics, D-pad focusable for Android TV)
-        fun addBuiltInRow(heading: String, indices: IntRange) {
-            body.addView(groupLabel(heading))
+        // Built-in avatars (two rows, D-pad focusable for Android TV)
+        body.addView(groupLabel("Built-in pictures"))
+        fun addBuiltInRow(indices: IntRange) {
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
@@ -1732,8 +1732,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             scroller.addView(row)
             body.addView(scroller, lp(MATCH, WRAP))
         }
-        addBuiltInRow("Cinema avatars", BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size)
-        addBuiltInRow("Space classics", 0 until BuiltInAvatars.CINEMA_START)
+        addBuiltInRow(BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size)
+        addBuiltInRow(0 until BuiltInAvatars.CINEMA_START)
 
         // Name field (Material outlined text field)
         body.addView(groupLabel("Name"))

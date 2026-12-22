@@ -151,7 +151,7 @@ public final class CosmiStream {
     launchArgs = List.of(args);
     Properties startPrefs = loadPrefs();
     Theme.ZOOM = zoomFor(startPrefs.getProperty("ui.zoom", "Auto")); // before any UI is built
-    Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textScale", "Auto"));
+    Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
     configureDesktopAppId();
@@ -1490,13 +1490,8 @@ public final class CosmiStream {
     builtInStack.setLayout(new BoxLayout(builtInStack, BoxLayout.Y_AXIS));
     builtInStack.setBorder(Theme.pad(4, 2, 4, 8));
     final int[] picked = {-1};
-    java.util.function.BiConsumer<String, int[]> addAvatarGroup = (heading, range) -> {
-      JLabel grpLbl = new JLabel(heading);
-      grpLbl.setFont(Theme.font(Font.BOLD, 12f));
-      grpLbl.setForeground(Theme.TEXT_MUTED);
-      grpLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-      grpLbl.setBorder(Theme.pad(builtInStack.getComponentCount() == 0 ? 0 : 12, 2, 6, 0));
-      builtInStack.add(grpLbl);
+    java.util.function.Consumer<int[]> addAvatarGroup = range -> {
+      if (builtInStack.getComponentCount() > 0) builtInStack.add(Box.createVerticalStrut(Theme.s(14)));
 
       JPanel grid = new JPanel(new GridLayout(0, 6, Theme.s(10), Theme.s(10)));
       grid.setOpaque(false);
@@ -1550,8 +1545,8 @@ public final class CosmiStream {
       grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, grid.getPreferredSize().height));
       builtInStack.add(grid);
     };
-    addAvatarGroup.accept("Cinema", new int[]{BuiltInAvatars.CINEMA_START, BuiltInAvatars.NAMES.length});
-    addAvatarGroup.accept("Space classics", new int[]{0, BuiltInAvatars.CINEMA_START});
+    addAvatarGroup.accept(new int[]{BuiltInAvatars.CINEMA_START, BuiltInAvatars.NAMES.length});
+    addAvatarGroup.accept(new int[]{0, BuiltInAvatars.CINEMA_START});
     JScrollPane builtInScroll = Theme.modernScroll(builtInStack, false);
     builtInScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
     builtInScroll.setPreferredSize(Theme.dim(480, 236));
@@ -7229,7 +7224,7 @@ public final class CosmiStream {
         Math.round(autoZoom() * 100), zoomSteps, new int[]{80, 100, 125, 150, 175, 200}));
     int[] textSteps = new int[16];
     for (int i = 0; i < textSteps.length; i++) textSteps[i] = 100 + i * 5;
-    addRow(display, scaleSliderRow("Text Size", "Extra, on top of the zoom", "ui.textScale",
+    addRow(display, scaleSliderRow("Text Size", "Extra, on top of the zoom", "ui.textExtra",
         100, textSteps, new int[]{100, 125, 150, 175}));
 
     Theme.RoundedPanel ui = settingsCard(pane, "Layout");
