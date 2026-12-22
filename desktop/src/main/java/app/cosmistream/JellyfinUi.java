@@ -312,7 +312,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JLabel l = new JLabel(homeError);
     l.setFont(Theme.font(Font.PLAIN, 13.5f));
     l.setForeground(Theme.TEXT_MUTED);
-    l.setBorder(new EmptyBorder(0, CosmiStream.SIDE_PAD, 0, 0));
+    l.setBorder(Theme.pad(0, CosmiStream.SIDE_PAD, 0, 0));
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
     slot.add(l);
     slot.add(Box.createVerticalStrut(30));
@@ -342,7 +342,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private JComponent wideRow(List<JellyfinClient.Item> items) {
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(0, CosmiStream.SIDE_PAD - 16, 0, CosmiStream.SIDE_PAD));
+    row.setBorder(Theme.pad(0, CosmiStream.SIDE_PAD - 16, 0, CosmiStream.SIDE_PAD));
     for (JellyfinClient.Item it : items) {
       row.add(wideCard(it, () -> {
         if (it.isPlayable()) play(it, it.userData.positionTicks() > 0);
@@ -355,10 +355,10 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private JComponent posterRow(List<JellyfinClient.Item> items, boolean square) {
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(0, CosmiStream.SIDE_PAD - 18, 0, CosmiStream.SIDE_PAD));
+    row.setBorder(Theme.pad(0, CosmiStream.SIDE_PAD - 18, 0, CosmiStream.SIDE_PAD));
     for (JellyfinClient.Item it : items) {
       JComponent card = posterCard(it, square, () -> open(it));
-      card.setPreferredSize(square ? new Dimension(168, 222) : new Dimension(168, 304));
+      card.setPreferredSize(square ? Theme.dim(168, 222) : Theme.dim(168, 304));
       row.add(card);
     }
     return app.horizontalScroller(row, square ? 232 : 314);
@@ -486,7 +486,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         g2.dispose();
       }
     };
-    card.setPreferredSize(square ? new Dimension(168, 222) : new Dimension(168, 304));
+    card.setPreferredSize(square ? Theme.dim(168, 222) : Theme.dim(168, 304));
     wireCard(card, hov, it, onClick);
     return card;
   }
@@ -546,7 +546,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         g2.dispose();
       }
     };
-    card.setPreferredSize(new Dimension(320, artH + 54));
+    card.setPreferredSize(new Dimension(Theme.s(320), artH + 54));
     wireCard(card, hov, it, onClick);
     return card;
   }
@@ -635,11 +635,11 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     head.setFont(Theme.font(Font.BOLD, 18f));
     head.setForeground(Theme.TEXT);
     head.setAlignmentX(Component.LEFT_ALIGNMENT);
-    head.setBorder(new EmptyBorder(0, 2, 10, 0));
+    head.setBorder(Theme.pad(0, 2, 10, 0));
     slot.add(head);
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(0, -14, 0, 0));
+    row.setBorder(Theme.pad(0, -14, 0, 0));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     for (JellyfinClient.Item v : views) row.add(libraryTile(v));
     if (views.isEmpty()) {
@@ -649,8 +649,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     }
     JScrollPane sp = Theme.modernScroll(row, true);
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-    sp.setPreferredSize(new Dimension(10, 118));
-    sp.setMaximumSize(new Dimension(Integer.MAX_VALUE, 118));
+    sp.setPreferredSize(Theme.dim(10, 118));
+    sp.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(118)));
     sp.setAlignmentX(Component.LEFT_ALIGNMENT);
     slot.add(sp);
     slot.add(Box.createVerticalStrut(18));
@@ -689,7 +689,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         g2.dispose();
       }
     };
-    tile.setPreferredSize(new Dimension(190, 106));
+    tile.setPreferredSize(Theme.dim(190, 106));
     tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     tile.setToolTipText("Open " + v.name);
     tile.addMouseListener(new MouseAdapter() {
@@ -716,7 +716,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private JPanel pageRootPanel() {
     JPanel root = new JPanel(new BorderLayout(0, 20));
     root.setOpaque(false);
-    root.setBorder(new EmptyBorder(CosmiStream.TOP_INSET + 4, CosmiStream.SIDE_PAD, 0, CosmiStream.SIDE_PAD));
+    root.setBorder(Theme.pad(CosmiStream.TOP_INSET + 4, CosmiStream.SIDE_PAD, 0, CosmiStream.SIDE_PAD));
     return root;
   }
 
@@ -742,7 +742,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     ((JPanel) head.getComponent(1)).add(count);
     root.add(head, BorderLayout.NORTH);
     Theme.WrapGrid grid = new Theme.WrapGrid(168, square ? 222 : 304, 18);
-    grid.setBorder(new EmptyBorder(0, 0, 40, 4));
+    grid.setBorder(Theme.pad(0, 0, 40, 4));
     root.add(Theme.modernScroll(grid, false), BorderLayout.CENTER);
     showPage(root);
 
@@ -885,7 +885,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         g2.dispose();
       }
     };
-    backdrop.setBorder(new EmptyBorder(CosmiStream.TOP_INSET, CosmiStream.SIDE_PAD, 28, CosmiStream.SIDE_PAD));
+    backdrop.setBorder(Theme.pad(CosmiStream.TOP_INSET, CosmiStream.SIDE_PAD, 28, CosmiStream.SIDE_PAD));
     JPanel topBar = new JPanel(new BorderLayout());
     topBar.setOpaque(false);
     Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
@@ -906,7 +906,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private JComponent detailsSkeleton(JellyfinClient.Item item) {
     JPanel backdrop = backdropPanel(item);
     Theme.ScrollColumn col = new Theme.ScrollColumn();
-    col.setBorder(new EmptyBorder(26, 4, 12, 12));
+    col.setBorder(Theme.pad(26, 4, 12, 12));
     col.add(titleLabel(item.isEpisode() && item.seriesName != null ? item.seriesName : item.name));
     col.add(Box.createVerticalStrut(14));
     col.add(muted("Loading from Jellyfin…"));
@@ -933,7 +933,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JPanel backdrop = backdropPanel(item);
 
     Theme.ScrollColumn left = new Theme.ScrollColumn();
-    left.setBorder(new EmptyBorder(26, 4, 12, 12));
+    left.setBorder(Theme.pad(26, 4, 12, 12));
     if (item.isEpisode() && item.seriesName != null) {
       JLabel series = new JLabel(item.seriesName.toUpperCase(Locale.ROOT));
       series.setFont(Theme.tracked(Font.BOLD, 13f, 0.1f));
@@ -994,7 +994,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       JPanel genreRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
       genreRow.setOpaque(false);
       genreRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-      genreRow.setBorder(new EmptyBorder(0, -8, 0, 0));
+      genreRow.setBorder(Theme.pad(0, -8, 0, 0));
       for (String g : item.genres) genreRow.add(app.glassChip(g));
       genreRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, genreRow.getPreferredSize().height));
       left.add(genreRow);
@@ -1011,7 +1011,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       syn.setWrapStyleWord(true);
       syn.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.1f));
       syn.setFont(Theme.font(Font.PLAIN, 15.5f));
-      syn.setMaximumSize(new Dimension(640, 160));
+      syn.setMaximumSize(Theme.dim(640, 160));
       syn.setAlignmentX(Component.LEFT_ALIGNMENT);
       left.add(syn);
       left.add(Box.createVerticalStrut(28));
@@ -1021,7 +1021,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
 
     JPanel split = new JPanel(new BorderLayout(36, 0));
     split.setOpaque(false);
-    split.setBorder(new EmptyBorder(14, 0, 0, 0));
+    split.setBorder(Theme.pad(14, 0, 0, 0));
     split.add(Theme.modernScroll(left, false), BorderLayout.CENTER);
     JComponent right = rightPanel(d);
     if (right != null) split.add(right, BorderLayout.EAST);
@@ -1039,7 +1039,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     if (item.isBook()) {
       Theme.PillButton dl = new Theme.PillButton("Download & open", Theme.PillButton.Style.PRIMARY_GOLD);
       dl.setFont(Theme.font(Font.BOLD, 14.5f));
-      dl.setBorder(new EmptyBorder(12, 22, 12, 26));
+      dl.setBorder(Theme.pad(12, 22, 12, 26));
       dl.withIcon(Theme.Icon.DOWNLOAD);
       JLabel status = muted(" ");
       dl.addActionListener(e -> downloadBook(item, dl, status));
@@ -1058,7 +1058,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       String code = item.isSeries() && t.episodeCode() != null ? " " + t.episodeCode() : "";
       Theme.PillButton play = new Theme.PillButton((canResume ? "Resume" : "Play") + code, Theme.PillButton.Style.PRIMARY_GOLD);
       play.setFont(Theme.font(Font.BOLD, 14.5f));
-      play.setBorder(new EmptyBorder(12, 22, 12, 26));
+      play.setBorder(Theme.pad(12, 22, 12, 26));
       play.withIcon(Theme.Icon.PLAY);
       if (canResume) {
         String at = PlayerOverlay.fmt(t.userData.positionTicks() / (double) JellyfinClient.TICKS_PER_SECOND);
@@ -1070,7 +1070,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         row.add(Box.createHorizontalStrut(10));
         Theme.PillButton over = new Theme.PillButton("Start over", Theme.PillButton.Style.GLASS);
         over.setFont(Theme.font(Font.BOLD, 14f));
-        over.setBorder(new EmptyBorder(12, 20, 12, 20));
+        over.setBorder(Theme.pad(12, 20, 12, 20));
         over.withIcon(Theme.Icon.REPLAY);
         over.addActionListener(e -> play(t, false));
         row.add(over);
@@ -1104,11 +1104,11 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       @Override public Dimension getPreferredSize() {
         Container parent = getParent();
         int pw = parent != null && parent.getWidth() > 0 ? parent.getWidth() : 1200;
-        return new Dimension(Math.max(420, Math.min(540, (int) (pw * 0.40))), 400);
+        return new Dimension(Math.max(420, Math.min(540, (int) (pw * 0.40))), Theme.s(400));
       }
     };
     p.setLayout(new BorderLayout(0, 12));
-    p.setBorder(new EmptyBorder(18, 16, 16, 16));
+    p.setBorder(Theme.pad(18, 16, 16, 16));
     return p;
   }
 
@@ -1140,11 +1140,11 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private static void addInfo(JPanel col, String k, String v) {
     JPanel row = new JPanel(new BorderLayout(12, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(6, 2, 6, 2));
+    row.setBorder(Theme.pad(6, 2, 6, 2));
     JLabel kl = new JLabel(k);
     kl.setFont(Theme.font(Font.PLAIN, 13f));
     kl.setForeground(Theme.TEXT_MUTED);
-    kl.setPreferredSize(new Dimension(80, 20));
+    kl.setPreferredSize(Theme.dim(80, 20));
     JLabel vl = new JLabel(v == null ? "" : v);
     vl.setFont(Theme.font(Font.BOLD, 13f));
     vl.setForeground(Theme.TEXT);
@@ -1165,10 +1165,10 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
       chips.setOpaque(false);
       chips.setAlignmentX(Component.LEFT_ALIGNMENT);
-      chips.setBorder(new EmptyBorder(0, -6, 0, 0));
+      chips.setBorder(Theme.pad(0, -6, 0, 0));
       for (JellyfinClient.Item s : d.seasons()) {
         Theme.ChipButton chip = new Theme.ChipButton(s.name, s.id.equals(d.seasonId()));
-        chip.setBorder(new EmptyBorder(7, 14, 7, 14));
+        chip.setBorder(Theme.pad(7, 14, 7, 14));
         chip.setFont(Theme.font(Font.BOLD, 12.5f));
         if (s.userData.played()) chip.setToolTipText("Watched");
         else if (s.userData.unplayedCount() > 0) chip.setToolTipText(s.userData.unplayedCount() + " unwatched");
@@ -1224,8 +1224,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     Theme.RoundedPanel card = new Theme.RoundedPanel(16, base);
     card.setName(ep.id);
     card.setLayout(new BorderLayout(14, 0));
-    card.setBorder(new EmptyBorder(8, 8, 8, 10));
-    card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 92));
+    card.setBorder(Theme.pad(8, 8, 8, 10));
+    card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(92)));
     card.setAlignmentX(Component.LEFT_ALIGNMENT);
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
@@ -1258,7 +1258,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         g2.dispose();
       }
     };
-    thumb.setPreferredSize(new Dimension(128, 72));
+    thumb.setPreferredSize(Theme.dim(128, 72));
 
     JPanel meta = new JPanel();
     meta.setOpaque(false);
@@ -1321,9 +1321,9 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     wrap.setOpaque(false);
     wrap.setName(ep.id);
     wrap.add(card);
-    wrap.setBorder(new EmptyBorder(0, 0, 4, 0));
+    wrap.setBorder(Theme.pad(0, 0, 4, 0));
     wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-    wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 96));
+    wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(96)));
     return wrap;
   }
 
@@ -1406,7 +1406,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
           g2.dispose();
         }
       };
-      Dimension cs = new Dimension(260, 260);
+      Dimension cs = Theme.dim(260, 260);
       cover.setPreferredSize(cs);
       cover.setMaximumSize(cs);
       cover.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1425,7 +1425,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       body.add(leftCol, BorderLayout.WEST);
 
       Theme.ScrollColumn list = new Theme.ScrollColumn();
-      list.setBorder(new EmptyBorder(0, 0, 40, 8));
+      list.setBorder(Theme.pad(0, 0, 40, 8));
       int disc = Integer.MIN_VALUE;
       boolean multiDisc = tracks.stream().map(t -> t.parentIndexNumber).distinct().count() > 1;
       for (int i = 0; i < tracks.size(); i++) {
@@ -1435,7 +1435,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
           JLabel dl = new JLabel(disc > 0 ? "DISC " + disc : "OTHER");
           dl.setFont(Theme.tracked(Font.BOLD, 11.5f, 0.1f));
           dl.setForeground(Theme.GOLD);
-          dl.setBorder(new EmptyBorder(12, 12, 6, 0));
+          dl.setBorder(Theme.pad(12, 12, 6, 0));
           dl.setAlignmentX(Component.LEFT_ALIGNMENT);
           list.add(dl);
         }
@@ -1457,13 +1457,13 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     Color base = new Color(0, 0, 0, 0);
     Theme.RoundedPanel row = new Theme.RoundedPanel(12, base);
     row.setLayout(new BorderLayout(14, 0));
-    row.setBorder(new EmptyBorder(10, 12, 10, 14));
+    row.setBorder(Theme.pad(10, 12, 10, 14));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     JLabel num = new JLabel(t.indexNumber > 0 ? String.valueOf(t.indexNumber) : "•");
     num.setFont(Theme.font(Font.BOLD, 13f));
     num.setForeground(Theme.TEXT_MUTED);
-    num.setPreferredSize(new Dimension(28, 20));
+    num.setPreferredSize(Theme.dim(28, 20));
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -1651,28 +1651,28 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     head.setFont(Theme.font(Font.BOLD, 18f));
     head.setForeground(Theme.TEXT);
     head.setAlignmentX(Component.LEFT_ALIGNMENT);
-    head.setBorder(new EmptyBorder(0, 2, 10, 0));
+    head.setBorder(Theme.pad(0, 2, 10, 0));
     p.add(head);
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(0, -14, 0, 0));
+    row.setBorder(Theme.pad(0, -14, 0, 0));
     for (JellyfinClient.Item it : searchResults) {
       boolean square = it.isAlbum();
       JComponent card = posterCard(it, square, () -> open(it));
-      card.setPreferredSize(new Dimension(140, square ? 196 : 262));
+      card.setPreferredSize(new Dimension(Theme.s(140), square ? 196 : 262));
       row.add(card);
     }
     JScrollPane sp = Theme.modernScroll(row, true);
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-    sp.setPreferredSize(new Dimension(10, 280));
-    sp.setMaximumSize(new Dimension(Integer.MAX_VALUE, 280));
+    sp.setPreferredSize(Theme.dim(10, 280));
+    sp.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(280)));
     sp.setAlignmentX(Component.LEFT_ALIGNMENT);
     p.add(sp);
     p.add(Box.createVerticalStrut(16));
     JLabel more = new JLabel("From Cinemeta");
     more.setFont(Theme.font(Font.BOLD, 18f));
     more.setForeground(Theme.TEXT);
-    more.setBorder(new EmptyBorder(0, 2, 6, 0));
+    more.setBorder(Theme.pad(0, 2, 6, 0));
     more.setAlignmentX(Component.LEFT_ALIGNMENT);
     p.add(more);
     return p;
@@ -1700,12 +1700,13 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     return f;
   }
 
-  private static JComponent fieldPill(JTextField f, int width) {
+  private static JComponent fieldPill(JTextField f, int width0) {
+    int width = Theme.s(width0);
     Theme.RoundedPanel wrap = new Theme.RoundedPanel(12, Theme.alpha(Theme.TEXT, 20));
     wrap.setLayout(new BorderLayout());
-    wrap.setBorder(new EmptyBorder(0, 14, 0, 14));
+    wrap.setBorder(Theme.pad(0, 14, 0, 14));
     wrap.add(f, BorderLayout.CENTER);
-    Dimension d = new Dimension(width, 38);
+    Dimension d = new Dimension(width, Theme.s(38));
     wrap.setPreferredSize(d);
     wrap.setMaximumSize(d);
     return wrap;

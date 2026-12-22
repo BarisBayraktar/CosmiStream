@@ -65,7 +65,7 @@ final class JellyfinMusic {
   private void applyTheme() {
     bar.setBackground(Theme.SURFACE);
     bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-        new EmptyBorder(10, 18, 10, 18)));
+        Theme.pad(10, 18, 10, 18)));
     titleLbl.setForeground(Theme.TEXT);
     artistLbl.setForeground(Theme.TEXT_MUTED);
     timeLbl.setForeground(Theme.TEXT_MUTED);
@@ -296,12 +296,12 @@ final class JellyfinMusic {
   private void buildBar() {
     bar.setBackground(Theme.SURFACE);
     bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-        new EmptyBorder(10, 18, 10, 18)));
+        Theme.pad(10, 18, 10, 18)));
     bar.setVisible(false);
 
     JPanel left = new JPanel(new BorderLayout(12, 0));
     left.setOpaque(false);
-    cover.setPreferredSize(new Dimension(52, 52));
+    cover.setPreferredSize(Theme.dim(52, 52));
     left.add(cover, BorderLayout.WEST);
     JPanel text = new JPanel();
     text.setOpaque(false);
@@ -316,7 +316,7 @@ final class JellyfinMusic {
     text.add(artistLbl);
     text.add(Box.createVerticalGlue());
     left.add(text, BorderLayout.CENTER);
-    left.setPreferredSize(new Dimension(300, 52));
+    left.setPreferredSize(Theme.dim(300, 52));
 
     Theme.CircleIconButton prev = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous", 36);
     prev.addActionListener(e -> previous());
@@ -333,7 +333,7 @@ final class JellyfinMusic {
     timeLbl.setForeground(Theme.TEXT_MUTED);
     JPanel seekRow = new JPanel(new BorderLayout(10, 0));
     seekRow.setOpaque(false);
-    seek.setPreferredSize(new Dimension(360, 16));
+    seek.setPreferredSize(Theme.dim(360, 16));
     seekRow.add(seek, BorderLayout.CENTER);
     seekRow.add(timeLbl, BorderLayout.EAST);
     JPanel center = new JPanel();
@@ -354,7 +354,7 @@ final class JellyfinMusic {
     JPanel rightWrap = new JPanel(new GridBagLayout());
     rightWrap.setOpaque(false);
     rightWrap.add(right);
-    rightWrap.setPreferredSize(new Dimension(160, 52));
+    rightWrap.setPreferredSize(Theme.dim(160, 52));
 
     bar.add(left, BorderLayout.WEST);
     bar.add(center, BorderLayout.CENTER);

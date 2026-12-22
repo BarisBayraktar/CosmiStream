@@ -160,7 +160,7 @@ final class YouTubeUi {
         render();
       }
     });
-    kind.setPreferredSize(new Dimension(140, 44));
+    kind.setPreferredSize(Theme.dim(140, 44));
     right.add(pill);
     right.add(kind);
     top.add(right, BorderLayout.EAST);
@@ -180,7 +180,7 @@ final class YouTubeUi {
     status = new JLabel(" ");
     status.setFont(Theme.font(Font.PLAIN, 13f));
     status.setForeground(Theme.TEXT_MUTED);
-    status.setBorder(new EmptyBorder(0, 14, 0, 0));
+    status.setBorder(Theme.pad(0, 14, 0, 0));
     tabs.add(status);
     tabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, tabs.getPreferredSize().height));
     header.add(tabs);
@@ -193,7 +193,7 @@ final class YouTubeUi {
   private JComponent missingBanner() {
     Theme.RoundedPanel b = new Theme.RoundedPanel(16, Theme.alpha(Theme.GOLD, 30));
     b.setLayout(new BorderLayout(14, 0));
-    b.setBorder(new EmptyBorder(12, 16, 12, 14));
+    b.setBorder(Theme.pad(12, 16, 12, 14));
     b.setAlignmentX(Component.LEFT_ALIGNMENT);
     JTextArea t = textArea(YtDlp.installHint(), 13f, Theme.TEXT);
     b.add(Theme.iconLabel(Theme.Icon.INFO, 20, Theme.GOLD), BorderLayout.WEST);
@@ -204,13 +204,13 @@ final class YouTubeUi {
     w.setOpaque(false);
     w.add(install);
     b.add(w, BorderLayout.EAST);
-    b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+    b.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(90)));
     JPanel wrap = new JPanel(new BorderLayout());
     wrap.setOpaque(false);
-    wrap.setBorder(new EmptyBorder(8, 0, 0, 0));
+    wrap.setBorder(Theme.pad(8, 0, 0, 0));
     wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
     wrap.add(b);
-    wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
+    wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(100)));
     return wrap;
   }
 
@@ -228,7 +228,7 @@ final class YouTubeUi {
   private JComponent message(String text) {
     JPanel p = new JPanel(new BorderLayout());
     p.setOpaque(false);
-    p.setBorder(new EmptyBorder(24, 6, 0, 0));
+    p.setBorder(Theme.pad(24, 6, 0, 0));
     JTextArea t = textArea(text, 14f, Theme.TEXT_MUTED);
     p.add(t, BorderLayout.NORTH);
     return p;
@@ -401,7 +401,7 @@ final class YouTubeUi {
   private JComponent channelHeader(YouTube.ChannelItem ch, String description) {
     Theme.RoundedPanel p = new Theme.RoundedPanel(20, Theme.SURFACE);
     p.setLayout(new BorderLayout(16, 0));
-    p.setBorder(new EmptyBorder(14, 16, 14, 16));
+    p.setBorder(Theme.pad(14, 16, 14, 16));
     p.add(avatar(ch.avatar(), ch.name(), 64), BorderLayout.WEST);
     JPanel text = new JPanel();
     text.setOpaque(false);
@@ -477,7 +477,7 @@ final class YouTubeUi {
 
   private JComponent channelsManager() {
     Theme.ScrollColumn col = new Theme.ScrollColumn();
-    col.setBorder(new EmptyBorder(4, 0, 40, 4));
+    col.setBorder(Theme.pad(4, 0, 40, 4));
     JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     bar.setOpaque(false);
     bar.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -543,7 +543,7 @@ final class YouTubeUi {
     JPanel split = new JPanel(new BorderLayout(28, 0));
     split.setOpaque(false);
     Theme.ScrollColumn main = new Theme.ScrollColumn();
-    main.setBorder(new EmptyBorder(4, 0, 40, 8));
+    main.setBorder(Theme.pad(4, 0, 40, 8));
 
     YouTube.VideoItem item = v.item();
     YouTubeStore.HistoryEntry h = store.historyOf(v.id());
@@ -701,9 +701,9 @@ final class YouTubeUi {
 
     // side: queue (playlist / list it came from) or more from the channel
     Theme.ScrollColumn side = new Theme.ScrollColumn();
-    side.setBorder(new EmptyBorder(4, 0, 40, 4));
+    side.setBorder(Theme.pad(4, 0, 40, 4));
     JScrollPane sideScroll = Theme.modernScroll(side, false);
-    sideScroll.setPreferredSize(new Dimension(400, 10));
+    sideScroll.setPreferredSize(Theme.dim(400, 10));
     List<YouTube.VideoItem> rest = new ArrayList<>();
     boolean after = false;
     for (YouTube.VideoItem q : queue) {
@@ -769,7 +769,7 @@ final class YouTubeUi {
     JEditorPane p = new JEditorPane("text/html", html.toString());
     p.setEditable(false);
     p.setOpaque(false);
-    p.setBorder(new EmptyBorder(0, 2, 0, 0));
+    p.setBorder(Theme.pad(0, 2, 0, 0));
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
     p.addHyperlinkListener(e -> {
       if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) return;
@@ -840,7 +840,7 @@ final class YouTubeUi {
   private JComponent videoGrid(List<YouTube.VideoItem> videos, String empty) {
     if (videos == null || videos.isEmpty()) return message(empty);
     Theme.WrapGrid grid = new Theme.WrapGrid(300, 262, 20);
-    grid.setBorder(new EmptyBorder(6, 0, 40, 4));
+    grid.setBorder(Theme.pad(6, 0, 40, 4));
     for (YouTube.VideoItem v : videos) grid.add(videoCard(v, videos));
     return Theme.modernScroll(grid, false);
   }
@@ -985,8 +985,8 @@ final class YouTubeUi {
         g2.dispose();
       }
     };
-    c.setPreferredSize(new Dimension(380, 84));
-    c.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
+    c.setPreferredSize(Theme.dim(380, 84));
+    c.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(84)));
     c.setAlignmentX(Component.LEFT_ALIGNMENT);
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     c.setToolTipText(v.title());
@@ -1001,7 +1001,7 @@ final class YouTubeUi {
   private JComponent channelList(List<YouTube.ChannelItem> channels) {
     if (channels.isEmpty()) return message("No channels found.");
     Theme.ScrollColumn col = new Theme.ScrollColumn();
-    col.setBorder(new EmptyBorder(4, 0, 40, 4));
+    col.setBorder(Theme.pad(4, 0, 40, 4));
     for (YouTube.ChannelItem ch : channels) {
       col.add(listRow(ch.avatar(), ch.name(), Boolean.TRUE.equals(ch.verified()),
           ch.note() == null ? "Channel" : ch.note(), () -> go(new View("channel", ch.id(), ch.name(), null, null)),
@@ -1014,7 +1014,7 @@ final class YouTubeUi {
   private JComponent playlistList(List<YouTube.PlaylistItem> lists) {
     if (lists.isEmpty()) return message("No playlists found.");
     Theme.ScrollColumn col = new Theme.ScrollColumn();
-    col.setBorder(new EmptyBorder(4, 0, 40, 4));
+    col.setBorder(Theme.pad(4, 0, 40, 4));
     for (YouTube.PlaylistItem p : lists) {
       String sub = (p.channel() == null ? "Playlist" : p.channel()) + (p.count() > 0 ? "  ·  " + p.count() + " videos" : "");
       col.add(listRow(p.thumbnail(), p.title(), false, sub, () -> go(new View("playlist", p.id(), p.title(), null, null)), null));
@@ -1035,7 +1035,7 @@ final class YouTubeUi {
   private JComponent listRow(String image, String title, boolean verifiedChannel, String sub, Runnable open, JComponent action) {
     Theme.RoundedPanel row = new Theme.RoundedPanel(18, Theme.SURFACE);
     row.setLayout(new BorderLayout(16, 0));
-    row.setBorder(new EmptyBorder(10, 12, 10, 16));
+    row.setBorder(Theme.pad(10, 12, 10, 16));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     row.add(avatar(image, title, 52), BorderLayout.WEST);
@@ -1061,7 +1061,7 @@ final class YouTubeUi {
       w.add(action);
       row.add(w, BorderLayout.EAST);
     }
-    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 74));
+    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(74)));
     row.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { row.setColors(Theme.SURFACE_ALT, null, null); }
       @Override public void mouseExited(MouseEvent e) { row.setColors(Theme.SURFACE, null, null); }
@@ -1193,13 +1193,13 @@ final class YouTubeUi {
     JPanel body = new JPanel(new BorderLayout(14, 0));
     body.setBackground(Theme.SURFACE);
     body.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1),
-        new EmptyBorder(16, 20, 16, 16)));
+        Theme.pad(16, 20, 16, 16)));
     JLabel l = new JLabel(text);
     l.setFont(Theme.font(Font.BOLD, 14f));
     l.setForeground(Theme.TEXT);
     JProgressBar bar = new JProgressBar();
     bar.setIndeterminate(true);
-    bar.setPreferredSize(new Dimension(120, 6));
+    bar.setPreferredSize(Theme.dim(120, 6));
     Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
     cancel.addActionListener(e -> dlg.dispose());
     JPanel mid = new JPanel(new BorderLayout(0, 10));
@@ -1259,7 +1259,7 @@ final class YouTubeUi {
     boolean ffmpeg = YtDlp.ffmpegAvailable();
     JDialog dlg = new JDialog(app.frame, "Download", true);
     Theme.ScrollColumn col = new Theme.ScrollColumn();
-    col.setBorder(new EmptyBorder(18, 20, 16, 20));
+    col.setBorder(Theme.pad(18, 20, 16, 20));
     JPanel bodyPanel = new JPanel(new BorderLayout());
     bodyPanel.setBackground(Theme.BG);
     JLabel head = new JLabel("<html><b>Download</b><br>" + esc(v.title()) + "</html>");
@@ -1450,7 +1450,7 @@ final class YouTubeUi {
         }
       };
       dot.setOpaque(false);
-      dot.setPreferredSize(new Dimension(14, 20));
+      dot.setPreferredSize(Theme.dim(14, 20));
       JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
       right.setOpaque(false);
       right.add(dot);

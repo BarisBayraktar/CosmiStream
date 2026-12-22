@@ -184,14 +184,14 @@ final class LiveTv {
     contextBar.setOpaque(false);
     contextBar.setLayout(new BoxLayout(contextBar, BoxLayout.X_AXIS));
     contextBar.setAlignmentX(Component.LEFT_ALIGNMENT);
-    contextBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+    contextBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(44)));
     north.add(contextBar);
     north.add(Box.createVerticalStrut(10));
 
     statusLabel = new JLabel(" ");
     statusLabel.setFont(Theme.font(Font.BOLD, 13f));
     statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-    statusLabel.setBorder(new EmptyBorder(0, 8, 0, 0));
+    statusLabel.setBorder(Theme.pad(0, 8, 0, 0));
     north.add(statusLabel);
 
     list = new JList<>(model);
@@ -200,7 +200,7 @@ final class LiveTv {
     list.setFixedCellHeight(ROW_H);
     list.setCellRenderer(new ChannelRenderer());
     list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    list.setBorder(new EmptyBorder(4, 0, 40, 4));
+    list.setBorder(Theme.pad(4, 0, 40, 4));
     installListInput(list);
     JScrollPane sp = Theme.modernScroll(list, false);
     sp.getVerticalScrollBar().setUnitIncrement(ROW_H / 2);
@@ -319,8 +319,8 @@ final class LiveTv {
   private void addGroupAndSearch() {
     groupHolder = new JPanel(new BorderLayout());
     groupHolder.setOpaque(false);
-    groupHolder.setMaximumSize(new Dimension(240, 42));
-    groupHolder.setPreferredSize(new Dimension(240, 42));
+    groupHolder.setMaximumSize(Theme.dim(240, 42));
+    groupHolder.setPreferredSize(Theme.dim(240, 42));
     contextBar.add(groupHolder);
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(searchBox());
@@ -397,7 +397,7 @@ final class LiveTv {
         g2.dispose();
       }
     };
-    Dimension d = new Dimension(280, 42);
+    Dimension d = Theme.dim(280, 42);
     c.setPreferredSize(d);
     c.setMaximumSize(d);
     c.setToolTipText(tip);
@@ -414,7 +414,7 @@ final class LiveTv {
     JTextField m3uField = CosmiStream.placeholderField(app.prefs.getProperty("iptv.m3u", ""));
     Theme.RoundedPanel fieldWrap = new Theme.RoundedPanel(999, Theme.SURFACE);
     fieldWrap.setLayout(new BorderLayout(10, 0));
-    fieldWrap.setBorder(new EmptyBorder(0, 18, 0, 18));
+    fieldWrap.setBorder(Theme.pad(0, 18, 0, 18));
     m3uField.setOpaque(false);
     m3uField.setBorder(BorderFactory.createEmptyBorder());
     m3uField.setForeground(Theme.TEXT);
@@ -423,8 +423,8 @@ final class LiveTv {
     m3uField.putClientProperty("placeholder", "M3U playlist URL (https://...)");
     fieldWrap.add(Theme.iconLabel(Theme.Icon.LINK, 17, Theme.TEXT_MUTED), BorderLayout.WEST);
     fieldWrap.add(m3uField, BorderLayout.CENTER);
-    fieldWrap.setPreferredSize(new Dimension(520, 42));
-    fieldWrap.setMaximumSize(new Dimension(640, 42));
+    fieldWrap.setPreferredSize(Theme.dim(520, 42));
+    fieldWrap.setMaximumSize(Theme.dim(640, 42));
     Theme.PillButton loadBtn = new Theme.PillButton("Load", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.DOWNLOAD);
     loadBtn.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
     m3uField.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
@@ -754,7 +754,7 @@ final class LiveTv {
     JPanel body = new JPanel(new BorderLayout(0, 14));
     body.setBackground(Theme.SURFACE);
     body.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), new EmptyBorder(20, 20, 16, 20)));
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), Theme.pad(20, 20, 16, 20)));
     JPanel top = new JPanel(new BorderLayout(0, 12));
     top.setOpaque(false);
     JPanel headRow = new JPanel(new BorderLayout());

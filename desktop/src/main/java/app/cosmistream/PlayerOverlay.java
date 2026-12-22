@@ -48,7 +48,7 @@ final class PlayerOverlay extends JPanel {
   private static PlayerOverlay current;
   private static boolean shutdownHookInstalled;
 
-  private static final int SIDE_WIDTH = 344;
+  private static final int SIDE_WIDTH = Theme.s(344);
 
   /**
    * What mpv loads: the URL, mpv properties applied over IPC right before {@code loadfile} (e.g.
@@ -419,7 +419,8 @@ final class PlayerOverlay extends JPanel {
     // Run after layout so the canvas has its native window.
     SwingUtilities.invokeLater(() -> {
       if (stopped) return;
-      boolean allowEmbed = !"false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true"));
+      boolean preferVlc = "vlc".equalsIgnoreCase(prefs.getProperty("player.engine", "mpv"));
+      boolean allowEmbed = !preferVlc && !"false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true"));
       Long wid = allowEmbed ? EmbeddedMpv.x11WindowId(videoCanvas) : null;
       embedded = wid != null;
       if (!embedded) showRemotePanel();
@@ -430,6 +431,27 @@ final class PlayerOverlay extends JPanel {
       // ytdl=no: a failed URL must not be handed to youtube-dl (its command line would expose an api_key).
       List<String> extra = ctx != null ? List.of("--idle=yes", "--ytdl=no") : List.of();
       Thread t = new Thread(() -> {
+        if (preferVlc) { // Settings -> Player: Built-in (VLC); VLC plays in its own window
+          triedVlcFallback = true; // VLC is the chosen engine, not a fallback to try later
+          try {
+            EmbeddedMpv vlc = EmbeddedMpv.startVlc(first.url(), title, listener, false, props);
+            SwingUtilities.invokeLater(() -> {
+              if (stopped) {
+                vlc.close();
+                return;
+              }
+              mpv = vlc;
+              setStatus("Playing with VLC\u2026");
+              applyInitialSettings();
+            });
+          } catch (IOException | RuntimeException vlcEx) {
+            String vMsg = vlcEx.getMessage() != null ? vlcEx.getMessage() : vlcEx.toString();
+            SwingUtilities.invokeLater(() -> failAndGoBack("VLC not available",
+                "VLC could not be started (" + vMsg + ").\n\nInstall VLC, or choose Built-in (mpv) in "
+                    + "Settings \u2192 Player."));
+          }
+          return;
+        }
         try {
           EmbeddedMpv m = EmbeddedMpv.start(first.url(), wid, title, listener, extra, props);
           SwingUtilities.invokeLater(() -> {
@@ -1166,7 +1188,7 @@ final class PlayerOverlay extends JPanel {
     dlg.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
     JPanel root = new JPanel(new BorderLayout(0, 10));
     root.setBackground(Theme.BG);
-    root.setBorder(new EmptyBorder(16, 16, 16, 16));
+    root.setBorder(Theme.pad(16, 16, 16, 16));
 
     JTextField search = new JTextField();
     search.setFont(Theme.font(Font.PLAIN, 14f));
@@ -1174,7 +1196,7 @@ final class PlayerOverlay extends JPanel {
     search.setCaretColor(Theme.TEXT);
     search.setBackground(Theme.SURFACE);
     search.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER), new EmptyBorder(8, 12, 8, 12)));
+        BorderFactory.createLineBorder(Theme.BORDER), Theme.pad(8, 12, 8, 12)));
     search.setToolTipText("Filter channels…");
     JLabel hint = new JLabel("Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)");
     hint.setFont(Theme.font(Font.PLAIN, 12f));
@@ -1202,7 +1224,7 @@ final class PlayerOverlay extends JPanel {
     jl.setCellRenderer((l, val, idx, sel, foc) -> {
       JLabel lbl = new JLabel((val.index() == g.currentIndex() ? "\u25CF  " : "    ") + val.toString());
       lbl.setOpaque(true);
-      lbl.setBorder(new EmptyBorder(0, 10, 0, 10));
+      lbl.setBorder(Theme.pad(0, 10, 0, 10));
       lbl.setFont(Theme.font(val.index() == g.currentIndex() ? Font.BOLD : Font.PLAIN, 14f));
       if (sel) {
         lbl.setBackground(Theme.alpha(Theme.DANGER, 185));
@@ -1540,12 +1562,12 @@ final class PlayerOverlay extends JPanel {
 
     streamActions.setOpaque(false); // added to the bottom bar by buildControls(); only the title stays on top
     if (floating) {
-      topLeft.setBorder(new EmptyBorder(10, 12, 10, 22));
+      topLeft.setBorder(Theme.pad(10, 12, 10, 22));
       chromeLayer.add(topLeft);
     } else {
       topLeft.setBackground(Theme.BG);
       topBar.setBackground(Theme.BG);
-      topBar.setBorder(new EmptyBorder(12, 18, 12, 18));
+      topBar.setBorder(Theme.pad(12, 18, 12, 18));
       topBar.add(topLeft, BorderLayout.WEST);
       add(topBar, BorderLayout.NORTH);
     }
@@ -1555,7 +1577,7 @@ final class PlayerOverlay extends JPanel {
     stage.setBackground(Color.BLACK);
     videoCanvas.setBackground(Color.BLACK);
     videoCanvas.setFocusable(false);
-    videoCanvas.setMinimumSize(new Dimension(160, 90));
+    videoCanvas.setMinimumSize(Theme.dim(160, 90));
     MouseAdapter ma = new MouseAdapter() {
       @Override public void mouseMoved(MouseEvent e) { activity(); }
       @Override public void mouseDragged(MouseEvent e) { activity(); }
@@ -1579,11 +1601,11 @@ final class PlayerOverlay extends JPanel {
     dlg.setResizable(false);
     JPanel root = new JPanel(new BorderLayout());
     root.setBackground(Theme.BG);
-    root.setBorder(new EmptyBorder(16, 16, 16, 16));
+    root.setBorder(Theme.pad(16, 16, 16, 16));
 
     Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
     card.setLayout(new BorderLayout(0, 14));
-    card.setBorder(new EmptyBorder(20, 22, 18, 22));
+    card.setBorder(Theme.pad(20, 22, 18, 22));
 
     WatchTogetherClient active = watchTogether;
     JLabel head = new JLabel(active != null && active.isConnected()
@@ -1616,7 +1638,7 @@ final class PlayerOverlay extends JPanel {
       chatIn.setForeground(Theme.TEXT);
       chatIn.setCaretColor(Theme.GOLD);
       chatIn.setBorder(BorderFactory.createCompoundBorder(
-          BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(8, 10, 8, 10)));
+          BorderFactory.createLineBorder(Theme.BORDER, 1), Theme.pad(8, 10, 8, 10)));
       Theme.PillButton sendBtn = new Theme.PillButton("Send", Theme.PillButton.Style.OUTLINE).compact();
       Runnable sendChat = () -> {
         String txt = chatIn.getText().trim();
@@ -1671,7 +1693,7 @@ final class PlayerOverlay extends JPanel {
       passIn.setForeground(Theme.TEXT);
       passIn.setCaretColor(Theme.GOLD);
       passIn.setBorder(BorderFactory.createCompoundBorder(
-          BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+          BorderFactory.createLineBorder(Theme.BORDER, 1), Theme.pad(7, 10, 7, 10)));
 
       Theme.PillButton randBtn = new Theme.PillButton("Random", Theme.PillButton.Style.OUTLINE).compact();
       randBtn.addActionListener(e -> roomIn.setText("cosmi-" + (1000 + new java.util.Random().nextInt(9000))));
@@ -1729,7 +1751,7 @@ final class PlayerOverlay extends JPanel {
     l.setFont(Theme.font(Font.BOLD, 12f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
-    l.setBorder(new EmptyBorder(0, 0, 4, 0));
+    l.setBorder(Theme.pad(0, 0, 4, 0));
     return l;
   }
 
@@ -1740,7 +1762,7 @@ final class PlayerOverlay extends JPanel {
     f.setCaretColor(Theme.GOLD);
     f.setFont(Theme.font(Font.PLAIN, 13f));
     f.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+        BorderFactory.createLineBorder(Theme.BORDER, 1), Theme.pad(7, 10, 7, 10)));
     f.setAlignmentX(Component.LEFT_ALIGNMENT);
     return f;
   }
@@ -1853,13 +1875,13 @@ final class PlayerOverlay extends JPanel {
 
   private void buildControls() {
     controlsBar.setBackground(Theme.BG);
-    controlsBar.setBorder(floating ? new EmptyBorder(10, 22, 14, 22) : new EmptyBorder(10, 24, 16, 24));
+    controlsBar.setBorder(floating ? Theme.pad(10, 22, 14, 22) : Theme.pad(10, 24, 16, 24));
 
     // Row 1: elapsed | seek bar | time left (click: total). Live streams show a LIVE chip instead.
     for (JLabel l : new JLabel[]{elapsedLabel, remainingLabel}) {
       l.setFont(Theme.font(Font.BOLD, 12.5f));
       l.setForeground(Theme.TEXT_MUTED);
-      l.setPreferredSize(new Dimension(56, 22));
+      l.setPreferredSize(Theme.dim(56, 22));
     }
     remainingLabel.setHorizontalAlignment(SwingConstants.RIGHT);
     remainingLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1943,7 +1965,7 @@ final class PlayerOverlay extends JPanel {
 
     JPanel row = new JPanel(new SidesCenterLayout(12));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(4, 0, 0, 0));
+    row.setBorder(Theme.pad(4, 0, 0, 0));
     row.add(center(left));   // order matters: left, center, right
     row.add(center(center));
     row.add(center(right));
@@ -1951,9 +1973,9 @@ final class PlayerOverlay extends JPanel {
 
     // "Up next" card
     upNextBar.setBackground(Theme.SURFACE);
-    upNextBar.setBorder(floating ? new EmptyBorder(14, 18, 14, 16)
+    upNextBar.setBorder(floating ? Theme.pad(14, 18, 14, 16)
         : BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-            new EmptyBorder(10, 22, 10, 22)));
+            Theme.pad(10, 22, 10, 22)));
     JPanel unText = new JPanel();
     unText.setOpaque(false);
     unText.setLayout(new BoxLayout(unText, BoxLayout.Y_AXIS));
@@ -1984,9 +2006,9 @@ final class PlayerOverlay extends JPanel {
 
     // SponsorBlock "Skipped sponsor · Undo" toast / "Skip" offer
     skipBar.setBackground(Theme.SURFACE);
-    skipBar.setBorder(floating ? new EmptyBorder(10, 16, 10, 12)
+    skipBar.setBorder(floating ? Theme.pad(10, 16, 10, 12)
         : BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
-            new EmptyBorder(8, 22, 8, 22)));
+            Theme.pad(8, 22, 8, 22)));
     skipBarText.setFont(Theme.font(Font.BOLD, 14f));
     skipBarText.setForeground(Theme.TEXT);
     skipBarBtn.compact();
@@ -2023,7 +2045,7 @@ final class PlayerOverlay extends JPanel {
 
   /** Centered "Connecting… / Buffering…" card shown over the (still black) video until playback runs. */
   private void buildLoadingCard() {
-    loadingCard.setBorder(new EmptyBorder(18, 20, 18, 26));
+    loadingCard.setBorder(Theme.pad(18, 20, 18, 26));
     loadingTitle.setFont(Theme.font(Font.BOLD, 16f));
     loadingTitle.setForeground(Theme.TEXT);
     loadingStatus.setFont(Theme.font(Font.PLAIN, 13f));
@@ -2049,17 +2071,17 @@ final class PlayerOverlay extends JPanel {
 
   private void buildSidePanel() {
     sidePanel.setBackground(Theme.SIDEBAR);
-    sidePanel.setPreferredSize(new Dimension(SIDE_WIDTH, 10));
+    sidePanel.setPreferredSize(new Dimension(SIDE_WIDTH, Theme.s(10)));
     if (!floating) sidePanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, Theme.BORDER));
 
     JPanel head = new JPanel(new BorderLayout(8, 0));
     head.setOpaque(false);
-    head.setBorder(new EmptyBorder(14, 16, 10, 12));
+    head.setBorder(Theme.pad(14, 16, 10, 12));
     JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     tabs.setOpaque(false);
     for (Theme.ChipButton c : new Theme.ChipButton[]{tracksTab, streamTab}) {
       c.setFont(Theme.font(Font.BOLD, 12.5f));
-      c.setBorder(new EmptyBorder(7, 14, 7, 14));
+      c.setBorder(Theme.pad(7, 14, 7, 14));
       tabs.add(nf(c));
     }
     tracksTab.addActionListener(e -> showSide("tracks"));
@@ -2070,8 +2092,8 @@ final class PlayerOverlay extends JPanel {
     head.add(nf(close), BorderLayout.EAST);
     sidePanel.add(head, BorderLayout.NORTH);
 
-    tracksColumn.setBorder(new EmptyBorder(4, 16, 18, 14));
-    streamColumn.setBorder(new EmptyBorder(4, 16, 18, 14));
+    tracksColumn.setBorder(Theme.pad(4, 16, 18, 14));
+    streamColumn.setBorder(Theme.pad(4, 16, 18, 14));
     buildStreamColumn();
     sideBody.setOpaque(false);
     sideBody.add(Theme.modernScroll(tracksColumn, false), "tracks");
@@ -2167,7 +2189,7 @@ final class PlayerOverlay extends JPanel {
       String name = OnlineSubtitles.languageName(lang);
       JPanel head = new JPanel(new BorderLayout());
       head.setOpaque(false);
-      head.setBorder(new EmptyBorder(6, 4, 4, 2));
+      head.setBorder(Theme.pad(6, 4, 4, 2));
       head.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       JLabel l = new JLabel(name + (preferred ? "  \u00B7  preferred" : ""));
       l.setFont(Theme.font(Font.BOLD, 13f));
@@ -2213,7 +2235,7 @@ final class PlayerOverlay extends JPanel {
   private static void sectionHeader(JPanel col, String text, String note) {
     JPanel row = new JPanel(new BorderLayout());
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(16, 2, 8, 2));
+    row.setBorder(Theme.pad(16, 2, 8, 2));
     JLabel l = new JLabel(text.toUpperCase(Locale.ROOT));
     l.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
     l.setForeground(Theme.GOLD);
@@ -2232,7 +2254,7 @@ final class PlayerOverlay extends JPanel {
   private JComponent stepper(String label, JLabel value, Runnable minus, Runnable plus, Runnable reset) {
     JPanel row = new JPanel(new BorderLayout(8, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(8, 4, 4, 0));
+    row.setBorder(Theme.pad(8, 4, 4, 0));
     JLabel l = new JLabel(label);
     l.setFont(Theme.font(Font.PLAIN, 13f));
     l.setForeground(Theme.TEXT_MUTED);
@@ -2244,11 +2266,11 @@ final class PlayerOverlay extends JPanel {
     value.setFont(Theme.font(Font.BOLD, 13f));
     value.setForeground(Theme.TEXT);
     value.setHorizontalAlignment(SwingConstants.CENTER);
-    value.setPreferredSize(new Dimension(70, 26));
+    value.setPreferredSize(Theme.dim(70, 26));
     Theme.PillButton m = new Theme.PillButton("\u2212", Theme.PillButton.Style.SUBTLE);
     Theme.PillButton p = new Theme.PillButton("+", Theme.PillButton.Style.SUBTLE);
     for (Theme.PillButton b : new Theme.PillButton[]{m, p}) {
-      b.setBorder(new EmptyBorder(4, 12, 4, 12));
+      b.setBorder(Theme.pad(4, 12, 4, 12));
       b.setFont(Theme.font(Font.BOLD, 14f));
       nf(b);
     }
@@ -2273,7 +2295,7 @@ final class PlayerOverlay extends JPanel {
     sectionHeader(streamColumn, torrent != null ? "Torrent health" : "Stream", null);
     JPanel hero = new JPanel(new BorderLayout(14, 0));
     hero.setOpaque(false);
-    hero.setBorder(new EmptyBorder(4, 2, 10, 2));
+    hero.setBorder(Theme.pad(4, 2, 10, 2));
     healthWord.setFont(Theme.font(Font.BOLD, 18f));
     healthWord.setForeground(Theme.TEXT);
     healthNote.setFont(Theme.font(Font.PLAIN, 12.5f));
@@ -2287,15 +2309,15 @@ final class PlayerOverlay extends JPanel {
     if (torrent != null) hero.add(bigBars, BorderLayout.WEST);
     hero.add(words, BorderLayout.CENTER);
     hero.setAlignmentX(Component.LEFT_ALIGNMENT);
-    hero.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+    hero.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(64)));
     streamColumn.add(hero);
 
     if (torrent != null) {
       torrentProgress.setBorderPainted(false);
       torrentProgress.setBackground(Theme.SURFACE_ALT);
       torrentProgress.setForeground(Theme.GOLD);
-      torrentProgress.setPreferredSize(new Dimension(10, 5));
-      torrentProgress.setMaximumSize(new Dimension(Integer.MAX_VALUE, 5));
+      torrentProgress.setPreferredSize(Theme.dim(10, 5));
+      torrentProgress.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(5)));
       torrentProgress.setAlignmentX(Component.LEFT_ALIGNMENT);
       streamColumn.add(torrentProgress);
       streamColumn.add(Box.createVerticalStrut(6));
@@ -2832,7 +2854,7 @@ final class PlayerOverlay extends JPanel {
     private int hoverX = -1;
 
     SeekBar() {
-      setPreferredSize(new Dimension(600, 34));
+      setPreferredSize(Theme.dim(600, 34));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       MouseAdapter ma = new MouseAdapter() {
         @Override public void mousePressed(MouseEvent e) {
@@ -2966,7 +2988,7 @@ final class PlayerOverlay extends JPanel {
   /** Horizontal volume slider (0-100 %, mpv allows up to 130 via keys/wheel). */
   private final class VolumeBar extends JComponent {
     VolumeBar() {
-      setPreferredSize(new Dimension(92, 30));
+      setPreferredSize(Theme.dim(92, 30));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setToolTipText("Volume (\u2191 / \u2193, mouse wheel)");
       MouseAdapter ma = new MouseAdapter() {
@@ -3125,7 +3147,7 @@ final class PlayerOverlay extends JPanel {
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(Theme.font(Font.BOLD, 12.5f));
       setForeground(Theme.TEXT);
-      setBorder(new EmptyBorder(7, 38, 7, 14));
+      setBorder(Theme.pad(7, 38, 7, 14));
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
         @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
@@ -3418,7 +3440,7 @@ final class PlayerOverlay extends JPanel {
 
     Spinner() {
       setOpaque(false);
-      setPreferredSize(new Dimension(36, 36));
+      setPreferredSize(Theme.dim(36, 36));
     }
 
     void setRunning(boolean on) {
@@ -3449,7 +3471,8 @@ final class PlayerOverlay extends JPanel {
     private Glyph glyph;
     private boolean hovered;
 
-    GlyphButton(Glyph glyph, String tip, int size) {
+    GlyphButton(Glyph glyph, String tip, int size0) {
+      int size = Theme.s(size0);
       this.glyph = glyph;
       setToolTipText(tip);
       setOpaque(false);

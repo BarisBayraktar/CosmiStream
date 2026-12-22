@@ -107,7 +107,7 @@ final class DownloadsUi {
     root.add(north, BorderLayout.NORTH);
 
     Theme.ScrollColumn list = new Theme.ScrollColumn();
-    list.setBorder(new EmptyBorder(0, 0, 40, 6));
+    list.setBorder(Theme.pad(0, 0, 40, 6));
     List<JComponent> rows = new ArrayList<>();
     for (Downloads.Item it : all) {
       boolean done = it.state == Downloads.State.COMPLETED;
@@ -131,7 +131,7 @@ final class DownloadsUi {
     p.setOpaque(false);
     p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
-    p.setBorder(new EmptyBorder(60, 0, 0, 0));
+    p.setBorder(Theme.pad(60, 0, 0, 0));
     JComponent tile = Theme.iconTile(Theme.Icon.DOWNLOAD, 72, Theme.GOLD);
     tile.setAlignmentX(Component.CENTER_ALIGNMENT);
     p.add(tile);
@@ -161,7 +161,7 @@ final class DownloadsUi {
       @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
     };
     row.setLayout(new BorderLayout(18, 0));
-    row.setBorder(new EmptyBorder(14, 14, 14, 16));
+    row.setBorder(Theme.pad(14, 14, 14, 16));
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setFocusable(true);
 
@@ -177,7 +177,7 @@ final class DownloadsUi {
         g2.dispose();
       }
     };
-    thumb.setPreferredSize(new Dimension(150, 84));
+    thumb.setPreferredSize(Theme.dim(150, 84));
     JPanel thumbWrap = new JPanel(new GridBagLayout());
     thumbWrap.setOpaque(false);
     thumbWrap.add(thumb);
@@ -247,7 +247,7 @@ final class DownloadsUi {
         }
         g2.dispose();
       }
-      @Override public Dimension getPreferredSize() { return new Dimension(300, 92); }
+      @Override public Dimension getPreferredSize() { return Theme.dim(300, 92); }
     };
     row.add(info, BorderLayout.CENTER);
 
@@ -474,14 +474,14 @@ final class DownloadsUi {
     wrap.add(app.rowHeader("Local files", () -> app.navigateTo("Downloads")));
     JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 18, 0));
     row.setOpaque(false);
-    row.setBorder(new EmptyBorder(0, CosmiStream.SIDE_PAD - 18, 0, CosmiStream.SIDE_PAD));
+    row.setBorder(Theme.pad(0, CosmiStream.SIDE_PAD - 18, 0, CosmiStream.SIDE_PAD));
     for (LocalCard c : cards) {
       JComponent card = localCard(c, profile, true);
-      card.setPreferredSize(new Dimension(300, 300 * 9 / 16 + 62));
+      card.setPreferredSize(new Dimension(Theme.s(300), 300 * 9 / 16 + 62));
       row.add(card);
     }
     JComponent openTile = openFileTile();
-    openTile.setPreferredSize(new Dimension(180, 300 * 9 / 16));
+    openTile.setPreferredSize(new Dimension(Theme.s(180), 300 * 9 / 16));
     row.add(openTile);
     wrap.add(app.horizontalScroller(row, 300 * 9 / 16 + 72));
     wrap.add(Box.createVerticalStrut(30));
@@ -492,7 +492,7 @@ final class DownloadsUi {
   /** Library "Downloaded": finished downloads as a grid (or an empty note). */
   JComponent libraryGrid(String profile) {
     Theme.WrapGrid grid = new Theme.WrapGrid(300, 300 * 9 / 16 + 62, 22);
-    grid.setBorder(new EmptyBorder(0, 0, 40, 4));
+    grid.setBorder(Theme.pad(0, 0, 40, 4));
     for (Downloads.Item d : downloads.completed()) {
       if (local.isMissing(d.path)) continue;
       LocalMedia.Entry e = local.entry(profile, d.path);
@@ -505,7 +505,7 @@ final class DownloadsUi {
       JLabel empty = new JLabel("No finished downloads yet. Download streams from a title's page; they show up here and on Home.");
       empty.setFont(Theme.font(Font.PLAIN, 15f));
       empty.setForeground(Theme.TEXT_MUTED);
-      empty.setBorder(new EmptyBorder(24, 4, 0, 0));
+      empty.setBorder(Theme.pad(24, 4, 0, 0));
       grid.add(empty);
     }
     return Theme.modernScroll(grid, false);

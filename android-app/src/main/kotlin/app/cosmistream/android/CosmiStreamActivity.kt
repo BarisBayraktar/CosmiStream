@@ -1680,6 +1680,61 @@ class CosmiStreamActivity : AppCompatActivity() {
         previewRow.addView(photoButtons)
         body.addView(previewRow, lp(MATCH, WRAP))
 
+        // Built-in avatars (Cinema + Space classics, D-pad focusable for Android TV)
+        fun addBuiltInRow(heading: String, indices: IntRange) {
+            body.addView(groupLabel(heading))
+            val scroller = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
+            val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
+            for (idx in indices) {
+                val bmp = BuiltInAvatars.render(idx)
+                val selected = editorPhoto === bmp
+                val itemCol = vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    foreground = focusRingForeground(18)
+                    contentDescription = BuiltInAvatars.NAMES[idx]
+                }
+                val thumbWrap = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.TRANSPARENT)
+                        if (selected) setStroke(dp(3), accentColor())
+                    }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                }
+                val iv = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(bmp)
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: Outline) = o.setOval(0, 0, v.width, v.height)
+                    }
+                }
+                thumbWrap.addView(iv, FrameLayout.LayoutParams(dp(58), dp(58)))
+                itemCol.addView(thumbWrap, lp(dp(64), dp(64)))
+                itemCol.addView(text(BuiltInAvatars.NAMES[idx], 11f, if (selected) accentColor() else mutedColor(),
+                    if (selected) tfBold else tfRegular).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(4), 0, 0)
+                }, lp(dp(72), WRAP))
+                clickable(itemCol) {
+                    editorPhoto = bmp
+                    editorPhotoChanged = true
+                    renderProfileEditor()
+                }
+                row.addView(itemCol, lp(WRAP, WRAP) { marginEnd = dp(6) })
+            }
+            scroller.addView(row)
+            body.addView(scroller, lp(MATCH, WRAP))
+        }
+        addBuiltInRow("Cinema avatars", BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size)
+        addBuiltInRow("Space classics", 0 until BuiltInAvatars.CINEMA_START)
+
         // Name field (Material outlined text field)
         body.addView(groupLabel("Name"))
         val nameField = EditText(this).apply {

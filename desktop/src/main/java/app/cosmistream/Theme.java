@@ -321,8 +321,41 @@ final class Theme {
     return Font.SANS_SERIF;
   }
 
+  /** Text size multiplier on top of the zoom (Settings -> Interface -> Text Size); set once at startup. */
+  static float TEXT_SCALE = 1f;
+
+  // ===========================================================================
+  // Interface zoom. Java on X11 only scales by whole numbers, so CosmiStream scales itself: fonts, icons,
+  // paddings and fixed sizes go through ZOOM; custom painters use s() for their geometry.
+  // ===========================================================================
+
+  /** Interface zoom (1 = 100%). Set once at startup, before any UI is built. */
+  static float ZOOM = 1f;
+
+  /** Scales a layout size in pixels; huge sentinels (Integer.MAX_VALUE) pass through. */
+  static int s(int px) {
+    return Math.abs(px) >= 10_000 ? px : Math.round(px * ZOOM);
+  }
+
+  static float s(float px) {
+    return px * ZOOM;
+  }
+
+  static double s(double px) {
+    return px * ZOOM;
+  }
+
+  static EmptyBorder pad(int top, int left, int bottom, int right) {
+    return new EmptyBorder(s(top), s(left), s(bottom), s(right));
+  }
+
+  static Dimension dim(int w, int h) {
+    return new Dimension(s(w), s(h));
+  }
+
   static Font font(int style, float size) {
-    return new Font(FONT_FAMILY, style, Math.round(size)).deriveFont(size);
+    float px = size * ZOOM * TEXT_SCALE;
+    return new Font(FONT_FAMILY, style, Math.round(px)).deriveFont(px);
   }
 
   static void applyGlobalDefaults() {
@@ -340,7 +373,7 @@ final class Theme {
     UIManager.put("Button.background", SURFACE_ALT);
     UIManager.put("Button.foreground", TEXT);
     UIManager.put("ToolTip.background", SURFACE_ALT);
-    UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(6, 10, 6, 10));
+    UIManager.put("ToolTip.border", pad(6, 10, 6, 10));
     UIManager.put("ToolTip.font", font(Font.BOLD, 12f));
     UIManager.put("PopupMenu.border", BorderFactory.createEmptyBorder());
     UIManager.put("PopupMenu.background", SURFACE);
@@ -659,11 +692,12 @@ final class Theme {
   }
 
   static javax.swing.Icon icon(Icon kind, int size, Color color) {
-    return new VectorIcon(kind, size, color);
+    return new VectorIcon(kind, s(size), color);
   }
 
   /** Simple non-interactive icon component. */
-  static JComponent iconLabel(Icon kind, int size, Color color) {
+  static JComponent iconLabel(Icon kind, int size0, Color color) {
+    int size = s(size0);
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         drawIcon(g, kind, (getWidth() - size) / 2.0, (getHeight() - size) / 2.0, size, color);
@@ -676,7 +710,8 @@ final class Theme {
   }
 
   /** Rounded icon tile: accent at ~18% alpha with an accent icon. */
-  static JComponent iconTile(Icon kind, int tileSize, Color accent) {
+  static JComponent iconTile(Icon kind, int tileSize0, Color accent) {
+    int tileSize = s(tileSize0);
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -775,7 +810,7 @@ final class Theme {
       setRolloverEnabled(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(font(Font.BOLD, 13.5f));
-      setBorder(new EmptyBorder(10, 22, 10, 22));
+      setBorder(pad(10, 22, 10, 22));
       setIconTextGap(8);
       applyStyleForeground();
       addMouseListener(new MouseAdapter() {
@@ -809,7 +844,7 @@ final class Theme {
     }
 
     PillButton compact() {
-      setBorder(new EmptyBorder(7, 16, 7, 16));
+      setBorder(pad(7, 16, 7, 16));
       setFont(font(Font.BOLD, 12.5f));
       return this;
     }
@@ -870,7 +905,8 @@ final class Theme {
     private Icon kind;
     private final int size;
 
-    CircleIconButton(Icon kind, String tooltip, int size) {
+    CircleIconButton(Icon kind, String tooltip, int size0) {
+      int size = s(size0);
       this.kind = kind;
       this.size = size;
       setToolTipText(tooltip);
@@ -934,8 +970,8 @@ final class Theme {
    * ring, and an optional count badge (e.g. running downloads) sits on the icon.
    */
   static class RailButton extends JButton {
-    static final int EXPANDED_W = 236;
-    static final int COLLAPSED_W = 92;
+    static final int EXPANDED_W = s(236);
+    static final int COLLAPSED_W = s(92);
 
     private final Icon kind;
     private final String label;
@@ -999,7 +1035,7 @@ final class Theme {
     }
 
     @Override public Dimension getPreferredSize() {
-      return expanded ? new Dimension(EXPANDED_W - 28, 50) : new Dimension(COLLAPSED_W - 16, 68);
+      return expanded ? new Dimension(EXPANDED_W - 28, s(50)) : new Dimension(COLLAPSED_W - 16, s(68));
     }
 
     @Override public Dimension getMaximumSize() { return getPreferredSize(); }
@@ -1093,7 +1129,7 @@ final class Theme {
       setRolloverEnabled(false);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(font(Font.BOLD, 13f));
-      setBorder(new EmptyBorder(9, 18, 9, 18));
+      setBorder(pad(9, 18, 9, 18));
       setForeground(active ? GOLD : TEXT);
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
@@ -1136,8 +1172,8 @@ final class Theme {
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       setFont(font(Font.BOLD, 14f));
       setForeground(TEXT_MUTED);
-      setBorder(new EmptyBorder(11, 18, 11, 16));
-      setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+      setBorder(pad(11, 18, 11, 16));
+      setMaximumSize(new Dimension(Integer.MAX_VALUE, s(44)));
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
         @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
@@ -1182,7 +1218,7 @@ final class Theme {
     label.setOpaque(false);
     label.setForeground(fg);
     label.setFont(font(Font.BOLD, 11.5f));
-    label.setBorder(new EmptyBorder(4, 10, 4, 10));
+    label.setBorder(pad(4, 10, 4, 10));
     if (icon != null) {
       label.setIcon(new VectorIcon(icon, 12, fg));
       label.setIconTextGap(5);
@@ -1198,9 +1234,9 @@ final class Theme {
     ToggleSwitch(boolean initial, java.util.function.Consumer<Boolean> onChange) {
       this.selected = initial;
       this.onChange = onChange;
-      setPreferredSize(new Dimension(48, 28));
-      setMinimumSize(new Dimension(48, 28));
-      setMaximumSize(new Dimension(48, 28));
+      setPreferredSize(dim(48, 28));
+      setMinimumSize(dim(48, 28));
+      setMaximumSize(dim(48, 28));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
@@ -1242,9 +1278,9 @@ final class Theme {
 
     WrapGrid(int cellW, int cellH, int gap) {
       super(null);
-      this.cellW = cellW;
-      this.cellH = cellH;
-      this.gap = gap;
+      this.cellW = s(cellW);
+      this.cellH = s(cellH);
+      this.gap = s(gap);
       setOpaque(false);
     }
 
@@ -1340,7 +1376,7 @@ final class Theme {
 
   private static void styleScrollBar(JScrollBar bar) {
     bar.setOpaque(false);
-    bar.setPreferredSize(new Dimension(8, 8));
+    bar.setPreferredSize(dim(8, 8));
     bar.setUI(new BasicScrollBarUI() {
       @Override protected void configureScrollBarColors() {
         thumbColor = alpha(TEXT, 46);
@@ -1350,7 +1386,7 @@ final class Theme {
       @Override protected JButton createIncreaseButton(int orientation) { return zeroButton(); }
       private JButton zeroButton() {
         JButton b = new JButton();
-        b.setPreferredSize(new Dimension(0, 0));
+        b.setPreferredSize(dim(0, 0));
         return b;
       }
       @Override protected void paintTrack(Graphics g, JComponent c, Rectangle r) {}

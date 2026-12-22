@@ -24,7 +24,7 @@ final class TraktUi {
     disclaimer.setFont(Theme.font(Font.PLAIN, 12.5f));
     disclaimer.setForeground(Theme.TEXT_DIM);
     disclaimer.setAlignmentX(Component.LEFT_ALIGNMENT);
-    disclaimer.setBorder(new EmptyBorder(0, 6, 18, 0));
+    disclaimer.setBorder(Theme.pad(0, 6, 18, 0));
     pane.add(disclaimer);
     Trakt.Credentials cred = trakt.credentials();
     Theme.RoundedPanel account = app.settingsCard(pane, "Account");
@@ -152,7 +152,7 @@ final class TraktUi {
     JPanel body = new JPanel(new BorderLayout(0, 16));
     body.setBackground(Theme.SURFACE);
     body.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), new EmptyBorder(24, 28, 22, 28)));
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), Theme.pad(24, 28, 22, 28)));
     JLabel head = new JLabel("Sign in to Trakt");
     head.setFont(Theme.font(Font.BOLD, 19f));
     head.setForeground(Theme.TEXT);
@@ -295,12 +295,13 @@ final class TraktUi {
     f.putClientProperty("placeholder", placeholder);
   }
 
-  private static JComponent pill(JTextField f, int width) {
+  private static JComponent pill(JTextField f, int width0) {
+    int width = Theme.s(width0);
     Theme.RoundedPanel wrap = new Theme.RoundedPanel(12, Theme.alpha(Theme.TEXT, 20));
     wrap.setLayout(new BorderLayout());
-    wrap.setBorder(new EmptyBorder(0, 14, 0, 14));
+    wrap.setBorder(Theme.pad(0, 14, 0, 14));
     wrap.add(f, BorderLayout.CENTER);
-    Dimension d = new Dimension(width, 38);
+    Dimension d = new Dimension(width, Theme.s(38));
     wrap.setPreferredSize(d);
     wrap.setMaximumSize(d);
     return wrap;

@@ -176,7 +176,7 @@ final class RichLines extends JComponent {
 
   @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
 
-  @Override public Dimension getMinimumSize() { return new Dimension(40, getPreferredSize().height); }
+  @Override public Dimension getMinimumSize() { return new Dimension(Theme.s(40), getPreferredSize().height); }
 
   @Override public void setBounds(int x, int y, int w, int h) {
     super.setBounds(x, y, w, h);
