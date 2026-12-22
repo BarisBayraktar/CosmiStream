@@ -2218,8 +2218,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         pageHeader(body, "Explore", showBack = false)
 
         // Material search bar: full-radius container, leading search icon, trailing clear.
+        val searchBg = if (activeTheme.id == "red-giant") Color.parseColor("#240B11") else blend(bgColor(), surfaceColor(), 0.95f)
+        val searchStroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else null
         val field = hbox().apply {
-            background = rounded(blend(bgColor(), surfaceColor(), 0.95f), 999)
+            background = rounded(searchBg, 999, strokeColor = searchStroke, strokeDp = 1)
             setPadding(dp(16), 0, dp(6), 0)
         }
         field.addView(icon(R.drawable.ic_search, 24, textColor()))
@@ -6453,7 +6455,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         textSize = 15f
         setSingleLine()
         imeOptions = EditorInfo.IME_ACTION_DONE
-        background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+        val fill = if (activeTheme.id == "red-giant") Color.parseColor("#240B11") else Color.TRANSPARENT
+        val stroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else outlineColor()
+        background = rounded(fill, 8, stroke, 1)
         setPadding(dp(14), 0, dp(14), 0)
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -7054,7 +7058,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val white = Color.WHITE
         val dim = withAlpha(Color.WHITE, 190)
-        val glass = Color.argb(120, 0, 0, 0)
+        val dimBg = Color.argb(165, 6, 7, 10)
         val stage = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             // Focus sink while the controls are hidden (keys are handled in playerKeyHandler).
@@ -7074,87 +7078,112 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // region top bar
         val topBar = hbox().apply {
-            setPadding(dp(16), dp(14), dp(16), dp(28))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(170, 0, 0, 0), Color.TRANSPARENT))
+            setPadding(dp(20), dp(16), dp(20), dp(34))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
         }
         val back = FrameLayout(this).apply {
-            background = interactiveBg(glass, 999)
-            addView(icon(R.drawable.ic_back, 24, white), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            background = interactiveBg(dimBg, 999)
+            addView(icon(R.drawable.ic_back, 22, white), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = "Back"
         }
         clickable(back) { onExit() }
-        topBar.addView(back, lp(dp(46), dp(46)))
+        topBar.addView(back, lp(dp(44), dp(44)))
         val titleCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        titleCol.addView(text(title, 18f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        subtitle?.let { titleCol.addView(text(it, 13.5f, dim, tfMedium).apply { setPadding(0, dp(3), 0, 0) }) }
+        titleCol.addView(text(title, 18.5f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        subtitle?.let { titleCol.addView(text(it, 13f, dim, tfMedium).apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }) }
         topBar.addView(titleCol, lp(0, WRAP) { weight = 1f })
-        // Jellyfin: shows when the server transcodes (fallback or a lower quality).
-        val jfBadge = text("TRANSCODING", 11.5f, onAccentColor(), tfBold).apply {
+        // Fallback engine badge: shown when libVLC stepped in for libmpv.
+        val vlcBadge = text("VLC", 11f, white, tfBold).apply {
             letterSpacing = 0.08f
-            background = rounded(accentColor(), 6)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = rounded(Color.argb(185, 6, 7, 10), 999)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            visibility = if (player.usingVlc) View.VISIBLE else View.GONE
+        }
+        topBar.addView(vlcBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
+        // Jellyfin: shows when the server transcodes (fallback or a lower quality).
+        val jfBadge = text("TRANSCODING", 11f, onAccentColor(), tfBold).apply {
+            letterSpacing = 0.08f
+            background = rounded(accentColor(), 999)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             visibility = View.GONE
         }
-        topBar.addView(jfBadge, lp(WRAP, WRAP) { marginStart = dp(10) })
+        topBar.addView(jfBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         stage.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         // endregion
 
-        // region bottom controls
-        val controls = vbox().apply {
-            setPadding(dp(20), dp(36), dp(20), dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
-        }
-        val posText = text("0:00", 13.5f, white, tfMedium)
-        val durText = text("--:--", 13.5f, dim, tfMedium)
-        val seekBar = SeekBar(this).apply {
-            max = 1
-            keyProgressIncrement = SEEK_STEP_MS.toInt()
-            progressTintList = ColorStateList.valueOf(accentColor())
-            thumbTintList = ColorStateList.valueOf(accentColor())
-            secondaryProgressTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 110))
-            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
-            isFocusable = true
-            contentDescription = "Seek"
-        }
-        val seekRow = hbox()
-        seekRow.addView(posText, lp(dp(64), WRAP))
-        seekRow.addView(seekBar, lp(0, WRAP) { weight = 1f })
-        seekRow.addView(durText.apply { gravity = Gravity.END }, lp(dp(64), WRAP))
-        controls.addView(seekRow, lp(MATCH, WRAP))
-
-        fun roundButton(res: Int, sizeDp: Int, iconDp: Int, desc: String, mirror: Boolean = false): FrameLayout =
+        // region center hero transport
+        fun roundButton(res: Int, sizeDp: Int, iconDp: Int, desc: String, mirror: Boolean = false, primary: Boolean = false): FrameLayout =
             FrameLayout(this).apply {
-                background = interactiveBg(glass, 999)
-                addView(icon(res, iconDp, white).apply { if (mirror) scaleX = -1f }, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
+                background = interactiveBg(if (primary) accentColor() else dimBg, 999)
+                addView(
+                    icon(res, iconDp, if (primary) onAccentColor() else white).apply { if (mirror) scaleX = -1f },
+                    FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER)
+                )
                 contentDescription = desc
                 layoutParams = lp(dp(sizeDp), dp(sizeDp))
             }
 
+        val centerTransport = hbox().apply {
+            gravity = Gravity.CENTER
+        }
+        val rewindBtn = roundButton(R.drawable.ic_replay10, 54, 26, "Back 10 seconds")
+        val playBtn = roundButton(R.drawable.ic_pause, 72, 36, "Play / pause", primary = true)
+        val playIcon = playBtn.getChildAt(0) as ImageView
+        val forwardBtn = roundButton(R.drawable.ic_replay10, 54, 26, "Forward 10 seconds", mirror = true)
+        centerTransport.addView(rewindBtn)
+        centerTransport.addView(playBtn, lp(dp(72), dp(72)) { marginStart = dp(28); marginEnd = dp(28) })
+        centerTransport.addView(forwardBtn)
+        stage.addView(centerTransport, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        // endregion
+
+        // region bottom controls
+        var showRemainingTime = true
+        val controls = vbox().apply {
+            setPadding(dp(20), dp(42), dp(20), dp(16))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(215, 0, 0, 0), Color.TRANSPARENT))
+        }
+        val posText = text("0:00", 13f, white, tfBold)
+        val durText = text("--:--", 13f, dim, tfBold).apply {
+            gravity = Gravity.END
+            isClickable = true
+            setOnClickListener { showRemainingTime = !showRemainingTime }
+        }
+        val seekBar = SeekBar(this).apply {
+            max = 1
+            keyProgressIncrement = SEEK_STEP_MS.toInt()
+            progressTintList = ColorStateList.valueOf(accentColor())
+            thumbTintList = ColorStateList.valueOf(white)
+            secondaryProgressTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 120))
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 56))
+            isFocusable = true
+            contentDescription = "Seek"
+        }
+        val seekRow = hbox().apply { setPadding(dp(2), 0, dp(2), dp(10)) }
+        seekRow.addView(posText, lp(dp(58), WRAP))
+        seekRow.addView(seekBar, lp(0, WRAP) { weight = 1f })
+        seekRow.addView(durText, lp(dp(64), WRAP))
+        controls.addView(seekRow, lp(MATCH, WRAP))
+
         fun chip(label: String): LinearLayout = hbox().apply {
-            background = interactiveBg(glass, 999)
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            addView(text(label, 14f, white, tfBold))
+            background = interactiveBg(Color.argb(145, 6, 7, 10), 999)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            addView(text(label, 13.5f, white, tfBold))
             isFocusable = true
             isClickable = true
             contentDescription = label
         }
 
-        val buttonRow = hbox().apply { setPadding(0, dp(8), 0, 0) }
-        val rewindBtn = roundButton(R.drawable.ic_replay10, 48, 24, "Back 10 seconds")
-        val playBtn = roundButton(R.drawable.ic_pause, 58, 32, "Play / pause")
-        val playIcon = playBtn.getChildAt(0) as ImageView
-        val forwardBtn = roundButton(R.drawable.ic_replay10, 48, 24, "Forward 10 seconds", mirror = true)
-        buttonRow.addView(rewindBtn)
-        buttonRow.addView(playBtn, lp(dp(58), dp(58)) { marginStart = dp(12); marginEnd = dp(12) })
-        buttonRow.addView(forwardBtn)
-        buttonRow.addView(View(this), lp(0, 1) { weight = 1f })
+        val actionDock = FrameLayout(this).apply {
+            background = rounded(Color.argb(165, 6, 7, 10), 999)
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+        }
         val chipScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val chipRow = hbox()
         chipScroll.addView(chipRow)
-        buttonRow.addView(chipScroll, lp(WRAP, WRAP))
+        actionDock.addView(chipScroll, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL))
         val audioChip = chip("Audio")
         val subsChip = chip("Subtitles")
         val videoChip = chip("Video").apply { visibility = View.GONE }
@@ -7167,19 +7196,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val peersBars = SignalBarsView(this).apply { activeColor = white }
         val peersChip = hbox().apply {
-            background = interactiveBg(glass, 999)
-            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = interactiveBg(Color.argb(145, 6, 7, 10), 999)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             addView(peersBars, lp(dp(18), dp(14)) { marginEnd = dp(8) })
-            addView(text("Peers", 14f, white, tfBold))
+            addView(text("Peers", 13.5f, white, tfBold))
             isFocusable = true
             isClickable = true
             contentDescription = "Torrent health"
             visibility = if (torrent?.infoHash != null) View.VISIBLE else View.GONE
         }
-        for (c in listOf(peersChip, audioChip, subsChip, videoChip, qualityChip, speedChip, fitChip, syncChip)) {
-            chipRow.addView(c, lp(WRAP, WRAP) { marginStart = dp(8) })
+        for ((idx, c) in listOf(peersChip, audioChip, subsChip, videoChip, qualityChip, speedChip, fitChip, syncChip).withIndex()) {
+            chipRow.addView(c, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(6) })
         }
-        controls.addView(buttonRow, lp(MATCH, WRAP))
+        val dockWrap = hbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        dockWrap.addView(actionDock, lp(WRAP, WRAP))
+        controls.addView(dockWrap, lp(MATCH, WRAP))
         stage.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         // endregion
 
@@ -7187,7 +7218,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var healthPinned = false
         var lastTorrentStatus: TorrentStreamer.Status? = null
         val health = vbox().apply {
-            background = rounded(Color.argb(215, 12, 12, 16), 18)
+            background = rounded(Color.argb(215, 6, 7, 10), 20)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             visibility = View.GONE
         }
@@ -7248,7 +7279,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region error overlay
         val errorBox = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(Color.argb(220, 20, 20, 24), 20)
+            background = rounded(Color.argb(220, 6, 7, 10), 20)
             setPadding(dp(24), dp(20), dp(24), dp(20))
             visibility = View.GONE
         }
@@ -7274,7 +7305,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // region side sheet (tracks, speed, fit, sync)
         val sheet = vbox().apply {
-            background = rounded(Color.argb(238, 16, 16, 20), 20)
+            background = rounded(Color.argb(232, 6, 7, 10), 20)
             setPadding(dp(10), dp(16), dp(10), dp(12))
             visibility = View.GONE
             isClickable = true // don't let taps fall through to the touch layer
@@ -7299,8 +7330,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         var controlsVisible = true
         fun hideNow() {
             controlsVisible = false
-            controls.visibility = View.GONE
-            topBar.visibility = View.GONE
+            for (v in listOf(controls, topBar, centerTransport)) {
+                v.animate().cancel()
+                v.animate().alpha(0f).setDuration(160L).withEndAction {
+                    if (!controlsVisible) v.visibility = View.GONE
+                }.start()
+            }
             stage.requestFocus()
         }
         val hideRunnable = Runnable {
@@ -7310,8 +7345,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun showControls(focus: View?) {
             val wasHidden = !controlsVisible
             controlsVisible = true
-            controls.visibility = View.VISIBLE
-            topBar.visibility = View.VISIBLE
+            for (v in listOf(controls, topBar, centerTransport)) {
+                v.animate().cancel()
+                if (v.visibility != View.VISIBLE) {
+                    v.alpha = 0f
+                    v.visibility = View.VISIBLE
+                }
+                v.animate().alpha(1f).setDuration(160L).start()
+            }
             if (focus != null) focus.requestFocus() else if (wasHidden) playBtn.requestFocus()
             mainHandler.removeCallbacks(hideRunnable)
             mainHandler.postDelayed(hideRunnable, CONTROLS_HIDE_MS)
@@ -7969,8 +8010,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     jfLastTickAt = now
                 }
                 refreshPlayIcon()
+                vlcBadge.visibility = if (player.usingVlc) View.VISIBLE else View.GONE
                 val busy = (torrentCard?.visibility == View.VISIBLE) || errorBox.visibility == View.VISIBLE
                 spinner.visibility = if (player.buffering && !busy) View.VISIBLE else View.GONE
+                centerTransport.alpha = if (controlsVisible && spinner.visibility != View.VISIBLE && !busy) 1f else if (controlsVisible) 0f else centerTransport.alpha
                 if (dur > 0L) {
                     seekBar.isEnabled = true
                     if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -7979,7 +8022,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         posText.text = formatTime(pos)
                     }
                     seekBar.secondaryProgress = player.bufferedToMs.coerceAtMost(dur).toInt()
-                    durText.text = formatTime(dur)
+                    durText.text = if (showRemainingTime) "−${formatTime((dur - pos).coerceAtLeast(0L))}" else formatTime(dur)
                 } else {
                     seekBar.isEnabled = false
                     posText.text = formatTime(pos)
@@ -9513,7 +9556,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.1"
+        private const val CURRENT_VERSION = "0.1.0-alpha.2"
         private const val HERO_ROTATE_MS = 8_000L
         private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
         private const val TAG_SHELL = "shell"

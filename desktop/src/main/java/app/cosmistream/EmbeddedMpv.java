@@ -48,6 +48,7 @@ final class EmbeddedMpv implements Closeable {
 
   private final Process process;
   private final Path socketDir;
+  private final EmbeddedVlc vlc;
   private final ArrayDeque<String> logTail = new ArrayDeque<>();
   private final Map<Long, CompletableFuture<Object>> replies = new ConcurrentHashMap<>();
   private final AtomicLong nextRequestId = new AtomicLong(1000);
@@ -58,6 +59,22 @@ final class EmbeddedMpv implements Closeable {
   private EmbeddedMpv(Process process, Path socketDir) {
     this.process = process;
     this.socketDir = socketDir;
+    this.vlc = null;
+  }
+
+  private EmbeddedMpv(EmbeddedVlc vlc) {
+    this.process = null;
+    this.socketDir = null;
+    this.vlc = vlc;
+  }
+
+  /** True when this player handle is backed by the VLC / libVLC fallback instead of mpv. */
+  boolean isVlc() { return vlc != null; }
+
+  /** Starts the system VLC / libVLC fallback player controlled over its oldrc UNIX socket. */
+  static EmbeddedMpv startVlc(String url, String title, Listener listener, boolean audioOnly,
+                              Map<String, String> properties) throws IOException {
+    return new EmbeddedMpv(EmbeddedVlc.start(url, title, listener, audioOnly, properties));
   }
 
   /**
@@ -183,7 +200,7 @@ final class EmbeddedMpv implements Closeable {
     return abs;
   }
 
-  private static Path createPrivateDir() throws IOException {
+  static Path createPrivateDir() throws IOException {
     String runtime = System.getenv("XDG_RUNTIME_DIR");
     Path base = (runtime != null && !runtime.isBlank() && Files.isDirectory(Paths.get(runtime)))
         ? Paths.get(runtime) : Paths.get(System.getProperty("java.io.tmpdir"));
@@ -284,6 +301,7 @@ final class EmbeddedMpv implements Closeable {
 
   /** Sends {"command":[...]} (fire-and-forget). */
   void command(Object... args) {
+    if (vlc != null) { vlc.command(args); return; }
     send(Map.of("command", List.of(args)));
   }
 
@@ -292,6 +310,7 @@ final class EmbeddedMpv implements Closeable {
    * or the connection closes.
    */
   CompletableFuture<Object> request(Object... args) {
+    if (vlc != null) return vlc.request(args);
     long id = nextRequestId.getAndIncrement();
     CompletableFuture<Object> f = new CompletableFuture<>();
     replies.put(id, f);
@@ -314,15 +333,22 @@ final class EmbeddedMpv implements Closeable {
     }
   }
 
-  void setProperty(String name, Object value) { command("set_property", name, value); }
+  void setProperty(String name, Object value) {
+    if (vlc != null) { vlc.setProperty(name, value); return; }
+    command("set_property", name, value);
+  }
 
-  void setPropertyString(String name, String value) { command("set_property_string", name, value); }
+  void setPropertyString(String name, String value) {
+    if (vlc != null) { vlc.setPropertyString(name, value); return; }
+    command("set_property_string", name, value);
+  }
 
   /**
    * Sets a per-load property. Path-list options ({@code audio-files}, {@code sub-files}) are sent as a one-element
    * node array, because their string form splits on ':' and would break URLs; "" clears them.
    */
   void setLoadProperty(String name, String value) {
+    if (vlc != null) { vlc.setLoadProperty(name, value); return; }
     if (LIST_PROPS.contains(name)) {
       command("set_property", name, value == null || value.isEmpty() ? List.of() : List.of(value));
     } else {
@@ -333,12 +359,16 @@ final class EmbeddedMpv implements Closeable {
   private static final java.util.Set<String> LIST_PROPS = java.util.Set.of("audio-files", "sub-files", "external-files");
 
   /** Shows {@code text} on mpv's OSD (drawn inside the video, so it is visible even when embedded). */
-  void showText(String text, int millis) { command("show-text", text, millis); }
+  void showText(String text, int millis) {
+    if (vlc != null) { vlc.showText(text, millis); return; }
+    command("show-text", text, millis);
+  }
 
-  boolean isAlive() { return process.isAlive(); }
+  boolean isAlive() { return vlc != null ? vlc.isAlive() : process.isAlive(); }
 
   @Override
   public void close() {
+    if (vlc != null) { vlc.close(); return; }
     if (closing) return;
     closing = true;
     command("quit");
@@ -356,6 +386,7 @@ final class EmbeddedMpv implements Closeable {
 
   /** Synchronous variant for JVM shutdown hooks. */
   void killNow() {
+    if (vlc != null) { vlc.killNow(); return; }
     closing = true;
     process.destroyForcibly();
     cleanup();

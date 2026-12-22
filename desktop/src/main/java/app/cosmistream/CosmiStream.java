@@ -825,7 +825,9 @@ public final class CosmiStream {
 
   /** Rounded search field pill with a drawn magnifier. */
   Theme.RoundedPanel searchPill(JTextField field, String placeholder, int width, int height, Color fill) {
-    Theme.RoundedPanel wrap = new Theme.RoundedPanel(999, fill);
+    Color actualFill = Theme.searchFill(fill);
+    Color stroke = Theme.isRedGiant() ? Theme.alpha(Theme.GOLD, 95) : null;
+    Theme.RoundedPanel wrap = new Theme.RoundedPanel(999, actualFill, actualFill, stroke);
     wrap.setLayout(new BorderLayout(10, 0));
     wrap.setBorder(new EmptyBorder(0, 20, 0, 16));
     wrap.setPreferredSize(new Dimension(width, height));

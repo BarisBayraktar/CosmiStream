@@ -403,7 +403,8 @@ final class QuickLook {
         g2.fill(new RoundRectangle2D.Float(-i + 2, -i + 4, w + 2 * i - 4, h + 2 * i - 4, RADIUS + i, RADIUS + i));
       }
       Shape body = new RoundRectangle2D.Float(0, 0, w - 1, h - 1, RADIUS, RADIUS);
-      g2.setColor(Theme.SURFACE);
+      Color cardBg = Theme.quickLookSurface();
+      g2.setColor(cardBg);
       g2.fill(body);
 
       // backdrop (art area), fading into the card
@@ -414,7 +415,7 @@ final class QuickLook {
       a2.fillRect(0, 0, w, artH);
       boolean real = CosmiStream.paintArt(a2, item, 0, 0, w, artH, true);
       if (!real) Theme.drawIcon(a2, Theme.Icon.PLAY, w / 2.0 - 11, artH / 2.0 - 11, 22, Theme.alpha(Theme.TEXT, 150));
-      a2.setPaint(new GradientPaint(0, artH * 0.45f, Theme.alpha(Theme.SURFACE, 0), 0, artH, Theme.SURFACE));
+      a2.setPaint(new GradientPaint(0, artH * 0.45f, Theme.alpha(cardBg, 0), 0, artH, cardBg));
       a2.fillRect(0, 0, w, artH);
       a2.dispose();
 

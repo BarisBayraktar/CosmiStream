@@ -117,13 +117,13 @@ data class AppTheme(
             AppTheme(
                 id = "red-giant",
                 name = "Red Giant",
-                backgroundHex = "#050203",
+                backgroundHex = "#030306",
                 sidebarHex = "#000000",
-                surfaceHex = "#240B11",
-                accentHex = "#D7263D",
+                surfaceHex = "#0B0C11",
+                accentHex = "#9E1B32",
                 secondaryAccentHex = "#D9A93E",
-                textHex = "#FFF8E7",
-                mutedTextHex = "#BFA9A0",
+                textHex = "#F5F6FA",
+                mutedTextHex = "#8E95A5",
                 builtIn = true
             ),
             AppTheme(

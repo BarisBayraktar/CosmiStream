@@ -176,6 +176,7 @@ final class PlayerOverlay extends JPanel {
 
   // ---- mpv / lifecycle (EDT unless noted)
   private EmbeddedMpv mpv;
+  private volatile boolean triedVlcFallback;
   private boolean embedded;
   private volatile boolean stopped;
   /** mpv's file_error when loading failed (set from the IPC thread). */
@@ -255,9 +256,11 @@ final class PlayerOverlay extends JPanel {
   private final Card upNextBar = new Card(new BorderLayout(16, 0));
   private final JLabel upNextTitle = new JLabel(" ");
   private final JLabel upNextNote = new JLabel(" ");
-  private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 46);
+  private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 52);
   private final GlyphButton muteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 38);
-  private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 38);
+  private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 40);
+  private final Theme.PillButton speedChipBtn = new Theme.PillButton("1\u00D7", Theme.PillButton.Style.GLASS).compact();
+  private final JComponent vlcBadge = Theme.badge("VLC", Theme.alpha(Theme.GOLD, 52), Theme.GOLD_BRIGHT);
   private final VolumeBar volumeBar = new VolumeBar();
   private final SeekBar seekBar = new SeekBar();
   private final JLabel elapsedLabel = new JLabel("0:00");
@@ -406,14 +409,37 @@ final class PlayerOverlay extends JPanel {
             mpv = m;
             applyInitialSettings();
           });
-        } catch (EmbeddedMpv.MpvMissingException ex) {
-          SwingUtilities.invokeLater(() -> failAndGoBack("mpv not found",
-              "CosmiStream plays streams with mpv, but mpv was not found in PATH.\n\n"
-                  + "Install it with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
-                  + "\"sudo pacman -S mpv\"), then try again."));
-        } catch (IOException | RuntimeException ex) {
-          String msg = ex.getMessage() != null ? ex.getMessage() : ex.toString();
-          SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed", "Could not start mpv:\n" + msg));
+        } catch (IOException | RuntimeException mpvEx) {
+          // Automatic fallback to system VLC / libVLC when mpv is missing or fails to start.
+          triedVlcFallback = true;
+          try {
+            EmbeddedMpv vlc = EmbeddedMpv.startVlc(first.url(), title, listener, false, props);
+            SwingUtilities.invokeLater(() -> {
+              if (stopped) {
+                vlc.close();
+                return;
+              }
+              mpv = vlc;
+              if (embedded) {
+                embedded = false;
+                showRemotePanel();
+              }
+              setStatus("Playing with VLC (fallback)\u2026");
+              applyInitialSettings();
+            });
+          } catch (IOException | RuntimeException vlcEx) {
+            if (mpvEx instanceof EmbeddedMpv.MpvMissingException) {
+              SwingUtilities.invokeLater(() -> failAndGoBack("mpv / VLC not found",
+                  "CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\n"
+                      + "Install one with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
+                      + "\"sudo pacman -S mpv\", or install \"vlc\"), then try again."));
+            } else {
+              String msg = mpvEx.getMessage() != null ? mpvEx.getMessage() : mpvEx.toString();
+              String vMsg = vlcEx.getMessage() != null ? vlcEx.getMessage() : vlcEx.toString();
+              SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed",
+                  "Could not start mpv (" + msg + ") or VLC fallback (" + vMsg + ")."));
+            }
+          }
         }
       }, "cosmistream-mpv-start");
       t.setDaemon(true);
@@ -676,12 +702,55 @@ final class PlayerOverlay extends JPanel {
       handlingLoadError = false;
       if (stopped) return;
       if (next == null) {
-        failAndGoBack("Playback failed", "The stream could not be played (mpv: " + error + ").");
+        if (!triedVlcFallback && (mpv == null || !mpv.isVlc())) {
+          switchToVlcFallback(source, error);
+          return;
+        }
+        String engine = mpv != null && mpv.isVlc() ? "VLC" : "mpv";
+        failAndGoBack("Playback failed", "The stream could not be played (" + engine + ": " + error + ").");
       } else {
         osd(next.label() != null ? "Retrying: " + next.label() : "Retrying\u2026");
         loadSource(next);
       }
     });
+  }
+
+  /** Closes a failing mpv instance and retries the current source with the VLC / libVLC fallback. */
+  private void switchToVlcFallback(Source s, String mpvReason) {
+    if (stopped || triedVlcFallback) return;
+    triedVlcFallback = true;
+    EmbeddedMpv prev = mpv;
+    mpv = null;
+    if (prev != null) prev.close();
+    fileLoaded = false;
+    eof = false;
+    loadError = null;
+    if (embedded) {
+      embedded = false;
+      showRemotePanel();
+    }
+    setStatus("mpv failed \u2014 trying VLC fallback\u2026");
+    Map<String, String> props = propsFor(s);
+    Listener listener = new Listener();
+    Thread t = new Thread(() -> {
+      try {
+        EmbeddedMpv vlc = EmbeddedMpv.startVlc(s.url(), title, listener, false, props);
+        SwingUtilities.invokeLater(() -> {
+          if (stopped) {
+            vlc.close();
+            return;
+          }
+          mpv = vlc;
+          applyInitialSettings();
+        });
+      } catch (IOException | RuntimeException ex) {
+        String vMsg = ex.getMessage() != null ? ex.getMessage() : ex.toString();
+        SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed",
+            "The stream could not be played (mpv: " + mpvReason + "; VLC fallback: " + vMsg + ")."));
+      }
+    }, "cosmistream-vlc-fallback");
+    t.setDaemon(true);
+    t.start();
   }
 
   private void tickContext() {
@@ -895,13 +964,18 @@ final class PlayerOverlay extends JPanel {
         if (stopped) return;
         String err = loadError;
         if (err != null || code != 0) {
-          String detail = err != null ? "mpv: " + err : "mpv exit code " + code;
+          String engine = mpv != null && mpv.isVlc() ? "VLC" : "mpv";
+          String detail = err != null ? engine + ": " + err : engine + " exit code " + code;
+          if (!triedVlcFallback && (mpv == null || !mpv.isVlc()) && source != null) {
+            switchToVlcFallback(source, detail);
+            return;
+          }
           String tail = logTail == null ? "" : logTail.strip();
           if (tail.length() > 1200) tail = tail.substring(tail.length() - 1200);
           failAndGoBack("Playback failed", "The stream could not be played (" + detail + ")."
-              + (tail.isEmpty() ? "" : "\n\nmpv said:\n" + tail));
+              + (tail.isEmpty() ? "" : "\n\n" + engine + " said:\n" + tail));
         } else {
-          goBack(); // the user closed mpv's own window (remote mode)
+          goBack(); // the user closed the player's own window (remote mode)
         }
       });
     }
@@ -1272,8 +1346,8 @@ final class PlayerOverlay extends JPanel {
     }
 
     if (floating) {
-      topLeft.setBorder(new EmptyBorder(8, 8, 8, 20));
-      topRight.setBorder(new EmptyBorder(8, 8, 8, 8));
+      topLeft.setBorder(new EmptyBorder(10, 12, 10, 22));
+      topRight.setBorder(new EmptyBorder(8, 10, 8, 10));
       chromeLayer.add(topLeft);
       chromeLayer.add(topRight);
     } else {
@@ -1333,13 +1407,17 @@ final class PlayerOverlay extends JPanel {
     col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
     JComponent icon = Theme.iconLabel(Theme.Icon.EXTERNAL, 40, Theme.GOLD);
     icon.setAlignmentX(Component.CENTER_ALIGNMENT);
-    JLabel head = new JLabel("Playing in the mpv window");
+    boolean isVlc = mpv != null && mpv.isVlc();
+    JLabel head = new JLabel(isVlc ? "Playing in VLC (fallback)" : "Playing in the mpv window");
     head.setFont(Theme.font(Font.BOLD, 20f));
     head.setForeground(Theme.TEXT);
     head.setAlignmentX(Component.CENTER_ALIGNMENT);
-    JLabel note = new JLabel("<html><div style='text-align:center;width:420px'>The video couldn't be embedded here "
-        + "(it needs an X11/XWayland session and the launcher's JDK flags), so mpv opened its own window. "
-        + "These controls, tracks and stream stats still drive it.</div></html>");
+    JLabel note = new JLabel(isVlc
+        ? "<html><div style='text-align:center;width:420px'>VLC opened its own video window as a fallback to mpv. "
+            + "These controls, tracks and stream stats still drive playback.</div></html>"
+        : "<html><div style='text-align:center;width:420px'>The video couldn't be embedded here "
+            + "(it needs an X11/XWayland session and the launcher's JDK flags), so mpv opened its own window. "
+            + "These controls, tracks and stream stats still drive it.</div></html>");
     note.setFont(Theme.font(Font.PLAIN, 13f));
     note.setForeground(Theme.TEXT_MUTED);
     note.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -1356,12 +1434,13 @@ final class PlayerOverlay extends JPanel {
 
   private void buildControls() {
     controlsBar.setBackground(Theme.BG);
-    controlsBar.setBorder(floating ? new EmptyBorder(12, 18, 12, 18) : new EmptyBorder(10, 22, 14, 22));
+    controlsBar.setBorder(floating ? new EmptyBorder(10, 22, 14, 22) : new EmptyBorder(10, 24, 16, 24));
 
     // Row 1: elapsed | seek bar | time left (click: total). Live streams show a LIVE chip instead.
     for (JLabel l : new JLabel[]{elapsedLabel, remainingLabel}) {
       l.setFont(Theme.font(Font.BOLD, 12.5f));
       l.setForeground(Theme.TEXT_MUTED);
+      l.setPreferredSize(new Dimension(56, 22));
     }
     remainingLabel.setHorizontalAlignment(SwingConstants.RIGHT);
     remainingLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1378,32 +1457,37 @@ final class PlayerOverlay extends JPanel {
     seekRow.add(remainingLabel, BorderLayout.EAST);
     controlsBar.add(seekRow, BorderLayout.NORTH);
 
-    // Row 2: transport + volume | status | actions
+    // Row 2: volume + speed + badges (left) | hero transport (center) | tracks + tools + fullscreen (right)
     playBtn.setActive(true);
     playBtn.addActionListener(e -> togglePause());
-    GlyphButton back10 = new GlyphButton(Glyph.BACK10, "Back 10 s (\u2190)", 40);
+    GlyphButton back10 = new GlyphButton(Glyph.BACK10, "Back 10 s (\u2190)", 42);
     back10.addActionListener(e -> seekRelative(-10));
-    GlyphButton fwd10 = new GlyphButton(Glyph.FWD10, "Forward 10 s (\u2192)", 40);
+    GlyphButton fwd10 = new GlyphButton(Glyph.FWD10, "Forward 10 s (\u2192)", 42);
     fwd10.addActionListener(e -> seekRelative(10));
     muteBtn.addActionListener(e -> toggleMute());
 
+    speedChipBtn.setToolTipText("Playback speed ([ / ] to step)");
+    speedChipBtn.addActionListener(e -> {
+      stepSpeed(1);
+      if (speed >= 2.0) set("speed", 1.0);
+    });
+    vlcBadge.setVisible(false);
+
     JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     left.setOpaque(false);
-    left.add(nf(playBtn));
-    left.add(Box.createHorizontalStrut(4));
-    left.add(nf(back10));
-    left.add(nf(fwd10));
-    left.add(Box.createHorizontalStrut(6));
     left.add(nf(muteBtn));
     left.add(volumeBar);
+    left.add(Box.createHorizontalStrut(4));
+    left.add(nf(speedChipBtn));
     liveChip.setVisible(false);
-    left.add(Box.createHorizontalStrut(6));
     left.add(liveChip);
+    left.add(vlcBadge);
 
-    JPanel center = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+    JPanel center = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
     center.setOpaque(false);
-    bufferingBadge.setVisible(false);
-    center.add(bufferingBadge);
+    center.add(nf(back10));
+    center.add(nf(playBtn));
+    center.add(nf(fwd10));
 
     skipIntroBtn.compact();
     skipIntroBtn.withIcon(Theme.Icon.SKIP_NEXT);
@@ -1412,22 +1496,24 @@ final class PlayerOverlay extends JPanel {
     skipIntroBtn.setVisible(false);
     skipIntroBtn.addActionListener(e -> skipIntro());
 
+    bufferingBadge.setVisible(false);
     GlyphButton subsBtn = new GlyphButton(Glyph.SUBTITLES, "Audio & subtitles (T)", 40);
     subsBtn.addActionListener(e -> toggleSide("tracks"));
     GlyphButton shotBtn = new GlyphButton(Glyph.CAMERA, "Screenshot (S)", 40);
     shotBtn.addActionListener(e -> takeScreenshot());
     fullscreenBtn.addActionListener(e -> setFullscreen(!fullscreen));
 
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
     right.setOpaque(false);
+    right.add(bufferingBadge);
     right.add(nf(skipIntroBtn));
-    right.add(Box.createHorizontalStrut(4));
     right.add(nf(subsBtn));
     right.add(nf(shotBtn));
     right.add(nf(fullscreenBtn));
 
-    JPanel row = new JPanel(new BorderLayout());
+    JPanel row = new JPanel(new BorderLayout(12, 0));
     row.setOpaque(false);
+    row.setBorder(new EmptyBorder(4, 0, 0, 0));
     row.add(center(left), BorderLayout.WEST);
     row.add(center(center), BorderLayout.CENTER);
     row.add(center(right), BorderLayout.EAST);
@@ -1875,6 +1961,8 @@ final class PlayerOverlay extends JPanel {
   private void refreshAll() {
     playBtn.setKind(eof ? Theme.Icon.REPLAY : paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
     muteBtn.setGlyph(muted || volume <= 0 ? Glyph.MUTED : Glyph.VOLUME);
+    speedChipBtn.setText(speedText(speed));
+    vlcBadge.setVisible(mpv != null && mpv.isVlc());
     volumeBar.repaint();
     seekBar.repaint();
 
@@ -2225,16 +2313,15 @@ final class PlayerOverlay extends JPanel {
   // Components
   // =====================================================================================
 
-  /** Seek bar with played / buffered ranges, chapter ticks and intro bands; click or drag to seek. */
+  /** Seek bar with played / buffered ranges, chapter ticks, intro bands and floating hover timestamp. */
   private final class SeekBar extends JComponent {
     boolean dragging;
     double dragValue;
     private int hoverX = -1;
 
     SeekBar() {
-      setPreferredSize(new Dimension(600, 22));
+      setPreferredSize(new Dimension(600, 34));
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      setToolTipText("");
       MouseAdapter ma = new MouseAdapter() {
         @Override public void mousePressed(MouseEvent e) {
           if (!canSeek()) return;
@@ -2268,30 +2355,21 @@ final class PlayerOverlay extends JPanel {
     private boolean canSeek() { return duration > 0 && (seekable || !fileLoaded); }
 
     private double valueAt(int x) {
-      int pad = 7;
+      int pad = 10;
       double r = Math.max(0, Math.min(1, (x - pad) / (double) Math.max(1, getWidth() - 2 * pad)));
       return r * (duration > 0 ? duration : 0);
-    }
-
-    @Override public String getToolTipText(MouseEvent e) {
-      if (!(duration > 0)) return null;
-      double v = valueAt(e.getX());
-      String chapter = null;
-      for (MpvTracks.Chapter c : chapters) if (c.time() <= v) chapter = c.title();
-      String seg = null;
-      for (SkipSegment sg : skipSegments) if (v >= sg.start() && v <= sg.end()) seg = sg.label();
-      return fmt(v) + (chapter != null && !chapter.isBlank() ? "  \u00B7  " + chapter : "")
-          + (seg != null ? "  \u00B7  " + seg : "");
     }
 
     @Override protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       Theme.enableAA(g2);
-      int pad = 7;
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      int pad = 10;
       int w = getWidth() - 2 * pad;
       boolean hot = hoverX >= 0 || dragging;
-      int th = hot ? 6 : 4;
-      int y = getHeight() / 2 - th / 2;
+      int th = hot ? 7 : 4;
+      int cy = getHeight() - 11;
+      int y = cy - th / 2;
       g2.setColor(Theme.alpha(Theme.TEXT, 34));
       g2.fill(new RoundRectangle2D.Float(pad, y, w, th, th, th));
       if (duration > 0) {
@@ -2300,7 +2378,7 @@ final class PlayerOverlay extends JPanel {
         if (cacheAhead > 0 && !Double.isNaN(pos)) {
           int bx = pad + (int) (w * Math.min(1, pos / duration));
           int bw = (int) (w * Math.min(1, cacheAhead / duration));
-          g2.setColor(Theme.alpha(Theme.TEXT, 70));
+          g2.setColor(Theme.alpha(Theme.TEXT, 75));
           g2.fill(new RoundRectangle2D.Float(bx, y, Math.min(bw, pad + w - bx), th, th, th));
         }
         // intro chapters
@@ -2310,12 +2388,15 @@ final class PlayerOverlay extends JPanel {
           double end = i + 1 < chapters.size() ? chapters.get(i + 1).time() : duration;
           int x1 = pad + (int) (w * c.time() / duration);
           int x2 = pad + (int) (w * Math.min(1, end / duration));
-          g2.setColor(Theme.alpha(Theme.GOLD, 120));
+          g2.setColor(Theme.alpha(Theme.GOLD, 130));
           g2.fill(new RoundRectangle2D.Float(x1, y, Math.max(3, x2 - x1), th, th, th));
         }
         int px = pad + (int) (w * Math.min(1, cur / duration));
-        g2.setColor(Theme.GOLD);
-        g2.fill(new RoundRectangle2D.Float(pad, y, Math.max(0, px - pad), th, th, th));
+        int playedW = Math.max(0, px - pad);
+        if (playedW > 0) {
+          g2.setPaint(new GradientPaint(pad, y, Theme.GOLD, px, y, Theme.GOLD_BRIGHT));
+          g2.fill(new RoundRectangle2D.Float(pad, y, playedW, th, th, th));
+        }
         // skip segments (SponsorBlock), over the progress so they stay visible
         for (SkipSegment sg : skipSegments) {
           int x1 = pad + (int) (w * Math.max(0, sg.start()) / duration);
@@ -2324,19 +2405,43 @@ final class PlayerOverlay extends JPanel {
           g2.fillRect(x1, y, Math.max(2, x2 - x1), th);
         }
         // chapter ticks
-        g2.setColor(Theme.alpha(Theme.BG, 200));
+        g2.setColor(Theme.alpha(Theme.BG, 210));
         for (MpvTracks.Chapter c : chapters) {
           if (c.time() <= 0.5) continue;
           int cx = pad + (int) (w * c.time() / duration);
           g2.fillRect(cx - 1, y, 2, th);
         }
-        if (hoverX >= 0 && !dragging) {
-          g2.setColor(Theme.alpha(Theme.TEXT, 120));
-          g2.fillRect(Math.max(pad, Math.min(pad + w, hoverX)) - 1, y - 2, 2, th + 4);
+        if (hot) {
+          int hx = dragging ? px : Math.max(pad, Math.min(pad + w, hoverX));
+          if (!dragging) {
+            g2.setColor(Theme.alpha(Theme.TEXT, 130));
+            g2.fillRect(hx - 1, y - 2, 2, th + 4);
+          }
+          // Instant scrubbed time pill above the track
+          double hv = dragging ? dragValue : valueAt(hx);
+          String chapter = null;
+          for (MpvTracks.Chapter c : chapters) if (c.time() <= hv) chapter = c.title();
+          String label = fmt(hv) + (chapter != null && !chapter.isBlank() ? " \u00B7 " + chapter : "");
+          g2.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics fm = g2.getFontMetrics();
+          if (label.length() > 38) label = label.substring(0, 37) + "\u2026";
+          int tw = fm.stringWidth(label) + 12;
+          int thPill = 16;
+          int tx = Math.max(2, Math.min(getWidth() - tw - 2, hx - tw / 2));
+          g2.setColor(Theme.alpha(Theme.SURFACE, 235));
+          g2.fill(new RoundRectangle2D.Float(tx, 0, tw, thPill, thPill, thPill));
+          g2.setColor(Theme.alpha(Theme.TEXT, 36));
+          g2.draw(new RoundRectangle2D.Float(tx + 0.5f, 0.5f, tw - 1f, thPill - 1f, thPill, thPill));
+          g2.setColor(Theme.TEXT);
+          g2.drawString(label, tx + 6, 12);
         }
         int knob = hot ? 14 : 10;
+        if (hot) {
+          g2.setColor(Theme.alpha(Theme.GOLD, 90));
+          g2.fillOval(px - knob / 2 - 4, cy - knob / 2 - 4, knob + 8, knob + 8);
+        }
         g2.setColor(Theme.TEXT);
-        g2.fillOval(px - knob / 2, getHeight() / 2 - knob / 2, knob, knob);
+        g2.fillOval(px - knob / 2, cy - knob / 2, knob, knob);
       }
       g2.dispose();
     }
@@ -2379,8 +2484,9 @@ final class PlayerOverlay extends JPanel {
       g2.fillRoundRect(6, y, w, 4, 4, 4);
       double r = Math.max(0, Math.min(1, volume / 100.0));
       int px = 6 + (int) (w * r);
+      g2.setColor(muted ? Theme.TEXT_DIM : Theme.GOLD);
+      g2.fillRoundRect(6, y, Math.max(0, px - 6), 4, 4, 4);
       g2.setColor(muted ? Theme.TEXT_DIM : Theme.TEXT);
-      g2.fillRoundRect(6, y, px - 6, 4, 4, 4);
       g2.fillOval(px - 5, getHeight() / 2 - 5, 10, 10);
       g2.dispose();
     }
@@ -2540,8 +2646,8 @@ final class PlayerOverlay extends JPanel {
   private static final int CARD_RADIUS = 20;
 
   /**
-   * A control group. Floating: a rounded card (see-through when the window is translucent). Docked: a flat bar in its
-   * background color, as before.
+   * A control group. Floating: a clean rounded card with subtle transparency when per-pixel translucency is available.
+   * Docked: a flat bar in its background color.
    */
   private final class Card extends JPanel {
     Card(LayoutManager layout) {
@@ -2553,17 +2659,20 @@ final class PlayerOverlay extends JPanel {
     @Override protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       Theme.enableAA(g2);
+      int w = getWidth();
+      int h = getHeight();
       if (!floating) {
         g2.setColor(getBackground());
-        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.fillRect(0, 0, w, h);
       } else {
         boolean seeThrough = translucent && !chromeLayer.solid;
         Color base = getBackground();
-        // Solid cards get no anti-aliased edge (the window shape is a hard edge already).
-        g2.setColor(seeThrough ? Theme.alpha(base, this == sidePanel ? 246 : 236) : base);
-        g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), CARD_RADIUS, CARD_RADIUS));
-        g2.setColor(Theme.alpha(Theme.TEXT, 24));
-        g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, CARD_RADIUS, CARD_RADIUS));
+        int alpha = this == sidePanel ? 238 : 205;
+        RoundRectangle2D shape = new RoundRectangle2D.Float(0, 0, w, h, CARD_RADIUS, CARD_RADIUS);
+        g2.setColor(seeThrough ? Theme.alpha(base, alpha) : base);
+        g2.fill(shape);
+        g2.setColor(Theme.alpha(Theme.TEXT, 18));
+        g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, CARD_RADIUS, CARD_RADIUS));
       }
       g2.dispose();
     }

@@ -1,9 +1,20 @@
+import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     kotlin("android")
 }
+
+val baseVersionCode = 3
+// Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
+// (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
+val abiVersionOffsets = mapOf(
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+    "x86" to 3,
+    "x86_64" to 4,
+)
 
 android {
     namespace = "app.cosmistream.android"
@@ -13,8 +24,8 @@ android {
         applicationId = "app.cosmistream.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.0-alpha.1"
+        versionCode = baseVersionCode * 10
+        versionName = "0.1.0-alpha.2"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -37,9 +48,11 @@ android {
     }
     packaging {
         jniLibs {
-            // Compress native libs in the APK (libmpv's FFmpeg + libtorrent4j are ~40 MB per ABI uncompressed);
+            // Compress native libs in the APK (libmpv's FFmpeg + libtorrent4j + libVLC are large uncompressed);
             // they're extracted at install time. Roughly halves the download size of the sideloaded APKs.
             useLegacyPackaging = true
+            // Both libmpv and libvlc-all ship libc++_shared.so; keep one copy per ABI.
+            pickFirsts += "**/libc++_shared.so"
         }
     }
     // Release signing comes from the environment (CI secrets). Without it, release builds fall back to
@@ -77,6 +90,16 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            val offset = abiVersionOffsets[abi] ?: 0
+            output.versionCode.set(baseVersionCode * 10 + offset)
+        }
+    }
+}
+
 // QrCodeTest writes PBM files for checking with zbarimg when run with -Pqr.dump=<dir>.
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("qr.dump").orNull?.let { systemProperty("qr.dump", it) }
@@ -97,8 +120,9 @@ dependencies {
     // Release notifications: UnifiedPush (push from the self-hosted notifier) + WorkManager (local fallback checks).
     implementation("org.unifiedpush.android:connector:3.3.6")
     implementation("androidx.work:work-runtime:2.10.0")
-    // Playback engine: embedded libmpv (FFmpeg + libass) with native libs for all four ABIs.
+    // Playback engine: embedded libmpv (FFmpeg + libass) with libVLC fallback, native libs for all four ABIs.
     implementation("dev.jdtech.mpv:libmpv:1.0.0")
+    implementation("org.videolan.android:libvlc-all:3.6.5")
     // BitTorrent streaming engine (Java API + native libs per ABI)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35")

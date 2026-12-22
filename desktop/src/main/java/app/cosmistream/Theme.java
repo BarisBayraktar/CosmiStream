@@ -60,8 +60,8 @@ final class Theme {
           hex("#05060B"), hex("#0A0C14"), hex("#151925"), hex("#F0B44C"), hex("#7C9CFF"),
           hex("#F4F6FB"), hex("#8C94A8"), true),
       new Palette("red-giant", "Red Giant",
-          hex("#050203"), hex("#000000"), hex("#240B11"), hex("#D7263D"), hex("#D9A93E"),
-          hex("#FFF8E7"), hex("#BFA9A0"), true),
+          hex("#030306"), hex("#000000"), hex("#0B0C11"), hex("#9E1B32"), hex("#D9A93E"),
+          hex("#F5F6FA"), hex("#8E95A5"), true),
       new Palette("cosmic-gold", "Cosmic Gold",
           hex("#0A0D16"), hex("#0E1322"), hex("#151C2E"), hex("#D4A353"), hex("#6092FF"),
           hex("#F5F7FC"), hex("#92A0BD"), true),
@@ -104,7 +104,20 @@ final class Theme {
   static Color TEXT_MUTED;
   static Color TEXT_DIM;
 
+  /** Deep maroon retained for QuickLook and search areas in the Red Giant theme. */
+  static final Color RED_GIANT_MAROON = hex("#240B11");
+
   private static Palette activePalette = BUILT_IN.get(0);
+
+  static boolean isRedGiant() { return activePalette != null && "red-giant".equals(activePalette.id()); }
+
+  static Color quickLookSurface() { return isRedGiant() ? RED_GIANT_MAROON : SURFACE; }
+
+  static Color searchFill(Color fallback) {
+    if (!isRedGiant()) return fallback;
+    int a = fallback == null ? 255 : fallback.getAlpha();
+    return a >= 255 ? RED_GIANT_MAROON : alpha(RED_GIANT_MAROON, Math.max(a, 220));
+  }
   private static final Map<String, Palette> ALL_THEMES = new LinkedHashMap<>();
   private static final String FONT_FAMILY = resolveFontFamily();
 

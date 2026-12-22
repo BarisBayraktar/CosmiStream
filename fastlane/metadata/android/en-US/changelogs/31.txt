@@ -1,0 +1,5 @@
+CosmiStream 0.1.0-alpha.2
+- Redesigned player controls with centered transport, translucent dock, and smoother scrubber
+- Added embedded libVLC playback fallback when mpv fails to initialize or open a stream
+- Updated Red Giant theme to cosmic black surfaces with maroon accents (keeping maroon on QuickLook and search)
+- Per-ABI Android APKs with distinct version codes for smaller F-Droid downloads (arm64-v8a and armeabi-v7a)

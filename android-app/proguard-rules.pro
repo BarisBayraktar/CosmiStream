@@ -34,3 +34,8 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.fasterxml.jackson.databind.ext.**
 -dontwarn org.apache.commons.compress.**
+
+# libvlc-all (playback fallback): JNI native bindings and callbacks invoked from libvlcjni.so.
+-keep class org.videolan.libvlc.** { *; }
+-keepclassmembers class org.videolan.libvlc.** { native <methods>; }
+-dontwarn org.videolan.libvlc.**

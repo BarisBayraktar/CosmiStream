@@ -175,10 +175,16 @@ final class JellyfinMusic {
       Listener l = new Listener();
       try {
         m = EmbeddedMpv.start(url, null, "Music", l, opts, props);
-      } catch (EmbeddedMpv.MpvMissingException ex) {
-        err = "mpv is not installed (it plays music too)";
-      } catch (IOException | RuntimeException ex) {
-        err = "Couldn't start mpv: " + ex.getMessage();
+      } catch (IOException | RuntimeException mpvEx) {
+        try {
+          m = EmbeddedMpv.startVlc(url, "Music", l, true, props);
+        } catch (IOException | RuntimeException vlcEx) {
+          if (mpvEx instanceof EmbeddedMpv.MpvMissingException) {
+            err = "Neither mpv nor vlc is installed (required for music playback)";
+          } else {
+            err = "Couldn't start mpv (" + mpvEx.getMessage() + ") or VLC fallback (" + vlcEx.getMessage() + ")";
+          }
+        }
       }
       EmbeddedMpv started = m;
       String error = err;
