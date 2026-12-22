@@ -404,12 +404,15 @@ internal object Trakt {
         var error: String? = null
         run({
             try {
-                flushQueue(app)
+                // Best effort: a stuck queued write must not stop the watched history from being imported.
+                runCatching { flushQueue(app) }.onFailure { Log.w(TAG, "Queue replay failed: ${it.message}") }
                 val movies = TraktParse.watchedMovies(JSONArray(call(app, "GET", "/sync/watched/movies")))
                 val shows = TraktParse.watchedShows(JSONArray(call(app, "GET", "/sync/watched/shows")))
                 val watched = TraktWatched(movies, shows.episodes, shows.lastWatched)
-                val playback = TraktParse.playback(JSONArray(call(app, "GET", "/sync/playback?limit=50")))
-                    .filter { it.progress in 1.0..94.0 }
+                val playback = runCatching {
+                    TraktParse.playback(JSONArray(call(app, "GET", "/sync/playback?limit=50")))
+                        .filter { it.progress in 1.0..94.0 }
+                }.getOrElse { Log.w(TAG, "Playback fetch failed: ${it.message}"); emptyList() }
                 val withResume = playback.map { it.ref.imdb }.toSet()
                 val next = ArrayList<TraktUpNext>()
                 for ((imdb, at) in shows.lastWatched.entries.sortedByDescending { it.value }.take(UP_NEXT_SHOWS)) {
@@ -420,8 +423,10 @@ internal object Trakt {
                 }
                 val upNext = (playback + next).sortedByDescending { it.updated }.take(20)
                 val watchlist = if (option(app, KEY_WATCHLIST_SYNC)) {
-                    TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/movies"))) +
-                        TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/shows")))
+                    runCatching {
+                        TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/movies"))) +
+                            TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/shows")))
+                    }.getOrElse { Log.w(TAG, "Watchlist fetch failed: ${it.message}"); null }
                 } else null
                 synchronized(lock) {
                     watchedCache = watched

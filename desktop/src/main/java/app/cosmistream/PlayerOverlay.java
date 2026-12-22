@@ -2580,11 +2580,13 @@ final class PlayerOverlay extends JPanel {
 
   private void activity() {
     lastActivity = System.currentTimeMillis();
+    reconcileChromeSuspended(true);
     if (!chromeShown) showChrome(true);
   }
 
   /** Hides the controls after 3 s without mouse/keyboard activity (floating: always; docked: in fullscreen). */
   private void autoHideChrome() {
+    reconcileChromeSuspended(false);
     if (!chromeShown) return;
     if (!floating && !fullscreen) return;
     boolean idle = System.currentTimeMillis() - lastActivity > 3000;
@@ -2680,7 +2682,11 @@ final class PlayerOverlay extends JPanel {
     };
     Toolkit.getDefaultToolkit().addAWTEventListener(activityHook,
         AWTEvent.MOUSE_MOTION_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_WHEEL_EVENT_MASK);
-    chromeSuspended = !frame.isActive();
+    // Not frame.isActive(): playback usually starts right after a modal dialog (torrent buffering) was disposed,
+    // when the frame has not got focus back yet. Suspending then left the HUD hidden for good whenever the
+    // window manager didn't send WINDOW_ACTIVATED afterwards (black screen, no controls). Our own dialog still
+    // being active counts as "ours"; only another application being active (or the frame minimised) suspends.
+    chromeSuspended = isIconified() || !ourWindowActive();
     SwingUtilities.invokeLater(this::syncChrome);
   }
 
@@ -2694,6 +2700,27 @@ final class PlayerOverlay extends JPanel {
     chromeWindow.setVisible(false);
     chromeWindow.dispose();
     chromeWindow = null;
+  }
+
+  private boolean isIconified() {
+    return (frame.getExtendedState() & Frame.ICONIFIED) != 0;
+  }
+
+  /** True when the frame or one of the windows it owns (dialogs, menus, the chrome) is the active window. */
+  private boolean ourWindowActive() {
+    if (frame.isActive()) return true;
+    Window a = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    for (Window o = a; o != null; o = o.getOwner()) if (o == frame) return true;
+    return false;
+  }
+
+  /**
+   * Safety net for missed WINDOW_ACTIVATED events: resumes the chrome once our window is active again, or when the
+   * pointer moves over the (visible, non-minimised) video.
+   */
+  private void reconcileChromeSuspended(boolean pointerActivity) {
+    if (!chromeSuspended || chromeWindow == null || isIconified()) return;
+    if (pointerActivity || ourWindowActive()) setChromeSuspended(false);
   }
 
   private void setChromeSuspended(boolean s) {

@@ -92,7 +92,7 @@ final class Trakt {
 
   /** What a full sync found. Watchlist changes are already merged three-way (see {@link #syncWatchlist}). */
   record SyncResult(Set<String> watched, Set<String> libraryAdd, Set<String> libraryRemove, List<UpNext> upNext,
-                    String user) {}
+                    String user, String warning) {}
 
   private final Path accountFile;
   private final Path stateFile;
@@ -690,7 +690,14 @@ final class Trakt {
    * @param typeOf  "movie" / "show" for a Library id when the app knows it (null = unknown; looked up on Trakt)
    */
   SyncResult sync(Set<String> library, Function<String, String> typeOf) throws IOException {
-    flushQueue();
+    // Each stage is best effort: a failing queue replay, watchlist merge (e.g. a 420 account limit) or Up next
+    // lookup must not throw away the watched history that was already fetched.
+    List<String> problems = new ArrayList<>();
+    try {
+      flushQueue();
+    } catch (IOException | RuntimeException ex) {
+      problems.add("pending changes (" + brief(ex) + ")");
+    }
     Set<String> watched = new LinkedHashSet<>();
     List<Object> movies = Json.arr(call("GET", "/sync/watched/movies", null).json());
     if (movies != null) {
@@ -727,12 +734,24 @@ final class Trakt {
       }
     }
 
-    WatchlistChanges lib = library == null ? new WatchlistChanges(Set.of(), Set.of()) : syncWatchlist(library, typeOf);
+    WatchlistChanges lib = new WatchlistChanges(Set.of(), Set.of());
+    if (library != null) {
+      try {
+        lib = syncWatchlist(library, typeOf);
+      } catch (IOException | RuntimeException ex) {
+        problems.add("watchlist (" + brief(ex) + ")");
+      }
+    }
 
     // Resume points + next episodes.
     List<UpNext> next = new ArrayList<>();
     Set<String> seen = new LinkedHashSet<>();
-    List<Object> playback = Json.arr(call("GET", "/sync/playback?limit=30", null).json());
+    List<Object> playback = null;
+    try {
+      playback = Json.arr(call("GET", "/sync/playback?limit=30", null).json());
+    } catch (IOException | RuntimeException ex) {
+      problems.add("resume points (" + brief(ex) + ")");
+    }
     if (playback != null) {
       for (Object o : playback) {
         Map<String, Object> p = Json.obj(o);
@@ -771,6 +790,8 @@ final class Trakt {
         }
       } catch (TraktException ex) {
         if (ex.status == 429) break;
+      } catch (IOException | RuntimeException ex) {
+        break; // network trouble: keep what we have
       }
     }
     next.sort((a, b) -> Long.compare(b.at(), a.at()));
@@ -780,7 +801,13 @@ final class Trakt {
       lastSync = System.currentTimeMillis();
       saveState();
     }
-    return new SyncResult(watched, lib.add(), lib.remove(), next, username());
+    String warning = problems.isEmpty() ? null
+        : "Watched history synced, but Trakt sync had problems with " + String.join(", ", problems);
+    return new SyncResult(watched, lib.add(), lib.remove(), next, username(), warning);
+  }
+
+  private static String brief(Throwable ex) {
+    return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
   }
 
   /**

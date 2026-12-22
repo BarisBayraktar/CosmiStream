@@ -103,6 +103,9 @@ public final class CosmiStream {
   private javax.swing.Timer searchDebounce;
   /** IMDb id of the title whose Details page is showing (null elsewhere). */
   private String detailsItemId;
+  /** The card and season the Details page was last built for (to rebuild it when watched marks change). */
+  private MediaCatalog.MediaCard detailsItem;
+  private int detailsSeason = 1;
   private final Set<String> metaInFlight = new java.util.HashSet<>();
   private final Set<String> metaFailed = new java.util.HashSet<>();
   private final Set<String> libraryLookups = new java.util.HashSet<>();
@@ -2270,9 +2273,15 @@ public final class CosmiStream {
       String error = err;
       SwingUtilities.invokeLater(() -> {
         traktSyncing = false;
+        boolean detailsMarksChanged = false;
         if (result != null) {
           if (traktOn("history")) {
-            watchedIds.addAll(result.watched());
+            String prefix = detailsItemId == null ? null : detailsItemId + ":";
+            for (String key : result.watched()) {
+              if (watchedIds.add(key) && prefix != null && (key.equals(detailsItemId) || key.startsWith(prefix))) {
+                detailsMarksChanged = true;
+              }
+            }
             saveWatched();
           }
           if (syncWatchlist) {
@@ -2285,8 +2294,13 @@ public final class CosmiStream {
             putPage(buildLibraryPage(), "Library");
             refreshHomeIfShowing();
           }
+          // The Details page open while the sync ran was built without these marks: rebuild it.
+          if (detailsMarksChanged && detailsItem != null && detailsItemId != null
+              && activePlayer == null && !customPage) {
+            showDetailsPage(detailsItem, detailsSeason, null);
+          }
         }
-        if (done != null) done.accept(error);
+        if (done != null) done.accept(error != null ? error : result == null ? null : result.warning());
       });
     });
   }
@@ -4633,6 +4647,8 @@ public final class CosmiStream {
 
     putPage(backdrop, "Details");
     detailsItemId = item.id();
+    detailsItem = requested;
+    detailsSeason = season;
     customPage = false;
     jellyfin.invalidate();
     pageCards.show(pageHost, "Details");
