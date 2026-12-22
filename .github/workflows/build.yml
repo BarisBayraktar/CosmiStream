@@ -150,7 +150,9 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@v3
+      # Pinned: v3.1.0's new replace-and-verify upload path failed v0.2.0 twice with "Not Found - update a release
+      # asset" after uploading part of the assets; v3.0.6 uploaded every earlier release.
+      - uses: softprops/action-gh-release@v3.0.6
         with:
           files: |
             artifacts/*.apk
