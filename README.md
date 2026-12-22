@@ -15,9 +15,6 @@ It brings your add-on streams, torrents, your own Jellyfin server, local files, 
 content together in one player, with Trakt sync, a release calendar and Watch Together, and without ads,
 analytics, accounts or Google services.
 
-> CosmiStream does not bundle or curate any copyrighted media. What it plays comes from the sources you add
-> (add-ons, servers, playlists, files). You are responsible for using it lawfully.
-
 ## Contents
 
 - [Highlights](#highlights)
