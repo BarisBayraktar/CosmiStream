@@ -39,8 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>right drawer: audio / subtitle / video tracks, delays and speed; stream / torrent stats</li>
  * </ul>
  * Without shaped-window support, or with {@code player.overlay=false}, the same cards dock around the video
- * ({@code player.overlay.style=opaque} forces solid cards). When the window id is unavailable (Wayland-only toolkit
- * or JDK internals not exported) mpv opens its own window and this screen acts as a remote control.
+ * (solid cards by default; {@code player.overlay.style=translucent} opts into see-through cards). When the window
+ * id is unavailable (Wayland-only toolkit or JDK internals not exported) mpv opens its own window and this screen acts as a remote control.
  */
 final class PlayerOverlay extends JPanel {
 
@@ -355,7 +355,9 @@ final class PlayerOverlay extends JPanel {
     boolean wantOverlay = !"false".equalsIgnoreCase(prefs.getProperty("player.overlay", "true"));
     this.floating = wantOverlay && !GraphicsEnvironment.isHeadless()
         && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
-    this.translucent = floating && !"opaque".equalsIgnoreCase(prefs.getProperty("player.overlay.style", ""))
+    // Solid cards by default: the per-pixel translucent (ARGB) chrome window painted fine on the Java side but was not
+    // shown on screen under X11/KWin with embedded mpv, so the HUD looked missing. Translucency stays an opt-in.
+    this.translucent = floating && "translucent".equalsIgnoreCase(prefs.getProperty("player.overlay.style", ""))
         && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
     // Lightweight popups/tooltips would be hidden behind the native video window.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false);
@@ -2559,10 +2561,16 @@ final class PlayerOverlay extends JPanel {
     requestFocusInWindow();
   }
 
-  /** Polls screen pointer motion so embedded mpv swallowing X11 MotionNotify never traps the HUD hidden. */
+  /**
+   * Polls screen pointer motion so embedded mpv swallowing X11 MotionNotify never traps the HUD hidden.
+   *
+   * <p>Not gated on {@link #ourWindowActive()}: Java's active-window state can go stale with an embedded mpv child
+   * (focus lost with no opposite window, no WINDOW_ACTIVATED afterwards), which left a suspended HUD unrecoverable.
+   * {@link #getMousePosition()} asks the X server (XQueryPointer) whether this panel really is the window under the
+   * pointer, so moves over another application's window that happens to cover the player never wake the HUD.
+   */
   private void pollPointer() {
     if (stopped || !isShowing() || isIconified()) return;
-    if (chromeSuspended && !ourWindowActive()) return;
     try {
       PointerInfo pi = MouseInfo.getPointerInfo();
       if (pi == null) return;
@@ -2571,10 +2579,7 @@ final class PlayerOverlay extends JPanel {
       lastPolledPointer = p;
       if (prev == null) return;
       if (Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) < 3) return;
-      Point loc = getLocationOnScreen();
-      if (p.x >= loc.x && p.x < loc.x + getWidth() && p.y >= loc.y && p.y < loc.y + getHeight()) {
-        activity();
-      }
+      if (getMousePosition() != null) activity();
     } catch (RuntimeException ignored) {}
   }
 
