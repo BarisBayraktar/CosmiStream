@@ -379,7 +379,7 @@ final class Theme {
   enum Icon {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
-    LINK, SLIDERS, DOWNLOAD, USER, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
+    LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
     FOLDER, TRASH, FILE_VIDEO
   }
 
@@ -542,6 +542,12 @@ final class Theme {
       case USER -> {
         g.draw(new Ellipse2D.Double(8, 3.4, 8, 8));
         g.draw(new Arc2D.Double(4, 14, 16, 13, 0, 180, Arc2D.OPEN));
+      }
+      case USERS -> {
+        g.draw(new Ellipse2D.Double(5.2, 4.2, 6.8, 6.8));
+        g.draw(new Arc2D.Double(2, 13.6, 13.2, 11.4, 0, 180, Arc2D.OPEN));
+        g.draw(new Ellipse2D.Double(13.4, 5.2, 5.6, 5.6));
+        g.draw(new Arc2D.Double(13.2, 14.2, 8.8, 9.6, 0, 145, Arc2D.OPEN));
       }
       case SPARKLE -> {
         Path2D p = new Path2D.Double();

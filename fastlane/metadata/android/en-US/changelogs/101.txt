@@ -1,0 +1,5 @@
+- Fixed Trakt watched history sync (pagination + extended=progress for shows) so all watched movies and episodes import and display properly
+- Added Watch Together room setup and auto-join outside the player (Desktop side rail & Details menu, Android/TV Settings -> Watch Together)
+- Enhanced visual watched badges on series poster cards and Details pages
+- Fixed Desktop player HUD not waking on mouse move over embedded mpv
+- Fixed KDE Plasma taskbar pinning (WM_CLASS and StartupWMClass)

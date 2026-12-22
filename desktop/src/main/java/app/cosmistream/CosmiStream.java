@@ -142,10 +142,30 @@ public final class CosmiStream {
     launchArgs = List.of(args);
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
+    configureDesktopAppId();
     SwingUtilities.invokeLater(() -> {
       Theme.applyGlobalDefaults();
       new CosmiStream().start();
     });
+  }
+
+  /**
+   * Align X11 WM_CLASS with our freedesktop / Flatpak desktop ID ({@code app.cosmistream.CosmiStream}).
+   * OpenJDK's XToolkit otherwise derives {@code app-cosmistream-CosmiStream} (dots replaced by hyphens),
+   * which prevents KDE Plasma and other panels from matching the running window to its {@code .desktop}
+   * entry for pinning and icon grouping.
+   */
+  private static void configureDesktopAppId() {
+    try {
+      Toolkit tk = Toolkit.getDefaultToolkit();
+      if ("sun.awt.X11.XToolkit".equals(tk.getClass().getName())) {
+        java.lang.reflect.Field field = tk.getClass().getDeclaredField("awtAppClassName");
+        field.setAccessible(true);
+        field.set(null, "app.cosmistream.CosmiStream");
+      }
+    } catch (Throwable ignored) {
+      // Falls back to OpenJDK's default WM_CLASS if --add-opens is absent or on non-X11 platforms.
+    }
   }
 
   private static Path resolveConfigDir() {
@@ -1726,6 +1746,7 @@ public final class CosmiStream {
         {"Watch", null},
         {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.PLAY_CIRCLE, "YouTube"},
+        {Theme.Icon.USERS, "Watch Together"},
         {Theme.Icon.DOWNLOAD, "Downloads"},
     };
     Object[][] bottomEntries = {
@@ -1886,7 +1907,7 @@ public final class CosmiStream {
         l.setBorder(new EmptyBorder(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "YouTube", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "YouTube", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(tab, false);
         btn.setBorder(new EmptyBorder(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -2351,6 +2372,8 @@ public final class CosmiStream {
       putPage(buildHomePage(), "Home");
     } else if ("Downloads".equals(pageName)) {
       putPage(downloadsUi.page(), "Downloads");
+    } else if ("Watch Together".equals(pageName)) {
+      putPage(buildWatchTogetherPage(), "Watch Together");
     }
     pageCards.show(pageHost, pageName);
     pageHost.revalidate();
@@ -2436,13 +2459,17 @@ public final class CosmiStream {
       String error = err;
       SwingUtilities.invokeLater(() -> {
         traktSyncing = false;
+        boolean watchedChanged = false;
         boolean detailsMarksChanged = false;
         if (result != null) {
           if (traktOn("history")) {
             String prefix = detailsItemId == null ? null : detailsItemId + ":";
             for (String key : result.watched()) {
-              if (watchedIds.add(key) && prefix != null && (key.equals(detailsItemId) || key.startsWith(prefix))) {
-                detailsMarksChanged = true;
+              if (watchedIds.add(key)) {
+                watchedChanged = true;
+                if (prefix != null && (key.equals(detailsItemId) || key.startsWith(prefix))) {
+                  detailsMarksChanged = true;
+                }
               }
             }
             saveWatched();
@@ -2455,7 +2482,12 @@ public final class CosmiStream {
           ensureTraktMetas();
           if (!pageMap.isEmpty()) {
             putPage(buildLibraryPage(), "Library");
-            refreshHomeIfShowing();
+            if (watchedChanged) {
+              putPage(buildHomePage(), "Home");
+              putPage(buildDiscoverPage(), "Discover");
+            } else {
+              refreshHomeIfShowing();
+            }
           }
           // The Details page open while the sync ran was built without these marks: rebuild it.
           if (detailsMarksChanged && detailsItem != null && detailsItemId != null
@@ -2473,6 +2505,11 @@ public final class CosmiStream {
     boolean changed = watched ? watchedIds.add(key) : watchedIds.remove(key);
     if (!changed) return;
     saveWatched();
+    if (!pageMap.isEmpty()) {
+      putPage(buildHomePage(), "Home");
+      putPage(buildDiscoverPage(), "Discover");
+      putPage(buildLibraryPage(), "Library");
+    }
     if (!pushToTrakt || !traktOn("history")) return;
     String[] p = key.split(":");
     Trakt.Ref ref;
@@ -2628,6 +2665,7 @@ public final class CosmiStream {
     putPage(buildCalendarPage(), "Calendar");
     putPage(buildIptvPage(), "Live TV");
     putPage(youtube.page(), "YouTube");
+    putPage(buildWatchTogetherPage(), "Watch Together");
     putPage(buildAddonsPage(), "Add-ons");
     putPage(buildSettingsPage(), "Settings");
   }
@@ -3636,10 +3674,33 @@ public final class CosmiStream {
     return card;
   }
 
+  /** Number of watched regular episodes (season > 0) for a show IMDb id. */
+  private int watchedEpisodesCount(String imdbId) {
+    if (imdbId == null || imdbId.isEmpty()) return 0;
+    String prefix = imdbId + ":";
+    int n = 0;
+    for (String k : watchedIds) {
+      if (k.startsWith(prefix) && !k.startsWith(prefix + "0:")) n++;
+    }
+    return n;
+  }
+
+  /** Total known regular episodes (season > 0) for a show when metadata is loaded, else 0. */
+  private int totalEpisodesCount(MediaCatalog.MediaCard item) {
+    int total = 0;
+    for (int s : MediaCatalog.seasonsFor(item)) {
+      if (s > 0) total += MediaCatalog.episodesFor(item, s).size();
+    }
+    return total;
+  }
+
   /** 2:3 rounded poster with title painted on the art, title + year below. */
   private JComponent buildPosterCard(MediaCatalog.MediaCard item) {
     final boolean[] hov = {false};
-    boolean watched = watchedIds.contains(item.id());
+    boolean isSeries = "Series".equalsIgnoreCase(item.type());
+    int watchedEps = isSeries ? watchedEpisodesCount(item.id()) : 0;
+    int totalEps = isSeries && watchedEps > 0 ? totalEpisodesCount(item) : 0;
+    boolean watched = watchedIds.contains(item.id()) || (totalEps > 0 && watchedEps >= totalEps);
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -3674,9 +3735,27 @@ public final class CosmiStream {
           a2.drawString(item.rating(), rx + 23, ry + 15);
         }
         if (watched) {
-          a2.setColor(Theme.GOLD);
-          a2.fill(new Ellipse2D.Double(ax + 8, ay + 8, 22, 22));
-          Theme.drawIcon(a2, Theme.Icon.CHECK, ax + 12, ay + 12, 14, Theme.NAVY_TEXT);
+          a2.setColor(new Color(34, 197, 94, 240));
+          a2.fill(new Ellipse2D.Double(ax + 8, ay + 8, 24, 24));
+          a2.setColor(new Color(255, 255, 255, 180));
+          a2.setStroke(new BasicStroke(1.2f));
+          a2.draw(new Ellipse2D.Double(ax + 8.6, ay + 8.6, 22.8, 22.8));
+          Theme.drawIcon(a2, Theme.Icon.CHECK, ax + 13, ay + 13, 14, Color.WHITE);
+        } else if (watchedEps > 0) {
+          String badge = totalEps > 0 ? (watchedEps + "/" + totalEps) : String.valueOf(watchedEps);
+          a2.setFont(Theme.font(Font.BOLD, 11f));
+          FontMetrics bfm = a2.getFontMetrics();
+          int bw = bfm.stringWidth(badge) + 26;
+          int bx = (int) (ax + 8);
+          int by = (int) (ay + 8);
+          a2.setColor(new Color(0, 0, 0, 185));
+          a2.fillRoundRect(bx, by, bw, 22, 11, 11);
+          a2.setColor(new Color(34, 197, 94, 210));
+          a2.setStroke(new BasicStroke(1f));
+          a2.drawRoundRect(bx, by, bw, 22, 11, 11);
+          Theme.drawIcon(a2, Theme.Icon.CHECK, bx + 6, by + 5, 12, new Color(34, 197, 94));
+          a2.setColor(Color.WHITE);
+          a2.drawString(badge, bx + 20, by + 15);
         }
         a2.dispose();
         if (hov[0]) {
@@ -4142,6 +4221,7 @@ public final class CosmiStream {
           : (selectedEpisode != null ? "Mark episode watched" : "Mark as watched");
       opts.add(lib);
       opts.add(watched);
+      opts.add("Watch Together\u2026");
       if (trailer != null) opts.add("Watch trailer");
       if (item.sampleStreamUrl() != null && !item.sampleStreamUrl().isBlank()) opts.add("Open sample stream in browser");
       showChoicePopup(more, opts.toArray(new String[0]), null, 240, false, pick -> {
@@ -4154,6 +4234,8 @@ public final class CosmiStream {
         } else if (pick.equals(watched)) {
           setWatched(watchKey, !watchedIds.contains(watchKey), true);
           showDetailsPage(item, season, selectedEpisode);
+        } else if (pick.startsWith("Watch Together")) {
+          navigateTo("Watch Together");
         } else if (pick.equals("Watch trailer")) {
           playTrailer(item, trailer);
         } else if (pick.startsWith("Open sample")) {
@@ -4166,7 +4248,79 @@ public final class CosmiStream {
     row.setOpaque(false);
     row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
     row.add(play);
-    row.add(Box.createHorizontalStrut(16));
+    row.add(Box.createHorizontalStrut(14));
+
+    // Visible watched indicator / toggle right next to Play (works for movies, episodes, and series progress).
+    int showWatchedEps = isSeries && selectedEpisode == null ? watchedEpisodesCount(item.id()) : 0;
+    int showTotalEps = isSeries && selectedEpisode == null ? totalEpisodesCount(item) : 0;
+    boolean isMarkedWatched = isSeries && selectedEpisode == null
+        ? (watchedIds.contains(item.id()) || (showTotalEps > 0 && showWatchedEps >= showTotalEps))
+        : watchedIds.contains(watchKey);
+    String watchLabel = isMarkedWatched
+        ? "Watched"
+        : (showWatchedEps > 0
+            ? (showTotalEps > 0 ? showWatchedEps + "/" + showTotalEps + " watched" : showWatchedEps + " watched")
+            : "Mark watched");
+    boolean greenWatch = isMarkedWatched || showWatchedEps > 0;
+    JButton watchBtn = new JButton(watchLabel) {
+      private boolean hover;
+      {
+        addMouseListener(new MouseAdapter() {
+          @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+          @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+        });
+      }
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth(), h = getHeight();
+        Color bg = isMarkedWatched
+            ? (hover ? new Color(22, 163, 74, 240) : new Color(34, 197, 94, 215))
+            : (greenWatch
+                ? (hover ? new Color(34, 197, 94, 80) : new Color(0, 0, 0, 155))
+                : (hover ? new Color(255, 255, 255, 42) : new Color(0, 0, 0, 130)));
+        g2.setColor(bg);
+        g2.fillRoundRect(0, 0, w, h, h, h);
+        g2.setColor(greenWatch ? new Color(34, 197, 94, 210) : new Color(255, 255, 255, 70));
+        g2.setStroke(new BasicStroke(1.3f));
+        g2.drawRoundRect(1, 1, w - 2, h - 2, h - 2, h - 2);
+        g2.setFont(getFont());
+        FontMetrics fm = g2.getFontMetrics();
+        int icon = 18;
+        float tx = (w - fm.stringWidth(getText()) - icon - 8) / 2f;
+        Theme.drawIcon(g2, Theme.Icon.CHECK, tx, (h - icon) / 2.0, icon,
+            isMarkedWatched ? Color.WHITE : (greenWatch ? new Color(34, 197, 94) : new Color(220, 224, 230)));
+        g2.setColor(Color.WHITE);
+        g2.drawString(getText(), tx + icon + 8, (h + fm.getAscent() - fm.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    watchBtn.setFont(Theme.font(Font.BOLD, 14.5f));
+    watchBtn.setContentAreaFilled(false);
+    watchBtn.setBorderPainted(false);
+    watchBtn.setFocusPainted(false);
+    watchBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    int wBtnW = Math.max(150, watchBtn.getFontMetrics(watchBtn.getFont()).stringWidth(watchLabel) + 64);
+    watchBtn.setPreferredSize(new Dimension(wBtnW, 58));
+    watchBtn.setMaximumSize(new Dimension(wBtnW, 58));
+    watchBtn.setToolTipText(isSeries && selectedEpisode == null
+        ? "Click to toggle watched status for Season " + season
+        : (isMarkedWatched ? "Watched · click to mark unwatched" : "Click to mark watched"));
+    watchBtn.addActionListener(e -> {
+      if (isSeries && selectedEpisode == null) {
+        List<MediaCatalog.EpisodeItem> sEps = MediaCatalog.episodesFor(item, season);
+        boolean allSeasonDone = !sEps.isEmpty() && sEps.stream().allMatch(
+            epItem -> epItem.watched() || watchedIds.contains(item.id() + ":" + epItem.season() + ":" + epItem.episode()));
+        if (!sEps.isEmpty()) setSeasonWatched(item, season, !allSeasonDone);
+        else setWatched(watchKey, !watchedIds.contains(watchKey), true);
+      } else {
+        setWatched(watchKey, !watchedIds.contains(watchKey), true);
+      }
+      showDetailsPage(item, season, selectedEpisode);
+    });
+    row.add(watchBtn);
+    row.add(Box.createHorizontalStrut(12));
     row.add(more);
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
@@ -8515,6 +8669,134 @@ public final class CosmiStream {
     wrap.add(banner, BorderLayout.CENTER);
     wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
     return wrap;
+  }
+
+  private JComponent buildWatchTogetherPage() {
+    Theme.ScrollColumn pane = new Theme.ScrollColumn();
+    pane.setBorder(new EmptyBorder(TOP_INSET + 8, SIDE_PAD, 40, SIDE_PAD));
+
+    settingsPageHeader(pane, "Watch Together",
+        "Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV (Syncplay protocol)");
+
+    boolean armed = Boolean.parseBoolean(prefs.getProperty("wt.autojoin", "false"));
+    String curServer = prefs.getProperty("wt.server", "syncplay.pl:8999");
+    String curRoom = prefs.getProperty("wt.room", "");
+    if (curRoom.isBlank()) curRoom = "cosmi-" + (1000 + new java.util.Random().nextInt(9000));
+    String curUser = prefs.getProperty("wt.user", profile != null && !profile.isBlank()
+        ? profile : System.getProperty("user.name", "CosmiStream"));
+    String curPass = prefs.getProperty("wt.pass", "");
+
+    Theme.RoundedPanel statusCard = settingsCard(pane, "Session Status");
+    JComponent statusBadge = armed
+        ? Theme.badge("\u25CF  Auto-join armed  \u00B7  " + curRoom, new Color(34, 197, 94, 48), new Color(74, 222, 128))
+        : Theme.badge("Not armed", Theme.alpha(Theme.TEXT, 26), Theme.TEXT_MUTED);
+    final String shareServer = curServer;
+    final String shareRoom = curRoom;
+    Theme.PillButton copyInviteBtn = new Theme.PillButton("Copy Invite", Theme.PillButton.Style.OUTLINE).compact();
+    copyInviteBtn.addActionListener(e -> {
+      String txt = "CosmiStream Watch Together (Syncplay)\nServer: " + shareServer + "\nRoom: " + shareRoom;
+      Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(txt), null);
+      toast("Copied room invite (" + shareRoom + ")", null, null);
+    });
+    JPanel statusRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    statusRight.setOpaque(false);
+    statusRight.add(statusBadge);
+    statusRight.add(copyInviteBtn);
+    addRow(statusCard, settingsRow(
+        armed ? "Ready to sync on next playback" : "Configure a room below",
+        armed
+            ? "Any movie, episode or Live TV stream you start will automatically join " + curRoom + " on " + curServer
+            : "You can also open Watch Together directly from the player HUD at any time",
+        statusRight));
+
+    Theme.RoundedPanel roomCard = settingsCard(pane, "Syncplay Room");
+    JTextField serverIn = wtFormField(curServer, 260);
+    JTextField roomIn = wtFormField(curRoom, 200);
+    JTextField userIn = wtFormField(curUser, 260);
+    JPasswordField passIn = new JPasswordField(curPass);
+    passIn.setBackground(Theme.BG);
+    passIn.setForeground(Theme.TEXT);
+    passIn.setCaretColor(Theme.GOLD);
+    passIn.setFont(Theme.font(Font.PLAIN, 13.5f));
+    passIn.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+    passIn.setPreferredSize(new Dimension(260, 36));
+
+    Theme.PillButton randBtn = new Theme.PillButton("Random", Theme.PillButton.Style.OUTLINE).compact();
+    randBtn.addActionListener(e -> roomIn.setText("cosmi-" + (1000 + new java.util.Random().nextInt(9000))));
+    Theme.PillButton copyRoomBtn = new Theme.PillButton("Copy", Theme.PillButton.Style.OUTLINE).compact();
+    copyRoomBtn.addActionListener(e -> {
+      String rm = roomIn.getText().trim();
+      if (!rm.isEmpty()) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(rm), null);
+        toast("Copied room name: " + rm, null, null);
+      }
+    });
+    JPanel roomControl = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    roomControl.setOpaque(false);
+    roomControl.add(roomIn);
+    roomControl.add(randBtn);
+    roomControl.add(copyRoomBtn);
+
+    addRow(roomCard, settingsRow("Syncplay Server", "Public server (syncplay.pl:8999) or your own self-hosted Syncplay instance", serverIn));
+    addRow(roomCard, settingsRow("Room Name", "Everyone in the same room stays synced across PC, Android and Android TV", roomControl));
+    addRow(roomCard, settingsRow("Display Name", "Shown to other members in the room and in chat notices", userIn));
+    addRow(roomCard, settingsRow("Server Password", "Optional — leave blank for syncplay.pl", passIn));
+
+    Theme.PillButton armBtn = new Theme.PillButton(
+        armed ? "Update Armed Room" : "Arm Auto-Join for Next Play",
+        Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.USERS);
+    armBtn.addActionListener(e -> {
+      String srv = serverIn.getText().trim();
+      String rm = roomIn.getText().trim();
+      String usr = userIn.getText().trim();
+      String pw = new String(passIn.getPassword());
+      if (srv.isEmpty() || rm.isEmpty() || usr.isEmpty()) {
+        toast("Server, room name and display name are required", null, null);
+        return;
+      }
+      prefs.setProperty("wt.server", srv);
+      prefs.setProperty("wt.room", rm);
+      prefs.setProperty("wt.user", usr);
+      if (pw.isEmpty()) prefs.remove("wt.pass"); else prefs.setProperty("wt.pass", pw);
+      prefs.setProperty("wt.autojoin", "true");
+      savePrefs();
+      putPage(buildWatchTogetherPage(), "Watch Together");
+      toast("Watch Together armed for " + rm + " — start playing any title to connect", null, null);
+    });
+    JPanel actionWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    actionWrap.setOpaque(false);
+    if (armed) {
+      Theme.PillButton disarmBtn = new Theme.PillButton("Disarm", Theme.PillButton.Style.OUTLINE).compact();
+      disarmBtn.addActionListener(e -> {
+        prefs.setProperty("wt.autojoin", "false");
+        savePrefs();
+        putPage(buildWatchTogetherPage(), "Watch Together");
+        toast("Watch Together auto-join disarmed", null, null);
+      });
+      actionWrap.add(disarmBtn);
+    }
+    actionWrap.add(armBtn);
+    addRow(roomCard, settingsRow("Auto-Join on Play", "Automatically connect to this room whenever you start a video", actionWrap));
+
+    Theme.RoundedPanel howCard = settingsCard(pane, "How It Works");
+    addRow(howCard, settingsRow("1. Pick & share a room", "Use the same Syncplay server and room name with your friends on Desktop, Android, or Android TV", new JLabel()));
+    addRow(howCard, settingsRow("2. Arm auto-join or join in-player", "Arm the room here before hitting Play, or click Watch Together in the player top-right HUD", new JLabel()));
+    addRow(howCard, settingsRow("3. Stay in sync", "Play, pause, seek and quick room chat stay synced automatically for everyone in the room", new JLabel()));
+
+    return Theme.modernScroll(pane, false);
+  }
+
+  private static JTextField wtFormField(String value, int width) {
+    JTextField f = new JTextField(value);
+    f.setBackground(Theme.BG);
+    f.setForeground(Theme.TEXT);
+    f.setCaretColor(Theme.GOLD);
+    f.setFont(Theme.font(Font.PLAIN, 13.5f));
+    f.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER, 1), new EmptyBorder(7, 10, 7, 10)));
+    f.setPreferredSize(new Dimension(width, 36));
+    return f;
   }
 
   void showError(String message) {

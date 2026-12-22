@@ -298,6 +298,8 @@ final class PlayerOverlay extends JPanel {
   private Rectangle windowedBounds;
   private int windowedState;
   private final Timer chromeTimer;
+  private final Timer pointerTimer;
+  private Point lastPolledPointer;
   private long lastActivity = System.currentTimeMillis();
   private final Timer uiTimer;
 
@@ -370,6 +372,10 @@ final class PlayerOverlay extends JPanel {
     refreshAll();
 
     chromeTimer = new Timer(500, e -> autoHideChrome());
+    // Embedded mpv (--wid) on X11 can swallow pointer MotionNotify on its child window even with --input-cursor=no,
+    // so videoCanvas's MouseMotionListener stops firing once the HUD hides. Polling the screen pointer via MouseInfo
+    // (XQueryPointer) reliably wakes the HUD whenever the user moves the mouse over the player window.
+    pointerTimer = new Timer(100, e -> pollPointer());
     uiTimer = new Timer(1000, e -> {
       if (torrent == null && "stream".equals(sideView)) refreshStreamPanel();
       tickContext();
@@ -394,9 +400,19 @@ final class PlayerOverlay extends JPanel {
     requestFocusInWindow();
     attachChrome();
     chromeTimer.start();
+    pointerTimer.start();
     uiTimer.start();
     if (torrent != null) startStatsPoller();
     setStatus("Opening stream\u2026");
+    if (Boolean.parseBoolean(prefs.getProperty("wt.autojoin", "false"))) {
+      String srv = prefs.getProperty("wt.server", "syncplay.pl:8999").trim();
+      String rm = prefs.getProperty("wt.room", "").trim();
+      String usr = prefs.getProperty("wt.user", System.getProperty("user.name", "CosmiStream")).trim();
+      String pw = prefs.getProperty("wt.pass", "");
+      if (!srv.isEmpty() && !rm.isEmpty() && !usr.isEmpty()) {
+        joinWatchTogether(srv, rm, usr, pw);
+      }
+    }
     // Run after layout so the canvas has its native window.
     SwingUtilities.invokeLater(() -> {
       if (stopped) return;
@@ -893,6 +909,9 @@ final class PlayerOverlay extends JPanel {
         mpv.setProperty("volume", Math.max(0, Math.min(130, Double.parseDouble(v))));
       } catch (NumberFormatException ignored) {}
     }
+    if (embedded && mpv != null && !mpv.isVlc()) {
+      mpv.setPropertyString("cursor-autohide", chromeShown ? "no" : "always");
+    }
   }
 
   /** Stops mpv and closes the torrent stream. Idempotent; does not navigate. */
@@ -903,6 +922,7 @@ final class PlayerOverlay extends JPanel {
       if (current == this) current = null;
     }
     chromeTimer.stop();
+    pointerTimer.stop();
     uiTimer.stop();
     if (statsThread != null) statsThread.interrupt();
     scrobble("stop");
@@ -1633,6 +1653,7 @@ final class PlayerOverlay extends JPanel {
       leaveBtn.addActionListener(e -> {
         active.close();
         watchTogether = null;
+        prefs.setProperty("wt.autojoin", "false");
         wtBtn.setText("Watch Together");
         if (floating && topRight.isVisible()) chromeLayer.relayout();
         chromeLayer.relayout();
@@ -1687,6 +1708,7 @@ final class PlayerOverlay extends JPanel {
         prefs.setProperty("wt.server", srv);
         prefs.setProperty("wt.room", rm);
         prefs.setProperty("wt.user", usr);
+        if (pw.isEmpty()) prefs.remove("wt.pass"); else prefs.setProperty("wt.pass", pw);
         joinWatchTogether(srv, rm, usr, pw);
         dlg.dispose();
       });
@@ -2537,6 +2559,25 @@ final class PlayerOverlay extends JPanel {
     requestFocusInWindow();
   }
 
+  /** Polls screen pointer motion so embedded mpv swallowing X11 MotionNotify never traps the HUD hidden. */
+  private void pollPointer() {
+    if (stopped || !isShowing() || isIconified()) return;
+    if (chromeSuspended && !ourWindowActive()) return;
+    try {
+      PointerInfo pi = MouseInfo.getPointerInfo();
+      if (pi == null) return;
+      Point p = pi.getLocation();
+      Point prev = lastPolledPointer;
+      lastPolledPointer = p;
+      if (prev == null) return;
+      if (Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) < 3) return;
+      Point loc = getLocationOnScreen();
+      if (p.x >= loc.x && p.x < loc.x + getWidth() && p.y >= loc.y && p.y < loc.y + getHeight()) {
+        activity();
+      }
+    } catch (RuntimeException ignored) {}
+  }
+
   private void activity() {
     lastActivity = System.currentTimeMillis();
     reconcileChromeSuspended(true);
@@ -2570,6 +2611,9 @@ final class PlayerOverlay extends JPanel {
     Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
     videoCanvas.setCursor(c);
     setCursor(c);
+    if (embedded && mpv != null && !mpv.isVlc()) {
+      mpv.setPropertyString("cursor-autohide", show ? "no" : "always");
+    }
   }
 
   private boolean pointerOverChrome() {
@@ -2619,8 +2663,14 @@ final class PlayerOverlay extends JPanel {
     addComponentListener(chromeFollower);
     frame.addComponentListener(chromeFollower);
     frameWatcher = new java.awt.event.WindowAdapter() {
-      @Override public void windowActivated(java.awt.event.WindowEvent e) { setChromeSuspended(false); }
-      @Override public void windowDeiconified(java.awt.event.WindowEvent e) { setChromeSuspended(false); }
+      @Override public void windowActivated(java.awt.event.WindowEvent e) {
+        setChromeSuspended(false);
+        activity();
+      }
+      @Override public void windowDeiconified(java.awt.event.WindowEvent e) {
+        setChromeSuspended(false);
+        activity();
+      }
       @Override public void windowIconified(java.awt.event.WindowEvent e) { setChromeSuspended(true); }
       @Override public void windowDeactivated(java.awt.event.WindowEvent e) {
         // Keep it while one of our own windows (dialogs, menus) takes over; hide it for other apps.

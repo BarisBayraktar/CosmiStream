@@ -112,8 +112,10 @@ internal object Trakt {
 
     private fun userAgent(): String = "CosmiStream/" + BuildConfig.VERSION_NAME
 
-    /** One request; returns (status, body, Retry-After). Never throws for HTTP statuses, only for network errors. */
-    private fun raw(creds: Credentials?, token: String?, method: String, path: String, body: JSONObject?): Triple<Int, String, String?> {
+    private data class RawResp(val code: Int, val text: String, val retryAfter: String?, val pageCount: Int)
+
+    /** One request; returns (status, body, Retry-After, X-Pagination-Page-Count). Never throws for HTTP statuses. */
+    private fun raw(creds: Credentials?, token: String?, method: String, path: String, body: JSONObject?): RawResp {
         val conn = URL(API + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -132,7 +134,8 @@ internal object Trakt {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use { s -> s.readBytes().let { b -> String(b.copyOf(minOf(b.size, 8 * 1024 * 1024)), Charsets.UTF_8) } }.orEmpty()
-            return Triple(code, text, conn.getHeaderField("Retry-After"))
+            val pages = conn.getHeaderField("X-Pagination-Page-Count")?.trim()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            return RawResp(code, text, conn.getHeaderField("Retry-After"), pages)
         } finally {
             conn.disconnect()
         }
@@ -142,27 +145,47 @@ internal object Trakt {
      * Authenticated call (refreshing the token first when it's about to expire). 401 -> refresh once and retry; 429 ->
      * waits Retry-After (when short) and retries once. Throws [HttpError] / [AuthExpired] / IOException.
      */
-    private fun call(ctx: Context, method: String, path: String, body: JSONObject? = null): String {
+    private fun callWithMeta(ctx: Context, method: String, path: String, body: JSONObject? = null): RawResp {
         val creds = credentials(ctx) ?: throw IOException("No Trakt API app is configured")
         var tok = tokens(ctx) ?: throw AuthExpired()
         if (tok.needsRefresh(System.currentTimeMillis() / 1000)) tok = refresh(ctx, tok)
         var refreshed = false
         var waited = false
         while (true) {
-            val (code, text, retryAfter) = raw(creds, tok.access, method, path, body)
+            val r = raw(creds, tok.access, method, path, body)
             when {
-                code in 200..299 -> return text
-                code == 401 && !refreshed -> { refreshed = true; tok = refresh(ctx, tok) }
-                code == 429 && !waited -> {
-                    val wait = TraktParse.retryAfterMs(retryAfter)
+                r.code in 200..299 -> return r
+                r.code == 401 && !refreshed -> { refreshed = true; tok = refresh(ctx, tok) }
+                r.code == 429 && !waited -> {
+                    val wait = TraktParse.retryAfterMs(r.retryAfter)
                     if (wait > MAX_RETRY_WAIT_MS) throw HttpError(429, "Trakt asks to slow down; trying again later", wait)
                     waited = true
                     Thread.sleep(wait)
                 }
-                code == 401 -> { clearTokensOnly(ctx); throw AuthExpired() }
-                else -> throw HttpError(code, "Trakt error (HTTP $code)", if (code == 429) TraktParse.retryAfterMs(retryAfter) else 0L)
+                r.code == 401 -> { clearTokensOnly(ctx); throw AuthExpired() }
+                else -> throw HttpError(r.code, "Trakt error (HTTP ${r.code})", if (r.code == 429) TraktParse.retryAfterMs(r.retryAfter) else 0L)
             }
         }
+    }
+
+    private fun call(ctx: Context, method: String, path: String, body: JSONObject? = null): String =
+        callWithMeta(ctx, method, path, body).text
+
+    /** Fetches all pages of a paginated Trakt GET endpoint (using X-Pagination-Page-Count). */
+    private fun callPaginatedArray(ctx: Context, path: String, limit: Int = 100): JSONArray {
+        val out = JSONArray()
+        val sep = if ('?' in path) '&' else '?'
+        var page = 1
+        var pageCount = 1
+        while (page <= pageCount && page <= 100) {
+            val r = callWithMeta(ctx, "GET", "$path${sep}page=$page&limit=$limit")
+            val arr = JSONArray(r.text)
+            if (arr.length() == 0) break
+            for (i in 0 until arr.length()) out.put(arr.get(i))
+            pageCount = r.pageCount
+            page++
+        }
+        return out
     }
 
     private fun clearTokensOnly(ctx: Context) {
@@ -406,8 +429,8 @@ internal object Trakt {
             try {
                 // Best effort: a stuck queued write must not stop the watched history from being imported.
                 runCatching { flushQueue(app) }.onFailure { Log.w(TAG, "Queue replay failed: ${it.message}") }
-                val movies = TraktParse.watchedMovies(JSONArray(call(app, "GET", "/sync/watched/movies")))
-                val shows = TraktParse.watchedShows(JSONArray(call(app, "GET", "/sync/watched/shows")))
+                val movies = TraktParse.watchedMovies(callPaginatedArray(app, "/sync/watched/movies"))
+                val shows = TraktParse.watchedShows(callPaginatedArray(app, "/sync/watched/shows?extended=progress"))
                 val watched = TraktWatched(movies, shows.episodes, shows.lastWatched)
                 val playback = runCatching {
                     TraktParse.playback(JSONArray(call(app, "GET", "/sync/playback?limit=50")))
@@ -424,8 +447,8 @@ internal object Trakt {
                 val upNext = (playback + next).sortedByDescending { it.updated }.take(20)
                 val watchlist = if (option(app, KEY_WATCHLIST_SYNC)) {
                     runCatching {
-                        TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/movies"))) +
-                            TraktParse.watchlist(JSONArray(call(app, "GET", "/sync/watchlist/shows")))
+                        TraktParse.watchlist(callPaginatedArray(app, "/sync/watchlist/movies")) +
+                            TraktParse.watchlist(callPaginatedArray(app, "/sync/watchlist/shows"))
                     }.getOrElse { Log.w(TAG, "Watchlist fetch failed: ${it.message}"); null }
                 } else null
                 synchronized(lock) {

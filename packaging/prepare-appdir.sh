@@ -88,6 +88,7 @@ Icon=app.cosmistream.CosmiStream
 Categories=AudioVideo;Video;Player;
 MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;
 Terminal=false
+StartupWMClass=app.cosmistream.CosmiStream
 DESKTOP
 cp "$APP/app.cosmistream.CosmiStream.desktop" "$APP/usr/share/applications/app.cosmistream.CosmiStream.desktop"
 cp "$ROOT/packaging/metainfo/app.cosmistream.CosmiStream.appdata.xml" "$APP/usr/share/metainfo/app.cosmistream.CosmiStream.appdata.xml"

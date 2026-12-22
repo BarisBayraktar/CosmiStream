@@ -472,6 +472,33 @@ final class Trakt {
     return 2;
   }
 
+  private static int headerInt(Resp r, String name, int fallback) {
+    for (Map.Entry<String, List<String>> e : r.headers().entrySet()) {
+      if (e.getKey() != null && e.getKey().equalsIgnoreCase(name) && !e.getValue().isEmpty()) {
+        int v = (int) parseLong(e.getValue().get(0).trim());
+        if (v > 0) return v;
+      }
+    }
+    return fallback;
+  }
+
+  /** Fetches all pages of a paginated Trakt GET endpoint (using X-Pagination-Page-Count). */
+  private List<Object> callPaginated(String path, int limit) throws IOException {
+    List<Object> all = new ArrayList<>();
+    String sep = path.contains("?") ? "&" : "?";
+    int page = 1;
+    int pageCount = 1;
+    while (page <= pageCount && page <= 100) {
+      Resp r = call("GET", path + sep + "page=" + page + "&limit=" + limit, null);
+      List<Object> items = Json.arr(r.json());
+      if (items == null || items.isEmpty()) break;
+      all.addAll(items);
+      pageCount = headerInt(r, "x-pagination-page-count", 1);
+      page++;
+    }
+    return all;
+  }
+
   /** @param lenient return non-2xx answers instead of throwing */
   private Resp send(String method, String path, Object body, boolean auth, boolean lenient) throws IOException {
     Credentials c = credentials();
@@ -712,39 +739,36 @@ final class Trakt {
       problems.add("pending changes (" + brief(ex) + ")");
     }
     Set<String> watched = new LinkedHashSet<>();
-    List<Object> movies = Json.arr(call("GET", "/sync/watched/movies", null).json());
-    if (movies != null) {
-      for (Object o : movies) {
-        String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get("movie")));
-        if (id != null) watched.add(id);
-      }
+    List<Object> movies = callPaginated("/sync/watched/movies", 100);
+    for (Object o : movies) {
+      String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get("movie")));
+      if (id != null) watched.add(id);
     }
-    List<Object> shows = Json.arr(call("GET", "/sync/watched/shows", null).json());
+    // extended=progress is required by Trakt API v2 (2026+) to include the per-season watched episodes array.
+    List<Object> shows = callPaginated("/sync/watched/shows?extended=progress", 100);
     List<Object[]> recentShows = new ArrayList<>(); // {imdb, traktId, lastWatched}
-    if (shows != null) {
-      for (Object o : shows) {
-        Map<String, Object> so = Json.obj(o);
-        Map<String, Object> show = so == null ? null : Json.obj(so.get("show"));
-        String id = imdbOf(show);
-        if (id == null) continue;
-        List<Object> seasons = Json.arr(so.get("seasons"));
-        if (seasons != null) {
-          for (Object s : seasons) {
-            Map<String, Object> sm = Json.obj(s);
-            Long sn = Json.num(sm, "number");
-            List<Object> eps = sm == null ? null : Json.arr(sm.get("episodes"));
-            if (sn == null || eps == null) continue;
-            for (Object e : eps) {
-              Long en = Json.num(Json.obj(e), "number");
-              if (en != null) watched.add(id + ":" + sn + ":" + en);
-            }
+    for (Object o : shows) {
+      Map<String, Object> so = Json.obj(o);
+      Map<String, Object> show = so == null ? null : Json.obj(so.get("show"));
+      String id = imdbOf(show);
+      if (id == null) continue;
+      List<Object> seasons = Json.arr(so.get("seasons"));
+      if (seasons != null) {
+        for (Object s : seasons) {
+          Map<String, Object> sm = Json.obj(s);
+          Long sn = Json.num(sm, "number");
+          List<Object> eps = sm == null ? null : Json.arr(sm.get("episodes"));
+          if (sn == null || eps == null) continue;
+          for (Object e : eps) {
+            Long en = Json.num(Json.obj(e), "number");
+            if (en != null) watched.add(id + ":" + sn + ":" + en);
           }
         }
-        Map<String, Object> sids = Json.obj(show.get("ids"));
-        Long traktId = Json.num(sids, "trakt");
-        String last = Json.str(so, "last_watched_at");
-        if (traktId != null) recentShows.add(new Object[]{id, traktId, parseInstant(last)});
       }
+      Map<String, Object> sids = Json.obj(show.get("ids"));
+      Long traktId = Json.num(sids, "trakt");
+      String last = Json.str(so, "last_watched_at");
+      if (traktId != null) recentShows.add(new Object[]{id, traktId, parseInstant(last)});
     }
 
     WatchlistChanges lib = new WatchlistChanges(Set.of(), Set.of());
@@ -832,8 +856,7 @@ final class Trakt {
   WatchlistChanges syncWatchlist(Set<String> library, Function<String, String> typeOf) throws IOException {
     Map<String, String> remote = new LinkedHashMap<>(); // imdb -> movie|show
     for (String kind : List.of("movies", "shows")) {
-      List<Object> list = Json.arr(call("GET", "/sync/watchlist/" + kind, null).json());
-      if (list == null) continue;
+      List<Object> list = callPaginated("/sync/watchlist/" + kind, 100);
       String single = kind.equals("movies") ? "movie" : "show";
       for (Object o : list) {
         String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get(single)));

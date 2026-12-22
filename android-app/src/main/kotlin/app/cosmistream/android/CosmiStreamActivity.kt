@@ -6277,6 +6277,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     PAGE_SOURCES -> buildContentPage(body)
                     PAGE_METADATA -> buildMetadataPage(body)
                     PAGE_PLAYER -> buildPlaybackPage(body)
+                    PAGE_WATCH_TOGETHER -> buildWatchTogetherSettingsPage(body)
                     PAGE_SYNC -> buildTrackingPage(body)
                     PAGE_UPDATES -> buildUpdatesPage(body)
                     PAGE_DATA -> buildAdvancedPage(body)
@@ -6319,6 +6320,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             row(PAGE_SOURCES, "Add-ons, web sources and live TV", R.drawable.ic_extension) { openSettings(PAGE_SOURCES) },
             row(PAGE_METADATA, "Providers, language and artwork", R.drawable.ic_movie) { openSettings(PAGE_METADATA) },
             row(PAGE_PLAYER, "Intro skip, auto-play and subtitles", R.drawable.ic_play) { openSettings(PAGE_PLAYER) },
+            row(PAGE_WATCH_TOGETHER, watchTogetherSummary(), R.drawable.ic_sync) { openSettings(PAGE_WATCH_TOGETHER) },
             row(PAGE_SYNC, if (traktSignedIn()) "Trakt" + (Trakt.username(this)?.let { " · $it" } ?: " connected") else "Trakt and MDBList ratings",
                 R.drawable.ic_sync) { openSettings(PAGE_SYNC) },
             row(PAGE_JELLYFIN, jellyfin?.session?.let { s -> "${s.serverName.ifBlank { s.server }} · ${s.userName}" } ?: "Connect your media server",
@@ -8196,6 +8198,15 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(hideRunnable)
             openAndroidWatchTogetherDialog(title, player, wtBadge, wtChip)
         }
+        if (prefs.getBoolean("wt_autojoin", false)) {
+            val srv = prefs.getString("wt_server", "syncplay.pl:8999")?.trim().orEmpty().ifEmpty { "syncplay.pl:8999" }
+            val rm = prefs.getString("wt_room", null)?.trim().orEmpty()
+            val usr = prefs.getString("wt_user", activeProfile)?.trim().orEmpty().ifEmpty { activeProfile }
+            val pw = prefs.getString("wt_pass", "") ?: ""
+            if (rm.isNotEmpty()) {
+                connectAndroidWatchTogether(srv, rm, usr, pw, title, player, wtBadge, wtChip)
+            }
+        }
         clickable(playBtn) {
             player.togglePause()
             refreshPlayIcon()
@@ -8963,6 +8974,166 @@ class CosmiStreamActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun watchTogetherSummary(): String {
+        val armed = prefs.getBoolean("wt_autojoin", false)
+        val room = prefs.getString("wt_room", null)?.trim().orEmpty()
+        return if (armed && room.isNotEmpty()) "Auto-join armed · $room" else "Syncplay rooms across PC, Android & TV"
+    }
+
+    private fun buildWatchTogetherSettingsPage(body: LinearLayout) {
+        val armed = prefs.getBoolean("wt_autojoin", false)
+        val curSrv = prefs.getString("wt_server", "syncplay.pl:8999")?.ifBlank { "syncplay.pl:8999" } ?: "syncplay.pl:8999"
+        val curRoom = prefs.getString("wt_room", null)?.takeIf { it.isNotBlank() }
+            ?: ("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
+        val curUser = prefs.getString("wt_user", activeProfile)?.ifBlank { activeProfile } ?: activeProfile
+        val curPass = prefs.getString("wt_pass", "") ?: ""
+
+        body.addView(text(
+            if (armed) "● Auto-join armed for room \"$curRoom\" on $curSrv. Start playing any movie, episode, or Live TV channel to connect automatically."
+            else "Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.",
+            13.5f, if (armed) Color.parseColor("#4ADE80") else mutedColor(), tfMedium
+        ).apply { setPadding(dp(20), dp(8), dp(20), dp(12)) })
+
+        fun wtField(hintText: String, initial: String, isPassword: Boolean = false): EditText = EditText(this).apply {
+            hint = hintText
+            setText(initial)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 14.5f
+            setSingleLine()
+            if (isPassword) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = rounded(bgColor(), 12, outlineColor(), 1)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+        }
+
+        val form = vbox().apply {
+            background = rounded(surfaceColor(), 20, dividerColor(), 1)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        val serverIn = wtField("Syncplay server (syncplay.pl:8999)", curSrv)
+        val roomIn = wtField("Room name", curRoom)
+        val userIn = wtField("Display name", curUser)
+        val passIn = wtField("Server password (optional)", curPass, isPassword = true)
+
+        form.addView(text("Syncplay Server", 12.5f, mutedColor(), tfBold).apply { setPadding(0, 0, 0, dp(4)) })
+        form.addView(serverIn, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+
+        form.addView(text("Room Name", 12.5f, mutedColor(), tfBold).apply { setPadding(0, 0, 0, dp(4)) })
+        val roomRow = hbox()
+        roomRow.addView(roomIn, lp(0, WRAP) { weight = 1f })
+        roomRow.addView(pill("Random", primary = false) {
+            roomIn.setText("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        form.addView(roomRow, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+
+        form.addView(text("Display Name", 12.5f, mutedColor(), tfBold).apply { setPadding(0, 0, 0, dp(4)) })
+        form.addView(userIn, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+
+        form.addView(text("Server Password (optional)", 12.5f, mutedColor(), tfBold).apply { setPadding(0, 0, 0, dp(4)) })
+        form.addView(passIn, lp(MATCH, WRAP) { bottomMargin = dp(14) })
+
+        val btnRow = hbox().apply { gravity = Gravity.END }
+        btnRow.addView(pill("Copy Invite", primary = false) {
+            val srv = serverIn.text.toString().trim().ifEmpty { "syncplay.pl:8999" }
+            val rm = roomIn.text.toString().trim()
+            if (rm.isNotEmpty()) {
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Watch Together", "CosmiStream Watch Together (Syncplay)\nServer: $srv\nRoom: $rm"))
+                Toast.makeText(this, "Copied room invite ($rm)", Toast.LENGTH_SHORT).show()
+            }
+        })
+        if (armed) {
+            btnRow.addView(pill("Disarm", primary = false) {
+                prefs.edit().putBoolean("wt_autojoin", false).apply()
+                Toast.makeText(this, "Watch Together auto-join disarmed", Toast.LENGTH_SHORT).show()
+                renderShell()
+            }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        }
+        btnRow.addView(pill(if (armed) "Update Room" else "Arm Auto-Join", primary = true) {
+            val srv = serverIn.text.toString().trim().ifEmpty { "syncplay.pl:8999" }
+            val rm = roomIn.text.toString().trim()
+            val usr = userIn.text.toString().trim().ifEmpty { activeProfile }
+            val pw = passIn.text.toString()
+            if (rm.isEmpty()) {
+                Toast.makeText(this, "Enter a room name", Toast.LENGTH_SHORT).show()
+                return@pill
+            }
+            prefs.edit()
+                .putString("wt_server", srv)
+                .putString("wt_room", rm)
+                .putString("wt_user", usr)
+                .putString("wt_pass", pw)
+                .putBoolean("wt_autojoin", true)
+                .apply()
+            Toast.makeText(this, "Armed Watch Together for $rm — start playing to connect", Toast.LENGTH_SHORT).show()
+            renderShell()
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        form.addView(btnRow, lp(MATCH, WRAP))
+        body.addView(form, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(12)) })
+    }
+
+    private fun connectAndroidWatchTogether(
+        srv: String,
+        rm: String,
+        usr: String,
+        pw: String,
+        mediaTitle: String,
+        player: MpvPlayer,
+        wtBadge: TextView,
+        wtChip: LinearLayout
+    ) {
+        val wtChipLabel = wtChip.getChildAt(0) as? TextView
+        watchTogether?.close()
+        wtChipLabel?.text = "Connecting…"
+        val client = WatchTogetherClient(
+            server = srv,
+            room = rm,
+            username = usr,
+            password = pw,
+            snapshot = object : WatchTogetherClient.PlaybackSnapshot {
+                override fun positionMs(): Long = player.positionMs
+                override fun durationMs(): Long = player.durationMs
+                override fun isPaused(): Boolean = player.paused
+                override fun fileName(): String = mediaTitle
+            },
+            listener = object : WatchTogetherClient.Listener {
+                override fun onConnected(room: String, username: String, members: List<String>) = mainHandler.post {
+                    if (mpvPlayer !== player) return@post
+                    wtBadge.text = "● $room · ${members.size}"
+                    wtBadge.visibility = View.VISIBLE
+                    wtChipLabel?.text = "Sync · ${members.size}"
+                    Toast.makeText(this@CosmiStreamActivity, "Joined Watch Together: $room", Toast.LENGTH_SHORT).show()
+                }.let { }
+                override fun onMembersChanged(members: List<String>) = mainHandler.post {
+                    if (mpvPlayer !== player) return@post
+                    wtBadge.text = "● $rm · ${members.size}"
+                    wtChipLabel?.text = "Sync · ${members.size}"
+                }.let { }
+                override fun onRemoteState(positionMs: Long, paused: Boolean, doSeek: Boolean, setBy: String?) = mainHandler.post {
+                    if (mpvPlayer !== player) return@post
+                    if (doSeek) player.seekTo(positionMs)
+                    if (paused && !player.paused) player.pause()
+                    else if (!paused && player.paused) player.play()
+                    if (!setBy.isNullOrBlank()) {
+                        val act = if (doSeek) "seeked to ${formatTime(positionMs)}" else if (paused) "paused" else "resumed"
+                        Toast.makeText(this@CosmiStreamActivity, "$setBy $act", Toast.LENGTH_SHORT).show()
+                    }
+                }.let { }
+                override fun onNotice(message: String) = mainHandler.post {
+                    if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, message, Toast.LENGTH_SHORT).show()
+                }.let { }
+                override fun onDisconnected(reason: String) = mainHandler.post {
+                    watchTogether = null
+                    wtBadge.visibility = View.GONE
+                    wtChipLabel?.text = "Watch Together"
+                    if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, "Watch Together: $reason", Toast.LENGTH_SHORT).show()
+                }.let { }
+            }
+        )
+        watchTogether = client
+        client.connectAsync()
+    }
+
     private fun openAndroidWatchTogetherDialog(
         mediaTitle: String,
         player: MpvPlayer,
@@ -8991,6 +9162,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             btnRow.addView(pill("Leave Room", primary = false) {
                 active.close()
                 watchTogether = null
+                prefs.edit().putBoolean("wt_autojoin", false).apply()
                 wtBadge.visibility = View.GONE
                 wtChipLabel?.text = "Watch Together"
                 Toast.makeText(this, "Left Watch Together room", Toast.LENGTH_SHORT).show()
@@ -9022,7 +9194,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             ?: ("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
         val roomIn = styledField("Room name", defaultRoom)
         val userIn = styledField("Display name", prefs.getString("wt_user", activeProfile) ?: activeProfile)
-        val passIn = styledField("Server password (optional)", "", isPassword = true)
+        val passIn = styledField("Server password (optional)", prefs.getString("wt_pass", "") ?: "", isPassword = true)
 
         val roomRow = hbox()
         roomRow.addView(roomIn, lp(0, WRAP) { weight = 1f })
@@ -9046,56 +9218,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 Toast.makeText(this, "Enter a room name", Toast.LENGTH_SHORT).show()
                 return@pill
             }
-            prefs.edit().putString("wt_server", srv).putString("wt_room", rm).putString("wt_user", usr).apply()
-            watchTogether?.close()
-            wtChipLabel?.text = "Connecting…"
-            val client = WatchTogetherClient(
-                server = srv,
-                room = rm,
-                username = usr,
-                password = pw,
-                snapshot = object : WatchTogetherClient.PlaybackSnapshot {
-                    override fun positionMs(): Long = player.positionMs
-                    override fun durationMs(): Long = player.durationMs
-                    override fun isPaused(): Boolean = player.paused
-                    override fun fileName(): String = mediaTitle
-                },
-                listener = object : WatchTogetherClient.Listener {
-                    override fun onConnected(room: String, username: String, members: List<String>) = mainHandler.post {
-                        if (mpvPlayer !== player) return@post
-                        wtBadge.text = "● $room · ${members.size}"
-                        wtBadge.visibility = View.VISIBLE
-                        wtChipLabel?.text = "Sync · ${members.size}"
-                        Toast.makeText(this@CosmiStreamActivity, "Joined Watch Together: $room", Toast.LENGTH_SHORT).show()
-                    }.let { }
-                    override fun onMembersChanged(members: List<String>) = mainHandler.post {
-                        if (mpvPlayer !== player) return@post
-                        wtBadge.text = "● $rm · ${members.size}"
-                        wtChipLabel?.text = "Sync · ${members.size}"
-                    }.let { }
-                    override fun onRemoteState(positionMs: Long, paused: Boolean, doSeek: Boolean, setBy: String?) = mainHandler.post {
-                        if (mpvPlayer !== player) return@post
-                        if (doSeek) player.seekTo(positionMs)
-                        if (paused && !player.paused) player.pause()
-                        else if (!paused && player.paused) player.play()
-                        if (!setBy.isNullOrBlank()) {
-                            val act = if (doSeek) "seeked to ${formatTime(positionMs)}" else if (paused) "paused" else "resumed"
-                            Toast.makeText(this@CosmiStreamActivity, "$setBy $act", Toast.LENGTH_SHORT).show()
-                        }
-                    }.let { }
-                    override fun onNotice(message: String) = mainHandler.post {
-                        if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, message, Toast.LENGTH_SHORT).show()
-                    }.let { }
-                    override fun onDisconnected(reason: String) = mainHandler.post {
-                        watchTogether = null
-                        wtBadge.visibility = View.GONE
-                        wtChipLabel?.text = "Watch Together"
-                        if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, "Watch Together: $reason", Toast.LENGTH_SHORT).show()
-                    }.let { }
-                }
-            )
-            watchTogether = client
-            client.connectAsync()
+            prefs.edit().putString("wt_server", srv).putString("wt_room", rm).putString("wt_user", usr).putString("wt_pass", pw).apply()
+            connectAndroidWatchTogether(srv, rm, usr, pw, mediaTitle, player, wtBadge, wtChip)
             dialog.dismiss()
         }, lp(WRAP, WRAP) { marginStart = dp(8) })
         card.addView(btnRow, lp(MATCH, WRAP))
@@ -10669,6 +10793,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_SOURCES = "Sources & add-ons"
         private const val PAGE_METADATA = "Metadata"
         private const val PAGE_PLAYER = "Player"
+        private const val PAGE_WATCH_TOGETHER = "Watch Together"
         private const val PAGE_SYNC = "Sync & ratings"
         private const val PAGE_UPDATES = "Updates"
         private const val PAGE_DATA = "Startup & data"
@@ -10699,7 +10824,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.8"
+        private const val CURRENT_VERSION = "0.1.0-alpha.9"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)
