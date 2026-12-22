@@ -1,0 +1,3 @@
+- Android: redesigned Settings matching Desktop (search, grouped cards, two-pane split on TV/tablets, and Community Add-on Marketplace)
+- Android TV: cinema UI inspired by Netflix, Prime Video and Max (expandable left icon rail, full-bleed hero with live focus preview, Top 10 row, 16:9 Continue Watching cards, and TV Details hero)
+- Desktop & Android: native stremio:// link recognition so add-on Install buttons open directly in CosmiStream (with single-instance forwarding and one-click default handler registration on Linux)
