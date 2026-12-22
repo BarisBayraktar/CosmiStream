@@ -1,0 +1,2 @@
+- Desktop Library: type dropdown (All / Movies / Series / Downloaded) with a Watched / Not watched / New releases filter next to it
+- New releases shows series with an unwatched episode from the last 30 days and recent movies you haven't watched
