@@ -2057,7 +2057,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(0, dp(3), 0, 0)
         })
         bar.addView(col, lp(0, WRAP) { weight = 1f })
-        bar.addView(pill("Get APK", primary = true) { openUrl(latestApkUrl ?: latestReleaseUrl) })
+        bar.addView(pill("Update", primary = true) {
+            val ver = latestVersion
+            val url = latestApkUrl
+            if (ver != null && url != null) startAndroidUpdate(ver, url) else openUrl(latestReleaseUrl)
+        })
         return bar
     }
 
@@ -6399,14 +6403,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                 trailing = valueText(latestVersion?.let { "v$it" } ?: "Up to date")),
             toggleRow("Check on startup", "Look for new releases when the app launches", "update_auto", true)
         ), hasIcons = false))
-        body.addView(text(if (latestVersion != null) "Download v$latestVersion" else "Check for Updates", 17f, onAccentColor(), tfBold).apply {
+        body.addView(text(if (latestVersion != null) "Install v$latestVersion" else "Check for Updates", 17f, onAccentColor(), tfBold).apply {
             gravity = Gravity.CENTER
             background = interactiveBg(accentColor(), 999)
             clickable(this) {
-                if (latestVersion != null) openUrl(latestApkUrl ?: latestReleaseUrl) else checkForUpdates(interactive = true)
+                val ver = latestVersion
+                val url = latestApkUrl
+                if (ver != null && url != null) startAndroidUpdate(ver, url)
+                else if (ver != null) openUrl(latestReleaseUrl)
+                else checkForUpdates(interactive = true)
             }
         }, lp(MATCH, dp(56)) { setMargins(dp(18), dp(10), dp(18), 0) })
-        body.addView(text("Updates are downloaded from codefloe.com over HTTPS. Android asks for confirmation before installing.", 14f, mutedColor(), tfRegular).apply {
+        body.addView(text("Downloads the matching APK for this device over HTTPS and launches Android's installer automatically.", 14f, mutedColor(), tfRegular).apply {
             setPadding(dp(22), dp(14), dp(22), 0)
             setLineSpacing(0f, 1.15f)
         })
@@ -9640,18 +9648,31 @@ class CosmiStreamActivity : AppCompatActivity() {
                 var apkUrl: String? = null
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
-                    // Releases ship per-ABI split APKs plus a universal one; prefer the universal APK.
+                    // Prefer the APK matching this device's primary ABI (much smaller than the universal APK),
+                    // falling back to universal, then any signed APK.
+                    val apks = ArrayList<Pair<String, String>>()
                     for (i in 0 until assets.length()) {
                         val a = assets.optJSONObject(i) ?: continue
                         val name = a.optString("name")
                         val dl = a.optString("browser_download_url")
-                        if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
-                            if (apkUrl == null) apkUrl = dl
-                            if (name.contains("universal", ignoreCase = true)) {
-                                apkUrl = dl
-                                break
-                            }
+                        if (name.endsWith(".apk", ignoreCase = true) &&
+                            !name.contains("unsigned", ignoreCase = true) &&
+                            !name.contains("debug", ignoreCase = true) &&
+                            dl.startsWith("https://")
+                        ) {
+                            apks += name to dl
                         }
+                    }
+                    for (abi in Build.SUPPORTED_ABIS) {
+                        val match = apks.firstOrNull { it.first.contains(abi, ignoreCase = true) }
+                        if (match != null) {
+                            apkUrl = match.second
+                            break
+                        }
+                    }
+                    if (apkUrl == null) {
+                        apkUrl = apks.firstOrNull { it.first.contains("universal", ignoreCase = true) }?.second
+                            ?: apks.firstOrNull()?.second
                     }
                 }
                 mainHandler.post {
@@ -9661,7 +9682,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         latestReleaseUrl = htmlUrl
                         rerender()
                         if (interactive) {
-                            Toast.makeText(this, "Update v$tag available!", Toast.LENGTH_LONG).show()
+                            if (apkUrl != null) startAndroidUpdate(tag, apkUrl)
+                            else openUrl(htmlUrl)
                         }
                     } else if (interactive) {
                         Toast.makeText(this, "CosmiStream v$CURRENT_VERSION is up to date.", Toast.LENGTH_SHORT).show()
@@ -9672,6 +9694,189 @@ class CosmiStreamActivity : AppCompatActivity() {
                     mainHandler.post {
                         Toast.makeText(this, "Update check failed: ${err.message}", Toast.LENGTH_SHORT).show()
                     }
+                }
+            }
+        }
+    }
+
+    /** Sleek themed in-app APK updater: downloads the ABI-matched APK and launches Android's installer automatically. */
+    private fun startAndroidUpdate(version: String, apkUrl: String) {
+        if (!apkUrl.startsWith("https://")) return
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        val card = vbox().apply {
+            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
+            setPadding(dp(22), dp(22), dp(22), dp(20))
+        }
+        val head = hbox()
+        val badgeIcon = FrameLayout(this).apply {
+            background = rounded(withAlpha(accentColor(), 46), 14)
+            addView(icon(R.drawable.ic_download, 22, accentColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }
+        head.addView(badgeIcon, lp(dp(44), dp(44)) { marginEnd = dp(14) })
+        val headCol = vbox()
+        val heading = text("Updating CosmiStream", 18f, textColor(), tfBold)
+        val verPill = text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
+            background = rounded(withAlpha(accentColor(), 36), 999)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }
+        headCol.addView(heading)
+        headCol.addView(verPill, lp(WRAP, WRAP) { topMargin = dp(5) })
+        head.addView(headCol, lp(0, WRAP) { weight = 1f })
+        card.addView(head)
+
+        val statusTxt = text("Connecting to CodeFloe Releases…", 14f, textColor(), tfMedium).apply {
+            setPadding(0, dp(16), 0, dp(4))
+        }
+        val detailTxt = text("Selecting matching ABI package", 12.5f, mutedColor(), tfRegular)
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+            progressTintList = ColorStateList.valueOf(accentColor())
+            indeterminateTintList = ColorStateList.valueOf(accentColor())
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 36))
+        }
+        card.addView(statusTxt)
+        card.addView(detailTxt)
+        card.addView(progress, lp(MATCH, dp(6)) { topMargin = dp(14); bottomMargin = dp(18) })
+
+        val btnRow = hbox().apply { gravity = Gravity.END }
+        card.addView(btnRow, lp(MATCH, WRAP))
+
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCancelable(false)
+            setContentView(card)
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            window?.setLayout((contentWidthPx() * 0.88f).toInt().coerceAtMost(dp(460)), WRAP)
+        }
+
+        val cancelBtn = pill("Cancel", primary = false) {
+            cancelled.set(true)
+            detailTxt.text = "Cancelling…"
+            dialog.dismiss()
+        }
+        btnRow.addView(cancelBtn)
+        dialog.show()
+
+        fun launchInstaller(apkFile: File) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                heading.text = "Allow App Installs"
+                statusTxt.text = "Enable \"Install unknown apps\" for CosmiStream, then tap Install Now."
+                detailTxt.text = apkFile.name
+                btnRow.removeAllViews()
+                btnRow.addView(pill("Close", primary = false) { dialog.dismiss() })
+                btnRow.addView(pill("Open Settings", primary = false) {
+                    runCatching {
+                        startActivity(Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        ))
+                    }
+                }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                btnRow.addView(pill("Install Now", primary = true) { launchInstaller(apkFile) }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                return
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                startActivity(intent)
+                dialog.dismiss()
+            }.onFailure { ex ->
+                heading.text = "Installer Failed"
+                statusTxt.text = ex.message ?: "Could not open Android package installer."
+                btnRow.removeAllViews()
+                btnRow.addView(pill("Open Releases", primary = false) { openUrl(latestReleaseUrl) })
+                btnRow.addView(pill("Close", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+            }
+        }
+
+        executor.execute {
+            val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+            val dest = File(updatesDir, "CosmiStream-v$version.apk")
+            val part = File(updatesDir, "CosmiStream-v$version.apk.part")
+            try {
+                // Clear old cached APKs to avoid filling cache.
+                updatesDir.listFiles()?.forEach { if (it != part) it.delete() }
+                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 60_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) throw java.io.IOException("Download failed (HTTP $code)")
+                val total = conn.contentLengthLong
+                val maxBytes = 400L * 1024L * 1024L
+                conn.inputStream.use { input ->
+                    part.outputStream().use { out ->
+                        val buf = ByteArray(32 * 1024)
+                        var copied = 0L
+                        var lastUi = 0L
+                        while (true) {
+                            if (cancelled.get()) throw InterruptedException("Cancelled")
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            copied += n
+                            if (copied > maxBytes) throw java.io.IOException("APK exceeded size limit")
+                            out.write(buf, 0, n)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastUi >= 120L || copied == total) {
+                                lastUi = now
+                                val c = copied
+                                mainHandler.post {
+                                    if (cancelled.get() || isDestroyed) return@post
+                                    statusTxt.text = "Downloading CosmiStream v$version…"
+                                    if (total > 0L) {
+                                        val pct = ((c * 100L) / total).toInt().coerceIn(0, 100)
+                                        progress.isIndeterminate = false
+                                        progress.progress = pct
+                                        detailTxt.text = String.format(
+                                            java.util.Locale.US,
+                                            "%.1f / %.1f MB · %d%%",
+                                            c / (1024.0 * 1024.0),
+                                            total / (1024.0 * 1024.0),
+                                            pct
+                                        )
+                                    } else {
+                                        detailTxt.text = String.format(
+                                            java.util.Locale.US,
+                                            "%.1f MB downloaded",
+                                            c / (1024.0 * 1024.0)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) throw java.io.IOException("Could not finalize downloaded APK")
+                mainHandler.post {
+                    if (cancelled.get() || isDestroyed) return@post
+                    progress.isIndeterminate = false
+                    progress.progress = 100
+                    heading.text = "Ready to Install"
+                    statusTxt.text = "Launching installer…"
+                    detailTxt.text = dest.name
+                    launchInstaller(dest)
+                }
+            } catch (_: InterruptedException) {
+                part.delete()
+            } catch (t: Throwable) {
+                part.delete()
+                mainHandler.post {
+                    if (cancelled.get() || isDestroyed) return@post
+                    progress.visibility = View.GONE
+                    heading.text = "Update Failed"
+                    statusTxt.text = t.message ?: "Download error"
+                    detailTxt.text = "You can also download directly from CodeFloe Releases."
+                    btnRow.removeAllViews()
+                    btnRow.addView(pill("Open Releases", primary = false) { openUrl(latestReleaseUrl) })
+                    btnRow.addView(pill("Close", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
                 }
             }
         }
@@ -9732,7 +9937,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.3"
+        private const val CURRENT_VERSION = "0.1.0-alpha.4"
         private const val HERO_ROTATE_MS = 8_000L
         private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
         private const val TAG_SHELL = "shell"

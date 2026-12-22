@@ -6760,9 +6760,9 @@ public final class CosmiStream {
           if (info.errorMessage() != null) {
             showError("Could not check for updates:\n" + info.errorMessage());
           } else if (info.updateAvailable()) {
-            promptInstallUpdate(info);
+            promptInstallUpdate(info, false);
           } else {
-            JOptionPane.showMessageDialog(frame, "You are on the latest version (v" + AutoUpdateClient.CURRENT_VERSION + ").", "CosmiStream Auto-Update", JOptionPane.INFORMATION_MESSAGE);
+            showUpToDateDialog();
           }
         }
       });
@@ -6775,9 +6775,9 @@ public final class CosmiStream {
     if (updateBannerSlot == null) return;
     updateBannerSlot.removeAll();
     if (latestUpdate != null && latestUpdate.updateAvailable()) {
-      Theme.RoundedPanel banner = new Theme.RoundedPanel(18, Theme.SURFACE);
+      Theme.RoundedPanel banner = new Theme.RoundedPanel(18, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
       banner.setLayout(new BorderLayout(14, 0));
-      banner.setBorder(new EmptyBorder(10, 12, 10, 12));
+      banner.setBorder(new EmptyBorder(10, 14, 10, 14));
 
       banner.add(Theme.iconTile(Theme.Icon.SPARKLE, 38, Theme.GOLD), BorderLayout.WEST);
       JPanel text = new JPanel();
@@ -6794,7 +6794,7 @@ public final class CosmiStream {
       banner.add(text, BorderLayout.CENTER);
 
       Theme.PillButton installBtn = new Theme.PillButton("Install Update", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
-      installBtn.addActionListener(e -> promptInstallUpdate(latestUpdate));
+      installBtn.addActionListener(e -> promptInstallUpdate(latestUpdate, true));
       JPanel actions = new JPanel(new GridBagLayout());
       actions.setOpaque(false);
       actions.add(installBtn);
@@ -6810,89 +6810,362 @@ public final class CosmiStream {
     updateBannerSlot.repaint();
   }
 
-  private void promptInstallUpdate(AutoUpdateClient.UpdateInfo info) {
+  private void showUpToDateDialog() {
+    JDialog dlg = new JDialog(frame, "CosmiStream Updates", true);
+    dlg.setResizable(false);
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(Theme.BG);
+    root.setBorder(new EmptyBorder(18, 18, 18, 18));
+
+    Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    card.setLayout(new BorderLayout(0, 16));
+    card.setBorder(new EmptyBorder(22, 24, 20, 24));
+
+    JPanel head = new JPanel(new BorderLayout(14, 0));
+    head.setOpaque(false);
+    head.add(Theme.iconTile(Theme.Icon.CHECK, 42, Theme.EMERALD), BorderLayout.WEST);
+    JPanel titles = new JPanel();
+    titles.setOpaque(false);
+    titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+    JLabel h = new JLabel("You're up to date");
+    h.setFont(Theme.font(Font.BOLD, 17f));
+    h.setForeground(Theme.TEXT);
+    JLabel s = new JLabel("CosmiStream v" + AutoUpdateClient.CURRENT_VERSION + " is the latest release.");
+    s.setFont(Theme.font(Font.PLAIN, 13f));
+    s.setForeground(Theme.TEXT_MUTED);
+    titles.add(h);
+    titles.add(Box.createVerticalStrut(3));
+    titles.add(s);
+    head.add(titles, BorderLayout.CENTER);
+    card.add(head, BorderLayout.CENTER);
+
+    Theme.PillButton ok = new Theme.PillButton("Done", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    ok.addActionListener(e -> dlg.dispose());
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+    foot.setOpaque(false);
+    foot.add(ok);
+    card.add(foot, BorderLayout.SOUTH);
+
+    root.add(card, BorderLayout.CENTER);
+    dlg.setContentPane(root);
+    dlg.setSize(430, 175);
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.setVisible(true);
+  }
+
+  private void promptInstallUpdate(AutoUpdateClient.UpdateInfo info, boolean autoStart) {
     AutoUpdateClient.PackageMode mode = AutoUpdateClient.detectMode();
     if (info.assetDownloadUrl() == null) {
       AutoUpdateClient.openUrl(info.releaseUrl());
       return;
     }
 
-    int choice = JOptionPane.showConfirmDialog(
-        frame,
-        "Download and install CosmiStream v" + info.latestVersion() + " (" + info.assetName() + ")?",
-        "CosmiStream Auto-Update",
-        JOptionPane.YES_NO_OPTION
-    );
-    if (choice != JOptionPane.YES_OPTION) return;
+    JDialog dlg = new JDialog(frame, "CosmiStream Update", false);
+    dlg.setResizable(false);
+    dlg.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-    JDialog progressDlg = new JDialog(frame, "Downloading Update", false);
-    progressDlg.setSize(420, 140);
-    progressDlg.setLocationRelativeTo(frame);
-    JPanel p = new JPanel(new BorderLayout(0, 12));
-    p.setBackground(Theme.SURFACE);
-    p.setBorder(new EmptyBorder(20, 24, 20, 24));
-    JLabel lbl = new JLabel("Downloading " + info.assetName() + "...");
-    lbl.setForeground(Theme.TEXT);
-    JProgressBar bar = new JProgressBar(0, 100);
-    bar.setIndeterminate(true);
-    bar.setForeground(Theme.GOLD);
-    p.add(lbl, BorderLayout.NORTH);
-    p.add(bar, BorderLayout.CENTER);
-    progressDlg.setContentPane(p);
-    progressDlg.setVisible(true);
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(Theme.BG);
+    root.setBorder(new EmptyBorder(16, 16, 16, 16));
 
-    Thread dl = new Thread(() -> {
-      try {
-        Path dest;
-        if (mode == AutoUpdateClient.PackageMode.APPIMAGE) {
-          dest = Paths.get(System.getenv("APPIMAGE"));
+    Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    card.setLayout(new BorderLayout(0, 16));
+    card.setBorder(new EmptyBorder(22, 24, 20, 24));
+
+    // Header
+    JPanel head = new JPanel(new BorderLayout(14, 0));
+    head.setOpaque(false);
+    JPanel iconSlot = new JPanel(new BorderLayout());
+    iconSlot.setOpaque(false);
+    iconSlot.add(Theme.iconTile(Theme.Icon.SPARKLE, 44, Theme.GOLD), BorderLayout.CENTER);
+    head.add(iconSlot, BorderLayout.WEST);
+
+    JPanel headText = new JPanel();
+    headText.setOpaque(false);
+    headText.setLayout(new BoxLayout(headText, BoxLayout.Y_AXIS));
+    JLabel heading = new JLabel("Update Available");
+    heading.setFont(Theme.font(Font.BOLD, 18f));
+    heading.setForeground(Theme.TEXT);
+    JPanel pills = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    pills.setOpaque(false);
+    pills.setAlignmentX(Component.LEFT_ALIGNMENT);
+    pills.add(Theme.badge("v" + AutoUpdateClient.CURRENT_VERSION + "  \u2192  v" + info.latestVersion(),
+        Theme.alpha(Theme.GOLD, 42), Theme.GOLD_BRIGHT));
+    String modeName = mode == AutoUpdateClient.PackageMode.FLATPAK ? "Flatpak"
+        : mode == AutoUpdateClient.PackageMode.APPIMAGE ? "AppImage" : "Desktop";
+    pills.add(Theme.badge(modeName, Theme.alpha(Theme.TEXT, 22), Theme.TEXT_MUTED));
+    heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+    headText.add(heading);
+    headText.add(Box.createVerticalStrut(6));
+    headText.add(pills);
+    head.add(headText, BorderLayout.CENTER);
+    card.add(head, BorderLayout.NORTH);
+
+    // Body: status + sleek rounded progress bar + optional fallback command box
+    JPanel body = new JPanel();
+    body.setOpaque(false);
+    body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+
+    JLabel statusLbl = new JLabel(
+        "Ready to download and automatically install " + info.assetName() + ".");
+    statusLbl.setFont(Theme.font(Font.PLAIN, 13.5f));
+    statusLbl.setForeground(Theme.TEXT);
+    statusLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JLabel detailLbl = new JLabel("CosmiStream will update in place and offer a one-click relaunch.");
+    detailLbl.setFont(Theme.font(Font.PLAIN, 12f));
+    detailLbl.setForeground(Theme.TEXT_MUTED);
+    detailLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    final double[] progressFrac = {-1.0}; // <0 = indeterminate
+    final int[] pulseTick = {0};
+    JComponent progressBar = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int h = getHeight();
+        int r = h;
+        g2.setColor(Theme.alpha(Theme.TEXT, 26));
+        g2.fill(new RoundRectangle2D.Float(0, 0, w, h, r, r));
+        if (progressFrac[0] >= 0.0) {
+          int fw = (int) Math.round(w * Math.max(0.0, Math.min(1.0, progressFrac[0])));
+          if (fw > 0) {
+            g2.setPaint(new GradientPaint(0, 0, Theme.GOLD, Math.max(1, fw), 0, Theme.GOLD_BRIGHT));
+            g2.fill(new RoundRectangle2D.Float(0, 0, fw, h, r, r));
+          }
         } else {
-          dest = CONFIG_DIR.resolve("updates").resolve(info.assetName());
+          int seg = Math.max(64, w / 3);
+          int pos = ((pulseTick[0] * 10) % (w + seg)) - seg;
+          g2.setClip(new RoundRectangle2D.Float(0, 0, w, h, r, r));
+          g2.setPaint(new GradientPaint(pos, 0, Theme.GOLD, pos + seg, 0, Theme.GOLD_BRIGHT));
+          g2.fill(new RoundRectangle2D.Float(pos, 0, seg, h, r, r));
         }
-        AutoUpdateClient.downloadUpdate(info.assetDownloadUrl(), dest, (done, total) ->
-            SwingUtilities.invokeLater(() -> {
-              if (total > 0) {
-                bar.setIndeterminate(false);
-                bar.setValue((int) Math.min(100, (done * 100L) / total));
-              }
-              lbl.setText(String.format("Downloading %s (%.1f MB)...", info.assetName(), done / (1024.0 * 1024.0)));
-            })
-        );
-        SwingUtilities.invokeLater(() -> {
-          progressDlg.dispose();
+        g2.dispose();
+      }
+    };
+    progressBar.setPreferredSize(new Dimension(460, 8));
+    progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 8));
+    progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+    progressBar.setVisible(false);
+
+    Timer pulseTimer = new Timer(30, e -> {
+      pulseTick[0]++;
+      progressBar.repaint();
+    });
+
+    JTextArea cmdArea = new JTextArea();
+    cmdArea.setEditable(false);
+    cmdArea.setLineWrap(true);
+    cmdArea.setWrapStyleWord(false);
+    cmdArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+    cmdArea.setBackground(Theme.BG);
+    cmdArea.setForeground(Theme.TEXT);
+    cmdArea.setBorder(new EmptyBorder(10, 12, 10, 12));
+    Theme.RoundedPanel cmdWrap = new Theme.RoundedPanel(12, Theme.BG, Theme.BG, Theme.BORDER);
+    cmdWrap.setLayout(new BorderLayout());
+    cmdWrap.add(cmdArea, BorderLayout.CENTER);
+    cmdWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    cmdWrap.setVisible(false);
+
+    body.add(statusLbl);
+    body.add(Box.createVerticalStrut(6));
+    body.add(detailLbl);
+    body.add(Box.createVerticalStrut(14));
+    body.add(progressBar);
+    body.add(Box.createVerticalStrut(10));
+    body.add(cmdWrap);
+    card.add(body, BorderLayout.CENTER);
+
+    // Footer buttons
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    foot.setOpaque(false);
+    card.add(foot, BorderLayout.SOUTH);
+
+    root.add(card, BorderLayout.CENTER);
+    dlg.setContentPane(root);
+    dlg.setSize(520, 250);
+    dlg.setLocationRelativeTo(frame);
+
+    java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+    java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    Runnable closeDlg = () -> {
+      pulseTimer.stop();
+      dlg.dispose();
+    };
+    dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowClosing(java.awt.event.WindowEvent e) {
+        if (!busy.get()) closeDlg.run();
+      }
+    });
+
+    Runnable startInstall = () -> {
+      busy.set(true);
+      cancelled.set(false);
+      heading.setText("Updating CosmiStream");
+      statusLbl.setText("Downloading " + info.assetName() + "\u2026");
+      detailLbl.setText("Connecting to CodeFloe Releases\u2026");
+      progressFrac[0] = -1.0;
+      progressBar.setVisible(true);
+      cmdWrap.setVisible(false);
+      pulseTimer.start();
+
+      foot.removeAll();
+      Theme.PillButton cancelBtn = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+      cancelBtn.addActionListener(ev -> {
+        cancelled.set(true);
+        cancelBtn.setEnabled(false);
+        detailLbl.setText("Cancelling\u2026");
+      });
+      foot.add(cancelBtn);
+      foot.revalidate();
+      foot.repaint();
+
+      Thread dl = new Thread(() -> {
+        Path dest = null;
+        try {
           if (mode == AutoUpdateClient.PackageMode.APPIMAGE) {
-            int relaunch = JOptionPane.showConfirmDialog(
-                frame,
-                "Update v" + info.latestVersion() + " installed! Relaunch CosmiStream now?",
-                "Update Complete",
-                JOptionPane.YES_NO_OPTION
-            );
-            if (relaunch == JOptionPane.YES_OPTION) {
+            dest = Paths.get(System.getenv("APPIMAGE"));
+          } else {
+            dest = CONFIG_DIR.resolve("updates").resolve(info.assetName());
+          }
+          final Path target = dest;
+          AutoUpdateClient.downloadUpdate(info.assetDownloadUrl(), target, (done, total) ->
+              SwingUtilities.invokeLater(() -> {
+                if (total > 0) {
+                  progressFrac[0] = (double) done / (double) total;
+                  int pct = (int) Math.min(100, (done * 100L) / total);
+                  detailLbl.setText(String.format(Locale.US, "%.1f / %.1f MB  \u00B7  %d%%",
+                      done / (1024.0 * 1024.0), total / (1024.0 * 1024.0), pct));
+                } else {
+                  progressFrac[0] = -1.0;
+                  detailLbl.setText(String.format(Locale.US, "%.1f MB downloaded", done / (1024.0 * 1024.0)));
+                }
+                progressBar.repaint();
+              }), cancelled::get);
+
+          if (mode != AutoUpdateClient.PackageMode.APPIMAGE && target.getFileName().toString().endsWith(".flatpak")) {
+            SwingUtilities.invokeLater(() -> {
+              cancelBtn.setEnabled(false);
+              statusLbl.setText("Installing Flatpak package\u2026");
+              detailLbl.setText("Applying update automatically (this may take a few seconds)");
+              progressFrac[0] = -1.0;
+              progressBar.repaint();
+            });
+            try {
+              AutoUpdateClient.installFlatpak(target);
+              // Clean up the temporary bundle once installed.
+              try { Files.deleteIfExists(target); } catch (IOException ignored) {}
+            } catch (IOException installEx) {
+              // Older Flatpak sandboxes without --talk-name=org.freedesktop.Flatpak fall back cleanly.
+              String cmd = "flatpak install --user --or-update -y \"" + target.toAbsolutePath() + "\"";
+              SwingUtilities.invokeLater(() -> {
+                busy.set(false);
+                pulseTimer.stop();
+                progressBar.setVisible(false);
+                heading.setText("Finish Installation");
+                statusLbl.setText("Update downloaded. One quick step to install:");
+                detailLbl.setText("Sandbox blocked automatic install on this older build; future updates will install automatically.");
+                cmdArea.setText(cmd);
+                cmdWrap.setVisible(true);
+                foot.removeAll();
+                Theme.PillButton openSoftware = new Theme.PillButton("Open Installer", Theme.PillButton.Style.OUTLINE).compact();
+                openSoftware.addActionListener(ev -> AutoUpdateClient.openFile(target));
+                Theme.PillButton copyBtn = new Theme.PillButton("Copy Command", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+                copyBtn.addActionListener(ev -> {
+                  Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                      new java.awt.datatransfer.StringSelection(cmd), null);
+                  copyBtn.setText("Copied!");
+                });
+                Theme.PillButton closeBtn = new Theme.PillButton("Close", Theme.PillButton.Style.OUTLINE).compact();
+                closeBtn.addActionListener(ev -> closeDlg.run());
+                foot.add(openSoftware);
+                foot.add(copyBtn);
+                foot.add(closeBtn);
+                dlg.setSize(560, 310);
+                dlg.setLocationRelativeTo(frame);
+                foot.revalidate();
+                foot.repaint();
+              });
+              return;
+            }
+          }
+
+          // Success (AppImage replaced atomically or Flatpak installed automatically)
+          SwingUtilities.invokeLater(() -> {
+            busy.set(false);
+            pulseTimer.stop();
+            progressFrac[0] = 1.0;
+            progressBar.repaint();
+            iconSlot.removeAll();
+            iconSlot.add(Theme.iconTile(Theme.Icon.CHECK, 44, Theme.EMERALD), BorderLayout.CENTER);
+            iconSlot.revalidate();
+            heading.setText("Update Installed");
+            statusLbl.setText("CosmiStream v" + info.latestVersion() + " is ready.");
+            detailLbl.setText("Relaunch now to start using the new version.");
+            foot.removeAll();
+            Theme.PillButton laterBtn = new Theme.PillButton("Later", Theme.PillButton.Style.OUTLINE).compact();
+            laterBtn.addActionListener(ev -> closeDlg.run());
+            Theme.PillButton relaunchBtn = new Theme.PillButton("Relaunch Now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
+            relaunchBtn.addActionListener(ev -> {
               try {
-                new ProcessBuilder(dest.toString()).start();
+                AutoUpdateClient.relaunch(mode, target);
                 System.exit(0);
               } catch (IOException ex) {
-                showError("Relaunch failed: " + ex.getMessage());
+                detailLbl.setText("Please restart CosmiStream manually (" + ex.getMessage() + ").");
               }
-            }
-          } else {
-            JOptionPane.showMessageDialog(
-                frame,
-                "Downloaded to:\n" + dest + "\n\nInstall with:\nflatpak install --user -y \"" + dest + "\"",
-                "Update Downloaded",
-                JOptionPane.INFORMATION_MESSAGE
-            );
-          }
-        });
-      } catch (Exception ex) {
-        SwingUtilities.invokeLater(() -> {
-          progressDlg.dispose();
-          showError("Update download failed:\n" + ex.getMessage());
-        });
-      }
-    }, "cosmistream-update-download");
-    dl.setDaemon(true);
-    dl.start();
+            });
+            foot.add(laterBtn);
+            foot.add(relaunchBtn);
+            foot.revalidate();
+            foot.repaint();
+          });
+        } catch (InterruptedException ex) {
+          SwingUtilities.invokeLater(() -> {
+            busy.set(false);
+            closeDlg.run();
+          });
+        } catch (Exception ex) {
+          String err = ex.getMessage() != null ? ex.getMessage() : ex.toString();
+          SwingUtilities.invokeLater(() -> {
+            busy.set(false);
+            pulseTimer.stop();
+            progressBar.setVisible(false);
+            heading.setText("Update Failed");
+            statusLbl.setText("Could not complete the update.");
+            detailLbl.setText(err);
+            foot.removeAll();
+            Theme.PillButton openRel = new Theme.PillButton("Open Releases", Theme.PillButton.Style.OUTLINE).compact();
+            openRel.addActionListener(ev -> AutoUpdateClient.openUrl(info.releaseUrl()));
+            Theme.PillButton closeBtn = new Theme.PillButton("Close", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+            closeBtn.addActionListener(ev -> closeDlg.run());
+            foot.add(openRel);
+            foot.add(closeBtn);
+            foot.revalidate();
+            foot.repaint();
+          });
+        }
+      }, "cosmistream-update-download");
+      dl.setDaemon(true);
+      dl.start();
+    };
+
+    if (autoStart) {
+      dlg.setVisible(true);
+      startInstall.run();
+    } else {
+      Theme.PillButton laterBtn = new Theme.PillButton("Later", Theme.PillButton.Style.OUTLINE).compact();
+      laterBtn.addActionListener(e -> closeDlg.run());
+      Theme.PillButton updateBtn = new Theme.PillButton("Update & Restart", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
+      updateBtn.addActionListener(e -> startInstall.run());
+      foot.add(laterBtn);
+      foot.add(updateBtn);
+      dlg.getRootPane().registerKeyboardAction(e -> { if (!busy.get()) closeDlg.run(); },
+          KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+      dlg.setVisible(true);
+    }
   }
 
   // ---- Stremio add-ons & torrent playback ---------------------------------

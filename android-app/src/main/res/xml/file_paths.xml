@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files shared with other apps through androidx FileProvider: only Jellyfin books downloaded to the cache. -->
+<!-- Files shared with other apps through androidx FileProvider: Jellyfin books and downloaded APK updates. -->
 <paths>
     <cache-path name="books" path="jellyfin-books/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

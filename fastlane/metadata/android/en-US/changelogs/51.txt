@@ -1,0 +1,3 @@
+CosmiStream 0.1.0-alpha.4
+- Automatic in-app updater with sleek themed UI across Android, Android TV, Flatpak, and AppImage
+- Android updater now downloads the exact matching ABI APK and launches the system installer automatically

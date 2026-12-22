@@ -16,6 +16,8 @@ finish-args:
   # Opening local video/subtitle files (Open file..., drag-and-drop, command-line paths). Swing's file
   # chooser doesn't use the document portal, so it needs read access to the files it browses.
   - --filesystem=home:ro
+  # Allow one-click automatic Flatpak self-updates and relaunch via flatpak-spawn --host.
+  - --talk-name=org.freedesktop.Flatpak
 modules:
   - name: openjdk17
     buildsystem: simple
