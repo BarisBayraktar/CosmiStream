@@ -10,76 +10,330 @@
 
 [![Get it on Obtainium](docs/assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.cosmistream.android%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmiStream%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmiStream%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) [![Get it on Barış' F-Droid Repo](docs/assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
 
-CosmiStream is a GPLv3+ privacy-first media-center project targeting GNU/Linux, Android and Android TV.
+CosmiStream is a libre (GPLv3+), privacy-first media center for **GNU/Linux**, **Android** and **Android TV**.
+It brings your add-on streams, torrents, your own Jellyfin server, local files, Live TV and official YouTube
+content together in one player, with Trakt sync, a release calendar and Watch Together, and without ads,
+analytics, accounts or Google services.
+
+> CosmiStream does not bundle or curate any copyrighted media. What it plays comes from the sources you add
+> (add-ons, servers, playlists, files). You are responsible for using it lawfully.
+
+## Contents
+
+- [Highlights](#highlights)
+- [Installation](#installation)
+- [Getting started](#getting-started)
+- [Desktop guide](#desktop-guide)
+  - [Home, Discover, Library and Calendar](#home-discover-library-and-calendar)
+  - [Title pages and streams](#title-pages-and-streams)
+  - [The player](#the-player)
+  - [Live TV and IPTV](#live-tv-and-iptv)
+  - [YouTube](#youtube)
+  - [Watch Together](#watch-together)
+  - [Downloads and local files](#downloads-and-local-files)
+  - [Add-ons, Marketplace and Web Sources](#add-ons-marketplace-and-web-sources)
+  - [Jellyfin](#jellyfin)
+  - [Trakt](#trakt)
+  - [Settings reference](#settings-reference)
+- [Android and Android TV](#android-and-android-tv)
+- [Files and privacy](#files-and-privacy)
+- [Building from source](#building-from-source)
+- [Self-hosted notifier](#self-hosted-notifier-new-episodes--releases)
+- [Automated builds and releases](#automated-builds-and-releases)
+- [Project layout and further docs](#project-layout-and-further-docs)
+- [AI Disclosure](#ai-disclosure)
+- [License](#license)
+
+## Highlights
+
+- **One library for everything:** Stremio-compatible add-ons you install yourself, torrents streamed while
+  they download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV,
+  Pluto TV and official full episodes from verified YouTube channels.
+- **A real player:** mpv embedded in the window (VLC as fallback, or any external player you choose), with
+  track selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling and
+  torrent peer health.
+- **Sync:** Trakt scrobbling, watch history, watchlist and Up next; per-title watched badges and a release
+  Calendar for the series you follow.
+- **Watch Together:** synchronized playback with friends over the Syncplay protocol (desktop, Android, TV).
+- **Add-on Marketplace:** browse and install 700+ community add-ons from stremio-addons.net and Stremio's
+  official collection, right from Settings.
+- **Yours:** local profiles with built-in profile pictures or your own photo, 8 themes plus custom JSON themes,
+  interface zoom and text size, backup and restore.
+- **Private:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
 
 ## Installation
 
-- **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [Setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
+- **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
   - Repository URL: `https://barisbayraktar.codefloe.page/fdroid-repo/repo`
   - Repository SHA-256 fingerprint: `C2:67:0C:2F:59:25:EA:99:7F:4C:24:81:1F:58:CD:C9:78:DE:7D:1E:4B:9E:23:10:40:08:4F:BC:64:91:FF:19`
-- **Obtainium:** tap the *Get it on Obtainium* badge above to track CodeFloe releases directly (prereleases enabled for alpha builds).
-- **Direct download:** Android APKs (per ABI or universal), the GNU/Linux AppImage and the Flatpak bundle are attached to every release on [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream/releases) and [GitHub](https://github.com/BarisBayraktar/CosmiStream/releases).
+- **Obtainium:** tap the *Get it on Obtainium* badge above to track CodeFloe releases directly.
+- **Direct download:** every [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases)
+  (mirrored on [GitHub](https://github.com/BarisBayraktar/CosmiStream/releases)) has:
+  - Android APKs per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and a universal APK,
+  - `CosmiStream-x86_64.AppImage` for GNU/Linux,
+  - `CosmiStream-x86_64.flatpak`, a Flatpak bundle,
+  - `cosmistream-notifier.jar`, the optional [self-hosted notifier](#self-hosted-notifier-new-episodes--releases).
 
-Current bootstrap build includes a runnable GNU/Linux desktop shell with local profiles and navigation for Home, Discover, Library, Calendar, Add-ons and Settings. Integration boundaries are defined for Trakt, Jellyfin, Kodi, add-on providers and libtorrent-based playback. No copyrighted media or curated piracy catalogs are bundled.
+### GNU/Linux requirements
 
-## Run the desktop bootstrap
+- **Java 17 or newer** for the AppImage (the Flatpak bundles its own runtime).
+- **mpv** for playback (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** works as
+  an automatic fallback or as the chosen player.
+- An **X11 or XWayland** session to embed the video in the window. Without an X11 window id, mpv opens its own
+  window and CosmiStream acts as the remote.
 
-Requires Java 17+:
+```sh
+chmod +x CosmiStream-x86_64.AppImage && ./CosmiStream-x86_64.AppImage
+# or
+flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream.CosmiStream
+```
+
+The desktop app checks CodeFloe for updates on start (Settings → About). The AppImage updates itself in place;
+the Flatpak downloads the new bundle.
+
+## Getting started
+
+1. **Pick or create a profile.** Each profile has its own library, watched history, resume points and settings.
+2. **Add sources** in **Add-ons**: install stream add-ons from **Settings → Marketplace**, paste an add-on
+   manifest URL with **Add addon**, or connect a Jellyfin server. CosmiStream ships no stream sources of its own.
+3. **Browse** Home and Discover, open a title, pick a stream and play.
+4. Optionally **sign in to Trakt** (Settings → Trakt) to sync what you watch.
+
+## Desktop guide
+
+### Home, Discover, Library and Calendar
+
+- **Home:** a hero carousel, *Continue watching*, Trakt *Up next*, Jellyfin rows (*Continue watching*,
+  *Next up*, *Latest in …*), your *Local files* and trending catalogs. *Stop watching* (hover × or right-click)
+  removes a title from Continue watching / Up next.
+- **Discover:** filter by All / Movies / Series and genre, sort by Recent / Title / Rating / Year and hide
+  watched titles. Jellyfin search results show up here too.
+- **Library:** your saved titles. A **Type** dropdown (All, Movies, Series, Downloaded) and a status filter:
+  - **Watched:** marked watched, or every episode of a series watched,
+  - **Not watched:** everything else, including series you are partway through,
+  - **New releases:** series with an unwatched episode from the last 30 days, and unwatched movies from this or
+    last year.
+- **Calendar:** a monthly grid with release posters on air dates and the selected day's episodes on the right.
+  It follows the series in your Library, your Continue watching titles and every series you have watched an
+  episode of (for example through Trakt history).
+
+### Title pages and streams
+
+A title page shows the logo, year, runtime, age rating, IMDb rating, genres, synopsis and cast, plus seasons and
+episodes for series (with watched and progress badges). The stream panel lists what your add-ons, torrents and
+Jellyfin return for the title or episode; press **D** on a focused stream (or the download button) to download it.
+**Mark watched**, the ⋯ menu and right-click give watched / unwatched, library and per-title metadata overrides.
+
+### The player
+
+mpv is embedded in the CosmiStream window and controlled over JSON IPC. The floating controls show the title on
+top, and in the bottom bar the seek bar, transport, speed, volume, **Stream** (stream details and torrent peers),
+**Watch Together**, **Channels** (Live TV), subtitles / audio tracks, screenshot and fullscreen. The controls hide
+after three seconds without mouse movement and come back when you move the mouse.
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| Space / K | Play / pause | F | Fullscreen |
+| ← / → | −10 s / +10 s | Shift+← / → | −60 s / +60 s |
+| ↑ / ↓ | Volume | M | Mute |
+| C / A | Cycle subtitles / audio | Z / X | Subtitle delay −/+ 0.1 s |
+| [ / ] | Slower / faster | S | Screenshot |
+| I | Skip intro | T | Tracks panel |
+| PgUp / PgDn | Next / previous chapter (Live TV: channel) | N / P | Next / previous channel |
+| G | Channel guide (Live TV) | L | Jump to live (timeshift) |
+| Esc, Backspace, Alt+← | Back | | |
+
+- **Tracks:** subtitles (including Off), audio and video tracks with language, codec, channels and resolution;
+  subtitle and audio delay; speed.
+- **Online subtitles:** from OpenSubtitles v3 and installed subtitle add-ons, in your preferred languages
+  (Settings → Subtitles), loaded automatically when the stream has none in your language.
+- **Skip intro / recap / credits:** IntroDB segments with an embedded-chapter fallback; each segment type can
+  prompt, auto-skip or be off (Settings → Player).
+- **Up Next:** a countdown card for the next episode with *Play now* / *Cancel*.
+- **Torrents:** live peer health (signal, peers / seeds, swarm, ↓ / ↑ speed, progress, availability).
+- **HDR:** native HDR10 / HLG / Dolby Vision passthrough, HDR10 fallback or SDR tone mapping
+  (Settings → Player → HDR Negotiation Policy).
+- **Which player:** Settings → Player → *Video player* chooses **Built-in (mpv)** (default, VLC fallback),
+  **Built-in (VLC)** or an **External player** (mpv, VLC, Celluloid, Haruna or a custom command with `{url}` and
+  `{title}`). The built-in players keep the controls, Trakt scrobbling, resume and Up Next; external players only
+  get the stream (mpv also receives the title, resume position, subtitles and auth headers). In the Flatpak the
+  external player runs on the host.
+
+### Live TV and IPTV
+
+**Live TV** lists free channels by **Countries** and **Categories** (lists by iptv-org), your **Favourites**,
+**Pluto TV**, and **My playlist** for your own M3U / M3U8 playlists and XMLTV EPG. *Add stream URL* plays any live
+stream. Geo-blocked and part-time channels can be hidden. In the player, live streams support timeshift
+(*GO LIVE* / **L**), channel surfing (**N / P**, **PgUp / PgDn**) and the channel guide (**G**). CosmiStream does
+not bundle channel lists or provider credentials.
+
+### YouTube
+
+A LibreTube-style YouTube page without a Google account: **Subscriptions** (each channel's public RSS feed, stored
+locally), **Popular**, **Watch later**, **History** and **Channels**, where you can import subscriptions from
+NewPipe, LibreTube or Google Takeout. Videos play in the built-in player via yt-dlp, with SponsorBlock segment
+skipping, Return YouTube Dislike counts and a preferred quality (Settings → YouTube).
+
+### Watch Together
+
+Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV over the
+**Syncplay** protocol. Set a server (the public `syncplay.pl:8999` or your own), a room name (*Random* creates one,
+*Copy* shares it), a display name and an optional password on the **Watch Together** page, or join from the
+player's *Watch Together* button. *Auto-Join on Play* connects to the room whenever you start a video.
+
+### Downloads and local files
+
+- **Downloads:** direct HTTP(S) streams and torrents from title pages, and Jellyfin movies / episodes. The
+  Downloads page shows progress, size, speed, ETA and peers, with Pause / Resume, Cancel, Delete file, Open folder,
+  Play and *Play while downloading* for torrents. HTTP downloads run two at a time, resume after a restart and are
+  checked for free space first. *Seed after download* (Settings → Downloads, off by default) seeds finished
+  torrents until CosmiStream quits. Files go to `$XDG_VIDEOS_DIR/CosmiStream` (or `~/Videos/CosmiStream`).
+- **Local files:** play MKV / MP4 / WebM / AVI / MOV / TS and more via *Open file…* (**Ctrl+O**), drag & drop (a
+  folder plays as a playlist), pasting a path or `file://` URL into *Search or paste link*, or
+  `cosmistream /path/movie.mkv`. Subtitles next to the video with the same base name load automatically. Home's
+  *Local files* row keeps the 12 most recent files with their resume positions.
+
+### Add-ons, Marketplace and Web Sources
+
+- **Add-ons** lists installed add-ons (enable / disable / uninstall) and built-in integrations. **Add addon**
+  installs any Stremio-compatible add-on from its manifest URL (`stremio://` links work too).
+- **Settings → Marketplace** browses community add-ons from [stremio-addons.net](https://stremio-addons.net/)
+  and Stremio's official collection: search, a type filter (Streams, Catalogs, Subtitles, Movies, Series, TV,
+  Anime), grid or list view, **Install / Uninstall** and **Configure** for add-ons with a setup page. Add-ons
+  marked *Needs setup* are configured on their own page first; install the link it gives you with *Add addon*. The
+  catalog is cached for 12 hours (*Refresh* reloads it).
+- **Web Sources** (Add-ons → Web Sources) is a user-configurable list of websites with free media: built-in
+  entries for [IHavenoTV](https://ihavenotv.com/) (documentaries), [Famelack](https://famelack.com/) (live TV,
+  radio, webcams), [uflix.cc](https://uflix.cc/), [dizilla.so](https://dizilla.so/) and
+  [supercartoons.net](https://supercartoons.net/), plus your own HTTPS sources (*Add web source*).
+- Optional public torrent-index search (Bitsearch, BT4G) is isolated behind its own provider; failures there never
+  affect other playback.
+
+### Jellyfin
+
+Sign in under **Settings → Jellyfin** (LAN addresses such as `192.168.1.10:8096` work; a pasted `/web/…` URL is
+trimmed). Home shows the server's *Continue watching*, *Next up* and *Latest* rows; Library lists its libraries.
+Playback uses direct play (auth headers go to mpv over IPC, never on its command line), falls back to the server's
+HLS transcode, and offers a Quality menu (Original, 20 … 1 Mbps) that keeps position and track choices, plus
+external subtitles, resume, progress reporting and Up Next. Music plays as an audio queue, photos open in a
+full-screen viewer, and books are downloaded and opened in your default app. Only the access token is stored
+(`jellyfin.properties`, mode 600); your password is never saved.
+
+### Trakt
+
+**Settings → Trakt → Sign in** opens trakt.tv in your browser (PKCE, no secret needed); approve CosmiStream there
+and come back. Each part can be switched on or off: **Scrobbling** (play / pause / stop from add-on streams,
+downloads and Jellyfin), **Watched history** (two-way), **Watchlist & Library** (two-way) and **Up next on Home**.
+You can also register your own Trakt API app. CosmiStream uses Trakt but is not endorsed or certified by Trakt.
+
+### Settings reference
+
+Settings has a profile header, a **Search settings** box (Enter opens the first match) and these sections:
+
+| Group | Section | What it holds |
+| --- | --- | --- |
+| Preferences | **Interface** | Interface zoom, text size, navigation layout (side rail / top bar), privacy |
+| | **Player** | Video player choice and window, skip segments, Up Next, HDR policy, controls style |
+| | **Subtitles** | Preferred languages, auto-load, subtitle sources |
+| | **Metadata** | Primary providers per movies / series / anime, language, artwork, API keys |
+| | **Sync & Ratings** | Rating sources (MDBList, episode ratings) and catalog enrichment |
+| Integrations | **Sources & Add-ons** | Overview of connected providers and the add-on manager |
+| | **Jellyfin** · **Trakt** · **YouTube** | Sign-in and options for each integration |
+| This device | **Downloads** | Download folder, seeding, local-file history |
+| | **About** | Version, update check, auto-backup, export / restore, source code and feedback |
+| Account | **Manage Profiles** | Profile tiles (switch / edit), add profile, name and picture, profile picker |
+| CosmiStream | **Themes** | 8 built-in themes, custom themes, JSON import / export |
+| | **Marketplace** | Community add-on catalog |
+
+**Interface zoom and text size.** Java on X11 can only scale whole windows by whole numbers, so CosmiStream scales
+itself. **Interface Zoom** (80–200 %) scales text, icons and spacing; **Auto** follows your desktop scale (for
+example, KDE Plasma at 150 % gives 135 %) or the screen resolution. **Text Size** (100–175 %) makes text bigger on
+top of the zoom. Both apply after a restart.
+
+**Profiles and pictures.** Each profile can use a built-in picture, your own photo (square crop) or its initial on
+a colour. Profiles live only on this device.
+
+**Themes.** Event Horizon (default), OLED Obsidian, Cosmic Gold, Midnight Violet, Deep Indigo, Emerald Cinema,
+Crimson Theater and Cosmic Light, plus your own themes (create, import or export JSON palettes).
+
+**Metadata.** Primary and fallback providers (TMDB, Cinemeta, TheTVDB, AniList, add-on native) per media type,
+metadata language with original-language artwork fallback, TMDB enrichment, MDBList ratings (IMDb / RT /
+Metacritic), RPDB / Fanart.tv posters and per-title overrides from the title page.
+
+**Backup and restore.** Settings → About exports profiles, library, watched status, themes, add-ons and settings
+to a portable JSON file, restores backups made on desktop or Android, and keeps up to five automatic local
+snapshots (daily, weekly or on every start).
+
+## Android and Android TV
+
+The Android app covers the same ground: Home, Discover, Library, Calendar, title pages with streams, the mpv-based
+player (tracks, online subtitles, skip intro, SponsorBlock), Stremio-compatible add-ons, torrents, Jellyfin, Live TV
+and Pluto TV, official YouTube episodes (via NewPipeExtractor) and a YouTube page, Trakt, Watch Together, profiles
+with built-in pictures, backups and **Sources** (Web Sources). It works with touch and with the D-pad on
+Android TV, publishes to the Android TV home screen (channels and Watch Next) and can receive new-episode and
+release notifications from your [self-hosted notifier](#self-hosted-notifier-new-episodes--releases) over
+UnifiedPush. No Google services are required.
+
+## Files and privacy
+
+CosmiStream has no account, ads, analytics or telemetry. On GNU/Linux everything lives in
+`${XDG_CONFIG_HOME:-~/.config}/cosmistream/` (the Flatpak uses its own sandboxed config directory):
+
+| File / folder | Contents |
+| --- | --- |
+| `profiles.txt`, `avatars/` | Profile names and profile pictures |
+| `playback.properties` | App and player settings (`ui.zoom`, `player.engine`, `skip.intro`, …) |
+| `library.txt`, `watched.txt` | Library and watched marks |
+| `addons.txt`, `addons/` | Installed add-ons and their cached manifests |
+| `trakt.properties`, `trakt_state.json` | Trakt tokens and sync state |
+| `jellyfin.properties` | Jellyfin server and access token (mode 600) |
+| `youtube.json` | YouTube subscriptions, Watch later, history |
+| `livetv_favourites.tsv` | Live TV favourites |
+| `web_sources.txt` | Your Web Sources |
+| `downloads.json`, `local_media.json` | Download list and local-file history |
+| `themes/` | Custom themes |
+| `backups/` | Automatic backups |
+| `marketplace-*.json` | Marketplace catalog cache |
+
+Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
+(stremio-addons.net, api.strem.io) when you open Marketplace, TMDB / MDBList / Fanart.tv when you add their keys,
+Trakt (ratings, comments and related titles; your account only if you sign in), YouTube (via yt-dlp / NewPipeExtractor),
+SponsorBlock, subtitle add-ons, iptv-org and Pluto TV for Live TV, CodeFloe for update checks, and BitTorrent peers
+when you stream a torrent.
+
+## Building from source
+
+### Desktop (GNU/Linux)
+
+Needs **JDK 17+** and **Gradle** (for the shared `:core` module):
 
 ```sh
 gradle :core:jvmJar
 mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
-javac --release 17 -cp 'desktop/lib/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
+javac --release 17 -cp 'desktop/lib/*:core/build/libs/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
 cp -r desktop/src/main/resources/* build/desktop-classes/
 jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar -C build/desktop-classes .
 packaging/prepare-appdir.sh
 dist/CosmiStream.AppDir/AppRun
 ```
 
-Profiles are stored locally under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/`.
+The launcher passes `--add-exports=java.desktop/sun.awt` and `--add-opens=java.desktop/sun.awt.X11` so mpv can be
+embedded in the window (it reads the X11 window id).
 
-## AppImage packaging
+- **AppImage:** `packaging/build-appimage.sh` (uses AppImageKit `appimagetool`; the AppDir is generated under
+  `dist/CosmiStream.AppDir`).
+- **Flatpak:** `packaging/build-flatpak.sh` (Freedesktop 26.08 runtime with the OpenJDK 17 extension; manifest
+  in `packaging/flatpak/`).
 
-`packaging/build-appimage.sh` uses AppImageKit `appimagetool`. The AppDir is generated under `dist/CosmiStream.AppDir`.
+### Android
 
+```sh
+gradle :core:jvmTest :android-app:assembleRelease
+```
 
-## Implemented integration source
-
-The source tree now includes the shared profile/player/provider APIs, a data-only Stremio-compatible stream/subtitle client, Trakt PKCE OAuth client, Jellyfin HTTP authentication/playback adapter, Kodi JSON-RPC client, and a libtorrent native-worker boundary for GNU/Linux/Android. See `docs/INTEGRATIONS.md`.
-
-The repository does not bundle copyrighted media or curated unauthorized-stream catalogs. User-installed compatible add-ons can return ordinary stream URLs or torrent info hashes to the generic stream/torrent pipeline, and optional public torrent-index adapters (`BitsearchProvider`, `Bt4gProvider`) are isolated behind `TorrentSearchProvider`.
-
-## 0.1.0-alpha playback additions
-
-- Nuvio / Stremio Kai / Prime Video–inspired UI for GNU/Linux Desktop and Android / Android TV: minimalist circular profile picker & floating profile switcher, switchable slim left rail or top bar layout, full-bleed hero carousel, split-view Details + Episode & Stream picker, Library sort/category pills, 7-column monthly grid Calendar, two-column Settings, and interactive player HUD.
-- **Custom Themes**: 8 built-in presets (`Event Horizon` — the new default —, `OLED Obsidian`, `Cosmic Gold`, `Midnight Violet`, `Deep Indigo`, `Emerald Cinema`, `Crimson Theater`, and `Cosmic Light` with automatic dark/light logo switching) plus user-created themes and JSON import/export stored under `${XDG_CONFIG_HOME:-~/.config}/cosmistream/themes/`.
-- **Metadata Picker (Nuvio-Style)**: Configurable primary and fallback metadata providers (`TMDB`, `Cinemeta`, `TheTVDB`, `AniList`, `AIO / Add-on Native`) per media type (Movies / Series / Anime), metadata locale & original-language artwork fallback, TMDB enrichment, MDBList multi-source ratings (IMDb / RT / Metacritic), RPDB/Fanart.tv poster selection, optional local API key storage, and per-title metadata overrides directly from the Details screen (`MetadataPickerConfig` & `MetadataResolver` in `:core`).
-- **Auto-Update**: Automatic HTTPS release checks against CodeFloe Releases with one-click AppImage atomic self-update, Flatpak bundle download, and Android APK update links.
-- GNU/Linux mpv JSON-IPC backend (`MpvIpcPlayer`) using `gpu-next`, hardware decoding and colorspace hints.
-- **Desktop in-app player**: mpv is embedded in the CosmiStream window (X11/XWayland `--wid`; the launchers pass the needed `--add-exports`/`--add-opens` JDK flags) and driven over JSON IPC. Subtitle (incl. Off), audio and video track selection with language/codec/channel/resolution labels, subtitle/audio delay, speed, chapter-based Skip Intro, screenshots, fullscreen and keyboard control (Space/K, ←/→ ±10 s, Shift+←/→ ±60 s, ↑/↓ volume, M, F, C/A cycle subtitles/audio, Z/X subtitle delay, [/] speed, S screenshot, I skip intro, T tracks panel, Esc/Backspace back). Torrent streams show live peer health (0–4 signal, connected peers/seeds, swarm size, ↓/↑ speed, progress, availability). Without an X11 window id, mpv opens its own window and the in-app screen works as a remote. Set `player.embedded=false` in `~/.config/cosmistream/playback.properties` to always use a separate window.
-- **Desktop Jellyfin**: sign in under Settings → Jellyfin (LAN addresses such as `192.168.1.10:8096` work; a pasted `/web/…` URL is trimmed). Home shows *Continue watching (Jellyfin)*, *Next up* and *Latest in …* rows; Library lists the server's libraries (paginated grids); details pages show seasons/episodes with watched and progress badges, Play / Resume / Start over and mark watched/unwatched (also on right-click). Playback uses the in-app mpv player with direct play (auth headers sent to mpv over IPC, never on its command line), an `api_key` retry when the server answers 401, the server's HLS transcode when direct play fails, a Quality menu (Original, 20…1 Mbps) that keeps the position and audio/subtitle choice, external subtitles, resume, progress reporting and an *Up next* countdown (`next.countdown`). Music albums play as an audio-only queue with a now-playing bar; photo libraries open a full-screen viewer (←/→, Esc); books download to `~/.cache/cosmistream/jellyfin/books` and open in the default app. Search results from the server appear in Discover. Only the access token is stored, in `~/.config/cosmistream/jellyfin.properties` (mode 600); the password is never saved.
-- **Desktop local files**: play MKV/MP4/WebM/AVI/MOV/TS/… files in the embedded player via *Open file…* (top bar, profile menu, Ctrl+O), drag & drop onto the window (a dropped folder plays its videos in natural order as a playlist with *Up next*), pasting a path or `file://` URL into *Search or paste link*, or the command line (`cosmistream /path/movie.mkv`; the desktop entry registers `%F` and the common video MIME types). Subtitles next to the video with the same base name (`.srt/.ass/.ssa/.vtt/.sub`) load automatically. Home shows a per-profile *Local files* row (12 most recent, video thumbnails, resume position per file, remove with the × or right-click); history lives in `~/.config/cosmistream/local_media.json`.
-- **Desktop downloads**: a download button on Details stream rows (direct HTTP(S) streams and torrents; key D on a focused row) and on Jellyfin movies/episodes. The *Downloads* rail page lists active and finished downloads with progress, size, speed, ETA and peers, and offers Pause/Resume, Cancel, Delete file, Open folder, Play, and *Play while downloading* for torrents. HTTP downloads run two at a time (the rest queue) into `.part` files with Range resume (also after a restart), follow redirects (auth headers are dropped when the host changes), check free space first and are renamed atomically when complete. Torrent downloads share the streaming libtorrent session but are kept apart from the streaming cache; the chosen file downloads in normal order, unfinished torrents are re-added and rechecked after a restart, and *Seed after download* (Settings → Downloads, off by default) seeds until CosmiStream quits. Files go to `$XDG_VIDEOS_DIR/CosmiStream` (or `~/Videos/CosmiStream`), changeable in Settings → Downloads; the list is kept in `~/.config/cosmistream/downloads.json`. Finished downloads also appear under Library → *Downloaded* and in the Home *Local files* row.
-- Nuvio-style **Intro / Recap / Credits Skip** (`SkipController`, `IntroDbSkipProvider`, and embedded MKV/MP4 chapter fallback via `ChapterSkipExtractor`) supporting `PROMPT`, `AUTO_SKIP`, and `OFF` per segment type.
-- Nuvio-style **Next Episode ("Up Next")** (`NextEpisodeController`, `SequentialEpisodeCatalog`, `PlaybackAutomationCoordinator`) triggered on credits start or end-of-episode threshold, with configurable countdown, Cancel / Play Now actions, and stream prefetching.
-- HDR negotiation model for SDR, HDR10, HDR10+, HLG and Dolby Vision, including HDR10/SDR fallbacks and tone-mapping decisions.
-- Optional Syncplay process adapter for watch-together rooms.
-- Optional isolated Bitsearch and BT4G-compatible torrent search providers. Provider failures do not affect local/Jellyfin/Kodi/Stremio playback.
-
-Torrent indexes are optional discovery providers. CosmiStream does not bundle copyrighted media and users are responsible for using torrent functionality lawfully.
-
-### Web Sources
-CosmiStream includes an open & user-configurable **Web Sources** manager (**Add-ons → Web Sources** on Desktop, **Sources** tab on Android):
-- Built-in open directories:
-  - **IHavenoTV** (`https://ihavenotv.com/`) — curated free online documentaries
-  - **Famelack** (`https://famelack.com/`) — free global live TV, news, radio & public webcams
-  - **uflix.cc** (`https://uflix.cc/`) — free ad-supported movies and TV series with multi-language support
-  - **dizilla.so** (`https://dizilla.so/`) — free ad-supported movies and TV series with multi-language support
-  - **supercartoons.net** (`https://supercartoons.net/`) — free ad-supported cartoons and kids' content with multi-language support
-- **Custom HTTPS Sources**: Add or remove your own personal HTTPS media/catalog websites locally via **+ Add Web Source** in the UI (stored locally in `${XDG_CONFIG_HOME:-~/.config}/cosmistream/web_sources.txt` on Desktop as tab-separated `id`, `name`, `url`, `category`, `description`, or in local app preferences on Android).
-
-### IPTV
-CosmiStream supports user-supplied M3U/M3U8 IPTV playlists and XMLTV EPG sources. IPTV sources and favorites are profile-scoped. Live stream URLs are passed through the normal player pipeline (mpv on GNU/Linux). CosmiStream does not bundle channel lists or provider credentials.
+Release signing reads `COSMISTREAM_KEYSTORE` (path), `COSMISTREAM_KEYSTORE_PASSWORD`, `COSMISTREAM_KEY_ALIAS` and
+`COSMISTREAM_KEY_PASSWORD` from the environment; without them release APKs are signed with the debug key. R8 keep
+rules are in `android-app/proguard-rules.pro`.
 
 ## Self-hosted notifier (new episodes & releases)
 
@@ -97,10 +351,51 @@ docker run -d -e NOTIFIER_TOKEN="$(openssl rand -hex 32)" -v cosmistream-notifie
 Put it behind a TLS reverse proxy and enter its URL and token in the app. See
 [`notifier/README.md`](notifier/README.md) for configuration, the HTTP API and the payload format.
 
-## Automated builds
+## Automated builds and releases
 
-`.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes/PRs.
+`.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a
+GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes and pull
+requests. In CI, set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three signing
+secrets above; the R8 mapping file is uploaded as an artifact for deobfuscating crash traces.
 
-Android release signing reads `COSMISTREAM_KEYSTORE` (path), `COSMISTREAM_KEYSTORE_PASSWORD`, `COSMISTREAM_KEY_ALIAS` and `COSMISTREAM_KEY_PASSWORD` from the environment; in CI set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three others. Without them release APKs are signed with the debug key. R8 keep rules live in `android-app/proguard-rules.pro`; the mapping file is uploaded as a CI artifact for deobfuscating crash traces. Tags matching `v*` also publish those artifacts to the GitHub Release.
+Tags matching `v*` publish the artifacts to the GitHub Release, and the same job mirrors them to the matching
+[CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source for Obtainium and
+Barış' F-Droid Repo) via `packaging/forgejo-release.sh`, creating the release if needed. Tags with a `-suffix`
+(for example `v0.2.0-beta.1`) become pre-releases. Everything is built on GitHub runners only, and the jobs skip
+themselves if CodeFloe's Actions pick up the workflow. The mirror step needs a `CODEFLOE_TOKEN` secret (CodeFloe
+access token with repository write scope) and refuses to publish when the release-signing secrets are missing, so
+debug-signed APKs never reach CodeFloe.
 
-The same release job then mirrors those files to the matching [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source Obtainium and Barış' F-Droid Repo read) via `packaging/forgejo-release.sh`, creating the release if needed; tags with a `-suffix` become pre-releases. Everything is built on GitHub runners only, and the jobs skip themselves if CodeFloe's Actions pick up this workflow. The mirror step needs a `CODEFLOE_TOKEN` secret (CodeFloe access token with repository write scope) and refuses to publish when the release-signing secrets are missing, so debug-signed APKs never reach CodeFloe. Android TV home-screen support is in `android-app/.../tv/HomeScreenPublisher.kt`, with deep links back into CosmiStream and Watch Next publishing.
+## Project layout and further docs
+
+| Path | What it is |
+| --- | --- |
+| `core/` | Kotlin Multiplatform shared logic: providers, metadata, skip / Up Next, playback models, updater |
+| `desktop/` | GNU/Linux desktop app (Java Swing, embedded mpv over JSON IPC, libtorrent4j) |
+| `android-app/` | Android and Android TV app |
+| `notifier/` | Optional self-hosted UnifiedPush notifier |
+| `packaging/` | AppImage, Flatpak, desktop entry, AppStream metadata, release scripts |
+| `fastlane/` | F-Droid / store metadata and changelogs |
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): architecture overview
+- [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio add-on protocol, Trakt, Jellyfin, Kodi and torrent boundaries
+- [`docs/PLAYBACK.md`](docs/PLAYBACK.md): playback pipeline, skip segments, Up Next and HDR
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): plans
+
+## AI Disclosure
+
+I am an astrophysics student with no prior media-center app development experience, so CosmiStream was developed
+with substantial AI assistance under my direction, testing, review, and iteration.
+
+For transparency, I host my AI-assisted software projects on CodeFloe, with a GitHub mirror where applicable,
+rather than on Codeberg. I reserve my Codeberg account for research and software that is non-AI-assisted or only
+lightly AI-assisted.
+
+CosmiStream remains free/libre software: its source code is public, its use of AI assistance is openly disclosed,
+and community review and contributions are welcome.
+
+## License
+
+CosmiStream is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
