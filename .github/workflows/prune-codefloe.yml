@@ -1,0 +1,34 @@
+name: Prune CodeFloe Release Attachments
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: 'Number of latest releases to keep hosted directly on CodeFloe'
+        required: false
+        default: '3'
+      dry_run:
+        description: 'Preview changes without modifying CodeFloe'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  prune:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prune old CodeFloe release attachments
+        env:
+          FORGEJO_API: https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream
+          FORGEJO_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
+          EXTERNAL_ASSET_REGEX: '(universal|x86).*\.apk$'
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          KEEP: ${{ inputs.keep }}
+          GITHUB_DL_BASE: https://github.com/${{ github.repository }}/releases/download
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ] && [ "$DRY_RUN" != "1" ]; then
+            echo "::error::CODEFLOE_TOKEN secret is not configured" >&2
+            exit 1
+          fi
+          packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" "$KEEP"

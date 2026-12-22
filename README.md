@@ -357,11 +357,14 @@ secrets above; the R8 mapping file is uploaded as an artifact for deobfuscating 
 
 Tags matching `v*` publish the artifacts to the GitHub Release, and the same job mirrors them to the matching
 [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source for Obtainium and
-Barış' F-Droid Repo) via `packaging/forgejo-release.sh`, creating the release if needed. Tags with a `-suffix`
-(for example `v0.2.0-beta.1`) become pre-releases. Everything is built on GitHub runners only, and the jobs skip
-themselves if CodeFloe's Actions pick up the workflow. The mirror step needs a `CODEFLOE_TOKEN` secret (CodeFloe
-access token with repository write scope) and refuses to publish when the release-signing secrets are missing, so
-debug-signed APKs never reach CodeFloe.
+Barış' F-Droid Repo) via `packaging/forgejo-release.sh`, creating the release if needed. To stay well within
+CodeFloe's attachment quota, the primary assets (ARM APKs, AppImage, Flatpak and notifier jar) are uploaded
+directly to CodeFloe for the latest 3 releases, while the larger universal and x86/x86_64 APKs—and attachments
+from older or superseded releases—are linked as Forgejo external release assets pointing to the GitHub Release.
+Tags with a `-suffix` (for example `v0.2.0-beta.1`) become pre-releases. Everything is built on GitHub runners
+only, and the jobs skip themselves if CodeFloe's Actions pick up the workflow. The mirror step needs a
+`CODEFLOE_TOKEN` secret (CodeFloe access token with repository write scope) and refuses to publish when the
+release-signing secrets are missing, so debug-signed APKs never reach CodeFloe.
 
 ## Project layout and further docs
 

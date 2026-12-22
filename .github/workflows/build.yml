@@ -171,6 +171,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
           TAG: ${{ github.ref_name }}
           TARGET_COMMIT: ${{ github.sha }}
+          GITHUB_DL_BASE: https://github.com/${{ github.repository }}/releases/download
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
             echo "::error::CODEFLOE_TOKEN secret is not configured" >&2
@@ -182,5 +183,20 @@ jobs:
             exit 1
           fi
           src/packaging/forgejo-release.sh create "$TAG"
+          # Upload the primary assets directly to CodeFloe (~284 MiB/release instead of ~813 MiB):
+          # ARM APKs (for Obtainium & F-Droid repo), Linux desktop bundles (for auto-update) and the notifier jar.
           src/packaging/forgejo-release.sh upload "$TAG" \
-            artifacts/*.apk artifacts/*.AppImage artifacts/*.flatpak artifacts/cosmistream-notifier.jar
+            artifacts/*arm64-v8a*.apk \
+            artifacts/*armeabi-v7a*.apk \
+            artifacts/*.AppImage \
+            artifacts/*.flatpak \
+            artifacts/cosmistream-notifier.jar
+          # Link the large universal and x86/x86_64 APKs as external assets pointing to the GitHub Release
+          # (0 B of CodeFloe attachment quota, while keeping every APK listed natively in CodeFloe).
+          src/packaging/forgejo-release.sh link "$TAG" "$GITHUB_DL_BASE/$TAG" \
+            artifacts/*universal*.apk \
+            artifacts/*x86*.apk
+          # Keep the latest 3 releases hosted directly on CodeFloe and convert older releases (plus pre-releases
+          # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
+          EXTERNAL_ASSET_REGEX='(universal|x86).*\.apk$' \
+            src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3
