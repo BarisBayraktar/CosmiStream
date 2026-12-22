@@ -1,0 +1,4 @@
+CosmiStream 0.1.0-alpha.6
+- Backup, Restore & rotating Auto-Backup (Daily / Weekly / On startup) in portable JSON format across PC, Android, and Android TV
+- Dedicated top-level Live TV tab on Android, Android TV, and Desktop
+- Rich torrent stream details (seeders, size, quality, HDR/codec/source tags) and automatic themed in-app updater

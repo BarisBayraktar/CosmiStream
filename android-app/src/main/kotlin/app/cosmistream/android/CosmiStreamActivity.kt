@@ -217,7 +217,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var playlistStatus: String? = null
     private var playlistLoadedFrom: String? = null
 
-    private enum class Tab { HOME, EXPLORE, LIBRARY, SETTINGS }
+    private enum class Tab { HOME, EXPLORE, LIVE_TV, LIBRARY, SETTINGS }
 
     private val executor = Executors.newSingleThreadExecutor()
     /**
@@ -292,6 +292,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         pickingDocument = false
         val cb = onDocumentPicked
         onDocumentPicked = null
+        cb?.invoke(uri)
+    }
+    private var onBackupCreatePicked: ((Uri?) -> Unit)? = null
+    private val createBackupDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        pickingDocument = false
+        val cb = onBackupCreatePicked
+        onBackupCreatePicked = null
         cb?.invoke(uri)
     }
     /** Opened local files / links with their resume position (persisted as "recent_files"). */
@@ -477,6 +484,9 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
+        }
+        executor.execute {
+            BackupManager.runAutoBackupIfDue(this, prefs, CURRENT_VERSION)
         }
     }
 
@@ -1241,6 +1251,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         when (activeTab) {
             Tab.HOME -> buildHome(body)
             Tab.EXPLORE -> buildSearch(body)
+            Tab.LIVE_TV -> buildLiveTvSection(body, showBack = false) { activeTab = Tab.HOME; renderShell() }
             Tab.LIBRARY -> buildLibrary(body)
             Tab.SETTINGS -> buildSettings(body)
         }
@@ -1299,6 +1310,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val items = listOf(
             Triple(Tab.HOME, "Home", R.drawable.ic_home),
             Triple(Tab.EXPLORE, "Explore", R.drawable.ic_explore),
+            Triple(Tab.LIVE_TV, "Live TV", R.drawable.ic_tv),
             Triple(Tab.LIBRARY, "Library", R.drawable.ic_library),
             Triple(Tab.SETTINGS, "Settings", R.drawable.ic_settings)
         )
@@ -1369,6 +1381,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val items = listOf(
             Triple(Tab.HOME, "Home", R.drawable.ic_home),
             Triple(Tab.EXPLORE, "Explore", R.drawable.ic_explore),
+            Triple(Tab.LIVE_TV, "Live TV", R.drawable.ic_tv),
             Triple(Tab.LIBRARY, "Library", R.drawable.ic_library),
             Triple(Tab.SETTINGS, "Settings", R.drawable.ic_settings)
         )
@@ -6576,6 +6589,54 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             toggleRow("Remember last profile", "Open straight into the last selected profile", "remember_profile", false)
         ), hasIcons = false))
+        body.addView(groupLabel("Backup & Restore"))
+        val backups = BackupManager.listAutoBackups(this)
+        val lastAt = prefs.getLong("backup_last_at", 0L)
+        val lastLabel = if (lastAt > 0L) {
+            java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastAt))
+        } else {
+            "Never"
+        }
+        val curFreq = prefs.getString("backup_freq", "daily") ?: "daily"
+        val freqLabel = when (curFreq) {
+            "weekly" -> "Weekly"
+            "startup" -> "On startup"
+            else -> "Daily"
+        }
+        body.addView(group(listOf(
+            toggleRow("Auto-backup", "Keep last ${BackupManager.MAX_AUTO_BACKUPS} snapshots automatically · Last: $lastLabel", "backup_auto", true),
+            row("Auto-backup schedule", "How often automatic local backups run", trailing = valueText(freqLabel)) {
+                val opts = listOf("Daily", "Weekly", "On startup")
+                choose("Auto-backup schedule", opts, freqLabel) { idx ->
+                    val v = when (idx) {
+                        1 -> "weekly"
+                        2 -> "startup"
+                        else -> "daily"
+                    }
+                    prefs.edit().putString("backup_freq", v).apply()
+                    renderShell()
+                }
+            },
+            row("Backup now", "Export profiles, library, themes, add-ons and settings to JSON", R.drawable.ic_download) {
+                exportAndroidBackup()
+            },
+            row("Restore from file", "Import a backup from Android, Android TV or Desktop", R.drawable.ic_sync) {
+                openDocument(arrayOf("application/json", "*/*")) { uri -> restoreBackupFromUri(uri) }
+            },
+            row(
+                "Restore auto-backup",
+                if (backups.isEmpty()) "No local backup snapshots yet" else "${backups.size} snapshot(s) available on this device",
+                R.drawable.ic_library
+            ) {
+                if (backups.isEmpty()) {
+                    Toast.makeText(this, "No backup snapshots yet — tap Backup now to create one.", Toast.LENGTH_SHORT).show()
+                } else {
+                    choose("Restore snapshot", backups.map { it.label }, "") { idx ->
+                        restoreBackupFromFile(backups[idx].file)
+                    }
+                }
+            }
+        ), hasIcons = true))
         body.addView(groupLabel("Data"))
         body.addView(group(listOf(
             row("Clear library", "Remove all ${libraryIds.size} saved titles for this device") {
@@ -7083,24 +7144,130 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private var screenTag = ""
 
+    private fun exportAndroidBackup() {
+        val ts = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val suggested = "cosmistream-backup-$ts.json"
+        if (isAndroidTv()) {
+            runCatching {
+                val out = BackupManager.saveManualBackupToDir(this, prefs, CURRENT_VERSION)
+                prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
+                Toast.makeText(this, "Backup saved: ${out.name}", Toast.LENGTH_LONG).show()
+                renderShell()
+            }.onFailure { err ->
+                Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        onBackupCreatePicked = { uri ->
+            if (uri != null) {
+                runCatching {
+                    val json = BackupManager.createBackupJson(prefs, CURRENT_VERSION)
+                    contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("Could not open destination file")
+                    prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
+                    Toast.makeText(this, "Backup exported successfully", Toast.LENGTH_SHORT).show()
+                    renderShell()
+                }.onFailure { err ->
+                    Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        pickingDocument = true
+        try {
+            createBackupDocument.launch(suggested)
+        } catch (_: Exception) {
+            pickingDocument = false
+            onBackupCreatePicked = null
+            runCatching {
+                val out = BackupManager.saveManualBackupToDir(this, prefs, CURRENT_VERSION)
+                prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
+                Toast.makeText(this, "Backup saved to ${out.absolutePath}", Toast.LENGTH_LONG).show()
+                renderShell()
+            }.onFailure { err ->
+                Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun restoreBackupFromUri(uri: Uri) {
+        val raw = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: throw java.io.IOException("Could not read file")
+        }.getOrElse { err ->
+            Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        confirmAndRestoreBackup(raw)
+    }
+
+    private fun restoreBackupFromFile(file: File) {
+        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { err ->
+            Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        confirmAndRestoreBackup(raw)
+    }
+
+    private fun confirmAndRestoreBackup(rawJson: String) {
+        val summary = runCatching { BackupManager.inspectBackup(rawJson) }.getOrElse { err ->
+            Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Restore backup?")
+            .setMessage(
+                "Source: ${summary.platform} (v${summary.appVersion})\n" +
+                    "Profiles: ${summary.profilesCount} · Library: ${summary.libraryCount} · Add-ons: ${summary.addonsCount}\n\n" +
+                    "This replaces your current local library, profiles, themes and settings."
+            )
+            .setPositiveButton("Restore") { _, _ ->
+                runCatching {
+                    BackupManager.restoreBackup(prefs, rawJson)
+                    loadSavedState()
+                    ReleaseNotifications.followsChanged(this)
+                    Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show()
+                    renderShell()
+                }.onFailure { err ->
+                    Toast.makeText(this, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun renderLiveTv(onExit: () -> Unit) {
         resetTransientState()
         screenTag = "live"
         rerender = { renderLiveTv(onExit) }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
-        val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
-        if (savedUrl.isNotEmpty() && playlistLoadedFrom != savedUrl && playlistStatus == null) {
-            loadPlaylist(savedUrl) { if (screenTag == "live") renderLiveTv(onExit) }
-        }
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
         val scroll = ScrollView(this)
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
-        pageHeader(body, "Live TV", showBack = true) { onExit() }
+        buildLiveTvSection(body, showBack = true, onExit = onExit)
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        backAction = { onExit() }
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
+        val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
+        val refresh: () -> Unit = {
+            if (showBack) renderLiveTv(onExit) else renderShell()
+        }
+        if (savedUrl.isNotEmpty() && playlistLoadedFrom != savedUrl && playlistStatus == null) {
+            loadPlaylist(savedUrl) {
+                if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
+            }
+        }
+
+        pageHeader(body, "Live TV", showBack = showBack) { onExit() }
 
         // region official sources: Live TV browse
         body.addView(groupLabel("Browse"))
-        body.addView(liveBrowseRows(onExit))
+        body.addView(liveBrowseRows(refresh))
         // endregion
 
         body.addView(groupLabel("Playlist"))
@@ -7123,8 +7290,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 return
             }
             prefs.edit().putString("iptv_playlist_url", u).apply()
-            loadPlaylist(u) { if (screenTag == "live") renderLiveTv(onExit) }
-            renderLiveTv(onExit)
+            loadPlaylist(u) {
+                if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
+            }
+            refresh()
         }
         inputRow.addView(pill("Load", primary = true) { useUrl(urlField.text.toString().trim()) }, lp(WRAP, dp(52)) { marginStart = dp(10) })
         body.addView(inputRow)
@@ -7139,16 +7308,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             row(ch.name, ch.group.ifBlank { Uri.parse(ch.url).host ?: "" }, R.drawable.ic_tv, trailing = text("LIVE", 11f, onAccentColor(), tfBold).apply {
                 background = rounded(accentColor(), 6)
                 setPadding(dp(7), dp(3), dp(7), dp(3))
-            }) { openPlayer(ch.name, ch.group, ch.url, null) { renderLiveTv(onExit) } }
+            }) { openPlayer(ch.name, ch.group, ch.url, null) { refresh() } }
         }, hasIcons = true))
         body.addView(text("Only add playlists of channels you're allowed to watch. Streams play directly from their source.",
             12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
-
-        scroll.addView(body)
-        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
-        backAction = { onExit() }
-        rootContainer.removeAllViews()
-        rootContainer.addView(root)
     }
 
     private fun httpGet(url: String, maxBytes: Int = 4 * 1024 * 1024): String {
@@ -10091,7 +10254,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.5"
+        private const val CURRENT_VERSION = "0.1.0-alpha.6"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

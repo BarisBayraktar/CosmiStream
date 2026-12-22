@@ -356,6 +356,12 @@ public final class CosmiStream {
     if (Boolean.parseBoolean(prefs.getProperty("update.auto", "true"))) {
       checkUpdatesAsync(false);
     }
+    Thread autoBackup = new Thread(() -> {
+      Path created = BackupManager.runAutoBackupIfDue(CONFIG_DIR, prefs, profile, Theme.active().id());
+      if (created != null) SwingUtilities.invokeLater(this::savePrefs);
+    }, "cosmistream-auto-backup");
+    autoBackup.setDaemon(true);
+    autoBackup.start();
     Artwork.onLoaded = frame::repaint;
     quickLook = new QuickLook(frame, new QuickLook.Actions() {
       @Override public void openDetails(MediaCatalog.MediaCard item) { showDetailsPage(item, 1, null); }
@@ -1674,7 +1680,7 @@ public final class CosmiStream {
         {Theme.Icon.LIBRARY, "Library"},
         {Theme.Icon.DOWNLOAD, "Downloads"},
         {Theme.Icon.CALENDAR, "Calendar"},
-        {Theme.Icon.TV, "IPTV"},
+        {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.PLAY_CIRCLE, "YouTube"},
         {Theme.Icon.PUZZLE, "Add-ons"},
         {Theme.Icon.GEAR, "Settings"}
@@ -1714,7 +1720,7 @@ public final class CosmiStream {
         l.setBorder(new EmptyBorder(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "IPTV", "YouTube", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "YouTube", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(tab, false);
         btn.setBorder(new EmptyBorder(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -2443,7 +2449,7 @@ public final class CosmiStream {
     putPage(buildLibraryPage(), "Library");
     putPage(downloadsUi.page(), "Downloads");
     putPage(buildCalendarPage(), "Calendar");
-    putPage(buildIptvPage(), "IPTV");
+    putPage(buildIptvPage(), "Live TV");
     putPage(youtube.page(), "YouTube");
     putPage(buildAddonsPage(), "Add-ons");
     putPage(buildSettingsPage(), "Settings");
@@ -6475,12 +6481,157 @@ public final class CosmiStream {
     addRow(updateCard, settingsRow("Auto-check Updates on Startup", "Check CodeFloe releases automatically when CosmiStream launches",
         prefToggle("update.auto", "true")));
 
-    Theme.RoundedPanel dataCard = settingsCard(pane, "Data");
-    Theme.PillButton exportBtn = new Theme.PillButton("Show Location", Theme.PillButton.Style.OUTLINE).compact();
-    exportBtn.addActionListener(e -> JOptionPane.showMessageDialog(
-        frame, "Local profile, themes, and library live in:\n" + CONFIG_DIR, "CosmiStream Data", JOptionPane.INFORMATION_MESSAGE
-    ));
-    addRow(dataCard, settingsRow("Backup Application Data", "Inspect or back up your local profiles, library and custom themes", exportBtn));
+    Theme.RoundedPanel dataCard = settingsCard(pane, "Backup & Restore");
+    List<BackupManager.AutoBackupEntry> snapshots = BackupManager.listAutoBackups(CONFIG_DIR);
+    long lastAt = 0L;
+    try { lastAt = Long.parseLong(prefs.getProperty("backup.last_at", "0")); } catch (NumberFormatException ignored) {}
+    String lastText = lastAt > 0L
+        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(lastAt), java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm", Locale.getDefault()))
+        : "Never";
+
+    addRow(dataCard, settingsRow("Auto-Backup",
+        "Automatically save rotating snapshots (keeps last " + BackupManager.MAX_AUTO_BACKUPS + ") · Last: " + lastText,
+        prefToggle("backup.auto", "true")));
+    addRow(dataCard, settingsRow("Auto-Backup Schedule", "How often automatic local backups run on launch",
+        prefChoice(new String[]{"daily", "weekly", "startup"}, "backup.frequency", "daily")));
+
+    Theme.PillButton backupNowBtn = new Theme.PillButton("Backup Now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
+    backupNowBtn.addActionListener(e -> exportBackupDialog());
+    addRow(dataCard, settingsRow("Export Backup",
+        "Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file", backupNowBtn));
+
+    Theme.PillButton restoreFileBtn = new Theme.PillButton("Restore File\u2026", Theme.PillButton.Style.OUTLINE).compact();
+    restoreFileBtn.addActionListener(e -> importBackupFromFileDialog());
+    addRow(dataCard, settingsRow("Restore from File",
+        "Import a CosmiStream backup exported from Desktop or Android / Android TV", restoreFileBtn));
+
+    Theme.PillButton restoreAutoBtn = new Theme.PillButton(
+        snapshots.isEmpty() ? "No Snapshots" : "Restore (" + snapshots.size() + ")\u2026",
+        Theme.PillButton.Style.OUTLINE).compact();
+    restoreAutoBtn.setEnabled(!snapshots.isEmpty());
+    restoreAutoBtn.addActionListener(e -> restoreAutoBackupDialog(snapshots));
+    addRow(dataCard, settingsRow("Restore Auto-Backup",
+        "Restore from one of the local automatic snapshots in " + BackupManager.backupsDir(CONFIG_DIR), restoreAutoBtn));
+
+    Theme.PillButton folderBtn = new Theme.PillButton("Open Folder", Theme.PillButton.Style.OUTLINE).compact();
+    folderBtn.addActionListener(e -> {
+      try { Files.createDirectories(CONFIG_DIR); } catch (IOException ignored) {}
+      AutoUpdateClient.openFile(CONFIG_DIR);
+    });
+    addRow(dataCard, settingsRow("Data Folder", CONFIG_DIR.toString(), folderBtn));
+  }
+
+  private void exportBackupDialog() {
+    JFileChooser fc = new JFileChooser();
+    fc.setDialogTitle("Export CosmiStream Backup");
+    String date = LocalDate.now().toString();
+    fc.setSelectedFile(new java.io.File(System.getProperty("user.home"), "cosmistream-backup-" + date + ".json"));
+    if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+    Path dest = fc.getSelectedFile().toPath();
+    if (!dest.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
+      dest = dest.resolveSibling(dest.getFileName() + ".json");
+    }
+    try {
+      savePrefs();
+      BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id());
+      prefs.setProperty("backup.last_at", String.valueOf(System.currentTimeMillis()));
+      savePrefs();
+      showThemedInfo("Backup Saved", "Exported backup to:\n" + dest);
+    } catch (IOException ex) {
+      showError("Backup failed:\n" + ex.getMessage());
+    }
+  }
+
+  private void importBackupFromFileDialog() {
+    JFileChooser fc = new JFileChooser();
+    fc.setDialogTitle("Restore CosmiStream Backup");
+    fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("CosmiStream Backup (*.json)", "json"));
+    if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+    confirmAndRestoreBackup(fc.getSelectedFile().toPath());
+  }
+
+  private void restoreAutoBackupDialog(List<BackupManager.AutoBackupEntry> snapshots) {
+    if (snapshots.isEmpty()) return;
+    String[] labels = snapshots.stream().map(BackupManager.AutoBackupEntry::label).toArray(String[]::new);
+    Object picked = JOptionPane.showInputDialog(frame, "Choose a snapshot to restore:",
+        "Restore Auto-Backup", JOptionPane.PLAIN_MESSAGE, null, labels, labels[0]);
+    if (picked == null) return;
+    for (int i = 0; i < labels.length; i++) {
+      if (labels[i].equals(picked)) {
+        confirmAndRestoreBackup(snapshots.get(i).file());
+        return;
+      }
+    }
+  }
+
+  private void confirmAndRestoreBackup(Path file) {
+    try {
+      BackupManager.Summary s = BackupManager.inspectBackup(file);
+      String msg = String.format(Locale.ROOT,
+          "Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\n"
+              + "Current local library, profiles and settings will be replaced.",
+          s.platform(), s.appVersion(), s.profilesCount(), s.libraryCount(), s.watchedCount(), s.addonsCount());
+      int ok = JOptionPane.showConfirmDialog(frame, msg, "Restore Backup", JOptionPane.YES_NO_OPTION);
+      if (ok != JOptionPane.YES_OPTION) return;
+      String themeId = BackupManager.restoreBackup(CONFIG_DIR, file);
+      reloadAfterRestore(themeId);
+      showThemedInfo("Backup Restored", "Your profiles, library, themes and settings have been restored.");
+    } catch (IOException ex) {
+      showError("Could not restore backup:\n" + ex.getMessage());
+    }
+  }
+
+  private void reloadAfterRestore(String themeId) {
+    Theme.loadCustomThemes(THEMES_DIR);
+    prefs.clear();
+    prefs.putAll(loadPrefs());
+    libraryIds.clear();
+    libraryIds.addAll(loadLibrary());
+    watchedIds.clear();
+    watchedIds.addAll(loadWatched());
+    stremioAddons.clear();
+    stremioAddons.addAll(StremioAddons.loadInstalled(CONFIG_DIR));
+    String targetTheme = (themeId != null && !themeId.isBlank()) ? themeId : prefs.getProperty("ui.theme", Theme.DEFAULT_ID);
+    Theme.selectById(targetTheme);
+    prefs.setProperty("ui.theme", Theme.active().id());
+    savePrefs();
+    showShell();
+  }
+
+  private void showThemedInfo(String headingText, String bodyText) {
+    JDialog dlg = new JDialog(frame, headingText, true);
+    dlg.setResizable(false);
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(Theme.BG);
+    root.setBorder(new EmptyBorder(16, 16, 16, 16));
+    Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    card.setLayout(new BorderLayout(0, 14));
+    card.setBorder(new EmptyBorder(20, 22, 18, 22));
+    JLabel h = new JLabel(headingText);
+    h.setFont(Theme.font(Font.BOLD, 17f));
+    h.setForeground(Theme.TEXT);
+    JTextArea t = new JTextArea(bodyText);
+    t.setEditable(false);
+    t.setOpaque(false);
+    t.setLineWrap(true);
+    t.setWrapStyleWord(true);
+    t.setFont(Theme.font(Font.PLAIN, 13f));
+    t.setForeground(Theme.TEXT_MUTED);
+    Theme.PillButton ok = new Theme.PillButton("Done", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    ok.addActionListener(e -> dlg.dispose());
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+    foot.setOpaque(false);
+    foot.add(ok);
+    card.add(h, BorderLayout.NORTH);
+    card.add(t, BorderLayout.CENTER);
+    card.add(foot, BorderLayout.SOUTH);
+    root.add(card, BorderLayout.CENTER);
+    dlg.setContentPane(root);
+    dlg.setSize(460, 210);
+    dlg.setLocationRelativeTo(frame);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.setVisible(true);
   }
 
   /** Theme preview swatch: mini UI mock (rail, surface, accent pill) in the palette's own colors. */
