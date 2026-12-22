@@ -88,7 +88,7 @@ public final class CosmiStream {
   private boolean discoverHideWatched = false;
   private String libraryTypeFilter = "All";
   private String librarySort = "Recent";
-  private boolean libraryHideWatched = false;
+  private String libraryStatus = "All";       // All | Watched | Not watched | New releases
   private String addonTab = "Installed";
   private String addonSearch = "";
   private String addonTypeFilter = "All";
@@ -5546,7 +5546,8 @@ public final class CosmiStream {
     JPanel root = pageRoot();
 
     JPanel bar = filterBar();
-    bar.add(segmented(new String[]{"All", "Movies", "Series", "Downloaded"}, libraryTypeFilter, v -> { libraryTypeFilter = v; navigateTo("Library"); }));
+    bar.add(popupButton("Type:", new String[]{"All", "Movies", "Series", "Downloaded"}, libraryTypeFilter,
+        v -> { libraryTypeFilter = v; navigateTo("Library"); }));
     if ("Downloaded".equals(libraryTypeFilter)) {
       JPanel north = new JPanel();
       north.setOpaque(false);
@@ -5557,8 +5558,10 @@ public final class CosmiStream {
       root.add(downloadsUi.libraryGrid(profile), BorderLayout.CENTER);
       return root;
     }
+    bar.add(segmented(LIBRARY_STATUSES, libraryStatus, v -> { libraryStatus = v; navigateTo("Library"); }));
     bar.add(popupButton("Sort:", SORT_OPTIONS, librarySort, v -> { librarySort = v; navigateTo("Library"); }));
-    bar.add(toggleChip("Hide watched", libraryHideWatched, on -> { libraryHideWatched = on; navigateTo("Library"); }));
+    // New releases needs each series' episode list; the Calendar loader fetches missing ones and refreshes us.
+    if ("New releases".equals(libraryStatus)) ensureCalendarMetas();
 
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
     List<String> missing = new ArrayList<>();
@@ -5569,7 +5572,7 @@ public final class CosmiStream {
         continue;
       }
       if (!matchesType(item, libraryTypeFilter)) continue;
-      if (libraryHideWatched && watchedIds.contains(item.id())) continue;
+      if (!matchesLibraryStatus(item, libraryStatus)) continue;
       items.add(item);
     }
     sortItems(items, librarySort, new ArrayList<>(libraryIds));
@@ -5595,8 +5598,59 @@ public final class CosmiStream {
     north.add(jellyfin.librarySection());
     north.add(bar);
     root.add(north, BorderLayout.NORTH);
-    root.add(posterGrid(items, "Nothing here yet for " + profile + ". Add titles with the + button."), BorderLayout.CENTER);
+    String empty = switch (libraryStatus) {
+      case "Watched" -> "No watched titles in your Library yet.";
+      case "Not watched" -> "You've watched everything in your Library.";
+      case "New releases" -> "No new releases in your Library (episodes from the last "
+          + NEW_RELEASE_DAYS + " days, movies from this or last year).";
+      default -> "Nothing here yet for " + profile + ". Add titles with the + button.";
+    };
+    root.add(posterGrid(items, empty), BorderLayout.CENTER);
     return root;
+  }
+
+  private static final String[] LIBRARY_STATUSES = {"All", "Watched", "Not watched", "New releases"};
+  /** An episode aired within this many days counts as a new release. */
+  private static final int NEW_RELEASE_DAYS = 30;
+
+  private boolean matchesLibraryStatus(MediaCatalog.MediaCard item, String status) {
+    return switch (status) {
+      case "Watched" -> isWatchedTitle(item);
+      case "Not watched" -> !isWatchedTitle(item);
+      case "New releases" -> hasNewRelease(item);
+      default -> true;
+    };
+  }
+
+  /** Same rule as the poster's watched badge: marked watched, or every known regular episode watched. */
+  private boolean isWatchedTitle(MediaCatalog.MediaCard item) {
+    if (watchedIds.contains(item.id())) return true;
+    if (!"Series".equalsIgnoreCase(item.type())) return false;
+    int watchedEps = watchedEpisodesCount(item.id());
+    int totalEps = watchedEps > 0 ? totalEpisodesCount(item) : 0;
+    return totalEps > 0 && watchedEps >= totalEps;
+  }
+
+  /**
+   * Series: an unwatched episode aired in the last {@link #NEW_RELEASE_DAYS} days (needs the series' Cinemeta
+   * metadata). Movies: unwatched and from this or last year (only the year is known for movies).
+   */
+  private boolean hasNewRelease(MediaCatalog.MediaCard item) {
+    if (!"Series".equalsIgnoreCase(item.type())) {
+      int year = java.time.Year.now().getValue();
+      return item.year() >= year - 1 && !watchedIds.contains(item.id());
+    }
+    if (watchedIds.contains(item.id())) return false;
+    Cinemeta.Meta meta = MediaCatalog.META.get(item.id());
+    if (meta == null) return false;
+    java.time.Instant now = java.time.Instant.now();
+    java.time.Instant since = now.minus(java.time.Duration.ofDays(NEW_RELEASE_DAYS));
+    for (Cinemeta.Release r : meta.releases()) {
+      if (r.season() <= 0 || r.released() == null) continue;
+      if (r.released().isAfter(now) || r.released().isBefore(since)) continue;
+      if (!watchedIds.contains(item.id() + ":" + r.season() + ":" + r.episode())) return true;
+    }
+    return false;
   }
 
   // ---- Calendar ---------------------------------------------------------------
@@ -5649,6 +5703,10 @@ public final class CosmiStream {
       SwingUtilities.invokeLater(() -> {
         calendarLoading = false;
         refreshCalendarPage();
+        if ("New releases".equals(libraryStatus) && "Library".equals(activePage) && detailsItemId == null
+            && !customPage) {
+          navigateTo("Library");
+        }
       });
     }, "cosmistream-calendar-meta");
     t.setDaemon(true);
