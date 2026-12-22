@@ -1,0 +1,3 @@
+CosmiStream 0.1.0-alpha.5
+- Rich torrent stream cards on Android & Android TV: quality badge, clean provider label, color-coded seeder count, file size, HDR/DV/HEVC/Atmos tags, indexer source, and language details
+- Automatic in-app updater with themed UI across Android, Android TV, Flatpak, and AppImage

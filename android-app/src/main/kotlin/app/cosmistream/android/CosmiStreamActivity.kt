@@ -2804,16 +2804,21 @@ class CosmiStreamActivity : AppCompatActivity() {
                         var first: View? = null
                         for (st in results) {
                             val isTorrent = st.url == null
-                            val subtitle = listOfNotNull(shortEp(epCode), st.addon).joinToString(" · ")
+                            val parsed = parseAddonStream(st, item.title)
+                            val subtitle = listOfNotNull(shortEp(epCode), parsed.provider).joinToString(" · ")
                             val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
                             val canDownload = isTorrent || DownloadMath.isDownloadableUrl(st.url)
                             val onDownload: (() -> Unit)? = if (!canDownload) null else { ->
                                 if (isTorrent) confirmTorrentNotice { downloadStream(item.title, epLabel, st) } else downloadStream(item.title, epLabel, st)
                             }
-                            val card = streamCard(st.addon, st.name.lineSequence().firstOrNull()?.take(14) ?: "",
-                                st.title.ifBlank { item.title },
-                                if (isTorrent) "Torrent · streamed via the built-in engine" else (runCatching { Uri.parse(st.url).host }.getOrNull() ?: ""),
-                                onDownload) {
+                            val card = streamCard(
+                                provider = parsed.provider,
+                                quality = parsed.quality,
+                                title = parsed.headline,
+                                sub = parsed.details,
+                                badges = parsed.badges,
+                                onDownload = onDownload
+                            ) {
                                 if (isTorrent) {
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
                                 } else {
@@ -3050,19 +3055,165 @@ class CosmiStreamActivity : AppCompatActivity() {
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
-    private fun streamCard(provider: String, quality: String, title: String, sub: String, onDownload: (() -> Unit)? = null, onClick: () -> Unit): View {
+    private data class StreamBadge(val label: String, val color: Int)
+    private data class ParsedStream(
+        val provider: String,
+        val quality: String,
+        val headline: String,
+        val details: String,
+        val badges: List<StreamBadge>
+    )
+
+    /** Parses Stremio add-on stream name/title/description into quality, seeders, size, tags, source and details (like Desktop). */
+    private fun parseAddonStream(st: AddonStream, fallbackTitle: String): ParsedStream {
+        val isTorrent = st.url == null
+        val all = st.name + "\n" + st.title
+        val nameLines = st.name.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val titleLines = st.title.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+        // Clean short provider name (e.g. "Torrentio" instead of "torrentio.strem.fun")
+        val firstName = nameLines.firstOrNull().orEmpty()
+        val provider = when {
+            firstName.isNotEmpty() && !STREAM_RES_REGEX.containsMatchIn(firstName) -> firstName.take(16)
+            else -> st.addon.substringBefore('.').replaceFirstChar { it.uppercase() }.take(16)
+        }
+
+        // Resolution / quality badge
+        val resMatch = STREAM_RES_REGEX.find(all)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)
+        val quality = when (resMatch) {
+            "2160p", "4k" -> "4K"
+            "1440p", "1080p", "720p", "480p" -> resMatch
+            else -> nameLines.getOrNull(1)?.take(10)
+                ?: if (isTorrent) "Torrent" else "HTTP"
+        }
+
+        // Headline (first line of title/description)
+        val headline = titleLines.firstOrNull() ?: firstName.ifBlank { fallbackTitle }
+
+        val badges = ArrayList<StreamBadge>()
+
+        // Seeders (👤 215 or "215 seeds")
+        val seedStr = STREAM_SEEDS_REGEX.find(all)?.groupValues?.get(1)
+        val seeds = seedStr?.toIntOrNull()
+        if (seeds != null) {
+            val seedColor = when {
+                seeds >= 25 -> Color.parseColor("#38C98E")
+                seeds >= 5 -> Color.parseColor("#EAB308")
+                else -> Color.parseColor("#EB5C6C")
+            }
+            badges += StreamBadge("● $seeds", seedColor)
+        }
+
+        // File size (💾 4.21 GB)
+        STREAM_SIZE_REGEX.find(all)?.let { m ->
+            badges += StreamBadge("${m.groupValues[1]} ${m.groupValues[2].uppercase(java.util.Locale.ROOT)}", textColor())
+        }
+
+        // Key video/audio tags (HDR / DV / HEVC / Atmos)
+        val extraTags = ArrayList<String>()
+        if (STREAM_DV_REGEX.containsMatchIn(all)) extraTags += "DV"
+        else if (STREAM_HDR_REGEX.containsMatchIn(all)) extraTags += "HDR"
+        if (STREAM_ATMOS_REGEX.containsMatchIn(all)) extraTags += "Atmos"
+        else if (STREAM_HEVC_REGEX.containsMatchIn(all)) extraTags += "HEVC"
+        for (t in extraTags.take(2)) {
+            badges += StreamBadge(t, highlightColor())
+        }
+
+        // Source / indexer (⚙️ 1337x / Rutracker)
+        val sourceName = STREAM_SOURCE_REGEX.find(all)?.groupValues?.get(1)?.trim()
+            ?.substringBefore('\n')?.trim()?.take(18)
+        if (!sourceName.isNullOrBlank()) {
+            badges += StreamBadge(sourceName, mutedColor())
+        }
+
+        // Remaining detail lines (strip already-parsed 👤/💾/⚙️ tokens so info isn't repeated)
+        val restParts = ArrayList<String>()
+        for (line in titleLines.drop(1)) {
+            val cleaned = line
+                .replace(STREAM_SEEDS_REGEX, "")
+                .replace(Regex("💾\\s*\\d+(?:[.,]\\d+)?\\s*(?:GB|MB|GiB|MiB)", RegexOption.IGNORE_CASE), "")
+                .replace(STREAM_SOURCE_REGEX, "")
+                .replace("👤", "")
+                .replace("💾", "")
+                .replace("⚙️", "")
+                .replace("⚙", "")
+                .replace(Regex("\\s{2,}"), " ")
+                .trim(' ', '·', '|', '-', '/')
+            if (cleaned.isNotEmpty()) restParts += cleaned
+        }
+        val details = when {
+            restParts.isNotEmpty() -> restParts.joinToString(" · ")
+            badges.isNotEmpty() -> ""
+            isTorrent -> "BitTorrent"
+            else -> runCatching { Uri.parse(st.url).host }.getOrNull() ?: "Direct HTTP"
+        }
+
+        return ParsedStream(provider, quality, headline, details, badges)
+    }
+
+    private fun streamCard(
+        provider: String,
+        quality: String,
+        title: String,
+        sub: String,
+        badges: List<StreamBadge> = emptyList(),
+        onDownload: (() -> Unit)? = null,
+        onClick: () -> Unit
+    ): View {
         val card = hbox().apply {
             background = interactiveBg(surfaceColor(), 18)
-            setPadding(dp(16), dp(14), dp(14), dp(14))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         val left = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        left.addView(text(provider, 13f, textColor(), tfBold).apply { gravity = Gravity.CENTER })
-        left.addView(text(quality, 12f, accentColor(), tfBold).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
-        card.addView(left, lp(dp(84), WRAP))
-        card.addView(View(this).apply { setBackgroundColor(dividerColor()) }, lp(dp(1), dp(40)) { marginStart = dp(10); marginEnd = dp(14) })
+        val qualPill = text(quality.ifBlank { "Stream" }, 12.5f, accentColor(), tfBlack).apply {
+            gravity = Gravity.CENTER
+            background = rounded(withAlpha(accentColor(), 36), 8)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        left.addView(qualPill, lp(WRAP, WRAP))
+        left.addView(text(provider, 11.5f, mutedColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(5), 0, 0)
+        }, lp(MATCH, WRAP))
+        card.addView(left, lp(dp(78), WRAP))
+        card.addView(View(this).apply { setBackgroundColor(dividerColor()) }, lp(dp(1), dp(44)) { marginStart = dp(10); marginEnd = dp(12) })
         val right = vbox()
-        right.addView(text(title, 14.5f, textColor(), tfMedium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-        right.addView(text(sub, 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, 0) })
+        right.addView(text(title, 14f, textColor(), tfMedium).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.12f)
+        })
+        if (badges.isNotEmpty()) {
+            val badgeRow = hbox().apply { setPadding(0, dp(6), 0, 0) }
+            val badgeScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isFocusable = false
+            }
+            val inner = hbox()
+            for ((idx, b) in badges.withIndex()) {
+                val pillView = text(b.label, 11.5f, b.color, tfBold).apply {
+                    background = rounded(withAlpha(b.color, 26), 6)
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
+                    maxLines = 1
+                }
+                inner.addView(pillView, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(6) })
+            }
+            badgeScroll.addView(inner)
+            badgeRow.addView(badgeScroll, lp(MATCH, WRAP))
+            right.addView(badgeRow, lp(MATCH, WRAP))
+        }
+        if (sub.isNotBlank()) {
+            right.addView(text(sub, 12f, mutedColor(), tfRegular).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(5), 0, 0)
+            })
+        }
         card.addView(right, lp(0, WRAP) { weight = 1f })
         card.addView(icon(R.drawable.ic_play, 22, accentColor()), lp(dp(22), dp(22)) { marginStart = dp(8) })
         clickable(card, onClick)
@@ -7105,7 +7256,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     if (t.startsWith("tracker:")) trackers += t.removePrefix("tracker:")
                                 }
                             }
-                            results += AddonStream(label, o.optString("name"), o.optString("title", o.optString("description")),
+                            val rawTitle = o.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                                ?: o.optString("description").takeIf { it.isNotBlank() && it != "null" }
+                                ?: ""
+                            results += AddonStream(label, o.optString("name"), rawTitle,
                                 url, hash?.lowercase(), fileIdx, trackers)
                         }
                     }.onFailure { errors += "$label (${it.message})" }
@@ -9937,7 +10091,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.4"
+        private const val CURRENT_VERSION = "0.1.0-alpha.5"
+        private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
+        private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
+        private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)
+        private val STREAM_SOURCE_REGEX = Regex("⚙️?\\s*([^\\n👤💾]+)")
+        private val STREAM_DV_REGEX = Regex("\\b(?:DV|DoVi|Dolby[ ._-]?Vision)\\b", RegexOption.IGNORE_CASE)
+        private val STREAM_HDR_REGEX = Regex("\\bHDR(?:10\\+?)?\\b", RegexOption.IGNORE_CASE)
+        private val STREAM_HEVC_REGEX = Regex("\\b(?:HEVC|x265|H\\.?265)\\b", RegexOption.IGNORE_CASE)
+        private val STREAM_ATMOS_REGEX = Regex("\\bAtmos\\b", RegexOption.IGNORE_CASE)
         private const val HERO_ROTATE_MS = 8_000L
         private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
         private const val TAG_SHELL = "shell"
