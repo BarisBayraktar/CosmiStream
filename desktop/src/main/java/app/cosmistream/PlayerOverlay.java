@@ -312,7 +312,8 @@ final class PlayerOverlay extends JPanel {
   private JWindow chromeWindow;
   private final ChromeLayer chromeLayer = new ChromeLayer();
   private final Card topLeft = new Card(new BorderLayout(12, 0));
-  private final Card topRight = new Card(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+  /** Stream / Watch Together / Channels / Quality: sits in the bottom bar's right group, left of the tools. */
+  private final JPanel streamActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
   private final Card loadingCard = new Card(new BorderLayout(16, 0));
   private final Spinner spinner = new Spinner();
   private final JLabel loadingTitle = new JLabel(" ");
@@ -825,7 +826,7 @@ final class PlayerOverlay extends JPanel {
       });
       menu.add(mi);
     }
-    menu.show(anchor, 0, anchor.getHeight() + 4);
+    menu.show(anchor, 0, -menu.getPreferredSize().height - 4); // the button sits in the bottom bar
   }
 
   // ---------------------------------------------------------------- up next
@@ -1475,7 +1476,7 @@ final class PlayerOverlay extends JPanel {
     String nextText = s == null ? "Connecting\u2026" : s.peers() + (s.peers() == 1 ? " peer" : " peers");
     boolean textChanged = !nextText.equals(signalChip.getText());
     signalChip.set(level, nextText);
-    if (textChanged && floating && topRight.isVisible()) chromeLayer.relayout();
+    if (textChanged && floating && streamActions.isVisible()) chromeLayer.relayout();
     signalChip.setToolTipText(s == null ? "Torrent health" : healthName(level) + " \u00B7 " + s.peers() + " peers ("
         + s.seeds() + " seeds) \u00B7 \u2193 " + rate(s.downloadRate()) + " \u00B7 \u2191 " + rate(s.uploadRate()));
   }
@@ -1510,22 +1511,22 @@ final class PlayerOverlay extends JPanel {
     if (torrent != null) {
       signalChip.set(0, "Connecting\u2026");
       signalChip.addActionListener(e -> toggleSide("stream"));
-      topRight.add(nf(signalChip));
+      streamActions.add(nf(signalChip));
     } else {
       Theme.PillButton info = new Theme.PillButton("Stream", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.INFO);
       info.setToolTipText("Stream details");
       info.addActionListener(e -> toggleSide("stream"));
-      topRight.add(nf(info));
+      streamActions.add(nf(info));
     }
     wtBtn.setToolTipText("Watch Together (Syncplay room)");
     wtBtn.addActionListener(e -> openWatchTogetherDialog());
-    topRight.add(nf(wtBtn));
+    streamActions.add(nf(wtBtn));
 
     if (ctx != null && ctx.channelGuide() != null && !ctx.channelGuide().channels().isEmpty()) {
       channelsBtn.withIcon(Theme.Icon.TV);
       channelsBtn.setToolTipText("Browse & switch Live TV channels (G)");
       channelsBtn.addActionListener(e -> openChannelGuideDialog());
-      topRight.add(nf(channelsBtn));
+      streamActions.add(nf(channelsBtn));
     }
 
     if (ctx != null && !ctx.qualities().isEmpty()) {
@@ -1534,24 +1535,18 @@ final class PlayerOverlay extends JPanel {
       qualityBtn.withIcon(Theme.Icon.SLIDERS);
       qualityBtn.setToolTipText("Streaming quality (lower values transcode on the server)");
       qualityBtn.addActionListener(e -> pickQuality(qualityBtn));
-      topRight.add(nf(qualityBtn));
+      streamActions.add(nf(qualityBtn));
     }
 
+    streamActions.setOpaque(false); // added to the bottom bar by buildControls(); only the title stays on top
     if (floating) {
       topLeft.setBorder(new EmptyBorder(10, 12, 10, 22));
-      topRight.setBorder(new EmptyBorder(8, 10, 8, 10));
       chromeLayer.add(topLeft);
-      chromeLayer.add(topRight);
     } else {
       topLeft.setBackground(Theme.BG);
-      topRight.setBackground(Theme.BG);
       topBar.setBackground(Theme.BG);
       topBar.setBorder(new EmptyBorder(12, 18, 12, 18));
-      JPanel rightWrap = new JPanel(new GridBagLayout());
-      rightWrap.setOpaque(false);
-      rightWrap.add(topRight);
       topBar.add(topLeft, BorderLayout.WEST);
-      topBar.add(rightWrap, BorderLayout.EAST);
       add(topBar, BorderLayout.NORTH);
     }
   }
@@ -1657,7 +1652,7 @@ final class PlayerOverlay extends JPanel {
         watchTogether = null;
         prefs.setProperty("wt.autojoin", "false");
         wtBtn.setText("Watch Together");
-        if (floating && topRight.isVisible()) chromeLayer.relayout();
+        if (floating && streamActions.isVisible()) chromeLayer.relayout();
         chromeLayer.relayout();
         osd("Left Watch Together room");
         dlg.dispose();
@@ -1774,7 +1769,7 @@ final class PlayerOverlay extends JPanel {
             SwingUtilities.invokeLater(() -> {
               if (stopped || watchTogether == null) return;
               wtBtn.setText("Sync \u00B7 " + watchTogether.room() + " (" + mems.size() + ")");
-              if (floating && topRight.isVisible()) chromeLayer.relayout();
+              if (floating && streamActions.isVisible()) chromeLayer.relayout();
               chromeLayer.relayout();
             });
           }
@@ -1801,7 +1796,7 @@ final class PlayerOverlay extends JPanel {
               if (stopped) return;
               watchTogether = null;
               wtBtn.setText("Watch Together");
-        if (floating && topRight.isVisible()) chromeLayer.relayout();
+        if (floating && streamActions.isVisible()) chromeLayer.relayout();
               chromeLayer.relayout();
               osd("Watch Together disconnected: " + reason);
             });
@@ -1939,18 +1934,19 @@ final class PlayerOverlay extends JPanel {
 
     JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
     right.setOpaque(false);
+    right.add(streamActions);
     right.add(bufferingBadge);
     right.add(nf(skipIntroBtn));
     right.add(nf(subsBtn));
     right.add(nf(shotBtn));
     right.add(nf(fullscreenBtn));
 
-    JPanel row = new JPanel(new BorderLayout(12, 0));
+    JPanel row = new JPanel(new SidesCenterLayout(12));
     row.setOpaque(false);
     row.setBorder(new EmptyBorder(4, 0, 0, 0));
-    row.add(center(left), BorderLayout.WEST);
-    row.add(center(center), BorderLayout.CENTER);
-    row.add(center(right), BorderLayout.EAST);
+    row.add(center(left));   // order matters: left, center, right
+    row.add(center(center));
+    row.add(center(right));
     controlsBar.add(row, BorderLayout.CENTER);
 
     // "Up next" card
@@ -2604,7 +2600,6 @@ final class PlayerOverlay extends JPanel {
     chromeShown = show;
     if (floating) {
       topLeft.setVisible(show);
-      topRight.setVisible(show);
       controlsBar.setVisible(show);
       chromeLayer.relayout();
     } else {
@@ -3163,6 +3158,87 @@ final class PlayerOverlay extends JPanel {
   private static final int CARD_RADIUS = 20;
 
   /**
+   * Bottom row: first child flush left, third flush right, second centered on the whole row (not just the space
+   * between the sides) and only pushed aside when a side group would overlap it. When the three do not fit on one
+   * line (narrow window, side drawer open) the right group wraps onto a second, right-aligned line so the transport
+   * never gets squeezed. The preferred height follows the row's current width; a change of line count re-validates.
+   */
+  private static final class SidesCenterLayout implements LayoutManager {
+    private final int gap;
+    private final int lineGap = 8;
+    private boolean prefTwoLines;
+
+    SidesCenterLayout(int gap) {
+      this.gap = gap;
+    }
+
+    @Override public void addLayoutComponent(String name, Component comp) {}
+
+    @Override public void removeLayoutComponent(Component comp) {}
+
+    private boolean twoLines(Dimension l, Dimension c, Dimension r, int width) {
+      return width > 0 && l.width + c.width + r.width + 2 * gap > width;
+    }
+
+    @Override public Dimension preferredLayoutSize(Container parent) {
+      synchronized (parent.getTreeLock()) {
+        Insets in = parent.getInsets();
+        Component[] cs = parent.getComponents();
+        if (cs.length < 3) return new Dimension(in.left + in.right, in.top + in.bottom);
+        Dimension l = cs[0].getPreferredSize();
+        Dimension c = cs[1].getPreferredSize();
+        Dimension r = cs[2].getPreferredSize();
+        int line1 = Math.max(l.height, c.height);
+        prefTwoLines = twoLines(l, c, r, parent.getWidth() - in.left - in.right);
+        int w = 2 * Math.max(l.width, r.width) + c.width + 2 * gap;
+        int h = prefTwoLines ? line1 + lineGap + r.height : Math.max(line1, r.height);
+        return new Dimension(w + in.left + in.right, h + in.top + in.bottom);
+      }
+    }
+
+    @Override public Dimension minimumLayoutSize(Container parent) {
+      return preferredLayoutSize(parent);
+    }
+
+    @Override public void layoutContainer(Container parent) {
+      synchronized (parent.getTreeLock()) {
+        Component[] cs = parent.getComponents();
+        if (cs.length < 3) return;
+        Insets in = parent.getInsets();
+        int x0 = in.left;
+        int y0 = in.top;
+        int w = parent.getWidth() - in.left - in.right;
+        int h = parent.getHeight() - in.top - in.bottom;
+        Dimension l = cs[0].getPreferredSize();
+        Dimension c = cs[1].getPreferredSize();
+        Dimension r = cs[2].getPreferredSize();
+        boolean two = twoLines(l, c, r, w);
+        if (two != prefTwoLines) SwingUtilities.invokeLater(parent::revalidate); // height was sized for the other mode
+        int lw = Math.min(l.width, w);
+        if (two) {
+          int line1 = Math.max(l.height, c.height);
+          int cx = Math.max(x0 + lw + gap, x0 + (w - c.width) / 2);
+          int cw = Math.max(0, Math.min(c.width, x0 + w - cx));
+          cs[0].setBounds(x0, y0 + (line1 - l.height) / 2, lw, l.height);
+          cs[1].setBounds(cx, y0 + (line1 - c.height) / 2, cw, c.height);
+          int rw = Math.min(r.width, w);
+          cs[2].setBounds(x0 + w - rw, y0 + line1 + lineGap, rw, r.height);
+          return;
+        }
+        int rw = Math.min(r.width, Math.max(0, w - lw - gap));
+        int rx = x0 + w - rw;
+        int cx = x0 + (w - c.width) / 2;
+        if (cx + c.width > rx - gap) cx = rx - gap - c.width;
+        if (cx < x0 + lw + gap) cx = x0 + lw + gap;
+        int cw = Math.max(0, Math.min(c.width, rx - gap - cx));
+        cs[0].setBounds(x0, y0 + (h - l.height) / 2, lw, Math.min(l.height, h));
+        cs[1].setBounds(cx, y0 + (h - c.height) / 2, cw, Math.min(c.height, h));
+        cs[2].setBounds(rx, y0 + (h - r.height) / 2, rw, Math.min(r.height, h));
+      }
+    }
+  }
+
+  /**
    * A control group. Floating: a clean rounded card with subtle transparency when per-pixel translucency is available.
    * Docked: a flat bar in its background color.
    */
@@ -3239,11 +3315,9 @@ final class PlayerOverlay extends JPanel {
       int right = side ? w - m - sideW - 12 : w - m; // right edge of the area left of the drawer
       if (side) sidePanel.setBounds(w - m - sideW, m, sideW, h - 2 * m);
 
-      Dimension tr = topRight.getPreferredSize();
       Dimension tl = topLeft.getPreferredSize();
-      int topH = Math.max(tl.height, tr.height);
-      topRight.setBounds(right - tr.width, m, tr.width, topH);
-      int tlMax = Math.max(180, right - m - (topRight.isVisible() ? tr.width + 12 : 0));
+      int topH = tl.height;
+      int tlMax = Math.max(180, right - m);
       topLeft.setBounds(m, m, Math.min(tl.width, tlMax), topH);
 
       if (ratingCard.isVisible()) {
@@ -3252,6 +3326,9 @@ final class PlayerOverlay extends JPanel {
       }
 
       int bw = Math.max(200, right - m);
+      // Width first: the bottom row wraps onto two lines when narrow, so its preferred height depends on the width.
+      controlsBar.setSize(bw, Math.max(1, controlsBar.getHeight()));
+      controlsBar.doLayout();
       int bh = controlsBar.getPreferredSize().height;
       controlsBar.setBounds(m, h - m - bh, bw, bh);
 
