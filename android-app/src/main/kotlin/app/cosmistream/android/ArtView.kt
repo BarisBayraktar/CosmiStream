@@ -29,6 +29,7 @@ class ArtView(context: Context) : View(context) {
     private var fadeColor: Int? = null
     private var fadeStart = 0.45f
     private var topScrim = false
+    private var leftScrim = false
     private var cornerRadiusPx = 0f
 
     private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -37,6 +38,7 @@ class ArtView(context: Context) : View(context) {
     private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val leftScrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val imageMatrix = Matrix()
     private var image: Bitmap? = null
@@ -87,10 +89,11 @@ class ArtView(context: Context) : View(context) {
         return this
     }
 
-    fun setFade(color: Int?, start: Float = 0.45f, topScrim: Boolean = false): ArtView {
+    fun setFade(color: Int?, start: Float = 0.45f, topScrim: Boolean = false, leftScrim: Boolean = false): ArtView {
         this.fadeColor = color
         this.fadeStart = start
         this.topScrim = topScrim
+        this.leftScrim = leftScrim
         rebuildShaders()
         invalidate()
         return this
@@ -154,6 +157,14 @@ class ArtView(context: Context) : View(context) {
         scrimPaint.shader = if (topScrim) {
             LinearGradient(0f, 0f, 0f, h * 0.22f, Color.argb(120, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         } else null
+        leftScrimPaint.shader = if (leftScrim) {
+            val base = fadeColor ?: Color.BLACK
+            LinearGradient(
+                0f, 0f, w * 0.82f, 0f,
+                intArrayOf(withAlpha(base, 245), withAlpha(base, 195), withAlpha(base, 72), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.36f, 0.64f, 1f), Shader.TileMode.CLAMP
+            )
+        } else null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -165,6 +176,7 @@ class ArtView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, w, h, glowPaintB)
         canvas.drawRect(0f, 0f, w, h, streakPaint)
         image?.let { canvas.drawBitmap(it, imageMatrix, imagePaint) }
+        if (leftScrimPaint.shader != null) canvas.drawRect(0f, 0f, w * 0.82f, h, leftScrimPaint)
         if (scrimPaint.shader != null) canvas.drawRect(0f, 0f, w, h * 0.22f, scrimPaint)
         if (fadePaint.shader != null) canvas.drawRect(0f, h * fadeStart, w, h, fadePaint)
     }

@@ -148,6 +148,9 @@ public final class CosmiStream {
   private int lastCompletedDownloads = -1;
 
   public static void main(String[] args) {
+    if (args.length > 0 && forwardArgsToRunningInstance(args)) {
+      return;
+    }
     launchArgs = List.of(args);
     Properties startPrefs = loadPrefs();
     Theme.ZOOM = zoomFor(startPrefs.getProperty("ui.zoom", "Auto")); // before any UI is built
@@ -450,6 +453,7 @@ public final class CosmiStream {
       chooseProfile();
     }
     frame.setVisible(true);
+    startIpcServer();
     handleLaunchArgs();
     Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
     folderProbe.setDaemon(true);
@@ -6912,7 +6916,7 @@ public final class CosmiStream {
           {"Metadata", Theme.Icon.DATABASE, "providers tmdb language artwork fanart"},
           {"Sync & Ratings", Theme.Icon.STAR, "ratings mdblist imdb enrichment episode"}}},
       {"Integrations", new Object[][]{
-          {"Sources & Add-ons", Theme.Icon.LINK, "sources addons add-ons kodi web"},
+          {"Sources & Add-ons", Theme.Icon.LINK, "sources addons add-ons kodi web stremio scheme handler default protocol"},
           {"Jellyfin", Theme.Icon.TV, "media server libraries sign in"},
           {"Trakt", Theme.Icon.EYE, "scrobble history watchlist up next sync"},
           {"YouTube", Theme.Icon.PLAY, "yt-dlp sponsorblock quality dislike"}}},
@@ -7400,6 +7404,111 @@ public final class CosmiStream {
     Theme.PillButton manageAddons = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
     addRow(card, settingsRow("Add-on Manager", "Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)", manageAddons));
+
+    Theme.RoundedPanel linksCard = settingsCard(pane, "Stremio Link Recognition");
+    String currentHandler = queryStremioSchemeHandler();
+    boolean isDefault = "app.cosmistream.CosmiStream.desktop".equals(currentHandler);
+    String handlerSub = isDefault
+        ? "CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here."
+        : (currentHandler == null || currentHandler.isBlank()
+            ? "No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here."
+            : "Currently handled by " + currentHandler + ". Register CosmiStream so add-on Install buttons open here.");
+    Theme.PillButton regBtn = new Theme.PillButton(
+        isDefault ? "Re-register" : "Set as Default",
+        isDefault ? Theme.PillButton.Style.OUTLINE : Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    regBtn.addActionListener(e -> {
+      regBtn.setEnabled(false);
+      Thread t = new Thread(() -> {
+        String err = registerAsStremioSchemeHandler();
+        SwingUtilities.invokeLater(() -> {
+          if (err == null) {
+            toast("CosmiStream is now the default handler for stremio:// links", null, null);
+          } else {
+            showError("Couldn't register stremio:// handler:\n" + err);
+          }
+          putPage(buildSettingsPage(), "Settings");
+        });
+      }, "cosmistream-register-scheme");
+      t.setDaemon(true);
+      t.start();
+    });
+    addRow(linksCard, settingsRow("Default stremio:// Handler", handlerSub, regBtn));
+  }
+
+  private static String queryStremioSchemeHandler() {
+    try {
+      List<String> cmd = AutoUpdateClient.detectMode() == AutoUpdateClient.PackageMode.FLATPAK
+          ? List.of("flatpak-spawn", "--host", "xdg-mime", "query", "default", "x-scheme-handler/stremio")
+          : List.of("xdg-mime", "query", "default", "x-scheme-handler/stremio");
+      Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+      String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+      return p.waitFor() == 0 ? out : "";
+    } catch (Exception ignored) {
+      return "";
+    }
+  }
+
+  /**
+   * Registers CosmiStream as the Linux x-scheme-handler/stremio (and cosmistream://) default so
+   * "Install" buttons on Stremio add-on configuration pages open directly in CosmiStream.
+   */
+  private static String registerAsStremioSchemeHandler() {
+    try {
+      String desktopId = "app.cosmistream.CosmiStream.desktop";
+      AutoUpdateClient.PackageMode mode = AutoUpdateClient.detectMode();
+      if (mode != AutoUpdateClient.PackageMode.FLATPAK) {
+        String execLine = null;
+        String appImage = System.getenv("APPIMAGE");
+        if (appImage != null && !appImage.isBlank()) {
+          execLine = "\"" + appImage.replace("\"", "\\\"") + "\" %U";
+        } else {
+          Path desktopFile = Paths.get(System.getProperty("user.home"), ".local", "share", "applications", desktopId);
+          if (!Files.exists(desktopFile)) {
+            execLine = "cosmistream %U";
+          }
+        }
+        if (execLine != null) {
+          Path appsDir = Paths.get(System.getProperty("user.home"), ".local", "share", "applications");
+          Files.createDirectories(appsDir);
+          Path iconDir = Paths.get(System.getProperty("user.home"), ".local", "share", "icons", "hicolor", "256x256", "apps");
+          String iconValue = "app.cosmistream.CosmiStream";
+          try (InputStream in = CosmiStream.class.getResourceAsStream("/app/cosmistream/icon.png")) {
+            if (in != null) {
+              Files.createDirectories(iconDir);
+              Files.copy(in, iconDir.resolve("app.cosmistream.CosmiStream.png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+          } catch (IOException ignored) {}
+          String entry = "[Desktop Entry]\n"
+              + "Type=Application\n"
+              + "Name=CosmiStream\n"
+              + "Comment=Privacy-first media center\n"
+              + "Exec=" + execLine + "\n"
+              + "Icon=" + iconValue + "\n"
+              + "Categories=AudioVideo;Video;Player;\n"
+              + "MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;"
+              + "x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;\n"
+              + "Terminal=false\n"
+              + "StartupWMClass=app.cosmistream.CosmiStream\n";
+          Files.writeString(appsDir.resolve(desktopId), entry, StandardCharsets.UTF_8);
+          try {
+            new ProcessBuilder("update-desktop-database", appsDir.toString()).start().waitFor();
+          } catch (Exception ignored) {}
+        }
+      }
+      String[] schemes = {"x-scheme-handler/stremio", "x-scheme-handler/cosmistream"};
+      for (String scheme : schemes) {
+        List<String> cmd = mode == AutoUpdateClient.PackageMode.FLATPAK
+            ? List.of("flatpak-spawn", "--host", "xdg-mime", "default", desktopId, scheme)
+            : List.of("xdg-mime", "default", desktopId, scheme);
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        int code = p.waitFor();
+        if (code != 0) return out.isEmpty() ? ("xdg-mime exited with code " + code) : out;
+      }
+      return null;
+    } catch (Exception ex) {
+      return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+    }
   }
 
   private static final String PROJECT_URL = "https://codefloe.com/BarisBayraktar/CosmiStream";
@@ -9410,11 +9519,86 @@ public final class CosmiStream {
     return List.of();
   }
 
+  /** Forwards command-line args (e.g. a browser-opened stremio:// link) to an already-running CosmiStream window. */
+  private static boolean forwardArgsToRunningInstance(String[] args) {
+    Path sock = CONFIG_DIR.resolve("ipc.sock");
+    if (!Files.exists(sock)) return false;
+    try (java.nio.channels.SocketChannel ch = java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) {
+      ch.connect(java.net.UnixDomainSocketAddress.of(sock));
+      StringBuilder payload = new StringBuilder();
+      for (String a : args) {
+        if (a != null && !a.isBlank()) payload.append(a.replace('\n', ' ').replace('\r', ' ')).append('\n');
+      }
+      payload.append('\n');
+      java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(payload.toString().getBytes(StandardCharsets.UTF_8));
+      while (buf.hasRemaining()) ch.write(buf);
+      ch.shutdownOutput();
+      java.nio.ByteBuffer reply = java.nio.ByteBuffer.allocate(8);
+      int n = ch.read(reply);
+      return n > 0 && new String(reply.array(), 0, n, StandardCharsets.UTF_8).startsWith("OK");
+    } catch (IOException | UnsupportedOperationException ignored) {
+      return false;
+    }
+  }
+
+  /** Listens on a per-user Unix socket so stremio:// links & "Open with" reuse the open window. */
+  private void startIpcServer() {
+    Path sock = CONFIG_DIR.resolve("ipc.sock");
+    Thread server = new Thread(() -> {
+      try {
+        Files.createDirectories(CONFIG_DIR);
+        Files.deleteIfExists(sock);
+        java.nio.channels.ServerSocketChannel srv = java.nio.channels.ServerSocketChannel.open(java.net.StandardProtocolFamily.UNIX);
+        srv.bind(java.net.UnixDomainSocketAddress.of(sock));
+        try {
+          Files.setPosixFilePermissions(sock, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException | IOException ignored) {}
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+          try { srv.close(); } catch (IOException ignored) {}
+          try { Files.deleteIfExists(sock); } catch (IOException ignored) {}
+        }, "cosmistream-ipc-cleanup"));
+        while (srv.isOpen()) {
+          try (java.nio.channels.SocketChannel client = srv.accept()) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(4096);
+            int n;
+            while ((n = client.read(buf)) > 0) {
+              out.write(buf.array(), 0, n);
+              buf.clear();
+              if (out.size() > 65536) break;
+            }
+            List<String> incoming = new ArrayList<>();
+            for (String line : out.toString(StandardCharsets.UTF_8).split("\n")) {
+              if (!line.isBlank()) incoming.add(line.trim());
+            }
+            client.write(java.nio.ByteBuffer.wrap("OK\n".getBytes(StandardCharsets.UTF_8)));
+            if (!incoming.isEmpty()) {
+              SwingUtilities.invokeLater(() -> {
+                if ((frame.getExtendedState() & Frame.ICONIFIED) != 0) {
+                  frame.setExtendedState(frame.getExtendedState() & ~Frame.ICONIFIED);
+                }
+                frame.toFront();
+                frame.requestFocus();
+                handleLaunchArgs(incoming);
+              });
+            }
+          } catch (IOException ignored) {}
+        }
+      } catch (IOException | UnsupportedOperationException ignored) {}
+    }, "cosmistream-ipc-server");
+    server.setDaemon(true);
+    server.start();
+  }
+
   /** Files and folders named on the command line (local paths or file:// URIs; links go through the paste handler). */
   private void handleLaunchArgs() {
+    handleLaunchArgs(launchArgs);
+  }
+
+  private void handleLaunchArgs(List<String> args) {
     List<Path> paths = new ArrayList<>();
     List<String> links = new ArrayList<>();
-    for (String a : launchArgs) {
+    for (String a : args) {
       if (a == null || a.isBlank() || a.startsWith("-")) continue;
       String l = a.toLowerCase(Locale.ROOT);
       if (l.startsWith("magnet:?") || l.startsWith("http://") || l.startsWith("https://") || l.startsWith("stremio://")) {

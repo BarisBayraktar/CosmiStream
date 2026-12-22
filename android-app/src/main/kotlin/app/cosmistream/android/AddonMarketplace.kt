@@ -1,0 +1,242 @@
+package app.cosmistream.android
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.Locale
+
+/**
+ * Community add-on marketplace & Stremio manifest URL normalization for Android.
+ * Mirrors Desktop's AddonMarketplace: merges Stremio's official add-on collection with
+ * stremio-addons.net (official first, de-duplicated by manifest URL) and caches for 12 hours.
+ */
+object AddonMarketplace {
+    const val OFFICIAL_URL = "https://api.strem.io/addonscollection.json"
+    const val COMMUNITY_URL = "https://stremio-addons.net/api/addon_catalog/all/stremio-addons.net.json"
+    const val SUBMIT_URL = "https://stremio-addons.net/"
+    private const val CACHE_TTL_MS = 12L * 60L * 60L * 1000L
+    private const val MAX_BYTES = 8 * 1024 * 1024
+
+    data class Entry(
+        val transportUrl: String,
+        val id: String,
+        val name: String,
+        val version: String,
+        val description: String,
+        val logo: String?,
+        val types: List<String>,
+        val resources: List<String>,
+        val configurable: Boolean,
+        val configurationRequired: Boolean,
+        val official: Boolean
+    ) {
+        /** Add-on configuration webpage (Stremio convention: ".../configure" beside manifest.json). */
+        fun configureUrl(): String {
+            val base = transportUrl.removeSuffix("/manifest.json").removeSuffix("/")
+            return "$base/configure"
+        }
+    }
+
+    data class ManifestSummary(
+        val manifestUrl: String,
+        val id: String,
+        val name: String,
+        val version: String,
+        val description: String,
+        val types: List<String>,
+        val resources: List<String>
+    )
+
+    /**
+     * Normalizes user input or browser deep links into an https://.../manifest.json URL.
+     * Accepts stremio:// links (e.g. stremio://host/config/manifest.json), https:// links,
+     * and base URLs without the trailing /manifest.json. Returns null if invalid.
+     */
+    fun normalizeManifestUrl(raw: String?): String? {
+        var u = raw?.trim().orEmpty()
+        if (u.isEmpty() || u.any { it.isISOControl() || it.isWhitespace() }) return null
+        if (u.startsWith("stremio://", ignoreCase = true)) {
+            u = "https://" + u.substring("stremio://".length)
+        }
+        if (!u.startsWith("https://", ignoreCase = true)) return null
+        val parsed = runCatching { URI(u) }.getOrNull() ?: return null
+        val host = parsed.host?.trim().orEmpty()
+        if (host.isEmpty() || !host.contains('.')) return null
+        // Strip query/fragment only when checking suffix; keep path intact.
+        val noQuery = u.substringBefore('?').substringBefore('#')
+        if (!noQuery.endsWith("/manifest.json", ignoreCase = true)) {
+            val trimmed = u.trimEnd('/')
+            u = if (trimmed.endsWith("/configure", ignoreCase = true)) {
+                trimmed.substring(0, trimmed.length - "/configure".length) + "/manifest.json"
+            } else {
+                "$trimmed/manifest.json"
+            }
+        }
+        return u
+    }
+
+    /** Fetches and parses a single Stremio add-on manifest for confirmation UI. Blocking. */
+    fun fetchManifestSummary(rawUrl: String): ManifestSummary {
+        val url = normalizeManifestUrl(rawUrl)
+            ?: throw IOException("Enter a valid https:// or stremio:// add-on URL")
+        val text = fetchText(url, 512 * 1024)
+        val obj = JSONObject(text)
+        val name = clean(obj.optString("name")).ifEmpty {
+            runCatching { URI(url).host }.getOrNull() ?: "Add-on"
+        }
+        val id = clean(obj.optString("id")).ifEmpty { url }
+        val version = clean(obj.optString("version"))
+        val desc = clean(obj.optString("description"))
+        return ManifestSummary(
+            manifestUrl = url,
+            id = id,
+            name = name,
+            version = version,
+            description = desc,
+            types = parseNames(obj.optJSONArray("types")),
+            resources = parseNames(obj.optJSONArray("resources"))
+        )
+    }
+
+    /** Loads official + community add-on catalogs (cache first unless [refresh]). Blocking. */
+    fun load(context: Context, refresh: Boolean = false): List<Entry> {
+        val dir = File(context.cacheDir, "marketplace")
+        var firstError: IOException? = null
+        val merged = LinkedHashMap<String, Entry>()
+        for (official in listOf(true, false)) {
+            try {
+                val url = if (official) OFFICIAL_URL else COMMUNITY_URL
+                val file = if (official) "official.json" else "community.json"
+                val text = cachedFetch(dir, url, file, refresh)
+                for (entry in parseCatalog(text, official)) {
+                    val key = canonicalKey(entry.transportUrl)
+                    if (!merged.containsKey(key)) merged[key] = entry
+                }
+            } catch (ex: IOException) {
+                if (firstError == null) firstError = ex
+            }
+        }
+        if (merged.isEmpty() && firstError != null) throw firstError
+        return merged.values.toList()
+    }
+
+    internal fun parseCatalog(text: String, official: Boolean): List<Entry> {
+        val trimmed = text.trim()
+        val items: JSONArray = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> JSONObject(trimmed).optJSONArray("addons")
+                ?: throw IOException("Unexpected catalog format")
+            else -> throw IOException("Unexpected catalog format")
+        }
+        val out = ArrayList<Entry>(items.length())
+        for (i in 0 until items.length()) {
+            val d = items.optJSONObject(i) ?: continue
+            val url = d.optString("transportUrl").trim()
+            val m = d.optJSONObject("manifest") ?: continue
+            if (!url.startsWith("https://", ignoreCase = true)) continue
+            val name = clean(m.optString("name"))
+            if (name.isEmpty()) continue
+            val hints = m.optJSONObject("behaviorHints")
+            val configurable = hints?.optBoolean("configurable", false) == true
+            val required = hints?.optBoolean("configurationRequired", false) == true
+            val logo = m.optString("logo").trim().takeIf { it.startsWith("https://", ignoreCase = true) }
+            out += Entry(
+                transportUrl = url,
+                id = clean(m.optString("id")),
+                name = name,
+                version = clean(m.optString("version")),
+                description = clean(m.optString("description")),
+                logo = logo,
+                types = parseNames(m.optJSONArray("types")),
+                resources = parseNames(m.optJSONArray("resources")),
+                configurable = configurable || required,
+                configurationRequired = required,
+                official = official
+            )
+        }
+        return out
+    }
+
+    private fun canonicalKey(url: String): String =
+        url.lowercase(Locale.ROOT).trimEnd('/')
+
+    private fun cachedFetch(dir: File, url: String, fileName: String, refresh: Boolean): String {
+        val cache = File(dir, fileName)
+        val fresh = cache.isFile && (System.currentTimeMillis() - cache.lastModified()) < CACHE_TTL_MS
+        if (fresh && !refresh) return cache.readText(Charsets.UTF_8)
+        return try {
+            val text = fetchText(url, MAX_BYTES)
+            parseCatalog(text, false) // validate before caching
+            dir.mkdirs()
+            val tmp = File(dir, "$fileName.tmp")
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(cache)) {
+                cache.writeText(text, Charsets.UTF_8)
+                tmp.delete()
+            }
+            text
+        } catch (ex: IOException) {
+            if (cache.isFile) cache.readText(Charsets.UTF_8) else throw ex
+        }
+    }
+
+    private fun fetchText(url: String, maxBytes: Int): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "CosmiStream/Android")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("HTTP $code")
+            conn.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw IOException("Response exceeded size limit")
+                    out.write(buf, 0, n)
+                }
+                return out.toString(Charsets.UTF_8.name())
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseNames(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.opt(i)
+            val s = clean(
+                when (item) {
+                    is String -> item
+                    is JSONObject -> item.optString("name")
+                    else -> ""
+                }
+            )
+            if (s.isNotEmpty() && s !in out) out += s
+        }
+        return out
+    }
+
+    private fun clean(s: String?): String {
+        if (s.isNullOrEmpty()) return ""
+        val t = s.replace(Regex("[\\p{Cntrl}&&[^\\n]]"), " ")
+            .replace('\n', ' ')
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+        return if (t.length > 600) t.substring(0, 600) + "…" else t
+    }
+}
