@@ -1,0 +1,5 @@
+- Expandable desktop side rail with collapsed captions, Ctrl+B toggle, keyboard navigation, and active-downloads badge
+- "Stop watching" on Continue watching and Up next (Trakt) cards
+- Fixed hidden and blank-black translucent player HUD after torrent buffering
+- Fixed Trakt watched history loss when queue replay, watchlist merge, or playback sync fails
+- Fixed Flatpak backup export permissions for Documents and Downloads
