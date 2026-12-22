@@ -1653,58 +1653,221 @@ public final class CosmiStream {
     SwingUtilities.invokeLater(this::openPendingLaunchFiles);
   }
 
-  private JPanel buildSlimRail() {
-    JPanel rail = new JPanel(new BorderLayout());
-    rail.setBackground(Theme.SIDEBAR);
-    rail.setPreferredSize(new Dimension(72, 0));
+  private JPanel sideRail;
 
-    // Top: CosmiStream mark
-    JPanel top = new JPanel(new GridBagLayout());
+  private boolean railExpanded() {
+    return !"false".equalsIgnoreCase(prefs.getProperty("ui.railExpanded", "true"));
+  }
+
+  /** Side navigation: expandable rail (wide with labels, or compact icons with captions), persisted per install. */
+  private JPanel buildSlimRail() {
+    JPanel rail = new JPanel(new BorderLayout()) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(Theme.SIDEBAR);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.setColor(Theme.alpha(Theme.TEXT, 16));
+        g2.fillRect(getWidth() - 1, 0, 1, getHeight());
+        g2.dispose();
+      }
+    };
+    rail.setOpaque(true);
+    sideRail = rail;
+    populateRail(rail);
+    // Ctrl+B toggles the rail from anywhere in the window.
+    rail.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("control B"), "toggleRail");
+    rail.getActionMap().put("toggleRail", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { toggleRail(); }
+    });
+    return rail;
+  }
+
+  private void toggleRail() {
+    if (sideRail == null) return;
+    prefs.setProperty("ui.railExpanded", String.valueOf(!railExpanded()));
+    savePrefs();
+    populateRail(sideRail);
+  }
+
+  private void populateRail(JPanel rail) {
+    boolean expanded = railExpanded();
+    int railW = expanded ? Theme.RailButton.EXPANDED_W : Theme.RailButton.COLLAPSED_W;
+    rail.removeAll();
+    rail.setPreferredSize(new Dimension(railW, 0));
+    railButtons.clear();
+
+    // Top: CosmiStream mark (+ wordmark when expanded); click goes Home.
+    JPanel top = new JPanel(new FlowLayout(expanded ? FlowLayout.LEFT : FlowLayout.CENTER, 12, 0));
     top.setOpaque(false);
-    top.setBorder(new EmptyBorder(18, 0, 10, 0));
+    top.setBorder(new EmptyBorder(20, expanded ? 16 : 0, 18, 0));
     Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
-    ImageIcon ic = scaledIcon(themedIcon, 34, 34);
-    JComponent logoLbl = ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 26, Theme.GOLD);
-    logoLbl.setToolTipText("CosmiStream");
-    logoLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    logoLbl.addMouseListener(new MouseAdapter() {
+    ImageIcon ic = scaledIcon(themedIcon, 38, 38);
+    JComponent logoLbl = ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 28, Theme.GOLD);
+    top.add(logoLbl);
+    if (expanded) {
+      JLabel word = new JLabel("CosmiStream");
+      word.setFont(Theme.font(Font.BOLD, 19f));
+      word.setForeground(Theme.TEXT);
+      top.add(word);
+    }
+    top.setToolTipText("CosmiStream \u00B7 Home");
+    top.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    top.addMouseListener(new MouseAdapter() {
       @Override public void mouseClicked(MouseEvent e) { navigateTo("Home"); }
     });
-    top.add(logoLbl);
     rail.add(top, BorderLayout.NORTH);
+
+    Object[][] main = {
+        {"Browse", null},
+        {Theme.Icon.HOME, "Home"},
+        {Theme.Icon.COMPASS, "Discover"},
+        {Theme.Icon.LIBRARY, "Library"},
+        {Theme.Icon.CALENDAR, "Calendar"},
+        {"Watch", null},
+        {Theme.Icon.TV, "Live TV"},
+        {Theme.Icon.PLAY_CIRCLE, "YouTube"},
+        {Theme.Icon.DOWNLOAD, "Downloads"},
+    };
+    Object[][] bottomEntries = {
+        {Theme.Icon.PUZZLE, "Add-ons"},
+        {Theme.Icon.GEAR, "Settings"},
+    };
+    List<Theme.RailButton> order = new ArrayList<>();
 
     JPanel navList = new JPanel();
     navList.setOpaque(false);
     navList.setLayout(new BoxLayout(navList, BoxLayout.Y_AXIS));
-    navList.add(Box.createVerticalGlue());
-    Object[][] entries = {
-        {Theme.Icon.HOME, "Home"},
-        {Theme.Icon.COMPASS, "Discover"},
-        {Theme.Icon.LIBRARY, "Library"},
-        {Theme.Icon.DOWNLOAD, "Downloads"},
-        {Theme.Icon.CALENDAR, "Calendar"},
-        {Theme.Icon.TV, "Live TV"},
-        {Theme.Icon.PLAY_CIRCLE, "YouTube"},
-        {Theme.Icon.PUZZLE, "Add-ons"},
-        {Theme.Icon.GEAR, "Settings"}
-    };
-    for (Object[] entry : entries) {
-      String target = (String) entry[1];
-      Theme.RailButton btn = new Theme.RailButton((Theme.Icon) entry[0], target);
-      btn.addActionListener(e -> navigateTo(target));
-      railButtons.put(target, btn);
-      navList.add(btn);
-      navList.add(Box.createVerticalStrut(2));
+    navList.setBorder(new EmptyBorder(0, 0, 0, 1));
+    for (Object[] entry : main) {
+      if (entry[1] == null) {
+        navList.add(railSection((String) entry[0], expanded, navList.getComponentCount() == 0));
+        continue;
+      }
+      navList.add(railButton((Theme.Icon) entry[0], (String) entry[1], expanded, order));
+      navList.add(Box.createVerticalStrut(4));
     }
     navList.add(Box.createVerticalGlue());
     rail.add(navList, BorderLayout.CENTER);
 
-    // Bottom spacer balancing the logo (the profile avatar lives in the top bar).
     JPanel bottom = new JPanel();
     bottom.setOpaque(false);
-    bottom.setPreferredSize(new Dimension(72, 62));
+    bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+    bottom.setBorder(new EmptyBorder(8, 0, 14, 1));
+    for (Object[] entry : bottomEntries) {
+      bottom.add(railButton((Theme.Icon) entry[0], (String) entry[1], expanded, order));
+      bottom.add(Box.createVerticalStrut(4));
+    }
+    bottom.add(Box.createVerticalStrut(6));
+    bottom.add(railToggle(expanded));
     rail.add(bottom, BorderLayout.SOUTH);
-    return rail;
+
+    // Up / Down move between entries, Enter / Space opens (JButton default).
+    for (int i = 0; i < order.size(); i++) {
+      Theme.RailButton b = order.get(i);
+      Theme.RailButton prev = order.get((i - 1 + order.size()) % order.size());
+      Theme.RailButton next = order.get((i + 1) % order.size());
+      b.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("UP"), "railPrev");
+      b.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("DOWN"), "railNext");
+      b.getActionMap().put("railPrev", new AbstractAction() {
+        @Override public void actionPerformed(java.awt.event.ActionEvent e) { prev.requestFocusInWindow(); }
+      });
+      b.getActionMap().put("railNext", new AbstractAction() {
+        @Override public void actionPerformed(java.awt.event.ActionEvent e) { next.requestFocusInWindow(); }
+      });
+      b.setActive(b.label().equals(activePage));
+    }
+    updateRailBadges();
+    rail.revalidate();
+    rail.repaint();
+  }
+
+  private Theme.RailButton railButton(Theme.Icon icon, String target, boolean expanded, List<Theme.RailButton> order) {
+    Theme.RailButton btn = new Theme.RailButton(icon, target);
+    btn.setExpanded(expanded);
+    btn.addActionListener(e -> navigateTo(target));
+    railButtons.put(target, btn);
+    order.add(btn);
+    return btn;
+  }
+
+  /** Section caption (expanded) or a short divider (collapsed). */
+  private JComponent railSection(String title, boolean expanded, boolean first) {
+    int w = expanded ? Theme.RailButton.EXPANDED_W - 28 : Theme.RailButton.COLLAPSED_W - 16;
+    int h = expanded ? (first ? 28 : 40) : (first ? 6 : 22);
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        if (expanded) {
+          g2.setFont(Theme.font(Font.BOLD, 11.5f));
+          g2.setColor(Theme.alpha(Theme.TEXT_MUTED, 190));
+          g2.drawString(title.toUpperCase(Locale.ROOT), 18, getHeight() - 10);
+        } else if (!first) {
+          g2.setColor(Theme.alpha(Theme.TEXT, 22));
+          g2.fillRoundRect(getWidth() / 2 - 14, getHeight() / 2 - 1, 28, 2, 2, 2);
+        }
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() { return new Dimension(w, h); }
+      @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+    };
+    c.setAlignmentX(Component.CENTER_ALIGNMENT);
+    return c;
+  }
+
+  /** Collapse / expand control at the foot of the rail. */
+  private JComponent railToggle(boolean expanded) {
+    final boolean[] hov = {false};
+    JComponent t = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int h = getHeight();
+        if (hov[0]) {
+          g2.setColor(Theme.alpha(Theme.TEXT, 16));
+          g2.fillRoundRect(0, 0, w, h, 14, 14);
+        }
+        Color fg = hov[0] ? Theme.TEXT : Theme.TEXT_MUTED;
+        Theme.Icon icon = expanded ? Theme.Icon.CHEVRON_LEFT : Theme.Icon.CHEVRON_RIGHT;
+        if (expanded) {
+          Theme.drawIcon(g2, icon, 18, (h - 20) / 2.0, 20, fg);
+          g2.setFont(Theme.font(Font.PLAIN, 13.5f));
+          FontMetrics fm = g2.getFontMetrics();
+          g2.setColor(fg);
+          g2.drawString("Collapse", 58, (h + fm.getAscent() - fm.getDescent()) / 2f);
+          g2.setColor(Theme.alpha(Theme.TEXT_MUTED, 150));
+          g2.setFont(Theme.font(Font.PLAIN, 11.5f));
+          FontMetrics km = g2.getFontMetrics();
+          g2.drawString("Ctrl+B", w - km.stringWidth("Ctrl+B") - 14, (h + km.getAscent() - km.getDescent()) / 2f);
+        } else {
+          Theme.drawIcon(g2, icon, (w - 20) / 2.0, (h - 20) / 2.0, 20, fg);
+        }
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() {
+        return expanded ? new Dimension(Theme.RailButton.EXPANDED_W - 28, 40) : new Dimension(Theme.RailButton.COLLAPSED_W - 16, 40);
+      }
+      @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+    };
+    t.setAlignmentX(Component.CENTER_ALIGNMENT);
+    t.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    t.setToolTipText(expanded ? "Collapse sidebar (Ctrl+B)" : "Expand sidebar (Ctrl+B)");
+    t.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; t.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; t.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { SwingUtilities.invokeLater(() -> toggleRail()); }
+    });
+    return t;
+  }
+
+  /** Running-downloads count on the rail's Downloads entry. */
+  private void updateRailBadges() {
+    Theme.RailButton dl = railButtons.get("Downloads");
+    if (dl == null) return;
+    int n = 0;
+    for (Downloads.Item it : downloads.items()) if (it.state.active()) n++;
+    dl.setBadge(n);
   }
 
   private JPanel buildTopBar(boolean includeNavTabs) {
@@ -2507,10 +2670,10 @@ public final class CosmiStream {
       Cinemeta.Meta meta = MediaCatalog.META.get(ce.id());
       if (meta != null) card = meta.card();
       if (card == null) continue;
-      cwCards.add(buildContinueCard(card, ce, cwWidth));
+      cwCards.add(buildContinueCard(card, ce, cwWidth, () -> stopWatching(ce)));
     }
     for (MediaCatalog.MediaCard c : MediaCatalog.CATALOG) {
-      if (c.progress() > 0.0) cwCards.add(buildContinueCard(c, null, cwWidth));
+      if (c.progress() > 0.0) cwCards.add(buildContinueCard(c, null, cwWidth, null));
     }
     ensureContinueMetas();
     if (!cwCards.isEmpty()) {
@@ -2589,13 +2752,13 @@ public final class CosmiStream {
     for (ContinueEntry ce : continueEntries()) inContinue.add(ce.id());
     List<JComponent> cards = new ArrayList<>();
     for (Trakt.UpNext u : trakt.upNext()) {
-      if (inContinue.contains(u.imdbId())) continue;
+      if (inContinue.contains(u.imdbId()) || upNextHidden(u)) continue;
       Cinemeta.Meta meta = MediaCatalog.META.get(u.imdbId());
       MediaCatalog.MediaCard card = meta != null ? meta.card() : MediaCatalog.byId(u.imdbId());
       if (card == null) continue;
       double dur = 1000;
       ContinueEntry entry = new ContinueEntry(u.imdbId(), u.season(), u.episode(), u.progress() * dur, dur, u.at());
-      cards.add(buildContinueCard(card, entry, cwWidth));
+      cards.add(buildContinueCard(card, entry, cwWidth, () -> stopWatchingUpNext(u)));
       if (cards.size() >= 15) break;
     }
     ensureTraktMetas();
@@ -3248,12 +3411,58 @@ public final class CosmiStream {
     return n;
   }
 
+  /** "Stop watching" on a Continue watching card: forget the resume point and drop the title from the row. */
+  private void stopWatching(ContinueEntry entry) {
+    saveContinue(entry, true);
+    refreshHomeIfShowing();
+  }
+
+  private String upNextHiddenKey() { return "upnext.hidden." + profile; }
+
+  /** imdb id -> time of the newest activity the user dismissed ("Stop watching" on Up next). */
+  private Map<String, Long> upNextHiddenMap() {
+    Map<String, Long> out = new LinkedHashMap<>();
+    for (String part : prefs.getProperty(upNextHiddenKey(), "").split(";")) {
+      int eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      try {
+        out.put(part.substring(0, eq).trim(), Long.parseLong(part.substring(eq + 1).trim()));
+      } catch (NumberFormatException ignored) {}
+    }
+    return out;
+  }
+
+  /** Hidden until there is newer activity on the title than when it was dismissed. */
+  private boolean upNextHidden(Trakt.UpNext u) {
+    Long at = upNextHiddenMap().get(u.imdbId());
+    return at != null && u.at() <= at;
+  }
+
+  /** "Stop watching" on an Up next (Trakt) card: hide it here and, for shows, in Trakt's progress too. */
+  private void stopWatchingUpNext(Trakt.UpNext u) {
+    Map<String, Long> hidden = upNextHiddenMap();
+    hidden.put(u.imdbId(), Math.max(u.at(), System.currentTimeMillis()));
+    StringBuilder sb = new StringBuilder();
+    int i = 0;
+    for (Map.Entry<String, Long> e : hidden.entrySet()) {
+      if (hidden.size() - i++ > 200) continue; // keep the newest 200
+      if (sb.length() > 0) sb.append(';');
+      sb.append(e.getKey()).append('=').append(e.getValue());
+    }
+    prefs.setProperty(upNextHiddenKey(), sb.toString());
+    savePrefs();
+    if (u.series() && traktOn("upnext")) Trakt.IO.execute(() -> trakt.hideFromProgress(u.imdbId()));
+    refreshHomeIfShowing();
+  }
+
   /**
    * Continue watching card: 16:9 backdrop (with the title logo) in a rounded frame, a "+N" new-episodes
    * badge, a progress edge; large title with "★ rating • year • genres" beside or below it.
    */
-  private JComponent buildContinueCard(MediaCatalog.MediaCard item, ContinueEntry entry, int[] widthRef) {
+  private JComponent buildContinueCard(MediaCatalog.MediaCard item, ContinueEntry entry, int[] widthRef,
+                                       Runnable onStop) {
     final boolean[] hov = {false};
+    final boolean[] stopHov = {false};
     double progress = entry != null ? entry.progress() : item.progress();
     String code = entry != null && entry.season() > 0 ? "S" + entry.season() + " E" + entry.episode() : shortCode(item.episodeCode());
     int newEps = entry != null ? newEpisodesSince(item.id(), entry.season(), entry.episode()) : (item.nextEpisodeCode() != null ? 1 : 0);
@@ -3309,6 +3518,20 @@ public final class CosmiStream {
           a2.setColor(Color.WHITE);
           a2.drawString(b, w - bw - 14 + 9, 14 + (28 + bf.getAscent() - bf.getDescent()) / 2);
         }
+        if (onStop != null && (hov[0] || isFocusOwner())) {
+          // "Stop watching" pill, top-left: circle with an X, label slides in while the pointer is on it.
+          a2.setFont(Theme.font(Font.BOLD, 13f));
+          FontMetrics sf = a2.getFontMetrics();
+          int ph = 34;
+          int pw = stopHov[0] ? ph + sf.stringWidth("Stop watching") + 14 : ph;
+          a2.setColor(stopHov[0] ? Theme.alpha(Theme.DANGER, 230) : new Color(0, 0, 0, 165));
+          a2.fillRoundRect(14, 14, pw, ph, ph, ph);
+          Theme.drawIcon(a2, Theme.Icon.CLOSE, 14 + (ph - 18) / 2.0, 14 + (ph - 18) / 2.0, 18, Color.WHITE);
+          if (stopHov[0]) {
+            a2.setColor(Color.WHITE);
+            a2.drawString("Stop watching", 14 + ph - 2, 14 + (ph + sf.getAscent() - sf.getDescent()) / 2);
+          }
+        }
         a2.dispose();
         if (hov[0] || isFocusOwner()) {
           g2.setColor(Theme.GOLD);
@@ -3356,11 +3579,51 @@ public final class CosmiStream {
         openPlayer(item);
       }
     };
+    // Hit area of the "Stop watching" control (generous, so the expanded pill is clickable too).
+    java.util.function.Predicate<Point> onStopBtn = p -> onStop != null
+        && p.x >= 14 && p.y >= 14 && p.y <= 48 && p.x <= (stopHov[0] ? 190 : 48);
+    Runnable confirmStop = () -> {
+      if (onStop != null) onStop.run();
+    };
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
-      @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { open.run(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; stopHov[0] = false; card.repaint(); }
+      @Override public void mousePressed(MouseEvent e) { if (e.isPopupTrigger()) showMenu(e); }
+      @Override public void mouseReleased(MouseEvent e) { if (e.isPopupTrigger()) showMenu(e); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        if (onStopBtn.test(e.getPoint())) confirmStop.run();
+        else open.run();
+      }
+      private void showMenu(MouseEvent e) {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem cont = new JMenuItem(entry != null ? "Continue watching" : "Resume");
+        cont.addActionListener(a -> open.run());
+        menu.add(cont);
+        if (onStop != null) {
+          JMenuItem stop = new JMenuItem("Stop watching");
+          stop.addActionListener(a -> confirmStop.run());
+          menu.add(stop);
+        }
+        menu.show(card, e.getX(), e.getY());
+      }
     });
+    card.addMouseMotionListener(new MouseAdapter() {
+      @Override public void mouseMoved(MouseEvent e) {
+        boolean over = onStopBtn.test(e.getPoint());
+        if (over != stopHov[0]) {
+          stopHov[0] = over;
+          card.setToolTipText(over ? "Stop watching (remove from this row)" : tip);
+          card.repaint();
+        }
+      }
+    });
+    if (onStop != null) {
+      card.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("DELETE"), "stopWatching");
+      card.getActionMap().put("stopWatching", new AbstractAction() {
+        @Override public void actionPerformed(java.awt.event.ActionEvent e) { confirmStop.run(); }
+      });
+    }
     card.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) { card.repaint(); card.scrollRectToVisible(new Rectangle(0, 0, card.getWidth(), card.getHeight())); }
       @Override public void focusLost(java.awt.event.FocusEvent e) { card.repaint(); }
@@ -6701,24 +6964,50 @@ public final class CosmiStream {
   }
 
   private void exportBackupDialog() {
-    JFileChooser fc = new JFileChooser();
-    fc.setDialogTitle("Export CosmiStream Backup");
     String date = LocalDate.now().toString();
-    fc.setSelectedFile(new java.io.File(System.getProperty("user.home"), "cosmistream-backup-" + date + ".json"));
-    if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-    Path dest = fc.getSelectedFile().toPath();
-    if (!dest.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
-      dest = dest.resolveSibling(dest.getFileName() + ".json");
+    java.io.File startDir = writableBackupDir();
+    for (int attempt = 0; attempt < 3; attempt++) {
+      JFileChooser fc = new JFileChooser(startDir);
+      fc.setDialogTitle("Export CosmiStream Backup");
+      fc.setSelectedFile(new java.io.File(startDir, "cosmistream-backup-" + date + ".json"));
+      if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+      Path dest = fc.getSelectedFile().toPath();
+      if (!dest.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
+        dest = dest.resolveSibling(dest.getFileName() + ".json");
+      }
+      try {
+        savePrefs();
+        BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id());
+        prefs.setProperty("backup.last_at", String.valueOf(System.currentTimeMillis()));
+        savePrefs();
+        showThemedInfo("Backup Saved", "Exported backup to:\n" + dest);
+        return;
+      } catch (java.nio.file.FileSystemException ex) { // incl. AccessDenied, read-only FS
+        // Typically the Flatpak sandbox: home is read-only except Documents, Downloads and Videos.
+        boolean flatpak = System.getenv("FLATPAK_ID") != null;
+        showError("Can't write the backup to:\n" + dest.getParent() + "\n\n"
+            + (flatpak ? "In the Flatpak, only Documents, Downloads and Videos are writable. " : "That folder is read-only. ")
+            + "Choose another folder.");
+        startDir = writableBackupDir();
+      } catch (IOException ex) {
+        showError("Backup failed:\n" + ex.getMessage());
+        return;
+      }
     }
+  }
+
+  /** First writable of ~/Documents, ~/Downloads, the download folder, home (falls back to home). */
+  private java.io.File writableBackupDir() {
+    Path home = Paths.get(System.getProperty("user.home"));
+    List<Path> candidates = new ArrayList<>(List.of(home.resolve("Documents"), home.resolve("Downloads")));
     try {
-      savePrefs();
-      BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id());
-      prefs.setProperty("backup.last_at", String.valueOf(System.currentTimeMillis()));
-      savePrefs();
-      showThemedInfo("Backup Saved", "Exported backup to:\n" + dest);
-    } catch (IOException ex) {
-      showError("Backup failed:\n" + ex.getMessage());
+      candidates.add(downloadFolder());
+    } catch (RuntimeException ignored) {}
+    candidates.add(home);
+    for (Path p : candidates) {
+      if (p != null && Files.isDirectory(p) && Files.isWritable(p)) return p.toFile();
     }
+    return home.toFile();
   }
 
   private void importBackupFromFileDialog() {
@@ -8055,6 +8344,7 @@ public final class CosmiStream {
 
   /** Download list changed (EDT): refresh the Downloads page if it shows, Home / Library when a download finished. */
   private void downloadsChanged() {
+    updateRailBadges();
     if (pageMap.isEmpty()) return;
     int completed = downloads.completed().size();
     boolean finishedChanged = completed != lastCompletedDownloads;

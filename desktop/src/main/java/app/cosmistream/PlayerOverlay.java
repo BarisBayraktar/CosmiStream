@@ -327,53 +327,6 @@ final class PlayerOverlay extends JPanel {
   private Thread statsThread;
 
   /**
-   * Translucent floating chrome windows that must always repaint full-bounds.
-   * Workaround for OpenJDK X11/XWayland/KWin per-pixel translucent JWindow partial-repaint wipes,
-   * where repainting a single dirty label (e.g. the 1 Hz elapsed clock) clears everything outside its rect.
-   */
-  private static final java.util.List<JWindow> FULL_REPAINT_WINDOWS = new java.util.concurrent.CopyOnWriteArrayList<>();
-  private static boolean chromeRepaintManagerInstalled;
-
-  private static void ensureChromeRepaintManager() {
-    if (chromeRepaintManagerInstalled) return;
-    chromeRepaintManagerInstalled = true;
-    RepaintManager cur = RepaintManager.currentManager(null);
-    if (cur instanceof ChromeRepaintManager) return;
-    RepaintManager.setCurrentManager(new ChromeRepaintManager());
-  }
-
-  private static final class ChromeRepaintManager extends RepaintManager {
-    @Override public void addDirtyRegion(JComponent c, int x, int y, int w, int h) {
-      if (!FULL_REPAINT_WINDOWS.isEmpty() && c != null) {
-        Window win = SwingUtilities.getWindowAncestor(c);
-        if (win instanceof JWindow jw && FULL_REPAINT_WINDOWS.contains(jw)
-            && jw.getWidth() > 0 && jw.getHeight() > 0) {
-          JRootPane rp = jw.getRootPane();
-          if (rp != null) {
-            super.addDirtyRegion(rp, 0, 0, rp.getWidth() > 0 ? rp.getWidth() : jw.getWidth(),
-                rp.getHeight() > 0 ? rp.getHeight() : jw.getHeight());
-            return;
-          }
-        }
-      }
-      super.addDirtyRegion(c, x, y, w, h);
-    }
-
-    @Override public void addDirtyRegion(Window window, int x, int y, int w, int h) {
-      if (window instanceof JWindow jw && FULL_REPAINT_WINDOWS.contains(jw)
-          && jw.getWidth() > 0 && jw.getHeight() > 0) {
-        JRootPane rp = jw.getRootPane();
-        if (rp != null) {
-          super.addDirtyRegion(rp, 0, 0, rp.getWidth() > 0 ? rp.getWidth() : jw.getWidth(),
-              rp.getHeight() > 0 ? rp.getHeight() : jw.getHeight());
-          return;
-        }
-      }
-      super.addDirtyRegion(window, x, y, w, h);
-    }
-  }
-
-  /**
    * @param torrent optional torrent stream behind {@code url}: its stats feed the health panel and it is
    *                closed when playback ends
    */
@@ -2426,6 +2379,12 @@ final class PlayerOverlay extends JPanel {
     boolean live = fileLoaded && !(duration > 0);
     double cur = seekBar.dragging ? seekBar.dragValue : pos;
     elapsedLabel.setText(fileLoaded ? fmt(cur) : "0:00");
+    // Per-pixel translucent chrome on X11 (KWin/XWayland) can lose everything outside a small dirty rect when only
+    // one label (the 1 Hz clock) repaints. Repainting the whole layer here merges with those small repaints in the
+    // same paint pass. (A custom global RepaintManager did this before, but it stopped translucent cards painting.)
+    if (floating && translucent && !chromeLayer.solid && chromeWindow != null && chromeWindow.isVisible()) {
+      chromeLayer.repaint();
+    }
     if (!(duration > 0)) remainingLabel.setText("--:--");
     else if (showRemaining) remainingLabel.setText("-" + fmt(Math.max(0, duration - (Double.isNaN(cur) ? 0 : cur))));
     else remainingLabel.setText(fmt(duration));
@@ -2650,10 +2609,6 @@ final class PlayerOverlay extends JPanel {
     chromeLayer.setOpaque(false);
     w.setContentPane(chromeLayer);
     chromeWindow = w;
-    if (translucent && !chromeLayer.solid) {
-      ensureChromeRepaintManager();
-      FULL_REPAINT_WINDOWS.add(w);
-    }
 
     chromeFollower = new java.awt.event.ComponentAdapter() {
       @Override public void componentResized(java.awt.event.ComponentEvent e) { syncChrome(); }
@@ -2692,7 +2647,6 @@ final class PlayerOverlay extends JPanel {
 
   private void detachChrome() {
     if (chromeWindow == null) return;
-    FULL_REPAINT_WINDOWS.remove(chromeWindow);
     removeComponentListener(chromeFollower);
     frame.removeComponentListener(chromeFollower);
     frame.removeWindowListener(frameWatcher);

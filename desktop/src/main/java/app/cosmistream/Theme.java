@@ -922,11 +922,23 @@ final class Theme {
    * CosmiStream rail item: muted icon; the active item is drawn in the accent colour with a
    * 3px accent bar on the rail's left edge and a small label under the icon.
    */
+  /**
+   * Side-rail navigation entry. Expanded: a wide pill with icon + label; collapsed: icon with its label underneath.
+   * Hover is animated (background fade, icon nudge), the active entry gets an accent pill and bar, keyboard focus a
+   * ring, and an optional count badge (e.g. running downloads) sits on the icon.
+   */
   static class RailButton extends JButton {
+    static final int EXPANDED_W = 236;
+    static final int COLLAPSED_W = 92;
+
     private final Icon kind;
     private final String label;
     private boolean active = false;
+    private boolean expanded = false;
     private boolean hovered = false;
+    private float hoverT = 0f;
+    private int badge = 0;
+    private final Timer anim = new Timer(15, null);
 
     RailButton(Icon kind, String label) {
       this.kind = kind;
@@ -937,39 +949,124 @@ final class Theme {
       setContentAreaFilled(false);
       setBorderPainted(false);
       setFocusPainted(false);
+      setRolloverEnabled(true);
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      setPreferredSize(new Dimension(72, 58));
-      setMaximumSize(new Dimension(72, 58));
       setAlignmentX(Component.CENTER_ALIGNMENT);
+      anim.addActionListener(e -> {
+        float target = hovered ? 1f : 0f;
+        hoverT += (target - hoverT) * 0.28f;
+        if (Math.abs(target - hoverT) < 0.02f) {
+          hoverT = target;
+          anim.stop();
+        }
+        repaint();
+      });
       addMouseListener(new MouseAdapter() {
-        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
-        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; anim.start(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; anim.start(); }
+      });
+      addFocusListener(new java.awt.event.FocusAdapter() {
+        @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
+        @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
       });
     }
 
+    String label() { return label; }
+
     void setActive(boolean active) {
       this.active = active;
-      setToolTipText(active ? null : label);
       repaint();
     }
+
+    void setExpanded(boolean expanded) {
+      this.expanded = expanded;
+      setToolTipText(null); // the label is always drawn
+      revalidate();
+      repaint();
+    }
+
+    /** Small count bubble on the icon (0 hides it). */
+    void setBadge(int count) {
+      if (count == badge) return;
+      badge = Math.max(0, count);
+      repaint();
+    }
+
+    @Override public Dimension getPreferredSize() {
+      return expanded ? new Dimension(EXPANDED_W - 28, 50) : new Dimension(COLLAPSED_W - 16, 68);
+    }
+
+    @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+
+    @Override public Dimension getMinimumSize() { return getPreferredSize(); }
 
     @Override
     protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       enableAA(g2);
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
       int w = getWidth();
       int h = getHeight();
-      double is = 22;
+      boolean pressed = getModel().isPressed() && getModel().isArmed();
+      float t = hoverT;
+
+      // Background pill
+      int arc = expanded ? 16 : 18;
       if (active) {
-        g2.setColor(GOLD);
-        g2.fillRoundRect(0, 10, 3, h - 20, 3, 3);
-        drawIcon(g2, kind, (w - is) / 2.0, 9, is, GOLD);
-        g2.setFont(font(Font.BOLD, 10f));
+        g2.setColor(alpha(GOLD, 40 + Math.round(22 * t) + (pressed ? 20 : 0)));
+        g2.fillRoundRect(0, 0, w, h, arc, arc);
+      } else if (t > 0.01f || pressed) {
+        g2.setColor(alpha(TEXT, Math.round(18 * t) + (pressed ? 14 : 0)));
+        g2.fillRoundRect(0, 0, w, h, arc, arc);
+      }
+      if (isFocusOwner()) {
+        g2.setColor(alpha(GOLD, 200));
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawRoundRect(1, 1, w - 3, h - 3, arc, arc);
+      }
+
+      Color fg = active ? GOLD : blend(TEXT_MUTED, TEXT, t);
+      double is;
+      double ix;
+      double iy;
+      if (expanded) {
+        if (active) {
+          g2.setColor(GOLD);
+          g2.fillRoundRect(0, 12, 4, h - 24, 4, 4);
+        }
+        is = 24;
+        ix = 18 + 3 * t;
+        iy = (h - is) / 2.0;
+        drawIcon(g2, kind, ix, iy, is, fg);
+        g2.setFont(font(active ? Font.BOLD : Font.PLAIN, 15f));
         FontMetrics fm = g2.getFontMetrics();
-        g2.setColor(GOLD);
-        g2.drawString(label, (w - fm.stringWidth(label)) / 2f, 47f);
+        g2.setColor(active ? TEXT : fg);
+        g2.drawString(label, (float) (ix + is + 16), (h + fm.getAscent() - fm.getDescent()) / 2f);
       } else {
-        drawIcon(g2, kind, (w - is) / 2.0, (h - is) / 2.0, is, hovered ? TEXT : TEXT_MUTED);
+        is = 26 + 2 * t;
+        ix = (w - is) / 2.0;
+        iy = 11 - t;
+        drawIcon(g2, kind, ix, iy, is, fg);
+        g2.setFont(font(active ? Font.BOLD : Font.PLAIN, 11.5f));
+        FontMetrics fm = g2.getFontMetrics();
+        String text = label;
+        while (fm.stringWidth(text) > w - 6 && text.length() > 3) text = text.substring(0, text.length() - 2) + "\u2026";
+        g2.setColor(active ? GOLD : fg);
+        g2.drawString(text, (w - fm.stringWidth(text)) / 2f, h - 12f);
+      }
+
+      if (badge > 0) {
+        String b = badge > 99 ? "99+" : String.valueOf(badge);
+        g2.setFont(font(Font.BOLD, 10.5f));
+        FontMetrics bf = g2.getFontMetrics();
+        int bh = 17;
+        int bw = Math.max(bh, bf.stringWidth(b) + 9);
+        int bx = (int) Math.round(ix + is - bw / 2.0);
+        int by = (int) Math.round(iy - 5);
+        g2.setColor(DANGER);
+        g2.fillRoundRect(bx, by, bw, bh, bh, bh);
+        g2.setColor(Color.WHITE);
+        g2.drawString(b, bx + (bw - bf.stringWidth(b)) / 2f, by + (bh + bf.getAscent() - bf.getDescent()) / 2f);
       }
       g2.dispose();
     }

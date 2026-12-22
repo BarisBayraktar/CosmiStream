@@ -626,6 +626,19 @@ final class Trakt {
     write("POST", add ? "/sync/history" : "/sync/history/remove", itemsBody(refs));
   }
 
+  /**
+   * "Stop watching": hides a show from Trakt's watched progress (its Up next) and drops it from the cached Up next
+   * list. Queued on failure.
+   */
+  void hideFromProgress(String imdbId) {
+    if (!signedIn() || imdbId == null) return;
+    synchronized (this) {
+      upNext.removeIf(u -> imdbId.equals(u.imdbId()));
+      saveState();
+    }
+    write("POST", "/users/hidden/progress_watched", itemsBody(List.of(Ref.show(imdbId))));
+  }
+
   /** Adds or removes a watchlist entry and keeps the merge base in step (so the next sync doesn't undo it). */
   void watchlist(Ref ref, boolean add) {
     if (!signedIn() || ref == null) return;
