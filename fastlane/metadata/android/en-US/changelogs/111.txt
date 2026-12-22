@@ -1,0 +1,3 @@
+- Fixed Desktop player HUD not showing: the controls now use solid cards (the translucent window did not render on X11/KWin with embedded mpv)
+- Desktop player HUD now reliably wakes on mouse move, also after leaving fullscreen
+- Desktop player: Stream, Watch Together and Channels moved to the bottom bar; only the title stays on top
