@@ -1,0 +1,3 @@
+CosmiStream 0.1.0-alpha.3
+- Dedicated Android TV 10-foot layout: overscan-safe left navigation rail, D-pad focus zoom on poster cards, widescreen hero sizing, and Auto/TV/Mobile toggle in Settings → Appearance
+- Embedded libVLC fallback, redesigned translucent player controls, and Red Giant cosmic-black theme with maroon accents

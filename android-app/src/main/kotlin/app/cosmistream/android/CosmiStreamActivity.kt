@@ -1036,6 +1036,37 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun screenW(): Int = resources.displayMetrics.widthPixels
     private fun screenH(): Int = resources.displayMetrics.heightPixels
 
+    /** True on Android TV / Leanback devices, or when manually overridden in Settings -> Appearance. */
+    private fun isAndroidTv(): Boolean {
+        return when (prefs.getString("ui_mode", "auto")) {
+            "tv" -> true
+            "mobile" -> false
+            else -> {
+                val mode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+                mode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+                    packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+            }
+        }
+    }
+
+    private fun tvRailWidthPx(): Int = if (isAndroidTv()) dp(184) else 0
+
+    private fun contentWidthPx(): Int = (screenW() - tvRailWidthPx()).coerceAtLeast(dp(320))
+
+    /** Subtle 10-foot scale + elevation lift when a card gains D-pad focus on Android TV. */
+    private fun applyTvFocusScale(v: View) {
+        if (!isAndroidTv()) return
+        v.setOnFocusChangeListener { view, hasFocus ->
+            view.animate().cancel()
+            view.animate()
+                .scaleX(if (hasFocus) 1.06f else 1f)
+                .scaleY(if (hasFocus) 1.06f else 1f)
+                .setDuration(120L)
+                .start()
+            view.elevation = if (hasFocus) dpf(10f) else 0f
+        }
+    }
+
     private fun rounded(fill: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Int = 1): GradientDrawable =
         GradientDrawable().apply {
             setColor(fill)
@@ -1190,23 +1221,52 @@ class CosmiStreamActivity : AppCompatActivity() {
         rerender = { renderShell() }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
-        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val tv = isAndroidTv()
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
         }
-        val body = vbox()
+        val body = vbox().apply {
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+                setPadding(0, 0, dp(28), dp(28))
+            }
+        }
         when (activeTab) {
             Tab.HOME -> buildHome(body)
             Tab.EXPLORE -> buildSearch(body)
             Tab.LIBRARY -> buildLibrary(body)
             Tab.SETTINGS -> buildSettings(body)
         }
-        body.addView(spacer(96 + (bottomInset / resources.displayMetrics.density).toInt()))
+        if (!tv) {
+            body.addView(spacer(96 + (bottomInset / resources.displayMetrics.density).toInt()))
+        }
         scroll.addView(body)
-        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(buildBottomNav())
+
+        val root: View = if (tv) {
+            hbox().apply {
+                gravity = Gravity.TOP
+                setBackgroundColor(bgColor())
+                clipChildren = false
+                clipToPadding = false
+                val (rail, activeNav) = buildTvRail()
+                addView(rail, lp(tvRailWidthPx(), MATCH))
+                addView(scroll, lp(0, MATCH) { weight = 1f })
+                post { if (currentFocus == null) activeNav.requestFocus() }
+            }
+        } else {
+            FrameLayout(this).apply {
+                setBackgroundColor(bgColor())
+                addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(buildBottomNav())
+            }
+        }
 
         backAction = when {
             activeTab == Tab.SETTINGS && settingsPage != null -> { { settingsPage = null; renderShell() } }
@@ -1215,7 +1275,71 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         rootContainer.removeAllViews()
-        rootContainer.addView(root)
+        rootContainer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /** Dedicated Android TV 10-foot left navigation rail (overscan-safe, D-pad native). */
+    private fun buildTvRail(): Pair<View, View> {
+        val container = if (Color.parseColor(activeTheme.sidebarHex) == Color.BLACK) Color.BLACK
+            else blend(bgColor(), surfaceColor(), 0.85f)
+        val rail = vbox().apply {
+            setBackgroundColor(container)
+            setPadding(dp(20), topInset + dp(22), dp(14), dp(22) + bottomInset)
+            elevation = dpf(4f)
+        }
+        val brand = hbox().apply { setPadding(dp(6), 0, dp(6), dp(22)) }
+        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(28), dp(28)))
+        brand.addView(text("CosmiStream", 15.5f, textColor(), tfBlack).apply {
+            setPadding(dp(10), 0, 0, 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, lp(0, WRAP) { weight = 1f })
+        rail.addView(brand)
+
+        val items = listOf(
+            Triple(Tab.HOME, "Home", R.drawable.ic_home),
+            Triple(Tab.EXPLORE, "Explore", R.drawable.ic_explore),
+            Triple(Tab.LIBRARY, "Library", R.drawable.ic_library),
+            Triple(Tab.SETTINGS, "Settings", R.drawable.ic_settings)
+        )
+        var activeView: View? = null
+        for ((tab, label, iconRes) in items) {
+            val active = tab == activeTab
+            val fill = if (active) withAlpha(accentColor(), 64) else Color.TRANSPARENT
+            val row = hbox().apply {
+                background = interactiveBg(fill, 14)
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                contentDescription = label
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { switchTab(tab) }
+            }
+            row.addView(icon(iconRes, 22, if (active) accentColor() else blend(mutedColor(), textColor(), 0.3f)))
+            row.addView(text(label, 15f, if (active) textColor() else mutedColor(), if (active) tfBold else tfMedium).apply {
+                setPadding(dp(12), 0, 0, 0)
+                maxLines = 1
+            })
+            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
+            if (active) activeView = row
+        }
+
+        rail.addView(View(this), lp(1, 0) { weight = 1f })
+
+        val profileRow = hbox().apply {
+            background = interactiveBg(surfaceColor(), 14)
+            setPadding(dp(10), dp(10), dp(12), dp(10))
+            contentDescription = "Switch profile"
+        }
+        profileRow.addView(avatar(activeProfile, 30, ring = false))
+        profileRow.addView(text(activeProfile, 14f, textColor(), tfBold).apply {
+            setPadding(dp(10), 0, 0, 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, lp(0, WRAP) { weight = 1f })
+        clickable(profileRow) { renderProfileGate(fromShell = true) }
+        rail.addView(profileRow, lp(MATCH, WRAP))
+
+        return rail to (activeView ?: rail)
     }
 
     private fun switchTab(tab: Tab) {
@@ -1698,23 +1822,27 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildHome(body: LinearLayout) {
-        val heroHeight = (screenH() * 0.66f).toInt().coerceIn(dp(440), dp(700))
+        val tv = isAndroidTv()
+        val heroHeight = if (tv) (screenH() * 0.56f).toInt().coerceIn(dp(300), dp(460))
+            else (screenH() * 0.66f).toInt().coerceIn(dp(440), dp(700))
         heroItems = featuredItems()
         if (heroIndex !in heroItems.indices) heroIndex = 0
         val hero = FrameLayout(this)
         val art = ArtView(this).setFade(bgColor(), 0.38f, topScrim = true)
         hero.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // Top app bar: brand on the left, profile tile on the right.
-        val appBar = hbox().apply { setPadding(dp(20), topInset + dp(12), dp(16), 0) }
-        appBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(30), dp(30)))
-        appBar.addView(text("CosmiStream", 18f, Color.WHITE, tfBold).apply { setPadding(dp(10), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
-        val profileTile = avatar(activeProfile, 36, ring = false).apply { contentDescription = "Switch profile" }
-        clickable(profileTile) { renderProfileGate(fromShell = true) }
-        appBar.addView(profileTile)
-        hero.addView(appBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        if (!tv) {
+            // Mobile top app bar: brand on the left, profile tile on the right (TV has these on the left rail).
+            val appBar = hbox().apply { setPadding(dp(20), topInset + dp(12), dp(16), 0) }
+            appBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(30), dp(30)))
+            appBar.addView(text("CosmiStream", 18f, Color.WHITE, tfBold).apply { setPadding(dp(10), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
+            val profileTile = avatar(activeProfile, 36, ring = false).apply { contentDescription = "Switch profile" }
+            clickable(profileTile) { renderProfileGate(fromShell = true) }
+            appBar.addView(profileTile)
+            hero.addView(appBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        }
 
-        val content = vbox().apply { setPadding(dp(22), 0, dp(22), dp(10)) }
+        val content = vbox().apply { setPadding(dp(if (tv) 28 else 22), 0, dp(22), dp(14)) }
         val segments = hbox().apply { setPadding(0, 0, dp(40), dp(18)) }
         val eyebrow = text("", 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.14f }
         val title = text("", 40f, Color.WHITE, tfBlack).apply {
@@ -1985,15 +2113,21 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun posterRow(items: List<ShowItem>): View {
+        val tv = isAndroidTv()
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(20), 0, dp(8), 0)
+            clipChildren = false
+            setPadding(dp(if (tv) 24 else 20), dp(if (tv) 8 else 0), dp(if (tv) 24 else 8), dp(if (tv) 10 else 0))
         }
-        val row = hbox()
-        val w = dp(128)
+        val row = hbox().apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val w = dp(if (tv) 144 else 128)
+        val gap = dp(if (tv) 16 else 12)
         for (item in items) {
-            row.addView(posterCard(item, w), lp(w, (w * 1.5f).toInt()) { marginEnd = dp(12) })
+            row.addView(posterCard(item, w), lp(w, (w * 1.5f).toInt()) { marginEnd = gap })
         }
         hsv.addView(row)
         return hsv
@@ -2005,6 +2139,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             foreground = focusRingForeground(16)
             contentDescription = item.title
         }
+        applyTvFocusScale(card)
         val art = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(Color.argb(200, 0, 0, 0), 0.55f)
             .setCornerRadius(dpf(16f))
@@ -2044,15 +2179,25 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun posterGrid(items: List<ShowItem>): View {
+        val tv = isAndroidTv()
         val sidePad = dp(20)
-        val gap = dp(12)
-        val widthDp = screenW() / resources.displayMetrics.density
-        val cols = maxOf(3, (widthDp / 150f).toInt())
-        val cellW = (screenW() - sidePad * 2 - gap * (cols - 1)) / cols
+        val gap = dp(if (tv) 16 else 12)
+        val availW = contentWidthPx()
+        val widthDp = availW / resources.displayMetrics.density
+        val cols = maxOf(3, (widthDp / (if (tv) 165f else 150f)).toInt())
+        val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
         val cellH = (cellW * 1.5f).toInt()
-        val grid = vbox().apply { setPadding(sidePad, dp(4), sidePad, 0) }
+        val grid = vbox().apply {
+            clipChildren = false
+            clipToPadding = false
+            setPadding(sidePad, dp(8), sidePad, dp(8))
+        }
         for (chunk in items.chunked(cols)) {
-            val row = hbox().apply { gravity = Gravity.TOP }
+            val row = hbox().apply {
+                gravity = Gravity.TOP
+                clipChildren = false
+                clipToPadding = false
+            }
             for ((i, item) in chunk.withIndex()) {
                 row.addView(posterCard(item, cellW), lp(cellW, cellH) { if (i > 0) marginStart = gap })
             }
@@ -5937,11 +6082,41 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildAppearancePage(body: LinearLayout) {
+        body.addView(groupLabel("Layout"))
+        val curMode = prefs.getString("ui_mode", "auto") ?: "auto"
+        val modeOptions = listOf("Auto", "TV", "Mobile")
+        val modeLabel = when (curMode) {
+            "tv" -> "TV"
+            "mobile" -> "Mobile"
+            else -> "Auto"
+        }
+        val modeCard = vbox().apply {
+            background = rounded(surfaceColor(), 20)
+            setPadding(dp(18), dp(14), dp(18), dp(16))
+        }
+        modeCard.addView(text("Interface layout", 15.5f, textColor(), tfBold))
+        modeCard.addView(text(
+            if (isAndroidTv()) "10-foot Android TV rail with overscan margins and D-pad focus zoom"
+            else "Compact mobile navigation bar (Auto switches to TV rail on Android TV)",
+            12.5f, mutedColor(), tfRegular
+        ).apply { setPadding(0, dp(3), 0, dp(12)) })
+        modeCard.addView(segmented(modeOptions, modeLabel) { picked ->
+            val v = when (picked) {
+                "TV" -> "tv"
+                "Mobile" -> "mobile"
+                else -> "auto"
+            }
+            prefs.edit().putString("ui_mode", v).apply()
+            renderShell()
+        })
+        body.addView(modeCard, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(8)) })
+
         body.addView(groupLabel("Themes"))
         val sidePad = dp(18)
         val gap = dp(12)
-        val cols = if (screenW() / resources.displayMetrics.density > 600) 4 else 2
-        val cellW = (screenW() - sidePad * 2 - gap * (cols - 1)) / cols
+        val availW = contentWidthPx()
+        val cols = if (availW / resources.displayMetrics.density > 600) 4 else 2
+        val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
         val grid = vbox().apply { setPadding(sidePad, 0, sidePad, dp(6)) }
         for (chunk in allThemes().chunked(cols)) {
             val r = hbox().apply { gravity = Gravity.TOP }
@@ -7077,8 +7252,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         stage.addView(spinner, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
 
         // region top bar
+        val tvPlayerPad = dp(if (isAndroidTv()) 32 else 20)
         val topBar = hbox().apply {
-            setPadding(dp(20), dp(16), dp(20), dp(34))
+            setPadding(tvPlayerPad, dp(if (isAndroidTv()) 22 else 16), tvPlayerPad, dp(34))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
         }
         val back = FrameLayout(this).apply {
@@ -7139,7 +7315,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region bottom controls
         var showRemainingTime = true
         val controls = vbox().apply {
-            setPadding(dp(20), dp(42), dp(20), dp(16))
+            setPadding(tvPlayerPad, dp(42), tvPlayerPad, dp(if (isAndroidTv()) 24 else 16))
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(215, 0, 0, 0), Color.TRANSPARENT))
         }
         val posText = text("0:00", 13f, white, tfBold)
@@ -9556,7 +9732,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.1.0-alpha.2"
+        private const val CURRENT_VERSION = "0.1.0-alpha.3"
         private const val HERO_ROTATE_MS = 8_000L
         private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
         private const val TAG_SHELL = "shell"
