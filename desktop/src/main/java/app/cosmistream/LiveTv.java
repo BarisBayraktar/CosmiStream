@@ -665,7 +665,7 @@ final class LiveTv {
       if (!chs.isEmpty()) {
         Path dest = configDir.resolve("live_uploaded.m3u");
         Files.createDirectories(dest.getParent());
-        Files.writeString(dest, text, StandardCharsets.UTF_8);
+        SecureFiles.writeString(dest, text); // IPTV playlists often embed user:password in their URLs
       }
       return new Object[]{chs, XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
@@ -878,8 +878,8 @@ final class LiveTv {
       if (picked == null) return;
       String fname = picked.getFileName() == null ? "guide.xml" : picked.getFileName().toString();
       try {
-        if (Files.size(picked) > XmltvEpg.MAX_XML_BYTES) {
-          app.showError("EPG file is too large (max 32 MB).");
+        if (Files.size(picked) > XmltvEpg.MAX_FILE_BYTES) {
+          app.showError("EPG file is too large (max 512 MB).");
           return;
         }
         Path dest = configDir.resolve("live_uploaded.epg");

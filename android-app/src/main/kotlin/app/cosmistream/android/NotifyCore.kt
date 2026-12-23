@@ -117,6 +117,47 @@ internal object NotifierConfig {
 
     fun isValidDeviceId(id: String?): Boolean = id != null && id.length == 32 && id.all { it in ALPHABET }
 
+    private const val KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+    /** Per-install device key: 32 random bytes as unpadded base64url (43 characters). */
+    fun newDeviceKey(random: SecureRandom = SecureRandom()): String {
+        val bytes = ByteArray(32)
+        random.nextBytes(bytes)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    fun isValidDeviceKey(key: String?): Boolean = key != null && key.length == 43 && key.all { it in KEY_ALPHABET }
+
+    /**
+     * True for a plain http:// notifier on a public host (the access token and follows would travel unencrypted).
+     * Loopback, private (RFC 1918 / ULA), link-local, `.local` / `.lan` / `.home.arpa` and single-label hosts count as LAN.
+     */
+    fun isInsecurePublicHttp(server: String): Boolean {
+        val uri = runCatching { URI(server) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("http", ignoreCase = true)) return false
+        val host = uri.host?.lowercase()?.trim('[', ']') ?: return false
+        return !isLanHost(host)
+    }
+
+    fun isLanHost(hostRaw: String): Boolean {
+        val host = hostRaw.lowercase().trim('[', ']')
+        if (host.isEmpty()) return true
+        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".lan") ||
+            host.endsWith(".home.arpa") || host.endsWith(".internal")) return true
+        val v4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").find(host)
+        if (v4 != null) {
+            val o = v4.groupValues.drop(1).map { it.toIntOrNull() ?: 999 }
+            if (o.any { it > 255 }) return false
+            return o[0] == 10 || o[0] == 127 || (o[0] == 172 && o[1] in 16..31) || (o[0] == 192 && o[1] == 168) ||
+                (o[0] == 169 && o[1] == 254) || (o[0] == 100 && o[1] in 64..127)
+        }
+        if (':' in host) {
+            return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")
+        }
+        // Single-label names ("nas", "raspberrypi") only resolve on the local network.
+        return '.' !in host
+    }
+
     /**
      * Normalises a user-entered notifier address: trims, adds https:// when no scheme is given, drops a trailing
      * slash. Returns null for anything that isn't a plain http(s) URL with a host.

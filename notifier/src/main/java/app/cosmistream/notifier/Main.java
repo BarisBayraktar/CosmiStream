@@ -39,7 +39,9 @@ public final class Main {
 
         Store store = Store.open(config.dataDir);
         KeyPair vapid = Store.loadOrCreateVapid(config.dataDir);
-        PushSender sender = new PushSender(vapid, config.vapidSubject, config.allowPrivateEndpoints);
+        PushSender sender = new PushSender(vapid, config.vapidSubject, config.allowPrivateEndpoints, config.allowedPorts);
+        long retentionMs = config.deviceRetentionDays * 24L * 60 * 60 * 1000;
+        expire(store, retentionMs);
         Cinemeta cinemeta = new Cinemeta(config.cinemetaBaseUrl, 250); // ~4 requests per second
         Checker checker = new Checker(store, sender, cinemeta, System::currentTimeMillis, config.upcomingHours);
         Api api = new Api(config, store, sender);
@@ -47,7 +49,8 @@ public final class Main {
 
         Log.info("CosmiStream notifier " + version() + " listening on " + config.bind + ":" + port
                 + ", data in " + config.dataDir.toAbsolutePath() + ", " + store.deviceCount() + " devices, check every "
-                + config.intervalMinutes + " min" + (config.allowPrivateEndpoints ? ", private endpoints allowed" : ""));
+                + config.intervalMinutes + " min, devices expire after " + config.deviceRetentionDays + " days"
+                + (config.allowPrivateEndpoints ? ", private endpoints allowed" : ""));
 
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "notifier-check");
@@ -56,6 +59,7 @@ public final class Main {
         });
         scheduler.scheduleWithFixedDelay(() -> {
             try {
+                expire(store, retentionMs);
                 long start = System.currentTimeMillis();
                 Checker.Stats s = checker.runCycle();
                 Log.info("check cycle done in " + (System.currentTimeMillis() - start) / 1000 + "s: " + s);
@@ -70,5 +74,15 @@ public final class Main {
             api.stop();
         }, "notifier-shutdown"));
         Thread.currentThread().join();
+    }
+
+    /** Deletes devices that have not refreshed their registration within the retention period. */
+    static void expire(Store store, long retentionMs) {
+        try {
+            int n = store.expireBefore(System.currentTimeMillis() - retentionMs);
+            if (n > 0) Log.info("expired " + n + " device(s) not updated in " + retentionMs / 86_400_000L + " days");
+        } catch (Exception e) {
+            Log.warn("device expiry failed: " + e.getClass().getName());
+        }
     }
 }

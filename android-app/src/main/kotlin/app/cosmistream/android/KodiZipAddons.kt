@@ -23,7 +23,9 @@ internal data class KodiZipAddon(
     val repoInfoUrl: String = "",
     val repoDatadirUrl: String = "",
     val zipPath: String = "",
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** https:// URL the ZIP was downloaded from (repo installs), so a backup can fetch it again. "" for uploads. */
+    val sourceUrl: String = ""
 ) {
     val isRepository: Boolean get() = repoInfoUrl.isNotBlank()
     val isVideoPlugin: Boolean get() =
@@ -171,7 +173,8 @@ internal object KodiZipAddons {
                 repoInfoUrl = clean(o.optString("repoInfoUrl")),
                 repoDatadirUrl = clean(o.optString("repoDatadirUrl")),
                 zipPath = clean(o.optString("zipPath")),
-                enabled = o.optBoolean("enabled", true)
+                enabled = o.optBoolean("enabled", true),
+                sourceUrl = clean(o.optString("sourceUrl"))
             )
         }
         return out
@@ -190,7 +193,8 @@ internal object KodiZipAddons {
                 .put("repoInfoUrl", a.repoInfoUrl)
                 .put("repoDatadirUrl", a.repoDatadirUrl)
                 .put("zipPath", a.zipPath)
-                .put("enabled", a.enabled))
+                .put("enabled", a.enabled)
+                .put("sourceUrl", a.sourceUrl))
         }
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LIST, arr.toString()).apply()

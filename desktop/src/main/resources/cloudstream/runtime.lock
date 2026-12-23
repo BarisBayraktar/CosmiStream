@@ -1,15 +1,16 @@
 # CloudStream plugin runtime for CosmiStream Desktop: CloudStream library (JVM) + dependencies + dex2jar.
 # Format: <sha256> <url>. Downloaded on first CloudStream use into ~/.config/cosmistream/cloudstream-runtime/.
 # Regenerate with desktop/cloudstream-bridge/update-runtime-lock.sh
+# Jackson pinned to 2.13.5 (library-jvm resolves 2.13.1: CVE-2022-42003/42004, CVE-2020-36518 DoS); re-apply after regenerating.
 bd34e3598f3e8bb2fce8cb4c72f6407740b164a0e4a31c0b0268034847b7d816 https://jitpack.io/com/github/Blatzar/NiceHttp/0.4.18/NiceHttp-0.4.18.jar
 27df182c520158ebdb87ce3d977c0fed9f1ba5f4a464328c577331787494d8e7 https://jitpack.io/com/github/recloudstream/cloudstream/library-jvm/master-e873fe0c2e-1/library-jvm-master-e873fe0c2e-1.jar
 d495881a322b3c72e5d43284afd7d7021520028ca8b7c6ba861e3fd8d90614d5 https://jitpack.io/com/github/TeamNewPipe/nanojson/e9d656ddb49a412a5a0a5d5ef20ca7ef09549996/nanojson-e9d656ddb49a412a5a0a5d5ef20ca7ef09549996.jar
 8c53b4b4fb25c8a2f5789ec00f0532fb337b91d6f0f384fd02efd1dc52e7fba9 https://jitpack.io/com/github/teamnewpipe/NewPipeExtractor/v0.26.3/NewPipeExtractor-v0.26.3.jar
 ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697 https://maven.google.com/androidx/annotation/annotation-jvm/1.10.0/annotation-jvm-1.10.0.jar
-ab607939d288e22bff4cb97acc6b25e841d82681f2bc40ce67bb35cb0ffdb06d https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.13.1/jackson-annotations-2.13.1.jar
-8be6935cd8f9673ac684a589aaa1caecd57dee7c37ed1443d17924325799003d https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.13.1/jackson-core-2.13.1.jar
-56cfbdc9e1736b5c56b43757f6cf546ee6d49393c79383c4e495c4f7047cb506 https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.13.1/jackson-databind-2.13.1.jar
-816d7e1341353c2cebc2bc4b7d02f6db677cb12f60d6e61328bab67f314463fd https://repo1.maven.org/maven2/com/fasterxml/jackson/module/jackson-module-kotlin/2.13.1/jackson-module-kotlin-2.13.1.jar
+80aea8ed7232db5040ced4b3f982f29da95bb3d802343dbf6fd82ccd98c21c4f https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.13.5/jackson-annotations-2.13.5.jar
+48f36a025311d0464ad8dda4512a20c79e279a9550f63f3179d731d94482474b https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.13.5/jackson-core-2.13.5.jar
+5fedb24b2356491815d18267f65da9a21dd67413345ad7795f221afa25c78984 https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.13.5/jackson-databind-2.13.5.jar
+cf02c93eef0b76f993ac2beaedd8b18b689e77582152e07accf16ca30fa65cb5 https://repo1.maven.org/maven2/com/fasterxml/jackson/module/jackson-module-kotlin/2.13.5/jackson-module-kotlin-2.13.5.jar
 0e316c317627280c253372e1c2bc5f0370992f3cfaa26b766eed7572439d9e3b https://repo1.maven.org/maven2/com/fleeksoft/charset/charset-jvm/0.0.8/charset-jvm-0.0.8.jar
 c3091155ee3acd8ff3a8274e52baf0f8e200cbad2fd440a121943bfceb7dc1f0 https://repo1.maven.org/maven2/com/fleeksoft/io/io-core-jvm/0.0.8/io-core-jvm-0.0.8.jar
 ec9c20bc08d0cb28293a38580c6fb107521b4fdb781c1251a3fdd0a7e8ff1f92 https://repo1.maven.org/maven2/com/fleeksoft/ksoup/ksoup-jvm/0.2.6/ksoup-jvm-0.2.6.jar

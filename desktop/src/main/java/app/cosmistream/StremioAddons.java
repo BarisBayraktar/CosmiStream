@@ -367,9 +367,11 @@ final class StremioAddons {
     List<String> lines = new ArrayList<>();
     for (Addon a : addons) {
       lines.add(a.manifestUrl());
-      Files.writeString(cacheFile(configDir, a.manifestUrl()), a.rawJson(), StandardCharsets.UTF_8);
+      SecureFiles.writeString(cacheFile(configDir, a.manifestUrl()), a.rawJson());
     }
-    Files.write(configDir.resolve("addons.txt"), lines, StandardCharsets.UTF_8);
+    // Add-on manifest URLs often embed debrid / API keys: owner-only.
+    SecureFiles.restrictDir(configDir.resolve("addons"));
+    SecureFiles.writeLines(configDir.resolve("addons.txt"), lines);
   }
 
   private static Path cacheFile(Path configDir, String url) {

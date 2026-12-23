@@ -252,7 +252,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val images by lazy { ImageLoader(imageExecutor, mainHandler, USER_AGENT) }
-    private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
+    private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
 
     private var activeTab = Tab.HOME
     private var settingsPage: String? = null
@@ -4483,7 +4483,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 task()
             } catch (t: Throwable) {
                 // Messages never contain the token; keep the log to the failure type and text.
-                Log.w(JF_LOG_TAG, "Jellyfin report failed: ${t.message}")
+                Log.w(JF_LOG_TAG, "Jellyfin report failed: ${LogRedact.text(t.message)}")
             }
         }
         return try {
@@ -6657,6 +6657,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 userField.requestFocus()
                 return@connect
             }
+            val normalized = runCatching { JellyfinClient.normalizeServer(server) }.getOrNull()
+            if (normalized != null && needsCleartextCredentialWarning(normalized)) {
+                warnCleartextCredentials(normalized, "Jellyfin") { connect() }
+                return@connect
+            }
             val request = ++jfFormRequest
             setBusy(true)
             setStatus("Connecting…", false)
@@ -7036,6 +7041,25 @@ class CosmiStreamActivity : AppCompatActivity() {
             refreshNotifyPage()
             return
         }
+        if (NotifierConfig.isInsecurePublicHttp(server)) {
+            val host = runCatching { Uri.parse(server).host }.getOrNull().orEmpty()
+            AlertDialog.Builder(this)
+                .setTitle("Unencrypted notifier address")
+                .setMessage(
+                    "$server uses plain http:// to a server outside your local network ($host). Your access token " +
+                        "and the titles you follow would travel unencrypted and could be read or changed on the way.\n\n" +
+                        "Put the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address."
+                )
+                .setPositiveButton("Connect anyway") { _, _ -> doNotifyConnect(server, token) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        doNotifyConnect(server, token)
+    }
+
+    private fun doNotifyConnect(server: String, token: String) {
+        if (notifyFormBusy) return
         val request = ++notifyFormRequest
         notifyFormBusy = true
         notifyFormStatus = "Contacting the notifier…" to false
@@ -7858,7 +7882,60 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    /** True when [url] is plain http:// to a public (non-LAN) host whose warning wasn't acknowledged yet. */
+    private fun needsCleartextCredentialWarning(url: String): Boolean {
+        if (!NotifierConfig.isInsecurePublicHttp(url)) return false
+        val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty().lowercase(Locale.ROOT)
+        return !prefs.getBoolean("$PREF_CLEARTEXT_CRED_ACK:$host", false)
+    }
+
+    /** Warns (once per host) that [service] credentials would cross the internet unencrypted; [onOk] continues. */
+    private fun warnCleartextCredentials(url: String, service: String, onOk: () -> Unit) {
+        val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty().lowercase(Locale.ROOT)
+        AlertDialog.Builder(this)
+            .setTitle("Unencrypted connection")
+            .setMessage(
+                "$host is not on your local network, but the address uses plain http://. Your $service username, " +
+                    "password and access token would be sent unencrypted and could be read by anyone on the way.\n\n" +
+                    "Use the server's https:// address if it has one."
+            )
+            .setPositiveButton("Continue anyway") { _, _ ->
+                prefs.edit().putBoolean("$PREF_CLEARTEXT_CRED_ACK:$host", true).apply()
+                onOk()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /**
+     * One-time notice before the first CloudStream repository / Kodi ZIP add-on: they are third-party code.
+     * Runs [onOk] right away once acknowledged.
+     */
+    private fun withAddonTrustAck(onOk: () -> Unit) {
+        if (prefs.getBoolean(PREF_ADDON_TRUST_ACK, false)) {
+            onOk()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Add-ons run code")
+            .setMessage(
+                "CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside " +
+                    "CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\n" +
+                    "Only add repositories and add-ons from sources you trust."
+            )
+            .setPositiveButton("I understand") { _, _ ->
+                prefs.edit().putBoolean(PREF_ADDON_TRUST_ACK, true).apply()
+                onOk()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun addCloudStreamRepo(raw: String) {
+        withAddonTrustAck { doAddCloudStreamRepo(raw) }
+    }
+
+    private fun doAddCloudStreamRepo(raw: String) {
         val ctx = applicationContext
         toast("Adding CloudStream repository…")
         runNet {
@@ -7880,6 +7957,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         install: Boolean,
         onStateChanged: ((busy: Boolean, installed: Boolean) -> Unit)? = null
     ) {
+        if (install && !prefs.getBoolean(PREF_ADDON_TRUST_ACK, false)) {
+            withAddonTrustAck { installCloudStreamPlugin(p, install, onStateChanged) }
+            return
+        }
         if (!csBusy.add(p.internalName)) return
         val ctx = applicationContext
         if (onStateChanged != null) onStateChanged(true, !install) else refreshCloudStreamPage()
@@ -8024,6 +8105,10 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun pickAndUploadKodiZip() {
+        withAddonTrustAck { doPickAndUploadKodiZip() }
+    }
+
+    private fun doPickAndUploadKodiZip() {
         onDocumentPicked = { uri ->
             if (uri != null) {
                 runNet {
@@ -8276,6 +8361,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         openKodiPluginBrowser(installed) { render() }
                                         return@tap
                                     }
+                                    withAddonTrustAck {
                                     installingId = ra.id
                                     statusMsg = "Installing ${ra.name}…"
                                     renderList()
@@ -8305,6 +8391,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                                 if (screenTag == tag) renderList()
                                             }
                                         }
+                                    }
                                     }
                                 }
                                 clickable(card) { onTap() }
@@ -8911,6 +8998,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     background = interactiveBg(accentColor(), 999)
                     setPadding(dp(16), dp(8), dp(16), dp(8))
                     clickable(this) {
+                        withAddonTrustAck {
                         text = "Installing…"
                         isEnabled = false
                         runNet {
@@ -8929,6 +9017,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     renderShell()
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -9482,6 +9571,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             )
         }
         optionRows.add(
+            toggleRow(
+                "Open router ports",
+                "Let torrents ask your router to forward a port (UPnP / NAT-PMP). Can find more peers, but exposes this device to incoming connections",
+                PREF_TORRENT_OPEN_PORTS, false
+            ) { applyTorrentProfileFromPrefs() }
+        )
+        optionRows.add(
             row("Transcode profile", "Decode / hardware pipeline override for incompatible or high-bitrate streams", trailing = valueText(curTranscode)) {
                 choose("Transcode profile", transcodeOpts, curTranscode) {
                     prefs.edit().putString("streaming_transcode_profile", transcodeOpts[it]).apply(); renderShell()
@@ -9494,7 +9590,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun applyTorrentProfileFromPrefs() {
         val profile = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
         val customConns = prefs.getString("streaming_custom_connections", "250")?.toIntOrNull() ?: 250
-        TorrentStreamer.configure(profile, customConns)
+        TorrentStreamer.configure(profile, customConns, prefs.getBoolean(PREF_TORRENT_OPEN_PORTS, false))
     }
 
     private fun probeStreamingServer(urlStr: String): Boolean {
@@ -10128,6 +10224,20 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var screenTag = ""
 
     private fun exportAndroidBackup() {
+        AlertDialog.Builder(this)
+            .setTitle("Keep this backup private")
+            .setMessage(
+                "The backup file contains your add-on configuration (add-on links can include debrid/API keys), " +
+                    "IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. " +
+                    "Passwords and account tokens are not included.\n\n" +
+                    "Store it somewhere private and don't share it."
+            )
+            .setPositiveButton("Export") { _, _ -> doExportAndroidBackup() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun doExportAndroidBackup() {
         val ts = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val suggested = "cosmistream-backup-$ts.json"
         if (isAndroidTv()) {
@@ -10201,20 +10311,84 @@ class CosmiStreamActivity : AppCompatActivity() {
             summary.kodiCount.takeIf { it > 0 }?.let { "$it Kodi" }
         ).joinToString(", ")
         val addonSummary = if (extraAddons.isNotEmpty()) "${summary.addonsCount} Stremio ($extraAddons)" else "${summary.addonsCount}"
+        // Add-ons that contain code (CloudStream .cs3 plugins, Kodi ZIPs) are listed one by one and need consent.
+        val csPlugins = BackupManager.extractBackedUpCloudStreamPlugins(rawJson) // https:// only
+        val kodiZips = BackupManager.extractEmbeddedKodiZips(rawJson)
+        val kodiDownloads = BackupManager.extractDownloadableKodiAddons(rawJson)
+        val csChecks = ArrayList<android.widget.CheckBox>()
+        val kodiChecks = ArrayList<android.widget.CheckBox>()
+        val kodiDlChecks = ArrayList<android.widget.CheckBox>()
+        val col = vbox().apply { setPadding(dp(24), dp(12), dp(24), dp(4)) }
+        col.addView(text(
+            "Source: ${summary.platform} (v${summary.appVersion})\n" +
+                "Profiles: ${summary.profilesCount} · Library: ${summary.libraryCount} · Add-ons: $addonSummary\n\n" +
+                "This replaces your current local library, profiles, themes, add-ons and settings.",
+            14f, textColor(), tfRegular
+        ))
+        if (csPlugins.isNotEmpty() || kodiZips.isNotEmpty() || kodiDownloads.isNotEmpty()) {
+            col.addView(text(
+                "Add-ons run code inside CosmiStream and can access your accounts. " +
+                    "Only restore backups you made yourself or fully trust.",
+                14f, Color.rgb(0xE5, 0x73, 0x73), tfBold
+            ).apply { setPadding(0, dp(14), 0, dp(6)) })
+            if (csPlugins.isNotEmpty()) {
+                col.addView(text("CloudStream plugins (downloaded again)", 13f, textColor(), tfMedium).apply { setPadding(0, dp(8), 0, 0) })
+                for (p in csPlugins) {
+                    val repo = p.repoName.ifBlank { "unknown repo" }
+                    val host = p.downloadHost().ifBlank { "?" }
+                    csChecks += android.widget.CheckBox(this).apply {
+                        text = "${p.name}\n$repo · from $host"
+                        isChecked = true
+                        setTextColor(textColor())
+                    }.also { col.addView(it) }
+                }
+            }
+            if (kodiZips.isNotEmpty()) {
+                col.addView(text("Kodi add-ons (ZIPs inside the backup)", 13f, textColor(), tfMedium).apply { setPadding(0, dp(8), 0, 0) })
+                for (k in kodiZips) {
+                    kodiChecks += android.widget.CheckBox(this).apply {
+                        text = "${k.name}\n${k.id}" + if (k.version.isNotBlank()) " · v${k.version}" else ""
+                        isChecked = true
+                        setTextColor(textColor())
+                    }.also { col.addView(it) }
+                }
+            }
+            if (kodiDownloads.isNotEmpty()) {
+                col.addView(text("Kodi add-ons (downloaded again)", 13f, textColor(), tfMedium).apply { setPadding(0, dp(8), 0, 0) })
+                for (k in kodiDownloads) {
+                    kodiDlChecks += android.widget.CheckBox(this).apply {
+                        text = "${k.name}\n${k.id}" + (if (k.version.isNotBlank()) " · v${k.version}" else "") + " · from ${k.host}"
+                        isChecked = true
+                        setTextColor(textColor())
+                    }.also { col.addView(it) }
+                }
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle("Restore backup?")
-            .setMessage(
-                "Source: ${summary.platform} (v${summary.appVersion})\n" +
-                    "Profiles: ${summary.profilesCount} · Library: ${summary.libraryCount} · Add-ons: $addonSummary\n\n" +
-                    "This replaces your current local library, profiles, themes, add-ons and settings."
-            )
+            .setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton("Restore") { _, _ ->
+                val allowedKodi = kodiZips.filterIndexed { i, _ -> kodiChecks[i].isChecked }
+                    .map { it.id.lowercase(Locale.ROOT) }.toSet()
+                val csToRestore = csPlugins.filterIndexed { i, _ -> csChecks[i].isChecked }
+                val kodiToDownload = kodiDownloads.filterIndexed { i, _ -> kodiDlChecks[i].isChecked }
                 runCatching {
-                    BackupManager.restoreBackup(prefs, rawJson, this)
+                    BackupManager.restoreBackup(prefs, rawJson, this, allowedKodi)
                     loadSavedState()
                     csCatalog = null
                     ReleaseNotifications.followsChanged(this)
-                    val csToRestore = BackupManager.extractBackedUpCloudStreamPlugins(rawJson)
+                    if (kodiToDownload.isNotEmpty()) {
+                        val ctx = applicationContext
+                        runNet {
+                            var ok = 0
+                            for (k in kodiToDownload) {
+                                if (runCatching { KodiRuntime.installFromZipUrl(ctx, k.url, k.id) }.isSuccess) ok++
+                            }
+                            mainHandler.post {
+                                if (!isDestroyed) toast("Restored $ok/${kodiToDownload.size} Kodi add-on(s)")
+                            }
+                        }
+                    }
                     if (csToRestore.isNotEmpty()) {
                         val ctx = applicationContext
                         val existing = app.cosmistream.android.cs.CsRepos.loadInstalled(ctx)
@@ -10715,15 +10889,29 @@ class CosmiStreamActivity : AppCompatActivity() {
             dlg.dismiss()
             onDocumentPicked = { uri ->
                 if (uri != null) {
-                    val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-                    if (bytes == null || bytes.size < 4 || bytes.size > XmltvEpg.MAX_XML_BYTES) {
-                        Toast.makeText(this, "Couldn't read XMLTV file (or > 24 MB)", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "guide.xml" } ?: "guide.xml"
-                        runCatching { uploadedEpgFile.writeBytes(bytes) }
-                        prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
-                        loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
-                        refresh()
+                    // Stream the pick straight to app storage off the UI thread: big guides must not be loaded into memory.
+                    val tmp = java.io.File(uploadedEpgFile.parentFile, uploadedEpgFile.name + ".part")
+                    runOfficial {
+                        val copied = runCatching {
+                            contentResolver.openInputStream(uri)?.use { input ->
+                                XmltvEpg.CappedInputStream(input, XmltvEpg.MAX_FILE_BYTES, "XMLTV file exceeds 512 MB").use { capped ->
+                                    tmp.outputStream().use { capped.copyTo(it, 64 * 1024) }
+                                }
+                            }
+                        }.getOrNull()
+                        val ok = copied != null && copied >= 4 && tmp.renameTo(uploadedEpgFile)
+                        if (!ok) tmp.delete()
+                        mainHandler.post {
+                            if (isDestroyed) return@post
+                            if (!ok) {
+                                Toast.makeText(this, "Couldn't read XMLTV file (or > 512 MB)", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "guide.xml" } ?: "guide.xml"
+                                prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
+                                loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
+                                refresh()
+                            }
+                        }
                     }
                 }
             }
@@ -10956,7 +11144,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         liveEpgStatus = "Loading $name…"
         liveEpgLoadedFrom = "local:epg"
         runOfficial {
-            val res = runCatching { XmltvEpg.parseBytes(file.readBytes()) }
+            val res = runCatching { XmltvEpg.parseFile(file) }
             mainHandler.post {
                 res.onSuccess { guide ->
                     liveEpgGuide = guide
@@ -11973,7 +12161,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun jfHandleError(message: String, httpStatus: Int): Boolean {
             val jf = jellyfin ?: return false
             if (player.positionMs > 0L) resumeMs = player.positionMs
-            Log.w(JF_LOG_TAG, "Jellyfin playback failed (HTTP $httpStatus, ${jf.playMethod}): $message")
+            Log.w(JF_LOG_TAG, "Jellyfin playback failed (HTTP $httpStatus, ${jf.playMethod}): ${LogRedact.text(message)}")
             if ((httpStatus == 401 || httpStatus == 403) && !jfApiKey) {
                 jfApiKey = true
                 jf.url = jf.client.withApiKey(jf.url)
@@ -12190,7 +12378,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (jellyfin != null && jfEp != null) {
                 val c = jellyfin.client
                 runJf {
-                    val next = runCatching { c.nextEpisode(jfEp) }.onFailure { Log.w(JF_LOG_TAG, "Next episode lookup failed: ${it.message}") }.getOrNull()
+                    val next = runCatching { c.nextEpisode(jfEp) }.onFailure { Log.w(JF_LOG_TAG, "Next episode lookup failed: ${LogRedact.text(it.message)}") }.getOrNull()
                     mainHandler.post {
                         if (isDestroyed || mpvPlayer !== player || next == null) return@post
                         jfNextEp = next
@@ -12422,8 +12610,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (prefs.getBoolean("torrent_notice_ack", false)) { onAccept(); return }
         AlertDialog.Builder(this)
             .setTitle("Torrent streaming")
-            .setMessage("This stream comes from a torrent. While it plays, your device downloads from and uploads to other peers, " +
-                "and your IP address is visible to them. You're responsible for making sure you're allowed to watch it.")
+            .setMessage("This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, " +
+                "and your public IP address is visible to every peer and to anyone monitoring the swarm. Consider using a trusted VPN. " +
+                "You're responsible for making sure you're allowed to watch it.")
             .setPositiveButton("Continue") { _, _ -> onAccept() }
             .setNeutralButton("Don't show again") { _, _ ->
                 prefs.edit().putBoolean("torrent_notice_ack", true).apply()
@@ -12529,6 +12718,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         }, lp(WRAP, WRAP) { marginStart = dp(8) })
         form.addView(btnRow, lp(MATCH, WRAP))
         body.addView(form, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(12)) })
+        body.addView(group(listOf(
+            toggleRow(
+                "Require encryption (TLS)",
+                "Refuse servers that can't encrypt the connection. syncplay.pl supports TLS; older self-hosted servers may not",
+                PREF_WT_REQUIRE_TLS, false
+            ),
+            toggleRow(
+                "Hide what I'm watching",
+                "Send a generic name instead of the movie or episode title to the server and room",
+                PREF_WT_HIDE_TITLE, false
+            )
+        ), hasIcons = false))
     }
 
     private fun connectAndroidWatchTogether(
@@ -12553,8 +12754,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 override fun positionMs(): Long = player.positionMs
                 override fun durationMs(): Long = player.durationMs
                 override fun isPaused(): Boolean = player.paused
-                override fun fileName(): String = mediaTitle
+                // Optional privacy: don't tell the Syncplay server / room what is being watched.
+                override fun fileName(): String =
+                    if (prefs.getBoolean(PREF_WT_HIDE_TITLE, false)) "CosmiStream video" else mediaTitle
             },
+            requireTls = prefs.getBoolean(PREF_WT_REQUIRE_TLS, false),
             listener = object : WatchTogetherClient.Listener {
                 override fun onConnected(room: String, username: String, members: List<String>) = mainHandler.post {
                     if (mpvPlayer !== player) return@post
@@ -12750,6 +12954,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 } else if (scheme == "https" && raw.substringBefore('?').endsWith("/manifest.json", ignoreCase = true)) {
                     promptInstallAddon(raw)
+                } else if (scheme == "http" || scheme == "https") {
+                    // Links from a browser / another app: confirm the host before contacting it.
+                    confirmExternalLink(uri)
                 } else {
                     if (scheme == "file") {
                         val p = uri.path
@@ -12773,6 +12980,22 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Handled once: a configuration change or Back must not replay it.
         intent.action = Intent.ACTION_MAIN
         intent.data = null
+    }
+
+    /** Asks before playing an http(s) video link handed over by another app (shows the host it will contact). */
+    private fun confirmExternalLink(uri: Uri) {
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: "unknown host"
+        val insecure = uri.scheme.equals("http", ignoreCase = true)
+        AlertDialog.Builder(this)
+            .setTitle("Play this link?")
+            .setMessage(
+                "Another app asked CosmiStream to play a video from:\n\n$host\n\n" +
+                    (if (insecure) "This link is not encrypted (http).\n\n" else "") +
+                    "Only continue if you trust this source. The server will see your IP address."
+            )
+            .setPositiveButton("Play") { _, _ -> openLocalMedia(uri, false) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** Confirms installing a Stremio add-on received from a browser stremio:// or manifest.json link. */
@@ -14679,6 +14902,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     // endregion
 
     companion object {
+        /** One-time acknowledgements of security notices. */
+        private const val PREF_ADDON_TRUST_ACK = "ack_addon_code_trust"
+        private const val PREF_CLEARTEXT_CRED_ACK = "ack_cleartext_credentials"
+        private const val PREF_WT_REQUIRE_TLS = "wt_require_tls"
+        private const val PREF_TORRENT_OPEN_PORTS = "torrent_open_router_ports"
+        private const val PREF_WT_HIDE_TITLE = "wt_hide_title"
         private const val PAGE_INTERFACE = "Interface"
         private const val PAGE_PROFILE = "Manage Profiles"
         private const val PAGE_THEME = "Themes"
@@ -14722,7 +14951,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.3.6"
+        private const val CURRENT_VERSION = "0.3.7"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

@@ -6,8 +6,13 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -24,6 +29,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Native Syncplay 1.x JSON-lines-over-TCP Watch Together client (compatible with syncplay.pl:8999
  * and self-hosted Syncplay servers). Synchronizes play/pause, seek position, room presence and chat
  * across Desktop, Android and Android TV without requiring an external Syncplay install.
+ *
+ * <p>Like the official client, it asks for opportunistic TLS ({@code {"TLS":{"startTLS":"send"}}}) before the
+ * Hello; when the server agrees the socket is upgraded with certificate and hostname verification. Servers without
+ * TLS keep working in plain text (the UI is told the connection is unencrypted).
  */
 final class WatchTogetherClient implements Closeable {
 
@@ -59,6 +68,9 @@ final class WatchTogetherClient implements Closeable {
   private volatile String assignedUsername;
   private volatile long suppressLocalUntilMs;
   private volatile double lastSentRtt;
+  private volatile boolean encrypted;
+
+  boolean isEncrypted() { return encrypted; }
 
   WatchTogetherClient(
       String server,
@@ -103,9 +115,22 @@ final class WatchTogetherClient implements Closeable {
   private void runLoop() {
     String disconnectReason = null;
     try {
-      Socket s = new Socket();
-      s.connect(new InetSocketAddress(serverHost, serverPort), 10_000);
-      s.setTcpNoDelay(true);
+      Socket s = openSocket();
+      String tlsReply;
+      try {
+        tlsReply = negotiateTls(s);
+      } catch (IOException ex) {
+        // Very old servers drop unknown commands: reconnect without asking for TLS.
+        closeQuietly();
+        s = openSocket();
+        tlsReply = "false";
+      }
+      if ("true".equals(tlsReply)) {
+        s = upgradeToTls(s);
+        encrypted = true;
+      } else {
+        listener.onNotice("Watch Together: " + serverHost + " doesn't support TLS \u2014 the connection is not encrypted");
+      }
       this.socket = s;
       this.writer = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
       sendHello();
@@ -124,6 +149,59 @@ final class WatchTogetherClient implements Closeable {
       closeQuietly();
       if (!closed) listener.onDisconnected(disconnectReason != null ? disconnectReason : "Disconnected");
     }
+  }
+
+  private Socket openSocket() throws IOException {
+    Socket s = new Socket();
+    s.connect(new InetSocketAddress(serverHost, serverPort), 10_000);
+    s.setTcpNoDelay(true);
+    this.socket = s;
+    return s;
+  }
+
+  /**
+   * Sends Syncplay's startTLS request and returns the server's answer ("true" / "false"); a server that answers
+   * with anything else, or not within a few seconds, is treated as "false".
+   */
+  private String negotiateTls(Socket s) throws IOException {
+    OutputStreamWriter w = new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8);
+    w.write(Json.write(Map.of("TLS", Map.of("startTLS", "send"))));
+    w.write("\r\n");
+    w.flush();
+    int prevTimeout = s.getSoTimeout();
+    s.setSoTimeout(5_000);
+    try {
+      // Read exactly one line byte-by-byte so nothing after it (the TLS handshake) is consumed.
+      InputStream in = s.getInputStream();
+      java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+      int b;
+      while ((b = in.read()) >= 0 && b != '\n') {
+        if (buf.size() > 64 * 1024) throw new IOException("Watch Together: oversized reply");
+        buf.write(b);
+      }
+      if (b < 0 && buf.size() == 0) throw new IOException("Connection closed during TLS negotiation");
+      Map<String, Object> msg = Json.obj(Json.parse(buf.toString(StandardCharsets.UTF_8).trim(), 64 * 1024));
+      Map<String, Object> tls = msg == null ? null : Json.obj(msg.get("TLS"));
+      String v = tls == null ? null : Json.str(tls, "startTLS");
+      if (tls == null && msg != null) handleLine(buf.toString(StandardCharsets.UTF_8)); // e.g. an Error notice
+      return "true".equalsIgnoreCase(v) ? "true" : "false";
+    } catch (SocketTimeoutException | Json.ParseException ex) {
+      return "false";
+    } finally {
+      s.setSoTimeout(prevTimeout);
+    }
+  }
+
+  private Socket upgradeToTls(Socket plain) throws IOException {
+    SSLSocket tls = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+        .createSocket(plain, serverHost, serverPort, true);
+    SSLParameters params = tls.getSSLParameters();
+    params.setEndpointIdentificationAlgorithm("HTTPS"); // verify the certificate matches serverHost
+    tls.setSSLParameters(params);
+    tls.setUseClientMode(true);
+    tls.startHandshake();
+    this.socket = tls;
+    return tls;
   }
 
   private void sendHello() {
@@ -293,13 +371,40 @@ final class WatchTogetherClient implements Closeable {
 
   void sendFileInfo() {
     if (!connected || closed) return;
-    String name = snapshot.fileName();
+    String name = safeFileName(snapshot.fileName());
     double dur = snapshot.durationSeconds();
     Map<String, Object> file = new LinkedHashMap<>();
-    file.put("name", name == null || name.isBlank() ? "CosmiStream" : name);
+    file.put("name", name.isBlank() ? "CosmiStream" : name);
     file.put("duration", Double.isNaN(dur) || dur <= 0 ? 0.0 : dur);
     file.put("size", 0);
     sendPacket(Map.of("Set", Map.of("file", file)));
+  }
+
+  /**
+   * What may be shared as the "file name": never a full URL or local path (they can carry tokens, user names or
+   * folder structure) - only the last path segment, without query or fragment.
+   */
+  static String safeFileName(String raw) {
+    if (raw == null) return "";
+    String s = raw.trim();
+    String lower = s.toLowerCase(Locale.ROOT);
+    boolean urlLike = lower.matches("^[a-z][a-z0-9+.-]*:.*");
+    if (urlLike || s.startsWith("/") || s.startsWith("~") || s.contains("\\") || s.matches("^[A-Za-z]:[\\\\/].*")) {
+      int cut = s.length();
+      for (char c : new char[]{'?', '#'}) {
+        int i = s.indexOf(c);
+        if (i >= 0 && i < cut) cut = i;
+      }
+      s = s.substring(0, cut);
+      while (s.endsWith("/") || s.endsWith("\\")) s = s.substring(0, s.length() - 1);
+      int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+      s = slash >= 0 ? s.substring(slash + 1) : (urlLike ? "" : s);
+      try {
+        s = java.net.URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
+      } catch (IllegalArgumentException ignored) {}
+    }
+    s = s.replaceAll("\\p{Cntrl}", " ").trim();
+    return s.length() > 200 ? s.substring(0, 200) : s;
   }
 
   void sendChat(String text) {

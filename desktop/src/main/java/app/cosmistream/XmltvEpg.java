@@ -1,7 +1,6 @@
 package app.cosmistream;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,9 +35,17 @@ import javax.xml.stream.XMLStreamReader;
  * or local files, with XXE-disabled StAX parsing and bounded decompression.
  */
 final class XmltvEpg {
-  static final int MAX_COMPRESSED_BYTES = 16 * 1024 * 1024;
-  static final int MAX_XML_BYTES = 32 * 1024 * 1024;
+  /** Download cap for a (usually gzipped) guide; the whole download is buffered in memory. */
+  static final int MAX_COMPRESSED_BYTES = 64 * 1024 * 1024;
+  /** Cap on a local guide file (plain or gzipped). */
+  static final long MAX_FILE_BYTES = 512L * 1024 * 1024;
+  /**
+   * Cap on uncompressed XML streamed through the parser. Guides are parsed as a stream and only programmes in a
+   * rolling window are kept, so memory stays bounded; this only stops a gzip bomb from burning CPU forever.
+   */
+  static final long MAX_XML_BYTES = 2L * 1024 * 1024 * 1024;
   private static final int MAX_PROGRAMMES = 250_000;
+  private static final int MAX_TEXT_CHARS = 2_000;
   private static final Pattern M3U_TVG_URL_RE =
       Pattern.compile("(?i)(?:url-tvg|x-tvg-url|tvg-url)\\s*=\\s*\"([^\"]+)\"");
   private static final Pattern PREFIX_RE =
@@ -235,29 +242,69 @@ final class XmltvEpg {
 
   static Guide readFile(Path file) throws IOException {
     if (file == null || !Files.isRegularFile(file)) throw new IOException("EPG file not found");
-    if (Files.size(file) > MAX_XML_BYTES) throw new IOException("EPG file is larger than 32 MB");
-    return parseBytes(Files.readAllBytes(file));
+    if (Files.size(file) > MAX_FILE_BYTES) throw new IOException("EPG file is larger than 512 MB");
+    try (InputStream in = new java.io.BufferedInputStream(Files.newInputStream(file))) {
+      return parseStream(in);
+    }
   }
 
   static Guide parseBytes(byte[] raw) throws IOException {
     if (raw == null || raw.length < 4) return Guide.EMPTY;
-    byte[] xmlBytes = raw;
-    if ((raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B) {
-      try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw))) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[16 * 1024];
-        int total = 0;
-        int n;
-        while ((n = gz.read(buf)) >= 0) {
-          total += n;
-          if (total > MAX_XML_BYTES) throw new IOException("Uncompressed XMLTV file exceeds 32 MB limit");
-          out.write(buf, 0, n);
-        }
-        xmlBytes = out.toByteArray();
-      }
+    return parseStream(new ByteArrayInputStream(raw));
+  }
+
+  /** Parses a plain or gzipped XMLTV stream without buffering the uncompressed XML. */
+  static Guide parseStream(InputStream raw) throws IOException {
+    InputStream in = raw.markSupported() ? raw : new java.io.BufferedInputStream(raw);
+    in.mark(2);
+    int b0 = in.read();
+    int b1 = in.read();
+    in.reset();
+    if (b0 < 0 || b1 < 0) return Guide.EMPTY;
+    InputStream xml = (b0 == 0x1F && b1 == 0x8B) ? new GZIPInputStream(in, 64 * 1024) : in;
+    try (InputStream capped = new CappedInputStream(xml, MAX_XML_BYTES)) {
+      return parseXml(capped);
     }
-    try (InputStream in = new ByteArrayInputStream(xmlBytes)) {
-      return parseXml(in);
+  }
+
+  /** Fails once more than {@code max} bytes have been read. */
+  private static final class CappedInputStream extends java.io.FilterInputStream {
+    private final long max;
+    private long total;
+
+    CappedInputStream(InputStream in, long max) {
+      super(in);
+      this.max = max;
+    }
+
+    private void count(long n) throws IOException {
+      if (n > 0 && (total += n) > max) throw new IOException("Uncompressed XMLTV guide exceeds 2 GB");
+    }
+
+    @Override
+    public int read() throws IOException {
+      int b = super.read();
+      if (b >= 0) count(1);
+      return b;
+    }
+
+    @Override
+    public int read(byte[] b, int off, int len) throws IOException {
+      int n = super.read(b, off, len);
+      count(n);
+      return n;
+    }
+
+    @Override
+    public long skip(long n) throws IOException {
+      long k = super.skip(n);
+      count(k);
+      return k;
+    }
+
+    @Override
+    public boolean markSupported() {
+      return false;
     }
   }
 
@@ -406,7 +453,12 @@ final class XmltvEpg {
     while (r.hasNext()) {
       int ev = r.next();
       if (ev == XMLStreamConstants.CHARACTERS || ev == XMLStreamConstants.CDATA) {
-        sb.append(r.getText());
+        // Cap each text field: one giant <desc> must not exhaust memory.
+        int room = MAX_TEXT_CHARS - sb.length();
+        if (room > 0) {
+          String t = r.getText();
+          sb.append(t, 0, Math.min(t.length(), room));
+        }
       } else if (ev == XMLStreamConstants.END_ELEMENT) {
         break;
       }

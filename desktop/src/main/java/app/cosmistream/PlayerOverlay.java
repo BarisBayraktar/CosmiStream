@@ -1879,7 +1879,10 @@ final class PlayerOverlay extends JPanel {
           @Override public double positionSeconds() { return Double.isNaN(pos) ? 0.0 : pos; }
           @Override public double durationSeconds() { return Double.isNaN(duration) ? 0.0 : duration; }
           @Override public boolean isPaused() { return paused; }
-          @Override public String fileName() { return title; }
+          // Settings -> Watch Together -> "Hide what I'm watching" sends a generic name instead of the title.
+          @Override public String fileName() {
+            return "true".equalsIgnoreCase(prefs.getProperty("wt.hideTitle", "false")) ? "" : title;
+          }
         },
         new WatchTogetherClient.Listener() {
           @Override public void onConnected(String r, String u, List<String> mems) {

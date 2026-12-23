@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,10 @@ public final class Api {
     private static final Pattern DEVICE_PATH = Pattern.compile("/v1/devices/([A-Za-z0-9_-]{8,64})(/test)?/?");
     private static final Pattern FOLLOW_ID = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
     private static final Pattern LANG = Pattern.compile("[A-Za-z]{2,3}([_-][A-Za-z0-9]{1,8}){0,3}");
+    /** Per-device secret: 32 random bytes, base64url without padding (43 characters). */
+    public static final String DEVICE_KEY_HEADER = "X-CosmiStream-Device-Key";
+    private static final Pattern DEVICE_KEY = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final long DAY_MS = 24L * 60 * 60 * 1000;
 
     /** An error with an HTTP status and a client-safe message. */
     static final class ApiError extends Exception {
@@ -49,6 +54,7 @@ public final class Api {
     private final Store store;
     private final PushSender sender;
     private final byte[] tokenHash;
+    private final RateLimiter testLimiter;
     private HttpServer server;
     private ExecutorService executor;
 
@@ -57,6 +63,8 @@ public final class Api {
         this.store = store;
         this.sender = sender;
         this.tokenHash = sha256(config.token);
+        this.testLimiter = new RateLimiter(config.testMinIntervalSeconds * 1000L, config.testGlobalPerMinute, 60_000,
+                System::currentTimeMillis);
     }
 
     public synchronized int start() throws IOException {
@@ -90,7 +98,9 @@ public final class Api {
             body.put("error", e.getMessage());
             body.putAll(e.extra);
         } catch (Exception e) {
-            Log.warn("internal error on " + ex.getRequestMethod() + " " + ex.getRequestURI().getPath() + ": " + e);
+            // Never log the full path (it contains the device id) or exception details that may echo input.
+            Log.warn("internal error on " + ex.getRequestMethod() + " " + redactPath(ex.getRequestURI().getPath())
+                    + ": " + e.getClass().getName());
             status = 500;
             body = new LinkedHashMap<>();
             body.put("ok", false);
@@ -129,16 +139,23 @@ public final class Api {
             Matcher dm = DEVICE_PATH.matcher(path);
             if (!dm.matches()) throw new ApiError(400, "deviceId must be 8-64 characters of [A-Za-z0-9_-]");
             String deviceId = dm.group(1);
+            String keyHash = deviceKeyHash(ex);
             if (dm.group(2) != null) {
                 requireMethod(ex, method, "POST");
                 drainBody(ex);
-                return test(deviceId);
+                return test(ex, deviceId, keyHash);
             }
-            if (method.equals("PUT")) return upsert(deviceId, readBody(ex));
+            if (method.equals("PUT")) return upsert(deviceId, keyHash, readBody(ex));
             if (method.equals("DELETE")) {
                 drainBody(ex);
-                store.delete(deviceId);
-                Log.info("device " + Log.dev(deviceId) + " unregistered");
+                synchronized (store) {
+                    Store.Device d = store.get(deviceId);
+                    if (d != null) {
+                        authorizeDevice(d, keyHash);
+                        store.delete(deviceId);
+                        Log.info("device " + Log.dev(deviceId) + " unregistered");
+                    }
+                }
                 return ok();
             }
             ex.getResponseHeaders().set("Allow", "PUT, DELETE");
@@ -149,7 +166,7 @@ public final class Api {
 
     // ---------------------------------------------------------------- handlers
 
-    private Map<String, Object> upsert(String deviceId, String json) throws Exception {
+    private Map<String, Object> upsert(String deviceId, String keyHash, String json) throws Exception {
         Map<String, Object> req;
         try {
             req = Json.parseObject(json);
@@ -158,7 +175,7 @@ public final class Api {
         }
         String endpoint = Json.str(req, "endpoint");
         try {
-            EndpointGuard.validate(endpoint, config.allowPrivateEndpoints);
+            EndpointGuard.validate(endpoint, config.allowPrivateEndpoints, config.allowedPorts);
         } catch (IllegalArgumentException e) {
             throw new ApiError(400, e.getMessage());
         }
@@ -204,38 +221,51 @@ public final class Api {
             follows.put(follow.key(), follow);
         }
 
-        boolean isNew = !store.exists(deviceId);
-        if (isNew && store.deviceCount() >= config.maxDevices) {
-            throw new ApiError(403, "device limit reached (NOTIFIER_MAX_DEVICES=" + config.maxDevices + ")");
+        long now = System.currentTimeMillis();
+        boolean isNew;
+        boolean bound;
+        int n;
+        synchronized (store) { // check-and-write atomically (Store methods lock on the store as well)
+            Store.Device existing = store.get(deviceId);
+            isNew = existing == null;
+            if (existing != null) authorizeDevice(existing, keyHash);
+            if (isNew && store.deviceCount() >= config.maxDevices) {
+                // Make room by expiring stale registrations before refusing.
+                int expired = store.expireBefore(now - config.deviceRetentionDays * DAY_MS);
+                if (expired > 0) Log.info("expired " + expired + " stale device(s) to make room");
+                if (store.deviceCount() >= config.maxDevices) {
+                    throw new ApiError(403, "device limit reached (NOTIFIER_MAX_DEVICES=" + config.maxDevices + ")");
+                }
+            }
+            bound = keyHash != null && (existing == null || existing.keyHash == null);
+            n = store.upsert(deviceId, endpoint, p256dh, auth, lang, follows.values(), keyHash, now);
         }
-        int n = store.upsert(deviceId, endpoint, p256dh, auth, lang, follows.values(), System.currentTimeMillis());
         Log.info("device " + Log.dev(deviceId) + (isNew ? " registered" : " updated") + " via "
-                + Log.endpointHost(endpoint) + " with " + n + " follows");
+                + Log.endpointHost(endpoint) + " with " + n + " follows" + (bound ? " (device key bound)" : ""));
         Map<String, Object> m = ok();
         m.put("follows", n);
         return m;
     }
 
-    private Map<String, Object> test(String deviceId) throws Exception {
+    private Map<String, Object> test(HttpExchange ex, String deviceId, String keyHash) throws Exception {
         Store.Device d = store.get(deviceId);
         if (d == null) throw new ApiError(404, "device not registered");
+        authorizeDevice(d, keyHash);
+        long wait = testLimiter.tryAcquire(deviceId);
+        if (wait > 0) {
+            ex.getResponseHeaders().set("Retry-After", String.valueOf(wait));
+            throw new ApiError(429, "too many test pushes; retry in " + wait + " s");
+        }
         PushSender.Result r = sender.send(d.endpoint, d.p256dh, d.auth, Payloads.test());
         if (r.ok()) {
             Log.info("test push delivered to device " + Log.dev(deviceId));
             return ok();
         }
-        ApiError err;
-        if (r.status > 0) {
-            boolean gone = r.gone();
-            if (gone) store.deleteIfEndpoint(d.id, d.endpoint);
-            err = new ApiError(502, "push endpoint returned HTTP " + r.status
-                    + (gone ? " (subscription gone; device removed)" : ""));
-            err.extra.put("status", r.status);
-        } else {
-            err = new ApiError(502, "push delivery failed: " + r.error);
-        }
-        Log.warn("test push to device " + Log.dev(deviceId) + " via " + Log.endpointHost(d.endpoint) + " failed: " + r);
-        throw err;
+        if (r.gone()) store.deleteIfEndpoint(d.id, d.endpoint);
+        Log.warn("test push to device " + Log.dev(deviceId) + " via " + Log.endpointHost(d.endpoint) + " failed: " + r
+                + (r.gone() ? " (subscription gone; device removed)" : ""));
+        // Generic on purpose: distributor status codes / exception names must not become an SSRF oracle.
+        throw new ApiError(502, "delivery failed");
     }
 
     // ---------------------------------------------------------------- helpers
@@ -249,6 +279,33 @@ public final class Api {
             ex.getResponseHeaders().set("WWW-Authenticate", "Bearer");
             throw new ApiError(401, "unauthorized");
         }
+    }
+
+    /** SHA-256 (base64url) of a well-formed {@value #DEVICE_KEY_HEADER}, null when absent; 400 when malformed. */
+    private static String deviceKeyHash(HttpExchange ex) throws ApiError {
+        String k = ex.getRequestHeaders().getFirst(DEVICE_KEY_HEADER);
+        if (k == null) return null;
+        k = k.trim();
+        if (!DEVICE_KEY.matcher(k).matches()) {
+            throw new ApiError(400, DEVICE_KEY_HEADER + " must be 43 base64url characters (32 random bytes)");
+        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(sha256(k));
+    }
+
+    /** A device bound to a key requires the matching key (constant-time); unbound (legacy) devices pass. */
+    private static void authorizeDevice(Store.Device d, String keyHash) throws ApiError {
+        if (d.keyHash == null) return;
+        byte[] want = d.keyHash.getBytes(StandardCharsets.US_ASCII);
+        byte[] got = (keyHash == null ? "" : keyHash).getBytes(StandardCharsets.US_ASCII);
+        if (!MessageDigest.isEqual(want, got) || keyHash == null) throw new ApiError(403, "device key mismatch");
+    }
+
+    /** The request path with any device id shortened (see {@link Log#dev}). */
+    static String redactPath(String path) {
+        String p = path == null ? "" : path.replaceAll("[^\\x21-\\x7e]", "?");
+        Matcher m = Pattern.compile("^/v1/devices/([^/]+)(.*)$").matcher(p);
+        if (m.matches()) return "/v1/devices/" + Log.dev(m.group(1)) + (m.group(2).length() > 16 ? "…" : m.group(2));
+        return p.length() > 32 ? p.substring(0, 32) + "…" : p;
     }
 
     private static void requireMethod(HttpExchange ex, String method, String expected) throws ApiError {

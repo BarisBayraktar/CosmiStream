@@ -9,7 +9,10 @@
 package app.cosmistream.notifier;
 
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** Runtime configuration, read from environment variables. */
 public final class Config {
@@ -26,10 +29,31 @@ public final class Config {
     public final String cinemetaBaseUrl;
     public final long upcomingHours;
     public final boolean debug;
+    /** Ports allowed for push endpoints when private endpoints are not allowed (default: 443 only). */
+    public final Set<Integer> allowedPorts;
+    /** Devices whose registration was not refreshed (PUT) for this many days are deleted. */
+    public final int deviceRetentionDays;
+    /** Minimum seconds between two test pushes to the same device. */
+    public final int testMinIntervalSeconds;
+    /** Maximum test pushes per minute across all devices. */
+    public final int testGlobalPerMinute;
+
+    public static final int DEFAULT_RETENTION_DAYS = 180;
+    public static final int DEFAULT_TEST_INTERVAL_SECONDS = 30;
+    public static final int DEFAULT_TEST_GLOBAL_PER_MINUTE = 10;
 
     public Config(String token, String bind, int port, Path dataDir, long intervalMinutes, long initialDelaySeconds,
                   String vapidSubject, boolean allowPrivateEndpoints, int maxDevices, int maxFollowsPerDevice,
                   String cinemetaBaseUrl, long upcomingHours, boolean debug) {
+        this(token, bind, port, dataDir, intervalMinutes, initialDelaySeconds, vapidSubject, allowPrivateEndpoints,
+                maxDevices, maxFollowsPerDevice, cinemetaBaseUrl, upcomingHours, debug, EndpointGuard.DEFAULT_PORTS,
+                DEFAULT_RETENTION_DAYS, DEFAULT_TEST_INTERVAL_SECONDS, DEFAULT_TEST_GLOBAL_PER_MINUTE);
+    }
+
+    public Config(String token, String bind, int port, Path dataDir, long intervalMinutes, long initialDelaySeconds,
+                  String vapidSubject, boolean allowPrivateEndpoints, int maxDevices, int maxFollowsPerDevice,
+                  String cinemetaBaseUrl, long upcomingHours, boolean debug, Set<Integer> allowedPorts,
+                  int deviceRetentionDays, int testMinIntervalSeconds, int testGlobalPerMinute) {
         this.token = token;
         this.bind = bind;
         this.port = port;
@@ -44,6 +68,10 @@ public final class Config {
                 ? cinemetaBaseUrl.substring(0, cinemetaBaseUrl.length() - 1) : cinemetaBaseUrl;
         this.upcomingHours = upcomingHours;
         this.debug = debug;
+        this.allowedPorts = Collections.unmodifiableSet(new TreeSet<>(allowedPorts));
+        this.deviceRetentionDays = deviceRetentionDays;
+        this.testMinIntervalSeconds = testMinIntervalSeconds;
+        this.testGlobalPerMinute = testGlobalPerMinute;
     }
 
     public static Config fromEnv(Map<String, String> env) {
@@ -68,7 +96,30 @@ public final class Config {
                 2000,
                 env.getOrDefault("NOTIFIER_CINEMETA_URL", "https://v3-cinemeta.strem.io"),
                 intEnv(env, "NOTIFIER_UPCOMING_HOURS", 24, 1, 24 * 14),
-                "debug".equalsIgnoreCase(env.getOrDefault("NOTIFIER_LOG_LEVEL", "info").trim()));
+                "debug".equalsIgnoreCase(env.getOrDefault("NOTIFIER_LOG_LEVEL", "info").trim()),
+                portsEnv(env, "NOTIFIER_ALLOWED_PORTS"),
+                intEnv(env, "NOTIFIER_DEVICE_RETENTION_DAYS", DEFAULT_RETENTION_DAYS, 7, 3650),
+                intEnv(env, "NOTIFIER_TEST_INTERVAL_SECONDS", DEFAULT_TEST_INTERVAL_SECONDS, 1, 86400),
+                intEnv(env, "NOTIFIER_TEST_GLOBAL_PER_MINUTE", DEFAULT_TEST_GLOBAL_PER_MINUTE, 1, 10_000));
+    }
+
+    private static Set<Integer> portsEnv(Map<String, String> env, String name) {
+        String v = env.get(name);
+        if (v == null || v.isBlank()) return EndpointGuard.DEFAULT_PORTS;
+        Set<Integer> out = new TreeSet<>();
+        for (String part : v.split(",")) {
+            String p = part.trim();
+            if (p.isEmpty()) continue;
+            try {
+                int n = Integer.parseInt(p);
+                if (n < 1 || n > 65535) throw new NumberFormatException();
+                out.add(n);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException(name + " must be a comma-separated list of ports (1-65535)");
+            }
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException(name + " must list at least one port");
+        return out;
     }
 
     private static int intEnv(Map<String, String> env, String name, int def, int min, int max) {

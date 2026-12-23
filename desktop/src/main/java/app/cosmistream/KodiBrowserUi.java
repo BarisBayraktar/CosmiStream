@@ -253,6 +253,7 @@ final class KodiBrowserUi {
   }
 
   private void installAndOpenRepoAddon(KodiRuntime.RepoAddon ra) {
+    if (!app.confirmAddonTrustOnce("Install the Kodi add-on \u201C" + ra.name() + "\u201D?")) return;
     int gen = loadGen.incrementAndGet();
     List<KodiRuntime.RepoAddon> catalogSnapshot = List.copyOf(currentRepoAddons);
     setStatus("Installing " + ra.name() + " and dependencies…", false);

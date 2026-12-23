@@ -167,6 +167,14 @@ public final class CosmiStream {
       return;
     }
     launchArgs = List.of(args);
+    // The config dir holds add-on URLs with API keys, tokens and backups: owner-only (0700).
+    try {
+      SecureFiles.ownerOnlyDir(CONFIG_DIR);
+      SecureFiles.restrict(CONFIG_DIR.resolve("addons.txt"));
+      SecureFiles.restrict(WEB_SOURCES_FILE);
+      SecureFiles.restrict(PLAYBACK_PREFS_FILE);
+      if (Files.isDirectory(BackupManager.backupsDir(CONFIG_DIR))) SecureFiles.restrictDir(BackupManager.backupsDir(CONFIG_DIR));
+    } catch (IOException ignored) {}
     Properties startPrefs = loadPrefs();
     Theme.ZOOM = effectiveZoom(startPrefs); // before any UI is built
     Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
@@ -471,7 +479,7 @@ public final class CosmiStream {
           ));
         }
       }
-      Files.write(WEB_SOURCES_FILE, lines, StandardCharsets.UTF_8);
+      SecureFiles.writeLines(WEB_SOURCES_FILE, lines);
     } catch (IOException ignored) {}
   }
 
@@ -529,6 +537,8 @@ public final class CosmiStream {
     startIpcServer();
     handleLaunchArgs();
     CloudflareSolver.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
+    PluginSandbox.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
+    KodiRuntime.dependencyConsent = this::confirmKodiDependencies;
     Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
     folderProbe.setDaemon(true);
     folderProbe.start();
@@ -2672,6 +2682,17 @@ public final class CosmiStream {
         if (key.equals("tr") && sources.size() < 20) sources.add("tracker:" + val);
         if (key.equals("dn") && !val.isBlank()) name = val;
       }
+      // Magnets also arrive from other apps (x-scheme-handler/magnet, command line, single-instance IPC): never
+      // join a swarm without the user seeing what it is.
+      String shownName = name.length() > 160 ? name.substring(0, 160) + "\u2026" : name;
+      shownName = shownName.replaceAll("\\p{Cntrl}", " ");
+      int ok = JOptionPane.showConfirmDialog(frame,
+          "Stream this torrent?\n\nName: " + shownName + "\nInfo hash: " + hash
+              + "\nTrackers: " + sources.size()
+              + "\n\nBitTorrent is peer-to-peer: other peers and trackers will see your IP address "
+              + "(use a VPN if that matters to you).",
+          "Open Magnet Link", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+      if (ok != JOptionPane.OK_OPTION) return true;
       playTorrent(name, new StremioAddons.Stream("Magnet", name, name, null, hash, null, sources), null);
       return true;
     }
@@ -8914,6 +8935,7 @@ public final class CosmiStream {
   }
 
   private static String queryStremioSchemeHandler() {
+    if (AutoUpdateClient.detectMode() == AutoUpdateClient.PackageMode.FLATPAK) return ""; // no host access
     try {
       List<String> cmd = AutoUpdateClient.detectMode() == AutoUpdateClient.PackageMode.FLATPAK
           ? List.of("flatpak-spawn", "--host", "xdg-mime", "query", "default", "x-scheme-handler/stremio")
@@ -9386,6 +9408,7 @@ public final class CosmiStream {
   private void uploadKodiZipAddon() {
     Path zip = FilePicker.openFile(frame, "Upload Kodi Add-on ZIP", null, "Kodi Add-on ZIP (*.zip)", "zip");
     if (zip == null) return;
+    if (!confirmAddonTrustOnce("Install a Kodi add-on ZIP?")) return;
     Thread t = new Thread(() -> {
       KodiZipAddons.KodiZipAddon imported = null;
       String err = null;
@@ -9492,6 +9515,25 @@ public final class CosmiStream {
         List.of("SNI Bypass"), "Network",
         "Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.",
         List.of(sniToggle)));
+    list.add(Box.createVerticalStrut(10));
+    // Plugin sandbox status (detection runs a quick bubblewrap / portal probe once, so fill it in off the EDT).
+    JPanel sandboxSlot = new JPanel(new BorderLayout());
+    sandboxSlot.setOpaque(false);
+    sandboxSlot.setAlignmentX(Component.LEFT_ALIGNMENT);
+    list.add(sandboxSlot);
+    Thread sandboxProbe = new Thread(() -> {
+      String id = PluginSandbox.status();
+      String text = PluginSandbox.describe();
+      boolean ok = PluginSandbox.isolated();
+      SwingUtilities.invokeLater(() -> {
+        sandboxSlot.add(addonCard(Theme.Icon.INFO, "Plugin sandbox", "",
+            List.of(ok ? "Isolated" : "Not isolated", id), "Kodi add-ons & CloudStream plugins", text, List.of()));
+        sandboxSlot.revalidate();
+        sandboxSlot.repaint();
+      });
+    }, "cosmistream-sandbox-status");
+    sandboxProbe.setDaemon(true);
+    sandboxProbe.start();
     list.add(Box.createVerticalStrut(18));
 
     JLabel extSec = new JLabel("CLOUDSTREAM EXTENSIONS (.CS3)");
@@ -9691,6 +9733,7 @@ public final class CosmiStream {
         showError("Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.");
         return;
       }
+      if (!confirmAddonTrustOnce("Add a CloudStream repository?")) return;
       add.setEnabled(false);
       add.setText("Adding\u2026");
       Thread t = new Thread(() -> {
@@ -9727,6 +9770,7 @@ public final class CosmiStream {
   private void uploadCloudStreamCs3() {
     Path file = FilePicker.openFile(frame, "Upload CloudStream Extension (.cs3)", null, "CloudStream Extension (*.cs3)", "cs3");
     if (file == null) return;
+    if (!confirmAddonTrustOnce("Install a CloudStream .cs3 extension?")) return;
     Thread t = new Thread(() -> {
       try {
         CloudStreamRepos.Plugin imported = CloudStreamRepos.importLocalCs3(CONFIG_DIR, file);
@@ -9970,6 +10014,7 @@ public final class CosmiStream {
       } else if (e.transportUrl().endsWith(".zip")) {
         Theme.PillButton inst = new Theme.PillButton("Install", Theme.PillButton.Style.PRIMARY_GOLD).compact();
         inst.addActionListener(ev -> {
+          if (!confirmAddonTrustOnce("Install the Kodi add-on \u201C" + e.name() + "\u201D?")) return;
           inst.setEnabled(false);
           inst.setText("Installing…");
           Thread t = new Thread(() -> {
@@ -10669,7 +10714,8 @@ public final class CosmiStream {
     Theme.PillButton backupNowBtn = new Theme.PillButton("Backup Now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
     backupNowBtn.addActionListener(e -> exportBackupDialog());
     addRow(dataCard, settingsRow("Export Backup",
-        "Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file", backupNowBtn));
+        "Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file. "
+            + "It includes add-on configuration keys (e.g. debrid) \u2014 keep it private", backupNowBtn));
 
     Theme.PillButton restoreFileBtn = new Theme.PillButton("Restore File\u2026", Theme.PillButton.Style.OUTLINE).compact();
     restoreFileBtn.addActionListener(e -> importBackupFromFileDialog());
@@ -10707,7 +10753,9 @@ public final class CosmiStream {
         BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id());
         prefs.setProperty("backup.last_at", String.valueOf(System.currentTimeMillis()));
         savePrefs();
-        showThemedInfo("Backup Saved", "Exported backup to:\n" + dest);
+        showThemedInfo("Backup Saved", "Exported backup to:\n" + dest + "\n\n"
+            + "Keep this file private: it contains your add-ons' configuration (add-on URLs can include "
+            + "debrid / API keys). It was saved readable by your user only.");
         return;
       } catch (java.nio.file.FileSystemException ex) { // incl. AccessDenied, read-only FS
         // Typically the Flatpak sandbox: home is read-only except Documents, Downloads and Videos.
@@ -10767,12 +10815,115 @@ public final class CosmiStream {
           s.platform(), s.appVersion(), s.profilesCount(), s.libraryCount(), s.watchedCount(), s.addonsCount());
       int ok = JOptionPane.showConfirmDialog(frame, msg, "Restore Backup", JOptionPane.YES_NO_OPTION);
       if (ok != JOptionPane.YES_OPTION) return;
-      String themeId = BackupManager.restoreBackup(CONFIG_DIR, file);
+      Set<String> chosenAddons = chooseAddonsToRestore(BackupManager.listAddons(file));
+      if (chosenAddons == null) return; // cancelled
+      String themeId = BackupManager.restoreBackup(CONFIG_DIR, file, chosenAddons);
       reloadAfterRestore(themeId);
       showThemedInfo("Backup Restored", "Your profiles, library, themes and settings have been restored.");
     } catch (IOException ex) {
       showError("Could not restore backup:\n" + ex.getMessage());
     }
+  }
+
+  /**
+   * Shows every add-on in a backup with a checkbox (checked by default) and a warning that add-ons run code. Returns
+   * the keys the user kept checked, or null when the restore is cancelled.
+   */
+  private Set<String> chooseAddonsToRestore(List<BackupManager.AddonItem> items) {
+    Set<String> keep = new LinkedHashSet<>();
+    if (items.isEmpty()) return keep;
+    JPanel panel = new JPanel(new BorderLayout(0, 10));
+    JLabel warn = new JLabel("<html><div style='width:460px'><b>Add-ons run code inside CosmiStream and can access "
+        + "your accounts and files. Only restore backups you made yourself or fully trust.</b><br><br>"
+        + "Uncheck anything you don't recognise. Plugins are downloaded again over HTTPS from the host shown."
+        + "</div></html>");
+    panel.add(warn, BorderLayout.NORTH);
+    JPanel list = new JPanel();
+    list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+    List<JCheckBox> boxes = new ArrayList<>();
+    List<BackupManager.AddonItem> boxItems = new ArrayList<>();
+    for (BackupManager.AddonItem it : items) {
+      String kind = switch (it.kind()) {
+        case CLOUDSTREAM_REPO -> "CloudStream repository";
+        case CLOUDSTREAM_PLUGIN -> "CloudStream plugin";
+        case KODI_ZIP -> "Kodi add-on (ZIP)";
+        case KODI_METADATA -> "Kodi add-on (no ZIP)";
+      };
+      String label = "<html><b>" + escapeHtml(it.name()) + "</b>  <span style='color:gray'>" + kind
+          + (it.repo().isBlank() ? "" : " \u00B7 " + escapeHtml(it.repo()))
+          + (it.host().isBlank() ? "" : " \u00B7 " + escapeHtml(it.host()))
+          + (it.restorable() ? "" : " \u00B7 skipped: not HTTPS") + "</span></html>";
+      JCheckBox cb = new JCheckBox(label, it.restorable());
+      cb.setEnabled(it.restorable());
+      cb.setAlignmentX(Component.LEFT_ALIGNMENT);
+      list.add(cb);
+      boxes.add(cb);
+      boxItems.add(it);
+    }
+    JScrollPane sp = new JScrollPane(list);
+    sp.setPreferredSize(new Dimension(520, Math.min(320, 40 + 26 * items.size())));
+    panel.add(sp, BorderLayout.CENTER);
+    int res = JOptionPane.showConfirmDialog(frame, panel, "Restore Add-ons", JOptionPane.OK_CANCEL_OPTION,
+        JOptionPane.WARNING_MESSAGE);
+    if (res != JOptionPane.OK_OPTION) return null;
+    for (int i = 0; i < boxes.size(); i++) {
+      if (boxes.get(i).isSelected() && boxItems.get(i).restorable()) keep.add(boxItems.get(i).key());
+    }
+    return keep;
+  }
+
+  /**
+   * One-time warning before the first CloudStream repository / Kodi ZIP is added. Must run on the EDT.
+   * Returns false when the user cancels.
+   */
+  boolean confirmAddonTrustOnce(String what) {
+    if ("true".equals(prefs.getProperty("trust.addonWarningAccepted"))) return true;
+    int res = JOptionPane.showConfirmDialog(frame,
+        "<html><div style='width:440px'><b>" + escapeHtml(what) + "</b><br><br>"
+            + "CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. "
+            + "They can access your accounts, settings and files, and contact any server.<br><br>"
+            + "Only install add-ons and repositories from sources you trust.</div></html>",
+        "Third-party Add-ons", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+    if (res != JOptionPane.OK_OPTION) return false;
+    prefs.setProperty("trust.addonWarningAccepted", "true");
+    savePrefs();
+    return true;
+  }
+
+  /** Called from a background thread by {@link KodiRuntime} before it installs missing dependencies. */
+  private boolean confirmKodiDependencies(List<String> deps) {
+    boolean[] ok = {false};
+    Runnable ask = () -> {
+      StringBuilder sb = new StringBuilder("<html><div style='width:460px'>This add-on needs "
+          + deps.size() + " more add-on" + (deps.size() == 1 ? "" : "s")
+          + " that will be installed and can run code inside CosmiStream:<br><br>");
+      int shown = 0;
+      for (String d : deps) {
+        if (shown++ >= 40) { sb.append("\u2026and ").append(deps.size() - 40).append(" more<br>"); break; }
+        sb.append("\u2022 ").append(escapeHtml(d)).append("<br>");
+      }
+      sb.append("<br>Install them?</div></html>");
+      ok[0] = JOptionPane.showConfirmDialog(frame, sb.toString(), "Install Kodi Dependencies",
+          JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+    };
+    if (SwingUtilities.isEventDispatchThread()) {
+      ask.run();
+    } else {
+      try {
+        SwingUtilities.invokeAndWait(ask);
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        return false;
+      } catch (java.lang.reflect.InvocationTargetException ex) {
+        return false;
+      }
+    }
+    return ok[0];
+  }
+
+  private static String escapeHtml(String s) {
+    if (s == null) return "";
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
   }
 
   private void reloadAfterRestore(String themeId) {
@@ -11274,13 +11425,12 @@ public final class CosmiStream {
     body.setOpaque(false);
     body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 
-    JLabel statusLbl = new JLabel(
-        "Ready to download and automatically install " + info.assetName() + ".");
+    JLabel statusLbl = new JLabel("Ready to download and automatically install " + info.assetName() + ".");
     statusLbl.setFont(Theme.font(Font.PLAIN, 13.5f));
     statusLbl.setForeground(Theme.TEXT);
     statusLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-    JLabel detailLbl = new JLabel("CosmiStream will update in place and offer a one-click relaunch.");
+    JLabel detailLbl = new JLabel("The signed download is verified, then CosmiStream updates in place and offers a relaunch.");
     detailLbl.setFont(Theme.font(Font.PLAIN, 12f));
     detailLbl.setForeground(Theme.TEXT_MUTED);
     detailLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -11399,7 +11549,8 @@ public final class CosmiStream {
             dest = CONFIG_DIR.resolve("updates").resolve(info.assetName());
           }
           final Path target = dest;
-          AutoUpdateClient.downloadUpdate(info.assetDownloadUrl(), target, (done, total) ->
+          SwingUtilities.invokeLater(() -> detailLbl.setText("Verifying release signature (SHA256SUMS.sig)\u2026"));
+          AutoUpdateClient.downloadVerifiedUpdate(info, target, (done, total) ->
               SwingUtilities.invokeLater(() -> {
                 if (total > 0) {
                   progressFrac[0] = (double) done / (double) total;
@@ -11417,11 +11568,12 @@ public final class CosmiStream {
             SwingUtilities.invokeLater(() -> {
               cancelBtn.setEnabled(false);
               statusLbl.setText("Installing Flatpak package\u2026");
-              detailLbl.setText("Applying update automatically (this may take a few seconds)");
+              detailLbl.setText("Signature verified \u00B7 applying update automatically (this may take a few seconds)");
               progressFrac[0] = -1.0;
               progressBar.repaint();
             });
             try {
+              // Only reached after downloadVerifiedUpdate checked SHA256SUMS.sig and the bundle's SHA-256.
               AutoUpdateClient.installFlatpak(target);
               // Clean up the temporary bundle once installed.
               try { Files.deleteIfExists(target); } catch (IOException ignored) {}
@@ -11434,7 +11586,7 @@ public final class CosmiStream {
                 pulseTimer.stop();
                 progressBar.setVisible(false);
                 heading.setText("Finish Installation");
-                statusLbl.setText("Update downloaded. One quick step to install:");
+                statusLbl.setText("Update downloaded and verified. One quick step to install:");
                 detailLbl.setText("Sandbox blocked automatic install on this older build; future updates will install automatically.");
                 cmdArea.setText(cmd);
                 cmdWrap.setVisible(true);
@@ -11461,7 +11613,7 @@ public final class CosmiStream {
             }
           }
 
-          // Success (AppImage replaced atomically or Flatpak installed automatically)
+          // Success (verified AppImage replaced atomically or verified Flatpak installed automatically)
           SwingUtilities.invokeLater(() -> {
             busy.set(false);
             pulseTimer.stop();
@@ -12444,6 +12596,9 @@ public final class CosmiStream {
     addRow(roomCard, settingsRow("Room Name", "Everyone in the same room stays synced across PC, Android and Android TV", roomControl));
     addRow(roomCard, settingsRow("Display Name", "Shown to other members in the room and in chat notices", userIn));
     addRow(roomCard, settingsRow("Server Password", "Optional — leave blank for syncplay.pl", passIn));
+    addRow(roomCard, settingsRow("Hide What I'm Watching",
+        "Send a generic name instead of the title to the Syncplay server and room members",
+        prefToggle("wt.hideTitle", "false")));
 
     Theme.PillButton armBtn = new Theme.PillButton(
         armed ? "Update Armed Room" : "Arm Auto-Join for Next Play",

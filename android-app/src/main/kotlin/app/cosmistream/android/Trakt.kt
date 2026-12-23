@@ -265,7 +265,7 @@ internal object Trakt {
             if (tok != null && creds != null) {
                 runCatching {
                     raw(creds, tok.access, "POST", "/oauth/revoke", TraktPkce.revokeRequest(tok.access, creds.clientId))
-                }.onFailure { Log.w(TAG, "Revoke failed: ${it.message}") }
+                }.onFailure { Log.w(TAG, "Revoke failed: ${LogRedact.text(it.message)}") }
             }
         }) { onDone() }
     }
@@ -277,7 +277,7 @@ internal object Trakt {
     private fun run(task: () -> Unit, then: (() -> Unit)? = null) {
         try {
             executor.execute {
-                runCatching(task).onFailure { Log.w(TAG, "Trakt task failed: ${it.message}") }
+                runCatching(task).onFailure { Log.w(TAG, "Trakt task failed: ${LogRedact.text(it.message)}") }
                 then?.let { main.post(it) }
             }
         } catch (e: RejectedExecutionException) {
@@ -364,7 +364,7 @@ internal object Trakt {
                 call(app, "POST", op.path, JSONObject(op.body))
             } catch (t: Throwable) {
                 if (isTransient(t)) throw t
-                Log.w(TAG, "Dropping queued ${op.path}: ${t.message}")
+                Log.w(TAG, "Dropping queued ${op.path}: ${LogRedact.text(t.message)}")
             }
             synchronized(lock) {
                 val p = prefs(app)

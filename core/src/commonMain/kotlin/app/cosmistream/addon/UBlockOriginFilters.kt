@@ -4,17 +4,19 @@ import app.cosmistream.addon.http.HttpClient
 import app.cosmistream.addon.http.Request
 import app.cosmistream.addon.http.Response
 import app.cosmistream.addon.http.TextBody
-import java.net.URI
 
 /**
- * uBlock Origin filter list for ad-blocking on web streaming sites.
- * 
- * This module provides HTTP-level filtering to block ads, trackers, and annoyances
- * before the HTML is fetched by HttpAddonClient.
- * 
- * Usage: Wrap the HttpClient with a filtered client that applies these rules.
+ * uBlock Origin-style domain blocklist for the web-source scrapers.
+ *
+ * [FilteredHttpClient] refuses requests whose host is (or is a subdomain of) a domain in
+ * [AD_DOMAINS]: it returns an empty [BLOCKED_STATUS] response without touching the network.
+ * Matching is by exact host or dot-separated host suffix, never by substring of the URL, so
+ * `https://example.com/?doubleclick.net` is not blocked and `notdoubleclick.net` is not blocked.
  */
 object UBlockOriginFilters {
+
+    /** HTTP status used for synthetic "blocked" responses. */
+    const val BLOCKED_STATUS: Int = 403
 
     /**
      * Common ad/tracker domains found on streaming sites.
@@ -25,26 +27,22 @@ object UBlockOriginFilters {
         "googlesyndication.com",
         "adservice.google.com",
         "google-analytics.com",
-        
+
         // Video ad servers
         "vmap.mediavine.com",
         "fastly.pipedream.com",
-        "cdn.videocdn.io",
-        "streamtape.com",
-        "mp4upload.com",
-        "clouddrive.cc",
         "123wp.net",
-        
+
         // Pop-under/redirect trackers
         "popads.net",
         "adstext.com",
         "trafficjunky.com",
         "trkjmp.com",
-        
+
         // Cookie banners
         "consent.cookiebot.com",
         "cdn.cookielauncher.com",
-        
+
         // Analytics
         "pixel.wp.com",
         "stats.wp.com",
@@ -52,14 +50,11 @@ object UBlockOriginFilters {
     )
 
     /**
-     * Common video player embed patterns.
+     * Common video player embed patterns (informational; not applied to requests).
      */
     val VIDEO_PLAYER_PATTERNS = listOf(
-        // Direct stream URLs (often in .m3u8, .mp4, or direct HTTP)
         "\\.m3u8[\"']?\\s*[:=]\\s*[\"']?",
         "\\.mp4[\"']?\\s*[:=]\\s*[\"']?",
-        
-        // Common streaming service patterns
         "stream\\.hh\\.tv",
         "play\\.vidsrc\\.net",
         "watch\\.streamtape\\.com",
@@ -67,23 +62,25 @@ object UBlockOriginFilters {
     )
 
     /**
-     * CSS selectors for common ad elements.
+     * CSS selectors for common ad elements (informational; for HTML post-processing).
      */
     val AD_SELECTORS = listOf(
-        // Common ad containers
         "[class*='ad']",
         "[id*='ad']",
-        
-        // Video player overlays
         ".video-overlay",
         ".player-overlay",
         ".popup-video",
-        
-        // Cookie banners
         ".cookie-banner",
         ".consent-modal",
         ".privacy-popup"
     )
+
+    /** True if [host] equals a blocked domain or is a subdomain of one. */
+    fun isBlockedHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val h = host.lowercase().trimEnd('.').removePrefix("[").removeSuffix("]")
+        return AD_DOMAINS.any { domain -> h == domain || h.endsWith(".$domain") }
+    }
 
     /**
      * Creates a filtered HTTP client that applies uBlock-style filtering.
@@ -97,31 +94,9 @@ object UBlockOriginFilters {
     ) : HttpClient() {
 
         override suspend fun <T> request(request: Request<T>): Response<T> {
-            // Apply URL filtering to block known ad domains
-            val url = request.url().toString()
-            
-            // Check against blocked domains
-            AD_DOMAINS.forEach { domain ->
-                if (url.contains(domain, ignoreCase = true)) {
-                    println("Blocked ad domain: $domain in $url")
-                    return delegate.request(request) // Return empty or original response
-                }
+            if (isBlockedHost(request.url().host)) {
+                return Response(BLOCKED_STATUS, TextBody(""))
             }
-
-            // Apply video player pattern matching for stream extraction
-            val htmlContent = request.body() as? TextBody
-            if (htmlContent != null && !htmlContent.text().isBlank()) {
-                val text = htmlContent.text()
-                
-                // Extract direct stream URLs from the HTML
-                VIDEO_PLAYER_PATTERNS.forEach { pattern ->
-                    val matches = Regex(pattern).containsMatchIn(text)
-                    if (matches) {
-                        println("Found potential stream URL in: $url")
-                    }
-                }
-            }
-
             return delegate.request(request)
         }
     }

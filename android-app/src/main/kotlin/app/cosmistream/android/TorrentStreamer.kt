@@ -470,10 +470,14 @@ class TorrentStreamer(private val cacheRoot: File) {
         private val idleTimer by lazy { java.util.Timer("cosmistream-torrent-idle", true) }
         @Volatile private var torrentProfile: String = "Default"
         @Volatile private var customMaxConnections: Int = 250
+        /** UPnP / NAT-PMP port mapping on the router: off unless the user enables "Open router ports". */
+        @Volatile var openRouterPorts: Boolean = false
+            private set
 
-        fun configure(profile: String?, customConns: Int = 250) = synchronized(sessionLock) {
+        fun configure(profile: String?, customConns: Int = 250, openPorts: Boolean = false) = synchronized(sessionLock) {
             torrentProfile = profile?.takeIf { it.isNotBlank() } ?: "Default"
             customMaxConnections = customConns.coerceIn(40, 800)
+            openRouterPorts = openPorts
             shared?.let { sm ->
                 val sp = SettingsPack()
                 applyProfile(sp)
@@ -481,7 +485,14 @@ class TorrentStreamer(private val cacheRoot: File) {
             }
         }
 
+        /** Router port mapping (UPnP + NAT-PMP) per [openRouterPorts]; also used by [TorrentDownloader]. */
+        fun applyPortMapping(sp: SettingsPack) {
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_upnp.swigValue(), openRouterPorts)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_natpmp.swigValue(), openRouterPorts)
+        }
+
         private fun applyProfile(sp: SettingsPack) {
+            applyPortMapping(sp)
             val (conns, speed, boost, timeout) = when (torrentProfile.lowercase()) {
                 "soft" -> listOf(80, 60, 30, 10)
                 "fast" -> listOf(350, 350, 120, 5)

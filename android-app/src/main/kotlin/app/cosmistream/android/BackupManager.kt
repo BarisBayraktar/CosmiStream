@@ -31,6 +31,13 @@ object BackupManager {
         val kodiCount: Int = 0
     )
 
+    /** A Kodi add-on ZIP embedded in a backup; id/name/version are read from the ZIP's own addon.xml. */
+    data class EmbeddedKodiZip(
+        val id: String,
+        val name: String,
+        val version: String
+    )
+
     data class AutoBackupEntry(
         val file: File,
         val label: String,
@@ -48,10 +55,12 @@ object BackupManager {
         return k.contains("token") || k.contains("secret") || k.contains("password") ||
             k == "wt_pass" || k == "wt.pass" || k.endsWith("_pass") || k.endsWith(".pass") ||
             k.contains("api_key") || k.contains("apikey") || k.startsWith("trakt_") ||
-            k.startsWith("jf_token") || k.startsWith("notifier_")
+            k.startsWith("jf_token") || k.startsWith("notifier_") ||
+            // Security-notice acknowledgements stay per device: a restored backup must not silence them.
+            k.startsWith("ack_") || k == "torrent_notice_ack"
     }
 
-    private const val MAX_EMBEDDED_KODI_ZIP_BYTES = 4 * 1024 * 1024
+    private const val MAX_EMBEDDED_KODI_ZIP_BYTES = 16 * 1024 * 1024
 
     fun createBackupJson(prefs: SharedPreferences, appVersion: String, context: Context? = null): String {
         val root = JSONObject()
@@ -115,6 +124,7 @@ object BackupManager {
                     put("repoInfoUrl", kz.repoInfoUrl)
                     put("repoDatadirUrl", kz.repoDatadirUrl)
                     put("enabled", kz.enabled)
+                    if (kz.sourceUrl.isNotBlank()) put("sourceUrl", kz.sourceUrl)
                     val zf = File(kz.zipPath)
                     if (kz.zipPath.isNotBlank() && zf.isFile && zf.length() in 1..MAX_EMBEDDED_KODI_ZIP_BYTES) {
                         runCatching {
@@ -175,6 +185,8 @@ object BackupManager {
             val internal = o.optString("internalName").trim()
             val url = o.optString("url").trim()
             if (internal.isEmpty() || url.isEmpty()) continue
+            // Restored plugins are downloaded and run as code: only ever fetch them over https.
+            if (!app.cosmistream.android.cs.CsRepos.isHttpsUrl(url)) continue
             val tvTypes = ArrayList<String>()
             o.optJSONArray("tvTypes")?.let { t -> for (j in 0 until t.length()) t.optString(j).takeIf { it.isNotBlank() }?.let { tvTypes += it } }
             out += app.cosmistream.android.cs.CsRepos.createPlugin(
@@ -193,7 +205,64 @@ object BackupManager {
         return out
     }
 
-    fun restoreBackup(prefs: SharedPreferences, rawJson: String, context: Context? = null): Summary {
+    /**
+     * Kodi add-on ZIPs embedded in [rawJson]. The identity shown to the user comes from each ZIP's own
+     * addon.xml (not the backup's free-text fields); ZIPs that can't be parsed are left out.
+     */
+    fun extractEmbeddedKodiZips(rawJson: String): List<EmbeddedKodiZip> {
+        val root = runCatching { parseBackup(rawJson) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("kodiAddons") ?: return emptyList()
+        val out = ArrayList<EmbeddedKodiZip>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val zipBytes = decodeEmbeddedZip(o) ?: continue
+            val parsed = runCatching { KodiZipAddons.parseZipStream(java.io.ByteArrayInputStream(zipBytes)) }.getOrNull() ?: continue
+            if (out.any { it.id.equals(parsed.id, ignoreCase = true) }) continue
+            out += EmbeddedKodiZip(parsed.id, parsed.name, parsed.version)
+        }
+        return out
+    }
+
+    /** A Kodi add-on in a backup without an embedded ZIP that can be downloaded again from where it was installed. */
+    data class DownloadableKodiAddon(val id: String, val name: String, val version: String, val url: String) {
+        val host: String get() = runCatching { java.net.URL(url).host }.getOrNull().orEmpty()
+    }
+
+    /** Kodi add-ons in [rawJson] that have no usable embedded ZIP but an https source the app may download from. */
+    fun extractDownloadableKodiAddons(rawJson: String): List<DownloadableKodiAddon> {
+        val root = runCatching { parseBackup(rawJson) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("kodiAddons") ?: return emptyList()
+        val out = ArrayList<DownloadableKodiAddon>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (decodeEmbeddedZip(o) != null) continue
+            val id = o.optString("id").trim()
+            val url = o.optString("sourceUrl").trim()
+            if (!KodiZipAddons.isValidAddonId(id) || !KodiRuntime.isAllowedDownloadUrl(url)) continue
+            if (!url.startsWith("https://", ignoreCase = true)) continue
+            if (out.any { it.id.equals(id, ignoreCase = true) }) continue
+            out += DownloadableKodiAddon(id, o.optString("name", id).ifBlank { id }, o.optString("version", ""), url)
+        }
+        return out
+    }
+
+    private fun decodeEmbeddedZip(o: JSONObject): ByteArray? {
+        val b64 = o.optString("zipBase64").trim()
+        if (b64.isEmpty()) return null
+        val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+        return bytes.takeIf { it.size in 4..MAX_EMBEDDED_KODI_ZIP_BYTES }
+    }
+
+    /**
+     * Restores [rawJson]. Embedded Kodi add-on ZIPs (which contain code) are only imported when their
+     * addon.xml id (lower-case) is in [allowedKodiZipIds]; CloudStream plugins are reinstalled by the caller.
+     */
+    fun restoreBackup(
+        prefs: SharedPreferences,
+        rawJson: String,
+        context: Context? = null,
+        allowedKodiZipIds: Set<String> = emptySet()
+    ): Summary {
         val root = parseBackup(rawJson)
         val ed = prefs.edit()
         val androidPrefs = root.optJSONObject("androidPrefs")
@@ -265,9 +334,11 @@ object BackupManager {
                     if (!KodiZipAddons.isValidAddonId(id)) continue
                     val b64 = o.optString("zipBase64").trim()
                     if (b64.isNotEmpty()) {
+                        val zipBytes = decodeEmbeddedZip(o) ?: continue
                         runCatching {
-                            val zipBytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
-                            if (zipBytes.size in 4..MAX_EMBEDDED_KODI_ZIP_BYTES) {
+                            // Check the ZIP's real addon.xml id against what the user ticked before importing it.
+                            val parsed = KodiZipAddons.parseZipStream(java.io.ByteArrayInputStream(zipBytes))
+                            if (parsed.id.lowercase(Locale.ROOT) in allowedKodiZipIds) {
                                 val imported = KodiZipAddons.importZip(context) { java.io.ByteArrayInputStream(zipBytes) }
                                 existing.removeAll { it.id.equals(imported.id, ignoreCase = true) }
                                 existing += imported.copy(enabled = o.optBoolean("enabled", true))

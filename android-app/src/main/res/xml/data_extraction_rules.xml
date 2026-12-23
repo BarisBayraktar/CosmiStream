@@ -4,15 +4,23 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
         <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
+        <!-- Watch Together password, add-on URLs (debrid keys), IPTV/Xtream logins, streaming server URLs (SplitPrefs). -->
+        <exclude domain="sharedpref" path="cosmistream_secrets.xml" />
         <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
         <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
         <exclude domain="file" path="downloads.json" />
+        <!-- Local JSON snapshots contain add-on URLs and IPTV logins. -->
+        <exclude domain="file" path="backups/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
         <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
+        <!-- Watch Together password, add-on URLs (debrid keys), IPTV/Xtream logins, streaming server URLs (SplitPrefs). -->
+        <exclude domain="sharedpref" path="cosmistream_secrets.xml" />
         <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
         <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
         <exclude domain="file" path="downloads.json" />
+        <!-- Local JSON snapshots contain add-on URLs and IPTV logins. -->
+        <exclude domain="file" path="backups/" />
     </device-transfer>
 </data-extraction-rules>

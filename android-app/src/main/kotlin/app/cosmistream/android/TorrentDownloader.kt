@@ -45,7 +45,9 @@ class TorrentDownloader(private val metaDir: File) {
 
     private fun session(): SessionManager = synchronized(lock) {
         session ?: SessionManager(false).also {
-            it.start(SessionParams(SettingsPack()).apply { setPosixDiskIO() })
+            val sp = SettingsPack()
+            TorrentStreamer.applyPortMapping(sp) // no UPnP / NAT-PMP unless "Open router ports" is on
+            it.start(SessionParams(sp).apply { setPosixDiskIO() })
             session = it
         }
     }

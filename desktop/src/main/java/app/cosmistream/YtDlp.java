@@ -216,6 +216,11 @@ final class YtDlp {
    * Downloads the official {@code yt-dlp} (zipapp, needs python3) from the latest GitHub release into
    * {@code <config>/bin/yt-dlp}, verified against the release's {@code SHA2-256SUMS}; owner-only permissions.
    * Returns the installed version.
+   *
+   * <p>Not verified: {@code SHA2-256SUMS.sig}. yt-dlp signs it with an OpenPGP (GnuPG) key; checking that needs an
+   * OpenPGP implementation (packet parsing, v4 signature trailers, key import), which the JDK lacks and this app
+   * doesn't bundle (no BouncyCastle, and no gpg in the Flatpak). The checksum therefore only proves the binary matches
+   * what the same GitHub release (over HTTPS) lists, not that the yt-dlp maintainers signed it.
    */
   static String installOfficial(java.util.function.Consumer<String> progress) throws IOException {
     Path target = configBin;

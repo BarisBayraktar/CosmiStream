@@ -26,7 +26,10 @@ import java.util.function.Consumer;
  * runs the challenge itself; when a click is needed the window is brought on screen for the user.
  * The resulting {@code cf_clearance} cookie and the browser's user agent are then reused for that site.
  *
- * <p>Talks to the browser over the DevTools protocol on a loopback port. Clearances are cached until
+ * <p>Talks to the browser over the DevTools protocol through {@code --remote-debugging-pipe} (two owner-only
+ * FIFOs on fds 3/4), so no other local process can attach to the browser and read the profile's cookies. Only
+ * when FIFOs can't be created does it fall back to a random loopback port, and the browser is closed right after
+ * the check either way. Clearances are cached until
  * they expire, and the profile keeps them across runs. A site that could not be cleared is not
  * retried for a few minutes.
  */
@@ -56,8 +59,15 @@ public final class CloudflareSolver {
   private static volatile Path profileDir;
   private static volatile Consumer<String> notifier = m -> {};
   private static volatile String lastProblem = "";
+  /** Set inside the sandboxed CloudStream worker: solving is delegated to the app (which owns the browser). */
+  private static volatile java.util.function.Function<String, Clearance> remote;
 
   private CloudflareSolver() {}
+
+  /** Worker only: forward {@link #solve} to the parent process instead of launching a browser here. */
+  public static void useRemote(java.util.function.Function<String, Clearance> solver) {
+    remote = solver;
+  }
 
   /** Called once by the app: where the browser profile lives and how to tell the user to finish a check. */
   static void configure(Path configDir, Consumer<String> userNotifier) {
@@ -119,7 +129,8 @@ public final class CloudflareSolver {
       if (until != null && until > System.currentTimeMillis()) return null;
       Clearance c = null;
       try {
-        c = runBrowser(url, host);
+        java.util.function.Function<String, Clearance> r = remote;
+        c = r != null ? r.apply(url) : runBrowser(url, host);
       } catch (Exception e) {
         lastProblem = "Cloudflare check for " + host + " failed: " + e.getMessage();
       }
@@ -170,11 +181,8 @@ public final class CloudflareSolver {
     Path portFile = profile.resolve("DevToolsActivePort");
     Files.deleteIfExists(portFile);
 
-    List<String> cmd = new ArrayList<>(List.of(
-        browser,
+    List<String> common = List.of(
         "--user-data-dir=" + profile,
-        "--remote-debugging-port=0",
-        "--remote-debugging-address=127.0.0.1",
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-sync",
@@ -183,21 +191,50 @@ public final class CloudflareSolver {
         "--window-size=520,720",
         // Start off screen: most checks pass on their own; the window is shown only if a click is needed.
         "--window-position=-2400,-2400",
-        "--app=" + url));
-    Process proc = new ProcessBuilder(cmd).redirectErrorStream(true)
-        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        "--app=" + url);
+    Path pipeDir = createPipes();
+    Process proc;
+    if (pipeDir != null) {
+      // sh only wires the FIFOs to fds 3 (commands in) and 4 (replies out), then execs the browser.
+      List<String> cmd = new ArrayList<>(List.of("/bin/sh", "-c",
+          "exec \"$0\" \"$@\" 3<\"$COSMI_CDP_IN\" 4>\"$COSMI_CDP_OUT\"", browser, "--remote-debugging-pipe"));
+      cmd.addAll(common);
+      ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+      pb.environment().put("COSMI_CDP_IN", pipeDir.resolve("in").toString());
+      pb.environment().put("COSMI_CDP_OUT", pipeDir.resolve("out").toString());
+      proc = pb.start();
+    } else {
+      List<String> cmd = new ArrayList<>(List.of(browser, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"));
+      cmd.addAll(common);
+      proc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    }
     Cdp cdp = null;
     try {
-      long deadline = System.currentTimeMillis() + 20_000;
-      while (!Files.isRegularFile(portFile) || Files.size(portFile) == 0) {
-        if (!proc.isAlive()) throw new IOException(Path.of(browser).getFileName() + " exited (is it already running with this profile?)");
-        if (System.currentTimeMillis() > deadline) throw new IOException("browser did not start");
-        Thread.sleep(150);
+      if (pipeDir != null) {
+        cdp = Cdp.connectPipe(pipeDir.resolve("in"), pipeDir.resolve("out"));
+        // Wait until the browser answers on the pipe.
+        long deadline = System.currentTimeMillis() + 20_000;
+        while (true) {
+          if (!proc.isAlive()) throw new IOException(Path.of(browser).getFileName() + " exited (is it already running with this profile?)");
+          try {
+            cdp.call("Browser.getVersion", Map.of(), 1500);
+            break;
+          } catch (java.util.concurrent.TimeoutException ignored) {
+            if (System.currentTimeMillis() > deadline) throw new IOException("browser did not start");
+          }
+        }
+      } else {
+        long deadline = System.currentTimeMillis() + 20_000;
+        while (!Files.isRegularFile(portFile) || Files.size(portFile) == 0) {
+          if (!proc.isAlive()) throw new IOException(Path.of(browser).getFileName() + " exited (is it already running with this profile?)");
+          if (System.currentTimeMillis() > deadline) throw new IOException("browser did not start");
+          Thread.sleep(150);
+        }
+        List<String> lines = Files.readAllLines(portFile, StandardCharsets.UTF_8);
+        int port = Integer.parseInt(lines.get(0).trim());
+        String wsPath = lines.size() > 1 ? lines.get(1).trim() : "/devtools/browser";
+        cdp = Cdp.connect(URI.create("ws://127.0.0.1:" + port + wsPath));
       }
-      List<String> lines = Files.readAllLines(portFile, StandardCharsets.UTF_8);
-      int port = Integer.parseInt(lines.get(0).trim());
-      String wsPath = lines.size() > 1 ? lines.get(1).trim() : "/devtools/browser";
-      cdp = Cdp.connect(URI.create("ws://127.0.0.1:" + port + wsPath));
 
       long start = System.currentTimeMillis();
       boolean shown = false;
@@ -225,7 +262,37 @@ public final class CloudflareSolver {
           proc.destroyForcibly();
         }
       }
+      if (pipeDir != null) {
+        try { Files.deleteIfExists(pipeDir.resolve("in")); } catch (IOException ignored) {}
+        try { Files.deleteIfExists(pipeDir.resolve("out")); } catch (IOException ignored) {}
+        try { Files.deleteIfExists(pipeDir); } catch (IOException ignored) {}
+      }
     }
+  }
+
+  /** Creates an owner-only directory with two FIFOs ("in", "out") for --remote-debugging-pipe, or null. */
+  private static Path createPipes() {
+    Path dir = null;
+    try {
+      try {
+        dir = Files.createTempDirectory("cosmi-cdp-", java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+            java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
+      } catch (UnsupportedOperationException e) {
+        return null;
+      }
+      Process mk = new ProcessBuilder("mkfifo", "-m", "600", dir.resolve("in").toString(), dir.resolve("out").toString())
+          .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+      if (mk.waitFor(5, TimeUnit.SECONDS) && mk.exitValue() == 0 && Files.exists(dir.resolve("in"))
+          && Files.exists(dir.resolve("out")) && Files.exists(Path.of("/bin/sh"))) {
+        return dir;
+      }
+    } catch (Exception ignored) {}
+    if (dir != null) {
+      try { Files.deleteIfExists(dir.resolve("in")); } catch (IOException ignored) {}
+      try { Files.deleteIfExists(dir.resolve("out")); } catch (IOException ignored) {}
+      try { Files.deleteIfExists(dir); } catch (IOException ignored) {}
+    }
+    return null;
   }
 
   @SuppressWarnings("unchecked")
@@ -282,11 +349,83 @@ public final class CloudflareSolver {
     private final Map<Integer, CompletableFuture<Map<String, Object>>> pending = new ConcurrentHashMap<>();
     private final StringBuilder partial = new StringBuilder();
     private WebSocket ws;
+    // --remote-debugging-pipe transport: NUL-terminated JSON messages over two FIFOs.
+    private java.nio.channels.FileChannel pipeIn;
+    private java.nio.channels.FileChannel pipeOut;
+    private Thread pipeReader;
 
     static Cdp connect(URI uri) throws Exception {
       Cdp c = new Cdp();
       c.ws = WS_HTTP.newWebSocketBuilder().buildAsync(uri, c).get(10, TimeUnit.SECONDS);
       return c;
+    }
+
+    /**
+     * Opens both FIFOs read-write (on Linux that never blocks waiting for the other side) and starts a reader for
+     * the browser's replies.
+     */
+    static Cdp connectPipe(Path in, Path out) throws IOException {
+      Cdp c = new Cdp();
+      c.pipeIn = java.nio.channels.FileChannel.open(in, java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE);
+      c.pipeOut = java.nio.channels.FileChannel.open(out, java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE);
+      c.pipeReader = new Thread(c::readPipe, "cosmistream-cdp-pipe");
+      c.pipeReader.setDaemon(true);
+      c.pipeReader.start();
+      return c;
+    }
+
+    private void readPipe() {
+      java.io.ByteArrayOutputStream msg = new java.io.ByteArrayOutputStream();
+      java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(64 * 1024);
+      try {
+        while (pipeOut.read(buf) >= 0) {
+          buf.flip();
+          while (buf.hasRemaining()) {
+            byte b = buf.get();
+            if (b == 0) {
+              handleMessage(msg.toString(StandardCharsets.UTF_8));
+              msg.reset();
+            } else {
+              if (msg.size() >= MAX_CDP_MESSAGE_CHARS) throw new IOException("CDP message too large");
+              msg.write(b);
+            }
+          }
+          buf.clear();
+        }
+      } catch (IOException e) {
+        pending.values().forEach(f -> f.completeExceptionally(e));
+      }
+    }
+
+    private void send(String text) throws IOException {
+      if (pipeIn != null) {
+        byte[] b = text.getBytes(StandardCharsets.UTF_8);
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocate(b.length + 1);
+        bb.put(b).put((byte) 0).flip();
+        synchronized (this) {
+          while (bb.hasRemaining()) pipeIn.write(bb);
+        }
+      } else {
+        ws.sendText(text, true);
+      }
+    }
+
+    private void handleMessage(String text) {
+      try {
+        Map<String, Object> m = Json.obj(Json.parse(text, MAX_CDP_MESSAGE_CHARS));
+        Object id = m == null ? null : m.get("id");
+        if (id instanceof Number n) {
+          CompletableFuture<Map<String, Object>> f = pending.get(n.intValue());
+          if (f != null) {
+            Map<String, Object> err = Json.obj(m.get("error"));
+            if (err != null) f.completeExceptionally(new IOException(String.valueOf(err.get("message"))));
+            else {
+              Map<String, Object> r = Json.obj(m.get("result"));
+              f.complete(r == null ? Map.of() : r);
+            }
+          }
+        }
+      } catch (Json.ParseException ignored) {}
     }
 
     Map<String, Object> call(String method, Map<String, Object> params, long timeoutMs) throws Exception {
@@ -297,7 +436,7 @@ public final class CloudflareSolver {
       msg.put("id", id);
       msg.put("method", method);
       msg.put("params", params);
-      ws.sendText(Json.write(msg), true);
+      send(Json.write(msg));
       try {
         return f.get(timeoutMs, TimeUnit.MILLISECONDS);
       } finally {
@@ -306,10 +445,16 @@ public final class CloudflareSolver {
     }
 
     void close() {
-      try {
-        ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(2, TimeUnit.SECONDS);
-      } catch (Exception ignored) {
-        try { ws.abort(); } catch (Exception ignored2) {}
+      if (pipeIn != null) {
+        try { pipeIn.close(); } catch (IOException ignored) {}
+        try { pipeOut.close(); } catch (IOException ignored) {}
+        if (pipeReader != null) pipeReader.interrupt();
+      } else {
+        try {
+          ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(2, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+          try { ws.abort(); } catch (Exception ignored2) {}
+        }
       }
       pending.values().forEach(f -> f.completeExceptionally(new IOException("closed")));
     }
@@ -326,21 +471,7 @@ public final class CloudflareSolver {
       if (last) {
         String text = partial.toString();
         partial.setLength(0);
-        try {
-          Map<String, Object> m = Json.obj(Json.parse(text, MAX_CDP_MESSAGE_CHARS));
-          Object id = m == null ? null : m.get("id");
-          if (id instanceof Number n) {
-            CompletableFuture<Map<String, Object>> f = pending.get(n.intValue());
-            if (f != null) {
-              Map<String, Object> err = Json.obj(m.get("error"));
-              if (err != null) f.completeExceptionally(new IOException(String.valueOf(err.get("message"))));
-              else {
-                Map<String, Object> r = Json.obj(m.get("result"));
-                f.complete(r == null ? Map.of() : r);
-              }
-            }
-          }
-        } catch (Json.ParseException ignored) {}
+        handleMessage(text);
       }
       webSocket.request(1);
       return null;

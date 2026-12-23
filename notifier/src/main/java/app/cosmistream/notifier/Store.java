@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyPair;
 import java.security.interfaces.ECPrivateKey;
@@ -58,6 +59,8 @@ public final class Store {
         public String lang;
         public long createdAt;
         public long updatedAt;
+        /** base64url SHA-256 of the device's {@code X-CosmiStream-Device-Key}, or null for a legacy/unbound device. */
+        public String keyHash;
         public final Map<String, Follow> follows = new LinkedHashMap<>();
         public final Set<String> sent = new LinkedHashSet<>();
 
@@ -73,6 +76,7 @@ public final class Store {
             d.lang = lang;
             d.createdAt = createdAt;
             d.updatedAt = updatedAt;
+            d.keyHash = keyHash;
             d.follows.putAll(follows);
             d.sent.addAll(sent);
             return d;
@@ -93,10 +97,28 @@ public final class Store {
         return s;
     }
 
+    /** Creates the data directory with mode 0700, or tightens an existing one to 0700. */
     static void ensureDir(Path dir) throws IOException {
         if (!Files.isDirectory(dir)) {
             if (posix()) Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             else Files.createDirectories(dir);
+            return;
+        }
+        if (!posix()) return;
+        Set<PosixFilePermission> perms = Files.getPosixFilePermissions(dir);
+        Set<PosixFilePermission> want = PosixFilePermissions.fromString("rwx------");
+        if (perms.equals(want)) return;
+        try {
+            Files.setPosixFilePermissions(dir, want);
+            Log.info("data directory permissions tightened to 700 (were " + PosixFilePermissions.toString(perms) + ")");
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            boolean shared = perms.contains(PosixFilePermission.GROUP_WRITE) || perms.contains(PosixFilePermission.OTHERS_WRITE);
+            if (shared) {
+                throw new IOException("data directory " + dir + " is group/world-writable ("
+                        + PosixFilePermissions.toString(perms) + ") and could not be changed to 700: " + e.getMessage());
+            }
+            Log.warn("could not set data directory permissions to 700 (are " + PosixFilePermissions.toString(perms)
+                    + "): " + e.getMessage());
         }
     }
 
@@ -131,6 +153,15 @@ public final class Store {
      */
     public synchronized int upsert(String id, String endpoint, String p256dh, String auth, String lang,
                                    Collection<Follow> requested, long now) throws IOException {
+        return upsert(id, endpoint, p256dh, auth, lang, requested, null, now);
+    }
+
+    /**
+     * As {@link #upsert(String, String, String, String, String, Collection, long)}; {@code keyHash}, when non-null,
+     * binds the device key if the device has none yet (an existing binding is never replaced here).
+     */
+    public synchronized int upsert(String id, String endpoint, String p256dh, String auth, String lang,
+                                   Collection<Follow> requested, String keyHash, long now) throws IOException {
         Device d = devices.get(id);
         if (d == null) {
             d = new Device(id);
@@ -142,6 +173,7 @@ public final class Store {
         d.auth = auth;
         d.lang = lang;
         d.updatedAt = now;
+        if (d.keyHash == null && keyHash != null) d.keyHash = keyHash;
         Map<String, Follow> next = new LinkedHashMap<>();
         for (Follow f : requested) {
             Follow old = d.follows.get(f.key());
@@ -171,6 +203,18 @@ public final class Store {
         return true;
     }
 
+    /**
+     * Deletes devices whose registration was last refreshed before {@code cutoff} (epoch millis).
+     * Returns the number of devices removed.
+     */
+    public synchronized int expireBefore(long cutoff) throws IOException {
+        int before = devices.size();
+        devices.values().removeIf(d -> Math.max(d.updatedAt, d.createdAt) < cutoff);
+        int removed = before - devices.size();
+        if (removed > 0) save();
+        return removed;
+    }
+
     public synchronized void markSent(String id, Collection<String> keys) throws IOException {
         Device d = devices.get(id);
         if (d == null) return;
@@ -198,6 +242,8 @@ public final class Store {
             Long u = Json.num(m, "updatedAt");
             d.createdAt = c == null ? 0 : c;
             d.updatedAt = u == null ? 0 : u;
+            if (d.updatedAt <= 0) d.updatedAt = System.currentTimeMillis(); // unknown age: start the retention clock now
+            d.keyHash = Json.str(m, "keyHash");
             List<Object> follows = Json.arr(m, "follows");
             if (follows != null) {
                 for (Object fo : follows) {
@@ -226,6 +272,7 @@ public final class Store {
             m.put("lang", d.lang);
             m.put("createdAt", d.createdAt);
             m.put("updatedAt", d.updatedAt);
+            if (d.keyHash != null) m.put("keyHash", d.keyHash);
             List<Object> follows = new ArrayList<>();
             for (Follow f : d.follows.values()) {
                 Map<String, Object> fm = new LinkedHashMap<>();

@@ -3,10 +3,14 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
     <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
+    <!-- Watch Together password, add-on URLs (debrid keys), IPTV/Xtream logins, streaming server URLs (SplitPrefs). -->
+    <exclude domain="sharedpref" path="cosmistream_secrets.xml" />
     <!-- Trakt OAuth tokens (and the optional own API app secret). -->
     <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
     <!-- Alternative watch trackers (Simkl, MDBList, MediaTracker, Ryot, Yamtrack, Watcharr, webhooks). -->
     <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
     <!-- Download list: may hold Jellyfin auth headers; the files it points to aren't backed up anyway. -->
     <exclude domain="file" path="downloads.json" />
+    <!-- Local JSON snapshots contain add-on URLs and IPTV logins. -->
+    <exclude domain="file" path="backups/" />
 </full-backup-content>

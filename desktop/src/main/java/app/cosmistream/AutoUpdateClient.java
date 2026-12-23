@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.3.6";
+  static final String CURRENT_VERSION = "0.3.7";
   static final String RELEASES_API_URL =
       // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
       // tag_name and asset URLs in the response all belong to that one release.
@@ -34,6 +34,18 @@ final class AutoUpdateClient {
       "https://codefloe.com/BarisBayraktar/CosmiStream/releases";
 
   private static final long MAX_JSON_BYTES = 2L * 1024L * 1024L;
+  private static final long MAX_SUMS_BYTES = 256L * 1024L;
+
+  /** Release path prefix every asset URL must live under (CodeFloe and the GitHub mirror). */
+  static final String RELEASE_DOWNLOAD_PATH = "/BarisBayraktar/CosmiStream/releases/download/";
+
+  /**
+   * Ed25519 release-signing public key (X.509 SubjectPublicKeyInfo, base64). Releases ship {@code SHA256SUMS}
+   * ({@code sha256sum} format) and {@code SHA256SUMS.sig} (base64 of the raw 64-byte signature over the exact
+   * {@code SHA256SUMS} bytes). An update is only installed when the signature verifies and the downloaded file's
+   * SHA-256 matches its line.
+   */
+  static final String RELEASE_SIGNING_KEY = "MCowBQYDK2VwAyEAF+/pTC+j3UfRGR5ZEtEHfpyjvFBwRv+vnyp9eLb023U=";
   private static final long MAX_PACKAGE_BYTES = 350L * 1024L * 1024L;
 
   private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -49,14 +61,16 @@ final class AutoUpdateClient {
       String releaseUrl,
       String assetName,
       String assetDownloadUrl,
+      String sumsUrl,
+      String sumsSigUrl,
       String errorMessage
   ) {
     static UpdateInfo upToDate() {
-      return new UpdateInfo(false, CURRENT_VERSION, "", "", RELEASES_PAGE_URL, null, null, null);
+      return new UpdateInfo(false, CURRENT_VERSION, "", "", RELEASES_PAGE_URL, null, null, null, null, null);
     }
 
     static UpdateInfo failed(String error) {
-      return new UpdateInfo(false, CURRENT_VERSION, "", "", RELEASES_PAGE_URL, null, null, error);
+      return new UpdateInfo(false, CURRENT_VERSION, "", "", RELEASES_PAGE_URL, null, null, null, null, error);
     }
   }
 
@@ -114,6 +128,8 @@ final class AutoUpdateClient {
       PackageMode mode = detectMode();
       String ext = (mode == PackageMode.FLATPAK) ? ".flatpak" : ".AppImage";
       String[] asset = findAssetByExtension(rel, ext);
+      String[] sums = findAssetByName(rel, "SHA256SUMS");
+      String[] sig = findAssetByName(rel, "SHA256SUMS.sig");
 
       return new UpdateInfo(
           true,
@@ -123,6 +139,8 @@ final class AutoUpdateClient {
           htmlUrl,
           asset != null ? asset[0] : null,
           asset != null ? asset[1] : null,
+          sums != null ? sums[1] : null,
+          sig != null ? sig[1] : null,
           null
       );
     } catch (Exception ex) {
@@ -130,36 +148,155 @@ final class AutoUpdateClient {
     }
   }
 
-  static Path downloadUpdate(
-      String downloadUrl,
-      Path destination,
-      BiConsumer<Long, Long> progress
-  ) throws IOException, InterruptedException {
-    return downloadUpdate(downloadUrl, destination, progress, () -> false);
-  }
 
+  /** Release page / html_url links: CodeFloe or the GitHub mirror of this project only. */
   private static boolean isAllowedUpdateUrl(String url) {
     if (url == null || !url.startsWith("https://")) return false;
     try {
-      String h = URI.create(url).getHost();
+      URI u = URI.create(url);
+      String h = u.getHost();
       if (h == null) return false;
       String hl = h.toLowerCase(java.util.Locale.ROOT);
-      return hl.equals("codefloe.com") || hl.endsWith(".codefloe.com")
-          || hl.equals("github.com") || hl.equals("objects.githubusercontent.com")
-          || hl.equals("release-assets.githubusercontent.com");
+      String path = u.getPath() == null ? "" : u.getPath();
+      return (hl.equals("codefloe.com") || hl.equals("github.com"))
+          && path.startsWith("/BarisBayraktar/CosmiStream/");
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /** Asset URLs listed by the releases API: must be a release download of this repository. */
+  static boolean isAllowedAssetUrl(String url) {
+    if (url == null || !url.startsWith("https://")) return false;
+    try {
+      URI u = URI.create(url);
+      String h = u.getHost();
+      if (h == null || u.getRawUserInfo() != null || (u.getPort() != -1 && u.getPort() != 443)) return false;
+      String hl = h.toLowerCase(java.util.Locale.ROOT);
+      String path = u.getPath() == null ? "" : u.getPath();
+      return (hl.equals("codefloe.com") || hl.equals("github.com"))
+          && path.startsWith(RELEASE_DOWNLOAD_PATH) && !path.contains("/../");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /** Where a release download may end up after redirects (Forgejo attachments / GitHub's asset CDN). */
+  private static boolean isAllowedRedirectTarget(URI u) {
+    if (u == null || !"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null) return false;
+    String hl = u.getHost().toLowerCase(java.util.Locale.ROOT);
+    if (isAllowedAssetUrl(u.toString())) return true;
+    return hl.equals("codefloe.com") || hl.endsWith(".codefloe.com")
+        || hl.equals("objects.githubusercontent.com") || hl.equals("release-assets.githubusercontent.com");
+  }
+
+  /** Verifies a base64 Ed25519 signature over {@code message} with {@link #RELEASE_SIGNING_KEY}. */
+  static boolean verifyReleaseSignature(byte[] message, String signatureBase64) {
+    try {
+      byte[] sig = java.util.Base64.getMimeDecoder().decode(signatureBase64.trim());
+      if (sig.length != 64) return false;
+      java.security.PublicKey key = java.security.KeyFactory.getInstance("Ed25519").generatePublic(
+          new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(RELEASE_SIGNING_KEY)));
+      java.security.Signature v = java.security.Signature.getInstance("Ed25519");
+      v.initVerify(key);
+      v.update(message);
+      return v.verify(sig);
+    } catch (Exception ex) {
+      return false;
+    }
+  }
+
+  /** Finds the lower-case hex SHA-256 for {@code basename} in {@code sha256sum}-format text, or null. */
+  static String expectedSha256(String sums, String basename) {
+    if (sums == null || basename == null) return null;
+    for (String line : sums.split("\\r?\\n")) {
+      java.util.regex.Matcher m = Pattern.compile("^([0-9a-fA-F]{64}) [ *](.+)$").matcher(line.trim());
+      if (!m.matches()) continue;
+      String name = m.group(2).trim();
+      int slash = name.lastIndexOf('/');
+      if (slash >= 0) name = name.substring(slash + 1);
+      if (name.equals(basename)) return m.group(1).toLowerCase(java.util.Locale.ROOT);
+    }
+    return null;
+  }
+
+  private static byte[] fetchSmall(String url, long max) throws IOException, InterruptedException {
+    if (!isAllowedAssetUrl(url)) throw new IOException("Untrusted release URL: " + url);
+    HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+        .timeout(Duration.ofSeconds(30))
+        .header("User-Agent", "CosmiStream-Updater/" + CURRENT_VERSION)
+        .GET()
+        .build();
+    HttpResponse<InputStream> res = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+    if (!isAllowedRedirectTarget(res.uri())) {
+      try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
+      throw new IOException("Refusing untrusted redirect host: " + res.uri().getHost());
+    }
+    if (res.statusCode() < 200 || res.statusCode() > 299) {
+      try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
+      throw new IOException("HTTP " + res.statusCode() + " for " + url);
+    }
+    return readBounded(res.body(), max);
+  }
+
+  /**
+   * Downloads {@code SHA256SUMS} and {@code SHA256SUMS.sig}, verifies the Ed25519 signature, and returns the
+   * expected SHA-256 for the asset's basename. Throws when anything is missing or does not verify.
+   */
+  static String fetchVerifiedSha256(UpdateInfo info) throws IOException, InterruptedException {
+    if (info.sumsUrl() == null || info.sumsSigUrl() == null) {
+      throw new IOException("This release has no signed SHA256SUMS; refusing to install it automatically. "
+          + "Download it manually from the releases page.");
+    }
+    byte[] sums = fetchSmall(info.sumsUrl(), MAX_SUMS_BYTES);
+    byte[] sig = fetchSmall(info.sumsSigUrl(), 4096);
+    if (!verifyReleaseSignature(sums, new String(sig, StandardCharsets.US_ASCII))) {
+      throw new IOException("The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.");
+    }
+    String basename = assetBasename(info.assetDownloadUrl());
+    String expected = expectedSha256(new String(sums, StandardCharsets.UTF_8), basename);
+    if (expected == null) {
+      throw new IOException("SHA256SUMS has no entry for " + basename + "; refusing to install this update.");
+    }
+    return expected;
+  }
+
+  /** Last path segment of an asset URL (percent-decoded), as listed in SHA256SUMS. */
+  static String assetBasename(String url) {
+    String path = URI.create(url).getPath();
+    int slash = path.lastIndexOf('/');
+    return slash >= 0 ? path.substring(slash + 1) : path;
+  }
+
+  /** Downloads the update asset, verifying the signed SHA-256 before the file is moved into place. */
+  static Path downloadVerifiedUpdate(
+      UpdateInfo info,
+      Path destination,
+      BiConsumer<Long, Long> progress,
+      java.util.function.BooleanSupplier cancelled
+  ) throws IOException, InterruptedException {
+    String expected = fetchVerifiedSha256(info);
+    return downloadUpdate(info.assetDownloadUrl(), destination, progress, cancelled, expected);
   }
 
   static Path downloadUpdate(
       String downloadUrl,
       Path destination,
       BiConsumer<Long, Long> progress,
-      java.util.function.BooleanSupplier cancelled
+      java.util.function.BooleanSupplier cancelled,
+      String expectedSha256
   ) throws IOException, InterruptedException {
-    if (!isAllowedUpdateUrl(downloadUrl)) {
-      throw new IllegalArgumentException("Update download URL must be a trusted HTTPS release host");
+    if (!isAllowedAssetUrl(downloadUrl)) {
+      throw new IllegalArgumentException("Update download URL must be a CosmiStream release download");
+    }
+    if (expectedSha256 == null || !expectedSha256.matches("[0-9a-f]{64}")) {
+      throw new IOException("No verified checksum for this update");
+    }
+    java.security.MessageDigest sha;
+    try {
+      sha = java.security.MessageDigest.getInstance("SHA-256");
+    } catch (java.security.NoSuchAlgorithmException ex) {
+      throw new IOException(ex);
     }
     HttpRequest req = HttpRequest.newBuilder(URI.create(downloadUrl))
         .timeout(Duration.ofSeconds(30))
@@ -171,7 +308,7 @@ final class AutoUpdateClient {
       try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
       throw new IOException("Download failed with HTTP " + res.statusCode());
     }
-    if (!isAllowedUpdateUrl(res.uri().toString())) {
+    if (!isAllowedRedirectTarget(res.uri())) {
       try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
       throw new IOException("Refusing untrusted redirect host: " + res.uri().getHost());
     }
@@ -203,6 +340,7 @@ final class AutoUpdateClient {
             throw new IOException("Update archive exceeded maximum size limit");
           }
           out.write(buf, 0, n);
+          sha.update(buf, 0, n);
           if (progress != null) {
             progress.accept(copied, total);
           }
@@ -213,6 +351,11 @@ final class AutoUpdateClient {
         if (copied == 0) {
           throw new IOException("Update download was empty");
         }
+      }
+      String actual = java.util.HexFormat.of().formatHex(sha.digest());
+      if (!java.security.MessageDigest.isEqual(actual.getBytes(StandardCharsets.US_ASCII),
+          expectedSha256.getBytes(StandardCharsets.US_ASCII))) {
+        throw new IOException("Downloaded update does not match the signed SHA-256 checksum; it was discarded.");
       }
 
       if (destination.getFileName().toString().endsWith(".AppImage")) {
@@ -244,8 +387,9 @@ final class AutoUpdateClient {
   }
 
   /**
-   * Automatically installs a downloaded {@code .flatpak} bundle for the current user. Inside the
-   * Flatpak sandbox this runs on the host via {@code flatpak-spawn --host}.
+   * Installs a downloaded, already signature-verified {@code .flatpak} bundle for the current user. Inside the
+   * Flatpak sandbox this runs on the host via {@code flatpak-spawn --host}. Callers must only pass a file returned by
+   * {@link #downloadVerifiedUpdate}.
    */
   static void installFlatpak(Path bundle) throws IOException, InterruptedException {
     String path = bundle.toAbsolutePath().toString();
@@ -364,7 +508,7 @@ final class AutoUpdateClient {
       java.util.Map<String, Object> a = Json.obj(o);
       if (a == null) continue;
       String url = Json.str(a, "browser_download_url");
-      if (!isAllowedUpdateUrl(url)) continue;
+      if (!isAllowedAssetUrl(url)) continue;
       String rawName = Json.str(a, "name");
       int slash = url.lastIndexOf('/');
       String fallbackName = slash >= 0 ? url.substring(slash + 1) : ("CosmiStream" + ext);
@@ -373,6 +517,20 @@ final class AutoUpdateClient {
         String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
         return new String[]{safeName, url};
       }
+    }
+    return null;
+  }
+
+  private static String[] findAssetByName(java.util.Map<String, Object> rel, String exactName) {
+    java.util.List<Object> assets = Json.arr(rel.get("assets"));
+    if (assets == null) return null;
+    for (Object o : assets) {
+      java.util.Map<String, Object> a = Json.obj(o);
+      if (a == null) continue;
+      String url = Json.str(a, "browser_download_url");
+      if (!isAllowedAssetUrl(url)) continue;
+      String name = Json.str(a, "name");
+      if (exactName.equals(name) || exactName.equals(assetBasename(url))) return new String[]{exactName, url};
     }
     return null;
   }

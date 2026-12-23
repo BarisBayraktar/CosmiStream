@@ -45,7 +45,13 @@ import java.util.concurrent.TimeUnit
 internal class NotifierException(message: String, val status: Int = 0) : Exception(message)
 
 /** Client for the self-hosted CosmiStream notifier (`/v1`). Blocking IO: call off the main thread only. */
-internal class NotifierClient(private val base: String, private val token: String, private val userAgent: String) {
+internal class NotifierClient(
+    private val base: String,
+    private val token: String,
+    private val userAgent: String,
+    /** Per-install secret ([ReleaseNotifications.deviceKey]) sent on device PUT / DELETE / test requests. */
+    private val deviceKey: String? = null
+) {
 
     /** `GET /v1/health`; the server version. */
     fun health(): String = call("GET", "/v1/health", null).optString("version")
@@ -71,6 +77,7 @@ internal class NotifierClient(private val base: String, private val token: Strin
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Authorization", "Bearer $token")
+            if (deviceKey != null && path.startsWith("/v1/devices/")) setRequestProperty("X-CosmiStream-Device-Key", deviceKey)
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -132,6 +139,7 @@ internal object ReleaseNotifications {
     private const val KEY_SERVER = "server"
     private const val KEY_TOKEN = "token"
     private const val KEY_DEVICE = "device_id"
+    private const val KEY_DEVICE_KEY = "device_key"
     private const val KEY_VAPID = "vapid"
     private const val KEY_LOCAL_VAPID = "local_vapid"
     private const val KEY_ENDPOINT = "endpoint"
@@ -234,6 +242,22 @@ internal object ReleaseNotifications {
             val id = NotifierConfig.newDeviceId()
             p.edit().putString(KEY_DEVICE, id).commit()
             return id
+        }
+    }
+
+    /**
+     * Per-install secret proving to the notifier that device-specific requests come from this install:
+     * 32 SecureRandom bytes, base64url without padding (43 characters). Kept in the notifier prefs, which are
+     * excluded from backups.
+     */
+    fun deviceKey(ctx: Context): String {
+        val p = notifierPrefs(ctx)
+        p.getString(KEY_DEVICE_KEY, null)?.takeIf { NotifierConfig.isValidDeviceKey(it) }?.let { return it }
+        synchronized(this) {
+            p.getString(KEY_DEVICE_KEY, null)?.takeIf { NotifierConfig.isValidDeviceKey(it) }?.let { return it }
+            val key = NotifierConfig.newDeviceKey()
+            p.edit().putString(KEY_DEVICE_KEY, key).commit()
+            return key
         }
     }
 
@@ -357,7 +381,7 @@ internal object ReleaseNotifications {
             runCatching {
                 UnifiedPush.saveDistributor(app, dist)
                 UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid)
-            }.onFailure { Log.w(TAG, "UnifiedPush re-register failed", it) }
+            }.onFailure { Log.w(TAG, "UnifiedPush re-register failed: ${LogRedact.err(it)}") }
         }
         if (isPushConfigured(app) && p.getString(KEY_ENDPOINT, null) != null) scheduleSync(app, SYNC_DEBOUNCE_MS)
         applyMode(app)
@@ -396,7 +420,7 @@ internal object ReleaseNotifications {
             UnifiedPush.saveDistributor(app, distributorPkg)
             UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid)
         }.onFailure {
-            Log.w(TAG, "UnifiedPush register failed", it)
+            Log.w(TAG, "UnifiedPush register failed: ${LogRedact.err(it)}")
             setStatus(app, "The distributor rejected the registration (${it.message ?: it.javaClass.simpleName})", true)
         }
         applyMode(app)
@@ -412,7 +436,7 @@ internal object ReleaseNotifications {
                     setStatus(app, "Registering with push distributor…", false)
                     runCatching { UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid) }
                         .onFailure {
-                            Log.w(TAG, "UnifiedPush register failed after link", it)
+                            Log.w(TAG, "UnifiedPush register failed after link: ${LogRedact.err(it)}")
                             setStatus(app, "The distributor rejected the registration (${it.message ?: it.javaClass.simpleName})", true)
                         }
                 }
@@ -453,8 +477,8 @@ internal object ReleaseNotifications {
         }
         if (server.isNotBlank() && token.isNotBlank()) {
             syncExecutor.execute {
-                runCatching { NotifierClient(server, token, userAgent(app)).deleteDevice(id) }
-                    .onFailure { Log.w(TAG, "Device delete failed", it) }
+                runCatching { NotifierClient(server, token, userAgent(app), deviceKey(app)).deleteDevice(id) }
+                    .onFailure { Log.w(TAG, "Device delete failed: ${LogRedact.err(it)}") }
             }
         }
         applyMode(app)
@@ -468,7 +492,7 @@ internal object ReleaseNotifications {
             onDone(null)
             return
         }
-        val client = NotifierClient(server(app), token(app), userAgent(app))
+        val client = NotifierClient(server(app), token(app), userAgent(app), deviceKey(app))
         val id = deviceId(app)
         syncExecutor.execute {
             val r = runCatching { client.test(id) }
@@ -510,13 +534,13 @@ internal object ReleaseNotifications {
         val lang = Locale.getDefault().language.ifBlank { "en" }
         val body = FollowSet.devicePayload(endpoint, p256dh, auth, follows, lang)
         try {
-            val n = NotifierClient(server, token, userAgent(ctx)).putDevice(deviceId(ctx), body)
+            val n = NotifierClient(server, token, userAgent(ctx), deviceKey(ctx)).putDevice(deviceId(ctx), body)
             val count = if (n >= 0) n else follows.size
             setStatus(ctx, "Connected · the notifier watches $count title${if (count == 1) "" else "s"} for you", false) {
                 it.putBoolean(KEY_REGISTERED, true).putLong(KEY_LAST_SYNC, System.currentTimeMillis())
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Device sync failed", e)
+            Log.w(TAG, "Device sync failed: ${LogRedact.err(e)}")
             val rejected = e is NotifierException && (e.status == 401 || e.status == 403 || e.status == 404 || e.status == 400)
             setStatus(ctx, "Couldn't update the notifier: ${errorText(e)}", true) {
                 // A rejected token / device means push won't work: fall back to local checks. Network errors keep the mode.
@@ -764,8 +788,9 @@ class CosmiPushService : PushService() {
 
     override fun onMessage(message: PushMessage, instance: String) {
         if (instance != ReleaseNotifications.INSTANCE) return
-        // Prefer RFC 8291 decrypted messages; also allow plain JSON PushPayload test notifications when no server is set.
-        if (!message.decrypted && ReleaseNotifications.isPushConfigured(this)) return
+        // Only RFC 8291 (Web Push) messages the connector decrypted with this device's keys: the notifier always
+        // encrypts, and anyone who learns the endpoint URL (e.g. an ntfy topic) could otherwise inject notifications.
+        if (!message.decrypted) return
         ReleaseNotifications.onPush(this, message.content)
     }
 

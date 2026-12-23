@@ -76,7 +76,9 @@ data class ReleaseInfo(
     val title: String,
     val notes: String,
     val htmlUrl: String,
-    val assets: List<ReleaseAsset>
+    val assets: List<ReleaseAsset>,
+    /** True for releases flagged as pre-release by the forge or with a SemVer pre-release tag. */
+    val prerelease: Boolean = false
 )
 
 sealed interface UpdateCheckResult {

@@ -19,25 +19,40 @@ import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 
 /**
  * mpv controller using its JSON IPC protocol. Requires mpv installed on the host.
+ *
+ * mpv is started with `--ytdl=no` so that an add-on supplied URL cannot make mpv run yt-dlp
+ * (which supports hundreds of extractors and arbitrary site fetches) behind our back. YouTube /
+ * yt-dlp playback must be requested explicitly with [open] (`allowYtdl = true`); mpv is then
+ * restarted with yt-dlp enabled if needed.
  */
 class MpvIpcPlayer(
     private val socket: Path = defaultSocketPath()
 ) : Player, AutoCloseable {
 
     private var process: Process? = null
+    private var processYtdl: Boolean = false
     private var pendingHdr: HdrDecision? = null
 
     @Synchronized
-    override fun open(uri: String) {
+    override fun open(uri: String) = open(uri, allowYtdl = false)
+
+    /** Opens [uri]; [allowYtdl] must only be true for an explicit YouTube / yt-dlp playback. */
+    @Synchronized
+    fun open(uri: String, allowYtdl: Boolean) {
         val safeUri = validatePlayableTarget(uri)
-        ensureStarted()
+        if (process?.isAlive == true && processYtdl != allowYtdl) {
+            stop()
+        }
+        ensureStarted(allowYtdl)
         command("loadfile", safeUri, "replace")
     }
 
@@ -127,24 +142,17 @@ class MpvIpcPlayer(
         }
     }
 
-    private fun ensureStarted() {
+    private fun ensureStarted(allowYtdl: Boolean = processYtdl) {
         if (process?.isAlive == true) return
         val parent = socket.parent
-        if (parent != null && !Files.exists(parent)) {
+        if (parent != null) {
             createPrivateDirectory(parent)
         }
         Files.deleteIfExists(socket)
 
-        val started = ProcessBuilder(
-            "mpv",
-            "--idle=yes",
-            "--force-window=yes",
-            "--input-ipc-server=$socket",
-            "--vo=gpu-next",
-            "--hwdec=auto-safe",
-            "--target-colorspace-hint=yes"
-        ).inheritIO().start()
+        val started = ProcessBuilder(buildArgs(socket, allowYtdl)).inheritIO().start()
         process = started
+        processYtdl = allowYtdl
 
         var connected = false
         repeat(50) {
@@ -217,6 +225,17 @@ class MpvIpcPlayer(
 
     internal companion object {
         private val ipcJson = Json { ignoreUnknownKeys = true }
+
+        fun buildArgs(socket: Path, allowYtdl: Boolean): List<String> = listOf(
+            "mpv",
+            "--idle=yes",
+            "--force-window=yes",
+            "--input-ipc-server=$socket",
+            "--vo=gpu-next",
+            "--hwdec=auto-safe",
+            "--target-colorspace-hint=yes",
+            if (allowYtdl) "--ytdl=yes" else "--ytdl=no"
+        )
 
         fun parseNumericProperty(replyJson: String): Double? = runCatching {
             val obj = ipcJson.parseToJsonElement(replyJson).jsonObject
@@ -292,16 +311,48 @@ class MpvIpcPlayer(
             return dir.resolve("mpv-$pid-$id.sock")
         }
 
-        private fun createPrivateDirectory(dir: Path) {
-            if (!Files.exists(dir)) {
-                runCatching {
-                    Files.createDirectories(
-                        dir,
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
-                    )
-                }.onFailure {
+        /**
+         * Ensures [dir] exists, is a real directory (not a symlink) owned by the current user and has
+         * mode 0700. An existing directory with looser permissions is tightened; one owned by someone
+         * else (e.g. pre-created by another user in a shared location) is refused.
+         */
+        /** The file owner principal of this process (the owner of a fresh temp file). */
+        private fun currentUserPrincipal(): java.nio.file.attribute.UserPrincipal {
+            val probe = Files.createTempFile("cosmistream-owner-", ".probe")
+            return try {
+                Files.getOwner(probe)
+            } finally {
+                runCatching { Files.deleteIfExists(probe) }
+            }
+        }
+
+        internal fun createPrivateDirectory(dir: Path) {
+            val ownerOnly = PosixFilePermissions.fromString("rwx------")
+            val posix = dir.fileSystem.supportedFileAttributeViews().contains("posix")
+            if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+                if (posix) {
+                    dir.parent?.let { Files.createDirectories(it) }
+                    try {
+                        Files.createDirectory(dir, PosixFilePermissions.asFileAttribute(ownerOnly))
+                    } catch (_: FileAlreadyExistsException) {
+                        // Raced with another creator; validated below.
+                    }
+                } else {
                     Files.createDirectories(dir)
                 }
+            }
+            require(Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                "mpv socket directory is not a directory (or is a symlink): $dir"
+            }
+            if (!posix) return
+            val currentUser = currentUserPrincipal()
+            val owner = Files.getOwner(dir, LinkOption.NOFOLLOW_LINKS)
+            require(owner == currentUser) {
+                "mpv socket directory $dir is owned by ${owner.name}, not the current user"
+            }
+            val perms = Files.getPosixFilePermissions(dir, LinkOption.NOFOLLOW_LINKS)
+            if (perms != ownerOnly) {
+                Files.setPosixFilePermissions(dir, ownerOnly)
             }
         }
     }

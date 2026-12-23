@@ -151,6 +151,8 @@ class MpvPlayer(
     private var lastLoadedUrl: String? = null
     private var lastLoadStartMs = 0L
     private var vlcTriedForLoad = false
+    /** False when the CA bundle couldn't be exported: mpv then can't verify https, so https goes to libVLC. */
+    private var mpvCaReady = true
     /** A file is between START_FILE and END_FILE. */
     private var fileActive = false
     /**
@@ -251,7 +253,7 @@ class MpvPlayer(
             }
             if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR) {
                 lastError = "$prefix: ${text.trim()}"
-                Log.w(TAG, "[$prefix] ${text.trim()}")
+                Log.w(TAG, "[$prefix] ${LogRedact.text(text.trim())}")
             }
         }
     }
@@ -361,7 +363,7 @@ class MpvPlayer(
     private fun switchToVlc(url: String, startMs: Long, mpvReason: String): Boolean {
         vlcTriedForLoad = true
         return try {
-            Log.w(TAG, "mpv failed ($mpvReason); falling back to libVLC")
+            Log.w(TAG, "mpv failed (${LogRedact.text(mpvReason)}); falling back to libVLC")
             // Detach mpv from the SurfaceView first: an Android Surface only supports one producer at a time.
             mpv?.let { m ->
                 runCatching { m.command(arrayOf("stop")) }
@@ -384,7 +386,7 @@ class MpvPlayer(
             listener.onStateChanged()
             true
         } catch (t: Throwable) {
-            Log.w(TAG, "libVLC fallback failed to start", t)
+            Log.w(TAG, "libVLC fallback failed to start: ${LogRedact.err(t)}")
             usingVlc = false
             false
         }
@@ -451,9 +453,14 @@ class MpvPlayer(
                     }
                     m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
                     m.setOptionString("ao", "audiotrack,opensles")
+                    // Never disable certificate checks. Without a CA bundle https loads are handed to libVLC (see loadNow).
                     val caFile = caBundle(ctx)
-                    m.setOptionString("tls-verify", if (caFile != null) "yes" else "no")
-                    caFile?.let { m.setOptionString("tls-ca-file", it.path) }
+                    m.setOptionString("tls-verify", "yes")
+                    if (caFile != null) {
+                        m.setOptionString("tls-ca-file", caFile.path)
+                    } else {
+                        mpvCaReady = false
+                    }
                     m.setOptionString("user-agent", USER_AGENT)
                     m.setOptionString("network-timeout", "120")
                     m.setOptionString("cache", "yes")
@@ -499,7 +506,7 @@ class MpvPlayer(
                 mpv = createdMpv.getOrThrow()
             } else {
                 val mpvErr = createdMpv.exceptionOrNull()
-                Log.w(TAG, "libmpv initialization failed; falling back to libVLC", mpvErr)
+                Log.w(TAG, "libmpv initialization failed; falling back to libVLC: ${LogRedact.err(mpvErr)}")
                 try {
                     ensureVlc()
                     usingVlc = true
@@ -580,6 +587,17 @@ class MpvPlayer(
         lastLoadedUrl = url
         lastLoadStartMs = startMs
         vlcTriedForLoad = false
+        if (mpv != null && !mpvCaReady && url.startsWith("https://", ignoreCase = true)) {
+            // mpv has no CA bundle (it would fail verification): play https through libVLC instead.
+            val v = vlc
+            if (usingVlc && v != null) {
+                vlcTriedForLoad = true
+                v.load(url, startMs, streamUserAgent, streamReferrer, streamAudioFiles)
+                syncFromVlc()
+                return
+            }
+            if (switchToVlc(url, startMs, "no CA bundle for TLS verification")) return
+        }
         if (mpv != null) {
             if (usingVlc) switchBackToMpv()
             val m = mpv!!
@@ -936,7 +954,7 @@ class MpvPlayer(
     companion object {
         private const val TAG = "CosmiStreamMpv"
         private const val VO = "gpu"
-        private const val USER_AGENT = "CosmiStream-Android/0.3.6"
+        private const val USER_AGENT = "CosmiStream-Android/0.3.7"
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         private val HTTP_STATUS = Regex("""(?:HTTP error|Server returned|HTTP/\d(?:\.\d)?)\s+([45])(\d\d|XX)""", RegexOption.IGNORE_CASE)
@@ -960,8 +978,9 @@ class MpvPlayer(
         }
 
         /**
-         * mpv's TLS stack doesn't read Android's certificate store, so export the system (and user-added)
-         * CAs to a PEM bundle once a week. Returns null when nothing could be exported.
+         * mpv's TLS stack doesn't read Android's certificate store, so export the system CAs (aliases
+         * "system:…"; user-installed CAs are left out) to a PEM bundle once a week. Returns null when nothing
+         * could be exported.
          */
         private fun caBundle(ctx: Context): File? = try {
             exportCaBundle(ctx)
@@ -971,11 +990,14 @@ class MpvPlayer(
         }
 
         private fun exportCaBundle(ctx: Context): File? {
-            val out = File(ctx.filesDir, "mpv/cacert.pem")
+            // New file name: older builds also exported user-added CAs into mpv/cacert.pem.
+            File(ctx.filesDir, "mpv/cacert.pem").takeIf { it.exists() }?.delete()
+            val out = File(ctx.filesDir, "mpv/cacert-system.pem")
             if (out.isFile && out.length() > 0 && System.currentTimeMillis() - out.lastModified() < CA_MAX_AGE_MS) return out
             val ks = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
             val sb = StringBuilder()
             for (alias in ks.aliases()) {
+                if (!alias.startsWith("system:")) continue
                 val cert = ks.getCertificate(alias) as? X509Certificate ?: continue
                 sb.append("-----BEGIN CERTIFICATE-----\n")
                     .append(Base64.encodeToString(cert.encoded, Base64.DEFAULT))

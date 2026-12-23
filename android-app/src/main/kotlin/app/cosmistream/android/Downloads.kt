@@ -475,7 +475,7 @@ object Downloads {
         try {
             if (ytdlp) runYtDlp(job) else if (torrent) runTorrent(job) else runHttp(job)
         } catch (t: Throwable) {
-            Log.w(TAG, "Download job crashed", t)
+            Log.w(TAG, "Download job crashed: ${LogRedact.err(t)}")
             fail(job.id, t.message ?: t.javaClass.simpleName)
         } finally {
             val cancelled: DownloadRecord?
@@ -608,7 +608,7 @@ object Downloads {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.6")
+                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.7")
                 setRequestProperty("Accept-Encoding", "identity")
                 // Credentials (Jellyfin) only go to the host they were meant for, not to a redirect target.
                 if (runCatching { URI(url).host }.getOrNull().equals(originalHost, ignoreCase = true)) {

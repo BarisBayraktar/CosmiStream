@@ -511,7 +511,7 @@ internal object Trackers {
                     req("POST", "$SIMKL_API/scrobble/$action",
                         mapOf("simkl-api-key" to get(app, "simkl.clientId"), "Authorization" to "Bearer ${get(app, "simkl.accessToken")}"),
                         TraktPayloads.scrobble(ref, progress))
-                }.onFailure { Log.w(TAG, "Simkl scrobble failed: ${it.message}") }
+                }.onFailure { Log.w(TAG, "Simkl scrobble failed: ${LogRedact.text(it.message)}") }
             }
             if (action == "stop" && progress >= 80.0) {
                 if (mdblistConnected(app)) {

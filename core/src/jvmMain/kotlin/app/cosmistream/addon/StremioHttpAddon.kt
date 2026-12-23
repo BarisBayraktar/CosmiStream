@@ -4,6 +4,8 @@ import app.cosmistream.model.MediaId
 import app.cosmistream.model.MediaItem
 import app.cosmistream.model.MediaType
 import app.cosmistream.net.SafeHttp
+import app.cosmistream.net.UrlPolicy
+import app.cosmistream.player.StreamResolver
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -16,11 +18,17 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 
-/** Data-only Stremio protocol client. It never executes add-on code locally. */
+/**
+ * Data-only Stremio protocol client. It never executes add-on code locally.
+ *
+ * Add-ons are third-party servers, so by default requests (and redirects) may only reach public
+ * addresses. Pass [allowPrivateNetwork] = true only for an add-on the user self-hosts on the LAN.
+ */
 class StremioHttpAddon(
     baseUrl: String,
     override val manifest: AddonManifest,
-    private val http: HttpClient = SafeHttp.newClient()
+    private val http: HttpClient = SafeHttp.newClient(),
+    private val allowPrivateNetwork: Boolean = false
 ) : AddonClient {
 
     private val normalizedBaseUrl: String =
@@ -32,7 +40,9 @@ class StremioHttpAddon(
             .timeout(SafeHttp.DEFAULT_REQUEST_TIMEOUT)
             .GET()
             .build()
-        return SafeHttp.sendString(http, req).body
+        return SafeHttp.sendString(
+            http, req, policy = UrlPolicy(allowPrivateNetwork = allowPrivateNetwork)
+        ).body
     }
 
     override suspend fun catalog(
@@ -79,9 +89,7 @@ object StremioJson {
             val obj = elem as? JsonObject ?: return@mapNotNull null
             val name = obj.str("name") ?: obj.str("title") ?: "Stream"
             val hintsObj = obj["behaviorHints"] as? JsonObject
-            val hints = hintsObj?.entries?.mapNotNull { (k, v) ->
-                (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
-            }?.toMap() ?: emptyMap()
+            val hints = parseBehaviorHints(hintsObj)
             StreamCandidate(
                 name = name,
                 url = obj.str("url"),
@@ -97,7 +105,10 @@ object StremioJson {
         val arr = root["subtitles"] as? JsonArray ?: return emptyList()
         return arr.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
-            val url = obj.str("url") ?: return@mapNotNull null
+            val rawUrl = obj.str("url") ?: return@mapNotNull null
+            // Subtitle URLs are handed to the player/downloader: http(s) only, no CR/LF/NUL.
+            val url = runCatching { StreamResolver.validateStreamUrl(rawUrl) }.getOrNull()
+                ?: return@mapNotNull null
             SubtitleCandidate(
                 id = obj.str("id") ?: url,
                 url = url,
@@ -105,6 +116,41 @@ object StremioJson {
             )
         }
     }
+
+    /**
+     * Flattens behaviorHints to string values. Values containing CR/LF/NUL are dropped (they could
+     * inject headers or IPC lines downstream). `proxyHeaders` (`{"request": {...}, "response": {...}}`)
+     * is flattened to `proxyHeaders.request.<Header-Name>` entries, keeping only RFC 7230 token header
+     * names with clean values.
+     */
+    internal fun parseBehaviorHints(hintsObj: JsonObject?): Map<String, String> {
+        if (hintsObj == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for ((k, v) in hintsObj) {
+            if (k == "proxyHeaders") {
+                val ph = v as? JsonObject ?: continue
+                for ((direction, headers) in ph) {
+                    if (direction != "request" && direction != "response") continue
+                    val hObj = headers as? JsonObject ?: continue
+                    for ((name, value) in hObj) {
+                        val str = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                        if (!HEADER_NAME.matches(name) || !isCleanValue(str)) continue
+                        out["proxyHeaders.$direction.$name"] = str
+                    }
+                }
+                continue
+            }
+            val str = (v as? JsonPrimitive)?.contentOrNull ?: continue
+            if (!isCleanValue(str)) continue
+            out[k] = str
+        }
+        return out
+    }
+
+    private val HEADER_NAME = Regex("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$")
+
+    private fun isCleanValue(value: String): Boolean =
+        value.none { it == '\r' || it == '\n' || it == '\u0000' }
 
     fun catalog(json: String): List<MediaItem> {
         val root = SafeHttp.json.parseToJsonElement(json).jsonObject

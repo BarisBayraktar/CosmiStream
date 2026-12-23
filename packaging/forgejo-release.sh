@@ -13,6 +13,8 @@
 # Optional env vars:
 #   TARGET_COMMIT         commit to create the tag at if it doesn't exist on the Forgejo side yet
 #   EXTERNAL_ASSET_REGEX  ERE of asset names to convert to external links even on kept releases (prune)
+#   KEEP_ASSET_REGEX      ERE of asset names that are never converted to external links (prune); default
+#                         keeps the update-signing files SHA256SUMS and SHA256SUMS.sig hosted on CodeFloe
 #   DRY_RUN=1             preview prune actions without modifying CodeFloe
 # Tags with a pre-release suffix (v0.1.0-alpha, v1.0.0-rc1) are published as pre-releases.
 set -eu
@@ -27,9 +29,22 @@ if [ "$cmd" != "prune" ] || [ "$DRY_RUN" != "1" ]; then
   : "${FORGEJO_TOKEN:?FORGEJO_TOKEN is not set}"
 fi
 
+# Scratch space (auth header file, prune plan); removed on exit.
+work_dir=$(mktemp -d)
+trap 'rm -rf "$work_dir"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# The token never appears on a command line (visible to other processes via ps / /proc): it goes into a
+# mode-600 header file, written with the shell's printf builtin, that curl reads with -H @file.
+auth_header="$work_dir/auth-header"
+if [ -n "$FORGEJO_TOKEN" ]; then
+  (umask 077 && printf 'Authorization: token %s\n' "$FORGEJO_TOKEN" > "$auth_header")
+fi
+
 api_curl() {
   if [ -n "$FORGEJO_TOKEN" ]; then
-    curl -fsS -H "Authorization: token $FORGEJO_TOKEN" "$@"
+    curl -fsS -H "@$auth_header" "$@"
   else
     curl -fsS "$@"
   fi
@@ -119,9 +134,10 @@ case "$cmd" in
     keep=${2:-3}
     case "$keep" in ''|*[!0-9]*) echo "keep must be a non-negative integer: $keep" >&2; exit 2 ;; esac
     ext_regex=${EXTERNAL_ASSET_REGEX:-}
+    keep_regex=${KEEP_ASSET_REGEX:-'^SHA256SUMS(\.sig)?$'}
 
-    tmp_dir=$(mktemp -d)
-    trap 'rm -rf "$tmp_dir"' EXIT
+    tmp_dir="$work_dir/prune"
+    mkdir "$tmp_dir"
     all_json="$tmp_dir/releases.json"
     printf '[]\n' > "$all_json"
     page=1
@@ -137,7 +153,7 @@ case "$cmd" in
     done
 
     plan="$tmp_dir/plan.tsv"
-    jq -r --argjson keep "$keep" --arg ext "$ext_regex" '
+    jq -r --argjson keep "$keep" --arg ext "$ext_regex" --arg keepre "$keep_regex" '
       reduce (.[] | select(.draft != true)) as $r (
         {kept: 0, seen_stable: false, rows: []};
         ($r.prerelease == true) as $pre |
@@ -147,6 +163,7 @@ case "$cmd" in
         .rows += [
           ($r.assets // [])[]
           | select((.type // "attachment") != "external")
+          | select($keepre == "" or (.name | test($keepre) | not))
           | select($archive or ($ext != "" and (.name | test($ext))))
           | [($r.id | tostring), $r.tag_name, (.id | tostring), .name, ((.size // 0) | tostring), (if $archive then "archive" else "secondary" end)]
           | @tsv

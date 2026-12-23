@@ -175,7 +175,8 @@ object AddonMarketplace {
         for (kz in KodiZipAddons.loadInstalled(context)) {
             if (!kz.enabled || !kz.isRepository) continue
             runCatching {
-                val raw = fetchBytes(kz.repoInfoUrl, MAX_BYTES, "application/gzip, application/xml, */*")
+                // Third-party Kodi repo metadata decides which ZIPs get installed: https only (redirects too).
+                val raw = fetchBytes(kz.repoInfoUrl, MAX_BYTES, "application/gzip, application/xml, */*", requireHttps = true)
                 val xml = if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
                     gunzipCapped(raw, MAX_BYTES)
                 } else raw.toString(Charsets.UTF_8)
@@ -399,16 +400,46 @@ object AddonMarketplace {
     private fun fetchText(url: String, maxBytes: Int): String =
         fetchBytes(url, maxBytes, "application/json").toString(Charsets.UTF_8)
 
-    private fun fetchBytes(url: String, maxBytes: Int, accept: String): ByteArray {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000
-            readTimeout = 20_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept", accept)
-            setRequestProperty("User-Agent", "CosmiStream/Android")
+    /**
+     * GET with manually followed redirects (max 6). With [requireHttps] every hop must pass
+     * [KodiRuntime.isAllowedDownloadUrl]; otherwise an https:// request may never be redirected to plain http.
+     */
+    private fun fetchBytes(url: String, maxBytes: Int, accept: String, requireHttps: Boolean = false): ByteArray {
+        val startsHttps = url.startsWith("https://", ignoreCase = true)
+        var current = url
+        var hops = 0
+        while (true) {
+            if ((requireHttps || startsHttps) && !KodiRuntime.isAllowedDownloadUrl(current)) {
+                throw IOException("Refusing non-HTTPS URL: ${LogRedact.url(current)}")
+            }
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12_000
+                readTimeout = 20_000
+                instanceFollowRedirects = false
+                setRequestProperty("Accept", accept)
+                setRequestProperty("User-Agent", "CosmiStream/Android")
+            }
+            val code = try {
+                conn.responseCode
+            } catch (e: IOException) {
+                conn.disconnect()
+                throw e
+            }
+            if (code in 301..308 && code != 304) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) throw IOException("Redirect without Location")
+                if (++hops > 6) throw IOException("Too many redirects")
+                current = URL(URL(current), loc).toString()
+                continue
+            }
+            return readBody(conn, code, maxBytes)
         }
+        throw IOException("Too many redirects")
+    }
+
+    private fun readBody(conn: HttpURLConnection, code: Int, maxBytes: Int): ByteArray {
         try {
-            val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
             conn.inputStream.use { input ->
                 val buf = ByteArray(16 * 1024)

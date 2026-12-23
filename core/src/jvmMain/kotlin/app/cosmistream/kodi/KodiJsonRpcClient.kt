@@ -1,6 +1,7 @@
 package app.cosmistream.kodi
 
 import app.cosmistream.net.SafeHttp
+import app.cosmistream.net.UrlPolicy
 import app.cosmistream.player.StreamResolver
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -34,7 +35,9 @@ class KodiJsonRpcClient(
             rb.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(creds))
         }
         val req = rb.POST(HttpRequest.BodyPublishers.ofString(body)).build()
-        return SafeHttp.sendString(http, req).body
+        // Kodi is a user-configured LAN service; never follow redirects so Basic credentials
+        // cannot be forwarded to another host.
+        return SafeHttp.sendString(http, req, policy = UrlPolicy.USER_LAN_NO_REDIRECTS).body
     }
 
     override suspend fun ping(): Boolean =

@@ -77,13 +77,39 @@ NOTIFIER_TOKEN=... java -jar notifier/build/libs/cosmistream-notifier.jar
 | `NOTIFIER_INTERVAL_MINUTES` | `180` | How often Cinemeta is checked (5 … 10080). |
 | `NOTIFIER_INITIAL_DELAY_SECONDS` | `60` | Delay before the first check after start. |
 | `NOTIFIER_VAPID_SUBJECT` | `mailto:admin@localhost` | VAPID `sub` claim (`mailto:` or `https:`); some push services want a real contact. |
-| `NOTIFIER_ALLOW_PRIVATE_ENDPOINTS` | `false` | Allow push endpoints on private/loopback/link-local addresses (needed for a LAN ntfy). Off by default to prevent SSRF. |
-| `NOTIFIER_MAX_DEVICES` | `50` | Maximum number of registered devices. |
+| `NOTIFIER_ALLOW_PRIVATE_ENDPOINTS` | `false` | Allow push endpoints on private/loopback/link-local addresses, plain `http` and any port (needed for a LAN ntfy). Off by default to prevent SSRF. |
+| `NOTIFIER_ALLOWED_PORTS` | `443` | Comma-separated ports allowed for push endpoints when private endpoints are not allowed (e.g. `443,8443`). |
+| `NOTIFIER_MAX_DEVICES` | `50` | Maximum number of registered devices. When full, devices idle for longer than the retention period are expired to make room. |
+| `NOTIFIER_DEVICE_RETENTION_DAYS` | `180` | Devices that have not re-registered for this many days are deleted (7 … 3650). The app re-registers every time it starts and whenever follows change. |
+| `NOTIFIER_TEST_INTERVAL_SECONDS` | `30` | Minimum time between two test pushes to the same device. |
+| `NOTIFIER_TEST_GLOBAL_PER_MINUTE` | `10` | Maximum test pushes per minute across all devices. |
 | `NOTIFIER_UPCOMING_HOURS` | `24` | How long before a movie's release the "upcoming" notification is sent. |
 | `NOTIFIER_CINEMETA_URL` | `https://v3-cinemeta.strem.io` | Cinemeta base URL (for mirrors/testing). |
 | `NOTIFIER_LOG_LEVEL` | `info` | `debug` also logs what was parsed for each followed id. |
 
-Logs go to stdout. Push endpoints are logged by host only; tokens and keys are never logged.
+Logs go to stdout. Push endpoints are logged by host only, device ids are shortened to their first six
+characters; tokens and keys are never logged.
+
+## Stored data and retention
+
+Everything lives in `NOTIFIER_DATA_DIR`, which is created (or tightened at every start) with mode `700`;
+files are written with mode `600`:
+
+- `vapid.json`: the server's VAPID key pair (private key included).
+- `state.json`: one record per device with
+  - the random device id chosen by the app,
+  - the push endpoint URL (it identifies the device at its UnifiedPush distributor) and the WebPush
+    encryption keys (`p256dh`, `auth`),
+  - the language tag used for notification texts,
+  - the SHA-256 of the device key, if the app sent one (the key itself is never stored),
+  - `createdAt` / `updatedAt` timestamps,
+  - the followed items (IMDb id, type, title, and when each was followed),
+  - which notifications were already sent (`id:season:episode` style keys).
+
+No IP addresses, account names or watch history are stored. A device record is deleted when the app
+unregisters (`DELETE`), when the distributor reports the subscription gone (`404`/`410`), or when the device
+has not re-registered for `NOTIFIER_DEVICE_RETENTION_DAYS` (checked at start-up and before every check
+cycle).
 
 ## Reverse proxy and TLS
 
@@ -127,13 +153,21 @@ Only the `/v1/` paths are served. `GET /v1/health` is unauthenticated and suitab
 All bodies are JSON (UTF-8, max 64 KB). Every endpoint except `/v1/health` requires
 `Authorization: Bearer <NOTIFIER_TOKEN>`. Errors are `{"ok":false,"error":"…"}` with a matching status code.
 
+**Per-device key.** The shared token only proves that a client belongs to this notifier. To stop one token
+holder from overwriting or deleting another person's device, the device endpoints also accept
+`X-CosmiStream-Device-Key: <43 base64url characters>` (32 random bytes generated once by the app). On the
+first `PUT` of a device id that has no key yet, the notifier stores the SHA-256 of the key; from then on
+`PUT`, `DELETE` and `POST …/test` for that id require the same key (compared in constant time), otherwise
+`403`. Devices registered by older app versions without a key keep working until they send one with a `PUT`,
+which binds it.
+
 | Method & path | Body | Response |
 | --- | --- | --- |
 | `GET /v1/health` | – | `{"ok":true,"version":"…"}` |
 | `GET /v1/vapid` | – | `{"publicKey":"<base64url uncompressed P-256 key>"}` |
 | `PUT /v1/devices/{deviceId}` | see below | `{"ok":true,"follows":N}` |
 | `DELETE /v1/devices/{deviceId}` | – | `{"ok":true}` |
-| `POST /v1/devices/{deviceId}/test` | – | `{"ok":true}`, or `502` with `{"ok":false,"error":"…","status":<distributor status>}` |
+| `POST /v1/devices/{deviceId}/test` | – | `{"ok":true}`, `502` with `{"ok":false,"error":"delivery failed"}`, or `429` (at most one test per device every 30 s, see `Retry-After`) |
 
 `deviceId` is 8–64 characters of `[A-Za-z0-9_-]`. Register/update body (upsert; the follow list replaces the
 previous one, max 2000 follows):
@@ -151,9 +185,22 @@ previous one, max 2000 follows):
 }
 ```
 
-Status codes: `400` validation error (including endpoints rejected by the private-address guard), `401`
-missing/wrong token, `403` device limit reached, `404` unknown device/path, `405` wrong method, `413` body
-too large, `502` push delivery failed.
+Status codes: `400` validation error (including endpoints rejected by the SSRF guard), `401`
+missing/wrong token, `403` device limit reached or device key mismatch, `404` unknown device/path, `405`
+wrong method, `413` body too large, `429` test push rate limit, `502` push delivery failed (deliberately
+without the distributor's status code).
+
+### Push endpoint (SSRF) guard
+
+Unless `NOTIFIER_ALLOW_PRIVATE_ENDPOINTS=true`, a push endpoint must be `https`, use port 443 (or one of
+`NOTIFIER_ALLOWED_PORTS`), and **every** address its host resolves to must be public unicast. Rejected:
+loopback, private, CGNAT, link-local, multicast, reserved, documentation and benchmarking ranges; IPv6
+ULA/site-local, Teredo and the rest of `2001::/23`, `2001:db8::/32`, `3fff::/20`, `100::/64`,
+`64:ff9b:1::/48`; and 6to4, NAT64 (`64:ff9b::/96`), IPv4-mapped/-compatible/-translated addresses whose
+embedded IPv4 address is non-public. At delivery time the host is resolved once more, checked again, and the
+connection is made to exactly that validated address (TLS SNI, certificate verification and the `Host`
+header still use the original host name), so DNS rebinding between check and connect is not possible.
+Redirects are never followed.
 
 ### Notification payload
 

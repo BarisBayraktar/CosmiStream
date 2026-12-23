@@ -4,6 +4,7 @@ import app.cosmistream.model.MediaId
 import app.cosmistream.model.MediaItem
 import app.cosmistream.model.MediaType
 import app.cosmistream.net.SafeHttp
+import app.cosmistream.net.UrlPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,7 +62,7 @@ class JellyfinHttpClient(
             .POST(HttpRequest.BodyPublishers.ofString(payload))
             .build()
 
-        val response = SafeHttp.sendString(http, request, requireSuccess = false)
+        val response = SafeHttp.sendString(http, request, requireSuccess = false, policy = POLICY)
         if (response.statusCode !in 200..299) {
             return false
         }
@@ -76,7 +77,7 @@ class JellyfinHttpClient(
         val uid = userId ?: return emptyList()
         if (token == null) return emptyList()
         val encodedUid = SafeHttp.encodePathSegment(uid)
-        val response = SafeHttp.sendString(http, req("/Users/$encodedUid/Views").GET().build())
+        val response = SafeHttp.sendString(http, req("/Users/$encodedUid/Views").GET().build(), policy = POLICY)
         val root = SafeHttp.json.parseToJsonElement(response.body).jsonObject
         val items = root["Items"] as? JsonArray ?: return emptyList()
         return items.mapNotNull { elem ->
@@ -88,7 +89,7 @@ class JellyfinHttpClient(
         val uid = userId ?: return emptyList()
         if (token == null) return emptyList()
         val encodedUid = SafeHttp.encodePathSegment(uid)
-        val response = SafeHttp.sendString(http, req("/Users/$encodedUid/Items/Latest").GET().build())
+        val response = SafeHttp.sendString(http, req("/Users/$encodedUid/Items/Latest").GET().build(), policy = POLICY)
         val items = SafeHttp.json.parseToJsonElement(response.body) as? JsonArray ?: return emptyList()
         return items.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
@@ -120,6 +121,12 @@ class JellyfinHttpClient(
     }
 
     internal companion object {
+        /**
+         * Jellyfin is a user-configured (often LAN) server. Redirects are never followed so the
+         * Authorization header (with the access token) cannot leak to another origin.
+         */
+        val POLICY: UrlPolicy = UrlPolicy.USER_LAN_NO_REDIRECTS
+
         fun parseAuthResponse(body: String): Pair<String, String?>? {
             val root = SafeHttp.json.parseToJsonElement(body).jsonObject
             val accessToken = (root["AccessToken"] as? JsonPrimitive)

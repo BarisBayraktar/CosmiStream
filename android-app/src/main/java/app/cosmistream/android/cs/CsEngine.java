@@ -186,6 +186,8 @@ public final class CsEngine {
     }
     String pluginClass = manifest == null ? null : jsonString(manifest, "pluginClassName");
     if (pluginClass == null || pluginClass.isEmpty()) throw new IOException("No pluginClassName in manifest.json");
+    // Refuse a .cs3 whose bytes differ from what was downloaded at install time.
+    CsRepos.verifyIntegrity(ctx, cs3);
     //noinspection ResultOfMethodCallIgnored
     cs3.setReadOnly(); // required for dynamic code on Android 14+
     DexClassLoader cl = new DexClassLoader(cs3.getAbsolutePath(), null, null, CsEngine.class.getClassLoader());

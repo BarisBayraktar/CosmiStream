@@ -59,40 +59,52 @@ class HttpAddonClient(
     }
 
     private fun buildSearchUrl(baseUrl: String, type: String, id: String): String {
+        val base = baseUrl.trimEnd('/')
+        val e = encodeId(id)
         return when (type.lowercase()) {
-            "movie" -> "$baseUrl/movie/$id/"
-            "episode" -> "$baseUrl/episode/$id/"
-            "show" -> "$baseUrl/show/$id/"
-            else -> "$baseUrl/search?q=$id"
+            "movie" -> "$base/movie/$e/"
+            "episode" -> "$base/episode/$e/"
+            "show" -> "$base/show/$e/"
+            else -> "$base/search?q=$e"
         }
     }
 
     private fun buildMetaUrl(baseUrl: String, type: String, id: String): String {
+        val base = baseUrl.trimEnd('/')
+        val e = encodeId(id)
         return when (type.lowercase()) {
-            "movie" -> "$baseUrl/movie/$id/"
-            "episode" -> "$baseUrl/episode/$id/"
-            "show" -> "$baseUrl/show/$id/"
-            else -> "$baseUrl/search?q=$id"
+            "movie" -> "$base/movie/$e/"
+            "episode" -> "$base/episode/$e/"
+            "show" -> "$base/show/$e/"
+            else -> "$base/search?q=$e"
         }
     }
 
     private fun buildStreamsUrl(baseUrl: String, type: String, id: String): String {
+        val base = baseUrl.trimEnd('/')
+        val e = encodeId(id)
         return when (type.lowercase()) {
-            "movie" -> "$baseUrl/movie/$id/watch"
-            "episode" -> "$baseUrl/episode/$id/watch"
-            "show" -> "$baseUrl/show/$id/watch"
-            else -> "$baseUrl/search?q=$id"
+            "movie" -> "$base/movie/$e/watch"
+            "episode" -> "$base/episode/$e/watch"
+            "show" -> "$base/show/$e/watch"
+            else -> "$base/search?q=$e"
         }
     }
 
     private fun buildSubtitlesUrl(baseUrl: String, type: String, id: String): String {
+        val base = baseUrl.trimEnd('/')
+        val e = encodeId(id)
         return when (type.lowercase()) {
-            "movie" -> "$baseUrl/movie/$id/subtitles"
-            "episode" -> "$baseUrl/episode/$id/subtitles"
-            "show" -> "$baseUrl/show/$id/subtitles"
-            else -> "$baseUrl/search?q=$id"
+            "movie" -> "$base/movie/$e/subtitles"
+            "episode" -> "$base/episode/$e/subtitles"
+            "show" -> "$base/show/$e/subtitles"
+            else -> "$base/search?q=$e"
         }
     }
+
+    /** Percent-encodes [id] for use as a path segment or query value. */
+    private fun encodeId(id: String): String =
+        java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
 
     private suspend fun fetchHtml(url: String): String {
         return withContext(Dispatchers.IO) {
@@ -100,7 +112,8 @@ class HttpAddonClient(
                 val response = httpClient.get(url).body()
                 response.text() ?: ""
             } catch (e: Exception) {
-                println("Fetch error for $url: ${e.message}")
+                // Never log the URL: it can carry ids, tokens or query strings.
+                System.err.println("Web source fetch failed (${e.javaClass.simpleName})")
                 ""
             }
         }

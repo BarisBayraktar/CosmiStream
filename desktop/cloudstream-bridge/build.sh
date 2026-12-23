@@ -42,5 +42,7 @@ mkdir -p "$WORK/api" "$WORK/classes"
   "$ROOT/desktop/src/main/java/app/cosmistream/Json.java"
 "$JAVAC" --release 17 -nowarn -cp "$WORK/api$CP" -d "$WORK/classes" \
   $(find "$ROOT/desktop/cloudstream-bridge/src" -name '*.java')
-"$JAR" --create --file "$OUT" -C "$WORK/classes" .
+# The contract classes go into the jar too: in-process they are shadowed by the app's own copies (parent-first
+# class loading); the sandboxed worker JVM (app.cosmistream.CloudStreamWorker) has only this jar + the runtime.
+"$JAR" --create --file "$OUT" -C "$WORK/classes" . -C "$WORK/api" .
 echo "Built $OUT"

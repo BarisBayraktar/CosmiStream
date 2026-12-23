@@ -63,7 +63,7 @@ object WebSourceScrapers {
                     val response = httpClient.get(url).body() as? TextBody
                     response?.text() ?: ""
                 } catch (e: Exception) {
-                    println("Fetch error for $url: ${e.message}")
+                    System.err.println("Web source fetch failed (${e.javaClass.simpleName})")
                     ""
                 }
             }
@@ -135,7 +135,7 @@ object WebSourceScrapers {
                     val response = httpClient.get(url).body() as? TextBody
                     response?.text() ?: ""
                 } catch (e: Exception) {
-                    println("Fetch error for $url: ${e.message}")
+                    System.err.println("Web source fetch failed (${e.javaClass.simpleName})")
                     ""
                 }
             }
@@ -207,7 +207,7 @@ object WebSourceScrapers {
                     val response = httpClient.get(url).body() as? TextBody
                     response?.text() ?: ""
                 } catch (e: Exception) {
-                    println("Fetch error for $url: ${e.message}")
+                    System.err.println("Web source fetch failed (${e.javaClass.simpleName})")
                     ""
                 }
             }
@@ -279,7 +279,7 @@ object WebSourceScrapers {
                     val response = httpClient.get(url).body() as? TextBody
                     response?.text() ?: ""
                 } catch (e: Exception) {
-                    println("Fetch error for $url: ${e.message}")
+                    System.err.println("Web source fetch failed (${e.javaClass.simpleName})")
                     ""
                 }
             }

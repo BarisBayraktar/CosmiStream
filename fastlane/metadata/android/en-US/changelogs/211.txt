@@ -1,0 +1,5 @@
+- Backups now include CloudStream plugins and Kodi add-ons; restore lists each one for confirmation
+- Live TV redesign with XMLTV EPG; large guides load without the 32 MB limit
+- Security: signed updates, safer backup restore, add-on trust prompts and plugin integrity checks
+- Privacy: add-on keys and IPTV logins kept out of cloud backup, tokens removed from logs, UPnP off by default
+- Watch Together uses TLS when the server supports it; option to hide what you're watching

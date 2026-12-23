@@ -497,8 +497,51 @@ final class JellyfinClient {
   /** Absolute URL for a server-relative path such as a TranscodingUrl. */
   String absolute(String relative) throws JellyfinException {
     Session s = requireSession();
-    if (relative.startsWith("http://") || relative.startsWith("https://")) return relative;
+    String l = relative.toLowerCase(Locale.ROOT);
+    if (l.startsWith("http://") || l.startsWith("https://")) {
+      // The auth headers / api_key travel with this URL: only ever to the configured server's origin.
+      if (!sameOrigin(relative, s.server())) {
+        throw new JellyfinException("The server returned a stream URL on another host; refusing to send your token there");
+      }
+      return relative;
+    }
+    if (relative.startsWith("//")) throw new JellyfinException("Unexpected protocol-relative URL from the server");
     return s.server() + (relative.startsWith("/") ? "" : "/") + relative;
+  }
+
+  /** True when both URLs have the same scheme, host and (effective) port. */
+  static boolean sameOrigin(String a, String b) {
+    try {
+      URI x = new URI(a), y = new URI(b);
+      if (x.getScheme() == null || y.getScheme() == null || x.getHost() == null || y.getHost() == null) return false;
+      if (x.getRawUserInfo() != null) return false;
+      return x.getScheme().equalsIgnoreCase(y.getScheme()) && x.getHost().equalsIgnoreCase(y.getHost())
+          && effectivePort(x) == effectivePort(y);
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  private static int effectivePort(URI u) {
+    if (u.getPort() > 0) return u.getPort();
+    return "https".equalsIgnoreCase(u.getScheme()) ? 443 : 80;
+  }
+
+  /**
+   * A warning when {@code server} is plain http:// to a host that isn't on the local network (password and token
+   * would cross the internet unencrypted), else null.
+   */
+  static String insecureServerWarning(String server) {
+    try {
+      String base = normalizeServer(server);
+      URI u = new URI(base);
+      if (!"http".equalsIgnoreCase(u.getScheme())) return null;
+      if (isLikelyLanHost(u.getHost())) return null;
+      return "This server uses unencrypted http:// over the internet: your password, access token and what you watch "
+          + "can be read by anyone on the way. Use https:// if your server supports it.";
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   /** External subtitle URL for {@code stream} of {@code source}. */
@@ -873,7 +916,8 @@ final class JellyfinClient {
     String h = host.trim().toLowerCase(Locale.ROOT);
     if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
     if (h.equals("localhost") || h.equals("::1") || h.startsWith("127.") || h.startsWith("10.")
-        || h.startsWith("192.168.") || h.startsWith("169.254.") || h.startsWith("fc") || h.startsWith("fd")
+        || h.startsWith("192.168.") || h.startsWith("169.254.")
+        || (h.contains(":") && (h.startsWith("fc") || h.startsWith("fd"))) // IPv6 ULA, not "fdroid.example.com"
         || h.startsWith("fe80:") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")
         || h.endsWith(".internal") || !h.contains(".")) {
       return true;

@@ -1789,6 +1789,12 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         status.setText("Enter your username");
         return;
       }
+      String insecure = JellyfinClient.insecureServerWarning(addr);
+      if (insecure != null && JOptionPane.showConfirmDialog(server, insecure + "\n\nSign in anyway?",
+          "Unencrypted Connection", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+        java.util.Arrays.fill(pwChars, '\0');
+        return;
+      }
       String password = new String(pwChars);
       java.util.Arrays.fill(pwChars, '\0');
       status.setForeground(Theme.TEXT_MUTED);

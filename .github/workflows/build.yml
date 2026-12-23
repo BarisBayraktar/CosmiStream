@@ -6,21 +6,25 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege by default; only the release job can write (release assets).
+permissions:
+  contents: read
+
 jobs:
   apk:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Install Android SDK platform 36 (required by libmpv)
         run: sdkmanager "platforms;android-36"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
       - name: Set up release signing (optional)
@@ -39,11 +43,14 @@ jobs:
           COSMISTREAM_KEY_ALIAS: ${{ secrets.COSMISTREAM_KEY_ALIAS }}
           COSMISTREAM_KEY_PASSWORD: ${{ secrets.COSMISTREAM_KEY_PASSWORD }}
         run: gradle :core:jvmTest :android-app:assembleRelease
-      - uses: actions/upload-artifact@v7
+      - name: Remove the decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Android
           path: android-app/build/outputs/apk/release/*.apk
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Android-R8-mapping
           path: android-app/build/outputs/mapping/release/mapping.txt
@@ -53,12 +60,12 @@ jobs:
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
       - name: Test and build core JVM + desktop classes
@@ -86,10 +93,19 @@ jobs:
       - name: Assemble AppDir
         run: packaging/prepare-appdir.sh
       - name: Build AppImage (FUSE3 static runtime)
+        env:
+          # Pinned releases, verified by SHA-256 (matches the digests GitHub publishes for these assets).
+          APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
         run: |
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool
-          APPIMAGETOOL="$PWD/appimagetool" packaging/build-appimage.sh
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+          curl -fsSL -o "$RUNNER_TEMP/runtime-x86_64" "$RUNTIME_URL"
+          printf '%s  %s\n' "$APPIMAGETOOL_SHA256" "$RUNNER_TEMP/appimagetool" "$RUNTIME_SHA256" "$RUNNER_TEMP/runtime-x86_64" \
+            | sha256sum --strict -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" APPIMAGE_RUNTIME="$RUNNER_TEMP/runtime-x86_64" packaging/build-appimage.sh
       - name: Validate AppImage (runtime finds its SquashFS payload, AppRun is executable)
         run: |
           img="$PWD/dist/CosmiStream-x86_64.AppImage"
@@ -102,7 +118,7 @@ jobs:
           test -f "$tmp/squashfs-root/usr/lib/cosmistream-desktop.jar"
           ls "$tmp/squashfs-root"/*.desktop
           rm -rf "$tmp"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-AppImage
           path: dist/*.AppImage
@@ -110,7 +126,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
       - name: Build Flatpak bundle
         run: packaging/build-flatpak.sh
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Flatpak
           path: dist/*.flatpak
@@ -120,12 +136,12 @@ jobs:
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
       - name: Test and build the notifier jar
@@ -136,7 +152,7 @@ jobs:
           out="$(docker run --rm cosmistream-notifier:ci 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'NOTIFIER_TOKEN must be set'
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Notifier
           path: notifier/build/libs/cosmistream-notifier.jar
@@ -148,22 +164,58 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
+      # Update signing: SHA256SUMS (sha256sum format, sorted by file name) over every released file, and
+      # SHA256SUMS.sig = base64 of the raw Ed25519 signature over the exact bytes of SHA256SUMS. The apps verify
+      # it with the embedded public key before installing an update.
+      - name: Create and sign SHA256SUMS
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.COSMISTREAM_UPDATE_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::COSMISTREAM_UPDATE_SIGNING_KEY secret is not configured; refusing to publish an unsigned release" >&2
+            exit 1
+          fi
+          key="$RUNNER_TEMP/update-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key")
+          cd artifacts
+          # Every released file (the R8 mapping is not released). An unmatched glob makes sha256sum fail.
+          ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar | LC_ALL=C sort > "$RUNNER_TEMP/released.txt"
+          tr '\n' '\0' < "$RUNNER_TEMP/released.txt" | xargs -0 sha256sum -- > SHA256SUMS
+          openssl pkeyutl -sign -inkey "$key" -rawin -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
+          rm -f "$key"
+          cat SHA256SUMS
+      - name: Verify SHA256SUMS.sig with the published update public key
+        env:
+          UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAF+/pTC+j3UfRGR5ZEtEHfpyjvFBwRv+vnyp9eLb023U=
+        run: |
+          set -eu
+          cd artifacts
+          printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$UPDATE_PUBLIC_KEY" > "$RUNNER_TEMP/update-public.pem"
+          base64 -d SHA256SUMS.sig > "$RUNNER_TEMP/SHA256SUMS.sig.bin"
+          test "$(stat -c %s "$RUNNER_TEMP/SHA256SUMS.sig.bin")" = 64
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update-public.pem" -rawin \
+            -in SHA256SUMS -sigfile "$RUNNER_TEMP/SHA256SUMS.sig.bin"
+          sha256sum --strict -c SHA256SUMS
       # Pinned: v3.1.0's new replace-and-verify upload path failed v0.2.0 twice with "Not Found - update a release
       # asset" after uploading part of the assets; v3.0.6 uploaded every earlier release.
-      - uses: softprops/action-gh-release@v3.0.6
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             artifacts/*.apk
             artifacts/*.AppImage
             artifacts/*.flatpak
             artifacts/cosmistream-notifier.jar
+            artifacts/SHA256SUMS
+            artifacts/SHA256SUMS.sig
       # Mirror the release to CodeFloe (Obtainium and Barış' F-Droid Repo read releases from there) without
       # building anything on CodeFloe's runners. Needs a CodeFloe access token with repository write scope.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: src
       - name: Publish to the CodeFloe release
@@ -186,13 +238,16 @@ jobs:
           fi
           src/packaging/forgejo-release.sh create "$TAG"
           # Upload the primary assets directly to CodeFloe (~284 MiB/release instead of ~813 MiB):
-          # ARM APKs (for Obtainium & F-Droid repo), Linux desktop bundles (for auto-update) and the notifier jar.
+          # ARM APKs (for Obtainium & F-Droid repo), Linux desktop bundles (for auto-update), the notifier jar and
+          # the update-signing files (always uploaded, never linked; prune keeps them via KEEP_ASSET_REGEX).
           src/packaging/forgejo-release.sh upload "$TAG" \
             artifacts/*arm64-v8a*.apk \
             artifacts/*armeabi-v7a*.apk \
             artifacts/*.AppImage \
             artifacts/*.flatpak \
-            artifacts/cosmistream-notifier.jar
+            artifacts/cosmistream-notifier.jar \
+            artifacts/SHA256SUMS \
+            artifacts/SHA256SUMS.sig
           # Link the large universal and x86/x86_64 APKs as external assets pointing to the GitHub Release
           # (0 B of CodeFloe attachment quota, while keeping every APK listed natively in CodeFloe).
           src/packaging/forgejo-release.sh link "$TAG" "$GITHUB_DL_BASE/$TAG" \

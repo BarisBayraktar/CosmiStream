@@ -681,7 +681,12 @@ internal object KodiRuntime {
 
     private fun downloadAndImportZip(ctx: Context, zipUrl: String, fallbackId: String): KodiZipAddon {
         val bytes = fetchBytes(zipUrl, 48 * 1024 * 1024, "application/zip, application/octet-stream, */*")
-        return KodiZipAddons.importZip(ctx) { ByteArrayInputStream(bytes) }
+        val imported = KodiZipAddons.importZip(ctx) { ByteArrayInputStream(bytes) }
+        // Remember where it came from so backups can re-download add-ons too big to embed.
+        val withSource = imported.copy(sourceUrl = zipUrl)
+        val all = KodiZipAddons.loadInstalled(ctx).map { if (it.id.equals(imported.id, ignoreCase = true)) it.copy(sourceUrl = zipUrl) else it }
+        KodiZipAddons.saveInstalled(ctx, all)
+        return withSource
     }
 
     private fun extractZipToRuntime(ctx: Context, zipFile: File, addonId: String): File = synchronized(extractLock) {
@@ -1100,7 +1105,7 @@ internal object KodiRuntime {
         return out.toByteArray()
     }
 
-    private fun isAllowedDownloadUrl(urlStr: String): Boolean {
+    internal fun isAllowedDownloadUrl(urlStr: String): Boolean {
         val u = runCatching { URL(urlStr) }.getOrNull() ?: return false
         val scheme = u.protocol.lowercase(Locale.ROOT)
         if (scheme == "https") return true

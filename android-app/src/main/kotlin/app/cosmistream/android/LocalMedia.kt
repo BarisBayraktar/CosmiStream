@@ -81,7 +81,7 @@ object LocalMedia {
             // detachFd: mpv owns (and closes) it now.
             "fdclose://${pfd.detachFd()}"
         } catch (e: Exception) {
-            Log.w(TAG, "openFileDescriptor failed for $uri: ${e.message}")
+            Log.w(TAG, "openFileDescriptor failed for ${LogRedact.url(uri.toString())}: ${LogRedact.text(e.message)}")
             publish(ctx, uri)
         }
     }

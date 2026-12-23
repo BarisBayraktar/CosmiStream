@@ -33,7 +33,9 @@ import java.util.function.Consumer;
  * listed with SHA-256 pins in {@code /cloudstream/runtime.lock}) is downloaded once on first use into
  * {@code ~/.config/cosmistream/cloudstream-runtime/}. Together with the bundled
  * {@code /cloudstream/cloudstream-bridge.jar} it gets its own class loader; the app only talks to it
- * through {@link CloudStreamEngine}. If anything is missing or fails, callers fall back to
+ * through {@link CloudStreamEngine}. By default that engine is {@link SandboxedCloudStreamEngine}: the bridge runs
+ * in a separate JVM inside {@link PluginSandbox}, never in the app's own process. If anything is missing or fails,
+ * callers fall back to
  * {@link CloudStreamStreamer}'s built-in page scraper.
  */
 final class CloudStreamRuntime {
@@ -84,6 +86,7 @@ final class CloudStreamRuntime {
   static List<CloudStreamEngine.Link> findLinks(Path configDir, CloudStreamRepos.Plugin plugin, List<String> titles,
                                                 String year, boolean isSeries, Integer season, Integer episode,
                                                 Consumer<String> log) throws Exception {
+    CloudStreamRepos.verifyInstalledPlugin(configDir, plugin); // refuse a .cs3 changed since install
     CloudStreamEngine e = engine(configDir);
     return e.findLinks(Path.of(plugin.localPath()), plugin.name(), configDir.resolve("cloudstream-jvm"), titles, year,
         isSeries, season, episode, 75_000, log);
@@ -142,9 +145,27 @@ final class CloudStreamRuntime {
       try {
         Path dir = configDir.resolve("cloudstream-runtime");
         Files.createDirectories(dir);
+        List<Path> jars = new ArrayList<>(ensureRuntime(dir));
+        jars.add(extractBridge(dir));
+        if (!PluginSandbox.cloudStreamInProcess()) {
+          // Default: plugins run in a separate, sandboxed JVM (see PluginSandbox / CloudStreamWorker).
+          SandboxedCloudStreamEngine sandboxed = new SandboxedCloudStreamEngine(jars, dir,
+              CloudStreamRepos.pluginsDir(configDir), configDir.resolve("cloudstream-jvm"),
+              configDir.resolve("cloudstream-sandbox-home"));
+          status = "Starting CloudStream plugin sandbox\u2026";
+          try {
+            sandboxed.start();
+          } catch (IOException e) {
+            // Not a network problem: don't respawn a failing worker on every search this session.
+            throw new IllegalStateException("plugin sandbox did not start (" + e.getMessage() + ")", e);
+          }
+          engine = sandboxed;
+          status = "";
+          return engine;
+        }
+        System.err.println("[cloudstream] WARNING: plugins run inside the app (COSMISTREAM_PLUGIN_SANDBOX=inprocess)");
         List<URL> urls = new ArrayList<>();
-        for (Path jar : ensureRuntime(dir)) urls.add(jar.toUri().toURL());
-        urls.add(extractBridge(dir).toUri().toURL());
+        for (Path jar : jars) urls.add(jar.toUri().toURL());
         URLClassLoader cl = new URLClassLoader(urls.toArray(URL[]::new), CloudStreamRuntime.class.getClassLoader());
         try {
           engine = (CloudStreamEngine) cl.loadClass(BRIDGE_CLASS).getDeclaredConstructor().newInstance();
@@ -159,7 +180,7 @@ final class CloudStreamRuntime {
         throw e; // network trouble: try again next time
       } catch (Throwable t) {
         status = "";
-        unavailable = "CloudStream runtime failed to start: " + t;
+        unavailable = "CloudStream runtime failed to start: " + (t instanceof IllegalStateException && t.getMessage() != null ? t.getMessage() : t.toString());
         throw new IOException(unavailable, t);
       }
     }

@@ -28,6 +28,10 @@ appimagetool
 # Local screen recordings & screenshots
 /*.mkv
 /Screenshot_*.png
+/Screenshot_*.jpg
+
+# Personal backup exports (contain add-on keys and IPTV logins)
+/cosmistream-backup*.json
 /ArcoLinux_*.jpg
 /ArcoLinux_*.png
 

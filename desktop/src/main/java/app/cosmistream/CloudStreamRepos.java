@@ -98,8 +98,8 @@ final class CloudStreamRepos {
   /** Fetches a CloudStream {@code repo.json} (or direct {@code plugins.json}) and saves it to the user's repo list. */
   static Repo addRepository(Path configDir, String rawUrl) throws IOException {
     String url = normalizeRepoUrl(rawUrl);
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      throw new IOException("CloudStream repository URL must start with https:// or cloudstreamrepo://");
+    if (!isHttpsUrl(url)) {
+      throw new IOException("CloudStream repository URL must use https:// (or cloudstreamrepo://)");
     }
     byte[] raw = StremioAddons.fetchBytes(url, "application/json, */*", MAX_JSON_BYTES);
     String json = new String(raw, StandardCharsets.UTF_8);
@@ -128,6 +128,9 @@ final class CloudStreamRepos {
         }
       }
       if (lists.isEmpty()) throw new IOException("This repo.json does not contain any pluginLists URLs.");
+      for (String l : lists) {
+        if (!isHttpsUrl(l)) throw new IOException("This repo.json lists a non-HTTPS plugin list: " + l);
+      }
       if (name.isEmpty()) name = url.replaceFirst("^https?://", "").split("/")[0];
       repo = new Repo(url, name, desc, mver, lists, true);
     }
@@ -155,6 +158,84 @@ final class CloudStreamRepos {
       return "http".equalsIgnoreCase(sc) && ("127.0.0.1".equalsIgnoreCase(h) || "localhost".equalsIgnoreCase(h));
     } catch (Exception e) {
       return false;
+    }
+  }
+
+  static boolean isHttpsUrl(String url) {
+    if (url == null) return false;
+    try {
+      java.net.URI u = new java.net.URI(url.trim());
+      return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null && !u.getHost().isBlank();
+    } catch (java.net.URISyntaxException e) {
+      return false;
+    }
+  }
+
+  // ---- .cs3 integrity: SHA-256 recorded at install time, checked before the plugin's code is loaded ----
+
+  static Path hashesFile(Path configDir) { return configDir.resolve("cloudstream-plugin-hashes.properties"); }
+
+  static String sha256Hex(byte[] data) {
+    try {
+      return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(data));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static String sha256Hex(Path file) throws IOException {
+    try (InputStream in = Files.newInputStream(file)) {
+      java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] buf = new byte[64 * 1024];
+      int n;
+      while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
+      return java.util.HexFormat.of().formatHex(md.digest());
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static java.util.Properties loadHashes(Path configDir) {
+    java.util.Properties p = new java.util.Properties();
+    Path f = hashesFile(configDir);
+    if (Files.isRegularFile(f)) {
+      try (InputStream in = Files.newInputStream(f)) { p.load(in); } catch (IOException | IllegalArgumentException ignored) {}
+    }
+    return p;
+  }
+
+  private static void recordHash(Path configDir, Path cs3, String sha) throws IOException {
+    synchronized (LOCK) {
+      java.util.Properties p = loadHashes(configDir);
+      p.setProperty(cs3.getFileName().toString(), sha);
+      java.io.StringWriter w = new java.io.StringWriter();
+      p.store(w, "SHA-256 of installed CloudStream .cs3 plugins (checked before loading)");
+      SecureFiles.writeString(hashesFile(configDir), w.toString());
+    }
+  }
+
+  /**
+   * Verifies the plugin file still has the SHA-256 recorded when it was installed; throws when it was modified.
+   * Plugins installed by older versions (no recorded hash) are pinned on first use.
+   */
+  static void verifyInstalledPlugin(Path configDir, Plugin p) throws IOException {
+    if (p == null || !p.isInstalled()) throw new IOException("Plugin file is missing");
+    Path file = Path.of(p.localPath()).toAbsolutePath().normalize();
+    Path dir = pluginsDir(configDir).toAbsolutePath().normalize();
+    if (!file.startsWith(dir)) throw new IOException("Plugin " + p.name() + " is outside the plugins folder");
+    String actual = sha256Hex(file);
+    String expected;
+    synchronized (LOCK) {
+      expected = loadHashes(configDir).getProperty(file.getFileName().toString());
+    }
+    if (expected == null || expected.isBlank()) {
+      recordHash(configDir, file, actual); // trust on first use for pre-existing installs
+      return;
+    }
+    if (!java.security.MessageDigest.isEqual(expected.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII),
+        actual.getBytes(StandardCharsets.US_ASCII))) {
+      throw new IOException("Plugin " + p.name() + " was modified after it was installed (SHA-256 mismatch). "
+          + "Remove and reinstall it.");
     }
   }
 
@@ -247,6 +328,7 @@ final class CloudStreamRepos {
     } finally {
       try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
     }
+    recordHash(configDir, dest, sha256Hex(bytes));
 
     Plugin stored = new Plugin(p.internalName(), p.name(), p.description(), p.version(), p.apiVersion(),
         p.url(), p.iconUrl(), p.language(), p.authors(), p.tvTypes(), p.status(), p.repoName(),
@@ -291,7 +373,9 @@ final class CloudStreamRepos {
     String safe = internal.replaceAll("[^A-Za-z0-9._-]", "_");
     String suffix = Integer.toHexString(internal.hashCode());
     Path dest = dir.resolve(safe + "-" + suffix + ".cs3");
-    Files.copy(sourceCs3, dest, StandardCopyOption.REPLACE_EXISTING);
+    byte[] cs3Bytes = Files.readAllBytes(sourceCs3);
+    Files.write(dest, cs3Bytes);
+    recordHash(configDir, dest, sha256Hex(cs3Bytes));
 
     Plugin stored = new Plugin(internal, name, desc, version, 1, "", "", "", List.of(), List.of(), 1, "Local .cs3",
         dest.toAbsolutePath().toString());

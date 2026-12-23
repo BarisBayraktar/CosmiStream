@@ -1,6 +1,7 @@
 package app.cosmistream.iptv
 
 import app.cosmistream.net.SafeHttp
+import app.cosmistream.net.UrlPolicy
 import app.cosmistream.player.StreamResolver
 import org.w3c.dom.Element
 import java.net.http.HttpClient
@@ -13,18 +14,30 @@ import java.util.zip.GZIPInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
+/**
+ * @param allowPrivateNetwork IPTV playlist/EPG URLs are entered by the user and may point at a
+ *   LAN tuner (TVHeadend, HDHomeRun...), so private addresses are allowed for the URL itself.
+ *   A public server can still never redirect us into the private network (see [UrlPolicy]).
+ */
 class M3uIptvProvider(
-    private val http: HttpClient = SafeHttp.newClient()
+    private val http: HttpClient = SafeHttp.newClient(),
+    private val allowPrivateNetwork: Boolean = true
 ) : IptvProvider {
 
     override suspend fun channels(source: IptvSource): List<IptvChannel> {
-        val res = getBytes(source.playlistUrl, source.userAgent, SafeHttp.DEFAULT_MAX_BYTES, allowGzip = true)
+        val res = getBytes(
+            source.playlistUrl, source.userAgent, SafeHttp.DEFAULT_MAX_BYTES, allowGzip = true,
+            bodyDeadline = SafeHttp.DEFAULT_BODY_DEADLINE
+        )
         return parseM3u(res.toString(StandardCharsets.UTF_8))
     }
 
     override suspend fun epg(source: IptvSource): List<EpgProgramme> {
         val url = source.epgUrl ?: return emptyList()
-        val xmlBytes = getBytes(url, source.userAgent, SafeHttp.EPG_MAX_BYTES, allowGzip = true)
+        val xmlBytes = getBytes(
+            url, source.userAgent, SafeHttp.EPG_MAX_BYTES, allowGzip = true,
+            bodyDeadline = SafeHttp.EPG_BODY_DEADLINE
+        )
         return parseXmltv(xmlBytes)
     }
 
@@ -32,7 +45,8 @@ class M3uIptvProvider(
         url: String,
         userAgent: String?,
         maxBytes: Long,
-        allowGzip: Boolean
+        allowGzip: Boolean,
+        bodyDeadline: java.time.Duration
     ): ByteArray {
         val uri = SafeHttp.validateHttpUrl(url)
         val builder = HttpRequest.newBuilder(uri)
@@ -46,7 +60,9 @@ class M3uIptvProvider(
             request = builder.build(),
             maxBytes = maxBytes,
             requireSuccess = true,
-            allowGzip = allowGzip
+            allowGzip = allowGzip,
+            policy = UrlPolicy(allowPrivateNetwork = allowPrivateNetwork),
+            bodyDeadline = bodyDeadline
         ).bytes
     }
 
@@ -84,7 +100,7 @@ class M3uIptvProvider(
                                 tvgId = attrs["tvg-id"]?.takeIf(String::isNotBlank),
                                 tvgName = attrs["tvg-name"]?.takeIf(String::isNotBlank),
                                 catchup = attrs["catchup"]?.takeIf(String::isNotBlank),
-                                catchupSource = attrs["catchup-source"]?.takeIf(String::isNotBlank)
+                                catchupSource = attrs["catchup-source"]?.let(::validateCatchupSource)
                             )
                         }
                         attrs = emptyMap()
@@ -133,6 +149,28 @@ class M3uIptvProvider(
                 out += EpgProgramme(channel, start, stop, title, desc)
             }
             return out
+        }
+
+        /**
+         * catchup-source is a URL template (`{utc}`, `{start}`, `{Y}`...) that the player expands
+         * and opens. Only absolute http(s) templates without control characters are kept; relative
+         * "append" templates (catchup="append", e.g. `?utc={utc}`) are kept only if they contain no
+         * scheme, so they can only extend the already validated stream URL.
+         */
+        internal fun validateCatchupSource(raw: String): String? {
+            if (raw.any { it == '\r' || it == '\n' || it == '\u0000' }) return null
+            val value = raw.trim()
+            if (value.isEmpty() || value.length > 2048) return null
+            if (value.any { it.isISOControl() }) return null
+            val lower = value.lowercase()
+            if (lower.startsWith("http://") || lower.startsWith("https://")) {
+                val hostPart = value.substringAfter("://").substringBefore('/').substringBefore('?')
+                if (hostPart.isBlank() || hostPart.contains('{') || hostPart.contains('$')) return null
+                return value
+            }
+            // Relative/append form: must not introduce a scheme of its own.
+            if (lower.contains("://") || Regex("^[a-z][a-z0-9+.-]*:").containsMatchIn(lower)) return null
+            return value
         }
 
         internal fun splitExtInf(line: String): Pair<String, String> {

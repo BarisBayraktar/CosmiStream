@@ -53,6 +53,10 @@ class TraktClient(
     internal companion object {
         private const val DEFAULT_EXPIRES_SECONDS = 7776000L
 
+        /** expires_in from the server is clamped to [60 s, 1 year] (overflow / instant-expiry guard). */
+        internal const val MIN_EXPIRES_SECONDS = 60L
+        internal const val MAX_EXPIRES_SECONDS = 365L * 24L * 3600L
+
         fun buildTokenPayload(
             grant: String,
             value: String,
@@ -83,8 +87,8 @@ class TraktClient(
                 ?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
                 ?: error("Missing refresh_token")
-            val expiresSeconds = (root["expires_in"] as? JsonPrimitive)?.longOrNull
-                ?: DEFAULT_EXPIRES_SECONDS
+            val expiresSeconds = ((root["expires_in"] as? JsonPrimitive)?.longOrNull
+                ?: DEFAULT_EXPIRES_SECONDS).coerceIn(MIN_EXPIRES_SECONDS, MAX_EXPIRES_SECONDS)
             return TokenSet(
                 accessToken = accessToken,
                 refreshToken = refreshToken,

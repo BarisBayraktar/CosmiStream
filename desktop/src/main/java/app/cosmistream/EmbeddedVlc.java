@@ -29,9 +29,8 @@ import java.util.regex.Pattern;
  * commands to {@link EmbeddedMpv}'s property/event contract so {@link PlayerOverlay} and
  * {@link JellyfinMusic} can drive it transparently when {@code mpv} is missing or fails.
  *
- * <p>Inside a Flatpak sandbox where VLC is installed on the host rather than inside {@code /app/bin},
- * this transparently launches host VLC via {@code flatpak-spawn --host} and places the 0700 socket
- * inside {@code $XDG_CACHE_HOME} (which maps to the exact same path on the host).
+ * <p>Inside a Flatpak sandbox the bundled {@code /app/bin/vlc} is used and the 0700 socket lives
+ * inside {@code $XDG_CACHE_HOME}.
  */
 final class EmbeddedVlc implements Closeable {
 
@@ -150,18 +149,8 @@ final class EmbeddedVlc implements Closeable {
       cmd.addAll(args);
       candidates.add(cmd);
     }
-    if (inFlatpak) {
-      // Flatpak bundles mpv, not VLC; if VLC is installed on the host, launch it via flatpak-spawn --host.
-      for (String bin : binaries) {
-        if (!hostCommandExists(bin)) continue;
-        List<String> cmd = new ArrayList<>(args.size() + 3);
-        cmd.add("flatpak-spawn");
-        cmd.add("--host");
-        cmd.add(bin);
-        cmd.addAll(args);
-        candidates.add(cmd);
-      }
-    }
+    // Inside Flatpak, VLC is bundled in /app/bin. There is deliberately no flatpak-spawn --host fallback: the
+    // sandbox has no org.freedesktop.Flatpak access (it would allow running any command on the host).
     IOException lastErr = null;
     for (List<String> cmd : candidates) {
       ProcessBuilder pb = new ProcessBuilder(cmd);
@@ -176,26 +165,59 @@ final class EmbeddedVlc implements Closeable {
     throw new VlcMissingException(lastErr);
   }
 
-  private static boolean hostCommandExists(String bin) {
-    try {
-      Process p = new ProcessBuilder("flatpak-spawn", "--host", "which", bin)
-          .redirectErrorStream(true)
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .start();
-      if (p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) return p.exitValue() == 0;
-      p.destroyForcibly();
-    } catch (Exception ignored) {}
-    return false;
-  }
-
   private static String sanitizeSingleLine(String s) {
     return s == null ? "" : s.replace("\r", "").replace("\n", "").trim();
   }
 
-  private static String toMrl(String url) {
-    String target = sanitizeSingleLine(EmbeddedMpv.target(url));
-    if (target.startsWith("/")) return Paths.get(target).toUri().toString();
-    return target;
+  /**
+   * Turns a playable target into a single-token VLC MRL. VLC's RC "add" command splits on whitespace and treats
+   * extra tokens as options (e.g. {@code :sout=...}), so every whitespace / control character must be
+   * percent-encoded; anything that still contains one is rejected.
+   */
+  static String toMrl(String url) {
+    String target = EmbeddedMpv.target(url);
+    String mrl;
+    if (target.startsWith("/")) {
+      mrl = Paths.get(target).toUri().toASCIIString(); // Path.toUri() percent-encodes spaces etc.
+    } else {
+      mrl = encodeUnsafeChars(target.trim());
+      String lower = mrl.toLowerCase(Locale.ROOT);
+      if (!lower.startsWith("http://") && !lower.startsWith("https://") && !lower.startsWith("file:/")) {
+        throw new IllegalArgumentException("unsupported link type");
+      }
+      try {
+        mrl = new java.net.URI(mrl).toASCIIString();
+      } catch (java.net.URISyntaxException ignored) {
+        // Lenient URLs (e.g. '[' in a path) stay as encoded above; the whitespace check below still applies.
+      }
+    }
+    for (int i = 0; i < mrl.length(); i++) {
+      char c = mrl.charAt(i);
+      if (Character.isWhitespace(c) || Character.isISOControl(c) || Character.isSpaceChar(c)) {
+        throw new IllegalArgumentException("stream URL contains whitespace");
+      }
+    }
+    return mrl;
+  }
+
+  /** Percent-encodes whitespace, control characters and characters that are never legal in a URI. */
+  private static String encodeUnsafeChars(String s) {
+    StringBuilder sb = new StringBuilder(s.length() + 16);
+    for (int i = 0; i < s.length(); ) {
+      int cp = s.codePointAt(i);
+      i += Character.charCount(cp);
+      boolean unsafe = Character.isWhitespace(cp) || Character.isISOControl(cp) || Character.isSpaceChar(cp)
+          || cp == '"' || cp == '<' || cp == '>' || cp == '\\' || cp == '^' || cp == '`'
+          || cp == '{' || cp == '|' || cp == '}' || cp > 0x7E;
+      if (!unsafe) {
+        sb.appendCodePoint(cp);
+        continue;
+      }
+      for (byte b : new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+        sb.append('%').append(String.format(Locale.ROOT, "%02X", b & 0xFF));
+      }
+    }
+    return sb.toString();
   }
 
   private void pumpLog() {
@@ -464,6 +486,13 @@ final class EmbeddedVlc implements Closeable {
         if (args.length >= 2) {
           String subPath = sanitizeSingleLine(String.valueOf(args[1]));
           if (!subPath.isEmpty()) {
+            // add_subtitle also splits on whitespace: pass a percent-encoded single token.
+            try {
+              subPath = subPath.startsWith("/") ? subPath : toMrl(subPath);
+            } catch (IllegalArgumentException ex) {
+              return;
+            }
+            if (subPath.startsWith("/") && subPath.chars().anyMatch(ch -> Character.isWhitespace(ch) || Character.isISOControl(ch))) return;
             sendCommand("add_subtitle " + subPath);
             refreshTracks();
           }

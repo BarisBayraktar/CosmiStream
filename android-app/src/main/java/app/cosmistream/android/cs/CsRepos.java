@@ -47,11 +47,18 @@ public final class CsRepos {
 
   public static final class Plugin {
     public final String internalName, name, description, url, iconUrl, language, repoName, localPath;
+    /** Lower-case hex SHA-256 of the installed {@code .cs3}, recorded at install time ("" when unknown). */
+    public final String sha256;
     public final int version, status;
     public final List<String> tvTypes;
 
     Plugin(String internalName, String name, String description, int version, String url, String iconUrl,
            String language, List<String> tvTypes, int status, String repoName, String localPath) {
+      this(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, localPath, "");
+    }
+
+    Plugin(String internalName, String name, String description, int version, String url, String iconUrl,
+           String language, List<String> tvTypes, int status, String repoName, String localPath, String sha256) {
       this.internalName = internalName;
       this.name = name;
       this.description = description;
@@ -63,6 +70,17 @@ public final class CsRepos {
       this.status = status;
       this.repoName = repoName;
       this.localPath = localPath;
+      this.sha256 = sha256 == null ? "" : sha256;
+    }
+
+    /** Host the {@code .cs3} is downloaded from (for consent dialogs). */
+    public String downloadHost() {
+      try {
+        String h = new URL(url).getHost();
+        return h == null ? "" : h;
+      } catch (Exception e) {
+        return "";
+      }
     }
 
     public boolean isInstalled() {
@@ -70,7 +88,11 @@ public final class CsRepos {
     }
 
     Plugin withPath(String path) {
-      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path);
+      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, sha256);
+    }
+
+    Plugin withPathAndHash(String path, String hash) {
+      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, hash);
     }
 
     /** True when this plugin's {@code tvTypes} can serve a movie ({@code isSeries=false}) or a series. */
@@ -251,7 +273,7 @@ public final class CsRepos {
         //noinspection ResultOfMethodCallIgnored
         dest.delete();
         if (!tmp.renameTo(dest)) throw new IOException("Couldn't save " + dest.getName());
-        Plugin stored = p.withPath(dest.getAbsolutePath());
+        Plugin stored = p.withPathAndHash(dest.getAbsolutePath(), sha256Hex(bytes));
         List<Plugin> all = new ArrayList<>(loadInstalled(c));
         all.removeIf(x -> x.internalName.equalsIgnoreCase(stored.internalName));
         all.add(stored);
@@ -322,7 +344,7 @@ public final class CsRepos {
           out.add(new Plugin(m.optString("internalName"), m.optString("name", m.optString("internalName")),
               m.optString("description", ""), m.optInt("version", 1), m.optString("url", ""), m.optString("iconUrl", ""),
               m.optString("language", ""), strList(m.optJSONArray("tvTypes")), m.optInt("status", 1),
-              m.optString("repoName", ""), m.optString("localPath", "")));
+              m.optString("repoName", ""), m.optString("localPath", ""), m.optString("sha256", "")));
         }
       } catch (IOException | JSONException ignored) {}
       return out;
@@ -336,12 +358,61 @@ public final class CsRepos {
         arr.put(new JSONObject().put("internalName", p.internalName).put("name", p.name)
             .put("description", p.description).put("version", p.version).put("url", p.url).put("iconUrl", p.iconUrl)
             .put("language", p.language).put("tvTypes", new JSONArray(p.tvTypes)).put("status", p.status)
-            .put("repoName", p.repoName).put("localPath", p.localPath));
+            .put("repoName", p.repoName).put("localPath", p.localPath).put("sha256", p.sha256));
       }
     } catch (JSONException e) {
       throw new IOException(e);
     }
     writeText(installedFile(c), arr.toString());
+  }
+
+  /** True when {@code url} is an https:// URL (what restored-from-backup plugins must use; no localhost exception). */
+  public static boolean isHttpsUrl(String url) {
+    if (url == null) return false;
+    try {
+      return "https".equalsIgnoreCase(new URL(url).getProtocol());
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * Checks {@code cs3} against the SHA-256 recorded at install time before its code is loaded. Plugins installed
+   * by older versions (no hash recorded) get their current hash recorded once (trust on first use).
+   * Throws when the file changed since it was installed.
+   */
+  static void verifyIntegrity(Context c, File cs3) throws IOException {
+    String path = cs3.getAbsolutePath();
+    String actual = sha256Hex(Files.readAllBytes(cs3.toPath()));
+    synchronized (LOCK) {
+      List<Plugin> all = new ArrayList<>(loadInstalled(c));
+      for (int i = 0; i < all.size(); i++) {
+        Plugin p = all.get(i);
+        if (p.localPath == null || !p.localPath.equals(path)) continue;
+        if (p.sha256.isEmpty()) {
+          all.set(i, p.withPathAndHash(p.localPath, actual));
+          saveInstalled(c, all);
+          return;
+        }
+        if (!p.sha256.equalsIgnoreCase(actual)) {
+          throw new IOException(p.name + " was modified after it was installed and was not loaded."
+              + " Uninstall and reinstall it from its repository.");
+        }
+        return;
+      }
+    }
+    throw new IOException(cs3.getName() + " is not a recorded CloudStream install. Reinstall it from its repository.");
+  }
+
+  static String sha256Hex(byte[] bytes) throws IOException {
+    try {
+      byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+      StringBuilder sb = new StringBuilder(d.length * 2);
+      for (byte b : d) sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+      return sb.toString();
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IOException(e);
+    }
   }
 
   // ---------- helpers ----------

@@ -8,6 +8,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -34,7 +35,7 @@ import java.util.zip.ZipInputStream;
  * {@link PlayerOverlay.Source} objects that play directly inside CosmiStream's mpv player.
  */
 final class KodiRuntime {
-  private static final int SHIM_VERSION = 8;
+  private static final int SHIM_VERSION = 9;
   private static final int MAX_XML_BYTES = 16 * 1024 * 1024;
   private static final long MAX_ZIP_BYTES = 64L * 1024 * 1024;
   private static final int RUN_TIMEOUT_SEC = 30;
@@ -302,26 +303,43 @@ final class KodiRuntime {
         return errorResult("Python 3 is required to run Kodi add-ons inside CosmiStream (python3 was not found on PATH).", "");
       }
 
-      Path outFile = Files.createTempFile("cosmi-kodi-", ".json");
+      // Untrusted add-on code runs in PluginSandbox: it sees its own code, the shim and the module
+      // libraries read-only, and only its own profile/temp dirs (plus those of the modules it imports)
+      // writable. CosmiStream's config (tokens, other add-ons' data) and $HOME stay out of reach.
+      Path rt = runtimeRoot(configDir).toAbsolutePath().normalize();
+      Path tempDir = rt.resolve("temp").resolve(addonId);
+      Path sandboxHome = rt.resolve("sandbox-home").resolve(addonId);
+      Files.createDirectories(tempDir);
+      Path outFile = Files.createTempFile(tempDir, "cosmi-kodi-", ".json");
       try {
         List<String> pyPaths = buildPythonPath(configDir, addonDir);
-        ProcessBuilder pb = new ProcessBuilder(python, "-u", shimDir(configDir).resolve("_cosmi_runner.py").toString());
-        pb.directory(addonDir.toFile());
-        Map<String, String> env = pb.environment();
-        String existingPp = env.getOrDefault("PYTHONPATH", "");
-        String joined = String.join(java.io.File.pathSeparator, pyPaths);
-        env.put("PYTHONPATH", existingPp.isBlank() ? joined : joined + java.io.File.pathSeparator + existingPp);
-        env.put("PYTHONIOENCODING", "utf-8");
-        env.put("COSMI_ADDON_ID", addonId);
-        env.put("COSMI_ADDON_DIR", addonDir.toAbsolutePath().toString());
-        env.put("COSMI_ENTRY_SCRIPT", addonDir.resolve(entryPoint).toAbsolutePath().toString());
-        env.put("COSMI_RUNTIME_DIR", runtimeRoot(configDir).toAbsolutePath().toString());
-        env.put("COSMI_PLUGIN_URL", pluginUrl == null || pluginUrl.isBlank() ? "plugin://" + addonId + "/" : pluginUrl);
-        env.put("COSMI_RESULTS_FILE", outFile.toAbsolutePath().toString());
-        if (searchQuery != null) env.put("COSMI_SEARCH_QUERY", searchQuery);
-        else env.remove("COSMI_SEARCH_QUERY");
-        if (selectIndex != null) env.put("COSMI_SELECT_INDEX", Integer.toString(selectIndex));
-        else env.remove("COSMI_SELECT_INDEX");
+        PluginSandbox.Spec spec = new PluginSandbox.Spec();
+        spec.home = sandboxHome;
+        spec.workDir = addonDir;
+        spec.ro(shimDir(configDir)).ro(addonsDir(configDir));
+        for (String pp : pyPaths) {
+          Path pth = Path.of(pp).toAbsolutePath().normalize();
+          if (!pth.startsWith(base)) spec.ro(pth);
+        }
+        spec.rw(tempDir);
+        for (String id : profileIdsFor(configDir, addonId)) spec.rw(rt.resolve("userdata").resolve("addon_data").resolve(id));
+        String pyExe = sandboxPython(python);
+        List<String> cmd = List.of(pyExe, "-u", shimDir(configDir).resolve("_cosmi_runner.py").toString());
+        spec.env("PYTHONPATH", String.join(java.io.File.pathSeparator, pyPaths));
+        spec.env("PYTHONIOENCODING", "utf-8");
+        spec.env("PYTHONDONTWRITEBYTECODE", "1");
+        spec.env("PYTHONNOUSERSITE", "1");
+        spec.env("COSMI_ADDON_ID", addonId);
+        spec.env("COSMI_ADDON_DIR", addonDir.toString());
+        spec.env("COSMI_ENTRY_SCRIPT", addonDir.resolve(entryPoint).toAbsolutePath().toString());
+        spec.env("COSMI_RUNTIME_DIR", rt.toString());
+        spec.env("COSMI_TEMP_DIR", tempDir.toString());
+        spec.env("COSMI_PLUGIN_URL", pluginUrl == null || pluginUrl.isBlank() ? "plugin://" + addonId + "/" : pluginUrl);
+        spec.env("COSMI_RESULTS_FILE", outFile.toAbsolutePath().toString());
+        if (searchQuery != null) spec.env("COSMI_SEARCH_QUERY", searchQuery);
+        if (selectIndex != null) spec.env("COSMI_SELECT_INDEX", Integer.toString(selectIndex));
+        ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
+        PluginSandbox.noticeIfUnsandboxed();
 
         pb.redirectErrorStream(true);
         Process proc = pb.start();
@@ -345,8 +363,8 @@ final class KodiRuntime {
           if (!proc.isAlive()) break;
           // If the plugin flushed a localhost proxy URL (e.g. seyirTURK's http://127.0.0.1:PORT/*.m3u8),
           // return immediately and keep the Python proxy process alive while mpv streams from it!
-          if (Files.isRegularFile(outFile) && Files.size(outFile) > 2) {
-            String candidate = Files.readString(outFile, StandardCharsets.UTF_8);
+          if (isPlainFile(outFile) && Files.size(outFile) > 2) {
+            String candidate = readResults(outFile);
             if (candidate.trim().endsWith("}")) {
               RunResult probeRes = parseRunResult(candidate, "");
               if (probeRes.resolved() != null && isLocalProxyUrl(probeRes.resolved().url())) {
@@ -369,12 +387,12 @@ final class KodiRuntime {
         try { reader.join(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
         String log = logBuf.toString(StandardCharsets.UTF_8).trim();
 
-        if (!Files.isRegularFile(outFile) || Files.size(outFile) == 0) {
+        if (!isPlainFile(outFile) || Files.size(outFile) == 0) {
           String msg = log.isEmpty() ? "Add-on exited without returning any items (exit " + proc.exitValue() + ")."
               : summarizePythonError(log);
           return errorResult(msg, log);
         }
-        jsonText = Files.readString(outFile, StandardCharsets.UTF_8);
+        jsonText = readResults(outFile);
         return parseRunResult(jsonText, log);
       } finally {
         try { Files.deleteIfExists(outFile); } catch (IOException ignored) {}
@@ -999,18 +1017,62 @@ final class KodiRuntime {
     return best;
   }
 
+  /**
+   * Asked (from a background thread) before missing dependencies are installed. Receives one human-readable line
+   * per add-on ({@code id version - host}) and returns true to install them all. When unset, nothing is installed.
+   */
+  static volatile java.util.function.Predicate<List<String>> dependencyConsent = null;
+
+  private record PendingDep(RepoAddon addon, Path zip) {}
+
   private static void resolveDependencies(Path configDir, Path addonDir, List<RepoAddon> repoCatalog,
                                           Set<String> visited, Consumer<String> onStatus) {
     Path xmlPath = addonDir.resolve("addon.xml");
     if (!Files.isRegularFile(xmlPath)) return;
     String xml;
     try { xml = Files.readString(xmlPath, StandardCharsets.UTF_8); } catch (IOException ex) { return; }
-    List<String> deps = parseRequires(xml);
-    if (deps.isEmpty()) return;
+    // Phase 1: download (never extract or run) every missing transitive dependency, reading each ZIP's addon.xml
+    // for its own requirements, so the user can see the complete list before anything is installed.
+    List<PendingDep> plan = new ArrayList<>();
+    Object[] officialCache = {null};
+    try {
+      collectDependencies(configDir, parseRequires(xml), repoCatalog, visited, onStatus, plan, officialCache);
+      if (plan.isEmpty()) return;
+      List<String> lines = new ArrayList<>();
+      for (PendingDep d : plan) {
+        String host = "";
+        try { host = java.net.URI.create(d.addon().zipUrl()).getHost(); } catch (RuntimeException ignored) {}
+        lines.add(d.addon().id() + (d.addon().version().isBlank() ? "" : " " + d.addon().version())
+            + "  \u2014  " + (host == null ? "" : host));
+      }
+      java.util.function.Predicate<List<String>> consent = dependencyConsent;
+      if (consent == null || !consent.test(lines)) {
+        if (onStatus != null) onStatus.accept("Dependencies not installed (declined).");
+        return;
+      }
+      // Phase 2: install what the user approved.
+      for (PendingDep d : plan) {
+        if (onStatus != null) onStatus.accept("Installing dependency " + d.addon().id() + "\u2026");
+        try {
+          extractZipToRuntime(configDir, d.zip(), d.addon().id());
+        } catch (IOException ignored) {
+          // Best-effort: some optional/system modules (requests, bs4, etc.) exist in host Python
+        }
+      }
+    } finally {
+      for (PendingDep d : plan) {
+        try { Files.deleteIfExists(d.zip()); } catch (IOException ignored) {}
+      }
+    }
+  }
 
+  @SuppressWarnings("unchecked")
+  private static void collectDependencies(Path configDir, List<String> deps, List<RepoAddon> repoCatalog,
+                                          Set<String> visited, Consumer<String> onStatus,
+                                          List<PendingDep> plan, Object[] officialCache) {
+    if (deps.isEmpty()) return;
     Map<String, RepoAddon> catalogIndex = new LinkedHashMap<>();
     for (RepoAddon ra : repoCatalog) catalogIndex.putIfAbsent(ra.id().toLowerCase(Locale.ROOT), ra);
-    List<RepoAddon> officialCache = null;
 
     for (String depId : deps) {
       if (!KodiZipAddons.isValidAddonId(depId)) continue;
@@ -1018,7 +1080,10 @@ final class KodiRuntime {
       if (key.startsWith("xbmc.") || key.startsWith("kodi.") || !visited.add(key)) continue;
       Path existing = addonsDir(configDir).resolve(depId);
       if (Files.isRegularFile(existing.resolve("addon.xml"))) {
-        resolveDependencies(configDir, existing, repoCatalog, visited, onStatus);
+        try {
+          collectDependencies(configDir, parseRequires(Files.readString(existing.resolve("addon.xml"), StandardCharsets.UTF_8)),
+              repoCatalog, visited, onStatus, plan, officialCache);
+        } catch (IOException ignored) {}
         continue;
       }
       // Also check if user already has it installed in local ~/.kodi/addons/
@@ -1029,26 +1094,32 @@ final class KodiRuntime {
       RepoAddon found = catalogIndex.get(key);
       if (found == null) {
         // Search any installed custom Kodi repos first, then official Kodi Omega mirror
-        if (officialCache == null) officialCache = loadOfficialKodiDeps(configDir);
-        for (RepoAddon oa : officialCache) {
+        if (officialCache[0] == null) officialCache[0] = loadOfficialKodiDeps(configDir);
+        for (RepoAddon oa : (List<RepoAddon>) officialCache[0]) {
           if (oa.id().equalsIgnoreCase(depId)) { found = oa; break; }
         }
       }
       if (found != null && !found.zipUrl().isBlank() && KodiZipAddons.isValidAddonId(found.id())) {
+        Path tmp = null;
         try {
           requireHttpsUrl(found.zipUrl());
-          if (onStatus != null) onStatus.accept("Installing dependency " + depId + "…");
+          if (onStatus != null) onStatus.accept("Checking dependency " + depId + "\u2026");
           byte[] bytes = StremioAddons.fetchBytes(found.zipUrl(), "application/zip, */*", 24 * 1024 * 1024);
-          Path tmp = Files.createTempFile("cosmi-kodi-dep-", ".zip");
-          try {
-            Files.write(tmp, bytes);
-            Path depDir = extractZipToRuntime(configDir, tmp, found.id());
-            resolveDependencies(configDir, depDir, repoCatalog, visited, onStatus);
-          } finally {
-            try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+          tmp = Files.createTempFile("cosmi-kodi-dep-", ".zip");
+          Files.write(tmp, bytes);
+          Path owned = tmp;
+          plan.add(new PendingDep(found, owned));
+          tmp = null; // owned by the plan now
+          String depXml = readAddonXmlFromZip(owned);
+          if (depXml != null) {
+            collectDependencies(configDir, parseRequires(depXml), repoCatalog, visited, onStatus, plan, officialCache);
           }
         } catch (IOException ignored) {
           // Best-effort: some optional/system modules (requests, bs4, etc.) exist in host Python
+        } finally {
+          if (tmp != null) {
+            try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+          }
         }
       }
     }
@@ -1121,8 +1192,17 @@ final class KodiRuntime {
 
   private static void requireHttpsUrl(String url) throws IOException {
     if (url == null || url.isBlank()) throw new IOException("Missing URL");
-    String l = url.trim().toLowerCase(Locale.ROOT);
-    if (l.startsWith("https://") || l.startsWith("http://127.0.0.1") || l.startsWith("http://localhost")) return;
+    try {
+      java.net.URI u = new java.net.URI(url.trim());
+      String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+      String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+      if (u.getRawUserInfo() == null && !host.isEmpty()) {
+        if (scheme.equals("https")) return;
+        // Plain http only to this machine (host must match exactly: "http://localhost.evil.com" is not local).
+        if (scheme.equals("http") && (host.equals("127.0.0.1") || host.equals("localhost")
+            || host.equals("[::1]") || host.equals("::1"))) return;
+      }
+    } catch (java.net.URISyntaxException ignored) {}
     throw new IOException("Only HTTPS URLs are allowed for Kodi repository and add-on downloads: " + url);
   }
 
@@ -1185,6 +1265,53 @@ final class KodiRuntime {
       if (Files.isRegularFile(normDir.resolve(fallback))) return fallback;
     }
     return null;
+  }
+
+  /** The add-on's results file, only if it is still a regular file (not a symlink the add-on swapped in). */
+  private static boolean isPlainFile(Path f) {
+    return Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+  }
+
+  private static String readResults(Path f) throws IOException {
+    try (var ch = java.nio.channels.FileChannel.open(f, java.nio.file.StandardOpenOption.READ,
+        java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      long size = ch.size();
+      if (size > 16L * 1024 * 1024) throw new IOException("Kodi add-on returned too much data");
+      java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate((int) size);
+      while (buf.hasRemaining() && ch.read(buf) >= 0) {}
+      return new String(buf.array(), 0, buf.position(), StandardCharsets.UTF_8);
+    }
+  }
+
+  /**
+   * Add-on ids whose profile ({@code userdata/addon_data/<id>}) this add-on may write: its own and those of the
+   * add-ons it imports (transitively, e.g. script.module.resolveurl keeps its settings there).
+   */
+  private static List<String> profileIdsFor(Path configDir, String addonId) {
+    LinkedHashSet<String> ids = new LinkedHashSet<>();
+    ArrayDeque<String> todo = new ArrayDeque<>(List.of(addonId));
+    Path base = addonsDir(configDir).toAbsolutePath().normalize();
+    while (!todo.isEmpty() && ids.size() < 64) {
+      String id = todo.removeFirst();
+      if (!KodiZipAddons.isValidAddonId(id) || !ids.add(id)) continue;
+      Path xml = base.resolve(id).resolve("addon.xml").normalize();
+      if (!xml.startsWith(base) || !Files.isRegularFile(xml)) continue;
+      try {
+        for (String dep : parseRequires(Files.readString(xml, StandardCharsets.UTF_8))) {
+          if (!dep.startsWith("xbmc.") && !dep.equals("kodi.resource")) todo.addLast(dep);
+        }
+      } catch (IOException ignored) {}
+    }
+    return new ArrayList<>(ids);
+  }
+
+  /** python3 as an absolute path that also exists inside the sandbox (host /usr, or the Flatpak runtime). */
+  private static String sandboxPython(String found) throws IOException {
+    if (!PluginSandbox.isolated()) return found;
+    for (String c : List.of("/usr/bin/python3", "/usr/local/bin/python3")) {
+      if (Files.isExecutable(Path.of(c))) return c;
+    }
+    throw new IOException("Python 3 must be installed in /usr/bin to run Kodi add-ons in the plugin sandbox.");
   }
 
   private static String findPython3() {
@@ -1382,10 +1509,14 @@ class NeedsPrompt(BaseException):
 def runtime_dir():
     return os.environ.get("COSMI_RUNTIME_DIR", os.path.expanduser("~/.config/cosmistream/kodi-runtime"))
 
+def temp_dir():
+    return os.environ.get("COSMI_TEMP_DIR") or os.path.join(runtime_dir(), "temp")
+
 def translate_path(path):
     if not path:
         return ""
     rt = runtime_dir()
+    tmp = temp_dir()
     p = str(path).replace("\\\\", "/")
     pl = p.lower()
     mapping = [
@@ -1396,11 +1527,11 @@ def translate_path(path):
         ("special://userdata/", os.path.join(rt, "userdata") + "/"),
         ("special://userdata", os.path.join(rt, "userdata")),
         ("special://masterprofile/", os.path.join(rt, "userdata") + "/"),
-        ("special://temp/", os.path.join(rt, "temp") + "/"),
-        ("special://temp", os.path.join(rt, "temp")),
+        ("special://temp/", tmp + "/"),
+        ("special://temp", tmp),
         ("special://xbmc/", rt + "/"),
         ("special://xbmcbin/", rt + "/"),
-        ("special://logpath/", os.path.join(rt, "temp") + "/"),
+        ("special://logpath/", tmp + "/"),
     ]
     for k, v in mapping:
         if pl.startswith(k):
@@ -1815,7 +1946,10 @@ class Addon:
             if alt and (not id or id == os.environ.get("COSMI_ADDON_ID")):
                 self._dir = alt
         self._profile = os.path.join(_st.runtime_dir(), "userdata", "addon_data", self._id)
-        os.makedirs(self._profile, exist_ok=True)
+        try:
+            os.makedirs(self._profile, exist_ok=True)
+        except OSError:
+            pass  # another add-on's profile that the plugin sandbox does not expose
         self._meta = self._load_meta()
         self._defaults = self._load_default_settings()
         self._settings = self._load_saved_settings()
@@ -2079,7 +2213,14 @@ import _cosmi_state as _st
 def _install_runtime_dir_guards(rt):
     rt_abs = os.path.abspath(rt) + os.sep
     for sub in ("temp", "userdata", "addons", os.path.join("userdata", "addon_data", os.environ.get("COSMI_ADDON_ID", ""))):
-        os.makedirs(os.path.join(rt, sub), exist_ok=True)
+        try:
+            os.makedirs(os.path.join(rt, sub), exist_ok=True)
+        except OSError:
+            pass  # read-only or not exposed inside the plugin sandbox
+    try:
+        os.makedirs(_st.temp_dir(), exist_ok=True)
+    except OSError:
+        pass
 
     _orig_open = builtins.open
     def _safe_open(file, mode="r", *args, **kwargs):

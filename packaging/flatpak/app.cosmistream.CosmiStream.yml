@@ -18,8 +18,14 @@ finish-args:
   - --filesystem=xdg-download
   # Opening local video/subtitle files (Open file..., drag-and-drop, command-line paths). Swing's file
   # chooser doesn't use the document portal, so it needs read access to the files it browses.
+  # Kodi add-ons and CloudStream plugins do NOT inherit this: they run in a `flatpak-spawn --sandbox`
+  # sub-sandbox (see desktop/.../PluginSandbox.java) that only sees /app, the runtime and their own
+  # plugin/cache folders. Drop it once the file chooser goes through the FileChooser portal.
   - --filesystem=home:ro
-  # Allow one-click automatic Flatpak self-updates and relaunch via flatpak-spawn --host.
+  # Allow one-click automatic Flatpak self-updates (signature-verified bundles only), relaunch and
+  # stremio:// handler registration via flatpak-spawn --host.
+  # NOTE: this bus name lets the app run host commands. Plugin code never gets it: the plugin
+  # sub-sandbox has no session bus at all (flatpak-spawn --sandbox without --sandbox-flag=allow-dbus).
   - --talk-name=org.freedesktop.Flatpak
 modules:
   - name: openjdk17

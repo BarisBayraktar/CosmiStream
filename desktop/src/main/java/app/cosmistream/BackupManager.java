@@ -15,10 +15,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Local portable JSON backup, restore, and rotating auto-backup for CosmiStream Desktop.
- * Sensitive credentials (Trakt / Jellyfin tokens, API keys) are excluded from backups.
+ * Sensitive credentials (Trakt / Jellyfin tokens, API keys) are excluded from backups. Installed add-ons
+ * (Stremio URLs, CloudStream plugins, Kodi ZIPs) are included; add-on URLs can carry configuration keys
+ * (debrid tokens), so backup files are written owner-only (0600).
+ *
+ * <p>On restore, nothing that runs commands or loads scripts is taken from the file (external player
+ * commands, VapourSynth scripts, folder paths), and the caller chooses which add-ons to reinstall.
  */
 final class BackupManager {
   static final String FORMAT = "cosmistream-backup";
@@ -49,6 +55,15 @@ final class BackupManager {
   ) {}
 
   record AutoBackupEntry(Path file, String label, long sizeBytes, long modifiedMs) {}
+
+  enum AddonKind { CLOUDSTREAM_REPO, CLOUDSTREAM_PLUGIN, KODI_ZIP, KODI_METADATA }
+
+  /**
+   * One add-on found in a backup, shown to the user before restore. {@code key} identifies it in the selection
+   * passed to {@link #restoreBackup(Path, Path, Set)}. {@code restorable} is false when it can't be restored
+   * safely (e.g. a non-HTTPS download URL).
+   */
+  record AddonItem(AddonKind kind, String key, String name, String repo, String host, boolean restorable) {}
 
   private BackupManager() {}
 
@@ -163,7 +178,7 @@ final class BackupManager {
   static Path exportToFile(Path configDir, Path dest, String activeProfile, String themeId) throws IOException {
     if (dest.getParent() != null) Files.createDirectories(dest.getParent());
     String payload = createBackupJson(configDir, activeProfile, themeId);
-    Files.writeString(dest, payload, StandardCharsets.UTF_8);
+    SecureFiles.writeString(dest, payload); // contains add-on URLs (may embed debrid / API keys): 0600
     return dest;
   }
 
@@ -182,7 +197,7 @@ final class BackupManager {
     if (intervalMs > 0L && now - last < intervalMs) return null;
     try {
       Path dir = backupsDir(configDir);
-      Files.createDirectories(dir);
+      SecureFiles.ownerOnlyDir(dir);
       String name = "auto-" + LocalDateTime.now().format(FILE_TS) + ".json";
       Path target = dir.resolve(name);
       exportToFile(configDir, target, activeProfile, themeId);
@@ -238,9 +253,65 @@ final class BackupManager {
    * Restores a Desktop or Android CosmiStream JSON backup into {@code configDir}.
    * Returns the restored theme id (or null if unchanged).
    */
-  static String restoreBackup(Path configDir, Path file) throws IOException {
+  /** Lists the add-ons in a backup (CloudStream repos & plugins, Kodi add-ons) for the restore consent dialog. */
+  static List<AddonItem> listAddons(Path file) throws IOException {
     Map<String, Object> root = parseBackup(file);
-    Files.createDirectories(configDir);
+    List<AddonItem> out = new ArrayList<>();
+    List<Object> repos = Json.arr(root.get("cloudStreamRepos"));
+    if (repos != null) for (Object o : repos) {
+      Map<String, Object> m = Json.obj(o);
+      if (m == null) continue;
+      String u = nz(Json.str(m, "url"), "").trim();
+      if (u.isEmpty()) continue;
+      boolean ok = isHttps(u);
+      List<Object> pl = Json.arr(m.get("pluginLists"));
+      if (pl != null) for (Object x : pl) if (x instanceof String ls && !isHttps(ls)) ok = false;
+      out.add(new AddonItem(AddonKind.CLOUDSTREAM_REPO, "csrepo:" + u.toLowerCase(Locale.ROOT),
+          nz(Json.str(m, "name"), u), u, hostOf(u), ok));
+    }
+    List<Object> plugins = Json.arr(root.get("cloudStreamPlugins"));
+    if (plugins != null) for (Object o : plugins) {
+      Map<String, Object> m = Json.obj(o);
+      if (m == null) continue;
+      String internal = nz(Json.str(m, "internalName"), "").trim();
+      if (internal.isEmpty()) continue;
+      String u = nz(Json.str(m, "url"), "").trim();
+      out.add(new AddonItem(AddonKind.CLOUDSTREAM_PLUGIN, "csplugin:" + internal.toLowerCase(Locale.ROOT),
+          nz(Json.str(m, "name"), internal), nz(Json.str(m, "repoName"), ""), hostOf(u), isHttps(u)));
+    }
+    List<Object> kodi = Json.arr(root.get("kodiAddons"));
+    if (kodi != null) for (Object o : kodi) {
+      Map<String, Object> m = Json.obj(o);
+      if (m == null) continue;
+      String id = Json.str(m, "id");
+      if (!KodiZipAddons.isValidAddonId(id)) continue;
+      String b64 = Json.str(m, "zipBase64");
+      boolean embedded = b64 != null && !b64.isBlank();
+      String repoUrl = nz(Json.str(m, "repoInfoUrl"), nz(Json.str(m, "repoDatadirUrl"), ""));
+      boolean ok = repoUrl.isEmpty() || isHttps(repoUrl);
+      out.add(new AddonItem(embedded ? AddonKind.KODI_ZIP : AddonKind.KODI_METADATA,
+          "kodi:" + id.toLowerCase(Locale.ROOT), nz(Json.str(m, "name"), id),
+          nz(Json.str(m, "provider"), ""), embedded ? "embedded ZIP in backup" : hostOf(repoUrl), ok));
+    }
+    return out;
+  }
+
+  /** Restores everything, including all add-ons (only for callers that already obtained consent). */
+  static String restoreBackup(Path configDir, Path file) throws IOException {
+    Set<String> all = new java.util.HashSet<>();
+    for (AddonItem it : listAddons(file)) all.add(it.key());
+    return restoreBackup(configDir, file, all);
+  }
+
+  /**
+   * Restores a backup; only add-ons whose {@link AddonItem#key()} is in {@code selectedAddons} are restored.
+   * Selected CloudStream plugins are recorded as installed-but-not-downloaded; the caller re-downloads them
+   * (HTTPS only) via {@link CloudStreamRepos#downloadPlugin}.
+   */
+  static String restoreBackup(Path configDir, Path file, Set<String> selectedAddons) throws IOException {
+    Map<String, Object> root = parseBackup(file);
+    SecureFiles.ownerOnlyDir(configDir);
+    Set<String> selected = selectedAddons == null ? Set.of() : selectedAddons;
 
     Map<String, Object> desktopFiles = Json.obj(root.get("desktopFiles"));
     if (desktopFiles != null && !desktopFiles.isEmpty()) {
@@ -248,12 +319,14 @@ final class BackupManager {
         String rel = e.getKey();
         if (!(e.getValue() instanceof String content)) continue;
         if (rel.contains("..") || rel.startsWith("/") || rel.startsWith("\\")) continue;
-        if (rel.startsWith("themes/") && rel.endsWith(".properties") && rel.indexOf('/', 7) < 0) {
+        if (rel.startsWith("themes/") && rel.endsWith(".properties") && rel.indexOf('/', 7) < 0
+            && rel.substring(7).matches("[A-Za-z0-9._-]+")) {
           Path tDir = configDir.resolve("themes");
           Files.createDirectories(tDir);
-          Files.writeString(tDir.resolve(rel.substring(7)), content, StandardCharsets.UTF_8);
+          SecureFiles.writeString(tDir.resolve(rel.substring(7)), content);
         } else if (isAllowedTopFile(rel)) {
-          Files.writeString(configDir.resolve(rel), content, StandardCharsets.UTF_8);
+          if ("playback.properties".equals(rel)) content = sanitizeRestoredProps(stripSensitiveProps(content));
+          SecureFiles.writeString(configDir.resolve(rel), content);
         }
       }
     } else {
@@ -272,10 +345,12 @@ final class BackupManager {
         Map<String, Object> m = Json.obj(o);
         if (m == null) continue;
         String u = Json.str(m, "url");
-        if (u == null || u.isBlank()) continue;
+        if (u == null || u.isBlank() || !isHttps(u.trim())) continue;
+        if (!selected.contains("csrepo:" + u.trim().toLowerCase(Locale.ROOT))) continue;
         List<String> lists = new ArrayList<>();
         List<Object> pl = Json.arr(m.get("pluginLists"));
-        if (pl != null) for (Object x : pl) if (x instanceof String s && !s.isBlank()) lists.add(s);
+        if (pl != null) for (Object x : pl) if (x instanceof String s && !s.isBlank() && isHttps(s.trim())) lists.add(s.trim());
+        if (lists.isEmpty()) continue;
         CloudStreamRepos.Repo r = new CloudStreamRepos.Repo(
             u.trim(), nz(Json.str(m, "name"), u.trim()), nz(Json.str(m, "description"), ""),
             1, lists, !Boolean.FALSE.equals(m.get("enabled")));
@@ -283,6 +358,34 @@ final class BackupManager {
         merged.add(r);
       }
       CloudStreamRepos.saveRepos(configDir, merged);
+    }
+
+    // Restore the selected CloudStream plugins as "to download": the caller fetches the .cs3 over HTTPS.
+    List<Object> csPluginsRaw = Json.arr(root.get("cloudStreamPlugins"));
+    if (csPluginsRaw != null && !csPluginsRaw.isEmpty()) {
+      List<CloudStreamRepos.Plugin> installed = new ArrayList<>(CloudStreamRepos.loadInstalled(configDir));
+      boolean changed = false;
+      for (Object o : csPluginsRaw) {
+        Map<String, Object> m = Json.obj(o);
+        if (m == null) continue;
+        String internal = nz(Json.str(m, "internalName"), "").trim();
+        String u = nz(Json.str(m, "url"), "").trim();
+        if (internal.isEmpty() || !isHttps(u)) continue;
+        if (!selected.contains("csplugin:" + internal.toLowerCase(Locale.ROOT))) continue;
+        if (installed.stream().anyMatch(p -> p.internalName().equalsIgnoreCase(internal) && p.isInstalled())) continue;
+        installed.removeIf(p -> p.internalName().equalsIgnoreCase(internal));
+        List<String> tv = new ArrayList<>();
+        List<Object> ta = Json.arr(m.get("tvTypes"));
+        if (ta != null) for (Object x : ta) if (x instanceof String t && !t.isBlank()) tv.add(t);
+        Long ver = Json.num(m, "version");
+        Long st = Json.num(m, "status");
+        installed.add(new CloudStreamRepos.Plugin(internal, nz(Json.str(m, "name"), internal),
+            nz(Json.str(m, "description"), ""), ver == null ? 1 : ver.intValue(), 1, u,
+            nz(Json.str(m, "iconUrl"), ""), nz(Json.str(m, "language"), ""), List.of(), tv,
+            st == null ? 1 : st.intValue(), nz(Json.str(m, "repoName"), ""), ""));
+        changed = true;
+      }
+      if (changed) CloudStreamRepos.saveInstalled(configDir, installed);
     }
 
     // Restore Kodi add-ons & repositories (including embedded ZIP payloads when present)
@@ -294,6 +397,9 @@ final class BackupManager {
         if (m == null) continue;
         String id = Json.str(m, "id");
         if (!KodiZipAddons.isValidAddonId(id)) continue;
+        if (!selected.contains("kodi:" + id.toLowerCase(Locale.ROOT))) continue;
+        String repoUrl = nz(Json.str(m, "repoInfoUrl"), nz(Json.str(m, "repoDatadirUrl"), ""));
+        if (!repoUrl.isEmpty() && !isHttps(repoUrl)) continue;
         String b64 = Json.str(m, "zipBase64");
         if (b64 != null && !b64.isBlank()) {
           try {
@@ -361,6 +467,73 @@ final class BackupManager {
     return false;
   }
 
+  /** Option values that are fine to restore: everything else under these keys is dropped. */
+  private static final Set<String> SAFE_EXTERNAL_PLAYERS = Set.of("mpv", "VLC", "Celluloid", "Haruna");
+
+  /**
+   * Drops playback settings that would run a command or load a script / file chosen by whoever made the backup:
+   * external player command lines, VapourSynth scripts, custom mpv/VLC options and config paths, folder paths,
+   * native library paths. {@code player.engine=external} without a safe built-in external player falls back to
+   * the default engine.
+   */
+  static String sanitizeRestoredProps(String content) {
+    Properties in = new Properties();
+    try {
+      in.load(new java.io.StringReader(content));
+    } catch (IOException | IllegalArgumentException ex) {
+      return "";
+    }
+    Properties out = new Properties();
+    for (String key : in.stringPropertyNames()) {
+      if (isDangerousRestoreKey(key)) continue;
+      out.setProperty(key, in.getProperty(key));
+    }
+    String ext = out.getProperty("player.external");
+    if (ext != null && !SAFE_EXTERNAL_PLAYERS.contains(ext)) {
+      // "Custom command" (or unknown): its command line is never restored, so fall back to the default engine.
+      out.remove("player.external");
+      if ("external".equalsIgnoreCase(out.getProperty("player.engine", ""))) out.remove("player.engine");
+    }
+    String eng = out.getProperty("player.engine");
+    if (eng != null && !eng.equals("mpv") && !eng.equals("vlc") && !eng.equals("external")) out.remove("player.engine");
+    java.io.StringWriter w = new java.io.StringWriter();
+    try {
+      out.store(w, "CosmiStream settings (restored)");
+    } catch (IOException ex) {
+      return "";
+    }
+    return w.toString();
+  }
+
+  static boolean isDangerousRestoreKey(String rawKey) {
+    String k = rawKey.trim().toLowerCase(Locale.ROOT);
+    return k.endsWith("cmd") || k.contains("command") || k.contains("script") || k.contains("vapoursynth")
+        || k.endsWith(".conf") || k.contains("config") || k.contains("args") || k.contains("options")
+        || k.endsWith("path") || k.endsWith("dir") || k.endsWith("folder") || k.contains("exec")
+        || k.contains("binary") || k.startsWith("mpv.") || k.startsWith("vlc.") || k.startsWith("libtorrent4j")
+        || k.equals("player.shaders") || k.contains("glsl") || k.contains("hook");
+  }
+
+  private static boolean isHttps(String url) {
+    if (url == null) return false;
+    try {
+      java.net.URI u = new java.net.URI(url.trim());
+      return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null && !u.getHost().isBlank();
+    } catch (java.net.URISyntaxException ex) {
+      return false;
+    }
+  }
+
+  private static String hostOf(String url) {
+    if (url == null || url.isBlank()) return "";
+    try {
+      String h = new java.net.URI(url.trim()).getHost();
+      return h == null ? "" : h;
+    } catch (java.net.URISyntaxException ex) {
+      return "";
+    }
+  }
+
   private static String stripSensitiveProps(String content) {
     StringBuilder sb = new StringBuilder();
     for (String line : content.split("\\r?\\n")) {
@@ -395,7 +568,7 @@ final class BackupManager {
     if (arr == null || arr.isEmpty()) return;
     List<String> lines = new ArrayList<>();
     for (Object o : arr) if (o instanceof String s && !s.isBlank()) lines.add(s.trim());
-    if (!lines.isEmpty()) Files.write(dest, lines, StandardCharsets.UTF_8);
+    if (!lines.isEmpty()) SecureFiles.writeLines(dest, lines);
   }
 
   private static int listSize(Object o) {

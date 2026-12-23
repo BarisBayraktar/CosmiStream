@@ -5,6 +5,7 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
@@ -13,11 +14,21 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * Native Syncplay 1.x JSON-lines-over-TCP Watch Together client for Android & Android TV
  * (compatible with syncplay.pl:8999 and self-hosted Syncplay servers). Synchronizes play, pause,
  * seek and room presence with Desktop and other Android/TV devices.
+ *
+ * Uses Syncplay's opportunistic TLS (as the official client does): before Hello the client sends
+ * `{"TLS":{"startTLS":"send"}}`; a server that answers `{"TLS":{"startTLS":"true"}}` gets a TLS handshake on the
+ * same socket (certificate and hostname verified), `"false"` means the server has no certificate. Servers too old
+ * to know the command reply with an Error (and drop us); then we reconnect in plaintext. With [requireTls] any
+ * non-TLS outcome aborts instead.
  */
 class WatchTogetherClient(
     server: String,
@@ -25,7 +36,8 @@ class WatchTogetherClient(
     private val username: String,
     private val password: String,
     private val snapshot: PlaybackSnapshot,
-    private val listener: Listener
+    private val listener: Listener,
+    private val requireTls: Boolean = false
 ) : Closeable {
 
     interface Listener {
@@ -55,6 +67,7 @@ class WatchTogetherClient(
     @Volatile private var assignedUsername: String = username
     @Volatile private var suppressLocalUntilMs = 0L
     @Volatile private var lastSentRtt = 0.0
+    @Volatile var encrypted = false; private set
 
     val serverDisplay: String get() = "$serverHost:$serverPort"
 
@@ -79,12 +92,108 @@ class WatchTogetherClient(
         }
     }
 
+    private fun openPlainSocket(): Socket {
+        val s = Socket()
+        s.connect(InetSocketAddress(serverHost, serverPort), 10_000)
+        s.tcpNoDelay = true
+        return s
+    }
+
+    private enum class TlsAnswer { YES, NO, UNKNOWN }
+
+    /**
+     * Asks for startTLS on the fresh plaintext socket [s] and reads the single reply line byte by byte (so no
+     * TLS bytes can end up in a plaintext read buffer).
+     */
+    private fun negotiateTls(s: Socket): TlsAnswer {
+        val out = s.getOutputStream()
+        out.write((JSONObject().put("TLS", JSONObject().put("startTLS", "send")).toString() + "\r\n").toByteArray(Charsets.UTF_8))
+        out.flush()
+        val oldTimeout = s.soTimeout
+        s.soTimeout = 10_000
+        try {
+            val line = readRawLine(s.getInputStream()) ?: return TlsAnswer.UNKNOWN
+            val msg = runCatching { JSONObject(line) }.getOrNull() ?: return TlsAnswer.UNKNOWN
+            val tls = msg.optJSONObject("TLS") ?: return TlsAnswer.UNKNOWN
+            val answer = tls.optString("startTLS").lowercase(Locale.ROOT)
+            return when {
+                "true" in answer -> TlsAnswer.YES
+                "false" in answer -> TlsAnswer.NO
+                else -> TlsAnswer.UNKNOWN
+            }
+        } catch (_: java.net.SocketTimeoutException) {
+            return TlsAnswer.UNKNOWN
+        } finally {
+            runCatching { s.soTimeout = oldTimeout }
+        }
+    }
+
+    private fun readRawLine(input: InputStream): String? {
+        val buf = java.io.ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return if (buf.size() > 0) buf.toString("UTF-8") else null
+            if (b == '\n'.code) break
+            if (buf.size() > 64 * 1024) throw IOException("Watch Together server reply too long")
+            buf.write(b)
+        }
+        return buf.toString("UTF-8").trimEnd('\r')
+    }
+
+    /** Wraps [plain] in TLS (SNI + certificate chain + hostname checked). */
+    private fun upgradeToTls(plain: Socket): Socket {
+        val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+        val ssl = factory.createSocket(plain, serverHost, serverPort, true) as SSLSocket
+        ssl.useClientMode = true
+        ssl.startHandshake()
+        if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(serverHost, ssl.session)) {
+            runCatching { ssl.close() }
+            throw SSLPeerUnverifiedException("Watch Together server certificate does not match $serverHost")
+        }
+        return ssl
+    }
+
+    /** Connects, negotiating TLS first; reconnects in plaintext for servers that predate Syncplay TLS. */
+    private fun establish(): Socket {
+        val plain = openPlainSocket()
+        socket = plain
+        val answer = try {
+            negotiateTls(plain)
+        } catch (_: IOException) {
+            TlsAnswer.UNKNOWN
+        }
+        val notEncrypted = "This server doesn't offer encryption (TLS), which you required in Watch Together settings"
+        return when (answer) {
+            TlsAnswer.YES -> {
+                val ssl = upgradeToTls(plain)
+                encrypted = true
+                ssl
+            }
+            TlsAnswer.NO -> {
+                if (requireTls) {
+                    runCatching { plain.close() }
+                    throw IOException(notEncrypted)
+                }
+                listener.onNotice("Watch Together: this server doesn't support encryption; room traffic is not encrypted")
+                plain
+            }
+            TlsAnswer.UNKNOWN -> {
+                runCatching { plain.close() }
+                if (closed) throw IOException("Closed")
+                if (requireTls) throw IOException(notEncrypted)
+                // Old servers drop the connection on the unknown TLS command: reconnect without asking.
+                listener.onNotice("Watch Together: this server doesn't support encryption; room traffic is not encrypted")
+                val again = openPlainSocket()
+                socket = again
+                again
+            }
+        }
+    }
+
     private fun runLoop() {
         var reason: String? = null
         try {
-            val s = Socket()
-            s.connect(InetSocketAddress(serverHost, serverPort), 10_000)
-            s.tcpNoDelay = true
+            val s = establish()
             socket = s
             writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
             sendHello()

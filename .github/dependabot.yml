@@ -1,0 +1,24 @@
+# Dependabot: keeps SHA-pinned GitHub Actions (with their "# vX.Y.Z" comments), the notifier's digest-pinned
+# base images and the Gradle dependencies up to date. Updates arrive as pull requests that CI builds.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /notifier
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

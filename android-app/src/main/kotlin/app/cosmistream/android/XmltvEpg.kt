@@ -3,7 +3,8 @@ package app.cosmistream.android
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import java.io.BufferedInputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -21,8 +22,13 @@ import javax.xml.parsers.SAXParserFactory
  * XXE-hardened SAX parsing (works on both Android devices and JVM unit tests).
  */
 object XmltvEpg {
-    const val MAX_COMPRESSED_BYTES = 16 * 1024 * 1024
-    const val MAX_XML_BYTES = 24 * 1024 * 1024
+    /** Cap on a downloaded or uploaded guide file (plain or gzipped); it is streamed, never fully buffered. */
+    const val MAX_FILE_BYTES = 512L * 1024 * 1024
+    /**
+     * Cap on uncompressed XML streamed through the parser. Only programmes in a rolling window are kept, so memory
+     * stays bounded; this only stops a gzip bomb from burning CPU forever.
+     */
+    const val MAX_XML_BYTES = 2L * 1024 * 1024 * 1024
     private const val MAX_PROGRAMMES = 200_000
 
     private val M3U_TVG_URL_RE = Regex("""(?i)(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*"([^"]+)"""")
@@ -188,8 +194,7 @@ object XmltvEpg {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val raw = conn.inputStream.use { readCapped(it, MAX_COMPRESSED_BYTES) }
-            return parseBytes(raw)
+            return conn.inputStream.use { parseStream(CappedInputStream(it, MAX_FILE_BYTES, "EPG download exceeds 512 MB")) }
         } finally {
             conn.disconnect()
         }
@@ -197,13 +202,39 @@ object XmltvEpg {
 
     fun parseBytes(raw: ByteArray, nowMs: Long = System.currentTimeMillis()): Guide {
         if (raw.size < 4) return Guide.EMPTY
-        val xmlBytes = if ((raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
-            GZIPInputStream(ByteArrayInputStream(raw)).use { readCapped(it, MAX_XML_BYTES) }
-        } else {
-            if (raw.size > MAX_XML_BYTES) throw IllegalStateException("XMLTV file exceeds 24 MB limit")
-            raw
+        return parseStream(ByteArrayInputStream(raw), nowMs)
+    }
+
+    fun parseFile(file: java.io.File, nowMs: Long = System.currentTimeMillis()): Guide {
+        if (file.length() > MAX_FILE_BYTES) throw IllegalStateException("XMLTV file exceeds 512 MB")
+        return file.inputStream().use { parseStream(it, nowMs) }
+    }
+
+    /** Parses a plain or gzipped XMLTV stream without buffering the uncompressed XML. */
+    fun parseStream(raw: InputStream, nowMs: Long = System.currentTimeMillis()): Guide {
+        val input = if (raw.markSupported()) raw else BufferedInputStream(raw, 64 * 1024)
+        input.mark(2)
+        val b0 = input.read()
+        val b1 = input.read()
+        input.reset()
+        if (b0 < 0 || b1 < 0) return Guide.EMPTY
+        val xml = if (b0 == 0x1F && b1 == 0x8B) GZIPInputStream(input, 64 * 1024) else input
+        return CappedInputStream(xml, MAX_XML_BYTES, "Uncompressed XMLTV guide exceeds 2 GB").use { parseXml(it, nowMs) }
+    }
+
+    /** Throws once more than [max] bytes have been read. */
+    class CappedInputStream(input: InputStream, private val max: Long, private val message: String) : FilterInputStream(input) {
+        private var total = 0L
+        private fun count(n: Long) {
+            if (n > 0) {
+                total += n
+                if (total > max) throw java.io.IOException(message)
+            }
         }
-        return ByteArrayInputStream(xmlBytes).use { parseXml(it, nowMs) }
+        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { count(it.toLong()) }
+        override fun skip(n: Long): Long = super.skip(n).also { count(it) }
+        override fun markSupported(): Boolean = false
     }
 
     fun parseXml(input: InputStream, nowMs: Long = System.currentTimeMillis()): Guide {
@@ -348,20 +379,6 @@ object XmltvEpg {
             normalizeChannelKey(n).takeIf { it.isNotEmpty() }?.let { map.putIfAbsent(it, id) }
             normalizeChannelKey(stripDecorators(n)).takeIf { it.isNotEmpty() }?.let { map.putIfAbsent(it, id) }
         }
-    }
-
-    private fun readCapped(input: InputStream, maxBytes: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > maxBytes) throw IllegalStateException("EPG guide exceeds size limit")
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
     }
 
     fun parseXmltvTime(raw: String?): Long {
