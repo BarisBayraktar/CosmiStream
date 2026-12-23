@@ -16,7 +16,7 @@ subprojects {
                 // HTML DSL for web scraping (the HTTP client lives in core: app.cosmistream.addon.http)
                 implementation("org.jetbrains.kotlinx:kotlinx-html-jvm:0.12.0")
                 // JSON parsing
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             }
         }
     }

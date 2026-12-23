@@ -21,7 +21,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             implementation("org.jetbrains.kotlinx:kotlinx-html-jvm:0.12.0")
             // HTTP client for web scraping: app.cosmistream.addon.http.HttpClient (in this module);
             // org.jetbrains.kotlinx:kotlinx-http-client does not exist on Maven Central.
