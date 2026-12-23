@@ -608,7 +608,7 @@ object Downloads {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.5")
+                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.6")
                 setRequestProperty("Accept-Encoding", "identity")
                 // Credentials (Jellyfin) only go to the host they were meant for, not to a redirect target.
                 if (runCatching { URI(url).host }.getOrNull().equals(originalHost, ignoreCase = true)) {

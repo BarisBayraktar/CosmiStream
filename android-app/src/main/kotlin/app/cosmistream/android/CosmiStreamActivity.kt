@@ -75,6 +75,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -1305,7 +1306,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         releasePlayer()
     }
 
+    private var lastShellKey: String? = null
+    private var activeShellScroll: ScrollView? = null
+
     private fun renderShell() {
+        val shellKey = "$activeTab|${if (activeTab == Tab.SETTINGS) settingsPage.orEmpty() else ""}"
+        val savedScrollY = if (screenTag == TAG_SHELL && shellKey == lastShellKey) activeShellScroll?.scrollY ?: 0 else 0
+        lastShellKey = shellKey
+        activeShellScroll = null
         resetTransientState()
         screenTag = TAG_SHELL
         rerender = { renderShell() }
@@ -1325,6 +1333,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     clipToPadding = false
                 }
             }
+            activeShellScroll = scroll
             val body = vbox().apply {
                 if (tv) {
                     clipChildren = false
@@ -1380,6 +1389,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer.removeAllViews()
         rootContainer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (savedScrollY > 0) {
+            val sv = activeShellScroll
+            sv?.post { sv.scrollTo(0, savedScrollY) }
+        }
     }
 
     /**
@@ -2293,6 +2306,56 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Persisted continue-watching entries (most recent first). */
     private fun continueWatching(): List<WatchRecord> = watchRecords.filter { it.percent in 1..94 }
 
+    /** "Stop watching" on a Continue watching card: forget the saved resume point and drop it from Home. */
+    private fun stopWatching(rec: WatchRecord) {
+        watchRecords.removeAll { it.id == rec.id }
+        saveWatchRecords()
+        toast("Stopped watching ${rec.title}")
+        if (screenTag == TAG_SHELL && activeTab == Tab.HOME) renderShell()
+    }
+
+    /** imdb id -> timestamp of newest activity dismissed via "Stop watching" on Up next on Trakt. */
+    private fun upNextHiddenMap(): LinkedHashMap<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        val raw = prefs.getString("trakt_upnext_hidden", "").orEmpty()
+        for (part in raw.split(';')) {
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val k = part.substring(0, eq).trim()
+            val v = part.substring(eq + 1).trim().toLongOrNull() ?: continue
+            if (k.isNotEmpty()) out[k] = v
+        }
+        return out
+    }
+
+    private fun isUpNextHidden(u: TraktUpNext): Boolean {
+        val at = upNextHiddenMap()[u.ref.imdb] ?: return false
+        return u.updated <= at
+    }
+
+    /** "Stop watching" on an Up next on Trakt card: hide it locally and (for shows) in Trakt's progress too. */
+    private fun stopWatchingUpNext(u: TraktUpNext) {
+        val hidden = upNextHiddenMap()
+        hidden[u.ref.imdb] = maxOf(u.updated, System.currentTimeMillis())
+        val entries = hidden.entries.toList().takeLast(200)
+        val encoded = entries.joinToString(";") { "${it.key}=${it.value}" }
+        prefs.edit().putString("trakt_upnext_hidden", encoded).apply()
+        if (u.ref.type == "series" && traktSignedIn() && Trakt.option(this, Trakt.KEY_UP_NEXT_HOME)) {
+            Trakt.hideFromProgress(this, u.ref.imdb)
+        }
+        toast("Stopped watching ${u.title}")
+        traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { buildTraktHomeContent(it) }
+    }
+
+    private fun stopWatchingCircle(title: String, tv: Boolean, onStop: () -> Unit): View = FrameLayout(this).apply {
+        contentDescription = "Stop watching $title"
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(165, 0, 0, 0)) }
+        addView(icon(R.drawable.ic_close, 16, Color.WHITE), FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+        setOnClickListener { onStop() }
+        isClickable = true
+        isFocusable = !tv
+    }
+
     private fun metaLine(item: ShowItem, extra: List<String> = emptyList()): CharSequence {
         val parts = ArrayList<String>()
         if (item.rating.isNotBlank()) parts += "★ ${item.rating}"
@@ -2490,6 +2553,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(145, 0, 0, 0)) }
                 addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            art.addView(stopWatchingCircle(item.title, tv) { stopWatching(rec) },
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(10), dp(10), 0, 0)
+                })
             art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = rec.percent
@@ -2514,7 +2581,15 @@ class CosmiStreamActivity : AppCompatActivity() {
             } else {
                 col.background = interactiveBg(Color.TRANSPARENT, radius)
             }
-            col.setOnLongClickListener { openDetailsView(item); true }
+            col.setOnLongClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle(item.title)
+                    .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
+                        if (which == 0) openDetailsView(item) else stopWatching(rec)
+                    }
+                    .show()
+                true
+            }
             row.addView(col, lp(w, WRAP) { marginEnd = dp(if (tv) 18 else 14) })
         }
         hsv.addView(row)
@@ -3276,13 +3351,102 @@ class CosmiStreamActivity : AppCompatActivity() {
         val streamsHeader = sectionTitle("Streams")
         col.addView(streamsHeader)
         val streamsLabel = text("", 13.5f, accentColor(), tfBold).apply {
-            setPadding(dp(if (tv) 44 else 22), 0, dp(22), dp(10))
+            setPadding(dp(if (tv) 44 else 22), 0, dp(22), dp(8))
             visibility = View.GONE
         }
         col.addView(streamsLabel)
+        var selectedStreamSource = "All"
+        val streamSources = LinkedHashSet<String>().apply { add("All") }
+        val sourceDropdownLabel = text("All", 15f, textColor(), tfBold).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val sourceDropdown = hbox().apply {
+            background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 30))
+            setPadding(dp(18), dp(12), dp(16), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sourceDropdownLabel, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+            addView(icon(R.drawable.ic_dropdown, 20, mutedColor()))
+        }
+        applyTvFocusScale(sourceDropdown, 1.02f)
+        col.addView(sourceDropdown, lp(MATCH, WRAP) {
+            setMargins(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(10))
+        })
         val streamCol = vbox().apply { setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), 0) }
         col.addView(streamCol)
+        val emptyFilterNote = text("", 13.5f, mutedColor(), tfRegular).apply {
+            setPadding(dp(if (tv) 46 else 22), dp(4), dp(22), dp(8))
+            visibility = View.GONE
+        }
+        col.addView(emptyFilterNote)
         col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+
+        fun countStreamsForSource(src: String): Int {
+            var count = 0
+            for (i in 0 until streamCol.childCount) {
+                val ch = streamCol.getChildAt(i)
+                val tagStr = ch.tag as? String ?: continue
+                if (src != "All" && !tagStr.equals(src, ignoreCase = true)) continue
+                if (tagStr == "YouTube" && ch is LinearLayout) {
+                    for (j in 0 until ch.childCount) {
+                        if (ch.getChildAt(j) !is TextView) count++
+                    }
+                } else if (ch !is TextView) {
+                    count++
+                }
+            }
+            return count
+        }
+
+        fun applyStreamSourceFilter() {
+            if (selectedStreamSource != "All" && streamSources.none { it.equals(selectedStreamSource, ignoreCase = true) }) {
+                selectedStreamSource = "All"
+            }
+            var visibleAny = false
+            for (i in 0 until streamCol.childCount) {
+                val ch = streamCol.getChildAt(i)
+                val tagStr = ch.tag as? String
+                val show = if (selectedStreamSource == "All") {
+                    true
+                } else {
+                    tagStr != null && tagStr.equals(selectedStreamSource, ignoreCase = true)
+                }
+                ch.visibility = if (show) View.VISIBLE else View.GONE
+                if (show) {
+                    val hasContent = if (tagStr == "YouTube" && ch is LinearLayout) ch.childCount > 0 else true
+                    if (hasContent) visibleAny = true
+                }
+            }
+            val cnt = countStreamsForSource(selectedStreamSource)
+            sourceDropdownLabel.text = if (cnt > 0) "$selectedStreamSource ($cnt)" else selectedStreamSource
+            val showEmpty = selectedStreamSource != "All" && !visibleAny
+            if (showEmpty) emptyFilterNote.text = "No streams from $selectedStreamSource for this title."
+            emptyFilterNote.visibility = if (showEmpty) View.VISIBLE else View.GONE
+        }
+
+        fun registerStreamSource(name: String) {
+            val clean = name.trim()
+            if (clean.isNotEmpty() && streamSources.none { it.equals(clean, ignoreCase = true) }) {
+                streamSources.add(clean)
+            }
+        }
+
+        clickable(sourceDropdown) {
+            val sources = streamSources.toList()
+            val labels = sources.map { s ->
+                val c = countStreamsForSource(s)
+                if (c > 0) "$s ($c)" else s
+            }
+            val currentIdx = sources.indexOfFirst { it.equals(selectedStreamSource, ignoreCase = true) }.coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle("Filter streams by source")
+                .setSingleChoiceItems(labels.toTypedArray(), currentIdx) { d, which ->
+                    d.dismiss()
+                    selectedStreamSource = sources[which]
+                    applyStreamSourceFilter()
+                }
+                .show()
+        }
 
         fun selectedVideo(): CinemetaVideo? = selected?.let { sel -> item.videos.firstOrNull { it.season == sel.first && it.episode == sel.second } }
 
@@ -3319,6 +3483,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun loadStreams(focusFirst: Boolean) {
             val token = ++streamToken
             streamCol.removeAllViews()
+            streamSources.clear()
+            streamSources.add("All")
             val sel = selected
             val video = selectedVideo()
             if (item.isSeries && sel != null) {
@@ -3327,18 +3493,27 @@ class CosmiStreamActivity : AppCompatActivity() {
             } else {
                 streamsLabel.visibility = View.GONE
             }
+            sourceDropdown.visibility = if (item.typeKnown && (!item.isSeries || sel != null)) View.VISIBLE else View.GONE
             fun note(msg: String) {
                 streamCol.addView(text(msg, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
             }
             val sampleUrl = item.streamUrl
             if (sampleUrl != null) {
                 val host = runCatching { Uri.parse(sampleUrl).host }.getOrNull() ?: "web"
+                registerStreamSource("Direct")
                 streamCol.addView(streamCard("Direct", "Sample", "${item.title} · openly licensed sample", host) {
                     openPlayerOverlay(item) { openDetailsView(item, selected) }
-                })
+                }.apply { this.tag = "Direct" })
             }
             // region official sources: YouTube rows
-            addOfficialYouTubeRows(streamCol, item, sel, video, { token == streamToken && screenTag == tag && streamCol.isAttachedToWindow }) {
+            addOfficialYouTubeRows(
+                streamCol, item, sel, video,
+                { token == streamToken && screenTag == tag && streamCol.isAttachedToWindow },
+                onUpdated = { hasMatches ->
+                    if (hasMatches) registerStreamSource("YouTube")
+                    applyStreamSourceFilter()
+                }
+            ) {
                 openDetailsView(item, selected)
             }
             // endregion
@@ -3395,7 +3570,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 } else {
                                     openPlayer(item.title, subtitle, st.url!!, playItem) { openDetailsView(item, ret) }
                                 }
-                            }
+                            }.apply { this.tag = parsed.provider }
+                            registerStreamSource(parsed.provider)
                             if (first == null) first = card
                             streamCol.addView(card)
                         }
@@ -3405,6 +3581,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             else -> null
                         }
                         summary?.let { note(it) }
+                        applyStreamSourceFilter()
                         if (focusFirst) first?.requestFocus()
                     }
                 }
@@ -3418,8 +3595,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
                 val ret = selected
                 for (plugin in csPlugins) {
+                    registerStreamSource(plugin.name)
                     val pending = text("Searching ${plugin.name}…", 13.5f, mutedColor(), tfRegular).apply {
                         setPadding(dp(2), dp(4), 0, dp(8))
+                        this.tag = plugin.name
                     }
                     streamCol.addView(pending)
                     Thread({
@@ -3444,7 +3623,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                             if (links == null) {
                                 streamCol.addView(text("${plugin.name}: ${res.exceptionOrNull()?.message ?: "failed"}", 13.5f, mutedColor(), tfRegular).apply {
                                     setPadding(dp(2), dp(4), 0, dp(8))
+                                    this.tag = plugin.name
                                 }, at)
+                                applyStreamSourceFilter()
                                 return@post
                             }
                             var pos = at
@@ -3489,19 +3670,88 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         )
                                         openPlayer(item.title, subtitle, l.url, playItem, extras = extras) { openDetailsView(item, ret) }
                                     }
-                                }
+                                }.apply { this.tag = plugin.name }
                                 streamCol.addView(card, pos++)
                             }
-                            if (pos == at) {
+                            if (pos == at && links.isNotEmpty()) {
                                 streamCol.addView(text("${plugin.name} found only torrent links without an info hash.", 13.5f, mutedColor(), tfRegular).apply {
                                     setPadding(dp(2), dp(4), 0, dp(8))
+                                    this.tag = plugin.name
                                 }, at)
                             }
+                            applyStreamSourceFilter()
                         }
                     }, "cloudstream-" + plugin.internalName).apply { isDaemon = true }.start()
                 }
             }
             // endregion
+            // region Kodi ZIP video plugins: browse directly in-app + automatic stream discovery.
+            if (item.typeKnown && (!item.isSeries || sel != null)) {
+                val kodiPlugins = KodiZipAddons.loadInstalled(this@CosmiStreamActivity)
+                    .filter { it.enabled && it.isVideoPlugin }
+                val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
+                val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
+                val ret = selected
+                for (kz in kodiPlugins) {
+                    registerStreamSource(kz.name)
+                    val browseCard = streamCard(
+                        provider = "Kodi",
+                        quality = "Browse",
+                        title = "Browse ${kz.name}",
+                        sub = listOfNotNull(
+                            kz.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
+                            "Open categories & streams inside CosmiStream"
+                        ).joinToString(" · ")
+                    ) {
+                        openKodiPluginBrowser(kz) { openDetailsView(item, ret) }
+                    }.apply { this.tag = kz.name }
+                    streamCol.addView(browseCard)
+
+                    val pending = text("Searching ${kz.name}…", 13.5f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(2), dp(4), 0, dp(8))
+                        this.tag = kz.name
+                    }
+                    streamCol.addView(pending)
+                    Thread({
+                        val year = if (item.year > 0) item.year.toString() else ""
+                        val discovered = runCatching {
+                            KodiRuntime.searchStreamsForTitle(
+                                applicationContext, kz, item.title, year, item.isSeries, sel?.first, sel?.second
+                            )
+                        }.getOrDefault(emptyList())
+                        val notice = KodiRuntime.lastSearchNotice(kz.id)
+                        mainHandler.post {
+                            if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                            val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
+                            streamCol.removeView(pending)
+                            var pos = at
+                            val subtitle = listOfNotNull(shortEp(epCode), kz.name).joinToString(" · ")
+                            for (ds in discovered) {
+                                val card = streamCard(
+                                    provider = kz.name,
+                                    quality = "Kodi",
+                                    title = ds.title,
+                                    sub = ds.details
+                                ) {
+                                    resolveAndPlayKodiItem(kz.id, kz.name, ds.item, item.title, subtitle, playItem) {
+                                        openDetailsView(item, ret)
+                                    }
+                                }.apply { this.tag = kz.name }
+                                streamCol.addView(card, pos++)
+                            }
+                            if (discovered.isEmpty() && notice.isNotBlank()) {
+                                streamCol.addView(text(notice, 13f, mutedColor(), tfRegular).apply {
+                                    setPadding(dp(2), dp(2), 0, dp(8))
+                                    this.tag = kz.name
+                                }, pos)
+                            }
+                            applyStreamSourceFilter()
+                        }
+                    }, "kodi-search-" + kz.id).apply { isDaemon = true }.start()
+                }
+            }
+            // endregion
+            applyStreamSourceFilter()
         }
 
         val episodeCards = ArrayList<Pair<CinemetaVideo, View>>()
@@ -7067,6 +7317,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_NEVER
         }
+        activeShellScroll = rightScroll
         val rightBody = vbox().apply {
             setPadding(dp(8), 0, dp(8), dp(if (tv) 36 else 104) + bottomInset)
         }
@@ -7470,25 +7721,40 @@ class CosmiStreamActivity : AppCompatActivity() {
             body.addView(group(kodiZips.map { kz ->
                 val tag = if (kz.isRepository) "KODI REPO" else "KODI ZIP"
                 val sub = listOfNotNull(
+                    tag,
                     kz.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
                     kz.provider.takeIf { it.isNotEmpty() },
                     kz.id
                 ).joinToString(" · ")
-                row(kz.name, sub, R.drawable.ic_tv, trailing = text("Remove", 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply {
-                    background = interactiveBg(withAlpha(Color.parseColor("#FF6B6B"), 28), 999)
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
-                }) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Remove ${kz.name}?")
-                        .setMessage("Deletes this $tag archive (${kz.id}) from CosmiStream.")
-                        .setPositiveButton("Remove") { _, _ ->
-                            KodiZipAddons.remove(this, kz.id)
-                            if (kz.isRepository) loadMarketplaceAsync(refresh = true)
-                            renderShell()
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                val openKodi: () -> Unit = {
+                    if (kz.isRepository) openKodiRepoBrowser(kz) { renderShell() }
+                    else openKodiPluginBrowser(kz) { renderShell() }
                 }
+                val actions = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+                val browseBtn = text("Browse", 12.5f, onAccentColor(), tfBold).apply {
+                    background = interactiveBg(accentColor(), 999)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    clickable(this) { openKodi() }
+                }
+                val rmBtn = text("Remove", 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply {
+                    background = interactiveBg(withAlpha(Color.parseColor("#FF6B6B"), 28), 999)
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    clickable(this) {
+                        AlertDialog.Builder(this@CosmiStreamActivity)
+                            .setTitle("Remove ${kz.name}?")
+                            .setMessage("Deletes this $tag archive (${kz.id}) from CosmiStream.")
+                            .setPositiveButton("Remove") { _, _ ->
+                                KodiZipAddons.remove(this@CosmiStreamActivity, kz.id)
+                                if (kz.isRepository) loadMarketplaceAsync(refresh = true)
+                                renderShell()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                }
+                actions.addView(browseBtn, lp(WRAP, WRAP) { marginEnd = dp(6) })
+                actions.addView(rmBtn, lp(WRAP, WRAP))
+                row(kz.name, sub, R.drawable.ic_tv, trailing = actions) { openKodi() }
             }, hasIcons = true))
         } else {
             body.addView(addonCol)
@@ -7551,10 +7817,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun installCloudStreamPlugin(p: app.cosmistream.android.cs.CsRepos.Plugin, install: Boolean) {
+    private fun installCloudStreamPlugin(
+        p: app.cosmistream.android.cs.CsRepos.Plugin,
+        install: Boolean,
+        onStateChanged: ((busy: Boolean, installed: Boolean) -> Unit)? = null
+    ) {
         if (!csBusy.add(p.internalName)) return
         val ctx = applicationContext
-        refreshCloudStreamPage()
+        if (onStateChanged != null) onStateChanged(true, !install) else refreshCloudStreamPage()
         netExecutor.execute {
             val res = runCatching {
                 if (install) app.cosmistream.android.cs.CsRepos.install(ctx, p)
@@ -7563,12 +7833,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed) return@post
                 csBusy.remove(p.internalName)
+                val nowInstalled = res.isSuccess && install || (res.isFailure && !install)
                 res.onSuccess {
                     toast(if (install) "Installed ${p.name}" else "Removed ${p.name}")
-                    csCatalog = null
-                    loadCloudStreamCatalog()
                 }.onFailure { toast("${p.name}: ${it.message}") }
-                refreshCloudStreamPage()
+                if (onStateChanged != null) onStateChanged(false, nowInstalled) else refreshCloudStreamPage()
             }
         }
     }
@@ -7625,6 +7894,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val catalog = csCatalog
         if (catalog == null && !csCatalogLoading && csCatalogError == null) loadCloudStreamCatalog()
         val installed = app.cosmistream.android.cs.CsRepos.loadInstalled(this)
+        val installedNames = installed.map { it.internalName.lowercase(Locale.ROOT) }.toHashSet()
         val shown = catalog ?: installed
         fun note(msg: String) {
             body.addView(text(msg, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(18), dp(4), dp(16), dp(10)) })
@@ -7637,11 +7907,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             shown.isEmpty() -> note("These repositories list no plugins.")
         }
         if (csCatalogLoading && shown.isNotEmpty()) note("Refreshing…")
-        val sorted = shown.sortedWith(compareBy({ !it.isInstalled() }, { it.name.lowercase() }))
+        val sorted = shown.sortedBy { it.name.lowercase(Locale.ROOT) }
         if (sorted.isNotEmpty()) {
             body.addView(group(sorted.map { p ->
-                val busy = p.internalName in csBusy
-                val inst = p.isInstalled()
+                var rowBusy = p.internalName in csBusy
+                var rowInst = p.internalName.lowercase(Locale.ROOT) in installedNames
                 val sub = listOfNotNull(
                     p.language.takeIf { it.isNotEmpty() }?.uppercase(),
                     p.tvTypes.takeIf { it.isNotEmpty() }?.joinToString(", "),
@@ -7649,17 +7919,28 @@ class CosmiStreamActivity : AppCompatActivity() {
                     p.repoName.takeIf { it.isNotEmpty() },
                     if (p.status == 0) "offline" else null
                 ).joinToString(" · ")
-                val label = when {
-                    busy -> "…"
-                    inst -> "Remove"
-                    else -> "Install"
-                }
-                val color = if (inst) Color.parseColor("#FF6B6B") else accentColor()
-                row(p.name, sub, R.drawable.ic_extension, trailing = text(label, 12.5f, color, tfBold).apply {
-                    background = interactiveBg(withAlpha(color, 28), 999)
+                val badge = text("", 12.5f, accentColor(), tfBold).apply {
                     setPadding(dp(12), dp(6), dp(12), dp(6))
-                }) {
-                    if (!busy) installCloudStreamPlugin(p, !inst)
+                }
+                fun applyBadge() {
+                    val c = if (rowInst) Color.parseColor("#FF6B6B") else accentColor()
+                    badge.text = when {
+                        rowBusy -> "…"
+                        rowInst -> "Remove"
+                        else -> "Install"
+                    }
+                    badge.setTextColor(c)
+                    badge.background = interactiveBg(withAlpha(c, 28), 999)
+                }
+                applyBadge()
+                row(p.name, sub, R.drawable.ic_extension, trailing = badge) {
+                    if (!rowBusy) {
+                        installCloudStreamPlugin(p, !rowInst) { busyNow, instNow ->
+                            rowBusy = busyNow
+                            rowInst = instNow
+                            applyBadge()
+                        }
+                    }
                 }
             }, hasIcons = true))
         }
@@ -7695,12 +7976,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (isDestroyed) return@post
                         res.onSuccess { kz ->
                             if (kz.isRepository) {
-                                toast("Uploaded Kodi repo \"${kz.name}\" · refreshing Marketplace…")
+                                toast("Uploaded Kodi repo \"${kz.name}\" · opening…")
                                 loadMarketplaceAsync(refresh = true)
+                                openKodiRepoBrowser(kz) { renderShell() }
                             } else {
                                 toast("Uploaded Kodi add-on \"${kz.name}\"" + if (kz.version.isNotEmpty()) " v${kz.version}" else "")
+                                openKodiPluginBrowser(kz) { renderShell() }
                             }
-                            renderShell()
                         }.onFailure { err ->
                             toast("Couldn't import Kodi ZIP: ${err.message}")
                         }
@@ -7710,6 +7992,549 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         pickingDocument = true
         pickDocument.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+    }
+
+    private fun loadingState(message: String): View = hbox().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(20), dp(18), dp(20), dp(18))
+        addView(ProgressBar(this@CosmiStreamActivity).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(accentColor())
+        }, lp(dp(22), dp(22)) { marginEnd = dp(12) })
+        addView(text(message, 14f, mutedColor(), tfMedium))
+    }
+
+    /** In-app Kodi Repository Browser: lists add-ons in a Kodi repo ZIP and installs/browses them inside CosmiStream. */
+    private fun openKodiRepoBrowser(repo: KodiZipAddon, onExit: () -> Unit) {
+        var allAddons: List<KodiRuntime.RepoAddon>? = null
+        var loadError: String? = null
+        var filterQuery = ""
+        var showAllLibs = false
+        var installingId: String? = null
+        var statusMsg: String? = null
+        val tag = "kodi-repo-${repo.id}"
+
+        fun render() {
+            resetTransientState()
+            screenTag = tag
+            rerender = { render() }
+            backAction = { onExit() }
+            applySystemBarAppearance(lightContent = !isLight(bgColor()))
+
+            val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+            val scroll = ScrollView(this)
+            val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(28)) }
+
+            pageHeader(body, repo.name, showBack = true) { onExit() }
+            body.addView(text(
+                listOfNotNull(
+                    repo.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
+                    repo.provider.takeIf { it.isNotEmpty() },
+                    "Kodi Repository"
+                ).joinToString(" · "),
+                13f, mutedColor(), tfRegular
+            ).apply { setPadding(dp(20), 0, dp(20), dp(10)) })
+
+            val controls = hbox().apply { setPadding(dp(16), 0, dp(16), dp(8)); gravity = Gravity.CENTER_VERTICAL }
+            val filterInput = EditText(this).apply {
+                hint = "Filter add-ons…"
+                setText(filterQuery)
+                setSelection(text.length)
+                setTextColor(textColor())
+                setHintTextColor(mutedColor())
+                textSize = 14.5f
+                setSingleLine()
+                background = rounded(surfaceColor(), 999, outlineColor(), 1)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        val q = s?.toString().orEmpty()
+                        if (q != filterQuery) {
+                            filterQuery = q
+                            render()
+                        }
+                    }
+                })
+            }
+            controls.addView(filterInput, lp(0, dp(44)) { weight = 1f; marginEnd = dp(8) })
+            controls.addView(pill(if (showAllLibs) "All" else "Plugins", primary = false) {
+                showAllLibs = !showAllLibs
+                render()
+            }, lp(WRAP, dp(44)) { marginEnd = dp(6) })
+            controls.addView(pill("Refresh", primary = false) {
+                allAddons = null; loadError = null; render()
+            }, lp(WRAP, dp(44)))
+            body.addView(controls)
+
+            statusMsg?.let { msg ->
+                body.addView(text(msg, 13.5f, accentColor(), tfBold).apply {
+                    setPadding(dp(20), dp(4), dp(20), dp(8))
+                })
+            }
+
+            val loaded = allAddons
+            when {
+                loadError != null -> {
+                    body.addView(text("Couldn't load repository: $loadError", 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
+                        setPadding(dp(20), dp(16), dp(20), dp(12))
+                    })
+                }
+                loaded == null -> {
+                    body.addView(loadingState("Loading ${repo.name}…"))
+                }
+                else -> {
+                    val installedMap = KodiZipAddons.loadInstalled(this).associateBy { it.id.lowercase(Locale.ROOT) }
+                    val q = filterQuery.trim().lowercase(Locale.ROOT)
+                    val shown = loaded.filter { ra ->
+                        (showAllLibs || ra.isUserFacing) &&
+                            (q.isEmpty() || q in ra.name.lowercase(Locale.ROOT) || q in ra.id.lowercase(Locale.ROOT) || q in ra.description.lowercase(Locale.ROOT))
+                    }
+                    body.addView(text("${shown.size} add-on(s)", 12.5f, mutedColor(), tfMedium).apply {
+                        setPadding(dp(20), dp(4), dp(20), dp(6))
+                    })
+                    if (shown.isEmpty()) {
+                        body.addView(text("No add-ons matched your filter.", 14f, mutedColor(), tfRegular).apply {
+                            setPadding(dp(20), dp(16), dp(20), dp(16))
+                        })
+                    } else {
+                        val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
+                        for (ra in shown.take(120)) {
+                            val installed = installedMap[ra.id.lowercase(Locale.ROOT)]
+                            val busy = installingId.equals(ra.id, ignoreCase = true)
+                            val card = hbox().apply {
+                                background = interactiveBg(surfaceColor(), 18)
+                                setPadding(dp(14), dp(12), dp(14), dp(12))
+                                gravity = Gravity.CENTER_VERTICAL
+                            }
+                            val thumb = ImageView(this).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                background = rounded(raisedColor(), 12)
+                                clipToOutline = true
+                                setImageResource(R.drawable.ic_tv)
+                                imageTintList = ColorStateList.valueOf(mutedColor())
+                            }
+                            if (ra.iconUrl.startsWith("http")) {
+                                images.load(ra.iconUrl, dp(52), dp(52)) { bmp ->
+                                    if (bmp != null) {
+                                        thumb.imageTintList = null
+                                        thumb.setImageBitmap(bmp)
+                                    }
+                                }
+                            }
+                            card.addView(thumb, lp(dp(52), dp(52)) { marginEnd = dp(12) })
+
+                            val col = vbox()
+                            col.addView(text(ra.name, 15f, textColor(), tfBold).apply {
+                                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            })
+                            val meta = listOfNotNull(
+                                ra.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
+                                if (ra.isVideo) "VIDEO" else ra.provides.firstOrNull()?.uppercase(Locale.ROOT),
+                                ra.provider.takeIf { it.isNotEmpty() }
+                            ).joinToString(" · ")
+                            if (meta.isNotEmpty()) {
+                                col.addView(text(meta, 12f, mutedColor(), tfMedium).apply { setPadding(0, dp(2), 0, 0) })
+                            }
+                            if (ra.description.isNotEmpty()) {
+                                col.addView(text(ra.description, 12.5f, mutedColor(), tfRegular).apply {
+                                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+                                })
+                            }
+                            card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
+
+                            val actionLabel = when {
+                                busy -> "Installing…"
+                                installed != null -> "Browse"
+                                else -> "Install"
+                            }
+                            val btn = text(actionLabel, 13f, if (busy) mutedColor() else onAccentColor(), tfBold).apply {
+                                background = interactiveBg(if (busy) raisedColor() else accentColor(), 999)
+                                setPadding(dp(14), dp(8), dp(14), dp(8))
+                            }
+                            val onTap: () -> Unit = tap@{
+                                if (installingId != null) return@tap
+                                if (installed != null) {
+                                    openKodiPluginBrowser(installed) { render() }
+                                    return@tap
+                                }
+                                installingId = ra.id
+                                statusMsg = "Installing ${ra.name}…"
+                                render()
+                                runNet {
+                                    try {
+                                        val kz = KodiRuntime.installFromRepo(applicationContext, ra, loaded) { st ->
+                                            mainHandler.post {
+                                                statusMsg = st
+                                                if (screenTag == tag) render()
+                                            }
+                                        }
+                                        mainHandler.post {
+                                            installingId = null
+                                            statusMsg = null
+                                            toast("Installed ${kz.name}")
+                                            if (screenTag == tag) openKodiPluginBrowser(kz) { render() }
+                                        }
+                                    } catch (ex: Exception) {
+                                        mainHandler.post {
+                                            installingId = null
+                                            statusMsg = null
+                                            toast("Install failed: ${ex.message ?: "error"}")
+                                            if (screenTag == tag) render()
+                                        }
+                                    }
+                                }
+                            }
+                            clickable(btn) { onTap() }
+                            clickable(card) { onTap() }
+                            card.addView(btn, lp(WRAP, WRAP))
+                            listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+                        }
+                        body.addView(listCol)
+                    }
+                }
+            }
+
+            scroll.addView(body)
+            root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+            rootContainer.removeAllViews()
+            rootContainer.addView(root)
+
+            if (allAddons == null && loadError == null) {
+                runNet {
+                    try {
+                        val list = KodiRuntime.fetchRepoAddons(repo)
+                        mainHandler.post {
+                            allAddons = list
+                            if (screenTag == tag) render()
+                        }
+                    } catch (ex: Exception) {
+                        mainHandler.post {
+                            loadError = ex.message ?: "Failed to load repository"
+                            if (screenTag == tag) render()
+                        }
+                    }
+                }
+            }
+        }
+
+        render()
+    }
+
+    /** In-app Kodi Video/Audio Plugin Browser (runs Python 3 via bundled libpython.so + Kodi API shim). */
+    private fun openKodiPluginBrowser(addon: KodiZipAddon, onExit: () -> Unit) {
+        data class Frame(val label: String, val url: String, val searchQuery: String? = null, val selectIndex: Int? = null)
+        val stack = ArrayDeque<Frame>()
+        stack.addLast(Frame(addon.name, "plugin://${addon.id}/"))
+        var currentItems: List<KodiRuntime.PluginItem>? = null
+        var statusMessage: String? = "Preparing ${addon.name}…"
+        var errorMessage: String? = null
+        var filterQuery = ""
+        var runToken = 0
+        var extracted = false
+        val tag = "kodi-plugin-${addon.id}"
+
+        lateinit var loadCurrent: () -> Unit
+
+        fun goBack() {
+            if (stack.size > 1) {
+                stack.removeLast()
+                filterQuery = ""
+                loadCurrent()
+            } else {
+                onExit()
+            }
+        }
+
+        fun render() {
+            resetTransientState()
+            screenTag = tag
+            rerender = { render() }
+            backAction = { goBack() }
+            applySystemBarAppearance(lightContent = !isLight(bgColor()))
+
+            val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+            val scroll = ScrollView(this)
+            val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(28)) }
+
+            val titleLine = addon.name + if (addon.version.isNotEmpty()) "  v${addon.version}" else ""
+            pageHeader(body, titleLine, showBack = true) { goBack() }
+            val crumbs = stack.joinToString("  ›  ") { it.label }
+            body.addView(text(crumbs, 12.5f, mutedColor(), tfMedium).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.START
+                setPadding(dp(20), 0, dp(20), dp(10))
+            })
+
+            val controls = hbox().apply { setPadding(dp(16), 0, dp(16), dp(10)); gravity = Gravity.CENTER_VERTICAL }
+            val filterInput = EditText(this).apply {
+                hint = "Filter items…"
+                setText(filterQuery)
+                setSelection(text.length)
+                setTextColor(textColor())
+                setHintTextColor(mutedColor())
+                textSize = 14.5f
+                setSingleLine()
+                background = rounded(surfaceColor(), 999, outlineColor(), 1)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        val q = s?.toString().orEmpty()
+                        if (q != filterQuery) {
+                            filterQuery = q
+                            render()
+                        }
+                    }
+                })
+            }
+            controls.addView(filterInput, lp(0, dp(44)) { weight = 1f; marginEnd = dp(8) })
+            controls.addView(pill("Refresh", primary = false) { loadCurrent() }, lp(WRAP, dp(44)))
+            body.addView(controls)
+
+            val items = currentItems
+            when {
+                errorMessage != null -> {
+                    body.addView(text(errorMessage!!, 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
+                        setPadding(dp(20), dp(16), dp(20), dp(10))
+                    })
+                    body.addView(pill("Retry", primary = true) { loadCurrent() }.apply {
+                        layoutParams = lp(WRAP, WRAP) { setMargins(dp(20), dp(4), dp(20), dp(16)) }
+                    })
+                }
+                items == null -> {
+                    body.addView(loadingState(statusMessage ?: "Loading ${addon.name}…"))
+                }
+                items.isEmpty() -> {
+                    body.addView(text("This folder returned no items.", 14.5f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(20), dp(18), dp(20), dp(16))
+                    })
+                }
+                else -> {
+                    val q = filterQuery.trim().lowercase(Locale.ROOT)
+                    val shown = if (q.isEmpty()) items else items.filter {
+                        q in it.label.lowercase(Locale.ROOT) || q in it.plot.lowercase(Locale.ROOT)
+                    }
+                    val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
+                    for (pi in shown) {
+                        val card = hbox().apply {
+                            background = interactiveBg(surfaceColor(), 18)
+                            setPadding(dp(12), dp(11), dp(14), dp(11))
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        val thumb = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            background = rounded(raisedColor(), 12)
+                            clipToOutline = true
+                            setImageResource(if (pi.folder && !pi.playable) R.drawable.ic_library else R.drawable.ic_play)
+                            imageTintList = ColorStateList.valueOf(mutedColor())
+                        }
+                        if (pi.thumb.startsWith("http")) {
+                            images.load(pi.thumb, dp(56), dp(56)) { bmp ->
+                                if (bmp != null) {
+                                    thumb.imageTintList = null
+                                    thumb.setImageBitmap(bmp)
+                                }
+                            }
+                        } else if (pi.thumb.isNotEmpty() && java.io.File(pi.thumb).isFile) {
+                            runCatching { android.graphics.BitmapFactory.decodeFile(pi.thumb) }.getOrNull()?.let { bmp ->
+                                thumb.imageTintList = null
+                                thumb.setImageBitmap(bmp)
+                            }
+                        }
+                        card.addView(thumb, lp(dp(56), dp(56)) { marginEnd = dp(12) })
+
+                        val col = vbox()
+                        col.addView(text(pi.label, 15f, textColor(), tfBold).apply {
+                            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                        })
+                        val sub = listOfNotNull(
+                            pi.year.takeIf { it.isNotEmpty() },
+                            pi.label2.takeIf { it.isNotEmpty() },
+                            pi.plot.takeIf { it.isNotEmpty() }
+                        ).joinToString(" · ")
+                        if (sub.isNotEmpty()) {
+                            col.addView(text(sub, 12.5f, mutedColor(), tfRegular).apply {
+                                maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+                            })
+                        }
+                        card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
+
+                        val isPlayAction = pi.isDirectStream || (!pi.folder && pi.playable)
+                        val badge = text(if (isPlayAction) "Play" else "Open", 12.5f, if (isPlayAction) onAccentColor() else textColor(), tfBold).apply {
+                            background = rounded(if (isPlayAction) accentColor() else raisedColor(), 999)
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                        }
+                        card.addView(badge, lp(WRAP, WRAP))
+                        clickable(card) {
+                            if (pi.isDirectStream && !pi.folder) {
+                                val target = KodiRuntime.toStreamTarget(pi, pi.label)
+                                openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
+                            } else {
+                                stack.addLast(Frame(pi.label, KodiRuntime.normalizePluginUrl(pi.url, addon.id)))
+                                filterQuery = ""
+                                loadCurrent()
+                            }
+                        }
+                        listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+                    }
+                    body.addView(listCol)
+                }
+            }
+
+            scroll.addView(body)
+            root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+            rootContainer.removeAllViews()
+            rootContainer.addView(root)
+        }
+
+        loadCurrent = {
+            val tok = ++runToken
+            val frame = stack.last()
+            currentItems = null
+            errorMessage = null
+            statusMessage = if (!extracted) "Preparing ${addon.name} & dependencies…" else "Loading ${frame.label}…"
+            render()
+            runNet {
+                try {
+                    if (!extracted) {
+                        KodiRuntime.ensureExtracted(applicationContext, addon) { st ->
+                            mainHandler.post {
+                                if (tok == runToken && screenTag == tag) {
+                                    statusMessage = st
+                                    render()
+                                }
+                            }
+                        }
+                        extracted = true
+                    }
+                    val res = KodiRuntime.runPlugin(
+                        applicationContext, addon.id, frame.url, frame.searchQuery, frame.selectIndex
+                    )
+                    mainHandler.post {
+                        if (tok != runToken || screenTag != tag) return@post
+                        for (n in res.notices.take(2)) toast(n)
+                        when {
+                            res.resolved != null && res.resolved.url.isNotBlank() -> {
+                                if (stack.size > 1) stack.removeLast()
+                                val target = KodiRuntime.toStreamTarget(res.resolved, res.resolved.label.ifBlank { frame.label })
+                                openPlayer(target.label, addon.name, target.url, null, extras = target.extras) {
+                                    if (currentItems == null) loadCurrent() else render()
+                                }
+                            }
+                            res.inputHeading.isNotEmpty() -> {
+                                val input = EditText(this@CosmiStreamActivity).apply {
+                                    setText(res.inputDefault)
+                                    setSelection(text.length)
+                                    setPadding(dp(18), dp(14), dp(18), dp(14))
+                                    setSingleLine()
+                                }
+                                AlertDialog.Builder(this@CosmiStreamActivity)
+                                    .setTitle(res.inputHeading)
+                                    .setView(input)
+                                    .setPositiveButton("Search") { _, _ ->
+                                        val q = input.text.toString().trim()
+                                        if (q.isEmpty()) goBack()
+                                        else {
+                                            val cur = stack.removeLast()
+                                            stack.addLast(cur.copy(label = "${cur.label}: $q", searchQuery = q))
+                                            loadCurrent()
+                                        }
+                                    }
+                                    .setNegativeButton("Cancel") { _, _ -> goBack() }
+                                    .setOnCancelListener { goBack() }
+                                    .show()
+                            }
+                            res.selectOptions.isNotEmpty() -> {
+                                AlertDialog.Builder(this@CosmiStreamActivity)
+                                    .setTitle(res.selectHeading.ifBlank { "Choose option" })
+                                    .setItems(res.selectOptions.toTypedArray()) { _, which ->
+                                        val cur = stack.removeLast()
+                                        stack.addLast(cur.copy(selectIndex = which))
+                                        loadCurrent()
+                                    }
+                                    .setNegativeButton("Cancel") { _, _ -> goBack() }
+                                    .setOnCancelListener { goBack() }
+                                    .show()
+                            }
+                            res.redirectUrl.isNotBlank() && res.redirectUrl != frame.url -> {
+                                val red = KodiRuntime.normalizePluginUrl(res.redirectUrl, addon.id)
+                                if (red.startsWith("http://") || red.startsWith("https://")) {
+                                    if (stack.size > 1) stack.removeLast()
+                                    val target = KodiRuntime.toStreamTarget(KodiRuntime.PluginItem(label = frame.label, url = red, playable = true), frame.label)
+                                    openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
+                                } else {
+                                    val cur = stack.removeLast()
+                                    stack.addLast(cur.copy(url = red))
+                                    loadCurrent()
+                                }
+                            }
+                            res.error.isNotBlank() && res.items.isEmpty() -> {
+                                errorMessage = res.error
+                                render()
+                            }
+                            else -> {
+                                currentItems = res.items
+                                render()
+                            }
+                        }
+                    }
+                } catch (ex: Exception) {
+                    mainHandler.post {
+                        if (tok != runToken || screenTag != tag) return@post
+                        errorMessage = ex.message ?: "Couldn't run ${addon.name}"
+                        render()
+                    }
+                }
+            }
+        }
+
+        loadCurrent()
+    }
+
+    /** Resolves a discovered Kodi stream (with optional quality/server picker dialog) and launches the player. */
+    private fun resolveAndPlayKodiItem(
+        addonId: String,
+        addonName: String,
+        pluginItem: KodiRuntime.PluginItem,
+        title: String,
+        subtitle: String,
+        playItem: ShowItem?,
+        onExit: () -> Unit
+    ) {
+        toast("Resolving stream from $addonName…")
+        runNet {
+            try {
+                val target = KodiRuntime.resolveToPlayable(applicationContext, addonId, addonName, pluginItem) { heading, options ->
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    var chosen: Int? = null
+                    mainHandler.post {
+                        AlertDialog.Builder(this@CosmiStreamActivity)
+                            .setTitle(heading)
+                            .setItems(options.toTypedArray()) { _, which ->
+                                chosen = which
+                                latch.countDown()
+                            }
+                            .setNegativeButton("Cancel") { _, _ -> latch.countDown() }
+                            .setOnCancelListener { latch.countDown() }
+                            .show()
+                    }
+                    latch.await()
+                    chosen
+                }
+                mainHandler.post {
+                    if (target != null) {
+                        openPlayer(title, subtitle, target.url, playItem, extras = target.extras, onExit = onExit)
+                    }
+                }
+            } catch (ex: Exception) {
+                mainHandler.post {
+                    toast("Couldn't resolve stream: ${ex.message ?: "error"}")
+                }
+            }
+        }
     }
 
     private fun installCustomAddon(manifestUrl: String, displayName: String? = null) {
@@ -7914,20 +8739,51 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val actions = hbox().apply { setPadding(0, dp(10), 0, 0) }
         if (entry.kodi) {
-            val openBtn = text("Open on Kodi.tv", 13.5f, onAccentColor(), tfBold).apply {
-                background = interactiveBg(accentColor(), 999)
-                setPadding(dp(16), dp(8), dp(16), dp(8))
+            val installedKodi = KodiZipAddons.loadInstalled(this).firstOrNull { it.id.equals(entry.id, ignoreCase = true) }
+            if (installedKodi != null) {
+                val browseBtn = text("Browse", 13.5f, onAccentColor(), tfBold).apply {
+                    background = interactiveBg(accentColor(), 999)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    clickable(this) {
+                        if (installedKodi.isRepository) openKodiRepoBrowser(installedKodi) { renderShell() }
+                        else openKodiPluginBrowser(installedKodi) { renderShell() }
+                    }
+                }
+                actions.addView(browseBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            } else if (entry.transportUrl.endsWith(".zip", ignoreCase = true)) {
+                val installBtn = text("+ Install", 13.5f, onAccentColor(), tfBold).apply {
+                    background = interactiveBg(accentColor(), 999)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    clickable(this) {
+                        text = "Installing…"
+                        isEnabled = false
+                        runNet {
+                            try {
+                                val kz = KodiRuntime.installFromZipUrl(applicationContext, entry.transportUrl, entry.id) { st ->
+                                    mainHandler.post { text = st }
+                                }
+                                mainHandler.post {
+                                    toast("Installed ${kz.name}")
+                                    if (kz.isRepository) openKodiRepoBrowser(kz) { renderShell() }
+                                    else openKodiPluginBrowser(kz) { renderShell() }
+                                }
+                            } catch (ex: Exception) {
+                                mainHandler.post {
+                                    toast("Install failed: ${ex.message ?: "error"}")
+                                    renderShell()
+                                }
+                            }
+                        }
+                    }
+                }
+                actions.addView(installBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }
+            val openBtn = text("Kodi.tv", 13.5f, textColor(), tfBold).apply {
+                background = interactiveBg(Color.TRANSPARENT, 999, outlineColor())
+                setPadding(dp(14), dp(8), dp(14), dp(8))
                 clickable(this) { openUrl(entry.configureUrl()) }
             }
-            actions.addView(openBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
-            if (entry.transportUrl.endsWith(".zip", ignoreCase = true)) {
-                val dlBtn = text("Download ZIP", 13.5f, textColor(), tfBold).apply {
-                    background = interactiveBg(Color.TRANSPARENT, 999, outlineColor())
-                    setPadding(dp(14), dp(8), dp(14), dp(8))
-                    clickable(this) { openUrl(entry.transportUrl) }
-                }
-                actions.addView(dlBtn)
-            }
+            actions.addView(openBtn)
             card.addView(actions)
             return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
         }
@@ -8672,10 +9528,10 @@ class CosmiStreamActivity : AppCompatActivity() {
      * publishes it on a verified YouTube channel. [isCurrent] says whether the Details screen still shows this list.
      */
     private fun addOfficialYouTubeRows(container: LinearLayout, item: ShowItem, sel: Pair<Int, Int>?, video: CinemetaVideo?,
-                                       isCurrent: () -> Boolean, onBack: () -> Unit) {
+                                       isCurrent: () -> Boolean, onUpdated: ((Boolean) -> Unit)? = null, onBack: () -> Unit) {
         if (!prefs.getBoolean(PREF_YT_EPISODES, true)) return
         if (item.isSample || !item.typeKnown || (item.isSeries && sel == null)) return
-        val box = vbox()
+        val box = vbox().apply { tag = "YouTube" }
         container.addView(box)
         box.addView(text("Looking for official uploads on YouTube…", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
         val episodes = item.videos.map { it.season to it.episode }
@@ -8692,7 +9548,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || !isCurrent()) return@post
                 box.removeAllViews()
+                var hasMatches = false
                 result.onSuccess { matches ->
+                    hasMatches = matches.isNotEmpty()
                     for (m in matches) {
                         val v = m.item
                         val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
@@ -8704,6 +9562,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }.onFailure {
                     box.addView(text("YouTube: " + YouTube.friendly(it.cause ?: it), 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
                 }
+                onUpdated?.invoke(hasMatches)
             }
         }
     }
@@ -11085,6 +11944,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun releasePlayer() {
         watchTogether?.let { wt -> watchTogether = null; wt.close() }
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
+        KodiRuntime.stopActiveProxy()
         // Local files / downloads served to the player over loopback are only reachable while it plays.
         if (mpvPlayer != null) LocalMedia.server.unpublishAll()
         playerKeyHandler = null
@@ -12273,16 +13133,22 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (!traktSignedIn() || !Trakt.option(this, Trakt.KEY_UP_NEXT_HOME)) return
         // Local "Keep watching" already shows titles resumed on this device.
         val local = continueWatching().map { it.id }.toSet()
-        val list = Trakt.upNext(this).filter { it.ref.imdb !in local }
+        val list = Trakt.upNext(this).filter { it.ref.imdb !in local && !isUpNextHidden(it) }
         if (list.isEmpty()) return
+        val tv = isAndroidTv()
         section.addView(sectionTitle("Up next on Trakt"))
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(20), 0, dp(8), 0)
+            clipChildren = false
+            setPadding(dp(if (tv && activeTab == Tab.HOME) 88 else 20), dp(if (tv) 10 else 0), dp(24), dp(if (tv) 14 else 0))
         }
-        val row = hbox().apply { gravity = Gravity.TOP }
-        val w = minOf((screenW() * 0.6f).toInt(), dp(320))
+        val row = hbox().apply {
+            gravity = Gravity.TOP
+            clipChildren = false
+            clipToPadding = false
+        }
+        val w = if (tv) dp(268) else minOf((screenW() * 0.6f).toInt(), dp(320))
         val h = (w * 0.5625f).toInt()
         val missing = ArrayList<ShowItem>()
         for (u in list) {
@@ -12293,6 +13159,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             val col = vbox().apply {
                 background = interactiveBg(Color.TRANSPARENT, 14)
                 contentDescription = item.title
+                clipChildren = false
+                clipToPadding = false
             }
             val art = FrameLayout(this)
             val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
@@ -12303,6 +13171,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(130, 0, 0, 0)) }
                 addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            art.addView(stopWatchingCircle(item.title, tv) { stopWatchingUpNext(u) },
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(10), dp(10), 0, 0)
+                })
             if (u.progress >= 1.0) {
                 art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100
@@ -12327,8 +13199,22 @@ class CosmiStreamActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(4), dp(2), dp(4))
             }, lp(w, WRAP))
-            clickable(col) { openDetailsView(item, u.ref.season?.let { s -> u.ref.episode?.let { e -> s to e } }) }
-            row.addView(col, lp(w, WRAP) { marginEnd = dp(14) })
+            val epSel = u.ref.season?.let { s -> u.ref.episode?.let { e -> s to e } }
+            clickable(col) { openDetailsView(item, epSel) }
+            if (tv) {
+                col.foreground = focusRingForeground(14)
+                applyTvFocusScale(col, 1.07f) { focused -> if (focused) scheduleTvHeroPreview(item) }
+            }
+            col.setOnLongClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle(item.title)
+                    .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
+                        if (which == 0) openDetailsView(item, epSel) else stopWatchingUpNext(u)
+                    }
+                    .show()
+                true
+            }
+            row.addView(col, lp(w, WRAP) { marginEnd = dp(if (tv) 18 else 14) })
         }
         hsv.addView(row)
         section.addView(hsv)
@@ -13080,7 +13966,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.3.5"
+        private const val CURRENT_VERSION = "0.3.6"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

@@ -484,7 +484,7 @@ internal object TraktQueue {
 
     private val ALLOWED = setOf(
         "/scrobble/pause", "/sync/history", "/sync/history/remove", "/sync/watchlist", "/sync/watchlist/remove",
-        "/sync/ratings", "/sync/ratings/remove"
+        "/sync/ratings", "/sync/ratings/remove", "/users/hidden/progress_watched"
     )
 
     fun isQueueable(path: String): Boolean = path in ALLOWED

@@ -1,0 +1,4 @@
+- In-app Kodi add-on & repository browser on Android/Android TV using the bundled Python 3 runtime with auto-dependency resolution and Details stream discovery
+- PC-style stream source filter dropdown on Android Details (All / per-add-on counts across Stremio, CloudStream, Kodi and YouTube)
+- Stop watching action on Android Home (Continue watching & Up next on Trakt, including Trakt progress hide)
+- Fixed CloudStream plugin install jumping back to the top of Settings on Android

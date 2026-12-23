@@ -326,6 +326,18 @@ internal object Trakt {
         send(app, if (rating != null) "/sync/ratings" else "/sync/ratings/remove", TraktPayloads.rating(ref, rating))
     }
 
+    /** "Stop watching": hides a show from Trakt's watched progress (Up next) and drops it from the local cache. */
+    fun hideFromProgress(ctx: Context, imdb: String) {
+        val app = ctx.applicationContext
+        if (!isSignedIn(app) || !MediaRef.isImdb(imdb)) return
+        synchronized(lock) {
+            val up = upNext(app).filterNot { it.ref.imdb == imdb }
+            upNextCache = up
+            prefs(app).edit().putString(KEY_UP_NEXT, encodeUpNext(up)).apply()
+        }
+        send(app, "/users/hidden/progress_watched", TraktPayloads.watchlist(listOf(imdb to "series")))
+    }
+
     /** Queues [body] for [path] and flushes the queue, so writes always reach Trakt in order. */
     private fun send(app: Context, path: String, body: JSONObject) {
         enqueue(app, TraktQueuedOp(path, body.toString(), System.currentTimeMillis()))
