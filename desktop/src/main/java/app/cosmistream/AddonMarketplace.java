@@ -72,9 +72,25 @@ final class AddonMarketplace {
     }
     try {
       String kodiXml = cachedFetchKodi(configDir, refresh);
-      for (Entry e : parseKodiXml(kodiXml)) merged.putIfAbsent("kodi:" + e.id().toLowerCase(Locale.ROOT), e);
+      for (Entry e : parseKodiXml(kodiXml, KODI_MIRROR_BASE, true)) merged.putIfAbsent("kodi:" + e.id().toLowerCase(Locale.ROOT), e);
     } catch (IOException ex) {
       if (firstError == null) firstError = ex;
+    }
+    // Also merge add-ons from any user-uploaded Kodi repository ZIPs!
+    for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(configDir)) {
+      if (!kz.enabled() || !kz.isRepository()) continue;
+      try {
+        byte[] raw = StremioAddons.fetchBytes(kz.repoInfoUrl(), "application/gzip, application/xml, */*", MAX_BYTES);
+        String xml = (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B)
+            ? new String(new GZIPInputStream(new ByteArrayInputStream(raw)).readAllBytes(), StandardCharsets.UTF_8)
+            : new String(raw, StandardCharsets.UTF_8);
+        String base = kz.repoDatadirUrl().isBlank() ? KODI_MIRROR_BASE : kz.repoDatadirUrl();
+        for (Entry e : parseKodiXml(xml, base, false)) {
+          merged.putIfAbsent("kodi:" + e.id().toLowerCase(Locale.ROOT), e);
+        }
+      } catch (IOException ignored) {
+        // One unreachable custom Kodi repo shouldn't break the rest of Marketplace
+      }
     }
     if (merged.isEmpty() && firstError != null) throw firstError;
     return new ArrayList<>(merged.values());
@@ -110,10 +126,15 @@ final class AddonMarketplace {
     }
   }
 
-  /** Parses Kodi official repository addons.xml into video/audio/subtitle/metadata marketplace entries. */
+  /** Parses Kodi repository addons.xml into video/audio/subtitle/metadata marketplace entries. */
   static List<Entry> parseKodiXml(String xml) {
+    return parseKodiXml(xml, KODI_MIRROR_BASE, true);
+  }
+
+  static List<Entry> parseKodiXml(String xml, String mirrorBase, boolean officialRepo) {
     List<Entry> out = new ArrayList<>();
     if (xml == null || xml.isBlank()) return out;
+    String base = mirrorBase.endsWith("/") ? mirrorBase : mirrorBase + "/";
     Matcher m = KODI_ADDON_RE.matcher(xml);
     while (m.find()) {
       Map<String, String> attrs = new LinkedHashMap<>();
@@ -131,7 +152,7 @@ final class AddonMarketplace {
       String body = m.group(2);
       String desc = firstGroup(body, KODI_DESC_EN_RE, KODI_SUMMARY_EN_RE, KODI_DESC_ANY_RE, KODI_SUMMARY_ANY_RE);
       String iconRel = firstGroup(body, KODI_ICON_RE);
-      String logo = iconRel.isEmpty() ? null : KODI_MIRROR_BASE + id + "/" + iconRel.replaceFirst("^/+", "");
+      String logo = iconRel.isEmpty() ? null : base + id + "/" + iconRel.replaceFirst("^/+", "");
       String provides = firstGroup(body, KODI_PROVIDES_RE).toLowerCase(Locale.ROOT);
       List<String> types = new ArrayList<>();
       types.add("kodi");
@@ -142,8 +163,8 @@ final class AddonMarketplace {
       if (isVideo) resources.add("stream");
       if (isSubs) resources.add("subtitles");
       if (isMeta) resources.add("meta");
-      String zipUrl = ver.isEmpty() ? KODI_WEB_BASE + id + "/" : KODI_MIRROR_BASE + id + "/" + id + "-" + ver + ".zip";
-      out.add(new Entry(zipUrl, id, name, ver, clean(desc), logo, types, resources, true, false, true, true));
+      String zipUrl = ver.isEmpty() ? KODI_WEB_BASE + id + "/" : base + id + "/" + id + "-" + ver + ".zip";
+      out.add(new Entry(zipUrl, id, name, ver, clean(desc), logo, types, resources, true, false, officialRepo, true));
     }
     return out;
   }

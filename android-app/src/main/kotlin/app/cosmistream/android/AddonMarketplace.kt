@@ -160,12 +160,27 @@ object AddonMarketplace {
         }
         try {
             val xml = cachedFetchKodi(dir, refresh)
-            for (entry in parseKodiXml(xml)) {
+            for (entry in parseKodiXml(xml, KODI_MIRROR_BASE, officialRepo = true)) {
                 val key = "kodi:${entry.id.lowercase(Locale.ROOT)}"
                 if (!merged.containsKey(key)) merged[key] = entry
             }
         } catch (ex: IOException) {
             if (firstError == null) firstError = ex
+        }
+        // Also merge add-ons from any user-uploaded Kodi repository ZIPs!
+        for (kz in KodiZipAddons.loadInstalled(context)) {
+            if (!kz.enabled || !kz.isRepository) continue
+            runCatching {
+                val raw = fetchBytes(kz.repoInfoUrl, MAX_BYTES, "application/gzip, application/xml, */*")
+                val xml = if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
+                    GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes().toString(Charsets.UTF_8) }
+                } else raw.toString(Charsets.UTF_8)
+                val base = kz.repoDatadirUrl.ifBlank { KODI_MIRROR_BASE }
+                for (entry in parseKodiXml(xml, base, officialRepo = false)) {
+                    val key = "kodi:${entry.id.lowercase(Locale.ROOT)}"
+                    if (!merged.containsKey(key)) merged[key] = entry
+                }
+            }
         }
         if (merged.isEmpty() && firstError != null) throw firstError
         return merged.values.toList()
@@ -193,8 +208,9 @@ object AddonMarketplace {
         }
     }
 
-    internal fun parseKodiXml(xml: String): List<Entry> {
+    internal fun parseKodiXml(xml: String, mirrorBase: String = KODI_MIRROR_BASE, officialRepo: Boolean = true): List<Entry> {
         if (xml.isBlank()) return emptyList()
+        val base = if (mirrorBase.endsWith("/")) mirrorBase else "$mirrorBase/"
         val out = ArrayList<Entry>()
         for (m in KODI_ADDON_RE.findAll(xml)) {
             val attrs = LinkedHashMap<String, String>()
@@ -215,7 +231,7 @@ object AddonMarketplace {
                 .firstNotNullOfOrNull { p -> p.find(body)?.groupValues?.get(1)?.let { unescapeXml(it).trim() }?.takeIf { it.isNotEmpty() } }
                 .orEmpty()
             val iconRel = KODI_ICON_RE.find(body)?.groupValues?.get(1)?.trim().orEmpty()
-            val logo = iconRel.takeIf { it.isNotEmpty() }?.let { "$KODI_MIRROR_BASE$id/${it.trimStart('/')}" }
+            val logo = iconRel.takeIf { it.isNotEmpty() }?.let { "$base$id/${it.trimStart('/')}" }
             val provides = KODI_PROVIDES_RE.find(body)?.groupValues?.get(1).orEmpty().lowercase(Locale.ROOT)
             val types = buildList {
                 add("kodi")
@@ -228,9 +244,9 @@ object AddonMarketplace {
                 if (isSubs) add("subtitles")
                 if (isMeta) add("meta")
             }
-            val zipUrl = if (ver.isEmpty()) "$KODI_WEB_BASE$id/" else "$KODI_MIRROR_BASE$id/$id-$ver.zip"
+            val zipUrl = if (ver.isEmpty()) "$KODI_WEB_BASE$id/" else "$base$id/$id-$ver.zip"
             out += Entry(zipUrl, id, name, ver, clean(desc), logo, types, resources,
-                configurable = true, configurationRequired = false, official = true, kodi = true)
+                configurable = true, configurationRequired = false, official = officialRepo, kodi = true)
         }
         return out
     }

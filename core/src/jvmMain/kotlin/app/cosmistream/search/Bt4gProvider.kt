@@ -22,7 +22,7 @@ class Bt4gProvider(
         val q = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8)
         val req = HttpRequest.newBuilder(URI.create("$normalizedBaseUrl/search?q=$q"))
             .timeout(SafeHttp.DEFAULT_REQUEST_TIMEOUT)
-            .header("User-Agent", "CosmiStream/0.3.1")
+            .header("User-Agent", "CosmiStream/0.3.2")
             .GET()
             .build()
         val body = SafeHttp.sendString(http, req).body

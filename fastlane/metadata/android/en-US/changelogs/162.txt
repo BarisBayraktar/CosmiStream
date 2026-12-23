@@ -1,0 +1,2 @@
+- Desktop & Android: add Kodi ZIP add-on upload feature in Add-ons, Sources & Marketplace
+- Supports both standalone Kodi add-on ZIPs and Kodi repository ZIPs (uploaded repository ZIPs automatically populate Marketplace -> Kodi)

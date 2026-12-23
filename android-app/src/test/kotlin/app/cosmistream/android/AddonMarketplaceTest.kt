@@ -101,4 +101,47 @@ class AddonMarketplaceTest {
         assertEquals("https://kodi.tv/addons/omega/plugin.video.youtube/", parsed[0].configureUrl())
         assertTrue(parsed[0].transportUrl.endsWith("plugin.video.youtube-7.0.9.zip"))
     }
+
+    @Test
+    fun kodiZipParsesPluginAndRepositoryArchives() {
+        fun zipOf(entryName: String, content: String): java.io.ByteArrayInputStream {
+            val baos = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(baos).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            return java.io.ByteArrayInputStream(baos.toByteArray())
+        }
+
+        val pluginXml = """
+            <addon id="plugin.video.example" name="Example Video" version="1.4.0" provider-name="Dev">
+              <extension point="xbmc.python.pluginsource"><provides>video</provides></extension>
+              <extension point="xbmc.addon.metadata">
+                <description lang="en_GB">Streams open videos</description>
+              </extension>
+            </addon>
+        """.trimIndent()
+        val plugin = KodiZipAddons.parseZipStream(zipOf("plugin.video.example/addon.xml", pluginXml))
+        assertEquals("plugin.video.example", plugin.id)
+        assertEquals("Example Video", plugin.name)
+        assertEquals("1.4.0", plugin.version)
+        assertEquals(listOf("video"), plugin.provides)
+        assertEquals(false, plugin.isRepository)
+
+        val repoXml = """
+            <addon id="repository.custom" name="Custom Repo" version="2.0.0" provider-name="FOSS">
+              <extension point="xbmc.addon.repository">
+                <dir>
+                  <info>https://repo.example.org/addons.xml.gz</info>
+                  <datadir>https://repo.example.org/zips</datadir>
+                </dir>
+              </extension>
+            </addon>
+        """.trimIndent()
+        val repo = KodiZipAddons.parseZipStream(zipOf("repository.custom/addon.xml", repoXml))
+        assertTrue(repo.isRepository)
+        assertEquals("https://repo.example.org/addons.xml.gz", repo.repoInfoUrl)
+        assertEquals("https://repo.example.org/zips/", repo.repoDatadirUrl)
+    }
 }

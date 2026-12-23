@@ -6815,6 +6815,14 @@ public final class CosmiStream {
     addAddonBtn.addActionListener(e -> {
       if (web) openAddWebSourceModal(); else openAddAddonModal();
     });
+    if (!web) {
+      Theme.PillButton kodiZipBtn = new Theme.PillButton("Upload Kodi ZIP", Theme.PillButton.Style.OUTLINE)
+          .withIcon(Theme.Icon.FOLDER);
+      kodiZipBtn.setBorder(Theme.pad(11, 16, 11, 18));
+      kodiZipBtn.setToolTipText("Import a Kodi add-on or Kodi repository .zip file");
+      kodiZipBtn.addActionListener(e -> uploadKodiZipAddon());
+      rightBar.add(kodiZipBtn);
+    }
     JTextField sField = placeholderField(addonSearch);
     sField.addActionListener(e -> {
       addonSearch = sField.getText().trim();
@@ -6889,6 +6897,37 @@ public final class CosmiStream {
           list.add(addonCard(Theme.Icon.PUZZLE, sa.name(), "v" + sa.version(),
               List.of(on ? "Enabled" : "Disabled", "Stremio"),
               String.join("  ·  ", caps), sa.description().isBlank() ? sa.manifestUrl() : sa.description(), controls));
+          list.add(Box.createVerticalStrut(12));
+        }
+        for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
+          boolean qMatch = q.isEmpty() || kz.name().toLowerCase().contains(q)
+              || kz.id().toLowerCase().contains(q) || kz.description().toLowerCase().contains(q);
+          boolean tMatch = "All".equals(addonTypeFilter) || "Kodi".equalsIgnoreCase(addonTypeFilter);
+          if (!qMatch || !tMatch) continue;
+          List<JComponent> controls = new ArrayList<>();
+          Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(kz.enabled(), v -> {
+            List<KodiZipAddons.KodiZipAddon> updated = new ArrayList<>();
+            for (KodiZipAddons.KodiZipAddon item : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
+              updated.add(item.id().equalsIgnoreCase(kz.id()) ? item.withEnabled(v) : item);
+            }
+            try { KodiZipAddons.saveInstalled(CONFIG_DIR, updated); } catch (IOException ignored) {}
+            if (kz.isRepository()) loadMarketplace(true);
+          });
+          toggle.setToolTipText("Enable / disable");
+          controls.add(toggle);
+          Theme.PillButton uninst = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE);
+          uninst.setBorder(Theme.pad(9, 26, 9, 26));
+          uninst.addActionListener(e -> {
+            try { KodiZipAddons.remove(CONFIG_DIR, kz.id()); } catch (IOException ignored) {}
+            if (kz.isRepository()) loadMarketplace(true);
+            putPage(buildAddonsPage(), "Add-ons");
+            navigateTo("Add-ons");
+          });
+          controls.add(uninst);
+          String subLine = (kz.provider().isBlank() ? kz.id() : kz.provider() + "  ·  " + kz.id());
+          list.add(addonCard(Theme.Icon.TV, kz.name(), kz.version().isBlank() ? "Kodi ZIP" : "v" + kz.version(),
+              List.of(kz.enabled() ? "Enabled" : "Disabled", kz.isRepository() ? "Kodi Repo" : "Kodi ZIP"),
+              subLine, kz.description().isBlank() ? kz.zipPath() : kz.description(), controls));
           list.add(Box.createVerticalStrut(12));
         }
       }
@@ -8178,6 +8217,10 @@ public final class CosmiStream {
     submit.add(subLbl, BorderLayout.CENTER);
     JPanel subBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
     subBtns.setOpaque(false);
+    Theme.PillButton kodiUpload = new Theme.PillButton("Upload Kodi ZIP", Theme.PillButton.Style.PRIMARY_GOLD).compact()
+        .withIcon(Theme.Icon.FOLDER);
+    kodiUpload.setToolTipText("Import a Kodi add-on or Kodi repository .zip file");
+    kodiUpload.addActionListener(e -> uploadKodiZipAddon());
     Theme.PillButton submitBtn = new Theme.PillButton("Submit", Theme.PillButton.Style.OUTLINE).compact()
         .withIcon(Theme.Icon.EXTERNAL);
     submitBtn.addActionListener(e -> AutoUpdateClient.openUrl(AddonMarketplace.SUBMIT_URL));
@@ -8185,6 +8228,7 @@ public final class CosmiStream {
         .withIcon(Theme.Icon.REPLAY);
     refresh.setEnabled(!marketLoading);
     refresh.addActionListener(e -> loadMarketplace(true));
+    subBtns.add(kodiUpload);
     subBtns.add(submitBtn);
     subBtns.add(refresh);
     submit.add(subBtns, BorderLayout.EAST);
@@ -8195,6 +8239,39 @@ public final class CosmiStream {
     pane.add(results);
     fillMarketResults(results);
     if (marketEntries == null && !marketLoading && marketError == null) loadMarketplace(false);
+  }
+
+  /** Imports a local Kodi add-on or Kodi repository .zip via the themed FilePicker. */
+  private void uploadKodiZipAddon() {
+    Path zip = FilePicker.openFile(frame, "Upload Kodi Add-on ZIP", null, "Kodi Add-on ZIP (*.zip)", "zip");
+    if (zip == null) return;
+    Thread t = new Thread(() -> {
+      KodiZipAddons.KodiZipAddon imported = null;
+      String err = null;
+      try {
+        imported = KodiZipAddons.importZip(CONFIG_DIR, zip);
+      } catch (IOException | RuntimeException ex) {
+        err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+      }
+      KodiZipAddons.KodiZipAddon res = imported;
+      String error = err;
+      SwingUtilities.invokeLater(() -> {
+        if (res == null) {
+          showError("Couldn't import Kodi ZIP:\n" + error);
+          return;
+        }
+        if (pageMap.containsKey("Add-ons")) putPage(buildAddonsPage(), "Add-ons");
+        if (res.isRepository()) {
+          toast("Uploaded Kodi repository \u201C" + res.name() + "\u201D  \u00B7  refreshing Marketplace\u2026", null, null);
+          loadMarketplace(true);
+        } else {
+          toast("Uploaded Kodi add-on \u201C" + res.name() + "\u201D" + (res.version().isBlank() ? "" : " v" + res.version()), null, null);
+        }
+        if ("Add-ons".equals(activePage) && detailsItemId == null && !customPage) navigateTo("Add-ons");
+      });
+    }, "cosmistream-kodi-zip");
+    t.setDaemon(true);
+    t.start();
   }
 
   /** Loads (or refreshes) the catalogs in the background, then rebuilds the Marketplace if it is showing. */

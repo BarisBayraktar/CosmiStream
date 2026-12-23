@@ -1,0 +1,241 @@
+package app.cosmistream;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * Safe importer & registry for user-uploaded Kodi add-on {@code .zip} archives (both standalone
+ * Kodi add-ons and Kodi repository ZIPs). Reads {@code addon.xml} without executing any code
+ * and stores the archive in {@code CONFIG_DIR/kodi-addons/}.
+ */
+final class KodiZipAddons {
+  private static final long MAX_ZIP_BYTES = 64L * 1024 * 1024;
+  private static final int MAX_XML_BYTES = 2 * 1024 * 1024;
+
+  private static final Pattern ADDON_TAG_RE = Pattern.compile("(?is)<addon\\s+([^>]+)>");
+  private static final Pattern XML_ATTR_RE = Pattern.compile("([a-zA-Z0-9_-]+)\\s*=\\s*\"([^\"]*)\"");
+  private static final Pattern SUMMARY_EN_RE = Pattern.compile("(?is)<summary[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</summary>");
+  private static final Pattern SUMMARY_ANY_RE = Pattern.compile("(?is)<summary[^>]*>(.*?)</summary>");
+  private static final Pattern DESC_EN_RE = Pattern.compile("(?is)<description[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</description>");
+  private static final Pattern DESC_ANY_RE = Pattern.compile("(?is)<description[^>]*>(.*?)</description>");
+  private static final Pattern PROVIDES_RE = Pattern.compile("(?is)<provides>(.*?)</provides>");
+  private static final Pattern REPO_INFO_RE = Pattern.compile("(?is)<info[^>]*>\\s*(https?://[^<\\s]+)\\s*</info>");
+  private static final Pattern REPO_DATADIR_RE = Pattern.compile("(?is)<datadir[^>]*>\\s*(https?://[^<\\s]+)\\s*</datadir>");
+
+  record KodiZipAddon(
+      String id,
+      String name,
+      String version,
+      String provider,
+      String description,
+      List<String> provides,
+      String repoInfoUrl,
+      String repoDatadirUrl,
+      String zipPath,
+      boolean enabled
+  ) {
+    boolean isRepository() { return repoInfoUrl != null && !repoInfoUrl.isBlank(); }
+
+    KodiZipAddon withEnabled(boolean on) {
+      return new KodiZipAddon(id, name, version, provider, description, provides, repoInfoUrl, repoDatadirUrl, zipPath, on);
+    }
+  }
+
+  private KodiZipAddons() {}
+
+  static Path addonsDir(Path configDir) { return configDir.resolve("kodi-addons"); }
+  static Path indexFile(Path configDir) { return configDir.resolve("kodi-addons.json"); }
+
+  /** Imports a Kodi {@code .zip} file, parses {@code addon.xml}, stores the archive, and updates the index. */
+  static KodiZipAddon importZip(Path configDir, Path sourceZip) throws IOException {
+    if (sourceZip == null || !Files.isRegularFile(sourceZip)) throw new IOException("ZIP file not found");
+    long sz = Files.size(sourceZip);
+    if (sz <= 0 || sz > MAX_ZIP_BYTES) throw new IOException("ZIP file must be between 1 B and 64 MB");
+
+    String addonXml = null;
+    try (InputStream fis = Files.newInputStream(sourceZip); ZipInputStream zis = new ZipInputStream(fis)) {
+      ZipEntry entry;
+      int seen = 0;
+      while ((entry = zis.getNextEntry()) != null && seen++ < 2000) {
+        if (entry.isDirectory()) continue;
+        String name = entry.getName().replace('\\', '/');
+        if (name.contains("..")) continue;
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.equals("addon.xml") || lower.endsWith("/addon.xml")) {
+          // Prefer shallowest addon.xml (depth <= 2)
+          int depth = name.split("/").length;
+          if (depth <= 2) {
+            addonXml = readCappedUtf8(zis, MAX_XML_BYTES);
+            break;
+          }
+        }
+      }
+    }
+    if (addonXml == null || addonXml.isBlank()) {
+      throw new IOException("This ZIP does not contain a Kodi addon.xml file");
+    }
+
+    KodiZipAddon parsed = parseAddonXml(addonXml, "");
+    String safeId = parsed.id().replaceAll("[^A-Za-z0-9._-]", "_");
+    Path dir = addonsDir(configDir);
+    Files.createDirectories(dir);
+    Path dest = dir.resolve(safeId + ".zip");
+    Files.copy(sourceZip, dest, StandardCopyOption.REPLACE_EXISTING);
+
+    KodiZipAddon stored = new KodiZipAddon(parsed.id(), parsed.name(), parsed.version(), parsed.provider(),
+        parsed.description(), parsed.provides(), parsed.repoInfoUrl(), parsed.repoDatadirUrl(),
+        dest.toAbsolutePath().toString(), true);
+    List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
+    all.removeIf(a -> a.id().equalsIgnoreCase(stored.id()));
+    all.add(stored);
+    saveInstalled(configDir, all);
+    return stored;
+  }
+
+  static KodiZipAddon parseAddonXml(String xml, String zipPath) throws IOException {
+    Matcher tagM = ADDON_TAG_RE.matcher(xml);
+    if (!tagM.find()) throw new IOException("Invalid addon.xml: missing <addon> element");
+    Map<String, String> attrs = new LinkedHashMap<>();
+    Matcher am = XML_ATTR_RE.matcher(tagM.group(1));
+    while (am.find()) attrs.put(am.group(1), unescapeXml(am.group(2)));
+    String id = clean(attrs.get("id"));
+    String name = clean(attrs.get("name"));
+    String version = clean(attrs.get("version"));
+    String provider = clean(attrs.get("provider-name"));
+    if (id.isEmpty()) throw new IOException("Invalid addon.xml: missing addon id");
+    if (name.isEmpty()) name = id;
+    String desc = firstGroup(xml, DESC_EN_RE, SUMMARY_EN_RE, DESC_ANY_RE, SUMMARY_ANY_RE);
+    String provRaw = firstGroup(xml, PROVIDES_RE).toLowerCase(Locale.ROOT);
+    List<String> provides = new ArrayList<>();
+    for (String p : provRaw.split("\\s+")) if (!p.isBlank() && !provides.contains(p)) provides.add(p);
+    if (provides.isEmpty()) {
+      if (id.startsWith("plugin.video.")) provides.add("video");
+      else if (id.startsWith("plugin.audio.")) provides.add("audio");
+      else if (id.startsWith("service.subtitles.")) provides.add("subtitles");
+      else if (id.startsWith("repository.")) provides.add("repository");
+    }
+    String repoInfo = firstGroup(xml, REPO_INFO_RE);
+    String repoData = firstGroup(xml, REPO_DATADIR_RE);
+    if (!repoData.isEmpty() && !repoData.endsWith("/")) repoData = repoData + "/";
+    return new KodiZipAddon(id, name, version, provider, clean(desc), provides, repoInfo, repoData, zipPath, true);
+  }
+
+  static List<KodiZipAddon> loadInstalled(Path configDir) {
+    Path file = indexFile(configDir);
+    if (!Files.isRegularFile(file)) return List.of();
+    try {
+      List<Object> arr = Json.arr(Json.parse(Files.readString(file, StandardCharsets.UTF_8), MAX_XML_BYTES));
+      if (arr == null) return List.of();
+      List<KodiZipAddon> out = new ArrayList<>();
+      for (Object o : arr) {
+        Map<String, Object> m = Json.obj(o);
+        if (m == null) continue;
+        String id = clean(Json.str(m, "id"));
+        String name = clean(Json.str(m, "name"));
+        if (id.isEmpty() || name.isEmpty()) continue;
+        List<String> provs = new ArrayList<>();
+        List<Object> pa = Json.arr(m.get("provides"));
+        if (pa != null) for (Object po : pa) if (po instanceof String s && !s.isBlank()) provs.add(s);
+        out.add(new KodiZipAddon(
+            id,
+            name,
+            clean(Json.str(m, "version")),
+            clean(Json.str(m, "provider")),
+            clean(Json.str(m, "description")),
+            provs,
+            clean(Json.str(m, "repoInfoUrl")),
+            clean(Json.str(m, "repoDatadirUrl")),
+            clean(Json.str(m, "zipPath")),
+            !Boolean.FALSE.equals(m.get("enabled"))
+        ));
+      }
+      return out;
+    } catch (IOException | Json.ParseException ex) {
+      return List.of();
+    }
+  }
+
+  static void saveInstalled(Path configDir, List<KodiZipAddon> list) throws IOException {
+    List<Object> arr = new ArrayList<>();
+    for (KodiZipAddon a : list) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("id", a.id());
+      m.put("name", a.name());
+      m.put("version", a.version());
+      m.put("provider", a.provider());
+      m.put("description", a.description());
+      m.put("provides", new ArrayList<Object>(a.provides()));
+      m.put("repoInfoUrl", a.repoInfoUrl());
+      m.put("repoDatadirUrl", a.repoDatadirUrl());
+      m.put("zipPath", a.zipPath());
+      m.put("enabled", a.enabled());
+      arr.add(m);
+    }
+    Files.createDirectories(configDir);
+    Path file = indexFile(configDir);
+    Path tmp = configDir.resolve("kodi-addons.json.tmp");
+    Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
+    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+  }
+
+  static void remove(Path configDir, String id) throws IOException {
+    List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
+    for (KodiZipAddon a : all) {
+      if (a.id().equalsIgnoreCase(id) && !a.zipPath().isBlank()) {
+        try { Files.deleteIfExists(Path.of(a.zipPath())); } catch (IOException ignored) {}
+      }
+    }
+    all.removeIf(a -> a.id().equalsIgnoreCase(id));
+    saveInstalled(configDir, all);
+  }
+
+  private static String readCappedUtf8(InputStream in, int maxBytes) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[8192];
+    int total = 0;
+    int n;
+    while ((n = in.read(buf)) >= 0) {
+      total += n;
+      if (total > maxBytes) throw new IOException("addon.xml exceeds size limit");
+      out.write(buf, 0, n);
+    }
+    return out.toString(StandardCharsets.UTF_8);
+  }
+
+  private static String firstGroup(String s, Pattern... patterns) {
+    for (Pattern p : patterns) {
+      Matcher m = p.matcher(s);
+      if (m.find()) {
+        String g = unescapeXml(m.group(1)).trim();
+        if (!g.isEmpty()) return g;
+      }
+    }
+    return "";
+  }
+
+  private static String unescapeXml(String s) {
+    if (s == null) return "";
+    return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'");
+  }
+
+  private static String clean(String s) {
+    if (s == null) return "";
+    String t = s.replaceAll("[\\p{Cntrl}&&[^\\n]]", " ").replace('\n', ' ').replaceAll("\\s{2,}", " ").trim();
+    return t.length() > 600 ? t.substring(0, 600) + "\u2026" : t;
+  }
+}

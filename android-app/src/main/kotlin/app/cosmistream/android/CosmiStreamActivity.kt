@@ -7261,8 +7261,10 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun buildContentPage(body: LinearLayout) {
         body.addView(groupLabel("Add-ons"))
         body.addView(group(listOf(
-            row("Browse Marketplace", "Install community add-ons from stremio-addons.net and Stremio's official catalog",
-                R.drawable.ic_extension, trailing = chevron()) { openSettings(PAGE_MARKETPLACE) }
+            row("Browse Marketplace", "Install Stremio & Kodi add-ons from official & community catalogs",
+                R.drawable.ic_extension, trailing = chevron()) { openSettings(PAGE_MARKETPLACE) },
+            row("Upload Kodi ZIP add-on", "Import a local Kodi add-on or Kodi repository .zip file",
+                R.drawable.ic_add, trailing = chevron()) { pickAndUploadKodiZip() }
         ), hasIcons = true))
         val inputRow = hbox().apply { setPadding(dp(16), dp(6), dp(16), dp(12)) }
         val urlField = EditText(this).apply {
@@ -7291,7 +7293,36 @@ class CosmiStreamActivity : AppCompatActivity() {
             val host = runCatching { Uri.parse(url).host }.getOrNull() ?: url
             addonCol.addView(addonCard(AddonRow("custom:$url", host, url, "custom", listOf("Custom"), false), customUrl = url))
         }
-        body.addView(addonCol)
+        val kodiZips = KodiZipAddons.loadInstalled(this)
+        if (kodiZips.isNotEmpty()) {
+            body.addView(addonCol)
+            body.addView(groupLabel("Uploaded Kodi ZIP Add-ons"))
+            body.addView(group(kodiZips.map { kz ->
+                val tag = if (kz.isRepository) "KODI REPO" else "KODI ZIP"
+                val sub = listOfNotNull(
+                    kz.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
+                    kz.provider.takeIf { it.isNotEmpty() },
+                    kz.id
+                ).joinToString(" · ")
+                row(kz.name, sub, R.drawable.ic_tv, trailing = text("Remove", 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply {
+                    background = interactiveBg(withAlpha(Color.parseColor("#FF6B6B"), 28), 999)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                }) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Remove ${kz.name}?")
+                        .setMessage("Deletes this $tag archive (${kz.id}) from CosmiStream.")
+                        .setPositiveButton("Remove") { _, _ ->
+                            KodiZipAddons.remove(this, kz.id)
+                            if (kz.isRepository) loadMarketplaceAsync(refresh = true)
+                            renderShell()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }, hasIcons = true))
+        } else {
+            body.addView(addonCol)
+        }
 
         body.addView(groupLabel("Web sources"))
         val sourceRows = allWebSources().map { src ->
@@ -7323,6 +7354,34 @@ class CosmiStreamActivity : AppCompatActivity() {
                 startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_PAGE, YouTubeActivity.PAGE_SETTINGS))
             }
         ), hasIcons = true))
+    }
+
+    private fun pickAndUploadKodiZip() {
+        onDocumentPicked = { uri ->
+            if (uri != null) {
+                netExecutor.execute {
+                    val res = runCatching {
+                        KodiZipAddons.importZip(this) { contentResolver.openInputStream(uri) }
+                    }
+                    mainHandler.post {
+                        if (isDestroyed) return@post
+                        res.onSuccess { kz ->
+                            if (kz.isRepository) {
+                                toast("Uploaded Kodi repo \"${kz.name}\" · refreshing Marketplace…")
+                                loadMarketplaceAsync(refresh = true)
+                            } else {
+                                toast("Uploaded Kodi add-on \"${kz.name}\"" + if (kz.version.isNotEmpty()) " v${kz.version}" else "")
+                            }
+                            renderShell()
+                        }.onFailure { err ->
+                            toast("Couldn't import Kodi ZIP: ${err.message}")
+                        }
+                    }
+                }
+            }
+        }
+        pickingDocument = true
+        pickDocument.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
     }
 
     private fun installCustomAddon(manifestUrl: String, displayName: String? = null) {
@@ -7367,6 +7426,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         searchBox.addView(searchInput, lp(0, dp(44)) { weight = 1f })
         topBar.addView(searchBox, lp(0, dp(44)) { weight = 1f })
+        topBar.addView(pill("Upload ZIP", primary = true) { pickAndUploadKodiZip() },
+            lp(WRAP, dp(44)) { marginStart = dp(8) })
         topBar.addView(pill("Refresh", primary = false) { loadMarketplaceAsync(refresh = true) },
             lp(WRAP, dp(44)) { marginStart = dp(8) })
         body.addView(topBar)
@@ -12328,7 +12389,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.3.1"
+        private const val CURRENT_VERSION = "0.3.2"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)
