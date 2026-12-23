@@ -3541,12 +3541,15 @@ public final class CosmiStream {
 
   private JComponent buildTvHeroBanner(int count, MediaCatalog.MediaCard[] heroCur, int[] heroIdx,
                                        MediaCatalog.MediaCard[] previewOverride, Runnable[] refreshOut) {
-    JPanel left = new JPanel();
+    JPanel left = new JPanel() {
+      @Override public void scrollRectToVisible(Rectangle aRect) {}
+    };
     left.setOpaque(false);
     left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
     JPanel hero = new JPanel(null) {
       @Override public boolean isOptimizedDrawingEnabled() { return false; }
+      @Override public void scrollRectToVisible(Rectangle aRect) {}
       @Override public void doLayout() {
         Dimension lp = left.getPreferredSize();
         int padL = Theme.s(SIDE_PAD);
@@ -3885,6 +3888,8 @@ public final class CosmiStream {
     JComponent view = heroView;
     if (heroAdvance == null || view == null || !view.isShowing() || heroPaused) return;
     if (!"Home".equals(activePage) || detailsItemId != null || customPage || activePlayer != null) return;
+    // Pause auto-rotation when scrolled down past the hero so Home never jumps or churns off-screen.
+    if (view.getVisibleRect().height < 40) return;
     PointerInfo pi = MouseInfo.getPointerInfo();
     if (pi != null) {
       Point p = new Point(pi.getLocation());
@@ -4020,12 +4025,15 @@ public final class CosmiStream {
     final int fadeMs = 450;
     javax.swing.Timer fade = new javax.swing.Timer(16, null);
 
-    JPanel left = new JPanel();
+    JPanel left = new JPanel() {
+      @Override public void scrollRectToVisible(Rectangle aRect) {}
+    };
     left.setOpaque(false);
     left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
     JPanel hero = new JPanel(null) {
       @Override public boolean isOptimizedDrawingEnabled() { return false; }
+      @Override public void scrollRectToVisible(Rectangle aRect) {}
 
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -4239,7 +4247,12 @@ public final class CosmiStream {
     left.add(meta);
     left.add(Box.createVerticalStrut(20));
 
-    JTextArea syn = new JTextArea(item.synopsis());
+    JTextArea syn = new JTextArea(item.synopsis()) {
+      @Override public void scrollRectToVisible(Rectangle aRect) {}
+    };
+    if (syn.getCaret() instanceof javax.swing.text.DefaultCaret dc) {
+      dc.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+    }
     syn.setEditable(false);
     syn.setFocusable(false);
     syn.setOpaque(false);
@@ -4805,7 +4818,7 @@ public final class CosmiStream {
         g2.drawString(t, (w - tf.stringWidth(t)) / 2f, (float) ty);
         g2.setFont(Theme.font(Font.PLAIN, 12f));
         FontMetrics yf = g2.getFontMetrics();
-        String yr = item.year() + "  \u2022  " + item.type();
+        String yr = item.year() > 0 ? item.year() + "  \u2022  " + item.type() : item.type();
         g2.setColor(Theme.TEXT_MUTED);
         g2.drawString(yr, (w - yf.stringWidth(yr)) / 2f, (float) (ty + 18));
         g2.dispose();
@@ -4813,7 +4826,7 @@ public final class CosmiStream {
     };
     card.setPreferredSize(Theme.dim(168, 304));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(item.title() + " (" + item.year() + ")");
+    card.setToolTipText(item.year() > 0 ? item.title() + " (" + item.year() + ")" : item.title());
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -6035,6 +6048,48 @@ public final class CosmiStream {
             rows.add(row);
             streamList.add(row);
             streamList.add(Box.createVerticalStrut(4));
+          }
+        }
+        // Uploaded Kodi video plugins (Python plugins run in Kodi; Stremio HTTP add-ons stream natively here).
+        List<KodiZipAddons.KodiZipAddon> kodiVideo = new ArrayList<>();
+        for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
+          if (kz.enabled() && !kz.isRepository()) kodiVideo.add(kz);
+        }
+        if (!kodiVideo.isEmpty() && ("All".equals(providerFilter[0]) || "Kodi".equalsIgnoreCase(providerFilter[0]))) {
+          JLabel kSec = new JLabel("KODI ADD-ONS  \u00B7  OPENS IN KODI");
+          kSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.06f));
+          kSec.setForeground(Theme.TEXT_MUTED);
+          kSec.setAlignmentX(Component.LEFT_ALIGNMENT);
+          kSec.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 18, 10, 8, 0));
+          streamList.add(kSec);
+          for (KodiZipAddons.KodiZipAddon kz : kodiVideo) {
+            Theme.RoundedPanel kRow = new Theme.RoundedPanel(16, Theme.alpha(Theme.TEXT, 14));
+            kRow.setLayout(new BorderLayout(12, 0));
+            kRow.setBorder(Theme.pad(12, 14, 12, 14));
+            kRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JPanel kTxt = new JPanel();
+            kTxt.setOpaque(false);
+            kTxt.setLayout(new BoxLayout(kTxt, BoxLayout.Y_AXIS));
+            JLabel kt = new JLabel(kz.name() + (kz.version().isBlank() ? "" : "  v" + kz.version()));
+            kt.setFont(Theme.font(Font.BOLD, 14.5f));
+            kt.setForeground(Theme.TEXT);
+            JLabel ks = new JLabel("Kodi Python plugin (" + kz.id() + ") \u00B7 runs via local Kodi");
+            ks.setFont(Theme.font(Font.PLAIN, 12f));
+            ks.setForeground(Theme.TEXT_MUTED);
+            kTxt.add(kt);
+            kTxt.add(Box.createVerticalStrut(3));
+            kTxt.add(ks);
+            kRow.add(kTxt, BorderLayout.CENTER);
+            Theme.PillButton openKodi = new Theme.PillButton("Open in Kodi", Theme.PillButton.Style.OUTLINE).compact();
+            openKodi.addActionListener(ev -> {
+              String err = KodiZipAddons.openInLocalKodi(kz);
+              if (err != null) showError(err);
+              else toast("Opened " + kz.name() + " in Kodi", null, null);
+            });
+            kRow.add(openKodi, BorderLayout.EAST);
+            kRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, kRow.getPreferredSize().height));
+            streamList.add(kRow);
+            streamList.add(Box.createVerticalStrut(6));
           }
         }
         streamList.revalidate();
@@ -7563,6 +7618,17 @@ public final class CosmiStream {
           });
           toggle.setToolTipText("Enable / disable");
           controls.add(toggle);
+          Theme.PillButton toKodi = new Theme.PillButton("Install to Kodi", Theme.PillButton.Style.OUTLINE).compact();
+          toKodi.setToolTipText("Extract this ZIP into ~/.kodi/addons so local Kodi can run it");
+          toKodi.addActionListener(e -> {
+            try {
+              Path dir = KodiZipAddons.installToLocalKodi(kz);
+              toast("Installed " + kz.name() + " into " + dir, null, null);
+            } catch (IOException ex) {
+              showError("Couldn't install to Kodi:\n" + ex.getMessage());
+            }
+          });
+          controls.add(toKodi);
           Theme.PillButton uninst = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE);
           uninst.setBorder(Theme.pad(9, 26, 9, 26));
           uninst.addActionListener(e -> {

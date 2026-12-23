@@ -1,0 +1,2 @@
+- Desktop Home: fix scroll-to-top jump when the hero carousel rotates and clean up missing year labels on add-on catalog cards
+- Desktop Kodi ZIP Add-ons: show enabled Kodi video plugins in Details Sources with one-click Open in Kodi and Install to Kodi (~/.kodi/addons)

@@ -262,10 +262,20 @@ final class StremioAddons {
         if (poster != null && poster.startsWith("https://")) MediaCatalog.POSTERS.putIfAbsent(id, poster);
         if (bg != null && bg.startsWith("https://")) MediaCatalog.BACKGROUNDS.putIfAbsent(id, bg);
         boolean series = "series".equalsIgnoreCase(cat.type()) || "series".equalsIgnoreCase(Json.str(mo, "type"));
+        String rel = Json.str(mo, "releaseInfo");
+        if (rel == null || rel.isBlank()) rel = Json.str(mo, "year");
+        int yr = 0;
+        if (rel != null) {
+          java.util.regex.Matcher ym = java.util.regex.Pattern.compile("(\\d{4})").matcher(rel);
+          if (ym.find()) yr = Integer.parseInt(ym.group(1));
+        }
+        Object ratObj = mo.get("imdbRating");
+        String rat = ratObj == null ? "" : String.valueOf(ratObj);
+        if ("0".equals(rat) || "0.0".equals(rat) || "null".equals(rat)) rat = "";
         int h = id.hashCode();
         java.awt.Color top = java.awt.Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
         java.awt.Color bot = java.awt.Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
-        card = new MediaCatalog.MediaCard(id, name.trim(), series ? "Series" : "Movie", 0, "", "HD", "", "",
+        card = new MediaCatalog.MediaCard(id, name.trim(), series ? "Series" : "Movie", yr, rat, "HD", "", "",
             nz(Json.str(mo, "description")), null, null, null, 0.0, top, bot, null);
         MediaCatalog.KNOWN.putIfAbsent(id, card);
       }

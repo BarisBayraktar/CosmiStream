@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.3.3";
+  static final String CURRENT_VERSION = "0.3.4";
   static final String RELEASES_API_URL =
       // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
       // tag_name and asset URLs in the response all belong to that one release.

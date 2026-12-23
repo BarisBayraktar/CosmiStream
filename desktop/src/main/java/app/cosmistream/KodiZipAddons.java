@@ -203,6 +203,76 @@ final class KodiZipAddons {
     saveInstalled(configDir, all);
   }
 
+  /** Safely extracts an uploaded Kodi ZIP archive into the user's local Kodi addons directory (~/.kodi/addons). */
+  static Path installToLocalKodi(KodiZipAddon addon) throws IOException {
+    if (addon == null || addon.zipPath() == null || addon.zipPath().isBlank()) {
+      throw new IOException("Uploaded ZIP archive is missing");
+    }
+    Path zip = Path.of(addon.zipPath());
+    if (!Files.isRegularFile(zip)) throw new IOException("ZIP file no longer exists: " + zip);
+    Path kodiAddons = Path.of(System.getProperty("user.home", "."), ".kodi", "addons").toAbsolutePath().normalize();
+    Files.createDirectories(kodiAddons);
+    long totalOut = 0L;
+    int entries = 0;
+    try (InputStream fis = Files.newInputStream(zip); ZipInputStream zis = new ZipInputStream(fis)) {
+      ZipEntry e;
+      byte[] buf = new byte[16 * 1024];
+      while ((e = zis.getNextEntry()) != null && entries++ < 5000) {
+        String name = e.getName().replace('\\', '/');
+        if (name.isBlank() || name.startsWith("/") || name.contains("..")) continue;
+        Path target = kodiAddons.resolve(name).normalize();
+        if (!target.startsWith(kodiAddons)) throw new IOException("Unsafe path in ZIP: " + name);
+        if (e.isDirectory()) {
+          Files.createDirectories(target);
+        } else {
+          if (target.getParent() != null) Files.createDirectories(target.getParent());
+          try (java.io.OutputStream out = Files.newOutputStream(target)) {
+            int n;
+            while ((n = zis.read(buf)) >= 0) {
+              totalOut += n;
+              if (totalOut > MAX_ZIP_BYTES * 4) throw new IOException("Uncompressed ZIP exceeds safety limit");
+              out.write(buf, 0, n);
+            }
+          }
+        }
+      }
+    }
+    return kodiAddons;
+  }
+
+  /** Opens a Kodi plugin in a running local Kodi via JSON-RPC (127.0.0.1:8080), or launches Kodi if available. */
+  static String openInLocalKodi(KodiZipAddon addon) {
+    String pluginUrl = "plugin://" + addon.id() + "/";
+    try {
+      java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+          .connectTimeout(java.time.Duration.ofSeconds(2)).build();
+      Map<String, Object> params = new LinkedHashMap<>();
+      params.put("window", "videos");
+      params.put("parameters", List.of(pluginUrl, "return"));
+      Map<String, Object> rpc = new LinkedHashMap<>();
+      rpc.put("jsonrpc", "2.0");
+      rpc.put("id", 1);
+      rpc.put("method", "GUI.ActivateWindow");
+      rpc.put("params", params);
+      java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:8080/jsonrpc"))
+          .timeout(java.time.Duration.ofSeconds(3))
+          .header("Content-Type", "application/json")
+          .POST(java.net.http.HttpRequest.BodyPublishers.ofString(Json.write(rpc), StandardCharsets.UTF_8))
+          .build();
+      java.net.http.HttpResponse<String> resp = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      if (resp.statusCode() / 100 == 2) return null;
+    } catch (Exception ignored) {
+      // Local Kodi JSON-RPC not reachable; try launching kodi binary below
+    }
+    try {
+      new ProcessBuilder("kodi").start();
+      return null;
+    } catch (IOException ex) {
+      return "Kodi isn't running or installed on PATH. Kodi Python plugins like " + addon.name()
+          + " require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.";
+    }
+  }
+
   private static String readCappedUtf8(InputStream in, int maxBytes) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     byte[] buf = new byte[8192];
