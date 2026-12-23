@@ -1,5 +1,7 @@
 # Dependabot: keeps SHA-pinned GitHub Actions (with their "# vX.Y.Z" comments), the notifier's digest-pinned
-# base images and the Gradle dependencies up to date. Updates arrive as pull requests that CI builds.
+# base images and the Gradle dependencies up to date. Updates arrive as grouped pull requests that CI builds.
+# Every PR runs the full build (which downloads the pinned CloudStream runtime from Maven Central / JitPack),
+# so updates are grouped and major versions (which need manual migration) are left out.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,16 +11,30 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
 
   - package-ecosystem: docker
     directory: /notifier
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    # Keep the notifier on Java 17 (eclipse-temurin 17-jdk/17-jre); only refresh the pinned digests.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      notifier-images:
+        patterns: ["*"]
+    open-pull-requests-limit: 1
 
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      gradle-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    open-pull-requests-limit: 1
