@@ -132,7 +132,7 @@ dependencies {
     implementation("org.unifiedpush.android:connector:3.3.6")
     implementation("androidx.work:work-runtime:2.10.0")
     // Playback engine: embedded libmpv (FFmpeg + libass) with libVLC fallback, native libs for all four ABIs.
-    implementation("dev.jdtech.mpv:libmpv:1.0.0")
+    implementation("dev.jdtech.mpv:libmpv:1.1.0")
     implementation("org.videolan.android:libvlc-all:3.6.5")
     // BitTorrent streaming engine (Java API + 16 KB page-size aligned native libs per ABI)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
