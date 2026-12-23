@@ -751,7 +751,7 @@ final class JellyfinClient {
     }
     conn.setConnectTimeout(10_000);
     conn.setReadTimeout(20_000);
-    conn.setInstanceFollowRedirects(true);
+    conn.setInstanceFollowRedirects(false);
     conn.setUseCaches(false);
     conn.setRequestProperty("Accept", "application/json");
     conn.setRequestProperty("User-Agent", userAgent);
@@ -843,7 +843,11 @@ final class JellyfinClient {
   static String normalizeServer(String raw) throws JellyfinException {
     String s = raw == null ? "" : raw.trim();
     if (s.isEmpty()) throw new JellyfinException("Enter the server address, e.g. http://192.168.1.10:8096");
-    if (!s.contains("://")) s = "http://" + s;
+    if (!s.contains("://")) {
+      String hostCandidate = s.split("/", 2)[0];
+      if (!hostCandidate.startsWith("[")) hostCandidate = hostCandidate.split(":", 2)[0];
+      s = (isLikelyLanHost(hostCandidate) ? "http://" : "https://") + s;
+    }
     URI uri;
     try {
       uri = new URI(s);
@@ -862,6 +866,28 @@ final class JellyfinClient {
     String hostPart = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
     String port = uri.getPort() > 0 ? ":" + uri.getPort() : "";
     return scheme + "://" + hostPart + port + path;
+  }
+
+  private static boolean isLikelyLanHost(String host) {
+    if (host == null || host.isBlank()) return false;
+    String h = host.trim().toLowerCase(Locale.ROOT);
+    if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
+    if (h.equals("localhost") || h.equals("::1") || h.startsWith("127.") || h.startsWith("10.")
+        || h.startsWith("192.168.") || h.startsWith("169.254.") || h.startsWith("fc") || h.startsWith("fd")
+        || h.startsWith("fe80:") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")
+        || h.endsWith(".internal") || !h.contains(".")) {
+      return true;
+    }
+    if (h.startsWith("172.")) {
+      String[] parts = h.split("\\.");
+      if (parts.length == 4) {
+        try {
+          int b = Integer.parseInt(parts[1]);
+          if (b >= 16 && b <= 31) return true;
+        } catch (NumberFormatException ignored) {}
+      }
+    }
+    return false;
   }
 
   /** Removes characters that would break a quoted header parameter or a comma-separated mpv list. */

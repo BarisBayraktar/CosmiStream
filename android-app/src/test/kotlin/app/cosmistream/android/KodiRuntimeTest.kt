@@ -75,4 +75,11 @@ class KodiRuntimeTest {
         assertEquals("https://example.com/a.m3u8", KodiRuntime.normalizePluginUrl("https://example.com/a.m3u8", "plugin.video.demo"))
         assertEquals("HD 1080p Stream", KodiRuntime.stripKodiTags("[B][COLOR yellow]HD[/COLOR] 1080p [I]Stream[/I][/B]"))
     }
+
+    @Test
+    fun summarizePythonErrorDetectsGrapheneOsDclBlock() {
+        val log = """CANNOT LINK EXECUTABLE "/data/app/.../lib/arm64/libpython.so": couldn't map "/data/user/0/app.cosmistream.android/no_backup/youtubedl-android/packages/python/usr/lib/libandroid-support.so" segment 2: Permission denied"""
+        val msg = KodiRuntime.summarizePythonError(log)
+        assertTrue("Expected GrapheneOS guidance in: $msg", "GrapheneOS" in msg && "Dynamic code loading via storage" in msg)
+    }
 }

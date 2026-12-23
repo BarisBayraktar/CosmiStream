@@ -581,6 +581,11 @@ public final class CsEngine {
       root = root.getCause();
     }
     String m = root.getMessage();
+    String lower = m == null ? "" : m.toLowerCase(Locale.ROOT);
+    if (root instanceof SecurityException && (lower.contains("writable") || lower.contains("dynamic")
+        || lower.contains("dcl") || lower.contains("dex") || lower.contains("permission"))) {
+      return "blocked by OS Exploit Protection (on GrapheneOS, enable \"Dynamic code loading via storage\" in App info → Exploit protection)";
+    }
     if (root instanceof NoClassDefFoundError || root instanceof NoSuchMethodError || root instanceof AbstractMethodError) {
       return "uses a CloudStream app feature CosmiStream does not have (" + m + ")";
     }
@@ -590,8 +595,12 @@ public final class CsEngine {
   private static byte[] readAll(InputStream in) throws IOException {
     java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
     byte[] chunk = new byte[8192];
-    int n;
-    while ((n = in.read(chunk)) >= 0) buf.write(chunk, 0, n);
+    int n, total = 0;
+    while ((n = in.read(chunk)) >= 0) {
+      total += n;
+      if (total > 2 * 1024 * 1024) throw new IOException("Plugin manifest exceeds 2 MB limit");
+      buf.write(chunk, 0, n);
+    }
     return buf.toByteArray();
   }
 

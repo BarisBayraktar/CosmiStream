@@ -121,6 +121,7 @@ internal object Trackers {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", headers["Accept"] ?: "application/json")
             conn.setRequestProperty("User-Agent", "CosmiStream/" + BuildConfig.VERSION_NAME)
             for ((k, v) in headers) conn.setRequestProperty(k, v)

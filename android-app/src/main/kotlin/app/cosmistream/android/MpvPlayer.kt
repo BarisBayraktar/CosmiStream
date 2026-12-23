@@ -410,92 +410,104 @@ class MpvPlayer(
 
     init {
         val ctx = appContext
-        val createdMpv = runCatching {
-            val m = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
-            try {
-                val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
-                val hwdecOn = sp.getBoolean("player_hwdec", true)
-                val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
-                val surround = sp.getBoolean("player_surround_sound", true)
-                val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
-                val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
-                if (audioOnly) {
-                    m.setOptionString("vo", "null")
-                    m.setOptionString("vid", "no")
-                } else {
-                    m.setOptionString("vo", VO)
-                    m.setOptionString("gpu-context", "android")
-                    m.setOptionString("opengl-es", "yes")
-                    val hw = when {
-                        !hwdecOn || transcode.equals("Software (CPU)", ignoreCase = true) -> "no"
-                        transcode.equals("Hardware (MediaCodec)", ignoreCase = true) -> "mediacodec-copy"
-                        else -> "mediacodec,mediacodec-copy"
-                    }
-                    m.setOptionString("hwdec", hw)
-                    m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
-                    if (hdrPolicy.equals("FORCE_SDR", ignoreCase = true) || hdrPolicy.equals("TONE_MAP", ignoreCase = true)) {
-                        runCatching { m.setOptionString("tone-mapping", "bt.2446a") }
-                    }
-                    MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
-                }
-                m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
-                m.setOptionString("ao", "audiotrack,opensles")
-                val caFile = caBundle(ctx)
-                m.setOptionString("tls-verify", if (caFile != null) "yes" else "no")
-                caFile?.let { m.setOptionString("tls-ca-file", it.path) }
-                m.setOptionString("user-agent", USER_AGENT)
-                m.setOptionString("network-timeout", "120")
-                m.setOptionString("cache", "yes")
-                val demuxBytes = when {
-                    cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
-                    cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
-                    else -> 96L * 1024 * 1024
-                }
-                m.setOptionString("demuxer-max-bytes", "$demuxBytes")
-                m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
-                m.setOptionString("demuxer-readahead-secs", "30")
-                m.setOptionString("force-seekable", "yes")
-                m.setOptionString("force-window", "no")
-                m.setOptionString("idle", "yes")
-                m.setOptionString("keep-open", "yes")
-                m.setOptionString("osd-level", "0")
-                m.setOptionString("input-default-bindings", "no")
-                m.setOptionString("input-vo-keyboard", "no")
-                m.setOptionString("ytdl", "no")
-                m.setOptionString("save-position-on-quit", "no")
-                val language = Locale.getDefault().isO3LanguageOrNull()
-                val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
-                m.setOptionString("alang", prefs)
-                m.setOptionString("slang", prefs)
-                subtitleFont(ctx)?.let { (dir, family) ->
-                    m.setOptionString("sub-fonts-dir", dir.path)
-                    m.setOptionString("sub-font", family)
-                }
-                m.init()
-                m.addObserver(observer)
-                m.addLogObserver(logObserver)
-                m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-                m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-                m.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
-                m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
-                m
-            } catch (t: Throwable) {
-                runCatching { m.destroy() }
-                throw t
-            }
-        }
-        if (createdMpv.isSuccess) {
-            mpv = createdMpv.getOrThrow()
-        } else {
-            val mpvErr = createdMpv.exceptionOrNull()
-            Log.w(TAG, "libmpv initialization failed; falling back to libVLC", mpvErr)
+        val preferVlc = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+            .getString("player_engine", "mpv").equals("vlc", ignoreCase = true)
+        if (preferVlc) {
             try {
                 ensureVlc()
                 usingVlc = true
             } catch (vlcErr: Throwable) {
                 released = true
-                if (mpvErr != null) vlcErr.addSuppressed(mpvErr)
                 throw vlcErr
+            }
+        } else {
+            val createdMpv = runCatching {
+                val m = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
+                try {
+                    val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+                    val hwdecOn = sp.getBoolean("player_hwdec", true)
+                    val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
+                    val surround = sp.getBoolean("player_surround_sound", true)
+                    val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
+                    val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
+                    if (audioOnly) {
+                        m.setOptionString("vo", "null")
+                        m.setOptionString("vid", "no")
+                    } else {
+                        m.setOptionString("vo", VO)
+                        m.setOptionString("gpu-context", "android")
+                        m.setOptionString("opengl-es", "yes")
+                        val hw = when {
+                            !hwdecOn || transcode.equals("Software (CPU)", ignoreCase = true) -> "no"
+                            transcode.equals("Hardware (MediaCodec)", ignoreCase = true) -> "mediacodec-copy"
+                            else -> "mediacodec,mediacodec-copy"
+                        }
+                        m.setOptionString("hwdec", hw)
+                        m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+                        if (hdrPolicy.equals("FORCE_SDR", ignoreCase = true) || hdrPolicy.equals("TONE_MAP", ignoreCase = true)) {
+                            runCatching { m.setOptionString("tone-mapping", "bt.2446a") }
+                        }
+                        MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
+                    }
+                    m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
+                    m.setOptionString("ao", "audiotrack,opensles")
+                    val caFile = caBundle(ctx)
+                    m.setOptionString("tls-verify", if (caFile != null) "yes" else "no")
+                    caFile?.let { m.setOptionString("tls-ca-file", it.path) }
+                    m.setOptionString("user-agent", USER_AGENT)
+                    m.setOptionString("network-timeout", "120")
+                    m.setOptionString("cache", "yes")
+                    val demuxBytes = when {
+                        cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
+                        cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
+                        else -> 96L * 1024 * 1024
+                    }
+                    m.setOptionString("demuxer-max-bytes", "$demuxBytes")
+                    m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
+                    m.setOptionString("demuxer-readahead-secs", "30")
+                    m.setOptionString("force-seekable", "yes")
+                    m.setOptionString("force-window", "no")
+                    m.setOptionString("idle", "yes")
+                    m.setOptionString("keep-open", "yes")
+                    m.setOptionString("osd-level", "0")
+                    m.setOptionString("input-default-bindings", "no")
+                    m.setOptionString("input-vo-keyboard", "no")
+                    m.setOptionString("ytdl", "no")
+                    m.setOptionString("save-position-on-quit", "no")
+                    val language = Locale.getDefault().isO3LanguageOrNull()
+                    val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
+                    m.setOptionString("alang", prefs)
+                    m.setOptionString("slang", prefs)
+                    subtitleFont(ctx)?.let { (dir, family) ->
+                        m.setOptionString("sub-fonts-dir", dir.path)
+                        m.setOptionString("sub-font", family)
+                    }
+                    m.init()
+                    m.addObserver(observer)
+                    m.addLogObserver(logObserver)
+                    m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+                    m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+                    m.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+                    m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+                    m
+                } catch (t: Throwable) {
+                    runCatching { m.destroy() }
+                    throw t
+                }
+            }
+            if (createdMpv.isSuccess) {
+                mpv = createdMpv.getOrThrow()
+            } else {
+                val mpvErr = createdMpv.exceptionOrNull()
+                Log.w(TAG, "libmpv initialization failed; falling back to libVLC", mpvErr)
+                try {
+                    ensureVlc()
+                    usingVlc = true
+                } catch (vlcErr: Throwable) {
+                    released = true
+                    if (mpvErr != null) vlcErr.addSuppressed(mpvErr)
+                    throw vlcErr
+                }
             }
         }
         if (!audioOnly) view.holder.addCallback(this)

@@ -122,10 +122,11 @@ public final class CloudStreamBridge implements CloudStreamEngine {
     String manifest = null;
     try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
       ZipEntry e;
-      while ((e = zis.getNextEntry()) != null) {
+      int entries = 0;
+      while ((e = zis.getNextEntry()) != null && entries++ < 2000) {
         String n = e.getName();
-        if (n.equals("classes.dex")) dex = readAll(zis);
-        else if (n.equals("manifest.json")) manifest = new String(readAll(zis), StandardCharsets.UTF_8);
+        if (n.equals("classes.dex")) dex = readCapped(zis, 64 * 1024 * 1024);
+        else if (n.equals("manifest.json")) manifest = new String(readCapped(zis, 2 * 1024 * 1024), StandardCharsets.UTF_8);
       }
     }
     if (dex == null) throw new IOException("No classes.dex in " + cs3.getFileName());
@@ -452,9 +453,15 @@ public final class CloudStreamBridge implements CloudStreamEngine {
     }
   }
 
-  private static byte[] readAll(InputStream in) throws IOException {
+  private static byte[] readCapped(InputStream in, int maxBytes) throws IOException {
     ByteArrayOutputStream buf = new ByteArrayOutputStream();
-    in.transferTo(buf);
+    byte[] chunk = new byte[16 * 1024];
+    int n, total = 0;
+    while ((n = in.read(chunk)) >= 0) {
+      total += n;
+      if (total > maxBytes) throw new IOException("Archive entry exceeds " + maxBytes + " byte limit");
+      buf.write(chunk, 0, n);
+    }
     return buf.toByteArray();
   }
 

@@ -134,12 +134,12 @@ dependencies {
     // Playback engine: embedded libmpv (FFmpeg + libass) with libVLC fallback, native libs for all four ABIs.
     implementation("dev.jdtech.mpv:libmpv:1.0.0")
     implementation("org.videolan.android:libvlc-all:3.6.5")
-    // BitTorrent streaming engine (Java API + native libs per ABI)
-    implementation("org.libtorrent4j:libtorrent4j:2.1.0-35")
-    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35")
-    implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
-    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
-    implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-35")
+    // BitTorrent streaming engine (Java API + 16 KB page-size aligned native libs per ABI)
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86:2.1.0-39")
     // Official YouTube channel episodes (search + stream resolution); GPLv3 like this app. v0.27.1 is the newest tag
     // built without a Kotlin stdlib dependency (v0.27.2 pulls kotlin-stdlib 2.5, newer than this build's compiler).
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {

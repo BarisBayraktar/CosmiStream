@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,16 +28,25 @@ import java.util.regex.Pattern;
  * its {@code oldrc} UNIX domain socket in a private 0700 directory. Translates VLC RC state and
  * commands to {@link EmbeddedMpv}'s property/event contract so {@link PlayerOverlay} and
  * {@link JellyfinMusic} can drive it transparently when {@code mpv} is missing or fails.
+ *
+ * <p>Inside a Flatpak sandbox where VLC is installed on the host rather than inside {@code /app/bin},
+ * this transparently launches host VLC via {@code flatpak-spawn --host} and places the 0700 socket
+ * inside {@code $XDG_CACHE_HOME} (which maps to the exact same path on the host).
  */
 final class EmbeddedVlc implements Closeable {
 
-  /** Thrown when neither {@code vlc} nor {@code cvlc} is installed. */
+  /** Thrown when neither {@code vlc} nor {@code cvlc} is installed (locally or on Flatpak host). */
   static final class VlcMissingException extends IOException {
     VlcMissingException(Throwable cause) { super("vlc not found in PATH", cause); }
   }
 
-  private static final Pattern STATE_PATTERN = Pattern.compile("\\(\\s*(?:play|stop|pause)\\s+state:\\s*(\\d+)\\s*\\)");
+  private static final Pattern STATE_NUM_PATTERN =
+      Pattern.compile("\\(\\s*(?:play|stop|pause|opening|buffering)\\s+state:\\s*(\\d+)\\s*\\)", Pattern.CASE_INSENSITIVE);
+  private static final Pattern STATE_WORD_PATTERN =
+      Pattern.compile("\\(\\s*state\\s+(playing|paused|stopped|opening|buffering)\\s*\\)", Pattern.CASE_INSENSITIVE);
   private static final Pattern TRACK_LINE = Pattern.compile("^\\|\\s*(-?\\d+)\\s*-\\s*(.+?)\\s*$");
+  private static final long LOAD_FAIL_AFTER_STOP_MS = 4_000L;
+  private static final long LOAD_TIMEOUT_MS = 22_000L;
 
   private final Process process;
   private final Path socketDir;
@@ -51,6 +61,8 @@ final class EmbeddedVlc implements Closeable {
   private volatile boolean lastPaused = false;
   private volatile boolean lastEof = false;
   private volatile boolean fileLoadedSent = false;
+  private volatile boolean loadErrorSent = false;
+  private volatile long loadStartedAtMs = 0L;
   private volatile double lastVolume = 100.0;
   private volatile boolean muted = false;
   private volatile double lastSpeed = 1.0;
@@ -63,7 +75,8 @@ final class EmbeddedVlc implements Closeable {
 
   static EmbeddedVlc start(String url, String title, EmbeddedMpv.Listener listener, boolean audioOnly,
                            Map<String, String> properties) throws IOException {
-    Path dir = EmbeddedMpv.createPrivateDir();
+    boolean inFlatpak = System.getenv("FLATPAK_ID") != null && !System.getenv("FLATPAK_ID").isBlank();
+    Path dir = createVlcSocketDir(inFlatpak);
     Path sock = dir.resolve("vlc.sock");
     List<String> args = new ArrayList<>();
     args.add("--intf");
@@ -71,15 +84,15 @@ final class EmbeddedVlc implements Closeable {
     args.add("--rc-unix");
     args.add(sock.toString());
     args.add("--no-video-title-show");
-    args.add("--play-and-pause");
+    args.add("--http-reconnect");
     args.add("--quiet");
     if (audioOnly) args.add("--no-video");
-    if (title != null && !title.isBlank()) args.add("--meta-title=" + title);
+    if (title != null && !title.isBlank()) args.add("--meta-title=" + sanitizeSingleLine(title));
 
     String ua = properties.get("user-agent");
-    if (ua != null && !ua.isBlank()) args.add("--http-user-agent=" + ua);
+    if (ua != null && !ua.isBlank()) args.add("--http-user-agent=" + sanitizeSingleLine(ua));
     String ref = properties.get("referrer");
-    if (ref != null && !ref.isBlank()) args.add("--http-referrer=" + ref);
+    if (ref != null && !ref.isBlank()) args.add("--http-referrer=" + sanitizeSingleLine(ref));
     String startStr = properties.get("start");
     if (startStr != null && !startStr.isBlank() && !"none".equalsIgnoreCase(startStr)) {
       try {
@@ -88,13 +101,15 @@ final class EmbeddedVlc implements Closeable {
       } catch (NumberFormatException ignored) {}
     }
     String audioSlave = properties.get("audio-files");
-    if (audioSlave != null && !audioSlave.isBlank()) args.add("--input-slave=" + audioSlave);
+    if (audioSlave != null && !audioSlave.isBlank()) args.add("--input-slave=" + sanitizeSingleLine(audioSlave));
 
-    Process p = launchVlc(args, audioOnly, dir);
+    Process p = launchVlc(args, audioOnly, inFlatpak, dir);
     EmbeddedVlc vlc = new EmbeddedVlc(p, dir, listener);
     vlc.pumpLog();
     try {
       vlc.connect(sock);
+      vlc.loadStartedAtMs = System.currentTimeMillis();
+      vlc.loadErrorSent = false;
       vlc.sendCommand("add " + toMrl(url));
       vlc.startPoller();
     } catch (IOException | RuntimeException ex) {
@@ -106,13 +121,49 @@ final class EmbeddedVlc implements Closeable {
     return vlc;
   }
 
-  private static Process launchVlc(List<String> args, boolean audioOnly, Path dir) throws IOException {
+  /**
+   * Creates a 0700 directory for VLC's UNIX control socket. Inside Flatpak, places it under
+   * {@code $XDG_CACHE_HOME} (which is bind-mounted at the exact same path on the host so
+   * {@code flatpak-spawn --host vlc} can bind the socket and CosmiStream can connect to it).
+   */
+  private static Path createVlcSocketDir(boolean inFlatpak) throws IOException {
+    if (!inFlatpak) return EmbeddedMpv.createPrivateDir();
+    String cacheEnv = System.getenv("XDG_CACHE_HOME");
+    Path parent = (cacheEnv != null && !cacheEnv.isBlank())
+        ? Paths.get(cacheEnv)
+        : Paths.get(System.getProperty("user.home", "."), ".var", "app", System.getenv("FLATPAK_ID"), "cache");
+    Files.createDirectories(parent);
+    try {
+      return Files.createTempDirectory(parent, "cosmistream-vlc-",
+          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+    } catch (UnsupportedOperationException ex) {
+      return Files.createTempDirectory(parent, "cosmistream-vlc-");
+    }
+  }
+
+  private static Process launchVlc(List<String> args, boolean audioOnly, boolean inFlatpak, Path dir) throws IOException {
     String[] binaries = audioOnly ? new String[]{"cvlc", "vlc"} : new String[]{"vlc", "cvlc"};
-    IOException lastErr = null;
+    List<List<String>> candidates = new ArrayList<>();
     for (String bin : binaries) {
       List<String> cmd = new ArrayList<>(args.size() + 1);
       cmd.add(bin);
       cmd.addAll(args);
+      candidates.add(cmd);
+    }
+    if (inFlatpak) {
+      // Flatpak bundles mpv, not VLC; if VLC is installed on the host, launch it via flatpak-spawn --host.
+      for (String bin : binaries) {
+        if (!hostCommandExists(bin)) continue;
+        List<String> cmd = new ArrayList<>(args.size() + 3);
+        cmd.add("flatpak-spawn");
+        cmd.add("--host");
+        cmd.add(bin);
+        cmd.addAll(args);
+        candidates.add(cmd);
+      }
+    }
+    IOException lastErr = null;
+    for (List<String> cmd : candidates) {
       ProcessBuilder pb = new ProcessBuilder(cmd);
       pb.redirectErrorStream(true);
       try {
@@ -125,8 +176,24 @@ final class EmbeddedVlc implements Closeable {
     throw new VlcMissingException(lastErr);
   }
 
+  private static boolean hostCommandExists(String bin) {
+    try {
+      Process p = new ProcessBuilder("flatpak-spawn", "--host", "which", bin)
+          .redirectErrorStream(true)
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .start();
+      if (p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) return p.exitValue() == 0;
+      p.destroyForcibly();
+    } catch (Exception ignored) {}
+    return false;
+  }
+
+  private static String sanitizeSingleLine(String s) {
+    return s == null ? "" : s.replace("\r", "").replace("\n", "").trim();
+  }
+
   private static String toMrl(String url) {
-    String target = EmbeddedMpv.target(url);
+    String target = sanitizeSingleLine(EmbeddedMpv.target(url));
     if (target.startsWith("/")) return Paths.get(target).toUri().toString();
     return target;
   }
@@ -162,7 +229,6 @@ final class EmbeddedVlc implements Closeable {
     ch.connect(UnixDomainSocketAddress.of(sock));
     ch.configureBlocking(false);
     this.channel = ch;
-    // Drain any initial greeting banner.
     sleep(60);
     drainAvailable(100);
   }
@@ -171,6 +237,7 @@ final class EmbeddedVlc implements Closeable {
     Thread t = new Thread(() -> {
       int tick = 0;
       boolean tracksRefreshed = false;
+      boolean sawOpening = false;
       while (!closing && process.isAlive() && channel != null && channel.isOpen()) {
         try {
           String statusOut = query("status", 250);
@@ -180,6 +247,8 @@ final class EmbeddedVlc implements Closeable {
 
           double pos = parseFirstDouble(timeOut);
           double len = parseFirstDouble(lenOut);
+
+          if (state == 1 || state == 2) sawOpening = true;
 
           if (!Double.isNaN(len) && len > 0) {
             if (Double.isNaN(lastDuration) || Math.abs(len - lastDuration) > 0.5) {
@@ -195,10 +264,25 @@ final class EmbeddedVlc implements Closeable {
 
           if (!fileLoadedSent && (state == 3 || (!Double.isNaN(len) && len > 0) || (!Double.isNaN(pos) && pos > 0))) {
             fileLoadedSent = true;
+            loadErrorSent = false;
             listener.onProperty("volume", lastVolume);
             listener.onProperty("speed", lastSpeed);
             listener.onProperty("mute", muted);
             listener.onEvent("file-loaded", Map.of());
+          }
+
+          // Detect dead/unreachable streams: VLC returns to stopped (5) without exiting oldrc.
+          if (!fileLoadedSent && !loadErrorSent && loadStartedAtMs > 0) {
+            long elapsed = System.currentTimeMillis() - loadStartedAtMs;
+            boolean stoppedAfterTry = (state == 5 && (sawOpening || elapsed >= LOAD_FAIL_AFTER_STOP_MS));
+            boolean timedOut = (elapsed >= LOAD_TIMEOUT_MS);
+            if (stoppedAfterTry || timedOut) {
+              loadErrorSent = true;
+              listener.onEvent("end-file", Map.of(
+                  "reason", "error",
+                  "file_error", timedOut ? "timed out opening stream" : "loading failed"
+              ));
+            }
           }
 
           boolean nowPaused = (state == 4);
@@ -271,9 +355,21 @@ final class EmbeddedVlc implements Closeable {
   private static int parseState(String out) {
     if (out == null) return -1;
     int last = -1;
-    Matcher m = STATE_PATTERN.matcher(out);
+    Matcher m = STATE_NUM_PATTERN.matcher(out);
     while (m.find()) {
       try { last = Integer.parseInt(m.group(1)); } catch (NumberFormatException ignored) {}
+    }
+    if (last >= 0) return last;
+    Matcher wm = STATE_WORD_PATTERN.matcher(out);
+    while (wm.find()) {
+      last = switch (wm.group(1).toLowerCase(Locale.ROOT)) {
+        case "opening" -> 1;
+        case "buffering" -> 2;
+        case "playing" -> 3;
+        case "paused" -> 4;
+        case "stopped" -> 5;
+        default -> last;
+      };
     }
     return last;
   }
@@ -346,6 +442,8 @@ final class EmbeddedVlc implements Closeable {
       case "loadfile" -> {
         if (args.length >= 2) {
           fileLoadedSent = false;
+          loadErrorSent = false;
+          loadStartedAtMs = System.currentTimeMillis();
           lastDuration = Double.NaN;
           lastPos = 0.0;
           lastEof = false;
@@ -364,9 +462,11 @@ final class EmbeddedVlc implements Closeable {
       }
       case "sub-add" -> {
         if (args.length >= 2) {
-          String subPath = String.valueOf(args[1]);
-          sendCommand("add_subtitle " + subPath);
-          refreshTracks();
+          String subPath = sanitizeSingleLine(String.valueOf(args[1]));
+          if (!subPath.isEmpty()) {
+            sendCommand("add_subtitle " + subPath);
+            refreshTracks();
+          }
         }
       }
       case "quit" -> sendCommand("quit");
@@ -391,10 +491,18 @@ final class EmbeddedVlc implements Closeable {
     switch (name) {
       case "pause" -> {
         boolean wantPause = Boolean.TRUE.equals(value);
-        if (wantPause != lastPaused) {
-          sendCommand(wantPause ? "pause" : "play");
-          lastPaused = wantPause;
-          listener.onProperty("pause", wantPause);
+        if (!wantPause) {
+          sendCommand("play");
+          lastPaused = false;
+          listener.onProperty("pause", false);
+        } else {
+          // oldrc's "pause" is a toggle; only send it if VLC is currently playing (state 3).
+          int st = parseState(query("status", 200));
+          if (st == 3 || (st < 0 && !lastPaused)) {
+            sendCommand("pause");
+          }
+          lastPaused = true;
+          listener.onProperty("pause", true);
         }
       }
       case "volume" -> {
@@ -448,7 +556,6 @@ final class EmbeddedVlc implements Closeable {
   }
 
   void setLoadProperty(String name, String value) {
-    // Initial load options are applied on process launch; runtime track properties map via setProperty.
     if ("aid".equals(name) || "sid".equals(name) || "vid".equals(name)) setProperty(name, value);
   }
 

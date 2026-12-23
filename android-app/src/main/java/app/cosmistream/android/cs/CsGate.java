@@ -29,9 +29,10 @@ public final class CsGate {
   public static Response handle(Interceptor.Chain chain, boolean alwaysSolve) throws IOException {
     Request req = chain.request();
     String host = req.url().host().toLowerCase(Locale.ROOT);
-    CfWebSolver.Clearance have = CfWebSolver.cached(host);
+    boolean isHttps = req.url().isHttps();
+    CfWebSolver.Clearance have = isHttps ? CfWebSolver.cached(host) : null;
     Response resp = chain.proceed(have != null ? withClearance(req, have) : req);
-    if (!challenged(resp)) return resp;
+    if (!isHttps || !challenged(resp)) return resp;
     if (!alwaysSolve && !isProviderHost(host)) return resp;
     CfWebSolver.Clearance c = CfWebSolver.solve(req.url().toString());
     if (c == null || c == have) return resp;

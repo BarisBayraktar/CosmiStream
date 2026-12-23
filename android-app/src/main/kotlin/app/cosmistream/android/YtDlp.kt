@@ -54,9 +54,8 @@ internal object YtDlp {
         return out
     }
 
-    @Synchronized
-    fun ensureInit(ctx: Context) {
-        if (ready) return
+    fun ensureInit(ctx: Context) = synchronized(KodiRuntime.pythonInitLock) {
+        if (ready) return@synchronized
         val app = ctx.applicationContext
         YoutubeDL.getInstance().init(app)
         FFmpeg.getInstance().init(app)

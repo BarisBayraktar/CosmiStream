@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Android counterpart of CloudStream's {@code CloudflareKiller}: a challenged page is loaded in a WebView
@@ -65,7 +67,12 @@ public final class CfWebSolver {
   /** The activity whose window may show the check dialog (call from onResume). */
   public static void attach(Activity a) {
     activity = new WeakReference<>(a);
-    appContext = a.getApplicationContext();
+    appContext = a == null ? appContext : a.getApplicationContext();
+  }
+
+  public static void detach(Activity a) {
+    Activity cur = activity.get();
+    if (cur == null || cur == a) activity = new WeakReference<>(null);
   }
 
   public static Clearance cached(String host) {
@@ -92,7 +99,10 @@ public final class CfWebSolver {
     if (Looper.myLooper() == Looper.getMainLooper()) return null;
     String host;
     try {
-      host = URI.create(url).getHost();
+      URI parsed = URI.create(url);
+      String scheme = parsed.getScheme();
+      if (scheme == null || !"https".equalsIgnoreCase(scheme)) return null;
+      host = parsed.getHost();
     } catch (IllegalArgumentException e) {
       return null;
     }
@@ -105,6 +115,8 @@ public final class CfWebSolver {
     synchronized (CfWebSolver.class) {
       have = cached(host);
       if (have != null) return have;
+      Long lockedUntil = FAILED_UNTIL.get(host);
+      if (lockedUntil != null && lockedUntil > System.currentTimeMillis()) return null;
       Clearance c = run(url, host);
       if (c == null) {
         FAILED_UNTIL.put(host, System.currentTimeMillis() + FAILURE_BACKOFF_MS);
@@ -121,19 +133,38 @@ public final class CfWebSolver {
     final WebView[] web = {null};
     final AlertDialog[] dialog = {null};
     final String[] ua = {null};
+    final AtomicBoolean dismissed = new AtomicBoolean(false);
+    final AtomicBoolean finished = new AtomicBoolean(false);
+    final String baseHost = host.replaceFirst("^www\\.", "");
     CountDownLatch started = new CountDownLatch(1);
     MAIN.post(() -> {
       try {
+        if (finished.get()) return;
         Activity a = activity.get();
-        Context ctx = a != null ? a : appContext;
+        Context ctx = (a != null && !a.isFinishing() && !a.isDestroyed()) ? a : appContext;
+        if (ctx == null) return;
         WebView w = new WebView(ctx);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         ua[0] = s.getUserAgentString();
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
-        w.setWebViewClient(new WebViewClient());
+        w.setWebViewClient(new WebViewClient() {
+          @Override
+          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (request == null || request.getUrl() == null) return true;
+            String sc = request.getUrl().getScheme();
+            String h = request.getUrl().getHost();
+            if (!"https".equalsIgnoreCase(sc) || h == null) return true;
+            String hl = h.toLowerCase(Locale.ROOT);
+            boolean allowed = hl.equals(baseHost) || hl.endsWith("." + baseHost)
+                || hl.equals("challenges.cloudflare.com") || hl.endsWith(".cloudflare.com");
+            return !allowed;
+          }
+        });
         w.loadUrl(url);
         web[0] = w;
       } catch (Throwable ignored) {
@@ -143,32 +174,46 @@ public final class CfWebSolver {
       }
     });
     try {
-      if (!started.await(10, TimeUnit.SECONDS) || web[0] == null) return null;
+      if (!started.await(10, TimeUnit.SECONDS) || web[0] == null) {
+        finished.set(true);
+        return null;
+      }
       long start = System.currentTimeMillis();
       boolean shown = false;
       while (System.currentTimeMillis() - start < TOTAL_WAIT_MS) {
         Map<String, String> jar = cookiesFor(url);
         if (jar.containsKey("cf_clearance")) {
-          return new Clearance(ua[0] == null ? WebSettings.getDefaultUserAgent(appContext) : ua[0], jar,
+          Map<String, String> cfOnly = new LinkedHashMap<>();
+          cfOnly.put("cf_clearance", jar.get("cf_clearance"));
+          return new Clearance(ua[0] == null ? WebSettings.getDefaultUserAgent(appContext) : ua[0], cfOnly,
               System.currentTimeMillis() + CLEARANCE_TTL_MS);
         }
         if (!shown && System.currentTimeMillis() - start > AUTO_WAIT_MS) {
           shown = true;
           MAIN.post(() -> {
+            if (finished.get()) return;
             Activity a = activity.get();
-            if (a == null || a.isFinishing() || web[0] == null) return;
+            if (a == null || a.isFinishing() || a.isDestroyed() || web[0] == null) {
+              dismissed.set(true);
+              return;
+            }
             try {
               if (web[0].getParent() instanceof ViewGroup) ((ViewGroup) web[0].getParent()).removeView(web[0]);
-              dialog[0] = new AlertDialog.Builder(a)
+              AlertDialog d = new AlertDialog.Builder(a)
                   .setTitle("Quick check for " + host)
                   .setMessage("Complete the check below so this CloudStream source can load.")
                   .setView(web[0])
                   .setNegativeButton("Cancel", null)
-                  .show();
-            } catch (Throwable ignored) {}
+                  .create();
+              d.setOnDismissListener(di -> dismissed.set(true));
+              d.show();
+              dialog[0] = d;
+            } catch (Throwable ignored) {
+              dismissed.set(true);
+            }
           });
         }
-        if (shown && dialog[0] != null && !dialog[0].isShowing()) return null; // cancelled
+        if (dismissed.get()) return null;
         Thread.sleep(700);
       }
       return null;
@@ -176,6 +221,7 @@ public final class CfWebSolver {
       Thread.currentThread().interrupt();
       return null;
     } finally {
+      finished.set(true);
       MAIN.post(() -> {
         try {
           if (dialog[0] != null && dialog[0].isShowing()) dialog[0].dismiss();

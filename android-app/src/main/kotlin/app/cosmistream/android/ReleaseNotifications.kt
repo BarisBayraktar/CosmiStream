@@ -578,15 +578,15 @@ internal object ReleaseNotifications {
 
     fun onPush(ctx: Context, content: ByteArray) {
         val app = ctx.applicationContext
+        if (!isEnabled(app)) return
         val payload = PushPayload.parse(content) ?: run { Log.w(TAG, "Ignoring malformed push (${content.size} bytes)"); return }
         if (payload.kind != PushPayload.TEST) {
-            if (!isEnabled(app)) return
             // Unfollowed (or muted) since the server last heard from us.
             val follow = effectiveFollows(app).firstOrNull { it.id == payload.id } ?: return
             post(app, if (payload.poster == null) payload.copy(poster = follow.poster?.takeIf { it.startsWith("https://") }) else payload)
             return
         }
-        post(app, payload)
+        post(app, payload.copy(poster = null))
     }
 
     // endregion
@@ -714,12 +714,20 @@ internal object ReleaseNotifications {
         }
     }
 
-    /** Poster for the large icon: small, with tight timeouts; null on any failure. */
+    /** Poster for the large icon: small, with tight timeouts, no redirects, public HTTPS only; null on any failure. */
     private fun loadPoster(url: String): Bitmap? = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val parsed = URL(url)
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return@runCatching null
+        val host = parsed.host.orEmpty().lowercase()
+        if (host.isBlank() || host == "localhost" || host.endsWith(".local")) return@runCatching null
+        val addrs = java.net.InetAddress.getAllByName(host)
+        if (addrs.any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }) {
+            return@runCatching null
+        }
+        val conn = (parsed.openConnection() as HttpURLConnection).apply {
             connectTimeout = 5_000
             readTimeout = 6_000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
         }
         try {
             if (conn.responseCode !in 200..299) return@runCatching null

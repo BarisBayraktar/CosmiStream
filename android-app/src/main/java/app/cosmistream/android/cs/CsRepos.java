@@ -29,6 +29,7 @@ import org.json.JSONObject;
 public final class CsRepos {
   private static final int MAX_JSON_BYTES = 8 * 1024 * 1024;
   private static final int MAX_CS3_BYTES = 32 * 1024 * 1024;
+  private static final Object LOCK = new Object();
 
   public static final class Repo {
     public final String url, name, description;
@@ -128,8 +129,8 @@ public final class CsRepos {
   /** Fetches a {@code repo.json} (or a direct {@code plugins.json}) and adds it to the repository list. Blocking. */
   public static Repo addRepository(Context c, String rawUrl) throws IOException {
     String url = normalizeRepoUrl(rawUrl);
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      throw new IOException("A CloudStream repository link starts with https:// or cloudstreamrepo://");
+    if (!isAllowedDownloadUrl(url)) {
+      throw new IOException("CloudStream repositories must use https:// (or cloudstreamrepo://)");
     }
     String json = new String(fetch(url, MAX_JSON_BYTES), StandardCharsets.UTF_8).trim();
     Repo repo;
@@ -147,17 +148,43 @@ public final class CsRepos {
     } catch (JSONException e) {
       throw new IOException("Not a CloudStream repository: " + e.getMessage(), e);
     }
-    List<Repo> all = new ArrayList<>(loadRepos(c));
-    all.removeIf(r -> r.url.equalsIgnoreCase(repo.url));
-    all.add(repo);
-    saveRepos(c, all);
+    synchronized (LOCK) {
+      List<Repo> all = new ArrayList<>(loadRepos(c));
+      all.removeIf(r -> r.url.equalsIgnoreCase(repo.url));
+      all.add(repo);
+      saveRepos(c, all);
+    }
     return repo;
   }
 
+  public static Repo createRepo(String url, String name, String description, List<String> pluginLists, boolean enabled) {
+    return new Repo(url, name, description, pluginLists == null ? List.of() : pluginLists, enabled);
+  }
+
+  public static Plugin createPlugin(String internalName, String name, String description, int version, String url,
+                                    String iconUrl, String language, List<String> tvTypes, int status, String repoName) {
+    return new Plugin(internalName, name, description, version, url, iconUrl, language,
+        tvTypes == null ? List.of() : tvTypes, status, repoName == null ? "" : repoName, "");
+  }
+
+  public static void restoreRepos(Context c, List<Repo> repos) throws IOException {
+    synchronized (LOCK) {
+      List<Repo> merged = new ArrayList<>(loadRepos(c));
+      for (Repo r : repos) {
+        if (r == null || r.url == null || r.url.isEmpty() || !isAllowedDownloadUrl(r.url)) continue;
+        merged.removeIf(cur -> cur.url.equalsIgnoreCase(r.url));
+        merged.add(r);
+      }
+      saveRepos(c, merged);
+    }
+  }
+
   public static void removeRepo(Context c, String url) throws IOException {
-    List<Repo> all = new ArrayList<>(loadRepos(c));
-    all.removeIf(r -> r.url.equalsIgnoreCase(url));
-    saveRepos(c, all);
+    synchronized (LOCK) {
+      List<Repo> all = new ArrayList<>(loadRepos(c));
+      all.removeIf(r -> r.url.equalsIgnoreCase(url));
+      saveRepos(c, all);
+    }
   }
 
   /** Every plugin listed by the enabled repositories, merged with installed ones. Blocking. */
@@ -204,53 +231,71 @@ public final class CsRepos {
   /** Downloads {@code p}'s {@code .cs3} and records it as installed. Blocking. */
   public static Plugin install(Context c, Plugin p) throws IOException {
     if (p.url == null || p.url.isEmpty()) throw new IOException("No download link for " + p.name);
+    if (!isAllowedDownloadUrl(p.url)) throw new IOException("Plugin download must use https://");
     byte[] bytes = fetch(p.url, MAX_CS3_BYTES);
-    String safe = p.internalName.replaceAll("[^A-Za-z0-9._-]", "_");
-    File dest = new File(pluginsDir(c), safe + ".cs3");
-    File tmp = new File(pluginsDir(c), safe + ".cs3.tmp");
-    try (FileOutputStream o = new FileOutputStream(tmp)) {
-      o.write(bytes);
+    if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
+      throw new IOException("Downloaded file for " + p.name + " is not a valid .cs3 archive");
     }
-    // Android 14+ only loads dynamic code from read-only files; replace the old file instead of writing over it.
-    //noinspection ResultOfMethodCallIgnored
-    dest.delete();
-    if (!tmp.renameTo(dest)) throw new IOException("Couldn't save " + dest.getName());
-    //noinspection ResultOfMethodCallIgnored
-    dest.setReadOnly();
-    Plugin stored = p.withPath(dest.getAbsolutePath());
-    List<Plugin> all = new ArrayList<>(loadInstalled(c));
-    all.removeIf(x -> x.internalName.equalsIgnoreCase(stored.internalName));
-    all.add(stored);
-    saveInstalled(c, all);
-    CsEngine.forget(dest);
-    return stored;
+    String safe = p.internalName.replaceAll("[^A-Za-z0-9._-]", "_");
+    File dir = pluginsDir(c);
+    File dest = new File(dir, safe + ".cs3");
+    File tmp = File.createTempFile(safe + "-", ".cs3.tmp", dir);
+    try {
+      try (FileOutputStream o = new FileOutputStream(tmp)) {
+        o.write(bytes);
+      }
+      // Android 14+ only loads dynamic code from read-only files: mark read-only BEFORE renaming into place.
+      //noinspection ResultOfMethodCallIgnored
+      tmp.setReadOnly();
+      synchronized (LOCK) {
+        //noinspection ResultOfMethodCallIgnored
+        dest.delete();
+        if (!tmp.renameTo(dest)) throw new IOException("Couldn't save " + dest.getName());
+        Plugin stored = p.withPath(dest.getAbsolutePath());
+        List<Plugin> all = new ArrayList<>(loadInstalled(c));
+        all.removeIf(x -> x.internalName.equalsIgnoreCase(stored.internalName));
+        all.add(stored);
+        saveInstalled(c, all);
+        CsEngine.forget(dest);
+        return stored;
+      }
+    } finally {
+      if (tmp.exists()) {
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+      }
+    }
   }
 
   public static void uninstall(Context c, String internalName) throws IOException {
-    List<Plugin> all = new ArrayList<>(loadInstalled(c));
-    for (Plugin p : all) {
-      if (p.internalName.equalsIgnoreCase(internalName) && p.localPath != null && !p.localPath.isEmpty()) {
-        CsEngine.forget(new File(p.localPath));
-        //noinspection ResultOfMethodCallIgnored
-        new File(p.localPath).delete();
+    synchronized (LOCK) {
+      List<Plugin> all = new ArrayList<>(loadInstalled(c));
+      for (Plugin p : all) {
+        if (p.internalName.equalsIgnoreCase(internalName) && p.localPath != null && !p.localPath.isEmpty()) {
+          CsEngine.forget(new File(p.localPath));
+          //noinspection ResultOfMethodCallIgnored
+          new File(p.localPath).delete();
+        }
       }
+      all.removeIf(p -> p.internalName.equalsIgnoreCase(internalName));
+      saveInstalled(c, all);
     }
-    all.removeIf(p -> p.internalName.equalsIgnoreCase(internalName));
-    saveInstalled(c, all);
   }
 
   public static List<Repo> loadRepos(Context c) {
-    List<Repo> out = new ArrayList<>();
-    try {
-      JSONArray arr = new JSONArray(readText(reposFile(c)));
-      for (int i = 0; i < arr.length(); i++) {
-        JSONObject m = arr.optJSONObject(i);
-        if (m == null || m.optString("url", "").isEmpty()) continue;
-        out.add(new Repo(m.optString("url"), m.optString("name", m.optString("url")), m.optString("description", ""),
-            strList(m.optJSONArray("pluginLists")), m.optBoolean("enabled", true)));
-      }
-    } catch (IOException | JSONException ignored) {}
-    return out;
+    synchronized (LOCK) {
+      List<Repo> out = new ArrayList<>();
+      try {
+        JSONArray arr = new JSONArray(readText(reposFile(c)));
+        for (int i = 0; i < arr.length(); i++) {
+          JSONObject m = arr.optJSONObject(i);
+          if (m == null || m.optString("url", "").isEmpty()) continue;
+          out.add(new Repo(m.optString("url"), m.optString("name", m.optString("url")), m.optString("description", ""),
+              strList(m.optJSONArray("pluginLists")), m.optBoolean("enabled", true)));
+        }
+      } catch (IOException | JSONException ignored) {}
+      return out;
+    }
   }
 
   private static void saveRepos(Context c, List<Repo> repos) throws IOException {
@@ -267,19 +312,21 @@ public final class CsRepos {
   }
 
   public static List<Plugin> loadInstalled(Context c) {
-    List<Plugin> out = new ArrayList<>();
-    try {
-      JSONArray arr = new JSONArray(readText(installedFile(c)));
-      for (int i = 0; i < arr.length(); i++) {
-        JSONObject m = arr.optJSONObject(i);
-        if (m == null || m.optString("internalName", "").isEmpty()) continue;
-        out.add(new Plugin(m.optString("internalName"), m.optString("name", m.optString("internalName")),
-            m.optString("description", ""), m.optInt("version", 1), m.optString("url", ""), m.optString("iconUrl", ""),
-            m.optString("language", ""), strList(m.optJSONArray("tvTypes")), m.optInt("status", 1),
-            m.optString("repoName", ""), m.optString("localPath", "")));
-      }
-    } catch (IOException | JSONException ignored) {}
-    return out;
+    synchronized (LOCK) {
+      List<Plugin> out = new ArrayList<>();
+      try {
+        JSONArray arr = new JSONArray(readText(installedFile(c)));
+        for (int i = 0; i < arr.length(); i++) {
+          JSONObject m = arr.optJSONObject(i);
+          if (m == null || m.optString("internalName", "").isEmpty()) continue;
+          out.add(new Plugin(m.optString("internalName"), m.optString("name", m.optString("internalName")),
+              m.optString("description", ""), m.optInt("version", 1), m.optString("url", ""), m.optString("iconUrl", ""),
+              m.optString("language", ""), strList(m.optJSONArray("tvTypes")), m.optInt("status", 1),
+              m.optString("repoName", ""), m.optString("localPath", "")));
+        }
+      } catch (IOException | JSONException ignored) {}
+      return out;
+    }
   }
 
   private static void saveInstalled(Context c, List<Plugin> plugins) throws IOException {
@@ -299,38 +346,66 @@ public final class CsRepos {
 
   // ---------- helpers ----------
 
+  private static boolean isAllowedDownloadUrl(String url) {
+    if (url == null) return false;
+    try {
+      URL u = new URL(url);
+      String p = u.getProtocol().toLowerCase(Locale.ROOT);
+      if ("https".equals(p)) return true;
+      String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+      return "http".equals(p) && ("127.0.0.1".equals(h) || "localhost".equals(h));
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
   static byte[] fetch(String url, int maxBytes) throws IOException {
+    if (!isAllowedDownloadUrl(url)) throw new IOException("Refusing non-HTTPS URL: " + url);
     IOException last = null;
     for (int attempt = 0; attempt < 3; attempt++) {
-      HttpURLConnection conn = null;
-      try {
-        conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(15_000);
-        conn.setReadTimeout(30_000);
-        conn.setRequestProperty("User-Agent", "CosmiStream");
-        conn.setRequestProperty("Accept", "application/json, application/octet-stream, */*");
-        int code = conn.getResponseCode();
-        if (code / 100 != 2) throw new IOException("HTTP " + code + " for " + url);
-        try (InputStream in = conn.getInputStream()) {
-          ByteArrayOutputStream buf = new ByteArrayOutputStream();
-          byte[] chunk = new byte[16384];
-          int n, total = 0;
-          while ((n = in.read(chunk)) >= 0) {
-            total += n;
-            if (total > maxBytes) throw new IOException("Too large: " + url);
-            buf.write(chunk, 0, n);
+      String current = url;
+      for (int hop = 0; hop < 6; hop++) {
+        if (!isAllowedDownloadUrl(current)) throw new IOException("Refusing non-HTTPS redirect: " + current);
+        HttpURLConnection conn = null;
+        try {
+          conn = (HttpURLConnection) new URL(current).openConnection();
+          conn.setConnectTimeout(15_000);
+          conn.setReadTimeout(30_000);
+          conn.setInstanceFollowRedirects(false);
+          conn.setRequestProperty("User-Agent", "CosmiStream");
+          conn.setRequestProperty("Accept", "application/json, application/octet-stream, */*");
+          int code = conn.getResponseCode();
+          if (code >= 301 && code <= 308) {
+            String loc = conn.getHeaderField("Location");
+            if (loc == null || loc.isEmpty()) throw new IOException("Redirect without Location");
+            current = new URL(new URL(current), loc).toString();
+            continue;
           }
-          return buf.toByteArray();
+          if (code / 100 != 2) throw new IOException("HTTP " + code + " for " + current);
+          try (InputStream in = conn.getInputStream()) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            int n, total = 0;
+            while ((n = in.read(chunk)) >= 0) {
+              total += n;
+              if (total > maxBytes) throw new IOException("Too large: " + current);
+              buf.write(chunk, 0, n);
+            }
+            return buf.toByteArray();
+          }
+        } catch (IOException e) {
+          last = e;
+          if (e.getMessage() != null && e.getMessage().startsWith("HTTP 4")) return throwIo(e);
+          break;
+        } finally {
+          if (conn != null) conn.disconnect();
         }
-      } catch (IOException e) {
-        last = e;
-        if (e.getMessage() != null && e.getMessage().startsWith("HTTP 4")) break;
-      } finally {
-        if (conn != null) conn.disconnect();
       }
     }
     throw last;
   }
+
+  private static byte[] throwIo(IOException e) throws IOException { throw e; }
 
   private static String readText(File f) throws IOException {
     if (!f.isFile()) return "[]";
@@ -338,11 +413,19 @@ public final class CsRepos {
   }
 
   private static void writeText(File f, String s) throws IOException {
-    File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
-    try (FileOutputStream o = new FileOutputStream(tmp)) {
-      o.write(s.getBytes(StandardCharsets.UTF_8));
+    File dir = f.getParentFile();
+    File tmp = File.createTempFile(f.getName() + "-", ".tmp", dir);
+    try {
+      try (FileOutputStream o = new FileOutputStream(tmp)) {
+        o.write(s.getBytes(StandardCharsets.UTF_8));
+      }
+      if (!tmp.renameTo(f)) throw new IOException("Couldn't save " + f.getName());
+    } finally {
+      if (tmp.exists()) {
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+      }
     }
-    if (!tmp.renameTo(f)) throw new IOException("Couldn't save " + f.getName());
   }
 
   private static List<String> strList(JSONArray a) {

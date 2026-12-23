@@ -115,6 +115,13 @@ final class KodiZipAddons {
     return stored;
   }
 
+  private static final Pattern ADDON_ID_RE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$");
+
+  static boolean isValidAddonId(String id) {
+    return id != null && !id.isEmpty() && !id.equals(".") && !id.equals("..") && !id.contains("..")
+        && ADDON_ID_RE.matcher(id).matches();
+  }
+
   static KodiZipAddon parseAddonXml(String xml, String zipPath) throws IOException {
     Matcher tagM = ADDON_TAG_RE.matcher(xml);
     if (!tagM.find()) throw new IOException("Invalid addon.xml: missing <addon> element");
@@ -128,7 +135,7 @@ final class KodiZipAddons {
     String name = clean(attrs.get("name"));
     String version = clean(attrs.get("version"));
     String provider = clean(attrs.get("provider-name"));
-    if (id.isEmpty()) throw new IOException("Invalid addon.xml: missing addon id");
+    if (!isValidAddonId(id)) throw new IOException("Invalid addon.xml: unsafe or missing addon id");
     if (name.isEmpty()) name = id;
     String desc = firstGroup(xml, DESC_EN_RE, SUMMARY_EN_RE, DESC_ANY_RE, SUMMARY_ANY_RE);
     String provRaw = firstGroup(xml, PROVIDES_RE).toLowerCase(Locale.ROOT);
@@ -215,15 +222,19 @@ final class KodiZipAddons {
     saveInstalled(configDir, all);
   }
 
-  /** Safely extracts an uploaded Kodi ZIP archive into the user's local Kodi addons directory (~/.kodi/addons). */
+  /** Safely extracts an uploaded Kodi ZIP archive scoped strictly under ~/.kodi/addons/<addon.id>. */
   static Path installToLocalKodi(KodiZipAddon addon) throws IOException {
-    if (addon == null || addon.zipPath() == null || addon.zipPath().isBlank()) {
-      throw new IOException("Uploaded ZIP archive is missing");
+    if (addon == null || !isValidAddonId(addon.id()) || addon.zipPath() == null || addon.zipPath().isBlank()) {
+      throw new IOException("Uploaded ZIP archive is missing or has an invalid add-on ID");
     }
     Path zip = Path.of(addon.zipPath());
     if (!Files.isRegularFile(zip)) throw new IOException("ZIP file no longer exists: " + zip);
     Path kodiAddons = Path.of(System.getProperty("user.home", "."), ".kodi", "addons").toAbsolutePath().normalize();
-    Files.createDirectories(kodiAddons);
+    Path addonRoot = kodiAddons.resolve(addon.id()).normalize();
+    if (!addonRoot.getParent().equals(kodiAddons)) throw new IOException("Unsafe add-on ID: " + addon.id());
+    if (Files.isSymbolicLink(addonRoot)) throw new IOException("Refusing to write through symlink: " + addonRoot);
+    Files.createDirectories(addonRoot);
+    String prefix = findAddonPrefix(zip);
     long totalOut = 0L;
     int entries = 0;
     try (InputStream fis = Files.newInputStream(zip); ZipInputStream zis = new ZipInputStream(fis)) {
@@ -232,8 +243,11 @@ final class KodiZipAddons {
       while ((e = zis.getNextEntry()) != null && entries++ < 5000) {
         String name = e.getName().replace('\\', '/');
         if (name.isBlank() || name.startsWith("/") || name.contains("..")) continue;
-        Path target = kodiAddons.resolve(name).normalize();
-        if (!target.startsWith(kodiAddons)) throw new IOException("Unsafe path in ZIP: " + name);
+        String rel = prefix.isEmpty() ? name : (name.startsWith(prefix) ? name.substring(prefix.length()) : "");
+        if (rel.isBlank()) continue;
+        Path target = addonRoot.resolve(rel).normalize();
+        if (!target.startsWith(addonRoot) || target.equals(addonRoot)) throw new IOException("Unsafe path in ZIP: " + name);
+        if (Files.isSymbolicLink(target)) continue;
         if (e.isDirectory()) {
           Files.createDirectories(target);
         } else {
@@ -249,14 +263,38 @@ final class KodiZipAddons {
         }
       }
     }
-    return kodiAddons;
+    return addonRoot;
+  }
+
+  private static String findAddonPrefix(Path zip) throws IOException {
+    String best = "";
+    int bestDepth = Integer.MAX_VALUE;
+    try (InputStream fis = Files.newInputStream(zip); ZipInputStream zis = new ZipInputStream(fis)) {
+      ZipEntry e;
+      int seen = 0;
+      while ((e = zis.getNextEntry()) != null && seen++ < 2000) {
+        if (e.isDirectory()) continue;
+        String name = e.getName().replace('\\', '/');
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.equals("addon.xml") || lower.endsWith("/addon.xml")) {
+          int depth = name.split("/").length;
+          if (depth < bestDepth) {
+            bestDepth = depth;
+            int slash = name.lastIndexOf('/');
+            best = slash >= 0 ? name.substring(0, slash + 1) : "";
+          }
+        }
+      }
+    }
+    return best;
   }
 
   /** Opens a Kodi plugin in a running local Kodi via JSON-RPC (127.0.0.1:8080), or launches Kodi if available. */
   static String openInLocalKodi(KodiZipAddon addon) {
+    if (addon == null || !isValidAddonId(addon.id())) return "Invalid Kodi add-on ID";
     // Ensure the uploaded ZIP is extracted into ~/.kodi/addons if not already present so Kodi sees it.
     try {
-      Path kodiDir = Path.of(System.getProperty("user.home", "."), ".kodi", "addons", addon.id());
+      Path kodiDir = Path.of(System.getProperty("user.home", "."), ".kodi", "addons", addon.id()).normalize();
       if (!Files.exists(kodiDir) && addon.zipPath() != null && !addon.zipPath().isBlank()
           && Files.isRegularFile(Path.of(addon.zipPath()))) {
         installToLocalKodi(addon);

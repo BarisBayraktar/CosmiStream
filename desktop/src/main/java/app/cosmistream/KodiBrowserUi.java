@@ -54,6 +54,7 @@ final class KodiBrowserUi {
   private final Deque<NavEntry> history = new ArrayDeque<>();
   private List<KodiRuntime.PluginItem> currentItems = List.of();
   private List<KodiRuntime.RepoAddon> currentRepoAddons = List.of();
+  private List<KodiZipAddons.KodiZipAddon> cachedInstalledAddons = List.of();
   private boolean showingRepo;
 
   private JLabel titleLbl;
@@ -147,9 +148,16 @@ final class KodiBrowserUi {
     Theme.PillButton extKodi = new Theme.PillButton("External Kodi", Theme.PillButton.Style.OUTLINE).compact();
     extKodi.setToolTipText("Fallback: open this add-on in external Kodi desktop app");
     extKodi.addActionListener(e -> {
-      String err = KodiZipAddons.openInLocalKodi(activeAddon);
-      if (err != null) app.showError(err);
-      else app.toast("Opened " + activeAddon.name() + " in external Kodi", null, null);
+      KodiZipAddons.KodiZipAddon target = activeAddon;
+      Thread t = new Thread(() -> {
+        String err = KodiZipAddons.openInLocalKodi(target);
+        SwingUtilities.invokeLater(() -> {
+          if (err != null) app.showError(err);
+          else app.toast("Opened " + target.name() + " in external Kodi", null, null);
+        });
+      }, "kodi-open-external");
+      t.setDaemon(true);
+      t.start();
     });
     right.add(extKodi);
 
@@ -185,6 +193,7 @@ final class KodiBrowserUi {
         return;
       }
     }
+    loadGen.incrementAndGet();
     if (onExit != null) onExit.run();
     else app.navigateTo("Add-ons");
   }
@@ -222,9 +231,11 @@ final class KodiBrowserUi {
     Thread t = new Thread(() -> {
       try {
         List<KodiRuntime.RepoAddon> all = KodiRuntime.fetchRepoAddons(repo);
+        List<KodiZipAddons.KodiZipAddon> installed = KodiZipAddons.loadInstalled(configDir);
         SwingUtilities.invokeLater(() -> {
           if (gen != loadGen.get()) return;
           currentRepoAddons = all;
+          cachedInstalledAddons = installed;
           setStatus(null, false);
           rerenderList();
         });
@@ -243,11 +254,12 @@ final class KodiBrowserUi {
 
   private void installAndOpenRepoAddon(KodiRuntime.RepoAddon ra) {
     int gen = loadGen.incrementAndGet();
+    List<KodiRuntime.RepoAddon> catalogSnapshot = List.copyOf(currentRepoAddons);
     setStatus("Installing " + ra.name() + " and dependencies…", false);
     Thread t = new Thread(() -> {
       try {
         KodiZipAddons.KodiZipAddon installed = KodiRuntime.installFromRepo(
-            configDir, ra, currentRepoAddons, msg -> {
+            configDir, ra, catalogSnapshot, msg -> {
               if (gen == loadGen.get()) setStatus(msg, false);
             });
         SwingUtilities.invokeLater(() -> {
@@ -388,20 +400,45 @@ final class KodiBrowserUi {
           if (kz.id().equalsIgnoreCase(targetAddonId)) { target = kz; break; }
         }
       }
+      boolean switched = !target.id().equalsIgnoreCase(activeAddon.id());
+      if (switched) {
+        activeAddon = target;
+        if (titleLbl != null) {
+          titleLbl.setText(target.name() + (target.version().isBlank() ? "" : "  v" + target.version()));
+        }
+      }
       if (item.folder() || !item.playable()) {
         history.push(new NavEntry(normUrl, item.label()));
       }
-      openPluginUrl(target, normUrl, null, null, !target.id().equalsIgnoreCase(activeAddon.id()));
+      openPluginUrl(target, normUrl, null, null, switched);
       return;
     }
     playKodiItem(item);
   }
 
   private void playKodiItem(KodiRuntime.PluginItem item) {
-    String title = item.label().isBlank() ? activeAddon.name() : item.label();
-    String sub = activeAddon.name() + (item.year().isBlank() ? "" : "  ·  " + item.year());
-    PlayerOverlay.Source src = KodiRuntime.toPlayerSource(item, activeAddon.name());
-    app.playInApp(title, sub, src, null, null);
+    int gen = loadGen.incrementAndGet();
+    KodiZipAddons.KodiZipAddon addonSnapshot = activeAddon;
+    String title = item.label().isBlank() ? addonSnapshot.name() : item.label();
+    String sub = addonSnapshot.name() + (item.year().isBlank() ? "" : "  ·  " + item.year());
+    setStatus("Preparing stream…", false);
+    Thread t = new Thread(() -> {
+      try {
+        PlayerOverlay.Source src = KodiRuntime.toPlayerSource(item, addonSnapshot.name());
+        SwingUtilities.invokeLater(() -> {
+          if (gen != loadGen.get()) return;
+          setStatus(null, false);
+          app.playInApp(title, sub, src, null, null);
+        });
+      } catch (Exception ex) {
+        SwingUtilities.invokeLater(() -> {
+          if (gen != loadGen.get()) return;
+          setStatus("Couldn't prepare stream: " + ex.getMessage(), true);
+        });
+      }
+    }, "kodi-prepare-play");
+    t.setDaemon(true);
+    t.start();
   }
 
   // ---------- Rendering ----------
@@ -410,7 +447,7 @@ final class KodiBrowserUi {
     listHost.removeAll();
     String q = filterField == null ? "" : filterField.getText().trim().toLowerCase(Locale.ROOT);
     if (showingRepo) {
-      List<KodiZipAddons.KodiZipAddon> installed = KodiZipAddons.loadInstalled(configDir);
+      List<KodiZipAddons.KodiZipAddon> installed = cachedInstalledAddons;
       List<KodiRuntime.RepoAddon> visible = new ArrayList<>();
       for (KodiRuntime.RepoAddon ra : currentRepoAddons) {
         if (!ra.isUserFacing()) continue;

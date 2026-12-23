@@ -96,8 +96,11 @@ internal object Trakt {
 
     fun pendingChanges(ctx: Context): Int = TraktQueue.decode(prefs(ctx).getString(KEY_QUEUE, null), System.currentTimeMillis()).size
 
+    private val accountGen = java.util.concurrent.atomic.AtomicLong(0)
+
     /** Forgets tokens and everything synced (no network). */
     private fun clearAccount(ctx: Context) {
+        accountGen.incrementAndGet()
         prefs(ctx).edit().remove(KEY_TOKENS).remove(KEY_REDIRECT).remove(KEY_PENDING).remove(KEY_USER).remove(KEY_QUEUE).remove(KEY_WATCHED).remove(KEY_UP_NEXT)
             .remove(KEY_WATCHLIST_BASE).remove(KEY_LAST_SYNC).remove(KEY_LAST_ERROR).apply()
         synchronized(lock) {
@@ -121,6 +124,7 @@ internal object Trakt {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("trakt-api-version", "2")
@@ -435,6 +439,7 @@ internal object Trakt {
     fun sync(ctx: Context, onDone: (SyncResult?, String?) -> Unit) {
         val app = ctx.applicationContext
         if (!isSignedIn(app)) { main.post { onDone(null, "Not signed in to Trakt") }; return }
+        val gen = accountGen.get()
         var result: SyncResult? = null
         var error: String? = null
         run({
@@ -466,7 +471,9 @@ internal object Trakt {
                             TraktParse.watchlist(callPaginatedArray(app, "/sync/watchlist/shows"))
                     }.getOrElse { Log.w(TAG, "Watchlist fetch failed: ${it.message}"); null }
                 } else null
+                if (accountGen.get() != gen) return@run
                 synchronized(lock) {
+                    if (accountGen.get() != gen) return@run
                     watchedCache = watched
                     upNextCache = upNext
                     prefs(app).edit()
@@ -476,12 +483,13 @@ internal object Trakt {
                         .remove(KEY_LAST_ERROR)
                         .apply()
                 }
-                if (username(app) == null) {
+                if (accountGen.get() == gen && username(app) == null) {
                     runCatching { TraktParse.username(JSONObject(call(app, "GET", "/users/settings"))) }.getOrNull()
-                        ?.let { prefs(app).edit().putString(KEY_USER, it).apply() }
+                        ?.let { if (accountGen.get() == gen) prefs(app).edit().putString(KEY_USER, it).apply() }
                 }
                 result = SyncResult(watchlist)
             } catch (t: Throwable) {
+                if (accountGen.get() != gen) return@run
                 error = when (t) {
                     is AuthExpired -> t.message
                     is HttpError -> t.message
@@ -490,7 +498,7 @@ internal object Trakt {
                 }
                 prefs(app).edit().putString(KEY_LAST_ERROR, error).apply()
             }
-        }) { onDone(result, error) }
+        }) { if (accountGen.get() == gen) onDone(result, error) }
     }
 
     /** Pushes the watchlist side of a merge (adds, removes) through the queue. */

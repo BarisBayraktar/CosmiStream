@@ -90,23 +90,36 @@ class YtPlaybackService : Service() {
             ACTION_NEXT -> YtPlaybackBridge.controller?.next()
             ACTION_STOP -> {
                 YtPlaybackBridge.controller?.stop()
+                if (!started) {
+                    // Satisfy startForegroundService contract before stopping so Android never raises FGS timeout.
+                    runCatching { promoteForeground(buildNotification()) }
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
         val n = buildNotification()
         if (!started) {
-            started = true
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-            } else {
-                startForeground(NOTIF_ID, n)
+            try {
+                promoteForeground(n)
+                started = true
+                main.post(tick)
+            } catch (_: Throwable) {
+                stopSelf()
+                return START_NOT_STICKY
             }
-            main.post(tick)
         } else {
-            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n)
+            runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n) }
         }
         return START_NOT_STICKY
+    }
+
+    private fun promoteForeground(n: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
     }
 
     private fun update() {
@@ -128,8 +141,15 @@ class YtPlaybackService : Service() {
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification()) }
     }
 
-    private fun pending(action: String, code: Int): PendingIntent =
-        PendingIntent.getService(this, code, Intent(this, YtPlaybackService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun pending(action: String, code: Int): PendingIntent {
+        val intent = Intent(this, YtPlaybackService::class.java).setAction(action)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(this, code, intent, flags)
+        } else {
+            PendingIntent.getService(this, code, intent, flags)
+        }
+    }
 
     private fun buildNotification(): Notification {
         val c = YtPlaybackBridge.controller

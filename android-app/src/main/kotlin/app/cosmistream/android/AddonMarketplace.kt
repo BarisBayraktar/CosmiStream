@@ -121,6 +121,10 @@ object AddonMarketplace {
     fun fetchManifestSummary(rawUrl: String): ManifestSummary {
         val url = normalizeManifestUrl(rawUrl)
             ?: throw IOException("Enter a valid https:// or stremio:// add-on URL")
+        val host = runCatching { URI(url).host }.getOrNull().orEmpty()
+        if (isPrivateOrLoopbackHost(host)) {
+            throw IOException("Refusing to fetch manifest from private/local address: $host")
+        }
         val text = fetchText(url, 512 * 1024)
         val obj = JSONObject(text)
         val name = clean(obj.optString("name")).ifEmpty {
@@ -173,7 +177,7 @@ object AddonMarketplace {
             runCatching {
                 val raw = fetchBytes(kz.repoInfoUrl, MAX_BYTES, "application/gzip, application/xml, */*")
                 val xml = if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
-                    GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes().toString(Charsets.UTF_8) }
+                    gunzipCapped(raw, MAX_BYTES)
                 } else raw.toString(Charsets.UTF_8)
                 val base = kz.repoDatadirUrl.ifBlank { KODI_MIRROR_BASE }
                 for (entry in parseKodiXml(xml, base, officialRepo = false)) {
@@ -186,6 +190,29 @@ object AddonMarketplace {
         return merged.values.toList()
     }
 
+    private fun isPrivateOrLoopbackHost(host: String): Boolean {
+        if (host.isBlank()) return true
+        val l = host.lowercase(Locale.ROOT)
+        if (l == "localhost" || l.endsWith(".local") || l.endsWith(".localhost")) return true
+        return runCatching {
+            val addrs = java.net.InetAddress.getAllByName(host)
+            addrs.any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }
+        }.getOrDefault(false)
+    }
+
+    private fun gunzipCapped(raw: ByteArray, maxBytes: Int): String =
+        GZIPInputStream(ByteArrayInputStream(raw)).use { gz ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = gz.read(buf)
+                if (n < 0) break
+                if (out.size() + n > maxBytes) throw IOException("Compressed repository XML exceeds size limit")
+                out.write(buf, 0, n)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+
     private fun cachedFetchKodi(dir: File, refresh: Boolean): String {
         val cache = File(dir, "kodi.xml")
         val fresh = cache.isFile && (System.currentTimeMillis() - cache.lastModified()) < CACHE_TTL_MS
@@ -193,7 +220,7 @@ object AddonMarketplace {
         return try {
             val raw = fetchBytes(KODI_REPO_URL, MAX_BYTES, "application/gzip, application/xml, */*")
             val xml = if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
-                GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes().toString(Charsets.UTF_8) }
+                gunzipCapped(raw, MAX_BYTES)
             } else {
                 raw.toString(Charsets.UTF_8)
             }

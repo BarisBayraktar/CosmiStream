@@ -74,7 +74,7 @@ final class Trackers {
   private final Path configFile;
   private final Path stateFile;
   private final HttpClient http = HttpClient.newBuilder()
-      .followRedirects(HttpClient.Redirect.NORMAL)
+      .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
       .build();
   private final Properties cfg = new Properties();

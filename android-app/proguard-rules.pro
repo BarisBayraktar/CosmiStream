@@ -18,7 +18,7 @@
 -keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
 -keep class org.schabi.newpipe.extractor.services.youtube.** { *; }
 -keep class org.mozilla.javascript.** { *; }
--keep class org.mozilla.classfile.ClassFileWriter
+-keep class org.mozilla.classfile.** { *; }
 -keep class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
 -dontwarn org.mozilla.javascript.**
 -dontwarn org.mozilla.classfile.**
@@ -29,11 +29,16 @@
 -dontwarn com.google.re2j.**
 -dontwarn javax.annotation.**
 
-# youtubedl-android (yt-dlp downloads): Jackson maps yt-dlp's JSON onto these classes by reflection.
+# youtubedl-android (yt-dlp downloads & Kodi Python 3 runtime): Jackson maps yt-dlp's JSON onto these classes by
+# reflection, and commons-compress 1.12 registers ZipExtraField implementations via Class.newInstance() during
+# libpython.zip.so extraction (stripping their no-arg constructors breaks YoutubeDL.init() in release builds).
 -keep class com.yausername.** { *; }
+-keep class org.apache.commons.compress.** { *; }
+-keep class org.apache.commons.io.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.fasterxml.jackson.databind.ext.**
 -dontwarn org.apache.commons.compress.**
+-dontwarn org.apache.commons.io.**
 
 # libvlc-all (playback fallback): JNI native bindings and callbacks invoked from libvlcjni.so.
 -keep class org.videolan.libvlc.** { *; }
@@ -60,6 +65,11 @@
 -keep class io.ktor.** { *; }
 -keep class dev.whyoleg.** { *; }
 -keep class org.schabi.newpipe.** { *; }
+-keep class com.uwetrottmann.tmdb2.** { *; }
+-keep class com.google.gson.** { *; }
+-keep class retrofit2.** { *; }
+-keep class me.xdrop.fuzzywuzzy.** { *; }
+-keep class me.xdrop.diffutils.** { *; }
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
 -dontwarn com.lagradost.**
 -dontwarn okhttp3.**
@@ -67,3 +77,5 @@
 -dontwarn io.ktor.**
 -dontwarn dev.whyoleg.**
 -dontwarn com.fleeksoft.**
+-dontwarn retrofit2.**
+-dontwarn com.uwetrottmann.tmdb2.**

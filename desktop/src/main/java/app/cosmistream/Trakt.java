@@ -100,7 +100,7 @@ final class Trakt {
   private final Path accountFile;
   private final Path stateFile;
   private final HttpClient http = HttpClient.newBuilder()
-      .followRedirects(HttpClient.Redirect.NORMAL)
+      .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
       .build();
   private final Properties account = new Properties();

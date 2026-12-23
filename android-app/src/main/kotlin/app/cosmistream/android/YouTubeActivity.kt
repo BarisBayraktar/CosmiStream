@@ -43,6 +43,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -116,14 +117,22 @@ class YouTubeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val custom = prefs.getStringSet("custom_themes", emptySet()).orEmpty().mapNotNull { runCatching { AppTheme.fromJson(it) }.getOrNull() }
         val id = prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID
         theme = (AppTheme.BUILT_IN + custom).firstOrNull { it.id == id } ?: AppTheme.BUILT_IN.first()
         rootContainer = FrameLayout(this).apply { setBackgroundColor(bg()) }
         setContentView(rootContainer)
-        window.statusBarColor = bg()
-        window.navigationBarColor = bg()
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            if (fullscreen) v.setPadding(0, 0, 0, 0) else v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        val lightBars = Color.luminance(bg()) > 0.5f
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
         lib.historyEnabled = prefs.getBoolean(PREF_HISTORY, true)
         net.execute { runCatching { YouTube.init(resources.configuration.locales.get(0) ?: Locale.getDefault()) } }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -942,6 +951,7 @@ class YouTubeActivity : AppCompatActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         layoutPlayer()
+        ViewCompat.requestApplyInsets(rootContainer)
     }
 
     private fun renderVideo(item: YtItem, q: List<YtItem>, index: Int) {

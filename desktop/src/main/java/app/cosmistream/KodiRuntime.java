@@ -34,10 +34,11 @@ import java.util.zip.ZipInputStream;
  * {@link PlayerOverlay.Source} objects that play directly inside CosmiStream's mpv player.
  */
 final class KodiRuntime {
-  private static final int SHIM_VERSION = 7;
+  private static final int SHIM_VERSION = 8;
   private static final int MAX_XML_BYTES = 16 * 1024 * 1024;
   private static final long MAX_ZIP_BYTES = 64L * 1024 * 1024;
   private static final int RUN_TIMEOUT_SEC = 30;
+  private static volatile String cachedPython3;
 
   private static final Pattern ADDON_BLOCK_RE = Pattern.compile("(?is)<addon\\s+([^>]+)>(.*?)</addon>");
   private static final Pattern XML_ATTR_RE = Pattern.compile("([a-zA-Z0-9_-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
@@ -121,6 +122,12 @@ final class KodiRuntime {
     Process p = activeProxyProcess;
     activeProxyProcess = null;
     if (p != null && p.isAlive()) p.destroyForcibly();
+  }
+
+  private static synchronized void replaceActiveProxy(Process proc) {
+    Process prev = activeProxyProcess;
+    activeProxyProcess = proc;
+    if (prev != null && prev != proc && prev.isAlive()) prev.destroyForcibly();
   }
 
   static String lastSearchTrace(String addonId) {
@@ -277,9 +284,13 @@ final class KodiRuntime {
   static RunResult runPlugin(Path configDir, String addonId, String pluginUrl,
                              String searchQuery, Integer selectIndex) {
     try {
+      if (!KodiZipAddons.isValidAddonId(addonId)) {
+        return errorResult("Invalid Kodi add-on id.", "");
+      }
       ensureShim(configDir);
-      Path addonDir = addonsDir(configDir).resolve(addonId);
-      if (!Files.isRegularFile(addonDir.resolve("addon.xml"))) {
+      Path base = addonsDir(configDir).toAbsolutePath().normalize();
+      Path addonDir = base.resolve(addonId).normalize();
+      if (!base.equals(addonDir.getParent()) || !Files.isRegularFile(addonDir.resolve("addon.xml"))) {
         return errorResult("Add-on directory not found for " + addonId + ". Try reinstalling the ZIP.", "");
       }
       String entryPoint = findEntryPoint(addonDir);
@@ -345,18 +356,17 @@ final class KodiRuntime {
               }
             }
           }
-          try { Thread.sleep(100); } catch (InterruptedException ie) { break; }
+          try { Thread.sleep(100); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
         }
         if (keepAliveProxy) {
-          stopActiveProxy();
-          activeProxyProcess = proc;
+          replaceActiveProxy(proc);
           return parseRunResult(jsonText, logBuf.toString(StandardCharsets.UTF_8).trim());
         }
         if (proc.isAlive()) {
           proc.destroyForcibly();
           return errorResult("Kodi add-on timed out after " + RUN_TIMEOUT_SEC + "s.", logBuf.toString(StandardCharsets.UTF_8));
         }
-        try { reader.join(500); } catch (InterruptedException ignored) {}
+        try { reader.join(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
         String log = logBuf.toString(StandardCharsets.UTF_8).trim();
 
         if (!Files.isRegularFile(outFile) || Files.size(outFile) == 0) {
@@ -779,8 +789,9 @@ final class KodiRuntime {
         if (meaningful > 0 && hits == meaningful) score += 60;
         else if (meaningful >= 2 && hits * 2 >= meaningful) score += 40;
       }
-      if (year != null && year.length() >= 4 && (nl.contains(year.substring(0, 4)) || year.startsWith(pi.year()))) {
-        score += (score > 0 ? 20 : 40);
+      if (score > 0 && year != null && year.length() >= 4
+          && (nl.contains(year.substring(0, 4)) || (!pi.year().isEmpty() && year.startsWith(pi.year())))) {
+        score += 20;
       }
       if (score >= 40) scored.add(new Scored(pi, score));
     }
@@ -852,15 +863,15 @@ final class KodiRuntime {
       for (String pair : headerBlob.toString().split("&")) {
         int eq = pair.indexOf('=');
         if (eq <= 0) continue;
-        String k = urlDecode(pair.substring(0, eq)).trim();
-        String v = urlDecode(pair.substring(eq + 1)).trim();
+        String k = stripCrlf(urlDecode(pair.substring(0, eq))).trim();
+        String v = stripCrlf(urlDecode(pair.substring(eq + 1))).trim();
         if (k.isEmpty() || v.isEmpty()) continue;
         if ("user-agent".equalsIgnoreCase(k)) {
           props.put("user-agent", v);
         } else if ("referer".equalsIgnoreCase(k) || "referrer".equalsIgnoreCase(k)) {
           props.put("referrer", v);
         } else if ("verifypeer".equalsIgnoreCase(k)) {
-          if ("false".equalsIgnoreCase(v) || "0".equals(v)) props.put("tls-verify", "no");
+          // Never allow untrusted plugin URLs to disable TLS certificate verification.
         } else if (!"seekable".equalsIgnoreCase(k) && !"connection-timeout".equalsIgnoreCase(k)) {
           extraHeaders.add(k + ": " + v);
         }
@@ -881,10 +892,10 @@ final class KodiRuntime {
     if ((streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) && !props.containsKey("user-agent")) {
       props.put("user-agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     }
-    // Local proxy .m3u8 playlists (created by plugins like seyirTURK in special://temp/) need ffmpeg protocol_whitelist.
+    // Local proxy .m3u8 playlists need standard network protocols only (never local file:// reads from playlists).
     if (!streamUrl.startsWith("http://") && !streamUrl.startsWith("https://")
         && streamUrl.toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
-      props.put("demuxer-lavf-o", "protocol_whitelist=file,http,https,tcp,tls,crypto,data");
+      props.put("demuxer-lavf-o", "protocol_whitelist=http,https,tcp,tls,crypto,data");
     }
     if (!extraHeaders.isEmpty()) {
       // EmbeddedMpv splits newline-separated http-header-fields into a JSON array so commas in headers stay intact.
@@ -908,6 +919,7 @@ final class KodiRuntime {
   // ---------- Internals: download, extract, dependency resolution ----------
 
   private static KodiZipAddons.KodiZipAddon downloadAndImportZip(Path configDir, String zipUrl, String fallbackId) throws IOException {
+    requireHttpsUrl(zipUrl);
     byte[] bytes = StremioAddons.fetchBytes(zipUrl, "application/zip, application/octet-stream, */*", (int) Math.min(MAX_ZIP_BYTES, 48 * 1024 * 1024));
     Path tmp = Files.createTempFile("cosmi-kodi-dl-" + (fallbackId == null ? "addon" : fallbackId.replaceAll("[^A-Za-z0-9._-]", "_")), ".zip");
     try {
@@ -919,12 +931,13 @@ final class KodiRuntime {
   }
 
   private static Path extractZipToRuntime(Path configDir, Path zipPath, String addonId) throws IOException {
+    if (!KodiZipAddons.isValidAddonId(addonId)) throw new IOException("Invalid addon id: " + addonId);
     Path base = addonsDir(configDir).toAbsolutePath().normalize();
     Files.createDirectories(base);
     // Find prefix containing addon.xml so nested archive wrappers (e.g. repo-main/plugin.video.foo/addon.xml) extract cleanly to addons/<id>/
     String prefix = findAddonPrefixInZip(zipPath);
     Path targetRoot = base.resolve(addonId).normalize();
-    if (!targetRoot.startsWith(base)) throw new IOException("Invalid addon id: " + addonId);
+    if (!base.equals(targetRoot.getParent())) throw new IOException("Invalid addon id: " + addonId);
     Files.createDirectories(targetRoot);
 
     long totalOut = 0L;
@@ -1000,6 +1013,7 @@ final class KodiRuntime {
     List<RepoAddon> officialCache = null;
 
     for (String depId : deps) {
+      if (!KodiZipAddons.isValidAddonId(depId)) continue;
       String key = depId.toLowerCase(Locale.ROOT);
       if (key.startsWith("xbmc.") || key.startsWith("kodi.") || !visited.add(key)) continue;
       Path existing = addonsDir(configDir).resolve(depId);
@@ -1020,8 +1034,9 @@ final class KodiRuntime {
           if (oa.id().equalsIgnoreCase(depId)) { found = oa; break; }
         }
       }
-      if (found != null && !found.zipUrl().isBlank()) {
+      if (found != null && !found.zipUrl().isBlank() && KodiZipAddons.isValidAddonId(found.id())) {
         try {
+          requireHttpsUrl(found.zipUrl());
           if (onStatus != null) onStatus.accept("Installing dependency " + depId + "…");
           byte[] bytes = StremioAddons.fetchBytes(found.zipUrl(), "application/zip, */*", 24 * 1024 * 1024);
           Path tmp = Files.createTempFile("cosmi-kodi-dep-", ".zip");
@@ -1058,10 +1073,11 @@ final class KodiRuntime {
   }
 
   private static String fetchXmlMaybeGzip(String url) throws IOException {
+    requireHttpsUrl(url);
     byte[] raw = StremioAddons.fetchBytes(url, "application/gzip, application/xml, text/xml, */*", MAX_XML_BYTES);
     if (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B) {
       try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw))) {
-        return new String(gz.readAllBytes(), StandardCharsets.UTF_8);
+        return new String(readCapped(gz, MAX_XML_BYTES), StandardCharsets.UTF_8);
       }
     }
     return new String(raw, StandardCharsets.UTF_8);
@@ -1081,13 +1097,38 @@ final class KodiRuntime {
           int depth = name.split("/").length;
           if (depth <= 4 && depth < bestDepth) {
             bestDepth = depth;
-            best = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
+            best = new String(readCapped(zis, MAX_XML_BYTES), StandardCharsets.UTF_8);
             if (depth <= 2) break;
           }
         }
       }
     }
     return best;
+  }
+
+  private static byte[] readCapped(InputStream in, int maxBytes) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[16 * 1024];
+    int total = 0;
+    int n;
+    while ((n = in.read(buf)) >= 0) {
+      total += n;
+      if (total > maxBytes) throw new IOException("Kodi XML exceeds size limit");
+      out.write(buf, 0, n);
+    }
+    return out.toByteArray();
+  }
+
+  private static void requireHttpsUrl(String url) throws IOException {
+    if (url == null || url.isBlank()) throw new IOException("Missing URL");
+    String l = url.trim().toLowerCase(Locale.ROOT);
+    if (l.startsWith("https://") || l.startsWith("http://127.0.0.1") || l.startsWith("http://localhost")) return;
+    throw new IOException("Only HTTPS URLs are allowed for Kodi repository and add-on downloads: " + url);
+  }
+
+  private static String stripCrlf(String s) {
+    if (s == null) return "";
+    return s.replace("\r", "").replace("\n", "");
   }
 
   private static List<String> buildPythonPath(Path configDir, Path addonDir) {
@@ -1115,8 +1156,9 @@ final class KodiRuntime {
             Map<String, String> attrs = parseAttrs(em.group(1));
             if ("xbmc.python.module".equalsIgnoreCase(attrs.get("point"))) {
               String lib = clean(attrs.get("library"));
-              Path libPath = lib.isEmpty() ? dir.resolve("lib") : dir.resolve(lib);
-              if (Files.isDirectory(libPath)) out.add(libPath.toAbsolutePath().toString());
+              Path normDir = dir.toAbsolutePath().normalize();
+              Path libPath = (lib.isEmpty() ? normDir.resolve("lib") : normDir.resolve(lib)).normalize();
+              if (libPath.startsWith(normDir) && Files.isDirectory(libPath)) out.add(libPath.toString());
             }
           }
         } catch (IOException ignored) {}
@@ -1125,27 +1167,43 @@ final class KodiRuntime {
   }
 
   private static String findEntryPoint(Path addonDir) throws IOException {
-    String xml = Files.readString(addonDir.resolve("addon.xml"), StandardCharsets.UTF_8);
+    Path normDir = addonDir.toAbsolutePath().normalize();
+    String xml = Files.readString(normDir.resolve("addon.xml"), StandardCharsets.UTF_8);
     Matcher em = EXT_TAG_RE.matcher(xml);
     while (em.find()) {
       Map<String, String> attrs = parseAttrs(em.group(1));
       String pt = clean(attrs.get("point")).toLowerCase(Locale.ROOT);
       if (pt.equals("xbmc.python.pluginsource") || pt.equals("xbmc.python.script")) {
         String lib = clean(attrs.get("library"));
-        if (!lib.isEmpty() && Files.isRegularFile(addonDir.resolve(lib))) return lib;
+        if (!lib.isEmpty()) {
+          Path candidate = normDir.resolve(lib).normalize();
+          if (candidate.startsWith(normDir) && Files.isRegularFile(candidate)) return lib;
+        }
       }
     }
     for (String fallback : List.of("default.py", "addon.py", "main.py")) {
-      if (Files.isRegularFile(addonDir.resolve(fallback))) return fallback;
+      if (Files.isRegularFile(normDir.resolve(fallback))) return fallback;
     }
     return null;
   }
 
   private static String findPython3() {
+    String cached = cachedPython3;
+    if (cached != null) return cached;
     for (String cand : List.of("python3", "/usr/bin/python3", "/usr/local/bin/python3")) {
       try {
-        Process p = new ProcessBuilder(cand, "--version").redirectErrorStream(true).start();
-        if (p.waitFor(3, TimeUnit.SECONDS) && p.exitValue() == 0) return cand;
+        Process p = new ProcessBuilder(cand, "--version")
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .start();
+        if (p.waitFor(3, TimeUnit.SECONDS)) {
+          if (p.exitValue() == 0) {
+            cachedPython3 = cand;
+            return cand;
+          }
+        } else {
+          p.destroyForcibly();
+        }
       } catch (Exception ignored) {}
     }
     return null;
@@ -1398,8 +1456,10 @@ def flush():
         "notices": NOTICES,
         "error": ERROR,
     }
-    with open(out, "w", encoding="utf-8") as f:
+    tmp = out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, out)
 """;
 
   private static final String PY_XBMC = """

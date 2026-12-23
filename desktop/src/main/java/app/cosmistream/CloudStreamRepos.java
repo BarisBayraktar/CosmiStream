@@ -58,6 +58,9 @@ final class CloudStreamRepos {
   ) {
     boolean isOnline() { return status == 1; }
     boolean isInstalled() { return localPath != null && !localPath.isBlank() && Files.isRegularFile(Path.of(localPath)); }
+    Plugin withLocalPath(String path) {
+      return new Plugin(internalName, name, description, version, apiVersion, url, iconUrl, language, authors, tvTypes, status, repoName, path == null ? "" : path);
+    }
   }
 
   private CloudStreamRepos() {}
@@ -137,16 +140,37 @@ final class CloudStreamRepos {
   }
 
   /** Fetches all plugins advertised across the user's enabled CloudStream repositories, merged with installed .cs3 files. */
+  private static final Object LOCK = new Object();
+  private static volatile String lastCatalogError = "";
+
+  static String lastCatalogError() { return lastCatalogError; }
+
+  private static boolean isAllowedDownloadUrl(String url) {
+    if (url == null) return false;
+    try {
+      java.net.URI u = java.net.URI.create(url.trim());
+      String sc = u.getScheme();
+      if ("https".equalsIgnoreCase(sc)) return true;
+      String h = u.getHost();
+      return "http".equalsIgnoreCase(sc) && ("127.0.0.1".equalsIgnoreCase(h) || "localhost".equalsIgnoreCase(h));
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
   static List<Plugin> fetchCatalog(Path configDir) {
+    lastCatalogError = "";
     Map<String, Plugin> installedByKey = new LinkedHashMap<>();
     for (Plugin p : loadInstalled(configDir)) {
       installedByKey.put(p.internalName().toLowerCase(Locale.ROOT), p);
     }
     Map<String, Plugin> merged = new LinkedHashMap<>();
+    List<String> errors = new ArrayList<>();
     for (Repo r : loadRepos(configDir)) {
       if (!r.enabled()) continue;
       for (String listUrl : r.pluginLists()) {
         try {
+          if (!isAllowedDownloadUrl(listUrl)) throw new IOException("Non-HTTPS plugin list URL: " + listUrl);
           byte[] raw = StremioAddons.fetchBytes(listUrl, "application/json, */*", MAX_JSON_BYTES);
           for (Plugin p : parsePluginsJson(new String(raw, StandardCharsets.UTF_8), r.name())) {
             String key = p.internalName().toLowerCase(Locale.ROOT);
@@ -157,9 +181,12 @@ final class CloudStreamRepos {
             }
             merged.putIfAbsent(key, p);
           }
-        } catch (IOException ignored) {}
+        } catch (IOException ex) {
+          errors.add(r.name() + ": " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
+        }
       }
     }
+    if (!errors.isEmpty()) lastCatalogError = String.join("; ", errors);
     for (Map.Entry<String, Plugin> e : installedByKey.entrySet()) {
       merged.putIfAbsent(e.getKey(), e.getValue());
     }
@@ -203,22 +230,33 @@ final class CloudStreamRepos {
   /** Downloads a CloudStream {@code .cs3} extension into {@code CONFIG_DIR/cloudstream-plugins/} and records it. */
   static Plugin downloadPlugin(Path configDir, Plugin p) throws IOException {
     if (p == null || p.url().isBlank()) throw new IOException("No .cs3 download URL for " + (p == null ? "plugin" : p.name()));
+    if (!isAllowedDownloadUrl(p.url())) throw new IOException("Plugin download must use https://");
     byte[] bytes = StremioAddons.fetchBytes(p.url(), "application/octet-stream, application/zip, */*", MAX_CS3_BYTES);
+    if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
+      throw new IOException("Downloaded file for " + p.name() + " is not a valid .cs3 archive");
+    }
     Path dir = pluginsDir(configDir);
     Files.createDirectories(dir);
     String safe = p.internalName().replaceAll("[^A-Za-z0-9._-]", "_");
-    Path dest = dir.resolve(safe + ".cs3");
-    Path tmp = dir.resolve(safe + ".cs3.tmp");
-    Files.write(tmp, bytes);
-    Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    String suffix = Integer.toHexString(p.internalName().hashCode());
+    Path dest = dir.resolve(safe + "-" + suffix + ".cs3");
+    Path tmp = Files.createTempFile(dir, safe + "-", ".cs3.tmp");
+    try {
+      Files.write(tmp, bytes);
+      moveReplacing(tmp, dest);
+    } finally {
+      try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+    }
 
     Plugin stored = new Plugin(p.internalName(), p.name(), p.description(), p.version(), p.apiVersion(),
         p.url(), p.iconUrl(), p.language(), p.authors(), p.tvTypes(), p.status(), p.repoName(),
         dest.toAbsolutePath().toString());
-    List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
-    all.removeIf(x -> x.internalName().equalsIgnoreCase(stored.internalName()));
-    all.add(stored);
-    saveInstalled(configDir, all);
+    synchronized (LOCK) {
+      List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
+      all.removeIf(x -> x.internalName().equalsIgnoreCase(stored.internalName()));
+      all.add(stored);
+      saveInstalled(configDir, all);
+    }
     return stored;
   }
 
@@ -251,135 +289,166 @@ final class CloudStreamRepos {
     Path dir = pluginsDir(configDir);
     Files.createDirectories(dir);
     String safe = internal.replaceAll("[^A-Za-z0-9._-]", "_");
-    Path dest = dir.resolve(safe + ".cs3");
+    String suffix = Integer.toHexString(internal.hashCode());
+    Path dest = dir.resolve(safe + "-" + suffix + ".cs3");
     Files.copy(sourceCs3, dest, StandardCopyOption.REPLACE_EXISTING);
 
     Plugin stored = new Plugin(internal, name, desc, version, 1, "", "", "", List.of(), List.of(), 1, "Local .cs3",
         dest.toAbsolutePath().toString());
-    List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
-    all.removeIf(x -> x.internalName().equalsIgnoreCase(stored.internalName()));
-    all.add(stored);
-    saveInstalled(configDir, all);
+    synchronized (LOCK) {
+      List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
+      all.removeIf(x -> x.internalName().equalsIgnoreCase(stored.internalName()));
+      all.add(stored);
+      saveInstalled(configDir, all);
+    }
     return stored;
   }
 
   static void removeRepo(Path configDir, String repoUrl) throws IOException {
-    List<Repo> all = new ArrayList<>(loadRepos(configDir));
-    all.removeIf(r -> r.url().equalsIgnoreCase(repoUrl));
-    saveRepos(configDir, all);
+    synchronized (LOCK) {
+      List<Repo> all = new ArrayList<>(loadRepos(configDir));
+      all.removeIf(r -> r.url().equalsIgnoreCase(repoUrl));
+      saveRepos(configDir, all);
+    }
   }
 
   static void removeInstalledPlugin(Path configDir, String internalName) throws IOException {
-    List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
-    for (Plugin p : all) {
-      if (p.internalName().equalsIgnoreCase(internalName) && !p.localPath().isBlank()) {
-        try { Files.deleteIfExists(Path.of(p.localPath())); } catch (IOException ignored) {}
+    synchronized (LOCK) {
+      List<Plugin> all = new ArrayList<>(loadInstalled(configDir));
+      for (Plugin p : all) {
+        if (p.internalName().equalsIgnoreCase(internalName) && !p.localPath().isBlank()) {
+          try { Files.deleteIfExists(Path.of(p.localPath())); } catch (IOException ignored) {}
+        }
       }
+      all.removeIf(p -> p.internalName().equalsIgnoreCase(internalName));
+      saveInstalled(configDir, all);
     }
-    all.removeIf(p -> p.internalName().equalsIgnoreCase(internalName));
-    saveInstalled(configDir, all);
   }
 
   static List<Repo> loadRepos(Path configDir) {
-    Path file = reposFile(configDir);
-    if (!Files.isRegularFile(file)) return List.of();
-    try {
-      List<Object> arr = Json.arr(Json.parse(Files.readString(file, StandardCharsets.UTF_8), MAX_JSON_BYTES));
-      if (arr == null) return List.of();
-      List<Repo> out = new ArrayList<>();
-      for (Object o : arr) {
-        Map<String, Object> m = Json.obj(o);
-        if (m == null) continue;
-        String url = clean(Json.str(m, "url"));
-        String name = clean(Json.str(m, "name"));
-        if (url.isEmpty()) continue;
-        out.add(new Repo(url, name.isEmpty() ? url : name, clean(Json.str(m, "description")),
-            numInt(m, "manifestVersion", 1),
-            strList(m.get("pluginLists")), !Boolean.FALSE.equals(m.get("enabled"))));
+    synchronized (LOCK) {
+      Path file = reposFile(configDir);
+      if (!Files.isRegularFile(file)) return List.of();
+      try {
+        List<Object> arr = Json.arr(Json.parse(Files.readString(file, StandardCharsets.UTF_8), MAX_JSON_BYTES));
+        if (arr == null) return List.of();
+        List<Repo> out = new ArrayList<>();
+        for (Object o : arr) {
+          Map<String, Object> m = Json.obj(o);
+          if (m == null) continue;
+          String url = clean(Json.str(m, "url"));
+          String name = clean(Json.str(m, "name"));
+          if (url.isEmpty()) continue;
+          out.add(new Repo(url, name.isEmpty() ? url : name, clean(Json.str(m, "description")),
+              numInt(m, "manifestVersion", 1),
+              strList(m.get("pluginLists")), !Boolean.FALSE.equals(m.get("enabled"))));
+        }
+        return out;
+      } catch (IOException | Json.ParseException ex) {
+        return List.of();
       }
-      return out;
-    } catch (IOException | Json.ParseException ex) {
-      return List.of();
     }
   }
 
   static void saveRepos(Path configDir, List<Repo> repos) throws IOException {
-    List<Object> arr = new ArrayList<>();
-    for (Repo r : repos) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("url", r.url());
-      m.put("name", r.name());
-      m.put("description", r.description());
-      m.put("manifestVersion", r.manifestVersion());
-      m.put("pluginLists", new ArrayList<Object>(r.pluginLists()));
-      m.put("enabled", r.enabled());
-      arr.add(m);
+    synchronized (LOCK) {
+      List<Object> arr = new ArrayList<>();
+      for (Repo r : repos) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("url", r.url());
+        m.put("name", r.name());
+        m.put("description", r.description());
+        m.put("manifestVersion", r.manifestVersion());
+        m.put("pluginLists", new ArrayList<Object>(r.pluginLists()));
+        m.put("enabled", r.enabled());
+        arr.add(m);
+      }
+      Files.createDirectories(configDir);
+      Path file = reposFile(configDir);
+      Path tmp = Files.createTempFile(configDir, "cloudstream-repos-", ".tmp");
+      try {
+        Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
+        moveReplacing(tmp, file);
+      } finally {
+        try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+      }
     }
-    Files.createDirectories(configDir);
-    Path file = reposFile(configDir);
-    Path tmp = configDir.resolve("cloudstream-repos.json.tmp");
-    Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
-    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
   }
 
   static List<Plugin> loadInstalled(Path configDir) {
-    Path file = installedFile(configDir);
-    if (!Files.isRegularFile(file)) return List.of();
-    try {
-      List<Object> arr = Json.arr(Json.parse(Files.readString(file, StandardCharsets.UTF_8), MAX_JSON_BYTES));
-      if (arr == null) return List.of();
-      List<Plugin> out = new ArrayList<>();
-      for (Object o : arr) {
-        Map<String, Object> m = Json.obj(o);
-        if (m == null) continue;
-        String internal = clean(Json.str(m, "internalName"));
-        if (internal.isEmpty()) continue;
-        out.add(new Plugin(
-            internal,
-            clean(Json.str(m, "name")).isEmpty() ? internal : clean(Json.str(m, "name")),
-            clean(Json.str(m, "description")),
-            numInt(m, "version", 1),
-            numInt(m, "apiVersion", 1),
-            clean(Json.str(m, "url")),
-            clean(Json.str(m, "iconUrl")),
-            clean(Json.str(m, "language")),
-            strList(m.get("authors")),
-            strList(m.get("tvTypes")),
-            numInt(m, "status", 1),
-            clean(Json.str(m, "repoName")),
-            clean(Json.str(m, "localPath"))
-        ));
+    synchronized (LOCK) {
+      Path file = installedFile(configDir);
+      if (!Files.isRegularFile(file)) return List.of();
+      try {
+        List<Object> arr = Json.arr(Json.parse(Files.readString(file, StandardCharsets.UTF_8), MAX_JSON_BYTES));
+        if (arr == null) return List.of();
+        List<Plugin> out = new ArrayList<>();
+        for (Object o : arr) {
+          Map<String, Object> m = Json.obj(o);
+          if (m == null) continue;
+          String internal = clean(Json.str(m, "internalName"));
+          if (internal.isEmpty()) continue;
+          out.add(new Plugin(
+              internal,
+              clean(Json.str(m, "name")).isEmpty() ? internal : clean(Json.str(m, "name")),
+              clean(Json.str(m, "description")),
+              numInt(m, "version", 1),
+              numInt(m, "apiVersion", 1),
+              clean(Json.str(m, "url")),
+              clean(Json.str(m, "iconUrl")),
+              clean(Json.str(m, "language")),
+              strList(m.get("authors")),
+              strList(m.get("tvTypes")),
+              numInt(m, "status", 1),
+              clean(Json.str(m, "repoName")),
+              clean(Json.str(m, "localPath"))
+          ));
+        }
+        return out;
+      } catch (IOException | Json.ParseException ex) {
+        return List.of();
       }
-      return out;
-    } catch (IOException | Json.ParseException ex) {
-      return List.of();
     }
   }
 
   static void saveInstalled(Path configDir, List<Plugin> plugins) throws IOException {
-    List<Object> arr = new ArrayList<>();
-    for (Plugin p : plugins) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("internalName", p.internalName());
-      m.put("name", p.name());
-      m.put("description", p.description());
-      m.put("version", p.version());
-      m.put("apiVersion", p.apiVersion());
-      m.put("url", p.url());
-      m.put("iconUrl", p.iconUrl());
-      m.put("language", p.language());
-      m.put("authors", new ArrayList<Object>(p.authors()));
-      m.put("tvTypes", new ArrayList<Object>(p.tvTypes()));
-      m.put("status", p.status());
-      m.put("repoName", p.repoName());
-      m.put("localPath", p.localPath());
-      arr.add(m);
+    synchronized (LOCK) {
+      List<Object> arr = new ArrayList<>();
+      for (Plugin p : plugins) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("internalName", p.internalName());
+        m.put("name", p.name());
+        m.put("description", p.description());
+        m.put("version", p.version());
+        m.put("apiVersion", p.apiVersion());
+        m.put("url", p.url());
+        m.put("iconUrl", p.iconUrl());
+        m.put("language", p.language());
+        m.put("authors", new ArrayList<Object>(p.authors()));
+        m.put("tvTypes", new ArrayList<Object>(p.tvTypes()));
+        m.put("status", p.status());
+        m.put("repoName", p.repoName());
+        m.put("localPath", p.localPath());
+        arr.add(m);
+      }
+      Files.createDirectories(configDir);
+      Path file = installedFile(configDir);
+      Path tmp = Files.createTempFile(configDir, "cloudstream-installed-", ".tmp");
+      try {
+        Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
+        moveReplacing(tmp, file);
+      } finally {
+        try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+      }
     }
-    Files.createDirectories(configDir);
-    Path file = installedFile(configDir);
-    Path tmp = configDir.resolve("cloudstream-installed.json.tmp");
-    Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
-    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+  }
+
+  private static void moveReplacing(Path tmp, Path dest) throws IOException {
+    try {
+      Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+      Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+    }
   }
 
   private static String readManifestFromCs3(Path cs3) throws IOException {

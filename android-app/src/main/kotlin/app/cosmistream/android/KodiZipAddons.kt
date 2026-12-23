@@ -48,6 +48,11 @@ internal object KodiZipAddons {
     private val REPO_INFO_RE = Regex("""<info[^>]*>\s*(https?://[^<\s]+)\s*</info>""", RegexOption.IGNORE_CASE)
     private val REPO_DATADIR_RE = Regex("""<datadir[^>]*>\s*(https?://[^<\s]+)\s*</datadir>""", RegexOption.IGNORE_CASE)
 
+    private val ADDON_ID_RE = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+    internal fun isValidAddonId(id: String): Boolean =
+        id.isNotEmpty() && id != "." && id != ".." && ".." !in id && ADDON_ID_RE.matches(id)
+
     /** Pure parser for a Kodi `addon.xml` string. */
     fun parseAddonXml(xml: String, zipPath: String = ""): KodiZipAddon {
         val tagM = ADDON_TAG_RE.find(xml) ?: throw IOException("Invalid addon.xml: missing <addon> element")
@@ -57,7 +62,7 @@ internal object KodiZipAddons {
             attrs[am.groupValues[1]] = unescapeXml(rawVal)
         }
         val id = clean(attrs["id"])
-        if (id.isEmpty()) throw IOException("Invalid addon.xml: missing addon id")
+        if (!isValidAddonId(id)) throw IOException("Invalid addon.xml: unsafe or missing addon id")
         val name = clean(attrs["name"]).ifEmpty { id }
         val version = clean(attrs["version"])
         val provider = clean(attrs["provider-name"])

@@ -54,6 +54,7 @@ internal class VlcBackend(
     private var activeLoad = false
     private var stoppedManually = false
 
+    private val appContext = context.applicationContext
     private val libVLC: LibVLC
     private val mediaPlayer: MediaPlayer
 
@@ -63,6 +64,7 @@ internal class VlcBackend(
             "--no-skip-frames",
             "--network-caching=2500",
             "--file-caching=1000",
+            "--http-reconnect",
             "--avcodec-fast",
         )
         if (audioOnly) opts += "--no-video"
@@ -186,9 +188,13 @@ internal class VlcBackend(
 
         val media = if (url.startsWith("/")) Media(libVLC, url) else Media(libVLC, Uri.parse(url))
         try {
-            media.setHWDecoderEnabled(true, false)
-            media.addOption(":http-user-agent=$userAgent")
-            if (!referrer.isNullOrBlank()) media.addOption(":http-referrer=$referrer")
+            val hwdecOn = appContext.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+                .getBoolean("player_hwdec", true)
+            media.setHWDecoderEnabled(hwdecOn, false)
+            val safeUa = userAgent.replace("\r", "").replace("\n", "").trim()
+            if (safeUa.isNotEmpty()) media.addOption(":http-user-agent=$safeUa")
+            val safeRef = referrer?.replace("\r", "")?.replace("\n", "")?.trim()
+            if (!safeRef.isNullOrEmpty()) media.addOption(":http-referrer=$safeRef")
             if (startMs > 0L) media.addOption(String.format(Locale.US, ":start-time=%.3f", startMs / 1000.0))
             if (audioOnly || !videoEnabled) media.addOption(":no-video")
             for (audioUrl in audioFiles) {

@@ -884,8 +884,10 @@ final class PlayerOverlay extends JPanel {
         });
       } catch (IOException | RuntimeException ex) {
         String vMsg = ex.getMessage() != null ? ex.getMessage() : ex.toString();
-        SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed",
-            "The stream could not be played (mpv: " + mpvReason + "; VLC fallback: " + vMsg + ")."));
+        String detail = ex instanceof EmbeddedVlc.VlcMissingException
+            ? "The stream could not be played (" + mpvReason + ").\n\nThe broadcast or server may be offline, or VLC is not installed for fallback."
+            : "The stream could not be played (mpv: " + mpvReason + "; VLC fallback: " + vMsg + ").";
+        SwingUtilities.invokeLater(() -> failAndGoBack("Playback failed", detail));
       }
     }, "cosmistream-vlc-fallback");
     t.setDaemon(true);
@@ -1068,6 +1070,7 @@ final class PlayerOverlay extends JPanel {
     if (shutdownHookInstalled) return;
     shutdownHookInstalled = true;
     Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+      KodiRuntime.stopActiveProxy();
       PlayerOverlay p;
       synchronized (PlayerOverlay.class) { p = current; }
       if (p == null) return;

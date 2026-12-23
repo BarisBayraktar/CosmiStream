@@ -97,9 +97,12 @@ final class CloudStreamRuntime {
     for (Map.Entry<String, String> h : link.headers().entrySet()) {
       String k = h.getKey(), v = h.getValue();
       if (k == null || v == null) continue;
-      if (k.equalsIgnoreCase("user-agent")) props.put("user-agent", v);
-      else if (k.equalsIgnoreCase("referer") || k.equalsIgnoreCase("referrer")) referer = v;
-      else extra.append(k.trim()).append(": ").append(v.replace("\n", " ").trim()).append('\n');
+      String ck = k.replace("\r", "").replace("\n", "").trim();
+      String cv = v.replace("\r", " ").replace("\n", " ").trim();
+      if (ck.isEmpty() || cv.isEmpty()) continue;
+      if (ck.equalsIgnoreCase("user-agent")) props.put("user-agent", cv);
+      else if (ck.equalsIgnoreCase("referer") || ck.equalsIgnoreCase("referrer")) referer = cv;
+      else extra.append(ck).append(": ").append(cv).append('\n');
     }
     props.putIfAbsent("user-agent", VideoExtractors.BROWSER_UA);
     if (referer != null && !referer.isBlank()) props.put("referrer", referer);
@@ -143,7 +146,12 @@ final class CloudStreamRuntime {
         for (Path jar : ensureRuntime(dir)) urls.add(jar.toUri().toURL());
         urls.add(extractBridge(dir).toUri().toURL());
         URLClassLoader cl = new URLClassLoader(urls.toArray(URL[]::new), CloudStreamRuntime.class.getClassLoader());
-        engine = (CloudStreamEngine) cl.loadClass(BRIDGE_CLASS).getDeclaredConstructor().newInstance();
+        try {
+          engine = (CloudStreamEngine) cl.loadClass(BRIDGE_CLASS).getDeclaredConstructor().newInstance();
+        } catch (Throwable t) {
+          try { cl.close(); } catch (IOException ignored) {}
+          throw t;
+        }
         status = "";
         return engine;
       } catch (IOException e) {
@@ -176,22 +184,37 @@ final class CloudStreamRuntime {
     return out;
   }
 
-  /** Downloads missing runtime jars, verifying each against its pinned SHA-256; removes stale ones. */
+  private static final long MAX_RUNTIME_JAR_BYTES = 48L * 1024 * 1024;
+  private static final HttpClient RUNTIME_HTTP = HttpClient.newBuilder()
+      .connectTimeout(Duration.ofSeconds(15))
+      .followRedirects(HttpClient.Redirect.NORMAL)
+      .build();
+
+  private static boolean verifySha256(Path file, String expectedHex) {
+    try {
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      try (InputStream in = Files.newInputStream(file)) {
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
+      }
+      return HexFormat.of().formatHex(md.digest()).equalsIgnoreCase(expectedHex);
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /** Downloads missing or modified runtime jars, verifying each against its pinned SHA-256; removes stale ones. */
   private static List<Path> ensureRuntime(Path dir) throws IOException {
     List<Pin> pins = pins();
     List<Path> jars = new ArrayList<>();
-    HttpClient http = null;
     int done = 0;
     for (Pin p : pins) {
       Path target = dir.resolve(p.file());
       done++;
-      if (!Files.isRegularFile(target)) {
-        if (http == null) {
-          http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
-              .followRedirects(HttpClient.Redirect.NORMAL).build();
-        }
+      if (!Files.isRegularFile(target) || !verifySha256(target, p.sha256())) {
         status = "Setting up CloudStream support (one-time download " + done + "/" + pins.size() + ")…";
-        download(http, p, target);
+        download(RUNTIME_HTTP, p, target);
       }
       jars.add(target);
     }
@@ -206,22 +229,36 @@ final class CloudStreamRuntime {
   }
 
   private static void download(HttpClient http, Pin p, Path target) throws IOException {
-    Path tmp = target.resolveSibling(target.getFileName() + ".part");
+    Path tmp = Files.createTempFile(target.getParent(), target.getFileName().toString() + "-", ".part");
     try {
-      HttpRequest req = HttpRequest.newBuilder(URI.create(p.url())).timeout(Duration.ofMinutes(3))
+      HttpRequest req = HttpRequest.newBuilder(URI.create(p.url())).timeout(Duration.ofSeconds(30))
           .header("User-Agent", "CosmiStream").GET().build();
       HttpResponse<InputStream> resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
       if (resp.statusCode() != 200) {
         resp.body().close();
         throw new IOException("HTTP " + resp.statusCode() + " for " + p.url());
       }
+      long deadline = System.currentTimeMillis() + Duration.ofMinutes(3).toMillis();
       MessageDigest md = MessageDigest.getInstance("SHA-256");
-      try (InputStream in = new DigestInputStream(resp.body(), md)) {
-        Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+      try (InputStream in = new DigestInputStream(resp.body(), md);
+           java.io.OutputStream out = Files.newOutputStream(tmp)) {
+        byte[] buf = new byte[16384];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+          if (System.currentTimeMillis() > deadline) throw new IOException("Download timed out for " + p.url());
+          total += n;
+          if (total > MAX_RUNTIME_JAR_BYTES) throw new IOException("Runtime jar exceeds size limit: " + p.url());
+          out.write(buf, 0, n);
+        }
       }
       String got = HexFormat.of().formatHex(md.digest());
       if (!got.equals(p.sha256())) throw new IOException("Checksum mismatch for " + p.url());
-      Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      try {
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted", e);
@@ -241,9 +278,17 @@ final class CloudStreamRuntime {
     String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0, 12);
     Path target = dir.resolve("bridge-" + hash + ".jar");
     if (!Files.isRegularFile(target)) {
-      Path tmp = dir.resolve("bridge-" + hash + ".part");
-      Files.write(tmp, bytes);
-      Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      Path tmp = Files.createTempFile(dir, "bridge-" + hash + "-", ".part");
+      try {
+        Files.write(tmp, bytes);
+        try {
+          Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+          Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+      } finally {
+        Files.deleteIfExists(tmp);
+      }
       try (var list = Files.list(dir)) {
         list.filter(f -> f.getFileName().toString().startsWith("bridge-") && !f.equals(target))
             .forEach(f -> { try { Files.deleteIfExists(f); } catch (IOException ignored) {} });

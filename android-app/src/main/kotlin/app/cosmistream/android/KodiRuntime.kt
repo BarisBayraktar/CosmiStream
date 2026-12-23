@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream
  * streams directly in CosmiStream's built-in mpv player.
  */
 internal object KodiRuntime {
-    private const val SHIM_VERSION = 7
+    private const val SHIM_VERSION = 8
     private const val MAX_XML_BYTES = 16 * 1024 * 1024
     private const val MAX_ZIP_BYTES = 64L * 1024 * 1024
     private const val RUN_TIMEOUT_SEC = 35L
@@ -118,6 +118,8 @@ internal object KodiRuntime {
     private data class CachedMenu(val atMs: Long, val items: List<PluginItem>)
     private val menuCache = ConcurrentHashMap<String, CachedMenu>()
     private val lastSearchNoticeMap = ConcurrentHashMap<String, String>()
+    internal val pythonInitLock = Any()
+    private val extractLock = Any()
 
     @Volatile private var activeProxyProcess: Process? = null
 
@@ -126,6 +128,13 @@ internal object KodiRuntime {
         val p = activeProxyProcess
         activeProxyProcess = null
         if (p != null && p.isAlive) runCatching { p.destroyForcibly() }
+    }
+
+    @Synchronized
+    private fun replaceActiveProxy(proc: Process) {
+        val prev = activeProxyProcess
+        activeProxyProcess = proc
+        if (prev != null && prev !== proc && prev.isAlive) runCatching { prev.destroyForcibly() }
     }
 
     fun lastSearchNotice(addonId: String?): String =
@@ -249,7 +258,8 @@ internal object KodiRuntime {
         return installed
     }
 
-    fun ensureExtracted(ctx: Context, addon: KodiZipAddon, onStatus: ((String) -> Unit)? = null): File {
+    fun ensureExtracted(ctx: Context, addon: KodiZipAddon, onStatus: ((String) -> Unit)? = null): File = synchronized(extractLock) {
+        if (!KodiZipAddons.isValidAddonId(addon.id)) throw IOException("Invalid addon id: ${addon.id}")
         var addonDir = File(addonsDir(ctx), addon.id)
         if (!File(addonDir, "addon.xml").isFile) {
             val zp = File(addon.zipPath)
@@ -260,7 +270,7 @@ internal object KodiRuntime {
             addonDir = extractZipToRuntime(ctx, zp, addon.id)
         }
         resolveDependencies(ctx, addonDir, emptyList(), mutableSetOf(addon.id.lowercase(Locale.ROOT)), onStatus)
-        return addonDir
+        return@synchronized addonDir
     }
 
     /** Executes a Kodi Python plugin URL using Android's bundled Python 3 (`youtubedl-android`). */
@@ -273,8 +283,15 @@ internal object KodiRuntime {
     ): RunResult {
         val app = ctx.applicationContext
         return try {
+            if (!KodiZipAddons.isValidAddonId(addonId)) {
+                return errorResult("Invalid Kodi add-on id: $addonId")
+            }
             ensureShim(app)
-            val addonDir = File(addonsDir(app), addonId)
+            val baseAddons = addonsDir(app).canonicalFile
+            val addonDir = File(baseAddons, addonId).canonicalFile
+            if (!addonDir.path.startsWith(baseAddons.path + File.separator)) {
+                return errorResult("Invalid Kodi add-on path for $addonId")
+            }
             if (!File(addonDir, "addon.xml").isFile) {
                 return errorResult("Add-on files not found for $addonId. Try reinstalling the ZIP.")
             }
@@ -282,11 +299,11 @@ internal object KodiRuntime {
                 ?: return errorResult("No Python entry script found in $addonId/addon.xml.")
 
             // Ensure bundled Python 3 runtime from youtubedl-android is unpacked & ready
-            runCatching { YoutubeDL.getInstance().init(app) }
-            val pythonBin = File(app.applicationInfo.nativeLibraryDir, "libpython.so")
             val pyBase = File(app.noBackupFilesDir, "youtubedl-android/packages/python")
-            if (!pythonBin.isFile || !File(pyBase, "usr").isDirectory) {
-                return errorResult("Bundled Python 3 runtime is unavailable on this device.")
+            val pythonBin = File(app.applicationInfo.nativeLibraryDir, "libpython.so")
+            val initErr = ensurePythonRuntime(app, pythonBin, pyBase)
+            if (initErr != null) {
+                return errorResult(initErr)
             }
 
             val outFile = File.createTempFile("cosmi-kodi-", ".json", app.cacheDir)
@@ -346,11 +363,10 @@ internal object KodiRuntime {
                             }
                         }
                     }
-                    try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(100) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
                 }
                 if (keepAliveProxy && jsonText != null) {
-                    stopActiveProxy()
-                    activeProxyProcess = proc
+                    replaceActiveProxy(proc)
                     return parseRunResult(jsonText, logBuf.toString(Charsets.UTF_8.name()).trim())
                 }
                 if (proc.isAlive) {
@@ -369,7 +385,8 @@ internal object KodiRuntime {
                 runCatching { outFile.delete() }
             }
         } catch (ex: Exception) {
-            errorResult(ex.message ?: ex.javaClass.simpleName)
+            val rawMsg = ex.message ?: ex.javaClass.simpleName
+            errorResult(summarizePythonError(rawMsg), rawMsg)
         }
     }
 
@@ -395,8 +412,8 @@ internal object KodiRuntime {
             for (pair in headerBlob.toString().split("&")) {
                 val eq = pair.indexOf('=')
                 if (eq <= 0) continue
-                val k = urlDecode(pair.substring(0, eq)).trim()
-                val v = urlDecode(pair.substring(eq + 1)).trim()
+                val k = urlDecode(pair.substring(0, eq)).replace("\r", "").replace("\n", "").trim()
+                val v = urlDecode(pair.substring(eq + 1)).replace("\r", "").replace("\n", "").trim()
                 if (k.isEmpty() || v.isEmpty()) continue
                 when (k.lowercase(Locale.ROOT)) {
                     "user-agent" -> userAgent = v
@@ -667,12 +684,13 @@ internal object KodiRuntime {
         return KodiZipAddons.importZip(ctx) { ByteArrayInputStream(bytes) }
     }
 
-    private fun extractZipToRuntime(ctx: Context, zipFile: File, addonId: String): File {
+    private fun extractZipToRuntime(ctx: Context, zipFile: File, addonId: String): File = synchronized(extractLock) {
+        if (!KodiZipAddons.isValidAddonId(addonId)) throw IOException("Invalid addon id: $addonId")
         val base = addonsDir(ctx).canonicalFile
         base.mkdirs()
         val prefix = findAddonPrefixInZip(zipFile)
         val targetRoot = File(base, addonId).canonicalFile
-        if (!targetRoot.path.startsWith(base.path)) throw IOException("Invalid addon id: $addonId")
+        if (!targetRoot.path.startsWith(base.path + File.separator)) throw IOException("Invalid addon id: $addonId")
         targetRoot.mkdirs()
         var totalOut = 0L
         var entries = 0
@@ -689,7 +707,7 @@ internal object KodiRuntime {
                     } else name
                     if (rel.isBlank()) continue
                     val dest = File(targetRoot, rel).canonicalFile
-                    if (!dest.path.startsWith(targetRoot.path)) continue
+                    if (!dest.path.startsWith(targetRoot.path + File.separator)) continue
                     if (e.isDirectory) {
                         dest.mkdirs()
                     } else {
@@ -707,7 +725,7 @@ internal object KodiRuntime {
                 }
             }
         }
-        return targetRoot
+        return@synchronized targetRoot
     }
 
     private fun findAddonPrefixInZip(zipFile: File): String {
@@ -754,7 +772,7 @@ internal object KodiRuntime {
 
         for (depId in deps) {
             val key = depId.lowercase(Locale.ROOT)
-            if (key.startsWith("xbmc.") || key.startsWith("kodi.") || !visited.add(key)) continue
+            if (key.startsWith("xbmc.") || key.startsWith("kodi.") || !KodiZipAddons.isValidAddonId(depId) || !visited.add(key)) continue
             val existing = File(addonsDir(ctx), depId)
             if (File(existing, "addon.xml").isFile) {
                 resolveDependencies(ctx, existing, repoCatalog, visited, onStatus)
@@ -812,8 +830,11 @@ internal object KodiRuntime {
                     val attrs = parseAttrs(em.groupValues[1])
                     if (attrs["point"].equals("xbmc.python.module", ignoreCase = true)) {
                         val lib = clean(attrs["library"])
-                        val libPath = if (lib.isEmpty()) File(dir, "lib") else File(dir, lib)
-                        if (libPath.isDirectory) paths += libPath.absolutePath
+                        val dirCanon = dir.canonicalFile
+                        val libPath = (if (lib.isEmpty()) File(dirCanon, "lib") else File(dirCanon, lib)).canonicalFile
+                        if ((libPath == dirCanon || libPath.path.startsWith(dirCanon.path + File.separator)) && libPath.isDirectory) {
+                            paths += libPath.absolutePath
+                        }
                     }
                 }
             }
@@ -822,17 +843,21 @@ internal object KodiRuntime {
     }
 
     private fun findEntryPoint(addonDir: File): String? {
-        val xml = File(addonDir, "addon.xml").readText(Charsets.UTF_8)
+        val dirCanon = addonDir.canonicalFile
+        val xml = File(dirCanon, "addon.xml").readText(Charsets.UTF_8)
         for (em in EXT_TAG_RE.findAll(xml)) {
             val attrs = parseAttrs(em.groupValues[1])
             val pt = clean(attrs["point"]).lowercase(Locale.ROOT)
             if (pt == "xbmc.python.pluginsource" || pt == "xbmc.python.script") {
                 val lib = clean(attrs["library"])
-                if (lib.isNotEmpty() && File(addonDir, lib).isFile) return lib
+                if (lib.isNotEmpty()) {
+                    val candidate = File(dirCanon, lib).canonicalFile
+                    if (candidate.path.startsWith(dirCanon.path + File.separator) && candidate.isFile) return lib
+                }
             }
         }
         for (fallback in listOf("default.py", "addon.py", "main.py")) {
-            if (File(addonDir, fallback).isFile) return fallback
+            if (File(dirCanon, fallback).isFile) return fallback
         }
         return null
     }
@@ -902,19 +927,198 @@ internal object KodiRuntime {
         return l.startsWith("http://127.0.0.1:") || l.startsWith("http://localhost:")
     }
 
-    private fun summarizePythonError(log: String): String =
-        log.lines().asReversed().firstOrNull { it.isNotBlank() }?.trim() ?: "Kodi plugin failed to run."
+    /**
+     * Ensures `libpython.so` exists in `nativeLibraryDir` and `libpython.zip.so` is unpacked into [pyBase].
+     * First delegates to `YoutubeDL.init(app)` (so yt-dlp and Kodi share one copy), then falls back to a
+     * reflection-free ZIP+symlink extractor if `YoutubeDL.init` failed or left `pyBase/usr` missing.
+     * Returns null on success or a user-facing diagnostic error string on failure.
+     */
+    private fun ensurePythonRuntime(app: Context, pythonBin: File, pyBase: File): String? = synchronized(pythonInitLock) {
+        if (!pythonBin.isFile) {
+            return@synchronized "Bundled Python binary missing (${pythonBin.absolutePath}). Reinstall the matching ABI APK."
+        }
+        var initThrowable: Throwable? = null
+        if (!File(pyBase, "usr/lib").isDirectory) {
+            try {
+                YoutubeDL.getInstance().init(app)
+            } catch (t: Throwable) {
+                initThrowable = t
+            }
+        }
+        if (File(pyBase, "usr/lib").isDirectory) return@synchronized null
+
+        val zipFile = File(app.applicationInfo.nativeLibraryDir, "libpython.zip.so")
+        if (!zipFile.isFile) {
+            val detail = initThrowable?.let { " (${it.javaClass.simpleName}: ${it.message})" }.orEmpty()
+            return@synchronized "Bundled Python stdlib archive missing (${zipFile.absolutePath})$detail."
+        }
+        try {
+            extractUnixZip(zipFile, pyBase)
+        } catch (t: Throwable) {
+            val first = initThrowable?.let { "${it.javaClass.simpleName}: ${it.message}" }
+            val second = "${t.javaClass.simpleName}: ${t.message}"
+            return@synchronized "Failed to unpack Python 3 runtime: " + listOfNotNull(first, second).joinToString(" / ")
+        }
+        if (!File(pyBase, "usr/lib").isDirectory) {
+            return@synchronized "Python 3 runtime unpacked without usr/lib in ${pyBase.absolutePath}."
+        }
+        return@synchronized null
+    }
+
+    /**
+     * Reflection-free ZIP extractor that preserves Unix symlinks (from the ZIP central directory's external
+     * file attributes) using `android.system.Os.symlink`, falling back to copying symlink targets when needed.
+     */
+    internal fun extractUnixZip(zipFile: File, targetDir: File) {
+        val raw = zipFile.readBytes()
+        val symlinkNames = parseZipSymlinkEntries(raw)
+        if (targetDir.exists()) targetDir.deleteRecursively()
+        targetDir.mkdirs()
+        val baseCanonical = targetDir.canonicalFile
+        val pendingSymlinks = ArrayList<Pair<File, String>>()
+        val buf = ByteArray(16 * 1024)
+        var entries = 0
+        var totalOut = 0L
+        ZipInputStream(ByteArrayInputStream(raw)).use { zis ->
+            while (entries++ < 16000) {
+                val e = zis.nextEntry ?: break
+                val name = e.name.replace('\\', '/')
+                if (name.isBlank() || name.startsWith("/") || ".." in name) continue
+                val dest = File(baseCanonical, name)
+                if (!dest.canonicalPath.startsWith(baseCanonical.path + File.separator) && dest.canonicalPath != baseCanonical.path) {
+                    continue
+                }
+                when {
+                    e.isDirectory -> dest.mkdirs()
+                    name in symlinkNames -> {
+                        val target = readCappedBytes(zis, 4096).toString(Charsets.UTF_8).trim()
+                        if (target.isNotEmpty() && !target.startsWith("/")) {
+                            val resolved = File(dest.parentFile ?: baseCanonical, target).canonicalFile
+                            if (resolved.path.startsWith(baseCanonical.path + File.separator)) {
+                                pendingSymlinks += dest to target
+                            }
+                        }
+                    }
+                    else -> {
+                        dest.parentFile?.mkdirs()
+                        dest.outputStream().use { out ->
+                            while (true) {
+                                val n = zis.read(buf)
+                                if (n < 0) break
+                                totalOut += n
+                                if (totalOut > 256L * 1024 * 1024) throw IOException("Uncompressed Python archive exceeds limit")
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        if (name.contains(".so")) dest.setExecutable(true, false)
+                    }
+                }
+            }
+        }
+        for ((linkFile, target) in pendingSymlinks) {
+            linkFile.parentFile?.mkdirs()
+            if (linkFile.exists()) linkFile.delete()
+            val linked = runCatching {
+                android.system.Os.symlink(target, linkFile.absolutePath)
+                true
+            }.getOrDefault(false)
+            if (!linked) {
+                val resolved = File(linkFile.parentFile, target)
+                if (resolved.isFile) resolved.copyTo(linkFile, overwrite = true)
+            }
+        }
+    }
+
+    /** Reads the ZIP central directory to identify Unix symlink entries (`(extAttr >>> 16) & 0170000 == 0120000`). */
+    internal fun parseZipSymlinkEntries(zipBytes: ByteArray): Set<String> {
+        val symlinks = HashSet<String>()
+        if (zipBytes.size < 22) return symlinks
+        // Locate End of Central Directory signature 0x06054b50 scanning backwards from the end.
+        var eocd = -1
+        val minPos = maxOf(0, zipBytes.size - 65557)
+        for (i in zipBytes.size - 22 downTo minPos) {
+            if (zipBytes[i] == 0x50.toByte() && zipBytes[i + 1] == 0x4b.toByte() &&
+                zipBytes[i + 2] == 0x05.toByte() && zipBytes[i + 3] == 0x06.toByte()
+            ) {
+                eocd = i
+                break
+            }
+        }
+        if (eocd < 0) return symlinks
+        fun u16(off: Int): Int = (zipBytes[off].toInt() and 0xFF) or ((zipBytes[off + 1].toInt() and 0xFF) shl 8)
+        fun u32(off: Int): Long =
+            (zipBytes[off].toLong() and 0xFFL) or
+                ((zipBytes[off + 1].toLong() and 0xFFL) shl 8) or
+                ((zipBytes[off + 2].toLong() and 0xFFL) shl 16) or
+                ((zipBytes[off + 3].toLong() and 0xFFL) shl 24)
+        val cdSize = u32(eocd + 12).toInt()
+        val cdOffset = u32(eocd + 16).toInt()
+        if (cdOffset < 0 || cdSize <= 0 || cdOffset + cdSize > zipBytes.size) return symlinks
+        var p = cdOffset
+        val end = cdOffset + cdSize
+        while (p + 46 <= end) {
+            if (zipBytes[p] != 0x50.toByte() || zipBytes[p + 1] != 0x4b.toByte() ||
+                zipBytes[p + 2] != 0x01.toByte() || zipBytes[p + 3] != 0x02.toByte()
+            ) break
+            val nameLen = u16(p + 28)
+            val extraLen = u16(p + 30)
+            val commentLen = u16(p + 32)
+            val extAttr = u32(p + 38)
+            if (p + 46 + nameLen > end) break
+            val mode = ((extAttr ushr 16) and 0xF000L).toInt()
+            if (mode == 0xA000) {
+                val name = String(zipBytes, p + 46, nameLen, Charsets.UTF_8).replace('\\', '/')
+                symlinks += name
+            }
+            p += 46 + nameLen + extraLen + commentLen
+        }
+        return symlinks
+    }
+
+    internal fun summarizePythonError(log: String): String {
+        val lower = log.lowercase(Locale.ROOT)
+        if ("cannot link executable" in lower || "couldn't map" in lower ||
+            "deny_execute_app_data_file" in lower ||
+            ("permission denied" in lower && (".so" in lower || "libpython" in lower || "segment" in lower))
+        ) {
+            return "Blocked by OS Exploit Protection (Dynamic Code Loading via storage). " +
+                "On GrapheneOS: open App info → CosmiStream → Exploit protection → enable " +
+                "\"Dynamic code loading via storage\", then tap Retry."
+        }
+        return log.lines().asReversed().firstOrNull { it.isNotBlank() }?.trim() ?: "Kodi plugin failed to run."
+    }
+
+    private fun readCappedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (out.size() + n > maxBytes) throw IOException("Decompressed payload exceeds $maxBytes byte limit")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun isAllowedDownloadUrl(urlStr: String): Boolean {
+        val u = runCatching { URL(urlStr) }.getOrNull() ?: return false
+        val scheme = u.protocol.lowercase(Locale.ROOT)
+        if (scheme == "https") return true
+        val host = u.host.lowercase(Locale.ROOT)
+        return scheme == "http" && (host == "127.0.0.1" || host == "localhost")
+    }
 
     private fun fetchXmlMaybeGzip(url: String): String {
         val raw = fetchBytes(url, MAX_XML_BYTES, "application/gzip, application/xml, text/xml, */*")
         return if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
-            GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes().toString(Charsets.UTF_8) }
+            GZIPInputStream(ByteArrayInputStream(raw)).use { readCappedBytes(it, MAX_XML_BYTES).toString(Charsets.UTF_8) }
         } else raw.toString(Charsets.UTF_8)
     }
 
     private fun fetchBytes(urlStr: String, maxBytes: Int, accept: String): ByteArray {
         var current = urlStr
         for (hop in 0 until 6) {
+            if (!isAllowedDownloadUrl(current)) throw IOException("Refusing non-HTTPS add-on download URL: $current")
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 20_000
@@ -963,7 +1167,7 @@ internal object KodiRuntime {
                         val depth = name.split('/').size
                         if (depth <= 4 && depth < bestDepth) {
                             bestDepth = depth
-                            best = zis.readBytes().toString(Charsets.UTF_8)
+                            best = readCappedBytes(zis, 2 * 1024 * 1024).toString(Charsets.UTF_8)
                             if (depth <= 2) break
                         }
                     }
@@ -1234,8 +1438,10 @@ def flush():
         "notices": NOTICES,
         "error": ERROR,
     }
-    with open(out, "w", encoding="utf-8") as f:
+    tmp = out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, out)
 """
 
     private const val PY_XBMC = """

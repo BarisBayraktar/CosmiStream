@@ -26,7 +26,9 @@ object BackupManager {
         val createdAt: String,
         val profilesCount: Int,
         val libraryCount: Int,
-        val addonsCount: Int
+        val addonsCount: Int,
+        val cloudStreamCount: Int = 0,
+        val kodiCount: Int = 0
     )
 
     data class AutoBackupEntry(
@@ -36,7 +38,7 @@ object BackupManager {
     )
 
     fun backupsDir(context: Context): File {
-        val base = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups")
+        val base = File(context.filesDir, "backups")
         if (!base.exists()) base.mkdirs()
         return base
     }
@@ -44,11 +46,14 @@ object BackupManager {
     private fun isSensitiveKey(key: String): Boolean {
         val k = key.lowercase(Locale.ROOT)
         return k.contains("token") || k.contains("secret") || k.contains("password") ||
+            k == "wt_pass" || k == "wt.pass" || k.endsWith("_pass") || k.endsWith(".pass") ||
             k.contains("api_key") || k.contains("apikey") || k.startsWith("trakt_") ||
             k.startsWith("jf_token") || k.startsWith("notifier_")
     }
 
-    fun createBackupJson(prefs: SharedPreferences, appVersion: String): String {
+    private const val MAX_EMBEDDED_KODI_ZIP_BYTES = 4 * 1024 * 1024
+
+    fun createBackupJson(prefs: SharedPreferences, appVersion: String, context: Context? = null): String {
         val root = JSONObject()
         root.put("format", FORMAT)
         root.put("version", VERSION)
@@ -67,6 +72,59 @@ object BackupManager {
         root.put("library", JSONArray(library))
         root.put("watched", JSONArray(watched))
         root.put("addonUrls", JSONArray(addons))
+
+        if (context != null) {
+            val csReposArr = JSONArray()
+            for (r in app.cosmistream.android.cs.CsRepos.loadRepos(context)) {
+                csReposArr.put(JSONObject().apply {
+                    put("url", r.url)
+                    put("name", r.name)
+                    put("description", r.description)
+                    put("pluginLists", JSONArray(r.pluginLists))
+                    put("enabled", r.enabled)
+                })
+            }
+            if (csReposArr.length() > 0) root.put("cloudStreamRepos", csReposArr)
+
+            val csPluginsArr = JSONArray()
+            for (p in app.cosmistream.android.cs.CsRepos.loadInstalled(context)) {
+                csPluginsArr.put(JSONObject().apply {
+                    put("internalName", p.internalName)
+                    put("name", p.name)
+                    put("description", p.description)
+                    put("version", p.version)
+                    put("url", p.url)
+                    put("iconUrl", p.iconUrl)
+                    put("language", p.language)
+                    put("tvTypes", JSONArray(p.tvTypes))
+                    put("status", p.status)
+                    put("repoName", p.repoName)
+                })
+            }
+            if (csPluginsArr.length() > 0) root.put("cloudStreamPlugins", csPluginsArr)
+
+            val kodiArr = JSONArray()
+            for (kz in KodiZipAddons.loadInstalled(context)) {
+                kodiArr.put(JSONObject().apply {
+                    put("id", kz.id)
+                    put("name", kz.name)
+                    put("version", kz.version)
+                    put("provider", kz.provider)
+                    put("description", kz.description)
+                    put("provides", JSONArray(kz.provides))
+                    put("repoInfoUrl", kz.repoInfoUrl)
+                    put("repoDatadirUrl", kz.repoDatadirUrl)
+                    put("enabled", kz.enabled)
+                    val zf = File(kz.zipPath)
+                    if (kz.zipPath.isNotBlank() && zf.isFile && zf.length() in 1..MAX_EMBEDDED_KODI_ZIP_BYTES) {
+                        runCatching {
+                            put("zipBase64", android.util.Base64.encodeToString(zf.readBytes(), android.util.Base64.NO_WRAP))
+                        }
+                    }
+                })
+            }
+            if (kodiArr.length() > 0) root.put("kodiAddons", kodiArr)
+        }
 
         val androidPrefs = JSONObject()
         for ((key, value) in prefs.all) {
@@ -92,17 +150,50 @@ object BackupManager {
 
     fun inspectBackup(rawJson: String): Summary {
         val root = parseBackup(rawJson)
+        val csCount = (root.optJSONArray("cloudStreamRepos")?.length() ?: 0) +
+            (root.optJSONArray("cloudStreamPlugins")?.length() ?: 0)
+        val kodiCount = root.optJSONArray("kodiAddons")?.length() ?: 0
         return Summary(
             platform = root.optString("platform", "unknown"),
             appVersion = root.optString("appVersion", "?"),
             createdAt = root.optString("createdAt", ""),
             profilesCount = root.optJSONArray("profiles")?.length() ?: 0,
             libraryCount = root.optJSONArray("library")?.length() ?: 0,
-            addonsCount = root.optJSONArray("addonUrls")?.length() ?: 0
+            addonsCount = root.optJSONArray("addonUrls")?.length() ?: 0,
+            cloudStreamCount = csCount,
+            kodiCount = kodiCount
         )
     }
 
-    fun restoreBackup(prefs: SharedPreferences, rawJson: String): Summary {
+    /** Returns any CloudStream plugins present in [rawJson] whose .cs3 files should be re-downloaded in the background. */
+    fun extractBackedUpCloudStreamPlugins(rawJson: String): List<app.cosmistream.android.cs.CsRepos.Plugin> {
+        val root = runCatching { parseBackup(rawJson) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("cloudStreamPlugins") ?: return emptyList()
+        val out = ArrayList<app.cosmistream.android.cs.CsRepos.Plugin>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val internal = o.optString("internalName").trim()
+            val url = o.optString("url").trim()
+            if (internal.isEmpty() || url.isEmpty()) continue
+            val tvTypes = ArrayList<String>()
+            o.optJSONArray("tvTypes")?.let { t -> for (j in 0 until t.length()) t.optString(j).takeIf { it.isNotBlank() }?.let { tvTypes += it } }
+            out += app.cosmistream.android.cs.CsRepos.createPlugin(
+                internal,
+                o.optString("name", internal).ifBlank { internal },
+                o.optString("description", ""),
+                o.optInt("version", 1),
+                url,
+                o.optString("iconUrl", ""),
+                o.optString("language", ""),
+                tvTypes,
+                o.optInt("status", 1),
+                o.optString("repoName", "")
+            )
+        }
+        return out
+    }
+
+    fun restoreBackup(prefs: SharedPreferences, rawJson: String, context: Context? = null): Summary {
         val root = parseBackup(rawJson)
         val ed = prefs.edit()
         val androidPrefs = root.optJSONObject("androidPrefs")
@@ -145,6 +236,65 @@ object BackupManager {
             root.optString("themeId").takeIf { it.isNotBlank() }?.let { ed.putString("theme_id", it) }
         }
         ed.apply()
+
+        if (context != null) {
+            // Restore CloudStream repositories
+            root.optJSONArray("cloudStreamRepos")?.let { arr ->
+                val repos = ArrayList<app.cosmistream.android.cs.CsRepos.Repo>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val u = o.optString("url").trim()
+                    if (u.isEmpty()) continue
+                    val lists = ArrayList<String>()
+                    o.optJSONArray("pluginLists")?.let { pl ->
+                        for (j in 0 until pl.length()) pl.optString(j).takeIf { it.isNotBlank() }?.let { lists += it }
+                    }
+                    repos += app.cosmistream.android.cs.CsRepos.createRepo(
+                        u, o.optString("name", u).ifBlank { u }, o.optString("description", ""),
+                        lists, o.optBoolean("enabled", true)
+                    )
+                }
+                if (repos.isNotEmpty()) runCatching { app.cosmistream.android.cs.CsRepos.restoreRepos(context, repos) }
+            }
+            // Restore Kodi add-ons & repositories (including embedded ZIP payloads when present)
+            root.optJSONArray("kodiAddons")?.let { arr ->
+                val existing = KodiZipAddons.loadInstalled(context).toMutableList()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim()
+                    if (!KodiZipAddons.isValidAddonId(id)) continue
+                    val b64 = o.optString("zipBase64").trim()
+                    if (b64.isNotEmpty()) {
+                        runCatching {
+                            val zipBytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                            if (zipBytes.size in 4..MAX_EMBEDDED_KODI_ZIP_BYTES) {
+                                val imported = KodiZipAddons.importZip(context) { java.io.ByteArrayInputStream(zipBytes) }
+                                existing.removeAll { it.id.equals(imported.id, ignoreCase = true) }
+                                existing += imported.copy(enabled = o.optBoolean("enabled", true))
+                            }
+                        }
+                    } else if (existing.none { it.id.equals(id, ignoreCase = true) }) {
+                        val provides = ArrayList<String>()
+                        o.optJSONArray("provides")?.let { pa ->
+                            for (j in 0 until pa.length()) pa.optString(j).takeIf { it.isNotBlank() }?.let { provides += it }
+                        }
+                        existing += KodiZipAddon(
+                            id = id,
+                            name = o.optString("name", id).ifBlank { id },
+                            version = o.optString("version", ""),
+                            provider = o.optString("provider", ""),
+                            description = o.optString("description", ""),
+                            provides = provides,
+                            repoInfoUrl = o.optString("repoInfoUrl", ""),
+                            repoDatadirUrl = o.optString("repoDatadirUrl", ""),
+                            zipPath = "",
+                            enabled = o.optBoolean("enabled", true)
+                        )
+                    }
+                }
+                KodiZipAddons.saveInstalled(context, existing)
+            }
+        }
         return inspectBackup(rawJson)
     }
 
@@ -163,7 +313,7 @@ object BackupManager {
             val dir = backupsDir(context)
             val ts = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(now))
             val out = File(dir, "auto-$ts.json")
-            out.writeText(createBackupJson(prefs, appVersion), Charsets.UTF_8)
+            out.writeText(createBackupJson(prefs, appVersion, context), Charsets.UTF_8)
             pruneAutoBackups(dir)
             prefs.edit().putLong("backup_last_at", now).apply()
             out
@@ -174,7 +324,7 @@ object BackupManager {
         val dir = backupsDir(context)
         val ts = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
         val out = File(dir, "cosmistream-backup-$ts.json")
-        out.writeText(createBackupJson(prefs, appVersion), Charsets.UTF_8)
+        out.writeText(createBackupJson(prefs, appVersion, context), Charsets.UTF_8)
         return out
     }
 

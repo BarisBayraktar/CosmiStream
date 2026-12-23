@@ -37,7 +37,13 @@ public final class SniBypass {
 
   private SniBypass() {}
 
+  private static volatile Boolean userEnabled = null;
+
+  public static void setEnabled(boolean on) { userEnabled = on; }
+
   public static boolean enabled() {
+    Boolean u = userEnabled;
+    if (u != null) return u;
     String p = System.getProperty("cosmistream.sniBypass");
     if (p != null) return !p.equalsIgnoreCase("false") && !p.equals("0");
     String e = System.getenv("COSMISTREAM_SNI_BYPASS");
@@ -89,7 +95,12 @@ public final class SniBypass {
       if (r.status() / 100 == 3) {
         List<String> loc = r.headers().get("location");
         if (loc == null || loc.isEmpty()) return r;
-        current = URI.create(current).resolve(loc.get(0).trim()).toString();
+        URI next = URI.create(current).resolve(loc.get(0).trim());
+        String sc = next.getScheme();
+        if (sc == null || (!"http".equalsIgnoreCase(sc) && !"https".equalsIgnoreCase(sc))) {
+          throw new IOException("Refusing non-HTTP redirect: " + next);
+        }
+        current = next.toString();
         continue;
       }
       return r;

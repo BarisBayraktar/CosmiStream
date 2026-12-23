@@ -77,6 +77,64 @@ final class BackupManager {
     root.put("watched", watched);
     root.put("addonUrls", addonUrls);
 
+    // Portable CloudStream repositories & installed plugin metadata
+    List<Object> csRepos = new ArrayList<>();
+    for (CloudStreamRepos.Repo r : CloudStreamRepos.loadRepos(configDir)) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("url", r.url());
+      m.put("name", r.name());
+      m.put("description", r.description());
+      m.put("pluginLists", new ArrayList<Object>(r.pluginLists()));
+      m.put("enabled", r.enabled());
+      csRepos.add(m);
+    }
+    if (!csRepos.isEmpty()) root.put("cloudStreamRepos", csRepos);
+
+    List<Object> csPlugins = new ArrayList<>();
+    for (CloudStreamRepos.Plugin p : CloudStreamRepos.loadInstalled(configDir)) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("internalName", p.internalName());
+      m.put("name", p.name());
+      m.put("description", p.description());
+      m.put("version", p.version());
+      m.put("url", p.url());
+      m.put("iconUrl", p.iconUrl());
+      m.put("language", p.language());
+      m.put("tvTypes", new ArrayList<Object>(p.tvTypes()));
+      m.put("status", p.status());
+      m.put("repoName", p.repoName());
+      csPlugins.add(m);
+    }
+    if (!csPlugins.isEmpty()) root.put("cloudStreamPlugins", csPlugins);
+
+    // Portable Kodi add-ons & repositories (embed ZIP bytes when <= 4 MB so repos & plugins restore offline)
+    List<Object> kodiList = new ArrayList<>();
+    for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(configDir)) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("id", kz.id());
+      m.put("name", kz.name());
+      m.put("version", kz.version());
+      m.put("provider", kz.provider());
+      m.put("description", kz.description());
+      m.put("provides", new ArrayList<Object>(kz.provides()));
+      m.put("repoInfoUrl", kz.repoInfoUrl());
+      m.put("repoDatadirUrl", kz.repoDatadirUrl());
+      m.put("enabled", kz.enabled());
+      if (kz.zipPath() != null && !kz.zipPath().isBlank()) {
+        Path zp = Path.of(kz.zipPath());
+        if (Files.isRegularFile(zp)) {
+          try {
+            long sz = Files.size(zp);
+            if (sz > 0 && sz <= 4L * 1024 * 1024) {
+              m.put("zipBase64", java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(zp)));
+            }
+          } catch (IOException ignored) {}
+        }
+      }
+      kodiList.add(m);
+    }
+    if (!kodiList.isEmpty()) root.put("kodiAddons", kodiList);
+
     Map<String, Object> desktopFiles = new LinkedHashMap<>();
     for (String name : TOP_FILES) {
       Path f = configDir.resolve(name);
@@ -162,7 +220,7 @@ final class BackupManager {
     int profiles = listSize(root.get("profiles"));
     int library = listSize(root.get("library"));
     int watched = listSize(root.get("watched"));
-    int addons = listSize(root.get("addonUrls"));
+    int addons = listSize(root.get("addonUrls")) + listSize(root.get("cloudStreamRepos")) + listSize(root.get("kodiAddons"));
     int themes = 0;
     Map<String, Object> df = Json.obj(root.get("desktopFiles"));
     if (df != null) {
@@ -206,6 +264,69 @@ final class BackupManager {
       writeLinesIfPresent(configDir.resolve("addons.txt"), root.get("addonUrls"));
     }
 
+    // Restore CloudStream repositories (portable across Desktop & Android)
+    List<Object> csReposRaw = Json.arr(root.get("cloudStreamRepos"));
+    if (csReposRaw != null && !csReposRaw.isEmpty()) {
+      List<CloudStreamRepos.Repo> merged = new ArrayList<>(CloudStreamRepos.loadRepos(configDir));
+      for (Object o : csReposRaw) {
+        Map<String, Object> m = Json.obj(o);
+        if (m == null) continue;
+        String u = Json.str(m, "url");
+        if (u == null || u.isBlank()) continue;
+        List<String> lists = new ArrayList<>();
+        List<Object> pl = Json.arr(m.get("pluginLists"));
+        if (pl != null) for (Object x : pl) if (x instanceof String s && !s.isBlank()) lists.add(s);
+        CloudStreamRepos.Repo r = new CloudStreamRepos.Repo(
+            u.trim(), nz(Json.str(m, "name"), u.trim()), nz(Json.str(m, "description"), ""),
+            1, lists, !Boolean.FALSE.equals(m.get("enabled")));
+        merged.removeIf(cur -> cur.url().equalsIgnoreCase(r.url()));
+        merged.add(r);
+      }
+      CloudStreamRepos.saveRepos(configDir, merged);
+    }
+
+    // Restore Kodi add-ons & repositories (including embedded ZIP payloads when present)
+    List<Object> kodiRaw = Json.arr(root.get("kodiAddons"));
+    if (kodiRaw != null && !kodiRaw.isEmpty()) {
+      List<KodiZipAddons.KodiZipAddon> merged = new ArrayList<>(KodiZipAddons.loadInstalled(configDir));
+      for (Object o : kodiRaw) {
+        Map<String, Object> m = Json.obj(o);
+        if (m == null) continue;
+        String id = Json.str(m, "id");
+        if (!KodiZipAddons.isValidAddonId(id)) continue;
+        String b64 = Json.str(m, "zipBase64");
+        if (b64 != null && !b64.isBlank()) {
+          try {
+            byte[] zipBytes = java.util.Base64.getDecoder().decode(b64.trim());
+            if (zipBytes.length >= 4 && zipBytes.length <= 4 * 1024 * 1024) {
+              Path tmp = Files.createTempFile("cosmi-kodi-restore-", ".zip");
+              try {
+                Files.write(tmp, zipBytes);
+                KodiZipAddons.KodiZipAddon imported = KodiZipAddons.importZip(configDir, tmp);
+                merged.removeIf(cur -> cur.id().equalsIgnoreCase(imported.id()));
+                merged.add(new KodiZipAddons.KodiZipAddon(
+                    imported.id(), imported.name(), imported.version(), imported.provider(),
+                    imported.description(), imported.provides(), imported.repoInfoUrl(),
+                    imported.repoDatadirUrl(), imported.zipPath(), !Boolean.FALSE.equals(m.get("enabled"))));
+              } finally {
+                Files.deleteIfExists(tmp);
+              }
+            }
+          } catch (Exception ignored) {}
+        } else if (merged.stream().noneMatch(cur -> cur.id().equalsIgnoreCase(id))) {
+          List<String> provs = new ArrayList<>();
+          List<Object> pa = Json.arr(m.get("provides"));
+          if (pa != null) for (Object x : pa) if (x instanceof String s && !s.isBlank()) provs.add(s);
+          merged.add(new KodiZipAddons.KodiZipAddon(
+              id, nz(Json.str(m, "name"), id), nz(Json.str(m, "version"), ""),
+              nz(Json.str(m, "provider"), ""), nz(Json.str(m, "description"), ""),
+              provs, nz(Json.str(m, "repoInfoUrl"), ""), nz(Json.str(m, "repoDatadirUrl"), ""),
+              "", !Boolean.FALSE.equals(m.get("enabled"))));
+        }
+      }
+      KodiZipAddons.saveInstalled(configDir, merged);
+    }
+
     return Json.str(root, "themeId");
   }
 
@@ -213,7 +334,7 @@ final class BackupManager {
     String raw = Files.readString(file, StandardCharsets.UTF_8);
     Map<String, Object> root;
     try {
-      root = Json.obj(Json.parse(raw, 8 * 1024 * 1024));
+      root = Json.obj(Json.parse(raw, 32 * 1024 * 1024));
     } catch (Json.ParseException ex) {
       throw new IOException("Invalid backup JSON: " + ex.getMessage(), ex);
     }
@@ -243,8 +364,11 @@ final class BackupManager {
   private static String stripSensitiveProps(String content) {
     StringBuilder sb = new StringBuilder();
     for (String line : content.split("\\r?\\n")) {
-      String lower = line.toLowerCase(Locale.ROOT);
-      if (lower.contains("token") || lower.contains("secret") || lower.contains("password") || lower.contains("apikey") || lower.contains("api_key")) {
+      int eq = line.indexOf('=');
+      String key = (eq > 0 ? line.substring(0, eq) : line).trim().toLowerCase(Locale.ROOT);
+      if (key.contains("token") || key.contains("secret") || key.contains("password")
+          || key.equals("wt.pass") || key.equals("wt_pass") || key.endsWith(".pass") || key.endsWith("_pass")
+          || key.contains("apikey") || key.contains("api_key")) {
         continue;
       }
       sb.append(line).append('\n');

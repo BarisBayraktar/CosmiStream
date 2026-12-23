@@ -571,7 +571,7 @@ internal class JellyfinClient(
         try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 30_000
-            conn.instanceFollowRedirects = true
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", userAgent)
             conn.setRequestProperty("Authorization", authHeader(s.token))
             conn.setRequestProperty("X-Emby-Token", quoteParam(s.token))
@@ -738,7 +738,7 @@ internal class JellyfinClient(
             conn.requestMethod = method
             conn.connectTimeout = 10_000
             conn.readTimeout = 20_000
-            conn.instanceFollowRedirects = true
+            conn.instanceFollowRedirects = false
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", userAgent)
@@ -814,8 +814,14 @@ internal class JellyfinClient(
          */
         fun normalizeServer(raw: String): String {
             var s = raw.trim()
-            if (s.isEmpty()) throw JellyfinException("Enter the server address, e.g. http://192.168.1.10:8096")
-            if (!s.contains("://")) s = "http://$s"
+            if (s.isEmpty()) throw JellyfinException("Enter the server address, e.g. https://jellyfin.example.com or http://192.168.1.10:8096")
+            if (!s.contains("://")) {
+                val bareHost = s.substringBefore('/').substringBefore(':').lowercase()
+                val lan = bareHost == "localhost" || bareHost.endsWith(".local") || bareHost.endsWith(".lan") ||
+                    bareHost.startsWith("127.") || bareHost.startsWith("10.") || bareHost.startsWith("192.168.") ||
+                    Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(bareHost) || bareHost.startsWith("[")
+                s = (if (lan) "http://" else "https://") + s
+            }
             val uri = try { URI(s) } catch (e: Exception) { throw JellyfinException("That server address isn't valid", cause = e) }
             val scheme = uri.scheme?.lowercase()
             if (scheme != "http" && scheme != "https") throw JellyfinException("The address must start with http:// or https://")

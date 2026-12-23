@@ -83,6 +83,8 @@ public final class CosmiStream {
   private int addonCatalogGen = 0;
   /** Bumped every time a Details page builds its stream list; late add-on results for an older page are dropped. */
   private int streamsGen = 0;
+  /** Bumped on navigation and new playback requests so slow Kodi/CloudStream resolves don't open stale media. */
+  private int playGen = 0;
   private final List<MediaCatalog.WebSourceItem> webSources = loadWebSources();
 
   private String profile = "Default";
@@ -350,14 +352,38 @@ public final class CosmiStream {
         System.err.println("Failed to load preferences: " + ex.getMessage());
       }
     }
+    SniBypass.setEnabled(!"false".equalsIgnoreCase(p.getProperty("cloudstream.sniBypass", "true")));
     return p;
   }
 
   void savePrefs() {
     try {
       Files.createDirectories(CONFIG_DIR);
-      try (OutputStream out = Files.newOutputStream(PLAYBACK_PREFS_FILE)) {
-        prefs.store(out, "CosmiStream settings");
+      Path tmp;
+      try {
+        tmp = Files.createTempFile(CONFIG_DIR, ".playback-", ".tmp",
+            java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+      } catch (UnsupportedOperationException ignored) {
+        tmp = Files.createTempFile(CONFIG_DIR, ".playback-", ".tmp");
+      }
+      try {
+        try (OutputStream out = Files.newOutputStream(tmp)) {
+          prefs.store(out, "CosmiStream settings");
+        }
+        try {
+          Files.move(tmp, PLAYBACK_PREFS_FILE,
+              java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+              java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException ignored) {
+          Files.move(tmp, PLAYBACK_PREFS_FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        try {
+          Files.setPosixFilePermissions(PLAYBACK_PREFS_FILE,
+              java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException ignored) {}
+      } finally {
+        try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
       }
     } catch (IOException ex) {
       showError("Could not save settings:\n" + ex.getMessage());
@@ -2904,6 +2930,8 @@ public final class CosmiStream {
 
   void navigateTo(String pageName) {
     if (quickLook != null) quickLook.hide();
+    streamsGen++;
+    playGen++;
     activePage = pageName;
     detailsItemId = null;
     customPage = false;
@@ -3305,29 +3333,38 @@ public final class CosmiStream {
 
   private void playKodiDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                         KodiRuntime.DiscoveredStream ds) {
+    int gen = ++playGen;
     String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
     PlayerOverlay.Context ctx = continueContext(item, episode);
-    if (ds.item().isDirectStream() && !ds.item().folder()) {
-      playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(),
-          KodiRuntime.toPlayerSource(ds.item(), ds.addonName()), null, ctx);
-      return;
-    }
     toast("Resolving " + ds.addonName() + "\u2026", null, null);
     Thread t = new Thread(() -> {
       try {
-        PlayerOverlay.Source resolved = KodiRuntime.resolveToPlayable(
-            CONFIG_DIR, ds.addonId(), ds.addonName(), ds.item(), (heading, options) -> {
-              final Integer[] picked = {null};
-              try {
-                SwingUtilities.invokeAndWait(() -> picked[0] = kodiBrowser.promptSelect(heading, options));
-              } catch (Exception ignored) {}
-              return picked[0];
-            });
-        if (resolved == null) return; // user cancelled picker
-        SwingUtilities.invokeLater(() ->
-            playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(), resolved, null, ctx));
+        PlayerOverlay.Source resolved;
+        if (ds.item().isDirectStream() && !ds.item().folder()) {
+          resolved = KodiRuntime.toPlayerSource(ds.item(), ds.addonName());
+        } else {
+          resolved = KodiRuntime.resolveToPlayable(
+              CONFIG_DIR, ds.addonId(), ds.addonName(), ds.item(), (heading, options) -> {
+                final Integer[] picked = {null};
+                try {
+                  SwingUtilities.invokeAndWait(() -> {
+                    if (gen != playGen) return;
+                    picked[0] = kodiBrowser.promptSelect(heading, options);
+                  });
+                } catch (Exception ignored) {}
+                return picked[0];
+              });
+        }
+        if (resolved == null) return; // user cancelled picker or moved away
+        SwingUtilities.invokeLater(() -> {
+          if (gen != playGen) return;
+          playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(), resolved, null, ctx);
+        });
       } catch (Exception ex) {
-        SwingUtilities.invokeLater(() -> showError("Couldn't play from " + ds.addonName() + ":\n" + ex.getMessage()));
+        SwingUtilities.invokeLater(() -> {
+          if (gen != playGen) return;
+          showError("Couldn't play from " + ds.addonName() + ":\n" + ex.getMessage());
+        });
       }
     }, "kodi-resolve-play");
     t.setDaemon(true);
@@ -3336,16 +3373,22 @@ public final class CosmiStream {
 
   private void playCloudStreamDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                                CloudStreamStreamer.DiscoveredStream ds) {
+    int gen = ++playGen;
     String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
     PlayerOverlay.Context ctx = continueContext(item, episode);
     toast("Resolving " + ds.pluginName() + "\u2026", null, null);
     Thread t = new Thread(() -> {
       try {
         PlayerOverlay.Source resolved = CloudStreamStreamer.resolveToPlayable(ds);
-        SwingUtilities.invokeLater(() ->
-            playInApp(playTitle, ds.pluginName() + " \u00B7 " + ds.title(), resolved, null, ctx));
+        SwingUtilities.invokeLater(() -> {
+          if (gen != playGen) return;
+          playInApp(playTitle, ds.pluginName() + " \u00B7 " + ds.title(), resolved, null, ctx);
+        });
       } catch (Exception ex) {
-        SwingUtilities.invokeLater(() -> showError("Couldn't play from " + ds.pluginName() + ":\n" + ex.getMessage()));
+        SwingUtilities.invokeLater(() -> {
+          if (gen != playGen) return;
+          showError("Couldn't play from " + ds.pluginName() + ":\n" + ex.getMessage());
+        });
       }
     }, "cloudstream-resolve-play");
     t.setDaemon(true);
@@ -5958,6 +6001,8 @@ public final class CosmiStream {
 
   void showDetailsPage(MediaCatalog.MediaCard requested, int requestedSeason, MediaCatalog.EpisodeItem selectedEpisode) {
     if (quickLook != null) quickLook.hide();
+    streamsGen++;
+    playGen++;
     // A stream is likely picked next: get the torrent session's DHT going now rather than on the first play.
     // Only for people who stream torrents (no BitTorrent traffic for those who never do).
     if ("true".equals(prefs.getProperty("torrent.used"))) {
@@ -6140,7 +6185,7 @@ public final class CosmiStream {
       for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
         if (CloudStreamStreamer.supportsMediaType(cp, isSeries)) installedCloudStream.add(cp);
       }
-      Set<String> kodiSearching = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
+      Map<String, String> kodiSearching = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
       Set<String> kodiFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
       Set<String> csFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
       String[] streamsNote = {null};
@@ -6184,9 +6229,11 @@ public final class CosmiStream {
         // Show subtle searching notice while Kodi video plugins look up this title in the background.
         if (!kodiSearching.isEmpty() && "All".equals(providerFilter[0])) {
           String csSetup = CloudStreamRuntime.status();
+          List<String> namesSnapshot;
+          synchronized (kodiSearching) { namesSnapshot = new ArrayList<>(kodiSearching.values()); }
           JLabel searching = new JLabel(!csSetup.isBlank() && !installedCloudStream.isEmpty()
               ? csSetup
-              : "Searching " + String.join(", ", kodiSearching) + "\u2026");
+              : "Searching " + String.join(", ", namesSnapshot) + "\u2026");
           searching.setFont(Theme.font(Font.PLAIN, 12.5f));
           searching.setForeground(Theme.GOLD);
           searching.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -6230,7 +6277,7 @@ public final class CosmiStream {
         if (!"All".equals(providerFilter[0])) {
           for (CloudStreamRepos.Plugin cp : installedCloudStream) {
             if (cp.name().equalsIgnoreCase(providerFilter[0]) && !csFoundAny.contains(cp.internalName())) {
-              String noteTxt = kodiSearching.contains(cp.name())
+              String noteTxt = kodiSearching.containsKey("cs:" + cp.internalName())
                   ? "Searching " + cp.name() + "\u2026"
                   : (!CloudStreamStreamer.lastNote(cp.internalName()).isBlank()
                       ? CloudStreamStreamer.lastNote(cp.internalName())
@@ -6257,7 +6304,7 @@ public final class CosmiStream {
         List<KodiZipAddons.KodiZipAddon> fallbackKodi = new ArrayList<>();
         if (!enabledKodiPlugins.isEmpty()) {
           for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
-            if (!kodiSearching.contains(kz.name()) && !kodiFoundAny.contains(kz.id())) fallbackKodi.add(kz);
+            if (!kodiSearching.containsKey("kodi:" + kz.id()) && !kodiFoundAny.contains(kz.id())) fallbackKodi.add(kz);
           }
         } else {
           fallbackKodi.addAll(enabledKodiAll);
@@ -6355,64 +6402,80 @@ public final class CosmiStream {
       int ytGen = streamsGen;
       // Search installed Kodi video plugins (like seyirTURK) in the background so streams appear directly like Torrentio.
       for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
-        kodiSearching.add(kz.name());
+        String searchKey = "kodi:" + kz.id();
+        kodiSearching.put(searchKey, kz.name());
         Thread kt = new Thread(() -> {
-          List<KodiRuntime.DiscoveredStream> found = KodiRuntime.searchStreamsForTitle(
-              CONFIG_DIR, kz, item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
-              selectedEpisode != null ? selectedEpisode.season() : null,
-              selectedEpisode != null ? selectedEpisode.episode() : null);
-          SwingUtilities.invokeLater(() -> {
-            kodiSearching.remove(kz.name());
-            if (ytGen != streamsGen) return;
-            if (!found.isEmpty()) {
-              kodiFoundAny.add(kz.id());
-              for (KodiRuntime.DiscoveredStream ds : found) {
-                MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
-                    ds.addonName(), "", ds.title(), ds.details(), "", 0, ds.item().url());
-                kodiStreamOf.put(ss, ds);
-                allStreams.add(ss);
+          List<KodiRuntime.DiscoveredStream> found = List.of();
+          try {
+            found = KodiRuntime.searchStreamsForTitle(
+                CONFIG_DIR, kz, item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
+                selectedEpisode != null ? selectedEpisode.season() : null,
+                selectedEpisode != null ? selectedEpisode.episode() : null);
+          } catch (Throwable ex) {
+            System.err.println("Kodi search failed for " + kz.id() + ": " + ex);
+          } finally {
+            List<KodiRuntime.DiscoveredStream> result = found;
+            SwingUtilities.invokeLater(() -> {
+              kodiSearching.remove(searchKey);
+              if (ytGen != streamsGen) return;
+              if (!result.isEmpty()) {
+                kodiFoundAny.add(kz.id());
+                for (KodiRuntime.DiscoveredStream ds : result) {
+                  MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
+                      ds.addonName(), "", ds.title(), ds.details(), "", 0, ds.item().url());
+                  kodiStreamOf.put(ss, ds);
+                  allStreams.add(ss);
+                }
               }
-            }
-            rebuildPills.run();
-            renderStreamsRef[0].run();
-          });
+              rebuildPills.run();
+              renderStreamsRef[0].run();
+            });
+          }
         }, "kodi-search-" + kz.id());
         kt.setDaemon(true);
         kt.start();
       }
       // Search installed CloudStream (.cs3) providers in the background so streams appear directly like Torrentio.
       for (CloudStreamRepos.Plugin cp : installedCloudStream) {
-        kodiSearching.add(cp.name());
+        String searchKey = "cs:" + cp.internalName();
+        kodiSearching.put(searchKey, cp.name());
         Thread ct = new Thread(() -> {
-          List<CloudStreamStreamer.DiscoveredStream> found = CloudStreamStreamer.searchStreams(
-              cp, item.id(), item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
-              selectedEpisode != null ? selectedEpisode.season() : null,
-              selectedEpisode != null ? selectedEpisode.episode() : null);
-          // Magnet / .torrent links from the plugin become regular torrent rows (stream + download like Torrentio).
+          List<CloudStreamStreamer.DiscoveredStream> found = List.of();
           Map<CloudStreamStreamer.DiscoveredStream, StremioAddons.Stream> torrents = new java.util.IdentityHashMap<>();
-          for (CloudStreamStreamer.DiscoveredStream ds : found) {
-            if (!CloudStreamStreamer.isTorrentLink(ds.link())) continue;
-            StremioAddons.Stream ts = CloudStreamStreamer.torrentStream(ds);
-            if (ts != null) torrents.put(ds, ts);
-          }
-          SwingUtilities.invokeLater(() -> {
-            kodiSearching.remove(cp.name());
-            if (ytGen != streamsGen) return;
-            if (!found.isEmpty()) {
-              for (CloudStreamStreamer.DiscoveredStream ds : found) {
-                StremioAddons.Stream ts = torrents.get(ds);
-                if (CloudStreamStreamer.isTorrentLink(ds.link()) && ts == null) continue; // no info hash
-                csFoundAny.add(cp.internalName());
-                MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
-                    ds.pluginName(), "", ds.title(), ds.details(), "", 0, ts != null ? null : ds.url());
-                if (ts != null) streamOf.put(ss, ts);
-                else csStreamOf.put(ss, ds);
-                allStreams.add(ss);
-              }
+          try {
+            found = CloudStreamStreamer.searchStreams(
+                cp, item.id(), item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
+                selectedEpisode != null ? selectedEpisode.season() : null,
+                selectedEpisode != null ? selectedEpisode.episode() : null);
+            // Magnet / .torrent links from the plugin become regular torrent rows (stream + download like Torrentio).
+            for (CloudStreamStreamer.DiscoveredStream ds : found) {
+              if (!CloudStreamStreamer.isTorrentLink(ds.link())) continue;
+              StremioAddons.Stream ts = CloudStreamStreamer.torrentStream(ds);
+              if (ts != null) torrents.put(ds, ts);
             }
-            rebuildPills.run();
-            renderStreamsRef[0].run();
-          });
+          } catch (Throwable ex) {
+            System.err.println("CloudStream search failed for " + cp.internalName() + ": " + ex);
+          } finally {
+            List<CloudStreamStreamer.DiscoveredStream> result = found;
+            SwingUtilities.invokeLater(() -> {
+              kodiSearching.remove(searchKey);
+              if (ytGen != streamsGen) return;
+              if (!result.isEmpty()) {
+                for (CloudStreamStreamer.DiscoveredStream ds : result) {
+                  StremioAddons.Stream ts = torrents.get(ds);
+                  if (CloudStreamStreamer.isTorrentLink(ds.link()) && ts == null) continue; // no info hash
+                  csFoundAny.add(cp.internalName());
+                  MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
+                      ds.pluginName(), "", ds.title(), ds.details(), "", 0, ts != null ? null : ds.url());
+                  if (ts != null) streamOf.put(ss, ts);
+                  else csStreamOf.put(ss, ds);
+                  allStreams.add(ss);
+                }
+              }
+              rebuildPills.run();
+              renderStreamsRef[0].run();
+            });
+          }
         }, "cloudstream-search-" + cp.internalName());
         ct.setDaemon(true);
         ct.start();
@@ -6520,7 +6583,9 @@ public final class CosmiStream {
     JPanel playWrap = new JPanel(new GridBagLayout());
     playWrap.setOpaque(false);
     boolean downloadable = raw != null && raw.isTorrent()
-        || src.url() != null && src.url().matches("(?i)https?://.*") && !src.url().toLowerCase(Locale.ROOT).matches(".*\\.m3u8([?#].*)?");
+        || (kodiStream == null && csStream == null
+            && src.url() != null && src.url().matches("(?i)https?://.*")
+            && !src.url().toLowerCase(Locale.ROOT).matches(".*\\.m3u8([?#].*)?"));
     Runnable downloadIt = null;
     if (downloadable) {
       Theme.CircleIconButton dl = new Theme.CircleIconButton(Theme.Icon.DOWNLOAD, "Download for offline viewing (D)", 40);
@@ -9411,6 +9476,24 @@ public final class CosmiStream {
       list.add(Box.createVerticalStrut(10));
     }
 
+    // Network setting: Split TLS hello (SNI bypass) for CloudStream sites
+    JLabel netSec = new JLabel("NETWORK");
+    netSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.08f));
+    netSec.setForeground(Theme.TEXT_MUTED);
+    netSec.setAlignmentX(Component.LEFT_ALIGNMENT);
+    netSec.setBorder(Theme.pad(4, 4, 10, 0));
+    list.add(netSec);
+    Theme.ToggleSwitch sniToggle = new Theme.ToggleSwitch(SniBypass.enabled(), v -> {
+      SniBypass.setEnabled(v);
+      prefs.setProperty("cloudstream.sniBypass", Boolean.toString(v));
+      savePrefs();
+    });
+    list.add(addonCard(Theme.Icon.GLOBE, "Split TLS hello for CloudStream sites", "",
+        List.of("SNI Bypass"), "Network",
+        "Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.",
+        List.of(sniToggle)));
+    list.add(Box.createVerticalStrut(18));
+
     JLabel extSec = new JLabel("CLOUDSTREAM EXTENSIONS (.CS3)");
     extSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.08f));
     extSec.setForeground(Theme.TEXT_MUTED);
@@ -9426,10 +9509,20 @@ public final class CosmiStream {
 
     Runnable[] renderPlugins = new Runnable[1];
     List<CloudStreamRepos.Plugin>[] loadedRef = new List[]{new ArrayList<>(installed)};
+    String[] catalogWarnRef = {""};
     renderPlugins[0] = () -> {
       catalogSlot.removeAll();
+      if (!catalogWarnRef[0].isBlank()) {
+        JLabel warn = new JLabel(catalogWarnRef[0]);
+        warn.setFont(Theme.font(Font.PLAIN, 13f));
+        warn.setForeground(Theme.DANGER);
+        warn.setAlignmentX(Component.LEFT_ALIGNMENT);
+        warn.setBorder(Theme.pad(0, 4, 10, 0));
+        catalogSlot.add(warn);
+      }
       int shown = 0;
-      for (CloudStreamRepos.Plugin p : loadedRef[0]) {
+      for (int idx = 0; idx < loadedRef[0].size(); idx++) {
+        CloudStreamRepos.Plugin p = loadedRef[0].get(idx);
         boolean qMatch = q.isEmpty()
             || p.name().toLowerCase(Locale.ROOT).contains(q)
             || p.internalName().toLowerCase(Locale.ROOT).contains(q)
@@ -9449,9 +9542,35 @@ public final class CosmiStream {
         if (p.isInstalled()) {
           Theme.PillButton rm = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE).compact();
           rm.addActionListener(ev -> {
-            try { CloudStreamRepos.removeInstalledPlugin(CONFIG_DIR, p.internalName()); } catch (IOException ignored) {}
-            putPage(buildAddonsPage(), "Add-ons");
-            navigateTo("Add-ons");
+            rm.setEnabled(false);
+            rm.setText("Removing\u2026");
+            Thread t = new Thread(() -> {
+              try {
+                CloudStreamRepos.removeInstalledPlugin(CONFIG_DIR, p.internalName());
+                SwingUtilities.invokeLater(() -> {
+                  toast("Removed " + p.name(), null, null);
+                  List<CloudStreamRepos.Plugin> next = new ArrayList<>(loadedRef[0]);
+                  for (int j = 0; j < next.size(); j++) {
+                    if (next.get(j).internalName().equalsIgnoreCase(p.internalName())) {
+                      CloudStreamRepos.Plugin cur = next.get(j);
+                      if (cur.url().isBlank()) next.remove(j);
+                      else next.set(j, cur.withLocalPath(""));
+                      break;
+                    }
+                  }
+                  loadedRef[0] = next;
+                  renderPlugins[0].run();
+                });
+              } catch (IOException ex) {
+                SwingUtilities.invokeLater(() -> {
+                  rm.setEnabled(true);
+                  rm.setText("Remove");
+                  showError("Couldn't remove " + p.name() + ":\n" + ex.getMessage());
+                });
+              }
+            }, "cosmistream-cs3-rm");
+            t.setDaemon(true);
+            t.start();
           });
           controls.add(rm);
         } else if (!p.url().isBlank()) {
@@ -9464,8 +9583,15 @@ public final class CosmiStream {
                 CloudStreamRepos.Plugin saved = CloudStreamRepos.downloadPlugin(CONFIG_DIR, p);
                 SwingUtilities.invokeLater(() -> {
                   toast("Downloaded " + saved.name() + " (.cs3)", null, null);
-                  putPage(buildAddonsPage(), "Add-ons");
-                  navigateTo("Add-ons");
+                  List<CloudStreamRepos.Plugin> next = new ArrayList<>(loadedRef[0]);
+                  for (int j = 0; j < next.size(); j++) {
+                    if (next.get(j).internalName().equalsIgnoreCase(saved.internalName())) {
+                      next.set(j, saved);
+                      break;
+                    }
+                  }
+                  loadedRef[0] = next;
+                  renderPlugins[0].run();
                 });
               } catch (IOException ex) {
                 SwingUtilities.invokeLater(() -> {
@@ -9508,8 +9634,10 @@ public final class CosmiStream {
       catalogSlot.add(loading);
       Thread t = new Thread(() -> {
         List<CloudStreamRepos.Plugin> fetched = CloudStreamRepos.fetchCatalog(CONFIG_DIR);
+        String warn = CloudStreamRepos.lastCatalogError();
         SwingUtilities.invokeLater(() -> {
           loadedRef[0] = fetched;
+          catalogWarnRef[0] = warn == null ? "" : warn;
           renderPlugins[0].run();
         });
       }, "cosmistream-cs-catalog");
@@ -10657,11 +10785,34 @@ public final class CosmiStream {
     watchedIds.addAll(loadWatched());
     stremioAddons.clear();
     stremioAddons.addAll(StremioAddons.loadInstalled(CONFIG_DIR));
+    SniBypass.setEnabled(!"false".equalsIgnoreCase(prefs.getProperty("cloudstream.sniBypass", "true")));
     String targetTheme = (themeId != null && !themeId.isBlank()) ? themeId : prefs.getProperty("ui.theme", Theme.DEFAULT_ID);
     Theme.selectById(targetTheme);
     prefs.setProperty("ui.theme", Theme.active().id());
     savePrefs();
     showShell();
+    // Re-download any CloudStream .cs3 plugins restored from backup that aren't cached on disk yet.
+    List<CloudStreamRepos.Plugin> pendingCs = new ArrayList<>();
+    for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
+      if (!cp.isInstalled() && !cp.url().isBlank()) pendingCs.add(cp);
+    }
+    if (!pendingCs.isEmpty()) {
+      Thread t = new Thread(() -> {
+        int restored = 0;
+        for (CloudStreamRepos.Plugin cp : pendingCs) {
+          try {
+            CloudStreamRepos.downloadPlugin(CONFIG_DIR, cp);
+            restored++;
+          } catch (IOException ignored) {}
+        }
+        int done = restored;
+        if (done > 0) {
+          SwingUtilities.invokeLater(() -> toast("Restored " + done + " CloudStream plugin" + (done == 1 ? "" : "s") + " from backup", null, null));
+        }
+      }, "cosmistream-restore-cs");
+      t.setDaemon(true);
+      t.start();
+    }
   }
 
   private void showThemedInfo(String headingText, String bodyText) {
@@ -11276,7 +11427,8 @@ public final class CosmiStream {
               try { Files.deleteIfExists(target); } catch (IOException ignored) {}
             } catch (IOException installEx) {
               // Older Flatpak sandboxes without --talk-name=org.freedesktop.Flatpak fall back cleanly.
-              String cmd = "flatpak install --user --or-update -y \"" + target.toAbsolutePath() + "\"";
+              String escapedTarget = target.toAbsolutePath().toString().replace("'", "'\"'\"'");
+              String cmd = "flatpak install --user --or-update -y '" + escapedTarget + "'";
               SwingUtilities.invokeLater(() -> {
                 busy.set(false);
                 pulseTimer.stop();

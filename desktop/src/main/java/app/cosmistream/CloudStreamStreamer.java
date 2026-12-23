@@ -117,10 +117,12 @@ final class CloudStreamStreamer {
     if (types == null || types.isEmpty()) return true;
     for (String t : types) {
       String l = t.toLowerCase(Locale.ROOT);
-      if (isSeries && (l.contains("series") || l.contains("anime") || l.contains("asian") || l.contains("cartoon") || l.contains("ova"))) {
+      if (isSeries && (l.contains("series") || l.contains("anime") || l.contains("asian") || l.contains("cartoon")
+          || l.contains("ova") || l.contains("documentary"))) {
         return true;
       }
-      if (!isSeries && (l.contains("movie") || l.contains("anime") || l.contains("documentary") || l.contains("cartoon"))) {
+      if (!isSeries && (l.contains("movie") || l.contains("anime") || l.contains("documentary") || l.contains("cartoon")
+          || l.contains("torrent") || l.contains("others"))) {
         return true;
       }
     }
@@ -133,10 +135,13 @@ final class CloudStreamStreamer {
    */
   static Cs3Meta inspectCs3(CloudStreamRepos.Plugin plugin) {
     if (plugin == null || !plugin.isInstalled()) return new Cs3Meta("", List.of());
-    String key = plugin.localPath();
+    Path p = Path.of(plugin.localPath());
+    long mtime = 0L, sz = 0L;
+    try { mtime = Files.getLastModifiedTime(p).toMillis(); sz = Files.size(p); } catch (IOException ignored) {}
+    String key = plugin.localPath() + "@" + mtime + ":" + sz;
     Cs3Meta cached = META_CACHE.get(key);
     if (cached != null) return cached;
-    Cs3Meta parsed = inspectDexArchive(Path.of(plugin.localPath()), plugin.name(), plugin.internalName());
+    Cs3Meta parsed = inspectDexArchive(p, plugin.name(), plugin.internalName());
     META_CACHE.put(key, parsed);
     return parsed;
   }
@@ -409,7 +414,9 @@ final class CloudStreamStreamer {
       for (String part : (q < 0 ? "" : url.substring(q + 1)).split("&")) {
         int eq = part.indexOf('=');
         if (eq > 0 && part.substring(0, eq).equals("tr") && sources.size() < 20) {
-          sources.add("tracker:" + java.net.URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8));
+          try {
+            sources.add("tracker:" + java.net.URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8));
+          } catch (IllegalArgumentException ignored) {}
         }
       }
     } else {
@@ -490,13 +497,18 @@ final class CloudStreamStreamer {
   }
 
   private static void bencSkip(byte[] b, int[] pos) {
+    bencSkip(b, pos, 0);
+  }
+
+  private static void bencSkip(byte[] b, int[] pos, int depth) {
+    if (depth > 64) throw new IllegalArgumentException("bencode nesting too deep");
     byte c = b[pos[0]];
     if (c == 'i') {
       while (b[pos[0]] != 'e') pos[0]++;
       pos[0]++;
     } else if (c == 'l' || c == 'd') {
       pos[0]++;
-      while (b[pos[0]] != 'e') bencSkip(b, pos);
+      while (b[pos[0]] != 'e') bencSkip(b, pos, depth + 1);
       pos[0]++;
     } else if (c >= '0' && c <= '9') {
       bencString(b, pos);
@@ -544,7 +556,7 @@ final class CloudStreamStreamer {
       for (String q : queries) {
         String enc = URLEncoder.encode(q, StandardCharsets.UTF_8);
         for (String tmpl : templates) {
-          String searchUrl = String.format(Locale.ROOT, tmpl, enc);
+          String searchUrl = tmpl.replace("%s", enc);
           FetchRes res = fetchText(searchUrl, base + "/");
           if (res.botGated) {
             hitBotGate = true;

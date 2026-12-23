@@ -1,0 +1,66 @@
+# Lean VLC 3.0.24 build alongside mpv for CosmiStream's Built-in (VLC) engine & automatic fallback.
+# Reuses FFmpeg (n9.1) and libass already built by mpv.yml in /app, plus Freedesktop 26.08 SDK
+# libraries (X11/XCB, Wayland, OpenGL/EGL, VA-API, PulseAudio, ALSA, GnuTLS, libxml2, freetype).
+# Disables Qt/skins2/Lua/optical/network-mount plugins so the Flatpak stays compact and fast to build.
+name: vlc
+buildsystem: autotools
+config-opts:
+  - --disable-static
+  - --disable-nls
+  - --disable-lua
+  - --disable-mad
+  - --disable-a52
+  - --disable-qt
+  - --disable-skins2
+  - --disable-ncurses
+  - --disable-vlm
+  - --disable-sout
+  - --disable-dvdread
+  - --disable-dvdnav
+  - --disable-bluray
+  - --disable-sftp
+  - --disable-smbclient
+  - --disable-nfs
+  - --disable-live555
+  - --disable-v4l2
+  - --disable-dvbpsi
+  - --disable-libcddb
+  - --disable-vcd
+  - --disable-cdda
+  - --disable-chromecast
+  - --disable-avahi
+  - --disable-upnp
+  - --disable-secret
+  - --disable-kwallet
+  - --disable-libgcrypt
+  - --disable-update-check
+  - --disable-postproc
+  - --enable-avcodec
+  - --enable-avformat
+  - --enable-swscale
+  - --enable-libass
+  - --enable-gnutls
+  - --enable-pulse
+  - --enable-alsa
+  - --enable-xcb
+  - --enable-wayland
+  - --enable-libva
+  - --enable-freetype
+  - --enable-fontconfig
+  - --enable-png
+  - --enable-jpeg
+  - --enable-libxml2
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/applications
+  - /share/doc
+  - /share/icons
+  - /share/kde4
+  - /share/man
+  - /share/metainfo
+  - '*.la'
+sources:
+  - type: archive
+    url: https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz
+    sha256: e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf

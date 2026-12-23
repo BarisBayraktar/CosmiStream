@@ -204,7 +204,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         AddonRow("community.watchhub", "WatchHub", "Find where to stream your favourite movies and shows.", "movie / series", listOf("Community"), false)
     )
 
-    private data class Channel(val name: String, val group: String, val url: String)
+    private data class Channel(
+        val name: String,
+        val group: String,
+        val url: String,
+        val tvgId: String? = null,
+        val tvgName: String? = null,
+        val logo: String? = null,
+        val userAgent: String? = null,
+        val referrer: String? = null
+    )
 
     private data class AddonStream(
         val addon: String, val name: String, val title: String,
@@ -217,6 +226,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var playlistChannels: List<Channel> = emptyList()
     private var playlistStatus: String? = null
     private var playlistLoadedFrom: String? = null
+    private var liveEpgGuide: XmltvEpg.Guide = XmltvEpg.Guide.EMPTY
+    private var liveEpgStatus: String? = null
+    private var liveEpgLoadedFrom: String? = null
+    private var liveViewGuide: Boolean = false
+    private var liveSearchQuery: String = ""
+    private var liveGroupFilter: String = "All"
 
     private enum class Tab { HOME, EXPLORE, LIVE_TV, LIBRARY, SETTINGS }
 
@@ -228,6 +243,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val torrentExecutor = Executors.newSingleThreadExecutor()
     /** Cinemeta catalog / search / meta requests (kept apart from slow add-on stream lookups on [executor]). */
     private val netExecutor = Executors.newFixedThreadPool(3)
+    /** Bounded pool for Kodi stream resolution dialogs (never starves [netExecutor]). */
+    private val kodiResolveExecutor = Executors.newFixedThreadPool(2)
+    /** Bounded pool for Details CloudStream & Kodi background searches (cancellable on episode switch/exit). */
+    private val pluginSearchExecutor = Executors.newFixedThreadPool(3)
+    private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -525,6 +545,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         openDetailsView(itemForId(link.id, link.type), ep)
     }
 
+    override fun onResume() {
+        super.onResume()
+        app.cosmistream.android.cs.CfWebSolver.attach(this)
+    }
+
     override fun onPause() {
         super.onPause()
         if (prefs.getBoolean("player_pause_minimize", true)) {
@@ -534,19 +559,24 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Don't keep leeching/seeding (or holding the decoder) in the background. Leave the player for its
+        // Don't keep leeching/seeding (or holding the decoder / Kodi proxy) in the background. Leave the player for its
         // exit screen (details / shell / live TV) so coming back shows a usable UI, not a dead player view.
-        if (!isChangingConfigurations && !pickingDocument && (mpvPlayer != null || torrentStreamer != null)) {
-            val exit = playerExit
-            playerExit = null
-            stopPlayerTick()
-            releasePlayer()
-            exit?.invoke()
+        if (!isChangingConfigurations && !pickingDocument) {
+            KodiRuntime.stopActiveProxy()
+            if (mpvPlayer != null || torrentStreamer != null) {
+                val exit = playerExit
+                playerExit = null
+                stopPlayerTick()
+                releasePlayer()
+                exit?.invoke()
+            }
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        app.cosmistream.android.cs.CfWebSolver.detach(this)
+        cancelActivePluginSearches()
         releasePlayer()
         stopPlayerTick()
         stopHeroRotation()
@@ -556,6 +586,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         Downloads.removeListener(downloadsListener)
         executor.shutdownNow()
         netExecutor.shutdownNow()
+        kodiResolveExecutor.shutdownNow()
+        pluginSearchExecutor.shutdownNow()
         imageExecutor.shutdownNow()
         jfExecutor.shutdownNow()
         // Lets the final Jellyfin "stopped" report finish.
@@ -563,6 +595,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Lets the queued torrent shutdown (session, HTTP server, cache) finish on its own thread.
         onTorrentThread { TorrentStreamer.stopSessionNow() }
         torrentExecutor.shutdown()
+    }
+
+    private fun cancelActivePluginSearches() {
+        synchronized(activeSearchFutures) {
+            for (f in activeSearchFutures) f.cancel(true)
+            activeSearchFutures.clear()
+        }
     }
 
     /** Runs torrent engine work in order on [torrentExecutor]; falls back to a fresh thread after destroy. */
@@ -2344,7 +2383,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             Trakt.hideFromProgress(this, u.ref.imdb)
         }
         toast("Stopped watching ${u.title}")
-        traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { buildTraktHomeContent(it) }
+        traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } }
     }
 
     private fun stopWatchingCircle(title: String, tv: Boolean, onStop: () -> Unit): View = FrameLayout(this).apply {
@@ -2389,7 +2428,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addonHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildAddonHomeSection(s) } }
             return
         }
-        netExecutor.execute {
+        runNet {
             val built = ArrayList<Pair<String, List<ShowItem>>>()
             for (u in urls) {
                 if (gen != addonHomeGen || built.size >= 16) break
@@ -3381,17 +3420,28 @@ class CosmiStreamActivity : AppCompatActivity() {
         col.addView(emptyFilterNote)
         col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
 
+        fun streamSourceOf(v: View): String? = when (val t = v.tag) {
+            is String -> t
+            is Pair<*, *> -> t.first as? String
+            else -> null
+        }
+
+        fun isCountedStreamView(v: View): Boolean = when (val t = v.tag) {
+            is Pair<*, *> -> (t.second as? Boolean) != false
+            else -> v !is TextView
+        }
+
         fun countStreamsForSource(src: String): Int {
             var count = 0
             for (i in 0 until streamCol.childCount) {
                 val ch = streamCol.getChildAt(i)
-                val tagStr = ch.tag as? String ?: continue
+                val tagStr = streamSourceOf(ch) ?: continue
                 if (src != "All" && !tagStr.equals(src, ignoreCase = true)) continue
                 if (tagStr == "YouTube" && ch is LinearLayout) {
                     for (j in 0 until ch.childCount) {
                         if (ch.getChildAt(j) !is TextView) count++
                     }
-                } else if (ch !is TextView) {
+                } else if (isCountedStreamView(ch)) {
                     count++
                 }
             }
@@ -3405,7 +3455,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             var visibleAny = false
             for (i in 0 until streamCol.childCount) {
                 val ch = streamCol.getChildAt(i)
-                val tagStr = ch.tag as? String
+                val tagStr = streamSourceOf(ch)
                 val show = if (selectedStreamSource == "All") {
                     true
                 } else {
@@ -3482,6 +3532,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         /** Lists the sample stream and add-on streams for the movie or the selected episode. */
         fun loadStreams(focusFirst: Boolean) {
             val token = ++streamToken
+            cancelActivePluginSearches()
             streamCol.removeAllViews()
             streamSources.clear()
             streamSources.add("All")
@@ -3601,87 +3652,90 @@ class CosmiStreamActivity : AppCompatActivity() {
                         this.tag = plugin.name
                     }
                     streamCol.addView(pending)
-                    Thread({
-                        val titles = listOf(item.title)
-                        val year = if (item.year > 0) item.year.toString() else ""
-                        val res = runCatching {
-                            app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year, item.isSeries,
-                                sel?.first, sel?.second)
-                        }
-                        // Torrent links need their info hash (a .torrent file is downloaded for it).
-                        val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
-                        for (l in res.getOrNull().orEmpty()) {
-                            if (!l.isTorrent) continue
-                            val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
-                            torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
-                        }
-                        mainHandler.post {
-                            if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
-                            val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
-                            streamCol.removeView(pending)
-                            val links = res.getOrNull()
-                            if (links == null) {
-                                streamCol.addView(text("${plugin.name}: ${res.exceptionOrNull()?.message ?: "failed"}", 13.5f, mutedColor(), tfRegular).apply {
-                                    setPadding(dp(2), dp(4), 0, dp(8))
-                                    this.tag = plugin.name
-                                }, at)
-                                applyStreamSourceFilter()
-                                return@post
+                    val csFuture = runCatching {
+                        pluginSearchExecutor.submit {
+                            val titles = listOf(item.title)
+                            val year = if (item.year > 0) item.year.toString() else ""
+                            val res = runCatching {
+                                app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year, item.isSeries,
+                                    sel?.first, sel?.second)
                             }
-                            var pos = at
-                            val subtitle = listOfNotNull(shortEp(epCode), plugin.name).joinToString(" · ")
-                            val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
-                            for (l in links) {
-                                val tor = torrents[l]
-                                if (l.isTorrent && tor == null) continue
-                                val host = runCatching { Uri.parse(l.url).host }.getOrNull()?.removePrefix("www.")
-                                val kind = when {
-                                    tor != null -> "Torrent"
-                                    l.type == "M3U8" -> "HLS"
-                                    l.type == "DASH" -> "DASH"
-                                    else -> null
+                            // Torrent links need their info hash (a .torrent file is downloaded for it).
+                            val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
+                            for (l in res.getOrNull().orEmpty()) {
+                                if (!l.isTorrent) continue
+                                val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
+                                torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
+                            }
+                            mainHandler.post {
+                                if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                                val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
+                                streamCol.removeView(pending)
+                                val links = res.getOrNull()
+                                if (links == null) {
+                                    streamCol.addView(text("${plugin.name}: ${res.exceptionOrNull()?.message ?: "failed"}", 13.5f, mutedColor(), tfRegular).apply {
+                                        setPadding(dp(2), dp(4), 0, dp(8))
+                                        this.tag = plugin.name
+                                    }, at)
+                                    applyStreamSourceFilter()
+                                    return@post
                                 }
-                                val sub = listOfNotNull(
-                                    if (tor != null) null else host, kind,
-                                    l.subtitles.size.takeIf { it > 0 }?.let { "$it subs" },
-                                    l.matchedTitle?.takeIf { it.isNotBlank() }?.let { "“$it”" }
-                                ).joinToString(" · ")
-                                val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
-                                val card = streamCard(
-                                    provider = plugin.name,
-                                    quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
-                                    title = l.name,
-                                    sub = sub,
-                                    onDownload = if (!canDownload) null else { ->
-                                        if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
-                                        else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
+                                var pos = at
+                                val subtitle = listOfNotNull(shortEp(epCode), plugin.name).joinToString(" · ")
+                                val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
+                                for (l in links) {
+                                    val tor = torrents[l]
+                                    if (l.isTorrent && tor == null) continue
+                                    val host = runCatching { Uri.parse(l.url).host }.getOrNull()?.removePrefix("www.")
+                                    val kind = when {
+                                        tor != null -> "Torrent"
+                                        l.type == "M3U8" -> "HLS"
+                                        l.type == "DASH" -> "DASH"
+                                        else -> null
                                     }
-                                ) {
-                                    if (tor != null) {
-                                        confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = tor) { openDetailsView(item, ret) } }
-                                    } else {
-                                        val extras = StreamExtras(
-                                            userAgent = l.userAgent(),
-                                            referrer = l.effectiveReferer(),
-                                            subtitles = l.subtitles.mapIndexed { i, s ->
-                                                MpvPlayer.ExternalSub(s.url, s.lang ?: "Subtitle", s.lang, key = 9100 + i)
-                                            },
-                                            headers = l.extraHeaderLines()
-                                        )
-                                        openPlayer(item.title, subtitle, l.url, playItem, extras = extras) { openDetailsView(item, ret) }
-                                    }
-                                }.apply { this.tag = plugin.name }
-                                streamCol.addView(card, pos++)
+                                    val sub = listOfNotNull(
+                                        if (tor != null) null else host, kind,
+                                        l.subtitles.size.takeIf { it > 0 }?.let { "$it subs" },
+                                        l.matchedTitle?.takeIf { it.isNotBlank() }?.let { "“$it”" }
+                                    ).joinToString(" · ")
+                                    val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
+                                    val card = streamCard(
+                                        provider = plugin.name,
+                                        quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
+                                        title = l.name,
+                                        sub = sub,
+                                        onDownload = if (!canDownload) null else { ->
+                                            if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
+                                            else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
+                                        }
+                                    ) {
+                                        if (tor != null) {
+                                            confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = tor) { openDetailsView(item, ret) } }
+                                        } else {
+                                            val extras = StreamExtras(
+                                                userAgent = l.userAgent(),
+                                                referrer = l.effectiveReferer(),
+                                                subtitles = l.subtitles.mapIndexed { i, s ->
+                                                    MpvPlayer.ExternalSub(s.url, s.lang ?: "Subtitle", s.lang, key = 9100 + i)
+                                                },
+                                                headers = l.extraHeaderLines()
+                                            )
+                                            openPlayer(item.title, subtitle, l.url, playItem, extras = extras) { openDetailsView(item, ret) }
+                                        }
+                                    }.apply { this.tag = plugin.name }
+                                    streamCol.addView(card, pos++)
+                                }
+                                if (pos == at && links.isNotEmpty()) {
+                                    streamCol.addView(text("${plugin.name} found only torrent links without an info hash.", 13.5f, mutedColor(), tfRegular).apply {
+                                        setPadding(dp(2), dp(4), 0, dp(8))
+                                        this.tag = plugin.name
+                                    }, at)
+                                }
+                                applyStreamSourceFilter()
                             }
-                            if (pos == at && links.isNotEmpty()) {
-                                streamCol.addView(text("${plugin.name} found only torrent links without an info hash.", 13.5f, mutedColor(), tfRegular).apply {
-                                    setPadding(dp(2), dp(4), 0, dp(8))
-                                    this.tag = plugin.name
-                                }, at)
-                            }
-                            applyStreamSourceFilter()
                         }
-                    }, "cloudstream-" + plugin.internalName).apply { isDaemon = true }.start()
+                    }.getOrNull()
+                    if (csFuture != null) activeSearchFutures += csFuture
                 }
             }
             // endregion
@@ -3704,7 +3758,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         ).joinToString(" · ")
                     ) {
                         openKodiPluginBrowser(kz) { openDetailsView(item, ret) }
-                    }.apply { this.tag = kz.name }
+                    }.apply { this.tag = kz.name to false }
                     streamCol.addView(browseCard)
 
                     val pending = text("Searching ${kz.name}…", 13.5f, mutedColor(), tfRegular).apply {
@@ -3712,42 +3766,45 @@ class CosmiStreamActivity : AppCompatActivity() {
                         this.tag = kz.name
                     }
                     streamCol.addView(pending)
-                    Thread({
-                        val year = if (item.year > 0) item.year.toString() else ""
-                        val discovered = runCatching {
-                            KodiRuntime.searchStreamsForTitle(
-                                applicationContext, kz, item.title, year, item.isSeries, sel?.first, sel?.second
-                            )
-                        }.getOrDefault(emptyList())
-                        val notice = KodiRuntime.lastSearchNotice(kz.id)
-                        mainHandler.post {
-                            if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
-                            val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
-                            streamCol.removeView(pending)
-                            var pos = at
-                            val subtitle = listOfNotNull(shortEp(epCode), kz.name).joinToString(" · ")
-                            for (ds in discovered) {
-                                val card = streamCard(
-                                    provider = kz.name,
-                                    quality = "Kodi",
-                                    title = ds.title,
-                                    sub = ds.details
-                                ) {
-                                    resolveAndPlayKodiItem(kz.id, kz.name, ds.item, item.title, subtitle, playItem) {
-                                        openDetailsView(item, ret)
-                                    }
-                                }.apply { this.tag = kz.name }
-                                streamCol.addView(card, pos++)
+                    val kzFuture = runCatching {
+                        pluginSearchExecutor.submit {
+                            val year = if (item.year > 0) item.year.toString() else ""
+                            val discovered = runCatching {
+                                KodiRuntime.searchStreamsForTitle(
+                                    applicationContext, kz, item.title, year, item.isSeries, sel?.first, sel?.second
+                                )
+                            }.getOrDefault(emptyList())
+                            val notice = KodiRuntime.lastSearchNotice(kz.id)
+                            mainHandler.post {
+                                if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                                val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
+                                streamCol.removeView(pending)
+                                var pos = at
+                                val subtitle = listOfNotNull(shortEp(epCode), kz.name).joinToString(" · ")
+                                for (ds in discovered) {
+                                    val card = streamCard(
+                                        provider = kz.name,
+                                        quality = "Kodi",
+                                        title = ds.title,
+                                        sub = ds.details
+                                    ) {
+                                        resolveAndPlayKodiItem(kz.id, kz.name, ds.item, item.title, subtitle, playItem) {
+                                            openDetailsView(item, ret)
+                                        }
+                                    }.apply { this.tag = kz.name }
+                                    streamCol.addView(card, pos++)
+                                }
+                                if (discovered.isEmpty() && notice.isNotBlank()) {
+                                    streamCol.addView(text(notice, 13f, mutedColor(), tfRegular).apply {
+                                        setPadding(dp(2), dp(2), 0, dp(8))
+                                        this.tag = kz.name
+                                    }, pos)
+                                }
+                                applyStreamSourceFilter()
                             }
-                            if (discovered.isEmpty() && notice.isNotBlank()) {
-                                streamCol.addView(text(notice, 13f, mutedColor(), tfRegular).apply {
-                                    setPadding(dp(2), dp(2), 0, dp(8))
-                                    this.tag = kz.name
-                                }, pos)
-                            }
-                            applyStreamSourceFilter()
                         }
-                    }, "kodi-search-" + kz.id).apply { isDaemon = true }.start()
+                    }.getOrNull()
+                    if (kzFuture != null) activeSearchFutures += kzFuture
                 }
             }
             // endregion
@@ -7190,9 +7247,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     else -> "Auto layout"
                 }
             },
-            SettingsNavItem(PAGE_PLAYER, R.drawable.ic_play, "playback surround sound hardware accelerated decoding hwdec minimize skip intro recap credits next episode autoplay countdown hdr tone map upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx") {
+            SettingsNavItem(PAGE_PLAYER, R.drawable.ic_play, "playback engine mpv vlc libvlc surround sound hardware accelerated decoding hwdec minimize skip intro recap credits next episode autoplay countdown hdr tone map upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx") {
+                val eng = if (prefs.getString("player_engine", "mpv") == "vlc") "VLC" else "mpv"
                 val shader = MpvShaders.byId(prefs.getString("player_shader_preset", "off"))
-                if (shader.isBypass) "Playback, skip segments & HDR" else "Shader: ${shader.title}"
+                if (shader.isBypass) "Engine: $eng · skip segments & HDR" else "Engine: $eng · Shader: ${shader.title}"
             },
             SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode mediacodec") {
                 val prof = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
@@ -7789,7 +7847,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         csCatalogLoading = true
         csCatalogError = null
         val ctx = applicationContext
-        netExecutor.execute {
+        runNet {
             val res = runCatching { app.cosmistream.android.cs.CsRepos.fetchCatalog(ctx) }
             mainHandler.post {
                 if (isDestroyed) return@post
@@ -7803,7 +7861,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun addCloudStreamRepo(raw: String) {
         val ctx = applicationContext
         toast("Adding CloudStream repository…")
-        netExecutor.execute {
+        runNet {
             val res = runCatching { app.cosmistream.android.cs.CsRepos.addRepository(ctx, raw) }
             mainHandler.post {
                 if (isDestroyed) return@post
@@ -7825,7 +7883,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (!csBusy.add(p.internalName)) return
         val ctx = applicationContext
         if (onStateChanged != null) onStateChanged(true, !install) else refreshCloudStreamPage()
-        netExecutor.execute {
+        runNet {
             val res = runCatching {
                 if (install) app.cosmistream.android.cs.CsRepos.install(ctx, p)
                 else app.cosmistream.android.cs.CsRepos.uninstall(ctx, p.internalName)
@@ -7938,7 +7996,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         installCloudStreamPlugin(p, !rowInst) { busyNow, instNow ->
                             rowBusy = busyNow
                             rowInst = instNow
-                            applyBadge()
+                            if (badge.isAttachedToWindow) applyBadge() else refreshCloudStreamPage()
                         }
                     }
                 }
@@ -7968,12 +8026,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun pickAndUploadKodiZip() {
         onDocumentPicked = { uri ->
             if (uri != null) {
-                netExecutor.execute {
+                runNet {
                     val res = runCatching {
                         KodiZipAddons.importZip(this) { contentResolver.openInputStream(uri) }
                     }
                     mainHandler.post {
-                        if (isDestroyed) return@post
+                        if (isDestroyed || isFinishing) return@post
                         res.onSuccess { kz ->
                             if (kz.isRepository) {
                                 toast("Uploaded Kodi repo \"${kz.name}\" · opening…")
@@ -8008,11 +8066,19 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun openKodiRepoBrowser(repo: KodiZipAddon, onExit: () -> Unit) {
         var allAddons: List<KodiRuntime.RepoAddon>? = null
         var loadError: String? = null
+        var isLoading = false
         var filterQuery = ""
         var showAllLibs = false
         var installingId: String? = null
         var statusMsg: String? = null
         val tag = "kodi-repo-${repo.id}"
+        val tv = isAndroidTv()
+
+        lateinit var renderList: () -> Unit
+        lateinit var fetchRepo: () -> Unit
+        var statusView: TextView? = null
+        var modeBtn: TextView? = null
+        var listHost: LinearLayout? = null
 
         fun render() {
             resetTransientState()
@@ -8053,166 +8119,205 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val q = s?.toString().orEmpty()
                         if (q != filterQuery) {
                             filterQuery = q
-                            render()
+                            renderList()
                         }
                     }
                 })
             }
             controls.addView(filterInput, lp(0, dp(44)) { weight = 1f; marginEnd = dp(8) })
-            controls.addView(pill(if (showAllLibs) "All" else "Plugins", primary = false) {
+            val mb = pill(if (showAllLibs) "All" else "Plugins", primary = false) {
                 showAllLibs = !showAllLibs
-                render()
-            }, lp(WRAP, dp(44)) { marginEnd = dp(6) })
+                modeBtn?.text = if (showAllLibs) "All" else "Plugins"
+                renderList()
+            }
+            modeBtn = mb
+            controls.addView(mb, lp(WRAP, dp(44)) { marginEnd = dp(6) })
             controls.addView(pill("Refresh", primary = false) {
-                allAddons = null; loadError = null; render()
+                allAddons = null; loadError = null; isLoading = false; renderList(); fetchRepo()
             }, lp(WRAP, dp(44)))
             body.addView(controls)
 
-            statusMsg?.let { msg ->
-                body.addView(text(msg, 13.5f, accentColor(), tfBold).apply {
-                    setPadding(dp(20), dp(4), dp(20), dp(8))
-                })
+            val sv = text("", 13.5f, accentColor(), tfBold).apply {
+                setPadding(dp(20), dp(4), dp(20), dp(8))
+                visibility = View.GONE
             }
+            statusView = sv
+            body.addView(sv)
 
-            val loaded = allAddons
-            when {
-                loadError != null -> {
-                    body.addView(text("Couldn't load repository: $loadError", 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
-                        setPadding(dp(20), dp(16), dp(20), dp(12))
-                    })
-                }
-                loaded == null -> {
-                    body.addView(loadingState("Loading ${repo.name}…"))
-                }
-                else -> {
-                    val installedMap = KodiZipAddons.loadInstalled(this).associateBy { it.id.lowercase(Locale.ROOT) }
-                    val q = filterQuery.trim().lowercase(Locale.ROOT)
-                    val shown = loaded.filter { ra ->
-                        (showAllLibs || ra.isUserFacing) &&
-                            (q.isEmpty() || q in ra.name.lowercase(Locale.ROOT) || q in ra.id.lowercase(Locale.ROOT) || q in ra.description.lowercase(Locale.ROOT))
-                    }
-                    body.addView(text("${shown.size} add-on(s)", 12.5f, mutedColor(), tfMedium).apply {
-                        setPadding(dp(20), dp(4), dp(20), dp(6))
-                    })
-                    if (shown.isEmpty()) {
-                        body.addView(text("No add-ons matched your filter.", 14f, mutedColor(), tfRegular).apply {
-                            setPadding(dp(20), dp(16), dp(20), dp(16))
-                        })
-                    } else {
-                        val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
-                        for (ra in shown.take(120)) {
-                            val installed = installedMap[ra.id.lowercase(Locale.ROOT)]
-                            val busy = installingId.equals(ra.id, ignoreCase = true)
-                            val card = hbox().apply {
-                                background = interactiveBg(surfaceColor(), 18)
-                                setPadding(dp(14), dp(12), dp(14), dp(12))
-                                gravity = Gravity.CENTER_VERTICAL
-                            }
-                            val thumb = ImageView(this).apply {
-                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                background = rounded(raisedColor(), 12)
-                                clipToOutline = true
-                                setImageResource(R.drawable.ic_tv)
-                                imageTintList = ColorStateList.valueOf(mutedColor())
-                            }
-                            if (ra.iconUrl.startsWith("http")) {
-                                images.load(ra.iconUrl, dp(52), dp(52)) { bmp ->
-                                    if (bmp != null) {
-                                        thumb.imageTintList = null
-                                        thumb.setImageBitmap(bmp)
-                                    }
-                                }
-                            }
-                            card.addView(thumb, lp(dp(52), dp(52)) { marginEnd = dp(12) })
-
-                            val col = vbox()
-                            col.addView(text(ra.name, 15f, textColor(), tfBold).apply {
-                                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                            })
-                            val meta = listOfNotNull(
-                                ra.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
-                                if (ra.isVideo) "VIDEO" else ra.provides.firstOrNull()?.uppercase(Locale.ROOT),
-                                ra.provider.takeIf { it.isNotEmpty() }
-                            ).joinToString(" · ")
-                            if (meta.isNotEmpty()) {
-                                col.addView(text(meta, 12f, mutedColor(), tfMedium).apply { setPadding(0, dp(2), 0, 0) })
-                            }
-                            if (ra.description.isNotEmpty()) {
-                                col.addView(text(ra.description, 12.5f, mutedColor(), tfRegular).apply {
-                                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
-                                })
-                            }
-                            card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
-
-                            val actionLabel = when {
-                                busy -> "Installing…"
-                                installed != null -> "Browse"
-                                else -> "Install"
-                            }
-                            val btn = text(actionLabel, 13f, if (busy) mutedColor() else onAccentColor(), tfBold).apply {
-                                background = interactiveBg(if (busy) raisedColor() else accentColor(), 999)
-                                setPadding(dp(14), dp(8), dp(14), dp(8))
-                            }
-                            val onTap: () -> Unit = tap@{
-                                if (installingId != null) return@tap
-                                if (installed != null) {
-                                    openKodiPluginBrowser(installed) { render() }
-                                    return@tap
-                                }
-                                installingId = ra.id
-                                statusMsg = "Installing ${ra.name}…"
-                                render()
-                                runNet {
-                                    try {
-                                        val kz = KodiRuntime.installFromRepo(applicationContext, ra, loaded) { st ->
-                                            mainHandler.post {
-                                                statusMsg = st
-                                                if (screenTag == tag) render()
-                                            }
-                                        }
-                                        mainHandler.post {
-                                            installingId = null
-                                            statusMsg = null
-                                            toast("Installed ${kz.name}")
-                                            if (screenTag == tag) openKodiPluginBrowser(kz) { render() }
-                                        }
-                                    } catch (ex: Exception) {
-                                        mainHandler.post {
-                                            installingId = null
-                                            statusMsg = null
-                                            toast("Install failed: ${ex.message ?: "error"}")
-                                            if (screenTag == tag) render()
-                                        }
-                                    }
-                                }
-                            }
-                            clickable(btn) { onTap() }
-                            clickable(card) { onTap() }
-                            card.addView(btn, lp(WRAP, WRAP))
-                            listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-                        }
-                        body.addView(listCol)
-                    }
-                }
-            }
+            val host = vbox()
+            listHost = host
+            body.addView(host)
 
             scroll.addView(body)
             root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
             rootContainer.removeAllViews()
             rootContainer.addView(root)
 
-            if (allAddons == null && loadError == null) {
+            renderList()
+            if (allAddons == null && loadError == null && !isLoading) fetchRepo()
+        }
+
+        fetchRepo = {
+            if (!isLoading) {
+                isLoading = true
                 runNet {
                     try {
                         val list = KodiRuntime.fetchRepoAddons(repo)
                         mainHandler.post {
+                            if (isDestroyed || isFinishing) return@post
+                            isLoading = false
                             allAddons = list
-                            if (screenTag == tag) render()
+                            if (screenTag == tag) renderList()
                         }
                     } catch (ex: Exception) {
                         mainHandler.post {
+                            if (isDestroyed || isFinishing) return@post
+                            isLoading = false
                             loadError = ex.message ?: "Failed to load repository"
-                            if (screenTag == tag) render()
+                            if (screenTag == tag) renderList()
+                        }
+                    }
+                }
+            }
+        }
+
+        renderList = {
+            val sv = statusView
+            if (sv != null) {
+                val msg = statusMsg
+                sv.text = msg.orEmpty()
+                sv.visibility = if (msg.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+            val host = listHost
+            if (host != null) {
+                host.removeAllViews()
+                val loaded = allAddons
+                when {
+                    loadError != null -> {
+                        host.addView(text("Couldn't load repository: $loadError", 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
+                            setPadding(dp(20), dp(16), dp(20), dp(12))
+                        })
+                    }
+                    loaded == null -> {
+                        host.addView(loadingState("Loading ${repo.name}…"))
+                    }
+                    else -> {
+                        val installedMap = KodiZipAddons.loadInstalled(this).associateBy { it.id.lowercase(Locale.ROOT) }
+                        val q = filterQuery.trim().lowercase(Locale.ROOT)
+                        val shown = loaded.filter { ra ->
+                            (showAllLibs || ra.isUserFacing) &&
+                                (q.isEmpty() || q in ra.name.lowercase(Locale.ROOT) || q in ra.id.lowercase(Locale.ROOT) || q in ra.description.lowercase(Locale.ROOT))
+                        }
+                        host.addView(text("${shown.size} add-on(s)", 12.5f, mutedColor(), tfMedium).apply {
+                            setPadding(dp(20), dp(4), dp(20), dp(6))
+                        })
+                        if (shown.isEmpty()) {
+                            host.addView(text("No add-ons matched your filter.", 14f, mutedColor(), tfRegular).apply {
+                                setPadding(dp(20), dp(16), dp(20), dp(16))
+                            })
+                        } else {
+                            val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
+                            for (ra in shown.take(120)) {
+                                val installed = installedMap[ra.id.lowercase(Locale.ROOT)]
+                                val busy = installingId.equals(ra.id, ignoreCase = true)
+                                val card = hbox().apply {
+                                    background = interactiveBg(surfaceColor(), 18)
+                                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                                    gravity = Gravity.CENTER_VERTICAL
+                                }
+                                val thumb = ImageView(this).apply {
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    background = rounded(raisedColor(), 12)
+                                    clipToOutline = true
+                                    setImageResource(R.drawable.ic_tv)
+                                    imageTintList = ColorStateList.valueOf(mutedColor())
+                                }
+                                if (ra.iconUrl.startsWith("http")) {
+                                    images.load(ra.iconUrl, dp(52), dp(52)) { bmp ->
+                                        if (bmp != null) {
+                                            thumb.imageTintList = null
+                                            thumb.setImageBitmap(bmp)
+                                        }
+                                    }
+                                }
+                                card.addView(thumb, lp(dp(52), dp(52)) { marginEnd = dp(12) })
+
+                                val col = vbox()
+                                col.addView(text(ra.name, 15f, textColor(), tfBold).apply {
+                                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                                })
+                                val meta = listOfNotNull(
+                                    ra.version.takeIf { it.isNotEmpty() }?.let { "v$it" },
+                                    if (ra.isVideo) "VIDEO" else ra.provides.firstOrNull()?.uppercase(Locale.ROOT),
+                                    ra.provider.takeIf { it.isNotEmpty() }
+                                ).joinToString(" · ")
+                                if (meta.isNotEmpty()) {
+                                    col.addView(text(meta, 12f, mutedColor(), tfMedium).apply { setPadding(0, dp(2), 0, 0) })
+                                }
+                                if (ra.description.isNotEmpty()) {
+                                    col.addView(text(ra.description, 12.5f, mutedColor(), tfRegular).apply {
+                                        maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+                                    })
+                                }
+                                card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
+
+                                val actionLabel = when {
+                                    busy -> "Installing…"
+                                    installed != null -> "Browse"
+                                    else -> "Install"
+                                }
+                                val btn = text(actionLabel, 13f, if (busy) mutedColor() else onAccentColor(), tfBold).apply {
+                                    background = interactiveBg(if (busy) raisedColor() else accentColor(), 999)
+                                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                                }
+                                val onTap: () -> Unit = tap@{
+                                    if (installingId != null) return@tap
+                                    if (installed != null) {
+                                        openKodiPluginBrowser(installed) { render() }
+                                        return@tap
+                                    }
+                                    installingId = ra.id
+                                    statusMsg = "Installing ${ra.name}…"
+                                    renderList()
+                                    val catalogSnapshot = loaded.toList()
+                                    runNet {
+                                        try {
+                                            val kz = KodiRuntime.installFromRepo(applicationContext, ra, catalogSnapshot) { st ->
+                                                mainHandler.post {
+                                                    if (isDestroyed || isFinishing) return@post
+                                                    statusMsg = st
+                                                    if (screenTag == tag) renderList()
+                                                }
+                                            }
+                                            mainHandler.post {
+                                                if (isDestroyed || isFinishing) return@post
+                                                installingId = null
+                                                statusMsg = null
+                                                toast("Installed ${kz.name}")
+                                                if (screenTag == tag) openKodiPluginBrowser(kz) { render() }
+                                            }
+                                        } catch (ex: Exception) {
+                                            mainHandler.post {
+                                                if (isDestroyed || isFinishing) return@post
+                                                installingId = null
+                                                statusMsg = null
+                                                toast("Install failed: ${ex.message ?: "error"}")
+                                                if (screenTag == tag) renderList()
+                                            }
+                                        }
+                                    }
+                                }
+                                clickable(card) { onTap() }
+                                if (tv) {
+                                    btn.isFocusable = false
+                                    btn.isClickable = false
+                                } else {
+                                    clickable(btn) { onTap() }
+                                }
+                                card.addView(btn, lp(WRAP, WRAP))
+                                listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+                            }
+                            host.addView(listCol)
                         }
                     }
                 }
@@ -8236,11 +8341,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tag = "kodi-plugin-${addon.id}"
 
         lateinit var loadCurrent: () -> Unit
+        lateinit var renderList: () -> Unit
+        var crumbsView: TextView? = null
+        var filterField: EditText? = null
+        var listHost: LinearLayout? = null
 
         fun goBack() {
             if (stack.size > 1) {
                 stack.removeLast()
                 filterQuery = ""
+                filterField?.setText("")
                 loadCurrent()
             } else {
                 onExit()
@@ -8260,12 +8370,13 @@ class CosmiStreamActivity : AppCompatActivity() {
 
             val titleLine = addon.name + if (addon.version.isNotEmpty()) "  v${addon.version}" else ""
             pageHeader(body, titleLine, showBack = true) { goBack() }
-            val crumbs = stack.joinToString("  ›  ") { it.label }
-            body.addView(text(crumbs, 12.5f, mutedColor(), tfMedium).apply {
+            val cv = text(stack.joinToString("  ›  ") { it.label }, 12.5f, mutedColor(), tfMedium).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.START
                 setPadding(dp(20), 0, dp(20), dp(10))
-            })
+            }
+            crumbsView = cv
+            body.addView(cv)
 
             val controls = hbox().apply { setPadding(dp(16), 0, dp(16), dp(10)); gravity = Gravity.CENTER_VERTICAL }
             val filterInput = EditText(this).apply {
@@ -8285,109 +8396,139 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val q = s?.toString().orEmpty()
                         if (q != filterQuery) {
                             filterQuery = q
-                            render()
+                            renderList()
                         }
                     }
                 })
             }
+            filterField = filterInput
             controls.addView(filterInput, lp(0, dp(44)) { weight = 1f; marginEnd = dp(8) })
             controls.addView(pill("Refresh", primary = false) { loadCurrent() }, lp(WRAP, dp(44)))
             body.addView(controls)
 
-            val items = currentItems
-            when {
-                errorMessage != null -> {
-                    body.addView(text(errorMessage!!, 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
-                        setPadding(dp(20), dp(16), dp(20), dp(10))
-                    })
-                    body.addView(pill("Retry", primary = true) { loadCurrent() }.apply {
-                        layoutParams = lp(WRAP, WRAP) { setMargins(dp(20), dp(4), dp(20), dp(16)) }
-                    })
-                }
-                items == null -> {
-                    body.addView(loadingState(statusMessage ?: "Loading ${addon.name}…"))
-                }
-                items.isEmpty() -> {
-                    body.addView(text("This folder returned no items.", 14.5f, mutedColor(), tfRegular).apply {
-                        setPadding(dp(20), dp(18), dp(20), dp(16))
-                    })
-                }
-                else -> {
-                    val q = filterQuery.trim().lowercase(Locale.ROOT)
-                    val shown = if (q.isEmpty()) items else items.filter {
-                        q in it.label.lowercase(Locale.ROOT) || q in it.plot.lowercase(Locale.ROOT)
-                    }
-                    val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
-                    for (pi in shown) {
-                        val card = hbox().apply {
-                            background = interactiveBg(surfaceColor(), 18)
-                            setPadding(dp(12), dp(11), dp(14), dp(11))
-                            gravity = Gravity.CENTER_VERTICAL
-                        }
-                        val thumb = ImageView(this).apply {
-                            scaleType = ImageView.ScaleType.CENTER_CROP
-                            background = rounded(raisedColor(), 12)
-                            clipToOutline = true
-                            setImageResource(if (pi.folder && !pi.playable) R.drawable.ic_library else R.drawable.ic_play)
-                            imageTintList = ColorStateList.valueOf(mutedColor())
-                        }
-                        if (pi.thumb.startsWith("http")) {
-                            images.load(pi.thumb, dp(56), dp(56)) { bmp ->
-                                if (bmp != null) {
-                                    thumb.imageTintList = null
-                                    thumb.setImageBitmap(bmp)
-                                }
-                            }
-                        } else if (pi.thumb.isNotEmpty() && java.io.File(pi.thumb).isFile) {
-                            runCatching { android.graphics.BitmapFactory.decodeFile(pi.thumb) }.getOrNull()?.let { bmp ->
-                                thumb.imageTintList = null
-                                thumb.setImageBitmap(bmp)
-                            }
-                        }
-                        card.addView(thumb, lp(dp(56), dp(56)) { marginEnd = dp(12) })
-
-                        val col = vbox()
-                        col.addView(text(pi.label, 15f, textColor(), tfBold).apply {
-                            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-                        })
-                        val sub = listOfNotNull(
-                            pi.year.takeIf { it.isNotEmpty() },
-                            pi.label2.takeIf { it.isNotEmpty() },
-                            pi.plot.takeIf { it.isNotEmpty() }
-                        ).joinToString(" · ")
-                        if (sub.isNotEmpty()) {
-                            col.addView(text(sub, 12.5f, mutedColor(), tfRegular).apply {
-                                maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
-                            })
-                        }
-                        card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
-
-                        val isPlayAction = pi.isDirectStream || (!pi.folder && pi.playable)
-                        val badge = text(if (isPlayAction) "Play" else "Open", 12.5f, if (isPlayAction) onAccentColor() else textColor(), tfBold).apply {
-                            background = rounded(if (isPlayAction) accentColor() else raisedColor(), 999)
-                            setPadding(dp(12), dp(6), dp(12), dp(6))
-                        }
-                        card.addView(badge, lp(WRAP, WRAP))
-                        clickable(card) {
-                            if (pi.isDirectStream && !pi.folder) {
-                                val target = KodiRuntime.toStreamTarget(pi, pi.label)
-                                openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
-                            } else {
-                                stack.addLast(Frame(pi.label, KodiRuntime.normalizePluginUrl(pi.url, addon.id)))
-                                filterQuery = ""
-                                loadCurrent()
-                            }
-                        }
-                        listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-                    }
-                    body.addView(listCol)
-                }
-            }
+            val host = vbox()
+            listHost = host
+            body.addView(host)
 
             scroll.addView(body)
             root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
             rootContainer.removeAllViews()
             rootContainer.addView(root)
+            renderList()
+        }
+
+        renderList = {
+            crumbsView?.text = stack.joinToString("  ›  ") { it.label }
+            val host = listHost
+            if (host != null) {
+                host.removeAllViews()
+                val items = currentItems
+                when {
+                    errorMessage != null -> {
+                        host.addView(text(errorMessage!!, 14f, Color.parseColor("#FF6B6B"), tfMedium).apply {
+                            setPadding(dp(20), dp(16), dp(20), dp(10))
+                        })
+                        host.addView(pill("Retry", primary = true) { loadCurrent() }.apply {
+                            layoutParams = lp(WRAP, WRAP) { setMargins(dp(20), dp(4), dp(20), dp(16)) }
+                        })
+                    }
+                    items == null -> {
+                        host.addView(loadingState(statusMessage ?: "Loading ${addon.name}…"))
+                    }
+                    items.isEmpty() -> {
+                        host.addView(text("This folder returned no items.", 14.5f, mutedColor(), tfRegular).apply {
+                            setPadding(dp(20), dp(18), dp(20), dp(16))
+                        })
+                    }
+                    else -> {
+                        val q = filterQuery.trim().lowercase(Locale.ROOT)
+                        val shown = if (q.isEmpty()) items else items.filter {
+                            q in it.label.lowercase(Locale.ROOT) || q in it.plot.lowercase(Locale.ROOT)
+                        }
+                        val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
+                        val thumbPx = dp(56)
+                        for (pi in shown) {
+                            val card = hbox().apply {
+                                background = interactiveBg(surfaceColor(), 18)
+                                setPadding(dp(12), dp(11), dp(14), dp(11))
+                                gravity = Gravity.CENTER_VERTICAL
+                            }
+                            val thumb = ImageView(this).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                background = rounded(raisedColor(), 12)
+                                clipToOutline = true
+                                setImageResource(if (pi.folder && !pi.playable) R.drawable.ic_library else R.drawable.ic_play)
+                                imageTintList = ColorStateList.valueOf(mutedColor())
+                            }
+                            if (pi.thumb.startsWith("http")) {
+                                images.load(pi.thumb, thumbPx, thumbPx) { bmp ->
+                                    if (bmp != null) {
+                                        thumb.imageTintList = null
+                                        thumb.setImageBitmap(bmp)
+                                    }
+                                }
+                            } else if (pi.thumb.isNotEmpty()) {
+                                val thumbPath = pi.thumb
+                                runCatching {
+                                    imageExecutor.execute {
+                                        val f = File(thumbPath)
+                                        if (!f.isFile) return@execute
+                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        BitmapFactory.decodeFile(thumbPath, bounds)
+                                        var sample = 1
+                                        while (bounds.outWidth / (sample * 2) >= thumbPx && bounds.outHeight / (sample * 2) >= thumbPx) sample *= 2
+                                        val bmp = runCatching {
+                                            BitmapFactory.decodeFile(thumbPath, BitmapFactory.Options().apply { inSampleSize = sample })
+                                        }.getOrNull() ?: return@execute
+                                        mainHandler.post {
+                                            if (isDestroyed || !thumb.isAttachedToWindow) return@post
+                                            thumb.imageTintList = null
+                                            thumb.setImageBitmap(bmp)
+                                        }
+                                    }
+                                }
+                            }
+                            card.addView(thumb, lp(thumbPx, thumbPx) { marginEnd = dp(12) })
+
+                            val col = vbox()
+                            col.addView(text(pi.label, 15f, textColor(), tfBold).apply {
+                                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                            })
+                            val sub = listOfNotNull(
+                                pi.year.takeIf { it.isNotEmpty() },
+                                pi.label2.takeIf { it.isNotEmpty() },
+                                pi.plot.takeIf { it.isNotEmpty() }
+                            ).joinToString(" · ")
+                            if (sub.isNotEmpty()) {
+                                col.addView(text(sub, 12.5f, mutedColor(), tfRegular).apply {
+                                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+                                })
+                            }
+                            card.addView(col, lp(0, WRAP) { weight = 1f; marginEnd = dp(10) })
+
+                            val isPlayAction = pi.isDirectStream || (!pi.folder && pi.playable)
+                            val badge = text(if (isPlayAction) "Play" else "Open", 12.5f, if (isPlayAction) onAccentColor() else textColor(), tfBold).apply {
+                                background = rounded(if (isPlayAction) accentColor() else raisedColor(), 999)
+                                setPadding(dp(12), dp(6), dp(12), dp(6))
+                            }
+                            card.addView(badge, lp(WRAP, WRAP))
+                            clickable(card) {
+                                if (pi.isDirectStream && !pi.folder) {
+                                    val target = KodiRuntime.toStreamTarget(pi, pi.label)
+                                    openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
+                                } else {
+                                    stack.addLast(Frame(pi.label, KodiRuntime.normalizePluginUrl(pi.url, addon.id)))
+                                    filterQuery = ""
+                                    filterField?.setText("")
+                                    loadCurrent()
+                                }
+                            }
+                            listCol.addView(card, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+                        }
+                        host.addView(listCol)
+                    }
+                }
+            }
         }
 
         loadCurrent = {
@@ -8396,15 +8537,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             currentItems = null
             errorMessage = null
             statusMessage = if (!extracted) "Preparing ${addon.name} & dependencies…" else "Loading ${frame.label}…"
-            render()
+            if (screenTag == tag && listHost != null) renderList() else render()
             runNet {
                 try {
                     if (!extracted) {
                         KodiRuntime.ensureExtracted(applicationContext, addon) { st ->
                             mainHandler.post {
+                                if (isDestroyed || isFinishing) return@post
                                 if (tok == runToken && screenTag == tag) {
                                     statusMessage = st
-                                    render()
+                                    renderList()
                                 }
                             }
                         }
@@ -8414,7 +8556,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         applicationContext, addon.id, frame.url, frame.searchQuery, frame.selectIndex
                     )
                     mainHandler.post {
-                        if (tok != runToken || screenTag != tag) return@post
+                        if (isDestroyed || isFinishing || tok != runToken || screenTag != tag) return@post
                         for (n in res.notices.take(2)) toast(n)
                         when {
                             res.resolved != null && res.resolved.url.isNotBlank() -> {
@@ -8473,24 +8615,25 @@ class CosmiStreamActivity : AppCompatActivity() {
                             }
                             res.error.isNotBlank() && res.items.isEmpty() -> {
                                 errorMessage = res.error
-                                render()
+                                renderList()
                             }
                             else -> {
                                 currentItems = res.items
-                                render()
+                                renderList()
                             }
                         }
                     }
                 } catch (ex: Exception) {
                     mainHandler.post {
-                        if (tok != runToken || screenTag != tag) return@post
+                        if (isDestroyed || isFinishing || tok != runToken || screenTag != tag) return@post
                         errorMessage = ex.message ?: "Couldn't run ${addon.name}"
-                        render()
+                        renderList()
                     }
                 }
             }
         }
 
+        render()
         loadCurrent()
     }
 
@@ -8504,34 +8647,47 @@ class CosmiStreamActivity : AppCompatActivity() {
         playItem: ShowItem?,
         onExit: () -> Unit
     ) {
+        val startTag = screenTag
         toast("Resolving stream from $addonName…")
-        runNet {
-            try {
-                val target = KodiRuntime.resolveToPlayable(applicationContext, addonId, addonName, pluginItem) { heading, options ->
-                    val latch = java.util.concurrent.CountDownLatch(1)
-                    var chosen: Int? = null
-                    mainHandler.post {
-                        AlertDialog.Builder(this@CosmiStreamActivity)
-                            .setTitle(heading)
-                            .setItems(options.toTypedArray()) { _, which ->
-                                chosen = which
+        runCatching {
+            kodiResolveExecutor.execute {
+                try {
+                    val target = KodiRuntime.resolveToPlayable(applicationContext, addonId, addonName, pluginItem) { heading, options ->
+                        val latch = java.util.concurrent.CountDownLatch(1)
+                        var chosen: Int? = null
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || screenTag != startTag) {
+                                latch.countDown()
+                                return@post
+                            }
+                            try {
+                                val dlg = AlertDialog.Builder(this@CosmiStreamActivity)
+                                    .setTitle(heading)
+                                    .setItems(options.toTypedArray()) { _, which ->
+                                        chosen = which
+                                    }
+                                    .setNegativeButton("Cancel", null)
+                                    .create()
+                                dlg.setOnDismissListener { latch.countDown() }
+                                dlg.show()
+                            } catch (_: Throwable) {
                                 latch.countDown()
                             }
-                            .setNegativeButton("Cancel") { _, _ -> latch.countDown() }
-                            .setOnCancelListener { latch.countDown() }
-                            .show()
+                        }
+                        runCatching { latch.await(120, TimeUnit.SECONDS) }
+                        chosen
                     }
-                    latch.await()
-                    chosen
-                }
-                mainHandler.post {
-                    if (target != null) {
-                        openPlayer(title, subtitle, target.url, playItem, extras = target.extras, onExit = onExit)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || screenTag != startTag) return@post
+                        if (target != null) {
+                            openPlayer(title, subtitle, target.url, playItem, extras = target.extras, onExit = onExit)
+                        }
                     }
-                }
-            } catch (ex: Exception) {
-                mainHandler.post {
-                    toast("Couldn't resolve stream: ${ex.message ?: "error"}")
+                } catch (ex: Exception) {
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        toast("Couldn't resolve stream: ${ex.message ?: "error"}")
+                    }
                 }
             }
         }
@@ -8974,8 +9130,23 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildPlaybackPage(body: LinearLayout) {
+        val engineVals = listOf("mpv", "vlc")
+        val engineLabels = listOf("Built-in (mpv)", "Built-in (VLC)")
+        val curEngine = prefs.getString("player_engine", "mpv") ?: "mpv"
+        val curEngineLabel = engineLabels[engineVals.indexOf(curEngine).coerceAtLeast(0)]
+
         body.addView(groupLabel("Playback"))
         body.addView(group(listOf(
+            row(
+                "Player engine",
+                "Choose between libmpv (with automatic VLC fallback) or libVLC directly",
+                trailing = valueText(curEngineLabel)
+            ) {
+                choose("Player engine", engineLabels, curEngineLabel) {
+                    prefs.edit().putString("player_engine", engineVals[it]).apply()
+                    renderShell()
+                }
+            },
             toggleRow(
                 "Surround sound",
                 "Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo",
@@ -8984,7 +9155,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             ),
             toggleRow(
                 "Hardware-accelerated decoding",
-                "Use GPU video decoding (MediaCodec) via libmpv hardware decoding",
+                "Use GPU video decoding (MediaCodec) via libmpv or libVLC",
                 "player_hwdec",
                 true
             ),
@@ -9973,7 +10144,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         onBackupCreatePicked = { uri ->
             if (uri != null) {
                 runCatching {
-                    val json = BackupManager.createBackupJson(prefs, CURRENT_VERSION)
+                    val json = BackupManager.createBackupJson(prefs, CURRENT_VERSION, this)
                     contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                         ?: throw java.io.IOException("Could not open destination file")
                     prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
@@ -10025,19 +10196,51 @@ class CosmiStreamActivity : AppCompatActivity() {
             Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
             return
         }
+        val extraAddons = listOfNotNull(
+            summary.cloudStreamCount.takeIf { it > 0 }?.let { "$it CloudStream" },
+            summary.kodiCount.takeIf { it > 0 }?.let { "$it Kodi" }
+        ).joinToString(", ")
+        val addonSummary = if (extraAddons.isNotEmpty()) "${summary.addonsCount} Stremio ($extraAddons)" else "${summary.addonsCount}"
         AlertDialog.Builder(this)
             .setTitle("Restore backup?")
             .setMessage(
                 "Source: ${summary.platform} (v${summary.appVersion})\n" +
-                    "Profiles: ${summary.profilesCount} · Library: ${summary.libraryCount} · Add-ons: ${summary.addonsCount}\n\n" +
-                    "This replaces your current local library, profiles, themes and settings."
+                    "Profiles: ${summary.profilesCount} · Library: ${summary.libraryCount} · Add-ons: $addonSummary\n\n" +
+                    "This replaces your current local library, profiles, themes, add-ons and settings."
             )
             .setPositiveButton("Restore") { _, _ ->
                 runCatching {
-                    BackupManager.restoreBackup(prefs, rawJson)
+                    BackupManager.restoreBackup(prefs, rawJson, this)
                     loadSavedState()
+                    csCatalog = null
                     ReleaseNotifications.followsChanged(this)
-                    Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show()
+                    val csToRestore = BackupManager.extractBackedUpCloudStreamPlugins(rawJson)
+                    if (csToRestore.isNotEmpty()) {
+                        val ctx = applicationContext
+                        val existing = app.cosmistream.android.cs.CsRepos.loadInstalled(ctx)
+                            .filter { it.isInstalled() }
+                            .map { it.internalName.lowercase(Locale.ROOT) }.toHashSet()
+                        val missing = csToRestore.filter { it.internalName.lowercase(Locale.ROOT) !in existing }
+                        if (missing.isNotEmpty()) {
+                            toast("Backup restored · reinstalling ${missing.size} CloudStream plugin(s)…")
+                            runNet {
+                                var ok = 0
+                                for (p in missing) {
+                                    if (runCatching { app.cosmistream.android.cs.CsRepos.install(ctx, p) }.isSuccess) ok++
+                                }
+                                mainHandler.post {
+                                    if (!isDestroyed) {
+                                        toast("Restored $ok/${missing.size} CloudStream plugin(s)")
+                                        refreshCloudStreamPage()
+                                    }
+                                }
+                            }
+                        } else {
+                            toast("Backup restored")
+                        }
+                    } else {
+                        toast("Backup restored")
+                    }
                     renderShell()
                 }.onFailure { err ->
                     Toast.makeText(this, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
@@ -10066,88 +10269,537 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
         val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
+        val savedEpgUrl = prefs.getString("iptv_epg_url", "").orEmpty()
         val uploadedFile = java.io.File(filesDir, "live_uploaded.m3u")
+        val uploadedEpgFile = java.io.File(filesDir, "live_uploaded.epg")
         val refresh: () -> Unit = {
             if (showBack) renderLiveTv(onExit) else renderShell()
         }
+        val refreshIfLive: () -> Unit = {
+            if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
+        }
+
         if (savedUrl == "local:m3u" && uploadedFile.isFile && playlistLoadedFrom != "local:m3u" && playlistStatus == null) {
-            loadLocalM3uText(uploadedFile.readText(Charsets.UTF_8), prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U")
+            loadLocalM3uText(uploadedFile.readText(Charsets.UTF_8), prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U", refreshIfLive)
         } else if (savedUrl.startsWith("http") && playlistLoadedFrom != savedUrl && playlistStatus == null) {
-            loadPlaylist(savedUrl) {
-                if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
-            }
+            loadPlaylist(savedUrl, refreshIfLive)
+        }
+        if (savedEpgUrl == "local:epg" && uploadedEpgFile.isFile && liveEpgLoadedFrom != "local:epg" && liveEpgStatus == null) {
+            loadLocalEpgFile(uploadedEpgFile, prefs.getString("iptv_epg_name", "Uploaded XMLTV") ?: "Uploaded XMLTV", refreshIfLive)
+        } else if (savedEpgUrl.startsWith("http") && liveEpgLoadedFrom != savedEpgUrl && liveEpgStatus == null) {
+            loadEpgUrl(savedEpgUrl, refreshIfLive)
         }
 
         pageHeader(body, "Live TV", showBack = showBack) { onExit() }
 
-        // region official sources: Live TV browse
-        body.addView(groupLabel("Browse"))
-        body.addView(liveBrowseRows(refresh))
-        // endregion
+        // Compact horizontal broadcast source cards (Countries, Categories, Pluto TV, Favourites)
+        val favCount = iptvFavourites().size
+        fun sourceCard(title: String, sub: String, iconRes: Int, onClick: () -> Unit): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(surfaceColor(), 14, outlineColor(), 1)
+                setPadding(dp(12), dp(10), dp(14), dp(10))
+                addView(ImageView(context).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(accentColor())
+                    background = rounded(withAlpha(accentColor(), 30), 10)
+                    setPadding(dp(7), dp(7), dp(7), dp(7))
+                }, lp(dp(34), dp(34)) { marginEnd = dp(10) })
+                addView(vbox().apply {
+                    addView(text(title, 13.5f, textColor(), tfBold))
+                    addView(text(sub, 11.5f, mutedColor(), tfRegular))
+                })
+                clickable(this, onClick)
+            }
 
-        body.addView(groupLabel("Playlist"))
-        val inputRow = hbox().apply { setPadding(dp(20), 0, dp(20), 0) }
-        val urlField = EditText(this).apply {
-            hint = "M3U playlist URL"
-            setText(savedUrl)
+        val sourcesScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val sourcesRow = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
+        val countryCode = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
+        val countrySub = iptvCountries.firstOrNull { it.code == countryCode }?.let { "${it.flag} ${it.name}" } ?: "iptv-org"
+        sourcesRow.addView(sourceCard("Countries", countrySub, R.drawable.ic_globe) { renderIptvCountries(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
+        sourcesRow.addView(sourceCard("Categories", "News, Sports…", R.drawable.ic_explore) { renderIptvCategories(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
+        sourcesRow.addView(sourceCard("Pluto TV", "Free channels", R.drawable.ic_tv) { renderPlutoTv(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
+        sourcesRow.addView(sourceCard("Favourites", if (favCount > 0) "$favCount saved" else "Starred", R.drawable.ic_star) {
+            renderIptvChannelList("Favourite channels", null, refresh)
+        }, lp(WRAP, WRAP))
+        sourcesScroll.addView(sourcesRow)
+        body.addView(sourcesScroll)
+
+        // View mode switcher (Channels vs TV Guide EPG) + Playlist & EPG setup button
+        val epgLabel = when {
+            liveEpgStatus?.startsWith("Loading") == true -> "Loading EPG…"
+            !liveEpgGuide.isEmpty -> "EPG (${liveEpgGuide.channelCount} ch)"
+            else -> "Playlist & EPG"
+        }
+        val modeChipsHost = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(20), dp(6), dp(20), dp(6))
+        }
+        val listHost = vbox()
+        val allChannels = (playlistChannels.ifEmpty { builtInChannels }).take(600)
+        val groupCounts = LinkedHashMap<String, Int>()
+        for (ch in allChannels) {
+            val g = ch.group.ifBlank { "Live" }
+            groupCounts[g] = (groupCounts[g] ?: 0) + 1
+        }
+        if (liveGroupFilter != "All" && !groupCounts.containsKey(liveGroupFilter)) liveGroupFilter = "All"
+
+        lateinit var renderList: () -> Unit
+        val groupChipsHost = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(6)) }
+
+        fun rebuildModeChips() {
+            modeChipsHost.removeAllViews()
+            modeChipsHost.addView(filterChip("Channels (${allChannels.size})", !liveViewGuide) {
+                liveViewGuide = false
+                rebuildModeChips()
+                renderList()
+            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            modeChipsHost.addView(filterChip("TV Guide (EPG)", liveViewGuide) {
+                liveViewGuide = true
+                rebuildModeChips()
+                renderList()
+            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            modeChipsHost.addView(filterChip(epgLabel, !liveEpgGuide.isEmpty) {
+                openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
+            }, lp(WRAP, WRAP))
+        }
+        val modeScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(modeChipsHost)
+        }
+        body.addView(modeScroll)
+
+        // Status line (M3U + EPG summary)
+        val statusParts = listOfNotNull(
+            playlistStatus?.takeIf { it.isNotBlank() },
+            liveEpgStatus?.takeIf { it.isNotBlank() }
+        )
+        if (statusParts.isNotEmpty()) {
+            body.addView(text(statusParts.joinToString("  ·  "), 12.5f, mutedColor(), tfRegular).apply {
+                setPadding(dp(22), dp(2), dp(22), dp(4))
+            })
+        }
+
+        // Live search input (stays mounted so typing never loses focus)
+        val searchBox = searchField("Search channels or shows…") { q ->
+            liveSearchQuery = q
+            renderList()
+        }.apply {
+            if (liveSearchQuery.isNotEmpty()) setText(liveSearchQuery)
+        }
+        body.addView(searchBox, lp(MATCH, dp(46)) {
+            marginStart = dp(20); marginEnd = dp(20); topMargin = dp(4); bottomMargin = dp(6)
+        })
+
+        // Dynamic group filter chips
+        fun rebuildGroupChips() {
+            groupChipsHost.removeAllViews()
+            if (groupCounts.size <= 1) return
+            groupChipsHost.addView(filterChip("All (${allChannels.size})", liveGroupFilter == "All") {
+                liveGroupFilter = "All"
+                rebuildGroupChips()
+                renderList()
+            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            for ((g, cnt) in groupCounts.entries.sortedBy { it.key.lowercase(Locale.ROOT) }) {
+                groupChipsHost.addView(filterChip("$g ($cnt)", liveGroupFilter == g) {
+                    liveGroupFilter = g
+                    rebuildGroupChips()
+                    renderList()
+                }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }
+        }
+        if (groupCounts.size > 1) {
+            val groupScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(groupChipsHost)
+            }
+            body.addView(groupScroll)
+        }
+
+        body.addView(listHost)
+
+        renderList = {
+            listHost.removeAllViews()
+            val q = liveSearchQuery.trim().lowercase(Locale.ROOT)
+            val nowMs = System.currentTimeMillis()
+            val filtered = allChannels.filter { ch ->
+                val grp = ch.group.ifBlank { "Live" }
+                if (liveGroupFilter != "All" && grp != liveGroupFilter) return@filter false
+                if (q.isEmpty()) return@filter true
+                if (ch.name.lowercase(Locale.ROOT).contains(q) || grp.lowercase(Locale.ROOT).contains(q)) return@filter true
+                val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(ch.tvgId, ch.tvgName, ch.name, nowMs)
+                nn?.now?.title?.lowercase(Locale.ROOT)?.contains(q) == true ||
+                    nn?.next?.title?.lowercase(Locale.ROOT)?.contains(q) == true
+            }
+
+            fun playLiveChannel(idx: Int) {
+                val liveEntries = filtered.map { c ->
+                    val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(c.tvgId, c.tvgName, c.name, nowMs)
+                    val sub = nn?.now?.let { "${XmltvEpg.formatTimeRange(it)} · ${it.title}" } ?: c.group.ifBlank { "Live TV" }
+                    val extras = StreamExtras(
+                        userAgent = c.userAgent ?: USER_AGENT,
+                        referrer = c.referrer
+                    )
+                    LiveChannelEntry(c.name, sub, c.url, extras)
+                }
+                val ch = filtered[idx]
+                val entry = liveEntries[idx]
+                openPlayer(ch.name, entry.group, ch.url, null, extras = entry.extras,
+                    liveChannels = liveEntries, liveIndex = idx) { refresh() }
+            }
+
+            if (liveViewGuide && liveEpgGuide.isEmpty) {
+                val emptyCard = vbox().apply {
+                    background = rounded(surfaceColor(), 16, outlineColor(), 1)
+                    setPadding(dp(20), dp(20), dp(20), dp(20))
+                    addView(text("TV Guide (XMLTV EPG)", 16.5f, textColor(), tfBold))
+                    addView(text(
+                        "Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg=\"...\" automatically load their EPG.",
+                        13.5f, mutedColor(), tfRegular
+                    ).apply { setPadding(0, dp(8), 0, dp(14)) })
+                    addView(pill("Set up XMLTV EPG", primary = true) {
+                        openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
+                    }, lp(WRAP, dp(42)))
+                }
+                listHost.addView(emptyCard, lp(MATCH, WRAP) {
+                    marginStart = dp(20); marginEnd = dp(20); topMargin = dp(8)
+                })
+            } else if (filtered.isEmpty()) {
+                listHost.addView(text(
+                    if (q.isNotEmpty()) "No channels or programmes match \"$liveSearchQuery\"."
+                    else "No channels loaded yet. Tap \"Playlist & EPG\" to load an M3U playlist or browse Countries above.",
+                    14f, mutedColor(), tfRegular
+                ).apply { setPadding(dp(24), dp(20), dp(24), dp(12)) })
+            } else if (liveViewGuide) {
+                // TV Guide (EPG) timeline cards per channel
+                for ((idx, ch) in filtered.take(120).withIndex()) {
+                    val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 6)
+                    val card = vbox().apply {
+                        background = rounded(surfaceColor(), 14, outlineColor(), 1)
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                    }
+                    val header = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+                    val logoUrl = ch.logo ?: liveEpgGuide.iconFor(ch.tvgId, ch.tvgName, ch.name)
+                    header.addView(buildChannelLogoView(logoUrl, 36), lp(dp(36), dp(36)) { marginEnd = dp(10) })
+                    header.addView(vbox().apply {
+                        addView(text(ch.name, 14.5f, textColor(), tfBold).apply {
+                            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                        })
+                        addView(text(ch.group.ifBlank { "Live TV" }, 11.5f, mutedColor(), tfRegular))
+                    }, lp(0, WRAP) { weight = 1f })
+                    header.addView(text("WATCH", 11f, onAccentColor(), tfBold).apply {
+                        background = rounded(accentColor(), 8)
+                        setPadding(dp(10), dp(5), dp(10), dp(5))
+                        clickable(this) { playLiveChannel(idx) }
+                    }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                    card.addView(header)
+
+                    if (progs.isEmpty()) {
+                        card.addView(text("No matching EPG entries for this channel", 12.5f, mutedColor(), tfRegular).apply {
+                            setPadding(0, dp(8), 0, 0)
+                        })
+                    } else {
+                        val stripScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                        val strip = hbox().apply { setPadding(0, dp(10), 0, 0) }
+                        for (p in progs) {
+                            val airing = p.isAiringAt(nowMs)
+                            val slot = vbox().apply {
+                                background = rounded(
+                                    if (airing) withAlpha(accentColor(), 36) else withAlpha(textColor(), 14),
+                                    10,
+                                    if (airing) accentColor() else outlineColor(),
+                                    1
+                                )
+                                setPadding(dp(10), dp(8), dp(10), dp(8))
+                                addView(text(
+                                    XmltvEpg.formatTimeRange(p) + if (airing) "  ·  LIVE" else "",
+                                    11f,
+                                    if (airing) accentColor() else mutedColor(),
+                                    tfBold
+                                ))
+                                addView(text(p.title, 13f, textColor(), tfBold).apply {
+                                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                                    setPadding(0, dp(2), 0, 0)
+                                })
+                                if (airing) {
+                                    addView(buildEpgProgressBar(p.progressPercent(nowMs)), lp(MATCH, dp(4)) { topMargin = dp(6) })
+                                }
+                                clickable(this) { openChannelEpgDialog(ch, nowMs) { playLiveChannel(idx) } }
+                            }
+                            strip.addView(slot, lp(dp(186), WRAP) { marginEnd = dp(8) })
+                        }
+                        stripScroll.addView(strip)
+                        card.addView(stripScroll)
+                    }
+                    listHost.addView(card, lp(MATCH, WRAP) {
+                        marginStart = dp(20); marginEnd = dp(20); bottomMargin = dp(10)
+                    })
+                }
+            } else {
+                // Redesigned broadcast channel cards with logos, LIVE badge, Now/Next + progress bar
+                for ((idx, ch) in filtered.take(300).withIndex()) {
+                    val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(ch.tvgId, ch.tvgName, ch.name, nowMs)
+                    val logoUrl = ch.logo ?: nn?.channelIcon
+                    val card = hbox().apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(surfaceColor(), 14, outlineColor(), 1)
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                        clickable(this) { playLiveChannel(idx) }
+                    }
+                    card.addView(buildChannelLogoView(logoUrl, 48), lp(dp(48), dp(48)) { marginEnd = dp(12) })
+
+                    val info = vbox()
+                    val titleRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+                    titleRow.addView(text(ch.name, 15f, textColor(), tfBold).apply {
+                        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                    }, lp(0, WRAP) { weight = 1f })
+                    titleRow.addView(text("● LIVE", 10f, onAccentColor(), tfBold).apply {
+                        background = rounded(accentColor(), 6)
+                        setPadding(dp(6), dp(2), dp(6), dp(2))
+                    }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                    info.addView(titleRow)
+
+                    if (nn?.now != null) {
+                        val cur = nn.now
+                        info.addView(text("${XmltvEpg.formatTimeRange(cur)} · ${cur.title}", 13f, accentColor(), tfBold).apply {
+                            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            setPadding(0, dp(3), 0, 0)
+                        })
+                        info.addView(buildEpgProgressBar(nn.progressPercent), lp(MATCH, dp(4)) { topMargin = dp(5); bottomMargin = dp(4) })
+                        nn.next?.let { nxt ->
+                            info.addView(text("Next ${XmltvEpg.formatTime(nxt.startMs)}: ${nxt.title}", 11.5f, mutedColor(), tfRegular).apply {
+                                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            })
+                        }
+                    } else {
+                        val hostStr = runCatching { Uri.parse(ch.url).host.orEmpty() }.getOrDefault("")
+                        val sub = listOf(ch.group.ifBlank { "Live TV" }, hostStr).filter { it.isNotBlank() }.joinToString(" · ")
+                        info.addView(text(sub, 12.5f, mutedColor(), tfRegular).apply {
+                            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            setPadding(0, dp(3), 0, 0)
+                        })
+                    }
+                    card.addView(info, lp(0, WRAP) { weight = 1f })
+
+                    if (!liveEpgGuide.isEmpty) {
+                        val epgBtn = text("EPG", 11f, textColor(), tfBold).apply {
+                            background = rounded(withAlpha(textColor(), 20), 8, outlineColor(), 1)
+                            setPadding(dp(8), dp(6), dp(8), dp(6))
+                            clickable(this) { openChannelEpgDialog(ch, nowMs) { playLiveChannel(idx) } }
+                        }
+                        card.addView(epgBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+                    }
+
+                    listHost.addView(card, lp(MATCH, WRAP) {
+                        marginStart = dp(20); marginEnd = dp(20); bottomMargin = dp(8)
+                    })
+                }
+            }
+
+            listHost.addView(text(
+                "Only add playlists of channels you're allowed to watch. Streams play directly from their source.",
+                12f, mutedColor(), tfRegular
+            ).apply { setPadding(dp(24), dp(8), dp(24), dp(4)) })
+        }
+
+        rebuildModeChips()
+        rebuildGroupChips()
+        renderList()
+    }
+
+    private fun buildChannelLogoView(logoUrl: String?, sizeDp: Int): View {
+        val box = FrameLayout(this).apply {
+            background = rounded(withAlpha(accentColor(), 26), 12)
+        }
+        val iv = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageResource(R.drawable.ic_tv)
+            imageTintList = ColorStateList.valueOf(accentColor())
+            setPadding(dp(sizeDp / 4), dp(sizeDp / 4), dp(sizeDp / 4), dp(sizeDp / 4))
+        }
+        box.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (!logoUrl.isNullOrBlank() && logoUrl.startsWith("https://")) {
+            val px = dp(sizeDp)
+            images.load(logoUrl, px, px) { bmp ->
+                if (bmp != null && iv.isAttachedToWindow) {
+                    iv.imageTintList = null
+                    iv.setPadding(dp(4), dp(4), dp(4), dp(4))
+                    box.background = rounded(Color.WHITE, 12)
+                    iv.setImageBitmap(bmp)
+                }
+            }
+        }
+        return box
+    }
+
+    private fun buildEpgProgressBar(percent: Int): View {
+        val pct = percent.coerceIn(0, 100)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(withAlpha(textColor(), 30), 4)
+            addView(View(context).apply {
+                background = rounded(accentColor(), 4)
+            }, LinearLayout.LayoutParams(0, MATCH, maxOf(2, pct).toFloat()))
+            if (pct < 100) {
+                addView(View(context), LinearLayout.LayoutParams(0, MATCH, (100 - maxOf(2, pct)).toFloat()))
+            }
+        }
+    }
+
+    private fun openLiveSetupDialog(
+        savedUrl: String,
+        savedEpgUrl: String,
+        uploadedFile: java.io.File,
+        uploadedEpgFile: java.io.File,
+        refresh: () -> Unit,
+        refreshIfLive: () -> Unit
+    ) {
+        val container = vbox().apply { setPadding(dp(20), dp(14), dp(20), dp(8)) }
+        container.addView(text("M3U Playlist URL", 13.5f, textColor(), tfBold))
+        val m3uField = EditText(this).apply {
+            hint = "https://example.com/playlist.m3u"
+            setText(if (savedUrl == "local:m3u") "" else savedUrl)
             setTextColor(textColor())
             setHintTextColor(mutedColor())
-            textSize = 15f
+            textSize = 14.5f
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
-            setPadding(dp(14), 0, dp(14), 0)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        inputRow.addView(urlField, lp(0, dp(52)) { weight = 1f })
-        fun useUrl(u: String) {
-            if (!u.startsWith("https://") && !u.startsWith("http://")) {
-                Toast.makeText(this, "Enter an http(s):// playlist URL", Toast.LENGTH_SHORT).show()
-                return
-            }
-            prefs.edit().putString("iptv_playlist_url", u).apply()
-            loadPlaylist(u) {
-                if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
-            }
-            refresh()
-        }
-        inputRow.addView(pill("Load", primary = true) { useUrl(urlField.text.toString().trim()) }, lp(WRAP, dp(52)) { marginStart = dp(10) })
-        body.addView(inputRow)
-        body.addView(chipRow(
-            filterChip("Upload M3U file", savedUrl == "local:m3u") {
-                onDocumentPicked = { uri ->
-                    if (uri != null) {
-                        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
-                        if (text.isNullOrBlank()) {
-                            Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
-                            runCatching { uploadedFile.writeText(text, Charsets.UTF_8) }
-                            prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
-                            loadLocalM3uText(text, name)
-                            refresh()
-                        }
+        container.addView(m3uField, lp(MATCH, WRAP) { topMargin = dp(6); bottomMargin = dp(10) })
+
+        val m3uBtns = hbox()
+        lateinit var dlg: AlertDialog
+        m3uBtns.addView(pill("Upload M3U", primary = false) {
+            dlg.dismiss()
+            onDocumentPicked = { uri ->
+                if (uri != null) {
+                    val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
+                    if (text.isNullOrBlank()) {
+                        Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
+                        runCatching { uploadedFile.writeText(text, Charsets.UTF_8) }
+                        prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
+                        loadLocalM3uText(text, name, refreshIfLive)
+                        refresh()
                     }
                 }
-                pickingDocument = true
-                pickDocument.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
-            },
-            filterChip("Preset: iptv-org Science", savedUrl == PRESET_PLAYLIST) { useUrl(PRESET_PLAYLIST) }
-        ).apply {
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-        })
-        playlistStatus?.let { body.addView(text(it, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(4), dp(24), 0) }) }
+            }
+            pickingDocument = true
+            pickDocument.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
+        }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
+        m3uBtns.addView(pill("iptv-org Science", primary = false) {
+            m3uField.setText(PRESET_PLAYLIST)
+        }, lp(WRAP, dp(40)))
+        container.addView(m3uBtns, lp(MATCH, WRAP) { bottomMargin = dp(16) })
 
-        body.addView(groupLabel("Channels"))
-        val channels = (builtInChannels + playlistChannels).take(300)
-        val liveEntries = channels.map { c -> LiveChannelEntry(c.name, c.group.ifBlank { "Live TV" }, c.url) }
-        body.addView(group(channels.mapIndexed { idx, ch ->
-            row(ch.name, ch.group.ifBlank { Uri.parse(ch.url).host ?: "" }, R.drawable.ic_tv, trailing = text("LIVE", 11f, onAccentColor(), tfBold).apply {
-                background = rounded(accentColor(), 6)
-                setPadding(dp(7), dp(3), dp(7), dp(3))
-            }) { openPlayer(ch.name, ch.group, ch.url, null, liveChannels = liveEntries, liveIndex = idx) { refresh() } }
-        }, hasIcons = true))
-        body.addView(text("Only add playlists of channels you're allowed to watch. Streams play directly from their source.",
-            12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
+        container.addView(text("XMLTV EPG Guide URL (.xml / .xml.gz)", 13.5f, textColor(), tfBold))
+        val epgField = EditText(this).apply {
+            hint = "https://example.com/epg.xml.gz"
+            setText(if (savedEpgUrl == "local:epg") "" else savedEpgUrl)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 14.5f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        container.addView(epgField, lp(MATCH, WRAP) { topMargin = dp(6); bottomMargin = dp(10) })
+
+        val epgBtns = hbox()
+        epgBtns.addView(pill("Upload XMLTV", primary = false) {
+            dlg.dismiss()
+            onDocumentPicked = { uri ->
+                if (uri != null) {
+                    val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                    if (bytes == null || bytes.size < 4 || bytes.size > XmltvEpg.MAX_XML_BYTES) {
+                        Toast.makeText(this, "Couldn't read XMLTV file (or > 24 MB)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "guide.xml" } ?: "guide.xml"
+                        runCatching { uploadedEpgFile.writeBytes(bytes) }
+                        prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
+                        loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
+                        refresh()
+                    }
+                }
+            }
+            pickingDocument = true
+            pickDocument.launch(arrayOf("application/xml", "text/xml", "application/gzip", "*/*"))
+        }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
+        if (!liveEpgGuide.isEmpty || savedEpgUrl.isNotBlank()) {
+            epgBtns.addView(pill("Clear EPG", primary = false) {
+                liveEpgGuide = XmltvEpg.Guide.EMPTY
+                liveEpgStatus = null
+                liveEpgLoadedFrom = null
+                prefs.edit().remove("iptv_epg_url").remove("iptv_epg_name").apply()
+                runCatching { uploadedEpgFile.delete() }
+                dlg.dismiss()
+                refresh()
+            }, lp(WRAP, dp(40)))
+        }
+        container.addView(epgBtns)
+
+        val scroll = ScrollView(this).apply { addView(container) }
+        dlg = AlertDialog.Builder(this)
+            .setTitle("Playlist & TV Guide (EPG)")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save & Load") { _, _ ->
+                val newM3u = m3uField.text.toString().trim()
+                val newEpg = epgField.text.toString().trim()
+                if (newM3u.startsWith("http://") || newM3u.startsWith("https://")) {
+                    prefs.edit().putString("iptv_playlist_url", newM3u).apply()
+                    loadPlaylist(newM3u, refreshIfLive)
+                }
+                if (newEpg.startsWith("http://") || newEpg.startsWith("https://")) {
+                    prefs.edit().putString("iptv_epg_url", newEpg).apply()
+                    loadEpgUrl(newEpg, refreshIfLive)
+                } else if (newEpg.isEmpty() && savedEpgUrl.startsWith("http")) {
+                    liveEpgGuide = XmltvEpg.Guide.EMPTY
+                    liveEpgStatus = null
+                    liveEpgLoadedFrom = null
+                    prefs.edit().remove("iptv_epg_url").apply()
+                }
+                refresh()
+            }
+            .create()
+        dlg.show()
+    }
+
+    private fun openChannelEpgDialog(ch: Channel, nowMs: Long, onWatch: () -> Unit) {
+        val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 20)
+        val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
+        if (progs.isEmpty()) {
+            col.addView(text("No XMLTV schedule entries matched ${ch.name}.", 14f, mutedColor(), tfRegular))
+        } else {
+            for (p in progs) {
+                val airing = p.isAiringAt(nowMs)
+                val row = vbox().apply {
+                    background = rounded(if (airing) withAlpha(accentColor(), 32) else surfaceColor(), 12, outlineColor(), 1)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    val hdr = XmltvEpg.formatTimeRange(p) +
+                        (if (airing) " · ON NOW (${p.progressPercent(nowMs)}%)" else "") +
+                        (if (p.category.isNotBlank()) " · ${p.category}" else "")
+                    addView(text(hdr, 11.5f, if (airing) accentColor() else mutedColor(), tfBold))
+                    val fullTitle = if (p.subTitle.isNotBlank()) "${p.title} — ${p.subTitle}" else p.title
+                    addView(text(fullTitle, 14.5f, textColor(), tfBold).apply { setPadding(0, dp(2), 0, 0) })
+                    if (p.desc.isNotBlank()) {
+                        addView(text(p.desc, 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, 0) })
+                    }
+                }
+                col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${ch.name} — Schedule")
+            .setView(ScrollView(this).apply { addView(col) })
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Watch Live") { _, _ -> onWatch() }
+            .show()
     }
 
     private fun httpGet(url: String, maxBytes: Int = 4 * 1024 * 1024): String {
@@ -10179,47 +10831,139 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun parseM3u(text: String): List<Channel> {
         val out = ArrayList<Channel>()
+        val attrRe = Regex("""([a-zA-Z0-9-]+)="([^"]*)"""")
         var pendingName: String? = null
         var pendingGroup = ""
+        var pendingTvgId: String? = null
+        var pendingTvgName: String? = null
+        var pendingLogo: String? = null
+        var pendingUa: String? = null
+        var pendingRef: String? = null
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             when {
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
-                    pendingName = line.substringAfterLast(',').trim().ifEmpty { "Channel" }
-                    pendingGroup = Regex("group-title=\"([^\"]*)\"").find(line)?.groupValues?.get(1).orEmpty()
+                    val attrs = HashMap<String, String>()
+                    var quoted = false
+                    var commaIdx = -1
+                    for (i in line.indices) {
+                        val c = line[i]
+                        if (c == '"') quoted = !quoted
+                        else if (c == ',' && !quoted) { commaIdx = i; break }
+                    }
+                    val head = if (commaIdx >= 0) line.substring(0, commaIdx) else line
+                    for (m in attrRe.findAll(head)) attrs[m.groupValues[1].lowercase(Locale.ROOT)] = m.groupValues[2]
+                    pendingName = (if (commaIdx >= 0) line.substring(commaIdx + 1).trim() else "").ifEmpty {
+                        attrs["tvg-name"]?.trim().orEmpty().ifEmpty { "Channel" }
+                    }
+                    pendingGroup = attrs["group-title"]?.substringBefore(';')?.trim().orEmpty()
+                    pendingTvgId = attrs["tvg-id"]?.trim()?.ifEmpty { null }
+                    pendingTvgName = attrs["tvg-name"]?.trim()?.ifEmpty { null }
+                    pendingLogo = attrs["tvg-logo"]?.trim()?.takeIf { it.startsWith("https://") }
+                    pendingUa = attrs["http-user-agent"]?.trim()?.ifEmpty { null }
+                    pendingRef = attrs["http-referrer"]?.trim()?.ifEmpty { null }
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substring("#EXTVLCOPT:".length)
+                    when {
+                        opt.startsWith("http-user-agent=", ignoreCase = true) -> pendingUa = opt.substringAfter('=').trim().ifEmpty { null }
+                        opt.startsWith("http-referrer=", ignoreCase = true) -> pendingRef = opt.substringAfter('=').trim().ifEmpty { null }
+                    }
                 }
                 line.isEmpty() || line.startsWith("#") -> Unit
                 line.startsWith("http://") || line.startsWith("https://") -> {
-                    out += Channel(pendingName ?: line.substringAfterLast('/'), pendingGroup, line)
+                    out += Channel(
+                        name = pendingName ?: line.substringAfterLast('/'),
+                        group = pendingGroup,
+                        url = line,
+                        tvgId = pendingTvgId,
+                        tvgName = pendingTvgName,
+                        logo = pendingLogo,
+                        userAgent = pendingUa,
+                        referrer = pendingRef
+                    )
                     pendingName = null
                     pendingGroup = ""
-                    if (out.size >= 300) return out
+                    pendingTvgId = null
+                    pendingTvgName = null
+                    pendingLogo = null
+                    pendingUa = null
+                    pendingRef = null
+                    if (out.size >= 600) return out
                 }
             }
         }
         return out
     }
 
-    private fun loadLocalM3uText(text: String, name: String) {
+    private fun maybeAutoLoadM3uEpg(m3uText: String, onDone: () -> Unit) {
+        if (!liveEpgGuide.isEmpty || liveEpgStatus != null) return
+        if (prefs.getString("iptv_epg_url", "").orEmpty().isNotBlank()) return
+        val firstUrl = XmltvEpg.extractM3uEpgUrls(m3uText).firstOrNull() ?: return
+        loadEpgUrl(firstUrl, onDone)
+    }
+
+    private fun loadLocalM3uText(text: String, name: String, onEpgDone: () -> Unit = {}) {
         val parsed = parseM3u(text)
         playlistChannels = parsed
         playlistLoadedFrom = "local:m3u"
-        playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels loaded from $name"
+        playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels from $name"
+        maybeAutoLoadM3uEpg(text, onEpgDone)
     }
 
     private fun loadPlaylist(url: String, onDone: () -> Unit) {
         playlistStatus = "Loading playlist…"
         executor.execute {
-            val result = runCatching { parseM3u(httpGet(url)) }
+            val result = runCatching {
+                val text = httpGet(url, 12 * 1024 * 1024)
+                text to parseM3u(text)
+            }
             mainHandler.post {
-                result.onSuccess {
-                    playlistChannels = it
+                result.onSuccess { (rawText, parsed) ->
+                    playlistChannels = parsed
                     playlistLoadedFrom = url
-                    playlistStatus = if (it.isEmpty()) "No channels found in that playlist." else "${it.size} channels loaded"
+                    playlistStatus = if (parsed.isEmpty()) "No channels found in that playlist." else "${parsed.size} channels loaded"
+                    maybeAutoLoadM3uEpg(rawText, onDone)
                 }.onFailure {
                     playlistChannels = emptyList()
                     playlistLoadedFrom = url
                     playlistStatus = "Couldn't load playlist: ${it.message}"
+                }
+                onDone()
+            }
+        }
+    }
+
+    private fun loadEpgUrl(url: String, onDone: () -> Unit) {
+        liveEpgStatus = "Loading EPG…"
+        liveEpgLoadedFrom = url
+        runOfficial {
+            val res = runCatching { XmltvEpg.fetchUrl(url, USER_AGENT) }
+            mainHandler.post {
+                res.onSuccess { guide ->
+                    liveEpgGuide = guide
+                    liveEpgStatus = if (guide.isEmpty) "EPG loaded (no programmes)" else "EPG: ${guide.channelCount} ch"
+                }.onFailure {
+                    liveEpgGuide = XmltvEpg.Guide.EMPTY
+                    liveEpgStatus = "EPG failed: ${it.message}"
+                }
+                onDone()
+            }
+        }
+    }
+
+    private fun loadLocalEpgFile(file: java.io.File, name: String, onDone: () -> Unit) {
+        liveEpgStatus = "Loading $name…"
+        liveEpgLoadedFrom = "local:epg"
+        runOfficial {
+            val res = runCatching { XmltvEpg.parseBytes(file.readBytes()) }
+            mainHandler.post {
+                res.onSuccess { guide ->
+                    liveEpgGuide = guide
+                    liveEpgStatus = if (guide.isEmpty) "No programmes in $name" else "EPG: ${guide.channelCount} ch ($name)"
+                }.onFailure {
+                    liveEpgGuide = XmltvEpg.Guide.EMPTY
+                    liveEpgStatus = "Couldn't read $name: ${it.message}"
                 }
                 onDone()
             }
@@ -12007,6 +12751,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                 } else if (scheme == "https" && raw.substringBefore('?').endsWith("/manifest.json", ignoreCase = true)) {
                     promptInstallAddon(raw)
                 } else {
+                    if (scheme == "file") {
+                        val p = uri.path
+                        val ownDir = runCatching { File(applicationInfo.dataDir).canonicalPath }.getOrNull()
+                        val targetCanon = p?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                        if (ownDir != null && targetCanon != null && (targetCanon == ownDir || targetCanon.startsWith(ownDir + File.separator))) {
+                            Toast.makeText(this, "Refusing to open private app file", Toast.LENGTH_SHORT).show()
+                            return
+                        }
+                    } else if (scheme == "content" && uri.authority.equals("$packageName.files", ignoreCase = true)) {
+                        Toast.makeText(this, "Refusing to open internal app provider URI", Toast.LENGTH_SHORT).show()
+                        return
+                    }
                     // A grant from "Open with" can sometimes be made persistent (only when the sender allowed it).
                     val persisted = scheme == "content" &&
                         (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 && LocalMedia.persistRead(this, uri)
@@ -12048,7 +12804,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
-        netExecutor.execute {
+        runNet {
             val res = runCatching { AddonMarketplace.fetchManifestSummary(manifestUrl) }
             mainHandler.post {
                 if (isDestroyed || !dlg.isShowing) return@post

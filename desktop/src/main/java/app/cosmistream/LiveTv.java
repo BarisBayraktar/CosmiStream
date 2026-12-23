@@ -1,7 +1,6 @@
 package app.cosmistream;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
@@ -27,18 +26,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Live TV page: free-to-air channel lists published by the iptv-org project (by country and by category),
- * favourites, Pluto TV's free ad-supported channels, and the user's own M3U playlist / stream URLs.
- * Channel lists can be long (the US list has ~1,500 entries), so they are shown in a virtualized {@link JList}.
- * Network work runs on background threads; a result is applied only while its request is still the current one.
+ * Live TV page: free-to-air channel lists published by iptv-org (by country and by category),
+ * favourites, Pluto TV's free ad-supported channels, user M3U playlists, and full XMLTV
+ * Electronic Program Guide (EPG) support with both a rich Channels view and an interactive
+ * TV Guide timeline view.
  */
 final class LiveTv {
   static final String API = "https://iptv-org.github.io/api/";
   static final String IPTV = "https://iptv-org.github.io/iptv/";
   static final String PRESET_SCIENCE = IPTV + "categories/science.m3u";
+  private static final String DEFAULT_STREAM_UA =
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   private static final int MAX_CHANNELS = 6000;
   private static final int MAX_PLAYLIST_BYTES = 12 * 1024 * 1024;
-  private static final int ROW_H = 76;
+  private static final int ROW_H = 92;
+  private static final int GUIDE_ROW_H = 74;
+  private static final int GUIDE_LEFT_W = 240;
+  private static final long GUIDE_WINDOW_MS = 3L * 3600_000L; // 3-hour rolling EPG grid
 
   enum Src {
     COUNTRIES("Countries"), CATEGORIES("Categories"), FAVOURITES("Favourites"), PLUTO("Pluto TV"), PLAYLIST("My playlist");
@@ -46,13 +50,15 @@ final class LiveTv {
     Src(String label) { this.label = label; }
   }
 
+  enum ViewMode { CHANNELS, GUIDE }
+
   /**
-   * One channel. {@code key} identifies it for favourites ("url:" + stream URL, or "pluto:" + channel id, whose
-   * stream URL is built from the current Pluto session at play time). {@code info} is the secondary line.
+   * One channel. {@code key} identifies it for favourites ("url:" + stream URL, or "pluto:" + channel id).
+   * {@code tvgId} and {@code tvgName} allow accurate matching against XMLTV EPG feeds.
    */
   record Channel(String key, String name, String group, List<String> groups, String logo, String url,
                  String userAgent, String referrer, boolean geoBlocked, boolean notAlways, String quality,
-                 String plutoId, String info) {
+                 String plutoId, String info, String tvgId, String tvgName) {
     boolean unreliable() { return geoBlocked || notAlways; }
   }
 
@@ -64,11 +70,13 @@ final class LiveTv {
   private record Option(String id, String label, String sub, String badge) {}
 
   private final CosmiStream app;
+  private final Path configDir;
   private final Path favFile;
   private final PlutoTv pluto;
 
   // ---- state (EDT)
   private Src src;
+  private ViewMode viewMode = ViewMode.CHANNELS;
   private String countryCode;
   private String categoryId;
   private String groupFilter = "All";
@@ -79,6 +87,7 @@ final class LiveTv {
   private boolean statusBad;
   private boolean loading;
   private int gen;
+  private int epgGen;
   private List<Country> countries;
   private List<Category> categories;
   private final Map<String, List<Channel>> m3uCache = new LinkedHashMap<>(8, 0.75f, true) {
@@ -93,27 +102,44 @@ final class LiveTv {
   private Map<String, PlutoTv.NowNext> plutoNowNext = Map.of();
   private String plutoRegion;
 
+  // ---- XMLTV EPG state (EDT)
+  private XmltvEpg.Guide epgGuide = XmltvEpg.Guide.EMPTY;
+  private String epgSourceLabel = "";
+  private boolean epgLoading;
+  private String epgError = "";
+  private boolean epgAutoInitialized;
+  private long guideWindowOffsetMs = 0L;
+
   // ---- UI of the currently built page (EDT)
   private final DefaultListModel<Channel> model = new DefaultListModel<>();
   private JList<Channel> list;
+  private JList<Channel> guideList;
+  private JComponent guideRuler;
   private JLabel statusLabel;
+  private JLabel epgBadgeLabel;
   private JPanel contextBar;
+  private JPanel filterBar;
   private JPanel groupHolder;
   private CardLayout centerCards;
   private JPanel center;
   private JLabel emptyLabel;
   private final Map<Src, Theme.ChipButton> chips = new LinkedHashMap<>();
+  private Theme.ChipButton channelsViewChip;
+  private Theme.ChipButton guideViewChip;
+  private Theme.PillButton epgSetupBtn;
   private int hoverIndex = -1;
+  private int guideHoverIndex = -1;
+  private javax.swing.Timer clockTimer;
 
   LiveTv(CosmiStream app, Path configDir) {
     this.app = app;
+    this.configDir = configDir;
     this.favFile = configDir.resolve("livetv_favourites.tsv");
     this.pluto = new PlutoTv(configDir);
     java.util.Properties p = app.prefs;
     String s = p.getProperty("livetv.source", Src.COUNTRIES.name());
     Src chosen = Src.COUNTRIES;
     for (Src v : Src.values()) if (v.name().equals(s)) chosen = v;
-    // A saved playlist from older versions: open on it.
     if (!p.containsKey("livetv.source") && !p.getProperty("iptv.m3u", "").isBlank()) chosen = Src.PLAYLIST;
     src = chosen;
     String sys = Locale.getDefault().getCountry();
@@ -134,21 +160,44 @@ final class LiveTv {
     north.setOpaque(false);
     north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
 
-    JPanel head = new JPanel(new BorderLayout());
+    // ---- Top Header: Title + View Switcher (Channels / TV Guide) + EPG Setup + Add URL
+    JPanel head = new JPanel(new BorderLayout(16, 0));
     head.setOpaque(false);
     head.setAlignmentX(Component.LEFT_ALIGNMENT);
-    head.add(app.pageTitle("Live TV", "Free channels from public lists and Pluto TV; they play in mpv"), BorderLayout.WEST);
-    Theme.PillButton addBtn = new Theme.PillButton("Add stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
+    head.add(app.pageTitle("Live TV", "Free broadcasts, M3U playlists & Electronic Program Guide (EPG)"), BorderLayout.WEST);
+
+    JPanel headRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    headRight.setOpaque(false);
+
+    channelsViewChip = new Theme.ChipButton("Channels", viewMode == ViewMode.CHANNELS);
+    channelsViewChip.addActionListener(e -> setViewMode(ViewMode.CHANNELS));
+    guideViewChip = new Theme.ChipButton("TV Guide (EPG)", viewMode == ViewMode.GUIDE);
+    guideViewChip.addActionListener(e -> setViewMode(ViewMode.GUIDE));
+
+    epgSetupBtn = new Theme.PillButton(epgGuide.isEmpty() ? "EPG Setup" : "EPG Active",
+        Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.CALENDAR);
+    epgSetupBtn.setToolTipText("Load an XMLTV EPG URL or upload a .xml / .xml.gz guide");
+    epgSetupBtn.addActionListener(e -> openEpgSetupDialog());
+
+    Theme.PillButton addBtn = new Theme.PillButton("Stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
+    addBtn.setToolTipText("Play a direct HLS/MP4 live stream URL");
     addBtn.addActionListener(e -> addStreamUrl());
-    JPanel addWrap = new JPanel(new GridBagLayout());
-    addWrap.setOpaque(false);
-    addWrap.add(addBtn);
-    head.add(addWrap, BorderLayout.EAST);
+
+    headRight.add(channelsViewChip);
+    headRight.add(guideViewChip);
+    headRight.add(Box.createHorizontalStrut(4));
+    headRight.add(epgSetupBtn);
+    headRight.add(addBtn);
+
+    JPanel headRightWrap = new JPanel(new GridBagLayout());
+    headRightWrap.setOpaque(false);
+    headRightWrap.add(headRight);
+    head.add(headRightWrap, BorderLayout.EAST);
     head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height));
     north.add(head);
-    north.add(Box.createVerticalStrut(18));
+    north.add(Box.createVerticalStrut(14));
 
-    // Sources + reliability toggle
+    // ---- Source Tabs + Hide Unreliable Toggle
     JPanel srcRow = new JPanel(new BorderLayout());
     srcRow.setOpaque(false);
     srcRow.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -162,6 +211,7 @@ final class LiveTv {
       chipRow.add(c);
     }
     srcRow.add(chipRow, BorderLayout.WEST);
+
     JPanel toggleRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
     toggleRow.setOpaque(false);
     JLabel tl = new JLabel("Hide geo-blocked & part-time");
@@ -178,22 +228,46 @@ final class LiveTv {
     srcRow.add(toggleRow, BorderLayout.EAST);
     srcRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, srcRow.getPreferredSize().height));
     north.add(srcRow);
-    north.add(Box.createVerticalStrut(14));
+    north.add(Box.createVerticalStrut(12));
 
+    // ---- Source-specific Controls Bar (Country/Category/Playlist URL)
     contextBar = new JPanel();
     contextBar.setOpaque(false);
     contextBar.setLayout(new BoxLayout(contextBar, BoxLayout.X_AXIS));
     contextBar.setAlignmentX(Component.LEFT_ALIGNMENT);
     contextBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(44)));
     north.add(contextBar);
-    north.add(Box.createVerticalStrut(10));
 
+    // ---- Dedicated Filter & Search Bar (shown for My playlist too so users can search & filter 200+ channels!)
+    filterBar = new JPanel();
+    filterBar.setOpaque(false);
+    filterBar.setLayout(new BoxLayout(filterBar, BoxLayout.X_AXIS));
+    filterBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+    filterBar.setBorder(Theme.pad(10, 0, 0, 0));
+    filterBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(54)));
+    north.add(filterBar);
+    north.add(Box.createVerticalStrut(8));
+
+    // ---- Status + EPG Indicator Strip
+    JPanel statusStrip = new JPanel(new BorderLayout(12, 0));
+    statusStrip.setOpaque(false);
+    statusStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
+    statusStrip.setBorder(Theme.pad(0, 6, 4, 6));
     statusLabel = new JLabel(" ");
-    statusLabel.setFont(Theme.font(Font.BOLD, 13f));
-    statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-    statusLabel.setBorder(Theme.pad(0, 8, 0, 0));
-    north.add(statusLabel);
+    statusLabel.setFont(Theme.font(Font.BOLD, 12.5f));
+    epgBadgeLabel = new JLabel("");
+    epgBadgeLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
+    epgBadgeLabel.setForeground(Theme.TEXT_MUTED);
+    epgBadgeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    epgBadgeLabel.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { openEpgSetupDialog(); }
+    });
+    statusStrip.add(statusLabel, BorderLayout.WEST);
+    statusStrip.add(epgBadgeLabel, BorderLayout.EAST);
+    statusStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(26)));
+    north.add(statusStrip);
 
+    // ---- Center Cards: 1) Channels List, 2) TV Guide (EPG) Grid, 3) Empty/Setup State
     list = new JList<>(model);
     list.setOpaque(false);
     list.setBackground(new Color(0, 0, 0, 0));
@@ -205,10 +279,8 @@ final class LiveTv {
     JScrollPane sp = Theme.modernScroll(list, false);
     sp.getVerticalScrollBar().setUnitIncrement(ROW_H / 2);
 
-    centerCards = new CardLayout();
-    center = new JPanel(centerCards);
-    center.setOpaque(false);
-    center.add(sp, "list");
+    JPanel guidePanel = buildGuidePanel();
+
     JPanel empty = new JPanel(new GridBagLayout());
     empty.setOpaque(false);
     JPanel emptyBox = new JPanel();
@@ -224,6 +296,12 @@ final class LiveTv {
     emptyBox.add(Box.createVerticalStrut(16));
     emptyBox.add(emptyLabel);
     empty.add(emptyBox);
+
+    centerCards = new CardLayout();
+    center = new JPanel(centerCards);
+    center.setOpaque(false);
+    center.add(sp, "list");
+    center.add(guidePanel, "guide");
     center.add(empty, "empty");
 
     root.add(north, BorderLayout.NORTH);
@@ -231,15 +309,131 @@ final class LiveTv {
 
     rebuildContextBar();
     updateStatus();
+    updateEpgBadge();
     refilter();
-    // Load lazily: the first time the page is actually shown.
+
+    // Repaint EPG progress bars every 60s while Live TV is visible
+    if (clockTimer != null) clockTimer.stop();
+    clockTimer = new javax.swing.Timer(60_000, e -> {
+      if (root.isShowing()) {
+        if (list != null) list.repaint();
+        if (guideList != null) guideList.repaint();
+        if (guideRuler != null) guideRuler.repaint();
+      }
+    });
+    clockTimer.start();
+
     root.addHierarchyListener(e -> {
-      if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && root.isShowing()
-          && loaded.isEmpty() && !loading) {
-        loadSource();
+      if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0) {
+        if (root.isShowing()) {
+          if (!epgAutoInitialized) {
+            epgAutoInitialized = true;
+            autoLoadSavedEpg();
+          }
+          if (loaded.isEmpty() && !loading) loadSource();
+        }
       }
     });
     return root;
+  }
+
+  private JPanel buildGuidePanel() {
+    JPanel panel = new JPanel(new BorderLayout(0, 8));
+    panel.setOpaque(false);
+
+    // Top bar: Time navigation (-2h / Now / +2h) + Time ruler
+    JPanel topBar = new JPanel(new BorderLayout(10, 0));
+    topBar.setOpaque(false);
+
+    JPanel navControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    navControls.setOpaque(false);
+    navControls.setPreferredSize(new Dimension(GUIDE_LEFT_W, 38));
+    Theme.PillButton prevBtn = new Theme.PillButton("-2h", Theme.PillButton.Style.OUTLINE).compact();
+    prevBtn.addActionListener(e -> {
+      guideWindowOffsetMs = Math.max(-6L * 3600_000L, guideWindowOffsetMs - 2L * 3600_000L);
+      repaintGuide();
+    });
+    Theme.PillButton nowBtn = new Theme.PillButton("Now", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    nowBtn.addActionListener(e -> {
+      guideWindowOffsetMs = 0L;
+      repaintGuide();
+    });
+    Theme.PillButton nextBtn = new Theme.PillButton("+2h", Theme.PillButton.Style.OUTLINE).compact();
+    nextBtn.addActionListener(e -> {
+      guideWindowOffsetMs = Math.min(24L * 3600_000L, guideWindowOffsetMs + 2L * 3600_000L);
+      repaintGuide();
+    });
+    navControls.add(prevBtn);
+    navControls.add(nowBtn);
+    navControls.add(nextBtn);
+
+    guideRuler = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int h = getHeight();
+        g2.setColor(Theme.SURFACE);
+        g2.fillRoundRect(0, 0, w, h, 14, 14);
+        long winStart = guideWindowStartMs();
+        long now = System.currentTimeMillis();
+        g2.setFont(Theme.font(Font.BOLD, 12f));
+        FontMetrics fm = g2.getFontMetrics();
+        int slots = 6; // 6 x 30min = 3 hours
+        for (int i = 0; i < slots; i++) {
+          int x = (int) ((i * (long) w) / slots);
+          long t = winStart + i * 30L * 60_000L;
+          g2.setColor(Theme.alpha(Theme.TEXT, 22));
+          if (i > 0) g2.drawLine(x, 6, x, h - 6);
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(XmltvEpg.formatTime(t), x + 10, (h + fm.getAscent() - fm.getDescent()) / 2);
+        }
+        // Current time marker
+        if (now >= winStart && now <= winStart + GUIDE_WINDOW_MS) {
+          int nx = (int) (((now - winStart) * (long) w) / GUIDE_WINDOW_MS);
+          g2.setColor(Theme.GOLD);
+          g2.fillRoundRect(nx - 2, 3, 4, h - 6, 4, 4);
+        }
+        g2.dispose();
+      }
+    };
+    guideRuler.setPreferredSize(new Dimension(400, 38));
+    topBar.add(navControls, BorderLayout.WEST);
+    topBar.add(guideRuler, BorderLayout.CENTER);
+    panel.add(topBar, BorderLayout.NORTH);
+
+    guideList = new JList<>(model);
+    guideList.setOpaque(false);
+    guideList.setBackground(new Color(0, 0, 0, 0));
+    guideList.setFixedCellHeight(GUIDE_ROW_H);
+    guideList.setCellRenderer(new GuideRowRenderer());
+    guideList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+    guideList.setBorder(Theme.pad(2, 0, 40, 4));
+    installGuideInput(guideList);
+    JScrollPane gsp = Theme.modernScroll(guideList, false);
+    gsp.getVerticalScrollBar().setUnitIncrement(GUIDE_ROW_H / 2);
+    panel.add(gsp, BorderLayout.CENTER);
+    return panel;
+  }
+
+  private void setViewMode(ViewMode mode) {
+    if (viewMode == mode) return;
+    viewMode = mode;
+    if (channelsViewChip != null) channelsViewChip.setActive(mode == ViewMode.CHANNELS);
+    if (guideViewChip != null) guideViewChip.setActive(mode == ViewMode.GUIDE);
+    refilter();
+  }
+
+  private void repaintGuide() {
+    if (guideRuler != null) guideRuler.repaint();
+    if (guideList != null) guideList.repaint();
+  }
+
+  private long guideWindowStartMs() {
+    long now = System.currentTimeMillis();
+    long halfHour = 30L * 60_000L;
+    long snapped = (now / halfHour) * halfHour;
+    return snapped + guideWindowOffsetMs;
   }
 
   private void selectSource(Src s) {
@@ -282,23 +476,26 @@ final class LiveTv {
     }
   }
 
-  // ---- context bar per source --------------------------------------------------------------------------
+  // ---- context & filter bars --------------------------------------------------------------------------
 
   private void rebuildContextBar() {
-    if (contextBar == null) return;
+    if (contextBar == null || filterBar == null) return;
     contextBar.removeAll();
+    filterBar.removeAll();
+    filterBar.setVisible(false);
+
     switch (src) {
       case COUNTRIES -> {
         contextBar.add(selectorPill(countryCode, countryName(countryCode), "Choose a country", this::pickCountry));
         contextBar.add(Box.createHorizontalStrut(10));
-        addGroupAndSearch();
+        addGroupAndSearch(contextBar);
       }
       case CATEGORIES -> {
         contextBar.add(selectorPill(null, categoryName(categoryId), "Choose a category", this::pickCategory));
         contextBar.add(Box.createHorizontalStrut(10));
-        addGroupAndSearch();
+        addGroupAndSearch(contextBar);
       }
-      case FAVOURITES -> addGroupAndSearch();
+      case FAVOURITES -> addGroupAndSearch(contextBar);
       case PLUTO -> {
         if (plutoChannels != null && plutoChannels.isEmpty()) break;
         List<String> opts = new ArrayList<>(List.of("All categories"));
@@ -311,27 +508,34 @@ final class LiveTv {
         contextBar.add(Box.createHorizontalStrut(10));
         contextBar.add(searchBox());
       }
-      case PLAYLIST -> buildPlaylistBar();
+      case PLAYLIST -> {
+        buildPlaylistBar();
+        filterBar.setVisible(true);
+        addGroupAndSearch(filterBar);
+        filterBar.add(Box.createHorizontalGlue());
+      }
     }
     contextBar.add(Box.createHorizontalGlue());
     contextBar.revalidate();
     contextBar.repaint();
+    filterBar.revalidate();
+    filterBar.repaint();
   }
 
-  private void addGroupAndSearch() {
+  private void addGroupAndSearch(JPanel target) {
     groupHolder = new JPanel(new BorderLayout());
     groupHolder.setOpaque(false);
     groupHolder.setMaximumSize(Theme.dim(240, 42));
     groupHolder.setPreferredSize(Theme.dim(240, 42));
-    contextBar.add(groupHolder);
-    contextBar.add(Box.createHorizontalStrut(10));
-    contextBar.add(searchBox());
+    target.add(groupHolder);
+    target.add(Box.createHorizontalStrut(10));
+    target.add(searchBox());
     rebuildGroupDropdown();
   }
 
   private JComponent searchBox() {
     JTextField f = CosmiStream.placeholderField(query);
-    Theme.RoundedPanel pill = app.searchPill(f, "Search channels", 320, 42, Theme.SURFACE);
+    Theme.RoundedPanel pill = app.searchPill(f, "Search channels or shows", 340, 42, Theme.SURFACE);
     f.getDocument().addDocumentListener(new DocumentListener() {
       private void go() {
         query = f.getText().trim();
@@ -344,9 +548,9 @@ final class LiveTv {
     return pill;
   }
 
-  /** Group filter: "All (n)" plus each group-title with its channel count. */
+  /** Group filter: "All groups (n)" plus each group-title with its channel count. */
   private void rebuildGroupDropdown() {
-    if (groupHolder == null || src == Src.PLUTO || src == Src.PLAYLIST) return;
+    if (groupHolder == null || src == Src.PLUTO) return;
     Map<String, Integer> counts = new HashMap<>();
     boolean hide = hideUnreliable();
     int total = 0;
@@ -368,7 +572,7 @@ final class LiveTv {
       groupFilter = byLabel.getOrDefault(v, "All");
       refilter();
     });
-    dd.setToolTipText("Filter by group");
+    dd.setToolTipText("Filter by channel group");
     groupHolder.add(dd, BorderLayout.CENTER);
     groupHolder.revalidate();
     groupHolder.repaint();
@@ -426,8 +630,8 @@ final class LiveTv {
     m3uField.putClientProperty("placeholder", "M3U playlist URL (https://...)");
     fieldWrap.add(Theme.iconLabel(Theme.Icon.LINK, 17, Theme.TEXT_MUTED), BorderLayout.WEST);
     fieldWrap.add(m3uField, BorderLayout.CENTER);
-    fieldWrap.setPreferredSize(Theme.dim(440, 42));
-    fieldWrap.setMaximumSize(Theme.dim(560, 42));
+    fieldWrap.setPreferredSize(Theme.dim(400, 42));
+    fieldWrap.setMaximumSize(Theme.dim(520, 42));
     Theme.PillButton loadBtn = new Theme.PillButton("Load", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.DOWNLOAD);
     loadBtn.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
     m3uField.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
@@ -459,12 +663,14 @@ final class LiveTv {
       String text = Files.readString(picked, StandardCharsets.UTF_8);
       List<Channel> chs = parseM3u(text, MAX_CHANNELS);
       if (!chs.isEmpty()) {
-        Path dest = CosmiStream.CONFIG_DIR.resolve("live_uploaded.m3u");
+        Path dest = configDir.resolve("live_uploaded.m3u");
         Files.createDirectories(dest.getParent());
         Files.writeString(dest, text, StandardCharsets.UTF_8);
       }
-      return chs;
-    }, chs -> {
+      return new Object[]{chs, XmltvEpg.extractM3uEpgUrls(text)};
+    }, res -> {
+      @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
+      @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
       playlist = chs;
       if (!chs.isEmpty()) {
         app.prefs.setProperty("iptv.m3u", "local:m3u");
@@ -474,26 +680,356 @@ final class LiveTv {
       }
       setStatus(chs.isEmpty() ? "No channels found in " + fileName + "."
           : "Loaded " + chs.size() + " channels from " + fileName + ".", chs.isEmpty());
-      rebuildGroupDropdown();
+      maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not read M3U file: " + err, true));
   }
 
   private void loadUploadedPlaylistFile() {
-    Path file = CosmiStream.CONFIG_DIR.resolve("live_uploaded.m3u");
+    Path file = configDir.resolve("live_uploaded.m3u");
     String name = app.prefs.getProperty("iptv.m3u.name", "Uploaded M3U");
     if (!Files.isRegularFile(file)) {
       playlist = List.of();
       showPlaylist();
       return;
     }
-    async("Loading " + name + "\u2026", () -> parseM3u(Files.readString(file, StandardCharsets.UTF_8), MAX_CHANNELS), chs -> {
+    async("Loading " + name + "\u2026", () -> {
+      String text = Files.readString(file, StandardCharsets.UTF_8);
+      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+    }, res -> {
+      @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
+      @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
       playlist = chs;
       setStatus(chs.isEmpty() ? "No channels found in " + name + "."
           : "Loaded " + chs.size() + " channels from " + name + ".", chs.isEmpty());
-      rebuildGroupDropdown();
+      maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not load " + name + ": " + err, true));
+  }
+
+  // =========================================================================================================
+  // XMLTV EPG Loading & Setup Dialog
+  // =========================================================================================================
+
+  private void autoLoadSavedEpg() {
+    String saved = app.prefs.getProperty("livetv.epg.url", "").trim();
+    if ("local:epg".equals(saved)) {
+      Path local = configDir.resolve("live_uploaded.epg");
+      if (Files.isRegularFile(local)) {
+        loadEpgFileAsync(local, app.prefs.getProperty("livetv.epg.name", "Uploaded XMLTV"));
+      }
+    } else if (saved.startsWith("https://") || saved.startsWith("http://")) {
+      loadEpgUrlAsync(saved, false);
+    }
+  }
+
+  private void maybeAutoLoadM3uEpg(List<String> urls) {
+    if (urls == null || urls.isEmpty()) return;
+    if (!epgGuide.isEmpty() || epgLoading) return;
+    String saved = app.prefs.getProperty("livetv.epg.url", "").trim();
+    if (!saved.isEmpty()) return; // user explicitly configured their own EPG
+    loadEpgUrlAsync(urls.get(0), false);
+  }
+
+  private void loadEpgUrlAsync(String url, boolean savePref) {
+    int g = ++epgGen;
+    epgLoading = true;
+    epgError = "";
+    updateEpgBadge();
+    Thread t = new Thread(() -> {
+      try {
+        XmltvEpg.Guide loadedGuide = XmltvEpg.fetchUrl(url);
+        SwingUtilities.invokeLater(() -> {
+          if (g != epgGen) return;
+          epgLoading = false;
+          epgGuide = loadedGuide;
+          epgSourceLabel = host(url);
+          epgError = loadedGuide.isEmpty() ? "No programmes found in EPG" : "";
+          if (savePref && !loadedGuide.isEmpty()) {
+            app.prefs.setProperty("livetv.epg.url", url);
+            app.savePrefs();
+          }
+          updateEpgBadge();
+          refilter();
+        });
+      } catch (Exception ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        SwingUtilities.invokeLater(() -> {
+          if (g != epgGen) return;
+          epgLoading = false;
+          epgError = "EPG error: " + msg;
+          updateEpgBadge();
+        });
+      }
+    }, "cosmistream-epg-load");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void loadEpgFileAsync(Path file, String label) {
+    int g = ++epgGen;
+    epgLoading = true;
+    epgError = "";
+    updateEpgBadge();
+    Thread t = new Thread(() -> {
+      try {
+        XmltvEpg.Guide loadedGuide = XmltvEpg.readFile(file);
+        SwingUtilities.invokeLater(() -> {
+          if (g != epgGen) return;
+          epgLoading = false;
+          epgGuide = loadedGuide;
+          epgSourceLabel = label;
+          epgError = loadedGuide.isEmpty() ? "No programmes found in " + label : "";
+          updateEpgBadge();
+          refilter();
+        });
+      } catch (Exception ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        SwingUtilities.invokeLater(() -> {
+          if (g != epgGen) return;
+          epgLoading = false;
+          epgError = "EPG error: " + msg;
+          updateEpgBadge();
+        });
+      }
+    }, "cosmistream-epg-file");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void updateEpgBadge() {
+    if (epgSetupBtn != null) {
+      epgSetupBtn.setText(epgLoading ? "Loading EPG\u2026" : (!epgGuide.isEmpty() ? "EPG Active" : "EPG Setup"));
+    }
+    if (epgBadgeLabel == null) return;
+    if (epgLoading) {
+      epgBadgeLabel.setText("Loading XMLTV TV Guide\u2026");
+      epgBadgeLabel.setForeground(Theme.GOLD);
+    } else if (!epgError.isBlank()) {
+      epgBadgeLabel.setText(epgError);
+      epgBadgeLabel.setForeground(Theme.DANGER);
+    } else if (!epgGuide.isEmpty()) {
+      epgBadgeLabel.setText("EPG: " + epgGuide.channelCount() + " channels  \u00B7  " + epgGuide.programmeCount()
+          + " programmes" + (epgSourceLabel.isBlank() ? "" : " (" + epgSourceLabel + ")"));
+      epgBadgeLabel.setForeground(Theme.GOLD);
+    } else {
+      epgBadgeLabel.setText("No XMLTV EPG loaded  \u00B7  Click EPG Setup to add TV Guide");
+      epgBadgeLabel.setForeground(Theme.TEXT_MUTED);
+    }
+  }
+
+  private void openEpgSetupDialog() {
+    JDialog dlg = new JDialog(app.frame, "Electronic Program Guide (XMLTV EPG)", true);
+    dlg.setSize(560, 310);
+    dlg.setLocationRelativeTo(app.frame);
+
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(22, 24, 20, 24));
+
+    JPanel top = new JPanel();
+    top.setOpaque(false);
+    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+    JLabel h = new JLabel("TV Guide (XMLTV EPG)");
+    h.setFont(Theme.font(Font.BOLD, 19f));
+    h.setForeground(Theme.TEXT);
+    JLabel sub = new JLabel("Load an XMLTV .xml or .xml.gz guide to show Now Playing, progress bars, and upcoming schedules.");
+    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    top.add(h);
+    top.add(Box.createVerticalStrut(4));
+    top.add(sub);
+
+    JPanel mid = new JPanel();
+    mid.setOpaque(false);
+    mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
+
+    String savedEpg = app.prefs.getProperty("livetv.epg.url", "");
+    JTextField urlField = CosmiStream.placeholderField("local:epg".equals(savedEpg) ? "" : savedEpg);
+    urlField.setBackground(Theme.SURFACE_ALT);
+    urlField.setForeground(Theme.TEXT);
+    urlField.setCaretColor(Theme.GOLD);
+    urlField.setFont(Theme.font(Font.PLAIN, 13.5f));
+    urlField.putClientProperty("placeholder", "https://example.com/epg.xml.gz");
+    urlField.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
+        Theme.pad(9, 12, 9, 12)
+    ));
+    urlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+    mid.add(urlField);
+    mid.add(Box.createVerticalStrut(12));
+
+    JLabel infoLbl = new JLabel(!epgGuide.isEmpty()
+        ? "Active guide: " + epgGuide.channelCount() + " channels, " + epgGuide.programmeCount() + " programmes (" + epgSourceLabel + ")"
+        : "Tip: M3U playlists with url-tvg=\"...\" automatically load their EPG when opened.");
+    infoLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
+    infoLbl.setForeground(!epgGuide.isEmpty() ? Theme.GOLD : Theme.TEXT_MUTED);
+    infoLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+    mid.add(infoLbl);
+
+    JPanel actionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 12));
+    actionsRow.setOpaque(false);
+    actionsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    Theme.PillButton uploadBtn = new Theme.PillButton("Upload .xml / .xml.gz", Theme.PillButton.Style.OUTLINE)
+        .compact().withIcon(Theme.Icon.FOLDER);
+    uploadBtn.addActionListener(e -> {
+      Path picked = FilePicker.openFile(app.frame, "Upload XMLTV EPG", null,
+          "XMLTV Guides (*.xml, *.xml.gz, *.gz)", "xml", "gz");
+      if (picked == null) return;
+      String fname = picked.getFileName() == null ? "guide.xml" : picked.getFileName().toString();
+      try {
+        if (Files.size(picked) > XmltvEpg.MAX_XML_BYTES) {
+          app.showError("EPG file is too large (max 32 MB).");
+          return;
+        }
+        Path dest = configDir.resolve("live_uploaded.epg");
+        Files.createDirectories(dest.getParent());
+        Files.copy(picked, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        app.prefs.setProperty("livetv.epg.url", "local:epg");
+        app.prefs.setProperty("livetv.epg.name", fname);
+        app.savePrefs();
+        dlg.dispose();
+        loadEpgFileAsync(dest, fname);
+      } catch (IOException ex) {
+        app.showError("Couldn't save EPG file:\n" + ex.getMessage());
+      }
+    });
+    actionsRow.add(uploadBtn);
+
+    if (!epgGuide.isEmpty() || !savedEpg.isBlank()) {
+      Theme.PillButton clearBtn = new Theme.PillButton("Clear EPG", Theme.PillButton.Style.OUTLINE).compact();
+      clearBtn.addActionListener(e -> {
+        epgGen++;
+        epgLoading = false;
+        epgGuide = XmltvEpg.Guide.EMPTY;
+        epgSourceLabel = "";
+        epgError = "";
+        app.prefs.remove("livetv.epg.url");
+        app.prefs.remove("livetv.epg.name");
+        app.savePrefs();
+        try { Files.deleteIfExists(configDir.resolve("live_uploaded.epg")); } catch (IOException ignored) {}
+        updateEpgBadge();
+        refilter();
+        dlg.dispose();
+      });
+      actionsRow.add(clearBtn);
+    }
+    mid.add(actionsRow);
+
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    footer.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Close", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> dlg.dispose());
+    Theme.PillButton load = new Theme.PillButton("Load EPG URL", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    Runnable submit = () -> {
+      String u = urlField.getText().trim();
+      if (!(u.startsWith("https://") || u.startsWith("http://"))) {
+        app.showError("Enter an https:// or http:// XMLTV URL.");
+        return;
+      }
+      dlg.dispose();
+      loadEpgUrlAsync(u, true);
+    };
+    load.addActionListener(e -> submit.run());
+    urlField.addActionListener(e -> submit.run());
+    footer.add(cancel);
+    footer.add(load);
+
+    body.add(top, BorderLayout.NORTH);
+    body.add(mid, BorderLayout.CENTER);
+    body.add(footer, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
+  }
+
+  private void openChannelScheduleDialog(Channel c) {
+    long now = System.currentTimeMillis();
+    List<XmltvEpg.Programme> progs = epgGuide.upcoming(c.tvgId(), c.tvgName(), c.name(), now, 24);
+
+    JDialog dlg = new JDialog(app.frame, c.name() + " — TV Guide", true);
+    dlg.setSize(540, 560);
+    dlg.setLocationRelativeTo(app.frame);
+
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(20, 22, 18, 22));
+
+    JPanel head = new JPanel(new BorderLayout(12, 0));
+    head.setOpaque(false);
+    JPanel titles = new JPanel();
+    titles.setOpaque(false);
+    titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+    JLabel nameLbl = new JLabel(c.name());
+    nameLbl.setFont(Theme.font(Font.BOLD, 19f));
+    nameLbl.setForeground(Theme.TEXT);
+    JLabel subLbl = new JLabel((c.group() == null || c.group().isBlank() ? "Live TV" : c.group())
+        + "  \u00B7  " + progs.size() + " upcoming programme" + (progs.size() == 1 ? "" : "s"));
+    subLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
+    subLbl.setForeground(Theme.TEXT_MUTED);
+    titles.add(nameLbl);
+    titles.add(Box.createVerticalStrut(3));
+    titles.add(subLbl);
+    head.add(titles, BorderLayout.CENTER);
+
+    Theme.PillButton watchBtn = new Theme.PillButton("Watch Live", Theme.PillButton.Style.PRIMARY_GOLD)
+        .compact().withIcon(Theme.Icon.PLAY);
+    watchBtn.addActionListener(e -> { dlg.dispose(); play(c); });
+    head.add(watchBtn, BorderLayout.EAST);
+    body.add(head, BorderLayout.NORTH);
+
+    JPanel col = new Theme.ScrollColumn();
+    if (progs.isEmpty()) {
+      JLabel empty = new JLabel("No XMLTV schedule entries matched this channel.");
+      empty.setFont(Theme.font(Font.PLAIN, 14f));
+      empty.setForeground(Theme.TEXT_MUTED);
+      empty.setBorder(Theme.pad(16, 4, 0, 0));
+      col.add(empty);
+    } else {
+      for (XmltvEpg.Programme p : progs) {
+        boolean airing = p.isAiringAt(now);
+        Theme.RoundedPanel card = new Theme.RoundedPanel(14,
+            airing ? Theme.alpha(Theme.GOLD, 30) : Theme.SURFACE_ALT) {
+          @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(Theme.pad(12, 14, 12, 14));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        String timeStr = XmltvEpg.formatTimeRange(p)
+            + (airing ? "  \u00B7  ON NOW (" + p.progressPercent(now) + "%)" : "")
+            + (!p.category().isBlank() ? "  \u00B7  " + p.category() : "");
+        JLabel tLbl = new JLabel(timeStr);
+        tLbl.setFont(Theme.font(Font.BOLD, 11.5f));
+        tLbl.setForeground(airing ? Theme.GOLD : Theme.TEXT_MUTED);
+        tLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel titleLbl = new JLabel(p.title() + (!p.subTitle().isBlank() ? " — " + p.subTitle() : ""));
+        titleLbl.setFont(Theme.font(Font.BOLD, 15f));
+        titleLbl.setForeground(Theme.TEXT);
+        titleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        card.add(tLbl);
+        card.add(Box.createVerticalStrut(3));
+        card.add(titleLbl);
+        if (!p.desc().isBlank()) {
+          card.add(Box.createVerticalStrut(5));
+          card.add(new RichLines(p.desc(), Theme.font(Font.PLAIN, 12.5f), Theme.TEXT_MUTED));
+        }
+        col.add(card);
+        col.add(Box.createVerticalStrut(8));
+      }
+    }
+    body.add(Theme.modernScroll(col, false), BorderLayout.CENTER);
+
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    footer.setOpaque(false);
+    Theme.PillButton close = new Theme.PillButton("Close", Theme.PillButton.Style.OUTLINE).compact();
+    close.addActionListener(e -> dlg.dispose());
+    footer.add(close);
+    body.add(footer, BorderLayout.SOUTH);
+
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
   }
 
   // =========================================================================================================
@@ -502,7 +1038,6 @@ final class LiveTv {
 
   private interface Work<T> { T run() throws IOException; }
 
-  /** Runs {@code work} off the EDT; {@code ok} / {@code err} run on the EDT only if no newer load started. */
   private <T> void async(String what, Work<T> work, Consumer<T> ok, Consumer<String> err) {
     int g = ++gen;
     loading = true;
@@ -541,10 +1076,16 @@ final class LiveTv {
     }
     loaded = List.of();
     refilter();
-    async("Loading channels…", () -> parseM3u(fetch(url), MAX_CHANNELS), chs -> {
+    async("Loading channels\u2026", () -> {
+      String text = fetch(url);
+      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+    }, res -> {
+      @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
+      @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
       m3uCache.put(url, chs);
       loaded = chs;
       setStatus(chs.isEmpty() ? "No channels in this list." : countLine(chs), chs.isEmpty());
+      maybeAutoLoadM3uEpg(m3uEpgs);
       rebuildGroupDropdown();
       refilter();
     }, err -> {
@@ -556,8 +1097,8 @@ final class LiveTv {
   private static String countLine(List<Channel> chs) {
     int unreliable = 0;
     for (Channel c : chs) if (c.unreliable()) unreliable++;
-    return chs.size() + " channels" + (unreliable > 0 ? "  ·  " + unreliable + " geo-blocked or part-time" : "")
-        + "  ·  list by iptv-org";
+    return chs.size() + " channels" + (unreliable > 0 ? "  \u00B7  " + unreliable + " geo-blocked or part-time" : "")
+        + "  \u00B7  list by iptv-org";
   }
 
   private void loadCustomPlaylist(String url) {
@@ -575,14 +1116,19 @@ final class LiveTv {
       setStatus("Playlist URL must start with https:// or http://", true);
       return;
     }
-    async("Loading playlist…", () -> parseM3u(fetch(url), MAX_CHANNELS), chs -> {
+    async("Loading playlist\u2026", () -> {
+      String text = fetch(url);
+      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+    }, res -> {
+      @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
+      @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
       playlist = chs;
       if (!chs.isEmpty()) {
-        // Remember the playlist only once it actually loaded, so a typo isn't refetched every start.
         app.prefs.setProperty("iptv.m3u", url);
         app.savePrefs();
       }
       setStatus(chs.isEmpty() ? "No channels found in that playlist." : "Loaded " + chs.size() + " channels.", chs.isEmpty());
+      maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not load playlist: " + err, true));
   }
@@ -592,21 +1138,59 @@ final class LiveTv {
     if (playlist != null) all.addAll(playlist);
     for (MediaCatalog.IptvItem s : MediaCatalog.SAMPLE_IPTV) {
       all.add(new Channel("url:" + s.streamUrl(), s.name(), s.group(), List.of(s.group()), null, s.streamUrl(), null, null,
-          false, false, "", null, s.nowPlaying()));
+          false, false, "", null, s.nowPlaying(), null, null));
     }
     loaded = all;
+    rebuildGroupDropdown();
     refilter();
   }
 
   private void addStreamUrl() {
-    String url = JOptionPane.showInputDialog(app.frame, "Enter a single live stream URL (http/https, e.g. .m3u8):");
-    if (url == null) return;
-    url = url.trim();
-    if (!(url.startsWith("http://") || url.startsWith("https://"))) return;
-    customStreams.add(0, new Channel("url:" + url, "Custom Stream", "User", List.of("User"), null, url, null, null,
-        false, false, "", null, null));
-    if (src != Src.PLAYLIST) selectSource(Src.PLAYLIST);
-    else showPlaylist();
+    JDialog dlg = new JDialog(app.frame, "Add Live Stream URL", true);
+    dlg.setSize(480, 195);
+    dlg.setLocationRelativeTo(app.frame);
+    JPanel body = new JPanel(new BorderLayout(0, 12));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(20, 22, 18, 22));
+    JLabel h = new JLabel("Play a direct live stream URL");
+    h.setFont(Theme.font(Font.BOLD, 17f));
+    h.setForeground(Theme.TEXT);
+    JTextField tf = CosmiStream.placeholderField("");
+    tf.setBackground(Theme.SURFACE_ALT);
+    tf.setForeground(Theme.TEXT);
+    tf.setCaretColor(Theme.GOLD);
+    tf.setFont(Theme.font(Font.PLAIN, 13.5f));
+    tf.putClientProperty("placeholder", "https://example.com/live/stream.m3u8");
+    tf.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true), Theme.pad(8, 12, 8, 12)));
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    foot.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> dlg.dispose());
+    Theme.PillButton add = new Theme.PillButton("Add & Play", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    Runnable submit = () -> {
+      String u = tf.getText().trim();
+      if (!(u.startsWith("http://") || u.startsWith("https://"))) {
+        app.showError("Stream URL must start with http:// or https://");
+        return;
+      }
+      dlg.dispose();
+      Channel ch = new Channel("url:" + u, "Custom Stream (" + host(u) + ")", "User", List.of("User"), null, u, null, null,
+          false, false, "", null, null, null, null);
+      customStreams.add(0, ch);
+      if (src != Src.PLAYLIST) selectSource(Src.PLAYLIST);
+      else showPlaylist();
+      play(ch);
+    };
+    add.addActionListener(e -> submit.run());
+    tf.addActionListener(e -> submit.run());
+    foot.add(cancel);
+    foot.add(add);
+    body.add(h, BorderLayout.NORTH);
+    body.add(tf, BorderLayout.CENTER);
+    body.add(foot, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
   }
 
   private void loadPluto() {
@@ -618,7 +1202,7 @@ final class LiveTv {
     }
     loaded = List.of();
     refilter();
-    async("Connecting to Pluto TV…", () -> {
+    async("Connecting to Pluto TV\u2026", () -> {
       PlutoTv.Session s = pluto.session();
       List<PlutoTv.Channel> chs = pluto.channels();
       List<PlutoTv.Category> cats = chs.isEmpty() ? List.of() : pluto.categories();
@@ -670,7 +1254,7 @@ final class LiveTv {
     if (plutoChannels.isEmpty()) {
       setStatus("", false);
     } else {
-      setStatus(plutoChannels.size() + " channels  ·  free with ads  ·  Pluto TV"
+      setStatus(plutoChannels.size() + " channels  \u00B7  free with ads  \u00B7  Pluto TV"
           + (plutoRegion == null || plutoRegion.isBlank() ? "" : " (" + plutoRegion + ")"), false);
     }
     refilter();
@@ -679,10 +1263,10 @@ final class LiveTv {
   private Channel plutoChannel(PlutoTv.Channel c, List<String> groups) {
     PlutoTv.NowNext nn = plutoNowNext.get(c.id());
     String info = nn == null || nn.now().isEmpty() ? c.summary()
-        : "Now: " + nn.now() + (nn.next().isEmpty() ? "" : "    ·    Next: " + nn.next());
+        : "Now: " + nn.now() + (nn.next().isEmpty() ? "" : "    \u00B7    Next: " + nn.next());
     String name = (c.number() > 0 ? c.number() + "  " : "") + c.name();
     return new Channel("pluto:" + c.id(), name, groups.isEmpty() ? "Pluto TV" : groups.get(0), groups, c.logo(), null,
-        null, null, false, false, "", c.id(), info);
+        null, null, false, false, "", c.id(), info, null, c.name());
   }
 
   private static String fetch(String url) throws IOException {
@@ -751,7 +1335,7 @@ final class LiveTv {
   // ---- pickers ------------------------------------------------------------------------------------------
 
   private void pickCountry(JComponent anchor) {
-    withList("Loading countries…", this::countries, cs -> {
+    withList("Loading countries\u2026", this::countries, cs -> {
       List<Option> opts = new ArrayList<>();
       for (Country c : cs) opts.add(new Option(c.code(), c.name(), c.code(), c.code()));
       showPicker("Choose a country", "Search countries", opts, countryCode, id -> {
@@ -766,7 +1350,7 @@ final class LiveTv {
   }
 
   private void pickCategory(JComponent anchor) {
-    withList("Loading categories…", this::categories, cs -> {
+    withList("Loading categories\u2026", this::categories, cs -> {
       List<Option> opts = new ArrayList<>();
       for (Category c : cs) opts.add(new Option(c.id(), c.name(), c.description(), null));
       showPicker("Choose a category", "Search categories", opts, categoryId, id -> {
@@ -780,7 +1364,6 @@ final class LiveTv {
     });
   }
 
-  /** Fetches a cached list off the EDT (no generation check: pickers are independent of the channel list). */
   private <T> void withList(String what, Work<T> work, Consumer<T> ok) {
     String before = status;
     boolean beforeBad = statusBad;
@@ -802,7 +1385,6 @@ final class LiveTv {
     t.start();
   }
 
-  /** Themed modal picker with a search box; Enter / click picks, Esc closes. */
   private void showPicker(String title, String placeholder, List<Option> options, String current, Consumer<String> onPick) {
     JDialog dlg = new JDialog(app.frame, title, true);
     dlg.setUndecorated(true);
@@ -864,7 +1446,6 @@ final class LiveTv {
     Runnable fill = () -> {
       String q = search.getText().trim().toLowerCase(Locale.ROOT);
       m.clear();
-      // Best matches first: exact code, name prefix, word prefix, then anywhere in the name.
       List<List<Option>> tiers = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
       for (Option o : options) {
         String l = o.label().toLowerCase(Locale.ROOT);
@@ -930,13 +1511,14 @@ final class LiveTv {
   }
 
   // =========================================================================================================
-  // Filtering, status, list
+  // Filtering, status, lists
   // =========================================================================================================
 
   private void refilter() {
     if (list == null) return;
     boolean hide = hideUnreliable();
     String q = query.toLowerCase(Locale.ROOT);
+    long now = System.currentTimeMillis();
     List<Channel> out = new ArrayList<>();
     for (Channel c : loaded) {
       if (hide && c.unreliable()) continue;
@@ -945,18 +1527,29 @@ final class LiveTv {
       } else if (!"All".equals(groupFilter) && !c.groups().contains(groupFilter)) {
         continue;
       }
-      if (!q.isEmpty() && !c.name().toLowerCase(Locale.ROOT).contains(q)
-          && !c.group().toLowerCase(Locale.ROOT).contains(q)
-          && !(c.info() != null && c.info().toLowerCase(Locale.ROOT).contains(q))) continue;
+      if (!q.isEmpty()) {
+        boolean match = c.name().toLowerCase(Locale.ROOT).contains(q)
+            || c.group().toLowerCase(Locale.ROOT).contains(q)
+            || (c.info() != null && c.info().toLowerCase(Locale.ROOT).contains(q));
+        if (!match && !epgGuide.isEmpty()) {
+          XmltvEpg.NowNext nn = epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now);
+          if (nn != null) {
+            if (nn.now() != null && nn.now().title().toLowerCase(Locale.ROOT).contains(q)) match = true;
+            else if (nn.next() != null && nn.next().title().toLowerCase(Locale.ROOT).contains(q)) match = true;
+          }
+        }
+        if (!match) continue;
+      }
       out.add(c);
     }
     model.clear();
     model.addAll(out);
     hoverIndex = -1;
+    guideHoverIndex = -1;
     rebuildGroupDropdown();
     String note = null;
     if (out.isEmpty()) {
-      if (loading) note = "Loading…";
+      if (loading) note = "Loading\u2026";
       else if (src == Src.PLUTO && plutoChannels != null && plutoChannels.isEmpty()) {
         note = "<html><div style='text-align:center'><b>Pluto TV isn't available in your region"
             + (plutoRegion == null || plutoRegion.isBlank() ? "" : " (" + esc(plutoRegion) + ")") + ".</b><br>"
@@ -964,15 +1557,19 @@ final class LiveTv {
       } else if (src == Src.FAVOURITES && favourites.isEmpty()) {
         note = "<html><div style='text-align:center'>No favourites yet.<br>Click the star on any channel to keep it here.</div></html>";
       } else if (!loaded.isEmpty()) {
-        note = "No channels match.";
+        note = "No channels or shows match your filter.";
       } else if (statusBad) {
         note = "Nothing to show.";
       } else {
-        note = src == Src.PLAYLIST ? "Load an M3U playlist URL above." : "No channels.";
+        note = src == Src.PLAYLIST ? "Load an M3U playlist URL or upload an .m3u file above." : "No channels.";
       }
     }
     if (emptyLabel != null) emptyLabel.setText(note == null ? " " : note);
-    if (centerCards != null) centerCards.show(center, note == null ? "list" : "empty");
+    if (centerCards != null) {
+      if (note != null) centerCards.show(center, "empty");
+      else centerCards.show(center, viewMode == ViewMode.GUIDE ? "guide" : "list");
+    }
+    repaintGuide();
   }
 
   private void setStatus(String s, boolean bad) {
@@ -1007,14 +1604,21 @@ final class LiveTv {
         if (i < 0) return;
         Channel c = model.get(i);
         Rectangle r = jl.getCellBounds(i, i);
-        if (e.getX() >= r.x + r.width - STAR_RIGHT && e.getX() < r.x + r.width - STAR_RIGHT + 40) toggleFavourite(c);
-        else play(c);
+        int relRight = r.x + r.width - e.getX();
+        if (relRight >= STAR_RIGHT - 40 && relRight <= STAR_RIGHT) {
+          toggleFavourite(c);
+        } else if (!epgGuide.isEmpty() && relRight > STAR_RIGHT && relRight <= GUIDE_BTN_RIGHT) {
+          openChannelScheduleDialog(c);
+        } else {
+          play(c);
+        }
       }
     };
     jl.addMouseListener(ma);
     jl.addMouseMotionListener(ma);
     jl.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "play");
     jl.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("F"), "fav");
+    jl.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("G"), "guide");
     jl.getActionMap().put("play", new AbstractAction() {
       @Override public void actionPerformed(java.awt.event.ActionEvent e) {
         Channel c = jl.getSelectedValue();
@@ -1027,6 +1631,44 @@ final class LiveTv {
         if (c != null) toggleFavourite(c);
       }
     });
+    jl.getActionMap().put("guide", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+        Channel c = jl.getSelectedValue();
+        if (c != null) openChannelScheduleDialog(c);
+      }
+    });
+  }
+
+  private void installGuideInput(JList<Channel> jl) {
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseMoved(MouseEvent e) {
+        int i = indexAt(jl, e.getPoint());
+        if (i != guideHoverIndex) {
+          guideHoverIndex = i;
+          jl.setCursor(Cursor.getPredefinedCursor(i >= 0 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+          jl.repaint();
+        }
+      }
+      @Override public void mouseExited(MouseEvent e) {
+        guideHoverIndex = -1;
+        jl.repaint();
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        int i = indexAt(jl, e.getPoint());
+        if (i < 0) return;
+        Channel c = model.get(i);
+        if (e.getX() <= GUIDE_LEFT_W || e.getClickCount() >= 2) {
+          play(c);
+        } else if (!epgGuide.isEmpty()) {
+          openChannelScheduleDialog(c);
+        } else {
+          play(c);
+        }
+      }
+    };
+    jl.addMouseListener(ma);
+    jl.addMouseMotionListener(ma);
   }
 
   private static int indexAt(JList<?> jl, Point p) {
@@ -1036,8 +1678,9 @@ final class LiveTv {
     return r != null && r.contains(p) ? i : -1;
   }
 
-  /** Distance of the favourite star's left edge from the row's right edge. */
-  private static final int STAR_RIGHT = 108;
+  /** Distances from the row's right edge for action hitboxes. */
+  private static final int STAR_RIGHT = 112;
+  private static final int GUIDE_BTN_RIGHT = 156;
 
   private final class ChannelRenderer extends JComponent implements ListCellRenderer<Channel> {
     private static final long serialVersionUID = 1L;
@@ -1061,18 +1704,21 @@ final class LiveTv {
       int y0 = 4;
       g2.setColor(hovered || selected ? Theme.SURFACE_ALT : Theme.SURFACE);
       g2.fill(new RoundRectangle2D.Float(0, y0, w, h, 20, 20));
-      if (selected) {
-        g2.setColor(Theme.alpha(Theme.GOLD, 190));
-        g2.setStroke(new BasicStroke(1.6f));
-        g2.draw(new RoundRectangle2D.Float(0.8f, y0 + 0.8f, w - 1.6f, h - 1.6f, 20, 20));
-      }
-      // logo tile
-      int ts = 52;
-      int tx = 12;
+      g2.setColor(selected ? Theme.alpha(Theme.GOLD, 190) : Theme.alpha(Theme.TEXT, hovered ? 26 : 12));
+      g2.setStroke(new BasicStroke(selected ? 1.6f : 1f));
+      g2.draw(new RoundRectangle2D.Float(0.8f, y0 + 0.8f, w - 1.6f, h - 1.6f, 20, 20));
+
+      long nowMs = System.currentTimeMillis();
+      XmltvEpg.NowNext epg = epgGuide.isEmpty() ? null : epgGuide.nowNext(ch.tvgId(), ch.tvgName(), ch.name(), nowMs);
+
+      // Logo tile (M3U tvg-logo, else XMLTV <icon>, else crisp TV emblem)
+      int ts = 58;
+      int tx = 14;
       int ty = y0 + (h - ts) / 2;
-      BufferedImage logo = ch.logo() == null ? null : Artwork.get(ch.logo());
+      String logoUrl = ch.logo() != null ? ch.logo() : (epg != null ? epg.channelIcon() : null);
+      BufferedImage logo = logoUrl == null ? null : Artwork.get(logoUrl);
       if (logo != null) {
-        g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.86f));
+        g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.90f));
         g2.fillRoundRect(tx, ty, ts, ts, 16, 16);
         double sc = Math.min((ts - 10.0) / logo.getWidth(), (ts - 10.0) / logo.getHeight());
         int lw = Math.max(1, (int) Math.round(logo.getWidth() * sc));
@@ -1080,41 +1726,92 @@ final class LiveTv {
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g2.drawImage(logo, tx + (ts - lw) / 2, ty + (ts - lh) / 2, lw, lh, null);
       } else {
-        g2.setColor(Theme.alpha(Theme.GOLD, 46));
-        g2.fillRoundRect(tx, ty, ts, ts, 30, 30);
-        Theme.drawIcon(g2, Theme.Icon.TV, tx + 12, ty + 12, 28, Theme.GOLD);
+        g2.setColor(Theme.alpha(Theme.GOLD, 38));
+        g2.fillRoundRect(tx, ty, ts, ts, 16, 16);
+        Theme.drawIcon(g2, Theme.Icon.TV, tx + 15, ty + 15, 28, Theme.GOLD);
       }
+
+      boolean hasEpgIcon = !epgGuide.isEmpty();
+      int right = w - (hasEpgIcon ? GUIDE_BTN_RIGHT + 10 : STAR_RIGHT + 10);
       int x = tx + ts + 18;
-      int right = w - STAR_RIGHT - 12;
-      // name + badges
+
+      // Line 1: Channel Name + Badges
       g2.setFont(Theme.font(Font.BOLD, 16f));
       FontMetrics nf = g2.getFontMetrics();
-      int line1 = y0 + h / 2 - 4;
-      String name = ellipsize(ch.name(), nf, Math.max(60, right - x - 260));
+      int line1 = y0 + (epg != null && epg.now() != null ? 26 : h / 2 - 4);
+      String name = ellipsize(ch.name(), nf, Math.max(80, right - x - 230));
       g2.setColor(Theme.TEXT);
       g2.drawString(name, x, line1);
       int bx = x + nf.stringWidth(name) + 10;
-      if (ch.plutoId() == null || ch.url() != null) bx = pill(g2, "LIVE", Theme.alpha(Theme.DANGER, 50), Theme.blend(Theme.DANGER, Theme.TEXT, 0.3f), bx, line1);
-      else bx = pill(g2, "PLUTO TV", Theme.alpha(Theme.INDIGO, 70), Theme.blend(Theme.INDIGO, Theme.TEXT, 0.55f), bx, line1);
-      if (ch.quality() != null && !ch.quality().isEmpty()) bx = pill(g2, ch.quality(), Theme.alpha(Theme.TEXT, 22), Theme.TEXT_MUTED, bx, line1);
-      if (ch.geoBlocked()) bx = pill(g2, "Geo-blocked", Theme.alpha(Theme.GOLD, 40), Theme.GOLD, bx, line1);
-      if (ch.notAlways()) pill(g2, "Not 24/7", Theme.alpha(Theme.TEXT, 26), Theme.TEXT_MUTED, bx, line1);
-      // second line
-      g2.setFont(Theme.font(Font.PLAIN, 13f));
-      FontMetrics sf = g2.getFontMetrics();
-      StringBuilder sub = new StringBuilder(ch.group() == null ? "" : String.join(", ", ch.groups().isEmpty() ? List.of(ch.group()) : ch.groups()));
-      if (ch.info() != null && !ch.info().isBlank()) sub.append(sub.length() > 0 ? "    ·    " : "").append(ch.info());
-      else if (ch.url() != null) sub.append(sub.length() > 0 ? "    ·    " : "").append(host(ch.url()));
-      g2.setColor(Theme.TEXT_MUTED);
-      g2.drawString(ellipsize(sub.toString(), sf, right - x), x, y0 + h / 2 + sf.getAscent() + 2);
-      // favourite star + play
+      if (ch.plutoId() == null || ch.url() != null) {
+        bx = pill(g2, "\u25CF LIVE", Theme.alpha(Theme.DANGER, 55), Theme.blend(Theme.DANGER, Theme.TEXT, 0.35f), bx, line1);
+      } else {
+        bx = pill(g2, "PLUTO TV", Theme.alpha(Theme.INDIGO, 70), Theme.blend(Theme.INDIGO, Theme.TEXT, 0.55f), bx, line1);
+      }
+      if (ch.quality() != null && !ch.quality().isEmpty()) {
+        bx = pill(g2, ch.quality(), Theme.alpha(Theme.TEXT, 22), Theme.TEXT_MUTED, bx, line1);
+      }
+      if (ch.group() != null && !ch.group().isBlank() && !"Live".equalsIgnoreCase(ch.group()) && bx < right - 80) {
+        bx = pill(g2, ellipsize(ch.group(), g2.getFontMetrics(Theme.font(Font.BOLD, 11f)), 110),
+            Theme.alpha(Theme.TEXT, 18), Theme.TEXT_MUTED, bx, line1);
+      }
+      if (ch.geoBlocked() && bx < right - 70) bx = pill(g2, "Geo", Theme.alpha(Theme.GOLD, 40), Theme.GOLD, bx, line1);
+      if (ch.notAlways() && bx < right - 70) pill(g2, "Part-time", Theme.alpha(Theme.TEXT, 26), Theme.TEXT_MUTED, bx, line1);
+
+      // Line 2 + Line 3: EPG Now Playing + Progress Bar + Next, OR clean subtitle
+      if (epg != null && epg.now() != null) {
+        XmltvEpg.Programme cur = epg.now();
+        g2.setFont(Theme.font(Font.BOLD, 13f));
+        FontMetrics pf = g2.getFontMetrics();
+        String nowLine = XmltvEpg.formatTimeRange(cur) + "  " + cur.title();
+        g2.setColor(Theme.blend(Theme.GOLD, Theme.TEXT, 0.35f));
+        g2.drawString(ellipsize(nowLine, pf, right - x), x, line1 + 22);
+
+        // Sleek progress bar + Up Next label
+        int barW = Math.min(180, Math.max(90, (right - x) / 3));
+        int barY = line1 + 33;
+        g2.setColor(Theme.alpha(Theme.TEXT, 28));
+        g2.fillRoundRect(x, barY, barW, 5, 5, 5);
+        int fillW = Math.max(4, (barW * epg.progressPercent()) / 100);
+        g2.setColor(Theme.GOLD);
+        g2.fillRoundRect(x, barY, fillW, 5, 5, 5);
+
+        if (epg.next() != null && x + barW + 24 < right) {
+          g2.setFont(Theme.font(Font.PLAIN, 12f));
+          FontMetrics sf = g2.getFontMetrics();
+          String nextStr = "Next " + XmltvEpg.formatTime(epg.next().startMs()) + ": " + epg.next().title();
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(ellipsize(nextStr, sf, right - (x + barW + 14)), x + barW + 14, barY + 6);
+        }
+      } else {
+        g2.setFont(Theme.font(Font.PLAIN, 13f));
+        FontMetrics sf = g2.getFontMetrics();
+        StringBuilder sub = new StringBuilder();
+        if (ch.info() != null && !ch.info().isBlank()) sub.append(ch.info());
+        else {
+          if (ch.group() != null && !ch.group().isBlank()) {
+            sub.append(String.join(", ", ch.groups().isEmpty() ? List.of(ch.group()) : ch.groups()));
+          }
+          if (ch.url() != null) sub.append(sub.length() > 0 ? "  \u00B7  " : "").append(host(ch.url()));
+        }
+        g2.setColor(Theme.TEXT_MUTED);
+        g2.drawString(ellipsize(sub.toString(), sf, right - x), x, y0 + h / 2 + sf.getAscent() + 4);
+      }
+
+      // Action icons: Schedule (if EPG loaded) + Favourite star + Play circle
+      if (hasEpgIcon) {
+        int gx = w - GUIDE_BTN_RIGHT + 6;
+        Theme.drawIcon(g2, Theme.Icon.CALENDAR, gx, y0 + (h - 22) / 2.0, 22,
+            epg != null ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 85 : 42));
+      }
       boolean fav = favourites.containsKey(ch.key());
-      int sx = w - STAR_RIGHT;
-      Theme.drawIcon(g2, Theme.Icon.STAR, sx + 8, y0 + (h - 24) / 2.0, 24, fav ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 90 : 46));
+      int sx = w - STAR_RIGHT + 6;
+      Theme.drawIcon(g2, Theme.Icon.STAR, sx, y0 + (h - 24) / 2.0, 24, fav ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 95 : 46));
+
       int ps = 44;
       int px = w - ps - 16;
       int py = y0 + (h - ps) / 2;
-      g2.setColor(hovered || selected ? Theme.GOLD : Theme.alpha(Theme.GOLD, 200));
+      g2.setColor(hovered || selected ? Theme.GOLD : Theme.alpha(Theme.GOLD, 210));
       g2.fillOval(px, py, ps, ps);
       Theme.drawIcon(g2, Theme.Icon.PLAY, px + 12, py + 12, 20, Theme.NAVY_TEXT);
       g2.dispose();
@@ -1122,21 +1819,135 @@ final class LiveTv {
 
     private int pill(Graphics2D g2, String text, Color bg, Color fg, int x, int baseline) {
       Font old = g2.getFont();
-      g2.setFont(Theme.font(Font.BOLD, 11f));
+      g2.setFont(Theme.font(Font.BOLD, 10.5f));
       FontMetrics fm = g2.getFontMetrics();
-      int pw = fm.stringWidth(text) + 16;
-      int ph = 20;
-      int py = baseline - 15;
+      int pw = fm.stringWidth(text) + 14;
+      int ph = 19;
+      int py = baseline - 14;
       g2.setColor(bg);
       g2.fillRoundRect(x, py, pw, ph, ph, ph);
       g2.setColor(fg);
-      g2.drawString(text, x + 8, py + (ph + fm.getAscent() - fm.getDescent()) / 2);
+      g2.drawString(text, x + 7, py + (ph + fm.getAscent() - fm.getDescent()) / 2);
       g2.setFont(old);
       return x + pw + 6;
     }
   }
 
-  /** Paints the emoji flag when the UI font can show it, else the country code in a rounded badge; returns the width. */
+  /** Horizontal timeline row renderer for the TV Guide (EPG) mode. */
+  private final class GuideRowRenderer extends JComponent implements ListCellRenderer<Channel> {
+    private static final long serialVersionUID = 1L;
+    private Channel ch;
+    private boolean selected;
+    private boolean hovered;
+
+    @Override public Component getListCellRendererComponent(JList<? extends Channel> l, Channel value, int index,
+                                                            boolean isSelected, boolean cellHasFocus) {
+      ch = value;
+      selected = isSelected && l.hasFocus();
+      hovered = index == guideHoverIndex;
+      return this;
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int w = getWidth();
+      int h = getHeight() - 6;
+      int y0 = 3;
+
+      // Left pinned channel card
+      g2.setColor(hovered || selected ? Theme.SURFACE_ALT : Theme.SURFACE);
+      g2.fill(new RoundRectangle2D.Float(0, y0, GUIDE_LEFT_W - 8, h, 14, 14));
+      int ts = 40;
+      int tx = 10;
+      int ty = y0 + (h - ts) / 2;
+      String logoUrl = ch.logo() != null ? ch.logo() : epgGuide.iconFor(ch.tvgId(), ch.tvgName(), ch.name());
+      BufferedImage logo = logoUrl == null ? null : Artwork.get(logoUrl);
+      if (logo != null) {
+        g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.9f));
+        g2.fillRoundRect(tx, ty, ts, ts, 10, 10);
+        double sc = Math.min((ts - 6.0) / logo.getWidth(), (ts - 6.0) / logo.getHeight());
+        int lw = Math.max(1, (int) Math.round(logo.getWidth() * sc));
+        int lh = Math.max(1, (int) Math.round(logo.getHeight() * sc));
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.drawImage(logo, tx + (ts - lw) / 2, ty + (ts - lh) / 2, lw, lh, null);
+      } else {
+        g2.setColor(Theme.alpha(Theme.GOLD, 38));
+        g2.fillRoundRect(tx, ty, ts, ts, 10, 10);
+        Theme.drawIcon(g2, Theme.Icon.TV, tx + 9, ty + 9, 22, Theme.GOLD);
+      }
+      int cx = tx + ts + 10;
+      g2.setFont(Theme.font(Font.BOLD, 13.5f));
+      FontMetrics nf = g2.getFontMetrics();
+      g2.setColor(Theme.TEXT);
+      g2.drawString(ellipsize(ch.name(), nf, GUIDE_LEFT_W - cx - 16), cx, y0 + h / 2 - 2);
+      g2.setFont(Theme.font(Font.PLAIN, 11.5f));
+      FontMetrics sf = g2.getFontMetrics();
+      g2.setColor(Theme.TEXT_MUTED);
+      g2.drawString(ellipsize(ch.group() == null ? "Live TV" : ch.group(), sf, GUIDE_LEFT_W - cx - 16),
+          cx, y0 + h / 2 + sf.getAscent() + 2);
+
+      // Right timeline strip
+      int gx = GUIDE_LEFT_W;
+      int gw = Math.max(120, w - gx);
+      long winStart = guideWindowStartMs();
+      long winEnd = winStart + GUIDE_WINDOW_MS;
+      long now = System.currentTimeMillis();
+
+      List<XmltvEpg.Programme> progs = epgGuide.isEmpty()
+          ? List.of() : epgGuide.window(ch.tvgId(), ch.tvgName(), ch.name(), winStart, winEnd);
+
+      if (progs.isEmpty()) {
+        g2.setColor(Theme.alpha(Theme.SURFACE, 210));
+        g2.fillRoundRect(gx, y0, gw, h, 14, 14);
+        g2.setFont(Theme.font(Font.PLAIN, 12.5f));
+        g2.setColor(Theme.TEXT_MUTED);
+        String msg = ch.info() != null && !ch.info().isBlank()
+            ? ch.info()
+            : (epgGuide.isEmpty() ? "No XMLTV EPG loaded  \u00B7  Click EPG Setup above or click channel to watch live"
+                : "No schedule entries in this time window");
+        g2.drawString(ellipsize(msg, g2.getFontMetrics(), gw - 24), gx + 14, y0 + h / 2 + 5);
+      } else {
+        for (XmltvEpg.Programme p : progs) {
+          long s = Math.max(winStart, p.startMs());
+          long e = Math.min(winEnd, p.stopMs() > p.startMs() ? p.stopMs() : p.startMs() + 30 * 60_000L);
+          int px = gx + (int) (((s - winStart) * (long) gw) / GUIDE_WINDOW_MS);
+          int pw = Math.max(28, (int) (((e - s) * (long) gw) / GUIDE_WINDOW_MS) - 4);
+          boolean airing = p.isAiringAt(now);
+          g2.setColor(airing ? Theme.alpha(Theme.GOLD, 38) : Theme.SURFACE);
+          g2.fillRoundRect(px, y0, pw, h, 12, 12);
+          g2.setColor(airing ? Theme.alpha(Theme.GOLD, 160) : Theme.alpha(Theme.TEXT, 20));
+          g2.setStroke(new BasicStroke(airing ? 1.4f : 1f));
+          g2.drawRoundRect(px, y0, pw, h, 12, 12);
+          if (pw >= 52) {
+            g2.setFont(Theme.font(Font.BOLD, 12.5f));
+            g2.setColor(Theme.TEXT);
+            g2.drawString(ellipsize(p.title(), g2.getFontMetrics(), pw - 16), px + 8, y0 + 25);
+            g2.setFont(Theme.font(Font.PLAIN, 11f));
+            g2.setColor(airing ? Theme.GOLD : Theme.TEXT_MUTED);
+            g2.drawString(ellipsize(XmltvEpg.formatTimeRange(p), g2.getFontMetrics(), pw - 16), px + 8, y0 + 44);
+          }
+          if (airing && pw >= 36) {
+            int barW = pw - 16;
+            int fillW = Math.max(4, (barW * p.progressPercent(now)) / 100);
+            g2.setColor(Theme.alpha(Theme.TEXT, 30));
+            g2.fillRoundRect(px + 8, y0 + h - 10, barW, 4, 4, 4);
+            g2.setColor(Theme.GOLD);
+            g2.fillRoundRect(px + 8, y0 + h - 10, fillW, 4, 4, 4);
+          }
+        }
+      }
+
+      // Live vertical now-line across timeline
+      if (now >= winStart && now <= winEnd) {
+        int nx = gx + (int) (((now - winStart) * (long) gw) / GUIDE_WINDOW_MS);
+        g2.setColor(Theme.alpha(Theme.GOLD, 180));
+        g2.fillRect(nx, y0, 2, h);
+      }
+      g2.dispose();
+    }
+  }
+
   static int paintFlag(Graphics2D g2, String code, String flag, int x, int y, int size) {
     Font f = Theme.font(Font.PLAIN, size * 0.9f);
     if (flag != null && !flag.isEmpty() && f.canDisplayUpTo(flag) == -1) {
@@ -1179,9 +1990,13 @@ final class LiveTv {
   private void playFromList(List<Channel> channels, int index) {
     if (channels.isEmpty() || index < 0 || index >= channels.size()) return;
     Channel c = channels.get(index);
+    long now = System.currentTimeMillis();
     List<PlayerOverlay.ChannelItem> guideItems = new ArrayList<>(channels.size());
     for (Channel ch : channels) {
-      String sub = ch.info() != null && !ch.info().isBlank() ? ch.info() : ch.group();
+      XmltvEpg.NowNext nn = epgGuide.isEmpty() ? null : epgGuide.nowNext(ch.tvgId(), ch.tvgName(), ch.name(), now);
+      String sub = nn != null && nn.now() != null
+          ? XmltvEpg.formatTimeRange(nn.now()) + " · " + nn.now().title()
+          : (ch.info() != null && !ch.info().isBlank() ? ch.info() : ch.group());
       guideItems.add(new PlayerOverlay.ChannelItem(ch.name(), sub == null ? "" : sub));
     }
     PlayerOverlay.ChannelGuide guide = new PlayerOverlay.ChannelGuide(guideItems, index,
@@ -1205,7 +2020,7 @@ final class LiveTv {
       Thread t = new Thread(() -> {
         try {
           String url = pluto.streamUrl(c.plutoId());
-          SwingUtilities.invokeLater(() -> app.playInApp(c.name(), "Pluto TV  ·  Live",
+          SwingUtilities.invokeLater(() -> app.playInApp(c.name(), "Pluto TV  \u00B7  Live",
               new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Pluto TV"), null, liveCtx));
         } catch (IOException | RuntimeException ex) {
           String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -1217,17 +2032,19 @@ final class LiveTv {
       return;
     }
     Map<String, String> props = new LinkedHashMap<>();
-    if (c.userAgent() != null && !c.userAgent().isBlank()) props.put("user-agent", c.userAgent());
+    props.put("user-agent", (c.userAgent() != null && !c.userAgent().isBlank()) ? c.userAgent() : DEFAULT_STREAM_UA);
     if (c.referrer() != null && !c.referrer().isBlank()) props.put("referrer", c.referrer());
-    app.playInApp(c.name(), "Live TV" + (c.group() == null || c.group().isBlank() ? "" : "  ·  " + c.group()),
-        new PlayerOverlay.Source(c.url(), props, List.of(), 0, "Live"), null, liveCtx);
+    XmltvEpg.NowNext curEpg = epgGuide.isEmpty() ? null : epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now);
+    String sub = curEpg != null && curEpg.now() != null
+        ? curEpg.now().title() + "  \u00B7  " + XmltvEpg.formatTimeRange(curEpg.now())
+        : "Live TV" + (c.group() == null || c.group().isBlank() ? "" : "  \u00B7  " + c.group());
+    app.playInApp(c.name(), sub, new PlayerOverlay.Source(c.url(), props, List.of(), 0, "Live"), null, liveCtx);
   }
 
   private void toggleFavourite(Channel c) {
     if (favourites.remove(c.key()) == null) {
-      // Pluto's info line (now/next) goes stale; keep the summary-free form.
       favourites.put(c.key(), c.plutoId() != null
-          ? new Channel(c.key(), c.name(), c.group(), c.groups(), c.logo(), null, null, null, false, false, "", c.plutoId(), null)
+          ? new Channel(c.key(), c.name(), c.group(), c.groups(), c.logo(), null, null, null, false, false, "", c.plutoId(), null, c.tvgId(), c.tvgName())
           : c);
     }
     saveFavourites();
@@ -1250,13 +2067,13 @@ final class LiveTv {
         String plutoId = key.startsWith("pluto:") ? key.substring(6) : null;
         if (plutoId == null && (url == null || !(url.startsWith("https://") || url.startsWith("http://")))) continue;
         List<String> groups = p[2].isEmpty() ? List.of() : List.of(p[2].split(";"));
+        String tvgId = p.length > 9 && !p[9].isEmpty() ? p[9] : null;
+        String tvgName = p.length > 10 && !p[10].isEmpty() ? p[10] : null;
         favourites.put(key, new Channel(key, p[1], groups.isEmpty() ? "" : groups.get(0), groups,
             p[3].isEmpty() ? null : p[3], url, p[5].isEmpty() ? null : p[5], p[6].isEmpty() ? null : p[6],
-            p[7].contains("g"), p[7].contains("n"), p.length > 8 ? p[8] : "", plutoId, null));
+            p[7].contains("g"), p[7].contains("n"), p.length > 8 ? p[8] : "", plutoId, null, tvgId, tvgName));
       }
-    } catch (IOException ignored) {
-      // unreadable favourites: start empty
-    }
+    } catch (IOException ignored) {}
   }
 
   private void saveFavourites() {
@@ -1264,7 +2081,7 @@ final class LiveTv {
     for (Channel c : favourites.values()) {
       lines.add(String.join("\t", tsv(c.key()), tsv(c.name()), tsv(String.join(";", c.groups())), tsv(c.logo()),
           tsv(c.url()), tsv(c.userAgent()), tsv(c.referrer()), (c.geoBlocked() ? "g" : "") + (c.notAlways() ? "n" : "") + "-",
-          tsv(c.quality())));
+          tsv(c.quality()), tsv(c.tvgId()), tsv(c.tvgName())));
     }
     try {
       Files.createDirectories(favFile.getParent());
@@ -1284,12 +2101,6 @@ final class LiveTv {
   private static final Pattern QUALITY = Pattern.compile("\\((\\d{3,4}[pi])\\)");
   private static final Pattern TAG = Pattern.compile("\\[([^\\]]+)]");
 
-  /**
-   * Parses an M3U/M3U8 playlist: {@code #EXTINF} attributes ({@code tvg-logo}, {@code group-title}, optional
-   * {@code http-user-agent} / {@code http-referrer}), {@code #EXTVLCOPT:http-user-agent=} / {@code http-referrer=}
-   * lines, the name after the attribute list (iptv-org's "(720p)" and "[Geo-blocked]" / "[Not 24/7]" markers become
-   * fields) and the following http(s) URL.
-   */
   static List<Channel> parseM3u(String text, int max) {
     List<Channel> out = new ArrayList<>();
     Map<String, String> attrs = null;
@@ -1352,11 +2163,12 @@ final class LiveTv {
     groups.replaceAll(g -> "Undefined".equalsIgnoreCase(g) ? "Other" : g);
     String logo = attrs.get("tvg-logo");
     if (logo != null && !logo.startsWith("https://")) logo = null;
+    String tvgId = blankToNull(attrs.get("tvg-id"));
+    String tvgName = blankToNull(attrs.get("tvg-name"));
     return new Channel("url:" + url, name, groups.get(0), Collections.unmodifiableList(groups), logo, url,
-        blankToNull(ua), blankToNull(ref), geo, part, quality, null, null);
+        blankToNull(ua), blankToNull(ref), geo, part, quality, null, null, tvgId, tvgName);
   }
 
-  /** Index of the comma ending the #EXTINF attributes (first comma outside quotes), or -1. */
   static int extinfNameComma(String line) {
     boolean quoted = false;
     for (int i = 0; i < line.length(); i++) {
@@ -1380,7 +2192,7 @@ final class LiveTv {
   static String ellipsize(String s, FontMetrics fm, int max) {
     if (s == null) return "";
     if (fm.stringWidth(s) <= max) return s;
-    String e = "…";
+    String e = "\u2026";
     int lo = 0;
     int hi = s.length();
     while (lo < hi) {

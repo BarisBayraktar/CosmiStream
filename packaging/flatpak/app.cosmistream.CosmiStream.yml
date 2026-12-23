@@ -26,8 +26,9 @@ modules:
     buildsystem: simple
     build-commands:
       - /usr/lib/sdk/openjdk17/install.sh
-  # Player engine: the app runs `mpv` from PATH (/app/bin inside the sandbox).
+  # Player engines: bundle both `mpv` and `vlc`/`cvlc` in /app/bin inside the sandbox.
   - mpv.yml
+  - vlc.yml
   - name: cosmistream
     buildsystem: simple
     build-commands:

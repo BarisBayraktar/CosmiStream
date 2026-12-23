@@ -92,7 +92,11 @@ final class AutoUpdateClient {
         return UpdateInfo.failed("Update server returned HTTP " + status);
       }
       String json = new String(bytes, StandardCharsets.UTF_8);
-      String tag = extractString(json, "tag_name");
+      Object parsed = Json.parse(json, (int) MAX_JSON_BYTES);
+      java.util.Map<String, Object> rel = parsed instanceof java.util.List<?> arr && !arr.isEmpty()
+          ? Json.obj(arr.get(0)) : Json.obj(parsed);
+      if (rel == null) return UpdateInfo.upToDate();
+      String tag = Json.str(rel, "tag_name");
       if (tag == null || tag.isBlank()) {
         return UpdateInfo.upToDate();
       }
@@ -100,22 +104,22 @@ final class AutoUpdateClient {
       if (!isNewer(CURRENT_VERSION, latest)) {
         return UpdateInfo.upToDate();
       }
-      String title = extractString(json, "name");
-      String notes = extractString(json, "body");
-      String htmlUrl = extractString(json, "html_url");
-      if (htmlUrl == null || !htmlUrl.startsWith("https://")) {
+      String title = Json.str(rel, "name");
+      String notes = Json.str(rel, "body");
+      String htmlUrl = Json.str(rel, "html_url");
+      if (!isAllowedUpdateUrl(htmlUrl)) {
         htmlUrl = RELEASES_PAGE_URL;
       }
 
       PackageMode mode = detectMode();
       String ext = (mode == PackageMode.FLATPAK) ? ".flatpak" : ".AppImage";
-      String[] asset = findAssetByExtension(json, ext);
+      String[] asset = findAssetByExtension(rel, ext);
 
       return new UpdateInfo(
           true,
           latest,
           title != null ? title : tag,
-          notes != null ? notes.replace("\\n", "\n") : "",
+          notes != null ? notes : "",
           htmlUrl,
           asset != null ? asset[0] : null,
           asset != null ? asset[1] : null,
@@ -134,67 +138,109 @@ final class AutoUpdateClient {
     return downloadUpdate(downloadUrl, destination, progress, () -> false);
   }
 
+  private static boolean isAllowedUpdateUrl(String url) {
+    if (url == null || !url.startsWith("https://")) return false;
+    try {
+      String h = URI.create(url).getHost();
+      if (h == null) return false;
+      String hl = h.toLowerCase(java.util.Locale.ROOT);
+      return hl.equals("codefloe.com") || hl.endsWith(".codefloe.com")
+          || hl.equals("github.com") || hl.equals("objects.githubusercontent.com")
+          || hl.equals("release-assets.githubusercontent.com");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
   static Path downloadUpdate(
       String downloadUrl,
       Path destination,
       BiConsumer<Long, Long> progress,
       java.util.function.BooleanSupplier cancelled
   ) throws IOException, InterruptedException {
-    if (downloadUrl == null || !downloadUrl.startsWith("https://")) {
-      throw new IllegalArgumentException("Update download URL must use HTTPS");
+    if (!isAllowedUpdateUrl(downloadUrl)) {
+      throw new IllegalArgumentException("Update download URL must be a trusted HTTPS release host");
     }
     HttpRequest req = HttpRequest.newBuilder(URI.create(downloadUrl))
-        .timeout(Duration.ofMinutes(5))
+        .timeout(Duration.ofSeconds(30))
         .header("User-Agent", "CosmiStream-Updater/" + CURRENT_VERSION)
         .GET()
         .build();
     HttpResponse<InputStream> res = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
     if (res.statusCode() < 200 || res.statusCode() > 299) {
+      try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
       throw new IOException("Download failed with HTTP " + res.statusCode());
     }
+    if (!isAllowedUpdateUrl(res.uri().toString())) {
+      try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
+      throw new IOException("Refusing untrusted redirect host: " + res.uri().getHost());
+    }
     long total = res.headers().firstValueAsLong("Content-Length").orElse(-1L);
+    if (total > MAX_PACKAGE_BYTES) {
+      try (InputStream ignored = res.body()) {} catch (IOException ignored) {}
+      throw new IOException("Update archive exceeds maximum size limit");
+    }
     if (destination.getParent() != null) {
       Files.createDirectories(destination.getParent());
     }
-    Path tmp = destination.resolveSibling(destination.getFileName() + ".part");
-    try (InputStream in = res.body(); OutputStream out = Files.newOutputStream(tmp)) {
-      byte[] buf = new byte[16384];
-      long copied = 0;
-      int n;
-      while ((n = in.read(buf)) >= 0) {
-        if (cancelled != null && cancelled.getAsBoolean()) {
-          throw new InterruptedException("Download cancelled");
+    Path tmp = Files.createTempFile(destination.getParent(), destination.getFileName().toString() + "-", ".part");
+    long deadline = System.currentTimeMillis() + Duration.ofMinutes(10).toMillis();
+    boolean moved = false;
+    try {
+      try (InputStream in = res.body(); OutputStream out = Files.newOutputStream(tmp)) {
+        byte[] buf = new byte[16384];
+        long copied = 0;
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+          if (cancelled != null && cancelled.getAsBoolean()) {
+            throw new InterruptedException("Download cancelled");
+          }
+          if (System.currentTimeMillis() > deadline) {
+            throw new IOException("Update download timed out");
+          }
+          copied += n;
+          if (copied > MAX_PACKAGE_BYTES) {
+            throw new IOException("Update archive exceeded maximum size limit");
+          }
+          out.write(buf, 0, n);
+          if (progress != null) {
+            progress.accept(copied, total);
+          }
         }
-        copied += n;
-        if (copied > MAX_PACKAGE_BYTES) {
-          throw new IOException("Update archive exceeded maximum size limit");
+        if (total > 0 && copied != total) {
+          throw new IOException("Update download truncated (" + copied + " / " + total + " bytes)");
         }
-        out.write(buf, 0, n);
-        if (progress != null) {
-          progress.accept(copied, total);
+        if (copied == 0) {
+          throw new IOException("Update download was empty");
         }
       }
-    } catch (IOException | InterruptedException ex) {
-      Files.deleteIfExists(tmp);
-      throw ex;
-    }
 
-    if (destination.getFileName().toString().endsWith(".AppImage")) {
+      if (destination.getFileName().toString().endsWith(".AppImage")) {
+        try {
+          Files.setPosixFilePermissions(tmp, EnumSet.of(
+              PosixFilePermission.OWNER_READ,
+              PosixFilePermission.OWNER_WRITE,
+              PosixFilePermission.OWNER_EXECUTE,
+              PosixFilePermission.GROUP_READ,
+              PosixFilePermission.GROUP_EXECUTE,
+              PosixFilePermission.OTHERS_READ,
+              PosixFilePermission.OTHERS_EXECUTE
+          ));
+        } catch (UnsupportedOperationException ignored) {}
+      }
+
       try {
-        Files.setPosixFilePermissions(tmp, EnumSet.of(
-            PosixFilePermission.OWNER_READ,
-            PosixFilePermission.OWNER_WRITE,
-            PosixFilePermission.OWNER_EXECUTE,
-            PosixFilePermission.GROUP_READ,
-            PosixFilePermission.GROUP_EXECUTE,
-            PosixFilePermission.OTHERS_READ,
-            PosixFilePermission.OTHERS_EXECUTE
-        ));
-      } catch (UnsupportedOperationException ignored) {}
+        Files.move(tmp, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+        Files.move(tmp, destination, StandardCopyOption.REPLACE_EXISTING);
+      }
+      moved = true;
+      return destination;
+    } finally {
+      if (!moved) {
+        try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+      }
     }
-
-    Files.move(tmp, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    return destination;
   }
 
   /**
@@ -207,32 +253,60 @@ final class AutoUpdateClient {
         ? java.util.List.of("flatpak-spawn", "--host", "flatpak", "install", "--user", "--or-update", "-y", "--noninteractive", path)
         : java.util.List.of("flatpak", "install", "--user", "--or-update", "-y", "--noninteractive", path);
     Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-    String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-    int code = p.waitFor();
-    if (code != 0) {
-      String detail = output.isEmpty() ? ("exit code " + code) : output;
-      if (detail.length() > 400) detail = detail.substring(detail.length() - 400);
-      throw new IOException(detail);
+    var outBuf = new java.io.ByteArrayOutputStream();
+    Thread reader = new Thread(() -> {
+      try (InputStream in = p.getInputStream()) {
+        byte[] b = new byte[4096];
+        int n;
+        while ((n = in.read(b)) >= 0) {
+          if (outBuf.size() < 64 * 1024) outBuf.write(b, 0, n);
+        }
+      } catch (IOException ignored) {}
+    }, "cosmistream-flatpak-install");
+    reader.setDaemon(true);
+    reader.start();
+    try {
+      if (!p.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)) {
+        p.destroyForcibly();
+        throw new IOException("Flatpak installation timed out after 10 minutes");
+      }
+      reader.join(1000);
+      int code = p.exitValue();
+      if (code != 0) {
+        String output = outBuf.toString(StandardCharsets.UTF_8).trim();
+        String detail = output.isEmpty() ? ("exit code " + code) : output;
+        if (detail.length() > 400) detail = detail.substring(detail.length() - 400);
+        throw new IOException(detail);
+      }
+    } finally {
+      if (p.isAlive()) p.destroyForcibly();
     }
   }
 
   /** Launches the newly installed AppImage or Flatpak and returns without waiting. */
   static void relaunch(PackageMode mode, Path target) throws IOException {
+    ProcessBuilder pb;
     if (mode == PackageMode.FLATPAK) {
       String appId = System.getenv("FLATPAK_ID");
       if (appId == null || appId.isBlank()) appId = "app.cosmistream.CosmiStream";
-      new ProcessBuilder("flatpak-spawn", "--host", "flatpak", "run", appId).start();
+      pb = new ProcessBuilder("flatpak-spawn", "--host", "flatpak", "run", appId);
     } else if (target != null && target.getFileName().toString().endsWith(".AppImage")) {
-      new ProcessBuilder(target.toAbsolutePath().toString()).start();
+      pb = new ProcessBuilder(target.toAbsolutePath().toString());
     } else {
-      new ProcessBuilder("flatpak", "run", "app.cosmistream.CosmiStream").start();
+      pb = new ProcessBuilder("flatpak", "run", "app.cosmistream.CosmiStream");
     }
+    pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start();
   }
 
   /** Opens a local file (e.g. a {@code .flatpak} bundle in Software Center / Discover). */
   static boolean openFile(Path file) {
     try {
-      new ProcessBuilder("xdg-open", file.toAbsolutePath().toString()).start();
+      new ProcessBuilder("xdg-open", file.toAbsolutePath().toString())
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD)
+          .start();
       return true;
     } catch (IOException ignored) {
       return false;
@@ -248,7 +322,10 @@ final class AutoUpdateClient {
       }
     } catch (Exception ignored) {}
     try {
-      new ProcessBuilder("xdg-open", url).start();
+      new ProcessBuilder("xdg-open", url)
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD)
+          .start();
     } catch (IOException ignored) {}
   }
 
@@ -279,20 +356,25 @@ final class AutoUpdateClient {
     return m.matches() ? m : null;
   }
 
-  private static String extractString(String json, String key) {
-    Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").matcher(json);
-    if (!m.find()) return null;
-    return m.group(1).replace("\\\"", "\"").replace("\\\\", "\\");
-  }
-
-  private static String[] findAssetByExtension(String json, String ext) {
-    Matcher m = Pattern.compile("\"browser_download_url\"\\s*:\\s*\"(https://[^\"]+" + Pattern.quote(ext) + ")\"", Pattern.CASE_INSENSITIVE)
-        .matcher(json);
-    if (!m.find()) return null;
-    String url = m.group(1);
-    int slash = url.lastIndexOf('/');
-    String name = slash >= 0 ? url.substring(slash + 1) : "CosmiStream" + ext;
-    return new String[]{name, url};
+  private static String[] findAssetByExtension(java.util.Map<String, Object> rel, String ext) {
+    java.util.List<Object> assets = Json.arr(rel.get("assets"));
+    if (assets == null) return null;
+    String extLower = ext.toLowerCase(java.util.Locale.ROOT);
+    for (Object o : assets) {
+      java.util.Map<String, Object> a = Json.obj(o);
+      if (a == null) continue;
+      String url = Json.str(a, "browser_download_url");
+      if (!isAllowedUpdateUrl(url)) continue;
+      String rawName = Json.str(a, "name");
+      int slash = url.lastIndexOf('/');
+      String fallbackName = slash >= 0 ? url.substring(slash + 1) : ("CosmiStream" + ext);
+      String name = (rawName != null && !rawName.isBlank()) ? rawName : fallbackName;
+      if (url.toLowerCase(java.util.Locale.ROOT).endsWith(extLower) || name.toLowerCase(java.util.Locale.ROOT).endsWith(extLower)) {
+        String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        return new String[]{safeName, url};
+      }
+    }
+    return null;
   }
 
   private static byte[] readBounded(InputStream in, long maxBytes) throws IOException {

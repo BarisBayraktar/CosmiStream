@@ -46,6 +46,10 @@ public final class CloudflareSolver {
   private static final long AUTO_WAIT_MS = 12_000;
   private static final long TOTAL_WAIT_MS = 120_000;
   private static final long FAILURE_BACKOFF_MS = 5 * 60_000;
+  private static final int MAX_CDP_MESSAGE_CHARS = 16 * 1024 * 1024;
+  private static final HttpClient WS_HTTP = HttpClient.newBuilder()
+      .connectTimeout(java.time.Duration.ofSeconds(10))
+      .build();
 
   private static final Map<String, Clearance> CACHE = new ConcurrentHashMap<>();
   private static final Map<String, Long> FAILED_UNTIL = new ConcurrentHashMap<>();
@@ -93,12 +97,15 @@ public final class CloudflareSolver {
    * at most about two minutes). Returns null when no browser is available or the check was not passed.
    */
   public static Clearance solve(String url) {
-    String host;
+    URI uri;
     try {
-      host = URI.create(url).getHost();
+      uri = URI.create(url);
     } catch (IllegalArgumentException e) {
       return null;
     }
+    String scheme = uri.getScheme();
+    if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) return null;
+    String host = uri.getHost();
     if (host == null) return null;
     host = host.toLowerCase(Locale.ROOT);
     Clearance have = cached(host);
@@ -108,6 +115,8 @@ public final class CloudflareSolver {
     synchronized (CloudflareSolver.class) {
       have = cached(host); // solved by another thread while we waited
       if (have != null) return have;
+      until = FAILED_UNTIL.get(host);
+      if (until != null && until > System.currentTimeMillis()) return null;
       Clearance c = null;
       try {
         c = runBrowser(url, host);
@@ -209,7 +218,13 @@ public final class CloudflareSolver {
         try { cdp.call("Browser.close", Map.of(), 3000); } catch (Exception ignored) {}
         cdp.close();
       }
-      if (!proc.waitFor(4, TimeUnit.SECONDS)) proc.destroy();
+      if (!proc.waitFor(4, TimeUnit.SECONDS)) {
+        proc.destroy();
+        if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+          proc.descendants().forEach(ProcessHandle::destroyForcibly);
+          proc.destroyForcibly();
+        }
+      }
     }
   }
 
@@ -270,7 +285,7 @@ public final class CloudflareSolver {
 
     static Cdp connect(URI uri) throws Exception {
       Cdp c = new Cdp();
-      c.ws = HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(uri, c).get(10, TimeUnit.SECONDS);
+      c.ws = WS_HTTP.newWebSocketBuilder().buildAsync(uri, c).get(10, TimeUnit.SECONDS);
       return c;
     }
 
@@ -291,18 +306,28 @@ public final class CloudflareSolver {
     }
 
     void close() {
-      try { ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(2, TimeUnit.SECONDS); } catch (Exception ignored) {}
+      try {
+        ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(2, TimeUnit.SECONDS);
+      } catch (Exception ignored) {
+        try { ws.abort(); } catch (Exception ignored2) {}
+      }
       pending.values().forEach(f -> f.completeExceptionally(new IOException("closed")));
     }
 
     @Override
     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+      if (partial.length() + data.length() > MAX_CDP_MESSAGE_CHARS) {
+        partial.setLength(0);
+        webSocket.abort();
+        pending.values().forEach(f -> f.completeExceptionally(new IOException("CDP frame too large")));
+        return null;
+      }
       partial.append(data);
       if (last) {
         String text = partial.toString();
         partial.setLength(0);
         try {
-          Map<String, Object> m = Json.obj(Json.parse(text, 16 * 1024 * 1024));
+          Map<String, Object> m = Json.obj(Json.parse(text, MAX_CDP_MESSAGE_CHARS));
           Object id = m == null ? null : m.get("id");
           if (id instanceof Number n) {
             CompletableFuture<Map<String, Object>> f = pending.get(n.intValue());
@@ -318,6 +343,12 @@ public final class CloudflareSolver {
         } catch (Json.ParseException ignored) {}
       }
       webSocket.request(1);
+      return null;
+    }
+
+    @Override
+    public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+      pending.values().forEach(f -> f.completeExceptionally(new IOException("CDP closed (" + statusCode + ")")));
       return null;
     }
 
