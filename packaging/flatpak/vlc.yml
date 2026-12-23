@@ -4,6 +4,11 @@
 # Disables Qt/skins2/Lua/optical/network-mount plugins so the Flatpak stays compact and fast to build.
 name: vlc
 buildsystem: autotools
+build-options:
+  env:
+    # VLC's configure looks for a native "c99"/"c11" compiler for its build-time helper tools; the
+    # Freedesktop SDK has none (same fix as Flathub's org.videolan.VLC).
+    BUILDCC: /usr/bin/gcc -std=gnu99
 config-opts:
   - --disable-static
   - --disable-nls
