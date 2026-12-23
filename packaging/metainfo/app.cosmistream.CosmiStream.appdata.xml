@@ -7,9 +7,12 @@
   <summary>Privacy-first media center</summary>
   <description>
     <p>
-      CosmiStream is a privacy-first media center targeting GNU/Linux, Android,
-      and Android TV with local profiles, custom themes, Intro/Recap/Credits
-      skip, Next Episode automation, IPTV support, and pluggable integrations.
+      CosmiStream is a libre (GPLv3+), privacy-first media center for GNU/Linux,
+      Android, and Android TV. It brings Stremio-compatible add-ons, torrents,
+      Jellyfin, local files, Live TV (with M3U URL &amp; file upload), official
+      YouTube content, Watch Together (Syncplay), a 10-foot Cinema TV UI, and
+      Trakt plus FOSS/cloud watch trackers (MediaTracker, Ryot, Yamtrack,
+      Watcharr, Letterboxd, Simkl, MDBList, webhooks) together in one player.
     </p>
   </description>
   <launchable type="desktop-id">app.cosmistream.CosmiStream.desktop</launchable>

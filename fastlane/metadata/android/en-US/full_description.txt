@@ -2,22 +2,25 @@ CosmiStream is a GPLv3+ privacy-first media center for Android and Android TV (w
 
 <b>Watch</b>
 <ul>
-<li>Browse trending and popular movies and series, with a Library, Continue watching and a release Calendar</li>
-<li>Play streams from Stremio-compatible add-ons you install yourself, torrents (streamed while they download), your own Jellyfin server, local files and downloads</li>
+<li>Browse trending and popular movies and series, with a Library (including full watch history), Continue watching, installed add-on catalog rows on Home and a release Calendar</li>
+<li>Cinema 10-foot TV UI for Android TV (expandable left icon rail, full-bleed hero with live focus preview, Top 10 Today row) and two-pane Settings on tablets and TV</li>
+<li>Play streams from Stremio-compatible add-ons you install yourself (via the built-in Marketplace or native <code>stremio://</code> links), torrents (streamed while they download), your own Jellyfin server, local files and downloads</li>
+<li>Browse Stremio &amp; Kodi official add-ons in the Marketplace and upload local Kodi add-on or repository ZIP archives</li>
 <li>Official full episodes and movies from verified YouTube channels, plus a LibreTube-style YouTube page (no Google account)</li>
-<li>Live TV channels and Pluto TV</li>
-<li>Built-in mpv player with audio and subtitle tracks, online subtitles, skip intro and SponsorBlock</li>
+<li>Live TV channels, Pluto TV, M3U/M3U8 playlist URLs and local M3U file upload</li>
+<li>Built-in mpv player with audio and subtitle tracks, online subtitles, skip intro, SponsorBlock and Watch Together (Syncplay)</li>
 </ul>
 
-<b>Sync</b>
+<b>Sync &amp; Trackers</b>
 <ul>
-<li>Trakt: scrobbling, watch history and watchlist (optional sign-in)</li>
+<li>Trakt: scrobbling, full watch history in Library, two-way watchlist and Up next (optional sign-in)</li>
+<li>Configure Trackers: FOSS self-hosted trackers (MediaTracker, Ryot, Yamtrack, Watcharr, custom Jellyfin/JSON webhooks) plus Letterboxd (public diary RSS), Simkl and MDBList</li>
 <li>Release notifications through your own self-hosted notifier over UnifiedPush</li>
 </ul>
 
 <b>Privacy</b>
-No ads, no analytics, no Google services. Profiles are stored locally on the device.
+No ads, no analytics, no Google services. Profiles, themes and backups are stored locally on the device.
 
 CosmiStream does not bundle or curate any copyrighted media; what it plays comes from the sources you add.
 
-Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Trakt (ratings, comments, related titles; your account only if you sign in), YouTube (via NewPipeExtractor), subtitle add-ons, and BitTorrent peers when you stream a torrent.
+Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Marketplace catalogs (stremio-addons.net, api.strem.io, mirrors.kodi.tv), Trakt (ratings, comments, related titles; your account only if you sign in), any alternative trackers you configure, YouTube (via NewPipeExtractor), subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.

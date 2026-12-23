@@ -12,8 +12,8 @@
 
 CosmiStream is a libre (GPLv3+), privacy-first media center for **GNU/Linux**, **Android** and **Android TV**.
 It brings your add-on streams, torrents, your own Jellyfin server, local files, Live TV and official YouTube
-content together in one player, with Trakt sync, a release calendar and Watch Together, and without ads,
-analytics, accounts or Google services.
+content together in one player — with Trakt, FOSS & cloud watch trackers, a release calendar, 10-foot TV UI on
+both Android TV and PC, and Watch Together, without ads, analytics, accounts or Google services.
 
 ## Contents
 
@@ -30,7 +30,7 @@ analytics, accounts or Google services.
   - [Downloads and local files](#downloads-and-local-files)
   - [Add-ons, Marketplace and Web Sources](#add-ons-marketplace-and-web-sources)
   - [Jellyfin](#jellyfin)
-  - [Trakt](#trakt)
+  - [Trakt and Watch Trackers](#trakt-and-watch-trackers)
   - [Settings reference](#settings-reference)
 - [Android and Android TV](#android-and-android-tv)
 - [Files and privacy](#files-and-privacy)
@@ -49,13 +49,19 @@ analytics, accounts or Google services.
 - **A real player:** mpv embedded in the window (VLC as fallback, or any external player you choose), with
   track selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling and
   torrent peer health.
-- **Sync:** Trakt scrobbling, watch history, watchlist and Up next; per-title watched badges and a release
-  Calendar for the series you follow.
+- **Sync & Watch Trackers:** Trakt scrobbling, full watch history right in Library, two-way watchlist and
+  Up next — plus **Configure Trackers** for FOSS self-hosted trackers (**MediaTracker**, **Ryot**, **Yamtrack**,
+  **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**, **MDBList**);
+  per-title watched badges and a release Calendar for followed series.
+- **10-foot Cinema TV UI (Android TV & PC):** Netflix / Prime Video style cinema layout with an expandable left
+  icon rail, full-bleed hero with live focus preview, Top 10 Today numbered row and D-pad / keyboard navigation —
+  available on Android TV and as an instant toggle on Desktop PC (`Ctrl+Shift+T`).
 - **Watch Together:** synchronized playback with friends over the Syncplay protocol (desktop, Android, TV).
-- **Add-on Marketplace:** browse and install 700+ community add-ons from stremio-addons.net and Stremio's
-  official collection, right from Settings.
+- **Add-on Marketplace & Home catalogs:** browse and install 700+ community add-ons from stremio-addons.net,
+  Stremio's official collection and Kodi's official repository (plus upload Kodi add-on & repository `.zip`
+  archives and native `stremio://` links); installed catalog add-ons automatically appear as rows on Home.
 - **Yours:** local profiles with built-in profile pictures or your own photo, 8 themes plus custom JSON themes,
-  interface zoom and text size, backup and restore.
+  a redesigned theme-aware file picker on desktop, interface zoom and text size, backup and restore.
 - **Private:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
 
 ## Installation
@@ -94,20 +100,29 @@ the Flatpak downloads the new bundle.
 2. **Add sources** in **Add-ons**: install stream add-ons from **Settings → Marketplace**, paste an add-on
    manifest URL with **Add addon**, or connect a Jellyfin server. CosmiStream ships no stream sources of its own.
 3. **Browse** Home and Discover, open a title, pick a stream and play.
-4. Optionally **sign in to Trakt** (Settings → Trakt) to sync what you watch.
+4. Optionally **sign in to Trakt** (Settings → Trakt) or open **Settings → Configure Trackers** to connect FOSS
+   self-hosted trackers (MediaTracker, Ryot, Yamtrack, Watcharr, webhooks), Letterboxd, Simkl or MDBList.
 
 ## Desktop guide
 
 ### Home, Discover, Library and Calendar
 
 - **Home:** a hero carousel, *Continue watching*, Trakt *Up next*, Jellyfin rows (*Continue watching*,
-  *Next up*, *Latest in …*), your *Local files* and trending catalogs. *Stop watching* (hover × or right-click)
-  removes a title from Continue watching / Up next.
+  *Next up*, *Latest in …*), your *Local files*, **catalog rows from your installed Stremio add-ons**, and
+  trending catalogs. *Stop watching* (hover × or right-click) removes a title from Continue watching / Up next.
+  Switch to **TV UI (10-foot)** from the top bar, Settings → Interface, or **Ctrl+Shift+T** for a dedicated
+  Netflix/Prime-style cinema layout with an expandable left icon rail, Top 10 Today numbered row and live
+  hover/focus hero preview.
 - **Discover:** filter by All / Movies / Series and genre, sort by Recent / Title / Rating / Year and hide
   watched titles. Jellyfin search results show up here too.
-- **Library:** your saved titles. A **Type** dropdown (All, Movies, Series, Downloaded) and a status filter:
+- **Library:** your saved titles **and** your full watch history from Trakt, alternative trackers and local
+  playback (kept separate from your Watchlist so two-way watchlist sync never dumps history into your watchlist).
+  Includes a **Type** dropdown (All, Movies, Series, Downloaded) and a status filter:
+  - **All:** saved Library titles plus all synced watch history,
+  - **History:** every watched movie and series from Trakt, connected trackers and local history, ordered most
+    recently watched first,
   - **Watched:** marked watched, or every episode of a series watched,
-  - **Not watched:** everything else, including series you are partway through,
+  - **Not watched:** unwatched titles in your saved Library,
   - **New releases:** series with an unwatched episode from the last 30 days, and unwatched movies from this or
     last year.
 - **Calendar:** a monthly grid with release posters on air dates and the selected day's episodes on the right.
@@ -119,6 +134,8 @@ the Flatpak downloads the new bundle.
 A title page shows the logo, year, runtime, age rating, IMDb rating, genres, synopsis and cast, plus seasons and
 episodes for series (with watched and progress badges). The stream panel lists what your add-ons, torrents and
 Jellyfin return for the title or episode; press **D** on a focused stream (or the download button) to download it.
+If you have uploaded Kodi video add-on ZIPs, they also appear in a **Kodi Add-ons · Opens in Kodi** section
+for one-click launch via local Kodi.
 **Mark watched**, the ⋯ menu and right-click give watched / unwatched, library and per-title metadata overrides.
 
 ### The player
@@ -159,10 +176,10 @@ after three seconds without mouse movement and come back when you move the mouse
 ### Live TV and IPTV
 
 **Live TV** lists free channels by **Countries** and **Categories** (lists by iptv-org), your **Favourites**,
-**Pluto TV**, and **My playlist** for your own M3U / M3U8 playlists and XMLTV EPG. *Add stream URL* plays any live
-stream. Geo-blocked and part-time channels can be hidden. In the player, live streams support timeshift
-(*GO LIVE* / **L**), channel surfing (**N / P**, **PgUp / PgDn**) and the channel guide (**G**). CosmiStream does
-not bundle channel lists or provider credentials.
+**Pluto TV**, and **My playlist** for your own M3U / M3U8 playlist URLs, **uploaded local `.m3u` / `.m3u8`
+files** (*Upload M3U*), and XMLTV EPG. *Add stream URL* plays any live stream. Geo-blocked and part-time channels
+can be hidden. In the player, live streams support timeshift (*GO LIVE* / **L**), channel surfing (**N / P**,
+**PgUp / PgDn**) and the channel guide (**G**). CosmiStream does not bundle channel lists or provider credentials.
 
 ### YouTube
 
@@ -192,13 +209,17 @@ player's *Watch Together* button. *Auto-Join on Play* connects to the room whene
 
 ### Add-ons, Marketplace and Web Sources
 
-- **Add-ons** lists installed add-ons (enable / disable / uninstall) and built-in integrations. **Add addon**
-  installs any Stremio-compatible add-on from its manifest URL (`stremio://` links work too).
-- **Settings → Marketplace** browses community add-ons from [stremio-addons.net](https://stremio-addons.net/)
-  and Stremio's official collection: search, a type filter (Streams, Catalogs, Subtitles, Movies, Series, TV,
-  Anime), grid or list view, **Install / Uninstall** and **Configure** for add-ons with a setup page. Add-ons
-  marked *Needs setup* are configured on their own page first; install the link it gives you with *Add addon*. The
-  catalog is cached for 12 hours (*Refresh* reloads it).
+- **Add-ons** lists installed Stremio add-ons, uploaded Kodi ZIP add-ons (enable / disable / **Install to Kodi**
+  into `~/.kodi/addons/` / remove) and built-in integrations. **Add addon** installs any Stremio-compatible add-on
+  from its manifest URL, and **Upload Kodi ZIP** imports local Kodi add-on or Kodi repository `.zip` files.
+  CosmiStream also supports native `stremio://` links (with one-click default handler registration under
+  Settings → Sources & Add-ons on GNU/Linux) so *Install* buttons on add-on websites open straight in CosmiStream.
+  Browsable catalogs from enabled Stremio add-ons appear automatically as rows on Home.
+- **Settings → Marketplace** browses community add-ons from [stremio-addons.net](https://stremio-addons.net/),
+  Stremio's official collection, **Kodi's official Omega repository**, and any **uploaded Kodi repository ZIPs**:
+  search, a type filter (All, Kodi, Streams, Catalogs, Subtitles, Movies, Series, TV, Anime), grid or list view,
+  **Upload Kodi ZIP**, **Install / Uninstall**, **Configure** (Stremio) and **Open on Kodi.tv / Download ZIP**
+  (Kodi). The catalog is cached for 12 hours (*Refresh* reloads it).
 - **Web Sources** (Add-ons → Web Sources) is a user-configurable list of websites with free media: built-in
   entries for [IHavenoTV](https://ihavenotv.com/) (documentaries), [Famelack](https://famelack.com/) (live TV,
   radio, webcams), [uflix.cc](https://uflix.cc/), [dizilla.so](https://dizilla.so/) and
@@ -216,12 +237,24 @@ external subtitles, resume, progress reporting and Up Next. Music plays as an au
 full-screen viewer, and books are downloaded and opened in your default app. Only the access token is stored
 (`jellyfin.properties`, mode 600); your password is never saved.
 
-### Trakt
+### Trakt and Watch Trackers
 
-**Settings → Trakt → Sign in** opens trakt.tv in your browser (PKCE, no secret needed); approve CosmiStream there
-and come back. Each part can be switched on or off: **Scrobbling** (play / pause / stop from add-on streams,
-downloads and Jellyfin), **Watched history** (two-way), **Watchlist & Library** (two-way) and **Up next on Home**.
-You can also register your own Trakt API app. CosmiStream uses Trakt but is not endorsed or certified by Trakt.
+- **Trakt (`Settings → Trakt`):** Sign in opens trakt.tv in your browser (PKCE, no secret needed); approve
+  CosmiStream there and come back. Each part can be switched on or off: **Scrobbling** (play / pause / stop from
+  add-on streams, downloads and Jellyfin), **Watched history** (two-way, with all watched titles visible in
+  Library), **Watchlist & Library** (two-way) and **Up next on Home**. You can also register your own Trakt API
+  app. CosmiStream uses Trakt but is not endorsed or certified by Trakt.
+- **Configure Trackers (`Settings → Configure Trackers`):** Connect FOSS self-hosted and cloud alternatives
+  alongside or instead of Trakt — synced history merges straight into Library and playback scrobbles to all
+  enabled trackers:
+  - **FOSS & Self-Hosted:** **MediaTracker** (MIT — full history, watchlist & seen push), **Ryot** (GPL-3.0 —
+    Jellyfin sink webhook scrobbling + optional GraphQL history pull), **Yamtrack** (AGPL-3.0 — Jellyfin webhook
+    scrobbling), **Watcharr** (MIT — JWT auth + watched/planned pull) and **Custom Scrobble Webhook** (Jellyfin
+    Webhook or CosmiStream JSON for Home Assistant, n8n or any self-hosted receiver).
+  - **Cloud:** **Letterboxd** (public diary RSS sync by username + CSV import for `watched.csv`, `diary.csv` and
+    `watchlist.csv` on desktop), **Simkl** (PIN OAuth / token, movies, TV & anime history, watchlist & scrobbling)
+    and **MDBList** (personal API key, watched history & watchlist sync).
+  Credentials are stored privately (`trackers.properties`, mode 600 on desktop; excluded from Android backups).
 
 ### Settings reference
 
@@ -229,13 +262,13 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 
 | Group | Section | What it holds |
 | --- | --- | --- |
-| Preferences | **Interface** | Interface zoom, text size, navigation layout (side rail / top bar), privacy |
+| Preferences | **Interface** | UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), privacy |
 | | **Player** | Video player choice and window, skip segments, Up Next, HDR policy, controls style |
 | | **Subtitles** | Preferred languages, auto-load, subtitle sources |
 | | **Metadata** | Primary providers per movies / series / anime, language, artwork, API keys |
-| | **Sync & Ratings** | Rating sources (MDBList, episode ratings) and catalog enrichment |
-| Integrations | **Sources & Add-ons** | Overview of connected providers and the add-on manager |
-| | **Jellyfin** · **Trakt** · **YouTube** | Sign-in and options for each integration |
+| | **Sync & Ratings** | Rating sources (MDBList, episode ratings), Trakt & Configure Trackers shortcuts |
+| Integrations | **Sources & Add-ons** | Overview of connected providers, `stremio://` default handler registration, add-on manager |
+| | **Jellyfin** · **Trakt** · **Configure Trackers** · **YouTube** | Sign-in and options for each integration |
 | This device | **Downloads** | Download folder, seeding, local-file history |
 | | **About** | Version, update check, auto-backup, export / restore, source code and feedback |
 | Account | **Manage Profiles** | Profile tiles (switch / edit), add profile, name and picture, profile picker |
@@ -257,19 +290,25 @@ Crimson Theater and Cosmic Light, plus your own themes (create, import or export
 metadata language with original-language artwork fallback, TMDB enrichment, MDBList ratings (IMDb / RT /
 Metacritic), RPDB / Fanart.tv posters and per-title overrides from the title page.
 
-**Backup and restore.** Settings → About exports profiles, library, watched status, themes, add-ons and settings
-to a portable JSON file, restores backups made on desktop or Android, and keeps up to five automatic local
-snapshots (daily, weekly or on every start).
+**Backup and restore & file picker.** Settings → About exports profiles, library, watched status, themes, add-ons
+and settings to a portable JSON file, restores backups made on desktop or Android, and keeps up to five automatic
+local snapshots (daily, weekly or on every start). All desktop file open / save / upload dialogs use a custom
+theme-aware file picker with a Places sidebar, live filter search and drag-and-drop.
 
 ## Android and Android TV
 
-The Android app covers the same ground: Home, Discover, Library, Calendar, title pages with streams, the mpv-based
-player (tracks, online subtitles, skip intro, SponsorBlock), Stremio-compatible add-ons, torrents, Jellyfin, Live TV
-and Pluto TV, official YouTube episodes (via NewPipeExtractor) and a YouTube page, Trakt, Watch Together, profiles
-with built-in pictures, backups and **Sources** (Web Sources). It works with touch and with the D-pad on
-Android TV, publishes to the Android TV home screen (channels and Watch Next) and can receive new-episode and
-release notifications from your [self-hosted notifier](#self-hosted-notifier-new-episodes--releases) over
-UnifiedPush. No Google services are required.
+The Android app covers the same ground: Home (including **installed add-on catalog rows**), Discover, Library
+(with `All | History | Watchlist` filters showing full Trakt & tracker watch history), Calendar, title pages with
+streams, the mpv-based player (tracks, online subtitles, skip intro, SponsorBlock), Stremio-compatible add-ons
+(with native `stremio://` link handling), **Community & Kodi Marketplace** plus **Upload Kodi ZIP**, torrents,
+Jellyfin, Live TV (with **local M3U/M3U8 file upload**) and Pluto TV, official YouTube episodes (via
+NewPipeExtractor) and a YouTube page, **Trakt** and **Configure Trackers** (MediaTracker, Ryot, Yamtrack,
+Watcharr, Custom Webhook, Letterboxd, Simkl, MDBList), Watch Together, profiles with built-in pictures, backups
+and **Sources** (Web Sources). Settings matches Desktop with search, grouped cards and a two-pane split on tablets
+and TV. Android TV uses a dedicated **cinema TV UI** (expandable left icon rail, full-bleed hero with live focus
+preview, Top 10 Today row, 16:9 Continue Watching cards), publishes to the Android TV home screen (channels and
+Watch Next), and receives release notifications from your [self-hosted notifier](#self-hosted-notifier-new-episodes--releases)
+over UnifiedPush. No Google services are required.
 
 ## Files and privacy
 
@@ -281,22 +320,25 @@ CosmiStream has no account, ads, analytics or telemetry. On GNU/Linux everything
 | `profiles.txt`, `avatars/` | Profile names and profile pictures |
 | `playback.properties` | App and player settings (`ui.zoom`, `player.engine`, `skip.intro`, …) |
 | `library.txt`, `watched.txt` | Library and watched marks |
-| `addons.txt`, `addons/` | Installed add-ons and their cached manifests |
-| `trakt.properties`, `trakt_state.json` | Trakt tokens and sync state |
+| `addons.txt`, `addons/` | Installed Stremio add-ons and their cached manifests |
+| `kodi-addons.json`, `kodi-addons/` | Uploaded Kodi add-on & repository ZIP archives |
+| `trakt.properties`, `trakt_state.json` | Trakt tokens (mode 600) and sync / history state |
+| `trackers.properties`, `trackers_state.json` | Alternative tracker tokens / keys (mode 600) and cached history |
 | `jellyfin.properties` | Jellyfin server and access token (mode 600) |
 | `youtube.json` | YouTube subscriptions, Watch later, history |
-| `livetv_favourites.tsv` | Live TV favourites |
+| `livetv_favourites.tsv`, `live_uploaded.m3u` | Live TV favourites and uploaded M3U playlist |
 | `web_sources.txt` | Your Web Sources |
 | `downloads.json`, `local_media.json` | Download list and local-file history |
 | `themes/` | Custom themes |
 | `backups/` | Automatic backups |
-| `marketplace-*.json` | Marketplace catalog cache |
+| `marketplace-*.json`, `marketplace-kodi.xml` | Marketplace catalog cache (Stremio & Kodi) |
 
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
-(stremio-addons.net, api.strem.io) when you open Marketplace, TMDB / MDBList / Fanart.tv when you add their keys,
-Trakt (ratings, comments and related titles; your account only if you sign in), YouTube (via yt-dlp / NewPipeExtractor),
-SponsorBlock, subtitle add-ons, iptv-org and Pluto TV for Live TV, CodeFloe for update checks, and BitTorrent peers
-when you stream a torrent.
+(stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
+TMDB / MDBList / Fanart.tv when you add their keys, Trakt (ratings, comments and related titles; your account only
+if you sign in), any alternative watch trackers you connect (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd
+RSS, Simkl, MDBList or custom webhooks), YouTube (via yt-dlp / NewPipeExtractor), SponsorBlock, subtitle add-ons,
+iptv-org and Pluto TV for Live TV, CodeFloe for update checks, and BitTorrent peers when you stream a torrent.
 
 ## Building from source
 
