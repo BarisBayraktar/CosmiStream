@@ -1,9 +1,9 @@
 plugins {
-    kotlin("multiplatform") version "2.1.0" apply false
-    kotlin("android") version "2.1.0" apply false
-    kotlin("plugin.serialization") version "2.1.0" apply false
-    id("com.android.application") version "8.7.3" apply false
-    id("com.android.library") version "8.7.3" apply false
+    kotlin("multiplatform") version "2.5.0" apply false
+    kotlin("android") version "2.5.0" apply false
+    kotlin("plugin.serialization") version "2.5.0" apply false
+    id("com.android.application") version "8.13.2" apply false
+    id("com.android.library") version "8.13.2" apply false
 }
 
 // Add common dependencies to all Kotlin Multiplatform modules (web scraping / JSON parsing).
@@ -16,7 +16,7 @@ subprojects {
                 // HTML DSL for web scraping (the HTTP client lives in core: app.cosmistream.addon.http)
                 implementation("org.jetbrains.kotlinx:kotlinx-html-jvm:0.12.0")
                 // JSON parsing
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             }
         }
     }
