@@ -20,7 +20,8 @@ grep -v '^#' "$LOCK" | while read -r sha url; do
   [ -n "${sha:-}" ] || continue
   f="$CACHE/$(printf %s "$sha" | cut -c1-12)-${url##*/}"
   if [ ! -f "$f" ]; then
-    curl -fsSL --retry 3 -o "$f.part" "$url"
+    # Maven Central / JitPack rate-limit busy CI runners (HTTP 429): retry patiently. curl honours Retry-After.
+    curl -fsSL --retry 8 --retry-connrefused --retry-max-time 600 -o "$f.part" "$url"
     got="$(sha256sum "$f.part" | cut -d' ' -f1)"
     if [ "$got" != "$sha" ]; then
       echo "checksum mismatch: $url" >&2

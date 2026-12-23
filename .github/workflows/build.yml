@@ -68,6 +68,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
+      # Pinned CloudStream runtime jars (SHA-256 checked by build.sh): cache them so builds don't hammer
+      # Maven Central / JitPack (which answer 429 when rate-limited).
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: build/cloudstream-runtime
+          key: cloudstream-runtime-${{ hashFiles('desktop/src/main/resources/cloudstream/runtime.lock') }}
       - name: Test and build core JVM + desktop classes
         run: |
           gradle :core:jvmTest :core:jvmJar
