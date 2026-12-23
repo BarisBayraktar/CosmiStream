@@ -124,7 +124,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.2.0")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
