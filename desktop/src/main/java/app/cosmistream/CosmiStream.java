@@ -180,16 +180,9 @@ public final class CosmiStream {
     return p != null ? p : autoZoom();
   }
 
-  /** Effective UI zoom: applies a 10-foot cinema boost when TV UI mode is active and zoom is Auto. */
+  /** Effective UI zoom (respects explicit percentage or auto desktop scale). */
   static float effectiveZoom(Properties p) {
-    String pref = p.getProperty("ui.zoom", "Auto");
-    Float explicit = percentPref(pref, 0.8f, 2f);
-    if (explicit != null) return explicit;
-    float base = autoZoom();
-    if ("TV".equalsIgnoreCase(p.getProperty("ui.mode", "Desktop"))) {
-      return Math.min(2f, Math.round(base * 1.22f * 20f) / 20f);
-    }
-    return base;
+    return zoomFor(p.getProperty("ui.zoom", "Auto"));
   }
 
   boolean isTvUi() {
@@ -199,10 +192,8 @@ public final class CosmiStream {
   private void setTvUi(boolean tv) {
     prefs.setProperty("ui.mode", tv ? "TV" : "Desktop");
     savePrefs();
-    Theme.ZOOM = effectiveZoom(prefs);
-    Theme.applyGlobalDefaults();
     showShell();
-    toast(tv ? "TV UI (10-foot) enabled  \u00B7  Ctrl+Shift+T to switch back" : "Desktop UI restored", null, null);
+    toast(tv ? "TV UI (Cinema 10-foot) enabled  \u00B7  Ctrl+Shift+T to return to Desktop" : "Desktop UI restored", null, null);
   }
 
   /** 90% of the desktop scale (150% -> 135%), or from the screen height when the desktop gives no hint. */
@@ -1854,7 +1845,9 @@ public final class CosmiStream {
     railButtons.clear();
     topNavButtons.clear();
 
-    if (!topBarMode) {
+    if (tvUi) {
+      shell.add(buildTvCinemaRail(), BorderLayout.WEST);
+    } else if (!topBarMode) {
       shell.add(buildSlimRail(), BorderLayout.WEST);
     }
 
@@ -1878,7 +1871,7 @@ public final class CosmiStream {
       }
     };
     mainArea.setBackground(Theme.BG);
-    mainArea.add(buildTopBar(topBarMode));
+    mainArea.add(tvUi ? buildTvCornerBar() : buildTopBar(topBarMode));
     pageHost.setOpaque(false);
     rebuildPages();
     mainArea.add(pageHost);
@@ -1892,6 +1885,243 @@ public final class CosmiStream {
     frame.revalidate();
     frame.repaint();
     SwingUtilities.invokeLater(this::openPendingLaunchFiles);
+  }
+
+  /**
+   * Netflix / Prime Video / Max style PC TV Cinema left rail:
+   * whisper-thin 76px icon rail that smoothly expands to 220px with full labels on hover or focus.
+   */
+  private JPanel buildTvCinemaRail() {
+    final boolean[] expanded = {false};
+    int collapsedW = Theme.s(76);
+    int expandedW = Theme.s(220);
+
+    JPanel rail = new JPanel(new BorderLayout()) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Color base = Theme.SIDEBAR;
+        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(base, 248), getWidth(), 0,
+            Theme.alpha(base, expanded[0] ? 235 : 210)));
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.setColor(Theme.alpha(Theme.TEXT, 18));
+        g2.fillRect(getWidth() - 1, 0, 1, getHeight());
+        g2.dispose();
+      }
+    };
+    rail.setOpaque(false);
+    rail.setPreferredSize(new Dimension(collapsedW, 0));
+    sideRail = rail;
+
+    Object[][] tvItems = {
+        {Theme.Icon.HOME, "Home", "Home"},
+        {Theme.Icon.SEARCH, "Search", "Discover"},
+        {Theme.Icon.TV, "Live TV", "Live TV"},
+        {Theme.Icon.LIBRARY, "My List", "Library"},
+        {Theme.Icon.PLAY_CIRCLE, "YouTube", "YouTube"},
+        {Theme.Icon.GEAR, "Settings", "Settings"}
+    };
+
+    List<JLabel> labels = new ArrayList<>();
+    List<JComponent> rows = new ArrayList<>();
+
+    Runnable syncWidth = () -> {
+      rail.setPreferredSize(new Dimension(expanded[0] ? expandedW : collapsedW, 0));
+      for (JLabel l : labels) l.setVisible(expanded[0]);
+      rail.revalidate();
+      if (rail.getParent() != null) rail.getParent().revalidate();
+      rail.repaint();
+    };
+
+    // Brand top
+    JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.s(12), 0));
+    top.setOpaque(false);
+    top.setBorder(Theme.pad(22, 18, 22, 10));
+    Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+    ImageIcon ic = scaledIcon(themedIcon, 34, 34);
+    top.add(ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 26, Theme.GOLD));
+    JLabel brandLbl = new JLabel("CosmiStream");
+    brandLbl.setFont(Theme.font(Font.BOLD, 17f));
+    brandLbl.setForeground(Theme.TEXT);
+    brandLbl.setVisible(false);
+    labels.add(brandLbl);
+    top.add(brandLbl);
+    top.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    top.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { navigateTo("Home"); }
+      @Override public void mouseEntered(MouseEvent e) { if (!expanded[0]) { expanded[0] = true; syncWidth.run(); } }
+    });
+    rail.add(top, BorderLayout.NORTH);
+
+    JPanel nav = new JPanel();
+    nav.setOpaque(false);
+    nav.setLayout(new BoxLayout(nav, BoxLayout.Y_AXIS));
+    nav.setBorder(Theme.pad(6, 10, 6, 10));
+
+    for (Object[] it : tvItems) {
+      Theme.Icon icon = (Theme.Icon) it[0];
+      String caption = (String) it[1];
+      String target = (String) it[2];
+      boolean active = target.equals(activePage);
+      boolean[] hov = {false};
+      JPanel row = new JPanel(new BorderLayout(Theme.s(12), 0)) {
+        @Override protected void paintComponent(Graphics g) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          boolean sel = target.equals(activePage);
+          if (sel || hov[0] || isFocusOwner()) {
+            g2.setColor(Theme.alpha(Color.WHITE, isFocusOwner() ? 42 : sel ? 26 : 16));
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+          }
+          if (isFocusOwner()) {
+            g2.setColor(Color.WHITE);
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 14, 14);
+          }
+          if (sel) {
+            g2.setColor(Theme.GOLD);
+            g2.fillRoundRect(3, 10, 4, getHeight() - 20, 4, 4);
+          }
+          g2.dispose();
+        }
+      };
+      row.setOpaque(false);
+      row.setFocusable(true);
+      row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      row.setBorder(Theme.pad(12, 16, 12, 14));
+      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(48)));
+      row.setAlignmentX(Component.LEFT_ALIGNMENT);
+      JComponent ico = Theme.iconLabel(icon, 22, active ? Color.WHITE : Theme.TEXT_MUTED);
+      row.add(ico, BorderLayout.WEST);
+      JLabel lbl = new JLabel(caption);
+      lbl.setFont(Theme.font(active ? Font.BOLD : Font.PLAIN, 15.5f));
+      lbl.setForeground(active ? Color.WHITE : Theme.TEXT);
+      lbl.setVisible(false);
+      labels.add(lbl);
+      row.add(lbl, BorderLayout.CENTER);
+      row.addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hov[0] = true; if (!expanded[0]) { expanded[0] = true; syncWidth.run(); } row.repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hov[0] = false; row.repaint(); }
+        @Override public void mouseClicked(MouseEvent e) { navigateTo(target); }
+      });
+      row.addFocusListener(new java.awt.event.FocusAdapter() {
+        @Override public void focusGained(java.awt.event.FocusEvent e) { if (!expanded[0]) { expanded[0] = true; syncWidth.run(); } row.repaint(); }
+        @Override public void focusLost(java.awt.event.FocusEvent e) { row.repaint(); }
+      });
+      row.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "go");
+      row.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "go");
+      row.getActionMap().put("go", new AbstractAction() {
+        @Override public void actionPerformed(java.awt.event.ActionEvent e) { navigateTo(target); }
+      });
+      rows.add(row);
+      nav.add(row);
+      nav.add(Box.createVerticalStrut(6));
+    }
+    for (int i = 0; i < rows.size(); i++) {
+      JComponent r = rows.get(i);
+      JComponent prev = rows.get((i - 1 + rows.size()) % rows.size());
+      JComponent next = rows.get((i + 1) % rows.size());
+      r.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("UP"), "up");
+      r.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("DOWN"), "down");
+      r.getActionMap().put("up", new AbstractAction() { @Override public void actionPerformed(java.awt.event.ActionEvent e) { prev.requestFocusInWindow(); } });
+      r.getActionMap().put("down", new AbstractAction() { @Override public void actionPerformed(java.awt.event.ActionEvent e) { next.requestFocusInWindow(); } });
+    }
+    nav.add(Box.createVerticalGlue());
+    rail.add(nav, BorderLayout.CENTER);
+
+    // Bottom: Profile + Exit TV UI
+    JPanel bottom = new JPanel();
+    bottom.setOpaque(false);
+    bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+    bottom.setBorder(Theme.pad(10, 10, 18, 10));
+
+    JPanel profRow = new JPanel(new BorderLayout(Theme.s(10), 0));
+    profRow.setOpaque(false);
+    profRow.setBorder(Theme.pad(8, 10, 8, 10));
+    profRow.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    profRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    profRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(48)));
+    profRow.add(squircleAvatar(profile, 34, Theme.GOLD), BorderLayout.WEST);
+    JLabel profLbl = new JLabel(profile);
+    profLbl.setFont(Theme.font(Font.BOLD, 14f));
+    profLbl.setForeground(Theme.TEXT);
+    profLbl.setVisible(false);
+    labels.add(profLbl);
+    profRow.add(profLbl, BorderLayout.CENTER);
+    profRow.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { showProfilePopover(profRow); }
+      @Override public void mouseEntered(MouseEvent e) { if (!expanded[0]) { expanded[0] = true; syncWidth.run(); } }
+    });
+    bottom.add(profRow);
+    bottom.add(Box.createVerticalStrut(6));
+
+    JPanel exitRow = new JPanel(new BorderLayout(Theme.s(12), 0));
+    exitRow.setOpaque(false);
+    exitRow.setBorder(Theme.pad(10, 14, 10, 10));
+    exitRow.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    exitRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    exitRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(44)));
+    exitRow.setToolTipText("Return to Desktop UI (Ctrl+Shift+T)");
+    exitRow.add(Theme.iconLabel(Theme.Icon.CHEVRON_LEFT, 20, Theme.TEXT_MUTED), BorderLayout.WEST);
+    JLabel exitLbl = new JLabel("Desktop UI");
+    exitLbl.setFont(Theme.font(Font.PLAIN, 14f));
+    exitLbl.setForeground(Theme.TEXT_MUTED);
+    exitLbl.setVisible(false);
+    labels.add(exitLbl);
+    exitRow.add(exitLbl, BorderLayout.CENTER);
+    exitRow.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { setTvUi(false); }
+      @Override public void mouseEntered(MouseEvent e) { if (!expanded[0]) { expanded[0] = true; syncWidth.run(); } }
+    });
+    bottom.add(exitRow);
+    rail.add(bottom, BorderLayout.SOUTH);
+
+    // Collapse rail automatically when pointer leaves the entire rail
+    java.awt.event.AWTEventListener collapseListener = ev -> {
+      if (!expanded[0] || !rail.isShowing()) return;
+      if (ev instanceof MouseEvent me && me.getID() == MouseEvent.MOUSE_MOVED) {
+        Point p = SwingUtilities.convertPoint(me.getComponent(), me.getPoint(), rail);
+        if (!rail.contains(p)) {
+          boolean anyFocus = false;
+          for (JComponent r : rows) if (r.isFocusOwner()) { anyFocus = true; break; }
+          if (!anyFocus) { expanded[0] = false; syncWidth.run(); }
+        }
+      }
+    };
+    Toolkit.getDefaultToolkit().addAWTEventListener(collapseListener, AWTEvent.MOUSE_MOTION_EVENT_MASK);
+    rail.addHierarchyListener(ev -> {
+      if ((ev.getChangeFlags() & java.awt.event.HierarchyEvent.DISPLAYABILITY_CHANGED) != 0 && !rail.isDisplayable()) {
+        Toolkit.getDefaultToolkit().removeAWTEventListener(collapseListener);
+      }
+    });
+    return rail;
+  }
+
+  /** Minimal corner bar for TV UI mode: leaves the hero 100% clean, with subtle top-right Desktop/Fullscreen controls. */
+  private JPanel buildTvCornerBar() {
+    JPanel wrapper = new JPanel();
+    wrapper.setOpaque(false);
+    wrapper.setLayout(new BoxLayout(wrapper, BoxLayout.Y_AXIS));
+
+    JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT, Theme.s(10), Theme.s(16))) {
+      @Override public Dimension getPreferredSize() { return Theme.dim(800, 68); }
+    };
+    top.setOpaque(false);
+    top.setBorder(Theme.pad(0, 0, 0, 22));
+    Theme.PillButton desktopBtn = new Theme.PillButton("Desktop UI", Theme.PillButton.Style.GLASS).compact();
+    desktopBtn.setToolTipText("Return to Desktop UI (Ctrl+Shift+T)");
+    desktopBtn.addActionListener(e -> setTvUi(false));
+    Theme.PillButton fsBtn = new Theme.PillButton(appFullscreen ? "Exit Fullscreen" : "Fullscreen", Theme.PillButton.Style.GLASS)
+        .compact().withIcon(Theme.Icon.FULLSCREEN);
+    fsBtn.addActionListener(e -> toggleAppFullscreen());
+    top.add(desktopBtn);
+    top.add(fsBtn);
+
+    updateBannerSlot = new JPanel(new BorderLayout());
+    updateBannerSlot.setOpaque(false);
+    updateBannerSlot.setAlignmentX(Component.LEFT_ALIGNMENT);
+    wrapper.add(top);
+    wrapper.add(updateBannerSlot);
+    return wrapper;
   }
 
   private JPanel sideRail;
@@ -2604,6 +2834,7 @@ public final class CosmiStream {
     for (Map.Entry<String, Theme.ChipButton> e : topNavButtons.entrySet()) {
       e.getValue().setActive(e.getKey().equals(pageName));
     }
+    if (sideRail != null) sideRail.repaint();
     if ("Library".equals(pageName)) {
       putPage(buildLibraryPage(), "Library");
     } else if ("Home".equals(pageName)) {
@@ -3051,6 +3282,7 @@ public final class CosmiStream {
   // =========================================================================
 
   private JComponent buildHomePage() {
+    if (isTvUi()) return buildTvHomePage();
     Theme.ScrollColumn content = new Theme.ScrollColumn();
     content.setBorder(Theme.pad(0, 0, 44, 0));
 
@@ -3203,6 +3435,422 @@ public final class CosmiStream {
     block.add(wrap);
     block.add(Box.createVerticalStrut(30));
     return block;
+  }
+
+  // ---- 10-foot Cinema TV Home Page (Netflix / Prime Video / Max style on PC) ----
+
+  private JComponent buildTvHomePage() {
+    Theme.ScrollColumn content = new Theme.ScrollColumn();
+    content.setBorder(Theme.pad(0, 0, 56, 0));
+
+    int heroCount = Math.min(8, MediaCatalog.CATALOG.size());
+    if (heroCount == 0) {
+      heroAdvance = null;
+      content.add(Box.createVerticalStrut(Theme.s(76)));
+      if (catalogStatus != null) content.add(catalogBanner());
+      content.add(jellyfin.homeSection());
+      return Theme.modernScroll(content, false);
+    }
+
+    final MediaCatalog.MediaCard[] heroCur = {MediaCatalog.CATALOG.get(Math.floorMod(heroIndex, heroCount))};
+    final int[] heroIdx = {Math.floorMod(heroIndex, heroCount)};
+    final MediaCatalog.MediaCard[] previewOverride = {null};
+    final Runnable[] refreshHero = {null};
+
+    JComponent tvHero = buildTvHeroBanner(heroCount, heroCur, heroIdx, previewOverride, refreshHero);
+    content.add(tvHero);
+    if (catalogStatus != null) content.add(catalogBanner());
+    content.add(Box.createVerticalStrut(10));
+
+    java.util.function.Consumer<MediaCatalog.MediaCard> onHoverPreview = card -> {
+      if (card != null && card != previewOverride[0]) {
+        previewOverride[0] = card;
+        if (refreshHero[0] != null) refreshHero[0].run();
+      }
+    };
+
+    // Top 10 Today (matching Android TV cinema row with oversized stylized rank numbers!)
+    List<MediaCatalog.MediaCard> top10 = new ArrayList<>(MediaCatalog.CATALOG);
+    top10.sort(Comparator.comparing(MediaCatalog.MediaCard::rating).reversed());
+    if (top10.size() > 10) top10 = top10.subList(0, 10);
+    if (!top10.isEmpty()) {
+      content.add(rowHeader("Top 10 Today", () -> {
+        discoverType = "All"; discoverFilter = "All"; discoverSort = "Rating"; rebuildDiscoverPage(); navigateTo("Discover");
+      }, 24f));
+      content.add(buildTvTop10Row(top10, onHoverPreview));
+      content.add(Box.createVerticalStrut(28));
+    }
+
+    // Continue watching (16:9 cinema cards with generous height so nothing ever clips)
+    final int[] cwWidth = {420};
+    List<JComponent> cwCards = new ArrayList<>();
+    for (ContinueEntry ce : continueEntries()) {
+      MediaCatalog.MediaCard card = MediaCatalog.byId(ce.id());
+      Cinemeta.Meta meta = MediaCatalog.META.get(ce.id());
+      if (meta != null) card = meta.card();
+      if (card == null) continue;
+      cwCards.add(buildContinueCard(card, ce, cwWidth, () -> stopWatching(ce)));
+    }
+    if (!cwCards.isEmpty()) {
+      content.add(rowHeader("Continue watching", () -> { libraryTypeFilter = "All"; navigateTo("Library"); }, 24f));
+      JPanel cwRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+      cwRow.setOpaque(false);
+      cwRow.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD - 28));
+      for (JComponent c : cwCards) {
+        c.setBorder(Theme.pad(0, 0, 0, 28));
+        cwRow.add(c);
+      }
+      JComponent cwScroller = horizontalScroller(cwRow, 360);
+      cwScroller.setPreferredSize(null);
+      JComponent cwWrap = new JPanel(new BorderLayout()) {
+        @Override public Dimension getPreferredSize() { return new Dimension(Theme.s(800), cwWidth[0] * 9 / 16 + 104); }
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+      };
+      cwWrap.setOpaque(false);
+      cwWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+      cwWrap.add(cwScroller, BorderLayout.CENTER);
+      content.add(cwWrap);
+      content.add(Box.createVerticalStrut(26));
+    }
+
+    JComponent traktRow = traktUpNextRow(cwWidth);
+    if (traktRow != null) content.add(traktRow);
+    content.add(jellyfin.homeSection());
+
+    for (AddonCatalogRow row : addonHomeRows) {
+      if (row.items().isEmpty()) continue;
+      String heading = row.title().equalsIgnoreCase(row.addonName()) ? row.title() : row.title() + "  \u00B7  " + row.addonName();
+      content.add(rowHeader(heading, null, 24f));
+      content.add(buildTvPosterRow(row.items(), onHoverPreview));
+      content.add(Box.createVerticalStrut(28));
+    }
+
+    List<MediaCatalog.MediaCard> movies = MediaCatalog.CATALOG.stream()
+        .filter(c -> "Movie".equalsIgnoreCase(c.type())).toList();
+    content.add(rowHeader("Trending Movies", () -> { discoverType = "Movies"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }, 24f));
+    content.add(buildTvPosterRow(movies, onHoverPreview));
+    content.add(Box.createVerticalStrut(28));
+
+    List<MediaCatalog.MediaCard> series = MediaCatalog.CATALOG.stream()
+        .filter(c -> "Series".equalsIgnoreCase(c.type())).toList();
+    content.add(rowHeader("Popular Series", () -> { discoverType = "Series"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }, 24f));
+    content.add(buildTvPosterRow(series, onHoverPreview));
+
+    return Theme.modernScroll(content, false);
+  }
+
+  private JComponent buildTvHeroBanner(int count, MediaCatalog.MediaCard[] heroCur, int[] heroIdx,
+                                       MediaCatalog.MediaCard[] previewOverride, Runnable[] refreshOut) {
+    JPanel left = new JPanel();
+    left.setOpaque(false);
+    left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+
+    JPanel hero = new JPanel(null) {
+      @Override public boolean isOptimizedDrawingEnabled() { return false; }
+      @Override public void doLayout() {
+        Dimension lp = left.getPreferredSize();
+        int padL = Theme.s(SIDE_PAD);
+        int w = Math.min(Math.max(320, getWidth() - padL - 40), Math.max(lp.width, 580));
+        int h = lp.height + 8;
+        int y = Math.max(Theme.s(44), getHeight() - h - Theme.s(28));
+        left.setBounds(padL, y, w, h);
+      }
+      @Override protected void paintComponent(Graphics g) {
+        MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth(), h = getHeight();
+        g2.setColor(Theme.BG);
+        g2.fillRect(0, 0, w, h);
+        paintArt(g2, shown, 0, 0, w, h, true);
+        // Strong Netflix-style left + bottom scrim so text & buttons are razor sharp
+        g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.70), 0f,
+            new float[]{0f, 0.35f, 0.72f, 1f},
+            new Color[]{Theme.alpha(Theme.BG, 248), Theme.alpha(Theme.BG, 215), Theme.alpha(Theme.BG, 85), Theme.alpha(Theme.BG, 0)}));
+        g2.fillRect(0, 0, (int) (w * 0.70) + 1, h);
+        g2.setPaint(new LinearGradientPaint(0f, (float) (h * 0.52), 0f, (float) h,
+            new float[]{0f, 0.65f, 1f},
+            new Color[]{Theme.alpha(Theme.BG, 0), Theme.alpha(Theme.BG, 185), Theme.BG}));
+        g2.fillRect(0, (int) (h * 0.52), w, h - (int) (h * 0.52) + 1);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() {
+        int fh = frame != null && frame.getHeight() > 0 ? frame.getHeight() : 820;
+        int h = Math.max(460, Math.min(620, (int) (fh * 0.64)));
+        return new Dimension(Theme.s(900), h);
+      }
+      @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    hero.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    // Segment dashes
+    JComponent dashes = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int dw = 24, gap = 6;
+        for (int i = 0; i < count; i++) {
+          g2.setColor(i == heroIdx[0] ? Theme.GOLD : Theme.alpha(Color.WHITE, 75));
+          g2.fillRoundRect(i * (dw + gap), 0, dw, 4, 4, 4);
+        }
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() { return new Dimension(count * 30, 8); }
+      @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+    };
+    dashes.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(dashes);
+    left.add(Box.createVerticalStrut(10));
+
+    JLabel eyebrow = new JLabel();
+    eyebrow.setFont(Theme.font(Font.BOLD, 12.5f));
+    eyebrow.setForeground(Theme.GOLD);
+    eyebrow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(eyebrow);
+    left.add(Box.createVerticalStrut(8));
+
+    JComponent titleBox = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+        if (!paintLogo((Graphics2D) g, shown, 0, 0, getWidth(), getHeight(), false, true)) {
+          paintTitleText((Graphics2D) g, shown.title(), 0, 0, getWidth(), getHeight(), 44f, Color.WHITE);
+        }
+      }
+      @Override public Dimension getPreferredSize() { return new Dimension(560, 108); }
+      @Override public Dimension getMaximumSize() { return new Dimension(600, 112); }
+    };
+    titleBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(titleBox);
+    left.add(Box.createVerticalStrut(10));
+
+    JLabel meta = new JLabel();
+    meta.setFont(Theme.font(Font.BOLD, 14.5f));
+    meta.setForeground(Theme.alpha(Color.WHITE, 230));
+    meta.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(meta);
+    left.add(Box.createVerticalStrut(10));
+
+    JLabel synopsis = new JLabel();
+    synopsis.setFont(Theme.font(Font.PLAIN, 14.5f));
+    synopsis.setForeground(Theme.alpha(Color.WHITE, 195));
+    synopsis.setAlignmentX(Component.LEFT_ALIGNMENT);
+    left.add(synopsis);
+    left.add(Box.createVerticalStrut(20));
+
+    // Signature Netflix / Prime TV buttons: Solid white Play + Glass More info + Glass + My List
+    JPanel btns = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+    btns.setOpaque(false);
+    btns.setAlignmentX(Component.LEFT_ALIGNMENT);
+    btns.setBorder(Theme.pad(0, -12, 0, 0));
+
+    JButton playBtn = tvActionButton("Play", Theme.Icon.PLAY, true);
+    JButton infoBtn = tvActionButton("More info", Theme.Icon.INFO, false);
+    JButton listBtn = tvActionButton("+ My List", null, false);
+
+    playBtn.addActionListener(e -> {
+      MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+      showDetailsPage(shown, 1, null);
+    });
+    infoBtn.addActionListener(e -> {
+      MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+      showDetailsPage(shown, 1, null);
+    });
+    listBtn.addActionListener(e -> {
+      MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+      boolean nowIn = !libraryIds.contains(shown.id());
+      if (nowIn) libraryIds.add(shown.id()); else libraryIds.remove(shown.id());
+      libraryChanged(shown.id(), nowIn);
+      saveLibrary();
+      listBtn.setText(nowIn ? "\u2713 In My List" : "+ My List");
+      if (pageMap.containsKey("Library")) putPage(buildLibraryPage(), "Library");
+    });
+    btns.add(playBtn);
+    btns.add(infoBtn);
+    btns.add(listBtn);
+    left.add(btns);
+
+    Runnable bind = () -> {
+      MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+      eyebrow.setText(previewOverride[0] != null ? "PREVIEW  \u00B7  " + shown.type().toUpperCase(Locale.ROOT)
+          : "FEATURED  \u00B7  " + (heroIdx[0] + 1) + " / " + count);
+      List<String> parts = new ArrayList<>();
+      if (shown.rating() != null && !shown.rating().isBlank()) parts.add("\u2605 " + shown.rating());
+      String g = genresOf(shown);
+      if (!g.isBlank()) parts.add(g);
+      parts.add(shown.type());
+      if (shown.year() > 0) parts.add(String.valueOf(shown.year()));
+      meta.setText(String.join("  \u00B7  ", parts));
+      String syn = shown.synopsis() == null ? "" : shown.synopsis().trim();
+      if (syn.length() > 190) syn = syn.substring(0, 187).trim() + "\u2026";
+      synopsis.setText("<html><div style='width:460px'>" + syn.replace("&", "&amp;").replace("<", "&lt;") + "</div></html>");
+      listBtn.setText(libraryIds.contains(shown.id()) ? "\u2713 In My List" : "+ My List");
+      dashes.repaint();
+      titleBox.repaint();
+      hero.revalidate();
+      hero.repaint();
+    };
+    refreshOut[0] = bind;
+    bind.run();
+
+    hero.add(left);
+    heroView = hero;
+    heroDashes = dashes;
+    heroAdvance = () -> {
+      if (previewOverride[0] != null) return;
+      heroIdx[0] = (heroIdx[0] + 1) % count;
+      heroIndex = heroIdx[0];
+      heroCur[0] = MediaCatalog.CATALOG.get(heroIdx[0]);
+      bind.run();
+    };
+    return hero;
+  }
+
+  private JButton tvActionButton(String label, Theme.Icon icon, boolean solidWhite) {
+    JButton b = new JButton(label) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        boolean hov = getModel().isRollover() || isFocusOwner();
+        if (solidWhite) {
+          g2.setColor(hov ? new Color(235, 235, 235) : Color.WHITE);
+          g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+        } else {
+          g2.setColor(Theme.alpha(Color.WHITE, hov ? 78 : 48));
+          g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+          g2.setColor(Theme.alpha(Color.WHITE, hov ? 180 : 80));
+          g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+        }
+        if (isFocusOwner()) {
+          g2.setColor(Color.WHITE);
+          g2.setStroke(new BasicStroke(2.5f));
+          g2.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 12, 12);
+        }
+        g2.setFont(getFont());
+        FontMetrics fm = g2.getFontMetrics();
+        int iconW = icon != null ? 20 : 0;
+        int gap = icon != null ? 8 : 0;
+        int tw = fm.stringWidth(getText());
+        int totalW = iconW + gap + tw;
+        int x = (getWidth() - totalW) / 2;
+        Color fg = solidWhite ? Color.BLACK : Color.WHITE;
+        if (icon != null) {
+          Theme.drawIcon(g2, icon, x, (getHeight() - 18) / 2.0, 18, fg);
+          x += iconW + gap;
+        }
+        g2.setColor(fg);
+        g2.drawString(getText(), x, (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+        g2.dispose();
+      }
+    };
+    b.setFont(Theme.font(Font.BOLD, 15.5f));
+    b.setOpaque(false);
+    b.setContentAreaFilled(false);
+    b.setBorderPainted(false);
+    b.setFocusPainted(false);
+    b.setRolloverEnabled(true);
+    b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    b.setPreferredSize(Theme.dim(solidWhite ? 132 : 148, 46));
+    return b;
+  }
+
+  /** Oversized stylized rank numbers (1..10) behind crisp 2:3 posters — matches Android TV Top 10 row. */
+  private JComponent buildTvTop10Row(List<MediaCatalog.MediaCard> items,
+                                     java.util.function.Consumer<MediaCatalog.MediaCard> onHover) {
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
+    row.setOpaque(false);
+    row.setBorder(Theme.pad(0, SIDE_PAD - 12, 0, SIDE_PAD));
+    for (int i = 0; i < items.size(); i++) {
+      final int rank = i + 1;
+      MediaCatalog.MediaCard card = items.get(i);
+      JPanel cell = new JPanel(null) {
+        @Override protected void paintComponent(Graphics g) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          String num = String.valueOf(rank);
+          Font f = Theme.font(Font.BOLD, rank >= 10 ? 116f : 148f);
+          g2.setFont(f);
+          g2.setColor(Theme.alpha(Color.WHITE, 46));
+          g2.drawString(num, rank >= 10 ? 0 : 8, getHeight() - 26);
+          g2.dispose();
+        }
+      };
+      cell.setOpaque(false);
+      int numOffset = rank >= 10 ? 64 : 52;
+      int pw = 176, ph = 264;
+      JComponent poster = buildTvPosterCard(card, pw, ph, onHover);
+      poster.setBounds(numOffset, 6, pw, ph);
+      cell.add(poster);
+      cell.setPreferredSize(new Dimension(numOffset + pw + 6, ph + 16));
+      row.add(cell);
+    }
+    return horizontalScroller(row, 286);
+  }
+
+  private JComponent buildTvPosterRow(List<MediaCatalog.MediaCard> items,
+                                      java.util.function.Consumer<MediaCatalog.MediaCard> onHover) {
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 18, 0));
+    row.setOpaque(false);
+    row.setBorder(Theme.pad(0, SIDE_PAD - 16, 0, SIDE_PAD));
+    for (MediaCatalog.MediaCard card : items) {
+      row.add(buildTvPosterCard(card, 180, 270, onHover));
+    }
+    return horizontalScroller(row, 286);
+  }
+
+  /** Clean 2:3 cinema poster with rating pill and crisp white 10-foot focus/hover ring. */
+  private JComponent buildTvPosterCard(MediaCatalog.MediaCard card, int w, int h,
+                                       java.util.function.Consumer<MediaCatalog.MediaCard> onHover) {
+    boolean[] active = {false};
+    JPanel p = new JPanel(null) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int cw = getWidth(), ch = getHeight();
+        java.awt.geom.RoundRectangle2D clip = new java.awt.geom.RoundRectangle2D.Double(3, 3, cw - 6, ch - 6, 16, 16);
+        Shape old = g2.getClip();
+        g2.setClip(clip);
+        paintArt(g2, card, 3, 3, cw - 6, ch - 6, false);
+        g2.setClip(old);
+        // Rating pill top-right
+        if (card.rating() != null && !card.rating().isBlank()) {
+          String r = "\u2605 " + card.rating();
+          g2.setFont(Theme.font(Font.BOLD, 11.5f));
+          FontMetrics fm = g2.getFontMetrics();
+          int rw = fm.stringWidth(r) + 14;
+          g2.setColor(new Color(0, 0, 0, 185));
+          g2.fillRoundRect(cw - rw - 10, 10, rw, 22, 10, 10);
+          g2.setColor(Theme.GOLD);
+          g2.drawString(r, cw - rw - 3, 25);
+        }
+        // Crisp 10-foot white focus/hover ring
+        if (active[0] || isFocusOwner()) {
+          g2.setColor(Color.WHITE);
+          g2.setStroke(new BasicStroke(3f));
+          g2.drawRoundRect(2, 2, cw - 5, ch - 5, 16, 16);
+        }
+        g2.dispose();
+      }
+    };
+    p.setOpaque(false);
+    p.setFocusable(true);
+    p.setPreferredSize(new Dimension(w, h));
+    p.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    p.setToolTipText(card.title() + (card.year() > 0 ? " (" + card.year() + ")" : ""));
+    p.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { active[0] = true; p.repaint(); if (onHover != null) onHover.accept(card); }
+      @Override public void mouseExited(MouseEvent e) { active[0] = false; p.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) { showDetailsPage(card, 1, null); }
+    });
+    p.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) { active[0] = true; p.repaint(); if (onHover != null) onHover.accept(card); }
+      @Override public void focusLost(java.awt.event.FocusEvent e) { active[0] = false; p.repaint(); }
+    });
+    p.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
+    p.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "open");
+    p.getActionMap().put("open", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { showDetailsPage(card, 1, null); }
+    });
+    return p;
   }
 
   private JComponent horizontalPosterStrip(List<MediaCatalog.MediaCard> items) {
