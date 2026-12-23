@@ -5,12 +5,14 @@
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
         <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
         <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
+        <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
         <exclude domain="file" path="downloads.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
         <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
         <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
+        <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
         <exclude domain="file" path="downloads.json" />
     </device-transfer>
 </data-extraction-rules>

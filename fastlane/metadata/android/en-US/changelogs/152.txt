@@ -1,0 +1,5 @@
+- Library: show all Trakt and tracker watch history directly in Library with instant posters and History / Watchlist filters
+- Configure Trackers: add FOSS self-hosted trackers (MediaTracker, Ryot, Yamtrack, Watcharr, Custom Webhooks) plus Letterboxd, Simkl and MDBList
+- Android TV UI: fix missing left navigation rail; Desktop PC: add 10-foot TV UI mode (Settings -> Interface, Ctrl+Shift+T)
+- Marketplace & Home: add official Kodi add-ons to Marketplace and display installed add-on catalog rows on the Home screen
+- Live TV & File Picker: add local M3U/M3U8 file upload in Live TV and redesigned theme-aware file picker on Desktop

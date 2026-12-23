@@ -3,24 +3,40 @@ package app.cosmistream.android
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 
 /**
  * Community add-on marketplace & Stremio manifest URL normalization for Android.
- * Mirrors Desktop's AddonMarketplace: merges Stremio's official add-on collection with
- * stremio-addons.net (official first, de-duplicated by manifest URL) and caches for 12 hours.
+ * Mirrors Desktop's AddonMarketplace: merges Stremio's official add-on collection,
+ * stremio-addons.net, and Kodi's official Omega repository (video, audio, subtitles & metadata),
+ * de-duplicated and cached for 12 hours.
  */
 object AddonMarketplace {
     const val OFFICIAL_URL = "https://api.strem.io/addonscollection.json"
     const val COMMUNITY_URL = "https://stremio-addons.net/api/addon_catalog/all/stremio-addons.net.json"
+    const val KODI_REPO_URL = "https://mirrors.kodi.tv/addons/omega/addons.xml.gz"
+    const val KODI_MIRROR_BASE = "https://mirrors.kodi.tv/addons/omega/"
+    const val KODI_WEB_BASE = "https://kodi.tv/addons/omega/"
     const val SUBMIT_URL = "https://stremio-addons.net/"
     private const val CACHE_TTL_MS = 12L * 60L * 60L * 1000L
-    private const val MAX_BYTES = 8 * 1024 * 1024
+    private const val MAX_BYTES = 10 * 1024 * 1024
+
+    private val KODI_ADDON_RE = Regex("""<addon\s+([^>]+)>(.*?)</addon>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val XML_ATTR_RE = Regex("""([a-zA-Z0-9_-]+)\s*=\s*"([^"]*)"""")
+    private val KODI_SUMMARY_EN_RE = Regex("""<summary[^>]*lang="en[^"]*"[^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val KODI_SUMMARY_ANY_RE = Regex("""<summary[^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val KODI_DESC_EN_RE = Regex("""<description[^>]*lang="en[^"]*"[^>]*>(.*?)</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val KODI_DESC_ANY_RE = Regex("""<description[^>]*>(.*?)</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val KODI_ICON_RE = Regex("""<icon>(.*?)</icon>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val KODI_PROVIDES_RE = Regex("""<provides>(.*?)</provides>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     data class Entry(
         val transportUrl: String,
@@ -33,14 +49,35 @@ object AddonMarketplace {
         val resources: List<String>,
         val configurable: Boolean,
         val configurationRequired: Boolean,
-        val official: Boolean
+        val official: Boolean,
+        val kodi: Boolean = false
     ) {
-        /** Add-on configuration webpage (Stremio convention: ".../configure" beside manifest.json). */
+        /** Add-on configuration webpage (Stremio: ".../configure", Kodi: official kodi.tv addon page). */
         fun configureUrl(): String {
+            if (kodi) return "$KODI_WEB_BASE$id/"
             val base = transportUrl.removeSuffix("/manifest.json").removeSuffix("/")
             return "$base/configure"
         }
     }
+
+    data class AddonCatalogMeta(
+        val id: String,
+        val name: String,
+        val type: String,
+        val year: Int,
+        val rating: String,
+        val genre: String,
+        val description: String,
+        val poster: String?,
+        val background: String?
+    )
+
+    data class AddonCatalogRow(
+        val title: String,
+        val addonName: String,
+        val type: String,
+        val items: List<AddonCatalogMeta>
+    )
 
     data class ManifestSummary(
         val manifestUrl: String,
@@ -103,7 +140,7 @@ object AddonMarketplace {
         )
     }
 
-    /** Loads official + community add-on catalogs (cache first unless [refresh]). Blocking. */
+    /** Loads official + community Stremio catalogs plus Kodi official add-ons (cache first unless [refresh]). Blocking. */
     fun load(context: Context, refresh: Boolean = false): List<Entry> {
         val dir = File(context.cacheDir, "marketplace")
         var firstError: IOException? = null
@@ -121,9 +158,140 @@ object AddonMarketplace {
                 if (firstError == null) firstError = ex
             }
         }
+        try {
+            val xml = cachedFetchKodi(dir, refresh)
+            for (entry in parseKodiXml(xml)) {
+                val key = "kodi:${entry.id.lowercase(Locale.ROOT)}"
+                if (!merged.containsKey(key)) merged[key] = entry
+            }
+        } catch (ex: IOException) {
+            if (firstError == null) firstError = ex
+        }
         if (merged.isEmpty() && firstError != null) throw firstError
         return merged.values.toList()
     }
+
+    private fun cachedFetchKodi(dir: File, refresh: Boolean): String {
+        val cache = File(dir, "kodi.xml")
+        val fresh = cache.isFile && (System.currentTimeMillis() - cache.lastModified()) < CACHE_TTL_MS
+        if (fresh && !refresh) return cache.readText(Charsets.UTF_8)
+        return try {
+            val raw = fetchBytes(KODI_REPO_URL, MAX_BYTES, "application/gzip, application/xml, */*")
+            val xml = if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == 0x1F && (raw[1].toInt() and 0xFF) == 0x8B) {
+                GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes().toString(Charsets.UTF_8) }
+            } else {
+                raw.toString(Charsets.UTF_8)
+            }
+            if (!xml.contains("<addon")) throw IOException("Unexpected Kodi addons.xml")
+            dir.mkdirs()
+            val tmp = File(dir, "kodi.xml.tmp")
+            tmp.writeText(xml, Charsets.UTF_8)
+            if (!tmp.renameTo(cache)) { cache.writeText(xml, Charsets.UTF_8); tmp.delete() }
+            xml
+        } catch (ex: IOException) {
+            if (cache.isFile) cache.readText(Charsets.UTF_8) else throw ex
+        }
+    }
+
+    internal fun parseKodiXml(xml: String): List<Entry> {
+        if (xml.isBlank()) return emptyList()
+        val out = ArrayList<Entry>()
+        for (m in KODI_ADDON_RE.findAll(xml)) {
+            val attrs = LinkedHashMap<String, String>()
+            for (am in XML_ATTR_RE.findAll(m.groupValues[1])) {
+                attrs[am.groupValues[1]] = unescapeXml(am.groupValues[2])
+            }
+            val id = clean(attrs["id"])
+            val name = clean(attrs["name"])
+            val ver = clean(attrs["version"])
+            if (id.isEmpty() || name.isEmpty()) continue
+            val isVideo = id.startsWith("plugin.video.")
+            val isSubs = id.startsWith("service.subtitles.")
+            val isAudio = id.startsWith("plugin.audio.")
+            val isMeta = id.startsWith("metadata.")
+            if (!isVideo && !isSubs && !isAudio && !isMeta) continue
+            val body = m.groupValues[2]
+            val desc = listOf(KODI_DESC_EN_RE, KODI_SUMMARY_EN_RE, KODI_DESC_ANY_RE, KODI_SUMMARY_ANY_RE)
+                .firstNotNullOfOrNull { p -> p.find(body)?.groupValues?.get(1)?.let { unescapeXml(it).trim() }?.takeIf { it.isNotEmpty() } }
+                .orEmpty()
+            val iconRel = KODI_ICON_RE.find(body)?.groupValues?.get(1)?.trim().orEmpty()
+            val logo = iconRel.takeIf { it.isNotEmpty() }?.let { "$KODI_MIRROR_BASE$id/${it.trimStart('/')}" }
+            val provides = KODI_PROVIDES_RE.find(body)?.groupValues?.get(1).orEmpty().lowercase(Locale.ROOT)
+            val types = buildList {
+                add("kodi")
+                if (isVideo || "video" in provides) { add("movie"); add("series"); add("tv") }
+                if (isAudio || "audio" in provides) add("music")
+            }
+            val resources = buildList {
+                add("kodi")
+                if (isVideo) add("stream")
+                if (isSubs) add("subtitles")
+                if (isMeta) add("meta")
+            }
+            val zipUrl = if (ver.isEmpty()) "$KODI_WEB_BASE$id/" else "$KODI_MIRROR_BASE$id/$id-$ver.zip"
+            out += Entry(zipUrl, id, name, ver, clean(desc), logo, types, resources,
+                configurable = true, configurationRequired = false, official = true, kodi = true)
+        }
+        return out
+    }
+
+    /** Fetches browsable catalog rows from an installed Stremio add-on manifest URL for the Home screen. */
+    fun fetchAddonCatalogRows(rawManifestUrl: String, maxCatalogs: Int = 4): List<AddonCatalogRow> {
+        val url = normalizeManifestUrl(rawManifestUrl) ?: return emptyList()
+        val manifest = JSONObject(fetchText(url, 512 * 1024))
+        val addonId = manifest.optString("id")
+        if (addonId.equals("com.linvo.cinemeta", ignoreCase = true)) return emptyList()
+        val addonName = clean(manifest.optString("name")).ifEmpty { runCatching { URI(url).host }.getOrNull() ?: "Add-on" }
+        val base = url.removeSuffix("/manifest.json").removeSuffix("/")
+        val catalogs = manifest.optJSONArray("catalogs") ?: return emptyList()
+        val yearRe = Regex("""(\d{4})""")
+        val rows = ArrayList<AddonCatalogRow>()
+        for (i in 0 until catalogs.length()) {
+            if (rows.size >= maxCatalogs) break
+            val c = catalogs.optJSONObject(i) ?: continue
+            val type = c.optString("type").trim()
+            val cid = c.optString("id").trim()
+            if (type.isEmpty() || cid.isEmpty()) continue
+            var hasRequired = (c.optJSONArray("extraRequired")?.length() ?: 0) > 0
+            c.optJSONArray("extra")?.let { ex ->
+                for (e in 0 until ex.length()) {
+                    if (ex.optJSONObject(e)?.optBoolean("isRequired", false) == true) hasRequired = true
+                }
+            }
+            if (hasRequired) continue
+            val cname = clean(c.optString("name")).ifEmpty { cid }
+            val catUrl = "$base/catalog/${URLEncoder.encode(type, "UTF-8").replace("+", "%20")}/${URLEncoder.encode(cid, "UTF-8").replace("+", "%20")}.json"
+            val metas = runCatching { JSONObject(fetchText(catUrl, 2 * 1024 * 1024)).optJSONArray("metas") }.getOrNull() ?: continue
+            val items = ArrayList<AddonCatalogMeta>()
+            for (j in 0 until metas.length()) {
+                if (items.size >= 24) break
+                val mo = metas.optJSONObject(j) ?: continue
+                val imdb = mo.optString("imdb_id").takeIf { it.startsWith("tt") } ?: mo.optString("id")
+                val name = clean(mo.optString("name"))
+                if (imdb.isBlank() || name.isEmpty()) continue
+                val mType = mo.optString("type").ifBlank { type }
+                val year = yearRe.find(mo.optString("releaseInfo").ifBlank { mo.optString("year") })?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val rating = mo.optString("imdbRating").takeUnless { it.isBlank() || it == "0" || it == "0.0" || it == "null" }.orEmpty()
+                val genre = mo.optJSONArray("genres")?.optString(0)?.takeIf { it.isNotBlank() }
+                    ?: mo.optJSONArray("genre")?.optString(0).orEmpty()
+                val poster = mo.optString("poster").takeIf { it.startsWith("https://", true) }
+                val bg = mo.optString("background").takeIf { it.startsWith("https://", true) }
+                items += AddonCatalogMeta(imdb, name, if (mType.equals("series", true)) "Series" else "Movie",
+                    year, rating, genre, clean(mo.optString("description")), poster, bg)
+            }
+            if (items.isNotEmpty()) {
+                val label = if (cname.equals("top", true) || cname.equals("popular", true)) {
+                    "${if (type.equals("series", true)) "Series" else "Movies"} · $cname"
+                } else cname
+                rows += AddonCatalogRow(label, addonName, type, items)
+            }
+        }
+        return rows
+    }
+
+    private fun unescapeXml(s: String): String =
+        s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
 
     internal fun parseCatalog(text: String, official: Boolean): List<Entry> {
         val trimmed = text.trim()
@@ -185,12 +353,15 @@ object AddonMarketplace {
         }
     }
 
-    private fun fetchText(url: String, maxBytes: Int): String {
+    private fun fetchText(url: String, maxBytes: Int): String =
+        fetchBytes(url, maxBytes, "application/json").toString(Charsets.UTF_8)
+
+    private fun fetchBytes(url: String, maxBytes: Int, accept: String): ByteArray {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept", accept)
             setRequestProperty("User-Agent", "CosmiStream/Android")
         }
         try {
@@ -207,7 +378,7 @@ object AddonMarketplace {
                     if (total > maxBytes) throw IOException("Response exceeded size limit")
                     out.write(buf, 0, n)
                 }
-                return out.toString(Charsets.UTF_8.name())
+                return out.toByteArray()
             }
         } finally {
             conn.disconnect()

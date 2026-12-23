@@ -401,7 +401,7 @@ internal object Trakt {
                 !watched -> eps.remove(r.imdb)
             }
         }
-        val next = TraktWatched(movies, eps, cur.showsLastWatched)
+        val next = TraktWatched(movies, eps, cur.showsLastWatched, cur.history)
         watchedCache = next
         prefs(app).edit().putString(KEY_WATCHED, encodeWatched(next)).apply()
         // A finished episode / movie leaves the resume list.
@@ -429,9 +429,12 @@ internal object Trakt {
             try {
                 // Best effort: a stuck queued write must not stop the watched history from being imported.
                 runCatching { flushQueue(app) }.onFailure { Log.w(TAG, "Queue replay failed: ${it.message}") }
-                val movies = TraktParse.watchedMovies(callPaginatedArray(app, "/sync/watched/movies"))
+                val moviesArr = callPaginatedArray(app, "/sync/watched/movies")
+                val movies = TraktParse.watchedMovies(moviesArr)
+                val movieHist = TraktParse.watchedMoviesHistory(moviesArr)
                 val shows = TraktParse.watchedShows(callPaginatedArray(app, "/sync/watched/shows?extended=progress"))
-                val watched = TraktWatched(movies, shows.episodes, shows.lastWatched)
+                val fullHistory = (movieHist + shows.toHistoryItems()).sortedByDescending { it.lastWatchedAt }
+                val watched = TraktWatched(movies, shows.episodes, shows.lastWatched, fullHistory)
                 val playback = runCatching {
                     TraktParse.playback(JSONArray(call(app, "GET", "/sync/playback?limit=50")))
                         .filter { it.progress in 1.0..94.0 }
@@ -491,7 +494,13 @@ internal object Trakt {
         for ((id, set) in w.episodes) eps.put(id, JSONArray(set.sorted()))
         val last = JSONObject()
         for ((id, at) in w.showsLastWatched) last.put(id, at)
-        return JSONObject().put("movies", JSONArray(w.movies.sorted())).put("episodes", eps).put("last", last).toString()
+        val hist = JSONArray()
+        for (h in w.history) {
+            hist.put(JSONObject().put("imdb", h.imdb).put("type", h.type).put("title", h.title)
+                .put("year", h.year).put("at", h.lastWatchedAt).put("eps", h.watchedEpisodes))
+        }
+        return JSONObject().put("movies", JSONArray(w.movies.sorted())).put("episodes", eps)
+            .put("last", last).put("history", hist).toString()
     }
 
     private fun parseWatched(raw: String?): TraktWatched {
@@ -503,7 +512,23 @@ internal object Trakt {
         }
         val last = HashMap<String, Long>()
         o.optJSONObject("last")?.let { l -> for (k in l.keys()) last[k] = l.optLong(k) }
-        return TraktWatched(movies, eps, last)
+        val hist = ArrayList<TraktHistoryItem>()
+        o.optJSONArray("history")?.let { a ->
+            for (i in 0 until a.length()) {
+                val h = a.optJSONObject(i) ?: continue
+                val imdb = h.optString("imdb")
+                if (!MediaRef.isImdb(imdb)) continue
+                hist += TraktHistoryItem(
+                    imdb = imdb,
+                    type = h.optString("type", "movie").ifBlank { "movie" },
+                    title = h.optString("title", imdb).ifBlank { imdb },
+                    year = h.optInt("year", 0),
+                    lastWatchedAt = h.optLong("at", 0L),
+                    watchedEpisodes = h.optInt("eps", 1)
+                )
+            }
+        }
+        return TraktWatched(movies, eps, last, hist)
     }
 
     private fun encodeUpNext(list: List<TraktUpNext>): String {

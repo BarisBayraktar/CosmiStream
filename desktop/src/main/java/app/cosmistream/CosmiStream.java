@@ -71,9 +71,16 @@ public final class CosmiStream {
   final Trakt trakt = new Trakt(CONFIG_DIR);
   final TraktUi traktUi = new TraktUi(this, trakt);
   private boolean traktSyncing;
+  final Trackers trackers = new Trackers(CONFIG_DIR);
+  final TrackersUi trackersUi = new TrackersUi(this, trackers);
+  private boolean trackersSyncing;
   private final List<MediaCatalog.AddonItem> addons = new ArrayList<>(MediaCatalog.DEFAULT_ADDONS);
   /** Real Stremio add-ons installed from manifest URLs (persisted in addons.txt + cached manifests). */
   private final List<StremioAddons.Addon> stremioAddons = new ArrayList<>(StremioAddons.loadInstalled(CONFIG_DIR));
+  /** Catalog rows fetched from installed Stremio add-ons for the Home screen. */
+  record AddonCatalogRow(String title, String addonName, String type, List<MediaCatalog.MediaCard> items) {}
+  private volatile List<AddonCatalogRow> addonHomeRows = List.of();
+  private int addonCatalogGen = 0;
   /** Bumped every time a Details page builds its stream list; late add-on results for an older page are dropped. */
   private int streamsGen = 0;
   private final List<MediaCatalog.WebSourceItem> webSources = loadWebSources();
@@ -153,7 +160,7 @@ public final class CosmiStream {
     }
     launchArgs = List.of(args);
     Properties startPrefs = loadPrefs();
-    Theme.ZOOM = zoomFor(startPrefs.getProperty("ui.zoom", "Auto")); // before any UI is built
+    Theme.ZOOM = effectiveZoom(startPrefs); // before any UI is built
     Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
@@ -171,6 +178,31 @@ public final class CosmiStream {
   static float zoomFor(String pref) {
     Float p = percentPref(pref, 0.8f, 2f);
     return p != null ? p : autoZoom();
+  }
+
+  /** Effective UI zoom: applies a 10-foot cinema boost when TV UI mode is active and zoom is Auto. */
+  static float effectiveZoom(Properties p) {
+    String pref = p.getProperty("ui.zoom", "Auto");
+    Float explicit = percentPref(pref, 0.8f, 2f);
+    if (explicit != null) return explicit;
+    float base = autoZoom();
+    if ("TV".equalsIgnoreCase(p.getProperty("ui.mode", "Desktop"))) {
+      return Math.min(2f, Math.round(base * 1.22f * 20f) / 20f);
+    }
+    return base;
+  }
+
+  boolean isTvUi() {
+    return "TV".equalsIgnoreCase(prefs.getProperty("ui.mode", "Desktop"));
+  }
+
+  private void setTvUi(boolean tv) {
+    prefs.setProperty("ui.mode", tv ? "TV" : "Desktop");
+    savePrefs();
+    Theme.ZOOM = effectiveZoom(prefs);
+    Theme.applyGlobalDefaults();
+    showShell();
+    toast(tv ? "TV UI (10-foot) enabled  \u00B7  Ctrl+Shift+T to switch back" : "Desktop UI restored", null, null);
   }
 
   /** 90% of the desktop scale (150% -> 135%), or from the screen height when the desktop gives no hint. */
@@ -488,9 +520,16 @@ public final class CosmiStream {
       @Override public boolean trailers() { return !"false".equalsIgnoreCase(prefs.getProperty("quicklook.trailers", "true")); }
     });
     installPlayerServices();
+    seedHistoryCards(trakt.historyItems());
+    seedHistoryCards(trackers.historyItems());
     loadCatalog();
+    loadAddonCatalogs();
     if (trakt.signedIn()) traktSync(null);
-    javax.swing.Timer traktTimer = new javax.swing.Timer(30 * 60 * 1000, e -> { if (trakt.signedIn()) traktSync(null); });
+    if (trackers.anyConnected()) trackersSync(null);
+    javax.swing.Timer traktTimer = new javax.swing.Timer(30 * 60 * 1000, e -> {
+      if (trakt.signedIn()) traktSync(null);
+      if (trackers.anyConnected()) trackersSync(null);
+    });
     traktTimer.start();
   }
 
@@ -1425,19 +1464,16 @@ public final class CosmiStream {
     Theme.PillButton removeBtn = new Theme.PillButton("Remove photo", Theme.PillButton.Style.OUTLINE).compact();
     removeBtn.setEnabled(photo[0] != null);
     chooseBtn.addActionListener(e -> {
-      JFileChooser fc = new JFileChooser();
-      fc.setDialogTitle("Choose a profile photo");
       List<String> exts = new ArrayList<>();
       Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
       for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
         if (readable.contains(ext)) exts.add(ext);
       }
-      fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-          "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0])));
-      fc.setAcceptAllFileFilterUsed(false);
-      if (fc.showOpenDialog(root) != JFileChooser.APPROVE_OPTION) return;
+      Path picked = FilePicker.openFile(root, "Choose a profile photo", null,
+          "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0]));
+      if (picked == null) return;
       try {
-        BufferedImage img = ImageIO.read(fc.getSelectedFile());
+        BufferedImage img = ImageIO.read(picked.toFile());
         if (img == null) {
           showError("That file could not be read as an image.");
           return;
@@ -1813,13 +1849,21 @@ public final class CosmiStream {
     JPanel shell = new JPanel(new BorderLayout());
     shell.setBackground(Theme.BG);
 
-    boolean topBarMode = "Top Bar".equalsIgnoreCase(prefs.getProperty("ui.navLayout", "Side Rail"));
+    boolean tvUi = isTvUi();
+    boolean topBarMode = !tvUi && "Top Bar".equalsIgnoreCase(prefs.getProperty("ui.navLayout", "Side Rail"));
     railButtons.clear();
     topNavButtons.clear();
 
     if (!topBarMode) {
       shell.add(buildSlimRail(), BorderLayout.WEST);
     }
+
+    // Ctrl+Shift+T toggles 10-foot TV UI mode on PC from anywhere.
+    shell.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke("control shift T"), "toggleTvUi");
+    shell.getActionMap().put("toggleTvUi", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { setTvUi(!isTvUi()); }
+    });
 
     // Main area: pages fill the whole area, the top bar floats above them (hero runs under it).
     JPanel mainArea = new JPanel(null) {
@@ -2125,6 +2169,19 @@ public final class CosmiStream {
     Theme.RoundedPanel searchWrap = searchPill(searchField, "Search or paste link", 620, 48,
         Theme.alpha(Theme.blend(Theme.BG, Theme.SURFACE, 0.75f), 205));
 
+    Theme.CircleIconButton tvBtn = new Theme.CircleIconButton(Theme.Icon.TV,
+        isTvUi() ? "Switch to Desktop UI (Ctrl+Shift+T)" : "Switch to TV UI (Ctrl+Shift+T)", 42) {
+      @Override protected void paintComponent(Graphics g) {
+        if (getModel().isRollover() || isTvUi()) { super.paintComponent(g); return; }
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.drawIcon(g2, Theme.Icon.TV, (getWidth() - 22) / 2.0, (getHeight() - 22) / 2.0, 22, Theme.TEXT);
+        g2.dispose();
+      }
+    };
+    tvBtn.setRolloverEnabled(true);
+    tvBtn.setActive(isTvUi());
+    tvBtn.addActionListener(e -> setTvUi(!isTvUi()));
+
     Theme.CircleIconButton fullBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN,
         appFullscreen ? "Exit fullscreen" : "Fullscreen", 42) {
       @Override protected void paintComponent(Graphics g) {
@@ -2191,6 +2248,8 @@ public final class CosmiStream {
         int fx = px - 22 - 42;
         fullBtn.setBounds(fx, (h - 42) / 2, 42, 42);
         fx -= 8 + 42;
+        tvBtn.setBounds(fx, (h - 42) / 2, 42, 42);
+        fx -= 8 + 42;
         openBtn.setBounds(fx, (h - 42) / 2, 42, 42);
         Dimension sp = searchWrap.getPreferredSize();
         // Centered in the window; pushed right of the nav chips (Top Bar mode) when they would overlap.
@@ -2206,6 +2265,7 @@ public final class CosmiStream {
     if (leftNav != null) top.add(leftNav);
     top.add(searchWrap);
     top.add(fullBtn);
+    top.add(tvBtn);
     top.add(openBtn);
     top.add(profileTrigger);
     top.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2608,6 +2668,114 @@ public final class CosmiStream {
     return "Series".equalsIgnoreCase(c.type()) ? "show" : "movie";
   }
 
+  /** Seeds KNOWN and Metahub poster URLs from synced watch-history entries so Library renders instantly. */
+  private void seedHistoryCards(List<Trakt.HistoryEntry> entries) {
+    if (entries == null) return;
+    for (Trakt.HistoryEntry h : entries) {
+      if (h == null || h.imdbId() == null || !h.imdbId().matches("tt\\d+")) continue;
+      MediaCatalog.POSTERS.putIfAbsent(h.imdbId(),
+          "https://images.metahub.space/poster/medium/" + h.imdbId() + "/img");
+      if (!MediaCatalog.KNOWN.containsKey(h.imdbId())) {
+        int hash = h.imdbId().hashCode();
+        Color top = Color.getHSBColor(((hash >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
+        Color bottom = Color.getHSBColor(((hash >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
+        MediaCatalog.KNOWN.putIfAbsent(h.imdbId(), new MediaCatalog.MediaCard(
+            h.imdbId(),
+            h.title() == null || h.title().isBlank() ? h.imdbId() : h.title(),
+            h.series() ? "Series" : "Movie",
+            h.year(),
+            "",
+            "HD",
+            "",
+            "",
+            "",
+            null,
+            null,
+            null,
+            0.0,
+            top,
+            bottom,
+            null));
+      }
+    }
+  }
+
+  /** Alternative trackers changed: rebuild Settings, Library, and Home. */
+  void trackersChanged() {
+    seedHistoryCards(trackers.historyItems());
+    if (pageMap.isEmpty()) return;
+    putPage(buildSettingsPage(), "Settings");
+    putPage(buildLibraryPage(), "Library");
+    putPage(buildHomePage(), "Home");
+    if (detailsItemId == null && !customPage) navigateTo(activePage);
+  }
+
+  /** Applies an ad-hoc import (e.g. Letterboxd CSV) to local watched/library state and refreshes Library. */
+  void applyTrackerImport(Set<String> newWatched, List<Trakt.HistoryEntry> newHistory, Set<String> newWatchlist) {
+    if (newHistory != null) seedHistoryCards(newHistory);
+    boolean wChanged = false;
+    if (newWatched != null) {
+      for (String k : newWatched) if (watchedIds.add(k)) wChanged = true;
+      if (wChanged) saveWatched();
+    }
+    if (newWatchlist != null && !newWatchlist.isEmpty()) {
+      boolean lChanged = false;
+      for (String id : newWatchlist) if (libraryIds.add(id)) lChanged = true;
+      if (lChanged) saveLibrary();
+    }
+    if (!pageMap.isEmpty()) {
+      putPage(buildLibraryPage(), "Library");
+      if (wChanged) {
+        putPage(buildHomePage(), "Home");
+        putPage(buildDiscoverPage(), "Discover");
+      }
+    }
+  }
+
+  /** Syncs all connected alternative trackers (Simkl, MDBList, Letterboxd, MediaTracker, Ryot, Watcharr). */
+  void trackersSync(java.util.function.Consumer<String> done) {
+    if (trackersSyncing || !trackers.anyConnected()) {
+      if (done != null) done.accept(trackersSyncing ? null : "No additional trackers connected");
+      return;
+    }
+    trackersSyncing = true;
+    Trackers.IO.execute(() -> {
+      Trackers.SyncResult r = null;
+      String err = null;
+      try {
+        r = trackers.syncAll();
+      } catch (RuntimeException ex) {
+        err = "Tracker sync failed: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+      }
+      Trackers.SyncResult result = r;
+      String error = err;
+      SwingUtilities.invokeLater(() -> {
+        trackersSyncing = false;
+        if (result != null) {
+          seedHistoryCards(result.history());
+          boolean watchedChanged = false;
+          for (String key : result.watched()) {
+            if (watchedIds.add(key)) watchedChanged = true;
+          }
+          if (watchedChanged) saveWatched();
+          boolean libChanged = false;
+          for (String id : result.watchlistAdd()) {
+            if (libraryIds.add(id)) libChanged = true;
+          }
+          if (libChanged) saveLibrary();
+          if (!pageMap.isEmpty()) {
+            putPage(buildLibraryPage(), "Library");
+            if (watchedChanged) {
+              putPage(buildHomePage(), "Home");
+              putPage(buildDiscoverPage(), "Discover");
+            }
+          }
+        }
+        if (done != null) done.accept(error != null ? error : result == null ? null : result.warning());
+      });
+    });
+  }
+
   /**
    * Full Trakt sync in the background: watched marks, watchlist and Library, Up next. {@code done} (may be null)
    * gets null or an error message on the EDT.
@@ -2641,6 +2809,7 @@ public final class CosmiStream {
         boolean detailsMarksChanged = false;
         if (result != null) {
           if (traktOn("history")) {
+            seedHistoryCards(result.history());
             String prefix = detailsItemId == null ? null : detailsItemId + ":";
             for (String key : result.watched()) {
               if (watchedIds.add(key)) {
@@ -2688,7 +2857,7 @@ public final class CosmiStream {
       putPage(buildDiscoverPage(), "Discover");
       putPage(buildLibraryPage(), "Library");
     }
-    if (!pushToTrakt || !traktOn("history")) return;
+    if (!pushToTrakt) return;
     String[] p = key.split(":");
     Trakt.Ref ref;
     if (p.length == 3) {
@@ -2697,17 +2866,32 @@ public final class CosmiStream {
       String t = traktTypeOf(key);
       ref = "show".equals(t) ? Trakt.Ref.show(key) : Trakt.Ref.movie(key);
     }
-    Trakt.IO.execute(() -> trakt.history(List.of(ref), watched));
+    if (traktOn("history")) {
+      Trakt.IO.execute(() -> trakt.history(List.of(ref), watched));
+    }
+    if (trackers.anyConnected()) {
+      MediaCatalog.MediaCard card = MediaCatalog.byId(ref.imdbId());
+      String titleHint = card != null ? card.title() : ref.imdbId();
+      Trackers.IO.execute(() -> trackers.historyAll(List.of(ref), watched, titleHint));
+    }
   }
 
-  /** The Library changed in the app: follow on the Trakt watchlist. */
+  /** The Library changed in the app: follow on Trakt & connected tracker watchlists. */
   private void libraryChanged(String id, boolean nowIn) {
-    if (!traktOn("watchlist") || id == null || !id.matches("tt\\d+")) return;
+    if (id == null || !id.matches("tt\\d+")) return;
     String type = traktTypeOf(id);
-    Trakt.IO.execute(() -> {
-      String t = type != null ? type : trakt.lookupType(id);
-      if (t != null) trakt.watchlist(new Trakt.Ref(t, id, 0, 0), nowIn);
-    });
+    if (traktOn("watchlist")) {
+      Trakt.IO.execute(() -> {
+        String t = type != null ? type : trakt.lookupType(id);
+        if (t != null) trakt.watchlist(new Trakt.Ref(t, id, 0, 0), nowIn);
+      });
+    }
+    if (trackers.anyConnected()) {
+      Trackers.IO.execute(() -> {
+        String t = type != null ? type : "movie";
+        trackers.watchlistAll(new Trakt.Ref(t, id, 0, 0), nowIn);
+      });
+    }
   }
 
   private final Set<String> traktMetaTried = new java.util.HashSet<>();
@@ -2739,15 +2923,19 @@ public final class CosmiStream {
   private void installPlayerServices() {
     PlayerOverlay.services = new PlayerOverlay.Services() {
       @Override public void scrobble(String action, PlayerOverlay.Media media, double progress) {
-        if (!traktOn("scrobble")) return;
-        Trakt.IO.execute(() -> {
-          boolean recorded = trakt.scrobble(action, media, progress);
-          if (recorded && media.imdbId() != null) {
-            String key = media.isEpisode() && media.season() != null && media.episode() != null
-                ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.isEpisode() ? null : media.imdbId();
-            if (key != null) SwingUtilities.invokeLater(() -> setWatched(key, true, false));
-          }
-        });
+        if (traktOn("scrobble")) {
+          Trakt.IO.execute(() -> {
+            boolean recorded = trakt.scrobble(action, media, progress);
+            if (recorded && media.imdbId() != null) {
+              String key = media.isEpisode() && media.season() != null && media.episode() != null
+                  ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.isEpisode() ? null : media.imdbId();
+              if (key != null) SwingUtilities.invokeLater(() -> setWatched(key, true, false));
+            }
+          });
+        }
+        if (trackers.anyConnected()) {
+          Trackers.IO.execute(() -> trackers.scrobbleAll(action, media, progress));
+        }
       }
 
       @Override public List<OnlineSubtitles.Sub> onlineSubtitles(PlayerOverlay.Media media) {
@@ -2924,6 +3112,16 @@ public final class CosmiStream {
     if (localRow != null) content.add(localRow);
     content.add(jellyfin.homeSection());
 
+    // Add-on catalog rows from installed Stremio add-ons
+    for (AddonCatalogRow row : addonHomeRows) {
+      if (row.items().isEmpty()) continue;
+      String heading = row.title().equalsIgnoreCase(row.addonName())
+          ? row.title() : row.title() + "  \u00B7  " + row.addonName();
+      content.add(rowHeader(heading, null));
+      content.add(horizontalPosterStrip(row.items()));
+      content.add(Box.createVerticalStrut(30));
+    }
+
     List<MediaCatalog.MediaCard> movies = MediaCatalog.CATALOG.stream()
         .filter(c -> "Movie".equalsIgnoreCase(c.type()))
         .toList();
@@ -3008,15 +3206,18 @@ public final class CosmiStream {
   }
 
   private JComponent horizontalPosterStrip(List<MediaCatalog.MediaCard> items) {
-    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+    boolean tv = isTvUi();
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, tv ? 18 : 14, 0));
     row.setOpaque(false);
     row.setBorder(Theme.pad(0, SIDE_PAD - 18, 0, SIDE_PAD));
+    int pw = tv ? 192 : 168;
+    int ph = tv ? 344 : 304;
     for (MediaCatalog.MediaCard card : items) {
       JComponent poster = buildPosterCard(card);
-      poster.setPreferredSize(Theme.dim(168, 304));
+      poster.setPreferredSize(Theme.dim(pw, ph));
       row.add(poster);
     }
-    return horizontalScroller(row, 314);
+    return horizontalScroller(row, ph + 10);
   }
 
   // ---- hero carousel --------------------------------------------------------
@@ -5858,27 +6059,61 @@ public final class CosmiStream {
     // New releases needs each series' episode list; the Calendar loader fetches missing ones and refreshes us.
     if ("New releases".equals(libraryStatus)) ensureCalendarMetas();
 
+    // Unified watch history (Trakt + alternative trackers + local watchedIds) so ALL history shows in Library
+    // without polluting libraryIds (which syncs two-way with Watchlist).
+    Map<String, Trakt.HistoryEntry> historyMap = allHistoryEntries();
+    seedHistoryCards(new ArrayList<>(historyMap.values()));
+
+    LinkedHashSet<String> candidateIds = new LinkedHashSet<>();
+    if ("History".equals(libraryStatus)) {
+      candidateIds.addAll(historyMap.keySet());
+    } else if ("Not watched".equals(libraryStatus)) {
+      candidateIds.addAll(libraryIds);
+    } else {
+      // All, Watched, New releases: show both saved Library AND full watch history
+      candidateIds.addAll(libraryIds);
+      candidateIds.addAll(historyMap.keySet());
+    }
+
     List<MediaCatalog.MediaCard> items = new ArrayList<>();
     List<String> missing = new ArrayList<>();
-    for (String id : libraryIds) {
+    for (String id : candidateIds) {
       MediaCatalog.MediaCard item = MediaCatalog.byId(id);
       if (item == null) {
         if (id.matches("tt\\d+") && libraryLookups.add(id)) missing.add(id);
         continue;
       }
       if (!matchesType(item, libraryTypeFilter)) continue;
-      if (!matchesLibraryStatus(item, libraryStatus)) continue;
+      if (!matchesLibraryStatus(item, libraryStatus, historyMap)) continue;
       items.add(item);
     }
-    sortItems(items, librarySort, new ArrayList<>(libraryIds));
+    if ("Recent".equals(librarySort) && ("History".equals(libraryStatus) || "Watched".equals(libraryStatus) || !historyMap.isEmpty())) {
+      List<String> libOrder = new ArrayList<>(libraryIds);
+      items.sort((a, b) -> {
+        Trakt.HistoryEntry ha = historyMap.get(a.id());
+        Trakt.HistoryEntry hb = historyMap.get(b.id());
+        long ta = ha != null ? ha.lastWatchedAt() : 0L;
+        long tb = hb != null ? hb.lastWatchedAt() : 0L;
+        if (ta != tb) return Long.compare(tb, ta);
+        return Integer.compare(libOrder.indexOf(b.id()), libOrder.indexOf(a.id()));
+      });
+    } else {
+      sortItems(items, librarySort, new ArrayList<>(libraryIds));
+    }
     if (!missing.isEmpty()) {
+      List<String> batch = missing.size() > 25 ? new ArrayList<>(missing.subList(0, 25)) : missing;
       Thread t = new Thread(() -> {
         boolean any = false;
-        for (String id : missing) {
+        int doneCount = 0;
+        for (String id : batch) {
           try {
             Cinemeta.Meta meta = Cinemeta.metaAnyType(id);
             MediaCatalog.META.put(id, meta);
             any = true;
+            doneCount++;
+            if (doneCount % 8 == 0) {
+              SwingUtilities.invokeLater(() -> { if ("Library".equals(activePage) && detailsItemId == null && !customPage) navigateTo("Library"); });
+            }
           } catch (IOException | RuntimeException ignored) {}
         }
         if (any) SwingUtilities.invokeLater(() -> { if ("Library".equals(activePage) && detailsItemId == null && !customPage) navigateTo("Library"); });
@@ -5894,24 +6129,69 @@ public final class CosmiStream {
     north.add(bar);
     root.add(north, BorderLayout.NORTH);
     String empty = switch (libraryStatus) {
-      case "Watched" -> "No watched titles in your Library yet.";
-      case "Not watched" -> "You've watched everything in your Library.";
+      case "History" -> "No watch history yet. Sign in to Trakt or configure trackers in Settings, or mark titles watched.";
+      case "Watched" -> "No watched titles yet.";
+      case "Not watched" -> "You've watched everything in your saved Library.";
       case "New releases" -> "No new releases in your Library (episodes from the last "
           + NEW_RELEASE_DAYS + " days, movies from this or last year).";
-      default -> "Nothing here yet for " + profile + ". Add titles with the + button.";
+      default -> "Nothing here yet for " + profile + ". Add titles with the + button or sync Trakt / trackers.";
     };
     root.add(posterGrid(items, empty), BorderLayout.CENTER);
     return root;
   }
 
-  private static final String[] LIBRARY_STATUSES = {"All", "Watched", "Not watched", "New releases"};
+  private static final String[] LIBRARY_STATUSES = {"All", "History", "Watched", "Not watched", "New releases"};
   /** An episode aired within this many days counts as a new release. */
   private static final int NEW_RELEASE_DAYS = 30;
 
-  private boolean matchesLibraryStatus(MediaCatalog.MediaCard item, String status) {
+  /** Unified watch history from Trakt + alternative trackers + local watchedIds, newest first. */
+  private Map<String, Trakt.HistoryEntry> allHistoryEntries() {
+    Map<String, Trakt.HistoryEntry> map = new LinkedHashMap<>();
+    java.util.function.Consumer<Trakt.HistoryEntry> merge = h -> {
+      if (h == null || h.imdbId() == null) return;
+      Trakt.HistoryEntry prev = map.get(h.imdbId());
+      if (prev == null) {
+        map.put(h.imdbId(), h);
+      } else {
+        long at = Math.max(prev.lastWatchedAt(), h.lastWatchedAt());
+        String title = !prev.title().equals(prev.imdbId()) ? prev.title() : h.title();
+        int year = prev.year() > 0 ? prev.year() : h.year();
+        int eps = Math.max(prev.watchedEpisodes(), h.watchedEpisodes());
+        map.put(h.imdbId(), new Trakt.HistoryEntry(h.imdbId(), prev.series() || h.series(), title, year, at, eps));
+      }
+    };
+    for (Trakt.HistoryEntry h : trakt.historyItems()) merge.accept(h);
+    for (Trakt.HistoryEntry h : trackers.historyItems()) merge.accept(h);
+    // Include locally watched movies and series from watchedIds
+    Map<String, Integer> localSeriesEps = new LinkedHashMap<>();
+    for (String k : watchedIds) {
+      int colon = k.indexOf(':');
+      if (colon > 0) {
+        String showId = k.substring(0, colon);
+        if (showId.matches("tt\\d+")) localSeriesEps.merge(showId, 1, Integer::sum);
+      } else if (k.matches("tt\\d+")) {
+        MediaCatalog.MediaCard c = MediaCatalog.byId(k);
+        boolean series = c != null && "Series".equalsIgnoreCase(c.type());
+        merge.accept(new Trakt.HistoryEntry(k, series, c != null ? c.title() : k, c != null ? c.year() : 0, 0L, 1));
+      }
+    }
+    for (Map.Entry<String, Integer> e : localSeriesEps.entrySet()) {
+      String id = e.getKey();
+      MediaCatalog.MediaCard c = MediaCatalog.byId(id);
+      merge.accept(new Trakt.HistoryEntry(id, true, c != null ? c.title() : id, c != null ? c.year() : 0, 0L, e.getValue()));
+    }
+    List<Trakt.HistoryEntry> sorted = new ArrayList<>(map.values());
+    sorted.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
+    Map<String, Trakt.HistoryEntry> ordered = new LinkedHashMap<>();
+    for (Trakt.HistoryEntry h : sorted) ordered.put(h.imdbId(), h);
+    return ordered;
+  }
+
+  private boolean matchesLibraryStatus(MediaCatalog.MediaCard item, String status, Map<String, Trakt.HistoryEntry> historyMap) {
     return switch (status) {
-      case "Watched" -> isWatchedTitle(item);
-      case "Not watched" -> !isWatchedTitle(item);
+      case "History" -> historyMap.containsKey(item.id()) || isWatchedTitle(item) || watchedEpisodesCount(item.id()) > 0;
+      case "Watched" -> isWatchedTitle(item) || historyMap.containsKey(item.id());
+      case "Not watched" -> !isWatchedTitle(item) && watchedEpisodesCount(item.id()) == 0;
       case "New releases" -> hasNewRelease(item);
       default -> true;
     };
@@ -6909,7 +7189,7 @@ public final class CosmiStream {
   /** Settings navigation: {group, {section, icon, extra search keywords}}. */
   private static final Object[][] SETTINGS_GROUPS = {
       {"Preferences", new Object[][]{
-          {"Interface", Theme.Icon.SLIDERS, "navigation layout side rail top bar privacy search history"},
+          {"Interface", Theme.Icon.SLIDERS, "navigation layout side rail top bar tv ui 10-foot cinema privacy search history"},
           {"Player", Theme.Icon.PLAY_CIRCLE,
               "playback skip intro recap credits next episode autoplay countdown hdr tone map controls hud style"},
           {"Subtitles", Theme.Icon.GLOBE, "subtitles languages online opensubtitles"},
@@ -6919,6 +7199,7 @@ public final class CosmiStream {
           {"Sources & Add-ons", Theme.Icon.LINK, "sources addons add-ons kodi web stremio scheme handler default protocol"},
           {"Jellyfin", Theme.Icon.TV, "media server libraries sign in"},
           {"Trakt", Theme.Icon.EYE, "scrobble history watchlist up next sync"},
+          {"Configure Trackers", Theme.Icon.REPLAY, "trakt alternatives foss simkl mdblist letterboxd mediatracker ryot yamtrack watcharr webhook self-hosted scrobble history sync"},
           {"YouTube", Theme.Icon.PLAY, "yt-dlp sponsorblock quality dislike"}}},
       {"This device", new Object[][]{
           {"Downloads", Theme.Icon.DOWNLOAD, "folder torrents seeding local files parallel"},
@@ -6987,6 +7268,7 @@ public final class CosmiStream {
       case "Jellyfin" -> jellyfin.populateSettings(pane);
       case "YouTube" -> youtube.populateSettings(pane);
       case "Trakt" -> traktUi.populateSettings(pane);
+      case "Configure Trackers" -> trackersUi.populateSettings(pane);
       case "Subtitles" -> populateSubtitleSettings(pane);
       case "Metadata" -> populateMetadataPickerSettings(pane);
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
@@ -7232,7 +7514,11 @@ public final class CosmiStream {
         100, textSteps, new int[]{100, 125, 150, 175}));
 
     Theme.RoundedPanel ui = settingsCard(pane, "Layout");
-    addRow(ui, settingsRow("Navigation Layout", "Slim icon rail on the left or a top navigation bar",
+    addRow(ui, settingsRow("UI Mode", "Standard desktop layout or 10-foot TV cinema mode (Ctrl+Shift+T)",
+        choiceValue(new String[]{"Desktop", "TV (10-foot)"}, isTvUi() ? "TV (10-foot)" : "Desktop", v -> {
+          setTvUi("TV (10-foot)".equals(v));
+        })));
+    addRow(ui, settingsRow("Navigation Layout", "Slim icon rail on the left or a top navigation bar (Desktop mode)",
         choiceValue(new String[]{"Side Rail", "Top Bar"}, prefs.getProperty("ui.navLayout", "Side Rail"), v -> {
           prefs.setProperty("ui.navLayout", v);
           savePrefs();
@@ -7316,6 +7602,12 @@ public final class CosmiStream {
     addRow(enrich, settingsRow("Watch History Sync", trakt.signedIn()
         ? "Trakt connected" + (trakt.username().isBlank() ? "" : " as " + trakt.username())
         : "Connect Trakt to scrobble and sync history, watchlist and resume points", syncBtn));
+    Theme.PillButton trackersBtn = new Theme.PillButton("Configure Trackers", Theme.PillButton.Style.OUTLINE).compact();
+    trackersBtn.addActionListener(e -> openSettingsSection("Configure Trackers"));
+    List<String> connTrackers = trackers.connectedNames();
+    addRow(enrich, settingsRow("Configure Trackers", connTrackers.isEmpty()
+        ? "FOSS & cloud trackers: MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList, Webhooks"
+        : "Connected: " + String.join(", ", connTrackers), trackersBtn));
   }
 
   private void populatePlaybackSettings(JPanel pane) {
@@ -7395,6 +7687,12 @@ public final class CosmiStream {
     addRow(card, settingsRow("Trakt", trakt.signedIn()
         ? "Connected" + (trakt.username().isBlank() ? "" : " as " + trakt.username()) + "  \u00B7  scrobbling, history, watchlist"
         : "Scrobbling, watched history, watchlist and Up next", traktBtn));
+    Theme.PillButton trackersBtn = new Theme.PillButton("Configure Trackers", Theme.PillButton.Style.OUTLINE).compact();
+    trackersBtn.addActionListener(e -> openSettingsSection("Configure Trackers"));
+    List<String> connTrackers = trackers.connectedNames();
+    addRow(card, settingsRow("Configure Trackers", connTrackers.isEmpty()
+        ? "MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks"
+        : "Connected: " + String.join(", ", connTrackers), trackersBtn));
     Theme.PillButton jfBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     jfBtn.addActionListener(e -> openSettingsSection("Jellyfin"));
     addRow(card, settingsRow("Jellyfin Server", "Browse and play your own media server", jfBtn));
@@ -7818,10 +8116,10 @@ public final class CosmiStream {
 
   // ---- Settings -> Marketplace ----------------------------------------------------
 
-  private static final String[] MARKET_TYPES = {"All", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
+  private static final String[] MARKET_TYPES = {"All", "Kodi", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
 
   private void populateMarketplaceSettings(JPanel pane) {
-    settingsPageHeader(pane, "Marketplace", "Community add-ons from stremio-addons.net and Stremio's add-on collection");
+    settingsPageHeader(pane, "Marketplace", "Stremio community & official add-ons plus Kodi's official add-on repository");
 
     // Toolbar: view layout + type filter
     Theme.RoundedPanel bar = new Theme.RoundedPanel(22, Theme.SURFACE);
@@ -7938,6 +8236,7 @@ public final class CosmiStream {
 
   private boolean marketMatches(AddonMarketplace.Entry e) {
     boolean typeOk = switch (marketType) {
+      case "Kodi" -> e.kodi();
       case "Streams" -> e.resources().contains("stream");
       case "Catalogs" -> e.resources().contains("catalog");
       case "Subtitles" -> e.resources().contains("subtitles");
@@ -8064,6 +8363,7 @@ public final class CosmiStream {
     badges.setOpaque(false);
     badges.setBorder(Theme.pad(0, -6, 0, 0));
     badges.setAlignmentX(Component.LEFT_ALIGNMENT);
+    if (e.kodi()) badges.add(Theme.badge("KODI", Theme.alpha(Theme.GOLD, 42), Theme.GOLD, null));
     if (e.official()) badges.add(Theme.badge("OFFICIAL", Theme.alpha(Theme.EMERALD, 40), Theme.EMERALD, null));
     int nb = 0;
     for (String r : e.resources()) {
@@ -8110,6 +8410,21 @@ public final class CosmiStream {
 
   private void fillMarketControls(JPanel controls, AddonMarketplace.Entry e) {
     controls.removeAll();
+    if (e.kodi()) {
+      Theme.PillButton open = new Theme.PillButton("Open on Kodi.tv", Theme.PillButton.Style.PRIMARY_GOLD)
+          .compact().withIcon(Theme.Icon.EXTERNAL);
+      open.addActionListener(ev -> AutoUpdateClient.openUrl(e.configureUrl()));
+      controls.add(open);
+      if (e.transportUrl().endsWith(".zip")) {
+        Theme.PillButton dl = new Theme.PillButton("Download ZIP", Theme.PillButton.Style.OUTLINE)
+            .compact().withIcon(Theme.Icon.DOWNLOAD);
+        dl.addActionListener(ev -> AutoUpdateClient.openUrl(e.transportUrl()));
+        controls.add(dl);
+      }
+      controls.revalidate();
+      controls.repaint();
+      return;
+    }
     StremioAddons.Addon installed = marketInstalled(e);
     if (installed != null) {
       Theme.PillButton un = new Theme.PillButton("Uninstall", Theme.PillButton.Style.DANGER).compact();
@@ -8200,7 +8515,7 @@ public final class CosmiStream {
     return c;
   }
 
-  private void openSettingsSection(String section) {
+  void openSettingsSection(String section) {
     activeSettingsSection = section;
     putPage(buildSettingsPage(), "Settings");
     navigateTo("Settings");
@@ -8417,11 +8732,9 @@ public final class CosmiStream {
     String date = LocalDate.now().toString();
     java.io.File startDir = writableBackupDir();
     for (int attempt = 0; attempt < 3; attempt++) {
-      JFileChooser fc = new JFileChooser(startDir);
-      fc.setDialogTitle("Export CosmiStream Backup");
-      fc.setSelectedFile(new java.io.File(startDir, "cosmistream-backup-" + date + ".json"));
-      if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-      Path dest = fc.getSelectedFile().toPath();
+      Path dest = FilePicker.saveFile(frame, "Export CosmiStream Backup", startDir.toPath(),
+          "cosmistream-backup-" + date + ".json", "CosmiStream Backup (*.json)", "json");
+      if (dest == null) return;
       if (!dest.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
         dest = dest.resolveSibling(dest.getFileName() + ".json");
       }
@@ -8461,11 +8774,10 @@ public final class CosmiStream {
   }
 
   private void importBackupFromFileDialog() {
-    JFileChooser fc = new JFileChooser();
-    fc.setDialogTitle("Restore CosmiStream Backup");
-    fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("CosmiStream Backup (*.json)", "json"));
-    if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-    confirmAndRestoreBackup(fc.getSelectedFile().toPath());
+    Path picked = FilePicker.openFile(frame, "Restore CosmiStream Backup", writableBackupDir().toPath(),
+        "CosmiStream Backup (*.json)", "json");
+    if (picked == null) return;
+    confirmAndRestoreBackup(picked);
   }
 
   private void restoreAutoBackupDialog(List<BackupManager.AutoBackupEntry> snapshots) {
@@ -9256,6 +9568,51 @@ public final class CosmiStream {
     } catch (IOException ex) {
       showError("Couldn't save add-ons: " + ex.getMessage());
     }
+    loadAddonCatalogs();
+  }
+
+  /** Loads browsable catalog rows from all enabled installed Stremio add-ons and shows them on Home. */
+  private void loadAddonCatalogs() {
+    int gen = ++addonCatalogGen;
+    List<StremioAddons.Addon> snapshot = new ArrayList<>();
+    for (StremioAddons.Addon a : stremioAddons) {
+      if (!isAddonEnabled(a) || !a.providesCatalogs()) continue;
+      if ("com.linvo.cinemeta".equalsIgnoreCase(a.id())) continue; // already built into Home
+      snapshot.add(a);
+    }
+    if (snapshot.isEmpty()) {
+      addonHomeRows = List.of();
+      refreshHomeIfShowing();
+      return;
+    }
+    Thread t = new Thread(() -> {
+      List<AddonCatalogRow> rows = new ArrayList<>();
+      for (StremioAddons.Addon addon : snapshot) {
+        if (gen != addonCatalogGen) return;
+        int addedForAddon = 0;
+        for (StremioAddons.CatalogDef cat : addon.catalogs()) {
+          if (gen != addonCatalogGen || addedForAddon >= 4 || rows.size() >= 18) break;
+          try {
+            List<MediaCatalog.MediaCard> cards = StremioAddons.fetchCatalog(addon, cat);
+            if (!cards.isEmpty()) {
+              String label = cat.name();
+              if ("top".equalsIgnoreCase(label) || "popular".equalsIgnoreCase(label)) {
+                label = ("series".equalsIgnoreCase(cat.type()) ? "Series" : "Movies") + " \u00B7 " + label;
+              }
+              rows.add(new AddonCatalogRow(label, addon.name(), cat.type(), cards));
+              addedForAddon++;
+            }
+          } catch (IOException | RuntimeException ignored) {
+            // Skip failing catalog without breaking other add-ons
+          }
+        }
+      }
+      if (gen != addonCatalogGen) return;
+      addonHomeRows = List.copyOf(rows);
+      SwingUtilities.invokeLater(this::refreshHomeIfShowing);
+    }, "cosmistream-addon-catalogs");
+    t.setDaemon(true);
+    t.start();
   }
 
   /**
@@ -9671,31 +10028,19 @@ public final class CosmiStream {
 
   /** "Open file..." dialog (videos filter + All files); multiple files play as a playlist. */
   void openFileChooser() {
-    JFileChooser fc = new JFileChooser();
-    fc.setDialogTitle("Open video file");
-    fc.setMultiSelectionEnabled(true);
-    fc.setFileSelectionMode(JFileChooser.FILES_ONLY);
-    javax.swing.filechooser.FileNameExtensionFilter videos = new javax.swing.filechooser.FileNameExtensionFilter(
-        "Video files (" + String.join(", ", LocalMedia.VIDEO_EXTENSIONS) + ")", LocalMedia.VIDEO_EXTENSIONS.toArray(new String[0]));
-    fc.addChoosableFileFilter(videos);
-    fc.setAcceptAllFileFilterUsed(true);
-    fc.setFileFilter(videos);
     String last = prefs.getProperty("local.lastDir", "");
-    java.io.File start = !last.isBlank() ? new java.io.File(last) : downloadFolder().getParent().toFile();
-    if (start.isDirectory()) fc.setCurrentDirectory(start);
-    if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-    java.io.File[] chosen = fc.getSelectedFiles();
-    if (chosen == null || chosen.length == 0) chosen = fc.getSelectedFile() == null ? new java.io.File[0] : new java.io.File[]{fc.getSelectedFile()};
-    if (chosen.length == 0) return;
-    java.io.File dir = chosen[0].getParentFile();
+    Path start = !last.isBlank() ? Paths.get(last) : downloadFolder().getParent();
+    List<Path> paths = FilePicker.openFiles(frame, "Open video file", start,
+        "Video files", LocalMedia.VIDEO_EXTENSIONS.toArray(new String[0]));
+    if (paths.isEmpty()) return;
+    Path dir = paths.get(0).getParent();
     if (dir != null) {
-      prefs.setProperty("local.lastDir", dir.getAbsolutePath());
+      prefs.setProperty("local.lastDir", dir.toAbsolutePath().toString());
       savePrefs();
     }
-    List<Path> paths = new ArrayList<>();
-    for (java.io.File f : chosen) paths.add(f.toPath());
-    paths.sort(LocalMedia.NATURAL);
-    openLocalPaths(paths, true);
+    List<Path> sorted = new ArrayList<>(paths);
+    sorted.sort(LocalMedia.NATURAL);
+    openLocalPaths(sorted, true);
   }
 
   /** Plays one local file; {@code resume} starts where the profile left off. */
@@ -9964,12 +10309,10 @@ public final class CosmiStream {
     folderLbl.setForeground(Theme.TEXT_MUTED);
     Theme.PillButton change = new Theme.PillButton("Change\u2026", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.FOLDER);
     change.addActionListener(e -> {
-      JFileChooser fc = new JFileChooser(downloadFolder().toFile().isDirectory() ? downloadFolder().toFile() : downloadFolder().getParent().toFile());
-      fc.setDialogTitle("Choose the download folder");
-      fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-      fc.setAcceptAllFileFilterUsed(false);
-      if (fc.showDialog(frame, "Use this folder") != JFileChooser.APPROVE_OPTION || fc.getSelectedFile() == null) return;
-      Path chosen = fc.getSelectedFile().toPath().toAbsolutePath().normalize();
+      Path start = Files.isDirectory(downloadFolder()) ? downloadFolder() : downloadFolder().getParent();
+      Path picked = FilePicker.chooseDirectory(frame, "Choose the download folder", start, "Use this folder");
+      if (picked == null) return;
+      Path chosen = picked.toAbsolutePath().normalize();
       if (chosen.startsWith(TorrentStreamer.cacheRoot()) || chosen.startsWith(CONFIG_DIR)) {
         showError("Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).");
         return;

@@ -1,5 +1,6 @@
 package app.cosmistream;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -11,27 +12,43 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 /**
- * Community add-on marketplace: Stremio's official add-on collection plus the stremio-addons.net community
- * catalog, merged (official first) and de-duplicated by manifest URL. Raw responses are cached on disk for
- * {@link #CACHE_TTL} so opening Settings doesn't hit the network every time.
+ * Community add-on marketplace: Stremio's official add-on collection, the stremio-addons.net community
+ * catalog, and Kodi's official Omega repository (video, audio, subtitles & metadata add-ons), merged
+ * and de-duplicated. Raw responses are cached on disk for {@link #CACHE_TTL}.
  */
 final class AddonMarketplace {
   static final String OFFICIAL_URL = "https://api.strem.io/addonscollection.json";
   static final String COMMUNITY_URL = "https://stremio-addons.net/api/addon_catalog/all/stremio-addons.net.json";
+  static final String KODI_REPO_URL = "https://mirrors.kodi.tv/addons/omega/addons.xml.gz";
+  static final String KODI_MIRROR_BASE = "https://mirrors.kodi.tv/addons/omega/";
+  static final String KODI_WEB_BASE = "https://kodi.tv/addons/omega/";
   static final String SUBMIT_URL = "https://stremio-addons.net/";
   private static final Duration CACHE_TTL = Duration.ofHours(12);
-  private static final int MAX_BYTES = 8 * 1024 * 1024;
+  private static final int MAX_BYTES = 10 * 1024 * 1024;
   private static final int MAX_CHARS = 16 * 1024 * 1024;
 
-  /** One installable add-on. {@code transportUrl} is always an https manifest URL. */
+  private static final Pattern KODI_ADDON_RE = Pattern.compile("(?is)<addon\\s+([^>]+)>(.*?)</addon>");
+  private static final Pattern XML_ATTR_RE = Pattern.compile("([a-zA-Z0-9_-]+)\\s*=\\s*\"([^\"]*)\"");
+  private static final Pattern KODI_SUMMARY_EN_RE = Pattern.compile("(?is)<summary[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</summary>");
+  private static final Pattern KODI_SUMMARY_ANY_RE = Pattern.compile("(?is)<summary[^>]*>(.*?)</summary>");
+  private static final Pattern KODI_DESC_EN_RE = Pattern.compile("(?is)<description[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</description>");
+  private static final Pattern KODI_DESC_ANY_RE = Pattern.compile("(?is)<description[^>]*>(.*?)</description>");
+  private static final Pattern KODI_ICON_RE = Pattern.compile("(?is)<icon>(.*?)</icon>");
+  private static final Pattern KODI_PROVIDES_RE = Pattern.compile("(?is)<provides>(.*?)</provides>");
+
+  /** One installable add-on. {@code transportUrl} is an https manifest URL (Stremio) or official ZIP URL (Kodi). */
   record Entry(String transportUrl, String id, String name, String version, String description, String logo,
                List<String> types, List<String> resources, boolean configurable, boolean configurationRequired,
-               boolean official) {
+               boolean official, boolean kodi) {
 
-    /** The add-on's configuration page (Stremio convention: ".../configure" next to the manifest). */
+    /** The add-on's configuration page (Stremio: ".../configure", Kodi: official kodi.tv addon page). */
     String configureUrl() {
+      if (kodi) return KODI_WEB_BASE + id + "/";
       String base = transportUrl.endsWith("/manifest.json")
           ? transportUrl.substring(0, transportUrl.length() - "/manifest.json".length()) : transportUrl;
       return base + "/configure";
@@ -40,7 +57,7 @@ final class AddonMarketplace {
 
   private AddonMarketplace() {}
 
-  /** Loads both catalogs (cache first unless {@code refresh}); a source that fails is skipped. Blocking. */
+  /** Loads Stremio official + community + Kodi official catalogs (cache first unless {@code refresh}). Blocking. */
   static List<Entry> load(Path configDir, boolean refresh) throws IOException {
     IOException firstError = null;
     Map<String, Entry> merged = new LinkedHashMap<>();
@@ -53,8 +70,99 @@ final class AddonMarketplace {
         if (firstError == null) firstError = ex;
       }
     }
+    try {
+      String kodiXml = cachedFetchKodi(configDir, refresh);
+      for (Entry e : parseKodiXml(kodiXml)) merged.putIfAbsent("kodi:" + e.id().toLowerCase(Locale.ROOT), e);
+    } catch (IOException ex) {
+      if (firstError == null) firstError = ex;
+    }
     if (merged.isEmpty() && firstError != null) throw firstError;
     return new ArrayList<>(merged.values());
+  }
+
+  private static String cachedFetchKodi(Path configDir, boolean refresh) throws IOException {
+    Path cache = configDir.resolve("marketplace-kodi.xml");
+    boolean fresh = false;
+    try {
+      fresh = Files.isRegularFile(cache) && Files.getLastModifiedTime(cache).toMillis()
+          > System.currentTimeMillis() - CACHE_TTL.toMillis();
+    } catch (IOException ignored) {}
+    if (fresh && !refresh) return Files.readString(cache, StandardCharsets.UTF_8);
+    try {
+      byte[] raw = StremioAddons.fetchBytes(KODI_REPO_URL, "application/gzip, application/xml, */*", MAX_BYTES);
+      String xml;
+      if (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B) {
+        try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw))) {
+          xml = new String(gz.readAllBytes(), StandardCharsets.UTF_8);
+        }
+      } else {
+        xml = new String(raw, StandardCharsets.UTF_8);
+      }
+      if (!xml.contains("<addon")) throw new IOException("Unexpected Kodi addons.xml");
+      Files.createDirectories(configDir);
+      Path tmp = configDir.resolve("marketplace-kodi.xml.tmp");
+      Files.writeString(tmp, xml, StandardCharsets.UTF_8);
+      Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      return xml;
+    } catch (IOException ex) {
+      if (Files.isRegularFile(cache)) return Files.readString(cache, StandardCharsets.UTF_8);
+      throw ex;
+    }
+  }
+
+  /** Parses Kodi official repository addons.xml into video/audio/subtitle/metadata marketplace entries. */
+  static List<Entry> parseKodiXml(String xml) {
+    List<Entry> out = new ArrayList<>();
+    if (xml == null || xml.isBlank()) return out;
+    Matcher m = KODI_ADDON_RE.matcher(xml);
+    while (m.find()) {
+      Map<String, String> attrs = new LinkedHashMap<>();
+      Matcher am = XML_ATTR_RE.matcher(m.group(1));
+      while (am.find()) attrs.put(am.group(1), unescapeXml(am.group(2)));
+      String id = clean(attrs.get("id"));
+      String name = clean(attrs.get("name"));
+      String ver = clean(attrs.get("version"));
+      if (id.isEmpty() || name.isEmpty()) continue;
+      boolean isVideo = id.startsWith("plugin.video.");
+      boolean isSubs = id.startsWith("service.subtitles.");
+      boolean isAudio = id.startsWith("plugin.audio.");
+      boolean isMeta = id.startsWith("metadata.");
+      if (!isVideo && !isSubs && !isAudio && !isMeta) continue;
+      String body = m.group(2);
+      String desc = firstGroup(body, KODI_DESC_EN_RE, KODI_SUMMARY_EN_RE, KODI_DESC_ANY_RE, KODI_SUMMARY_ANY_RE);
+      String iconRel = firstGroup(body, KODI_ICON_RE);
+      String logo = iconRel.isEmpty() ? null : KODI_MIRROR_BASE + id + "/" + iconRel.replaceFirst("^/+", "");
+      String provides = firstGroup(body, KODI_PROVIDES_RE).toLowerCase(Locale.ROOT);
+      List<String> types = new ArrayList<>();
+      types.add("kodi");
+      if (isVideo || provides.contains("video")) { types.add("movie"); types.add("series"); types.add("tv"); }
+      if (isAudio || provides.contains("audio")) types.add("music");
+      List<String> resources = new ArrayList<>();
+      resources.add("kodi");
+      if (isVideo) resources.add("stream");
+      if (isSubs) resources.add("subtitles");
+      if (isMeta) resources.add("meta");
+      String zipUrl = ver.isEmpty() ? KODI_WEB_BASE + id + "/" : KODI_MIRROR_BASE + id + "/" + id + "-" + ver + ".zip";
+      out.add(new Entry(zipUrl, id, name, ver, clean(desc), logo, types, resources, true, false, true, true));
+    }
+    return out;
+  }
+
+  private static String firstGroup(String s, Pattern... patterns) {
+    for (Pattern p : patterns) {
+      Matcher m = p.matcher(s);
+      if (m.find()) {
+        String g = unescapeXml(m.group(1)).trim();
+        if (!g.isEmpty()) return g;
+      }
+    }
+    return "";
+  }
+
+  private static String unescapeXml(String s) {
+    if (s == null) return "";
+    return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'");
   }
 
   private static String key(String url) {
@@ -114,7 +222,7 @@ final class AddonMarketplace {
       if (logo != null && !logo.startsWith("https://")) logo = null;
       out.add(new Entry(url, clean(Json.str(m, "id")), name, clean(Json.str(m, "version")),
           clean(Json.str(m, "description")), logo, names(m.get("types")), names(m.get("resources")),
-          configurable || required, required, official));
+          configurable || required, required, official, false));
     }
     return out;
   }

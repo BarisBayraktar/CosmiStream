@@ -269,7 +269,9 @@ final class LiveTv {
       case PLUTO -> loadPluto();
       case PLAYLIST -> {
         String saved = app.prefs.getProperty("iptv.m3u", "");
-        if (playlist == null && !saved.isBlank()) {
+        if (playlist == null && "local:m3u".equals(saved)) {
+          loadUploadedPlaylistFile();
+        } else if (playlist == null && !saved.isBlank()) {
           loadCustomPlaylist(saved);
         } else {
           gen++;
@@ -411,7 +413,8 @@ final class LiveTv {
   }
 
   private void buildPlaylistBar() {
-    JTextField m3uField = CosmiStream.placeholderField(app.prefs.getProperty("iptv.m3u", ""));
+    String saved = app.prefs.getProperty("iptv.m3u", "");
+    JTextField m3uField = CosmiStream.placeholderField("local:m3u".equals(saved) ? "" : saved);
     Theme.RoundedPanel fieldWrap = new Theme.RoundedPanel(999, Theme.SURFACE);
     fieldWrap.setLayout(new BorderLayout(10, 0));
     fieldWrap.setBorder(Theme.pad(0, 18, 0, 18));
@@ -423,11 +426,14 @@ final class LiveTv {
     m3uField.putClientProperty("placeholder", "M3U playlist URL (https://...)");
     fieldWrap.add(Theme.iconLabel(Theme.Icon.LINK, 17, Theme.TEXT_MUTED), BorderLayout.WEST);
     fieldWrap.add(m3uField, BorderLayout.CENTER);
-    fieldWrap.setPreferredSize(Theme.dim(520, 42));
-    fieldWrap.setMaximumSize(Theme.dim(640, 42));
+    fieldWrap.setPreferredSize(Theme.dim(440, 42));
+    fieldWrap.setMaximumSize(Theme.dim(560, 42));
     Theme.PillButton loadBtn = new Theme.PillButton("Load", Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.DOWNLOAD);
     loadBtn.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
     m3uField.addActionListener(e -> loadCustomPlaylist(m3uField.getText().trim()));
+    Theme.PillButton uploadBtn = new Theme.PillButton("Upload M3U", Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.FOLDER);
+    uploadBtn.setToolTipText("Import a local .m3u or .m3u8 playlist file");
+    uploadBtn.addActionListener(e -> uploadM3uFile(m3uField));
     Theme.PillButton preset = new Theme.PillButton("iptv-org: Science", Theme.PillButton.Style.GLASS).withIcon(Theme.Icon.GLOBE);
     preset.setToolTipText(PRESET_SCIENCE);
     preset.addActionListener(e -> {
@@ -438,7 +444,56 @@ final class LiveTv {
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(loadBtn);
     contextBar.add(Box.createHorizontalStrut(10));
+    contextBar.add(uploadBtn);
+    contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
+  }
+
+  private void uploadM3uFile(JTextField urlField) {
+    Path picked = FilePicker.openFile(app.frame, "Upload M3U Playlist", null,
+        "M3U Playlists (*.m3u, *.m3u8)", "m3u", "m3u8");
+    if (picked == null) return;
+    String fileName = picked.getFileName() == null ? "playlist.m3u" : picked.getFileName().toString();
+    async("Reading " + fileName + "\u2026", () -> {
+      if (Files.size(picked) > 32L * 1024 * 1024) throw new IOException("Playlist file is too large (> 32 MB)");
+      String text = Files.readString(picked, StandardCharsets.UTF_8);
+      List<Channel> chs = parseM3u(text, MAX_CHANNELS);
+      if (!chs.isEmpty()) {
+        Path dest = CosmiStream.CONFIG_DIR.resolve("live_uploaded.m3u");
+        Files.createDirectories(dest.getParent());
+        Files.writeString(dest, text, StandardCharsets.UTF_8);
+      }
+      return chs;
+    }, chs -> {
+      playlist = chs;
+      if (!chs.isEmpty()) {
+        app.prefs.setProperty("iptv.m3u", "local:m3u");
+        app.prefs.setProperty("iptv.m3u.name", fileName);
+        app.savePrefs();
+        urlField.setText("");
+      }
+      setStatus(chs.isEmpty() ? "No channels found in " + fileName + "."
+          : "Loaded " + chs.size() + " channels from " + fileName + ".", chs.isEmpty());
+      rebuildGroupDropdown();
+      showPlaylist();
+    }, err -> setStatus("Could not read M3U file: " + err, true));
+  }
+
+  private void loadUploadedPlaylistFile() {
+    Path file = CosmiStream.CONFIG_DIR.resolve("live_uploaded.m3u");
+    String name = app.prefs.getProperty("iptv.m3u.name", "Uploaded M3U");
+    if (!Files.isRegularFile(file)) {
+      playlist = List.of();
+      showPlaylist();
+      return;
+    }
+    async("Loading " + name + "\u2026", () -> parseM3u(Files.readString(file, StandardCharsets.UTF_8), MAX_CHANNELS), chs -> {
+      playlist = chs;
+      setStatus(chs.isEmpty() ? "No channels found in " + name + "."
+          : "Loaded " + chs.size() + " channels from " + name + ".", chs.isEmpty());
+      rebuildGroupDropdown();
+      showPlaylist();
+    }, err -> setStatus("Could not load " + name + ": " + err, true));
   }
 
   // =========================================================================================================

@@ -503,10 +503,9 @@ final class YouTubeUi {
   }
 
   private void importSubscriptions() {
-    JFileChooser fc = new JFileChooser();
-    fc.setDialogTitle("Import YouTube subscriptions");
-    if (fc.showOpenDialog(app.frame) != JFileChooser.APPROVE_OPTION) return;
-    Path f = fc.getSelectedFile().toPath();
+    Path f = FilePicker.openFile(app.frame, "Import YouTube subscriptions", null,
+        "Subscriptions (*.json, *.csv, *.opml, *.xml)", "json", "csv", "opml", "xml");
+    if (f == null) return;
     async(() -> {
       if (Files.size(f) > 32L * 1024 * 1024) throw new IOException("File too large");
       return YouTubeStore.parseImport(Files.readString(f, StandardCharsets.UTF_8));

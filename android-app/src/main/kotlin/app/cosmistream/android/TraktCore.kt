@@ -273,13 +273,29 @@ internal data class TraktUpNext(
     val updated: Long
 )
 
+/** A movie or show from the user's watched history, with title/year/timestamp for instant Library display. */
+internal data class TraktHistoryItem(
+    val imdb: String,
+    /** "movie" or "series" (Stremio types). */
+    val type: String,
+    val title: String,
+    val year: Int,
+    val lastWatchedAt: Long,
+    val watchedEpisodes: Int = 1
+)
+
 /** Watched state imported from Trakt. Episodes are encoded with [epKey]. */
-internal data class TraktWatched(val movies: Set<String>, val episodes: Map<String, Set<Int>>, val showsLastWatched: Map<String, Long>) {
+internal data class TraktWatched(
+    val movies: Set<String>,
+    val episodes: Map<String, Set<Int>>,
+    val showsLastWatched: Map<String, Long>,
+    val history: List<TraktHistoryItem> = emptyList()
+) {
     fun isWatched(ref: MediaRef): Boolean =
         if (ref.isEpisode) episodes[ref.imdb]?.contains(epKey(ref.season!!, ref.episode!!)) == true else ref.imdb in movies
 
     companion object {
-        val EMPTY = TraktWatched(emptySet(), emptyMap(), emptyMap())
+        val EMPTY = TraktWatched(emptySet(), emptyMap(), emptyMap(), emptyList())
         fun epKey(season: Int, episode: Int): Int = season * 10_000 + episode
     }
 }
@@ -297,17 +313,40 @@ internal object TraktParse {
         return out
     }
 
-    /** GET /sync/watched/shows -> episodes, last watched and title per show IMDb id. */
+    /** GET /sync/watched/movies -> detailed history entries with title, year, and lastWatchedAt. */
+    fun watchedMoviesHistory(arr: JSONArray?): List<TraktHistoryItem> {
+        val map = LinkedHashMap<String, TraktHistoryItem>()
+        if (arr == null) return emptyList()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val m = o.optJSONObject("movie") ?: continue
+            val imdb = imdbOf(m) ?: continue
+            val at = instantMs(o.optString("last_watched_at"))
+            val title = m.optString("title").ifBlank { imdb }
+            val year = m.optInt("year", 0)
+            val prev = map[imdb]
+            if (prev == null || at >= prev.lastWatchedAt) {
+                map[imdb] = TraktHistoryItem(imdb, "movie", title, year, at, 1)
+            }
+        }
+        return map.values.sortedByDescending { it.lastWatchedAt }
+    }
+
+    /** GET /sync/watched/shows -> episodes, last watched, title and year per show IMDb id. */
     fun watchedShows(arr: JSONArray?): WatchedShows {
         val eps = LinkedHashMap<String, MutableSet<Int>>()
         val last = LinkedHashMap<String, Long>()
         val titles = LinkedHashMap<String, String>()
-        if (arr == null) return WatchedShows(eps, last, titles)
+        val years = LinkedHashMap<String, Int>()
+        if (arr == null) return WatchedShows(eps, last, titles, years)
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val imdb = imdbOf(o.optJSONObject("show")) ?: continue
+            val show = o.optJSONObject("show") ?: continue
+            val imdb = imdbOf(show) ?: continue
             val set = eps.getOrPut(imdb) { LinkedHashSet() }
-            titles[imdb] = o.optJSONObject("show")?.optString("title").orEmpty()
+            titles[imdb] = show.optString("title").ifBlank { titles[imdb].orEmpty() }
+            val yr = show.optInt("year", 0)
+            if (yr > 0) years[imdb] = yr
             last[imdb] = maxOf(last[imdb] ?: 0L, instantMs(o.optString("last_watched_at")))
             val seasons = o.optJSONArray("seasons") ?: continue
             for (s in 0 until seasons.length()) {
@@ -320,10 +359,26 @@ internal object TraktParse {
                 }
             }
         }
-        return WatchedShows(eps, last, titles)
+        return WatchedShows(eps, last, titles, years)
     }
 
-    class WatchedShows(val episodes: Map<String, Set<Int>>, val lastWatched: Map<String, Long>, val titles: Map<String, String>)
+    class WatchedShows(
+        val episodes: Map<String, Set<Int>>,
+        val lastWatched: Map<String, Long>,
+        val titles: Map<String, String>,
+        val years: Map<String, Int> = emptyMap()
+    ) {
+        fun toHistoryItems(): List<TraktHistoryItem> = episodes.keys.map { imdb ->
+            TraktHistoryItem(
+                imdb = imdb,
+                type = "series",
+                title = titles[imdb]?.ifBlank { imdb } ?: imdb,
+                year = years[imdb] ?: 0,
+                lastWatchedAt = lastWatched[imdb] ?: 0L,
+                watchedEpisodes = episodes[imdb]?.size ?: 0
+            )
+        }.sortedByDescending { it.lastWatchedAt }
+    }
 
     /** GET /sync/playback -> resume points (movies and episodes with an IMDb id), newest first. */
     fun playback(arr: JSONArray?): List<TraktUpNext> {

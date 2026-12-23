@@ -90,9 +90,12 @@ final class Trakt {
   /** A resume point or next episode for the Home "Up next (Trakt)" row. */
   record UpNext(String imdbId, boolean series, int season, int episode, String title, double progress, long at) {}
 
+  /** A movie or show from the user's watched history, with title/year/timestamp for instant Library display. */
+  record HistoryEntry(String imdbId, boolean series, String title, int year, long lastWatchedAt, int watchedEpisodes) {}
+
   /** What a full sync found. Watchlist changes are already merged three-way (see {@link #syncWatchlist}). */
-  record SyncResult(Set<String> watched, Set<String> libraryAdd, Set<String> libraryRemove, List<UpNext> upNext,
-                    String user, String warning) {}
+  record SyncResult(Set<String> watched, List<HistoryEntry> history, Set<String> libraryAdd, Set<String> libraryRemove,
+                    List<UpNext> upNext, String user, String warning) {}
 
   private final Path accountFile;
   private final Path stateFile;
@@ -106,6 +109,7 @@ final class Trakt {
   private boolean haveSnapshot;
   private final List<Map<String, Object>> queue = new ArrayList<>();
   private final List<UpNext> upNext = new ArrayList<>();
+  private final List<HistoryEntry> historyItems = new ArrayList<>();
   private volatile long lastSync;
 
   Trakt(Path configDir) {
@@ -162,6 +166,8 @@ final class Trakt {
   long lastSync() { return lastSync; }
 
   synchronized List<UpNext> upNext() { return new ArrayList<>(upNext); }
+
+  synchronized List<HistoryEntry> historyItems() { return new ArrayList<>(historyItems); }
 
   synchronized int queued() { return queue.size(); }
 
@@ -421,6 +427,7 @@ final class Trakt {
       clearTokens();
       queue.clear();
       upNext.clear();
+      historyItems.clear();
       watchlistSnapshot.clear();
       haveSnapshot = false;
       saveAccountQuietly();
@@ -739,10 +746,22 @@ final class Trakt {
       problems.add("pending changes (" + brief(ex) + ")");
     }
     Set<String> watched = new LinkedHashSet<>();
+    Map<String, HistoryEntry> histMap = new LinkedHashMap<>();
     List<Object> movies = callPaginated("/sync/watched/movies", 100);
     for (Object o : movies) {
-      String id = imdbOf(Json.obj(Json.obj(o) == null ? null : Json.obj(o).get("movie")));
-      if (id != null) watched.add(id);
+      Map<String, Object> mo = Json.obj(o);
+      Map<String, Object> mv = mo == null ? null : Json.obj(mo.get("movie"));
+      String id = imdbOf(mv);
+      if (id == null) continue;
+      watched.add(id);
+      String title = Json.str(mv, "title");
+      Long year = Json.num(mv, "year");
+      long at = parseInstant(Json.str(mo, "last_watched_at"));
+      HistoryEntry prev = histMap.get(id);
+      if (prev == null || at >= prev.lastWatchedAt()) {
+        histMap.put(id, new HistoryEntry(id, false, title == null || title.isBlank() ? id : title,
+            year == null ? 0 : year.intValue(), at, 1));
+      }
     }
     // extended=progress is required by Trakt API v2 (2026+) to include the per-season watched episodes array.
     List<Object> shows = callPaginated("/sync/watched/shows?extended=progress", 100);
@@ -752,6 +771,7 @@ final class Trakt {
       Map<String, Object> show = so == null ? null : Json.obj(so.get("show"));
       String id = imdbOf(show);
       if (id == null) continue;
+      int epCount = 0;
       List<Object> seasons = Json.arr(so.get("seasons"));
       if (seasons != null) {
         for (Object s : seasons) {
@@ -761,15 +781,29 @@ final class Trakt {
           if (sn == null || eps == null) continue;
           for (Object e : eps) {
             Long en = Json.num(Json.obj(e), "number");
-            if (en != null) watched.add(id + ":" + sn + ":" + en);
+            if (en != null) {
+              watched.add(id + ":" + sn + ":" + en);
+              epCount++;
+            }
           }
         }
       }
       Map<String, Object> sids = Json.obj(show.get("ids"));
       Long traktId = Json.num(sids, "trakt");
       String last = Json.str(so, "last_watched_at");
-      if (traktId != null) recentShows.add(new Object[]{id, traktId, parseInstant(last)});
+      long at = parseInstant(last);
+      String title = Json.str(show, "title");
+      Long year = Json.num(show, "year");
+      HistoryEntry prev = histMap.get(id);
+      int totalEps = prev != null && prev.series() ? Math.max(prev.watchedEpisodes(), epCount) : epCount;
+      if (prev == null || at >= prev.lastWatchedAt()) {
+        histMap.put(id, new HistoryEntry(id, true, title == null || title.isBlank() ? id : title,
+            year == null ? 0 : year.intValue(), at, totalEps));
+      }
+      if (traktId != null) recentShows.add(new Object[]{id, traktId, at});
     }
+    List<HistoryEntry> historyList = new ArrayList<>(histMap.values());
+    historyList.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
 
     WatchlistChanges lib = new WatchlistChanges(Set.of(), Set.of());
     if (library != null) {
@@ -835,12 +869,14 @@ final class Trakt {
     synchronized (this) {
       upNext.clear();
       upNext.addAll(next);
+      historyItems.clear();
+      historyItems.addAll(historyList);
       lastSync = System.currentTimeMillis();
       saveState();
     }
     String warning = problems.isEmpty() ? null
         : "Watched history synced, but Trakt sync had problems with " + String.join(", ", problems);
-    return new SyncResult(watched, lib.add(), lib.remove(), next, username(), warning);
+    return new SyncResult(watched, historyList, lib.add(), lib.remove(), next, username(), warning);
   }
 
   private static String brief(Throwable ex) {
@@ -1111,6 +1147,21 @@ final class Trakt {
               e == null ? 0 : e.intValue(), Json.str(u, "title"), p, at == null ? 0 : at));
         }
       }
+      List<Object> hi = Json.arr(m.get("history"));
+      if (hi != null) {
+        for (Object o : hi) {
+          Map<String, Object> h = Json.obj(o);
+          String id = Json.str(h, "id");
+          if (id == null || !id.matches("tt\\d+")) continue;
+          Long yr = Json.num(h, "year");
+          Long at = Json.num(h, "at");
+          Long eps = Json.num(h, "eps");
+          String title = Json.str(h, "title");
+          historyItems.add(new HistoryEntry(id, Boolean.TRUE.equals(h.get("series")),
+              title == null || title.isBlank() ? id : title,
+              yr == null ? 0 : yr.intValue(), at == null ? 0 : at, eps == null ? 0 : eps.intValue()));
+        }
+      }
       Long ls = Json.num(m, "lastSync");
       lastSync = ls == null ? 0 : ls;
     } catch (IOException | Json.ParseException ex) {
@@ -1135,6 +1186,18 @@ final class Trakt {
       un.add(o);
     }
     m.put("upNext", un);
+    List<Object> hi = new ArrayList<>();
+    for (HistoryEntry h : historyItems) {
+      Map<String, Object> o = new LinkedHashMap<>();
+      o.put("id", h.imdbId());
+      o.put("series", h.series());
+      o.put("title", h.title());
+      o.put("year", (long) h.year());
+      o.put("at", h.lastWatchedAt());
+      o.put("eps", (long) h.watchedEpisodes());
+      hi.add(o);
+    }
+    m.put("history", hi);
     m.put("lastSync", lastSync);
     try {
       Files.createDirectories(stateFile.toAbsolutePath().getParent());

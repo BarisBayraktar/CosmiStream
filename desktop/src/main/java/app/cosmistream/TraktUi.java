@@ -73,6 +73,11 @@ final class TraktUi {
         app.prefToggle("trakt.watchlist", "true")));
     app.addRow(what, app.settingsRow("Up next on Home", "Resume points and next episodes from Trakt as a Home row",
         app.prefToggle("trakt.upnext", "true")));
+    Theme.PillButton cfgTrackers = new Theme.PillButton("Configure Trackers", Theme.PillButton.Style.OUTLINE).compact();
+    cfgTrackers.addActionListener(e -> app.openSettingsSection("Configure Trackers"));
+    app.addRow(what, app.settingsRow("Other Watch Trackers",
+        "Connect FOSS self-hosted & cloud trackers (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList)",
+        cfgTrackers));
 
     Theme.RoundedPanel own = app.settingsCard(pane, "Use your own Trakt API app");
     JTextField id = field(trakt.ownClientId(), "Client ID");

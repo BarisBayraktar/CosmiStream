@@ -77,4 +77,28 @@ class AddonMarketplaceTest {
         assertTrue(parsedCommunity[0].configurable)
         assertTrue(parsedCommunity[0].configurationRequired)
     }
+
+    @Test
+    fun parseKodiXmlExtractsMediaAddonsOnly() {
+        val xml = """
+            <addons>
+              <addon id="plugin.video.youtube" name="YouTube" version="7.0.9" provider-name="anxdpanic">
+                <extension point="xbmc.python.pluginsource"><provides>video</provides></extension>
+                <extension point="xbmc.addon.metadata">
+                  <summary lang="en_GB">YouTube plugin for Kodi</summary>
+                  <assets><icon>resources/media/icon.png</icon></assets>
+                </extension>
+              </addon>
+              <addon id="script.module.requests" name="requests" version="2.31.0">
+                <extension point="xbmc.python.module"/>
+              </addon>
+            </addons>
+        """.trimIndent()
+        val parsed = AddonMarketplace.parseKodiXml(xml)
+        assertEquals(1, parsed.size)
+        assertEquals("YouTube", parsed[0].name)
+        assertTrue(parsed[0].kodi)
+        assertEquals("https://kodi.tv/addons/omega/plugin.video.youtube/", parsed[0].configureUrl())
+        assertTrue(parsed[0].transportUrl.endsWith("plugin.video.youtube-7.0.9.zip"))
+    }
 }

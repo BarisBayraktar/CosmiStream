@@ -34,15 +34,19 @@ final class StremioAddons {
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
+  /** A browsable catalog declared by a Stremio add-on manifest. */
+  record CatalogDef(String type, String id, String name) {}
+
   /** A validated add-on manifest. */
   record Addon(String manifestUrl, String id, String name, String version, String description,
                List<String> types, List<String> resources, List<String> streamTypes,
-               List<String> streamIdPrefixes, String rawJson) {
+               List<String> streamIdPrefixes, List<CatalogDef> catalogs, String rawJson) {
     String baseUrl() {
       return manifestUrl.substring(0, manifestUrl.length() - "/manifest.json".length());
     }
 
     boolean providesStreams() { return resources.contains("stream"); }
+    boolean providesCatalogs() { return !catalogs.isEmpty() && (resources.contains("catalog") || resources.isEmpty()); }
 
     boolean supportsStream(String type, String id) {
       if (!providesStreams()) return false;
@@ -200,8 +204,75 @@ final class StremioAddons {
         }
       }
     }
+    List<CatalogDef> catalogs = new ArrayList<>();
+    List<Object> catList = Json.arr(m.get("catalogs"));
+    if (catList != null) {
+      for (Object co : catList) {
+        Map<String, Object> c = Json.obj(co);
+        if (c == null) continue;
+        String ct = Json.str(c, "type");
+        String cid = Json.str(c, "id");
+        if (ct == null || ct.isBlank() || cid == null || cid.isBlank()) continue;
+        // Skip catalogs with a required extra (e.g. search-only catalogs that cannot be fetched directly).
+        boolean hasRequiredExtra = false;
+        List<Object> extra = Json.arr(c.get("extra"));
+        if (extra != null) {
+          for (Object eo : extra) {
+            Map<String, Object> em = Json.obj(eo);
+            if (em != null && Boolean.TRUE.equals(em.get("isRequired"))) { hasRequiredExtra = true; break; }
+          }
+        }
+        List<Object> extraReq = Json.arr(c.get("extraRequired"));
+        if (extraReq != null && !extraReq.isEmpty()) hasRequiredExtra = true;
+        if (hasRequiredExtra) continue;
+        String cname = Json.str(c, "name");
+        if (cname == null || cname.isBlank()) cname = cid;
+        catalogs.add(new CatalogDef(ct, cid, cname.trim()));
+      }
+    }
     String desc = Json.str(m, "description");
-    return new Addon(url, id, name, version, desc == null ? "" : desc, types, resources, streamTypes, idPrefixes, body);
+    return new Addon(url, id, name, version, desc == null ? "" : desc, types, resources, streamTypes, idPrefixes, catalogs, body);
+  }
+
+  /** Fetches a catalog page from an add-on ({@code /catalog/<type>/<id>.json}) and converts metas to cards. */
+  static List<MediaCatalog.MediaCard> fetchCatalog(Addon addon, CatalogDef cat) throws IOException {
+    String url = addon.baseUrl() + "/catalog/" + URLEncoder.encode(cat.type(), StandardCharsets.UTF_8).replace("+", "%20")
+        + "/" + URLEncoder.encode(cat.id(), StandardCharsets.UTF_8).replace("+", "%20") + ".json";
+    String body = fetchText(url);
+    Map<String, Object> root;
+    try {
+      root = Json.obj(Json.parse(body, MAX_BYTES));
+    } catch (Json.ParseException ex) {
+      throw new IOException("Invalid catalog JSON: " + ex.getMessage());
+    }
+    List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
+    List<MediaCatalog.MediaCard> out = new ArrayList<>();
+    if (metas == null) return out;
+    for (Object o : metas) {
+      Map<String, Object> mo = Json.obj(o);
+      if (mo == null) continue;
+      MediaCatalog.MediaCard card = Cinemeta.toCard(mo, cat.type());
+      if (card == null) {
+        // Fallback for non-IMDb add-on catalog items (e.g. Kitsu, TMDB, custom add-on IDs)
+        String id = Json.str(mo, "id");
+        String name = Json.str(mo, "name");
+        if (id == null || id.isBlank() || name == null || name.isBlank()) continue;
+        String poster = Json.str(mo, "poster");
+        String bg = Json.str(mo, "background");
+        if (poster != null && poster.startsWith("https://")) MediaCatalog.POSTERS.putIfAbsent(id, poster);
+        if (bg != null && bg.startsWith("https://")) MediaCatalog.BACKGROUNDS.putIfAbsent(id, bg);
+        boolean series = "series".equalsIgnoreCase(cat.type()) || "series".equalsIgnoreCase(Json.str(mo, "type"));
+        int h = id.hashCode();
+        java.awt.Color top = java.awt.Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
+        java.awt.Color bot = java.awt.Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
+        card = new MediaCatalog.MediaCard(id, name.trim(), series ? "Series" : "Movie", 0, "", "HD", "", "",
+            nz(Json.str(mo, "description")), null, null, null, 0.0, top, bot, null);
+        MediaCatalog.KNOWN.putIfAbsent(id, card);
+      }
+      out.add(card);
+      if (out.size() >= 30) break;
+    }
+    return out;
   }
 
   private static List<String> strings(List<Object> l) {

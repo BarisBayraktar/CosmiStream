@@ -242,6 +242,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var discoverType = "All"
     private var discoverSort = "Popular"
     private var discoverGenre = "All"
+    private var libraryScope = "All"
     private var libraryFilter = "All"
     private var librarySort = "Recent"
     private var profileEditMode = false
@@ -329,6 +330,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var watchedIds = mutableSetOf<String>()
     private var installedAddons = mutableSetOf("core.introdb", "core.stremio", "community.cinemeta")
     private var customAddonUrls = mutableSetOf<String>()
+    private var addonHomeRows: List<Pair<String, List<ShowItem>>> = emptyList()
+    private var addonHomeSection: LinearLayout? = null
+    private var addonHomeGen = 0
     private var settingsSearchQuery: String = ""
     private var marketEntries: List<AddonMarketplace.Entry>? = null
     private var marketError: String? = null
@@ -645,9 +649,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun isWatchedLocallyOrTrakt(item: ShowItem, season: Int = 0, episode: Int = 0): Boolean {
         if (watchedKey(item.id, season, episode) in watchedIds) return true
-        if (traktSignedIn()) {
-            val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
-            if (ref != null && Trakt.watched(this).isWatched(ref)) return true
+        val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
+        if (ref != null) {
+            if (traktSignedIn() && Trakt.watched(this).isWatched(ref)) return true
+            if (Trackers.anyConnected(this) && Trackers.isWatched(this, ref)) return true
         }
         return false
     }
@@ -656,9 +661,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val key = watchedKey(item.id, season, episode)
         if (watched) watchedIds.add(key) else watchedIds.remove(key)
         saveWatchedIds()
-        if (traktSignedIn()) {
-            val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
-            if (ref != null) Trakt.setWatched(this, listOf(ref), watched)
+        val ref = if (season > 0 && episode > 0) traktRefOf(item, season, episode) else traktRefOf(item)
+        if (ref != null) {
+            if (traktSignedIn()) Trakt.setWatched(this, listOf(ref), watched)
+            if (Trackers.anyConnected(this)) Trackers.setWatchedAll(this, listOf(ref), watched)
         }
     }
 
@@ -669,10 +675,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         for (ep in eps) {
             val key = watchedKey(item.id, ep.season, ep.episode)
             if (watched) watchedIds.add(key) else watchedIds.remove(key)
-            if (traktSignedIn()) traktRefOf(item, ep.season, ep.episode)?.let { refs += it }
+            traktRefOf(item, ep.season, ep.episode)?.let { refs += it }
         }
         saveWatchedIds()
-        if (refs.isNotEmpty()) Trakt.setWatched(this, refs, watched)
+        if (refs.isNotEmpty()) {
+            if (traktSignedIn()) Trakt.setWatched(this, refs, watched)
+            if (Trackers.anyConnected(this)) Trackers.setWatchedAll(this, refs, watched)
+        }
     }
 
     private fun episodeProgressFor(item: ShowItem, season: Int, episode: Int): Int {
@@ -1342,7 +1351,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 addView(contentView, contentLp)
                 val (rail, activeNav) = buildTvRail()
-                addView(rail, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.START))
+                addView(rail, FrameLayout.LayoutParams(tvRailWidthPx(), MATCH, Gravity.START))
                 post {
                     if (currentFocus == null) {
                         if (activeTab == Tab.HOME) contentView.requestFocus() else activeNav.requestFocus()
@@ -1387,9 +1396,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val rail = vbox().apply {
             background = collapsedBg
+            minimumWidth = collapsedW
             setPadding(dp(12), topInset + dp(24), dp(14), dp(22) + bottomInset)
             elevation = dpf(14f)
-            layoutParams = FrameLayout.LayoutParams(collapsedW, MATCH)
+            layoutParams = FrameLayout.LayoutParams(collapsedW, MATCH, Gravity.START)
         }
 
         val labelViews = mutableListOf<View>()
@@ -1425,6 +1435,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val brand = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(6), dp(26))
+            isClickable = true
+            setOnClickListener { setRailExpanded(!isExpanded) }
         }
         brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(28), dp(28)))
         val brandTitle = text("CosmiStream", 16f, Color.WHITE, tfBlack).apply {
@@ -2195,6 +2207,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             buildJellyfinHome(section)
             body.addView(section)
         }
+        val addonSec = vbox()
+        addonHomeSection = addonSec
+        buildAddonHomeSection(addonSec)
+        body.addView(addonSec)
+        if (customAddonUrls.isNotEmpty() && addonHomeRows.isEmpty() && addonHomeGen == 0) loadAddonHomeCatalogs()
         when (catalogState) {
             CatalogState.LOADING -> body.addView(loadingBlock("Loading popular titles from Cinemeta…"))
             CatalogState.FAILED -> {
@@ -2282,6 +2299,62 @@ class CosmiStreamActivity : AppCompatActivity() {
         return android.text.SpannableString(plain).apply {
             if (plain.startsWith("★")) {
                 setSpan(android.text.style.ForegroundColorSpan(highlightColor()), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
+
+    private fun buildAddonHomeSection(container: LinearLayout) {
+        container.removeAllViews()
+        for ((title, items) in addonHomeRows) {
+            if (items.isEmpty()) continue
+            container.addView(sectionTitle(title))
+            container.addView(posterRow(items))
+        }
+    }
+
+    private fun loadAddonHomeCatalogs() {
+        val gen = ++addonHomeGen
+        val urls = customAddonUrls.toList()
+        if (urls.isEmpty()) {
+            addonHomeRows = emptyList()
+            addonHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildAddonHomeSection(s) } }
+            return
+        }
+        netExecutor.execute {
+            val built = ArrayList<Pair<String, List<ShowItem>>>()
+            for (u in urls) {
+                if (gen != addonHomeGen || built.size >= 16) break
+                val rows = runCatching { AddonMarketplace.fetchAddonCatalogRows(u, maxCatalogs = 4) }.getOrNull().orEmpty()
+                for (r in rows) {
+                    if (built.size >= 16) break
+                    val items = r.items.map { m ->
+                        val si = ShowItem(
+                            id = m.id,
+                            title = m.name,
+                            type = m.type,
+                            year = m.year,
+                            rating = m.rating,
+                            genre = m.genre,
+                            synopsis = m.description,
+                            poster = m.poster,
+                            background = m.background,
+                            typeKnown = true
+                        )
+                        if (m.id !in knownItems) knownItems[m.id] = si
+                        si
+                    }
+                    if (items.isNotEmpty()) {
+                        val heading = if (r.title.equals(r.addonName, true)) r.title else "${r.title} · ${r.addonName}"
+                        built += heading to items
+                    }
+                }
+            }
+            mainHandler.post {
+                if (isDestroyed || gen != addonHomeGen) return@post
+                addonHomeRows = built
+                addonHomeSection?.takeIf { it.isAttachedToWindow }?.let { s ->
+                    rebuildKeepingFocus(s) { buildAddonHomeSection(s) }
+                }
             }
         }
     }
@@ -2893,6 +2966,58 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(results)
     }
 
+    /** Unified watch history (Trakt + alternative trackers + local watchedIds) for Library display. */
+    private fun allWatchHistory(): LinkedHashMap<String, TraktHistoryItem> {
+        val map = LinkedHashMap<String, TraktHistoryItem>()
+        fun merge(h: TraktHistoryItem) {
+            val prev = map[h.imdb]
+            map[h.imdb] = if (prev == null) h else TraktHistoryItem(
+                imdb = h.imdb,
+                type = if (prev.type == "series" || h.type == "series") "series" else "movie",
+                title = if (prev.title != prev.imdb) prev.title else h.title,
+                year = if (prev.year > 0) prev.year else h.year,
+                lastWatchedAt = maxOf(prev.lastWatchedAt, h.lastWatchedAt),
+                watchedEpisodes = maxOf(prev.watchedEpisodes, h.watchedEpisodes)
+            )
+        }
+        val tw = Trakt.watched(this)
+        for (h in tw.history) merge(h)
+        // Fallback for Trakt caches written before history metadata was stored
+        for (imdb in tw.movies) {
+            if (imdb !in map && MediaRef.isImdb(imdb)) {
+                val k = knownItems[imdb]
+                merge(TraktHistoryItem(imdb, "movie", k?.title ?: imdb, k?.year ?: 0, 0L, 1))
+            }
+        }
+        for ((imdb, eps) in tw.episodes) {
+            if (imdb !in map && MediaRef.isImdb(imdb)) {
+                val k = knownItems[imdb]
+                merge(TraktHistoryItem(imdb, "series", k?.title ?: imdb, k?.year ?: 0, tw.showsLastWatched[imdb] ?: 0L, eps.size))
+            }
+        }
+        for (h in Trackers.history(this)) merge(h)
+        // Local watchedIds
+        val localSeriesEps = LinkedHashMap<String, Int>()
+        for (k in watchedIds) {
+            val c = k.indexOf(':')
+            if (c > 0) {
+                val sid = k.substring(0, c)
+                if (MediaRef.isImdb(sid)) localSeriesEps[sid] = (localSeriesEps[sid] ?: 0) + 1
+            } else if (MediaRef.isImdb(k)) {
+                val item = knownItems[k]
+                merge(TraktHistoryItem(k, if (item?.isSeries == true) "series" else "movie", item?.title ?: k, item?.year ?: 0, 0L, 1))
+            }
+        }
+        for ((sid, cnt) in localSeriesEps) {
+            val item = knownItems[sid]
+            merge(TraktHistoryItem(sid, "series", item?.title ?: sid, item?.year ?: 0, 0L, cnt))
+        }
+        val sorted = map.values.sortedByDescending { it.lastWatchedAt }
+        val ordered = LinkedHashMap<String, TraktHistoryItem>()
+        for (h in sorted) ordered[h.imdb] = h
+        return ordered
+    }
+
     private fun buildLibrary(body: LinearLayout) {
         pageHeader(body, "Library", showBack = false)
         buildLocalSection(body)
@@ -2903,14 +3028,48 @@ class CosmiStreamActivity : AppCompatActivity() {
             buildJellyfinLibrarySection(section)
             body.addView(section)
         }
+        body.addView(hbox().apply {
+            setPadding(dp(20), 0, dp(20), dp(10))
+            addView(segmented(listOf("All", "History", "Watchlist"), libraryScope) { libraryScope = it; renderShell() })
+        })
         body.addView(filterBar(
             segmented(listOf("All", "Movies", "Series"), libraryFilter) { libraryFilter = it; renderShell() },
             sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() }
         ))
-        // Library stores bare ids; resolve each from what we know, and fetch Cinemeta meta for the rest.
+        val historyMap = allWatchHistory()
+        val candidateIds = LinkedHashSet<String>()
+        when (libraryScope) {
+            "History" -> candidateIds.addAll(historyMap.keys)
+            "Watchlist" -> candidateIds.addAll(libraryIds)
+            else -> {
+                candidateIds.addAll(libraryIds)
+                candidateIds.addAll(historyMap.keys)
+            }
+        }
         val missing = ArrayList<ShowItem>()
-        val all = libraryIds.map { id ->
-            knownItems[id] ?: itemForId(id).also { missing += it }
+        val all = candidateIds.map { id ->
+            val known = knownItems[id]
+            val hist = historyMap[id]
+            when {
+                known != null -> known
+                hist != null -> {
+                    val stub = ShowItem(
+                        id = hist.imdb,
+                        title = hist.title,
+                        type = if (hist.type == "series") "Series" else "Movie",
+                        year = hist.year,
+                        rating = "",
+                        genre = "",
+                        synopsis = "",
+                        poster = "https://images.metahub.space/poster/medium/${hist.imdb}/img",
+                        typeKnown = true
+                    )
+                    knownItems[id] = stub
+                    stub
+                }
+                else -> itemForId(id, poster = if (MediaRef.isImdb(id)) "https://images.metahub.space/poster/medium/$id/img" else null)
+                    .also { missing += it }
+            }
         }
         var items = all.filter {
             when (libraryFilter) {
@@ -2924,15 +3083,22 @@ class CosmiStreamActivity : AppCompatActivity() {
             "Title" -> items.sortedBy { it.title.lowercase() }
             "Rating" -> items.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             "Year" -> items.sortedByDescending { it.year }
-            else -> items.sortedWith(compareByDescending<ShowItem> { lastWatched[it.id] ?: 0L }.thenBy { it.title.lowercase() })
+            else -> items.sortedWith(
+                compareByDescending<ShowItem> { maxOf(historyMap[it.id]?.lastWatchedAt ?: 0L, lastWatched[it.id] ?: 0L) }
+                    .thenBy { it.title.lowercase() }
+            )
         }
         if (items.isEmpty()) {
-            body.addView(emptyState(R.drawable.ic_library, "Nothing here yet",
-                "Titles you add from a details page show up in $activeProfile's library."))
+            val emptyMsg = when (libraryScope) {
+                "History" -> "No watch history yet. Connect Trakt or Configure Trackers in Settings, or mark titles watched."
+                "Watchlist" -> "Titles you add from a details page show up in $activeProfile's watchlist."
+                else -> "Nothing here yet. Add titles with + or connect Trakt / Configure Trackers in Settings."
+            }
+            body.addView(emptyState(R.drawable.ic_library, "Nothing here yet", emptyMsg))
         } else {
             body.addView(posterGrid(items))
         }
-        for (stub in missing) {
+        for (stub in missing.take(20)) {
             fetchMeta(stub) { full, _ ->
                 if (full == null) return@fetchMeta
                 // Coalesce several arrivals into one re-render, and only while the library is on screen.
@@ -6652,6 +6818,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             SettingsNavItem(PAGE_TRAKT, R.drawable.ic_sync, "scrobble history watchlist up next sync") {
                 if (traktSignedIn()) "Connected" + (Trakt.username(this)?.let { " · $it" } ?: "") else "Scrobbling, history and watchlist"
             },
+            SettingsNavItem(PAGE_TRACKERS, R.drawable.ic_sync, "configure trackers trakt alternatives foss simkl mdblist letterboxd mediatracker ryot yamtrack watcharr webhook self-hosted scrobble history sync") {
+                val n = Trackers.connectedNames(this)
+                if (n.isNotEmpty()) n.joinToString(", ") else "FOSS & cloud trackers, Letterboxd, webhooks"
+            },
             SettingsNavItem(PAGE_YOUTUBE, R.drawable.ic_play, "yt-dlp sponsorblock quality episodes subscriptions") {
                 "${prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)}p · episodes and SponsorBlock"
             },
@@ -6694,6 +6864,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_SOURCES -> "Stremio add-ons, web sources and Live TV"
         PAGE_JELLYFIN -> "Browse and play media from your own Jellyfin server"
         PAGE_TRAKT -> "Two-way scrobbling, watched history and watchlist"
+        PAGE_TRACKERS -> "FOSS self-hosted & cloud watch trackers, Letterboxd and webhooks"
         PAGE_YOUTUBE -> "Verified channel episodes, quality and YouTube page"
         PAGE_WATCH_TOGETHER -> "Synchronized playback over the Syncplay protocol"
         PAGE_DOWNLOADS -> "Offline downloads, Wi-Fi policy and local files"
@@ -6791,6 +6962,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             PAGE_WATCH_TOGETHER -> buildWatchTogetherSettingsPage(body)
             PAGE_SYNC -> buildSyncRatingsPage(body)
             PAGE_TRAKT -> buildTraktPage(body)
+            PAGE_TRACKERS -> buildTrackersPage(body)
             PAGE_YOUTUBE -> buildYouTubeSettingsPage(body)
             PAGE_ABOUT -> buildAboutPage(body)
             PAGE_JELLYFIN -> buildJellyfinPage(body)
@@ -7157,6 +7329,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val added = customAddonUrls.add(manifestUrl)
         prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).apply()
         streamCache.clear()
+        loadAddonHomeCatalogs()
         val label = displayName?.takeIf { it.isNotBlank() } ?: runCatching { Uri.parse(manifestUrl).host }.getOrNull() ?: "Add-on"
         Toast.makeText(
             this,
@@ -7201,7 +7374,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Type / resource filter chips
         val filterScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = hbox().apply { setPadding(hMargin, 0, hMargin, dp(10)) }
-        val filterTypes = listOf("All", "Stream", "Catalog", "Subtitles", "Movie", "Series", "TV", "Anime")
+        val filterTypes = listOf("All", "Kodi", "Stream", "Catalog", "Subtitles", "Movie", "Series", "TV", "Anime")
         for (ft in filterTypes) {
             val active = ft == marketTypeFilter
             val chip = text(ft, 13f, if (active) onAccentColor() else textColor(), tfBold).apply {
@@ -7243,6 +7416,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val tf = marketTypeFilter.lowercase()
             val filtered = entries.filter { e ->
                 val matchesType = tf == "all" ||
+                    (tf == "kodi" && e.kodi) ||
                     e.types.any { it.equals(tf, ignoreCase = true) } ||
                     e.resources.any { it.equals(tf, ignoreCase = true) }
                 val matchesQuery = q.isEmpty() ||
@@ -7325,12 +7499,13 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val badges = hbox().apply { setPadding(0, dp(4), 0, 0) }
         val tagList = buildList {
+            if (entry.kodi) add("KODI")
             if (entry.official) add("OFFICIAL")
-            entry.resources.take(2).forEach { add(it.uppercase()) }
-            entry.types.take(2).forEach { add(it.uppercase()) }
+            entry.resources.filterNot { it.equals("kodi", true) }.take(2).forEach { add(it.uppercase()) }
+            entry.types.filterNot { it.equals("kodi", true) }.take(2).forEach { add(it.uppercase()) }
         }.distinct().take(4)
         tagList.forEachIndexed { idx, tag ->
-            badges.addView(text(tag, 10.5f, if (tag == "OFFICIAL") accentColor() else mutedColor(), tfBold).apply {
+            badges.addView(text(tag, 10.5f, if (tag == "OFFICIAL" || tag == "KODI") accentColor() else mutedColor(), tfBold).apply {
                 background = rounded(withAlpha(textColor(), 14), 6)
                 setPadding(dp(6), dp(2), dp(6), dp(2))
             }, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(5) })
@@ -7349,6 +7524,24 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         val actions = hbox().apply { setPadding(0, dp(10), 0, 0) }
+        if (entry.kodi) {
+            val openBtn = text("Open on Kodi.tv", 13.5f, onAccentColor(), tfBold).apply {
+                background = interactiveBg(accentColor(), 999)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                clickable(this) { openUrl(entry.configureUrl()) }
+            }
+            actions.addView(openBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            if (entry.transportUrl.endsWith(".zip", ignoreCase = true)) {
+                val dlBtn = text("Download ZIP", 13.5f, textColor(), tfBold).apply {
+                    background = interactiveBg(Color.TRANSPARENT, 999, outlineColor())
+                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    clickable(this) { openUrl(entry.transportUrl) }
+                }
+                actions.addView(dlBtn)
+            }
+            card.addView(actions)
+            return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+        }
         if (!entry.configurationRequired || installed) {
             val btnLabel = if (installed) "Uninstall" else "+ Install"
             val btn = text(btnLabel, 13.5f, if (installed) textColor() else onAccentColor(), tfBold).apply {
@@ -7360,6 +7553,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         customAddonUrls.remove(entry.transportUrl)
                         prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).apply()
                         streamCache.clear()
+                        loadAddonHomeCatalogs()
                         Toast.makeText(this@CosmiStreamActivity, "Removed ${entry.name}", Toast.LENGTH_SHORT).show()
                         renderShell()
                     } else {
@@ -7560,7 +7754,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (traktSignedIn()) "Connected" + (Trakt.username(this)?.let { " · $it" } ?: "") else "Scrobbling, history and watchlist",
                 R.drawable.ic_sync,
                 trailing = chevron()
-            ) { openSettings(PAGE_TRAKT) }
+            ) { openSettings(PAGE_TRAKT) },
+            row(
+                "Configure Trackers",
+                Trackers.connectedNames(this).takeIf { it.isNotEmpty() }?.joinToString(", ")
+                    ?: "MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks",
+                R.drawable.ic_sync,
+                trailing = chevron()
+            ) { openSettings(PAGE_TRACKERS) }
         ), hasIcons = true))
         body.addView(groupLabel("Ratings"))
         body.addView(group(listOf(
@@ -8264,10 +8465,13 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
         val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
+        val uploadedFile = java.io.File(filesDir, "live_uploaded.m3u")
         val refresh: () -> Unit = {
             if (showBack) renderLiveTv(onExit) else renderShell()
         }
-        if (savedUrl.isNotEmpty() && playlistLoadedFrom != savedUrl && playlistStatus == null) {
+        if (savedUrl == "local:m3u" && uploadedFile.isFile && playlistLoadedFrom != "local:m3u" && playlistStatus == null) {
+            loadLocalM3uText(uploadedFile.readText(Charsets.UTF_8), prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U")
+        } else if (savedUrl.startsWith("http") && playlistLoadedFrom != savedUrl && playlistStatus == null) {
             loadPlaylist(savedUrl) {
                 if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) refresh()
             }
@@ -8307,7 +8511,27 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         inputRow.addView(pill("Load", primary = true) { useUrl(urlField.text.toString().trim()) }, lp(WRAP, dp(52)) { marginStart = dp(10) })
         body.addView(inputRow)
-        body.addView(chipRow(filterChip("Preset: iptv-org Science", savedUrl == PRESET_PLAYLIST) { useUrl(PRESET_PLAYLIST) }).apply {
+        body.addView(chipRow(
+            filterChip("Upload M3U file", savedUrl == "local:m3u") {
+                onDocumentPicked = { uri ->
+                    if (uri != null) {
+                        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
+                        if (text.isNullOrBlank()) {
+                            Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
+                            runCatching { uploadedFile.writeText(text, Charsets.UTF_8) }
+                            prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
+                            loadLocalM3uText(text, name)
+                            refresh()
+                        }
+                    }
+                }
+                pickingDocument = true
+                pickDocument.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
+            },
+            filterChip("Preset: iptv-org Science", savedUrl == PRESET_PLAYLIST) { useUrl(PRESET_PLAYLIST) }
+        ).apply {
             setPadding(dp(20), dp(12), dp(20), dp(4))
         })
         playlistStatus?.let { body.addView(text(it, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(4), dp(24), 0) }) }
@@ -8373,6 +8597,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         return out
+    }
+
+    private fun loadLocalM3uText(text: String, name: String) {
+        val parsed = parseM3u(text)
+        playlistChannels = parsed
+        playlistLoadedFrom = "local:m3u"
+        playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels loaded from $name"
     }
 
     private fun loadPlaylist(url: String, onDone: () -> Unit) {
@@ -10627,6 +10858,43 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** App start: sync when signed in and the last sync is older than a few minutes. */
     private fun traktOnAppStart() {
         if (traktSignedIn() && System.currentTimeMillis() - Trakt.lastSync(this) > traktSyncMinMs) traktSync(interactive = false)
+        if (Trackers.anyConnected(this) && System.currentTimeMillis() - Trackers.lastSync(this) > traktSyncMinMs) trackersSync(interactive = false)
+    }
+
+    private var trackersSyncing = false
+    private var trackersStatus: Pair<String, Boolean>? = null
+    private var trackersSection: LinearLayout? = null
+
+    private fun onTrackersPage(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_TRACKERS
+
+    private fun refreshTrackersPage() {
+        if (isDestroyed || !onTrackersPage()) return
+        val section = trackersSection?.takeIf { it.isAttachedToWindow } ?: return
+        if (section.findFocus() is EditText) return
+        rebuildKeepingFocus(section) { buildTrackersContent(section) }
+    }
+
+    private fun trackersSync(interactive: Boolean) {
+        if (trackersSyncing || !Trackers.anyConnected(this)) return
+        trackersSyncing = true
+        if (interactive) { trackersStatus = "Syncing trackers…" to false; refreshTrackersPage() }
+        Trackers.syncAll(this) { outcome ->
+            trackersSyncing = false
+            if (isDestroyed) return@syncAll
+            if (outcome.data.watchlistIds.isNotEmpty()) {
+                var added = false
+                for (id in outcome.data.watchlistIds) if (libraryIds.add(id)) added = true
+                if (added) saveLibrary()
+            }
+            if (interactive || onTrackersPage()) {
+                trackersStatus = if (outcome.warning != null) outcome.warning to true else null
+            }
+            refreshTrackersPage()
+            if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) {
+                mainHandler.removeCallbacks(libraryRefresh)
+                mainHandler.postDelayed(libraryRefresh, 150L)
+            }
+        }
     }
 
     private fun refreshTraktPage() {
@@ -10649,6 +10917,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             refreshTraktPage()
             mainHandler.removeCallbacks(traktHomeRefresh)
             mainHandler.post(traktHomeRefresh)
+            if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) {
+                mainHandler.removeCallbacks(libraryRefresh)
+                mainHandler.postDelayed(libraryRefresh, 150L)
+            }
         }
     }
 
@@ -10683,10 +10955,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         Trakt.setWatchlistBase(this, m.snapshot - (m.addToTrakt - add.map { it.first }.toSet()))
     }
 
-    /** Library add / remove -> Trakt watchlist. */
+    /** Library add / remove -> Trakt & connected tracker watchlists. */
     private fun traktLibraryChanged(item: ShowItem, added: Boolean) {
-        if (!item.hasImdbId || !item.typeKnown || item.isSample || !traktSignedIn()) return
-        Trakt.setWatchlisted(this, item.id, item.stremioType, added)
+        if (!item.hasImdbId || !item.typeKnown || item.isSample) return
+        if (traktSignedIn()) Trakt.setWatchlisted(this, item.id, item.stremioType, added)
+        if (Trackers.anyConnected(this)) Trackers.setWatchlistedAll(this, item.id, item.stremioType, added)
     }
 
     private fun traktRefOf(item: ShowItem, season: Int? = null, episode: Int? = null): MediaRef? =
@@ -10749,6 +11022,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val v = !upNext.isChecked; upNext.isChecked = v; Trakt.setOption(ctx, Trakt.KEY_UP_NEXT_HOME, v)
                     },
                     ownAppRow,
+                    row("Configure Trackers", "FOSS & cloud trackers (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList)", R.drawable.ic_sync, trailing = chevron()) {
+                        openSettings(PAGE_TRACKERS)
+                    },
                     row("Disconnect", "Sign out and revoke CosmiStream's access", R.drawable.ic_close) {
                         AlertDialog.Builder(ctx)
                             .setTitle("Disconnect Trakt?")
@@ -10822,12 +11098,292 @@ class CosmiStreamActivity : AppCompatActivity() {
                         "Scan a QR code with your phone, approve, and type the code Trakt shows.", R.drawable.ic_link) { traktStartSignIn(otherDevice = true) }
                 }
                 rows += ownAppRow
+                rows += row("Configure Trackers", "FOSS & cloud trackers (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList)", R.drawable.ic_sync, trailing = chevron()) {
+                    openSettings(PAGE_TRACKERS)
+                }
                 body.addView(group(rows, hasIcons = true))
             }
         }
         traktStatus?.let { (msg, err) -> body.addView(note(msg, if (err) errorColor else mutedColor())) }
         body.addView(note("CosmiStream uses Trakt but is not endorsed or certified by Trakt."))
     }
+
+    // region Configure Trackers (FOSS & cloud alternatives)
+
+    private fun buildTrackersPage(body: LinearLayout) {
+        val section = vbox()
+        trackersSection = section
+        buildTrackersContent(section)
+        body.addView(section, lp(MATCH, WRAP))
+    }
+
+    private fun buildTrackersContent(body: LinearLayout) {
+        body.removeAllViews()
+        val ctx = this
+        val errorColor = Color.parseColor("#FF6B6B")
+        val connected = Trackers.connectedNames(ctx)
+        val last = Trackers.lastSync(ctx)
+        val syncSub = when {
+            trackersSyncing -> "Syncing…"
+            connected.isEmpty() -> "Connect any FOSS self-hosted or cloud tracker below"
+            last > 0 -> "Connected: ${connected.joinToString(", ")} · Last synced " +
+                android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase()
+            else -> "Connected: ${connected.joinToString(", ")} · Not synced yet"
+        }
+
+        body.addView(groupLabel("Sync Status"))
+        body.addView(group(listOf(
+            row("Sync all now", syncSub, R.drawable.ic_sync) {
+                if (Trackers.anyConnected(ctx)) trackersSync(interactive = true)
+                else toast("Connect a tracker below first")
+            },
+            row("Trakt",
+                if (traktSignedIn()) "Connected" + (Trakt.username(ctx)?.let { " as $it" } ?: "") + " · ${Trakt.watched(ctx).history.size} history titles"
+                else "OAuth PKCE scrobbling, watched history, watchlist and Up next",
+                R.drawable.ic_sync, trailing = chevron()) { openSettings(PAGE_TRAKT) }
+        ), hasIcons = true))
+
+        trackersStatus?.let { (msg, err) ->
+            body.addView(text(msg, 13.5f, if (err) errorColor else mutedColor(), tfRegular).apply {
+                setPadding(dp(24), dp(8), dp(24), dp(4))
+            })
+        }
+
+        body.addView(groupLabel("FOSS & Self-Hosted Trackers"))
+        body.addView(group(listOf(
+            row("MediaTracker · FOSS (MIT)",
+                if (Trackers.mediaTrackerConnected(ctx)) "Connected to ${Trackers.get(ctx, "mediatracker.url")}"
+                else "Self-hosted movie & TV tracker with full IMDb history & watchlist sync",
+                R.drawable.ic_sync, trailing = chevron()) { showMediaTrackerDialog() },
+            row("Ryot · FOSS (GPL-3.0)",
+                if (Trackers.ryotConnected(ctx)) "Connected" + (if (Trackers.get(ctx, "ryot.webhookUrl").isNotEmpty()) " · Sink webhook" else "") +
+                    (if (Trackers.get(ctx, "ryot.url").isNotEmpty()) " · GraphQL" else "")
+                else "Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history",
+                R.drawable.ic_sync, trailing = chevron()) { showRyotDialog() },
+            row("Yamtrack · FOSS (AGPL-3.0)",
+                if (Trackers.yamtrackConnected(ctx)) "Webhook active · ${Trackers.get(ctx, "yamtrack.webhookUrl").take(38)}…"
+                else "Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL",
+                R.drawable.ic_sync, trailing = chevron()) { showYamtrackDialog() },
+            row("Watcharr · FOSS (MIT)",
+                if (Trackers.watcharrConnected(ctx)) "Connected to ${Trackers.get(ctx, "watcharr.url")}"
+                else "Lightweight self-hosted watched list — syncs watched & planned titles",
+                R.drawable.ic_sync, trailing = chevron()) { showWatcharrDialog() },
+            row("Custom Scrobble Webhook · FOSS / Self-Hosted",
+                if (Trackers.webhookConnected(ctx)) "Active (${if (Trackers.get(ctx, "webhook.format").equals("json", true)) "CosmiStream JSON" else "Jellyfin Webhook"})"
+                else "Send play/pause/stop & watched events to any self-hosted server or Home Assistant",
+                R.drawable.ic_link, trailing = chevron()) { showWebhookDialog() }
+        ), hasIcons = true))
+
+        body.addView(groupLabel("Cloud Trackers"))
+        body.addView(group(listOf(
+            row("Letterboxd",
+                if (Trackers.letterboxdConnected(ctx)) "Connected as @${Trackers.get(ctx, "letterboxd.username")} · public diary RSS"
+                else "Sync your public Letterboxd diary RSS feed by username into Library",
+                R.drawable.ic_movie, trailing = chevron()) { showLetterboxdDialog() },
+            row("Simkl",
+                if (Trackers.simklConnected(ctx)) "Connected" + (Trackers.get(ctx, "simkl.user").takeIf { it.isNotEmpty() }?.let { " as $it" } ?: "")
+                else "Movies, TV shows & anime tracker with PIN sign-in, history & scrobbling",
+                R.drawable.ic_sync, trailing = chevron()) { showSimklDialog() },
+            row("MDBList",
+                if (Trackers.mdblistConnected(ctx)) "Connected" + (Trackers.get(ctx, "mdblist.user").takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
+                else "Watched history & watchlist sync using your personal MDBList API key",
+                R.drawable.ic_star, trailing = chevron()) { showMdblistDialog() }
+        ), hasIcons = true))
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun trackerDialogInput(hint: String, initial: String, password: Boolean = false): EditText =
+        EditText(this).apply {
+            this.hint = hint
+            setText(initial)
+            setSingleLine(true)
+            inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+
+    private fun showMediaTrackerDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val urlIn = trackerDialogInput("Server URL (https://mediatracker.example.com)", Trackers.get(ctx, "mediatracker.url"))
+        val tokIn = trackerDialogInput("Application Token", Trackers.get(ctx, "mediatracker.token"))
+        col.addView(urlIn); col.addView(tokIn)
+        val b = AlertDialog.Builder(ctx).setTitle("MediaTracker (FOSS)").setView(col)
+            .setPositiveButton("Connect") { _, _ ->
+                Trackers.connectMediaTracker(ctx, urlIn.text.toString(), tokIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("MediaTracker connected"); refreshTrackersPage(); trackersSync(true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.mediaTrackerConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectMediaTracker(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showRyotDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val whIn = trackerDialogInput("Jellyfin Sink Webhook URL (https://ryot…/_i/slug)", Trackers.get(ctx, "ryot.webhookUrl"))
+        val srvIn = trackerDialogInput("Optional Server URL (for GraphQL history)", Trackers.get(ctx, "ryot.url"))
+        val tokIn = trackerDialogInput("Optional API Token", Trackers.get(ctx, "ryot.token"))
+        col.addView(whIn); col.addView(srvIn); col.addView(tokIn)
+        val b = AlertDialog.Builder(ctx).setTitle("Ryot (FOSS)").setView(col)
+            .setPositiveButton("Save") { _, _ ->
+                Trackers.connectRyot(ctx, whIn.text.toString(), srvIn.text.toString(), tokIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("Ryot saved"); refreshTrackersPage(); trackersSync(true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.ryotConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectRyot(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showYamtrackDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val whIn = trackerDialogInput("Jellyfin Webhook URL (https://…/webhook/jellyfin/token)", Trackers.get(ctx, "yamtrack.webhookUrl"))
+        col.addView(whIn)
+        val b = AlertDialog.Builder(ctx).setTitle("Yamtrack (FOSS)").setView(col)
+            .setPositiveButton("Save") { _, _ ->
+                Trackers.connectYamtrack(ctx, whIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("Yamtrack webhook saved"); refreshTrackersPage() }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.yamtrackConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectYamtrack(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showWatcharrDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val urlIn = trackerDialogInput("Server URL (https://watcharr.example.com)", Trackers.get(ctx, "watcharr.url"))
+        val userIn = trackerDialogInput("Username", Trackers.get(ctx, "watcharr.user"))
+        val passIn = trackerDialogInput("Password (exchanged for token, never stored)", "", password = true)
+        val tokIn = trackerDialogInput("Or existing JWT token", Trackers.get(ctx, "watcharr.token"))
+        col.addView(urlIn); col.addView(userIn); col.addView(passIn); col.addView(tokIn)
+        val b = AlertDialog.Builder(ctx).setTitle("Watcharr (FOSS)").setView(col)
+            .setPositiveButton("Sign in") { _, _ ->
+                Trackers.connectWatcharr(ctx, urlIn.text.toString(), userIn.text.toString(), passIn.text.toString(), tokIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("Watcharr connected"); refreshTrackersPage(); trackersSync(true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.watcharrConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectWatcharr(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showWebhookDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val urlIn = trackerDialogInput("Webhook URL", Trackers.get(ctx, "webhook.url"))
+        val tokIn = trackerDialogInput("Optional Bearer Token", Trackers.get(ctx, "webhook.token"))
+        val fmtCheck = android.widget.CheckBox(ctx).apply {
+            text = "Use CosmiStream JSON format (unchecked = Jellyfin Webhook)"
+            isChecked = Trackers.get(ctx, "webhook.format").equals("json", true)
+        }
+        col.addView(urlIn); col.addView(tokIn); col.addView(fmtCheck)
+        val b = AlertDialog.Builder(ctx).setTitle("Custom Scrobble Webhook").setView(col)
+            .setPositiveButton("Save") { _, _ ->
+                Trackers.connectWebhook(ctx, urlIn.text.toString(), tokIn.text.toString(), if (fmtCheck.isChecked) "json" else "jellyfin") { err ->
+                    if (err != null) toast(err) else { toast("Webhook saved"); refreshTrackersPage() }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.webhookConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectWebhook(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showLetterboxdDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val userIn = trackerDialogInput("Letterboxd username (public profile)", Trackers.get(ctx, "letterboxd.username"))
+        col.addView(userIn)
+        val b = AlertDialog.Builder(ctx).setTitle("Letterboxd")
+            .setMessage("Syncs your public Letterboxd diary RSS feed into Library.")
+            .setView(col)
+            .setPositiveButton("Connect") { _, _ ->
+                Trackers.connectLetterboxd(ctx, userIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("Letterboxd connected"); refreshTrackersPage(); trackersSync(true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.letterboxdConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectLetterboxd(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showSimklDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val cidIn = trackerDialogInput("Simkl App Client ID", Trackers.get(ctx, "simkl.clientId"))
+        val tokIn = trackerDialogInput("Access Token (or leave blank to use PIN)", Trackers.get(ctx, "simkl.accessToken"))
+        col.addView(cidIn); col.addView(tokIn)
+        val b = AlertDialog.Builder(ctx).setTitle("Simkl")
+            .setMessage("Enter your Simkl Client ID (from simkl.com/settings/developer/new) to sign in with a PIN, or paste an Access Token.")
+            .setView(col)
+            .setPositiveButton("Connect / Get PIN") { _, _ ->
+                val cid = cidIn.text.toString().trim()
+                val tok = tokIn.text.toString().trim()
+                if (tok.isNotEmpty()) {
+                    Trackers.saveSimklToken(ctx, cid, tok) { err ->
+                        if (err != null) toast(err) else { toast("Simkl connected"); refreshTrackersPage(); trackersSync(true) }
+                    }
+                } else {
+                    Trackers.startSimklPin(cid) { pin, err ->
+                        if (err != null || pin == null) { toast(err ?: "Simkl error"); return@startSimklPin }
+                        AlertDialog.Builder(ctx).setTitle("Simkl PIN: ${pin.userCode}")
+                            .setMessage("Open ${pin.verificationUrl} and enter code ${pin.userCode}, then tap \"I approved it\".")
+                            .setPositiveButton("I approved it") { _, _ ->
+                                Trackers.checkSimklPin(ctx, cid, pin.userCode) { ok, perr ->
+                                    if (ok) { toast("Simkl connected"); refreshTrackersPage(); trackersSync(true) }
+                                    else toast(perr ?: "Not approved yet — try again")
+                                }
+                            }
+                            .setNeutralButton("Open simkl.com/pin") { _, _ -> openUrl(pin.verificationUrl) }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.simklConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectSimkl(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    private fun showMdblistDialog() {
+        val ctx = this
+        val col = vbox().apply { setPadding(dp(20), dp(10), dp(20), 0) }
+        val keyIn = trackerDialogInput("Personal MDBList API Key", Trackers.get(ctx, "mdblist.apiKey"))
+        col.addView(keyIn)
+        val b = AlertDialog.Builder(ctx).setTitle("MDBList")
+            .setMessage("Find your personal API key at mdblist.com/preferences.")
+            .setView(col)
+            .setPositiveButton("Connect") { _, _ ->
+                Trackers.connectMdblist(ctx, keyIn.text.toString()) { err ->
+                    if (err != null) toast(err) else { toast("MDBList connected"); refreshTrackersPage(); trackersSync(true) }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (Trackers.mdblistConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
+            Trackers.disconnectMdblist(ctx); refreshTrackersPage()
+        }
+        b.show()
+    }
+
+    // endregion
 
     private fun traktIsTv(): Boolean = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
 
@@ -11353,9 +11909,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 scrobbling = true
                 everScrobbled = true
                 Trakt.scrobble(this@CosmiStreamActivity, "start", r, progress())
+                Trackers.scrobbleAll(this@CosmiStreamActivity, "start", r, progress())
             } else if (!playing && scrobbling) {
                 scrobbling = false
                 Trakt.scrobble(this@CosmiStreamActivity, "pause", r, progress())
+                Trackers.scrobbleAll(this@CosmiStreamActivity, "pause", r, progress())
             }
         }
 
@@ -11365,6 +11923,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (!everScrobbled) return
             scrobbling = false
             Trakt.scrobble(this@CosmiStreamActivity, "stop", r, progress())
+            Trackers.scrobbleAll(this@CosmiStreamActivity, "stop", r, progress())
         }
     }
 
@@ -11738,6 +12297,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_WATCH_TOGETHER = "Watch Together"
         private const val PAGE_SYNC = "Sync & Ratings"
         private const val PAGE_TRAKT = "Trakt"
+        private const val PAGE_TRACKERS = "Configure Trackers"
         private const val PAGE_YOUTUBE = "YouTube"
         private const val PAGE_ABOUT = "About"
         private const val PAGE_JELLYFIN = "Jellyfin"
@@ -11768,7 +12328,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.3.0"
+        private const val CURRENT_VERSION = "0.3.1"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)
