@@ -34,6 +34,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - [Settings reference](#settings-reference)
 - [Android and Android TV](#android-and-android-tv)
 - [Files and privacy](#files-and-privacy)
+- [Security](#security)
 - [Building from source](#building-from-source)
 - [Self-hosted notifier](#self-hosted-notifier-new-episodes--releases)
 - [Automated builds and releases](#automated-builds-and-releases)
@@ -67,7 +68,9 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   archives and native `stremio://` links); installed catalog add-ons automatically appear as rows on Home.
 - **Yours:** local profiles with built-in profile pictures or your own photo, 8 themes plus custom JSON themes,
   a redesigned theme-aware file picker on desktop, interface zoom and text size, backup and restore.
-- **Private:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
+- **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
+  On GNU/Linux, CloudStream and Kodi add-ons run in a sandbox without access to your home folder, and desktop
+  updates are only installed when their release signature verifies (see [Security](#security)).
 
 ## Installation
 
@@ -87,6 +90,10 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **Java 17 or newer** for the AppImage (the Flatpak bundles its own runtime).
 - **mpv** for playback (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** works as
   an automatic fallback or as the chosen player.
+- **bubblewrap** (`bwrap`, recommended for the AppImage) so CloudStream and Kodi add-ons run sandboxed. Most
+  distributions already ship it with Flatpak; the Flatpak build uses its own sub-sandbox instead. Without it,
+  add-ons still work but run unsandboxed and the app tells you once.
+- **Python 3** (`/usr/bin/python3`) for Kodi add-ons on desktop.
 - Works on both **X11** and **Wayland** (native Wayland and XWayland):
   - **Inside CosmiStream (X11 / XWayland):** embeds mpv directly inside the CosmiStream window.
   - **Native Wayland window (Settings → Player → Video Window, or automatic fallback on pure Wayland without XWayland):**
@@ -100,7 +107,8 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 ```
 
 The desktop app checks CodeFloe for updates on start (Settings → About). The AppImage updates itself in place;
-the Flatpak downloads the new bundle.
+the Flatpak downloads and installs the new bundle. Since 0.3.7 an update is only installed after its
+`SHA256SUMS` file's Ed25519 signature and the download's SHA-256 both verify.
 
 ## Getting started
 
@@ -192,7 +200,8 @@ fullscreen. The controls hide after three seconds without mouse movement and com
 
 **Live TV** lists free channels by **Countries** and **Categories** (lists by iptv-org), your **Favourites**,
 **Pluto TV**, and **My playlist** for your own M3U / M3U8 playlist URLs, **uploaded local `.m3u` / `.m3u8`
-files** (*Upload M3U*), and XMLTV EPG. *Add stream URL* plays any live stream. Geo-blocked and part-time channels
+files** (*Upload M3U*), and XMLTV EPG (plain or gzipped, streamed while parsing, so large multi-day guides of
+several hundred MB work). *Add stream URL* plays any live stream. Geo-blocked and part-time channels
 can be hidden. In the player, live streams support timeshift (*GO LIVE* / **L**), channel surfing (**N / P**,
 **PgUp / PgDn**) and the channel guide (**G**). CosmiStream does not bundle channel lists or provider credentials.
 
@@ -209,6 +218,8 @@ Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and 
 **Syncplay** protocol. Set a server (the public `syncplay.pl:8999` or your own), a room name (*Random* creates one,
 *Copy* shares it), a display name and an optional password on the **Watch Together** page, or join from the
 player's *Watch Together* button. *Auto-Join on Play* connects to the room whenever you start a video.
+The connection is upgraded to TLS when the server supports it (`syncplay.pl` does), and **Hide what I'm
+watching** sends a generic title instead of the real one. Only the file name, never a full URL or path, is shared.
 
 ### Downloads and local files
 
@@ -308,7 +319,11 @@ Metacritic), RPDB / Fanart.tv posters and per-title overrides from the title pag
 
 **Backup and restore & file picker.** Settings → About exports profiles, library, watched status, themes, add-ons
 and settings to a portable JSON file, restores backups made on desktop or Android, and keeps up to five automatic
-local snapshots (daily, weekly or on every start). All desktop file open / save / upload dialogs use a custom
+local snapshots (daily, weekly or on every start). Since 0.3.7 backups also contain your **CloudStream repositories
+and plugins** and **Kodi add-ons** (ZIPs up to 16 MB are embedded; larger repo-installed ones are downloaded again).
+Because add-ons run code, restoring lists every plugin and add-on with its download host and only installs the
+ones you keep ticked; settings that run commands or scripts (custom player command, VapourSynth script) are never
+restored. Backups contain your add-on URLs (which often include debrid keys) and IPTV logins, so keep them private. All desktop file open / save / upload dialogs use a custom
 theme-aware file picker with a Places sidebar, live filter search and drag-and-drop.
 
 ## Android and Android TV
@@ -353,12 +368,33 @@ CosmiStream has no account, ads, analytics or telemetry. On GNU/Linux everything
 | `backups/` | Automatic backups |
 | `marketplace-*.json`, `marketplace-kodi.xml` | Marketplace catalog cache (Stremio & Kodi) |
 
+On desktop the config folder is private to your user (mode 700) and files holding keys or tokens are mode 600.
+On Android, add-on URLs, IPTV logins and the Watch Together password are kept out of Android's cloud backup and
+device transfer, and tokens are stripped from log messages.
+
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
 TMDB / MDBList / Fanart.tv when you add their keys, Trakt (ratings, comments and related titles; your account only
 if you sign in), any alternative watch trackers you connect (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd
 RSS, Simkl, MDBList or custom webhooks), YouTube (via yt-dlp / NewPipeExtractor), SponsorBlock, subtitle add-ons,
-iptv-org and Pluto TV for Live TV, CodeFloe for update checks, and BitTorrent peers when you stream a torrent.
+iptv-org and Pluto TV for Live TV, CodeFloe for update checks, the Syncplay server you choose for Watch Together,
+and BitTorrent peers when you stream a torrent. Torrent peers see your IP address (a VPN is recommended), and
+UPnP / NAT-PMP router port mapping is off unless you enable it.
+
+## Security
+
+- **Add-on sandbox (GNU/Linux):** CloudStream `.cs3` plugins run in a separate worker process and Kodi add-ons in
+  a separate Python process. With **bubblewrap** (AppImage) or `flatpak-spawn --sandbox` (Flatpak) they get the
+  network but no access to your home folder, CosmiStream's tokens or D-Bus. Settings → Add-ons → **Plugin
+  sandbox** shows the active mode. Everything they return (stream URLs, headers, subtitles) is validated.
+- **Add-on trust:** adding a CloudStream repository or installing a Kodi ZIP asks for confirmation once, plugins
+  are only downloaded over HTTPS, and each installed `.cs3` is pinned by SHA-256 and checked before it loads. Kodi
+  add-on dependencies are listed for approval before they are installed.
+- **Signed updates:** every release ships `SHA256SUMS` and `SHA256SUMS.sig` (Ed25519). The desktop updater checks
+  both against the public key built into the app; Android updates are protected by the APK signing key.
+- **Network:** add-ons can't redirect requests into your local network, Jellyfin and Kodi credentials never follow
+  redirects, magnet links and links from other apps ask before playing, and mpv always verifies TLS certificates.
+- **Reporting:** please report security issues privately via the CodeFloe or GitHub repository.
 
 ## Building from source
 
@@ -424,7 +460,9 @@ docker run -d -e NOTIFIER_TOKEN="$(openssl rand -hex 32)" -v cosmistream-notifie
   -p 127.0.0.1:8080:8080 cosmistream-notifier
 ```
 
-Put it behind a TLS reverse proxy and enter its URL and token in the app. See
+Put it behind a TLS reverse proxy and enter its URL and token in the app. Each device also registers its own
+random key, so other token holders can't change or remove its subscription; push endpoints must be public HTTPS
+hosts, and `/test` is rate-limited. See
 [`notifier/README.md`](notifier/README.md) for configuration, the HTTP API and the payload format.
 
 ## Automated builds and releases
@@ -432,10 +470,12 @@ Put it behind a TLS reverse proxy and enter its URL and token in the app. See
 `.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a
 GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes and pull
 requests. In CI, set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three signing
-secrets above; the R8 mapping file is uploaded as an artifact for deobfuscating crash traces.
+secrets above; the R8 mapping file is uploaded as an artifact for deobfuscating crash traces. All actions are pinned
+to commit SHAs, and appimagetool and the AppImage runtime are pinned and checksum-verified.
 
-Tags matching `v*` publish the artifacts to the GitHub Release, and the same job mirrors them to the matching
-[CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source for Obtainium and
+Tags matching `v*` sign a `SHA256SUMS` file with the `COSMISTREAM_UPDATE_SIGNING_KEY` secret (Ed25519, PKCS#8 PEM;
+the release fails without it) and publish it, its `SHA256SUMS.sig` and the artifacts to the GitHub Release, and
+the same job mirrors them to the matching [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases) (the source for Obtainium and
 Barış' F-Droid Repo) via `packaging/forgejo-release.sh`, creating the release if needed. To stay well within
 CodeFloe's attachment quota, the primary assets (ARM APKs, AppImage, Flatpak and notifier jar) are uploaded
 directly to CodeFloe for the latest 3 releases, while the larger universal and x86/x86_64 APKs—and attachments
