@@ -157,7 +157,7 @@ dependencies {
     // Exposed at compile time for CsEngine / CsGate / CloudflareKiller (NiceHttp pulls okhttp3).
     implementation("com.github.Blatzar:NiceHttp:0.4.18")
     // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.1")
     // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
