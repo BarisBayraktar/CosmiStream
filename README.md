@@ -43,13 +43,17 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 
 ## Highlights
 
-- **One library for everything:** Stremio-compatible add-ons you install yourself, torrents streamed while
-  they download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV,
-  Pluto TV and official full episodes from verified YouTube channels.
-- **A real player:** mpv embedded in the window on X11/XWayland or running natively on Wayland with
-  fractional scaling, VRR and Wayland HDR (VLC as fallback, or any external player you choose), with
-  track selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling and
-  torrent peer health.
+- **One library for everything:** Stremio-compatible add-ons, **CloudStream `.cs3` repositories & plugins**
+  (running natively on Android and via a dex2jar bridge on GNU/Linux with direct streams in Sources), Kodi add-on
+  & repository ZIPs (with an in-app Kodi browser & Python runtime on desktop), torrents streamed while they
+  download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV, Pluto TV and
+  official full episodes from verified YouTube channels.
+- **A real player with GPU upscaling:** mpv embedded in the window on X11/XWayland or running natively on Wayland
+  with fractional scaling, VRR and Wayland HDR (VLC as fallback, or any external player you choose), with track
+  selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling, torrent peer
+  health, **18 GLSL upscaling & sharpening presets** (NVIDIA NIS, ArtCNN neural upscaling, Sony Reality Creation
+  XR-style, AMD CAS, Anime4K v4, FSRCNNX) on both Desktop and Android, and an optional **VapourSynth / NVIDIA
+  RTX VSR (`.vpy`)** filter hook on Linux.
 - **Sync & Watch Trackers:** Trakt scrobbling, full watch history right in Library, two-way watchlist and
   Up next — plus **Configure Trackers** for FOSS self-hosted trackers (**MediaTracker**, **Ryot**, **Yamtrack**,
   **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**, **MDBList**);
@@ -171,8 +175,13 @@ fullscreen. The controls hide after three seconds without mouse movement and com
   prompt, auto-skip or be off (Settings → Player).
 - **Up Next:** a countdown card for the next episode with *Play now* / *Cancel*.
 - **Torrents:** live peer health (signal, peers / seeds, swarm, ↓ / ↑ speed, progress, availability).
-- **HDR:** native HDR10 / HLG / Dolby Vision passthrough, HDR10 fallback or SDR tone mapping
-  (Settings → Player → HDR Negotiation Policy).
+- **HDR & GPU Upscaling:** native HDR10 / HLG / Dolby Vision passthrough, HDR10 fallback or SDR tone mapping
+  (Settings → Player → HDR Negotiation Policy), plus one-click **GLSL Upscaling Shaders** (NVIDIA NIS, ArtCNN HQ /
+  Denoise+Sharpen / Fast, Sony Reality Creation Balanced / Cinema HQ, AMD CAS, Anime4K v4, FSRCNNX) and an
+  optional **Custom VapourSynth / NVIDIA RTX VSR (`.vpy`)** hook on GNU/Linux.
+- **Streaming & Torrent tuning:** Settings → Streaming configures local streaming server URLs (with live
+  Online/Offline checks), HTTPS endpoint mode, disk & mpv read-ahead cache budget, libtorrent peer profile
+  (`Default`, `Soft`, `Fast`, `Ultra Fast`, `Custom`) and decode / transcode profile.
 - **Which player:** Settings → Player → *Video player* chooses **Built-in (mpv)** (default, VLC fallback),
   **Built-in (VLC)** or an **External player** (mpv, VLC, Celluloid, Haruna or a custom command with `{url}` and
   `{title}`). The built-in players keep the controls, Trakt scrobbling, resume and Up Next; external players only
@@ -269,7 +278,8 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 | Group | Section | What it holds |
 | --- | --- | --- |
 | Preferences | **Interface** | UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), privacy |
-| | **Player** | Video player choice and window (X11/XWayland embedded, Native Wayland HDR/VRR, or separate window), skip segments, Up Next, HDR policy, controls style |
+| | **Player** | Video player choice and window (X11/XWayland embedded, Native Wayland HDR/VRR, or separate window), Playback toggles (surround sound, hardware decoding, pause on minimize), Desktop app options, skip segments (intro/recap/credits), Up Next countdown, HDR policy, controls style, GLSL upscaling shaders and VapourSynth (`.vpy`) |
+| | **Streaming** | Local streaming server URLs with live Online/Offline probe, HTTPS endpoint, cache size, libtorrent peer profile (Default / Soft / Fast / Ultra Fast / Custom) and transcode profile |
 | | **Subtitles** | Preferred languages, auto-load, subtitle sources |
 | | **Metadata** | Primary providers per movies / series / anime, language, artwork, API keys |
 | | **Sync & Ratings** | Rating sources (MDBList, episode ratings), Trakt & Configure Trackers shortcuts |
@@ -305,16 +315,20 @@ theme-aware file picker with a Places sidebar, live filter search and drag-and-d
 
 The Android app covers the same ground: Home (including **installed add-on catalog rows**), Discover, Library
 (with `All | History | Watchlist` filters showing full Trakt & tracker watch history), Calendar, title pages with
-streams, the mpv-based player (tracks, online subtitles, skip intro, SponsorBlock), Stremio-compatible add-ons
-(with native `stremio://` link handling), **Community & Kodi Marketplace** plus **Upload Kodi ZIP**, torrents,
-Jellyfin, Live TV (with **local M3U/M3U8 file upload**) and Pluto TV, official YouTube episodes (via
-NewPipeExtractor) and a YouTube page, **Trakt** and **Configure Trackers** (MediaTracker, Ryot, Yamtrack,
-Watcharr, Custom Webhook, Letterboxd, Simkl, MDBList), Watch Together, profiles with built-in pictures, backups
-and **Sources** (Web Sources). Settings matches Desktop with search, grouped cards and a two-pane split on tablets
-and TV. Android TV uses a dedicated **cinema TV UI** (expandable left icon rail, full-bleed hero with live focus
-preview, Top 10 Today row, 16:9 Continue Watching cards), publishes to the Android TV home screen (channels and
-Watch Next), and receives release notifications from your [self-hosted notifier](#self-hosted-notifier-new-episodes--releases)
-over UnifiedPush. No Google services are required.
+streams, the mpv-based player (tracks, online subtitles, skip intro / recap / credits, Up Next countdown,
+SponsorBlock, HDR policy and **all 18 GLSL upscaling shaders** — NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD
+CAS, Anime4K, FSRCNNX), Stremio-compatible add-ons (with native `stremio://` link handling), **CloudStream
+repositories & `.cs3` plugins** (running natively via DexClassLoader with WebView Cloudflare solving and SNI
+bypass), **Community & Kodi Marketplace** plus **Upload Kodi ZIP**, torrents (with **Settings → Streaming**
+server status, cache size, torrent profiles and transcode options), Jellyfin, Live TV (with **local M3U/M3U8 file
+upload**) and Pluto TV, official YouTube episodes (via NewPipeExtractor) and a YouTube page, **Trakt** and
+**Configure Trackers** (MediaTracker, Ryot, Yamtrack, Watcharr, Custom Webhook, Letterboxd, Simkl, MDBList), Watch
+Together, profiles with built-in pictures, backups and **Sources** (Web Sources). Settings matches Desktop with
+search, grouped cards and a two-pane split on tablets and TV. Android TV uses a dedicated **cinema TV UI**
+(expandable left icon rail, full-bleed hero with live focus preview, Top 10 Today row, 16:9 Continue Watching
+cards), publishes to the Android TV home screen (channels and Watch Next), and registers cleanly with
+**UnifiedPush** distributors (**Sunup**, ntfy, NextPush) for release notifications from your
+[self-hosted notifier](#self-hosted-notifier-new-episodes--releases). No Google services are required.
 
 ## Files and privacy
 

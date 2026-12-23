@@ -146,7 +146,7 @@ internal object ReleaseNotifications {
 
     enum class Mode { OFF, PUSH, LOCAL }
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     /** Notifier requests, in order. */
     private val syncExecutor = Executors.newSingleThreadExecutor()
     /** Poster downloads + posting, apart from sync so a slow image never delays registration. */

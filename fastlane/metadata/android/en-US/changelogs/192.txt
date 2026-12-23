@@ -1,0 +1,3 @@
+- CloudStream .cs3 repositories and plugins on Android (DexClassLoader + WebView Cloudflare solver + SNI bypass) and Desktop
+- UnifiedPush fix: direct registration with Sunup (P-256 VAPID key), ntfy and NextPush plus R8 keep rules
+- Settings parity with Desktop: Playback toggles, Skip Intro/Recap/Credits, Up Next countdown, HDR policy, 18 GLSL upscaling shaders (NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD CAS, Anime4K, FSRCNNX) and Streaming settings (server probe, cache, torrent profiles, transcode)

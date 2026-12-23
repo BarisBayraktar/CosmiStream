@@ -1,7 +1,7 @@
 package app.cosmistream.android
 
 import android.content.Context
-import `is`.xyz.mpv.MPVLib
+import dev.jdtech.mpv.MPVLib
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

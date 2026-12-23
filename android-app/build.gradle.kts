@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 18
+val baseVersionCode = 19
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -25,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.3.4"
+        versionName = "0.3.5"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -149,11 +149,13 @@ dependencies {
     }
     // CloudStream plugins (.cs3): the CloudStream library they are compiled against (MainAPI, extractors, NiceHttp,
     // Jsoup, Jackson, coroutines). Plugins are loaded with DexClassLoader by app/cosmistream/android/cs/CsEngine.
-    implementation("com.github.recloudstream.cloudstream:library-android:master-e873fe0c2e-1") {
+    implementation("com.github.recloudstream.cloudstream:library-android:v4.8.0") {
         // The app's own NewPipeExtractor (TeamNewPipe, above) and full protobuf runtime serve the library too.
         exclude(group = "com.github.teamnewpipe")
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
+    // Exposed at compile time for CsEngine / CsGate / CloudflareKiller (NiceHttp pulls okhttp3).
+    implementation("com.github.Blatzar:NiceHttp:0.4.18")
     // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).

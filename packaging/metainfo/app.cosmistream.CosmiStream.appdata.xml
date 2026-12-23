@@ -8,11 +8,13 @@
   <description>
     <p>
       CosmiStream is a libre (GPLv3+), privacy-first media center for GNU/Linux,
-      Android, and Android TV. It brings Stremio-compatible add-ons, torrents,
-      Jellyfin, local files, Live TV (with M3U URL &amp; file upload), official
-      YouTube content, Watch Together (Syncplay), a 10-foot Cinema TV UI, and
-      Trakt plus FOSS/cloud watch trackers (MediaTracker, Ryot, Yamtrack,
-      Watcharr, Letterboxd, Simkl, MDBList, webhooks) together in one player.
+      Android, and Android TV. It brings Stremio-compatible add-ons, CloudStream
+      .cs3 plugins, Kodi add-on &amp; repository ZIPs, torrents, Jellyfin, local
+      files, Live TV (with M3U URL &amp; file upload), official YouTube content,
+      Watch Together (Syncplay), GLSL upscaling shaders, native Wayland mpv
+      playback, a 10-foot Cinema TV UI, and Trakt plus FOSS/cloud watch trackers
+      (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList,
+      webhooks) together in one player.
     </p>
   </description>
   <launchable type="desktop-id">app.cosmistream.CosmiStream.desktop</launchable>
@@ -29,6 +31,7 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.5" date="2026-12-23" />
     <release version="0.3.4" date="2026-12-23" />
     <release version="0.3.3" date="2026-12-23" />
     <release version="0.3.2" date="2026-12-23" />
