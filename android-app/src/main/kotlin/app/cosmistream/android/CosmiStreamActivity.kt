@@ -442,6 +442,10 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedState()
+        applyTorrentProfileFromPrefs()
+        // CloudStream plugins: Cloudflare checks open in a WebView on this activity; optional SNI split.
+        app.cosmistream.android.cs.CfWebSolver.attach(this)
+        app.cosmistream.android.cs.CsSniBypass.setEnabled(prefs.getBoolean(PREF_CS_SNI_SPLIT, true))
         recentFiles = RecentFiles.decode(prefs.getString("recent_files", null))
         Downloads.init(applicationContext)
         Downloads.addListener(downloadsListener)
@@ -522,7 +526,9 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        mpvPlayer?.pause()
+        if (prefs.getBoolean("player_pause_minimize", true)) {
+            mpvPlayer?.pause()
+        }
     }
 
     override fun onStop() {
@@ -3403,6 +3409,99 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
             }
+            // region CloudStream plugins: each installed .cs3 runs its own search / episode lookup / loadLinks.
+            if (item.typeKnown && (!item.isSeries || sel != null)) {
+                val act = this@CosmiStreamActivity
+                val csPlugins = app.cosmistream.android.cs.CsRepos.loadInstalled(act)
+                    .filter { it.isInstalled() && it.serves(item.isSeries) }
+                val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
+                val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
+                val ret = selected
+                for (plugin in csPlugins) {
+                    val pending = text("Searching ${plugin.name}…", 13.5f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(2), dp(4), 0, dp(8))
+                    }
+                    streamCol.addView(pending)
+                    Thread({
+                        val titles = listOf(item.title)
+                        val year = if (item.year > 0) item.year.toString() else ""
+                        val res = runCatching {
+                            app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year, item.isSeries,
+                                sel?.first, sel?.second)
+                        }
+                        // Torrent links need their info hash (a .torrent file is downloaded for it).
+                        val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
+                        for (l in res.getOrNull().orEmpty()) {
+                            if (!l.isTorrent) continue
+                            val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
+                            torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
+                        }
+                        mainHandler.post {
+                            if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                            val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
+                            streamCol.removeView(pending)
+                            val links = res.getOrNull()
+                            if (links == null) {
+                                streamCol.addView(text("${plugin.name}: ${res.exceptionOrNull()?.message ?: "failed"}", 13.5f, mutedColor(), tfRegular).apply {
+                                    setPadding(dp(2), dp(4), 0, dp(8))
+                                }, at)
+                                return@post
+                            }
+                            var pos = at
+                            val subtitle = listOfNotNull(shortEp(epCode), plugin.name).joinToString(" · ")
+                            val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
+                            for (l in links) {
+                                val tor = torrents[l]
+                                if (l.isTorrent && tor == null) continue
+                                val host = runCatching { Uri.parse(l.url).host }.getOrNull()?.removePrefix("www.")
+                                val kind = when {
+                                    tor != null -> "Torrent"
+                                    l.type == "M3U8" -> "HLS"
+                                    l.type == "DASH" -> "DASH"
+                                    else -> null
+                                }
+                                val sub = listOfNotNull(
+                                    if (tor != null) null else host, kind,
+                                    l.subtitles.size.takeIf { it > 0 }?.let { "$it subs" },
+                                    l.matchedTitle?.takeIf { it.isNotBlank() }?.let { "“$it”" }
+                                ).joinToString(" · ")
+                                val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
+                                val card = streamCard(
+                                    provider = plugin.name,
+                                    quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
+                                    title = l.name,
+                                    sub = sub,
+                                    onDownload = if (!canDownload) null else { ->
+                                        if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
+                                        else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
+                                    }
+                                ) {
+                                    if (tor != null) {
+                                        confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = tor) { openDetailsView(item, ret) } }
+                                    } else {
+                                        val extras = StreamExtras(
+                                            userAgent = l.userAgent(),
+                                            referrer = l.effectiveReferer(),
+                                            subtitles = l.subtitles.mapIndexed { i, s ->
+                                                MpvPlayer.ExternalSub(s.url, s.lang ?: "Subtitle", s.lang, key = 9100 + i)
+                                            },
+                                            headers = l.extraHeaderLines()
+                                        )
+                                        openPlayer(item.title, subtitle, l.url, playItem, extras = extras) { openDetailsView(item, ret) }
+                                    }
+                                }
+                                streamCol.addView(card, pos++)
+                            }
+                            if (pos == at) {
+                                streamCol.addView(text("${plugin.name} found only torrent links without an info hash.", 13.5f, mutedColor(), tfRegular).apply {
+                                    setPadding(dp(2), dp(4), 0, dp(8))
+                                }, at)
+                            }
+                        }
+                    }, "cloudstream-" + plugin.internalName).apply { isDaemon = true }.start()
+                }
+            }
+            // endregion
         }
 
         val episodeCards = ArrayList<Pair<CinemetaVideo, View>>()
@@ -6552,8 +6651,38 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (distributors.isEmpty()) body.addView(note(NO_DISTRIBUTOR_TEXT, errorColor))
             return
         }
-        // Always show what UnifiedPush finds, so an installed distributor (Sunup, ntfy, …) is visibly recognised.
-        body.addView(group(listOf(notifyDistributorRow(distributors, configured = false)), hasIcons = true))
+        // Always show what UnifiedPush finds, so an installed distributor (Sunup, ntfy, …) is visibly recognised and registerable.
+        val upRows = ArrayList<View>()
+        upRows += notifyDistributorRow(distributors, configured = false)
+        val activeEndpoint = ReleaseNotifications.endpoint(ctx)
+        if (distributors.isNotEmpty()) {
+            val chosenName = defaultDistributor(distributors)?.let { distributorLabel(it) } ?: "distributor"
+            if (activeEndpoint != null && ReleaseNotifications.isDistributorRegistered(ctx)) {
+                upRows += row("UnifiedPush endpoint", activeEndpoint, R.drawable.ic_link, trailing = valueText("Copy")) {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("UnifiedPush endpoint", activeEndpoint))
+                    Toast.makeText(this, "Copied UnifiedPush endpoint", Toast.LENGTH_SHORT).show()
+                }
+                upRows += row("Unregister from $chosenName", "Remove CosmiStream from your UnifiedPush distributor", R.drawable.ic_close) {
+                    notifyFormStatus = null
+                    ReleaseNotifications.unregisterDistributor(this)
+                    refreshNotifyPage()
+                }
+            } else {
+                upRows += row("Register with $chosenName", "Register CosmiStream in $chosenName right away via UnifiedPush", R.drawable.ic_sync) {
+                    notifyFormStatus = null
+                    requestNotifyPermission()
+                    ReleaseNotifications.linkAndRegister(this) { ok ->
+                        if (!ok) {
+                            val fallback = defaultDistributor(distributors)
+                            if (fallback != null) ReleaseNotifications.register(this, fallback)
+                        }
+                        refreshNotifyPage()
+                    }
+                }
+            }
+        }
+        body.addView(group(upRows, hasIcons = true))
         body.addView(note(NOTIFY_ROLES_TEXT))
 
         if (notifyFormServer.isEmpty()) notifyFormServer = ReleaseNotifications.server(ctx)
@@ -6653,7 +6782,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         return (resolved as? org.unifiedpush.android.connector.data.ResolvedDistributor.Found)?.packageName?.takeIf { it in all } ?: all.firstOrNull()
     }
 
-    /** "Distributor" row: every detected distributor app by name, the one in use, and picking another. */
+    /** "Distributor" row: every detected distributor app by name, live registration status, and registering/switching on tap. */
     private fun notifyDistributorRow(distributors: List<String>, configured: Boolean): View {
         if (distributors.isEmpty()) {
             return row("Distributor", NO_DISTRIBUTOR_TEXT, R.drawable.ic_notifications, trailing = valueText("None")) {
@@ -6663,15 +6792,32 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         val chosen = defaultDistributor(distributors)
-        val lines = distributors.map { pkg -> distributorLabel(pkg) + " ✓ detected" + if (distributors.size > 1 && pkg == chosen) " · in use" else "" }
-        val sub = lines.joinToString("\n") + if (distributors.size > 1) "\nTap to choose which one delivers CosmiStream's pushes" else ""
-        return row("Distributor", sub, R.drawable.ic_notifications, trailing = valueText(chosen?.let { distributorLabel(it) } ?: "")) {
-            if (distributors.size < 2) return@row
-            pickDistributor(force = true) { pkg ->
-                notifyFormStatus = null
-                if (configured) ReleaseNotifications.register(this, pkg)
-                else runCatching { org.unifiedpush.android.connector.UnifiedPush.saveDistributor(this, pkg) }
-                refreshNotifyPage()
+        val registered = ReleaseNotifications.isDistributorRegistered(this)
+        val lines = distributors.map { pkg ->
+            val tag = when {
+                pkg == chosen && registered -> " ✓ registered"
+                distributors.size > 1 && pkg == chosen -> " ✓ selected"
+                else -> " · detected"
+            }
+            distributorLabel(pkg) + tag
+        }
+        val hint = if (distributors.size > 1) "\nTap to choose and register a distributor"
+        else if (registered) "\nTap to refresh registration with ${chosen?.let { distributorLabel(it) } ?: "distributor"}"
+        else "\nTap to register CosmiStream with ${chosen?.let { distributorLabel(it) } ?: "distributor"}"
+        return row("Distributor", lines.joinToString("\n") + hint, R.drawable.ic_notifications,
+            trailing = valueText(chosen?.let { distributorLabel(it) } ?: "")) {
+            notifyFormStatus = null
+            if (distributors.size >= 2) {
+                pickDistributor(force = true) { pkg ->
+                    ReleaseNotifications.register(this, pkg)
+                    refreshNotifyPage()
+                }
+            } else {
+                val pkg = chosen ?: distributors.first()
+                ReleaseNotifications.linkAndRegister(this) { ok ->
+                    if (!ok) ReleaseNotifications.register(this, pkg)
+                    refreshNotifyPage()
+                }
             }
         }
     }
@@ -6794,8 +6940,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                     else -> "Auto layout"
                 }
             },
-            SettingsNavItem(PAGE_PLAYER, R.drawable.ic_play, "playback skip intro recap credits next episode autoplay countdown") {
-                "Skip intro and auto-play"
+            SettingsNavItem(PAGE_PLAYER, R.drawable.ic_play, "playback surround sound hardware accelerated decoding hwdec minimize skip intro recap credits next episode autoplay countdown hdr tone map upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx") {
+                val shader = MpvShaders.byId(prefs.getString("player_shader_preset", "off"))
+                if (shader.isBypass) "Playback, skip segments & HDR" else "Shader: ${shader.title}"
+            },
+            SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode mediacodec") {
+                val prof = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+                val cache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
+                "$prof · $cache"
             },
             SettingsNavItem(PAGE_SUBTITLES, R.drawable.ic_globe, "subtitles languages online opensubtitles") {
                 OnlineSubtitles.preferred(prefs).take(2).joinToString(", ") { SubtitlesCore.languageName(it) }.ifBlank { "Online subtitles" }
@@ -6851,13 +7003,18 @@ class CosmiStreamActivity : AppCompatActivity() {
             },
             SettingsNavItem(PAGE_MARKETPLACE, R.drawable.ic_extension, "community addons add-ons install stremio catalog browse") {
                 "Browse & install community add-ons"
+            },
+            SettingsNavItem(PAGE_CLOUDSTREAM, R.drawable.ic_extension, "cloudstream cs3 plugins extensions repository repo providers") {
+                val n = app.cosmistream.android.cs.CsRepos.loadInstalled(this).size
+                if (n == 0) "Add repositories & install .cs3 plugins" else "$n plugin(s) installed"
             }
         )
     )
 
     private fun settingsSectionSubtitle(page: String): String = when (page) {
         PAGE_INTERFACE -> "Layout and startup preferences saved on this device"
-        PAGE_PLAYER -> "Skip segments and Up Next playback behaviour"
+        PAGE_PLAYER -> "Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders"
+        PAGE_STREAMING -> "Local streaming server, torrent cache, peer profile and transcode options"
         PAGE_SUBTITLES -> "Preferred languages and online subtitle add-ons"
         PAGE_METADATA -> "Metadata providers, language and artwork sources"
         PAGE_SYNC -> "External ratings and catalog enrichment"
@@ -6873,6 +7030,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_PROFILE -> "Profiles on this device"
         PAGE_THEME -> "Built-in dark, OLED and light themes plus custom palettes"
         PAGE_MARKETPLACE -> "Community add-ons from stremio-addons.net and Stremio's official collection"
+        PAGE_CLOUDSTREAM -> "CloudStream repositories and .cs3 plugins, run on this device"
         else -> ""
     }
 
@@ -6958,6 +7116,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             PAGE_SOURCES -> buildContentPage(body)
             PAGE_METADATA -> buildMetadataPage(body)
             PAGE_PLAYER -> buildPlaybackPage(body)
+            PAGE_STREAMING -> buildStreamingPage(body)
             PAGE_SUBTITLES -> buildSubtitleSettings(body)
             PAGE_WATCH_TOGETHER -> buildWatchTogetherSettingsPage(body)
             PAGE_SYNC -> buildSyncRatingsPage(body)
@@ -6969,6 +7128,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             PAGE_NOTIFY -> buildNotifyPage(body)
             PAGE_DOWNLOADS -> buildDownloadsSettingsPage(body)
             PAGE_MARKETPLACE -> buildMarketplacePage(body)
+            PAGE_CLOUDSTREAM -> buildCloudStreamPage(body)
             else -> buildInterfacePage(body)
         }
     }
@@ -7149,6 +7309,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             toggleRow("Remember last profile", "Open straight into the last selected profile", "remember_profile", false)
         ), hasIcons = false))
+
+        body.addView(groupLabel("Privacy"))
+        body.addView(group(listOf(
+            row("Clear search history", "Remove local search queries from this session", trailing = pill("Clear", primary = false) {
+                searchQuery = ""
+                Toast.makeText(this, "Search history cleared", Toast.LENGTH_SHORT).show()
+            })
+        ), hasIcons = false))
     }
 
     private fun buildAccountPage(body: LinearLayout) {
@@ -7264,7 +7432,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             row("Browse Marketplace", "Install Stremio & Kodi add-ons from official & community catalogs",
                 R.drawable.ic_extension, trailing = chevron()) { openSettings(PAGE_MARKETPLACE) },
             row("Upload Kodi ZIP add-on", "Import a local Kodi add-on or Kodi repository .zip file",
-                R.drawable.ic_add, trailing = chevron()) { pickAndUploadKodiZip() }
+                R.drawable.ic_add, trailing = chevron()) { pickAndUploadKodiZip() },
+            row("CloudStream plugins", "Add CloudStream repositories and install .cs3 plugins; their streams play on Details",
+                R.drawable.ic_extension, trailing = chevron()) { openSettings(PAGE_CLOUDSTREAM) }
         ), hasIcons = true))
         val inputRow = hbox().apply { setPadding(dp(16), dp(6), dp(16), dp(12)) }
         val urlField = EditText(this).apply {
@@ -7337,6 +7507,164 @@ class CosmiStreamActivity : AppCompatActivity() {
             row("Live TV", "Channels and M3U playlist", R.drawable.ic_tv, trailing = chevron()) { renderLiveTv { renderShell() } }
         ), hasIcons = true))
     }
+
+    // region CloudStream plugins
+    private var csCatalog: List<app.cosmistream.android.cs.CsRepos.Plugin>? = null
+    private var csCatalogLoading = false
+    private var csCatalogError: String? = null
+    private val csBusy = HashSet<String>()
+
+    private fun refreshCloudStreamPage() {
+        if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_CLOUDSTREAM) renderShell()
+    }
+
+    private fun loadCloudStreamCatalog() {
+        if (csCatalogLoading) return
+        csCatalogLoading = true
+        csCatalogError = null
+        val ctx = applicationContext
+        netExecutor.execute {
+            val res = runCatching { app.cosmistream.android.cs.CsRepos.fetchCatalog(ctx) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                csCatalogLoading = false
+                res.onSuccess { csCatalog = it }.onFailure { csCatalogError = it.message ?: it.toString() }
+                refreshCloudStreamPage()
+            }
+        }
+    }
+
+    private fun addCloudStreamRepo(raw: String) {
+        val ctx = applicationContext
+        toast("Adding CloudStream repository…")
+        netExecutor.execute {
+            val res = runCatching { app.cosmistream.android.cs.CsRepos.addRepository(ctx, raw) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                res.onSuccess { r ->
+                    toast("Added ${r.name}")
+                    csCatalog = null
+                    loadCloudStreamCatalog()
+                }.onFailure { toast("Couldn't add repository: ${it.message}") }
+                refreshCloudStreamPage()
+            }
+        }
+    }
+
+    private fun installCloudStreamPlugin(p: app.cosmistream.android.cs.CsRepos.Plugin, install: Boolean) {
+        if (!csBusy.add(p.internalName)) return
+        val ctx = applicationContext
+        refreshCloudStreamPage()
+        netExecutor.execute {
+            val res = runCatching {
+                if (install) app.cosmistream.android.cs.CsRepos.install(ctx, p)
+                else app.cosmistream.android.cs.CsRepos.uninstall(ctx, p.internalName)
+            }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                csBusy.remove(p.internalName)
+                res.onSuccess {
+                    toast(if (install) "Installed ${p.name}" else "Removed ${p.name}")
+                    csCatalog = null
+                    loadCloudStreamCatalog()
+                }.onFailure { toast("${p.name}: ${it.message}") }
+                refreshCloudStreamPage()
+            }
+        }
+    }
+
+    private fun buildCloudStreamPage(body: LinearLayout) {
+        val repos = app.cosmistream.android.cs.CsRepos.loadRepos(this)
+        body.addView(groupLabel("Repositories"))
+        val inputRow = hbox().apply { setPadding(dp(16), dp(6), dp(16), dp(12)) }
+        val urlField = EditText(this).apply {
+            hint = "Paste repo.json, plugins.json or cloudstreamrepo:// link…"
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 15f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            background = rounded(surfaceColor(), 18, blend(surfaceColor(), textColor(), 0.14f), 1)
+            setPadding(dp(16), 0, dp(14), 0)
+        }
+        inputRow.addView(urlField, lp(0, dp(52)) { weight = 1f })
+        inputRow.addView(pill("Add", primary = true) {
+            val raw = urlField.text.toString().trim()
+            if (raw.isEmpty()) toast("Paste a CloudStream repository link first") else addCloudStreamRepo(raw)
+        }, lp(WRAP, dp(52)) { marginStart = dp(10) })
+        body.addView(inputRow)
+        if (repos.isNotEmpty()) {
+            body.addView(group(repos.map { r ->
+                row(r.name, r.url, R.drawable.ic_globe, trailing = text("Remove", 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply {
+                    background = interactiveBg(withAlpha(Color.parseColor("#FF6B6B"), 28), 999)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                }) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Remove ${r.name}?")
+                        .setMessage("Installed plugins stay installed.")
+                        .setPositiveButton("Remove") { _, _ ->
+                            runCatching { app.cosmistream.android.cs.CsRepos.removeRepo(this, r.url) }
+                            csCatalog = null
+                            loadCloudStreamCatalog()
+                            renderShell()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }, hasIcons = true))
+        }
+
+        body.addView(groupLabel("Network"))
+        body.addView(group(listOf(
+            toggleRow("Split TLS hello for CloudStream sites",
+                "Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites",
+                PREF_CS_SNI_SPLIT, true) { on -> app.cosmistream.android.cs.CsSniBypass.setEnabled(on) }
+        ), hasIcons = false))
+
+        body.addView(groupLabel("Plugins"))
+        val catalog = csCatalog
+        if (catalog == null && !csCatalogLoading && csCatalogError == null) loadCloudStreamCatalog()
+        val installed = app.cosmistream.android.cs.CsRepos.loadInstalled(this)
+        val shown = catalog ?: installed
+        fun note(msg: String) {
+            body.addView(text(msg, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(18), dp(4), dp(16), dp(10)) })
+        }
+        when {
+            csCatalogLoading && shown.isEmpty() -> note("Loading plugins from your repositories…")
+            csCatalogError != null && shown.isEmpty() -> note("Couldn't load plugins: $csCatalogError")
+            shown.isEmpty() && repos.isEmpty() -> note("Add a CloudStream repository above to see its plugins. Installed plugins " +
+                "search for the title you open and list their streams on the Details screen, like Torrentio.")
+            shown.isEmpty() -> note("These repositories list no plugins.")
+        }
+        if (csCatalogLoading && shown.isNotEmpty()) note("Refreshing…")
+        val sorted = shown.sortedWith(compareBy({ !it.isInstalled() }, { it.name.lowercase() }))
+        if (sorted.isNotEmpty()) {
+            body.addView(group(sorted.map { p ->
+                val busy = p.internalName in csBusy
+                val inst = p.isInstalled()
+                val sub = listOfNotNull(
+                    p.language.takeIf { it.isNotEmpty() }?.uppercase(),
+                    p.tvTypes.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                    "v${p.version}",
+                    p.repoName.takeIf { it.isNotEmpty() },
+                    if (p.status == 0) "offline" else null
+                ).joinToString(" · ")
+                val label = when {
+                    busy -> "…"
+                    inst -> "Remove"
+                    else -> "Install"
+                }
+                val color = if (inst) Color.parseColor("#FF6B6B") else accentColor()
+                row(p.name, sub, R.drawable.ic_extension, trailing = text(label, 12.5f, color, tfBold).apply {
+                    background = interactiveBg(withAlpha(color, 28), 999)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                }) {
+                    if (!busy) installCloudStreamPlugin(p, !inst)
+                }
+            }, hasIcons = true))
+        }
+    }
+    // endregion
 
     private fun buildYouTubeSettingsPage(body: LinearLayout) {
         body.addView(groupLabel("Official free sources"))
@@ -7790,21 +8118,374 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildPlaybackPage(body: LinearLayout) {
-        body.addView(groupLabel("Skip"))
-        val introMode = prefs.getString("skip_intro", "PROMPT") ?: "PROMPT"
+        body.addView(groupLabel("Playback"))
+        body.addView(group(listOf(
+            toggleRow(
+                "Surround sound",
+                "Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo",
+                "player_surround_sound",
+                true
+            ),
+            toggleRow(
+                "Hardware-accelerated decoding",
+                "Use GPU video decoding (MediaCodec) via libmpv hardware decoding",
+                "player_hwdec",
+                true
+            ),
+            toggleRow(
+                "Pause playback when minimized",
+                "Automatically pause video when CosmiStream goes to the background",
+                "player_pause_minimize",
+                true
+            )
+        ), hasIcons = false))
+
         val modes = listOf("PROMPT", "AUTO_SKIP", "OFF")
         val modeLabels = listOf("Show button", "Skip automatically", "Off")
+        fun skipLabel(key: String): String {
+            val cur = prefs.getString(key, "PROMPT") ?: "PROMPT"
+            return modeLabels[modes.indexOf(cur).coerceAtLeast(0)]
+        }
+        body.addView(groupLabel("Skip Segments"))
         body.addView(group(listOf(
-            row("Skip intro", "Intro, recap and credits segments", trailing = valueText(modeLabels[modes.indexOf(introMode).coerceAtLeast(0)])) {
-                choose("Skip intro", modeLabels, modeLabels[modes.indexOf(introMode).coerceAtLeast(0)]) {
+            row("Skip Intro", "Behavior when entering an episode intro", trailing = valueText(skipLabel("skip_intro"))) {
+                choose("Skip Intro", modeLabels, skipLabel("skip_intro")) {
                     prefs.edit().putString("skip_intro", modes[it]).apply(); renderShell()
+                }
+            },
+            row("Skip Recap", "Behavior when entering a previously-on recap", trailing = valueText(skipLabel("skip_recap"))) {
+                choose("Skip Recap", modeLabels, skipLabel("skip_recap")) {
+                    prefs.edit().putString("skip_recap", modes[it]).apply(); renderShell()
+                }
+            },
+            row("Skip Credits", "Behavior when end credits begin", trailing = valueText(skipLabel("skip_credits"))) {
+                choose("Skip Credits", modeLabels, skipLabel("skip_credits")) {
+                    prefs.edit().putString("skip_credits", modes[it]).apply(); renderShell()
                 }
             }
         ), hasIcons = false))
-        body.addView(groupLabel("Auto-play"))
+
+        val countdownVals = listOf(5, 10, 15, 20)
+        val countdownLabels = countdownVals.map { "$it s" }
+        val curCountdown = prefs.getInt("next_countdown", 10)
+        val curCountdownLabel = "${curCountdown} s"
+        body.addView(groupLabel("Next Episode"))
         body.addView(group(listOf(
-            toggleRow("Auto-play next episode", "Show the Up Next countdown when credits start", "next_autoplay", true)
+            toggleRow("Auto-play Next Episode", "Show the Up Next countdown when credits start", "next_autoplay", true),
+            row("Up Next Countdown", "Seconds before automatically playing the next episode", trailing = valueText(curCountdownLabel)) {
+                choose("Up Next Countdown", countdownLabels, curCountdownLabel) {
+                    prefs.edit().putInt("next_countdown", countdownVals[it]).apply(); renderShell()
+                }
+            }
         ), hasIcons = false))
+
+        val hdrPolicies = listOf("AUTO", "PASSTHROUGH", "TONE_MAP", "FORCE_SDR")
+        val curHdr = prefs.getString("hdr_policy", "AUTO") ?: "AUTO"
+        val emerald = Color.parseColor("#34D399")
+        val activeBadge = text("Active", 12f, emerald, tfBold).apply {
+            background = rounded(withAlpha(emerald, 36), 999)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        body.addView(groupLabel("Video & HDR Pipeline"))
+        body.addView(group(listOf(
+            row("HDR Negotiation Policy", "Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping", trailing = valueText(curHdr)) {
+                choose("HDR Negotiation Policy", hdrPolicies, curHdr) {
+                    prefs.edit().putString("hdr_policy", hdrPolicies[it]).apply(); renderShell()
+                }
+            },
+            row("Android Backend", "libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders", trailing = activeBadge)
+        ), hasIcons = false))
+
+        // Upscaling & GLSL Shaders (matches PC Desktop presets)
+        body.addView(groupLabel("UPSCALING & GLSL SHADERS"))
+        val activeShaderId = prefs.getString("player_shader_preset", "off") ?: "off"
+        val twoCol = isWideSettingsLayout()
+        for (grp in MpvShaders.GROUPS) {
+            body.addView(text(grp, 11.5f, mutedColor(), tfBold).apply {
+                letterSpacing = 0.08f
+                setPadding(dp(20), dp(12), dp(20), dp(6))
+            })
+            val presets = MpvShaders.PRESETS.filter { it.group == grp }
+            if (twoCol) {
+                var i = 0
+                while (i < presets.size) {
+                    val rowBox = hbox().apply { gravity = Gravity.TOP }
+                    rowBox.addView(buildShaderPresetCard(presets[i], presets[i].id == activeShaderId), lp(0, WRAP) {
+                        weight = 1f; marginEnd = dp(6)
+                    })
+                    if (i + 1 < presets.size) {
+                        rowBox.addView(buildShaderPresetCard(presets[i + 1], presets[i + 1].id == activeShaderId), lp(0, WRAP) {
+                            weight = 1f; marginStart = dp(6)
+                        })
+                    } else {
+                        rowBox.addView(View(this), lp(0, 1) { weight = 1f; marginStart = dp(6) })
+                    }
+                    body.addView(rowBox, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(10)) })
+                    i += 2
+                }
+            } else {
+                for (preset in presets) {
+                    body.addView(
+                        buildShaderPresetCard(preset, preset.id == activeShaderId),
+                        lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(10)) }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildShaderPresetCard(preset: MpvShaders.Preset, active: Boolean): View {
+        val downloaded = MpvShaders.isDownloaded(this, preset)
+        val emerald = Color.parseColor("#34D399")
+        val fill = if (active) withAlpha(accentColor(), 30) else surfaceColor()
+        val stroke = if (active) accentColor() else withAlpha(textColor(), 24)
+        val card = vbox().apply {
+            background = interactiveBg(fill, 16, stroke)
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+        }
+        val top = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(text(preset.title, 14.5f, textColor(), tfBold), lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+
+        val badgeLabel = when {
+            preset.isBypass -> "Bypass"
+            active -> "Active"
+            downloaded -> "Ready"
+            else -> "Download"
+        }
+        val badgeFg = when {
+            preset.isBypass -> emerald
+            active -> accentColor()
+            downloaded -> emerald
+            else -> mutedColor()
+        }
+        val badgeBg = when {
+            preset.isBypass -> withAlpha(emerald, 36)
+            active -> withAlpha(accentColor(), 46)
+            downloaded -> withAlpha(emerald, 32)
+            else -> raisedColor()
+        }
+        val badge = text(badgeLabel, 11.5f, badgeFg, tfBold).apply {
+            background = rounded(badgeBg, 999)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+        }
+        top.addView(badge, lp(WRAP, WRAP))
+        card.addView(top, lp(MATCH, WRAP))
+        card.addView(text(preset.description, 12.5f, mutedColor(), tfRegular).apply {
+            setPadding(0, dp(6), 0, 0)
+            setLineSpacing(0f, 1.15f)
+        })
+
+        clickable(card) {
+            if (preset.isBypass || MpvShaders.isDownloaded(this, preset)) {
+                prefs.edit().putString("player_shader_preset", preset.id).apply()
+                Toast.makeText(this, "Shader preset: ${preset.title}", Toast.LENGTH_SHORT).show()
+                renderShell()
+                return@clickable
+            }
+            badge.text = "Downloading…"
+            badge.setTextColor(accentColor())
+            badge.background = rounded(withAlpha(accentColor(), 40), 999)
+            runNet {
+                try {
+                    MpvShaders.downloadPreset(this, preset)
+                    mainHandler.post {
+                        prefs.edit().putString("player_shader_preset", preset.id).apply()
+                        Toast.makeText(this, "Downloaded & activated ${preset.title}", Toast.LENGTH_SHORT).show()
+                        if (screenTag == TAG_SHELL && settingsPage == PAGE_PLAYER) renderShell()
+                    }
+                } catch (ex: Exception) {
+                    mainHandler.post {
+                        Toast.makeText(this, "Shader download failed: ${ex.message ?: "error"}", Toast.LENGTH_LONG).show()
+                        if (screenTag == TAG_SHELL && settingsPage == PAGE_PLAYER) renderShell()
+                    }
+                }
+            }
+        }
+        return card
+    }
+
+    private fun buildStreamingPage(body: LinearLayout) {
+        body.addView(groupLabel("Streaming server"))
+        val rawUrls = prefs.getString("streaming_server_urls", "http://127.0.0.1:11470/") ?: "http://127.0.0.1:11470/"
+        val urls = rawUrls.split("|").map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
+        if (urls.isEmpty()) urls.add("http://127.0.0.1:11470/")
+        var activeUrl = prefs.getString("streaming_active_server", urls.first()) ?: urls.first()
+        if (activeUrl !in urls) activeUrl = urls.first()
+
+        val emerald = Color.parseColor("#34D399")
+        val danger = Color.parseColor("#F87171")
+        val srvCard = vbox().apply {
+            background = rounded(surfaceColor(), 20)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val hdr = hbox().apply { setPadding(dp(6), 0, dp(6), dp(8)) }
+        hdr.addView(text("URL", 12.5f, mutedColor(), tfBold), lp(0, WRAP) { weight = 1f })
+        hdr.addView(text("Status", 12.5f, mutedColor(), tfBold))
+        srvCard.addView(hdr, lp(MATCH, WRAP))
+
+        val probes = mutableListOf<() -> Unit>()
+        for (u in urls) {
+            val sel = u == activeUrl
+            val rowBox = hbox().apply {
+                background = interactiveBg(raisedColor(), 999, if (sel) accentColor() else null)
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val urlTxt = text((if (sel) "◉  " else "○  ") + u, 13.5f, if (sel) textColor() else mutedColor(), if (sel) tfBold else tfRegular).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val stTxt = text("●  Checking…", 12.5f, mutedColor(), tfBold)
+            rowBox.addView(urlTxt, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+            rowBox.addView(stTxt, lp(WRAP, WRAP))
+
+            val probe: () -> Unit = {
+                stTxt.text = "●  Checking…"
+                stTxt.setTextColor(mutedColor())
+                runNet {
+                    val ok = probeStreamingServer(u)
+                    val builtInReady = u.startsWith("http://127.0.0.1:")
+                    mainHandler.post {
+                        if (ok) {
+                            stTxt.text = "●  Online"
+                            stTxt.setTextColor(emerald)
+                        } else if (builtInReady) {
+                            stTxt.text = "●  Online (Built-in)"
+                            stTxt.setTextColor(emerald)
+                        } else {
+                            stTxt.text = "●  Offline"
+                            stTxt.setTextColor(danger)
+                        }
+                    }
+                }
+            }
+            probes.add(probe)
+            probe()
+
+            clickable(rowBox) {
+                prefs.edit().putString("streaming_active_server", u).apply()
+                renderShell()
+            }
+            srvCard.addView(rowBox, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+        }
+
+        val btnBar = hbox().apply { setPadding(0, dp(4), 0, 0) }
+        btnBar.addView(pill("+ Add URL", primary = true) {
+            val input = EditText(this).apply {
+                setText("http://")
+                setSelection(text.length)
+                hint = "http://127.0.0.1:11470/"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Add streaming server URL")
+                .setView(input)
+                .setPositiveButton("Add") { _, _ ->
+                    var clean = input.text.toString().trim()
+                    if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+                        Toast.makeText(this, "Server URL must start with http:// or https://", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    if (!clean.endsWith("/")) clean += "/"
+                    if (clean !in urls) urls.add(clean)
+                    prefs.edit()
+                        .putString("streaming_server_urls", urls.joinToString("|"))
+                        .putString("streaming_active_server", clean)
+                        .apply()
+                    renderShell()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+        btnBar.addView(View(this), lp(0, 1) { weight = 1f })
+        btnBar.addView(pill("Reload", primary = false) {
+            probes.forEach { it() }
+            Toast.makeText(this, "Re-checked streaming server status", Toast.LENGTH_SHORT).show()
+        })
+        srvCard.addView(btnBar, lp(MATCH, WRAP))
+        body.addView(srvCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(10)) })
+
+        body.addView(groupLabel("Server options"))
+        val httpsOpts = listOf("Disabled", "Auto (local)", "Custom")
+        val curHttps = prefs.getString("streaming_https_endpoint", "Disabled") ?: "Disabled"
+
+        val cacheOpts = listOf("No caching", "2 GiB", "5 GiB", "10 GiB", "20 GiB", "Unlimited")
+        val curCache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
+
+        val profileOpts = listOf("Default", "Soft", "Fast", "Ultra Fast", "Custom")
+        val curProfile = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+
+        val connOpts = listOf("100", "150", "250", "400", "600")
+        val curConns = prefs.getString("streaming_custom_connections", "250") ?: "250"
+
+        val transcodeOpts = listOf("Disabled", "Software (CPU)", "Hardware (MediaCodec)")
+        val curTranscode = prefs.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
+
+        val optionRows = mutableListOf<View>(
+            row("Streaming HTTPS endpoint", "Expose local streaming server over HTTPS for remote / LAN clients", trailing = valueText(curHttps)) {
+                choose("Streaming HTTPS endpoint", httpsOpts, curHttps) {
+                    prefs.edit().putString("streaming_https_endpoint", httpsOpts[it]).apply(); renderShell()
+                }
+            },
+            row("Cache size", "Maximum disk budget for torrent streaming cache and mpv read-ahead buffer", trailing = valueText(curCache)) {
+                choose("Cache size", cacheOpts, curCache) {
+                    prefs.edit().putString("streaming_cache_size", cacheOpts[it]).apply()
+                    applyTorrentProfileFromPrefs()
+                    renderShell()
+                }
+            },
+            row("Torrent profile", "libtorrent peer connection limits, swarm connect boost and timeouts", trailing = valueText(curProfile)) {
+                choose("Torrent profile", profileOpts, curProfile) {
+                    prefs.edit().putString("streaming_torrent_profile", profileOpts[it]).apply()
+                    applyTorrentProfileFromPrefs()
+                    renderShell()
+                }
+            }
+        )
+        if (curProfile.equals("Custom", ignoreCase = true)) {
+            optionRows.add(
+                row("Custom max connections", "Maximum simultaneous peer connections for Custom torrent profile", trailing = valueText(curConns)) {
+                    choose("Custom max connections", connOpts, curConns) {
+                        prefs.edit().putString("streaming_custom_connections", connOpts[it]).apply()
+                        applyTorrentProfileFromPrefs()
+                        renderShell()
+                    }
+                }
+            )
+        }
+        optionRows.add(
+            row("Transcode profile", "Decode / hardware pipeline override for incompatible or high-bitrate streams", trailing = valueText(curTranscode)) {
+                choose("Transcode profile", transcodeOpts, curTranscode) {
+                    prefs.edit().putString("streaming_transcode_profile", transcodeOpts[it]).apply(); renderShell()
+                }
+            }
+        )
+        body.addView(group(optionRows, hasIcons = false))
+    }
+
+    private fun applyTorrentProfileFromPrefs() {
+        val profile = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+        val customConns = prefs.getString("streaming_custom_connections", "250")?.toIntOrNull() ?: 250
+        TorrentStreamer.configure(profile, customConns)
+    }
+
+    private fun probeStreamingServer(urlStr: String): Boolean {
+        return try {
+            val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 2_000
+                readTimeout = 2_000
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+            }
+            try {
+                conn.responseCode in 200..499
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun buildSyncRatingsPage(body: LinearLayout) {
@@ -8831,6 +9512,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region official sources: stream extras
         if (extras != null) {
             player.setStreamOptions(extras.userAgent, extras.referrer, extras.audioUrls)
+            if (extras.headers.isNotEmpty()) player.setHttpHeaders(extras.headers)
             if (extras.subtitles.isNotEmpty()) player.setExternalSubtitles(extras.subtitles)
         }
         // endregion
@@ -9829,14 +10511,21 @@ class CosmiStreamActivity : AppCompatActivity() {
             val introMode = runCatching {
                 SkipBehavior.valueOf(prefs.getString("skip_intro", "PROMPT") ?: "PROMPT")
             }.getOrDefault(SkipBehavior.PROMPT)
-            val sc = SkipController(SkipPreferences(intro = introMode))
+            val recapMode = runCatching {
+                SkipBehavior.valueOf(prefs.getString("skip_recap", "PROMPT") ?: "PROMPT")
+            }.getOrDefault(SkipBehavior.PROMPT)
+            val creditsMode = runCatching {
+                SkipBehavior.valueOf(prefs.getString("skip_credits", "PROMPT") ?: "PROMPT")
+            }.getOrDefault(SkipBehavior.PROMPT)
+            val sc = SkipController(SkipPreferences(intro = introMode, recap = recapMode, credits = creditsMode))
+            val countdownSec = prefs.getInt("next_countdown", 10).coerceIn(5, 30)
             val nc = NextEpisodeController(
                 if (jellyfin != null) {
                     // Up Next at the credits chapter, else in the last ~30 s.
-                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10,
+                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = countdownSec,
                         fallbackTriggerRemainingMs = 30_000L, triggerAtProgressRatio = 0.5)
                 } else {
-                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = 10)
+                    NextEpisodeConfig(autoPlayEnabled = prefs.getBoolean("next_autoplay", true), countdownSeconds = countdownSec)
                 }
             )
             nc.setNextEpisode(parseEp(item.nextEpCode)?.let { (season, episode) ->
@@ -12354,6 +13043,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_SOURCES = "Sources & Add-ons"
         private const val PAGE_METADATA = "Metadata"
         private const val PAGE_PLAYER = "Player"
+        private const val PAGE_STREAMING = "Streaming"
         private const val PAGE_SUBTITLES = "Subtitles"
         private const val PAGE_WATCH_TOGETHER = "Watch Together"
         private const val PAGE_SYNC = "Sync & Ratings"
@@ -12365,6 +13055,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_NOTIFY = "Notifications"
         private const val PAGE_DOWNLOADS = "Downloads"
         private const val PAGE_MARKETPLACE = "Marketplace"
+        private const val PAGE_CLOUDSTREAM = "CloudStream"
         private const val TAG_DOWNLOADS = "downloads"
         private const val NO_DISTRIBUTOR_TEXT = "No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush " +
             "(F-Droid or Play Store), then come back here."

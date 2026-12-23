@@ -77,6 +77,19 @@ final class EmbeddedMpv implements Closeable {
     return new EmbeddedMpv(EmbeddedVlc.start(url, title, listener, audioOnly, properties));
   }
 
+  /** True when the desktop session advertises a Wayland compositor ({@code WAYLAND_DISPLAY} or {@code XDG_SESSION_TYPE=wayland}). */
+  static boolean isWaylandSession() {
+    String wd = System.getenv("WAYLAND_DISPLAY");
+    if (wd != null && !wd.isBlank()) return true;
+    return "wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE"));
+  }
+
+  /** True when {@code WAYLAND_DISPLAY} is set so mpv can connect natively to the Wayland compositor. */
+  static boolean isWaylandAvailable() {
+    String wd = System.getenv("WAYLAND_DISPLAY");
+    return wd != null && !wd.isBlank();
+  }
+
   /**
    * Returns the X11 window id of a displayable heavyweight component, or null when the AWT toolkit is
    * not X11 (or the JDK internals are not accessible; requires --add-exports/--add-opens for sun.awt*).
@@ -129,6 +142,17 @@ final class EmbeddedMpv implements Closeable {
    */
   static EmbeddedMpv start(String url, Long wid, String title, Listener listener, List<String> extraOptions,
                            Map<String, String> properties) throws IOException {
+    return start(url, wid, false, false, title, listener, extraOptions, properties);
+  }
+
+  /**
+   * Starts mpv with optional native Wayland backend ({@code preferWayland}) and Wayland HDR colorspace hint
+   * ({@code waylandHdr}). When {@code wid != null}, embeds into an X11/XWayland Canvas; when {@code wid == null},
+   * uses native Wayland whenever {@code WAYLAND_DISPLAY} is available (with {@code --wayland-app-id} for taskbar grouping).
+   */
+  static EmbeddedMpv start(String url, Long wid, boolean preferWayland, boolean waylandHdr,
+                           String title, Listener listener, List<String> extraOptions,
+                           Map<String, String> properties) throws IOException {
     Path dir = createPrivateDir();
     Path sock = dir.resolve("mpv.sock");
     List<String> cmd = new ArrayList<>(List.of("mpv",
@@ -137,6 +161,7 @@ final class EmbeddedMpv implements Closeable {
         "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=150MiB", "--force-seekable=yes",
         "--msg-level=all=warn", "--osd-bar=no", "--sub-auto=fuzzy", "--screenshot-format=png",
         "--title=" + title + " - CosmiStream"));
+    boolean useWayland = wid == null && isWaylandAvailable();
     if (wid != null) {
       // Embedded: mpv must not take mouse or keyboard input, so the events reach the Java window
       // (X11 propagates events the child window does not select to its parent, the AWT Canvas).
@@ -145,6 +170,14 @@ final class EmbeddedMpv implements Closeable {
       cmd.add("--input-vo-keyboard=no");
       cmd.add("--no-input-default-bindings");
       cmd.add("--cursor-autohide=no");
+    } else if (useWayland) {
+      // Native Wayland mpv window: proper taskbar/dock app-id grouping, fractional scaling, VRR & HDR.
+      cmd.add("--wayland-app-id=app.cosmistream.CosmiStream");
+      if (preferWayland) cmd.add("--gpu-context=wayland");
+      if (waylandHdr) {
+        cmd.add("--vo=gpu-next");
+        cmd.add("--target-colorspace-hint=yes");
+      }
     }
     // Without --wid mpv has its own window and keeps its default key bindings there (the in-app
     // controls still work as a remote over IPC).
@@ -153,7 +186,7 @@ final class EmbeddedMpv implements Closeable {
     // with loadfile, not on the command line where other local users could read it via /proc.
     ProcessBuilder pb = new ProcessBuilder(MpvOptions.filter(cmd));
     pb.redirectErrorStream(true);
-    if (wid != null) pb.environment().remove("WAYLAND_DISPLAY"); // --wid needs mpv's X11 backend
+    if (wid != null) pb.environment().remove("WAYLAND_DISPLAY"); // --wid needs mpv's X11/XWayland backend
     Process p;
     try {
       p = pb.start();
@@ -350,7 +383,17 @@ final class EmbeddedMpv implements Closeable {
    */
   void setLoadProperty(String name, String value) {
     if (vlc != null) { vlc.setLoadProperty(name, value); return; }
-    if (LIST_PROPS.contains(name)) {
+    if ("http-header-fields".equals(name)) {
+      if (value == null || value.isBlank()) {
+        command("set_property", name, List.of());
+      } else {
+        List<String> lines = new ArrayList<>();
+        for (String line : value.split("\\R")) {
+          if (!line.isBlank()) lines.add(line.trim());
+        }
+        command("set_property", name, lines);
+      }
+    } else if (LIST_PROPS.contains(name)) {
       command("set_property", name, value == null || value.isEmpty() ? List.of() : List.of(value));
     } else {
       command("set_property_string", name, value == null ? "" : value);

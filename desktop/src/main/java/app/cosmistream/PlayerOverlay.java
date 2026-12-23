@@ -391,6 +391,9 @@ final class PlayerOverlay extends JPanel {
   // Lifecycle
   // =====================================================================================
 
+  private java.awt.event.WindowStateListener minimizeListener;
+  private boolean pausedByMinimize;
+
   /** Starts mpv. Call after this panel is in the (visible) frame, on the EDT. */
   void start() {
     PlayerOverlay previous;
@@ -400,6 +403,19 @@ final class PlayerOverlay extends JPanel {
       installShutdownHook();
     }
     if (previous != null && previous != this) previous.stop();
+    minimizeListener = e -> {
+      if (!Boolean.parseBoolean(prefs.getProperty("player.pauseOnMinimize", "false"))) return;
+      if (mpv == null || stopped) return;
+      boolean iconified = (e.getNewState() & java.awt.Frame.ICONIFIED) != 0;
+      if (iconified && !paused && fileLoaded && !eof) {
+        pausedByMinimize = true;
+        mpv.setProperty("pause", true);
+      } else if (!iconified && pausedByMinimize && paused) {
+        pausedByMinimize = false;
+        mpv.setProperty("pause", false);
+      }
+    };
+    frame.addWindowStateListener(minimizeListener);
     requestFocusInWindow();
     attachChrome();
     chromeTimer.start();
@@ -420,8 +436,14 @@ final class PlayerOverlay extends JPanel {
     SwingUtilities.invokeLater(() -> {
       if (stopped) return;
       boolean preferVlc = "vlc".equalsIgnoreCase(prefs.getProperty("player.engine", "mpv"));
-      boolean allowEmbed = !preferVlc && !"false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true"));
+      String windowMode = prefs.getProperty("player.windowMode", "");
+      if (windowMode.isBlank()) {
+        windowMode = "false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true")) ? "window" : "embedded";
+      }
+      boolean preferWayland = !preferVlc && "wayland".equalsIgnoreCase(windowMode) && EmbeddedMpv.isWaylandAvailable();
+      boolean allowEmbed = !preferVlc && "embedded".equalsIgnoreCase(windowMode);
       Long wid = allowEmbed ? EmbeddedMpv.x11WindowId(videoCanvas) : null;
+      boolean waylandHdr = !"SDR_TONEMAP".equalsIgnoreCase(prefs.getProperty("player.hdrPolicy", "AUTO"));
       embedded = wid != null;
       if (!embedded) showRemotePanel();
       Listener listener = new Listener();
@@ -429,7 +451,53 @@ final class PlayerOverlay extends JPanel {
       Map<String, String> props = propsFor(first);
       // With a context, a failed load must not end mpv (idle=once would): the context retries another way.
       // ytdl=no: a failed URL must not be handed to youtube-dl (its command line would expose an api_key).
-      List<String> extra = ctx != null ? List.of("--idle=yes", "--ytdl=no") : List.of();
+      List<String> extra = new ArrayList<>();
+      if (ctx != null) {
+        extra.add("--idle=yes");
+        extra.add("--ytdl=no");
+      }
+      // Surround sound vs stereo downmix
+      boolean surround = !"false".equalsIgnoreCase(prefs.getProperty("player.surroundSound", "true"));
+      extra.add(surround ? "--audio-channels=auto-safe" : "--audio-channels=stereo");
+      // Hardware-accelerated decoding (also respects Streaming -> Transcode profile & VapourSynth copy mode)
+      boolean hwdecOn = !"false".equalsIgnoreCase(prefs.getProperty("player.hwdec", "true"));
+      String transcode = prefs.getProperty("streaming.transcodeProfile", "Disabled");
+      boolean vsEnabled = Boolean.parseBoolean(prefs.getProperty("player.vapoursynth.enabled", "false"));
+      String vsPathStr = prefs.getProperty("player.vapoursynth.script", "").trim();
+      String vsOpt = null;
+      if (vsEnabled && !vsPathStr.isEmpty()) {
+        int vsBuf = 4;
+        try { vsBuf = Integer.parseInt(prefs.getProperty("player.vapoursynth.bufferedFrames", "4")); }
+        catch (NumberFormatException ignored) {}
+        String vsConc = prefs.getProperty("player.vapoursynth.concurrentFrames", "auto");
+        vsOpt = MpvShaders.vapourSynthMpvOption(java.nio.file.Path.of(vsPathStr), vsBuf, vsConc);
+      }
+      if (!hwdecOn || "Software (CPU)".equalsIgnoreCase(transcode)) {
+        extra.add("--hwdec=no");
+      } else if (vsOpt != null) {
+        // VapourSynth filters (including NVIDIA Maxine RTX VSR) require CPU/CUDA copy-back hwdec.
+        extra.add("--hwdec=auto-copy");
+      } else if ("VAAPI (Intel/AMD)".equalsIgnoreCase(transcode)) {
+        extra.add("--hwdec=vaapi-copy");
+      } else if ("NVENC (NVIDIA)".equalsIgnoreCase(transcode)) {
+        extra.add("--hwdec=nvdec-copy");
+      } else {
+        extra.add("--hwdec=auto-safe");
+      }
+      // Demuxer cache tuned to Streaming -> Cache size
+      String cacheLbl = prefs.getProperty("streaming.cacheSize", "10 GiB");
+      long cacheBytes = TorrentStreamer.parseCacheBytes(cacheLbl);
+      if (cacheBytes == 0L) {
+        extra.add("--demuxer-max-bytes=32MiB");
+        extra.add("--demuxer-max-back-bytes=16MiB");
+      } else if (cacheBytes >= 20L * 1024 * 1024 * 1024) {
+        extra.add("--demuxer-max-bytes=250MiB");
+        extra.add("--demuxer-max-back-bytes=150MiB");
+      }
+      // Upscaling & GLSL Shaders preset (NVIDIA NIS / ArtCNN, Sony Reality Creation style, AMD CAS, Anime4K, FSRCNNX)
+      extra.addAll(MpvShaders.mpvOptions(CosmiStream.CONFIG_DIR, prefs.getProperty("player.shaderPreset", "off")));
+      // Optional Custom VapourSynth / NVIDIA RTX VSR (.vpy) filter script
+      if (vsOpt != null) extra.add(vsOpt);
       Thread t = new Thread(() -> {
         if (preferVlc) { // Settings -> Player: Built-in (VLC); VLC plays in its own window
           triedVlcFallback = true; // VLC is the chosen engine, not a fallback to try later
@@ -453,13 +521,31 @@ final class PlayerOverlay extends JPanel {
           return;
         }
         try {
-          EmbeddedMpv m = EmbeddedMpv.start(first.url(), wid, title, listener, extra, props);
+          EmbeddedMpv m;
+          boolean usedWaylandFallback = false;
+          try {
+            m = EmbeddedMpv.start(first.url(), wid, preferWayland, waylandHdr, title, listener, extra, props);
+          } catch (IOException | RuntimeException embedEx) {
+            // If X11/XWayland embedding failed on a Wayland session, fall back to native Wayland mpv before VLC.
+            if (wid != null && !(embedEx instanceof EmbeddedMpv.MpvMissingException) && EmbeddedMpv.isWaylandAvailable()) {
+              m = EmbeddedMpv.start(first.url(), null, true, waylandHdr, title, listener, extra, props);
+              usedWaylandFallback = true;
+            } else {
+              throw embedEx;
+            }
+          }
+          EmbeddedMpv started = m;
+          boolean waylandFallback = usedWaylandFallback;
           SwingUtilities.invokeLater(() -> {
             if (stopped) {
-              m.close();
+              started.close();
               return;
             }
-            mpv = m;
+            mpv = started;
+            if (waylandFallback && embedded) {
+              embedded = false;
+              showRemotePanel();
+            }
             applyInitialSettings();
           });
         } catch (IOException | RuntimeException mpvEx) {
@@ -953,9 +1039,14 @@ final class PlayerOverlay extends JPanel {
     scrobble("stop");
     if (ctx != null) ctx.onStop(Double.isNaN(pos) ? 0 : pos, duration, eof);
     if (fullscreen) setFullscreen(false);
+    if (minimizeListener != null) {
+      frame.removeWindowStateListener(minimizeListener);
+      minimizeListener = null;
+    }
     detachChrome();
     spinner.setRunning(false);
     if (mpv != null) mpv.close();
+    KodiRuntime.stopActiveProxy();
     if (watchTogether != null) { watchTogether.close(); watchTogether = null; }
     if (torrent != null) torrent.close();
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
@@ -1030,8 +1121,17 @@ final class PlayerOverlay extends JPanel {
           }
           String tail = logTail == null ? "" : logTail.strip();
           if (tail.length() > 1200) tail = tail.substring(tail.length() - 1200);
+          String srcHint = "";
+          if (tail.isEmpty() && source != null && source.url() != null && !source.url().isBlank()) {
+            String rawUrl = source.url();
+            String safeUrl = rawUrl.contains("?") ? rawUrl.substring(0, rawUrl.indexOf('?')) + "?…" : rawUrl;
+            if (safeUrl.length() > 110) safeUrl = safeUrl.substring(0, 110) + "…";
+            String h = hostOf(rawUrl);
+            srcHint = "\n\nTarget: " + (h != null && !"Local stream".equals(h) ? h : safeUrl)
+                + "\n(The remote host may have rejected the request or returned an unsupported embed/format.)";
+          }
           failAndGoBack("Playback failed", "The stream could not be played (" + detail + ")."
-              + (tail.isEmpty() ? "" : "\n\n" + engine + " said:\n" + tail));
+              + (tail.isEmpty() ? srcHint : "\n\n" + engine + " said:\n" + tail));
         } else {
           goBack(); // the user closed the player's own window (remote mode)
         }
@@ -1849,16 +1949,21 @@ final class PlayerOverlay extends JPanel {
     JComponent icon = Theme.iconLabel(Theme.Icon.EXTERNAL, 40, Theme.GOLD);
     icon.setAlignmentX(Component.CENTER_ALIGNMENT);
     boolean isVlc = mpv != null && mpv.isVlc();
-    JLabel head = new JLabel(isVlc ? "Playing in VLC (fallback)" : "Playing in the mpv window");
+    boolean isWayland = !isVlc && EmbeddedMpv.isWaylandAvailable();
+    JLabel head = new JLabel(isVlc ? "Playing in VLC (fallback)"
+        : isWayland ? "Playing in native Wayland mpv window" : "Playing in the mpv window");
     head.setFont(Theme.font(Font.BOLD, 20f));
     head.setForeground(Theme.TEXT);
     head.setAlignmentX(Component.CENTER_ALIGNMENT);
     JLabel note = new JLabel(isVlc
-        ? "<html><div style='text-align:center;width:420px'>VLC opened its own video window as a fallback to mpv. "
+        ? "<html><div style='text-align:center;width:440px'>VLC opened its own video window as a fallback to mpv. "
             + "These controls, tracks and stream stats still drive playback.</div></html>"
-        : "<html><div style='text-align:center;width:420px'>The video couldn't be embedded here "
-            + "(it needs an X11/XWayland session and the launcher's JDK flags), so mpv opened its own window. "
-            + "These controls, tracks and stream stats still drive it.</div></html>");
+        : isWayland
+            ? "<html><div style='text-align:center;width:440px'>mpv is running natively on Wayland (with fractional scaling, "
+                + "VRR and Wayland HDR support). CosmiStream controls, tracks, online subtitles, skip intro, Watch Together "
+                + "and Trakt/tracker scrobbling all stay active here over IPC.</div></html>"
+            : "<html><div style='text-align:center;width:440px'>mpv opened its own video window. "
+                + "These controls, tracks, online subtitles and stream stats still drive playback over IPC.</div></html>");
     note.setFont(Theme.font(Font.PLAIN, 13f));
     note.setForeground(Theme.TEXT_MUTED);
     note.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -2536,7 +2641,8 @@ final class PlayerOverlay extends JPanel {
     });
     bind(im, am, "T", "tracks", () -> toggleSide("tracks"));
     bind(im, am, "ESCAPE", "escape", () -> {
-      if (fullscreen) setFullscreen(false);
+      boolean escFullscreen = !"false".equalsIgnoreCase(prefs.getProperty("player.escExitFullscreen", "true"));
+      if (fullscreen && escFullscreen) setFullscreen(false);
       else goBack();
     });
     bind(im, am, "BACK_SPACE", "back", this::goBack);
@@ -2556,10 +2662,17 @@ final class PlayerOverlay extends JPanel {
 
   private void setFullscreen(boolean on) {
     if (on == fullscreen) return;
+    fullscreen = on;
+    // In native Wayland / separate mpv window mode, toggle fullscreen on mpv's video window directly over IPC.
+    if (!embedded && mpv != null && !mpv.isVlc()) {
+      mpv.setProperty("fullscreen", on);
+      fullscreenBtn.setActive(on);
+      fullscreenBtn.setToolTipText(on ? "Exit video fullscreen (F / Esc)" : "Fullscreen video (F)");
+      return;
+    }
     GraphicsDevice gd = frame.getGraphicsConfiguration() != null
         ? frame.getGraphicsConfiguration().getDevice()
         : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
-    fullscreen = on;
     if (on) {
       windowedBounds = frame.getBounds();
       windowedState = frame.getExtendedState();

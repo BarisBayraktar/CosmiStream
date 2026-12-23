@@ -133,6 +133,7 @@ internal object ReleaseNotifications {
     private const val KEY_TOKEN = "token"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_VAPID = "vapid"
+    private const val KEY_LOCAL_VAPID = "local_vapid"
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_P256DH = "p256dh"
     private const val KEY_AUTH = "auth"
@@ -141,6 +142,7 @@ internal object ReleaseNotifications {
     private const val KEY_STATUS_ERROR = "status_error"
     const val KEY_STATUS_REV = "status_rev"
     private const val KEY_LAST_SYNC = "last_sync"
+    @Volatile private var ignoreUnregisterUntilMs = 0L
 
     enum class Mode { OFF, PUSH, LOCAL }
 
@@ -166,6 +168,11 @@ internal object ReleaseNotifications {
 
     fun setEnabled(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        if (enabled && !isDistributorRegistered(ctx)) {
+            val all = installedDistributors(ctx)
+            val pick = distributor(ctx)?.takeIf { it in all } ?: all.firstOrNull()
+            if (pick != null) register(ctx, pick)
+        }
         followsChanged(ctx)
     }
 
@@ -235,11 +242,61 @@ internal object ReleaseNotifications {
 
     fun installedDistributors(ctx: Context): List<String> = runCatching { UnifiedPush.getDistributors(ctx) }.getOrDefault(emptyList())
 
+    fun isDistributorRegistered(ctx: Context): Boolean =
+        endpoint(ctx) != null && runCatching { UnifiedPush.getAckDistributor(ctx) }.getOrNull() != null
+
     /** Push is in charge once the distributor gave an endpoint and the notifier accepted this device. */
     fun isPushReady(ctx: Context): Boolean {
         val p = notifierPrefs(ctx)
         return isPushConfigured(ctx) && p.getString(KEY_ENDPOINT, null) != null && p.getBoolean(KEY_REGISTERED, false) &&
             runCatching { UnifiedPush.getAckDistributor(ctx) }.getOrNull() != null
+    }
+
+    /** Normalizes a VAPID public key to unpadded base64url (required by UnifiedPush 3.x VAPID_REGEX). */
+    internal fun normalizeVapid(raw: String?): String? {
+        val s = raw?.trim()?.replace('+', '-')?.replace('/', '_')?.trimEnd('=') ?: return null
+        return s.takeIf { it.length == 87 && it.startsWith("B") && it.all { c -> c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_' } }
+    }
+
+    /**
+     * Generates (once) and stores a valid RFC 8292 P-256 uncompressed public key (87-char base64url)
+     * so distributors like Sunup (Mozilla Autopush) accept UnifiedPush registration even before a
+     * self-hosted notifier server is connected.
+     */
+    internal fun localVapidKey(ctx: Context): String {
+        val p = notifierPrefs(ctx)
+        normalizeVapid(p.getString(KEY_LOCAL_VAPID, null))?.let { return it }
+        synchronized(this) {
+            normalizeVapid(p.getString(KEY_LOCAL_VAPID, null))?.let { return it }
+            val key = generateP256VapidPublicKey()
+            p.edit().putString(KEY_LOCAL_VAPID, key).commit()
+            return key
+        }
+    }
+
+    internal fun generateP256VapidPublicKey(): String {
+        val kpg = java.security.KeyPairGenerator.getInstance("EC")
+        kpg.initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        val pub = kpg.generateKeyPair().public as java.security.interfaces.ECPublicKey
+        val uncompressed = ByteArray(65)
+        uncompressed[0] = 0x04
+        copyFixed32(pub.w.affineX.toByteArray(), uncompressed, 1)
+        copyFixed32(pub.w.affineY.toByteArray(), uncompressed, 33)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(uncompressed)
+    }
+
+    private fun copyFixed32(src: ByteArray, dst: ByteArray, dstOffset: Int) {
+        var sOff = 0
+        var len = src.size
+        while (len > 32 && sOff < src.size && src[sOff] == 0.toByte()) { sOff++; len-- }
+        val copyLen = len.coerceAtMost(32)
+        val pad = 32 - copyLen
+        System.arraycopy(src, sOff + (len - copyLen), dst, dstOffset + pad, copyLen)
+    }
+
+    private fun effectiveVapid(ctx: Context): String {
+        val serverVapid = if (isPushConfigured(ctx)) normalizeVapid(notifierPrefs(ctx).getString(KEY_VAPID, null)) else null
+        return serverVapid ?: localVapidKey(ctx)
     }
 
     fun mode(ctx: Context): Mode = when {
@@ -291,11 +348,16 @@ internal object ReleaseNotifications {
         val app = ctx.applicationContext
         ensureChannels(app)
         val p = notifierPrefs(app)
-        val vapid = p.getString(KEY_VAPID, null)
-        if (isPushConfigured(app) && vapid != null && runCatching { UnifiedPush.getAckDistributor(app) }.getOrNull() != null) {
-            // Re-registering is cheap and makes the distributor re-send the endpoint if it changed.
-            runCatching { UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid) }
-                .onFailure { Log.w(TAG, "UnifiedPush re-register failed", it) }
+        val ack = runCatching { UnifiedPush.getAckDistributor(app) }.getOrNull()
+        val saved = runCatching { UnifiedPush.getSavedDistributor(app) }.getOrNull()
+        val dist = ack ?: saved
+        if (dist != null && (isPushConfigured(app) || isEnabled(app) || endpoint(app) != null)) {
+            // Re-registering is cheap and ensures Sunup / ntfy keeps CosmiStream registered and refreshes endpoint.
+            val vapid = effectiveVapid(app)
+            runCatching {
+                UnifiedPush.saveDistributor(app, dist)
+                UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid)
+            }.onFailure { Log.w(TAG, "UnifiedPush re-register failed", it) }
         }
         if (isPushConfigured(app) && p.getString(KEY_ENDPOINT, null) != null) scheduleSync(app, SYNC_DEBOUNCE_MS)
         applyMode(app)
@@ -307,7 +369,8 @@ internal object ReleaseNotifications {
      */
     fun prepare(ctx: Context, server: String, token: String): String {
         val client = NotifierClient(server, token, userAgent(ctx))
-        val vapid = client.vapid()
+        val rawVapid = client.vapid()
+        val vapid = normalizeVapid(rawVapid) ?: rawVapid
         val app = ctx.applicationContext
         setStatus(app, "Server OK · waiting for the push distributor…", false) { ed ->
             ed.putString(KEY_SERVER, server).putString(KEY_TOKEN, token).putString(KEY_VAPID, vapid)
@@ -316,22 +379,63 @@ internal object ReleaseNotifications {
         return vapid
     }
 
-    /** Second step of Connect (main thread): use [distributorPkg] and register with the stored VAPID key. */
+    /** Registers CosmiStream with [distributorPkg] using the notifier's VAPID key (or a local P-256 VAPID key for Sunup). */
     fun register(ctx: Context, distributorPkg: String) {
         val app = ctx.applicationContext
-        val vapid = notifierPrefs(app).getString(KEY_VAPID, null) ?: return
+        val vapid = effectiveVapid(app)
         val current = runCatching { UnifiedPush.getAckDistributor(app) }.getOrNull()
         if (current != null && current != distributorPkg) {
-            // Switching distributors: drop the old registration first.
+            // Switching distributors: guard against the old distributor's late UNREGISTERED broadcast clobbering our new registration.
+            ignoreUnregisterUntilMs = System.currentTimeMillis() + 5_000L
             runCatching { UnifiedPush.unregister(app, INSTANCE) }
             setStatus(app, "Switching distributor…", false) { it.remove(KEY_ENDPOINT).putBoolean(KEY_REGISTERED, false) }
+        } else {
+            setStatus(app, "Registering with push distributor…", false)
         }
         runCatching {
             UnifiedPush.saveDistributor(app, distributorPkg)
             UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid)
         }.onFailure {
             Log.w(TAG, "UnifiedPush register failed", it)
-            setStatus(app, "The distributor rejected the registration (${it.javaClass.simpleName})", true)
+            setStatus(app, "The distributor rejected the registration (${it.message ?: it.javaClass.simpleName})", true)
+        }
+        applyMode(app)
+    }
+
+    /** Uses UnifiedPush 3.x's LinkActivity / default-distributor flow from an Activity, then registers. */
+    fun linkAndRegister(activity: android.app.Activity, onDone: (Boolean) -> Unit = {}) {
+        val app = activity.applicationContext
+        runCatching {
+            UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { ok ->
+                if (ok) {
+                    val vapid = effectiveVapid(app)
+                    setStatus(app, "Registering with push distributor…", false)
+                    runCatching { UnifiedPush.register(app, INSTANCE, "CosmiStream", vapid) }
+                        .onFailure {
+                            Log.w(TAG, "UnifiedPush register failed after link", it)
+                            setStatus(app, "The distributor rejected the registration (${it.message ?: it.javaClass.simpleName})", true)
+                        }
+                }
+                main.post { onDone(ok) }
+            }
+        }.onFailure {
+            val fallback = installedDistributors(app).firstOrNull()
+            if (fallback != null) {
+                register(app, fallback)
+                onDone(true)
+            } else {
+                onDone(false)
+            }
+        }
+    }
+
+    /** Unregisters CosmiStream from the UnifiedPush distributor without erasing a saved notifier URL. */
+    fun unregisterDistributor(ctx: Context) {
+        val app = ctx.applicationContext
+        runCatching { UnifiedPush.unregister(app, INSTANCE) }
+        runCatching { UnifiedPush.removeDistributor(app) }
+        setStatus(app, "Unregistered from UnifiedPush distributor", false) { ed ->
+            ed.remove(KEY_ENDPOINT).remove(KEY_P256DH).remove(KEY_AUTH).putBoolean(KEY_REGISTERED, false)
         }
         applyMode(app)
     }
@@ -427,15 +531,27 @@ internal object ReleaseNotifications {
     fun onNewEndpoint(ctx: Context, endpoint: PushEndpoint) {
         val app = ctx.applicationContext
         val keys = endpoint.pubKeySet
-        if (keys == null) {
-            setStatus(app, "The distributor gave no encryption keys; update it and reconnect", true)
+        val changed = endpoint.url != endpoint(app)
+        if (keys == null && isPushConfigured(app)) {
+            setStatus(app, "The distributor gave no encryption keys; update it and reconnect", true) { ed ->
+                ed.putString(KEY_ENDPOINT, endpoint.url)
+            }
             return
         }
-        val changed = endpoint.url != endpoint(app)
-        setStatus(app, if (changed) "Distributor connected · registering with the notifier…" else status(app)?.first, false) { ed ->
-            ed.putString(KEY_ENDPOINT, endpoint.url).putString(KEY_P256DH, keys.pubKey).putString(KEY_AUTH, keys.auth)
+        val distPkg = distributor(app)
+        val distName = distPkg?.let {
+            runCatching { app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(it, 0)).toString() }.getOrNull()
+        } ?: "UnifiedPush"
+        val msg = when {
+            isPushConfigured(app) -> if (changed) "Distributor connected · registering with the notifier…" else status(app)?.first
+            else -> "Registered with $distName · endpoint active"
         }
-        scheduleSync(app, if (changed) 0L else SYNC_DEBOUNCE_MS)
+        setStatus(app, msg, false) { ed ->
+            ed.putString(KEY_ENDPOINT, endpoint.url)
+            if (keys != null) ed.putString(KEY_P256DH, keys.pubKey).putString(KEY_AUTH, keys.auth)
+        }
+        if (isPushConfigured(app)) scheduleSync(app, if (changed) 0L else SYNC_DEBOUNCE_MS)
+        main.post { applyMode(app) }
     }
 
     fun onRegistrationFailed(ctx: Context, reason: FailedReason) {
@@ -443,8 +559,8 @@ internal object ReleaseNotifications {
         val msg = when (reason) {
             FailedReason.NETWORK -> "The distributor couldn't reach its push server; it retries when online"
             FailedReason.ACTION_REQUIRED -> "Open your distributor app and finish its setup (e.g. sign in), then connect again"
-            FailedReason.VAPID_REQUIRED -> "The distributor needs a VAPID key; reconnect to fetch it again"
-            else -> "The distributor couldn't register CosmiStream"
+            FailedReason.VAPID_REQUIRED -> "The distributor needs a VAPID key; tap Register again"
+            else -> "The distributor couldn't register CosmiStream ($reason)"
         }
         setStatus(app, msg, true) { it.putBoolean(KEY_REGISTERED, false) }
         main.post { applyMode(app) }
@@ -452,6 +568,7 @@ internal object ReleaseNotifications {
 
     fun onUnregistered(ctx: Context) {
         val app = ctx.applicationContext
+        if (System.currentTimeMillis() < ignoreUnregisterUntilMs) return
         val connected = isPushConfigured(app)
         setStatus(app, if (connected) "The distributor dropped CosmiStream's registration; connect again" else null, connected) {
             it.remove(KEY_ENDPOINT).remove(KEY_P256DH).remove(KEY_AUTH).putBoolean(KEY_REGISTERED, false)
@@ -639,8 +756,8 @@ class CosmiPushService : PushService() {
 
     override fun onMessage(message: PushMessage, instance: String) {
         if (instance != ReleaseNotifications.INSTANCE) return
-        // Messages are Web Push (RFC 8291) encrypted with our keys; the connector decrypts them. Drop anything it couldn't.
-        if (!message.decrypted) return
+        // Prefer RFC 8291 decrypted messages; also allow plain JSON PushPayload test notifications when no server is set.
+        if (!message.decrypted && ReleaseNotifications.isPushConfigured(this)) return
         ReleaseNotifications.onPush(this, message.content)
     }
 

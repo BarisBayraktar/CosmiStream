@@ -1,0 +1,46 @@
+#!/bin/sh
+# Builds desktop/src/main/resources/cloudstream/cloudstream-bridge.jar: the small adapter that lets
+# CosmiStream Desktop run CloudStream .cs3 plugins (see CloudStreamRuntime.java).
+#
+# It is compiled against the pinned runtime jars in desktop/src/main/resources/cloudstream/runtime.lock,
+# which are downloaded (and SHA-256 checked) into $CS_RUNTIME_CACHE (default build/cloudstream-runtime).
+# Run it before compiling the desktop app; without the jar the app falls back to its built-in scraper.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+JAVAC="${JAVAC:-javac}"
+JAR="${JAR:-jar}"
+LOCK="$ROOT/desktop/src/main/resources/cloudstream/runtime.lock"
+CACHE="${CS_RUNTIME_CACHE:-$ROOT/build/cloudstream-runtime}"
+OUT="$ROOT/desktop/src/main/resources/cloudstream/cloudstream-bridge.jar"
+WORK="$ROOT/build/cloudstream-bridge"
+
+mkdir -p "$CACHE" "$WORK"
+CP=""
+grep -v '^#' "$LOCK" | while read -r sha url; do
+  [ -n "${sha:-}" ] || continue
+  f="$CACHE/$(printf %s "$sha" | cut -c1-12)-${url##*/}"
+  if [ ! -f "$f" ]; then
+    curl -fsSL --retry 3 -o "$f.part" "$url"
+    got="$(sha256sum "$f.part" | cut -d' ' -f1)"
+    if [ "$got" != "$sha" ]; then
+      echo "checksum mismatch: $url" >&2
+      rm -f "$f.part"
+      exit 1
+    fi
+    mv "$f.part" "$f"
+  fi
+done
+for f in "$CACHE"/*.jar; do CP="$CP:$f"; done
+
+rm -rf "$WORK/api" "$WORK/classes"
+mkdir -p "$WORK/api" "$WORK/classes"
+# The JDK-only contract the bridge implements (loaded from the app's own class loader at runtime).
+"$JAVAC" --release 17 -d "$WORK/api" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/CloudStreamEngine.java" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/SniBypass.java" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/CloudflareSolver.java" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/Json.java"
+"$JAVAC" --release 17 -nowarn -cp "$WORK/api$CP" -d "$WORK/classes" \
+  $(find "$ROOT/desktop/cloudstream-bridge/src" -name '*.java')
+"$JAR" --create --file "$OUT" -C "$WORK/classes" .
+echo "Built $OUT"

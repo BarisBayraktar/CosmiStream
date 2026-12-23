@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -73,6 +74,9 @@ final class TorrentStreamer {
   private static boolean streamSeeding;
   private static boolean downloadSeeding;
   private static boolean shutdownHookInstalled;
+  private static volatile String torrentProfile = "Default";
+  private static volatile int customConnections = 250;
+  private static volatile long cacheLimitBytes = 10L * 1024 * 1024 * 1024;
 
   /** A torrent the download manager added: its handle, metadata, the downloaded file and the save directory. */
   record Owned(TorrentHandle handle, TorrentInfo info, int fileIdx, Path saveDir) {}
@@ -180,17 +184,98 @@ final class TorrentStreamer {
    * fast, announce to every tracker at once instead of tier by tier, and re-request slow pieces sooner.
    */
   static void tuneForStreaming(SettingsPack sp) {
+    String prof = torrentProfile == null ? "Default" : torrentProfile.toLowerCase(Locale.ROOT);
+    int conns = 200, speed = 200, boost = 80, timeout = 7;
+    switch (prof) {
+      case "soft" -> { conns = 80; speed = 60; boost = 30; timeout = 10; }
+      case "fast" -> { conns = 350; speed = 350; boost = 120; timeout = 5; }
+      case "ultra fast" -> { conns = 500; speed = 500; boost = 200; timeout = 4; }
+      case "custom" -> { conns = Math.max(40, Math.min(800, customConnections)); speed = conns; boost = Math.min(200, conns / 2); timeout = 6; }
+      default -> {}
+    }
     sp.setEnableDht(true);
     sp.setDhtBootstrapNodes(DHT_BOOTSTRAP);
-    sp.connectionsLimit(200);
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), 200);
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), 80);
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), 7);
+    sp.connectionsLimit(conns);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), speed);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), boost);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), timeout);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true);
+  }
+
+  /** Applies Torrent profile and cache size from Settings (takes effect immediately on an active session). */
+  static synchronized void configure(String profile, String cacheSizeLabel, int customMaxConns) {
+    torrentProfile = (profile == null || profile.isBlank()) ? "Default" : profile;
+    customConnections = customMaxConns > 0 ? customMaxConns : 250;
+    cacheLimitBytes = parseCacheBytes(cacheSizeLabel);
+    if (session != null) {
+      SettingsPack sp = new SettingsPack();
+      tuneForStreaming(sp);
+      session.applySettings(sp);
+    }
+    pruneCacheIfNeeded();
+  }
+
+  static long parseCacheBytes(String label) {
+    if (label == null || label.isBlank()) return 10L * 1024 * 1024 * 1024;
+    String l = label.toLowerCase(Locale.ROOT).replace(" ", "");
+    if (l.contains("nocach") || l.equals("0")) return 0L;
+    if (l.contains("unlimited") || l.contains("inf")) return Long.MAX_VALUE;
+    if (l.startsWith("2g")) return 2L * 1024 * 1024 * 1024;
+    if (l.startsWith("5g")) return 5L * 1024 * 1024 * 1024;
+    if (l.startsWith("10g")) return 10L * 1024 * 1024 * 1024;
+    if (l.startsWith("20g")) return 20L * 1024 * 1024 * 1024;
+    return 10L * 1024 * 1024 * 1024;
+  }
+
+  /** Prunes oldest inactive torrent cache folders when disk usage exceeds the configured cache size. */
+  static void pruneCacheIfNeeded() {
+    long limit = cacheLimitBytes;
+    if (limit == Long.MAX_VALUE) return;
+    Path root = cacheRoot();
+    if (!Files.isDirectory(root)) return;
+    try (var st = Files.list(root)) {
+      List<Path> dirs = new ArrayList<>(st.toList());
+      long total = 0L;
+      Map<Path, Long> sizes = new HashMap<>();
+      Map<Path, Long> mtimes = new HashMap<>();
+      for (Path d : dirs) {
+        long sz = dirSize(d);
+        sizes.put(d, sz);
+        total += sz;
+        try { mtimes.put(d, Files.getLastModifiedTime(d).toMillis()); } catch (IOException e) { mtimes.put(d, 0L); }
+      }
+      if (total <= limit) return;
+      dirs.sort(Comparator.comparingLong(d -> mtimes.getOrDefault(d, 0L)));
+      synchronized (ACTIVE) {
+        for (Path d : dirs) {
+          if (total <= limit) break;
+          String name = d.getFileName().toString().toLowerCase(Locale.ROOT);
+          if (ACTIVE.containsKey(name) || DOWNLOADS.containsKey(name)) continue;
+          deleteTree(d);
+          total -= sizes.getOrDefault(d, 0L);
+        }
+      }
+    } catch (IOException ignored) {}
+  }
+
+  private static long dirSize(Path p) {
+    if (!Files.exists(p)) return 0L;
+    if (Files.isRegularFile(p)) {
+      try { return Files.size(p); } catch (IOException e) { return 0L; }
+    }
+    long sum = 0L;
+    try (var walk = Files.walk(p)) {
+      for (Path f : walk.toList()) {
+        if (Files.isRegularFile(f)) {
+          try { sum += Files.size(f); } catch (IOException ignored) {}
+        }
+      }
+    } catch (IOException ignored) {}
+    return sum;
   }
 
   /**

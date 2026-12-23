@@ -141,7 +141,23 @@ class AddonMarketplaceTest {
         """.trimIndent()
         val repo = KodiZipAddons.parseZipStream(zipOf("repository.custom/addon.xml", repoXml))
         assertTrue(repo.isRepository)
+        assertEquals(false, repo.isVideoPlugin)
         assertEquals("https://repo.example.org/addons.xml.gz", repo.repoInfoUrl)
         assertEquals("https://repo.example.org/zips/", repo.repoDatadirUrl)
+
+        val hybridPluginXml = """
+            <addon id='plugin.video.seyirturk' name='SeyirTÜRK' version='4.6.4' provider-name='SeyirTÜRK'>
+              <extension point='xbmc.python.pluginsource'><provides>video</provides></extension>
+              <extension point='xbmc.addon.repository'>
+                <info>https://seyirturk.example/addons.xml</info>
+                <datadir>https://seyirturk.example/zips/</datadir>
+              </extension>
+            </addon>
+        """.trimIndent()
+        val hybrid = KodiZipAddons.parseZipStream(zipOf("archive/plugin.video.seyirturk/addon.xml", hybridPluginXml))
+        assertEquals("plugin.video.seyirturk", hybrid.id)
+        assertEquals("SeyirTÜRK", hybrid.name)
+        assertTrue(hybrid.isVideoPlugin)
+        assertTrue(hybrid.isRepository)
     }
 }

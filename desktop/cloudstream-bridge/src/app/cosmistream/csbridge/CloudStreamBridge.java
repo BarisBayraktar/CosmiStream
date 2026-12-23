@@ -1,0 +1,465 @@
+package app.cosmistream.csbridge;
+
+import android.content.Context;
+import app.cosmistream.CloudStreamEngine;
+import app.cosmistream.SniBypass;
+import com.googlecode.d2j.dex.Dex2jar;
+import com.lagradost.cloudstream3.APIHolder;
+import com.lagradost.cloudstream3.AnimeLoadResponse;
+import com.lagradost.cloudstream3.Episode;
+import com.lagradost.cloudstream3.LiveStreamLoadResponse;
+import com.lagradost.cloudstream3.LoadResponse;
+import com.lagradost.cloudstream3.MainAPI;
+import com.lagradost.cloudstream3.MainActivityKt;
+import com.lagradost.cloudstream3.MovieLoadResponse;
+import com.lagradost.cloudstream3.SearchResponse;
+import com.lagradost.cloudstream3.SearchResponseList;
+import com.lagradost.cloudstream3.SubtitleFile;
+import com.lagradost.cloudstream3.TvSeriesLoadResponse;
+import com.lagradost.cloudstream3.TvType;
+import com.lagradost.cloudstream3.plugins.BasePlugin;
+import com.lagradost.cloudstream3.plugins.Plugin;
+import com.lagradost.cloudstream3.utils.ExtractorLink;
+import com.lagradost.nicehttp.Requests;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import kotlin.Unit;
+import kotlin.coroutines.Continuation;
+import kotlin.coroutines.EmptyCoroutineContext;
+import kotlin.jvm.functions.Function1;
+import kotlinx.coroutines.BuildersKt;
+import okhttp3.Interceptor;
+import okhttp3.OkHttpClient;
+import okhttp3.Response;
+
+/**
+ * Runs real CloudStream {@code .cs3} plugins on the desktop JVM: the plugin's {@code classes.dex} is
+ * translated to JVM bytecode with dex2jar (once, cached), loaded against the CloudStream library, and
+ * its own {@code search} / {@code load} / {@code loadLinks} (including the extractors it registers)
+ * produce the links, exactly as in the CloudStream app.
+ */
+public final class CloudStreamBridge implements CloudStreamEngine {
+  private static final Pattern YEAR_RE = Pattern.compile("\\b(19|20)\\d{2}\\b");
+
+  private record Loaded(List<MainAPI> apis, URLClassLoader loader) {}
+
+  /** Bump when the DEX → JVM translation changes, so cached translations are rebuilt. */
+  private static final String CONVERSION_FORMAT = "c2";
+
+  private final Map<String, Loaded> loaded = new ConcurrentHashMap<>();
+  private final ExecutorService pool = Executors.newCachedThreadPool(r -> {
+    Thread t = new Thread(r, "cloudstream-plugin");
+    t.setDaemon(true);
+    return t;
+  });
+
+  public CloudStreamBridge() {
+    configureNetwork();
+  }
+
+  // ---------- Network ----------
+
+  private static void configureNetwork() {
+    Interceptor retry = chain -> {
+      IOException last = null;
+      for (int attempt = 0; attempt < SniBypass.MAX_ATTEMPTS; attempt++) {
+        try {
+          return chain.proceed(chain.request());
+        } catch (IOException e) {
+          last = e;
+          if (!SniBypass.isRetryable(e) || "Canceled".equalsIgnoreCase(e.getMessage())) throw e;
+        }
+      }
+      throw last;
+    };
+    for (Requests r : new Requests[]{MainActivityKt.getApp(), MainActivityKt.getInsecureApp()}) {
+      if (r == null) continue;
+      OkHttpClient.Builder b = r.getBaseClient().newBuilder().addInterceptor(retry).addInterceptor(CfGate.GLOBAL);
+      if (SniBypass.enabled()) b.socketFactory(SniBypass.socketFactory());
+      r.setBaseClient(b.build());
+    }
+  }
+
+  // ---------- Plugin loading ----------
+
+  private Loaded load(Path cs3, Path jvmCacheDir, Consumer<String> log) throws Exception {
+    byte[] archive = Files.readAllBytes(cs3);
+    String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(archive)).substring(0, 16);
+    String key = cs3.toAbsolutePath() + "@" + hash;
+    Loaded have = loaded.get(key);
+    if (have != null) return have;
+
+    byte[] dex = null;
+    String manifest = null;
+    try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
+      ZipEntry e;
+      while ((e = zis.getNextEntry()) != null) {
+        String n = e.getName();
+        if (n.equals("classes.dex")) dex = readAll(zis);
+        else if (n.equals("manifest.json")) manifest = new String(readAll(zis), StandardCharsets.UTF_8);
+      }
+    }
+    if (dex == null) throw new IOException("No classes.dex in " + cs3.getFileName());
+    String pluginClass = manifest == null ? null : jsonString(manifest, "pluginClassName");
+    if (pluginClass == null || pluginClass.isBlank()) throw new IOException("No pluginClassName in manifest.json");
+
+    Files.createDirectories(jvmCacheDir);
+    String base = cs3.getFileName().toString().replaceFirst("\\.cs3$", "").replaceAll("[^A-Za-z0-9._-]", "_");
+    // CONVERSION_FORMAT is part of the name so translations made by older CosmiStream versions are redone.
+    String stem = base + "-" + hash + "-" + CONVERSION_FORMAT;
+    Path jar = jvmCacheDir.resolve(stem + ".jar");
+    if (!Files.isRegularFile(jar)) {
+      log.accept("Converting " + base + " for desktop");
+      Path tmp = jvmCacheDir.resolve(stem + ".tmp.jar");
+      Files.deleteIfExists(tmp);
+      // dontSanitizeNames: keep names exactly as compiled. Kotlin's inline / value classes use names such as
+      // kotlin.Result.constructor-impl; dex2jar's default "sanitizing" rewrites them (constructor_impl), and
+      // the plugin's calls then miss the real methods in kotlin-stdlib (NoSuchMethodError).
+      Dex2jar.from(dex).reUseReg(false).topoLogicalSort().skipDebug(false).optimizeSynchronized()
+          .printIR(false).noCode(false).skipExceptions(false).dontSanitizeNames(true).to(tmp);
+      Files.move(tmp, jar, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      // Drop translations of older versions of this plugin.
+      try (var old = Files.list(jvmCacheDir)) {
+        old.filter(p -> p.getFileName().toString().startsWith(base + "-") && !p.getFileName().toString().startsWith(stem))
+            .forEach(p -> { try { Files.deleteIfExists(p); } catch (IOException ignored) {} });
+      }
+    }
+
+    // Do-nothing stand-ins for Android classes the plugin mentions (settings dialogs, views …).
+    Path stubs = jvmCacheDir.resolve(stem + ".android-stubs.jar");
+    int stubCount = AndroidStubs.generate(jar, stubs, CloudStreamBridge.class.getClassLoader());
+    if (stubCount > 0) log.accept(base + ": " + stubCount + " Android classes stubbed");
+    URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL(), stubs.toUri().toURL()},
+        CloudStreamBridge.class.getClassLoader());
+    Object instance = cl.loadClass(pluginClass).getDeclaredConstructor().newInstance();
+    if (!(instance instanceof BasePlugin plugin)) throw new IOException(pluginClass + " is not a CloudStream plugin");
+    String filename = cs3.toAbsolutePath().toString();
+    plugin.setFilename(filename);
+    plugin.set__filename(filename);
+    synchronized (APIHolder.INSTANCE) {
+      try {
+        if (plugin instanceof Plugin p) p.load(new Context());
+        else plugin.load();
+      } catch (Throwable t) {
+        throw new IOException(pluginClass + " failed to start: " + describe(t), t);
+      }
+    }
+    List<MainAPI> apis = new ArrayList<>();
+    for (MainAPI api : new ArrayList<>(APIHolder.INSTANCE.getAllProviders())) {
+      if (filename.equals(api.getSourcePlugin())) {
+        apis.add(api);
+        CfGate.addProviderHost(api.getMainUrl());
+      }
+    }
+    if (apis.isEmpty()) throw new IOException(pluginClass + " registered no providers");
+    Loaded l = new Loaded(apis, cl);
+    loaded.put(key, l);
+    return l;
+  }
+
+  // ---------- Search / load / links ----------
+
+  @Override
+  public List<Link> findLinks(Path cs3, String pluginName, Path jvmCacheDir, List<String> titles, String year,
+                              boolean isSeries, Integer season, Integer episode, long timeoutMs,
+                              Consumer<String> log) throws Exception {
+    Consumer<String> safeLog = log == null ? s -> {} : log;
+    List<Link> out = Collections.synchronizedList(new ArrayList<>());
+    String[] failure = {null};
+    Future<?> job = pool.submit(() -> {
+      try {
+        Loaded l = load(cs3, jvmCacheDir, safeLog);
+        for (MainAPI api : l.apis()) {
+          if (!servesType(api, isSeries)) continue;
+          try {
+            collect(api, titles, year, isSeries, season, episode, out, safeLog);
+          } catch (Throwable t) {
+            failure[0] = api.getName() + ": " + describe(t);
+            safeLog.accept(failure[0]);
+          }
+          if (!out.isEmpty()) break;
+        }
+      } catch (Throwable t) {
+        failure[0] = describe(t);
+        safeLog.accept(failure[0]);
+      }
+      return null;
+    });
+    try {
+      job.get(timeoutMs, TimeUnit.MILLISECONDS);
+    } catch (TimeoutException te) {
+      job.cancel(true);
+      if (out.isEmpty()) throw new IOException(pluginName + " took too long to answer");
+    }
+    if (out.isEmpty() && failure[0] != null) throw new IOException(failure[0]);
+    return new ArrayList<>(out);
+  }
+
+  private static boolean servesType(MainAPI api, boolean isSeries) {
+    Set<TvType> types = api.getSupportedTypes();
+    if (types == null || types.isEmpty()) return true;
+    for (TvType t : types) {
+      switch (t) {
+        case TvSeries, Anime, AsianDrama, Cartoon, OVA, Documentary -> { if (isSeries) return true; }
+        default -> {}
+      }
+      switch (t) {
+        case Movie, AnimeMovie, Anime, Cartoon, Documentary, AsianDrama, Torrent, Others -> { if (!isSeries) return true; }
+        default -> {}
+      }
+    }
+    return false;
+  }
+
+  private void collect(MainAPI api, List<String> titles, String year, boolean isSeries, Integer season, Integer episode,
+                       List<Link> out, Consumer<String> log) throws Throwable {
+    // 1. Search every title variant and keep the best-scoring result.
+    SearchResponse best = null;
+    int bestScore = 0;
+    Set<String> tried = new LinkedHashSet<>();
+    for (String title : titles) {
+      for (String q : queriesFor(title)) {
+        if (!tried.add(q.toLowerCase(Locale.ROOT))) continue;
+        List<? extends SearchResponse> results = search(api, q);
+        log.accept(api.getName() + ": " + results.size() + " results for \"" + q + "\"");
+        for (SearchResponse r : results) {
+          int s = 0;
+          for (String t : titles) s = Math.max(s, score(r, t, year, isSeries));
+          if (s > bestScore) { bestScore = s; best = r; }
+        }
+        if (bestScore >= 100) break;
+      }
+      if (bestScore >= 100) break;
+    }
+    if (best == null || bestScore < 55) throw new IOException("no matching title on " + host(api.getMainUrl()));
+    SearchResponse match = best;
+    log.accept(api.getName() + ": matched \"" + match.getName() + "\" (" + match.getUrl() + ")");
+
+    // 2. Load it and pick the data string for the movie / episode.
+    LoadResponse lr = suspend(c -> api.load(match.getUrl(), c));
+    if (lr == null) throw new IOException("could not open \"" + match.getName() + "\"");
+    List<String[]> data = new ArrayList<>(); // {data, label}
+    if (lr instanceof MovieLoadResponse m) {
+      data.add(new String[]{m.getDataUrl(), ""});
+    } else if (lr instanceof LiveStreamLoadResponse ls) {
+      data.add(new String[]{ls.getDataUrl(), ""});
+    } else if (lr instanceof TvSeriesLoadResponse tv) {
+      for (Episode e : pickEpisodes(tv.getEpisodes(), isSeries, season, episode)) data.add(new String[]{e.getData(), ""});
+    } else if (lr instanceof AnimeLoadResponse an) {
+      for (var en : an.getEpisodes().entrySet()) {
+        String dub = en.getKey() == null ? "" : en.getKey().name();
+        for (Episode e : pickEpisodes(en.getValue(), isSeries, season, episode)) data.add(new String[]{e.getData(), dub});
+      }
+    }
+    if (data.isEmpty()) {
+      throw new IOException(isSeries && season != null
+          ? "S" + season + " E" + episode + " not found on " + host(api.getMainUrl())
+          : "nothing playable on \"" + match.getName() + "\"");
+    }
+
+    // 3. Let the plugin (and its extractors) produce the links.
+    String matchedTitle = match.getName();
+    for (String[] d : data) {
+      List<Subtitle> subs = Collections.synchronizedList(new ArrayList<>());
+      List<ExtractorLink> links = Collections.synchronizedList(new ArrayList<>());
+      Function1<SubtitleFile, Unit> subCb = s -> {
+        subs.add(new Subtitle(s.getLang(), s.getUrl(), s.getHeaders() == null ? Map.of() : Map.copyOf(s.getHeaders())));
+        return Unit.INSTANCE;
+      };
+      Function1<ExtractorLink, Unit> linkCb = link -> { links.add(link); return Unit.INSTANCE; };
+      try {
+        suspend(c -> api.loadLinks(d[0], false, subCb, linkCb, c));
+      } catch (Throwable t) {
+        if (links.isEmpty()) throw t;
+      }
+      for (ExtractorLink link : new ArrayList<>(links)) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (link.getHeaders() != null) headers.putAll(link.getHeaders());
+        String type = link.getType() == null ? "VIDEO" : link.getType().name();
+        String name = link.getName() == null || link.getName().isBlank() ? link.getSource() : link.getName();
+        if (!d[1].isEmpty() && !"None".equalsIgnoreCase(d[1])) name = name + " · " + d[1];
+        out.add(new Link(name, link.getSource(), link.getUrl(), link.getReferer(), headers, link.getQuality(),
+            type, List.copyOf(subs), matchedTitle));
+      }
+    }
+    if (out.isEmpty()) throw new IOException("\"" + matchedTitle + "\" has no working mirrors right now");
+  }
+
+  private static List<? extends SearchResponse> search(MainAPI api, String q) throws Throwable {
+    try {
+      SearchResponseList page = suspend(c -> api.search(q, 1, c));
+      if (page != null && page.getItems() != null) return page.getItems();
+    } catch (kotlin.NotImplementedError ignored) {
+      // Older plugins only implement search(query).
+    }
+    List<? extends SearchResponse> r = suspend(c -> api.search(q, c));
+    return r == null ? List.of() : r;
+  }
+
+  private static List<Episode> pickEpisodes(List<Episode> eps, boolean isSeries, Integer season, Integer episode) {
+    if (eps == null || eps.isEmpty()) return List.of();
+    if (!isSeries || episode == null) return List.of(eps.get(0));
+    List<Episode> exact = new ArrayList<>();
+    for (Episode e : eps) {
+      Integer s = e.getSeason(), n = e.getEpisode();
+      if (n != null && n.equals(episode) && (s == null ? (season == null || season == 1) : s.equals(season))) exact.add(e);
+    }
+    return exact;
+  }
+
+  // ---------- Matching ----------
+
+  private static List<String> queriesFor(String title) {
+    List<String> q = new ArrayList<>();
+    if (title == null || title.isBlank()) return q;
+    String t = title.trim();
+    q.add(t);
+    int colon = t.indexOf(':');
+    if (colon > 2) q.add(t.substring(0, colon).trim());
+    return q;
+  }
+
+  private static int score(SearchResponse r, String title, String year, boolean isSeries) {
+    String name = norm(r.getName());
+    String target = norm(title);
+    if (name.isEmpty() || target.isEmpty()) return 0;
+    String nameNoYear = YEAR_RE.matcher(name).replaceAll("").replaceAll("\\s+", " ").trim();
+    int s;
+    if (nameNoYear.equals(target) || name.equals(target)) s = 100;
+    else if (nameNoYear.startsWith(target + " ") || nameNoYear.endsWith(" " + target)) s = 80;
+    else if (nameNoYear.contains(target) && target.length() >= 5) s = 70;
+    else {
+      String[] words = target.split(" ");
+      int hits = 0, meaningful = 0;
+      for (String w : words) {
+        if (w.length() < 3) continue;
+        meaningful++;
+        if ((" " + nameNoYear + " ").contains(" " + w + " ")) hits++;
+      }
+      s = meaningful > 0 && hits == meaningful ? 60 : 0;
+    }
+    if (s == 0) return 0;
+    Integer y = yearOf(r);
+    if (y != null && year != null && year.length() >= 4) {
+      try {
+        int want = Integer.parseInt(year.substring(0, 4));
+        s += Math.abs(y - want) <= 1 ? 15 : -30;
+      } catch (NumberFormatException ignored) {}
+    }
+    TvType type = r.getType();
+    if (type != null) {
+      boolean seriesLike = type == TvType.TvSeries || type == TvType.Anime || type == TvType.AsianDrama
+          || type == TvType.Cartoon || type == TvType.OVA;
+      boolean movieLike = type == TvType.Movie || type == TvType.AnimeMovie;
+      if (isSeries && movieLike || !isSeries && seriesLike && type != TvType.Cartoon && type != TvType.Anime) s -= 35;
+    }
+    return s;
+  }
+
+  private static Integer yearOf(SearchResponse r) {
+    try {
+      Object y = r.getClass().getMethod("getYear").invoke(r);
+      if (y instanceof Integer i) return i;
+    } catch (ReflectiveOperationException ignored) {}
+    Matcher m = YEAR_RE.matcher(String.valueOf(r.getName()));
+    return m.find() ? Integer.parseInt(m.group()) : null;
+  }
+
+  static String norm(String s) {
+    if (s == null) return "";
+    String t = s.toLowerCase(Locale.ROOT)
+        .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u').replace('ş', 's').replace('ö', 'o').replace('ç', 'c');
+    t = Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+    t = t.replace("&", " and ");
+    return t.replaceAll("[^a-z0-9]+", " ").trim();
+  }
+
+  // ---------- Kotlin interop ----------
+
+  @FunctionalInterface
+  private interface SuspendCall<T> {
+    Object call(Continuation<? super T> c) throws Throwable;
+  }
+
+  /** Runs one Kotlin {@code suspend} call to completion on the current thread. */
+  @SuppressWarnings("unchecked")
+  private static <T> T suspend(SuspendCall<T> call) throws Throwable {
+    return (T) BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, cont) -> {
+      try {
+        return call.call((Continuation<? super T>) cont);
+      } catch (RuntimeException | Error e) {
+        throw e;
+      } catch (Throwable t) {
+        throw new RuntimeException(t);
+      }
+    });
+  }
+
+  // ---------- Helpers ----------
+
+  private static String describe(Throwable t) {
+    Throwable root = t;
+    while (root.getCause() != null && root.getCause() != root
+        && (root instanceof RuntimeException || root instanceof java.util.concurrent.ExecutionException)) {
+      root = root.getCause();
+    }
+    String m = root.getMessage();
+    String cls = root.getClass().getSimpleName();
+    if (root instanceof NoClassDefFoundError || root instanceof NoSuchMethodError || root instanceof AbstractMethodError
+        || root instanceof NoSuchFieldError || root instanceof IncompatibleClassChangeError) {
+      String what = m == null ? cls : m;
+      return what.contains("android") ? "uses an Android feature CosmiStream Desktop does not have (" + what + ")"
+          : "is not compatible with the bundled CloudStream runtime (" + cls + ": " + what + ")";
+    }
+    return m == null || m.isBlank() ? cls : m;
+  }
+
+  private static String host(String url) {
+    try {
+      String h = java.net.URI.create(url).getHost();
+      return h == null ? url : h.replaceFirst("^www\\.", "");
+    } catch (Exception e) {
+      return url;
+    }
+  }
+
+  private static byte[] readAll(InputStream in) throws IOException {
+    ByteArrayOutputStream buf = new ByteArrayOutputStream();
+    in.transferTo(buf);
+    return buf.toByteArray();
+  }
+
+  private static String jsonString(String json, String key) {
+    Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
+    return m.find() ? m.group(1) : null;
+  }
+}

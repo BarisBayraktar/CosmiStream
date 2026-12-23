@@ -468,23 +468,46 @@ class TorrentStreamer(private val cacheRoot: File) {
         private var shared: SessionManager? = null
         private var idleGeneration = 0L
         private val idleTimer by lazy { java.util.Timer("cosmistream-torrent-idle", true) }
+        @Volatile private var torrentProfile: String = "Default"
+        @Volatile private var customMaxConnections: Int = 250
+
+        fun configure(profile: String?, customConns: Int = 250) = synchronized(sessionLock) {
+            torrentProfile = profile?.takeIf { it.isNotBlank() } ?: "Default"
+            customMaxConnections = customConns.coerceIn(40, 800)
+            shared?.let { sm ->
+                val sp = SettingsPack()
+                applyProfile(sp)
+                sm.applySettings(sp)
+            }
+        }
+
+        private fun applyProfile(sp: SettingsPack) {
+            val (conns, speed, boost, timeout) = when (torrentProfile.lowercase()) {
+                "soft" -> listOf(80, 60, 30, 10)
+                "fast" -> listOf(350, 350, 120, 5)
+                "ultra fast" -> listOf(500, 500, 200, 4)
+                "custom" -> listOf(customMaxConnections, customMaxConnections, (customMaxConnections / 2).coerceAtMost(200), 6)
+                else -> listOf(200, 200, 80, 7)
+            }
+            sp.setEnableDht(true)
+            sp.setDhtBootstrapNodes(DHT_BOOTSTRAP)
+            sp.connectionsLimit(conns)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), speed)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), boost)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), timeout)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+        }
 
         /** The shared session (started on first use) with settings that find peers and start streams sooner. */
         fun acquireSession(): SessionManager = synchronized(sessionLock) {
             idleGeneration++ // cancels a pending idle stop
             shared ?: SessionManager(false).also { sm ->
                 val sp = SettingsPack()
-                sp.setEnableDht(true)
-                sp.setDhtBootstrapNodes(DHT_BOOTSTRAP)
-                sp.connectionsLimit(200)
-                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), 200)
-                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), 80)
-                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), 7)
-                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20)
-                sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10)
-                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false)
-                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
-                sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+                applyProfile(sp)
                 // POSIX disk I/O instead of libtorrent 2's mmap storage, which installs process-wide
                 // SIGSEGV/SIGBUS handlers (on desktop this crashed the JVM; avoid it on ART too).
                 sm.start(SessionParams(sp).apply { setPosixDiskIO() })

@@ -20,8 +20,31 @@ import java.util.regex.Pattern;
 final class MpvOptions {
   private static final Pattern OPTION_LINE = Pattern.compile("^\\s*--([A-Za-z0-9][A-Za-z0-9-]*)");
   private static volatile Set<String> known; // null: not probed yet; empty: probing failed (keep everything)
+  private static volatile Boolean vapourSynthSupported;
 
   private MpvOptions() {}
+
+  /** True when the installed {@code mpv} binary was compiled with VapourSynth ({@code --vf=vapoursynth}). */
+  static boolean hasVapourSynth() {
+    Boolean v = vapourSynthSupported;
+    if (v != null) return v;
+    synchronized (MpvOptions.class) {
+      if (vapourSynthSupported != null) return vapourSynthSupported;
+      boolean ok = false;
+      try {
+        Process p = new ProcessBuilder("mpv", "--no-config", "--vf=help").redirectErrorStream(true).start();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+          String line;
+          while ((line = r.readLine()) != null) {
+            if (line.toLowerCase(java.util.Locale.ROOT).contains("vapoursynth")) { ok = true; break; }
+          }
+        }
+        if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly();
+      } catch (Exception ignored) {}
+      vapourSynthSupported = ok;
+      return ok;
+    }
+  }
 
   /** {@code args} without the options this mpv doesn't support; everything after a bare {@code --} is kept. */
   static List<String> filter(List<String> args) {

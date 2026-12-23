@@ -135,6 +135,8 @@ public final class CosmiStream {
   /** True while a Jellyfin page (library, details, album) is showing instead of a rail page. */
   private boolean customPage;
   final JellyfinUi jellyfin = new JellyfinUi(this, CONFIG_DIR);
+  /** In-app Kodi repository & Python plugin browser (plays directly in CosmiStream's mpv player). */
+  final KodiBrowserUi kodiBrowser = new KodiBrowserUi(this, CONFIG_DIR);
   /** Live TV: channel lists, favourites and Pluto TV. */
   final LiveTv liveTv = new LiveTv(this, CONFIG_DIR);
   /** YouTube page, player context, downloads and the Details-page official-upload source (yt-dlp). */
@@ -155,6 +157,10 @@ public final class CosmiStream {
   private int lastCompletedDownloads = -1;
 
   public static void main(String[] args) {
+    if (args.length > 0 && args[0].equals("--cloudstream-test")) {
+      System.exit(CloudStreamStreamer.cliTest(java.util.Arrays.copyOfRange(args, 1, args.length)));
+      return;
+    }
     if (args.length > 0 && forwardArgsToRunningInstance(args)) {
       return;
     }
@@ -459,7 +465,25 @@ public final class CosmiStream {
       savePrefs();
     }
     Theme.selectById(prefs.getProperty("ui.theme", Theme.DEFAULT_ID));
-    frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+    int customConns = 250;
+    try { customConns = Integer.parseInt(prefs.getProperty("streaming.customConnections", "250")); }
+    catch (NumberFormatException ignored) {}
+    TorrentStreamer.configure(
+        prefs.getProperty("streaming.torrentProfile", "Default"),
+        prefs.getProperty("streaming.cacheSize", "10 GiB"),
+        customConns);
+    frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+    frame.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowClosing(java.awt.event.WindowEvent e) {
+        boolean quit = !"false".equalsIgnoreCase(prefs.getProperty("app.quitOnClose", "true"));
+        if (quit) {
+          frame.dispose();
+          System.exit(0);
+        } else {
+          frame.setState(Frame.ICONIFIED);
+        }
+      }
+    });
     if (appIcon != null) frame.setIconImage(appIcon);
     frame.getContentPane().setBackground(Theme.BG);
     frame.setMinimumSize(new Dimension(1120, 720)); // physical: must fit small screens
@@ -478,6 +502,7 @@ public final class CosmiStream {
     frame.setVisible(true);
     startIpcServer();
     handleLaunchArgs();
+    CloudflareSolver.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
     Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
     folderProbe.setDaemon(true);
     folderProbe.start();
@@ -594,11 +619,44 @@ public final class CosmiStream {
     if (q.equals(searchResultsFor)) return;
     Thread t = new Thread(() -> {
       List<MediaCatalog.MediaCard> found = new ArrayList<>();
+      Set<String> seenIds = new LinkedHashSet<>();
       try {
-        found.addAll(Cinemeta.catalog("movie", q));
-        found.addAll(Cinemeta.catalog("series", q));
+        for (MediaCatalog.MediaCard c : Cinemeta.catalog("movie", q)) {
+          if (seenIds.add(c.id())) found.add(c);
+        }
+        for (MediaCatalog.MediaCard c : Cinemeta.catalog("series", q)) {
+          if (seenIds.add(c.id())) found.add(c);
+        }
       } catch (IOException | RuntimeException ignored) {
         // offline: Discover keeps showing local matches
+      }
+      // Multilang search: resolve non-English / localized titles (e.g. Turkish, German, Spanish) via Wikidata IMDb IDs.
+      boolean hasNonAscii = !q.chars().allMatch(ch -> ch < 128);
+      if (q.length() >= 3 && (found.size() < 4 || hasNonAscii)) {
+        String metaLang = MultiLangTitles.normalizeLang(prefs.getProperty("meta.language", "en-US"));
+        LinkedHashSet<String> langsToTry = new LinkedHashSet<>();
+        if (!metaLang.isEmpty()) langsToTry.add(metaLang);
+        String sysLang = MultiLangTitles.normalizeLang(Locale.getDefault().getLanguage());
+        if (!sysLang.isEmpty()) langsToTry.add(sysLang);
+        langsToTry.add("tr");
+        langsToTry.add("en");
+        List<String> extraImdb = new ArrayList<>();
+        for (String lg : langsToTry) {
+          for (String id : MultiLangTitles.searchImdbIds(q, lg)) {
+            if (!seenIds.contains(id) && !extraImdb.contains(id)) extraImdb.add(id);
+          }
+          if (extraImdb.size() >= 4) break;
+        }
+        for (int i = 0; i < Math.min(4, extraImdb.size()); i++) {
+          String id = extraImdb.get(i);
+          try {
+            Cinemeta.Meta m = Cinemeta.metaAnyType(id);
+            if (m != null && seenIds.add(m.card().id())) {
+              MediaCatalog.META.put(id, m);
+              found.add(0, m.card());
+            }
+          } catch (IOException | RuntimeException ignored) {}
+        }
       }
       SwingUtilities.invokeLater(() -> {
         if (!q.equals(searchQuery)) return; // user kept typing
@@ -2546,7 +2604,8 @@ public final class CosmiStream {
 
   private static boolean looksLikeLink(String t) {
     String l = t.toLowerCase(Locale.ROOT);
-    return l.startsWith("magnet:?") || l.startsWith("stremio://") || l.startsWith("http://") || l.startsWith("https://")
+    return l.startsWith("magnet:?") || l.startsWith("stremio://") || l.startsWith("cloudstreamrepo://")
+        || l.startsWith("http://") || l.startsWith("https://")
         || LocalMedia.looksLikeLocal(t);
   }
 
@@ -2615,6 +2674,10 @@ public final class CosmiStream {
       }
       return true;
     }
+    if (l.startsWith("cloudstreamrepo://") || l.endsWith("/repo.json") || l.endsWith("/plugins.json")) {
+      openAddCloudStreamRepoModal(link);
+      return true;
+    }
     if (l.startsWith("stremio://")) {
       openAddAddonModal(link);
       return true;
@@ -2624,10 +2687,27 @@ public final class CosmiStream {
       playInApp(file.substring(file.lastIndexOf('/') + 1), "Pasted link", link, null);
       return true;
     }
+    if (VideoExtractors.canExtract(link)) {
+      toast("Extracting video stream\u2026", null, null);
+      Thread t = new Thread(() -> {
+        VideoExtractors.Extracted ex = VideoExtractors.tryExtract(link, null);
+        SwingUtilities.invokeLater(() -> {
+          if (ex != null) {
+            playInApp(ex.extractorName() + " stream", ex.extractorName(),
+                new PlayerOverlay.Source(ex.url(), ex.headers(), List.of(), 0, ex.extractorName()), null, null);
+          } else {
+            playInApp("Pasted link", "Web stream", link, null);
+          }
+        });
+      }, "cosmistream-link-extract");
+      t.setDaemon(true);
+      t.start();
+      return true;
+    }
     return false; // an ordinary web page: let it be searched as text
   }
 
-  private static String base32ToHex(String b32) {
+  static String base32ToHex(String b32) {
     String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     StringBuilder hex = new StringBuilder();
     long buffer = 0;
@@ -3221,6 +3301,55 @@ public final class CosmiStream {
         : null;
     String channel = src.quality() == null ? null : src.quality().replace("\u00B7", "").replace("\u2713", "").trim();
     youtube.play(new YouTube.VideoItem(ytId, src.title(), channel, null, null, -1, -1, null, false), List.of(), -1, false, media);
+  }
+
+  private void playKodiDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                                        KodiRuntime.DiscoveredStream ds) {
+    String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+    PlayerOverlay.Context ctx = continueContext(item, episode);
+    if (ds.item().isDirectStream() && !ds.item().folder()) {
+      playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(),
+          KodiRuntime.toPlayerSource(ds.item(), ds.addonName()), null, ctx);
+      return;
+    }
+    toast("Resolving " + ds.addonName() + "\u2026", null, null);
+    Thread t = new Thread(() -> {
+      try {
+        PlayerOverlay.Source resolved = KodiRuntime.resolveToPlayable(
+            CONFIG_DIR, ds.addonId(), ds.addonName(), ds.item(), (heading, options) -> {
+              final Integer[] picked = {null};
+              try {
+                SwingUtilities.invokeAndWait(() -> picked[0] = kodiBrowser.promptSelect(heading, options));
+              } catch (Exception ignored) {}
+              return picked[0];
+            });
+        if (resolved == null) return; // user cancelled picker
+        SwingUtilities.invokeLater(() ->
+            playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(), resolved, null, ctx));
+      } catch (Exception ex) {
+        SwingUtilities.invokeLater(() -> showError("Couldn't play from " + ds.addonName() + ":\n" + ex.getMessage()));
+      }
+    }, "kodi-resolve-play");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void playCloudStreamDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                                               CloudStreamStreamer.DiscoveredStream ds) {
+    String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+    PlayerOverlay.Context ctx = continueContext(item, episode);
+    toast("Resolving " + ds.pluginName() + "\u2026", null, null);
+    Thread t = new Thread(() -> {
+      try {
+        PlayerOverlay.Source resolved = CloudStreamStreamer.resolveToPlayable(ds);
+        SwingUtilities.invokeLater(() ->
+            playInApp(playTitle, ds.pluginName() + " \u00B7 " + ds.title(), resolved, null, ctx));
+      } catch (Exception ex) {
+        SwingUtilities.invokeLater(() -> showError("Couldn't play from " + ds.pluginName() + ":\n" + ex.getMessage()));
+      }
+    }, "cloudstream-resolve-play");
+    t.setDaemon(true);
+    t.start();
   }
 
   /** Rebuilds the Settings page in place (e.g. after installing yt-dlp). */
@@ -5998,6 +6127,22 @@ public final class CosmiStream {
       ));
       // The add-on's own stream (raw name / title text; torrent info) behind each row, by identity.
       Map<MediaCatalog.StreamSource, StremioAddons.Stream> streamOf = new java.util.IdentityHashMap<>();
+      Map<MediaCatalog.StreamSource, KodiRuntime.DiscoveredStream> kodiStreamOf = new java.util.IdentityHashMap<>();
+      Map<MediaCatalog.StreamSource, CloudStreamStreamer.DiscoveredStream> csStreamOf = new java.util.IdentityHashMap<>();
+      List<KodiZipAddons.KodiZipAddon> enabledKodiAll = new ArrayList<>();
+      List<KodiZipAddons.KodiZipAddon> enabledKodiPlugins = new ArrayList<>();
+      for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
+        if (!kz.enabled()) continue;
+        enabledKodiAll.add(kz);
+        if (kz.isVideoPlugin()) enabledKodiPlugins.add(kz);
+      }
+      List<CloudStreamRepos.Plugin> installedCloudStream = new ArrayList<>();
+      for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
+        if (CloudStreamStreamer.supportsMediaType(cp, isSeries)) installedCloudStream.add(cp);
+      }
+      Set<String> kodiSearching = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
+      Set<String> kodiFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
+      Set<String> csFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
       String[] streamsNote = {null};
 
       Runnable[] renderStreamsRef = new Runnable[1];
@@ -6016,7 +6161,13 @@ public final class CosmiStream {
           note.setBorder(Theme.pad(0, 10, 10, 6));
           streamList.add(note);
         }
-        if (allStreams.isEmpty() && streamsNote[0] == null) {
+        // Group playable streams by add-on (Torrentio, seyirTURK, YouTube, etc.), in the order they answered.
+        Map<String, List<MediaCatalog.StreamSource>> groups = new LinkedHashMap<>();
+        for (MediaCatalog.StreamSource src : allStreams) {
+          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
+          groups.computeIfAbsent(src.provider(), k -> new ArrayList<>()).add(src);
+        }
+        if (allStreams.isEmpty() && enabledKodiAll.isEmpty() && installedCloudStream.isEmpty() && streamsNote[0] == null) {
           JTextArea none = new JTextArea("No playable streams for this title yet. Install a stream add-on in Add-ons.");
           none.setEditable(false);
           none.setFocusable(false);
@@ -6029,65 +6180,132 @@ public final class CosmiStream {
           none.setBorder(Theme.pad(0, 10, 0, 6));
           streamList.add(none);
         }
-        // Group by add-on, in the order the add-ons answered.
-        Map<String, List<MediaCatalog.StreamSource>> groups = new LinkedHashMap<>();
-        for (MediaCatalog.StreamSource src : allStreams) {
-          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
-          groups.computeIfAbsent(src.provider(), k -> new ArrayList<>()).add(src);
+
+        // Show subtle searching notice while Kodi video plugins look up this title in the background.
+        if (!kodiSearching.isEmpty() && "All".equals(providerFilter[0])) {
+          String csSetup = CloudStreamRuntime.status();
+          JLabel searching = new JLabel(!csSetup.isBlank() && !installedCloudStream.isEmpty()
+              ? csSetup
+              : "Searching " + String.join(", ", kodiSearching) + "\u2026");
+          searching.setFont(Theme.font(Font.PLAIN, 12.5f));
+          searching.setForeground(Theme.GOLD);
+          searching.setAlignmentX(Component.LEFT_ALIGNMENT);
+          searching.setBorder(Theme.pad(4, 10, 8, 0));
+          streamList.add(searching);
         }
+
         List<JComponent> rows = new ArrayList<>();
         for (Map.Entry<String, List<MediaCatalog.StreamSource>> grp : groups.entrySet()) {
+          JPanel secRow = new JPanel(new BorderLayout(8, 0));
+          secRow.setOpaque(false);
+          secRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+          secRow.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 16, 10, 8, 6));
           JLabel section = new JLabel(grp.getKey().toUpperCase(Locale.ROOT));
           section.setFont(Theme.tracked(Font.BOLD, 13f, 0.06f));
           section.setForeground(Theme.TEXT_MUTED);
-          section.setAlignmentX(Component.LEFT_ALIGNMENT);
-          section.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 18, 10, 8, 0));
-          streamList.add(section);
+          secRow.add(section, BorderLayout.WEST);
+          // If this section is a Kodi plugin, also offer a compact Browse button in case the user wants other mirrors/categories
+          KodiZipAddons.KodiZipAddon matchedKodi = null;
+          for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
+            if (kz.name().equalsIgnoreCase(grp.getKey())) { matchedKodi = kz; break; }
+          }
+          if (matchedKodi != null) {
+            KodiZipAddons.KodiZipAddon targetKz = matchedKodi;
+            Theme.PillButton browseBtn = new Theme.PillButton("Browse", Theme.PillButton.Style.OUTLINE).compact();
+            browseBtn.addActionListener(ev ->
+                kodiBrowser.open(targetKz, item.title(), () -> showDetailsPage(item, season, selectedEpisode)));
+            secRow.add(browseBtn, BorderLayout.EAST);
+          }
+          secRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, secRow.getPreferredSize().height));
+          streamList.add(secRow);
           for (MediaCatalog.StreamSource src : grp.getValue()) {
-            JComponent row = streamRow(item, selectedEpisode, src, streamOf.get(src), rows);
+            JComponent row = streamRow(item, selectedEpisode, src, streamOf.get(src), kodiStreamOf.get(src), csStreamOf.get(src), rows);
             rows.add(row);
             streamList.add(row);
             streamList.add(Box.createVerticalStrut(4));
           }
         }
-        // Uploaded Kodi video plugins (Python plugins run in Kodi; Stremio HTTP add-ons stream natively here).
-        List<KodiZipAddons.KodiZipAddon> kodiVideo = new ArrayList<>();
-        for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
-          if (kz.enabled() && !kz.isRepository()) kodiVideo.add(kz);
+
+        // If user filtered specifically to an installed CloudStream provider that had 0 matches, show its status note.
+        if (!"All".equals(providerFilter[0])) {
+          for (CloudStreamRepos.Plugin cp : installedCloudStream) {
+            if (cp.name().equalsIgnoreCase(providerFilter[0]) && !csFoundAny.contains(cp.internalName())) {
+              String noteTxt = kodiSearching.contains(cp.name())
+                  ? "Searching " + cp.name() + "\u2026"
+                  : (!CloudStreamStreamer.lastNote(cp.internalName()).isBlank()
+                      ? CloudStreamStreamer.lastNote(cp.internalName())
+                      : "No direct streams found from " + cp.name() + " for \"" + item.title() + "\".");
+              JTextArea csNote = new JTextArea(noteTxt);
+              csNote.setEditable(false);
+              csNote.setFocusable(false);
+              csNote.setOpaque(false);
+              csNote.setLineWrap(true);
+              csNote.setWrapStyleWord(true);
+              csNote.setFont(Theme.font(Font.PLAIN, 13f));
+              csNote.setForeground(Theme.TEXT_MUTED);
+              csNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+              csNote.setBorder(Theme.pad(10, 10, 0, 6));
+              String csTrace = CloudStreamStreamer.lastTrace(cp.internalName());
+              if (!csTrace.isBlank()) csNote.setToolTipText("<html>" + csTrace.replace("&", "&amp;").replace("<", "&lt;")
+                  .replace("\n", "<br>") + "</html>");
+              streamList.add(csNote);
+            }
+          }
         }
-        if (!kodiVideo.isEmpty() && ("All".equals(providerFilter[0]) || "Kodi".equalsIgnoreCase(providerFilter[0]))) {
-          JLabel kSec = new JLabel("KODI ADD-ONS  \u00B7  OPENS IN KODI");
+
+        // Fallback Kodi cards ONLY for plugins that returned 0 auto-matched streams (or repos if no video plugin is installed yet).
+        List<KodiZipAddons.KodiZipAddon> fallbackKodi = new ArrayList<>();
+        if (!enabledKodiPlugins.isEmpty()) {
+          for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
+            if (!kodiSearching.contains(kz.name()) && !kodiFoundAny.contains(kz.id())) fallbackKodi.add(kz);
+          }
+        } else {
+          fallbackKodi.addAll(enabledKodiAll);
+        }
+        if (!fallbackKodi.isEmpty()
+            && ("All".equals(providerFilter[0])
+                || "Kodi Add-ons".equalsIgnoreCase(providerFilter[0])
+                || fallbackKodi.stream().anyMatch(kz -> kz.name().equalsIgnoreCase(providerFilter[0])))) {
+          JLabel kSec = new JLabel("KODI ADD-ONS");
           kSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.06f));
           kSec.setForeground(Theme.TEXT_MUTED);
           kSec.setAlignmentX(Component.LEFT_ALIGNMENT);
-          kSec.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 18, 10, 8, 0));
+          kSec.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 16, 10, 8, 0));
           streamList.add(kSec);
-          for (KodiZipAddons.KodiZipAddon kz : kodiVideo) {
-            Theme.RoundedPanel kRow = new Theme.RoundedPanel(16, Theme.alpha(Theme.TEXT, 14));
-            kRow.setLayout(new BorderLayout(12, 0));
-            kRow.setBorder(Theme.pad(12, 14, 12, 14));
+          for (KodiZipAddons.KodiZipAddon kz : fallbackKodi) {
+            if (!"All".equals(providerFilter[0]) && !"Kodi Add-ons".equalsIgnoreCase(providerFilter[0])
+                && !kz.name().equalsIgnoreCase(providerFilter[0])) continue;
+            Theme.RoundedPanel kRow = new Theme.RoundedPanel(16, Theme.alpha(Theme.TEXT, Theme.isLight() ? 14 : 18)) {
+              @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+            };
+            kRow.setLayout(new BorderLayout(10, 0));
+            kRow.setBorder(Theme.pad(12, 12, 12, 10));
             kRow.setAlignmentX(Component.LEFT_ALIGNMENT);
             JPanel kTxt = new JPanel();
             kTxt.setOpaque(false);
             kTxt.setLayout(new BoxLayout(kTxt, BoxLayout.Y_AXIS));
             JLabel kt = new JLabel(kz.name() + (kz.version().isBlank() ? "" : "  v" + kz.version()));
-            kt.setFont(Theme.font(Font.BOLD, 14.5f));
+            kt.setFont(Theme.font(Font.BOLD, 15f));
             kt.setForeground(Theme.TEXT);
-            JLabel ks = new JLabel("Kodi Python plugin (" + kz.id() + ") \u00B7 runs via local Kodi");
-            ks.setFont(Theme.font(Font.PLAIN, 12f));
-            ks.setForeground(Theme.TEXT_MUTED);
+            kt.setAlignmentX(Component.LEFT_ALIGNMENT);
+            String vipNotice = KodiRuntime.lastSearchNotice(kz.id());
+            String descText = kz.isVideoPlugin()
+                ? (!vipNotice.isBlank() ? vipNotice : "No direct match for \"" + item.title() + "\" \u00B7 browse inside CosmiStream")
+                : "Kodi repository (" + kz.id() + ") \u00B7 install a video plugin inside CosmiStream";
+            RichLines ks = new RichLines(descText, Theme.font(Font.PLAIN, 12.5f), Theme.TEXT_MUTED);
+            String trace = KodiRuntime.lastSearchTrace(kz.id());
+            if (!trace.isBlank()) kRow.setToolTipText(trace);
             kTxt.add(kt);
-            kTxt.add(Box.createVerticalStrut(3));
+            kTxt.add(Box.createVerticalStrut(4));
             kTxt.add(ks);
             kRow.add(kTxt, BorderLayout.CENTER);
-            Theme.PillButton openKodi = new Theme.PillButton("Open in Kodi", Theme.PillButton.Style.OUTLINE).compact();
-            openKodi.addActionListener(ev -> {
-              String err = KodiZipAddons.openInLocalKodi(kz);
-              if (err != null) showError(err);
-              else toast("Opened " + kz.name() + " in Kodi", null, null);
-            });
-            kRow.add(openKodi, BorderLayout.EAST);
-            kRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, kRow.getPreferredSize().height));
+            Theme.PillButton openBtn = new Theme.PillButton(kz.isVideoPlugin() ? "Browse" : "Install", Theme.PillButton.Style.OUTLINE).compact();
+            openBtn.addActionListener(ev ->
+                kodiBrowser.open(kz, item.title(), () -> showDetailsPage(item, season, selectedEpisode)));
+            JPanel btnWrap = new JPanel(new GridBagLayout());
+            btnWrap.setOpaque(false);
+            btnWrap.add(openBtn);
+            kRow.add(btnWrap, BorderLayout.EAST);
             streamList.add(kRow);
             streamList.add(Box.createVerticalStrut(6));
           }
@@ -6105,6 +6323,15 @@ public final class CosmiStream {
       Runnable rebuildPills = () -> {
         List<String> providers = new ArrayList<>(List.of("All"));
         for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
+        for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
+          if (!providers.contains(kz.name())) providers.add(kz.name());
+        }
+        for (CloudStreamRepos.Plugin cp : installedCloudStream) {
+          if (!providers.contains(cp.name())) providers.add(cp.name());
+        }
+        if (enabledKodiPlugins.isEmpty() && !enabledKodiAll.isEmpty() && !providers.contains("Kodi Add-ons")) {
+          providers.add("Kodi Add-ons");
+        }
         if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
         filterHolder.removeAll();
         JComponent dd = dropdownPill(providers.toArray(new String[0]), providerFilter[0], 300,
@@ -6126,6 +6353,79 @@ public final class CosmiStream {
         renderStreamsRef[0].run();
       });
       int ytGen = streamsGen;
+      // Search installed Kodi video plugins (like seyirTURK) in the background so streams appear directly like Torrentio.
+      for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
+        kodiSearching.add(kz.name());
+        Thread kt = new Thread(() -> {
+          List<KodiRuntime.DiscoveredStream> found = KodiRuntime.searchStreamsForTitle(
+              CONFIG_DIR, kz, item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
+              selectedEpisode != null ? selectedEpisode.season() : null,
+              selectedEpisode != null ? selectedEpisode.episode() : null);
+          SwingUtilities.invokeLater(() -> {
+            kodiSearching.remove(kz.name());
+            if (ytGen != streamsGen) return;
+            if (!found.isEmpty()) {
+              kodiFoundAny.add(kz.id());
+              for (KodiRuntime.DiscoveredStream ds : found) {
+                MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
+                    ds.addonName(), "", ds.title(), ds.details(), "", 0, ds.item().url());
+                kodiStreamOf.put(ss, ds);
+                allStreams.add(ss);
+              }
+            }
+            rebuildPills.run();
+            renderStreamsRef[0].run();
+          });
+        }, "kodi-search-" + kz.id());
+        kt.setDaemon(true);
+        kt.start();
+      }
+      // Search installed CloudStream (.cs3) providers in the background so streams appear directly like Torrentio.
+      for (CloudStreamRepos.Plugin cp : installedCloudStream) {
+        kodiSearching.add(cp.name());
+        Thread ct = new Thread(() -> {
+          List<CloudStreamStreamer.DiscoveredStream> found = CloudStreamStreamer.searchStreams(
+              cp, item.id(), item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
+              selectedEpisode != null ? selectedEpisode.season() : null,
+              selectedEpisode != null ? selectedEpisode.episode() : null);
+          // Magnet / .torrent links from the plugin become regular torrent rows (stream + download like Torrentio).
+          Map<CloudStreamStreamer.DiscoveredStream, StremioAddons.Stream> torrents = new java.util.IdentityHashMap<>();
+          for (CloudStreamStreamer.DiscoveredStream ds : found) {
+            if (!CloudStreamStreamer.isTorrentLink(ds.link())) continue;
+            StremioAddons.Stream ts = CloudStreamStreamer.torrentStream(ds);
+            if (ts != null) torrents.put(ds, ts);
+          }
+          SwingUtilities.invokeLater(() -> {
+            kodiSearching.remove(cp.name());
+            if (ytGen != streamsGen) return;
+            if (!found.isEmpty()) {
+              for (CloudStreamStreamer.DiscoveredStream ds : found) {
+                StremioAddons.Stream ts = torrents.get(ds);
+                if (CloudStreamStreamer.isTorrentLink(ds.link()) && ts == null) continue; // no info hash
+                csFoundAny.add(cp.internalName());
+                MediaCatalog.StreamSource ss = new MediaCatalog.StreamSource(
+                    ds.pluginName(), "", ds.title(), ds.details(), "", 0, ts != null ? null : ds.url());
+                if (ts != null) streamOf.put(ss, ts);
+                else csStreamOf.put(ss, ds);
+                allStreams.add(ss);
+              }
+            }
+            rebuildPills.run();
+            renderStreamsRef[0].run();
+          });
+        }, "cloudstream-search-" + cp.internalName());
+        ct.setDaemon(true);
+        ct.start();
+      }
+      if (!installedCloudStream.isEmpty()) {
+        // Refresh the "Setting up CloudStream support (n/58)…" line while the one-time runtime download runs.
+        javax.swing.Timer csStatusTimer = new javax.swing.Timer(1000, null);
+        csStatusTimer.addActionListener(ev -> {
+          if (ytGen != streamsGen || kodiSearching.isEmpty()) { csStatusTimer.stop(); return; }
+          if (!CloudStreamRuntime.status().isBlank()) renderStreamsRef[0].run();
+        });
+        csStatusTimer.start();
+      }
       youtube.officialUploads(item, selectedEpisode, (vids, err) -> {
         if (ytGen != streamsGen) return; // the user moved on
         for (YouTube.VideoItem v : vids) allStreams.add(youTubeSource(v));
@@ -6168,10 +6468,18 @@ public final class CosmiStream {
    * Rows are focusable: Up / Down move between them, Enter / Space play.
    */
   private JComponent streamRow(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
-                               MediaCatalog.StreamSource src, StremioAddons.Stream raw, List<JComponent> siblings) {
+                               MediaCatalog.StreamSource src, StremioAddons.Stream raw,
+                               KodiRuntime.DiscoveredStream kodiStream,
+                               CloudStreamStreamer.DiscoveredStream csStream, List<JComponent> siblings) {
     String headline;
     String description;
-    if (raw != null) {
+    if (csStream != null) {
+      headline = csStream.title();
+      description = csStream.details();
+    } else if (kodiStream != null) {
+      headline = kodiStream.title();
+      description = kodiStream.details();
+    } else if (raw != null) {
       headline = raw.name() == null ? "" : raw.name().replaceAll("\\s*\\R\\s*", " ").replaceAll("\\s{2,}", " ").trim();
       if (headline.isEmpty()) headline = src.provider() + (src.quality().isBlank() ? "" : " " + src.quality());
       description = raw.title() == null ? "" : raw.title().strip();
@@ -6240,6 +6548,14 @@ public final class CosmiStream {
 
     Runnable playIt = () -> {
       String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+      if (csStream != null) {
+        playCloudStreamDiscoveredStream(item, episode, csStream);
+        return;
+      }
+      if (kodiStream != null) {
+        playKodiDiscoveredStream(item, episode, kodiStream);
+        return;
+      }
       if ("YouTube".equals(src.provider()) && raw == null) {
         playYouTubeSource(item, episode, src);
         return;
@@ -7487,9 +7803,12 @@ public final class CosmiStream {
     top.setOpaque(false);
 
     boolean web = "Web Sources".equals(addonTab);
+    boolean cs = "CloudStream".equals(addonTab);
     List<String> typeOpts = new ArrayList<>(List.of("All"));
     if (web) {
       for (MediaCatalog.WebSourceItem s : webSources) if (!typeOpts.contains(s.category())) typeOpts.add(s.category());
+    } else if (cs) {
+      for (String lCode : List.of("en", "tr", "de", "es", "fr", "pt", "ru", "ar", "it", "ja", "ko")) typeOpts.add(lCode);
     } else {
       for (MediaCatalog.AddonItem a : addons) for (String c : a.caps()) if (!typeOpts.contains(titleCase(c))) typeOpts.add(titleCase(c));
     }
@@ -7498,7 +7817,7 @@ public final class CosmiStream {
     JPanel leftBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     leftBar.setOpaque(false);
     leftBar.setBorder(Theme.pad(0, -10, 0, 0));
-    leftBar.add(dropdownPill(new String[]{"Installed", "Web Sources", "Community", "Stremio Addons"}, addonTab, 210, v -> {
+    leftBar.add(dropdownPill(new String[]{"Installed", "CloudStream", "Web Sources", "Community", "Stremio Addons"}, addonTab, 210, v -> {
       addonTab = v;
       addonTypeFilter = "All";
       putPage(buildAddonsPage(), "Add-ons");
@@ -7512,13 +7831,23 @@ public final class CosmiStream {
 
     JPanel rightBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
     rightBar.setOpaque(false);
-    Theme.PillButton addAddonBtn = new Theme.PillButton(web ? "Add web source" : "Add addon", Theme.PillButton.Style.PRIMARY_GOLD)
-        .withIcon(Theme.Icon.PLUS);
+    Theme.PillButton addAddonBtn = new Theme.PillButton(
+        cs ? "Add CloudStream repo" : web ? "Add web source" : "Add addon",
+        Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PLUS);
     addAddonBtn.setBorder(Theme.pad(11, 18, 11, 22));
     addAddonBtn.addActionListener(e -> {
-      if (web) openAddWebSourceModal(); else openAddAddonModal();
+      if (cs) openAddCloudStreamRepoModal(null);
+      else if (web) openAddWebSourceModal();
+      else openAddAddonModal();
     });
-    if (!web) {
+    if (cs) {
+      Theme.PillButton cs3Btn = new Theme.PillButton("Upload .cs3", Theme.PillButton.Style.OUTLINE)
+          .withIcon(Theme.Icon.FOLDER);
+      cs3Btn.setBorder(Theme.pad(11, 16, 11, 18));
+      cs3Btn.setToolTipText("Import a local CloudStream .cs3 extension archive");
+      cs3Btn.addActionListener(e -> uploadCloudStreamCs3());
+      rightBar.add(cs3Btn);
+    } else if (!web) {
       Theme.PillButton kodiZipBtn = new Theme.PillButton("Upload Kodi ZIP", Theme.PillButton.Style.OUTLINE)
           .withIcon(Theme.Icon.FOLDER);
       kodiZipBtn.setBorder(Theme.pad(11, 16, 11, 18));
@@ -7543,7 +7872,9 @@ public final class CosmiStream {
     list.setBorder(Theme.pad(0, 0, 40, 4));
 
     String q = addonSearch.toLowerCase();
-    if (web) {
+    if (cs) {
+      populateCloudStreamTab(list, q);
+    } else if (web) {
       for (int i = 0; i < webSources.size(); i++) {
         final int idx = i;
         MediaCatalog.WebSourceItem src = webSources.get(i);
@@ -7618,17 +7949,15 @@ public final class CosmiStream {
           });
           toggle.setToolTipText("Enable / disable");
           controls.add(toggle);
-          Theme.PillButton toKodi = new Theme.PillButton("Install to Kodi", Theme.PillButton.Style.OUTLINE).compact();
-          toKodi.setToolTipText("Extract this ZIP into ~/.kodi/addons so local Kodi can run it");
-          toKodi.addActionListener(e -> {
-            try {
-              Path dir = KodiZipAddons.installToLocalKodi(kz);
-              toast("Installed " + kz.name() + " into " + dir, null, null);
-            } catch (IOException ex) {
-              showError("Couldn't install to Kodi:\n" + ex.getMessage());
-            }
-          });
-          controls.add(toKodi);
+          Theme.PillButton openInApp = new Theme.PillButton("Open", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+          openInApp.setToolTipText(kz.isVideoPlugin()
+              ? "Browse and play this Kodi add-on inside CosmiStream"
+              : "Browse this Kodi repository and install add-ons inside CosmiStream");
+          openInApp.addActionListener(e -> kodiBrowser.open(kz, "", () -> {
+            putPage(buildAddonsPage(), "Add-ons");
+            navigateTo("Add-ons");
+          }));
+          controls.add(openInApp);
           Theme.PillButton uninst = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE);
           uninst.setBorder(Theme.pad(9, 26, 9, 26));
           uninst.addActionListener(e -> {
@@ -7944,7 +8273,9 @@ public final class CosmiStream {
       {"Preferences", new Object[][]{
           {"Interface", Theme.Icon.SLIDERS, "navigation layout side rail top bar tv ui 10-foot cinema privacy search history"},
           {"Player", Theme.Icon.PLAY_CIRCLE,
-              "playback skip intro recap credits next episode autoplay countdown hdr tone map controls hud style"},
+              "playback surround sound hardware accelerated decoding hwdec minimize quit close escape fullscreen skip intro recap credits next episode autoplay countdown hdr tone map controls hud style upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx"},
+          {"Streaming", Theme.Icon.GLOBE,
+              "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode vaapi nvenc"},
           {"Subtitles", Theme.Icon.GLOBE, "subtitles languages online opensubtitles"},
           {"Metadata", Theme.Icon.DATABASE, "providers tmdb language artwork fanart"},
           {"Sync & Ratings", Theme.Icon.STAR, "ratings mdblist imdb enrichment episode"}}},
@@ -8026,6 +8357,7 @@ public final class CosmiStream {
       case "Metadata" -> populateMetadataPickerSettings(pane);
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
       case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
+      case "Streaming" -> populateStreamingSettings(pane);
       case "About" -> populateBackupUpdateSettings(pane);
       case "Downloads" -> populateDownloadSettings(pane);
       case "Manage Profiles" -> populateManageProfilesSettings(pane);
@@ -8379,12 +8711,23 @@ public final class CosmiStream {
           openSettingsSection("Player");
         })));
     if ("mpv".equals(engine) || (!"vlc".equals(engine) && !"external".equals(engine))) {
-      String[] windows = {"Inside CosmiStream", "Separate window"};
-      boolean inside = !"false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true"));
+      String[] windows = {
+          "Inside CosmiStream (X11 / XWayland)",
+          "Native Wayland window (HDR / VRR)",
+          "Separate window"
+      };
+      String curMode = prefs.getProperty("player.windowMode", "");
+      if (curMode.isBlank()) {
+        curMode = "false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true")) ? "window" : "embedded";
+      }
+      String curLabel = "wayland".equalsIgnoreCase(curMode) ? windows[1]
+          : "window".equalsIgnoreCase(curMode) ? windows[2] : windows[0];
       addRow(engineCard, settingsRow("Video Window",
-          "mpv inside the app, or in its own window",
-          choiceValue(windows, inside ? windows[0] : windows[1], v -> {
-            prefs.setProperty("player.embedded", Boolean.toString(v.equals(windows[0])));
+          "Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls",
+          choiceValue(windows, curLabel, v -> {
+            String mode = v.equals(windows[1]) ? "wayland" : v.equals(windows[2]) ? "window" : "embedded";
+            prefs.setProperty("player.windowMode", mode);
+            prefs.setProperty("player.embedded", Boolean.toString("embedded".equals(mode)));
             savePrefs();
           })));
     }
@@ -8417,6 +8760,25 @@ public final class CosmiStream {
             "Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)", cmdWrap));
       }
     }
+
+    Theme.RoundedPanel playbackCard = settingsCard(pane, "Playback");
+    addRow(playbackCard, settingsRow("Surround sound",
+        "Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo",
+        prefToggle("player.surroundSound", "true")));
+    addRow(playbackCard, settingsRow("Hardware-accelerated decoding",
+        "Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe",
+        prefToggle("player.hwdec", "true")));
+    addRow(playbackCard, settingsRow("Pause playback when minimized",
+        "Automatically pause video when the CosmiStream window is minimized and resume on restore",
+        prefToggle("player.pauseOnMinimize", "false")));
+
+    Theme.RoundedPanel desktopCard = settingsCard(pane, "Desktop app");
+    addRow(desktopCard, settingsRow("Quit on close",
+        "Exit CosmiStream when closing the window (off minimizes to keep downloads & playback running)",
+        prefToggle("app.quitOnClose", "true")));
+    addRow(desktopCard, settingsRow("Escape key exit full screen",
+        "Pressing Esc while fullscreen exits fullscreen before closing the player",
+        prefToggle("player.escExitFullscreen", "true")));
 
     String[] modes = {"PROMPT", "AUTO_SKIP", "OFF"};
     Theme.RoundedPanel skipCard = settingsCard(pane, "Skip Segments");
@@ -8988,6 +9350,272 @@ public final class CosmiStream {
     t.start();
   }
 
+  /** Renders the Add-ons -> CloudStream tab: added repositories + async extension catalog & installed .cs3 files. */
+  private void populateCloudStreamTab(JPanel list, String q) {
+    List<CloudStreamRepos.Repo> repos = CloudStreamRepos.loadRepos(CONFIG_DIR);
+    List<CloudStreamRepos.Plugin> installed = CloudStreamRepos.loadInstalled(CONFIG_DIR);
+
+    JLabel repoSec = new JLabel("CLOUDSTREAM REPOSITORIES (" + repos.size() + ")");
+    repoSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.08f));
+    repoSec.setForeground(Theme.TEXT_MUTED);
+    repoSec.setAlignmentX(Component.LEFT_ALIGNMENT);
+    repoSec.setBorder(Theme.pad(4, 4, 10, 0));
+    list.add(repoSec);
+
+    if (repos.isEmpty()) {
+      Theme.RoundedPanel empty = new Theme.RoundedPanel(18, Theme.SURFACE) {
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+      };
+      empty.setLayout(new BoxLayout(empty, BoxLayout.Y_AXIS));
+      empty.setBorder(Theme.pad(16, 20, 16, 20));
+      empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+      JLabel h = new JLabel("No CloudStream repositories added yet");
+      h.setFont(Theme.font(Font.BOLD, 15.5f));
+      h.setForeground(Theme.TEXT);
+      h.setAlignmentX(Component.LEFT_ALIGNMENT);
+      empty.add(h);
+      empty.add(Box.createVerticalStrut(6));
+      empty.add(new RichLines(
+          "Click \"Add CloudStream repo\" (or paste a repo.json, plugins.json, or cloudstreamrepo:// link into the top search bar) "
+              + "to browse and download CloudStream .cs3 extensions. Built-in video extractors (Vidmoly, OK.ru, Streamtape, "
+              + "Doodstream, Filemoon, HLS/MP4 embeds) are always active for Kodi and pasted web links.",
+          Theme.font(Font.PLAIN, 13f), Theme.TEXT_MUTED));
+      list.add(empty);
+      list.add(Box.createVerticalStrut(18));
+    } else {
+      for (CloudStreamRepos.Repo r : repos) {
+        List<JComponent> controls = new ArrayList<>();
+        Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(r.enabled(), v -> {
+          List<CloudStreamRepos.Repo> updated = new ArrayList<>();
+          for (CloudStreamRepos.Repo cur : CloudStreamRepos.loadRepos(CONFIG_DIR)) {
+            updated.add(cur.url().equalsIgnoreCase(r.url()) ? cur.withEnabled(v) : cur);
+          }
+          try { CloudStreamRepos.saveRepos(CONFIG_DIR, updated); } catch (IOException ignored) {}
+          putPage(buildAddonsPage(), "Add-ons");
+          navigateTo("Add-ons");
+        });
+        controls.add(toggle);
+        Theme.PillButton rm = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE).compact();
+        rm.addActionListener(e -> {
+          try { CloudStreamRepos.removeRepo(CONFIG_DIR, r.url()); } catch (IOException ignored) {}
+          putPage(buildAddonsPage(), "Add-ons");
+          navigateTo("Add-ons");
+        });
+        controls.add(rm);
+        list.add(addonCard(Theme.Icon.DATABASE, r.name(), "v" + r.manifestVersion(),
+            List.of(r.enabled() ? "Enabled" : "Disabled", "CloudStream Repo"),
+            r.pluginLists().size() + (r.pluginLists().size() == 1 ? " plugin list" : " plugin lists"),
+            r.description().isBlank() ? r.url() : r.description(), controls));
+        list.add(Box.createVerticalStrut(10));
+      }
+      list.add(Box.createVerticalStrut(10));
+    }
+
+    JLabel extSec = new JLabel("CLOUDSTREAM EXTENSIONS (.CS3)");
+    extSec.setFont(Theme.tracked(Font.BOLD, 12.5f, 0.08f));
+    extSec.setForeground(Theme.TEXT_MUTED);
+    extSec.setAlignmentX(Component.LEFT_ALIGNMENT);
+    extSec.setBorder(Theme.pad(4, 4, 10, 0));
+    list.add(extSec);
+
+    JPanel catalogSlot = new JPanel();
+    catalogSlot.setOpaque(false);
+    catalogSlot.setLayout(new BoxLayout(catalogSlot, BoxLayout.Y_AXIS));
+    catalogSlot.setAlignmentX(Component.LEFT_ALIGNMENT);
+    list.add(catalogSlot);
+
+    Runnable[] renderPlugins = new Runnable[1];
+    List<CloudStreamRepos.Plugin>[] loadedRef = new List[]{new ArrayList<>(installed)};
+    renderPlugins[0] = () -> {
+      catalogSlot.removeAll();
+      int shown = 0;
+      for (CloudStreamRepos.Plugin p : loadedRef[0]) {
+        boolean qMatch = q.isEmpty()
+            || p.name().toLowerCase(Locale.ROOT).contains(q)
+            || p.internalName().toLowerCase(Locale.ROOT).contains(q)
+            || p.description().toLowerCase(Locale.ROOT).contains(q)
+            || p.repoName().toLowerCase(Locale.ROOT).contains(q);
+        boolean lMatch = "All".equals(addonTypeFilter)
+            || p.language().equalsIgnoreCase(addonTypeFilter);
+        if (!qMatch || !lMatch) continue;
+        shown++;
+        List<String> tags = new ArrayList<>();
+        if (p.isInstalled()) tags.add("Downloaded");
+        tags.add(p.isOnline() ? "Online" : "Down");
+        if (!p.language().isBlank()) tags.add(p.language().toUpperCase(Locale.ROOT));
+        if (!p.repoName().isBlank()) tags.add(p.repoName());
+
+        List<JComponent> controls = new ArrayList<>();
+        if (p.isInstalled()) {
+          Theme.PillButton rm = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE).compact();
+          rm.addActionListener(ev -> {
+            try { CloudStreamRepos.removeInstalledPlugin(CONFIG_DIR, p.internalName()); } catch (IOException ignored) {}
+            putPage(buildAddonsPage(), "Add-ons");
+            navigateTo("Add-ons");
+          });
+          controls.add(rm);
+        } else if (!p.url().isBlank()) {
+          Theme.PillButton dl = new Theme.PillButton("Install .cs3", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+          dl.addActionListener(ev -> {
+            dl.setEnabled(false);
+            dl.setText("Downloading\u2026");
+            Thread t = new Thread(() -> {
+              try {
+                CloudStreamRepos.Plugin saved = CloudStreamRepos.downloadPlugin(CONFIG_DIR, p);
+                SwingUtilities.invokeLater(() -> {
+                  toast("Downloaded " + saved.name() + " (.cs3)", null, null);
+                  putPage(buildAddonsPage(), "Add-ons");
+                  navigateTo("Add-ons");
+                });
+              } catch (IOException ex) {
+                SwingUtilities.invokeLater(() -> {
+                  dl.setEnabled(true);
+                  dl.setText("Install .cs3");
+                  showError("Couldn't download " + p.name() + ":\n" + ex.getMessage());
+                });
+              }
+            }, "cosmistream-cs3-dl");
+            t.setDaemon(true);
+            t.start();
+          });
+          controls.add(dl);
+        }
+        String subTypes = p.tvTypes().isEmpty() ? p.internalName() : String.join("  \u00B7  ", p.tvTypes());
+        String desc = p.description().isBlank()
+            ? (p.authors().isEmpty() ? p.internalName() : "By " + String.join(", ", p.authors()))
+            : p.description();
+        catalogSlot.add(addonCard(Theme.Icon.PUZZLE, p.name(), "v" + p.version(), tags, subTypes, desc, controls));
+        catalogSlot.add(Box.createVerticalStrut(10));
+      }
+      if (shown == 0) {
+        JLabel none = new JLabel(repos.isEmpty()
+            ? "Add a CloudStream repository above or upload a local .cs3 archive."
+            : "No CloudStream extensions match this filter.");
+        none.setFont(Theme.font(Font.PLAIN, 14f));
+        none.setForeground(Theme.TEXT_MUTED);
+        none.setBorder(Theme.pad(8, 4, 0, 0));
+        catalogSlot.add(none);
+      }
+      catalogSlot.revalidate();
+      catalogSlot.repaint();
+    };
+
+    if (!repos.isEmpty()) {
+      JLabel loading = new JLabel("Fetching CloudStream plugins.json catalog\u2026");
+      loading.setFont(Theme.font(Font.PLAIN, 14f));
+      loading.setForeground(Theme.GOLD);
+      loading.setBorder(Theme.pad(8, 4, 0, 0));
+      catalogSlot.add(loading);
+      Thread t = new Thread(() -> {
+        List<CloudStreamRepos.Plugin> fetched = CloudStreamRepos.fetchCatalog(CONFIG_DIR);
+        SwingUtilities.invokeLater(() -> {
+          loadedRef[0] = fetched;
+          renderPlugins[0].run();
+        });
+      }, "cosmistream-cs-catalog");
+      t.setDaemon(true);
+      t.start();
+    } else {
+      renderPlugins[0].run();
+    }
+  }
+
+  private void openAddCloudStreamRepoModal(String prefill) {
+    JDialog dlg = new JDialog(frame, "Add CloudStream Repository", true);
+    dlg.setSize(490, 220);
+    dlg.setLocationRelativeTo(frame);
+
+    JPanel body = new JPanel(new BorderLayout(0, 12));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(22, 24, 20, 24));
+
+    JPanel top = new JPanel();
+    top.setOpaque(false);
+    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+    JLabel h = new JLabel("Add CloudStream Repository");
+    h.setFont(Theme.font(Font.BOLD, 18f));
+    h.setForeground(Theme.TEXT);
+    JLabel sub = new JLabel("Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.");
+    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    top.add(h);
+    top.add(Box.createVerticalStrut(4));
+    top.add(sub);
+
+    JTextField urlField = new JTextField(prefill != null && !prefill.isBlank() ? prefill.trim() : "https://");
+    urlField.setBackground(Theme.SURFACE_ALT);
+    urlField.setForeground(Theme.TEXT);
+    urlField.setCaretColor(Theme.GOLD);
+    urlField.setFont(Theme.font(Font.PLAIN, 13.5f));
+    urlField.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
+        Theme.pad(8, 12, 8, 12)
+    ));
+
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    footer.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> dlg.dispose());
+    Theme.PillButton add = new Theme.PillButton("Add Repository", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    add.addActionListener(e -> {
+      String u = urlField.getText().trim();
+      if (u.isEmpty() || u.equals("https://")) {
+        showError("Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.");
+        return;
+      }
+      add.setEnabled(false);
+      add.setText("Adding\u2026");
+      Thread t = new Thread(() -> {
+        try {
+          CloudStreamRepos.Repo repo = CloudStreamRepos.addRepository(CONFIG_DIR, u);
+          SwingUtilities.invokeLater(() -> {
+            dlg.dispose();
+            addonTab = "CloudStream";
+            toast("Added CloudStream repo \u201C" + repo.name() + "\u201D", null, null);
+            putPage(buildAddonsPage(), "Add-ons");
+            navigateTo("Add-ons");
+          });
+        } catch (IOException | RuntimeException ex) {
+          SwingUtilities.invokeLater(() -> {
+            add.setEnabled(true);
+            add.setText("Add Repository");
+            showError("Couldn't add CloudStream repository:\n" + ex.getMessage());
+          });
+        }
+      }, "cosmistream-cs-add");
+      t.setDaemon(true);
+      t.start();
+    });
+    footer.add(cancel);
+    footer.add(add);
+
+    body.add(top, BorderLayout.NORTH);
+    body.add(urlField, BorderLayout.CENTER);
+    body.add(footer, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
+  }
+
+  private void uploadCloudStreamCs3() {
+    Path file = FilePicker.openFile(frame, "Upload CloudStream Extension (.cs3)", null, "CloudStream Extension (*.cs3)", "cs3");
+    if (file == null) return;
+    Thread t = new Thread(() -> {
+      try {
+        CloudStreamRepos.Plugin imported = CloudStreamRepos.importLocalCs3(CONFIG_DIR, file);
+        SwingUtilities.invokeLater(() -> {
+          addonTab = "CloudStream";
+          toast("Imported CloudStream extension \u201C" + imported.name() + "\u201D", null, null);
+          putPage(buildAddonsPage(), "Add-ons");
+          navigateTo("Add-ons");
+        });
+      } catch (IOException ex) {
+        SwingUtilities.invokeLater(() -> showError("Couldn't import .cs3 extension:\n" + ex.getMessage()));
+      }
+    }, "cosmistream-cs3-import");
+    t.setDaemon(true);
+    t.start();
+  }
+
   /** Loads (or refreshes) the catalogs in the background, then rebuilds the Marketplace if it is showing. */
   private void loadMarketplace(boolean refresh) {
     if (marketLoading) return;
@@ -9202,16 +9830,44 @@ public final class CosmiStream {
   private void fillMarketControls(JPanel controls, AddonMarketplace.Entry e) {
     controls.removeAll();
     if (e.kodi()) {
-      Theme.PillButton open = new Theme.PillButton("Open on Kodi.tv", Theme.PillButton.Style.PRIMARY_GOLD)
-          .compact().withIcon(Theme.Icon.EXTERNAL);
-      open.addActionListener(ev -> AutoUpdateClient.openUrl(e.configureUrl()));
-      controls.add(open);
-      if (e.transportUrl().endsWith(".zip")) {
-        Theme.PillButton dl = new Theme.PillButton("Download ZIP", Theme.PillButton.Style.OUTLINE)
-            .compact().withIcon(Theme.Icon.DOWNLOAD);
-        dl.addActionListener(ev -> AutoUpdateClient.openUrl(e.transportUrl()));
-        controls.add(dl);
+      KodiZipAddons.KodiZipAddon installedKodi = null;
+      for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
+        if (kz.id().equalsIgnoreCase(e.id())) { installedKodi = kz; break; }
       }
+      if (installedKodi != null) {
+        KodiZipAddons.KodiZipAddon target = installedKodi;
+        Theme.PillButton openBtn = new Theme.PillButton("Open", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+        openBtn.addActionListener(ev -> kodiBrowser.open(target, "", () -> navigateTo("Marketplace")));
+        controls.add(openBtn);
+      } else if (e.transportUrl().endsWith(".zip")) {
+        Theme.PillButton inst = new Theme.PillButton("Install", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+        inst.addActionListener(ev -> {
+          inst.setEnabled(false);
+          inst.setText("Installing…");
+          Thread t = new Thread(() -> {
+            try {
+              KodiZipAddons.KodiZipAddon kz = KodiRuntime.installFromZipUrl(CONFIG_DIR, e.transportUrl(), e.id(), null);
+              SwingUtilities.invokeLater(() -> {
+                toast("Installed " + kz.name() + " in CosmiStream", null, null);
+                fillMarketControls(controls, e);
+              });
+            } catch (IOException ex) {
+              SwingUtilities.invokeLater(() -> {
+                inst.setEnabled(true);
+                inst.setText("Install");
+                showError("Couldn't install " + e.name() + ":\n" + ex.getMessage());
+              });
+            }
+          }, "kodi-market-install");
+          t.setDaemon(true);
+          t.start();
+        });
+        controls.add(inst);
+      }
+      Theme.PillButton web = new Theme.PillButton("Kodi.tv", Theme.PillButton.Style.OUTLINE)
+          .compact().withIcon(Theme.Icon.EXTERNAL);
+      web.addActionListener(ev -> AutoUpdateClient.openUrl(e.configureUrl()));
+      controls.add(web);
       controls.revalidate();
       controls.repaint();
       return;
@@ -9452,6 +10108,395 @@ public final class CosmiStream {
           else prefs.remove("player.overlay.style");
           savePrefs();
         })));
+
+    populateShaderSettings(pane);
+    populateVapourSynthSettings(pane);
+  }
+
+  private void populateVapourSynthSettings(JPanel pane) {
+    Theme.RoundedPanel vsCard = settingsCard(pane, "Custom VapourSynth / NVIDIA RTX VSR (Linux)");
+    boolean vsSupported = MpvOptions.hasVapourSynth();
+    addRow(vsCard, settingsRow("mpv VapourSynth Support",
+        vsSupported
+            ? "Installed mpv includes the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)"
+            : "Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters",
+        Theme.badge(vsSupported ? "Ready" : "Unavailable",
+            vsSupported ? Theme.alpha(Theme.EMERALD, 36) : Theme.SURFACE_ALT,
+            vsSupported ? Theme.EMERALD : Theme.TEXT_MUTED,
+            vsSupported ? Theme.Icon.CHECK : null)));
+
+    addRow(vsCard, settingsRow("Enable VapourSynth Filter",
+        "Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)",
+        prefToggle("player.vapoursynth.enabled", "false")));
+
+    String curScript = prefs.getProperty("player.vapoursynth.script", "").trim();
+    JPanel scriptBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    scriptBtns.setOpaque(false);
+    Theme.PillButton browseBtn = new Theme.PillButton("Browse\u2026", Theme.PillButton.Style.OUTLINE).compact();
+    browseBtn.addActionListener(e -> {
+      Path picked = FilePicker.openFile(frame, "Select VapourSynth Filter (.vpy)", null, "VapourSynth Script (*.vpy)", "vpy");
+      if (picked != null) {
+        prefs.setProperty("player.vapoursynth.script", picked.toAbsolutePath().toString());
+        prefs.setProperty("player.vapoursynth.enabled", "true");
+        savePrefs();
+        toast("VapourSynth script set: " + picked.getFileName(), null, null);
+        openSettingsSection("Player");
+      }
+    });
+    scriptBtns.add(browseBtn);
+    Theme.PillButton tmplBtn = new Theme.PillButton("Create RTX VSR Template", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    tmplBtn.setToolTipText("Generate nvidia_rtx_vsr.vpy template for NVIDIA Maxine VFX SDK / vs-nvvsr");
+    tmplBtn.addActionListener(e -> {
+      try {
+        Path p = MpvShaders.writeRtxVsrTemplate(CONFIG_DIR, 2, 2);
+        prefs.setProperty("player.vapoursynth.script", p.toAbsolutePath().toString());
+        savePrefs();
+        toast("Created RTX VSR template at " + p.getFileName(), null, null);
+        openSettingsSection("Player");
+      } catch (IOException ex) {
+        showError("Couldn't create RTX VSR template:\n" + ex.getMessage());
+      }
+    });
+    scriptBtns.add(tmplBtn);
+    if (!curScript.isEmpty()) {
+      Theme.PillButton clrBtn = new Theme.PillButton("Clear", Theme.PillButton.Style.OUTLINE).compact();
+      clrBtn.addActionListener(e -> {
+        prefs.remove("player.vapoursynth.script");
+        prefs.setProperty("player.vapoursynth.enabled", "false");
+        savePrefs();
+        openSettingsSection("Player");
+      });
+      scriptBtns.add(clrBtn);
+    }
+    addRow(vsCard, settingsRow("VapourSynth Script (.vpy)",
+        curScript.isEmpty() ? "Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template" : curScript,
+        scriptBtns));
+
+    addRow(vsCard, settingsRow("Buffered Frames",
+        "Frame buffer depth passed to mpv's VapourSynth bridge (4 is balanced for 2x VSR)",
+        prefChoice(new String[]{"2", "4", "8", "12"}, "player.vapoursynth.bufferedFrames", "4")));
+    addRow(vsCard, settingsRow("Concurrent Frames",
+        "Parallel frame requests sent to VapourSynth (auto matches CPU/GPU pipeline)",
+        prefChoice(new String[]{"auto", "2", "4", "8"}, "player.vapoursynth.concurrentFrames", "auto")));
+  }
+
+  private void populateShaderSettings(JPanel pane) {
+    JLabel header = new JLabel("UPSCALING & GLSL SHADERS");
+    header.setFont(Theme.tracked(Font.BOLD, 13.5f, 0.08f));
+    header.setForeground(Theme.TEXT);
+    header.setAlignmentX(Component.LEFT_ALIGNMENT);
+    pane.add(header);
+    pane.add(Box.createVerticalStrut(14));
+
+    String activeId = prefs.getProperty("player.shaderPreset", "off");
+    String[] groups = {
+        "DEFAULT",
+        "NVIDIA / NEURAL UPSCALING",
+        "SONY REALITY CREATION (XR STYLE)",
+        "SHARPENING (1:1)",
+        "ANIME4K",
+        "FSRCNNX"
+    };
+    for (String grp : groups) {
+      JLabel gl = new JLabel(grp);
+      gl.setFont(Theme.tracked(Font.BOLD, 12f, 0.08f));
+      gl.setForeground(Theme.TEXT_MUTED);
+      gl.setAlignmentX(Component.LEFT_ALIGNMENT);
+      pane.add(gl);
+      pane.add(Box.createVerticalStrut(8));
+
+      List<MpvShaders.Preset> list = new ArrayList<>();
+      for (MpvShaders.Preset p : MpvShaders.PRESETS) {
+        if (grp.equals(p.group())) list.add(p);
+      }
+      JPanel grid = new JPanel(new GridLayout(0, 2, 14, 12));
+      grid.setOpaque(false);
+      grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+      for (MpvShaders.Preset preset : list) {
+        grid.add(buildShaderPresetCard(preset, preset.id().equals(activeId)));
+      }
+      if (list.size() == 1) {
+        JPanel spacer = new JPanel();
+        spacer.setOpaque(false);
+        grid.add(spacer);
+      }
+      grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, grid.getPreferredSize().height));
+      pane.add(grid);
+      pane.add(Box.createVerticalStrut(18));
+    }
+  }
+
+  private JComponent buildShaderPresetCard(MpvShaders.Preset preset, boolean active) {
+    boolean downloaded = MpvShaders.isDownloaded(CONFIG_DIR, preset);
+    Color borderCol = active ? Theme.GOLD : Theme.BORDER;
+    Color fillCol = active ? Theme.alpha(Theme.GOLD, Theme.isLight() ? 22 : 26) : Theme.SURFACE;
+    Theme.RoundedPanel card = new Theme.RoundedPanel(16, fillCol, fillCol, borderCol);
+    card.setLayout(new BorderLayout(0, 8));
+    card.setBorder(Theme.pad(14, 16, 14, 16));
+    card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+    JPanel topRow = new JPanel(new BorderLayout(10, 0));
+    topRow.setOpaque(false);
+    JLabel title = new JLabel(preset.title());
+    title.setFont(Theme.font(Font.BOLD, 14.5f));
+    title.setForeground(Theme.TEXT);
+    topRow.add(title, BorderLayout.CENTER);
+
+    String badgeText = preset.isBypass() ? "Bypass"
+        : active ? "Active"
+        : downloaded ? "Ready" : "Download";
+    Color badgeBg = preset.isBypass() ? Theme.alpha(Theme.EMERALD, 36)
+        : active ? Theme.alpha(Theme.GOLD, 48)
+        : downloaded ? Theme.alpha(Theme.EMERALD, 32)
+        : Theme.SURFACE_ALT;
+    Color badgeFg = preset.isBypass() ? Theme.EMERALD
+        : active ? Theme.GOLD
+        : downloaded ? Theme.EMERALD
+        : Theme.TEXT_MUTED;
+    JComponent badge = Theme.badge(badgeText, badgeBg, badgeFg, active && !preset.isBypass() ? Theme.Icon.CHECK : null);
+    JPanel badgeWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+    badgeWrap.setOpaque(false);
+    badgeWrap.add(badge);
+    topRow.add(badgeWrap, BorderLayout.EAST);
+
+    RichLines desc = new RichLines(preset.description(), Theme.font(Font.PLAIN, 12.5f), Theme.TEXT_MUTED);
+    card.add(topRow, BorderLayout.NORTH);
+    card.add(desc, BorderLayout.CENTER);
+
+    Runnable activate = () -> {
+      if (preset.isBypass() || MpvShaders.isDownloaded(CONFIG_DIR, preset)) {
+        prefs.setProperty("player.shaderPreset", preset.id());
+        savePrefs();
+        toast("Shader preset: " + preset.title(), null, null);
+        openSettingsSection("Player");
+        return;
+      }
+      badgeWrap.removeAll();
+      badgeWrap.add(Theme.badge("Downloading\u2026", Theme.alpha(Theme.GOLD, 40), Theme.GOLD, null));
+      badgeWrap.revalidate();
+      badgeWrap.repaint();
+      Thread t = new Thread(() -> {
+        try {
+          MpvShaders.downloadPreset(CONFIG_DIR, preset);
+          SwingUtilities.invokeLater(() -> {
+            prefs.setProperty("player.shaderPreset", preset.id());
+            savePrefs();
+            toast("Downloaded & activated " + preset.title(), null, null);
+            openSettingsSection("Player");
+          });
+        } catch (IOException ex) {
+          SwingUtilities.invokeLater(() -> {
+            showError("Couldn't download shader " + preset.title() + ":\n" + ex.getMessage());
+            openSettingsSection("Player");
+          });
+        }
+      }, "cosmistream-shader-dl");
+      t.setDaemon(true);
+      t.start();
+    };
+
+    MouseAdapter ma = new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) {
+        if (!active) card.setColors(Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER_STRONG);
+      }
+      @Override public void mouseExited(MouseEvent e) {
+        if (!active) card.setColors(fillCol, fillCol, borderCol);
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e)) activate.run();
+      }
+    };
+    card.addMouseListener(ma);
+    topRow.addMouseListener(ma);
+    title.addMouseListener(ma);
+    desc.addMouseListener(ma);
+    badge.addMouseListener(ma);
+    return card;
+  }
+
+  private void populateStreamingSettings(JPanel pane) {
+    settingsPageHeader(pane, "Streaming", "Local streaming server, torrent cache, peer profile and transcode options");
+
+    Theme.RoundedPanel srvCard = settingsCard(pane, "Streaming server");
+    String rawUrls = prefs.getProperty("streaming.serverUrls", "http://127.0.0.1:11470/");
+    List<String> urls = new ArrayList<>();
+    for (String u : rawUrls.split("\\|")) {
+      String t = u.trim();
+      if (!t.isEmpty() && !urls.contains(t)) urls.add(t);
+    }
+    if (urls.isEmpty()) urls.add("http://127.0.0.1:11470/");
+    String activeUrl = prefs.getProperty("streaming.activeServer", urls.get(0));
+    if (!urls.contains(activeUrl)) activeUrl = urls.get(0);
+
+    JPanel srvList = new JPanel();
+    srvList.setOpaque(false);
+    srvList.setLayout(new BoxLayout(srvList, BoxLayout.Y_AXIS));
+    srvList.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JPanel hdr = new JPanel(new BorderLayout());
+    hdr.setOpaque(false);
+    hdr.setBorder(Theme.pad(0, 14, 8, 18));
+    JLabel hUrl = new JLabel("URL");
+    hUrl.setFont(Theme.font(Font.BOLD, 12.5f));
+    hUrl.setForeground(Theme.TEXT_MUTED);
+    JLabel hSt = new JLabel("Status");
+    hSt.setFont(Theme.font(Font.BOLD, 12.5f));
+    hSt.setForeground(Theme.TEXT_MUTED);
+    hdr.add(hUrl, BorderLayout.WEST);
+    hdr.add(hSt, BorderLayout.EAST);
+    hdr.setMaximumSize(new Dimension(Integer.MAX_VALUE, hdr.getPreferredSize().height));
+    srvList.add(hdr);
+
+    List<Runnable> probes = new ArrayList<>();
+    for (String u : urls) {
+      boolean sel = u.equals(activeUrl);
+      Theme.RoundedPanel row = new Theme.RoundedPanel(999, Theme.SURFACE_ALT) {
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, Theme.s(48)); }
+      };
+      row.setLayout(new BorderLayout(12, 0));
+      row.setBorder(Theme.pad(10, 16, 10, 18));
+      row.setAlignmentX(Component.LEFT_ALIGNMENT);
+      row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+      JLabel urlLbl = new JLabel((sel ? "\u25C9  " : "\u25CB  ") + u);
+      urlLbl.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 14f));
+      urlLbl.setForeground(sel ? Theme.TEXT : Theme.TEXT_MUTED);
+      row.add(urlLbl, BorderLayout.WEST);
+
+      JLabel stLbl = new JLabel("\u25CF  Checking\u2026");
+      stLbl.setFont(Theme.font(Font.BOLD, 13f));
+      stLbl.setForeground(Theme.TEXT_MUTED);
+      row.add(stLbl, BorderLayout.EAST);
+
+      Runnable probe = () -> {
+        stLbl.setText("\u25CF  Checking\u2026");
+        stLbl.setForeground(Theme.TEXT_MUTED);
+        Thread t = new Thread(() -> {
+          boolean ok = probeStreamingServer(u);
+          boolean builtInReady = u.startsWith("http://127.0.0.1:") && TorrentStreamer.isAvailable();
+          SwingUtilities.invokeLater(() -> {
+            if (ok) {
+              stLbl.setText("\u25CF  Online");
+              stLbl.setForeground(Theme.EMERALD);
+            } else if (builtInReady) {
+              stLbl.setText("\u25CF  Online (Built-in)");
+              stLbl.setForeground(Theme.EMERALD);
+            } else {
+              stLbl.setText("\u25CF  Offline");
+              stLbl.setForeground(Theme.DANGER);
+            }
+          });
+        }, "cosmistream-srv-probe");
+        t.setDaemon(true);
+        t.start();
+      };
+      probes.add(probe);
+      probe.run();
+
+      row.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) {
+          prefs.setProperty("streaming.activeServer", u);
+          savePrefs();
+          openSettingsSection("Streaming");
+        }
+      });
+      srvList.add(row);
+      srvList.add(Box.createVerticalStrut(8));
+    }
+
+    JPanel btnBar = new JPanel(new BorderLayout());
+    btnBar.setOpaque(false);
+    btnBar.setBorder(Theme.pad(8, 2, 0, 2));
+    Theme.PillButton addUrlBtn = new Theme.PillButton("Add URL", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
+    addUrlBtn.addActionListener(e -> {
+      String entered = JOptionPane.showInputDialog(frame, "Enter streaming server URL (e.g. http://127.0.0.1:11470/):", "http://");
+      if (entered == null) return;
+      String cleanUrl = entered.trim();
+      if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+        showError("Server URL must start with http:// or https://");
+        return;
+      }
+      if (!cleanUrl.endsWith("/")) cleanUrl = cleanUrl + "/";
+      if (!urls.contains(cleanUrl)) urls.add(cleanUrl);
+      prefs.setProperty("streaming.serverUrls", String.join("|", urls));
+      prefs.setProperty("streaming.activeServer", cleanUrl);
+      savePrefs();
+      openSettingsSection("Streaming");
+    });
+    Theme.PillButton reloadBtn = new Theme.PillButton("Reload", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.REPLAY);
+    reloadBtn.addActionListener(e -> {
+      for (Runnable p : probes) p.run();
+      toast("Re-checked streaming server status", null, null);
+    });
+    btnBar.add(addUrlBtn, BorderLayout.WEST);
+    btnBar.add(reloadBtn, BorderLayout.EAST);
+    btnBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(46)));
+    srvList.add(btnBar);
+
+    srvCard.add(srvList);
+
+    Theme.RoundedPanel optsCard = settingsCard(pane, "Server options");
+    addRow(optsCard, settingsRow("Streaming HTTPS endpoint",
+        "Expose local streaming server over HTTPS for remote / LAN clients",
+        prefChoice(new String[]{"Disabled", "Auto (local)", "Custom"}, "streaming.httpsEndpoint", "Disabled")));
+
+    String[] cacheOpts = {"No caching", "2 GiB", "5 GiB", "10 GiB", "20 GiB", "Unlimited"};
+    addRow(optsCard, settingsRow("Cache size",
+        "Maximum disk budget for torrent streaming cache and mpv read-ahead buffer",
+        choiceValue(cacheOpts, prefs.getProperty("streaming.cacheSize", "10 GiB"), v -> {
+          prefs.setProperty("streaming.cacheSize", v);
+          savePrefs();
+          applyTorrentProfileFromPrefs();
+        })));
+
+    String[] profiles = {"Default", "Soft", "Fast", "Ultra Fast", "Custom"};
+    String curProf = prefs.getProperty("streaming.torrentProfile", "Default");
+    addRow(optsCard, settingsRow("Torrent profile",
+        "libtorrent peer connection limits, swarm connect boost and timeouts",
+        choiceValue(profiles, curProf, v -> {
+          prefs.setProperty("streaming.torrentProfile", v);
+          savePrefs();
+          applyTorrentProfileFromPrefs();
+          openSettingsSection("Streaming");
+        })));
+    if ("Custom".equalsIgnoreCase(curProf)) {
+      String[] connChoices = {"100", "150", "250", "400", "600"};
+      addRow(optsCard, settingsRow("Custom max connections",
+          "Maximum simultaneous peer connections for Custom torrent profile",
+          choiceValue(connChoices, prefs.getProperty("streaming.customConnections", "250"), v -> {
+            prefs.setProperty("streaming.customConnections", v);
+            savePrefs();
+            applyTorrentProfileFromPrefs();
+          })));
+    }
+
+    addRow(optsCard, settingsRow("Transcode profile",
+        "Decode / hardware pipeline override for incompatible or high-bitrate streams",
+        prefChoice(new String[]{"Disabled", "Software (CPU)", "VAAPI (Intel/AMD)", "NVENC (NVIDIA)"},
+            "streaming.transcodeProfile", "Disabled")));
+  }
+
+  private void applyTorrentProfileFromPrefs() {
+    int customConns = 250;
+    try { customConns = Integer.parseInt(prefs.getProperty("streaming.customConnections", "250")); }
+    catch (NumberFormatException ignored) {}
+    TorrentStreamer.configure(
+        prefs.getProperty("streaming.torrentProfile", "Default"),
+        prefs.getProperty("streaming.cacheSize", "10 GiB"),
+        customConns);
+  }
+
+  private static boolean probeStreamingServer(String urlStr) {
+    try {
+      java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+          .connectTimeout(java.time.Duration.ofSeconds(2)).build();
+      java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(urlStr))
+          .timeout(java.time.Duration.ofSeconds(2)).GET().build();
+      java.net.http.HttpResponse<Void> resp = http.send(req, java.net.http.HttpResponse.BodyHandlers.discarding());
+      return resp.statusCode() >= 200 && resp.statusCode() < 500;
+    } catch (Exception ex) {
+      return false;
+    }
   }
 
   private void populateBackupUpdateSettings(JPanel pane) {

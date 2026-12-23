@@ -54,6 +54,14 @@ android {
             // Both libmpv and libvlc-all ship libc++_shared.so; keep one copy per ABI.
             pickFirsts += "**/libc++_shared.so"
         }
+        resources {
+            // Licence / index files that several of the CloudStream library's dependencies all ship.
+            excludes += setOf(
+                "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/LICENSE.md", "META-INF/NOTICE.md",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/*.version"
+            )
+            pickFirsts += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/io.netty.versions.properties")
+        }
     }
     // Release signing comes from the environment (CI secrets). Without it, release builds fall back to
     // the debug key so the minified APK can still be installed and tested locally.
@@ -108,6 +116,9 @@ tasks.withType<Test>().configureEach {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // The CloudStream library (below) brings kotlin-stdlib / kotlinx 2.4-era metadata, newer than this
+        // build's Kotlin compiler reads by default. Only Java code (app/cosmistream/android/cs) uses the library.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
@@ -134,6 +145,13 @@ dependencies {
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1") {
         // Its protobuf-lite messages run on the full protobuf runtime UnifiedPush's Tink already brings (the full
         // runtime contains the lite classes; both together are duplicate classes).
+        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+    }
+    // CloudStream plugins (.cs3): the CloudStream library they are compiled against (MainAPI, extractors, NiceHttp,
+    // Jsoup, Jackson, coroutines). Plugins are loaded with DexClassLoader by app/cosmistream/android/cs/CsEngine.
+    implementation("com.github.recloudstream.cloudstream:library-android:master-e873fe0c2e-1") {
+        // The app's own NewPipeExtractor (TeamNewPipe, above) and full protobuf runtime serve the library too.
+        exclude(group = "com.github.teamnewpipe")
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
     // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).

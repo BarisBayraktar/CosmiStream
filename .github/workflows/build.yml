@@ -66,6 +66,8 @@ jobs:
           gradle :core:jvmTest :core:jvmJar
           rm -rf build/desktop-classes dist/CosmiStream.AppDir
           mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
+          # CloudStream plugin bridge (resource jar; the runtime it needs is downloaded by the app on first use)
+          desktop/cloudstream-bridge/build.sh
           javac --release 17 -cp 'desktop/lib/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
           cp -r desktop/src/main/resources/* build/desktop-classes/
           jar --create \
@@ -75,7 +77,7 @@ jobs:
       - name: Bundle minimal Java 17 runtime for AppImage
         run: |
           jlink \
-            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink \
             --strip-debug \
             --no-man-pages \
             --no-header-files \

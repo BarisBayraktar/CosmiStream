@@ -46,7 +46,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **One library for everything:** Stremio-compatible add-ons you install yourself, torrents streamed while
   they download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV,
   Pluto TV and official full episodes from verified YouTube channels.
-- **A real player:** mpv embedded in the window (VLC as fallback, or any external player you choose), with
+- **A real player:** mpv embedded in the window on X11/XWayland or running natively on Wayland with
+  fractional scaling, VRR and Wayland HDR (VLC as fallback, or any external player you choose), with
   track selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling and
   torrent peer health.
 - **Sync & Watch Trackers:** Trakt scrobbling, full watch history right in Library, two-way watchlist and
@@ -82,8 +83,11 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **Java 17 or newer** for the AppImage (the Flatpak bundles its own runtime).
 - **mpv** for playback (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** works as
   an automatic fallback or as the chosen player.
-- An **X11 or XWayland** session to embed the video in the window. Without an X11 window id, mpv opens its own
-  window and CosmiStream acts as the remote.
+- Works on both **X11** and **Wayland** (native Wayland and XWayland):
+  - **Inside CosmiStream (X11 / XWayland):** embeds mpv directly inside the CosmiStream window.
+  - **Native Wayland window (Settings → Player → Video Window, or automatic fallback on pure Wayland without XWayland):**
+    launches mpv natively on Wayland with `--wayland-app-id`, fractional scaling, VRR, Wayland HDR
+    (`--target-colorspace-hint=yes`), and full CosmiStream remote controls & fullscreen sync over JSON IPC.
 
 ```sh
 chmod +x CosmiStream-x86_64.AppImage && ./CosmiStream-x86_64.AppImage
@@ -134,16 +138,18 @@ the Flatpak downloads the new bundle.
 A title page shows the logo, year, runtime, age rating, IMDb rating, genres, synopsis and cast, plus seasons and
 episodes for series (with watched and progress badges). The stream panel lists what your add-ons, torrents and
 Jellyfin return for the title or episode; press **D** on a focused stream (or the download button) to download it.
-If you have uploaded Kodi video add-on ZIPs, they also appear in a **Kodi Add-ons · Opens in Kodi** section
-for one-click launch via local Kodi.
+If you have uploaded Kodi add-on or repository ZIPs, they appear at the top of the Sources panel under
+**Kodi Add-ons** and open right inside CosmiStream (browse repositories, install plugins & Python dependencies,
+navigate folders, and play resolved streams directly in CosmiStream's built-in mpv player).
 **Mark watched**, the ⋯ menu and right-click give watched / unwatched, library and per-title metadata overrides.
 
 ### The player
 
-mpv is embedded in the CosmiStream window and controlled over JSON IPC. The floating controls show the title on
-top, and in the bottom bar the seek bar, transport, speed, volume, **Stream** (stream details and torrent peers),
-**Watch Together**, **Channels** (Live TV), subtitles / audio tracks, screenshot and fullscreen. The controls hide
-after three seconds without mouse movement and come back when you move the mouse.
+mpv embeds inside the CosmiStream window on X11/XWayland or runs as a native Wayland window (with fractional
+scaling, VRR and Wayland HDR) — in both modes CosmiStream controls playback over JSON IPC. The floating controls
+show the title on top, and in the bottom bar the seek bar, transport, speed, volume, **Stream** (stream details
+and torrent peers), **Watch Together**, **Channels** (Live TV), subtitles / audio tracks, screenshot and
+fullscreen. The controls hide after three seconds without mouse movement and come back when you move the mouse.
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
@@ -263,7 +269,7 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 | Group | Section | What it holds |
 | --- | --- | --- |
 | Preferences | **Interface** | UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), privacy |
-| | **Player** | Video player choice and window, skip segments, Up Next, HDR policy, controls style |
+| | **Player** | Video player choice and window (X11/XWayland embedded, Native Wayland HDR/VRR, or separate window), skip segments, Up Next, HDR policy, controls style |
 | | **Subtitles** | Preferred languages, auto-load, subtitle sources |
 | | **Metadata** | Primary providers per movies / series / anime, language, artwork, API keys |
 | | **Sync & Ratings** | Rating sources (MDBList, episode ratings), Trakt & Configure Trackers shortcuts |
@@ -349,6 +355,7 @@ Needs **JDK 17+** and **Gradle** (for the shared `:core` module):
 ```sh
 gradle :core:jvmJar
 mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
+desktop/cloudstream-bridge/build.sh   # optional: CloudStream (.cs3) plugin support
 javac --release 17 -cp 'desktop/lib/*:core/build/libs/*' -d build/desktop-classes desktop/src/main/java/app/cosmistream/*.java
 cp -r desktop/src/main/resources/* build/desktop-classes/
 jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar -C build/desktop-classes .
@@ -356,8 +363,24 @@ packaging/prepare-appdir.sh
 dist/CosmiStream.AppDir/AppRun
 ```
 
+`desktop/cloudstream-bridge/build.sh` builds the small adapter jar that lets the desktop app run CloudStream `.cs3`
+plugins (their own search, episode lookup, `loadLinks` and extractors), so their streams play directly in the
+Sources panel. The plugin runtime it uses (CloudStream's JVM library, Kotlin, OkHttp, Jsoup and dex2jar, ~24 MB,
+pinned by SHA-256 in `desktop/src/main/resources/cloudstream/runtime.lock`) is downloaded by the app the first time
+a CloudStream plugin is used. Without the adapter, the app falls back to a simple page scraper. CloudStream
+requests split the TLS ClientHello so ISP hostname (SNI) filtering does not reset them; set
+`COSMISTREAM_SNI_BYPASS=0` to turn that off. Magnet / `.torrent` links from plugins stream and download like
+Torrentio's. Sites behind a Cloudflare challenge are opened in an installed Chromium-family browser (Chromium,
+Chrome, Brave, Edge, Vivaldi, or `COSMISTREAM_BROWSER`) with its own CosmiStream profile; the window only comes on
+screen when the check needs a click, and the resulting clearance cookie is reused for that site.
+
+On Android, Settings → Sources & add-ons → CloudStream plugins adds repositories and installs `.cs3` plugins,
+which run natively (DexClassLoader) against the bundled CloudStream library; Cloudflare checks use a WebView.
+
 The launcher passes `--add-exports=java.desktop/sun.awt` and `--add-opens=java.desktop/sun.awt.X11` so mpv can be
-embedded in the window (it reads the X11 window id).
+embedded inside the window on X11/XWayland (via its X11 window id). Native Wayland mode (Settings → Player → Video
+Window, or automatic fallback on pure Wayland sessions) runs mpv directly on Wayland over JSON IPC without needing
+an X11 window id.
 
 - **AppImage:** `packaging/build-appimage.sh` (uses AppImageKit `appimagetool`; the AppDir is generated under
   `dist/CosmiStream.AppDir`).
@@ -413,7 +436,7 @@ release-signing secrets are missing, so debug-signed APKs never reach CodeFloe.
 | Path | What it is |
 | --- | --- |
 | `core/` | Kotlin Multiplatform shared logic: providers, metadata, skip / Up Next, playback models, updater |
-| `desktop/` | GNU/Linux desktop app (Java Swing, embedded mpv over JSON IPC, libtorrent4j) |
+| `desktop/` | GNU/Linux desktop app (Java Swing, X11/XWayland embedded & native Wayland mpv over JSON IPC, libtorrent4j) |
 | `android-app/` | Android and Android TV app |
 | `notifier/` | Optional self-hosted UnifiedPush notifier |
 | `packaging/` | AppImage, Flatpak, desktop entry, AppStream metadata, release scripts |

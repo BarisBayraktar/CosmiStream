@@ -13,7 +13,12 @@ dependencyResolutionManagement {
         mavenCentral()
         // NewPipeExtractor (official YouTube channel episodes in the Android app) is published on JitPack only.
         maven("https://jitpack.io") {
-            content { includeGroupByRegex("com\\.github\\.TeamNewPipe.*") }
+            content {
+                includeGroupByRegex("com\\.github\\.TeamNewPipe.*")
+                // CloudStream plugin runtime (Android): the CloudStream library and its NiceHttp client.
+                includeGroupByRegex("com\\.github\\.recloudstream.*")
+                includeGroupByRegex("com\\.github\\.Blatzar.*")
+            }
         }
     }
 }

@@ -86,7 +86,7 @@ Comment=Privacy-first media center
 Exec=cosmistream %U
 Icon=app.cosmistream.CosmiStream
 Categories=AudioVideo;Video;Player;
-MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;
+MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;x-scheme-handler/cloudstreamrepo;
 Terminal=false
 StartupWMClass=app.cosmistream.CosmiStream
 DESKTOP

@@ -8,7 +8,9 @@ internal data class StreamExtras(
     val userAgent: String? = null,
     val referrer: String? = null,
     val audioUrls: List<String> = emptyList(),
-    val subtitles: List<MpvPlayer.ExternalSub> = emptyList()
+    val subtitles: List<MpvPlayer.ExternalSub> = emptyList(),
+    /** Other request headers ("Name: value"), e.g. from a CloudStream plugin's link. */
+    val headers: List<String> = emptyList()
 ) {
     companion object {
         fun forIptv(ch: IptvChannel): StreamExtras? =
@@ -32,6 +34,8 @@ internal data class StreamExtras(
 
 // Preferences of the official sources (android-sources).
 internal const val PREF_YT_EPISODES = "official_youtube_episodes"
+/** CloudStream sources: split the TLS ClientHello so ISP hostname (SNI) filtering does not reset connections. */
+internal const val PREF_CS_SNI_SPLIT = "cloudstream_sni_split"
 internal const val PREF_YT_MAX_HEIGHT = "official_youtube_max_height"
 internal const val PREF_IPTV_COUNTRY = "iptv_org_country"
 internal const val PREF_IPTV_FAVOURITES = "iptv_favourites"

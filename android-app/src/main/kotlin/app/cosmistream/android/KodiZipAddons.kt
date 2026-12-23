@@ -26,6 +26,10 @@ internal data class KodiZipAddon(
     val enabled: Boolean = true
 ) {
     val isRepository: Boolean get() = repoInfoUrl.isNotBlank()
+    val isVideoPlugin: Boolean get() =
+        id.lowercase().startsWith("plugin.video.")
+            || provides.any { it.equals("video", ignoreCase = true) }
+            || !isRepository
 }
 
 internal object KodiZipAddons {
@@ -35,10 +39,10 @@ internal object KodiZipAddons {
     private const val MAX_XML_BYTES = 2 * 1024 * 1024
 
     private val ADDON_TAG_RE = Regex("""<addon\s+([^>]+)>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val XML_ATTR_RE = Regex("""([a-zA-Z0-9_-]+)\s*=\s*"([^"]*)"""")
-    private val SUMMARY_EN_RE = Regex("""<summary[^>]*lang="en[^"]*"[^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val XML_ATTR_RE = Regex("""([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+    private val SUMMARY_EN_RE = Regex("""<summary[^>]*lang=["']en[^"']*["'][^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val SUMMARY_ANY_RE = Regex("""<summary[^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val DESC_EN_RE = Regex("""<description[^>]*lang="en[^"]*"[^>]*>(.*?)</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val DESC_EN_RE = Regex("""<description[^>]*lang=["']en[^"']*["'][^>]*>(.*?)</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val DESC_ANY_RE = Regex("""<description[^>]*>(.*?)</description>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val PROVIDES_RE = Regex("""<provides>(.*?)</provides>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val REPO_INFO_RE = Regex("""<info[^>]*>\s*(https?://[^<\s]+)\s*</info>""", RegexOption.IGNORE_CASE)
@@ -49,7 +53,8 @@ internal object KodiZipAddons {
         val tagM = ADDON_TAG_RE.find(xml) ?: throw IOException("Invalid addon.xml: missing <addon> element")
         val attrs = LinkedHashMap<String, String>()
         for (am in XML_ATTR_RE.findAll(tagM.groupValues[1])) {
-            attrs[am.groupValues[1]] = unescapeXml(am.groupValues[2])
+            val rawVal = am.groupValues[2].ifEmpty { am.groupValues[3] }
+            attrs[am.groupValues[1]] = unescapeXml(rawVal)
         }
         val id = clean(attrs["id"])
         if (id.isEmpty()) throw IOException("Invalid addon.xml: missing addon id")
@@ -78,6 +83,7 @@ internal object KodiZipAddons {
     /** Extracts `addon.xml` from a ZIP stream (pure, unit-testable). */
     fun parseZipStream(input: InputStream, zipPath: String = ""): KodiZipAddon {
         var addonXml: String? = null
+        var bestDepth = Int.MAX_VALUE
         ZipInputStream(input).use { zis ->
             var seen = 0
             while (seen++ < 2000) {
@@ -86,9 +92,13 @@ internal object KodiZipAddons {
                 val name = entry.name.replace('\\', '/')
                 if (".." in name) continue
                 val lower = name.lowercase()
-                if ((lower == "addon.xml" || lower.endsWith("/addon.xml")) && name.split('/').size <= 2) {
-                    addonXml = readCappedUtf8(zis, MAX_XML_BYTES)
-                    break
+                if (lower == "addon.xml" || lower.endsWith("/addon.xml")) {
+                    val depth = name.split('/').size
+                    if (depth <= 4 && depth < bestDepth) {
+                        addonXml = readCappedUtf8(zis, MAX_XML_BYTES)
+                        bestDepth = depth
+                        if (depth <= 2) break
+                    }
                 }
             }
         }

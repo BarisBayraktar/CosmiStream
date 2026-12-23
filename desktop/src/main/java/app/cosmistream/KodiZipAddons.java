@@ -27,10 +27,10 @@ final class KodiZipAddons {
   private static final int MAX_XML_BYTES = 2 * 1024 * 1024;
 
   private static final Pattern ADDON_TAG_RE = Pattern.compile("(?is)<addon\\s+([^>]+)>");
-  private static final Pattern XML_ATTR_RE = Pattern.compile("([a-zA-Z0-9_-]+)\\s*=\\s*\"([^\"]*)\"");
-  private static final Pattern SUMMARY_EN_RE = Pattern.compile("(?is)<summary[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</summary>");
+  private static final Pattern XML_ATTR_RE = Pattern.compile("([a-zA-Z0-9_-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+  private static final Pattern SUMMARY_EN_RE = Pattern.compile("(?is)<summary[^>]*lang=[\"']en[^\"']*[\"'][^>]*>(.*?)</summary>");
   private static final Pattern SUMMARY_ANY_RE = Pattern.compile("(?is)<summary[^>]*>(.*?)</summary>");
-  private static final Pattern DESC_EN_RE = Pattern.compile("(?is)<description[^>]*lang=\"en[^\"]*\"[^>]*>(.*?)</description>");
+  private static final Pattern DESC_EN_RE = Pattern.compile("(?is)<description[^>]*lang=[\"']en[^\"']*[\"'][^>]*>(.*?)</description>");
   private static final Pattern DESC_ANY_RE = Pattern.compile("(?is)<description[^>]*>(.*?)</description>");
   private static final Pattern PROVIDES_RE = Pattern.compile("(?is)<provides>(.*?)</provides>");
   private static final Pattern REPO_INFO_RE = Pattern.compile("(?is)<info[^>]*>\\s*(https?://[^<\\s]+)\\s*</info>");
@@ -50,6 +50,14 @@ final class KodiZipAddons {
   ) {
     boolean isRepository() { return repoInfoUrl != null && !repoInfoUrl.isBlank(); }
 
+    boolean isVideoPlugin() {
+      if (id != null && id.toLowerCase(Locale.ROOT).startsWith("plugin.video.")) return true;
+      if (provides != null) {
+        for (String p : provides) if ("video".equalsIgnoreCase(p)) return true;
+      }
+      return !isRepository();
+    }
+
     KodiZipAddon withEnabled(boolean on) {
       return new KodiZipAddon(id, name, version, provider, description, provides, repoInfoUrl, repoDatadirUrl, zipPath, on);
     }
@@ -67,6 +75,7 @@ final class KodiZipAddons {
     if (sz <= 0 || sz > MAX_ZIP_BYTES) throw new IOException("ZIP file must be between 1 B and 64 MB");
 
     String addonXml = null;
+    int bestDepth = Integer.MAX_VALUE;
     try (InputStream fis = Files.newInputStream(sourceZip); ZipInputStream zis = new ZipInputStream(fis)) {
       ZipEntry entry;
       int seen = 0;
@@ -76,11 +85,11 @@ final class KodiZipAddons {
         if (name.contains("..")) continue;
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.equals("addon.xml") || lower.endsWith("/addon.xml")) {
-          // Prefer shallowest addon.xml (depth <= 2)
           int depth = name.split("/").length;
-          if (depth <= 2) {
+          if (depth <= 4 && depth < bestDepth) {
             addonXml = readCappedUtf8(zis, MAX_XML_BYTES);
-            break;
+            bestDepth = depth;
+            if (depth <= 2) break;
           }
         }
       }
@@ -111,7 +120,10 @@ final class KodiZipAddons {
     if (!tagM.find()) throw new IOException("Invalid addon.xml: missing <addon> element");
     Map<String, String> attrs = new LinkedHashMap<>();
     Matcher am = XML_ATTR_RE.matcher(tagM.group(1));
-    while (am.find()) attrs.put(am.group(1), unescapeXml(am.group(2)));
+    while (am.find()) {
+      String val = am.group(2) != null ? am.group(2) : am.group(3);
+      attrs.put(am.group(1), unescapeXml(val));
+    }
     String id = clean(attrs.get("id"));
     String name = clean(attrs.get("name"));
     String version = clean(attrs.get("version"));
@@ -242,27 +254,38 @@ final class KodiZipAddons {
 
   /** Opens a Kodi plugin in a running local Kodi via JSON-RPC (127.0.0.1:8080), or launches Kodi if available. */
   static String openInLocalKodi(KodiZipAddon addon) {
-    String pluginUrl = "plugin://" + addon.id() + "/";
+    // Ensure the uploaded ZIP is extracted into ~/.kodi/addons if not already present so Kodi sees it.
     try {
-      java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
-          .connectTimeout(java.time.Duration.ofSeconds(2)).build();
-      Map<String, Object> params = new LinkedHashMap<>();
-      params.put("window", "videos");
-      params.put("parameters", List.of(pluginUrl, "return"));
-      Map<String, Object> rpc = new LinkedHashMap<>();
-      rpc.put("jsonrpc", "2.0");
-      rpc.put("id", 1);
-      rpc.put("method", "GUI.ActivateWindow");
-      rpc.put("params", params);
-      java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:8080/jsonrpc"))
-          .timeout(java.time.Duration.ofSeconds(3))
-          .header("Content-Type", "application/json")
-          .POST(java.net.http.HttpRequest.BodyPublishers.ofString(Json.write(rpc), StandardCharsets.UTF_8))
-          .build();
-      java.net.http.HttpResponse<String> resp = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-      if (resp.statusCode() / 100 == 2) return null;
-    } catch (Exception ignored) {
-      // Local Kodi JSON-RPC not reachable; try launching kodi binary below
+      Path kodiDir = Path.of(System.getProperty("user.home", "."), ".kodi", "addons", addon.id());
+      if (!Files.exists(kodiDir) && addon.zipPath() != null && !addon.zipPath().isBlank()
+          && Files.isRegularFile(Path.of(addon.zipPath()))) {
+        installToLocalKodi(addon);
+      }
+    } catch (Exception ignored) {}
+
+    if (addon.isVideoPlugin()) {
+      String pluginUrl = "plugin://" + addon.id() + "/";
+      try {
+        java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(2)).build();
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("window", "videos");
+        params.put("parameters", List.of(pluginUrl, "return"));
+        Map<String, Object> rpc = new LinkedHashMap<>();
+        rpc.put("jsonrpc", "2.0");
+        rpc.put("id", 1);
+        rpc.put("method", "GUI.ActivateWindow");
+        rpc.put("params", params);
+        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:8080/jsonrpc"))
+            .timeout(java.time.Duration.ofSeconds(3))
+            .header("Content-Type", "application/json")
+            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(Json.write(rpc), StandardCharsets.UTF_8))
+            .build();
+        java.net.http.HttpResponse<String> resp = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() / 100 == 2) return null;
+      } catch (Exception ignored) {
+        // Local Kodi JSON-RPC not reachable; try launching kodi binary below
+      }
     }
     try {
       new ProcessBuilder("kodi").start();

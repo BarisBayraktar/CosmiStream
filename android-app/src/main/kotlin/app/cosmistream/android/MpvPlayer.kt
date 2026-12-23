@@ -413,6 +413,12 @@ class MpvPlayer(
         val createdMpv = runCatching {
             val m = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
             try {
+                val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+                val hwdecOn = sp.getBoolean("player_hwdec", true)
+                val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
+                val surround = sp.getBoolean("player_surround_sound", true)
+                val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
+                val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
                 if (audioOnly) {
                     m.setOptionString("vo", "null")
                     m.setOptionString("vid", "no")
@@ -420,9 +426,19 @@ class MpvPlayer(
                     m.setOptionString("vo", VO)
                     m.setOptionString("gpu-context", "android")
                     m.setOptionString("opengl-es", "yes")
-                    m.setOptionString("hwdec", "mediacodec,mediacodec-copy")
+                    val hw = when {
+                        !hwdecOn || transcode.equals("Software (CPU)", ignoreCase = true) -> "no"
+                        transcode.equals("Hardware (MediaCodec)", ignoreCase = true) -> "mediacodec-copy"
+                        else -> "mediacodec,mediacodec-copy"
+                    }
+                    m.setOptionString("hwdec", hw)
                     m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+                    if (hdrPolicy.equals("FORCE_SDR", ignoreCase = true) || hdrPolicy.equals("TONE_MAP", ignoreCase = true)) {
+                        runCatching { m.setOptionString("tone-mapping", "bt.2446a") }
+                    }
+                    MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
                 }
+                m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
                 m.setOptionString("ao", "audiotrack,opensles")
                 val caFile = caBundle(ctx)
                 m.setOptionString("tls-verify", if (caFile != null) "yes" else "no")
@@ -430,8 +446,13 @@ class MpvPlayer(
                 m.setOptionString("user-agent", USER_AGENT)
                 m.setOptionString("network-timeout", "120")
                 m.setOptionString("cache", "yes")
-                m.setOptionString("demuxer-max-bytes", "${96 * 1024 * 1024}")
-                m.setOptionString("demuxer-max-back-bytes", "${96 * 1024 * 1024}")
+                val demuxBytes = when {
+                    cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
+                    cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
+                    else -> 96L * 1024 * 1024
+                }
+                m.setOptionString("demuxer-max-bytes", "$demuxBytes")
+                m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
                 m.setOptionString("demuxer-readahead-secs", "30")
                 m.setOptionString("force-seekable", "yes")
                 m.setOptionString("force-window", "no")

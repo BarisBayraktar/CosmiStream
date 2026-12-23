@@ -39,3 +39,31 @@
 -keep class org.videolan.libvlc.** { *; }
 -keepclassmembers class org.videolan.libvlc.** { native <methods>; }
 -dontwarn org.videolan.libvlc.**
+
+# UnifiedPush 3.x connector & service/worker entry points (Sunup, ntfy, etc.)
+-keep class org.unifiedpush.android.** { *; }
+-keep class app.cosmistream.android.CosmiPushService { *; }
+-keep class app.cosmistream.android.ReleaseCheckWorker { *; }
+-dontwarn org.unifiedpush.android.**
+
+# CloudStream plugins (.cs3) are loaded at runtime with DexClassLoader and call into the CloudStream library and
+# its dependencies by name, so none of these may be renamed or removed (R8 cannot see the plugins' code).
+-keep class com.lagradost.** { *; }
+-keep class app.cosmistream.android.cs.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class com.fleeksoft.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep class io.ktor.** { *; }
+-keep class dev.whyoleg.** { *; }
+-keep class org.schabi.newpipe.** { *; }
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-dontwarn com.lagradost.**
+-dontwarn okhttp3.**
+-dontwarn kotlinx.**
+-dontwarn io.ktor.**
+-dontwarn dev.whyoleg.**
+-dontwarn com.fleeksoft.**
