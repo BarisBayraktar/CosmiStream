@@ -4,7 +4,7 @@
 # Base images are pinned by digest (multi-arch index, resolved 2026-12-23); Dependabot ("docker" ecosystem)
 # proposes updates. To refresh by hand: docker buildx imagetools inspect eclipse-temurin:17-jre
 
-FROM eclipse-temurin:17-jdk@sha256:1d0ac6d98a063ae0e3971141faa815077dbf7a76aff7759fd1123d7256307ca9 AS build
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 WORKDIR /src
 COPY src/main/java ./src/main/java
 ARG VERSION=dev
@@ -15,7 +15,7 @@ RUN set -eux; \
     printf 'Main-Class: app.cosmistream.notifier.Main\nImplementation-Title: CosmiStream Notifier\nImplementation-Version: %s\n' "$VERSION" > manifest.txt; \
     jar --create --file cosmistream-notifier.jar --manifest manifest.txt -C out .
 
-FROM eclipse-temurin:17-jre@sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 RUN set -eux; \
     groupadd --system --gid 10001 notifier; \
     useradd --system --uid 10001 --gid notifier --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin notifier; \
