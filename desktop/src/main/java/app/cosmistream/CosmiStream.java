@@ -4808,13 +4808,25 @@ public final class CosmiStream {
         }
         if (newEps > 0) {
           String b = "+" + newEps;
-          a2.setFont(Theme.font(Font.BOLD, 14f));
+          a2.setFont(Theme.font(Font.BOLD, 13.5f));
           FontMetrics bf = a2.getFontMetrics();
           int bw = bf.stringWidth(b) + 18;
-          a2.setColor(new Color(20, 20, 24, 175));
-          a2.fillRoundRect(w - bw - 14, 14, bw, 28, 10, 10);
-          a2.setColor(Color.WHITE);
-          a2.drawString(b, w - bw - 14 + 9, 14 + (28 + bf.getAscent() - bf.getDescent()) / 2);
+          int bh = 26;
+          int bx = w - bw - 14;
+          int by = 14;
+          // Warm gold in Cosmic Epoch (red-giant); each theme's own accent color in all other themes
+          Color badgeBase = Theme.isRedGiant() ? Theme.active().secondaryAccent() : Theme.GOLD;
+          Color badgeTint = Theme.blend(badgeBase, Color.WHITE, 0.30f);
+          Color badgeFill = Theme.alpha(badgeTint, 215);
+          Color backFill = Theme.alpha(Theme.blend(badgeBase, Color.WHITE, 0.24f), 115);
+          double lum = (0.299 * badgeTint.getRed() + 0.587 * badgeTint.getGreen() + 0.114 * badgeTint.getBlue()) / 255.0;
+          Color badgeText = lum > 0.52 ? new Color(18, 20, 26) : Color.WHITE;
+          a2.setColor(backFill);
+          a2.fillRoundRect(bx + 4, by - 4, bw, bh, 7, 7);
+          a2.setColor(badgeFill);
+          a2.fillRoundRect(bx, by, bw, bh, 7, 7);
+          a2.setColor(badgeText);
+          a2.drawString(b, bx + 9, by + (bh + bf.getAscent() - bf.getDescent()) / 2);
         }
         if (onStop != null && (hov[0] || isFocusOwner())) {
           // "Stop watching" pill, top-left: circle with an X, label slides in while the pointer is on it.
@@ -4836,22 +4848,84 @@ public final class CosmiStream {
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Float(1.2f, 1.2f, w - 2.4f, artH - 2.4f, 17, 17));
         }
-        // Stremio-style 2-line card caption: full-width bold title on line 1, full-width "★ rating • year • genres" on line 2.
-        g2.setFont(Theme.font(Font.BOLD, 20f));
+        // Stremio-style landscape card caption: crisp white title on left (up to 2 lines),
+        // with "★ rating • year" (row 1) and "genres" (row 2) neatly aligned beside it on the right.
+        g2.setFont(Theme.font(Font.BOLD, 16.5f));
         FontMetrics tf = g2.getFontMetrics();
-        g2.setFont(Theme.font(Font.PLAIN, 14.5f));
+        g2.setFont(Theme.font(Font.PLAIN, 13.5f));
         FontMetrics mf = g2.getFontMetrics();
-        int ty = artH + 14 + tf.getAscent();
-        int star = rated ? 18 : 0; // drawn as a crisp vector star icon
-        g2.setFont(tf.getFont());
-        g2.setColor(Theme.TEXT);
-        g2.drawString(ellipsize(item.title(), tf, w - 8), 4, ty);
-        g2.setFont(mf.getFont());
-        g2.setColor(Theme.TEXT_MUTED);
-        int my = ty + mf.getHeight() + 4;
-        if (rated) Theme.drawIcon(g2, Theme.Icon.STAR, 4, my - mf.getAscent() + 2, 13, Theme.TEXT_MUTED);
-        g2.drawString(ellipsize(meta, mf, w - 8 - star), 4 + star, my);
+        int ty = artH + 12 + tf.getAscent();
+        int lineH = Math.max(tf.getHeight(), mf.getHeight()) + 2;
+        int star = rated ? 16 : 0;
+        String genresText = genresOf(item);
+        String topMeta;
+        if (rated && item.year() > 0) topMeta = item.rating().trim() + "  \u2022  " + item.year();
+        else if (rated) topMeta = item.rating().trim();
+        else if (item.year() > 0) topMeta = String.valueOf(item.year());
+        else topMeta = "";
+
+        int fullTitleW = tf.stringWidth(item.title());
+        int fullMetaW = star + mf.stringWidth(meta);
+        if (fullTitleW + 16 + fullMetaW <= w - 8) {
+          // Short title: single crisp inline row with comfortable gap
+          g2.setFont(tf.getFont());
+          g2.setColor(Theme.TEXT);
+          g2.drawString(item.title(), 4, ty);
+          int mx = 4 + fullTitleW + 16;
+          g2.setFont(mf.getFont());
+          g2.setColor(Theme.TEXT_MUTED);
+          if (rated) Theme.drawIcon(g2, Theme.Icon.STAR, mx, ty - mf.getAscent() + 1, 12, Theme.TEXT_MUTED);
+          g2.drawString(meta, mx + star, ty);
+        } else {
+          // Two-column Stremio split: left wraps title up to 2 lines; right shows rating•year over genres
+          int leftW = Math.min(Math.max(fullTitleW, (int) (w * 0.44)), (int) (w * 0.54));
+          int rightX = 4 + leftW + 14;
+          int rightW = Math.max(60, w - rightX - 4);
+
+          g2.setFont(tf.getFont());
+          g2.setColor(Theme.TEXT);
+          List<String> titleLines = wrapTwoLines(item.title(), tf, leftW);
+          g2.drawString(titleLines.get(0), 4, ty);
+          if (titleLines.size() > 1) {
+            g2.drawString(titleLines.get(1), 4, ty + lineH);
+          }
+
+          g2.setFont(mf.getFont());
+          g2.setColor(Theme.TEXT_MUTED);
+          if (!topMeta.isEmpty()) {
+            if (rated) Theme.drawIcon(g2, Theme.Icon.STAR, rightX, ty - mf.getAscent() + 1, 12, Theme.TEXT_MUTED);
+            g2.drawString(ellipsize(topMeta, mf, rightW - star), rightX + star, ty);
+          }
+          if (genresText != null && !genresText.isBlank()) {
+            int gy = topMeta.isEmpty() ? ty : ty + lineH;
+            g2.drawString(ellipsize(genresText, mf, rightW), rightX, gy);
+          }
+        }
         g2.dispose();
+      }
+
+      private List<String> wrapTwoLines(String s, FontMetrics fm, int maxW) {
+        if (s == null || s.isEmpty() || fm.stringWidth(s) <= maxW) return List.of(s == null ? "" : s);
+        String[] words = s.split("\\s+");
+        StringBuilder l1 = new StringBuilder();
+        int idx = 0;
+        while (idx < words.length) {
+          String cand = l1.length() == 0 ? words[idx] : l1 + " " + words[idx];
+          if (fm.stringWidth(cand) <= maxW || l1.length() == 0) {
+            l1.setLength(0);
+            l1.append(cand);
+            idx++;
+          } else {
+            break;
+          }
+        }
+        if (idx >= words.length) return List.of(ellipsize(l1.toString(), fm, maxW));
+        StringBuilder l2 = new StringBuilder();
+        for (int i = idx; i < words.length; i++) {
+          if (l2.length() > 0) l2.append(' ');
+          l2.append(words[i]);
+        }
+        return List.of(ellipsize(l1.toString(), fm, maxW), ellipsize(l2.toString(), fm, maxW));
       }
 
       @Override public Dimension getPreferredSize() {

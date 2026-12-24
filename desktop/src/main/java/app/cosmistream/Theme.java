@@ -59,12 +59,15 @@ final class Theme {
       new Palette("event-horizon", "Event Horizon",
           hex("#05060B"), hex("#0A0C14"), hex("#151925"), hex("#F0B44C"), hex("#7C9CFF"),
           hex("#F4F6FB"), hex("#8C94A8"), true),
-      new Palette("red-giant", "Red Giant",
+      new Palette("red-giant", "Cosmic Epoch",
           hex("#030306"), hex("#000000"), hex("#0B0C11"), hex("#9E1B32"), hex("#D9A93E"),
           hex("#F5F6FA"), hex("#8E95A5"), true),
       new Palette("cosmic-gold", "Cosmic Gold",
           hex("#0A0D16"), hex("#0E1322"), hex("#151C2E"), hex("#D4A353"), hex("#6092FF"),
           hex("#F5F7FC"), hex("#92A0BD"), true),
+      new Palette("cosmic-latte", "Cosmic Latte",
+          hex("#08070A"), hex("#0D0B0F"), hex("#171419"), hex("#FFF8E7"), hex("#D8B98A"),
+          hex("#F7F4EC"), hex("#9E9689"), true),
       new Palette("nuvio-midnight", "Midnight Violet",
           hex("#06070B"), hex("#0B0D14"), hex("#131622"), hex("#8B5CF6"), hex("#38BDF8"),
           hex("#F8FAFC"), hex("#94A3B8"), true),
@@ -104,7 +107,7 @@ final class Theme {
   static Color TEXT_MUTED;
   static Color TEXT_DIM;
 
-  /** Deep maroon retained for QuickLook and search areas in the Red Giant theme. */
+  /** Deep maroon retained for QuickLook and search areas in the Cosmic Epoch (red-giant) theme. */
   static final Color RED_GIANT_MAROON = hex("#240B11");
 
   private static Palette activePalette = BUILT_IN.get(0);

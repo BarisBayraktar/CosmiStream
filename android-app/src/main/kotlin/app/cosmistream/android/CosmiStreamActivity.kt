@@ -1482,7 +1482,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun bgColor() = Color.parseColor(activeTheme.backgroundHex)
     private fun surfaceColor() = Color.parseColor(activeTheme.surfaceHex)
     private fun accentColor() = Color.parseColor(activeTheme.accentHex)
-    /** Highlight colour for ratings, eyebrows and "new" markers (gold in Red Giant). */
+    /** Highlight colour for ratings, eyebrows and "new" markers (gold in Cosmic Epoch / red-giant). */
     private fun highlightColor() = Color.parseColor(activeTheme.secondaryAccentHex)
     private fun textColor() = Color.parseColor(activeTheme.textHex)
     private fun mutedColor() = Color.parseColor(activeTheme.mutedTextHex)
@@ -1978,7 +1978,7 @@ class CosmiStreamActivity : AppCompatActivity() {
      * behind the active icon, labels underneath.
      */
     private fun buildBottomNav(): View {
-        // Themes that pick a pure-black navigation colour (Red Giant) get a black bar; others keep the tinted one.
+        // Themes that pick a pure-black navigation colour (Cosmic Epoch / red-giant) get a black bar; others keep the tinted one.
         val container = if (Color.parseColor(activeTheme.sidebarHex) == Color.BLACK) Color.BLACK
             else blend(bgColor(), surfaceColor(), 0.85f)
         val bar = hbox().apply {
@@ -2961,7 +2961,85 @@ class CosmiStreamActivity : AppCompatActivity() {
         return parts.joinToString("  •  ")
     }
 
-    /** Keep-watching cards: 16:9 art with episode pill, progress edge, and Stremio-style 2-line title + meta below. */
+    /** Number of remaining regular episodes after (season, episode) when Cinemeta metadata is loaded, else 0. */
+    private fun remainingEpisodesCount(item: ShowItem, season: Int, episode: Int): Int {
+        if (!item.isSeries || season <= 0 || episode <= 0 || item.videos.isEmpty()) return 0
+        val now = java.time.Instant.now()
+        return item.videos.count { v ->
+            v.season > 0 && v.episode > 0 &&
+                (v.season > season || (v.season == season && v.episode > episode)) &&
+                (v.released == null || ReleaseTexts.parseInstant(v.released)?.isAfter(now) != true)
+        }
+    }
+
+    /** Stremio-style stacked "+N" episode count badge: warm gold in Cosmic Epoch (red-giant), theme accent in other themes. */
+    private fun stackedCountBadge(count: Int): View {
+        val wrap = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val badgeBase = if (activeTheme.id == "red-giant") highlightColor() else accentColor()
+        val badgeTint = blend(badgeBase, Color.WHITE, 0.30f)
+        val badgeText = if (isLight(badgeTint)) Color.parseColor("#12141A") else Color.WHITE
+        val back = View(this).apply {
+            background = rounded(withAlpha(blend(badgeBase, Color.WHITE, 0.24f), 115), 6)
+        }
+        val label = text("+$count", 12.5f, badgeText, tfBold).apply {
+            background = rounded(withAlpha(badgeTint, 215), 6)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        wrap.addView(back, FrameLayout.LayoutParams(MATCH, MATCH).apply {
+            setMargins(dp(4), 0, 0, dp(4))
+        })
+        wrap.addView(label, FrameLayout.LayoutParams(WRAP, WRAP).apply {
+            setMargins(0, dp(4), dp(4), 0)
+        })
+        return wrap
+    }
+
+    /** Stremio-style side-by-side landscape card caption: crisp white title on left (up to 2 lines),
+     *  with "★ rating • year" over "genres" aligned neatly on the right. */
+    private fun stremioLandscapeCaption(item: ShowItem, widthPx: Int, fallback: String? = null, tv: Boolean = isAndroidTv()): View {
+        val row = hbox().apply {
+            gravity = Gravity.TOP
+            setPadding(dp(2), dp(9), dp(2), dp(4))
+        }
+        val titleView = text(item.title, if (tv) 14.5f else 15f, textColor(), tfBold).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.08f)
+        }
+        val topMetaParts = ArrayList<String>()
+        if (item.rating.isNotBlank()) topMetaParts += "★ ${item.rating.trim()}"
+        val yearStr = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(5)
+        if (yearStr.isNotBlank()) topMetaParts += yearStr
+        val topMeta = topMetaParts.joinToString("  •  ")
+        val bottomMeta = item.genre.trim().ifBlank { fallback.orEmpty().trim() }
+
+        if (topMeta.isEmpty() && bottomMeta.isEmpty()) {
+            row.addView(titleView, lp(widthPx - dp(4), WRAP))
+            return row
+        }
+        row.addView(titleView, lp(0, WRAP) { weight = 1.08f })
+        val right = vbox().apply { setPadding(dp(10), dp(1), 0, 0) }
+        if (topMeta.isNotEmpty()) {
+            right.addView(text(topMeta, if (tv) 12f else 12.5f, mutedColor(), tfRegular).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+        if (bottomMeta.isNotEmpty()) {
+            right.addView(text(bottomMeta, if (tv) 12f else 12.5f, mutedColor(), tfRegular).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                if (topMeta.isNotEmpty()) setPadding(0, dp(3), 0, 0)
+            })
+        }
+        row.addView(right, lp(0, WRAP) { weight = 0.92f })
+        return row
+    }
+
+    /** Keep-watching cards: 16:9 art with stacked gold "+N" badge, episode pill, progress edge, and Stremio side-by-side caption. */
     private fun continueRow(records: List<WatchRecord>): View {
         val tv = isAndroidTv()
         val startPad = dp(if (tv && activeTab == Tab.HOME) 88 else 20)
@@ -3004,6 +3082,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
                     setMargins(dp(10), dp(10), 0, 0)
                 })
+            val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
+            if (remEps > 0) {
+                art.addView(stackedCountBadge(remEps),
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                        setMargins(0, dp(8), dp(10), 0)
+                    })
+            }
             shortEp(rec.epCode)?.let { epPill ->
                 art.addView(text(epPill, 11.5f, Color.WHITE, tfBold).apply {
                     background = rounded(Color.argb(175, 10, 12, 18), 8)
@@ -3019,18 +3104,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
             }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
             col.addView(art, lp(w, h))
-            col.addView(text(item.title, if (tv) 16f else 16.5f, textColor(), tfBold).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(10), dp(2), 0)
-            }, lp(w, WRAP))
             val fallbackMeta = listOfNotNull(shortEp(rec.epCode), "${rec.minutesLeft}m left").joinToString("  •  ")
-            val metaText = cardMetaLine(item, fallbackMeta)
-            col.addView(text(metaText, 13f, mutedColor(), tfRegular).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(3), dp(2), dp(4))
-            }, lp(w, WRAP))
+            col.addView(stremioLandscapeCaption(item, w, fallbackMeta, tv), lp(w, WRAP))
             // Samples resume in the player; other titles open details on the saved episode to pick a stream.
             clickable(col) { playOrDetails(item) }
             if (tv) {
@@ -14595,6 +14670,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
                     setMargins(dp(10), dp(10), 0, 0)
                 })
+            val remEps = remainingEpisodesCount(item, u.ref.season ?: 0, u.ref.episode ?: 0)
+            if (remEps > 0) {
+                art.addView(stackedCountBadge(remEps),
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                        setMargins(0, dp(8), dp(10), 0)
+                    })
+            }
             shortEp(epCode)?.let { epPill ->
                 art.addView(text(epPill, 11.5f, Color.WHITE, tfBold).apply {
                     background = rounded(Color.argb(175, 10, 12, 18), 8)
@@ -14612,21 +14694,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
             }
             col.addView(art, lp(w, h))
-            col.addView(text(item.title, if (tv) 16f else 16.5f, textColor(), tfBold).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(10), dp(2), 0)
-            }, lp(w, WRAP))
             val fallbackDetail = listOfNotNull(
                 shortEp(epCode)?.let { if (u.progress >= 1.0) it else "Next: $it" },
                 u.episodeTitle,
                 if (u.progress >= 1.0) "${u.progress.toInt()}% watched" else null
             ).joinToString("  •  ")
-            col.addView(text(cardMetaLine(item, fallbackDetail), 13f, mutedColor(), tfRegular).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(3), dp(2), dp(4))
-            }, lp(w, WRAP))
+            col.addView(stremioLandscapeCaption(item, w, fallbackDetail, tv), lp(w, WRAP))
             val epSel = u.ref.season?.let { s -> u.ref.episode?.let { e -> s to e } }
             clickable(col) { openDetailsView(item, epSel) }
             if (tv) {

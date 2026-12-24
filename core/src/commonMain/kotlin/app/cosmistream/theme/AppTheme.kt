@@ -67,6 +67,18 @@ data class AppTheme(
                 builtIn = true
             ),
             AppTheme(
+                id = "cosmic-latte",
+                name = "Cosmic Latte",
+                backgroundHex = "#08070A",
+                sidebarHex = "#0D0B0F",
+                surfaceHex = "#171419",
+                accentHex = "#FFF8E7",
+                secondaryAccentHex = "#D8B98A",
+                textHex = "#F7F4EC",
+                mutedTextHex = "#9E9689",
+                builtIn = true
+            ),
+            AppTheme(
                 id = "nuvio-midnight",
                 name = "Midnight Violet",
                 backgroundHex = "#06070B",
@@ -116,7 +128,7 @@ data class AppTheme(
             ),
             AppTheme(
                 id = "red-giant",
-                name = "Red Giant",
+                name = "Cosmic Epoch",
                 backgroundHex = "#030306",
                 sidebarHex = "#000000",
                 surfaceHex = "#0B0C11",
