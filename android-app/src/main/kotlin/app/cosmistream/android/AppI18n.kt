@@ -119,7 +119,63 @@ internal object AppI18n {
 
     fun translate(english: String, langCode: String): String {
         if (langCode == "en" || english.isEmpty()) return english
-        return TABLES[langCode]?.get(english) ?: english
+        TABLES[langCode]?.get(english)?.let { return it }
+        if (langCode == "tr") translateDynamicTr(english)?.let { return it }
+        return english
+    }
+
+    private val TR_FEATURED_RE = Regex("""^FEATURED\s*·\s*(\d+\s*/\s*\d+)$""")
+    private val TR_READY_INSTALL_RE = Regex("""^CosmiStream v(\S+) is ready to install$""")
+    private val TR_UP_TO_DATE_RE = Regex("""^CosmiStream v(\S+) is up to date\.$""")
+    private val TR_VER_AVAIL_RE = Regex("""^v(\S+) available · Backup & Restore$""")
+    private val TR_VER_UPDATES_RE = Regex("""^v(\S+) · Updates & Backup$""")
+    private val TR_PLAY_EP_RE = Regex("""^Play S(\d+) E(\d+)$""")
+    private val TR_SEASON_RE = Regex("""^Season (\d+)$""")
+    private val TR_SEASON_WATCHED_RE = Regex("""^Season (\d+)\s*·\s*(\d+/\d+) watched$""")
+    private val TR_ALL_COUNT_RE = Regex("""^All \((\d+)\)$""")
+    private val TR_LOADING_STREAMS_RE = Regex("""^Loading streams from (\d+) add-on\(s\)…$""")
+    private val TR_NO_STREAMS_FROM_RE = Regex("""^No streams from (.+) for this title\.$""")
+    private val TR_SEARCHING_RE = Regex("""^Searching (.+)…$""")
+    private val TR_BROWSE_RE = Regex("""^Browse (.+)$""")
+    private val TR_CAST_RE = Regex("""^Cast: (.+)$""")
+    private val TR_METADATA_RE = Regex("""^Metadata: (.+) · details from Cinemeta$""")
+    private val TR_LATEST_IN_RE = Regex("""^Latest in (.+)$""")
+    private val TR_FOLLOWED_RE = Regex("""^Followed titles \((\d+)\)$""")
+    private val TR_ADDON_COUNT_RE = Regex("""^(\d+) add-on\(s\)( · Refreshing…)?$""")
+    private val TR_CHANNELS_LOADED_RE = Regex("""^(\d+) channels loaded$""")
+    private val TR_MIN_LEFT_RE = Regex("""^(\d+)m left$""")
+    private val TR_PCT_WATCHED_RE = Regex("""^(\d+)% watched$""")
+    private val TR_NEXT_EP_RE = Regex("""^Next: (.+)$""")
+    private val TR_POPULAR_WEEK_RE = Regex("""^Popular This Week\s*·\s*(.+)$""")
+
+    private fun translateDynamicTr(s: String): String? {
+        TR_FEATURED_RE.matchEntire(s)?.let { return "ÖNE ÇIKAN  ·  ${it.groupValues[1]}" }
+        TR_READY_INSTALL_RE.matchEntire(s)?.let { return "CosmiStream v${it.groupValues[1]} yüklemeye hazır" }
+        TR_UP_TO_DATE_RE.matchEntire(s)?.let { return "CosmiStream v${it.groupValues[1]} güncel." }
+        TR_VER_AVAIL_RE.matchEntire(s)?.let { return "v${it.groupValues[1]} mevcut · Yedekle ve Geri Yükle" }
+        TR_VER_UPDATES_RE.matchEntire(s)?.let { return "v${it.groupValues[1]} · Güncellemeler ve Yedekleme" }
+        TR_PLAY_EP_RE.matchEntire(s)?.let { return "S${it.groupValues[1]} B${it.groupValues[2]} Oynat" }
+        TR_SEASON_RE.matchEntire(s)?.let { return "Sezon ${it.groupValues[1]}" }
+        TR_SEASON_WATCHED_RE.matchEntire(s)?.let { return "Sezon ${it.groupValues[1]} · ${it.groupValues[2]} izlendi" }
+        TR_ALL_COUNT_RE.matchEntire(s)?.let { return "Tümü (${it.groupValues[1]})" }
+        TR_LOADING_STREAMS_RE.matchEntire(s)?.let { return "${it.groupValues[1]} eklentiden yayınlar yükleniyor…" }
+        TR_NO_STREAMS_FROM_RE.matchEntire(s)?.let { return "Bu yapım için ${it.groupValues[1]} kaynağında yayın bulunamadı." }
+        TR_SEARCHING_RE.matchEntire(s)?.let { return "${it.groupValues[1]} aranıyor…" }
+        TR_BROWSE_RE.matchEntire(s)?.let { return "${it.groupValues[1]} içeriğine göz at" }
+        TR_CAST_RE.matchEntire(s)?.let { return "Oyuncular: ${it.groupValues[1]}" }
+        TR_METADATA_RE.matchEntire(s)?.let { return "Meta veri: ${it.groupValues[1]} · Cinemeta detayları" }
+        TR_LATEST_IN_RE.matchEntire(s)?.let { return "${it.groupValues[1]} — En Yeniler" }
+        TR_FOLLOWED_RE.matchEntire(s)?.let { return "Takip edilen yapımlar (${it.groupValues[1]})" }
+        TR_ADDON_COUNT_RE.matchEntire(s)?.let {
+            val suf = if (it.groupValues[2].isNotEmpty()) " · Yenileniyor…" else ""
+            return "${it.groupValues[1]} eklenti$suf"
+        }
+        TR_CHANNELS_LOADED_RE.matchEntire(s)?.let { return "${it.groupValues[1]} kanal yüklendi" }
+        TR_MIN_LEFT_RE.matchEntire(s)?.let { return "${it.groupValues[1]} dk kaldı" }
+        TR_PCT_WATCHED_RE.matchEntire(s)?.let { return "%${it.groupValues[1]} izlendi" }
+        TR_NEXT_EP_RE.matchEntire(s)?.let { return "Sonraki: ${it.groupValues[1]}" }
+        TR_POPULAR_WEEK_RE.matchEntire(s)?.let { return "Bu Hafta Popüler · ${it.groupValues[1]}" }
+        return null
     }
 
     private val TABLES: Map<String, Map<String, String>> = mapOf(
@@ -201,16 +257,39 @@ internal object AppI18n {
             "More info" to "Daha fazla bilgi",
             "Info" to "Bilgi",
             "Continue Watching" to "İzlemeye Devam Et",
+            "Continue watching" to "İzlemeye Devam Et",
+            "Continue watching (Jellyfin)" to "İzlemeye Devam Et (Jellyfin)",
             "Trending Movies" to "Trend Filmler",
             "Trending Series" to "Trend Diziler",
             "Popular Movies" to "Popüler Filmler",
+            "Popular movies" to "Popüler Filmler",
             "Popular Series" to "Popüler Diziler",
+            "Popular series" to "Popüler Diziler",
+            "Upcoming Movies" to "Yakında Gelecek Filmler",
+            "Upcoming Series" to "Yakında Gelecek Diziler",
+            "Top 10 Today" to "Bugün İlk 10",
+            "Sample films" to "Örnek Filmler",
+            "Saved on this device" to "Bu Cihazda Kayıtlı",
+            "Next up" to "Sıradaki",
+            "From your Jellyfin" to "Jellyfin Sunucundan",
+            "Jellyfin libraries" to "Jellyfin Kütüphaneleri",
             "Up next on Trakt" to "Trakt'ta Sıradaki",
             "Streams" to "Yayınlar",
+            "Sources" to "Kaynaklar",
+            "Source" to "Kaynak",
+            "Filter streams by source" to "Yayınları kaynağa göre filtrele",
+            "All sources" to "Tüm kaynaklar",
+            "Direct" to "Doğrudan",
             "Episodes" to "Bölümler",
+            "Specials" to "Özel Bölümler",
             "All" to "Tümü",
             "Movies" to "Filmler",
+            "Movie" to "Film",
+            "MOVIE" to "FİLM",
             "Series" to "Diziler",
+            "SERIES" to "DİZİ",
+            "FEATURED" to "ÖNE ÇIKAN",
+            "Calendar" to "Takvim",
             "History" to "Geçmiş",
             "Watchlist" to "İzleme Listesi",
             "Recent" to "Son",
@@ -218,6 +297,126 @@ internal object AppI18n {
             "Top Rated" to "En Çok Oy Alanlar",
             "Year" to "Yıl",
             "Title" to "Başlık",
+            "Share" to "Paylaş",
+            "Follow" to "Takip et",
+            "Following" to "Takip ediliyor",
+            "Muted" to "Sessiz",
+            "Watched" to "İzlendi",
+            "Unwatched" to "İzlenmedi",
+            "Update available" to "Güncelleme mevcut",
+            "Update" to "Güncelle",
+            "Updating CosmiStream" to "CosmiStream Güncelleniyor",
+            "Connecting to CodeFloe Releases…" to "CodeFloe sürümlerine bağlanılıyor…",
+            "Selecting matching ABI package" to "Uygun ABI paketi seçiliyor",
+            "Dismiss" to "Kapat",
+            "Back" to "Geri",
+            "Sort" to "Sırala",
+            "See all" to "Tümünü gör",
+            "View all" to "Tümünü gör",
+            "Install" to "Yükle",
+            "+ Install" to "+ Yükle",
+            "Installed" to "Yüklü",
+            "Uninstall" to "Kaldır",
+            "Configure" to "Yapılandır",
+            "Configure & Install" to "Yapılandır ve Yükle",
+            "Refresh" to "Yenile",
+            "Retry" to "Tekrar dene",
+            "Try again" to "Tekrar dene",
+            "Upload ZIP" to "ZIP Yükle",
+            "Loading…" to "Yükleniyor…",
+            "Loading details…" to "Detaylar yükleniyor…",
+            "Loading episodes…" to "Bölümler yükleniyor…",
+            "Loading add-on catalog…" to "Eklenti kataloğu yükleniyor…",
+            "Nothing to show" to "Gösterilecek bir şey yok",
+            "Fetching popular movies and series." to "Popüler filmler ve diziler alınıyor.",
+            "No description available." to "Açıklama mevcut değil.",
+            "Pick an episode to see its streams." to "Yayınları görmek için bir bölüm seçin.",
+            "Your add-ons returned no streams for this title." to "Eklentileriniz bu yapım için yayın döndürmedi.",
+            "Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here." to "Burada daha fazla yayın görmek için Ayarlar → Kaynaklar ve Eklentiler'den bir Stremio eklentisi yükleyin.",
+            "Add-on streams need an IMDb id, and this title doesn't have one." to "Eklenti yayınları için IMDb kimliği gerekir ve bu yapımda yok.",
+            "Preset" to "Hazır",
+            "Search add-ons…" to "Eklentilerde ara…",
+            "Stream" to "Yayın",
+            "Catalog" to "Katalog",
+            "Official" to "Resmi",
+            "Community" to "Topluluk",
+            "Protected" to "Korumalı",
+            "Check now" to "Şimdi denetle",
+            "Backup now" to "Şimdi yedekle",
+            "Restore from file" to "Dosyadan geri yükle",
+            "Auto-backup schedule" to "Otomatik yedekleme zamanı",
+            "Backup & Restore" to "Yedekle ve Geri Yükle",
+            "Local Data" to "Yerel Veriler",
+            "Cache size" to "Önbellek boyutu",
+            "Clear library" to "Kütüphaneyi temizle",
+            "Storage used" to "Kullanılan depolama",
+            "Storage" to "Depolama",
+            "Network" to "Ağ",
+            "Delete finished downloads" to "Tamamlanan indirmeleri sil",
+            "Downloads at the same time" to "Eşzamanlı indirme sayısı",
+            "Open downloads" to "İndirmeleri aç",
+            "Browse Marketplace" to "Mağazaya Göz At",
+            "Uploaded Kodi ZIP Add-ons" to "Yüklü Kodi ZIP Eklentileri",
+            "Web sources" to "Web kaynakları",
+            "Add web source" to "Web kaynağı ekle",
+            "CloudStream plugins" to "CloudStream eklentileri",
+            "Repositories" to "Depolar",
+            "Plugins" to "Eklentiler",
+            "Mode" to "Mod",
+            "Latest" to "En son",
+            "Streaming server" to "Yayın sunucusu",
+            "Streaming HTTPS endpoint" to "HTTPS yayın uç noktası",
+            "Torrent profile" to "Torrent profili",
+            "Transcode profile" to "Dönüştürme profili",
+            "Custom max connections" to "Özel maksimum bağlantı",
+            "Video & HDR Pipeline" to "Video ve HDR Hattı",
+            "HDR Negotiation Policy" to "HDR Uyum Politikası",
+            "Android Backend" to "Android Arka Ucu",
+            "UPSCALING & GLSL SHADERS" to "YÜKSELTME VE GLSL GÖLGELENDİRİCİLER",
+            "Official free sources" to "Resmi ücretsiz kaynaklar",
+            "Favourite channels" to "Favori kanallar",
+            "Channels by country" to "Ülkeye göre kanallar",
+            "Channels by category" to "Kategoriye göre kanallar",
+            "YouTube quality" to "YouTube kalitesi",
+            "YouTube page & SponsorBlock" to "YouTube sayfası ve SponsorBlock",
+            "Connect to your server" to "Sunucunuza bağlanın",
+            "Server options" to "Sunucu seçenekleri",
+            "Connected" to "Bağlı",
+            "Reconnect" to "Yeniden bağlan",
+            "Test connection" to "Bağlantıyı test et",
+            "Scrobble while watching" to "İzlerken otomatik kaydet",
+            "Sync Trakt now" to "Trakt'ı şimdi eşitle",
+            "Watchlist ↔ Library" to "İzleme Listesi ↔ Kütüphane",
+            "Up next on Home" to "Ana Sayfada Sıradaki",
+            "Trakt isn't set up" to "Trakt kurulu değil",
+            "Signed in" to "Oturum açıldı",
+            "Signed in as" to "Oturum açan",
+            "Sign in on another device" to "Başka cihazda oturum aç",
+            "Use your own Trakt API app" to "Kendi Trakt API uygulamanızı kullanın",
+            "Release alerts" to "Yeni bölüm uyarıları",
+            "Release notifications" to "Yeni bölüm bildirimleri",
+            "Push notifier (UnifiedPush)" to "Anlık bildirim (UnifiedPush)",
+            "Notifier" to "Bildirimci",
+            "Distributor" to "Dağıtıcı",
+            "UnifiedPush endpoint" to "UnifiedPush uç noktası",
+            "Send test notification" to "Test bildirimi gönder",
+            "Notifications are blocked" to "Bildirimler engellendi",
+            "Reset metadata overrides" to "Meta veri geçersiz kılmalarını sıfırla",
+            "Results per language" to "Dil başına sonuç",
+            "Delete custom theme" to "Özel temayı sil",
+            "Cloud sync" to "Bulut eşitleme",
+            "Profile" to "Profil",
+            "Name" to "Ad",
+            "Colour" to "Renk",
+            "CosmiStream for Android" to "Android için CosmiStream",
+            "Profiles, library and settings stay on this device. Nothing is uploaded." to "Profiller, kütüphane ve ayarlar bu cihazda kalır. Hiçbir veri yüklenmez.",
+            "Pick background, surface and accent colors" to "Arka plan, yüzey ve vurgu renklerini seçin",
+            "Install Stremio & Kodi add-ons from official & community catalogs" to "Resmi ve topluluk kataloglarından Stremio & Kodi eklentileri yükleyin",
+            "Channels and M3U playlist" to "Kanallar ve M3U oynatma listesi",
+            "Any https:// site you trust" to "Güvendiğiniz herhangi bir https:// sitesi",
+            "Photo, name and colour" to "Fotoğraf, ad ve renk",
+            "Pick another profile on this device" to "Bu cihazdaki başka bir profili seçin",
+            "Open categories & streams inside CosmiStream" to "CosmiStream içinde kategori ve yayınları aç",
             "Open file" to "Dosya aç",
             "Open video file" to "Video dosyası aç",
             "Recent files" to "Son dosyalar",

@@ -6491,6 +6491,12 @@ public final class CosmiStream {
 
       Runnable rebuildPills = () -> {
         List<String> providers = new ArrayList<>(List.of("All"));
+        // Pre-register enabled Stremio stream add-ons (like Torrentio) immediately right after "All".
+        for (StremioAddons.Addon sa : stremioAddons) {
+          if (isAddonEnabled(sa) && sa.providesStreams() && !providers.contains(sa.name())) {
+            providers.add(sa.name());
+          }
+        }
         for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
         for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
           if (!providers.contains(kz.name())) providers.add(kz.name());
@@ -6510,13 +6516,15 @@ public final class CosmiStream {
             });
         dd.setPreferredSize(Theme.dim(300, 50));
         dd.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(50)));
-        dd.setToolTipText("Filter streams by add-on");
+        dd.setToolTipText(I18n.t("Filter streams by add-on"));
         filterHolder.add(dd, BorderLayout.CENTER);
         filterHolder.revalidate();
         filterHolder.repaint();
       };
       rebuildPills.run();
-      streamHeader.add(filterHolder);
+      // Place source filter dropdown right at the top of the Streams panel (above the sources list).
+      streamHeader.add(filterHolder, 0);
+      if (streamHeader.getComponentCount() > 1) streamHeader.add(Box.createVerticalStrut(10), 1);
       fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, () -> {
         rebuildPills.run();
         renderStreamsRef[0].run();

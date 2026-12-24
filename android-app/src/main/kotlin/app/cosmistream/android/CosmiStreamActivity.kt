@@ -381,6 +381,36 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var libraryIds = mutableSetOf<String>()
     private var watchedIds = mutableSetOf<String>()
     private var installedAddons = mutableSetOf("core.introdb", "core.stremio", "community.cinemeta")
+    private val addonNameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val addonProvidesStreamsCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** Canonical display name for a Stremio add-on source (ensures Torrentio always groups as "Torrentio"). */
+    private fun canonicalAddonSourceName(manifestUrlOrHost: String, streamFirstLine: String? = null): String {
+        val raw = manifestUrlOrHost.trim()
+        val first = streamFirstLine?.trim().orEmpty()
+        if (raw.contains("torrentio", ignoreCase = true) || first.contains("torrentio", ignoreCase = true)) {
+            return "Torrentio"
+        }
+        if (raw.isNotEmpty() && !raw.contains("://") && !raw.contains('.') && !raw.contains('/')) {
+            return raw.take(24)
+        }
+        val host = runCatching { Uri.parse(raw).host }.getOrNull()
+            ?: raw.substringBefore('/').substringBefore('?')
+        addonNameCache[raw]?.takeIf { it.isNotBlank() }?.let { cached ->
+            return if (cached.contains("torrentio", ignoreCase = true)) "Torrentio" else cached
+        }
+        val strippedFirst = first
+            .replace(Regex("""^\[[^\]]+]\s*"""), "")
+            .replace(Regex("""^[⚡🔥⭐★●•]+\s*"""), "")
+            .trim()
+        if (strippedFirst.isNotEmpty() && !STREAM_RES_REGEX.containsMatchIn(strippedFirst)) {
+            return strippedFirst.take(20)
+        }
+        val hostParts = host.split('.').filter { it.isNotBlank() && it.lowercase(Locale.ROOT) !in setOf("www", "api", "addon", "addons", "stremio") }
+        val baseHost = hostParts.firstOrNull() ?: host.substringBefore('.')
+        return baseHost.replaceFirstChar { it.uppercase() }.ifBlank { "Add-on" }.take(20)
+    }
+
     private var customAddonUrls = mutableSetOf<String>()
     private var addonHomeRows: List<Pair<String, List<ShowItem>>> = emptyList()
     private var addonHomeSection: LinearLayout? = null
@@ -1614,7 +1644,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun text(value: String, sizeSp: Float, color: Int, face: Typeface = tfRegular): TextView =
         TextView(this).apply {
-            text = value
+            text = AppI18n.t(value)
             textSize = sizeSp
             setTextColor(color)
             typeface = face
@@ -2714,7 +2744,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx)
-            v.eyebrow.text = eyebrowText
+            v.eyebrow.text = AppI18n.t(eyebrowText)
             v.title.text = item.title
             v.meta.text = metaLine(item)
             v.synopsis.text = item.synopsis
@@ -2794,7 +2824,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val parts = ArrayList<String>()
         if (item.rating.isNotBlank()) parts += "★ ${item.rating}"
         if (item.genre.isNotBlank()) parts += item.genre
-        if (item.typeKnown) parts += item.type
+        if (item.typeKnown) parts += AppI18n.t(item.type)
         val year = item.releaseInfo.ifBlank { if (item.year > 0) item.year.toString() else "" }
         if (year.isNotBlank()) parts += year
         parts += extra.filter { it.isNotBlank() }
@@ -2868,9 +2898,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.art.setArt(blend(bgColor(), accentColor(), 0.22f), bgColor(), "cosmistream".hashCode())
             bindArt(v.art, null, 0, 0)
             v.eyebrow.text = "CINEMETA"
-            v.title.text = if (catalogState == CatalogState.LOADING) "Loading…" else "Nothing to show"
+            v.title.text = AppI18n.t(if (catalogState == CatalogState.LOADING) "Loading…" else "Nothing to show")
             v.meta.text = ""
-            v.synopsis.text = if (catalogState == CatalogState.LOADING) "Fetching popular movies and series." else ""
+            v.synopsis.text = AppI18n.t(if (catalogState == CatalogState.LOADING) "Fetching popular movies and series." else "")
             v.segments.removeAllViews()
             return
         }
@@ -2879,7 +2909,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx)
-            v.eyebrow.text = "FEATURED  ·  ${idx + 1} / ${items.size}"
+            v.eyebrow.text = AppI18n.t("FEATURED  ·  ${idx + 1} / ${items.size}")
             v.title.text = item.title
             v.meta.text = metaLine(item)
             v.synopsis.text = item.synopsis
@@ -2946,6 +2976,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             val url = latestApkUrl
             if (ver != null && url != null) startAndroidUpdate(ver, url) else openUrl(latestReleaseUrl)
         })
+        val dismiss = icon(R.drawable.ic_close, 18, mutedColor()).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            contentDescription = AppI18n.t("Dismiss")
+            clickable(this) {
+                latestVersion?.let { prefs.edit().putString("dismissed_update_version", it).apply() }
+                latestVersion = null
+                rerender()
+            }
+        }
+        bar.addView(dismiss, lp(dp(34), dp(34)) { marginStart = dp(4) })
         return bar
     }
 
@@ -2981,14 +3022,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         val badgeBase = if (activeTheme.id == "red-giant") highlightColor() else accentColor()
         val badgeTint = blend(badgeBase, Color.WHITE, 0.30f)
         val badgeText = if (isLight(badgeTint)) Color.parseColor("#12141A") else Color.WHITE
-        val back = View(this).apply {
+        val back = text("+$count", 12.5f, Color.TRANSPARENT, tfBold).apply {
             background = rounded(withAlpha(blend(badgeBase, Color.WHITE, 0.24f), 115), 6)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         val label = text("+$count", 12.5f, badgeText, tfBold).apply {
             background = rounded(withAlpha(badgeTint, 215), 6)
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        wrap.addView(back, FrameLayout.LayoutParams(MATCH, MATCH).apply {
+        wrap.addView(back, FrameLayout.LayoutParams(WRAP, WRAP).apply {
             setMargins(dp(4), 0, 0, dp(4))
         })
         wrap.addView(label, FrameLayout.LayoutParams(WRAP, WRAP).apply {
@@ -3899,28 +3941,31 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val streamsHeader = sectionTitle("Streams")
         col.addView(streamsHeader)
+        var selectedStreamSource = "All"
+        val streamSources = LinkedHashSet<String>().apply { add("All") }
+        val sourcePrefix = text("${AppI18n.t("Source")}:", 13.5f, mutedColor(), tfMedium)
+        val sourceDropdownLabel = text(AppI18n.t("All"), 15f, textColor(), tfBold).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val sourceDropdown = hbox().apply {
+            background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 36))
+            setPadding(dp(18), dp(12), dp(16), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sourcePrefix, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            addView(sourceDropdownLabel, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+            addView(icon(R.drawable.ic_dropdown, 20, mutedColor()))
+        }
+        applyTvFocusScale(sourceDropdown, 1.02f)
+        // Dropdown sits directly on top of the sources list so switching between All / Torrentio / plugins is always first.
+        col.addView(sourceDropdown, lp(MATCH, WRAP) {
+            setMargins(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(10))
+        })
         val streamsLabel = text("", 13.5f, accentColor(), tfBold).apply {
             setPadding(dp(if (tv) 44 else 22), 0, dp(22), dp(8))
             visibility = View.GONE
         }
         col.addView(streamsLabel)
-        var selectedStreamSource = "All"
-        val streamSources = LinkedHashSet<String>().apply { add("All") }
-        val sourceDropdownLabel = text("All", 15f, textColor(), tfBold).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val sourceDropdown = hbox().apply {
-            background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 30))
-            setPadding(dp(18), dp(12), dp(16), dp(12))
-            gravity = Gravity.CENTER_VERTICAL
-            addView(sourceDropdownLabel, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
-            addView(icon(R.drawable.ic_dropdown, 20, mutedColor()))
-        }
-        applyTvFocusScale(sourceDropdown, 1.02f)
-        col.addView(sourceDropdown, lp(MATCH, WRAP) {
-            setMargins(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(10))
-        })
         val streamCol = vbox().apply { setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), 0) }
         col.addView(streamCol)
         val emptyFilterNote = text("", 13.5f, mutedColor(), tfRegular).apply {
@@ -3978,9 +4023,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             val cnt = countStreamsForSource(selectedStreamSource)
-            sourceDropdownLabel.text = if (cnt > 0) "$selectedStreamSource ($cnt)" else selectedStreamSource
+            val dispSrc = if (selectedStreamSource == "All") AppI18n.t("All") else selectedStreamSource
+            sourceDropdownLabel.text = if (cnt > 0) "$dispSrc ($cnt)" else dispSrc
             val showEmpty = selectedStreamSource != "All" && !visibleAny
-            if (showEmpty) emptyFilterNote.text = "No streams from $selectedStreamSource for this title."
+            if (showEmpty) emptyFilterNote.text = AppI18n.t("No streams from $selectedStreamSource for this title.")
             emptyFilterNote.visibility = if (showEmpty) View.VISIBLE else View.GONE
         }
 
@@ -3995,43 +4041,55 @@ class CosmiStreamActivity : AppCompatActivity() {
             val sources = streamSources.toList()
             val labels = sources.map { s ->
                 val c = countStreamsForSource(s)
-                if (c > 0) "$s ($c)" else s
+                val disp = if (s == "All") AppI18n.t("All") else s
+                if (c > 0) "$disp ($c)" else disp
             }
             val currentIdx = sources.indexOfFirst { it.equals(selectedStreamSource, ignoreCase = true) }.coerceAtLeast(0)
-            AlertDialog.Builder(this)
-                .setTitle("Filter streams by source")
-                .setSingleChoiceItems(labels.toTypedArray(), currentIdx) { d, which ->
-                    d.dismiss()
-                    selectedStreamSource = sources[which]
+            if (tv) {
+                AlertDialog.Builder(this)
+                    .setTitle(AppI18n.t("Filter streams by source"))
+                    .setSingleChoiceItems(labels.toTypedArray(), currentIdx) { d, which ->
+                        d.dismiss()
+                        selectedStreamSource = sources[which]
+                        applyStreamSourceFilter()
+                    }
+                    .show()
+            } else {
+                val menu = PopupMenu(this, sourceDropdown)
+                labels.forEachIndexed { idx, lbl -> menu.menu.add(0, idx, idx, lbl) }
+                menu.setOnMenuItemClickListener { mi ->
+                    selectedStreamSource = sources[mi.itemId]
                     applyStreamSourceFilter()
+                    true
                 }
-                .show()
+                menu.show()
+            }
         }
 
         fun selectedVideo(): CinemetaVideo? = selected?.let { sel -> item.videos.firstOrNull { it.season == sel.first && it.episode == sel.second } }
 
         fun refreshHeader() {
-            eyebrowView.text = (listOf(if (item.typeKnown) item.type.uppercase() else "") + item.quality)
+            eyebrowView.text = (listOf(if (item.typeKnown) AppI18n.t(item.type.uppercase()) else "") + item.quality)
                 .filter { it.isNotBlank() }.joinToString("  ·  ")
             titleView.text = item.title
             metaView.text = metaLine(item, listOf(item.duration, item.language))
-            synopsisView.text = item.synopsis.ifBlank { if (item.metaLoaded) "No description available." else "" }
+            synopsisView.text = item.synopsis.ifBlank { if (item.metaLoaded) AppI18n.t("No description available.") else "" }
             synopsisView.visibility = if (synopsisView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
             val info = buildList {
                 if (item.genres.isNotEmpty()) add(item.genres.joinToString(" · "))
-                if (item.cast.isNotEmpty()) add("Cast: " + item.cast.take(6).joinToString(", "))
+                if (item.cast.isNotEmpty()) add(AppI18n.t("Cast: " + item.cast.take(6).joinToString(", ")))
             }.joinToString("\n")
             infoView.text = info
             infoView.visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
             refreshBell(bellSlot, item)
             traktRefreshDetails(traktSlot, item, selected) { renderEpisodes(false) }
             val sel = selected
-            playText.text = when {
+            playText.text = AppI18n.t(when {
                 item.streamUrl != null -> if (progressFor(item) > 0) "Resume" else "Play"
                 item.isSeries && sel != null -> "Play S${sel.first} E${sel.second}"
                 item.isSeries -> "Episodes"
                 else -> "Play"
-            }
+            })
             if (backdropArt.tag == null) bindArt(backdropArt, item.background ?: item.poster, screenW(), backdropH)
         }
 
@@ -4054,10 +4112,18 @@ class CosmiStreamActivity : AppCompatActivity() {
             } else {
                 streamsLabel.visibility = View.GONE
             }
-            sourceDropdown.visibility = if (item.typeKnown && (!item.isSeries || sel != null)) View.VISIBLE else View.GONE
+            sourceDropdown.visibility = if (!item.isSeries || sel != null) View.VISIBLE else View.GONE
             fun note(msg: String) {
                 streamCol.addView(text(msg, 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
             }
+            // Pre-register installed Stremio stream add-ons (like Torrentio) immediately so they appear first in the dropdown.
+            for (u in customAddonUrls.sorted()) {
+                if (addonProvidesStreamsCache[u] == false) continue
+                registerStreamSource(canonicalAddonSourceName(u))
+            }
+            // Anchor at the top of streamCol so Stremio add-on streams (Torrentio etc.) appear first right under the dropdown.
+            val addonTopAnchor = View(this).apply { visibility = View.GONE }
+            streamCol.addView(addonTopAnchor, lp(0, 0))
             val sampleUrl = item.streamUrl
             if (sampleUrl != null) {
                 val host = runCatching { Uri.parse(sampleUrl).host }.getOrNull() ?: "web"
@@ -4098,18 +4164,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val loading = text("Loading streams from ${customAddonUrls.size} add-on(s)…", 13.5f, mutedColor(), tfRegular).apply {
                         setPadding(dp(2), dp(4), 0, dp(8))
                     }
-                    streamCol.addView(loading)
+                    val anchorIdx = streamCol.indexOfChild(addonTopAnchor).coerceAtLeast(0)
+                    streamCol.addView(loading, anchorIdx)
                     // Stremio video ids: "tt…" for movies, "tt…:season:episode" for series episodes.
                     val type = item.stremioType
                     val videoId = if (item.isSeries && sel != null) "${item.id}:${sel.first}:${sel.second}" else item.id
                     val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
                     val playItem = item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null)
                     val ret = selected
-                    fetchAddonStreams(type, videoId) { results, errors ->
+                    var firstAddonCard: View? = null
+                    fetchAddonStreams(type, videoId, onAddonBatch = { batch ->
                         if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@fetchAddonStreams
-                        streamCol.removeView(loading)
-                        var first: View? = null
-                        for (st in results) {
+                        var insertPos = streamCol.indexOfChild(addonTopAnchor).coerceAtLeast(0)
+                        for (st in batch) {
                             val isTorrent = st.url == null
                             val parsed = parseAddonStream(st, item.title)
                             val subtitle = listOfNotNull(shortEp(epCode), parsed.provider).joinToString(" · ")
@@ -4133,17 +4200,21 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 }
                             }.apply { this.tag = parsed.provider }
                             registerStreamSource(parsed.provider)
-                            if (first == null) first = card
-                            streamCol.addView(card)
+                            if (firstAddonCard == null) firstAddonCard = card
+                            streamCol.addView(card, insertPos++)
                         }
+                        applyStreamSourceFilter()
+                    }) { results, errors ->
+                        if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@fetchAddonStreams
+                        streamCol.removeView(loading)
                         val summary = when {
                             results.isEmpty() && errors.isEmpty() -> "Your add-ons returned no streams for this title."
-                            errors.isNotEmpty() -> "Some add-ons failed: " + errors.joinToString("; ")
+                            results.isEmpty() && errors.isNotEmpty() -> "Some add-ons failed: " + errors.joinToString("; ")
                             else -> null
                         }
                         summary?.let { note(it) }
                         applyStreamSourceFilter()
-                        if (focusFirst) first?.requestFocus()
+                        if (focusFirst) firstAddonCard?.requestFocus()
                     }
                 }
             }
@@ -4622,12 +4693,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val nameLines = st.name.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val titleLines = st.title.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-        // Clean short provider name (e.g. "Torrentio" instead of "torrentio.strem.fun")
+        // Clean canonical provider name (e.g. "Torrentio" even for "[RD+] Torrentio" or "torrentio.strem.fun")
         val firstName = nameLines.firstOrNull().orEmpty()
-        val provider = when {
-            firstName.isNotEmpty() && !STREAM_RES_REGEX.containsMatchIn(firstName) -> firstName.take(16)
-            else -> st.addon.substringBefore('.').replaceFirstChar { it.uppercase() }.take(16)
-        }
+        val provider = canonicalAddonSourceName(st.addon, firstName)
 
         // Resolution / quality badge
         val resMatch = STREAM_RES_REGEX.find(all)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)
@@ -9339,7 +9407,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         searchBox.addView(icon(R.drawable.ic_search, 18, mutedColor()), lp(dp(18), dp(18)) { marginEnd = dp(8) })
         val resultsHost = vbox()
         val searchInput = EditText(this).apply {
-            hint = "Search add-ons…"
+            hint = AppI18n.t("Search add-ons…")
             setText(marketQuery)
             setSelection(marketQuery.length)
             setTextColor(textColor())
@@ -11513,6 +11581,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             connectTimeout = 10_000
             readTimeout = 20_000
             instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json, */*")
             setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
         }
         try {
@@ -11679,29 +11748,63 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /**
-     * Queries every user-installed Stremio-protocol add-on: GET {base}/stream/{type}/{id}.json, where [type] is
-     * "movie" with id "tt…" or "series" with id "tt…:season:episode". Results are cached for a few minutes.
+     * Queries every user-installed Stremio-protocol add-on IN PARALLEL: GET {base}/stream/{type}/{id}.json, where [type] is
+     * "movie" with id "tt…" or "series" with id "tt…:season:episode". Delivers streams incrementally via [onAddonBatch] so
+     * fast add-ons like Torrentio appear immediately without waiting for slow or catalog-only add-ons.
      */
-    private fun fetchAddonStreams(type: String, id: String, onDone: (List<AddonStream>, List<String>) -> Unit) {
+    private fun fetchAddonStreams(
+        type: String,
+        id: String,
+        onAddonBatch: (List<AddonStream>) -> Unit = {},
+        onDone: (List<AddonStream>, List<String>) -> Unit
+    ) {
         val manifests = customAddonUrls.toList()
         val cacheKey = type + "|" + id + "|" + manifests.sorted().joinToString(",")
         streamCache[cacheKey]?.let { (fetchedAt, cachedResults, cachedErrors) ->
             if (System.currentTimeMillis() - fetchedAt < STREAM_CACHE_MS) {
+                if (cachedResults.isNotEmpty()) onAddonBatch(cachedResults)
                 onDone(cachedResults, cachedErrors)
                 return
             }
         }
-        try {
-            executor.execute {
-                val results = ArrayList<AddonStream>()
-                val errors = ArrayList<String>()
-                for (manifest in manifests) {
-                    val base = manifest.removeSuffix("/manifest.json")
-                    val label = runCatching { Uri.parse(manifest).host }.getOrNull() ?: "add-on"
+        if (manifests.isEmpty()) {
+            onDone(emptyList(), emptyList())
+            return
+        }
+        val allResults = java.util.Collections.synchronizedList(ArrayList<AddonStream>())
+        val allErrors = java.util.Collections.synchronizedList(ArrayList<String>())
+        val remaining = java.util.concurrent.atomic.AtomicInteger(manifests.size)
+
+        for (manifest in manifests) {
+            try {
+                executor.execute {
+                    val batch = ArrayList<AddonStream>()
+                    var errMsg: String? = null
+                    val normManifest = AddonMarketplace.normalizeManifestUrl(manifest) ?: manifest
+                    val cleanNoQuery = normManifest.substringBefore('?').substringBefore('#').trimEnd('/')
+                    val base = if (cleanNoQuery.endsWith("/manifest.json", ignoreCase = true)) {
+                        cleanNoQuery.dropLast("/manifest.json".length)
+                    } else cleanNoQuery
+                    val host = runCatching { Uri.parse(normManifest).host }.getOrNull() ?: "add-on"
+                    val isTorrentio = host.lowercase(Locale.ROOT).contains("torrentio")
+                    // Skip confirmed catalog-only add-ons (like Stremboxd) so they never waste time or emit 404 errors.
+                    if (!isTorrentio && addonProvidesStreamsCache[manifest] == false) {
+                        if (remaining.decrementAndGet() == 0) {
+                            mainHandler.post {
+                                if (isDestroyed) return@post
+                                val snapRes = synchronized(allResults) { allResults.toList() }
+                                val snapErr = synchronized(allErrors) { allErrors.toList() }
+                                if (snapErr.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), snapRes, snapErr)
+                                onDone(snapRes, snapErr)
+                            }
+                        }
+                        return@execute
+                    }
                     runCatching {
                         val json = JSONObject(httpGet("$base/stream/$type/${Uri.encode(id, ":")}.json"))
+                        addonProvidesStreamsCache[manifest] = true
                         val arr = json.optJSONArray("streams") ?: return@runCatching
-                        for (i in 0 until minOf(arr.length(), 30)) {
+                        for (i in 0 until minOf(arr.length(), 40)) {
                             val o = arr.optJSONObject(i) ?: continue
                             val url = o.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }
                             val hash = o.optString("infoHash").takeIf { it.isNotBlank() }
@@ -11717,20 +11820,36 @@ class CosmiStreamActivity : AppCompatActivity() {
                             val rawTitle = o.optString("title").takeIf { it.isNotBlank() && it != "null" }
                                 ?: o.optString("description").takeIf { it.isNotBlank() && it != "null" }
                                 ?: ""
-                            results += AddonStream(label, o.optString("name"), rawTitle,
+                            val sourceName = canonicalAddonSourceName(normManifest, o.optString("name").lineSequence().firstOrNull())
+                            batch += AddonStream(sourceName, o.optString("name"), rawTitle,
                                 url, hash?.lowercase(), fileIdx, trackers)
                         }
-                    }.onFailure { errors += "$label (${it.message})" }
+                    }.onFailure { ex ->
+                        val msg = ex.message.orEmpty()
+                        // Catalog-only Stremio add-ons return HTTP 404/400/405 for /stream/...; remember and ignore quietly.
+                        if (!isTorrentio && (msg.contains("HTTP 404") || msg.contains("HTTP 400") || msg.contains("HTTP 405"))) {
+                            addonProvidesStreamsCache[manifest] = false
+                        } else {
+                            errMsg = "${canonicalAddonSourceName(normManifest)} ($msg)"
+                        }
+                    }
+                    if (batch.isNotEmpty()) allResults.addAll(batch)
+                    errMsg?.let { allErrors.add(it) }
+                    val doneNow = remaining.decrementAndGet() == 0
+                    mainHandler.post {
+                        if (isDestroyed) return@post
+                        if (batch.isNotEmpty()) onAddonBatch(batch)
+                        if (doneNow) {
+                            val snapRes = synchronized(allResults) { allResults.toList() }
+                            val snapErr = synchronized(allErrors) { allErrors.toList() }
+                            if (snapErr.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), snapRes, snapErr)
+                            onDone(snapRes, snapErr)
+                        }
+                    }
                 }
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    // Only cache complete answers; a failed add-on is retried next time.
-                    if (errors.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), results, errors)
-                    onDone(results, errors)
-                }
+            } catch (e: RejectedExecutionException) {
+                remaining.decrementAndGet()
             }
-        } catch (e: RejectedExecutionException) {
-            // Activity destroyed.
         }
     }
 
@@ -15197,17 +15316,27 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
                 mainHandler.post {
+                    val dismissed = prefs.getString("dismissed_update_version", null)
                     if (tag.isNotBlank() && ReleaseAssetMatcher.isNewer(CURRENT_VERSION, tag)) {
-                        latestVersion = tag
                         latestApkUrl = apkUrl
                         latestReleaseUrl = htmlUrl
-                        rerender()
+                        if (interactive || dismissed != tag) {
+                            latestVersion = tag
+                            rerender()
+                        }
                         if (interactive) {
                             if (apkUrl != null) startAndroidUpdate(tag, apkUrl)
                             else openUrl(htmlUrl)
                         }
-                    } else if (interactive) {
-                        Toast.makeText(this, "CosmiStream v$CURRENT_VERSION is up to date.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        if (latestVersion != null) {
+                            latestVersion = null
+                            latestApkUrl = null
+                            rerender()
+                        }
+                        if (interactive) {
+                            Toast.makeText(this, AppI18n.t("CosmiStream v$CURRENT_VERSION is up to date."), Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }.onFailure { err ->
@@ -15471,7 +15600,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.4.0"
+        private val CURRENT_VERSION: String get() = BuildConfig.VERSION_NAME
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)
@@ -15481,7 +15610,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private val STREAM_HEVC_REGEX = Regex("\\b(?:HEVC|x265|H\\.?265)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_ATMOS_REGEX = Regex("\\bAtmos\\b", RegexOption.IGNORE_CASE)
         private const val HERO_ROTATE_MS = 8_000L
-        private const val USER_AGENT = "CosmiStream-Android/" + CURRENT_VERSION
+        private val USER_AGENT: String get() = "CosmiStream-Android/" + BuildConfig.VERSION_NAME
         private const val TAG_SHELL = "shell"
         private const val HOME_ROW_SIZE = 25
         private const val SEARCH_DEBOUNCE_MS = 400L
