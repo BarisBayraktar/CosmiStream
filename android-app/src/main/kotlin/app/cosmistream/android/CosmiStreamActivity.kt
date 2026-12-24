@@ -548,10 +548,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
 
-        val skipGate = deepLinkNotice != null || detailsLink != null || external != null || traktCallback != null ||
+        val tvTabLink = parseTvTabDeepLink(intent?.data)
+        val skipGate = deepLinkNotice != null || detailsLink != null || tvTabLink != null || external != null || traktCallback != null ||
             (prefs.getBoolean("remember_profile", false) && prefs.contains("active_profile"))
+        if (tvTabLink != null) activeTab = tvTabLink
         if (skipGate) renderShell() else renderProfileGate(fromShell = false)
-        // Opened from a release notification: straight to that title (Back returns to Home).
+        // Opened from a release notification or Android TV launcher card: straight to that title.
         detailsLink?.let { openDetailsLink(it) }
         external?.let { handleExternalIntent(it) }
         traktCallback?.let { traktHandleCallback(it); intent.data = null }
@@ -567,10 +569,26 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // A release notification tapped while the app is open (CLEAR_TOP | SINGLE_TOP delivers it here).
+        // A release notification or Android TV launcher channel tapped while the app is open.
+        parseTvTabDeepLink(intent.data)?.let { tab ->
+            activeTab = tab
+            settingsPage = null
+            renderShell()
+        }
         DetailsLink.parse(intent.data?.toString())?.let { openDetailsLink(it) }
         if (traktHandleCallback(intent.data?.toString())) intent.data = null
         if (isExternalIntent(intent)) handleExternalIntent(intent)
+    }
+
+    private fun parseTvTabDeepLink(uri: Uri?): Tab? {
+        if (uri == null || !uri.scheme.equals("cosmistream", ignoreCase = true)) return null
+        return when (uri.host?.lowercase()) {
+            "home" -> Tab.HOME
+            "library" -> Tab.LIBRARY
+            "livetv" -> Tab.LIVE_TV
+            "discover" -> Tab.EXPLORE
+            else -> null
+        }
     }
 
     private fun openDetailsLink(link: DetailsLink) {
@@ -584,6 +602,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         AppI18n.init(this, prefs)
         if (AppI18n.currentCode != prev && mpvPlayer == null) {
             rerender()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AndroidFilePicker.REQ_STORAGE_PERMISSION) {
+            AndroidFilePicker.notifyPermissionsResult()
         }
     }
 
@@ -726,6 +751,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun saveLibrary() {
         prefs.edit().putStringSet("library_ids", libraryIds.toSet()).apply()
+        syncTvHomeChannels()
     }
 
     private fun saveWatchedIds() {
@@ -918,34 +944,236 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    /** Publishes/updates CosmiStream's Home Screen channel on the Android TV launcher (Stremio / Nuvio style). */
-    private fun syncTvHomeChannel() {
-        val mixed = ArrayList<ShowItem>()
-        val movies = topMovies.take(12)
-        val series = topSeries.take(12)
-        val maxLen = maxOf(movies.size, series.size)
-        for (i in 0 until maxLen) {
-            if (i < movies.size) mixed += movies[i]
-            if (i < series.size) mixed += series[i]
-        }
-        val items = mixed.take(20).map { item ->
-            val meta = cardMetaLine(item)
-            app.cosmistream.android.tv.TvHomeItem(
-                id = item.id,
-                title = item.title,
-                description = meta.ifBlank { item.synopsis.takeIf { it.isNotBlank() } },
-                poster = item.poster,
-                backdrop = item.background,
-                type = if (item.isSeries) androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_TV_SERIES
+    /** In-memory cache of Cinemeta meta used to populate Android TV Upcoming Movies & Upcoming Series channels. */
+    private val tvUpcomingMetaCache = java.util.concurrent.ConcurrentHashMap<String, CinemetaMeta>()
+
+    /** Publishes/updates CosmiStream's Android TV launcher channels:
+     *  Popular Movies, Popular Series, Upcoming Movies, Upcoming Series, Library - Movies, Library - Series, and Live TV. */
+    private fun syncTvHomeChannels() {
+        fun ShowItem.toTvItem(descOverride: String? = null, linkOverride: String? = null): app.cosmistream.android.tv.TvHomeItem {
+            val meta = descOverride ?: cardMetaLine(this)
+            return app.cosmistream.android.tv.TvHomeItem(
+                id = id,
+                title = title,
+                description = meta.ifBlank { synopsis.takeIf { it.isNotBlank() } },
+                poster = poster,
+                backdrop = background,
+                type = if (isSeries) androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_TV_SERIES
                     else androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_MOVIE,
-                intentUri = DetailsLink(item.stremioType, item.id).toUri()
+                intentUri = linkOverride ?: DetailsLink(stremioType, id).toUri()
             )
         }
-        if (items.isEmpty()) return
+
+        val popularMovieItems = topMovies.take(20).map { it.toTvItem() }
+        val popularSeriesItems = topSeries.take(20).map { it.toTvItem() }
+
+        val libItems = libraryIds.mapNotNull { id -> knownItems[id] }
+        val libMovies = libItems.filter { !it.isSeries }.take(20).map { it.toTvItem() }
+        val libSeries = libItems.filter { it.isSeries }.take(20).map { it.toTvItem() }
+
+        val liveSource = playlistChannels.ifEmpty { builtInChannels }.take(20)
+        val liveTvItems = liveSource.mapIndexed { idx, ch ->
+            app.cosmistream.android.tv.TvHomeItem(
+                id = "livetv:${ch.url.hashCode()}:$idx",
+                title = ch.name,
+                description = ch.group.ifBlank { "Live TV" },
+                poster = ch.logo,
+                backdrop = ch.logo,
+                type = androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_CHANNEL,
+                intentUri = "cosmistream://livetv"
+            )
+        }
+
+        // Snapshot candidates for Upcoming Series & Upcoming Movies (followed / Calendar + Library + popular catalogs).
+        val follows = ReleaseNotifications.effectiveFollows(this)
+        val candidateSeries = LinkedHashMap<String, ShowItem>()
+        val candidateMovies = LinkedHashMap<String, ShowItem>()
+        for (f in follows) {
+            val known = knownItems[f.id] ?: ShowItem(f.id, f.title, if (f.type == "series") "Series" else "Movie", 0, "", "", "")
+            if (f.type == "series") candidateSeries.putIfAbsent(f.id, known)
+            else candidateMovies.putIfAbsent(f.id, known)
+        }
+        for (item in libItems) {
+            if (item.hasImdbId) {
+                if (item.isSeries) candidateSeries.putIfAbsent(item.id, item)
+                else candidateMovies.putIfAbsent(item.id, item)
+            }
+        }
+        for (r in watchRecords.take(15)) {
+            if (r.type.equals("series", true) && r.id.startsWith("tt")) {
+                candidateSeries.putIfAbsent(r.id, knownItems[r.id] ?: itemForId(r.id, "series", r.title, r.poster, r.background))
+            }
+        }
+        for (m in topMovies.take(20)) if (m.hasImdbId) candidateMovies.putIfAbsent(m.id, m)
+        for (s in topSeries.take(12)) if (s.hasImdbId) candidateSeries.putIfAbsent(s.id, s)
+
         val appCtx = applicationContext
         runCatching {
             executor.execute {
-                runCatching { app.cosmistream.android.tv.HomeScreenPublisher(appCtx).syncHomeChannel(items, "CosmiStream") }
+                runCatching {
+                    val now = java.time.Instant.now()
+                    val cutoff = now.minusSeconds(24L * 3600L) // include today's releases + upcoming
+                    val zone = java.time.ZoneId.systemDefault()
+                    val dateFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.getDefault())
+                    val currentYear = java.time.LocalDate.now(zone).year
+
+                    data class UpcomingEntry(val whenMs: Long, val tvItem: app.cosmistream.android.tv.TvHomeItem)
+
+                    // 1) Upcoming Series episodes (soonest first)
+                    val upcomingSeriesList = ArrayList<UpcomingEntry>()
+                    var seriesFetched = 0
+                    for (item in candidateSeries.values.take(24)) {
+                        var videos = item.videos
+                        var poster = item.poster
+                        var backdrop = item.background
+                        var title = item.title
+                        if (videos.isEmpty() && item.hasImdbId) {
+                            val cached = tvUpcomingMetaCache[item.id] ?: if (seriesFetched < 12) {
+                                seriesFetched++
+                                runCatching { Cinemeta.meta("series", item.id, USER_AGENT) }.getOrNull()?.also {
+                                    tvUpcomingMetaCache[item.id] = it
+                                }
+                            } else null
+                            if (cached != null) {
+                                videos = cached.videos
+                                if (poster.isNullOrBlank()) poster = cached.poster
+                                if (backdrop.isNullOrBlank()) backdrop = cached.background
+                                if (title.isBlank() || title == item.id) title = cached.name
+                            }
+                        }
+                        val nextEp = videos
+                            .filter { it.season > 0 && it.episode > 0 }
+                            .mapNotNull { ep ->
+                                val inst = ReleaseTexts.parseInstant(ep.released) ?: return@mapNotNull null
+                                if (inst.isAfter(cutoff)) ep to inst else null
+                            }
+                            .minByOrNull { it.second }
+                        if (nextEp != null) {
+                            val (ep, inst) = nextEp
+                            val dateStr = dateFmt.format(inst.atZone(zone))
+                            val epCode = "S${ep.season} E${ep.episode}"
+                            val desc = listOfNotNull(epCode, dateStr, ep.title.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            upcomingSeriesList += UpcomingEntry(
+                                whenMs = inst.toEpochMilli(),
+                                tvItem = app.cosmistream.android.tv.TvHomeItem(
+                                    id = "${item.id}:${ep.season}:${ep.episode}",
+                                    title = title,
+                                    description = desc,
+                                    poster = poster,
+                                    backdrop = backdrop,
+                                    type = androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE,
+                                    season = ep.season,
+                                    episode = ep.episode,
+                                    episodeTitle = ep.title,
+                                    intentUri = DetailsLink("series", item.id, ep.season, ep.episode).toUri()
+                                )
+                            )
+                        }
+                    }
+
+                    // 2) Upcoming Movies (soonest first)
+                    val upcomingMoviesList = ArrayList<UpcomingEntry>()
+                    var moviesFetched = 0
+                    for (item in candidateMovies.values.take(24)) {
+                        var released = item.released
+                        var poster = item.poster
+                        var backdrop = item.background
+                        var title = item.title
+                        if (released.isNullOrBlank() && item.hasImdbId && (item.year == 0 || item.year >= currentYear)) {
+                            val cached = tvUpcomingMetaCache[item.id] ?: if (moviesFetched < 12) {
+                                moviesFetched++
+                                runCatching { Cinemeta.meta("movie", item.id, USER_AGENT) }.getOrNull()?.also {
+                                    tvUpcomingMetaCache[item.id] = it
+                                }
+                            } else null
+                            if (cached != null) {
+                                released = cached.released
+                                if (poster.isNullOrBlank()) poster = cached.poster
+                                if (backdrop.isNullOrBlank()) backdrop = cached.background
+                                if (title.isBlank() || title == item.id) title = cached.name
+                            }
+                        }
+                        val inst = ReleaseTexts.parseInstant(released)
+                        if (inst != null && inst.isAfter(cutoff)) {
+                            val dateStr = dateFmt.format(inst.atZone(zone))
+                            upcomingMoviesList += UpcomingEntry(
+                                whenMs = inst.toEpochMilli(),
+                                tvItem = app.cosmistream.android.tv.TvHomeItem(
+                                    id = item.id,
+                                    title = title,
+                                    description = "Upcoming · $dateStr",
+                                    poster = poster,
+                                    backdrop = backdrop,
+                                    type = androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_MOVIE,
+                                    intentUri = DetailsLink("movie", item.id).toUri()
+                                )
+                            )
+                        } else if (item.year > currentYear) {
+                            upcomingMoviesList += UpcomingEntry(
+                                whenMs = Long.MAX_VALUE - (3000 - item.year).coerceAtLeast(0),
+                                tvItem = item.toTvItem(descOverride = "Upcoming · ${item.year}")
+                            )
+                        }
+                    }
+
+                    val upcomingMovieItems = upcomingMoviesList.sortedBy { it.whenMs }.take(20).map { it.tvItem }
+                    val upcomingSeriesItems = upcomingSeriesList.sortedBy { it.whenMs }.take(20).map { it.tvItem }
+
+                    val specs = listOf(
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_popular_movies",
+                            displayName = "Popular Movies",
+                            description = "Popular movies on CosmiStream",
+                            appLinkUri = "cosmistream://home",
+                            isDefault = true,
+                            items = popularMovieItems
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_popular_series",
+                            displayName = "Popular Series",
+                            description = "Popular series on CosmiStream",
+                            appLinkUri = "cosmistream://home",
+                            items = popularSeriesItems
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_upcoming_movies",
+                            displayName = "Upcoming Movies",
+                            description = "Upcoming movie releases on CosmiStream",
+                            appLinkUri = "cosmistream://home",
+                            items = upcomingMovieItems
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_upcoming_series",
+                            displayName = "Upcoming Series",
+                            description = "Upcoming episodes of followed & popular series",
+                            appLinkUri = "cosmistream://home",
+                            items = upcomingSeriesItems
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_library_movies",
+                            displayName = "Library - Movies",
+                            description = "Your saved movies in CosmiStream Library",
+                            appLinkUri = "cosmistream://library",
+                            items = libMovies
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_library_series",
+                            displayName = "Library - Series",
+                            description = "Your saved series in CosmiStream Library",
+                            appLinkUri = "cosmistream://library",
+                            items = libSeries
+                        ),
+                        app.cosmistream.android.tv.TvChannelSpec(
+                            providerId = "cosmistream_live_tv",
+                            displayName = "Live TV",
+                            description = "Live TV channels on CosmiStream",
+                            appLinkUri = "cosmistream://livetv",
+                            preferWideArt = true,
+                            items = liveTvItems
+                        )
+                    )
+                    app.cosmistream.android.tv.HomeScreenPublisher(appCtx).syncChannels(specs)
+                }
             }
         }
     }
@@ -1045,7 +1273,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     topSeries = sr.map { remember(showItemFrom(it, knownItems[it.id], full = false)) }
                     catalogState = CatalogState.READY
                     catalogError = failure?.let { "Some rows couldn't be loaded (${friendlyError(it)})" }
-                    syncTvHomeChannel()
+                    syncTvHomeChannels()
                 }
                 onCatalogChanged()
             }
@@ -11312,6 +11540,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         playlistLoadedFrom = "local:m3u"
         playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels from $name"
         maybeAutoLoadM3uEpg(text, onEpgDone)
+        syncTvHomeChannels()
     }
 
     private fun loadPlaylist(url: String, onDone: () -> Unit) {
@@ -11327,6 +11556,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     playlistLoadedFrom = url
                     playlistStatus = if (parsed.isEmpty()) "No channels found in that playlist." else "${parsed.size} channels loaded"
                     maybeAutoLoadM3uEpg(rawText, onDone)
+                    syncTvHomeChannels()
                 }.onFailure {
                     playlistChannels = emptyList()
                     playlistLoadedFrom = url
@@ -15168,7 +15398,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private const val CURRENT_VERSION = "0.3.8"
+        private const val CURRENT_VERSION = "0.4.0"
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SIZE_REGEX = Regex("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)\\b", RegexOption.IGNORE_CASE)
         private val STREAM_SEEDS_REGEX = Regex("(?:👤\\s*|\\bseeds?:?\\s*)(\\d+)", RegexOption.IGNORE_CASE)

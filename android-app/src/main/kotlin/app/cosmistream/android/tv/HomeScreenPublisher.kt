@@ -16,7 +16,8 @@ import app.cosmistream.android.R
 /**
  * Publishes and synchronizes:
  *  1) Android TV launcher "Play Next" ("Sıradakine geç") row via [TvContractCompat.WatchNextPrograms]
- *  2) Android TV launcher Home Screen channel ("CosmiStream") via [PreviewChannelHelper] (Stremio / Nuvio style)
+ *  2) Android TV launcher Home Screen channels (Popular Movies, Popular Series, Library - Movies,
+ *     Library - Series, Live TV) via [PreviewChannelHelper]
  */
 class HomeScreenPublisher(private val context: Context) {
     private val appContext = context.applicationContext
@@ -31,93 +32,127 @@ class HomeScreenPublisher(private val context: Context) {
     }
 
     /**
-     * Creates or updates the default "CosmiStream" Android TV Home screen channel and populates it
-     * with [items] (replacing stale entries cleanly, never duplicating the channel).
+     * Synchronizes multiple Android TV Home Screen channels (e.g. Popular Movies, Popular Series,
+     * Library - Movies, Library - Series, Live TV). Updates existing channels in place by
+     * [TvChannelSpec.providerId], removes legacy channels no longer in [specs], and refreshes each
+     * channel's preview programs cleanly.
      *
      * Must be called off the main thread.
      */
-    fun syncHomeChannel(items: List<TvHomeItem>, channelName: String = "CosmiStream") {
-        if (!isTvHomeSupported() || items.isEmpty()) return
+    fun syncChannels(specs: List<TvChannelSpec>) {
+        if (!isTvHomeSupported() || specs.isEmpty()) return
         val cr = appContext.contentResolver ?: return
-        val channelId = ensureDefaultChannel(channelName)
-        if (channelId <= 0L) return
+        val existingChannels = runCatching { helper.allChannels }.getOrNull().orEmpty()
+        val byProvider = LinkedHashMap<String, PreviewChannel>()
+        val wantedIds = specs.map { it.providerId }.toSet()
 
-        // Replace existing programs on this channel cleanly so order & posters stay fresh.
-        runCatching {
-            val proj = arrayOf(
-                TvContractCompat.PreviewPrograms._ID,
-                TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID
-            )
-            cr.query(TvContractCompat.PreviewPrograms.CONTENT_URI, proj, null, null, null)?.use { c ->
-                val idIdx = c.getColumnIndex(TvContractCompat.PreviewPrograms._ID)
-                val chIdx = c.getColumnIndex(TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID)
-                while (c.moveToNext()) {
-                    if (idIdx < 0 || chIdx < 0) continue
-                    if (c.getLong(chIdx) == channelId) {
-                        val progId = c.getLong(idIdx)
-                        runCatching { cr.delete(TvContractCompat.buildPreviewProgramUri(progId), null, null) }
-                    }
+        for (ch in existingChannels) {
+            val pid = ch.internalProviderId
+            if (pid != null && pid in wantedIds) {
+                val prev = byProvider.put(pid, ch)
+                if (prev != null) {
+                    runCatching { helper.deletePreviewChannel(prev.id) }
                 }
-            }
-        }.onFailure { err ->
-            Log.w(TAG, "Preview channel cleanup failed: ${err.message}")
-        }
-
-        val desired = items.take(MAX_CHANNEL_PROGRAMS)
-        desired.forEachIndexed { idx, item ->
-            runCatching {
-                val builder = PreviewProgram.Builder()
-                    .setChannelId(channelId)
-                    .setType(item.type)
-                    .setTitle(item.title)
-                    .setInternalProviderId(item.id)
-                    .setWeight(desired.size - idx)
-                    .setIntentUri(resolveIntentUri(item))
-                item.description?.takeIf { it.isNotBlank() }?.let(builder::setDescription)
-                val posterUri = safeHttpUri(item.poster)
-                val wideUri = safeHttpUri(item.backdrop)
-                when {
-                    posterUri != null -> {
-                        builder.setPosterArtUri(posterUri)
-                        builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
-                    }
-                    wideUri != null -> {
-                        builder.setPosterArtUri(wideUri)
-                        builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
-                    }
-                }
-                helper.publishPreviewProgram(builder.build())
-            }.onFailure { err ->
-                Log.w(TAG, "Preview program publish failed for ${item.id}: ${err.message}")
+            } else if (pid == LEGACY_HOME_CHANNEL_ID) {
+                // Clean up the old single channel from v0.3.8 when upgrading to the 5 categorized channels.
+                runCatching { helper.deletePreviewChannel(ch.id) }
             }
         }
-    }
 
-    private fun ensureDefaultChannel(displayName: String): Long {
-        val existing = runCatching { helper.allChannels }.getOrNull().orEmpty()
-        val found = existing.firstOrNull { it.internalProviderId == HOME_CHANNEL_PROVIDER_ID }
-            ?: existing.firstOrNull()
         val logo = runCatching { BitmapFactory.decodeResource(appContext.resources, R.mipmap.ic_launcher) }.getOrNull()
-        val channelBuilder = PreviewChannel.Builder()
-            .setDisplayName(displayName)
-            .setDescription("Popular movies and series on CosmiStream")
-            .setAppLinkIntentUri(Uri.parse("cosmistream://home"))
-            .setInternalProviderId(HOME_CHANNEL_PROVIDER_ID)
-        if (logo != null) channelBuilder.setLogo(logo)
-        val channel = channelBuilder.build()
 
-        if (found != null) {
-            runCatching { helper.updatePreviewChannel(found.id, channel) }
-            if (!found.isBrowsable) {
-                runCatching { TvContractCompat.requestChannelBrowsable(appContext, found.id) }
+        for (spec in specs) {
+            val channelBuilder = PreviewChannel.Builder()
+                .setDisplayName(spec.displayName)
+                .setDescription(spec.description)
+                .setAppLinkIntentUri(Uri.parse(spec.appLinkUri))
+                .setInternalProviderId(spec.providerId)
+            if (logo != null) channelBuilder.setLogo(logo)
+            val channel = channelBuilder.build()
+
+            val existing = byProvider[spec.providerId]
+            val channelId = if (existing != null) {
+                runCatching { helper.updatePreviewChannel(existing.id, channel) }
+                if (spec.isDefault && !existing.isBrowsable) {
+                    runCatching { TvContractCompat.requestChannelBrowsable(appContext, existing.id) }
+                }
+                existing.id
+            } else {
+                val created = runCatching {
+                    if (spec.isDefault) helper.publishDefaultChannel(channel)
+                    else helper.publishChannel(channel)
+                }.getOrDefault(-1L)
+                if (created > 0L) {
+                    runCatching { TvContractCompat.requestChannelBrowsable(appContext, created) }
+                }
+                created
             }
-            return found.id
+
+            if (channelId <= 0L) continue
+
+            // Replace programs on this channel cleanly so order & posters stay fresh.
+            runCatching {
+                val proj = arrayOf(
+                    TvContractCompat.PreviewPrograms._ID,
+                    TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID
+                )
+                cr.query(TvContractCompat.PreviewPrograms.CONTENT_URI, proj, null, null, null)?.use { c ->
+                    val idIdx = c.getColumnIndex(TvContractCompat.PreviewPrograms._ID)
+                    val chIdx = c.getColumnIndex(TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID)
+                    while (c.moveToNext()) {
+                        if (idIdx < 0 || chIdx < 0) continue
+                        if (c.getLong(chIdx) == channelId) {
+                            val progId = c.getLong(idIdx)
+                            runCatching { cr.delete(TvContractCompat.buildPreviewProgramUri(progId), null, null) }
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "Preview channel cleanup failed for ${spec.providerId}: ${err.message}")
+            }
+
+            val desired = spec.items.take(MAX_CHANNEL_PROGRAMS)
+            desired.forEachIndexed { idx, item ->
+                runCatching {
+                    val builder = PreviewProgram.Builder()
+                        .setChannelId(channelId)
+                        .setType(item.type)
+                        .setTitle(item.title)
+                        .setInternalProviderId(item.id)
+                        .setWeight(desired.size - idx)
+                        .setIntentUri(resolveIntentUri(item))
+                    item.description?.takeIf { it.isNotBlank() }?.let(builder::setDescription)
+                    val posterUri = safeHttpUri(item.poster)
+                    val wideUri = safeHttpUri(item.backdrop)
+                    if (spec.preferWideArt) {
+                        when {
+                            wideUri != null -> {
+                                builder.setPosterArtUri(wideUri)
+                                builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
+                            }
+                            posterUri != null -> {
+                                builder.setPosterArtUri(posterUri)
+                                builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
+                            }
+                        }
+                    } else {
+                        when {
+                            posterUri != null -> {
+                                builder.setPosterArtUri(posterUri)
+                                builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
+                            }
+                            wideUri != null -> {
+                                builder.setPosterArtUri(wideUri)
+                                builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
+                            }
+                        }
+                    }
+                    helper.publishPreviewProgram(builder.build())
+                }.onFailure { err ->
+                    Log.w(TAG, "Preview program publish failed for ${item.id}: ${err.message}")
+                }
+            }
         }
-        val createdId = runCatching { helper.publishDefaultChannel(channel) }.getOrDefault(-1L)
-        if (createdId > 0L) {
-            runCatching { TvContractCompat.requestChannelBrowsable(appContext, createdId) }
-        }
-        return createdId
     }
 
     fun publishProgram(channelId: Long, item: TvHomeItem): Long {
@@ -263,11 +298,21 @@ class HomeScreenPublisher(private val context: Context) {
 
     companion object {
         private const val TAG = "CosmiStreamTvHome"
-        private const val HOME_CHANNEL_PROVIDER_ID = "cosmistream_home_channel"
+        private const val LEGACY_HOME_CHANNEL_ID = "cosmistream_home_channel"
         private const val MAX_WATCH_NEXT = 15
         private const val MAX_CHANNEL_PROGRAMS = 20
     }
 }
+
+data class TvChannelSpec(
+    val providerId: String,
+    val displayName: String,
+    val description: String,
+    val appLinkUri: String,
+    val isDefault: Boolean = false,
+    val preferWideArt: Boolean = false,
+    val items: List<TvHomeItem>
+)
 
 data class TvHomeItem(
     val id: String,

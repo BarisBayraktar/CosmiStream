@@ -70,7 +70,7 @@ class YouTubeActivity : AppCompatActivity() {
         const val EXTRA_PAGE = "yt_page"
         const val EXTRA_URL = "yt_url"
         const val PAGE_SETTINGS = "settings"
-        private const val UA = "CosmiStream-Android/0.3.8"
+        private const val UA = "CosmiStream-Android/0.4.0"
         private const val PREF_SB = "yt_sponsorblock"
         private const val PREF_SB_CAT = "yt_sb_mode_"
         private const val PREF_RYD = "yt_ryd"
@@ -158,6 +158,13 @@ class YouTubeActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (!audioOnlyMode) player?.setVideoEnabled(true)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AndroidFilePicker.REQ_STORAGE_PERMISSION) {
+            AndroidFilePicker.notifyPermissionsResult()
+        }
     }
 
     override fun onDestroy() {

@@ -957,7 +957,7 @@ class MpvPlayer(
     companion object {
         private const val TAG = "CosmiStreamMpv"
         private const val VO = "gpu"
-        private const val USER_AGENT = "CosmiStream-Android/0.3.8"
+        private const val USER_AGENT = "CosmiStream-Android/0.4.0"
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         private val HTTP_STATUS = Regex("""(?:HTTP error|Server returned|HTTP/\d(?:\.\d)?)\s+([45])(\d\d|XX)""", RegexOption.IGNORE_CASE)

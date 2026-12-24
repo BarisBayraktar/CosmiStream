@@ -1,10 +1,12 @@
 package app.cosmistream.android
 
+import android.Manifest
 import android.app.Activity
 import android.app.Dialog
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -15,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -30,6 +33,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,8 +45,22 @@ import java.util.Locale
  * the device has no local/system file picker (e.g. Android TV boxes, stripped AOSP builds, or
  * devices where `ACTION_OPEN_DOCUMENT` / `ACTION_GET_CONTENT` / `ACTION_CREATE_DOCUMENT` has
  * no handler or only resolves to Android TV's stub activity).
+ *
+ * Handles Android 7–15+ storage permissions gracefully on demand (only when this fallback picker
+ * is actually opened) and merges MediaStore entries when direct directory listing is restricted
+ * by Scoped Storage so files in `Download/`, `Movies/`, `Pictures/` and USB drives are visible.
  */
 internal object AndroidFilePicker {
+
+    const val REQ_STORAGE_PERMISSION = 4721
+
+    @Volatile
+    private var activeRefresh: (() -> Unit)? = null
+
+    /** Call from Activity.onRequestPermissionsResult so an open picker refreshes immediately. */
+    fun notifyPermissionsResult() {
+        activeRefresh?.invoke()
+    }
 
     data class Colors(
         val bg: Int,
@@ -110,6 +129,74 @@ internal object AndroidFilePicker {
         return !AndroidFilePickerCore.isStubPickerComponent(ai.packageName, ai.name)
     }
 
+    /** True when the app can read shared storage folders (Download, Movies, USB, etc.). */
+    fun hasFullStorageAccess(ctx: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun hasMediaPermission(ctx: Context, isVideo: Boolean, isImage: Boolean): Boolean {
+        if (hasFullStorageAccess(ctx)) return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            when {
+                isVideo -> ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                isImage -> ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                else -> false
+            }
+        } else {
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestStorageAccess(activity: Activity, isVideo: Boolean, isImage: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11+ (API 30+): All Files Access is required to see arbitrary files (.zip, .m3u, .xml, .json, .mkv, .srt) in Download/.
+            val pkgUri = Uri.parse("package:${activity.packageName}")
+            val launched = runCatching {
+                activity.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri))
+                true
+            }.getOrElse {
+                runCatching {
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    true
+                }.getOrElse {
+                    runCatching {
+                        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+                        true
+                    }.getOrDefault(false)
+                }
+            }
+            if (!launched) {
+                // Fall back to runtime media/storage permission if the TV ROM stripped the Settings screen.
+                requestRuntimeStoragePermission(activity, isVideo, isImage)
+            } else {
+                Toast.makeText(
+                    activity,
+                    "Allow CosmiStream file access, then press Back to return here",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        } else {
+            requestRuntimeStoragePermission(activity, isVideo, isImage)
+        }
+    }
+
+    private fun requestRuntimeStoragePermission(activity: Activity, isVideo: Boolean, isImage: Boolean) {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val p = ArrayList<String>()
+            if (isVideo || !isImage) p += Manifest.permission.READ_MEDIA_VIDEO
+            if (isImage || !isVideo) p += Manifest.permission.READ_MEDIA_IMAGES
+            p.toTypedArray()
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        ActivityCompat.requestPermissions(activity, perms, REQ_STORAGE_PERMISSION)
+    }
+
     fun showOpenFile(
         activity: Activity,
         title: String,
@@ -151,6 +238,9 @@ internal object AndroidFilePicker {
         val tfBold = Typeface.create("sans-serif", Typeface.BOLD)
         val dateFmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
 
+        val isVideo = mimeTypes.any { it.startsWith("video/", true) || it.contains("matroska", true) }
+        val isImage = mimeTypes.any { it.startsWith("image/", true) }
+
         fun rounded(fill: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Int = 1): GradientDrawable =
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -161,7 +251,7 @@ internal object AndroidFilePicker {
 
         fun focusableBg(fill: Int, radiusDp: Int, borderColor: Int? = null): android.graphics.drawable.Drawable {
             val sld = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(blend(fill, colors.accent, 0.22f), radiusDp, Color.WHITE, 3))
+                addState(intArrayOf(android.R.attr.state_focused), rounded(blend(fill, colors.accent, 0.28f), radiusDp, Color.WHITE, 3))
                 addState(intArrayOf(android.R.attr.state_selected), rounded(blend(fill, colors.accent, 0.18f), radiusDp, colors.accent, 2))
                 addState(intArrayOf(), rounded(fill, radiusDp, borderColor, 1))
             }
@@ -169,7 +259,12 @@ internal object AndroidFilePicker {
         }
 
         val places = buildPlaces(activity, mimeTypes, mode)
-        var activePlace: Place = places.firstOrNull { it.dir?.canRead() == true } ?: places.first()
+        // Default to Downloads when opening files (most common place on Android TV boxes), else first readable place.
+        val downloadsPlace = places.firstOrNull { it.label == AppI18n.t("Downloads") }
+        var activePlace: Place = when {
+            mode == Mode.OPEN_FILE && downloadsPlace != null -> downloadsPlace
+            else -> places.firstOrNull { it.dir?.canRead() == true } ?: places.first()
+        }
         var currentDir: File? = activePlace.dir
         var filterActive = extensions.isNotEmpty()
         var showHidden = false
@@ -215,6 +310,37 @@ internal object AndroidFilePicker {
         }
         placesScroll.addView(placesRow)
         root.addView(placesScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Permission banner (shown automatically whenever shared storage permission is missing)
+        val permBanner = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(blend(colors.surface, colors.accent, 0.16f), 12, colors.accent, 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            visibility = View.GONE
+        }
+        val permText = TextView(activity).apply {
+            text = "Storage permission is needed to see files in Downloads & USB storage."
+            setTextColor(colors.text)
+            textSize = 13f
+            typeface = tfReg
+        }
+        val permBtn = TextView(activity).apply {
+            text = "Grant access"
+            setTextColor(colors.onAccent)
+            textSize = 13f
+            typeface = tfBold
+            isFocusable = true
+            isClickable = true
+            background = focusableBg(colors.accent, 999)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { requestStorageAccess(activity, isVideo, isImage) }
+        }
+        permBanner.addView(permText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+        permBanner.addView(permBtn)
+        root.addView(permBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
 
         // Controls row: Up, Filter toggle, + Folder (in Save mode)
         val navRow = LinearLayout(activity).apply {
@@ -407,16 +533,27 @@ internal object AndroidFilePicker {
             }
         }
 
+        fun isAppPrivateDir(dir: File?): Boolean {
+            if (dir == null) return false
+            val p = dir.absolutePath
+            val ext = activity.getExternalFilesDir(null)?.absolutePath
+            return p.startsWith(activity.filesDir.absolutePath) || (ext != null && p.startsWith(ext))
+        }
+
         refresh = {
             rebuildPlaces()
             filterBtn?.text = if (filterActive) AppI18n.t("Filtered") else AppI18n.t("All files")
             listContainer.removeAllViews()
 
+            val fullAccess = hasFullStorageAccess(activity)
+            val needsPerm = !fullAccess && !isAppPrivateDir(currentDir)
+            permBanner.visibility = if (needsPerm) View.VISIBLE else View.GONE
+
             val mediaKind = activePlace.mediaStoreKind
             if (mediaKind != null && currentDir == null) {
                 pathLabel.text = activePlace.label
                 upBtn.visibility = View.GONE
-                val items = queryMediaStore(activity, mediaKind, extensions, filterActive, query)
+                val items = queryMediaStore(activity, mediaKind, extensions, filterActive, query, folderPrefix = null)
                 if (items.isEmpty()) {
                     listContainer.addView(emptyMsg(activity, AppI18n.t("No matching files found here"), colors, dp(24)))
                 } else {
@@ -434,40 +571,78 @@ internal object AndroidFilePicker {
                 upBtn.visibility = if (dir.parentFile?.canRead() == true) View.VISIBLE else View.GONE
 
                 val rawFiles = runCatching { dir.listFiles() }.getOrNull()
-                if (rawFiles == null) {
-                    listContainer.addView(emptyMsg(
-                        activity,
-                        AppI18n.t("Cannot read this folder on this Android version. Try App Files, USB storage, or Device Media."),
-                        colors,
-                        dp(24)
-                    ))
-                } else {
-                    val entries = rawFiles
-                        .filter { f ->
-                            AndroidFilePickerCore.matchesFilter(
-                                name = f.name,
-                                isDirectory = f.isDirectory,
-                                extensions = extensions,
-                                filterActive = filterActive && mode == Mode.OPEN_FILE,
-                                query = query,
-                                showHidden = showHidden
-                            )
-                        }
-                        .map { f ->
-                            AndroidFilePickerCore.FileEntry(
+                val seenNames = HashSet<String>()
+                val merged = ArrayList<AndroidFilePickerCore.FileEntry>()
+                var hiddenByFilterCount = 0
+
+                if (rawFiles != null) {
+                    for (f in rawFiles) {
+                        if (!showHidden && f.name.startsWith(".")) continue
+                        val matches = AndroidFilePickerCore.matchesFilter(
+                            name = f.name,
+                            isDirectory = f.isDirectory,
+                            extensions = extensions,
+                            filterActive = filterActive && mode == Mode.OPEN_FILE,
+                            query = query,
+                            showHidden = showHidden
+                        )
+                        if (matches) {
+                            seenNames.add(f.name.lowercase(Locale.ROOT))
+                            merged += AndroidFilePickerCore.FileEntry(
                                 name = f.name,
                                 isDirectory = f.isDirectory,
                                 sizeBytes = if (f.isDirectory) -1L else f.length(),
                                 modifiedMs = f.lastModified(),
                                 pathOrUri = f.absolutePath
                             )
+                        } else if (!f.isDirectory && filterActive && query.isBlank()) {
+                            hiddenByFilterCount++
                         }
-                    val sorted = AndroidFilePickerCore.sortEntries(entries)
-                    if (sorted.isEmpty()) {
-                        listContainer.addView(emptyMsg(activity, AppI18n.t("No files found"), colors, dp(24)))
-                    } else {
-                        for (entry in sorted) {
-                            listContainer.addView(buildRow(activity, entry, colors, dateFmt, tfBold, tfReg, focusableBg(Color.TRANSPARENT, 10)) {
+                    }
+                }
+
+                // Under Scoped Storage (Android 11+) without full file access, File.listFiles() on Download/Movies/Pictures
+                // hides files created by other apps. Merge MediaStore entries for this folder so they still appear!
+                if (mode == Mode.OPEN_FILE && !fullAccess && !isAppPrivateDir(dir)) {
+                    val folderKind = mediaKindForDir(dir, isVideo, isImage)
+                    if (folderKind != null) {
+                        val msItems = queryMediaStore(activity, folderKind, extensions, filterActive, query, folderPrefix = dir.name)
+                        for (e in msItems) {
+                            if (seenNames.add(e.name.lowercase(Locale.ROOT))) {
+                                merged += e
+                            }
+                        }
+                    }
+                }
+
+                val sorted = AndroidFilePickerCore.sortEntries(merged)
+                if (sorted.isEmpty()) {
+                    val msg = when {
+                        hiddenByFilterCount > 0 -> "No matching files ($hiddenByFilterCount other file(s) hidden by filter)"
+                        !fullAccess && !isAppPrivateDir(dir) ->
+                            "Android hides files in ${dir.name} until storage access is granted. Tap \"Grant access\" above."
+                        else -> AppI18n.t("No files found")
+                    }
+                    listContainer.addView(emptyMsg(activity, msg, colors, dp(20)))
+                    if (hiddenByFilterCount > 0 && filterActive) {
+                        val showAllBtn = makeChip(activity, AppI18n.t("All files"), colors, dp(16), focusableBg(colors.accent, 999)) {
+                            filterActive = false
+                            refresh()
+                        }.apply { setTextColor(colors.onAccent) }
+                        val wrap = LinearLayout(activity).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, 0, 0, dp(16))
+                            addView(showAllBtn)
+                        }
+                        listContainer.addView(wrap)
+                    }
+                } else {
+                    for (entry in sorted) {
+                        listContainer.addView(buildRow(activity, entry, colors, dateFmt, tfBold, tfReg, focusableBg(Color.TRANSPARENT, 10)) {
+                            if (entry.pathOrUri.startsWith("content://")) {
+                                dlg.dismiss()
+                                onPicked(Uri.parse(entry.pathOrUri))
+                            } else {
                                 val f = File(entry.pathOrUri)
                                 if (f.isDirectory) {
                                     currentDir = f
@@ -480,13 +655,20 @@ internal object AndroidFilePicker {
                                     dlg.dismiss()
                                     onPicked(Uri.fromFile(f))
                                 }
-                            })
-                        }
+                            }
+                        })
                     }
                 }
             }
             listScroll.scrollTo(0, 0)
         }
+
+        // Automatically refresh when returning from Android Settings ("All files access") or runtime permission prompt.
+        root.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus && dlg.isShowing) root.post { if (dlg.isShowing) refresh() }
+        }
+        activeRefresh = { root.post { if (dlg.isShowing) refresh() } }
+        dlg.setOnDismissListener { activeRefresh = null }
 
         dlg.setContentView(root)
         dlg.setOnKeyListener { _, keyCode, event ->
@@ -511,6 +693,27 @@ internal object AndroidFilePicker {
 
         refresh()
         dlg.show()
+
+        // On Android 7-10 (API 24-29), prompt immediately for READ_EXTERNAL_STORAGE once if not yet granted.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !hasFullStorageAccess(activity)) {
+            requestRuntimeStoragePermission(activity, isVideo, isImage)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (isVideo || isImage) && !hasMediaPermission(activity, isVideo, isImage)) {
+            requestRuntimeStoragePermission(activity, isVideo, isImage)
+        }
+    }
+
+    private fun mediaKindForDir(dir: File, isVideo: Boolean, isImage: Boolean): MediaKind? {
+        val n = dir.name.lowercase(Locale.ROOT)
+        return when {
+            n == "download" || n == "downloads" -> when {
+                isVideo -> MediaKind.VIDEOS
+                isImage -> MediaKind.IMAGES
+                else -> MediaKind.DOWNLOADS
+            }
+            n == "movies" || n == "video" || n == "videos" -> MediaKind.VIDEOS
+            n == "pictures" || n == "dcim" -> MediaKind.IMAGES
+            else -> null
+        }
     }
 
     private fun buildPlaces(ctx: Context, mimeTypes: Array<String>, mode: Mode): List<Place> {
@@ -524,25 +727,6 @@ internal object AndroidFilePicker {
 
         val isVideo = mimeTypes.any { it.startsWith("video/", true) || it.contains("matroska", true) }
         val isImage = mimeTypes.any { it.startsWith("image/", true) }
-
-        if (mode == Mode.OPEN_FILE) {
-            if (isVideo) out += Place(AppI18n.t("Device Videos"), null, MediaKind.VIDEOS)
-            else if (isImage) out += Place(AppI18n.t("Device Photos"), null, MediaKind.IMAGES)
-            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                out += Place(AppI18n.t("Device Downloads"), null, MediaKind.DOWNLOADS)
-            }
-        }
-
-        val appExt = ctx.getExternalFilesDir(null)
-        if (appExt != null) {
-            appExt.mkdirs()
-            addDir(AppI18n.t("App Files"), appExt)
-            val backups = File(appExt, "backups")
-            if (backups.exists() || mode == Mode.SAVE_FILE) {
-                if (mode == Mode.SAVE_FILE) backups.mkdirs()
-                addDir(AppI18n.t("Backups"), backups)
-            }
-        }
 
         @Suppress("DEPRECATION")
         val dl = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
@@ -573,7 +757,7 @@ internal object AndroidFilePicker {
                 val idx = p.indexOf(marker)
                 if (idx > 0) {
                     val volRoot = File(p.substring(0, idx))
-                    if (volRoot.exists() && volRoot.canRead()) {
+                    if (volRoot.exists()) {
                         val name = volRoot.name
                         if (name != "0" && !volRoot.absolutePath.contains("/emulated/")) {
                             addDir("${AppI18n.t("USB / SD")} $usbIdx", volRoot)
@@ -581,6 +765,25 @@ internal object AndroidFilePicker {
                         }
                     }
                 }
+            }
+        }
+
+        if (mode == Mode.OPEN_FILE) {
+            if (isVideo) out += Place(AppI18n.t("Device Videos"), null, MediaKind.VIDEOS)
+            else if (isImage) out += Place(AppI18n.t("Device Photos"), null, MediaKind.IMAGES)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                out += Place(AppI18n.t("Device Downloads"), null, MediaKind.DOWNLOADS)
+            }
+        }
+
+        val appExt = ctx.getExternalFilesDir(null)
+        if (appExt != null) {
+            appExt.mkdirs()
+            addDir(AppI18n.t("App Files"), appExt)
+            val backups = File(appExt, "backups")
+            if (backups.exists() || mode == Mode.SAVE_FILE) {
+                if (mode == Mode.SAVE_FILE) backups.mkdirs()
+                addDir(AppI18n.t("Backups"), backups)
             }
         }
 
@@ -593,7 +796,8 @@ internal object AndroidFilePicker {
         kind: MediaKind,
         extensions: Set<String>,
         filterActive: Boolean,
-        query: String
+        query: String,
+        folderPrefix: String?
     ): List<AndroidFilePickerCore.FileEntry> {
         val collection: Uri = when (kind) {
             MediaKind.VIDEOS -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -604,17 +808,20 @@ internal object AndroidFilePicker {
                 MediaStore.Files.getContentUri("external")
             }
         }
-        val projection = arrayOf(
-            MediaStore.MediaColumns._ID,
-            MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.DATE_MODIFIED
-        )
+        val cols = ArrayList<String>().apply {
+            add(MediaStore.MediaColumns._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            add(MediaStore.MediaColumns.SIZE)
+            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.MediaColumns.RELATIVE_PATH)
+            }
+        }
         val out = ArrayList<AndroidFilePickerCore.FileEntry>()
         runCatching {
             ctx.contentResolver.query(
                 collection,
-                projection,
+                cols.toTypedArray(),
                 null,
                 null,
                 "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
@@ -623,9 +830,14 @@ internal object AndroidFilePicker {
                 val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 val modCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
                 var count = 0
-                while (c.moveToNext() && count < 300) {
+                while (c.moveToNext() && count < 400) {
                     val name = c.getString(nameCol) ?: continue
+                    if (folderPrefix != null && relCol >= 0) {
+                        val rel = c.getString(relCol).orEmpty()
+                        if (!rel.startsWith(folderPrefix, ignoreCase = true)) continue
+                    }
                     if (!AndroidFilePickerCore.matchesFilter(name, false, extensions, filterActive, query, showHidden = false)) {
                         continue
                     }
