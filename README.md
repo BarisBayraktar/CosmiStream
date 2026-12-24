@@ -1,9 +1,7 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cosmistream-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/cosmistream-logo-light.png" />
-    <img src="docs/assets/cosmistream-logo.png" alt="CosmiStream" width="200" />
-  </picture>
+  <img src="docs/assets/cosmistream-logo-dark.png" alt="CosmiStream (Dark)" width="180" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/assets/cosmistream-logo-light.png" alt="CosmiStream (Light)" width="180" />
 </p>
 
 # CosmiStream
@@ -68,7 +66,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   Stremio's official collection and Kodi's official repository (plus upload Kodi add-on & repository `.zip`
   archives and native `stremio://` links); installed catalog add-ons automatically appear as rows on Home.
 - **Yours:** automatic device language detection across **14 languages** (with manual override in Settings →
-  Interface), local profiles with built-in profile pictures or your own photo, 8 themes plus custom JSON themes,
+  Interface), local profiles with built-in profile pictures or your own photo, 10 themes plus custom JSON themes,
   a custom theme-aware file picker on desktop and as an automatic fallback on Android / Android TV devices
   without a system file picker, interface zoom and text size, backup and restore.
 - **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
@@ -306,7 +304,7 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 | This device | **Downloads** | Download folder, seeding, local-file history |
 | | **About** | Version, update check, auto-backup, export / restore, source code and feedback |
 | Account | **Manage Profiles** | Profile tiles (switch / edit), add profile, name and picture, profile picker |
-| CosmiStream | **Themes** | 8 built-in themes, custom themes, JSON import / export |
+| CosmiStream | **Themes** | 10 built-in themes, custom themes, JSON import / export |
 | | **Marketplace** | Community add-on catalog |
 
 **Interface zoom and text size.** Java on X11 can only scale whole windows by whole numbers, so CosmiStream scales
@@ -317,8 +315,8 @@ top of the zoom. Both apply after a restart.
 **Profiles and pictures.** Each profile can use a built-in picture, your own photo (square crop) or its initial on
 a colour. Profiles live only on this device.
 
-**Themes.** Event Horizon (default), OLED Obsidian, Cosmic Gold, Midnight Violet, Deep Indigo, Emerald Cinema,
-Crimson Theater and Cosmic Light, plus your own themes (create, import or export JSON palettes).
+**Themes.** Event Horizon (default), Cosmic Epoch, Cosmic Gold, Cosmic Latte, Midnight Violet, Deep Indigo,
+Emerald Cinema, Crimson Theater, OLED Obsidian and Cosmic Light, plus your own themes (create, import or export JSON palettes).
 
 **Metadata.** Primary and fallback providers (TMDB, Cinemeta, TheTVDB, AniList, add-on native) per media type,
 metadata language with original-language artwork fallback, TMDB enrichment, MDBList ratings (IMDb / RT /
