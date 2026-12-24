@@ -1,5 +1,6 @@
 package app.cosmistream.android
 
+import android.content.Context
 import android.content.SharedPreferences
 import java.util.Locale
 
@@ -54,6 +55,65 @@ internal object ProfileData {
         }
         ed.putBoolean(SPLIT_FLAG, true).apply()
     }
+
+    // region per-profile Trakt / tracker accounts
+    /** The profile that owned the Trakt / tracker sign-ins before they became per profile (main prefs key). */
+    const val ACCOUNT_OWNER = "account_owner_profile"
+    /** Trakt / tracker preference files that are per profile. */
+    val ACCOUNT_PREF_FILES = listOf("cosmistream_trakt", "cosmistream_trackers")
+    private const val ROUTE_PREFS = "cosmistream_account_route"
+
+    /**
+     * Suffix of the active profile's Trakt / tracker preference files: "" for the owner profile (its existing
+     * sign-ins stay put), ".<profile key>" for every other profile. Also read by background work.
+     */
+    fun accountSuffix(ctx: Context): String =
+        ctx.applicationContext.getSharedPreferences(ROUTE_PREFS, Context.MODE_PRIVATE).getString("suffix", "").orEmpty()
+
+    fun suffixFor(prefs: SharedPreferences, profile: String): String =
+        if (prefs.getString(ACCOUNT_OWNER, null) == profile) "" else ".${profileKey(profile)}"
+
+    /** Points Trakt / trackers at [profile]'s accounts; the first profile ever loaded becomes the owner. */
+    fun useAccountsOf(ctx: Context, prefs: SharedPreferences, profile: String) {
+        if (prefs.getString(ACCOUNT_OWNER, null) == null) prefs.edit().putString(ACCOUNT_OWNER, profile).commit()
+        ctx.applicationContext.getSharedPreferences(ROUTE_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("suffix", suffixFor(prefs, profile)).commit()
+    }
+
+    /** Rename: [oldName]'s sign-ins follow to [newName]; delete ([newName] null): they are cleared. */
+    fun moveAccounts(ctx: Context, prefs: SharedPreferences, oldName: String, newName: String?) {
+        if (oldName == newName) return
+        val owner = prefs.getString(ACCOUNT_OWNER, null) == oldName
+        val fromSuffix = suffixFor(prefs, oldName)
+        if (owner) {
+            // The owner keeps the unsuffixed files: a rename only changes who owns them; a delete clears them.
+            if (newName != null) {
+                prefs.edit().putString(ACCOUNT_OWNER, newName).commit()
+                return
+            }
+            prefs.edit().remove(ACCOUNT_OWNER).commit()
+        }
+        val toSuffix = newName?.let { ".${profileKey(it)}" }
+        for (file in ACCOUNT_PREF_FILES) {
+            val from = ctx.applicationContext.getSharedPreferences(file + fromSuffix, Context.MODE_PRIVATE)
+            if (toSuffix != null) {
+                val to = ctx.applicationContext.getSharedPreferences(file + toSuffix, Context.MODE_PRIVATE).edit().clear()
+                for ((k, v) in from.all) {
+                    when (v) {
+                        is String -> to.putString(k, v)
+                        is Boolean -> to.putBoolean(k, v)
+                        is Int -> to.putInt(k, v)
+                        is Long -> to.putLong(k, v)
+                        is Float -> to.putFloat(k, v)
+                        is Set<*> -> to.putStringSet(k, v.filterIsInstance<String>().toSet())
+                    }
+                }
+                to.commit()
+            }
+            from.edit().clear().commit()
+        }
+    }
+    // endregion
 
     /** Moves a profile's keys to [newName] on rename, or deletes them when [newName] is null. */
     fun move(prefs: SharedPreferences, oldName: String, newName: String?) {

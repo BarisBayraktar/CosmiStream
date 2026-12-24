@@ -104,8 +104,11 @@ final class Trakt {
   record SyncResult(Set<String> watched, List<HistoryEntry> history, Set<String> libraryAdd, Set<String> libraryRemove,
                     List<UpNext> upNext, String user, String warning) {}
 
-  private final Path accountFile;
-  private final Path stateFile;
+  /** This profile's Trakt files (trakt-<profile>.properties / trakt_state-<profile>.json); see useProfile. */
+  private Path accountFile;
+  private Path stateFile;
+  private final Path configDir;
+  private String profileKey;
   private final HttpClient http = HttpClient.newBuilder()
       .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
@@ -120,11 +123,54 @@ final class Trakt {
   private volatile long lastSync;
 
   Trakt(Path configDir) {
+    this.configDir = configDir;
     this.accountFile = configDir.resolve("trakt.properties");
     this.stateFile = configDir.resolve("trakt_state.json");
     loadAccount();
     loadState();
   }
+
+  /**
+   * Each profile has its own Trakt sign-in, watchlist merge base, offline queue, Up next and history. Switches to
+   * {@code key}'s files (the old shared files move to the {@code legacyOwner} profile once) and reloads.
+   */
+  synchronized void useProfile(String key, boolean legacyOwner) {
+    if (key == null || key.equals(profileKey)) return;
+    Path acc = configDir.resolve("trakt-" + key + ".properties");
+    Path st = configDir.resolve("trakt_state-" + key + ".json");
+    adoptLegacyFile(configDir.resolve("trakt.properties"), acc, legacyOwner);
+    adoptLegacyFile(configDir.resolve("trakt_state.json"), st, legacyOwner);
+    accountFile = acc;
+    stateFile = st;
+    profileKey = key;
+    account.clear();
+    watchlistSnapshot.clear();
+    haveSnapshot = false;
+    queue.clear();
+    upNext.clear();
+    historyItems.clear();
+    lastSync = 0;
+    loadAccount();
+    loadState();
+  }
+
+  /**
+   * Moves the pre-profile file {@code legacy} to {@code target} when this profile is its owner and has none yet,
+   * so the account that existed before per-profile sign-ins stays with exactly one profile.
+   */
+  static void adoptLegacyFile(Path legacy, Path target, boolean owner) {
+    if (!owner || !Files.exists(legacy) || Files.exists(target)) return;
+    try {
+      Files.move(legacy, target, StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException ex) {
+      try {
+        Files.move(legacy, target);
+      } catch (IOException ignored) {
+        // keep using the shared file name next time
+      }
+    }
+  }
+
 
   // =====================================================================================================
   // Credentials & account

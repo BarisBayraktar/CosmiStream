@@ -57,7 +57,9 @@ internal object Trakt {
     /** The sign-in is gone (refresh refused): the user has to sign in again. */
     class AuthExpired : IOException("Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.")
 
-    fun prefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** The active profile's Trakt account (each profile signs in separately; see ProfileData.accountSuffix). */
+    fun prefs(ctx: Context): SharedPreferences =
+        ctx.applicationContext.getSharedPreferences(PREFS + ProfileData.accountSuffix(ctx), Context.MODE_PRIVATE)
 
     // region credentials & account
 

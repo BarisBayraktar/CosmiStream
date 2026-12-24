@@ -932,6 +932,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .apply()
         }
         dataProfile = activeProfile
+        // Trakt / tracker sign-ins are per profile too, so a new profile doesn't sync another account into its Library.
+        ProfileData.useAccountsOf(this, prefs, activeProfile)
         libraryIds = prefs.getStringSet(profileDataKey("library_ids"), null)?.toMutableSet() ?: mutableSetOf()
         watchedIds = prefs.getStringSet(profileDataKey("watched_ids"), null)?.toMutableSet() ?: mutableSetOf()
         loadItemCache()
@@ -2591,7 +2593,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (activeProfile == original) activeProfile = clean
             // Library / watch history follow the profile to its new name.
             ProfileData.move(prefs, original, clean)
+            ProfileData.moveAccounts(this, prefs, original, clean)
             if (dataProfile == original) dataProfile = clean
+            if (activeProfile == clean) ProfileData.useAccountsOf(this, prefs, clean) // follow the renamed sign-ins
             ed.remove(colorKey(original))
             if (!editorPhotoChanged && !original.equals(clean, ignoreCase = true)) {
                 val from = avatarFile(original)
@@ -2625,6 +2629,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (activeProfile == name) activeProfile = profiles.first()
                 // Its Library / watch history go with it, so a later profile with this name starts empty.
                 ProfileData.move(prefs, name, null)
+                ProfileData.moveAccounts(this, prefs, name, null)
                 prefs.edit().remove(colorKey(name)).apply()
                 avatarFile(name).delete()
                 avatarCache.clear()

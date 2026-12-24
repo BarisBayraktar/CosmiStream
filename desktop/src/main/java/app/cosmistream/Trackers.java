@@ -91,8 +91,11 @@ final class Trackers {
       String warning
   ) {}
 
-  private final Path configFile;
-  private final Path stateFile;
+  /** This profile's tracker files (trackers-<profile>.properties / trackers_state-<profile>.json); see useProfile. */
+  private Path configFile;
+  private Path stateFile;
+  private final Path configDir;
+  private String profileKey;
   private final HttpClient http = HttpClient.newBuilder()
       .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
@@ -123,8 +126,31 @@ final class Trackers {
   private volatile long lastSync;
 
   Trackers(Path configDir) {
+    this.configDir = configDir;
     this.configFile = configDir.resolve("trackers.properties");
     this.stateFile = configDir.resolve("trackers_state.json");
+    loadConfig();
+    loadState();
+  }
+
+  /** Each profile has its own tracker connections and synced state (like Trakt.useProfile). */
+  synchronized void useProfile(String key, boolean legacyOwner) {
+    if (key == null || key.equals(profileKey)) return;
+    Path cf = configDir.resolve("trackers-" + key + ".properties");
+    Path st = configDir.resolve("trackers_state-" + key + ".json");
+    Trakt.adoptLegacyFile(configDir.resolve("trackers.properties"), cf, legacyOwner);
+    Trakt.adoptLegacyFile(configDir.resolve("trackers_state.json"), st, legacyOwner);
+    configFile = cf;
+    stateFile = st;
+    profileKey = key;
+    cfg.clear();
+    historyItems.clear();
+    mediaTrackerIds.clear();
+    pushQueue.clear();
+    authFailed.clear();
+    ryotCache.clear();
+    watcharrEntries.clear();
+    lastSync = 0;
     loadConfig();
     loadState();
   }

@@ -609,6 +609,12 @@ public final class CosmiStream {
     libraryIds.addAll(readIds(libraryFileFor(profile), false));
     watchedIds.clear();
     watchedIds.addAll(readIds(watchedFileFor(profile), true));
+    // Trakt / trackers are per profile too: a new profile doesn't sync someone else's account into its Library.
+    // The sign-ins that existed before stay with the original (first) profile.
+    List<String> all = profiles();
+    boolean legacyOwner = all.isEmpty() || all.get(0).equals(profile);
+    trakt.useProfile(profileFileKey(profile), legacyOwner);
+    trackers.useProfile(profileFileKey(profile), legacyOwner);
     dataProfile = profile;
   }
 
@@ -1714,9 +1720,14 @@ public final class CosmiStream {
       prefs.remove(base + oldName);
       if (newName != null) prefs.setProperty(base + newName, v);
     }
-    // Library / watch history files follow the profile (deleted with it).
+    // Library / watch history / Trakt / tracker files follow the profile (deleted with it).
+    String ok = profileFileKey(oldName), nk = newName == null ? null : profileFileKey(newName);
     for (Path[] f : new Path[][]{{libraryFileFor(oldName), newName == null ? null : libraryFileFor(newName)},
-        {watchedFileFor(oldName), newName == null ? null : watchedFileFor(newName)}}) {
+        {watchedFileFor(oldName), newName == null ? null : watchedFileFor(newName)},
+        {CONFIG_DIR.resolve("trakt-" + ok + ".properties"), nk == null ? null : CONFIG_DIR.resolve("trakt-" + nk + ".properties")},
+        {CONFIG_DIR.resolve("trakt_state-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("trakt_state-" + nk + ".json")},
+        {CONFIG_DIR.resolve("trackers-" + ok + ".properties"), nk == null ? null : CONFIG_DIR.resolve("trackers-" + nk + ".properties")},
+        {CONFIG_DIR.resolve("trackers_state-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("trackers_state-" + nk + ".json")}}) {
       try {
         if (!Files.exists(f[0])) continue;
         if (f[1] == null) Files.delete(f[0]);

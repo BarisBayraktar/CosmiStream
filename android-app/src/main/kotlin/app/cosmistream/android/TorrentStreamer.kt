@@ -332,12 +332,12 @@ class TorrentStreamer(private val cacheRoot: File) {
         val buf = ByteArray(64 * 1024)
         var raf: RandomAccessFile? = null
         // Each Range request (players seek by reconnecting) re-centres the piece plan on its offset.
-        val reader = planner.register(((fileOffset + start) / pieceLen).toInt())
+        val readerId = planner.register(((fileOffset + start) / pieceLen).toInt())
         try {
             while (pos <= end && !stopped.get()) {
                 val piece = ((fileOffset + pos) / pieceLen).toInt()
                 // Pull the window around this position forward, then wait for the piece we need.
-                planner.advance(reader, piece, !h.havePiece(piece))
+                planner.advance(readerId, piece, !h.havePiece(piece))
                 var lastDone = -1L
                 var lastProgressAt = System.currentTimeMillis()
                 var polls = 0
@@ -373,7 +373,7 @@ class TorrentStreamer(private val cacheRoot: File) {
         } catch (e: SocketException) {
             // Player closed the connection (seek / stop) — normal.
         } finally {
-            planner.unregister(reader)
+            planner.unregister(readerId)
             raf?.close()
         }
     }
