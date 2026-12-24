@@ -123,7 +123,7 @@ internal object NotifierConfig {
     fun newDeviceKey(random: SecureRandom = SecureRandom()): String {
         val bytes = ByteArray(32)
         random.nextBytes(bytes)
-        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        return Base64Compat.encodeUrlNoPad(bytes)
     }
 
     fun isValidDeviceKey(key: String?): Boolean = key != null && key.length == 43 && key.all { it in KEY_ALPHABET }

@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 21
+val baseVersionCode = 22
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -18,14 +18,15 @@ val abiVersionOffsets = mapOf(
 
 android {
     namespace = "app.cosmistream.android"
-    // libmpv 1.0.0's AAR metadata requires compileSdk >= 36 and minSdk >= 26 (Android 8.0).
+    // libmpv 1.0.0's AAR metadata requires compileSdk >= 36 and declares minSdk 26; we override it in
+    // AndroidManifest.xml and route Android 7.0/7.1 (API 24-25) automatically to bundled libVLC (minSdk 17).
     compileSdk = 36
     defaultConfig {
         applicationId = "app.cosmistream.android"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.3.7"
+        versionName = "0.3.8"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/

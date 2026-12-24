@@ -9,7 +9,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import java.util.Base64
 
 /*
  * Pure (Android-free apart from org.json) Trakt logic: OAuth authorization code + PKCE helpers, token expiry,
@@ -115,7 +114,7 @@ internal object TraktPkce {
     private const val STATE_TYPED = "t."
     const val PENDING_MAX_AGE_MS = 30L * 60 * 1000
 
-    private fun b64url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    private fun b64url(bytes: ByteArray): String = Base64Compat.encodeUrlNoPad(bytes)
 
     /** RFC 7636 code verifier: 64 unreserved characters (48 random bytes, base64url). */
     fun newVerifier(random: SecureRandom = SecureRandom()): String = b64url(ByteArray(48).also { random.nextBytes(it) })

@@ -19,15 +19,14 @@ final class TraktUi {
   }
 
   void populateSettings(JPanel pane) {
-    app.settingsPageHeader(pane, "Trakt", "Scrobble what you watch, sync history, watchlist and resume points");
-    JLabel disclaimer = new JLabel("CosmiStream uses Trakt but is not endorsed or certified by Trakt.");
-    disclaimer.setFont(Theme.font(Font.PLAIN, 12.5f));
-    disclaimer.setForeground(Theme.TEXT_DIM);
-    disclaimer.setAlignmentX(Component.LEFT_ALIGNMENT);
-    disclaimer.setBorder(Theme.pad(0, 6, 18, 0));
-    pane.add(disclaimer);
+    app.settingsPageHeader(pane, "Trackers", "Scrobble what you watch, sync history, watchlist and resume points");
+    populateSection(pane);
+  }
+
+  /** Populates Trakt cards inline inside the unified Settings → Trackers page. */
+  void populateSection(JPanel pane) {
     Trakt.Credentials cred = trakt.credentials();
-    Theme.RoundedPanel account = app.settingsCard(pane, "Account");
+    Theme.RoundedPanel account = app.settingsCard(pane, "Trakt");
     if (trakt.signedIn()) {
       String user = trakt.username();
       Theme.PillButton signOut = new Theme.PillButton("Sign out", Theme.PillButton.Style.DANGER).compact();
@@ -64,7 +63,7 @@ final class TraktUi {
       app.addRow(account, app.settingsRow("Connect Trakt", note, signIn));
     }
 
-    Theme.RoundedPanel what = app.settingsCard(pane, "What syncs");
+    Theme.RoundedPanel what = app.settingsCard(pane, "Trakt Sync Options");
     app.addRow(what, app.settingsRow("Scrobbling", "Movies and episodes with IMDb ids (add-on streams, downloads, Jellyfin) report play / pause / stop",
         app.prefToggle("trakt.scrobble", "true")));
     app.addRow(what, app.settingsRow("Watched history", "Imported as watched marks; marking watched in the app adds to (or removes from) your history",
@@ -73,11 +72,6 @@ final class TraktUi {
         app.prefToggle("trakt.watchlist", "true")));
     app.addRow(what, app.settingsRow("Up next on Home", "Resume points and next episodes from Trakt as a Home row",
         app.prefToggle("trakt.upnext", "true")));
-    Theme.PillButton cfgTrackers = new Theme.PillButton("Configure Trackers", Theme.PillButton.Style.OUTLINE).compact();
-    cfgTrackers.addActionListener(e -> app.openSettingsSection("Configure Trackers"));
-    app.addRow(what, app.settingsRow("Other Watch Trackers",
-        "Connect FOSS self-hosted & cloud trackers (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList)",
-        cfgTrackers));
 
     Theme.RoundedPanel own = app.settingsCard(pane, "Use your own Trakt API app");
     JTextField id = field(trakt.ownClientId(), "Client ID");
@@ -129,6 +123,12 @@ final class TraktUi {
     if (trakt.hasOwnApp()) btns.add(clear);
     btns.add(save);
     app.addRow(own, app.settingsRow("4. Save", saved, btns));
+    JLabel disclaimer = new JLabel("CosmiStream uses Trakt but is not endorsed or certified by Trakt.");
+    disclaimer.setFont(Theme.font(Font.PLAIN, 12.5f));
+    disclaimer.setForeground(Theme.TEXT_DIM);
+    disclaimer.setAlignmentX(Component.LEFT_ALIGNMENT);
+    disclaimer.setBorder(Theme.pad(0, 6, 18, 0));
+    pane.add(disclaimer);
   }
 
   private String syncStatus() {

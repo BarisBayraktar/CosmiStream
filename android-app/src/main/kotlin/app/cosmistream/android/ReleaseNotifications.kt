@@ -306,7 +306,7 @@ internal object ReleaseNotifications {
         uncompressed[0] = 0x04
         copyFixed32(pub.w.affineX.toByteArray(), uncompressed, 1)
         copyFixed32(pub.w.affineY.toByteArray(), uncompressed, 33)
-        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(uncompressed)
+        return Base64Compat.encodeUrlNoPad(uncompressed)
     }
 
     private fun copyFixed32(src: ByteArray, dst: ByteArray, dstOffset: Int) {
@@ -670,6 +670,7 @@ internal object ReleaseNotifications {
     }
 
     fun ensureChannels(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannels(listOf(
             NotificationChannel(ReleaseTexts.CHANNEL_EPISODES, "New episodes", NotificationManager.IMPORTANCE_DEFAULT).apply {

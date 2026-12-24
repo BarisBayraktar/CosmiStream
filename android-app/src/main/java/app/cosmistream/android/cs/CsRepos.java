@@ -3,6 +3,7 @@ package app.cosmistream.android.cs;
 import android.content.Context;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,9 +11,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -139,7 +138,7 @@ public final class CsRepos {
       }
       if (!s.startsWith("http://") && !s.startsWith("https://")) {
         try {
-          String dec = new String(Base64.getUrlDecoder().decode(s), StandardCharsets.UTF_8).trim();
+          String dec = new String(android.util.Base64.decode(s, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP), StandardCharsets.UTF_8).trim();
           if (dec.startsWith("http://") || dec.startsWith("https://")) s = dec;
         } catch (IllegalArgumentException ignored) {}
       }
@@ -383,7 +382,7 @@ public final class CsRepos {
    */
   static void verifyIntegrity(Context c, File cs3) throws IOException {
     String path = cs3.getAbsolutePath();
-    String actual = sha256Hex(Files.readAllBytes(cs3.toPath()));
+    String actual = sha256Hex(readBytes(cs3));
     synchronized (LOCK) {
       List<Plugin> all = new ArrayList<>(loadInstalled(c));
       for (int i = 0; i < all.size(); i++) {
@@ -478,9 +477,19 @@ public final class CsRepos {
 
   private static byte[] throwIo(IOException e) throws IOException { throw e; }
 
+  private static byte[] readBytes(File f) throws IOException {
+    try (FileInputStream in = new FileInputStream(f)) {
+      ByteArrayOutputStream buf = new ByteArrayOutputStream();
+      byte[] chunk = new byte[16384];
+      int n;
+      while ((n = in.read(chunk)) >= 0) buf.write(chunk, 0, n);
+      return buf.toByteArray();
+    }
+  }
+
   private static String readText(File f) throws IOException {
     if (!f.isFile()) return "[]";
-    return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    return new String(readBytes(f), StandardCharsets.UTF_8);
   }
 
   private static void writeText(File f, String s) throws IOException {

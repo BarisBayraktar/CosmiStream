@@ -70,7 +70,7 @@ class YouTubeActivity : AppCompatActivity() {
         const val EXTRA_PAGE = "yt_page"
         const val EXTRA_URL = "yt_url"
         const val PAGE_SETTINGS = "settings"
-        private const val UA = "CosmiStream-Android/0.3.7"
+        private const val UA = "CosmiStream-Android/0.3.8"
         private const val PREF_SB = "yt_sponsorblock"
         private const val PREF_SB_CAT = "yt_sb_mode_"
         private const val PREF_RYD = "yt_ryd"
@@ -683,7 +683,8 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun importSubscriptions() {
-        onImport = { uri ->
+        val mimeTypes = arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream", "*/*")
+        val handleUri: (Uri?) -> Unit = { uri ->
             if (uri != null) {
                 runNet {
                     val r = runCatching {
@@ -701,19 +702,34 @@ class YouTubeActivity : AppCompatActivity() {
                 }
             }
         }
-        runCatching { importDoc.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream", "*/*")) }
-            .onFailure { Toast.makeText(this, "No file picker available", Toast.LENGTH_LONG).show() }
+        val openBuiltIn = {
+            AndroidFilePicker.showOpenFile(this, AppI18n.t("Import subscriptions"), mimeTypes) { uri -> handleUri(uri) }
+        }
+        if (!AndroidFilePicker.hasSystemOpenDocument(this, mimeTypes)) {
+            openBuiltIn()
+            return
+        }
+        onImport = handleUri
+        runCatching { importDoc.launch(mimeTypes) }.onFailure { openBuiltIn() }
     }
 
     private fun exportSubscriptions() {
         val json = YtLibraryCodec.exportNewPipe(lib.subscriptions)
-        onExport = { uri ->
+        val handleUri: (Uri?) -> Unit = { uri ->
             if (uri != null) runNet {
                 val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }.isSuccess
                 main.post { Toast.makeText(this, if (ok) "Subscriptions exported (NewPipe format)" else "Export failed", Toast.LENGTH_SHORT).show() }
             }
         }
-        runCatching { exportDoc.launch("subscriptions.json") }
+        val openBuiltIn = {
+            AndroidFilePicker.showSaveFile(this, AppI18n.t("Export subscriptions"), "subscriptions.json") { uri -> handleUri(uri) }
+        }
+        if (!AndroidFilePicker.hasSystemCreateDocument(this, "application/json", "subscriptions.json")) {
+            openBuiltIn()
+            return
+        }
+        onExport = handleUri
+        runCatching { exportDoc.launch("subscriptions.json") }.onFailure { openBuiltIn() }
     }
 
     private fun buildSettings(body: LinearLayout) {

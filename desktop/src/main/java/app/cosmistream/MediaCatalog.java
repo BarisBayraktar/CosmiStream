@@ -48,7 +48,8 @@ final class MediaCatalog {
   };
 
   static final String[] METADATA_LANGUAGES = {
-      "en-US", "tr-TR", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "pt-BR"
+      "en-US", "tr-TR", "de-DE", "es-ES", "fr-FR", "it-IT", "pt-BR",
+      "ru-RU", "nl-NL", "pl-PL", "ja-JP", "ko-KR", "zh-CN", "ar-SA"
   };
 
   static final String[] ARTWORK_PROVIDERS = {
@@ -240,7 +241,7 @@ final class MediaCatalog {
       new AddonItem("core.stremio", "Stremio HTTP Protocol", "0.1.0", "Data-only catalog, metadata, stream & subtitle add-on bridge.", List.of("CATALOG", "STREAM", "SUBTITLES"), "Installed", true, true),
       new AddonItem("core.jellyfin", "Jellyfin Gateway", "0.1.0", "Connect your self-hosted Jellyfin libraries and direct streams.", List.of("JELLYFIN", "LIBRARY"), "Installed", true, false),
       new AddonItem("core.kodi", "Kodi JSON-RPC Bridge", "0.1.0", "Read Kodi movie/episode libraries and cast playback.", List.of("KODI", "REMOTE"), "Installed", true, false),
-      new AddonItem("core.trakt", "Trakt Sync", "1.0.0", "Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trakt).", List.of("SYNC", "CALENDAR"), "Installed", true, false),
+      new AddonItem("core.trakt", "Trakt Sync", "1.0.0", "Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).", List.of("SYNC", "CALENDAR"), "Installed", true, false),
       new AddonItem("community.cinemeta", "Cinemeta Catalog", "3.0.14", "Official metadata provider for movie and series catalogs.", List.of("CATALOG", "META"), "Stremio Addons", false, false),
       new AddonItem("community.opensubs", "OpenSubtitles v3", "1.0.0", "Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).", List.of("SUBTITLES"), "Installed", true, true),
       new AddonItem("community.watchhub", "WatchHub Links", "1.15.0", "Find official streaming availability across supported services.", List.of("STREAM"), "Community", false, false)

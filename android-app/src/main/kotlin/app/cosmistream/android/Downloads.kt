@@ -608,7 +608,7 @@ object Downloads {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.7")
+                setRequestProperty("User-Agent", "CosmiStream-Android/0.3.8")
                 setRequestProperty("Accept-Encoding", "identity")
                 // Credentials (Jellyfin) only go to the host they were meant for, not to a redirect target.
                 if (runCatching { URI(url).host }.getOrNull().equals(originalHost, ignoreCase = true)) {
@@ -756,6 +756,7 @@ object Downloads {
     // region notifications
 
     fun ensureChannels(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannels(listOf(
             NotificationChannel(CHANNEL_PROGRESS, "Download progress", NotificationManager.IMPORTANCE_LOW).apply {

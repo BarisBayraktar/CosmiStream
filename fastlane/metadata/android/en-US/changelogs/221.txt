@@ -1,0 +1,5 @@
+- Android 7.0+ (API 24+) support (Android 7 uses embedded libVLC automatically)
+- Built-in Android file picker fallback on devices/TV boxes without a system picker
+- Automatic device language detection for UI and metadata (14 languages)
+- Unified Trackers section combining Trakt with FOSS & cloud trackers
+- Android TV launcher channel & Play Next sync, Stremio-style TV focus, card text, Discover/Library rail, and torrent buffering

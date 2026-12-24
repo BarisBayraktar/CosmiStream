@@ -1,6 +1,7 @@
 package app.cosmistream.android
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -412,8 +413,10 @@ class MpvPlayer(
 
     init {
         val ctx = appContext
-        val preferVlc = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
-            .getString("player_engine", "mpv").equals("vlc", ignoreCase = true)
+        // dev.jdtech.mpv:libmpv targets API 26+; on Android 7.0/7.1 (API 24-25) use bundled libVLC directly.
+        val preferVlc = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+                .getString("player_engine", "mpv").equals("vlc", ignoreCase = true)
         if (preferVlc) {
             try {
                 ensureVlc()
@@ -954,7 +957,7 @@ class MpvPlayer(
     companion object {
         private const val TAG = "CosmiStreamMpv"
         private const val VO = "gpu"
-        private const val USER_AGENT = "CosmiStream-Android/0.3.7"
+        private const val USER_AGENT = "CosmiStream-Android/0.3.8"
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
         private val HTTP_STATUS = Regex("""(?:HTTP error|Server returned|HTTP/\d(?:\.\d)?)\s+([45])(\d\d|XX)""", RegexOption.IGNORE_CASE)

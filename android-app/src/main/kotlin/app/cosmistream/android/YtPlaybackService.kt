@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import androidx.core.content.ContextCompat
 
 /**
  * Keeps YouTube audio playing while the app is in the background: a mediaPlayback foreground service with a
@@ -66,11 +67,13 @@ class YtPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Background playback", NotificationManager.IMPORTANCE_LOW).apply {
-                setShowBadge(false)
-            })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL) == null) {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Background playback", NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                })
+            }
         }
         session = MediaSession(this, "CosmiStreamYouTube").apply {
             setCallback(object : MediaSession.Callback() {
@@ -157,7 +160,12 @@ class YtPlaybackService : Service() {
             Intent(this, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             PendingIntent.FLAG_IMMUTABLE)
         val playing = c?.isPlaying == true
-        val b = Notification.Builder(this, CHANNEL)
+        val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        })
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(c?.title ?: "YouTube")
             .setContentText(c?.artist.orEmpty())
@@ -190,7 +198,7 @@ class YtPlaybackService : Service() {
         private const val ACTION_STOP = "app.cosmistream.yt.STOP"
 
         fun start(ctx: Context) {
-            runCatching { ctx.startForegroundService(Intent(ctx, YtPlaybackService::class.java)) }
+            runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, YtPlaybackService::class.java)) }
         }
 
         fun stop(ctx: Context) {

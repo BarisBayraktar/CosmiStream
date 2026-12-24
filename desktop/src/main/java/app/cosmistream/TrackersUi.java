@@ -21,45 +21,58 @@ final class TrackersUi {
   }
 
   void populateSettings(JPanel pane) {
-    app.settingsPageHeader(pane, "Configure Trackers",
-        "FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling");
+    app.settingsPageHeader(pane, "Trackers",
+        "Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling");
 
     // Overview & manual sync card
     Theme.RoundedPanel overview = app.settingsCard(pane, "Sync Status");
-    List<String> connected = trackers.connectedNames();
+    java.util.ArrayList<String> connected = new java.util.ArrayList<>();
+    if (app.trakt.signedIn()) {
+      connected.add("Trakt" + (app.trakt.username().isBlank() ? "" : " (" + app.trakt.username() + ")"));
+    }
+    connected.addAll(trackers.connectedNames());
+    boolean anyConnected = app.trakt.signedIn() || trackers.anyConnected();
+    long lastSync = Math.max(trackers.lastSync(), app.trakt.signedIn() ? app.trakt.lastSync() : 0L);
+    int totalCached = trackers.historyItems().size() + (app.trakt.signedIn() ? app.trakt.historyItems().size() : 0);
     String summary = connected.isEmpty()
-        ? "No additional trackers connected yet. Configure any FOSS self-hosted or cloud tracker below."
-        : "Connected: " + String.join(", ", connected) + "  \u00B7  Last sync " + Trakt.ago(trackers.lastSync())
-            + "  \u00B7  " + trackers.historyItems().size() + " history titles cached";
+        ? "No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below."
+        : "Connected: " + String.join(", ", connected) + "  \u00B7  Last sync " + Trakt.ago(lastSync)
+            + "  \u00B7  " + totalCached + " history titles cached";
     JLabel statusLbl = new JLabel(summary);
     statusLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     statusLbl.setForeground(Theme.TEXT_MUTED);
     Theme.PillButton syncNow = new Theme.PillButton("Sync all now", Theme.PillButton.Style.PRIMARY_GOLD)
         .compact().withIcon(Theme.Icon.REPLAY);
-    syncNow.setEnabled(trackers.anyConnected());
+    syncNow.setEnabled(anyConnected);
     syncNow.addActionListener(e -> {
       syncNow.setEnabled(false);
       statusLbl.setForeground(Theme.TEXT_MUTED);
       statusLbl.setText("Syncing trackers\u2026");
-      app.trackersSync(err -> {
-        syncNow.setEnabled(trackers.anyConnected());
-        statusLbl.setForeground(err == null ? Theme.TEXT_MUTED : Theme.DANGER);
-        statusLbl.setText(err == null
-            ? "Synced  \u00B7  Last sync " + Trakt.ago(trackers.lastSync())
-                + "  \u00B7  " + trackers.historyItems().size() + " history titles cached"
-            : err);
-      });
+      final java.util.concurrent.atomic.AtomicInteger remaining = new java.util.concurrent.atomic.AtomicInteger(
+          (app.trakt.signedIn() ? 1 : 0) + (trackers.anyConnected() ? 1 : 0));
+      final java.util.List<String> errs = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+      Runnable finishOne = () -> {
+        if (remaining.decrementAndGet() <= 0) {
+          syncNow.setEnabled(app.trakt.signedIn() || trackers.anyConnected());
+          long nowLast = Math.max(trackers.lastSync(), app.trakt.signedIn() ? app.trakt.lastSync() : 0L);
+          int nowCached = trackers.historyItems().size() + (app.trakt.signedIn() ? app.trakt.historyItems().size() : 0);
+          statusLbl.setForeground(errs.isEmpty() ? Theme.TEXT_MUTED : Theme.DANGER);
+          statusLbl.setText(errs.isEmpty()
+              ? "Synced  \u00B7  Last sync " + Trakt.ago(nowLast) + "  \u00B7  " + nowCached + " history titles cached"
+              : String.join("  \u00B7  ", errs));
+        }
+      };
+      if (app.trakt.signedIn()) {
+        app.traktSync(err -> { if (err != null) errs.add("Trakt: " + err); finishOne.run(); });
+      }
+      if (trackers.anyConnected()) {
+        app.trackersSync(err -> { if (err != null) errs.add(err); finishOne.run(); });
+      }
     });
     app.addRow(overview, app.settingsRow("Connected Trackers", statusLbl, syncNow));
 
-    Theme.PillButton openTrakt = new Theme.PillButton(app.trakt.signedIn() ? "Manage" : "Connect",
-        Theme.PillButton.Style.OUTLINE).compact();
-    openTrakt.addActionListener(e -> app.openSettingsSection("Trakt"));
-    app.addRow(overview, app.settingsRow("Trakt",
-        app.trakt.signedIn()
-            ? "Connected" + (app.trakt.username().isBlank() ? "" : " as " + app.trakt.username())
-                + "  \u00B7  " + app.trakt.historyItems().size() + " history titles in Library"
-            : "OAuth PKCE scrobbling, watched history, watchlist and Up next", openTrakt));
+    // Trakt (inline in the unified Trackers section)
+    app.traktUi.populateSection(pane);
 
     // =================================================================================================
     // FOSS & Self-Hosted Trackers
