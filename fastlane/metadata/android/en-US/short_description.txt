@@ -1,1 +1,1 @@
-Privacy-first media center: add-ons, torrents, Jellyfin, Live TV & trackers
+Privacy-first media center: Stremio/CloudStream/Kodi, torrents, Jellyfin & TV
