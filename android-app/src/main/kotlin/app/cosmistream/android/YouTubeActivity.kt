@@ -146,10 +146,57 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
+    private var playerHudOverlay: View? = null
+
+    private fun inPipMode(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode
+
+    private fun canUsePip(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 26 &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun enterYouTubePip() {
+        if (!canUsePip() || player == null) return
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            runCatching {
+                val b = android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9))
+                enterPictureInPictureMode(b.build())
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val p = player ?: return
+        if (p.fileLoaded && !p.paused && canUsePip()) {
+            enterYouTubePip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerHudOverlay?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        layoutPlayer()
+        // Leaving PiP while stopped (CREATED) means the PiP window was closed, not expanded: stop playback.
+        if (!isInPictureInPictureMode &&
+            (stoppedInPip || lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED || isFinishing)) {
+            stoppedInPip = false
+            player?.pause()
+        }
+    }
+
+    /** onStop ran while in picture-in-picture (the PiP window is being closed or the screen went off). */
+    private var stoppedInPip = false
+
     override fun onStop() {
         super.onStop()
         val p = player ?: return
         if (isChangingConfigurations) return
+        if (inPipMode()) {
+            stoppedInPip = true
+            return
+        }
         if (!prefs.getBoolean(PREF_BACKGROUND, true) || !p.fileLoaded) p.pause()
         // Background audio: stop decoding video nobody sees.
         else p.setVideoEnabled(false)
@@ -157,6 +204,7 @@ class YouTubeActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        stoppedInPip = false
         if (!audioOnlyMode) player?.setVideoEnabled(true)
     }
 
@@ -957,8 +1005,9 @@ class YouTubeActivity : AppCompatActivity() {
         val box = playerBox ?: return
         val w = resources.displayMetrics.widthPixels
         val h = resources.displayMetrics.heightPixels
-        box.layoutParams = if (fullscreen) LinearLayout.LayoutParams(MATCH, h) else LinearLayout.LayoutParams(MATCH, minOf(w * 9 / 16, (h * 0.62f).toInt()))
-        detailsView?.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        val full = fullscreen || inPipMode()
+        box.layoutParams = if (full) LinearLayout.LayoutParams(MATCH, h) else LinearLayout.LayoutParams(MATCH, minOf(w * 9 / 16, (h * 0.62f).toInt()))
+        detailsView?.visibility = if (full) View.GONE else View.VISIBLE
         box.requestLayout()
     }
 
@@ -997,21 +1046,33 @@ class YouTubeActivity : AppCompatActivity() {
         layoutPlayer()
 
         nowItem = item
-        val spinner = ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(accent()) }
-        box.addView(spinner, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        val openingThumb = ArtView(this).setArt(Color.parseColor("#181C2E"), Color.parseColor("#080A12"), item.url.hashCode()).also { art ->
+            val ytId = YouTube.videoIdOf(item.url)
+            val thumb = item.thumbnail ?: ytId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+            if (thumb != null) images.load(thumb, dp(480), dp(270)) { bmp -> if (bmp != null) art.setImage(bmp, fadeIn = true) }
+        }
+        val openingOverlay = TorrentBufferOverlay(
+            this,
+            item.title.ifBlank { "YouTube" },
+            item.uploader,
+            accent(),
+            openingThumb,
+            compact = true
+        )
+        openingOverlay.reset("Loading video…")
+        box.addView(openingOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         details.addView(text(item.title.ifBlank { "Loading…" }, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0) })
         if (item.uploader.isNotBlank()) details.addView(text(item.uploader, 14f, muted()).apply { setPadding(dp(16), dp(6), dp(16), 0) })
 
         load({ YouTube.video(item.url) }) { r ->
             r.onFailure { e ->
-                box.removeView(spinner)
+                box.removeView(openingOverlay)
                 box.addView(text(errorText(e), 15f, Color.WHITE).apply { gravity = Gravity.CENTER; setPadding(dp(24), 0, dp(24), 0) },
                     FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
                 details.addView(pill("Retry") { show { renderVideo(item, q, index) } }, lp(WRAP, WRAP) { setMargins(dp(16), dp(12), 0, 0) })
             }
             r.onSuccess { v ->
                 if (s != serial) return@onSuccess
-                box.removeView(spinner)
                 val full = item.copy(title = v.title, uploader = v.uploader, uploaderUrl = v.uploaderUrl, thumbnail = item.thumbnail ?: v.thumbnail,
                     durationSec = v.durationSec, views = v.views, uploadedAt = v.uploadedAt, verified = v.uploaderVerified, isLive = v.isLive)
                 nowItem = full
@@ -1019,6 +1080,8 @@ class YouTubeActivity : AppCompatActivity() {
                 artwork = null
                 v.thumbnail?.let { t -> images.load(t, dp(320), dp(180)) { artwork = it } }
                 startPlayer(box, full, v)
+                openingOverlay.bringToFront()
+                openingOverlay.hideSmoothly()
                 fillDetails(details, full, v)
             }
         }
@@ -1177,10 +1240,11 @@ class YouTubeActivity : AppCompatActivity() {
     private fun startPlayer(box: FrameLayout, item: YtItem, v: YtVideo) {
         var onState: () -> Unit = {}
         var onError: (String) -> Unit = {}
+        var onTracks: () -> Unit = {}
         val p = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
                 override fun onStateChanged() = onState()
-                override fun onTracksChanged() = Unit
+                override fun onTracksChanged() = onTracks()
                 override fun onChaptersChanged() = Unit
                 override fun onError(message: String, httpStatus: Int) = onError(message)
             })
@@ -1196,7 +1260,25 @@ class YouTubeActivity : AppCompatActivity() {
         var audioOnly by ::audioOnlyMode
         var quality: YtQuality = v.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)) ?: v.qualities.first()
         val langs = preferredLangs()
+        // "Captions" setting (PREF_CAPTIONS): once each load's tracks are in, show the caption in the preferred
+        // language when on, or keep captions off (still listed in the subtitle picker) when off.
+        var captionsPending = false
+        onTracks = {
+            if (captionsPending && p.fileLoaded) {
+                captionsPending = false
+                val subs = p.tracks.filter { it.type == "sub" }
+                if (!prefs.getBoolean(PREF_CAPTIONS, false)) {
+                    if (subs.any { it.selected }) p.selectTrack("sub", null)
+                } else if (subs.isNotEmpty() && subs.none { it.selected }) {
+                    val pick = langs.firstNotNullOfOrNull { l ->
+                        subs.firstOrNull { s -> s.lang?.lowercase(Locale.ROOT)?.let { it.startsWith(l) || iso639_1(it) == l } == true }
+                    }
+                    pick?.let { p.selectTrack("sub", it.id) }
+                }
+            }
+        }
         fun loadAt(ms: Long) {
+            captionsPending = true
             val q = YtStreamProxy.playable(if (audioOnly) v.audioOnly ?: quality else quality, LocalMedia.server)
             val extras = StreamExtras.forYouTube(q, v.subtitles, langs)
             p.setStreamOptions(extras.userAgent, null, if (q.height == 0) emptyList() else extras.audioUrls)
@@ -1272,11 +1354,14 @@ class YouTubeActivity : AppCompatActivity() {
             }.show()
         }
         val nextBtn = ctl(R.drawable.ic_skip_next, "Next video") { playNext() }
+        val pipBtn = if (canUsePip()) ctl(R.drawable.ic_pip, "Picture-in-Picture") { enterYouTubePip() } else null
         val fsBtn = small("⛶") { setFullscreen(!fullscreen) }
         for (b in listOf<View>(ccBtn, speedBtn, qualityBtn)) row.addView(b, lp(WRAP, WRAP) { marginStart = dp(6) })
         row.addView(nextBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
+        pipBtn?.let { row.addView(it, lp(dp(38), dp(38)) { marginStart = dp(6) }) }
         row.addView(fsBtn, lp(WRAP, WRAP) { marginStart = dp(6) })
         bottom.addView(row, lp(MATCH, WRAP))
+        playerHudOverlay = overlay
         val chapterLabel = text("", 12.5f, withAlpha(Color.WHITE, 220), tfMedium).apply { setPadding(dp(14), dp(10), dp(14), 0) }
         overlay.addView(chapterLabel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
 

@@ -85,6 +85,26 @@ final class MpvTracks {
     return out;
   }
 
+  /**
+   * Dolby Vision {profile, level} of the selected video track from mpv's track-list
+   * ({@code dolby-vision-profile} / {@code dolby-vision-level}, mpv 0.38+), or null when it isn't Dolby Vision.
+   */
+  static int[] dolbyVision(Object trackList) {
+    List<Object> arr = Json.arr(trackList);
+    if (arr == null) return null;
+    int[] fallback = null;
+    for (Object o : arr) {
+      Map<String, Object> m = Json.obj(o);
+      if (m == null || !"video".equals(Json.str(m, "type"))) continue;
+      Long profile = Json.num(m, "dolby-vision-profile");
+      if (profile == null || profile <= 0) continue;
+      int[] dv = {profile.intValue(), (int) longOr(m, "dolby-vision-level", 0)};
+      if (bool(m, "selected")) return dv;
+      if (fallback == null) fallback = dv;
+    }
+    return fallback;
+  }
+
   static List<Track> ofType(List<Track> tracks, String type) {
     List<Track> out = new ArrayList<>();
     for (Track t : tracks) if (type.equals(t.type())) out.add(t);

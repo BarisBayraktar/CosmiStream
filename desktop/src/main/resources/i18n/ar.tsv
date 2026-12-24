@@ -1,0 +1,1813 @@
+# ar desktop UI strings: English<TAB>translation (\n, \t, \\ escaped). Entries in I18n.java win.
+"%s" was installed, but it doesn't provide streams,\nso it won't add anything to the Streams list.	تم تثبيت "%s"، لكنها لا توفر مصادر بث،\nلذا لن تضيف شيئًا إلى قائمة المصادر.
+%.1f MB downloaded	تم تنزيل %.1f MB
+%.1f%% of %s	%.1f%% من %s
+%.2f copies	النسخ: %.2f
+%d add-on	الإضافات: %d
+%d add-on match	الإضافات المطابقة: %d
+%d add-ons	الإضافات: %d
+%d add-ons match	الإضافات المطابقة: %d
+%d available	المتاح: %d
+%d ch	%d قناة
+%d channels	القنوات: %d
+%d channels  ·  %d geo-blocked or part-time  ·  list by iptv-org	القنوات: %d  ·  محجوبة جغرافيًا أو بدوام جزئي: %d  ·  القائمة من iptv-org
+%d channels  ·  import NewPipe / LibreTube JSON or Takeout CSV	القنوات: %d  ·  استيراد JSON من NewPipe / LibreTube أو CSV من Takeout
+%d channels  ·  list by iptv-org	القنوات: %d  ·  القائمة من iptv-org
+%d d ago	منذ %d ي
+%d days ago	منذ %d يوم
+%d downloading	قيد التنزيل: %d
+%d failed	فشل: %d
+%d favourite	المفضلة: %d
+%d favourites	المفضلة: %d
+%d finished	اكتمل: %d
+%d found	تم العثور على: %d
+%d found — pick one.	تم العثور على: %d — اختر واحدًا.
+%d h ago	منذ %d س
+%d item	العناصر: %d
+%d items	العناصر: %d
+%d like	الإعجابات: %d
+%d likes	الإعجابات: %d
+%d min	%d د
+%d min ago	منذ %d د
+%d paused	متوقف مؤقتًا: %d
+%d peer	الأقران: %d
+%d peers	الأقران: %d
+%d peers  ·  %d seeds  ·  ↓ %s	الأقران: %d  ·  البذور: %d  ·  ↓ %s
+%d peers (%d seeds)	الأقران: %d (البذور: %d)
+%d peers · %d seeds	الأقران: %d · البذور: %d
+%d plugin list	قوائم الإضافات: %d
+%d plugin lists	قوائم الإضافات: %d
+%d Season	المواسم: %d
+%d Seasons	المواسم: %d
+%d seeds · %d leechers	البذور: %d · المستهلكون: %d
+%d subs	الترجمات: %d
+%d track	المسارات: %d
+%d tracks	المسارات: %d
+%d videos with resume positions	مقاطع فيديو بمواضع استئناف: %d
+%d watched	تمت مشاهدة: %d
+%d%% · RESUME	%d%% · استئناف
+%d/%d watched	تمت مشاهدة %d/%d
+%dh %dm left	متبقٍ %dس %dد
+%dm left	متبقٍ %dد
+%s  ·  %d videos	%s  ·  مقاطع الفيديو: %d
+%s  ·  %d%% (Auto)	%s  ·  %d%% (تلقائي)
+%s  ·  matches this file	%s  ·  يطابق هذا الملف
+%s  ·  Playing in %d s	%s  ·  التشغيل خلال %d ث
+%s  ·  preferred	%s  ·  مفضّل
+%s %d%%: restart CosmiStream to apply	%s %d%%: أعد تشغيل CosmiStream للتطبيق
+%s (%s) is gated by an anti-bot challenge	%s (%s) محمي باختبار مكافحة الروبوتات
+%s (custom, x to delete)	%s (مخصص، x للحذف)
+%s (switch profile)	%s (تبديل الملف الشخصي)
+%s as %s · Click for info	%s بدور %s · انقر للمعلومات
+%s Auto (%d%%): restart CosmiStream to apply	%s تلقائي (%d%%): أعد تشغيل CosmiStream للتطبيق
+%s Custom	%s مخصص
+%s dislikes (est.)	%s عدم إعجاب (تقديري)
+%s joined %s	انضم %s إلى %s
+%s left	متبقٍ %s
+%s left %s	غادر %s %s
+%s needs a quick Cloudflare check: complete it in the browser window that opened.	يحتاج %s إلى تحقق سريع من Cloudflare: أكمله في نافذة المتصفح التي فُتحت.
+%s paused	أوقف %s مؤقتًا
+%s receiver IP address (optionally ip:port):	عنوان IP لجهاز استقبال %s (اختياريًا ip:port):
+%s resumed	استأنف %s
+%s seeked to %s	انتقل %s إلى %s
+%s stream	بث %s
+%s subscribers	%s مشترك
+%s views	%s مشاهدة
+%s · %d peers (%d seeds) · ↓ %s · ↑ %s	%s · الأقران: %d (البذور: %d) · ↓ %s · ↑ %s
+%s · %d sources	%s · المصادر: %d
+%s · Click for info	%s · انقر للمعلومات
+%s · Click to open on Rotten Tomatoes	%s · انقر للفتح على Rotten Tomatoes
+%s · Direct Stream	%s · بث مباشر للملف
+%s · Trailer	%s · إعلان تشويقي
+%s · via %s	%s · عبر %s
+%s's built-in search requires VIP — use Browse to pick from free categories.	يتطلب البحث المدمج في %s اشتراك VIP — استخدم التصفح للاختيار من الفئات المجانية.
+(Port %d is busy, so paste the code from the sign-in page.)	(المنفذ %d مشغول، لذا الصق الرمز من صفحة تسجيل الدخول.)
++ Folder	+ مجلد
++ Library	+ المكتبة
+1. Create an app on trakt.tv	1. أنشئ تطبيقًا على trakt.tv
+1. Pick & share a room	1. اختر غرفة وشاركها
+2. Arm auto-join or join in-player	2. فعّل الانضمام التلقائي أو انضم من المشغل
+2. Redirect URI	2. عنوان URI لإعادة التوجيه
+2026  •  Sci-Fi  •  IMDb 7.9	2026  •  خيال علمي  •  IMDb 7.9
+3. Client ID	3. معرّف العميل
+3. Stay in sync	3. ابقَ متزامنًا
+4. Save	4. احفظ
+<html><center>Stored privately on this device.<br>Pick a built-in illustration, upload<br>a photo, or use your initial.</center></html>	<html><center>تُخزَّن بشكل خاص على هذا الجهاز.<br>اختر رسمًا مدمجًا أو ارفع<br>صورة أو استخدم الحرف الأول من اسمك.</center></html>
+<html><div style='text-align:center;width:440px'>mpv is running natively on Wayland (with fractional scaling, VRR and Wayland HDR support). CosmiStream controls, tracks, online subtitles, skip intro, Watch Together and Trakt/tracker scrobbling all stay active here over IPC.</div></html>	<html><div style='text-align:center;width:440px'>يعمل mpv أصليًا على Wayland (مع دعم التحجيم الكسري وVRR وHDR على Wayland). تظل عناصر تحكم CosmiStream والمسارات والترجمات عبر الإنترنت وتخطي المقدمة وWatch Together وتسجيل المشاهدة في Trakt/المتتبعات نشطة هنا عبر IPC.</div></html>
+<html><div style='text-align:center;width:440px'>mpv opened its own video window. These controls, tracks, online subtitles and stream stats still drive playback over IPC.</div></html>	<html><div style='text-align:center;width:440px'>فتح mpv نافذة فيديو خاصة به. لا تزال عناصر التحكم والمسارات والترجمات عبر الإنترنت وإحصاءات البث هذه تتحكم في التشغيل عبر IPC.</div></html>
+<html><div style='text-align:center;width:440px'>VLC opened its own video window as a fallback to mpv. These controls, tracks and stream stats still drive playback.</div></html>	<html><div style='text-align:center;width:440px'>فتح VLC نافذة فيديو خاصة به كبديل لـ mpv. لا تزال عناصر التحكم والمسارات وإحصاءات البث هذه تتحكم في التشغيل.</div></html>
+<html><div style='width:440px'><b>%s</b><br><br>CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.<br><br>Only install add-ons and repositories from sources you trust.</div></html>	<html><div style='width:440px'><b>%s</b><br><br>إضافات CloudStream وKodi هي شيفرات من جهات خارجية تعمل داخل CosmiStream. يمكنها الوصول إلى حساباتك وإعداداتك وملفاتك والاتصال بأي خادم.<br><br>لا تثبّت الإضافات والمستودعات إلا من مصادر تثق بها.</div></html>
+<html><div style='width:460px'><b>Add-ons run code inside CosmiStream and can access your accounts and files. Only restore backups you made yourself or fully trust.</b><br><br>Uncheck anything you don't recognise. Plugins are downloaded again over HTTPS from the host shown.</div></html>	<html><div style='width:460px'><b>تشغّل الإضافات شيفرات داخل CosmiStream ويمكنها الوصول إلى حساباتك وملفاتك. لا تستعد إلا النسخ الاحتياطية التي أنشأتها بنفسك أو تثق بها تمامًا.</b><br><br>ألغِ تحديد أي شيء لا تعرفه. يُعاد تنزيل الإضافات عبر HTTPS من المضيف المعروض.</div></html>
+<html>Approve CosmiStream on trakt.tv. If this window doesn't close by itself,<br>copy the code the Trakt sign-in page shows and paste it here:</html>	<html>وافق على CosmiStream في trakt.tv. إذا لم تُغلق هذه النافذة تلقائيًا،<br>انسخ الرمز الذي تعرضه صفحة تسجيل الدخول في Trakt والصقه هنا:</html>
+<html>Open <b>%s</b> and enter PIN: <b>%s</b></html>	<html>افتح <b>%s</b> وأدخل رمز PIN: <b>%s</b></html>
+A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.	تعبر متجولة وحيدة عوالم متجمدة بحثًا عن التنين الذي أنقذته ذات يوم، لتكشف لغزًا كونيًا خلف كل بوابة.
+A peaceful woodland morning turns into an inventive chain of slapstick contraptions across the forest canopy.	يتحول صباح هادئ في الغابة إلى سلسلة مبتكرة من الآلات الكوميدية عبر قمم الأشجار.
+A profile named "%s" already exists.	يوجد ملف شخصي باسم "%s" بالفعل.
+A shepherdess and her loyal hound confront ancient spirits above the mist to awaken the turning of the seasons.	تواجه راعية وكلبها الوفي أرواحًا قديمة فوق الضباب لإيقاظ دورة الفصول.
+About	حول
+Accent Colour	لون التمييز
+Access Token (filled automatically by PIN sign-in)	رمز الوصول (يُملأ تلقائيًا عند تسجيل الدخول برمز PIN)
+Account	الحساب
+Action	أكشن
+Active	نشط
+Active (CosmiStream JSON)  ·  %s	نشط (CosmiStream JSON)  ·  %s
+Active (Jellyfin Webhook)  ·  %s	نشط (Jellyfin Webhook)  ·  %s
+Active guide: %d channels, %d programmes (%s)	الدليل النشط: القنوات: %d، البرامج: %d (%s)
+Active profile  ·  stored under ~/.config/cosmistream/	الملف الشخصي النشط  ·  مخزن في ~/.config/cosmistream/
+Adaptive	تكيّفي
+Add	إضافة
+Add & Play	إضافة وتشغيل
+Add a CloudStream repository above or upload a local .cs3 archive.	أضف مستودع CloudStream أعلاه أو ارفع أرشيف .cs3 محليًا.
+Add a CloudStream repository?	إضافة مستودع CloudStream؟
+Add addon	إضافة ملحق
+Add CloudStream repo	إضافة مستودع CloudStream
+Add CloudStream Repository	إضافة مستودع CloudStream
+Add HTTPS Web Source	إضافة مصدر ويب HTTPS
+Add profile	إضافة ملف شخصي
+Add Profile	إضافة ملف شخصي
+Add Repository	إضافة مستودع
+Add series to your Library to see their episodes here.	أضف مسلسلات إلى مكتبتك لترى حلقاتها هنا.
+Add Source	إضافة مصدر
+Add stream URL	إضافة رابط بث
+Add to Library	إضافة إلى المكتبة
+Add URL	إضافة رابط
+Add web source	إضافة مصدر ويب
+Add-on exited without returning any items (exit %d).	خرجت الإضافة دون إرجاع أي عناصر (رمز الخروج %d).
+Add-on Manager	مدير الإضافات
+Add-on streams need an IMDb id, and this title has none.	تحتاج مصادر الإضافات إلى معرّف IMDb، وهذا العنوان ليس له معرّف.
+Add-ons	الإضافات
+Add-ons and CloudStream plugins are not sandboxed on this system (%s). Install bubblewrap (bwrap) to isolate them from your files.	الإضافات وإضافات CloudStream غير معزولة على هذا النظام (%s). ثبّت bubblewrap (bwrap) لعزلها عن ملفاتك.
+Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to your home folder or CosmiStream's tokens.	تعمل الإضافات وإضافات CloudStream في بيئة bubblewrap معزولة: الشبكة فقط، دون وصول إلى مجلد المنزل أو رموز CosmiStream.
+Add-ons and CloudStream plugins run in a Flatpak sub-sandbox: network only, no access to your files, CosmiStream's tokens or D-Bus.	تعمل الإضافات وإضافات CloudStream في بيئة Flatpak فرعية معزولة: الشبكة فقط، دون وصول إلى ملفاتك أو رموز CosmiStream أو D-Bus.
+Added CloudStream repo “%s”	تمت إضافة مستودع CloudStream “%s”
+Added to Downloads: %s	أُضيف إلى التنزيلات: %s
+Adding…	جارٍ الإضافة…
+Adults only	للبالغين فقط
+All	الكل
+All (%d)	الكل (%d)
+All categories	كل الفئات
+All files	كل الملفات
+All groups (%d)	كل المجموعات (%d)
+Already in Downloads (%s)	موجود بالفعل في التنزيلات (%s)
+Also: Ctrl+O, drag & drop, or paste a path	أيضًا: Ctrl+O أو السحب والإفلات أو لصق مسار
+An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket from a suburban backyard.	يحاول مخترع طموح ومساعد قطٌّ فوضوي إطلاق صاروخ يدوي الصنع من حديقة منزل في الضواحي.
+An unexpected signal pulls the crew into uncharted territory.	إشارة غير متوقعة تجذب الطاقم إلى منطقة مجهولة.
+Animation	رسوم متحركة
+another address	عنوان آخر
+Another file of this torrent is already in Downloads. Finish or remove it first.	يوجد ملف آخر من هذا التورنت في التنزيلات بالفعل. أنهِه أو أزِله أولًا.
+Any movie, episode or Live TV stream you start will automatically join %s on %s	أي فيلم أو حلقة أو بث مباشر تبدؤه سينضم تلقائيًا إلى %s على %s
+API Token (optional)	رمز API (اختياري)
+App Icon	أيقونة التطبيق
+Application	التطبيق
+Application Token	رمز التطبيق
+Application Token (Settings -> Application Tokens)	رمز التطبيق (Settings -> Application Tokens)
+Application Updates	تحديثات التطبيق
+Arm Auto-Join for Next Play	تفعيل الانضمام التلقائي للتشغيل التالي
+Arm the room here before hitting Play, or click Watch Together in the player top-right HUD	فعّل الغرفة هنا قبل الضغط على تشغيل، أو انقر Watch Together في الواجهة أعلى يمين المشغل
+Artwork & Keys	الصور والمفاتيح
+Aspect ratio	نسبة العرض إلى الارتفاع
+At least one profile must remain	يجب أن يبقى ملف شخصي واحد على الأقل
+Audio	الصوت
+Audio %d	الصوت %d
+Audio & subtitles (T)	الصوت والترجمة (T)
+Audio delay	تأخير الصوت
+Audio delay %s	تأخير الصوت %s
+Audio delay 0 ms	تأخير الصوت 0 ms
+Audio format	صيغة الصوت
+Audio only	صوت فقط
+Audio, subtitles & video (T)	الصوت والترجمة والفيديو (T)
+Audio: %s	الصوت: %s
+Auto	تلقائي
+Auto (local)	تلقائي (محلي)
+Auto (Use Settings Default)	تلقائي (استخدام الإعداد الافتراضي)
+Auto-Backup	نسخ احتياطي تلقائي
+Auto-Backup Schedule	جدول النسخ الاحتياطي التلقائي
+Auto-check Updates on Startup	التحقق من التحديثات تلقائيًا عند بدء التشغيل
+Auto-Fix Text Contrast	إصلاح تباين النص تلقائيًا
+Auto-Join on Play	الانضمام التلقائي عند التشغيل
+Auto-load Subtitles	تحميل الترجمة تلقائيًا
+Auto-play Next Episode	تشغيل الحلقة التالية تلقائيًا
+Automatic (%d%% here)	تلقائي (%d%% هنا)
+Automatically connect to this room whenever you start a video	الاتصال بهذه الغرفة تلقائيًا كلما بدأت فيديو
+Automatically follows your device's language	يتبع لغة جهازك تلقائيًا
+Automatically pause video when the CosmiStream window is minimized and resume on restore	إيقاف الفيديو مؤقتًا تلقائيًا عند تصغير نافذة CosmiStream واستئنافه عند استعادتها
+Automatically save rotating snapshots (keeps last %d) · Last: %s	حفظ لقطات دورية تلقائيًا (يحتفظ بآخر %d) · الأخيرة: %s
+Availability	التوفر
+Back	رجوع
+Back (Esc)	رجوع (Esc)
+Back 10 s (←)	رجوع 10 ث (←)
+Back to Live	العودة إلى البث المباشر
+Back to this month	العودة إلى هذا الشهر
+Background	الخلفية
+Backup & Restore	النسخ الاحتياطي والاستعادة
+Backup failed:\n%s	فشل النسخ الاحتياطي:\n%s
+Backup Now	نسخ احتياطي الآن
+Backup Restored	تمت استعادة النسخة الاحتياطية
+Backup Saved	تم حفظ النسخة الاحتياطية
+Bearer Token (optional)	رمز Bearer (اختياري)
+Behavior when end credits begin	السلوك عند بدء شارة النهاية
+Behavior when entering "Previously on" recaps	السلوك عند الدخول في ملخص "في الحلقات السابقة"
+Behavior when entering an episode intro	السلوك عند الدخول في مقدمة الحلقة
+Behind the Scenes	خلف الكواليس
+Best	الأفضل
+Biography	السيرة الذاتية
+Bloopers	أخطاء التصوير
+Born	الميلاد
+Born %s	مواليد %s
+Brightness	السطوع
+Browse	تصفح
+Browse & switch Live TV channels (G)	تصفح قنوات البث المباشر والتبديل بينها (G)
+Browse and play this Kodi add-on inside CosmiStream	تصفح إضافة Kodi هذه وشغّلها داخل CosmiStream
+Browse and play your own Jellyfin server (LAN or remote)	تصفح خادم Jellyfin الخاص بك وشغّل محتواه (محلي أو عن بُعد)
+Browse and play your own Jellyfin, Emby or Silo media server	تصفح خادم الوسائط الخاص بك Jellyfin أو Emby أو Silo وشغّل محتواه
+Browse series	تصفح المسلسلات
+Browse this Kodi repository and install add-ons inside CosmiStream	تصفح مستودع Kodi هذا وثبّت الإضافات داخل CosmiStream
+Browse…	تصفح…
+Buffered ahead	المخزن مسبقًا
+Buffered Frames	الإطارات المخزنة
+Buffering	التخزين المؤقت
+Buffering %d%%	التخزين المؤقت %d%%
+Buffering %s	التخزين المؤقت %s
+Buffering…	جارٍ التخزين المؤقت…
+Bugs, ideas and questions	الأخطاء والأفكار والأسئلة
+Built-in (mpv)	مدمج (mpv)
+Built-in (VLC)	مدمج (VLC)
+Built-in Avatars	صور رمزية مدمجة
+Built-in dark, OLED and light themes plus custom JSON palettes	سمات مدمجة داكنة وOLED وفاتحة بالإضافة إلى لوحات ألوان JSON مخصصة
+Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).	إضافة ترجمة مدمجة: ترجمات عبر الإنترنت في المشغل (الإعدادات، الترجمة).
+By %s	بواسطة %s
+Bypass	تجاوز
+Cache size	حجم ذاكرة التخزين المؤقت
+Calendar	التقويم
+Can't write the backup to:\n%s	تعذرت كتابة النسخة الاحتياطية في:\n%s
+Can't write the backup to:\n%s\n\nIn the Flatpak, only Documents, Downloads and Videos are writable. Choose another folder.	تعذرت كتابة النسخة الاحتياطية في:\n%s\n\nفي Flatpak، المجلدات القابلة للكتابة هي المستندات والتنزيلات ومقاطع الفيديو فقط. اختر مجلدًا آخر.
+Can't write the backup to:\n%s\n\nThat folder is read-only. Choose another folder.	تعذرت كتابة النسخة الاحتياطية في:\n%s\n\nهذا المجلد للقراءة فقط. اختر مجلدًا آخر.
+Cancel	إلغاء
+Cancel and delete the partial file	إلغاء وحذف الملف الجزئي
+Cancel download	إلغاء التنزيل
+Cancel downloading "%s" and delete the partial file?	إلغاء تنزيل "%s" وحذف الملف الجزئي؟
+Cancelling…	جارٍ الإلغاء…
+Captions	الترجمة النصية
+Card Surface	سطح البطاقات
+Cards, settings rows & popups	البطاقات وصفوف الإعدادات والنوافذ المنبثقة
+Cartoons & Kids	رسوم متحركة وأطفال
+Cast	طاقم التمثيل
+Cast controls…	عناصر التحكم في الإرسال…
+Cast to %s	إرسال إلى %s
+Cast to Chromecast…	إرسال إلى Chromecast…
+Cast to FCast…	إرسال إلى FCast…
+Casting	جارٍ الإرسال
+Casting to	الإرسال إلى
+Casting to %s	جارٍ الإرسال إلى %s
+Catalogs	الكتالوجات
+Categories	الفئات
+Category:	الفئة:
+Certification	التصنيف العمري
+CH ›	قناة ›
+Changes the window, taskbar and Alt-Tab icon. Your desktop launcher keeps the installed icon.	يغيّر أيقونة النافذة وشريط المهام وAlt-Tab. يحتفظ مشغل سطح المكتب بالأيقونة المثبتة.
+Change…	تغيير…
+Channel	القناة
+Channel %d	القناة %d
+Channels	القنوات
+Chapter marks from the description	علامات الفصول من الوصف
+Chapters	الفصول
+Check again	التحقق مجددًا
+Check CodeFloe releases automatically when CosmiStream launches	التحقق من إصدارات CodeFloe تلقائيًا عند تشغيل CosmiStream
+Checking CodeFloe releases...	جارٍ التحقق من إصدارات CodeFloe...
+Checking dependency %s…	جارٍ التحقق من الاعتمادية %s…
+Checking existing data	جارٍ التحقق من البيانات الموجودة
+Checking files	جارٍ التحقق من الملفات
+Checking Letterboxd RSS feed…	جارٍ التحقق من موجز RSS في Letterboxd…
+Checking…	جارٍ التحقق…
+Chinese (Traditional)	الصينية (التقليدية)
+Choose	اختيار
+Choose a category	اختر فئة
+Choose a country	اختر دولة
+Choose a profile	اختر ملفًا شخصيًا
+Choose a profile photo	اختر صورة للملف الشخصي
+Choose another folder.	اختر مجلدًا آخر.
+Choose custom app icon	اختر أيقونة تطبيق مخصصة
+Choose quality / server	اختر الجودة / الخادم
+Choose source	اختر المصدر
+Choose source (%s)	اختر المصدر (%s)
+Choose the download folder	اختر مجلد التنزيل
+Chromecasts often can't play MKV / HEVC / AC3. If the TV stays black, pick another source.	غالبًا لا تستطيع أجهزة Chromecast تشغيل MKV / HEVC / AC3. إذا بقيت شاشة التلفاز سوداء، فاختر مصدرًا آخر.
+Cinema	سينما
+Clear	مسح
+Clear EPG	مسح EPG
+Clear History	مسح السجل
+Clear history	مسح السجل
+Clear Search History	مسح سجل البحث
+Click "Add CloudStream repo" (or paste a repo.json, plugins.json, or cloudstreamrepo:// link into the top search bar) to browse and download CloudStream .cs3 extensions. Built-in video extractors (Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 embeds) are always active for Kodi and pasted web links.	انقر "إضافة مستودع CloudStream" (أو الصق رابط repo.json أو plugins.json أو cloudstreamrepo:// في شريط البحث العلوي) لتصفح إضافات CloudStream ‏.cs3 وتنزيلها. مستخرجات الفيديو المدمجة (Vidmoly وOK.ru وStreamtape وDoodstream وFilemoon وتضمينات HLS/MP4) نشطة دائمًا لـ Kodi وروابط الويب الملصقة.
+Click to mark watched	انقر للتعليم كمُشاهَد
+Click to open colour picker for %s	انقر لفتح منتقي الألوان لـ %s
+Click to reset	انقر لإعادة التعيين
+Click to toggle watched status for Season %d	انقر لتبديل حالة المشاهدة للموسم %d
+Click to view streams · right-click to mark watched	انقر لعرض المصادر · انقر بزر الفأرة الأيمن للتعليم كمُشاهَد
+Client ID	معرّف العميل
+Client ID (create a free app at simkl.com/settings/developer/new)	معرّف العميل (أنشئ تطبيقًا مجانيًا على simkl.com/settings/developer/new)
+Clip	مقطع
+Close	إغلاق
+Close (Esc)	إغلاق (Esc)
+Close panel	إغلاق اللوحة
+Close streams	إغلاق المصادر
+Cloud Trackers	المتتبعات السحابية
+Cloudflare check for %s failed: %s	فشل تحقق Cloudflare لـ %s: %s
+Cloudflare check for %s needs Chromium, Chrome, Brave or Edge installed	يحتاج تحقق Cloudflare لـ %s إلى تثبيت Chromium أو Chrome أو Brave أو Edge
+Cloudflare check for %s timed out	انتهت مهلة تحقق Cloudflare لـ %s
+Cloudflare check for %s was closed before it finished	أُغلق تحقق Cloudflare لـ %s قبل اكتماله
+CloudStream Extension (*.cs3)	إضافة CloudStream (*.cs3)
+CLOUDSTREAM EXTENSIONS (.CS3)	إضافات CLOUDSTREAM ‏(.CS3)
+CloudStream plugin	إضافة CloudStream
+CloudStream plugin worker exited	خرجت عملية إضافة CloudStream
+CloudStream Repo	مستودع CloudStream
+CLOUDSTREAM REPOSITORIES (%d)	مستودعات CLOUDSTREAM ‏(%d)
+CloudStream repository	مستودع CloudStream
+CloudStream runtime failed to start: %s	فشل بدء بيئة تشغيل CloudStream: %s
+Collapse	طي
+Collapse sidebar (Ctrl+B)	طي الشريط الجانبي (Ctrl+B)
+Comedy	كوميديا
+Command	الأمر
+Comments	التعليقات
+Community	المجتمع
+Concurrent Frames	الإطارات المتزامنة
+Configure	تهيئة
+Configure & Install	تهيئة وتثبيت
+Configure a room below	هيّئ غرفة أدناه
+Connect	ربط
+Connect & Sync	اتصال ومزامنة
+Connect to a server	الاتصال بخادم
+Connect Trakt	ربط Trakt
+Connect your self-hosted Jellyfin libraries and direct streams.	اربط مكتبات Jellyfin المستضافة ذاتيًا والبث المباشر للملفات.
+Connected	متصل
+Connected  ·  movies, TV & anime history, watchlist & scrobbling	متصل  ·  سجل الأفلام والتلفزيون والأنمي وقائمة المشاهدة وتسجيل المشاهدة
+Connected (GraphQL)	متصل (GraphQL)
+Connected (Sink webhook + GraphQL)	متصل (Sink webhook + GraphQL)
+Connected (Sink webhook)	متصل (Sink webhook)
+Connected as %s  ·  movies, TV & anime history, watchlist & scrobbling	متصل باسم %s  ·  سجل الأفلام والتلفزيون والأنمي وقائمة المشاهدة وتسجيل المشاهدة
+Connected as @%s  ·  public diary RSS sync + CSV history/watchlist import	متصل باسم @%s  ·  مزامنة موجز RSS العام لليوميات + استيراد السجل/قائمة المشاهدة من CSV
+Connected Providers	المزودون المتصلون
+Connected to %s	متصل بـ %s
+Connected to %s  ·  history, watchlist & scrobble	متصل بـ %s  ·  السجل وقائمة المشاهدة وتسجيل المشاهدة
+Connected Trackers	المتتبعات المتصلة
+Connected: %s	متصل: %s
+Connected: %s  ·  Last sync %s  ·  %d history titles cached	متصل: %s  ·  آخر مزامنة %s  ·  عناوين السجل المخزنة: %d
+Connecting to %s…	جارٍ الاتصال بـ %s…
+Connecting to CodeFloe Releases…	جارٍ الاتصال بإصدارات CodeFloe…
+Connecting to MediaTracker…	جارٍ الاتصال بـ MediaTracker…
+Connecting to Pluto TV…	جارٍ الاتصال بـ Pluto TV…
+Connecting to swarm	جارٍ الاتصال بالسرب
+Connecting…	جارٍ الاتصال…
+Connection closed by server	أغلق الخادم الاتصال
+Connection failed	فشل الاتصال
+Connection lost	انقطع الاتصال
+Connection lost, retrying (%d/5)	انقطع الاتصال، جارٍ إعادة المحاولة (%d/5)
+Contains spoilers · click to show	يحتوي على حرق للأحداث · انقر للعرض
+Continue %s	متابعة %s
+Continue watching	متابعة المشاهدة
+Continue Watching	متابعة المشاهدة
+Continue watching (Jellyfin)	متابعة المشاهدة (Jellyfin)
+Continuing	مستمر
+Contrast	التباين
+Contrast %.1f:1 · %s	التباين %.1f:1 · %s
+Controls Style	نمط عناصر التحكم
+Converting audio	جارٍ تحويل الصوت
+Copied	تم النسخ
+Copied room invite (%s)	تم نسخ دعوة الغرفة (%s)
+Copied room name: %s	تم نسخ اسم الغرفة: %s
+Copied!	تم النسخ!
+Copy	نسخ
+Copy "%s" as JSON	نسخ "%s" بصيغة JSON
+Copy Command	نسخ الأمر
+Copy download link	نسخ رابط التنزيل
+Copy download link (includes access key)	نسخ رابط التنزيل (يتضمن مفتاح الوصول)
+Copy Invite	نسخ الدعوة
+Copy link	نسخ الرابط
+Copy magnet link	نسخ رابط Magnet
+Copy Room	نسخ الغرفة
+Cosmic	كوني
+CosmiStream Backup (*.json)	نسخة CosmiStream الاحتياطية (*.json)
+CosmiStream custom theme	سمة CosmiStream مخصصة
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\nInstall one with your package manager (e.g. "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv", or install "vlc"), then try again.	يشغّل CosmiStream البث باستخدام mpv (أو VLC كبديل)، لكن لم يُعثر على أي منهما في PATH.\n\nثبّت أحدهما باستخدام مدير الحزم (مثل "sudo apt install mpv" أو "sudo dnf install mpv"،\nأو "sudo pacman -S mpv"، أو ثبّت "vlc")، ثم حاول مجددًا.
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	يستخدم CosmiStream خدمة Trakt لكنه غير معتمد أو مصادق عليه من Trakt.
+CosmiStream v%s is available	يتوفر CosmiStream v%s
+CosmiStream v%s is ready.	CosmiStream v%s جاهز.
+CosmiStream v%s is the latest release.	CosmiStream v%s هو أحدث إصدار.
+CosmiStream · Home	CosmiStream · الرئيسية
+Could not check for updates:\n%s	تعذر التحقق من التحديثات:\n%s
+Could not complete the update.	تعذر إكمال التحديث.
+Could not load %s: %s	تعذر تحميل %s: %s
+Could not load playlist: %s	تعذر تحميل قائمة التشغيل: %s
+Could not read image:\n%s	تعذرت قراءة الصورة:\n%s
+Could not read M3U file: %s	تعذرت قراءة ملف M3U: %s
+Could not remove the custom app icon:\n%s	تعذرت إزالة أيقونة التطبيق المخصصة:\n%s
+Could not restore backup:\n%s	تعذرت استعادة النسخة الاحتياطية:\n%s
+Could not save custom app icon:\n%s	تعذر حفظ أيقونة التطبيق المخصصة:\n%s
+Could not save custom theme:\n%s	تعذر حفظ السمة المخصصة:\n%s
+Could not save profiles:\n%s	تعذر حفظ الملفات الشخصية:\n%s
+Could not save settings:\n%s	تعذر حفظ الإعدادات:\n%s
+Could not save the profile photo:\n%s	تعذر حفظ صورة الملف الشخصي:\n%s
+Could not start mpv (%s) or VLC fallback (%s).	تعذر بدء mpv ‏(%s) أو البديل VLC ‏(%s).
+Couldn't add CloudStream repository:\n%s	تعذرت إضافة مستودع CloudStream:\n%s
+Couldn't add the download:\n%s	تعذرت إضافة التنزيل:\n%s
+Couldn't cast to %s:	تعذر الإرسال إلى %s:
+Couldn't create RTX VSR template:\n%s	تعذر إنشاء قالب RTX VSR:\n%s
+Couldn't download %s:\n%s	تعذر تنزيل %s:\n%s
+Couldn't download shader %s:\n%s	تعذر تنزيل المظلل %s:\n%s
+Couldn't extract a direct playable stream from %s (the host may use an unsupported player or anti-bot protection).	تعذر استخراج بث مباشر قابل للتشغيل من %s (قد يستخدم المضيف مشغلًا غير مدعوم أو حماية ضد الروبوتات).
+Couldn't fetch repository catalog: %s	تعذر جلب كتالوج المستودع: %s
+Couldn't find %s on Cinemeta.	تعذر العثور على %s في Cinemeta.
+Couldn't import .cs3 extension:\n%s	تعذر استيراد إضافة .cs3:\n%s
+Couldn't import Kodi ZIP:\n%s	تعذر استيراد ملف ZIP لـ Kodi:\n%s
+Couldn't install %s:\n%s	تعذر تثبيت %s:\n%s
+Couldn't install the add-on: %s	تعذر تثبيت الإضافة: %s
+Couldn't install yt-dlp: %s	تعذر تثبيت yt-dlp: %s
+Couldn't install “%s”: %s	تعذر تثبيت “%s”: %s
+Couldn't load %s	تعذر تحميل %s
+Couldn't load channels for %s	تعذر تحميل القنوات لـ %s
+Couldn't load popular videos: %s	تعذر تحميل مقاطع الفيديو الشائعة: %s
+Couldn't load the channel: %s	تعذر تحميل القناة: %s
+Couldn't load the feed: %s	تعذر تحميل الموجز: %s
+Couldn't load the list: %s	تعذر تحميل القائمة: %s
+Couldn't load the marketplace: %s	تعذر تحميل المتجر: %s
+Couldn't load the playlist: %s	تعذر تحميل قائمة التشغيل: %s
+Couldn't load the video: %s	تعذر تحميل الفيديو: %s
+Couldn't load this photo	تعذر تحميل هذه الصورة
+Couldn't load: %s	تعذر التحميل: %s
+Couldn't play %s	تعذر تشغيل %s
+Couldn't play from %s:\n%s	تعذر التشغيل من %s:\n%s
+Couldn't play the download:\n%s	تعذر تشغيل التنزيل:\n%s
+Couldn't play this track	تعذر تشغيل هذا المسار
+Couldn't play this video:\n%s	تعذر تشغيل هذا الفيديو:\n%s
+Couldn't prepare stream: %s	تعذر تجهيز البث: %s
+Couldn't reach Cinemeta	تعذر الوصول إلى Cinemeta
+Couldn't reach Cinemeta (%s). Showing offline open-movie samples.	تعذر الوصول إلى Cinemeta ‏(%s). يتم عرض عينات أفلام مفتوحة دون اتصال.
+Couldn't reach Cinemeta. Showing offline open-movie samples.	تعذر الوصول إلى Cinemeta. يتم عرض عينات أفلام مفتوحة دون اتصال.
+Couldn't reach Pluto TV: %s	تعذر الوصول إلى Pluto TV: %s
+Couldn't reach: %s	تعذر الوصول إلى: %s
+Couldn't read Kodi plugin output: %s	تعذرت قراءة مخرجات إضافة Kodi: %s
+Couldn't remove %s:\n%s	تعذرت إزالة %s:\n%s
+Couldn't save add-ons: %s	تعذر حفظ الإضافات: %s
+Couldn't save EPG file:\n%s	تعذر حفظ ملف EPG:\n%s
+Couldn't save Live TV favourites:\n%s	تعذر حفظ مفضلة البث المباشر:\n%s
+Couldn't save: %s	تعذر الحفظ: %s
+Couldn't start %s	تعذر بدء %s
+Couldn't start mpv (%s) or VLC fallback (%s)	تعذر بدء mpv ‏(%s) أو البديل VLC ‏(%s)
+Couldn't start the external player “%s”:\n%s\n\nInstall it, or pick another player in Settings → Player.	تعذر بدء المشغل الخارجي “%s”:\n%s\n\nثبّته، أو اختر مشغلًا آخر في الإعدادات → المشغل.
+Couldn't start the Pluto TV channel:\n%s	تعذر بدء قناة Pluto TV:\n%s
+Couldn't start the torrent:\n%s	تعذر بدء التورنت:\n%s
+Countries	الدول
+cover art	صورة الغلاف
+Cover image inside the file	صورة الغلاف داخل الملف
+Craft a custom CosmiStream palette with live preview and contrast verification	صمّم لوحة ألوان مخصصة لـ CosmiStream مع معاينة مباشرة والتحقق من التباين
+Create app	إنشاء تطبيق
+Create Custom Theme	إنشاء سمة مخصصة
+Create Profile	إنشاء ملف شخصي
+Create RTX VSR Template	إنشاء قالب RTX VSR
+Create Simkl App	إنشاء تطبيق Simkl
+Created RTX VSR template at %s	تم إنشاء قالب RTX VSR في %s
+CSV Files (*.csv)	ملفات CSV ‏(*.csv)
+Curated free online documentaries covering science, history, nature, and culture.	أفلام وثائقية مجانية مختارة على الإنترنت تغطي العلوم والتاريخ والطبيعة والثقافة.
+Currently handled by %s. Register CosmiStream so add-on Install buttons open here.	يتولاها حاليًا %s. سجّل CosmiStream لتُفتح أزرار تثبيت الإضافات هنا.
+Custom	مخصص
+Custom command	أمر مخصص
+Custom max connections	الحد الأقصى المخصص للاتصالات
+Custom Scrobble Webhook  ·  FOSS / Self-Hosted	Webhook مخصص لتسجيل المشاهدة  ·  مفتوح المصدر / مستضاف ذاتيًا
+Custom Stream (%s)	بث مخصص (%s)
+Custom Themes	السمات المخصصة
+Custom VapourSynth / NVIDIA RTX VSR (Linux)	VapourSynth مخصص / NVIDIA RTX VSR ‏(Linux)
+Customize your profile identity, avatar picture and accent colour	خصّص هوية ملفك الشخصي وصورتك الرمزية ولون التمييز
+Data Folder	مجلد البيانات
+Decode / hardware pipeline override for incompatible or high-bitrate streams	تجاوز مسار فك الترميز / العتاد للبث غير المتوافق أو عالي معدل البت
+Default	افتراضي
+Default provider for movie titles, synopses, cast & artwork	المزود الافتراضي لعناوين الأفلام والملخصات وطاقم التمثيل والصور
+Default provider for TV series, seasons & episode air dates	المزود الافتراضي للمسلسلات والمواسم وتواريخ عرض الحلقات
+Default quality	الجودة الافتراضية
+Delete	حذف
+Delete "%s" from disk?	حذف "%s" من القرص؟
+Delete file	حذف الملف
+Delete Profile	حذف الملف الشخصي
+Delete profile	حذف الملف الشخصي
+Delete the profile "%s"? Its photo and colour will be removed.	حذف الملف الشخصي "%s"؟ ستُزال صورته ولونه.
+Delete the uploaded icon from this device	حذف الأيقونة المرفوعة من هذا الجهاز
+Delete this profile	حذف هذا الملف الشخصي
+Dependencies not installed (declined).	لم تُثبَّت الاعتماديات (تم الرفض).
+Description	الوصف
+Description:	الوصف:
+Desktop	سطح المكتب
+Desktop app	تطبيق سطح المكتب
+Desktop UI	واجهة سطح المكتب
+Desktop UI restored	تمت استعادة واجهة سطح المكتب
+Details	التفاصيل
+Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).	تسجيل الدخول برمز الجهاز، وتسجيل المشاهدة، وسجل المشاهدة، وقائمة المشاهدة، والتالي (الإعدادات، المتتبعات).
+Died	الوفاة
+Died %s	توفي %s
+Direct	مباشر
+Direct (HTTP) downloads run %d at a time; the rest wait in the queue and unfinished ones resume when CosmiStream starts	تعمل التنزيلات المباشرة (HTTP) بعدد %d في المرة؛ ينتظر الباقي في قائمة الانتظار وتُستأنف غير المكتملة عند بدء CosmiStream
+Direct CloudStream plugins.json list	قائمة plugins.json مباشرة لـ CloudStream
+Direct HTTP	HTTP مباشر
+Direct play	تشغيل مباشر
+Direct play (api_key)	تشغيل مباشر (api_key)
+Direct stream	بث مباشر للملف
+Disabled	معطّل
+Disarm	إلغاء التفعيل
+DISC %d	القرص %d
+Disconnect	قطع الاتصال
+Disconnected	غير متصل
+Display	العرض
+Display individual episode ratings inside season episode lists	عرض تقييمات الحلقات الفردية داخل قوائم حلقات الموسم
+Display Name	الاسم المعروض
+Docs	المستندات
+Documentaries	أفلام وثائقية
+Documents	المستندات
+Done	تم
+Done editing	إنهاء التحرير
+Down	تنازلي
+Download	تنزيل
+Download %s	تنزيل %s
+Download & open	تنزيل وفتح
+Download episode	تنزيل الحلقة
+Download Folder	مجلد التنزيل
+Download folder and seeding	مجلد التنزيل والبذر
+Download for offline viewing	تنزيل للمشاهدة دون اتصال
+Download for offline viewing (D)	تنزيل للمشاهدة دون اتصال (D)
+Download in browser	التنزيل في المتصفح
+Download link copied	تم نسخ رابط التنزيل
+Download the official yt-dlp release (checksum-verified) into %s	تنزيل إصدار yt-dlp الرسمي (مع التحقق من المجموع الاختباري) إلى %s
+Download with torrent client	التنزيل باستخدام عميل تورنت
+Downloaded	تم التنزيل
+Downloaded %s (.cs3)	تم تنزيل %s ‏(.cs3)
+Downloaded & activated %s	تم تنزيل %s وتفعيله
+Downloading	قيد التنزيل
+Downloading %s	جارٍ تنزيل %s
+Downloading %s…	جارٍ تنزيل %s…
+Downloading add-on ZIP…	جارٍ تنزيل ملف ZIP للإضافة…
+Downloading audio (%d/2)	جارٍ تنزيل الصوت (%d/2)
+Downloading yt-dlp…	جارٍ تنزيل yt-dlp…
+Downloading…	جارٍ التنزيل…
+Downloads	التنزيلات
+Download…	تنزيل…
+Dune: Part Three	كثيب: الجزء الثالث
+Edit	تحرير
+Edit profile	تحرير الملف الشخصي
+Edit Profile	تحرير الملف الشخصي
+Edit profiles	تحرير الملفات الشخصية
+Edit this profile	تحرير هذا الملف الشخصي
+Embed chapters	تضمين الفصول
+Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	التضمين داخل CosmiStream ‏(X11 / XWayland)، أو تشغيل mpv أصليًا على Wayland مع عناصر تحكم IPC كاملة
+Embed subtitles	تضمين الترجمة
+Embed thumbnail	تضمين الصورة المصغرة
+Embedded (mpv --wid)	مضمّن (mpv --wid)
+embedded ZIP in backup	ملف ZIP مضمّن في النسخة الاحتياطية
+Embedding subtitles / chapters / thumbnail	جارٍ تضمين الترجمة / الفصول / الصورة المصغرة
+Empty folder	مجلد فارغ
+Enable / disable	تفعيل / تعطيل
+Enable VapourSynth Filter	تفعيل مرشح VapourSynth
+Enabled	مفعّل
+Endcards / credits	البطاقات الختامية / الشارة
+Ended	انتهى
+Enrich add-on catalogs with TMDB translations, cast & ratings	إثراء كتالوجات الإضافات بترجمات TMDB وطاقم التمثيل والتقييمات
+Enrichment	الإثراء
+Enter code instead	أدخل الرمز بدلًا من ذلك
+Enter IP…	إدخال IP…
+Enter your Simkl Client ID and click "Get PIN" (or paste an Access Token).	أدخل معرّف العميل في Simkl وانقر "الحصول على PIN" (أو الصق رمز الوصول).
+Enter your username	أدخل اسم المستخدم
+EPG Active	EPG نشط
+EPG error: %s	خطأ في EPG: %s
+EPG file is too large (max 512 MB).	ملف EPG كبير جدًا (الحد الأقصى 512 MB).
+EPG Setup	إعداد EPG
+EPG: %d channels  ·  %d programmes	EPG: القنوات: %d  ·  البرامج: %d
+EPG: %d channels  ·  %d programmes (%s)	EPG: القنوات: %d  ·  البرامج: %d (%s)
+Episode %d	الحلقة %d
+Episodes	الحلقات
+Equalizer	المعادل الصوتي
+Error: %s	خطأ: %s
+Escape key exit full screen	مفتاح Escape للخروج من ملء الشاشة
+Everyone in the same room stays synced across PC, Android and Android TV	يبقى الجميع في الغرفة نفسها متزامنين عبر الكمبيوتر وAndroid وAndroid TV
+Excellent	ممتاز
+exit code %d	رمز الخروج %d
+Exit CosmiStream when closing the window (off minimizes to keep downloads & playback running)	الخروج من CosmiStream عند إغلاق النافذة (عند التعطيل يُصغَّر لاستمرار التنزيلات والتشغيل)
+Exit Fullscreen	الخروج من ملء الشاشة
+Exit fullscreen	الخروج من ملء الشاشة
+Exit fullscreen (F / Esc)	الخروج من ملء الشاشة (F / Esc)
+Exit Picture-in-Picture (P)	الخروج من صورة داخل صورة (P)
+Exit video fullscreen (F / Esc)	الخروج من ملء شاشة الفيديو (F / Esc)
+Expand sidebar (Ctrl+B)	توسيع الشريط الجانبي (Ctrl+B)
+Export	تصدير
+Export Active Theme	تصدير السمة النشطة
+Export Backup	تصدير نسخة احتياطية
+Export CosmiStream Backup	تصدير نسخة CosmiStream الاحتياطية
+Exported backup to:\n%s	تم تصدير النسخة الاحتياطية إلى:\n%s
+Exported backup to:\n%s\n\nKeep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	تم تصدير النسخة الاحتياطية إلى:\n%s\n\nاحتفظ بهذا الملف بشكل خاص: فهو يحتوي على إعدادات إضافاتك (قد تتضمن روابط الإضافات مفاتيح debrid / API). تم حفظه بحيث يقرؤه مستخدمك فقط.
+Expose local streaming server over HTTPS for remote / LAN clients	إتاحة خادم البث المحلي عبر HTTPS للعملاء البعيدين / على الشبكة المحلية
+External Kodi	Kodi خارجي
+External player	مشغل خارجي
+External Player	مشغل خارجي
+Extra, on top of the zoom	إضافي، فوق التكبير
+Extracting %s…	جارٍ استخراج %s…
+Extracting video stream…	جارٍ استخراج بث الفيديو…
+Failed	فشل
+Fair	مقبول
+Fall back to original/English backdrops when localized artwork is missing	الرجوع إلى الخلفيات الأصلية/الإنجليزية عند غياب الصور المترجمة
+Fallback: open this add-on in external Kodi desktop app	بديل: افتح هذه الإضافة في تطبيق Kodi الخارجي على سطح المكتب
+Fantasy	فانتازيا
+Fast	سريع
+Favourites	المفضلة
+FEATURED  ·  %d / %d	مميز  ·  %d / %d
+Featured titles	عناوين مميزة
+Featurette	مقطع خاص
+Feedback	الملاحظات
+Fetching add-on catalog from %s…	جارٍ جلب كتالوج الإضافات من %s…
+Fetching checksums…	جارٍ جلب المجاميع الاختبارية…
+Fetching CloudStream plugins.json catalog…	جارٍ جلب كتالوج plugins.json لـ CloudStream…
+Fetching metadata	جارٍ جلب البيانات الوصفية
+Fetching torrent info from %d peer...	جارٍ جلب معلومات التورنت من الأقران (%d)...
+Fetching torrent info from %d peers...	جارٍ جلب معلومات التورنت من الأقران (%d)...
+Fetching torrent metadata	جارٍ جلب البيانات الوصفية للتورنت
+ffmpeg isn't installed: CosmiStream will download a single-file format instead (often 360p) and can't convert or embed anything. Install ffmpeg for full quality.	ffmpeg غير مثبت: سيُنزّل CosmiStream صيغة بملف واحد بدلًا من ذلك (غالبًا 360p) ولن يتمكن من التحويل أو تضمين أي شيء. ثبّت ffmpeg للحصول على الجودة الكاملة.
+File	ملف
+File name	اسم الملف
+File not found:\n%s	الملف غير موجود:\n%s
+Filesystem	نظام الملفات
+Filler tangent	استطراد حشو
+Filmography	الأعمال
+Filter by channel group	التصفية حسب مجموعة القنوات
+Filter channels…	تصفية القنوات…
+Filter files…	تصفية الملفات…
+Filter items in this list	تصفية العناصر في هذه القائمة
+Filter streams by add-on	تصفية مصادر البث حسب الإضافة
+Find official streaming availability across supported services.	ابحث عن توفر البث الرسمي عبر الخدمات المدعومة.
+Finding peers and fetching torrent metadata...	جارٍ البحث عن أقران وجلب البيانات الوصفية للتورنت...
+Finding peers...	جارٍ البحث عن أقران...
+Finding peers…	جارٍ البحث عن أقران…
+Finish Installation	إنهاء التثبيت
+Finished	اكتمل
+Finished, seeding	اكتمل، جارٍ البذر
+Folder	مجلد
+Folder path	مسار المجلد
+For children 7 and older	للأطفال من سن 7 فما فوق
+For “Audio only” (converted with ffmpeg)	لـ “صوت فقط” (يُحوَّل باستخدام ffmpeg)
+Forget the Local files row and resume positions of %s (files stay on disk)	نسيان صف الملفات المحلية ومواضع الاستئناف لـ %s (تبقى الملفات على القرص)
+Forward 10 s (→)	تقديم 10 ث (→)
+FOSS & Self-Hosted Trackers	متتبعات مفتوحة المصدر ومستضافة ذاتيًا
+Found	تم العثور عليه
+Found %s (%s %s)	تم العثور على %s ‏(%s %s)
+Found %s (%s)	تم العثور على %s ‏(%s)
+Found: downloads can merge best video + audio, convert audio and embed extras	تم العثور عليه: يمكن للتنزيلات دمج أفضل فيديو + صوت وتحويل الصوت وتضمين الإضافات
+Frame buffer depth passed to mpv's VapourSynth bridge (4 is balanced for 2x VSR)	عمق مخزن الإطارات المُمرَّر إلى جسر VapourSynth في mpv (القيمة 4 متوازنة لـ VSR بمعامل 2x)
+Free ad-supported cartoons and kids' content with multi-language support.	رسوم متحركة ومحتوى أطفال مجاني مدعوم بالإعلانات مع دعم لغات متعددة.
+Free ad-supported movies and TV series with multi-language support.	أفلام ومسلسلات مجانية مدعومة بالإعلانات مع دعم لغات متعددة.
+Free broadcasts, M3U playlists & Electronic Program Guide (EPG)	بث مجاني وقوائم تشغيل M3U ودليل البرامج الإلكتروني (EPG)
+Free global live television streams, news broadcasts, radio, and public webcams.	بث تلفزيوني مباشر مجاني من حول العالم ونشرات أخبار وراديو وكاميرات ويب عامة.
+From Cinemeta	من Cinemeta
+From start	من البداية
+From the app page (no secret needed)	من صفحة التطبيق (لا حاجة إلى سر)
+From your Jellyfin	من Jellyfin الخاص بك
+Full historical import (from letterboxd.com/settings/data/)	استيراد السجل الكامل (من letterboxd.com/settings/data/)
+Fullscreen	ملء الشاشة
+Fullscreen (F)	ملء الشاشة (F)
+Fullscreen video (F)	فيديو بملء الشاشة (F)
+General audiences	لجميع الأعمار
+Generate nvidia_rtx_vsr.vpy template for NVIDIA Maxine VFX SDK / vs-nvvsr	إنشاء قالب nvidia_rtx_vsr.vpy لـ NVIDIA Maxine VFX SDK / vs-nvvsr
+Geo	جغرافي
+Get API Key	الحصول على مفتاح API
+Get PIN	الحصول على PIN
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.	يتجاوز حجب اسم المضيف (SNI) من مزود الإنترنت الذي يقطع الاتصال ببعض مواقع البث.
+GNU/Linux Backend	واجهة GNU/Linux الخلفية
+Good	جيد
+Grid	شبكة
+Hardware-accelerated decoding	فك الترميز المسرَّع بالعتاد
+HDR Negotiation Policy	سياسة التفاوض على HDR
+Hide geo-blocked & part-time	إخفاء المحجوب جغرافيًا وبدوام جزئي
+Hide hidden	إخفاء المخفي
+Hide watched	إخفاء المُشاهَد
+Hide What I'm Watching	إخفاء ما أشاهده
+Highest quality up to this resolution	أعلى جودة حتى هذه الدقة
+Highest resolution to stream (“Auto” in the player)	أعلى دقة للبث (“تلقائي” في المشغل)
+History	السجل
+How It Works	كيف يعمل
+How matching works	كيف تعمل المطابقة
+How often automatic local backups run on launch	عدد مرات تشغيل النسخ الاحتياطية المحلية التلقائية عند التشغيل
+Images (%s)	الصور (%s)
+IMDb rating	تقييم IMDb
+Import	استيراد
+Import a CosmiStream backup exported from Desktop or Android / Android TV	استيراد نسخة CosmiStream احتياطية مُصدَّرة من سطح المكتب أو Android / Android TV
+Import a Kodi add-on or Kodi repository .zip file	استيراد ملف .zip لإضافة Kodi أو مستودع Kodi
+Import a local .m3u or .m3u8 playlist file	استيراد ملف قائمة تشغيل محلي .m3u أو .m3u8
+Import a local CloudStream .cs3 extension archive	استيراد أرشيف إضافة CloudStream ‏.cs3 محلي
+Import JSON	استيراد JSON
+Import subscriptions…	استيراد الاشتراكات…
+Import Theme JSON	استيراد JSON للسمة
+Import watched/diary CSV	استيراد CSV للمُشاهَد/اليوميات
+Import watchlist CSV	استيراد CSV لقائمة المشاهدة
+Import YouTube subscriptions	استيراد اشتراكات YouTube
+Imported %d film into Library.	الأفلام المستوردة إلى المكتبة: %d.
+Imported %d films into Library.	الأفلام المستوردة إلى المكتبة: %d.
+Imported %d new subscription (%d channels in the file).	الاشتراكات الجديدة المستوردة: %d (القنوات في الملف: %d).
+Imported %d new subscriptions (%d channels in the file).	الاشتراكات الجديدة المستوردة: %d (القنوات في الملف: %d).
+Imported CloudStream extension “%s”	تم استيراد إضافة CloudStream “%s”
+Importing %s…	جارٍ استيراد %s…
+In a neon-drenched Amsterdam under siege by synthetic machines, a group of scientists race to rewrite a crucial memory.	في أمستردام الغارقة بأضواء النيون والمحاصَرة بآلات اصطناعية، يتسابق فريق من العلماء لإعادة كتابة ذكرى حاسمة.
+In Downloads	في التنزيلات
+In Library	في المكتبة
+In order: %s	بالترتيب: %s
+In order: %s  (system language, then English)	بالترتيب: %s  (لغة النظام، ثم الإنجليزية)
+In Watch later	في المشاهدة لاحقًا
+In your Library (click to remove)	في مكتبتك (انقر للإزالة)
+Input	الإدخال
+Inside a forgotten orbital power plant, an intruder must outsmart autonomous guardians before the core collapses.	داخل محطة طاقة مدارية منسية، يجب على متسلل التفوق على حراس آليين قبل انهيار النواة.
+Inside CosmiStream (X11 / XWayland)	داخل CosmiStream ‏(X11 / XWayland)
+Install	تثبيت
+Install & Open	تثبيت وفتح
+Install .cs3	تثبيت .cs3
+Install a CloudStream .cs3 extension?	تثبيت إضافة CloudStream ‏.cs3؟
+Install a Kodi add-on ZIP?	تثبيت ملف ZIP لإضافة Kodi؟
+Install failed: %s	فشل التثبيت: %s
+Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)	ثبّت إضافات الكتالوج والبث والترجمة أو بدّلها (بروتوكول إضافات Stremio)
+Install own copy	تثبيت نسخة خاصة
+Install the Kodi add-on “%s”?	تثبيت إضافة Kodi “%s”؟
+Install Update	تثبيت التحديث
+Install yt-dlp	تثبيت yt-dlp
+Install yt-dlp to look for them (Settings › YouTube)	ثبّت yt-dlp للبحث عنها (الإعدادات › YouTube)
+Installed	مثبّت
+Installed %s	تم تثبيت %s
+Installed %s in CosmiStream	تم تثبيت %s في CosmiStream
+Installed Subtitle Add-ons	إضافات الترجمة المثبتة
+Installed yt-dlp %s	تم تثبيت yt-dlp %s
+Installing %s	جارٍ تثبيت %s
+Installing %s and dependencies…	جارٍ تثبيت %s والاعتماديات…
+Installing dependency %s…	جارٍ تثبيت الاعتمادية %s…
+Installing Flatpak package…	جارٍ تثبيت حزمة Flatpak…
+Installing...	جارٍ التثبيت...
+Installing…	جارٍ التثبيت…
+Integrations	التكاملات
+Interaction reminder	تذكير بالتفاعل
+Interface	الواجهة
+Interface Zoom	تكبير الواجهة
+Intro skipped	تم تخطي المقدمة
+Intro, recap & credits timestamps with chapter fallback.	الطوابع الزمنية للمقدمة والملخص والشارة مع الرجوع إلى الفصول.
+Invalid Kodi add-on ID	معرّف إضافة Kodi غير صالح
+Invalid Kodi add-on id.	معرّف إضافة Kodi غير صالح.
+Invalid theme JSON:\n%s	JSON السمة غير صالح:\n%s
+iptv-org: Science	iptv-org: علوم
+Isolated	معزول
+Jellyfin / Emby / Silo Server	خادم Jellyfin / Emby / Silo
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	رفض Jellyfin تسجيل الدخول (انتهت الجلسة؟). سجّل الدخول مجددًا في الإعدادات → Jellyfin.
+Jellyfin Sink Webhook URL (Settings -> Integrations -> Create Sink)	رابط Jellyfin Sink Webhook ‏(Settings -> Integrations -> Create Sink)
+Jellyfin Webhook (Yamtrack / Ryot / compatible)	Jellyfin Webhook ‏(Yamtrack / Ryot / متوافق)
+Jellyfin Webhook URL (from Yamtrack -> Integrations -> Jellyfin)	رابط Jellyfin Webhook (من Yamtrack -> Integrations -> Jellyfin)
+Join Room	الانضمام إلى الغرفة
+Joined Watch Together: %s	تم الانضمام إلى Watch Together: %s
+Jump back to Live edge (L)	العودة إلى حافة البث المباشر (L)
+just now	الآن
+Keep sharing finished torrent downloads until CosmiStream quits	مواصلة مشاركة تنزيلات التورنت المكتملة حتى إغلاق CosmiStream
+Kodi add-on (no ZIP)	إضافة Kodi (بدون ZIP)
+Kodi add-on (ZIP)	إضافة Kodi ‏(ZIP)
+Kodi add-on timed out after %ds.	انتهت مهلة إضافة Kodi بعد %d ث.
+Kodi Add-on ZIP (*.zip)	ملف ZIP لإضافة Kodi ‏(*.zip)
+Kodi Add-ons	إضافات Kodi
+KODI ADD-ONS	إضافات KODI
+Kodi add-ons & CloudStream plugins	إضافات Kodi وإضافات CloudStream
+Kodi plugin failed to run.	فشل تشغيل إضافة Kodi.
+Kodi Repo	مستودع Kodi
+Kodi repository (%s) · install a video plugin inside CosmiStream	مستودع Kodi ‏(%s) · ثبّت إضافة فيديو داخل CosmiStream
+Language	اللغة
+Languages	اللغات
+Last sync %s	آخر مزامنة %s
+Last sync %s  ·  %d change waiting to upload	آخر مزامنة %s  ·  تغييرات بانتظار الرفع: %d
+Last sync %s  ·  %d changes waiting to upload	آخر مزامنة %s  ·  تغييرات بانتظار الرفع: %d
+Later	لاحقًا
+Latest in %s	الأحدث في %s
+Layout	التخطيط
+Leave Room	مغادرة الغرفة
+Left Watch Together room	تمت مغادرة غرفة Watch Together
+Letterboxd username (e.g. johndoe)	اسم مستخدم Letterboxd (مثل johndoe)
+Letterboxd Username (syncs your public diary RSS feed into Library)	اسم مستخدم Letterboxd (يزامن موجز RSS العام ليومياتك مع المكتبة)
+Libraries: %s	المكتبات: %s
+Library  ·  Streams  ·  Music  ·  Photos  ·  Books	المكتبة  ·  البث  ·  الموسيقى  ·  الصور  ·  الكتب
+Libre software (GPLv3+), developed on CodeFloe	برنامج حر (GPLv3+)، مطوَّر على CodeFloe
+libtorrent peer connection limits, swarm connect boost and timeouts	حدود اتصالات الأقران في libtorrent وتعزيز الاتصال بالسرب ومُهَل الانتظار
+Lightweight self-hosted watched list — syncs watched & planned items	قائمة مشاهدة خفيفة مستضافة ذاتيًا — تزامن العناصر المُشاهَدة والمخطط لها
+Linux desktop	سطح مكتب Linux
+List	قائمة
+Live	مباشر
+Live HLS Test	اختبار HLS مباشر
+Live Preview	معاينة مباشرة
+Live preview studio with presets, contrast checker & custom colors	استوديو معاينة مباشرة مع إعدادات مسبقة ومدقق تباين وألوان مخصصة
+Live stream	بث مباشر
+Live TV & Webcams	البث المباشر وكاميرات الويب
+Load	تحميل
+Load %d more	تحميل المزيد (%d)
+Load an M3U playlist URL or upload an .m3u file above.	حمّل رابط قائمة تشغيل M3U أو ارفع ملف .m3u أعلاه.
+Load an XMLTV .xml or .xml.gz guide to show Now Playing, progress bars, and upcoming schedules.	حمّل دليل XMLTV ‏.xml أو .xml.gz لعرض ما يُعرض الآن وأشرطة التقدم والجداول القادمة.
+Load an XMLTV EPG URL or upload a .xml / .xml.gz guide	حمّل رابط XMLTV EPG أو ارفع دليل .xml / .xml.gz
+Load EPG URL	تحميل رابط EPG
+Load the best match in your first language when the stream has none in your languages	تحميل أفضل تطابق بلغتك الأولى عندما لا يحتوي البث على أي ترجمة بلغاتك
+Loaded %d channels from %s.	تم تحميل القنوات (%d) من %s.
+Loaded %d channels.	تم تحميل القنوات: %d.
+Loading	جارٍ التحميل
+Loading %d channel feeds…	جارٍ تحميل موجزات القنوات (%d)…
+Loading %d channel feed…	جارٍ تحميل موجزات القنوات (%d)…
+Loading %s	جارٍ تحميل %s
+Loading %s…	جارٍ تحميل %s…
+Loading add-ons…	جارٍ تحميل الإضافات…
+Loading biography and filmography…	جارٍ تحميل السيرة الذاتية والأعمال…
+Loading catalog from Cinemeta...	جارٍ تحميل الكتالوج من Cinemeta...
+Loading categories…	جارٍ تحميل الفئات…
+Loading channels…	جارٍ تحميل القنوات…
+Loading channel…	جارٍ تحميل القناة…
+Loading countries…	جارٍ تحميل الدول…
+Loading EPG…	جارٍ تحميل EPG…
+Loading episodes…	جارٍ تحميل الحلقات…
+Loading from Jellyfin…	جارٍ التحميل من Jellyfin…
+Loading libraries…	جارٍ تحميل المكتبات…
+Loading more episodes…	جارٍ تحميل المزيد من الحلقات…
+Loading playlist…	جارٍ تحميل قائمة التشغيل…
+Loading tracks…	جارٍ تحميل المسارات…
+Loading XMLTV TV Guide…	جارٍ تحميل دليل XMLTV التلفزيوني…
+Loading “%s”…	جارٍ تحميل “%s”…
+Loading…	جارٍ التحميل…
+Local .cs3	.cs3 محلي
+Local CloudStream .cs3 extension	إضافة CloudStream ‏.cs3 محلية
+Local file	ملف محلي
+Local Files	الملفات المحلية
+Local files	الملفات المحلية
+Local files history cleared for %s	تم مسح سجل الملفات المحلية لـ %s
+Local profile  ·  %d profile	ملف شخصي محلي  ·  الملفات الشخصية: %d
+Local profile  ·  %d profiles	ملف شخصي محلي  ·  الملفات الشخصية: %d
+Local stream	بث محلي
+Local streaming server, torrent cache, peer profile and transcode options	خادم البث المحلي وذاكرة التورنت المؤقتة وملف تعريف الأقران وخيارات تحويل الترميز
+Low	منخفض
+M3U Playlists (*.m3u, *.m3u8)	قوائم تشغيل M3U ‏(*.m3u, *.m3u8)
+macOS mirrors over AirPlay, not Miracast:\nopen Control Center → Screen Mirroring and pick your TV.	يعكس macOS الشاشة عبر AirPlay وليس Miracast:\nافتح مركز التحكم → انعكاس الشاشة واختر تلفازك.
+Made an add-on? Submit it on stremio-addons.net	صنعت إضافة؟ أرسلها إلى stremio-addons.net
+Magnet link	رابط Magnet
+Magnet link copied	تم نسخ رابط Magnet
+Main app canvas backdrop	خلفية واجهة التطبيق الرئيسية
+Manage	إدارة
+Manage profiles	إدارة الملفات الشخصية
+Manage Profiles	إدارة الملفات الشخصية
+Mark %s unwatched	تعليم %s كغير مُشاهَد
+Mark %s watched	تعليم %s كمُشاهَد
+Mark all of %s watched	تعليم كل %s كمُشاهَد
+Mark as unwatched	تعليم كغير مُشاهَد
+Mark as watched	تعليم كمُشاهَد
+Mark episode unwatched	تعليم الحلقة كغير مُشاهَدة
+Mark episode watched	تعليم الحلقة كمُشاهَدة
+Mark watched	تعليم كمُشاهَد
+Marketplace	المتجر
+Mature audiences only	للبالغين فقط
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	الحد الأقصى لمساحة القرص لذاكرة بث التورنت المؤقتة ومخزن القراءة المسبقة في mpv
+Maximum simultaneous peer connections for Custom torrent profile	الحد الأقصى لاتصالات الأقران المتزامنة لملف التورنت المخصص
+MDBList API key	مفتاح MDBList API
+MDBList API Key:	مفتاح MDBList API:
+MDBList Multi-Source Ratings	تقييمات MDBList متعددة المصادر
+Media	الوسائط
+Media Server	خادم الوسائط
+Merging video and audio	جارٍ دمج الفيديو والصوت
+Message	الرسالة
+Metadata	البيانات الوصفية
+Metadata API Keys (Stored Locally)	مفاتيح API للبيانات الوصفية (مخزنة محليًا)
+Metadata Language	لغة البيانات الوصفية
+Metadata: %s  ·  %s	البيانات الوصفية: %s  ·  %s
+Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	يتطلب انعكاس الشاشة عبر Miracast على Linux تطبيق GNOME Network Displays.\n\nثبّته من Flathub ‏(org.gnome.NetworkDisplays) أو من توزيعتك، ثم حاول مرة أخرى.
+Mirror %d	المرآة %d
+Missing	مفقود
+More	المزيد
+More from %s	المزيد من %s
+More info	مزيد من المعلومات
+More Like This	المزيد من هذا النوع
+Most-viewed uploads of this week mentioning “%s” (YouTube no longer offers a Trending feed).	أكثر المقاطع مشاهدة هذا الأسبوع التي تذكر “%s” (لم يعد YouTube يوفر موجز الرائج).
+Movie	فيلم
+Movie Details	تفاصيل الفيلم
+Movies	أفلام
+Movies & Series	أفلام ومسلسلات
+Movies (%d)	أفلام (%d)
+Movies and episodes with IMDb ids (add-on streams, downloads, Jellyfin) report play / pause / stop	الأفلام والحلقات التي لها معرّفات IMDb (مصادر الإضافات والتنزيلات وJellyfin) تُبلغ عن التشغيل / الإيقاف المؤقت / الإيقاف
+Movies, TV shows & anime tracker with PIN sign-in, two-way history & scrobbling	متتبع للأفلام والبرامج التلفزيونية والأنمي مع تسجيل الدخول برمز PIN وسجل ثنائي الاتجاه وتسجيل المشاهدة
+mpv / VLC not found	لم يُعثر على mpv / VLC
+mpv failed — trying VLC fallback…	فشل mpv — جارٍ تجربة البديل VLC…
+mpv VapourSynth Support	دعم VapourSynth في mpv
+Music	الموسيقى
+Mute	كتم الصوت
+Mute (M)	كتم الصوت (M)
+Muted	مكتوم
+My Cosmic Theme	سمتي الكونية
+My playlist	قائمة التشغيل الخاصة بي
+Name	الاسم
+Name and avatar	الاسم والصورة الرمزية
+Names can be at most 32 characters.	يجب ألا تتجاوز الأسماء 32 حرفًا.
+Names cannot contain slashes or control characters.	لا يمكن أن تحتوي الأسماء على شرطات مائلة أو أحرف تحكم.
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	إخراج HDR10/DV/HLG أصلي، أو الرجوع إلى HDR10، أو تعيين الدرجات إلى SDR
+Native Wayland window (HDR / VRR)	نافذة Wayland أصلية (HDR / VRR)
+Navigate to the folder you want to use	انتقل إلى المجلد الذي تريد استخدامه
+Navigation Layout	تخطيط التنقل
+Navigation rail & side drawers	شريط التنقل والأدراج الجانبية
+Needs ffmpeg (not found)	يحتاج إلى ffmpeg (غير موجود)
+NEEDS SETUP	يحتاج إلى إعداد
+Neither mpv nor vlc is installed (required for music playback)	لم يُثبَّت mpv ولا vlc (مطلوب لتشغيل الموسيقى)
+Network	الشبكة
+Network error	خطأ في الشبكة
+Never	أبدًا
+New alliances form as the countdown accelerates toward the core.	تتشكل تحالفات جديدة مع تسارع العد التنازلي نحو النواة.
+New Profile	ملف شخصي جديد
+New releases	الإصدارات الجديدة
+NewPipe / LibreTube JSON export or Google Takeout subscriptions.csv	تصدير JSON من NewPipe / LibreTube أو ملف subscriptions.csv من Google Takeout
+Next	التالي
+Next %s: %s	%s التالي: %s
+Next channel (PgUp / N)	القناة التالية (PgUp / N)
+Next Episode	الحلقة التالية
+Next up	التالي
+Next: %s	التالي: %s
+No	لا
+No %s receivers found. Same Wi-Fi? Or enter the IP address.	لم يُعثر على أجهزة استقبال %s. هل الجهازان على شبكة Wi-Fi نفسها؟ أو أدخل عنوان IP.
+No add-ons match this filter.	لا توجد إضافات تطابق هذا المرشح.
+No additional trackers connected	لا توجد متتبعات إضافية متصلة
+No app is set up to open this link.\n\nIt was copied to the clipboard instead.	لا يوجد تطبيق مُعدّ لفتح هذا الرابط.\n\nتم نسخه إلى الحافظة بدلًا من ذلك.
+No audio	لا يوجد صوت
+No biography available.	لا تتوفر سيرة ذاتية.
+No caching	بدون تخزين مؤقت
+No channels found in %s.	لم يُعثر على قنوات في %s.
+No channels found in that playlist.	لم يُعثر على قنوات في قائمة التشغيل تلك.
+No channels found.	لم يُعثر على قنوات.
+No channels in this list.	لا توجد قنوات في هذه القائمة.
+No channels or shows match your filter.	لا توجد قنوات أو برامج تطابق المرشح.
+No channels.	لا توجد قنوات.
+No CloudStream extensions match this filter.	لا توجد إضافات CloudStream تطابق هذا المرشح.
+No CloudStream repositories added yet	لم تُضف أي مستودعات CloudStream بعد
+No description.	لا يوجد وصف.
+No direct match for "%s" · browse inside CosmiStream	لا يوجد تطابق مباشر لـ "%s" · تصفح داخل CosmiStream
+No direct match on %s for "%s"	لا يوجد تطابق مباشر على %s لـ "%s"
+No direct streams found from %s for "%s".	لم يُعثر على مصادر بث مباشرة من %s لـ "%s".
+No downloads here	لا توجد تنزيلات هنا
+No episodes found.	لم يُعثر على حلقات.
+No episodes in this season.	لا توجد حلقات في هذا الموسم.
+No episodes on this day.	لا توجد حلقات في هذا اليوم.
+No external player command is set.\n\nSet one in Settings → Player → Command.	لم يُعيَّن أمر للمشغل الخارجي.\n\nعيّنه في الإعدادات → المشغل → الأمر.
+No history yet. Videos you play appear here (stored only on this computer).	لا يوجد سجل بعد. تظهر هنا مقاطع الفيديو التي تشغّلها (تُخزَّن على هذا الكمبيوتر فقط).
+No items returned	لم تُرجَع أي عناصر
+No libraries are shared with this user.	لا توجد مكتبات مشتركة مع هذا المستخدم.
+No libraries shared with this user	لا توجد مكتبات مشتركة مع هذا المستخدم
+No mainUrl found in %s (.cs3)	لم يُعثر على mainUrl في %s ‏(.cs3)
+No matching items	لا توجد عناصر مطابقة
+No new releases in your Library (episodes from the last %d days, movies from this or last year).	لا توجد إصدارات جديدة في مكتبتك (الحلقات من آخر %d يوم، والأفلام من هذا العام أو العام الماضي).
+No other audio tracks	لا توجد مسارات صوت أخرى
+No peers	لا يوجد أقران
+No playable streams for this title yet. Install a stream add-on in Add-ons.	لا توجد مصادر قابلة للتشغيل لهذا العنوان بعد. ثبّت إضافة بث من قسم الإضافات.
+No playlists found.	لم يُعثر على قوائم تشغيل.
+No programmes found in %s	لم يُعثر على برامج في %s
+No programmes found in EPG	لم يُعثر على برامج في EPG
+No recent uploads.	لا توجد مقاطع مرفوعة حديثًا.
+No schedule entries in this time window	لا توجد إدخالات في الجدول ضمن هذه الفترة الزمنية
+No settings match “%s”	لا توجد إعدادات تطابق “%s”
+No Snapshots	لا توجد لقطات
+No subscriptions yet. Search for a channel and press Subscribe, or import your subscriptions from NewPipe / LibreTube / Google Takeout in the Channels tab. Subscriptions stay on this computer and use each channel's public RSS feed.	لا توجد اشتراكات بعد. ابحث عن قناة واضغط اشتراك، أو استورد اشتراكاتك من NewPipe / LibreTube / Google Takeout في تبويب القنوات. تبقى الاشتراكات على هذا الكمبيوتر وتستخدم موجز RSS العام لكل قناة.
+No subtitles	بدون ترجمة
+No titles match "%s".	لا توجد عناوين تطابق "%s".
+No titles match these filters.	لا توجد عناوين تطابق هذه المرشحات.
+No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below.	لا توجد متتبعات متصلة بعد. هيّئ Trakt أو أي متتبع مفتوح المصدر مستضاف ذاتيًا / سحابي أدناه.
+No video	لا يوجد فيديو
+No video files found (supported: %s).	لم يُعثر على ملفات فيديو (المدعوم: %s).
+No video plugins found in repository	لم يُعثر على إضافات فيديو في المستودع
+No videos found.	لم يُعثر على مقاطع فيديو.
+No watch history yet. Sign in to Trakt or configure trackers in Settings, or mark titles watched.	لا يوجد سجل مشاهدة بعد. سجّل الدخول إلى Trakt أو هيّئ المتتبعات في الإعدادات، أو علّم العناوين كمُشاهَدة.
+No watched titles yet.	لا توجد عناوين مُشاهَدة بعد.
+No XMLTV EPG loaded  ·  Click EPG Setup above or click channel to watch live	لم يُحمَّل XMLTV EPG  ·  انقر إعداد EPG أعلاه أو انقر قناة لمشاهدتها مباشرة
+No XMLTV EPG loaded  ·  Click EPG Setup to add TV Guide	لم يُحمَّل XMLTV EPG  ·  انقر إعداد EPG لإضافة دليل التلفزيون
+No XMLTV schedule entries matched this channel.	لم تطابق أي إدخالات في جدول XMLTV هذه القناة.
+Non-music section	قسم غير موسيقي
+none found	لم يُعثر على شيء
+None in this stream	لا يوجد في هذا البث
+None of your enabled add-ons provide %s streams for this title.	لا توفر أي من إضافاتك المفعّلة مصادر %s لهذا العنوان.
+None yet: any Stremio add-on with the "subtitles" resource is used automatically	لا يوجد بعد: تُستخدم تلقائيًا أي إضافة Stremio تحتوي على المورد "subtitles"
+Not a YouTube video link	ليس رابط فيديو YouTube
+Not armed	غير مفعّل
+Not available in the Flatpak sandbox: install the official binary	غير متاح في بيئة Flatpak المعزولة: ثبّت الملف التنفيذي الرسمي
+Not connected	غير متصل
+Not connected. Sign in to browse and play your Jellyfin libraries.	غير متصل. سجّل الدخول لتصفح مكتبات Jellyfin وتشغيلها.
+Not found on PATH	غير موجود في PATH
+Not found on the Jellyfin server (HTTP 404)	غير موجود على خادم Jellyfin ‏(HTTP 404)
+Not found: downloads fall back to single-file formats (install ffmpeg for full quality)	غير موجود: تعود التنزيلات إلى صيغ الملف الواحد (ثبّت ffmpeg للجودة الكاملة)
+Not isolated	غير معزول
+Not sandboxed: add-ons and plugins run with your user's permissions (%s). Install bubblewrap (bwrap) to isolate them.	غير معزول: تعمل الإضافات بصلاحيات مستخدمك (%s). ثبّت bubblewrap (bwrap) لعزلها.
+Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template	غير معيّن — اختر برنامج .vpy أو أنشئ قالب NVIDIA RTX VSR الأولي
+Not signed in to Trakt	لم يتم تسجيل الدخول إلى Trakt
+Not watched	غير مُشاهَد
+Nothing downloaded yet	لم يُنزَّل شيء بعد
+Nothing found.	لم يُعثر على شيء.
+Nothing here yet for %s. Add titles with the + button or sync Trakt / trackers.	لا يوجد شيء هنا بعد لـ %s. أضف عناوين بزر + أو زامن Trakt / المتتبعات.
+Nothing saved yet. Use “Watch later” on a video page.	لم يُحفظ شيء بعد. استخدم “المشاهدة لاحقًا” في صفحة الفيديو.
+Nothing to play in:\n%s	لا يوجد ما يمكن تشغيله في:\n%s
+Nothing to show.	لا يوجد ما يُعرض.
+Now	الآن
+Now: %s	الآن: %s
+Now: %s    ·    Next: %s	الآن: %s    ·    التالي: %s
+NVIDIA / NEURAL UPSCALING	NVIDIA / التكبير العصبي
+Off	إيقاف
+Official channels, no account · plays in CosmiStream · SponsorBlock	قنوات رسمية، بدون حساب · يُشغَّل في CosmiStream · SponsorBlock
+Official full episodes from verified YouTube channels	حلقات كاملة رسمية من قنوات YouTube موثقة
+Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed	إضافة Stremio رسمية (opensubtitles-v3.strem.io)، لا حاجة إلى حساب أو مفتاح
+Official upload · plays in CosmiStream	رفع رسمي · يُشغَّل في CosmiStream
+OK	موافق
+On	تشغيل
+On a windswept island at the edge of reality, a strange traveler offers a chance to live any life across infinite worlds.	على جزيرة تعصف بها الرياح عند حافة الواقع، يعرض مسافر غريب فرصة عيش أي حياة عبر عوالم لا نهائية.
+Online	متصل
+Online Subtitles	الترجمة عبر الإنترنت
+Online subtitles	الترجمة عبر الإنترنت
+Online subtitles from Stremio subtitle add-ons, in your languages	ترجمات عبر الإنترنت من إضافات الترجمة في Stremio، بلغاتك
+Open	فتح
+Open %s	فتح %s
+Open a video file (Ctrl+O)	فتح ملف فيديو (Ctrl+O)
+Open channel	فتح القناة
+Open containing folder	فتح المجلد الحاوي
+Open file	فتح ملف
+Open file...	فتح ملف...
+Open file…	فتح ملف…
+Open Folder	فتح المجلد
+Open folder	فتح المجلد
+Open in external player	فتح في مشغل خارجي
+Open Installer	فتح المثبّت
+Open Magnet Link	فتح رابط Magnet
+Open on CodeFloe	فتح على CodeFloe
+Open on youtube.com	فتح على youtube.com
+Open Picker	فتح المنتقي
+Open Releases	فتح الإصدارات
+Open sample	فتح العينة
+Open sample stream in browser	فتح بث العينة في المتصفح
+Open Theme Studio	فتح استوديو السمات
+Open trakt.tv	فتح trakt.tv
+Open video file	فتح ملف فيديو
+Open Web	فتح الويب
+Open with	فتح باستخدام
+Opened %s	تم فتح %s
+Opened %s (saved in %s)	تم فتح %s (محفوظ في %s)
+Opened %s in external Kodi	تم فتح %s في Kodi الخارجي
+Opening Credits	شارة البداية
+Opening stream…	جارٍ فتح البث…
+Opens streams in this application. Trakt scrobbling, resume and Up Next only work in the built-in player	يفتح البث في هذا التطبيق. تسجيل المشاهدة في Trakt والاستئناف والتالي تعمل فقط في المشغل المدمج
+OpenSubtitles v3 and installed subtitle add-ons	OpenSubtitles v3 وإضافات الترجمة المثبتة
+Optional Bearer token	رمز Bearer اختياري
+Optional — leave blank for syncplay.pl	اختياري — اتركه فارغًا لاستخدام syncplay.pl
+Optional: CosmiStream has its own app. A PKCE app needs no secret.	اختياري: لدى CosmiStream تطبيقه الخاص. لا يحتاج تطبيق PKCE إلى سر.
+Optional: paste existing Access Token	اختياري: الصق رمز وصول موجودًا
+Optional: Ryot API / Auth Token (for GraphQL history pull)	اختياري: رمز Ryot API / المصادقة (لسحب السجل عبر GraphQL)
+Options	الخيارات
+or drop videos here	أو أفلت مقاطع الفيديو هنا
+Or JWT Token	أو رمز JWT
+Or paste an existing JWT token	أو الصق رمز JWT موجودًا
+Origin Country	بلد المنشأ
+Original	الأصلي
+Original Language	اللغة الأصلية
+original quality	الجودة الأصلية
+Original-Language Artwork Fallback	الرجوع إلى صور اللغة الأصلية
+Other	أخرى
+OTHER	أخرى
+Output	الإخراج
+Parallel Downloads	التنزيلات المتوازية
+Parallel frame requests sent to VapourSynth (auto matches CPU/GPU pipeline)	طلبات الإطارات المتوازية المرسلة إلى VapourSynth (التلقائي يطابق مسار المعالج/المعالج الرسومي)
+Parental guidance suggested	يُنصح بإرشاد الوالدين
+Parents strongly cautioned · 13+	تحذير شديد للوالدين · 13+
+Parents strongly cautioned · 14+	تحذير شديد للوالدين · 14+
+Part-time	بدوام جزئي
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	تمرير الصوت متعدد القنوات (5.1 / 7.1) بدلًا من دمجه إلى ستيريو
+Password	كلمة المرور
+Paste a shared CosmiStream palette	الصق لوحة ألوان CosmiStream مشتركة
+Paste the code from trakt.tv	الصق الرمز من trakt.tv
+Paste the HTTPS URL of a Stremio-compatible addon manifest.	الصق رابط HTTPS لبيان إضافة متوافقة مع Stremio.
+Paste Theme JSON to Import	الصق JSON السمة لاستيرادها
+Pasted link	رابط ملصق
+Pause	إيقاف مؤقت
+Pause playback when minimized	إيقاف التشغيل مؤقتًا عند التصغير
+Pause rotation	إيقاف التدوير مؤقتًا
+Paused	متوقف مؤقتًا
+Payload Format	صيغة الحمولة
+Per-Episode Ratings	تقييمات الحلقات
+Person	شخص
+Personal API Key (from mdblist.com/preferences)	مفتاح API الشخصي (من mdblist.com/preferences)
+Personal HTTPS media source	مصدر وسائط شخصي عبر HTTPS
+Personalize a local profile with its own library, watch history and avatar	خصّص ملفًا شخصيًا محليًا بمكتبته وسجل مشاهدته وصورته الرمزية الخاصة
+Pick a folder and enter a file name	اختر مجلدًا وأدخل اسم ملف
+Pick a stream from the Streams list	اختر بثًا من قائمة المصادر
+Pick a stream from the Streams list after choosing an episode.\nIf it's empty, install a stream add-on under Add-ons.	اختر بثًا من قائمة المصادر بعد اختيار حلقة.\nإذا كانت فارغة، ثبّت إضافة بث من قسم الإضافات.
+Pick a stream from the Streams list.\nIf it's empty, install a stream add-on under Add-ons.	اختر بثًا من قائمة المصادر.\nإذا كانت فارغة، ثبّت إضافة بث من قسم الإضافات.
+Pick an episode to search your add-ons for streams.	اختر حلقة للبحث في إضافاتك عن مصادر البث.
+Pick any custom colour	اختر أي لون مخصص
+Pick or override metadata provider for this title	اختر مزود البيانات الوصفية لهذا العنوان أو تجاوزه
+Pick who's watching on this device	اختر من يشاهد على هذا الجهاز
+Picture-in-Picture	صورة داخل صورة
+Picture-in-Picture (P)	صورة داخل صورة (P)
+Pictures	الصور
+PIN timed out. Try again.	انتهت مهلة رمز PIN. حاول مجددًا.
+Play	تشغيل
+Play / pause	تشغيل / إيقاف مؤقت
+Play / pause (Space)	تشغيل / إيقاف مؤقت (Space)
+Play a direct HLS/MP4 live stream URL	تشغيل رابط بث مباشر HLS/MP4
+Play a direct live stream URL	تشغيل رابط بث مباشر
+Play a Local File	تشغيل ملف محلي
+Play a video file from this computer (Ctrl+O)	تشغيل ملف فيديو من هذا الكمبيوتر (Ctrl+O)
+Play album	تشغيل الألبوم
+Play all	تشغيل الكل
+Play audio only	تشغيل الصوت فقط
+Play from the beginning	التشغيل من البداية
+Play now	تشغيل الآن
+Play S%d E%d	تشغيل S%d E%d
+Play Special %d	تشغيل الحلقة الخاصة %d
+Play while downloading	التشغيل أثناء التنزيل
+Play, pause, seek and quick room chat stay synced automatically for everyone in the room	يبقى التشغيل والإيقاف المؤقت والانتقال والدردشة السريعة متزامنة تلقائيًا لكل من في الغرفة
+Play: %s	تشغيل: %s
+Playback	التشغيل
+Playback failed	فشل التشغيل
+Playback speed	سرعة التشغيل
+Player	المشغل
+Player controls	عناصر التحكم في المشغل
+Playing	قيد التشغيل
+Playing in %d s	التشغيل خلال %d ث
+playing in mpv's window	يُشغَّل في نافذة mpv
+Playing in native Wayland mpv window	يُشغَّل في نافذة mpv أصلية على Wayland
+Playing in the mpv window	يُشغَّل في نافذة mpv
+Playing in VLC (fallback)	يُشغَّل في VLC (بديل)
+Playing with VLC (fallback)…	جارٍ التشغيل باستخدام VLC (بديل)…
+Playing with VLC…	جارٍ التشغيل باستخدام VLC…
+Playing “%s” in %s	جارٍ تشغيل “%s” في %s
+Playlist	قائمة التشغيل
+Playlist cleared.	تم مسح قائمة التشغيل.
+Playlists	قوائم التشغيل
+Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).	يرجى اختيار مجلد خارج مجلدات ذاكرة CosmiStream المؤقتة والإعدادات\n(تُمسح ذاكرة البث المؤقتة عند الخروج).
+Please enter a name.	يرجى إدخال اسم.
+Please enter a theme name.	يرجى إدخال اسم السمة.
+Please enter the add-on's manifest URL.	يرجى إدخال رابط بيان الإضافة.
+Please restart CosmiStream manually (%s).	يرجى إعادة تشغيل CosmiStream يدويًا (%s).
+Plugin %s was modified after it was installed (SHA-256 mismatch). Remove and reinstall it.	عُدّلت الإضافة %s بعد تثبيتها (عدم تطابق SHA-256). أزِلها وأعد تثبيتها.
+Plugin returned an error	أرجعت الإضافة خطأ
+Plugin sandbox	عزل الإضافات
+Pluto TV  ·  Live	Pluto TV  ·  مباشر
+Political plots and a galaxy-wide journey.	مؤامرات سياسية ورحلة عبر المجرة.
+Popular	الشائع
+Popular Movies	الأفلام الشائعة
+Popular Series	المسلسلات الشائعة
+Popular this week	الشائع هذا الأسبوع
+Popular videos need yt-dlp.	تحتاج مقاطع الفيديو الشائعة إلى yt-dlp.
+Portuguese (Brazil)	البرتغالية (البرازيل)
+Poster / Artwork Provider	مزود الملصقات / الصور
+Preferences	التفضيلات
+Preferred Languages	اللغات المفضلة
+Preferred locale for titles, descriptions & localized posters	اللغة المفضلة للعناوين والأوصاف والملصقات المترجمة
+Preferred metadata & episode mapping source for anime	المصدر المفضل للبيانات الوصفية وربط الحلقات للأنمي
+Preferred subtitle languages, first is used for auto-load	لغات الترجمة المفضلة، تُستخدم الأولى للتحميل التلقائي
+Preparing %s…	جارٍ تجهيز %s…
+Preparing stream…	جارٍ تجهيز البث…
+Pressing Esc while fullscreen exits fullscreen before closing the player	الضغط على Esc أثناء ملء الشاشة يخرج من ملء الشاشة قبل إغلاق المشغل
+PREVIEW  ·  %s	معاينة  ·  %s
+Preview / recap	معاينة / ملخص
+Previous	السابق
+Previous channel (PgDn / P)	القناة السابقة (PgDn / P)
+Primary Accent	لون التمييز الأساسي
+Primary buttons, active badges & glow	الأزرار الأساسية والشارات النشطة والتوهج
+Primary headings & body typography	العناوين الرئيسية ونص المحتوى
+Primary metadata providers, language fallback and artwork	مزودو البيانات الوصفية الأساسيون والرجوع اللغوي والصور
+Primary Providers	المزودون الأساسيون
+Privacy	الخصوصية
+Processing…	جارٍ المعالجة…
+Profile Name	اسم الملف الشخصي
+Profile Picker	منتقي الملف الشخصي
+Profiles	الملفات الشخصية
+Profiles are stored locally on this device	تُخزَّن الملفات الشخصية محليًا على هذا الجهاز
+Profiles on this device	الملفات الشخصية على هذا الجهاز
+Project	المشروع
+Provider API Keys (Optional)	مفاتيح API للمزودين (اختياري)
+Public server (syncplay.pl:8999) or your own self-hosted Syncplay instance	خادم عام (syncplay.pl:8999) أو نسخة Syncplay المستضافة ذاتيًا الخاصة بك
+Python 3 is required to run Kodi add-ons inside CosmiStream (python3 was not found on PATH).	يلزم Python 3 لتشغيل إضافات Kodi داخل CosmiStream (لم يُعثر على python3 في PATH).
+Quality	الجودة
+Quality: %s	الجودة: %s
+Queued	في قائمة الانتظار
+Quit on close	الخروج عند الإغلاق
+Random	عشوائي
+Randomize	توليد عشوائي
+Rating	التقييم
+Rating sources and catalog enrichment	مصادر التقييم وإثراء الكتالوج
+RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider	RatingPosterDB (RPDB) أو TMDB أو Fanart.tv أو مطابقة المزود الأساسي
+Ratings	التقييمات
+Re-checked streaming server status	تمت إعادة التحقق من حالة خادم البث
+Re-register	إعادة التسجيل
+Read Kodi movie/episode libraries and cast playback.	قراءة مكتبات الأفلام/الحلقات في Kodi وإرسال التشغيل إليه.
+Reading %s…	جارٍ قراءة %s…
+Ready	جاهز
+Ready to download and automatically install %s.	جاهز لتنزيل %s وتثبيته تلقائيًا.
+Ready to sync on next playback	جاهز للمزامنة عند التشغيل التالي
+Recap	ملخص
+Recent	الأخيرة
+Recently Opened Files	الملفات المفتوحة مؤخرًا
+Refresh	تحديث
+Relaunch Now	إعادة التشغيل الآن
+Relaunch now to start using the new version.	أعد التشغيل الآن لبدء استخدام الإصدار الجديد.
+Release Info	معلومات الإصدار
+Reload	إعادة التحميل
+Remove	إزالة
+Remove Custom	إزالة المخصص
+Remove from Library	إزالة من المكتبة
+Remove from list (keep the file)	إزالة من القائمة (الاحتفاظ بالملف)
+Remove from Local files	إزالة من الملفات المحلية
+Remove from Watch later	إزالة من المشاهدة لاحقًا
+Remove local search queries from this session	إزالة استعلامات البحث المحلية من هذه الجلسة
+Remove Photo	إزالة الصورة
+Removed %s	تمت إزالة %s
+Removing…	جارٍ الإزالة…
+Report an Issue	الإبلاغ عن مشكلة
+Repository couldn't be reached	تعذر الوصول إلى المستودع
+Requesting Simkl PIN…	جارٍ طلب رمز PIN من Simkl…
+Rescan	إعادة الفحص
+Reset to Active	إعادة التعيين إلى النشطة
+Reset to Auto	إعادة التعيين إلى التلقائي
+Resolving %s…	جارٍ حل %s…
+Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\nCurrent local library, profiles and settings will be replaced.	استعادة نسخة %s الاحتياطية (v%s)؟\n\nالملفات الشخصية: %d  ·  المكتبة: %d  ·  المُشاهَد: %d  ·  الإضافات: %d\n\nستُستبدل المكتبة المحلية والملفات الشخصية والإعدادات الحالية.
+Restore (%d)…	استعادة (%d)…
+Restore Auto-Backup	استعادة نسخة احتياطية تلقائية
+Restore CosmiStream Backup	استعادة نسخة CosmiStream الاحتياطية
+Restore File…	استعادة ملف…
+Restore from File	الاستعادة من ملف
+Restore from one of the local automatic snapshots in %s	الاستعادة من إحدى اللقطات التلقائية المحلية في %s
+Restored %d CloudStream plugin from backup	إضافات CloudStream المستعادة من النسخة الاحتياطية: %d
+Restored %d CloudStream plugins from backup	إضافات CloudStream المستعادة من النسخة الاحتياطية: %d
+Restricted · under 17 with a parent	مقيّد · دون 17 عامًا برفقة أحد الوالدين
+Results for "%s"	نتائج "%s"
+Results for “%s”	نتائج “%s”
+Resume	استئناف
+Resume %s	استئناف %s
+Resume from %s	الاستئناف من %s
+Resume points and next episodes from Trakt as a Home row	نقاط الاستئناف والحلقات التالية من Trakt كصف في الرئيسية
+Resume rotation	استئناف التدوير
+Retry	إعادة المحاولة
+Retrying: %s	إعادة المحاولة: %s
+Retrying…	جارٍ إعادة المحاولة…
+Return to Desktop UI (Ctrl+Shift+T)	العودة إلى واجهة سطح المكتب (Ctrl+Shift+T)
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history pull	أنشئ متتبعك الخاص — تسجيل المشاهدة عبر Jellyfin sink + سحب السجل عبر GraphQL اختياريًا
+Room Name	اسم الغرفة
+Room name (share with friends on PC or Android/TV)	اسم الغرفة (شاركه مع الأصدقاء على الكمبيوتر أو Android/TV)
+Rotten Tomatoes Audience Score: %s	تقييم الجمهور في Rotten Tomatoes: %s
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Tomatometer في Rotten Tomatoes: %s · طازج معتمد
+Rotten Tomatoes Tomatometer: %s · Fresh	Tomatometer في Rotten Tomatoes: %s · طازج
+Rotten Tomatoes Tomatometer: %s · Rotten	Tomatometer في Rotten Tomatoes: %s · فاسد
+RPDB API Key:	مفتاح RPDB API:
+Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)	تشغيل برنامج مرشح .vpy المحدد أثناء التشغيل (مثل NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)
+Running %s inside CosmiStream…	جارٍ تشغيل %s داخل CosmiStream…
+Runtime	المدة
+Sandbox disabled (%s). Add-ons and plugins run with your user's permissions.	العزل معطّل (%s). تعمل الإضافات بصلاحيات مستخدمك.
+Saturation	التشبع
+Save	حفظ
+Save & Apply Theme	حفظ السمة وتطبيقها
+Save Changes	حفظ التغييرات
+Save Keys	حفظ المفاتيح
+Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file. It includes add-on configuration keys (e.g. debrid) — keep it private	احفظ الملفات الشخصية والمكتبة وحالة المشاهدة والسمات والإضافات والإعدادات في ملف JSON محمول. يتضمن مفاتيح إعدادات الإضافات (مثل debrid) — احتفظ به بشكل خاص
+Save Token	حفظ الرمز
+Saved on this device	محفوظ على هذا الجهاز
+Saving Ryot configuration…	جارٍ حفظ إعدادات Ryot…
+Sci-Fi	خيال علمي
+Screen mirroring (Miracast)…	انعكاس الشاشة (Miracast)…
+Screenshot	لقطة شاشة
+Screenshot (S)	لقطة شاشة (S)
+Screenshot failed	فشل التقاط الشاشة
+Screenshot failed: %s	فشل التقاط الشاشة: %s
+Screenshot saved to %s	تم حفظ لقطة الشاشة في %s
+Scrobble what you watch, sync history, watchlist and resume points	سجّل ما تشاهده وزامن السجل وقائمة المشاهدة ونقاط الاستئناف
+Scrobbling	تسجيل المشاهدة
+Scroll left	التمرير لليسار
+Scroll right	التمرير لليمين
+Search add-ons…	البحث في الإضافات…
+Search addons	البحث في الإضافات
+Search categories	البحث في الفئات
+Search channels or shows	البحث في القنوات أو البرامج
+Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)	ابحث في القنوات · Enter أو انقر للتبديل  (السابق/التالي: PgDn/PgUp أو P/N · مباشر: L)
+Search countries	البحث في الدول
+Search failed: %s	فشل البحث: %s
+Search or paste link	ابحث أو الصق رابطًا
+Search settings	البحث في الإعدادات
+Search sources	البحث في المصادر
+Search YouTube	البحث في YouTube
+Searching %d add-on for streams...	جارٍ البحث عن مصادر في الإضافات (%d)...
+Searching %d add-ons for streams...	جارٍ البحث عن مصادر في الإضافات (%d)...
+Searching %s…	جارٍ البحث في %s…
+Searching needs yt-dlp.	يحتاج البحث إلى yt-dlp.
+Searching your network…	جارٍ البحث في شبكتك…
+Searching “%s”…	جارٍ البحث عن “%s”…
+Searching…	جارٍ البحث…
+Season	الموسم
+Season %d	الموسم %d
+Seasons	المواسم
+Secondary Accent	لون التمييز الثانوي
+Secondary tags, gradients & highlights	الوسوم الثانوية والتدرجات والإبرازات
+Seconds before automatically playing the next episode	الثواني قبل التشغيل التلقائي للحلقة التالية
+See All	عرض الكل
+Seed After Download	البذر بعد التنزيل
+Seeding	جارٍ البذر
+Seekable	قابل للانتقال
+Seeking	جارٍ الانتقال
+Seeking…	جارٍ الانتقال…
+Select a file or drag & drop it anywhere in this window	اختر ملفًا أو اسحبه وأفلته في أي مكان في هذه النافذة
+Select a profile to rename or remove it	اختر ملفًا شخصيًا لإعادة تسميته أو إزالته
+Select an Option	اختر خيارًا
+Select Folder	اختيار المجلد
+Select Letterboxd watched.csv or diary.csv	اختر ملف watched.csv أو diary.csv من Letterboxd
+Select Letterboxd watchlist.csv	اختر ملف watchlist.csv من Letterboxd
+Select VapourSynth Filter (.vpy)	اختر مرشح VapourSynth ‏(.vpy)
+Self-hosted all-in-one tracker — real-time scrobbling via Jellyfin webhook URL	متتبع شامل مستضاف ذاتيًا — تسجيل مشاهدة فوري عبر رابط Jellyfin webhook
+Self-hosted movie/TV tracker with full IMDb history & watchlist sync	متتبع أفلام/تلفزيون مستضاف ذاتيًا مع مزامنة كاملة لسجل IMDb وقائمة المشاهدة
+Self-promotion	ترويج ذاتي
+Send	إرسال
+Send a generic name instead of the title to the Syncplay server and room members	إرسال اسم عام بدلًا من العنوان إلى خادم Syncplay وأعضاء الغرفة
+Send play/pause/stop & watched events to any self-hosted server, Home Assistant or n8n	إرسال أحداث التشغيل/الإيقاف المؤقت/الإيقاف والمشاهدة إلى أي خادم مستضاف ذاتيًا أو Home Assistant أو n8n
+Separate mpv window	نافذة mpv منفصلة
+Separate window	نافذة منفصلة
+Series	مسلسلات
+Series (%d)	مسلسلات (%d)
+Server	الخادم
+Server (Syncplay host:port)	الخادم (مضيف Syncplay:المنفذ)
+Server address	عنوان الخادم
+Server options	خيارات الخادم
+Server Password	كلمة مرور الخادم
+Server password (optional, blank for syncplay.pl)	كلمة مرور الخادم (اختيارية، اتركها فارغة لـ syncplay.pl)
+Server URL	رابط الخادم
+Server URL (optional, for pulling watched history into Library)	رابط الخادم (اختياري، لسحب سجل المشاهدة إلى المكتبة)
+Server, room name and display name are required	الخادم واسم الغرفة والاسم المعروض مطلوبة
+Server: %s	الخادم: %s
+Session Status	حالة الجلسة
+Set as Default	تعيين كافتراضي
+Setting up CloudStream support (one-time download %d/%d)…	جارٍ إعداد دعم CloudStream (تنزيل لمرة واحدة %d/%d)…
+Settings → Player.	الإعدادات → المشغل.
+Shader preset: %s	الإعداد المسبق للمظلل: %s
+Share, cast & open externally	مشاركة وإرسال وفتح خارجيًا
+SHARPENING (1:1)	الحدة (1:1)
+Show	عرض
+Show Details	عرض التفاصيل
+Show estimated dislikes (asks returnyoutubedislikeapi.com, a third party)	عرض عدد عدم الإعجاب التقديري (يستعلم من returnyoutubedislikeapi.com، طرف ثالث)
+Show hidden	عرض المخفي
+Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages	عرض تقييمات IMDb وRotten Tomatoes وMetacritic في صفحات التفاصيل
+Show Less	عرض أقل
+Show More	عرض المزيد
+Show More (%d left)	عرض المزيد (المتبقي: %d)
+Show skip button	عرض زر التخطي
+Show the Up Next card and auto-advance to the next episode	عرض بطاقة التالي والانتقال تلقائيًا إلى الحلقة التالية
+Show time left / total	عرض الوقت المتبقي / الإجمالي
+Shown to other members in the room and in chat notices	يظهر للأعضاء الآخرين في الغرفة وفي إشعارات الدردشة
+Side Rail	الشريط الجانبي
+Sidebar	الشريط الجانبي
+Sign in	تسجيل الدخول
+Sign in & Sync	تسجيل الدخول والمزامنة
+Sign in to Trakt	تسجيل الدخول إلى Trakt
+Sign out	تسجيل الخروج
+Sign-in cancelled	تم إلغاء تسجيل الدخول
+Sign-in was cancelled. You can close this tab and return to CosmiStream.	تم إلغاء تسجيل الدخول. يمكنك إغلاق هذا التبويب والعودة إلى CosmiStream.
+Signature verified · applying update automatically (this may take a few seconds)	تم التحقق من التوقيع · جارٍ تطبيق التحديث تلقائيًا (قد يستغرق بضع ثوانٍ)
+Signed in	تم تسجيل الدخول
+Signed in as %s	تم تسجيل الدخول باسم %s
+Signed in as %s on %s (%s)	تم تسجيل الدخول باسم %s على %s ‏(%s)
+Signed in to Trakt. You can close this tab and return to CosmiStream.	تم تسجيل الدخول إلى Trakt. يمكنك إغلاق هذا التبويب والعودة إلى CosmiStream.
+Signing in to Watcharr…	جارٍ تسجيل الدخول إلى Watcharr…
+Signing in…	جارٍ تسجيل الدخول…
+Simkl App Client ID	معرّف عميل تطبيق Simkl
+Sintel trailer (loop)	إعلان Sintel التشويقي (تكرار)
+Skip	تخطي
+Skip %s	تخطي %s
+Skip automatically	التخطي تلقائيًا
+Skip Credits	تخطي الشارة
+Skip Intro	تخطي المقدمة
+Skip Recap	تخطي الملخص
+Skip Segments	تخطي المقاطع
+Skip to the end of the intro chapter (I)	التخطي إلى نهاية فصل المقدمة (I)
+Skipped %s	تم تخطي %s
+Skipped intro	تم تخطي المقدمة
+Slim icon rail on the left or a top navigation bar (Desktop mode)	شريط أيقونات رفيع على اليسار أو شريط تنقل علوي (وضع سطح المكتب)
+SNI Bypass	تجاوز SNI
+Soft	ناعم
+Software (CPU)	برمجي (CPU)
+Solid	صلب
+Something went wrong (%s)	حدث خطأ ما (%s)
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION ‏(نمط XR)
+Source	المصدر
+Source Code	الشيفرة المصدرية
+Source Name:	اسم المصدر:
+Source: %s	المصدر: %s
+Sources	المصادر
+Sources & Add-ons	المصادر والإضافات
+Specials	الحلقات الخاصة
+Speed	السرعة
+Speed %s	السرعة %s
+Speed 1×	السرعة 1×
+Split TLS hello for CloudStream sites	تقسيم رسالة TLS hello لمواقع CloudStream
+SponsorBlock category “%s”	فئة SponsorBlock “%s”
+Standard desktop layout or 10-foot TV cinema mode (Ctrl+Shift+T)	تخطيط سطح المكتب القياسي أو وضع السينما التلفزيوني (Ctrl+Shift+T)
+Start buffer	مخزن البدء
+Start casting	بدء الإرسال
+Start over	البدء من جديد
+Starter Palettes	لوحات ألوان أولية
+Starting	جارٍ البدء
+Starting %s...	جارٍ بدء %s...
+Starting CloudStream plugin sandbox…	جارٍ بدء بيئة إضافات CloudStream المعزولة…
+Starting download of %s...	جارٍ بدء تنزيل %s...
+Starting player…	جارٍ بدء المشغل…
+Starting torrent engine…	جارٍ بدء محرك التورنت…
+Starting yt-dlp	جارٍ بدء yt-dlp
+State	الحالة
+Status	الحالة
+Stop casting	إيقاف الإرسال
+Stop music	إيقاف الموسيقى
+Stop watching	إيقاف المشاهدة
+Stop watching (remove from this row)	إيقاف المشاهدة (إزالة من هذا الصف)
+Storage	التخزين
+Store personal TMDB, TheTVDB, MDBList or RPDB keys locally	تخزين مفاتيح TMDB أو TheTVDB أو MDBList أو RPDB الشخصية محليًا
+Stored credentials	بيانات الاعتماد المخزنة
+Stream	بث
+Stream details	تفاصيل البث
+Stream this torrent?\n\nName: %s\nInfo hash: %s\nTrackers: %d\n\nBitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	بث هذا التورنت؟\n\nالاسم: %s\nبصمة المعلومات: %s\nالمتتبعات: %d\n\nBitTorrent شبكة نظير إلى نظير: سيرى الأقران الآخرون والمتتبعات عنوان IP الخاص بك (استخدم VPN إذا كان ذلك يهمك).
+Stream torrent	بث التورنت
+Stream URL	رابط البث
+Streaming	البث
+Streaming HTTPS endpoint	نقطة نهاية HTTPS للبث
+Streaming quality (lower values transcode on the server)	جودة البث (القيم الأقل يُحوَّل ترميزها على الخادم)
+Streaming server	خادم البث
+Streams	مصادر البث
+Stremio Addons	إضافات Stremio
+Stremio community & official add-ons plus Kodi's official add-on repository	إضافات Stremio المجتمعية والرسمية بالإضافة إلى مستودع إضافات Kodi الرسمي
+Stremio Link Recognition	التعرف على روابط Stremio
+Submit	إرسال
+Subscribe	اشتراك
+Subscribed	مشترك
+Subscribed to %s	تم الاشتراك في %s
+Subscriptions	الاشتراكات
+Subscriptions (*.json, *.csv, *.opml, *.xml)	الاشتراكات (*.json, *.csv, *.opml, *.xml)
+Subtitle	الترجمة
+Subtitle %d	الترجمة %d
+Subtitle delay	تأخير الترجمة
+Subtitle delay %s	تأخير الترجمة %s
+Subtitle delay 0 ms	تأخير الترجمة 0 ms
+Subtitles	الترجمة
+Subtitles loaded: %s	تم تحميل الترجمة: %s
+Subtitles loaded: %s (%s)	تم تحميل الترجمة: %s ‏(%s)
+Subtitles off	الترجمة متوقفة
+Subtitles: %s	الترجمة: %s
+Subtitles: %s (%s)	الترجمة: %s ‏(%s)
+Suitable for all children	مناسب لجميع الأطفال
+Summary	الملخص
+Surround sound	صوت محيطي
+Swarm	السرب
+Switch	تبديل
+Switch the filter to see the others.	بدّل المرشح لرؤية الباقي.
+Switch to %s	التبديل إلى %s
+Switch to Desktop UI (Ctrl+Shift+T)	التبديل إلى واجهة سطح المكتب (Ctrl+Shift+T)
+Switch to TV UI (Ctrl+Shift+T)	التبديل إلى واجهة التلفزيون (Ctrl+Shift+T)
+Switching	جارٍ التبديل
+Switching to %s	التبديل إلى %s
+Switching to %s…	جارٍ التبديل إلى %s…
+Sync	مزامنة
+Sync & Ratings	المزامنة والتقييمات
+Sync all now	مزامنة الكل الآن
+Sync now	مزامنة الآن
+Sync Status	حالة المزامنة
+Sync your public Letterboxd diary RSS feed by username, or import watched/watchlist CSV	زامن موجز RSS العام ليوميات Letterboxd باسم المستخدم، أو استورد CSV للمُشاهَد/قائمة المشاهدة
+Sync · %s (%d)	مزامنة · %s ‏(%d)
+Synced  ·  Last sync %s  ·  %d history titles cached	متزامن  ·  آخر مزامنة %s  ·  عناوين السجل المخزنة: %d
+Syncing trackers…	جارٍ مزامنة المتتبعات…
+Syncing…	جارٍ المزامنة…
+Syncplay Room	غرفة Syncplay
+Syncplay Server	خادم Syncplay
+TBA	يُعلن لاحقًا
+Teaser	إعلان تمهيدي
+Test connection	اختبار الاتصال
+Test Streams	اختبار البث
+Text Color	لون النص
+Text Size	حجم النص
+Text, icons and spacing	النص والأيقونات والمسافات
+That doesn't look like a file on this computer.	لا يبدو هذا ملفًا على هذا الكمبيوتر.
+That doesn't look like a Trakt client ID	لا يبدو هذا معرّف عميل Trakt
+That doesn't look like an IP address or host name.	لا يبدو هذا عنوان IP أو اسم مضيف.
+That file could not be read as an image.	تعذرت قراءة ذلك الملف كصورة.
+That magnet link has no BitTorrent info hash.	لا يحتوي رابط Magnet هذا على بصمة معلومات BitTorrent.
+The Chromecast could not play this stream (unsupported format or unreachable URL)	تعذر على Chromecast تشغيل هذا البث (صيغة غير مدعومة أو رابط يتعذر الوصول إليه)
+The Chromecast did not accept the stream	لم يقبل Chromecast البث
+The Chromecast did not start its media player	لم يبدأ Chromecast مشغل الوسائط الخاص به
+The Chromecast refused the stream (%s)	رفض Chromecast البث (%s)
+The full-screen “Who's watching?” screen	شاشة “من يشاهد؟” بملء الشاشة
+The season finale converges on the truth hidden since the beginning.	تلتقي خيوط خاتمة الموسم عند الحقيقة المخفية منذ البداية.
+The signed download is verified, then CosmiStream updates in place and offers a relaunch.	يُتحقق من التنزيل الموقّع، ثم يُحدَّث CosmiStream في مكانه ويعرض إعادة التشغيل.
+The stream could not be played (%s).\n\nThe broadcast or server may be offline, or VLC is not installed for fallback.	تعذر تشغيل البث (%s).\n\nقد يكون البث أو الخادم غير متصل، أو أن VLC غير مثبت كبديل.
+The stream could not be played (%s: %s).	تعذر تشغيل البث (%s: %s).
+The stream could not be played (mpv: %s; VLC fallback: %s).	تعذر تشغيل البث (mpv: %s؛ البديل VLC: %s).
+The torrent engine failed to load: %s	فشل تحميل محرك التورنت: %s
+Theme Name	اسم السمة
+Theme Presets	إعدادات السمات المسبقة
+Theme Studio	استوديو السمات
+Themes	السمات
+TheTVDB API Key:	مفتاح TheTVDB API:
+Third-party Add-ons	إضافات الجهات الخارجية
+This album has no tracks.	لا يحتوي هذا الألبوم على مسارات.
+This channel has no public videos.	لا تحتوي هذه القناة على مقاطع فيديو عامة.
+This CosmiStream build has no CloudStream plugin runtime	لا يحتوي إصدار CosmiStream هذا على بيئة تشغيل إضافات CloudStream
+This device	هذا الجهاز
+This folder is empty. Try going Back or opening another category.	هذا المجلد فارغ. حاول الرجوع أو فتح فئة أخرى.
+This library is empty.	هذه المكتبة فارغة.
+This playlist is empty.	قائمة التشغيل هذه فارغة.
+This release has no signed SHA256SUMS; refusing to install it automatically. Download it manually from the releases page.	لا يحتوي هذا الإصدار على SHA256SUMS موقّع؛ لن يُثبَّت تلقائيًا. نزّله يدويًا من صفحة الإصدارات.
+This repository didn't list any installable video/audio plugins matching your filter.	لم يُدرج هذا المستودع أي إضافات فيديو/صوت قابلة للتثبيت تطابق المرشح.
+This sign-in link doesn't match the one CosmiStream opened. Please try again.	رابط تسجيل الدخول هذا لا يطابق الرابط الذي فتحه CosmiStream. يرجى المحاولة مجددًا.
+This stream can't be seeked	لا يمكن الانتقال في هذا البث
+this track	هذا المسار
+Timing	التوقيت
+Title	العنوان
+TMDB API Key:	مفتاح TMDB API:
+TMDB Enrichment	إثراء TMDB
+Token stored in an owner-only file in %s	الرمز مخزن في ملف خاص بالمالك فقط في %s
+Tools	الأدوات
+Top 10 Today	أفضل 10 اليوم
+Top Bar	الشريط العلوي
+Top Rated	الأعلى تقييمًا
+Torrent health	صحة التورنت
+Torrent profile	ملف تعريف التورنت
+Torrent streaming isn't available on this system.\nIt needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).	بث التورنت غير متاح على هذا النظام.\nيحتاج إلى مكتبة libtorrent4j المضمّنة (GNU/Linux x86_64 أو ARM بمعمارية 32 بت).
+Torrents	التورنت
+Tracker sync failed: %s	فشلت مزامنة المتتبع: %s
+Tracker sync issues: %s	مشكلات في مزامنة المتتبع: %s
+Tracks	المسارات
+Tracks & stream	المسارات والبث
+Trailer	إعلان تشويقي
+Trailer sound	صوت الإعلان التشويقي
+Trailers	الإعلانات التشويقية
+Trakt answered HTTP %d	أجاب Trakt بـ HTTP %d
+Trakt refused the code (HTTP %d)	رفض Trakt الرمز (HTTP %d)
+Trakt sync failed: %s	فشلت مزامنة Trakt: %s
+Trakt Sync Options	خيارات مزامنة Trakt
+Trakt user	مستخدم Trakt
+Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling	Trakt، وسجل المشاهدة المستضاف ذاتيًا والسحابي، وقوائم المشاهدة، وLetterboxd، وتسجيل المشاهدة
+Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks	Trakt وMediaTracker وRyot وYamtrack وWatcharr (مفتوح المصدر) وLetterboxd وSimkl وMDBList وWebhooks
+Transcode profile	ملف تحويل الترميز
+Transcode · %d Mbps	تحويل الترميز · %d Mbps
+Transcode · original quality	تحويل الترميز · الجودة الأصلية
+Translucent (experimental)	شفاف (تجريبي)
+Trapped between two worlds, every choice carries an irreversible cost.	محاصرًا بين عالمين، كل خيار يحمل ثمنًا لا رجعة فيه.
+Trending Movies	الأفلام الرائجة
+Trending Series	المسلسلات الرائجة
+Try again	حاول مجددًا
+Try Again	حاول مجددًا
+Try clearing the filter box above.	جرّب مسح مربع التصفية أعلاه.
+Trying another way to play…	جارٍ تجربة طريقة أخرى للتشغيل…
+TV (10-foot)	تلفزيون (10 أقدام)
+TV Guide (EPG)	دليل التلفزيون (EPG)
+TV Guide (XMLTV EPG)	دليل التلفزيون (XMLTV EPG)
+TV UI (Cinema 10-foot) enabled  ·  Ctrl+Shift+T to return to Desktop	تم تفعيل واجهة التلفزيون (سينما 10 أقدام)  ·  Ctrl+Shift+T للعودة إلى سطح المكتب
+Two explorers navigate the impossible gears and surreal corridors of an endless living machine.	مستكشفان يجوبان تروسًا مستحيلة وممرات سريالية داخل آلة حية لا نهاية لها.
+Two-way: titles added or removed on either side follow on the other	ثنائي الاتجاه: العناوين المضافة أو المزالة في أي جانب تنعكس على الآخر
+Types: %s	الأنواع: %s
+UI Mode	وضع الواجهة
+Ultra Fast	فائق السرعة
+Unable to load addons.xml from this repository.	تعذر تحميل addons.xml من هذا المستودع.
+Unavailable	غير متاح
+Undefined	غير محدد
+Undo	تراجع
+Unencrypted Connection	اتصال غير مشفر
+Unexpected plugin response.	استجابة غير متوقعة من الإضافة.
+Unified Streaming live demo channel	قناة العرض التجريبي المباشر من Unified Streaming
+Uninstall	إلغاء التثبيت
+Unknown	غير معروف
+Unknown error	خطأ غير معروف
+Unlimited	غير محدود
+Unmute	إلغاء كتم الصوت
+Unmuted	تم إلغاء الكتم
+Unpause	استئناف التشغيل
+Unsubscribed from %s	تم إلغاء الاشتراك في %s
+Untitled	بدون عنوان
+Up	تصاعدي
+Up next	التالي
+UP NEXT	التالي
+Up next cancelled	تم إلغاء التالي
+Up Next Countdown	العد التنازلي للتالي
+Up next on Home	التالي في الرئيسية
+Up next on Trakt	التالي على Trakt
+Up to date (v%s)	محدَّث (v%s)
+Upcoming Movies	الأفلام القادمة
+Upcoming Series	المسلسلات القادمة
+Update	تحديث
+Update & Restart	تحديث وإعادة تشغيل
+Update Armed Room	تحديث الغرفة المفعّلة
+Update Available	يتوفر تحديث
+Update available	يتوفر تحديث
+Update available: v%s	يتوفر تحديث: v%s
+Update check error: %s	خطأ في التحقق من التحديث: %s
+Update downloaded and verified. One quick step to install:	تم تنزيل التحديث والتحقق منه. خطوة سريعة واحدة للتثبيت:
+Update Failed	فشل التحديث
+Update Installed	تم تثبيت التحديث
+Update server returned HTTP %d	أرجع خادم التحديث HTTP %d
+Updating CosmiStream	جارٍ تحديث CosmiStream
+Upload	رفع
+Upload .cs3	رفع .cs3
+Upload .xml / .xml.gz	رفع .xml / .xml.gz
+Upload CloudStream Extension (.cs3)	رفع إضافة CloudStream ‏(.cs3)
+Upload Custom Icon…	رفع أيقونة مخصصة…
+Upload Kodi Add-on ZIP	رفع ملف ZIP لإضافة Kodi
+Upload Kodi ZIP	رفع ZIP لـ Kodi
+Upload M3U	رفع M3U
+Upload M3U Playlist	رفع قائمة تشغيل M3U
+Upload Photo…	رفع صورة…
+Upload XMLTV EPG	رفع XMLTV EPG
+Uploaded Kodi add-on “%s”	تم رفع إضافة Kodi “%s”
+Uploaded Kodi add-on “%s” v%s	تم رفع إضافة Kodi “%s” v%s
+Uploaded Kodi repository “%s”  ·  refreshing Marketplace…	تم رفع مستودع Kodi “%s”  ·  جارٍ تحديث المتجر…
+Uploaded M3U	تم رفع M3U
+Uploaded XMLTV	تم رفع XMLTV
+UPSCALING & GLSL SHADERS	التكبير ومظللات GLSL
+Use %s icon	استخدام أيقونة %s
+Use default	استخدام الافتراضي
+Use system default	استخدام إعداد النظام الافتراضي
+Use the download button next to a stream on a title's page, or on a Jellyfin movie or episode.	استخدم زر التنزيل بجوار البث في صفحة العنوان، أو في فيلم أو حلقة على Jellyfin.
+Use the same Syncplay server and room name with your friends on Desktop, Android, or Android TV	استخدم خادم Syncplay واسم الغرفة نفسيهما مع أصدقائك على سطح المكتب أو Android أو Android TV
+Use this folder	استخدام هذا المجلد
+Use your own Trakt API app	استخدام تطبيق Trakt API الخاص بك
+User-added HTTPS web source	مصدر ويب HTTPS أضافه المستخدم
+Username (password is exchanged for a token and never stored)	اسم المستخدم (تُستبدل كلمة المرور برمز ولا تُخزَّن أبدًا)
+Using CosmiStream's app	يتم استخدام تطبيق CosmiStream
+Using the app from TRAKT_CLIENT_ID	يتم استخدام التطبيق من TRAKT_CLIENT_ID
+Using your own app	يتم استخدام تطبيقك الخاص
+VapourSynth Script (*.vpy)	برنامج VapourSynth ‏(*.vpy)
+VapourSynth Script (.vpy)	برنامج VapourSynth ‏(.vpy)
+VapourSynth script set: %s	تم تعيين برنامج VapourSynth: %s
+Verified channel	قناة موثقة
+verified channel	قناة موثقة
+Verifying API key…	جارٍ التحقق من مفتاح API…
+Verifying release signature (SHA256SUMS.sig)…	جارٍ التحقق من توقيع الإصدار (SHA256SUMS.sig)…
+Verifying Simkl token…	جارٍ التحقق من رمز Simkl…
+Version %s  ·  Package: %s	الإصدار %s  ·  الحزمة: %s
+Video & HDR Pipeline	مسار الفيديو وHDR
+Video + audio are merged with ffmpeg	يُدمج الفيديو والصوت باستخدام ffmpeg
+Video details and playback need yt-dlp.	تحتاج تفاصيل الفيديو وتشغيله إلى yt-dlp.
+Video files	ملفات الفيديو
+Video player	مشغل الفيديو
+Video quality	جودة الفيديو
+Video Window	نافذة الفيديو
+Video with sound, or the audio track only	فيديو مع صوت، أو المسار الصوتي فقط
+Videos	مقاطع الفيديو
+View	عرض
+View Details	عرض التفاصيل
+View layout	تخطيط العرض
+VLC could not be started (%s).\n\nInstall VLC, or choose Built-in (mpv) in Settings → Player.	تعذر بدء VLC ‏(%s).\n\nثبّت VLC، أو اختر مدمج (mpv) في الإعدادات → المشغل.
+VLC not available	VLC غير متاح
+Volume	مستوى الصوت
+Volume %d%%	مستوى الصوت %d%%
+Volume (↑ / ↓, mouse wheel)	مستوى الصوت (↑ / ↓، عجلة الفأرة)
+waiting for a free slot	بانتظار خانة متاحة
+Waiting for approval on simkl.com…	بانتظار الموافقة على simkl.com…
+Waiting for peer statistics	بانتظار إحصاءات الأقران
+Waiting for your browser…	بانتظار متصفحك…
+Watch	مشاهدة
+Watch %s	مشاهدة %s
+Watch history	سجل المشاهدة
+Watch later	المشاهدة لاحقًا
+Watch Live	المشاهدة مباشرة
+Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV (Syncplay protocol)	شاهد الأفلام والمسلسلات والبث المباشر بشكل متزامن مع الأصدقاء على GNU/Linux وAndroid وAndroid TV (بروتوكول Syncplay)
+Watch the trailer	شاهد الإعلان التشويقي
+Watch the trailer on YouTube	شاهد الإعلان التشويقي على YouTube
+Watch Together (Syncplay room)	Watch Together (غرفة Syncplay)
+Watch Together (Syncplay)	Watch Together ‏(Syncplay)
+Watch Together armed for %s — start playing any title to connect	تم تفعيل Watch Together لـ %s — ابدأ تشغيل أي عنوان للاتصال
+Watch Together auto-join disarmed	تم إلغاء تفعيل الانضمام التلقائي لـ Watch Together
+Watch Together disconnected: %s	انقطع اتصال Watch Together: %s
+Watch Together: %s doesn't support TLS — the connection is not encrypted	Watch Together: لا يدعم %s بروتوكول TLS — الاتصال غير مشفر
+Watch trailer	مشاهدة الإعلان التشويقي
+Watched	تمت المشاهدة
+Watched (click to unmark)	تمت المشاهدة (انقر لإلغاء التعليم)
+Watched history	سجل المشاهدة
+Watched history & watchlist sync using your personal MDBList API key	مزامنة سجل المشاهدة وقائمة المشاهدة باستخدام مفتاح MDBList API الشخصي
+Watched history synced, but Trakt sync had problems with %s	تمت مزامنة سجل المشاهدة، لكن مزامنة Trakt واجهت مشكلات مع %s
+Watched · click badge or right-click to toggle	تمت المشاهدة · انقر الشارة أو انقر بزر الفأرة الأيمن للتبديل
+Watched · click to mark unwatched	تمت المشاهدة · انقر للتعليم كغير مُشاهَد
+Watched — click to mark as unwatched	تمت المشاهدة — انقر للتعليم كغير مُشاهَد
+Watching (%d): %s	يشاهدون (%d): %s
+Watchlist & Library	قائمة المشاهدة والمكتبة
+Weak	ضعيف
+Web Media	وسائط الويب
+Web page	صفحة ويب
+Web Sources	مصادر الويب
+Web stream	بث ويب
+Webhook active  ·  %s	Webhook نشط  ·  %s
+Webhook URL	رابط Webhook
+Website	الموقع الإلكتروني
+Where CosmiStream finds catalogs, streams and libraries	حيث يجد CosmiStream الكتالوجات والبث والمكتبات
+Where offline copies go, torrent seeding and local files	مكان النسخ دون اتصال، وبذر التورنت، والملفات المحلية
+Which player plays your streams, skipping, Up Next and the video pipeline	المشغل الذي يشغّل البث، والتخطي، والتالي، ومسار الفيديو
+Without ffmpeg: the original m4a	بدون ffmpeg: ملف m4a الأصلي
+XMLTV Guides (*.xml, *.xml.gz, *.gz)	أدلة XMLTV ‏(*.xml, *.xml.gz, *.gz)
+Year	السنة
+Yes	نعم
+You are on v%s	أنت على v%s
+You aren't subscribed to any channel yet.	لم تشترك في أي قناة بعد.
+You can also open Watch Together directly from the player HUD at any time	يمكنك أيضًا فتح Watch Together مباشرة من واجهة المشغل في أي وقت
+You're up to date	أنت تستخدم أحدث إصدار
+You've watched everything in your saved Library.	لقد شاهدت كل شيء في مكتبتك المحفوظة.
+You: %s	أنت: %s
+Your display name	اسمك المعروض
+Your Jellyfin, Emby or Silo user	مستخدمك في Jellyfin أو Emby أو Silo
+your languages	لغاتك
+Your profiles, library, themes and settings have been restored.	تمت استعادة ملفاتك الشخصية ومكتبتك وسماتك وإعداداتك.
+Your YouTube data (local)	بيانات YouTube الخاصة بك (محلية)
+YouTube (auto-generated) · %s	YouTube (مُنشأة تلقائيًا) · %s
+YouTube captions in %s	ترجمات YouTube بـ %s
+YouTube captions in your languages	ترجمات YouTube بلغاتك
+YouTube captions in your preferred subtitle languages are added automatically (Settings › Subtitles)	تُضاف ترجمات YouTube بلغات الترجمة المفضلة تلقائيًا (الإعدادات › الترجمة)
+YouTube needs yt-dlp. Install it with your package manager (e.g. "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") or install the official binary from Settings › YouTube.	يحتاج YouTube إلى yt-dlp. ثبّته باستخدام مدير الحزم (مثل "sudo apt install yt-dlp" أو "sudo dnf install yt-dlp" أو "sudo pacman -S yt-dlp") أو ثبّت الملف التنفيذي الرسمي من الإعدادات › YouTube.
+YouTube needs yt-dlp. The Flatpak can't use a yt-dlp installed on the host; install the official yt-dlp binary from Settings › YouTube (it is downloaded from the yt-dlp GitHub releases and checksum-verified).	يحتاج YouTube إلى yt-dlp. لا يمكن لـ Flatpak استخدام yt-dlp المثبت على النظام المضيف؛ ثبّت الملف التنفيذي الرسمي لـ yt-dlp من الإعدادات › YouTube (يُنزَّل من إصدارات yt-dlp على GitHub مع التحقق من المجموع الاختباري).
+YouTube video	فيديو YouTube
+YouTube · %s (verified)	YouTube · %s (موثق)
+yt-dlp failed (exit %d)	فشل yt-dlp (رمز الخروج %d)
+yt-dlp, playback quality, SponsorBlock and your local YouTube data	yt-dlp وجودة التشغيل وSponsorBlock وبيانات YouTube المحلية
+· yt-dlp needed	· يلزم yt-dlp
+‹ CH	‹ قناة
+← / → to browse  ·  Esc to close	← / → للتصفح  ·  Esc للإغلاق
+↓ %s  ·  stream needs ~%s	↓ %s  ·  يحتاج البث إلى ~%s
+▶  Play	▶  تشغيل
+●  Checking…	●  جارٍ التحقق…
+●  GO LIVE (−%s)	●  الانتقال إلى المباشر (−%s)
+●  LIVE	●  مباشر
+●  Offline	●  غير متصل
+●  Online	●  متصل
+●  Online (Built-in)	●  متصل (مدمج)
+● LIVE	● مباشر
+✓ In Library	✓ في المكتبة
+Started from the beginning	بدأ التشغيل من البداية
+Resumed at %s · Home to start over	تم الاستئناف من %s · اضغط Home للبدء من جديد
+Intro	المقدمة
+Intro  ·  %s	المقدمة  ·  %s
+Recap	الملخص
+Recap  ·  %s	الملخص  ·  %s
+Credits	شارة النهاية
+Credits  ·  %s	شارة النهاية  ·  %s
+Preview	معاينة
+Preview  ·  %s	معاينة  ·  %s
+Open router ports	فتح منافذ الموجّه
+Let torrents ask the router to forward a port (UPnP / NAT-PMP) for more peers. Off for privacy.	السماح للتورنت بطلب إعادة توجيه منفذ من الموجّه (UPnP / NAT-PMP) للحصول على أقران أكثر. مُعطّل حفاظًا على الخصوصية.
+Built in	مدمج
+Stremio streaming servers (status only)	خوادم بث Stremio (الحالة فقط)
+Torrent cache, peer profile and transcode options	ذاكرة التخزين المؤقت للتورنت وملف الأقران وخيارات تحويل الترميز
+Where titles, artwork, cast and ratings come from	مصدر العناوين والصور وطاقم التمثيل والتقييمات
+Keys	المفاتيح
+Titles, synopses & artwork	العناوين والملخصات والصور
+Cinemeta (Stremio's catalog), with metahub posters and backdrops	Cinemeta (كتالوج Stremio)، مع ملصقات وخلفيات metahub
+Cast, trailers & biographies	طاقم التمثيل والإعلانات التشويقية والسير الذاتية
+TMDB, when a TMDB key is set below	TMDB، عند تعيين مفتاح TMDB أدناه
+Language for TMDB cast names, trailers, biographies and search	لغة أسماء طاقم التمثيل والإعلانات التشويقية والسير الذاتية والبحث في TMDB
+Store personal TMDB or MDBList keys locally	تخزين مفاتيح TMDB أو MDBList الشخصية محليًا
+Add a TMDB key (Settings → Metadata) to open titles without an IMDb id	أضف مفتاح TMDB (الإعدادات → البيانات الوصفية) لفتح العناوين التي ليس لها معرّف IMDb
+Couldn't find “%s”	تعذر العثور على “%s”
+Screenshots need the mpv player (Settings → Player)	تتطلب لقطات الشاشة مشغل mpv (الإعدادات → المشغل)
+Intro, recap & credits timestamps (IntroDB, AniSkip, TheIntroDB) with chapter fallback.	الطوابع الزمنية للمقدمة والملخص والشارة (IntroDB وAniSkip وTheIntroDB) مع الرجوع إلى الفصول.
+Personalize a local profile with its own name, avatar, Continue watching and settings	خصّص ملفًا شخصيًا محليًا باسمه وصورته الرمزية وقائمة متابعة المشاهدة وإعداداته الخاصة
+Couldn't save:\n%s	تعذر الحفظ:\n%s
+Casting finished	انتهى الإرسال
+Casting ended:	انتهى الإرسال:
+Connection to the Chromecast was lost	انقطع الاتصال بجهاز Chromecast
+Connection to the FCast receiver was lost	انقطع الاتصال بمستقبل FCast
+The FCast receiver couldn't play this stream	تعذر على مستقبل FCast تشغيل هذا البث
+Public torrent-index search	البحث في فهارس التورنت العامة
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	ابحث أيضًا عن تورنت العنوان في Bitsearch وBT4G (تظهر كمصادر مستقلة). معطّل افتراضيًا.
+Appearance	المظهر
+Size	الحجم
+Subtitle text size (applies from the next video)	حجم نص الترجمة (يُطبَّق بدءًا من الفيديو التالي)
+Color	اللون
+Text color of plain subtitles (SRT, VTT)	لون نص الترجمات العادية (SRT، VTT)
+Outline around the letters, or a dark box behind them	حدّ حول الحروف، أو مربع داكن خلفها
+Position	الموضع
+Raise subtitles above burned-in text or the player controls	رفع الترجمة فوق النص المدمج أو عناصر تحكم المشغل
+Bold	عريض
+Bold subtitle text	نص ترجمة عريض
+Small	صغير
+Normal	عادي
+Large	كبير
+Extra large	كبير جدًا
+White	أبيض
+Yellow	أصفر
+Cyan	سماوي
+Green	أخضر
+Outline	حدّ خارجي
+Shadow box	مربع ظل
+Bottom	في الأسفل
+Raised	مرفوعة
+With VLC	مع VLC
+Upscaling shaders, VapourSynth, the HDR policy, hardware-decoding options and subtitle styling need mpv	تتطلب مظللات تحسين الدقة وVapourSynth وسياسة HDR وخيارات فك الترميز بالعتاد وتنسيق الترجمة مشغل mpv
+That source didn't play — trying another…	لم يُشغَّل هذا المصدر — جارٍ تجربة مصدر آخر…
+Looking for receivers on this Wi-Fi…	جارٍ البحث عن أجهزة الاستقبال على شبكة Wi-Fi هذه…
+Back 30 s	رجوع 30 ث
+Forward 30 s	تقديم 30 ث
+Play here	التشغيل هنا
+Dolby Vision & HDR10+ player	مشغّل Dolby Vision وHDR10+
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in UMedia (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or keep the player above	للبثوث التي يحتوي اسمها على DV / Dolby Vision / HDR10+: اسأل، أو افتحها دائمًا في UMedia (ملفات DoVi 5 و7 و8 مع تعيين نغمات لكل إطار)، أو أبقِ المشغّل أعلاه
+Ask each time	اسأل في كل مرة
+Built-in player	المشغّل المدمج
+Remember my choice	تذكّر اختياري
+This is a Dolby Vision / HDR10+ stream	هذا بث Dolby Vision / HDR10+
+UMedia plays Dolby Vision profiles 5, 7 and 8 with frame-by-frame tone mapping. Open it there?	يشغّل UMedia ملفات Dolby Vision 5 و7 و8 مع تعيين نغمات لكل إطار. هل تريد فتحه هناك؟
+Open in UMedia	فتح في UMedia
+Get UMedia	احصل على UMedia
+UMedia isn't installed — playing here	UMedia غير مثبت — التشغيل هنا
+Both play inside CosmiStream: UMedia's engine (Dolby Vision profiles 5, 7 and 8, frame-by-frame tone mapping) or mpv's Dolby Vision mode.	كلاهما يعمل داخل CosmiStream: محرك UMedia (ملفات Dolby Vision 5 و7 و8 مع تعيين نغمات لكل إطار) أو وضع Dolby Vision في mpv.
+Play in UMedia	التشغيل في UMedia
+Play with mpv	التشغيل باستخدام mpv
+UMedia isn't installed — using mpv's Dolby Vision mode	UMedia غير مثبت — يُستخدم وضع Dolby Vision في mpv
+For streams named DV / Dolby Vision / HDR10+, inside CosmiStream: ask, UMedia's engine (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or mpv's Dolby Vision mode (libplacebo)	للبثوث التي يحتوي اسمها على DV / Dolby Vision / HDR10+، داخل CosmiStream: اسأل، أو محرك UMedia (ملفات DoVi 5 و7 و8 مع تعيين نغمات لكل إطار)، أو وضع Dolby Vision في mpv (libplacebo)
+Dolby Vision & HDR10+ mode	وضع Dolby Vision وHDR10+
+DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata	تستخدم بثوث DV / HDR10+ مكتبة libplacebo (gpu-next) مع تعيين نغمات ديناميكي لكل إطار: ملفات Dolby Vision 5 و7 (مع FEL) و8 وبيانات HDR10+ الوصفية
+Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	تصفّح وشغّل خادم Jellyfin أو Emby أو Silo الخاص بك (شبكة محلية أو عن بُعد)

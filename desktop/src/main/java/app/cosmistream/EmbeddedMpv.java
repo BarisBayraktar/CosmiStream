@@ -153,9 +153,19 @@ final class EmbeddedMpv implements Closeable {
   static EmbeddedMpv start(String url, Long wid, boolean preferWayland, boolean waylandHdr,
                            String title, Listener listener, List<String> extraOptions,
                            Map<String, String> properties) throws IOException {
+    return start("mpv", url, wid, preferWayland, waylandHdr, title, listener, extraOptions, properties);
+  }
+
+  /**
+   * As above with another mpv-compatible engine ({@code binary}, e.g. {@code umedia}, an mpv fork with Dolby Vision
+   * processing): same options, same JSON IPC, embedded the same way, so the in-app player and HUD stay the same.
+   */
+  static EmbeddedMpv start(String binary, String url, Long wid, boolean preferWayland, boolean waylandHdr,
+                           String title, Listener listener, List<String> extraOptions,
+                           Map<String, String> properties) throws IOException {
     Path dir = createPrivateDir();
     Path sock = dir.resolve("mpv.sock");
-    List<String> cmd = new ArrayList<>(List.of("mpv",
+    List<String> cmd = new ArrayList<>(List.of(binary == null || binary.isBlank() ? "mpv" : binary,
         "--input-ipc-server=" + sock,
         "--no-osc", "--keep-open=yes", "--idle=once", "--force-window=yes", "--hwdec=auto-safe",
         "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=150MiB", "--force-seekable=yes",

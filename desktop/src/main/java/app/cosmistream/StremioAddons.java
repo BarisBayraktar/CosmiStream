@@ -297,6 +297,27 @@ final class StremioAddons {
     return imdbId + ":" + season + ":" + episode;
   }
 
+  /** Request headers add-ons asked for (behaviorHints.proxyHeaders.request), by stream URL. */
+  static final Map<String, Map<String, String>> REQUEST_HEADERS = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** The player source for an add-on stream URL, carrying the headers the add-on asked for (as mpv properties). */
+  static PlayerOverlay.Source sourceFor(String url) {
+    Map<String, String> headers = url == null ? null : REQUEST_HEADERS.get(url);
+    if (headers == null || headers.isEmpty()) return PlayerOverlay.Source.of(url);
+    Map<String, String> props = new java.util.LinkedHashMap<>();
+    StringBuilder extra = new StringBuilder();
+    for (Map.Entry<String, String> h : headers.entrySet()) {
+      String k = h.getKey().replace("\r", "").replace("\n", "").trim();
+      String v = h.getValue().replace("\r", " ").replace("\n", " ").trim();
+      if (k.isEmpty() || v.isEmpty()) continue;
+      if (k.equalsIgnoreCase("user-agent")) props.put("user-agent", v);
+      else if (k.equalsIgnoreCase("referer") || k.equalsIgnoreCase("referrer")) props.put("referrer", v);
+      else extra.append(k).append(": ").append(v).append('\n');
+    }
+    if (extra.length() > 0) props.put("http-header-fields", extra.toString());
+    return new PlayerOverlay.Source(url, props, List.of(), 0, null);
+  }
+
   static List<Stream> fetchStreams(Addon addon, String type, String videoId) throws IOException {
     String url = addon.baseUrl() + "/stream/" + type + "/"
         + URLEncoder.encode(videoId, StandardCharsets.UTF_8).replace("+", "%20").replace("%3A", ":") + ".json";
@@ -319,6 +340,15 @@ final class StremioAddons {
       if (hash != null && !hash.matches("^[0-9a-fA-F]{40}$")) hash = null;
       if (surl == null && hash == null) continue; // externalUrl / ytId etc. are not playable here
       Long idx = Json.num(so, "fileIdx");
+      // behaviorHints.proxyHeaders.request: headers the stream URL needs (User-Agent, Referer...).
+      Map<String, Object> hints = Json.obj(so.get("behaviorHints"));
+      Map<String, Object> proxy = hints == null ? null : Json.obj(hints.get("proxyHeaders"));
+      Map<String, Object> req = proxy == null ? null : Json.obj(proxy.get("request"));
+      if (surl != null && req != null && !req.isEmpty()) {
+        Map<String, String> h = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : req.entrySet()) if (e.getValue() instanceof String v) h.put(e.getKey(), v);
+        if (!h.isEmpty()) REQUEST_HEADERS.put(surl, Map.copyOf(h));
+      }
       String title = Json.str(so, "title");
       if (title == null) title = Json.str(so, "description");
       out.add(new Stream(addon.name(), nz(Json.str(so, "name")), nz(title), surl,

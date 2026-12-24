@@ -567,21 +567,21 @@ final class JellyfinUi implements JellyfinPlayback.Host {
 
   /** Right-click menu: open, play, mark watched / unwatched. */
   private void itemMenu(JComponent anchor, MouseEvent e, JellyfinClient.Item it) {
-    JPopupMenu m = new JPopupMenu();
-    JMenuItem openItem = new JMenuItem("Open");
+    JPopupMenu m = new Theme.ContextMenu();
+    JMenuItem openItem = new Theme.MenuItem("Open");
     openItem.addActionListener(a -> open(it));
     m.add(openItem);
     if (it.isPlayable()) {
-      JMenuItem playItem = new JMenuItem(it.userData.positionTicks() > 0 ? "Resume" : "Play");
+      JMenuItem playItem = new Theme.MenuItem(it.userData.positionTicks() > 0 ? "Resume" : "Play");
       playItem.addActionListener(a -> play(it, it.userData.positionTicks() > 0));
       m.add(playItem);
-      JMenuItem dlItem = new JMenuItem("Download");
+      JMenuItem dlItem = new Theme.MenuItem("Download");
       dlItem.addActionListener(a -> download(it));
       m.add(dlItem);
     }
     if (it.isPlayable() || it.isSeries() || it.isSeason()) {
       boolean played = it.userData.played();
-      JMenuItem w = new JMenuItem(played ? "Mark as unwatched" : "Mark as watched");
+      JMenuItem w = new Theme.MenuItem(played ? "Mark as unwatched" : "Mark as watched");
       w.addActionListener(a -> setPlayed(it, !played, () -> {
         app.refreshHomeIfShowing();
         if (app.isCustomPageShowing() && detailsShowing) {
@@ -1714,7 +1714,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
 
   /** Settings → Jellyfin: connect / sign in, or the signed-in account with Disconnect. */
   void populateSettings(JPanel pane) {
-    app.settingsPageHeader(pane, "Jellyfin", "Browse and play your own Jellyfin server (LAN or remote)");
+    app.settingsPageHeader(pane, "Jellyfin / Emby / Silo", "Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)");
     JellyfinClient.Session s = client.session();
     if (s != null) {
       Theme.RoundedPanel card = app.settingsCard(pane, "Account");
@@ -1750,8 +1750,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JTextField user = styledField(CosmiStream.placeholderField(""), "Username");
     JPasswordField pw = new JPasswordField();
     styledField(pw, "Password");
-    app.addRow(card, app.settingsRow("Server address", "LAN address (e.g. 192.168.1.10:8096) or https:// URL", fieldPill(server, 300)));
-    app.addRow(card, app.settingsRow("Username", "Your Jellyfin user", fieldPill(user, 300)));
+    app.addRow(card, app.settingsRow("Server address", "Jellyfin, Emby or Silo address (e.g. http://192.168.1.10:8096 or https://host/emby)", fieldPill(server, 300)));
+    app.addRow(card, app.settingsRow("Username", "Your Jellyfin, Emby or Silo user", fieldPill(user, 300)));
     app.addRow(card, app.settingsRow("Password", "Sent once to sign in; never stored", fieldPill(pw, 300)));
     JLabel status = new JLabel("Not connected");
     status.setFont(Theme.font(Font.PLAIN, 12.5f));
@@ -1773,7 +1773,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       async(-1, () -> c.publicInfo(addr), info -> {
         test.setEnabled(true);
         status.setForeground(Theme.EMERALD);
-        status.setText("Found " + info.name() + (info.version().isEmpty() ? "" : " (Jellyfin " + info.version() + ")"));
+        status.setText("Found " + info.name() + " (" + info.brand() + (info.version().isEmpty() ? "" : " " + info.version()) + ")");
       }, err -> {
         test.setEnabled(true);
         status.setForeground(Theme.DANGER);
@@ -1804,7 +1804,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       JellyfinClient c = client;
       async(-1, () -> {
         JellyfinClient.ServerInfo info = c.publicInfo(addr);
-        return c.authenticate(addr, name, password, info.name());
+        return c.authenticate(info.resolvedServer(), name, password, info.name());
       }, session -> {
         pw.setText("");
         signedIn(session);

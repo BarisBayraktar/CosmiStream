@@ -1,0 +1,1812 @@
+# zh desktop UI strings: English<TAB>translation (\n, \t, \\ escaped). Entries in I18n.java win.
+"%s" was installed, but it doesn't provide streams,\nso it won't add anything to the Streams list.	已安装“%s”，但它不提供流，\n因此不会向流列表添加任何内容。
+%.1f MB downloaded	已下载 %.1f MB
+%.1f%% of %s	%s 的 %.1f%%
+%.2f copies	%.2f 份副本
+%d add-on	%d 个附加组件
+%d add-on match	%d 个附加组件匹配
+%d add-ons	%d 个附加组件
+%d add-ons match	%d 个附加组件匹配
+%d available	%d 个可用
+%d ch	%d 声道
+%d channels	%d 个频道
+%d channels  ·  %d geo-blocked or part-time  ·  list by iptv-org	%d 个频道  ·  %d 个有地区限制或非全天播出  ·  列表来自 iptv-org
+%d channels  ·  import NewPipe / LibreTube JSON or Takeout CSV	%d 个频道  ·  导入 NewPipe / LibreTube JSON 或 Takeout CSV
+%d channels  ·  list by iptv-org	%d 个频道  ·  列表来自 iptv-org
+%d d ago	%d 天前
+%d days ago	%d 天前
+%d downloading	%d 个下载中
+%d failed	%d 个失败
+%d favourite	%d 个收藏
+%d favourites	%d 个收藏
+%d finished	%d 个已完成
+%d found	找到 %d 个
+%d found — pick one.	找到 %d 个 — 请选择一个。
+%d h ago	%d 小时前
+%d item	%d 项
+%d items	%d 项
+%d like	%d 个赞
+%d likes	%d 个赞
+%d min	%d 分钟
+%d min ago	%d 分钟前
+%d paused	%d 个已暂停
+%d peer	%d 个节点
+%d peers	%d 个节点
+%d peers  ·  %d seeds  ·  ↓ %s	%d 个节点  ·  %d 个做种  ·  ↓ %s
+%d peers (%d seeds)	%d 个节点（%d 个做种）
+%d peers · %d seeds	%d 个节点 · %d 个做种
+%d plugin list	%d 个插件列表
+%d plugin lists	%d 个插件列表
+%d Season	%d 季
+%d Seasons	%d 季
+%d seeds · %d leechers	%d 个做种 · %d 个下载者
+%d subs	%d 位订阅者
+%d track	%d 个音轨
+%d tracks	%d 个音轨
+%d videos with resume positions	%d 个视频有续播位置
+%d watched	已看 %d 个
+%d%% · RESUME	%d%% · 继续播放
+%d/%d watched	已看 %d/%d
+%dh %dm left	剩余 %d 小时 %d 分钟
+%dm left	剩余 %d 分钟
+%s  ·  %d videos	%s  ·  %d 个视频
+%s  ·  %d%% (Auto)	%s  ·  %d%%（自动）
+%s  ·  matches this file	%s  ·  与此文件匹配
+%s  ·  Playing in %d s	%s  ·  %d 秒后播放
+%s  ·  preferred	%s  ·  首选
+%s %d%%: restart CosmiStream to apply	%s %d%%：重启 CosmiStream 后生效
+%s (%s) is gated by an anti-bot challenge	%s（%s）受到反机器人验证拦截
+%s (custom, x to delete)	%s（自定义，按 x 删除）
+%s (switch profile)	%s（切换用户档案）
+%s as %s · Click for info	%s 饰 %s · 点击查看信息
+%s Auto (%d%%): restart CosmiStream to apply	%s 自动（%d%%）：重启 CosmiStream 后生效
+%s Custom	%s 自定义
+%s dislikes (est.)	%s 个踩（估计）
+%s joined %s	%s 加入了 %s
+%s left	剩余 %s
+%s left %s	%s 离开了 %s
+%s needs a quick Cloudflare check: complete it in the browser window that opened.	%s 需要快速完成 Cloudflare 验证：请在已打开的浏览器窗口中完成。
+%s paused	%s 已暂停
+%s receiver IP address (optionally ip:port):	%s 接收器 IP 地址（也可用 ip:port 格式）：
+%s resumed	%s 已继续
+%s seeked to %s	%s 跳转到 %s
+%s stream	%s 流
+%s subscribers	%s 位订阅者
+%s views	%s 次观看
+%s · %d peers (%d seeds) · ↓ %s · ↑ %s	%s · %d 个节点（%d 个做种）· ↓ %s · ↑ %s
+%s · %d sources	%s · %d 个来源
+%s · Click for info	%s · 点击查看信息
+%s · Click to open on Rotten Tomatoes	%s · 点击在 Rotten Tomatoes 上打开
+%s · Direct Stream	%s · 直接流
+%s · Trailer	%s · 预告片
+%s · via %s	%s · 通过 %s
+%s's built-in search requires VIP — use Browse to pick from free categories.	%s 的内置搜索需要 VIP，请使用“浏览”从免费分类中选择。
+(Port %d is busy, so paste the code from the sign-in page.)	（端口 %d 被占用，请粘贴登录页面上的代码。）
++ Folder	+ 文件夹
++ Library	+ 媒体库
+1. Create an app on trakt.tv	1. 在 trakt.tv 上创建应用
+1. Pick & share a room	1. 选择并分享房间
+2. Arm auto-join or join in-player	2. 启用自动加入或在播放器中加入
+2. Redirect URI	2. 重定向 URI
+2026  •  Sci-Fi  •  IMDb 7.9	2026  •  科幻  •  IMDb 7.9
+3. Client ID	3. 客户端 ID
+3. Stay in sync	3. 保持同步
+4. Save	4. 保存
+<html><center>Stored privately on this device.<br>Pick a built-in illustration, upload<br>a photo, or use your initial.</center></html>	<html><center>仅保存在此设备上。<br>选择内置插画、上传<br>照片，或使用你的首字母。</center></html>
+<html><div style='text-align:center;width:440px'>mpv is running natively on Wayland (with fractional scaling, VRR and Wayland HDR support). CosmiStream controls, tracks, online subtitles, skip intro, Watch Together and Trakt/tracker scrobbling all stay active here over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv 正以原生方式运行在 Wayland 上（支持分数缩放、VRR 和 Wayland HDR）。CosmiStream 控件、音轨、在线字幕、跳过片头、一起看以及 Trakt/追踪器记录在此处均通过 IPC 保持可用。</div></html>
+<html><div style='text-align:center;width:440px'>mpv opened its own video window. These controls, tracks, online subtitles and stream stats still drive playback over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv 打开了自己的视频窗口。这些控件、音轨、在线字幕和流统计信息仍通过 IPC 控制播放。</div></html>
+<html><div style='text-align:center;width:440px'>VLC opened its own video window as a fallback to mpv. These controls, tracks and stream stats still drive playback.</div></html>	<html><div style='text-align:center;width:440px'>VLC 作为 mpv 的备用方案打开了自己的视频窗口。这些控件、音轨和流统计信息仍可控制播放。</div></html>
+<html><div style='width:440px'><b>%s</b><br><br>CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.<br><br>Only install add-ons and repositories from sources you trust.</div></html>	<html><div style='width:440px'><b>%s</b><br><br>CloudStream 插件和 Kodi 附加组件是在 CosmiStream 内运行的第三方代码。它们可以访问你的账户、设置和文件，并可连接任何服务器。<br><br>请仅从你信任的来源安装附加组件和存储库。</div></html>
+<html><div style='width:460px'><b>Add-ons run code inside CosmiStream and can access your accounts and files. Only restore backups you made yourself or fully trust.</b><br><br>Uncheck anything you don't recognise. Plugins are downloaded again over HTTPS from the host shown.</div></html>	<html><div style='width:460px'><b>附加组件会在 CosmiStream 内运行代码，并可访问你的账户和文件。请仅恢复你自己创建或完全信任的备份。</b><br><br>取消勾选任何你不认识的项目。插件将通过 HTTPS 从所示主机重新下载。</div></html>
+<html>Approve CosmiStream on trakt.tv. If this window doesn't close by itself,<br>copy the code the Trakt sign-in page shows and paste it here:</html>	<html>请在 trakt.tv 上批准 CosmiStream。如果此窗口没有自动关闭，<br>请复制 Trakt 登录页面显示的代码并粘贴到此处：</html>
+<html>Open <b>%s</b> and enter PIN: <b>%s</b></html>	<html>打开 <b>%s</b> 并输入 PIN：<b>%s</b></html>
+A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.	一位孤独的流浪者穿越冰封的国度，寻找她曾经救下的巨龙，在每一道门后揭开宇宙之谜。
+A peaceful woodland morning turns into an inventive chain of slapstick contraptions across the forest canopy.	宁静的林间清晨，变成了一场横跨森林树冠、充满奇思妙想的连环滑稽机关。
+A profile named "%s" already exists.	名为“%s”的用户档案已存在。
+A shepherdess and her loyal hound confront ancient spirits above the mist to awaken the turning of the seasons.	一位牧羊女和她忠诚的猎犬在云雾之上直面远古之灵，唤醒四季的轮转。
+About	关于
+Accent Colour	强调色
+Access Token (filled automatically by PIN sign-in)	访问令牌（通过 PIN 登录自动填写）
+Account	账户
+Action	动作
+Active	活动
+Active (CosmiStream JSON)  ·  %s	已启用（CosmiStream JSON）  ·  %s
+Active (Jellyfin Webhook)  ·  %s	已启用（Jellyfin Webhook）  ·  %s
+Active guide: %d channels, %d programmes (%s)	当前节目指南：%d 个频道，%d 个节目（%s）
+Active profile  ·  stored under ~/.config/cosmistream/	当前用户档案  ·  保存在 ~/.config/cosmistream/
+Adaptive	自适应
+Add	添加
+Add & Play	添加并播放
+Add a CloudStream repository above or upload a local .cs3 archive.	请在上方添加 CloudStream 存储库，或上传本地 .cs3 压缩包。
+Add a CloudStream repository?	添加 CloudStream 存储库？
+Add addon	添加附加组件
+Add CloudStream repo	添加 CloudStream 存储库
+Add CloudStream Repository	添加 CloudStream 存储库
+Add HTTPS Web Source	添加 HTTPS 网络来源
+Add profile	添加用户档案
+Add Profile	添加用户档案
+Add Repository	添加存储库
+Add series to your Library to see their episodes here.	将剧集添加到媒体库即可在此查看其分集。
+Add Source	添加来源
+Add stream URL	添加流 URL
+Add to Library	添加到媒体库
+Add URL	添加 URL
+Add web source	添加网络来源
+Add-on exited without returning any items (exit %d).	附加组件已退出且未返回任何项目（退出码 %d）。
+Add-on Manager	附加组件管理器
+Add-on streams need an IMDb id, and this title has none.	附加组件流需要 IMDb ID，但此影片没有。
+Add-ons	附加组件
+Add-ons and CloudStream plugins are not sandboxed on this system (%s). Install bubblewrap (bwrap) to isolate them from your files.	此系统上的附加组件和 CloudStream 插件未处于沙盒中（%s）。请安装 bubblewrap (bwrap) 以将它们与你的文件隔离。
+Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to your home folder or CosmiStream's tokens.	附加组件和 CloudStream 插件运行在 bubblewrap 沙盒中：仅可访问网络，无法访问你的主文件夹或 CosmiStream 的令牌。
+Add-ons and CloudStream plugins run in a Flatpak sub-sandbox: network only, no access to your files, CosmiStream's tokens or D-Bus.	附加组件和 CloudStream 插件运行在 Flatpak 子沙盒中：仅可访问网络，无法访问你的文件、CosmiStream 的令牌或 D-Bus。
+Added CloudStream repo “%s”	已添加 CloudStream 存储库“%s”
+Added to Downloads: %s	已添加到下载：%s
+Adding…	正在添加…
+Adults only	仅限成人
+All	全部
+All (%d)	全部（%d）
+All categories	所有分类
+All files	所有文件
+All groups (%d)	所有分组（%d）
+Already in Downloads (%s)	已在下载中（%s）
+Also: Ctrl+O, drag & drop, or paste a path	也可以：Ctrl+O、拖放或粘贴路径
+An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket from a suburban backyard.	一位雄心勃勃的发明家和一只捣蛋的猫副驾驶，试图从郊区后院发射一枚手工火箭。
+An unexpected signal pulls the crew into uncharted territory.	一个意外的信号将船员们拉入未知领域。
+Animation	动画
+another address	其他地址
+Another file of this torrent is already in Downloads. Finish or remove it first.	此种子的另一个文件已在下载中。请先完成或移除它。
+Any movie, episode or Live TV stream you start will automatically join %s on %s	你开始播放的任何电影、剧集或直播电视流都将自动加入 %s（%s）
+API Token (optional)	API 令牌（可选）
+App Icon	应用图标
+Application	应用程序
+Application Token	应用程序令牌
+Application Token (Settings -> Application Tokens)	应用程序令牌（设置 -> 应用程序令牌）
+Application Updates	应用更新
+Arm Auto-Join for Next Play	为下次播放启用自动加入
+Arm the room here before hitting Play, or click Watch Together in the player top-right HUD	请在点击播放前在此启用房间，或点击播放器右上角 HUD 中的“一起看”
+Artwork & Keys	插图与密钥
+Aspect ratio	宽高比
+At least one profile must remain	至少需要保留一个用户档案
+Audio	音频
+Audio %d	音频 %d
+Audio & subtitles (T)	音频与字幕 (T)
+Audio delay	音频延迟
+Audio delay %s	音频延迟 %s
+Audio delay 0 ms	音频延迟 0 ms
+Audio format	音频格式
+Audio only	仅音频
+Audio, subtitles & video (T)	音频、字幕与视频 (T)
+Audio: %s	音频：%s
+Auto	自动
+Auto (local)	自动（本地）
+Auto (Use Settings Default)	自动（使用设置默认值）
+Auto-Backup	自动备份
+Auto-Backup Schedule	自动备份计划
+Auto-check Updates on Startup	启动时自动检查更新
+Auto-Fix Text Contrast	自动修正文字对比度
+Auto-Join on Play	播放时自动加入
+Auto-load Subtitles	自动加载字幕
+Auto-play Next Episode	自动播放下一集
+Automatic (%d%% here)	自动（此处 %d%%）
+Automatically connect to this room whenever you start a video	每次开始播放视频时自动连接到此房间
+Automatically follows your device's language	自动跟随设备语言
+Automatically pause video when the CosmiStream window is minimized and resume on restore	CosmiStream 窗口最小化时自动暂停视频，恢复窗口时继续播放
+Automatically save rotating snapshots (keeps last %d) · Last: %s	自动保存轮换快照（保留最近 %d 个）· 上次：%s
+Availability	可用性
+Back	返回
+Back (Esc)	返回 (Esc)
+Back 10 s (←)	后退 10 秒 (←)
+Back to Live	返回直播
+Back to this month	返回本月
+Background	背景
+Backup & Restore	备份与恢复
+Backup failed:\n%s	备份失败：\n%s
+Backup Now	立即备份
+Backup Restored	备份已恢复
+Backup Saved	备份已保存
+Bearer Token (optional)	Bearer 令牌（可选）
+Behavior when end credits begin	片尾字幕开始时的行为
+Behavior when entering "Previously on" recaps	进入“前情提要”时的行为
+Behavior when entering an episode intro	进入剧集片头时的行为
+Behind the Scenes	幕后花絮
+Best	最佳
+Biography	个人简介
+Bloopers	NG 花絮
+Born	出生
+Born %s	出生于 %s
+Brightness	亮度
+Browse	浏览
+Browse & switch Live TV channels (G)	浏览并切换直播电视频道 (G)
+Browse and play this Kodi add-on inside CosmiStream	在 CosmiStream 内浏览并播放此 Kodi 附加组件
+Browse and play your own Jellyfin server (LAN or remote)	浏览并播放你自己的 Jellyfin 服务器（局域网或远程）
+Browse and play your own Jellyfin, Emby or Silo media server	浏览并播放你自己的 Jellyfin、Emby 或 Silo 媒体服务器
+Browse series	浏览剧集
+Browse this Kodi repository and install add-ons inside CosmiStream	浏览此 Kodi 存储库并在 CosmiStream 内安装附加组件
+Browse…	浏览…
+Buffered ahead	已预先缓冲
+Buffered Frames	已缓冲帧
+Buffering	缓冲中
+Buffering %d%%	缓冲中 %d%%
+Buffering %s	缓冲中 %s
+Buffering…	缓冲中…
+Bugs, ideas and questions	错误报告、建议与问题
+Built-in (mpv)	内置（mpv）
+Built-in (VLC)	内置（VLC）
+Built-in Avatars	内置头像
+Built-in dark, OLED and light themes plus custom JSON palettes	内置深色、OLED 和浅色主题，以及自定义 JSON 配色
+Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).	内置字幕附加组件：在播放器中使用在线字幕（设置 > 字幕）。
+By %s	作者：%s
+Bypass	绕过
+Cache size	缓存大小
+Calendar	日历
+Can't write the backup to:\n%s	无法将备份写入：\n%s
+Can't write the backup to:\n%s\n\nIn the Flatpak, only Documents, Downloads and Videos are writable. Choose another folder.	无法将备份写入：\n%s\n\n在 Flatpak 中，只有“文档”、“下载”和“视频”文件夹可写。请选择其他文件夹。
+Can't write the backup to:\n%s\n\nThat folder is read-only. Choose another folder.	无法将备份写入：\n%s\n\n该文件夹为只读。请选择其他文件夹。
+Cancel	取消
+Cancel and delete the partial file	取消并删除未完成的文件
+Cancel download	取消下载
+Cancel downloading "%s" and delete the partial file?	取消下载“%s”并删除未完成的文件？
+Cancelling…	正在取消…
+Captions	字幕
+Card Surface	卡片表面
+Cards, settings rows & popups	卡片、设置行与弹出窗口
+Cartoons & Kids	卡通与儿童
+Cast	演职员
+Cast controls…	投放控制…
+Cast to %s	投放到 %s
+Cast to Chromecast…	投放到 Chromecast…
+Cast to FCast…	投放到 FCast…
+Casting	正在投放
+Casting to	投放到
+Casting to %s	正在投放到 %s
+Catalogs	目录
+Categories	分类
+Category:	分类：
+Certification	分级
+CH ›	频道 ›
+Changes the window, taskbar and Alt-Tab icon. Your desktop launcher keeps the installed icon.	更改窗口、任务栏和 Alt-Tab 图标。桌面启动器仍保留已安装的图标。
+Change…	更改…
+Channel	频道
+Channel %d	频道 %d
+Channels	频道
+Chapter marks from the description	来自简介的章节标记
+Chapters	章节
+Check again	再次检查
+Check CodeFloe releases automatically when CosmiStream launches	CosmiStream 启动时自动检查 CodeFloe 发布版本
+Checking CodeFloe releases...	正在检查 CodeFloe 发布版本...
+Checking dependency %s…	正在检查依赖项 %s…
+Checking existing data	正在检查现有数据
+Checking files	正在检查文件
+Checking Letterboxd RSS feed…	正在检查 Letterboxd RSS 订阅…
+Checking…	正在检查…
+Chinese (Traditional)	中文（繁体）
+Choose	选择
+Choose a category	选择分类
+Choose a country	选择国家/地区
+Choose a profile	选择用户档案
+Choose a profile photo	选择头像照片
+Choose another folder.	请选择其他文件夹。
+Choose custom app icon	选择自定义应用图标
+Choose quality / server	选择画质/服务器
+Choose source	选择来源
+Choose source (%s)	选择来源（%s）
+Choose the download folder	选择下载文件夹
+Chromecasts often can't play MKV / HEVC / AC3. If the TV stays black, pick another source.	Chromecast 通常无法播放 MKV / HEVC / AC3。如果电视一直黑屏，请选择其他来源。
+Cinema	影院
+Clear	清除
+Clear EPG	清除 EPG
+Clear History	清除历史记录
+Clear history	清除历史记录
+Clear Search History	清除搜索历史
+Click "Add CloudStream repo" (or paste a repo.json, plugins.json, or cloudstreamrepo:// link into the top search bar) to browse and download CloudStream .cs3 extensions. Built-in video extractors (Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 embeds) are always active for Kodi and pasted web links.	点击“添加 CloudStream 存储库”（或将 repo.json、plugins.json 或 cloudstreamrepo:// 链接粘贴到顶部搜索栏）即可浏览并下载 CloudStream .cs3 扩展。内置视频提取器（Vidmoly、OK.ru、Streamtape、Doodstream、Filemoon、HLS/MP4 嵌入）始终对 Kodi 和粘贴的网页链接启用。
+Click to mark watched	点击标记为已看
+Click to open colour picker for %s	点击打开 %s 的颜色选择器
+Click to reset	点击重置
+Click to toggle watched status for Season %d	点击切换第 %d 季的观看状态
+Click to view streams · right-click to mark watched	点击查看流 · 右键标记为已看
+Client ID	客户端 ID
+Client ID (create a free app at simkl.com/settings/developer/new)	客户端 ID（在 simkl.com/settings/developer/new 免费创建应用）
+Clip	片段
+Close	关闭
+Close (Esc)	关闭 (Esc)
+Close panel	关闭面板
+Close streams	关闭流
+Cloud Trackers	云端追踪器
+Cloudflare check for %s failed: %s	%s 的 Cloudflare 验证失败：%s
+Cloudflare check for %s needs Chromium, Chrome, Brave or Edge installed	%s 的 Cloudflare 验证需要安装 Chromium、Chrome、Brave 或 Edge
+Cloudflare check for %s timed out	%s 的 Cloudflare 验证超时
+Cloudflare check for %s was closed before it finished	%s 的 Cloudflare 验证在完成前被关闭
+CloudStream Extension (*.cs3)	CloudStream 扩展 (*.cs3)
+CLOUDSTREAM EXTENSIONS (.CS3)	CLOUDSTREAM 扩展 (.CS3)
+CloudStream plugin	CloudStream 插件
+CloudStream plugin worker exited	CloudStream 插件工作进程已退出
+CloudStream Repo	CloudStream 存储库
+CLOUDSTREAM REPOSITORIES (%d)	CLOUDSTREAM 存储库（%d）
+CloudStream repository	CloudStream 存储库
+CloudStream runtime failed to start: %s	CloudStream 运行时启动失败：%s
+Collapse	收起
+Collapse sidebar (Ctrl+B)	收起侧边栏 (Ctrl+B)
+Comedy	喜剧
+Command	命令
+Comments	评论
+Community	社区
+Concurrent Frames	并发帧
+Configure	配置
+Configure & Install	配置并安装
+Configure a room below	请在下方配置房间
+Connect	连接
+Connect & Sync	连接并同步
+Connect to a server	连接到服务器
+Connect Trakt	连接 Trakt
+Connect your self-hosted Jellyfin libraries and direct streams.	连接你自托管的 Jellyfin 媒体库和直接流。
+Connected	已连接
+Connected  ·  movies, TV & anime history, watchlist & scrobbling	已连接  ·  电影、电视和动漫历史、待看列表与记录
+Connected (GraphQL)	已连接（GraphQL）
+Connected (Sink webhook + GraphQL)	已连接（Sink webhook + GraphQL）
+Connected (Sink webhook)	已连接（Sink webhook）
+Connected as %s  ·  movies, TV & anime history, watchlist & scrobbling	已连接为 %s  ·  电影、电视和动漫历史、待看列表与记录
+Connected as @%s  ·  public diary RSS sync + CSV history/watchlist import	已连接为 @%s  ·  公开日记 RSS 同步 + CSV 历史/待看列表导入
+Connected Providers	已连接的服务
+Connected to %s	已连接到 %s
+Connected to %s  ·  history, watchlist & scrobble	已连接到 %s  ·  历史、待看列表与记录
+Connected Trackers	已连接的追踪器
+Connected: %s	已连接：%s
+Connected: %s  ·  Last sync %s  ·  %d history titles cached	已连接：%s  ·  上次同步 %s  ·  已缓存 %d 个历史影片
+Connecting to %s…	正在连接 %s…
+Connecting to CodeFloe Releases…	正在连接 CodeFloe Releases…
+Connecting to MediaTracker…	正在连接 MediaTracker…
+Connecting to Pluto TV…	正在连接 Pluto TV…
+Connecting to swarm	正在连接 swarm
+Connecting…	正在连接…
+Connection closed by server	连接被服务器关闭
+Connection failed	连接失败
+Connection lost	连接中断
+Connection lost, retrying (%d/5)	连接中断，正在重试（%d/5）
+Contains spoilers · click to show	包含剧透 · 点击显示
+Continue %s	继续 %s
+Continue watching	继续观看
+Continue Watching	继续观看
+Continue watching (Jellyfin)	继续观看（Jellyfin）
+Continuing	连载中
+Contrast	对比度
+Contrast %.1f:1 · %s	对比度 %.1f:1 · %s
+Controls Style	控件样式
+Converting audio	正在转换音频
+Copied	已复制
+Copied room invite (%s)	已复制房间邀请（%s）
+Copied room name: %s	已复制房间名称：%s
+Copied!	已复制！
+Copy	复制
+Copy "%s" as JSON	将“%s”复制为 JSON
+Copy Command	复制命令
+Copy download link	复制下载链接
+Copy download link (includes access key)	复制下载链接（含访问密钥）
+Copy Invite	复制邀请
+Copy link	复制链接
+Copy magnet link	复制磁力链接
+Copy Room	复制房间
+CosmiStream Backup (*.json)	CosmiStream 备份 (*.json)
+CosmiStream custom theme	CosmiStream 自定义主题
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\nInstall one with your package manager (e.g. "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv", or install "vlc"), then try again.	CosmiStream 使用 mpv（或作为备用的 VLC）播放流，但在 PATH 中均未找到。\n\n请使用包管理器安装其中之一（例如“sudo apt install mpv”、“sudo dnf install mpv”、\n“sudo pacman -S mpv”，或安装“vlc”），然后重试。
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream 使用 Trakt，但未获得 Trakt 的认可或认证。
+CosmiStream v%s is available	CosmiStream v%s 已发布
+CosmiStream v%s is ready.	CosmiStream v%s 已就绪。
+CosmiStream v%s is the latest release.	CosmiStream v%s 是最新版本。
+CosmiStream · Home	CosmiStream · 首页
+Could not check for updates:\n%s	无法检查更新：\n%s
+Could not complete the update.	无法完成更新。
+Could not load %s: %s	无法加载 %s：%s
+Could not load playlist: %s	无法加载播放列表：%s
+Could not read image:\n%s	无法读取图像：\n%s
+Could not read M3U file: %s	无法读取 M3U 文件：%s
+Could not remove the custom app icon:\n%s	无法移除自定义应用图标：\n%s
+Could not restore backup:\n%s	无法恢复备份：\n%s
+Could not save custom app icon:\n%s	无法保存自定义应用图标：\n%s
+Could not save custom theme:\n%s	无法保存自定义主题：\n%s
+Could not save profiles:\n%s	无法保存用户档案：\n%s
+Could not save settings:\n%s	无法保存设置：\n%s
+Could not save the profile photo:\n%s	无法保存头像照片：\n%s
+Could not start mpv (%s) or VLC fallback (%s).	无法启动 mpv（%s）或备用的 VLC（%s）。
+Couldn't add CloudStream repository:\n%s	无法添加 CloudStream 存储库：\n%s
+Couldn't add the download:\n%s	无法添加下载：\n%s
+Couldn't cast to %s:	无法投放到 %s：
+Couldn't create RTX VSR template:\n%s	无法创建 RTX VSR 模板：\n%s
+Couldn't download %s:\n%s	无法下载 %s：\n%s
+Couldn't download shader %s:\n%s	无法下载着色器 %s：\n%s
+Couldn't extract a direct playable stream from %s (the host may use an unsupported player or anti-bot protection).	无法从 %s 提取可直接播放的流（该主机可能使用了不受支持的播放器或反机器人保护）。
+Couldn't fetch repository catalog: %s	无法获取存储库目录：%s
+Couldn't find %s on Cinemeta.	在 Cinemeta 上找不到 %s。
+Couldn't import .cs3 extension:\n%s	无法导入 .cs3 扩展：\n%s
+Couldn't import Kodi ZIP:\n%s	无法导入 Kodi ZIP：\n%s
+Couldn't install %s:\n%s	无法安装 %s：\n%s
+Couldn't install the add-on: %s	无法安装附加组件：%s
+Couldn't install yt-dlp: %s	无法安装 yt-dlp：%s
+Couldn't install “%s”: %s	无法安装“%s”：%s
+Couldn't load %s	无法加载 %s
+Couldn't load channels for %s	无法加载 %s 的频道
+Couldn't load popular videos: %s	无法加载热门视频：%s
+Couldn't load the channel: %s	无法加载频道：%s
+Couldn't load the feed: %s	无法加载订阅源：%s
+Couldn't load the list: %s	无法加载列表：%s
+Couldn't load the marketplace: %s	无法加载市场：%s
+Couldn't load the playlist: %s	无法加载播放列表：%s
+Couldn't load the video: %s	无法加载视频：%s
+Couldn't load this photo	无法加载此照片
+Couldn't load: %s	无法加载：%s
+Couldn't play %s	无法播放 %s
+Couldn't play from %s:\n%s	无法从 %s 播放：\n%s
+Couldn't play the download:\n%s	无法播放下载内容：\n%s
+Couldn't play this track	无法播放此曲目
+Couldn't play this video:\n%s	无法播放此视频：\n%s
+Couldn't prepare stream: %s	无法准备流：%s
+Couldn't reach Cinemeta	无法连接 Cinemeta
+Couldn't reach Cinemeta (%s). Showing offline open-movie samples.	无法连接 Cinemeta（%s）。正在显示离线开放电影示例。
+Couldn't reach Cinemeta. Showing offline open-movie samples.	无法连接 Cinemeta。正在显示离线开放电影示例。
+Couldn't reach Pluto TV: %s	无法连接 Pluto TV：%s
+Couldn't reach: %s	无法连接：%s
+Couldn't read Kodi plugin output: %s	无法读取 Kodi 插件输出：%s
+Couldn't remove %s:\n%s	无法移除 %s：\n%s
+Couldn't save add-ons: %s	无法保存附加组件：%s
+Couldn't save EPG file:\n%s	无法保存 EPG 文件：\n%s
+Couldn't save Live TV favourites:\n%s	无法保存直播电视收藏：\n%s
+Couldn't save: %s	无法保存：%s
+Couldn't start %s	无法启动 %s
+Couldn't start mpv (%s) or VLC fallback (%s)	无法启动 mpv（%s）或备用的 VLC（%s）
+Couldn't start the external player “%s”:\n%s\n\nInstall it, or pick another player in Settings → Player.	无法启动外部播放器“%s”：\n%s\n\n请安装它，或在“设置 → 播放器”中选择其他播放器。
+Couldn't start the Pluto TV channel:\n%s	无法启动 Pluto TV 频道：\n%s
+Couldn't start the torrent:\n%s	无法启动种子：\n%s
+Countries	国家/地区
+cover art	封面图
+Cover image inside the file	文件内的封面图像
+Craft a custom CosmiStream palette with live preview and contrast verification	通过实时预览和对比度验证打造自定义 CosmiStream 配色
+Create app	创建应用
+Create Custom Theme	创建自定义主题
+Create Profile	创建用户档案
+Create RTX VSR Template	创建 RTX VSR 模板
+Create Simkl App	创建 Simkl 应用
+Created RTX VSR template at %s	已在 %s 创建 RTX VSR 模板
+CSV Files (*.csv)	CSV 文件 (*.csv)
+Curated free online documentaries covering science, history, nature, and culture.	精选免费在线纪录片，涵盖科学、历史、自然和文化。
+Currently handled by %s. Register CosmiStream so add-on Install buttons open here.	当前由 %s 处理。注册 CosmiStream 后，附加组件的安装按钮将在此打开。
+Custom	自定义
+Custom command	自定义命令
+Custom max connections	自定义最大连接数
+Custom Scrobble Webhook  ·  FOSS / Self-Hosted	自定义记录 Webhook  ·  自由开源 / 自托管
+Custom Stream (%s)	自定义流（%s）
+Custom Themes	自定义主题
+Custom VapourSynth / NVIDIA RTX VSR (Linux)	自定义 VapourSynth / NVIDIA RTX VSR（Linux）
+Customize your profile identity, avatar picture and accent colour	自定义你的用户档案身份、头像图片和强调色
+Data Folder	数据文件夹
+Decode / hardware pipeline override for incompatible or high-bitrate streams	针对不兼容或高码率流的解码/硬件管线覆盖设置
+Default	默认
+Default provider for movie titles, synopses, cast & artwork	电影标题、简介、演职员和插图的默认提供方
+Default provider for TV series, seasons & episode air dates	电视剧、季和分集播出日期的默认提供方
+Default quality	默认画质
+Delete	删除
+Delete "%s" from disk?	从磁盘删除“%s”？
+Delete file	删除文件
+Delete Profile	删除用户档案
+Delete profile	删除用户档案
+Delete the profile "%s"? Its photo and colour will be removed.	删除用户档案“%s”？其照片和颜色将被移除。
+Delete the uploaded icon from this device	从此设备删除上传的图标
+Delete this profile	删除此用户档案
+Dependencies not installed (declined).	未安装依赖项（已拒绝）。
+Description	简介
+Description:	简介：
+Desktop	桌面
+Desktop app	桌面应用
+Desktop UI	桌面界面
+Desktop UI restored	桌面界面已恢复
+Details	详情
+Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).	设备码登录、观看记录、观看历史、待看列表和接下来观看（设置 > 追踪器）。
+Died	逝世
+Died %s	逝于 %s
+Direct	直接
+Direct (HTTP) downloads run %d at a time; the rest wait in the queue and unfinished ones resume when CosmiStream starts	直接（HTTP）下载每次同时进行 %d 个；其余在队列中等待，未完成的下载会在 CosmiStream 启动时继续
+Direct CloudStream plugins.json list	直接 CloudStream plugins.json 列表
+Direct HTTP	直接 HTTP
+Direct play	直接播放
+Direct play (api_key)	直接播放（api_key）
+Direct stream	直接流
+Disabled	已禁用
+Disarm	解除
+DISC %d	光盘 %d
+Disconnect	断开连接
+Disconnected	已断开连接
+Display	显示
+Display individual episode ratings inside season episode lists	在季分集列表中显示各集评分
+Display Name	显示名称
+Docs	文档
+Documentaries	纪录片
+Documents	文档
+Done	完成
+Done editing	完成编辑
+Down	下
+Download	下载
+Download %s	下载 %s
+Download & open	下载并打开
+Download episode	下载本集
+Download Folder	下载文件夹
+Download folder and seeding	下载文件夹与做种
+Download for offline viewing	下载以离线观看
+Download for offline viewing (D)	下载以离线观看 (D)
+Download in browser	在浏览器中下载
+Download link copied	已复制下载链接
+Download the official yt-dlp release (checksum-verified) into %s	将官方 yt-dlp 发布版本（已校验校验和）下载到 %s
+Download with torrent client	使用种子客户端下载
+Downloaded	已下载
+Downloaded %s (.cs3)	已下载 %s (.cs3)
+Downloaded & activated %s	已下载并激活 %s
+Downloading	下载中
+Downloading %s	正在下载 %s
+Downloading %s…	正在下载 %s…
+Downloading add-on ZIP…	正在下载附加组件 ZIP…
+Downloading audio (%d/2)	正在下载音频（%d/2）
+Downloading yt-dlp…	正在下载 yt-dlp…
+Downloading…	正在下载…
+Downloads	下载
+Download…	下载…
+Edit	编辑
+Edit profile	编辑用户档案
+Edit Profile	编辑用户档案
+Edit profiles	编辑用户档案
+Edit this profile	编辑此用户档案
+Embed chapters	嵌入章节
+Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	嵌入到 CosmiStream 内（X11 / XWayland），或在 Wayland 上以原生方式运行 mpv 并保留完整 IPC 控制
+Embed subtitles	嵌入字幕
+Embed thumbnail	嵌入缩略图
+Embedded (mpv --wid)	嵌入式（mpv --wid）
+embedded ZIP in backup	备份中嵌入的 ZIP
+Embedding subtitles / chapters / thumbnail	正在嵌入字幕/章节/缩略图
+Empty folder	空文件夹
+Enable / disable	启用/禁用
+Enable VapourSynth Filter	启用 VapourSynth 滤镜
+Enabled	已启用
+Endcards / credits	片尾卡/片尾字幕
+Ended	已完结
+Enrich add-on catalogs with TMDB translations, cast & ratings	使用 TMDB 翻译、演职员和评分丰富附加组件目录
+Enrichment	内容增强
+Enter code instead	改为输入代码
+Enter IP…	输入 IP…
+Enter your Simkl Client ID and click "Get PIN" (or paste an Access Token).	输入你的 Simkl 客户端 ID 并点击“获取 PIN”（或粘贴访问令牌）。
+Enter your username	输入你的用户名
+EPG Active	EPG 已启用
+EPG error: %s	EPG 错误：%s
+EPG file is too large (max 512 MB).	EPG 文件过大（最大 512 MB）。
+EPG Setup	EPG 设置
+EPG: %d channels  ·  %d programmes	EPG：%d 个频道  ·  %d 个节目
+EPG: %d channels  ·  %d programmes (%s)	EPG：%d 个频道  ·  %d 个节目（%s）
+Episode %d	第 %d 集
+Episodes	分集
+Equalizer	均衡器
+Error: %s	错误：%s
+Escape key exit full screen	按 Esc 键退出全屏
+Everyone in the same room stays synced across PC, Android and Android TV	同一房间中的所有人都会在 PC、Android 和 Android TV 之间保持同步
+Excellent	极佳
+exit code %d	退出码 %d
+Exit CosmiStream when closing the window (off minimizes to keep downloads & playback running)	关闭窗口时退出 CosmiStream（关闭此项则最小化，以保持下载和播放运行）
+Exit Fullscreen	退出全屏
+Exit fullscreen	退出全屏
+Exit fullscreen (F / Esc)	退出全屏 (F / Esc)
+Exit Picture-in-Picture (P)	退出画中画 (P)
+Exit video fullscreen (F / Esc)	退出视频全屏 (F / Esc)
+Expand sidebar (Ctrl+B)	展开侧边栏 (Ctrl+B)
+Export	导出
+Export Active Theme	导出当前主题
+Export Backup	导出备份
+Export CosmiStream Backup	导出 CosmiStream 备份
+Exported backup to:\n%s	已将备份导出到：\n%s
+Exported backup to:\n%s\n\nKeep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	已将备份导出到：\n%s\n\n请妥善保管此文件：其中包含你的附加组件配置（附加组件 URL 可能包含 debrid / API 密钥）。该文件已设置为仅你的用户可读。
+Expose local streaming server over HTTPS for remote / LAN clients	通过 HTTPS 向远程/局域网客户端公开本地流媒体服务器
+External Kodi	外部 Kodi
+External player	外部播放器
+External Player	外部播放器
+Extra, on top of the zoom	在缩放基础上额外调整
+Extracting %s…	正在提取 %s…
+Extracting video stream…	正在提取视频流…
+Failed	失败
+Fair	一般
+Fall back to original/English backdrops when localized artwork is missing	本地化插图缺失时回退到原始/英文背景图
+Fallback: open this add-on in external Kodi desktop app	备用方案：在外部 Kodi 桌面应用中打开此附加组件
+Fantasy	奇幻
+Fast	快速
+Favourites	收藏
+FEATURED  ·  %d / %d	精选  ·  %d / %d
+Featured titles	精选影片
+Featurette	特辑
+Feedback	反馈
+Fetching add-on catalog from %s…	正在从 %s 获取附加组件目录…
+Fetching checksums…	正在获取校验和…
+Fetching CloudStream plugins.json catalog…	正在获取 CloudStream plugins.json 目录…
+Fetching metadata	正在获取元数据
+Fetching torrent info from %d peer...	正在从 %d 个节点获取种子信息...
+Fetching torrent info from %d peers...	正在从 %d 个节点获取种子信息...
+Fetching torrent metadata	正在获取种子元数据
+ffmpeg isn't installed: CosmiStream will download a single-file format instead (often 360p) and can't convert or embed anything. Install ffmpeg for full quality.	未安装 ffmpeg：CosmiStream 将改为下载单文件格式（通常为 360p），且无法转换或嵌入任何内容。安装 ffmpeg 以获得完整画质。
+File	文件
+File name	文件名
+File not found:\n%s	找不到文件：\n%s
+Filesystem	文件系统
+Filler tangent	填充/离题片段
+Filmography	作品年表
+Filter by channel group	按频道分组筛选
+Filter channels…	筛选频道…
+Filter files…	筛选文件…
+Filter items in this list	筛选此列表中的项目
+Filter streams by add-on	按附加组件筛选流
+Find official streaming availability across supported services.	在支持的服务中查找官方流媒体播放渠道。
+Finding peers and fetching torrent metadata...	正在查找节点并获取种子元数据...
+Finding peers...	正在查找节点...
+Finding peers…	正在查找节点…
+Finish Installation	完成安装
+Finished	已完成
+Finished, seeding	已完成，正在做种
+Folder	文件夹
+Folder path	文件夹路径
+For children 7 and older	适合 7 岁及以上儿童
+For “Audio only” (converted with ffmpeg)	用于“仅音频”（使用 ffmpeg 转换）
+Forget the Local files row and resume positions of %s (files stay on disk)	清除 %s 的“本地文件”行和续播位置（文件仍保留在磁盘上）
+Forward 10 s (→)	前进 10 秒 (→)
+FOSS & Self-Hosted Trackers	自由开源与自托管追踪器
+Found	已找到
+Found %s (%s %s)	已找到 %s（%s %s）
+Found %s (%s)	已找到 %s（%s）
+Found: downloads can merge best video + audio, convert audio and embed extras	已找到：下载可以合并最佳视频和音频、转换音频并嵌入附加内容
+Frame buffer depth passed to mpv's VapourSynth bridge (4 is balanced for 2x VSR)	传递给 mpv VapourSynth 桥接的帧缓冲深度（4 适合 2x VSR）
+Free ad-supported cartoons and kids' content with multi-language support.	免费的含广告卡通和儿童内容，支持多种语言。
+Free ad-supported movies and TV series with multi-language support.	免费的含广告电影和电视剧，支持多种语言。
+Free broadcasts, M3U playlists & Electronic Program Guide (EPG)	免费广播、M3U 播放列表和电子节目指南（EPG）
+Free global live television streams, news broadcasts, radio, and public webcams.	免费的全球直播电视流、新闻广播、电台和公共网络摄像头。
+From Cinemeta	来自 Cinemeta
+From start	从头开始
+From the app page (no secret needed)	来自应用页面（无需密钥）
+From your Jellyfin	来自你的 Jellyfin
+Full historical import (from letterboxd.com/settings/data/)	完整历史导入（来自 letterboxd.com/settings/data/）
+Fullscreen	全屏
+Fullscreen (F)	全屏 (F)
+Fullscreen video (F)	全屏视频 (F)
+General audiences	普通观众
+Generate nvidia_rtx_vsr.vpy template for NVIDIA Maxine VFX SDK / vs-nvvsr	为 NVIDIA Maxine VFX SDK / vs-nvvsr 生成 nvidia_rtx_vsr.vpy 模板
+Geo	地区
+Get API Key	获取 API 密钥
+Get PIN	获取 PIN
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.	绕过 ISP 的主机名（SNI）封锁，此类封锁会重置与部分流媒体网站的连接。
+GNU/Linux Backend	GNU/Linux 后端
+Good	良好
+Grid	网格
+Hardware-accelerated decoding	硬件加速解码
+HDR Negotiation Policy	HDR 协商策略
+Hide geo-blocked & part-time	隐藏地区限制和非全天频道
+Hide hidden	隐藏已隐藏项
+Hide watched	隐藏已看
+Hide What I'm Watching	隐藏我正在观看的内容
+Highest quality up to this resolution	不超过此分辨率的最高画质
+Highest resolution to stream (“Auto” in the player)	流式播放的最高分辨率（播放器中的“自动”）
+History	历史
+How It Works	工作原理
+How matching works	匹配规则
+How often automatic local backups run on launch	启动时自动本地备份的运行频率
+Images (%s)	图像（%s）
+IMDb rating	IMDb 评分
+Import	导入
+Import a CosmiStream backup exported from Desktop or Android / Android TV	导入从桌面版或 Android / Android TV 导出的 CosmiStream 备份
+Import a Kodi add-on or Kodi repository .zip file	导入 Kodi 附加组件或 Kodi 存储库 .zip 文件
+Import a local .m3u or .m3u8 playlist file	导入本地 .m3u 或 .m3u8 播放列表文件
+Import a local CloudStream .cs3 extension archive	导入本地 CloudStream .cs3 扩展压缩包
+Import JSON	导入 JSON
+Import subscriptions…	导入订阅…
+Import Theme JSON	导入主题 JSON
+Import watched/diary CSV	导入已看/日记 CSV
+Import watchlist CSV	导入待看列表 CSV
+Import YouTube subscriptions	导入 YouTube 订阅
+Imported %d film into Library.	已将 %d 部电影导入媒体库。
+Imported %d films into Library.	已将 %d 部电影导入媒体库。
+Imported %d new subscription (%d channels in the file).	已导入 %d 个新订阅（文件中有 %d 个频道）。
+Imported %d new subscriptions (%d channels in the file).	已导入 %d 个新订阅（文件中有 %d 个频道）。
+Imported CloudStream extension “%s”	已导入 CloudStream 扩展“%s”
+Importing %s…	正在导入 %s…
+In a neon-drenched Amsterdam under siege by synthetic machines, a group of scientists race to rewrite a crucial memory.	在被合成机器围困、霓虹浸染的阿姆斯特丹，一群科学家争分夺秒地改写一段关键记忆。
+In Downloads	已在下载中
+In Library	已在媒体库中
+In order: %s	顺序：%s
+In order: %s  (system language, then English)	顺序：%s（先系统语言，后英语）
+In Watch later	已在稍后观看中
+In your Library (click to remove)	已在媒体库中（点击移除）
+Input	输入
+Inside a forgotten orbital power plant, an intruder must outsmart autonomous guardians before the core collapses.	在一座被遗忘的轨道发电站内，一名入侵者必须在核心崩溃前智胜自主守卫。
+Inside CosmiStream (X11 / XWayland)	在 CosmiStream 内（X11 / XWayland）
+Install	安装
+Install & Open	安装并打开
+Install .cs3	安装 .cs3
+Install a CloudStream .cs3 extension?	安装 CloudStream .cs3 扩展？
+Install a Kodi add-on ZIP?	安装 Kodi 附加组件 ZIP？
+Install failed: %s	安装失败：%s
+Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)	安装或切换目录、流和字幕附加组件（Stremio 附加组件协议）
+Install own copy	安装自己的副本
+Install the Kodi add-on “%s”?	安装 Kodi 附加组件“%s”？
+Install Update	安装更新
+Install yt-dlp	安装 yt-dlp
+Install yt-dlp to look for them (Settings › YouTube)	安装 yt-dlp 以查找它们（设置 › YouTube）
+Installed	已安装
+Installed %s	已安装 %s
+Installed %s in CosmiStream	已在 CosmiStream 中安装 %s
+Installed Subtitle Add-ons	已安装的字幕附加组件
+Installed yt-dlp %s	已安装 yt-dlp %s
+Installing %s	正在安装 %s
+Installing %s and dependencies…	正在安装 %s 及其依赖项…
+Installing dependency %s…	正在安装依赖项 %s…
+Installing Flatpak package…	正在安装 Flatpak 软件包…
+Installing...	正在安装...
+Installing…	正在安装…
+Integrations	集成
+Interaction reminder	互动提醒
+Interface	界面
+Interface Zoom	界面缩放
+Intro skipped	已跳过片头
+Intro, recap & credits timestamps with chapter fallback.	片头、前情提要和片尾时间戳，并以章节作为备用。
+Invalid Kodi add-on ID	无效的 Kodi 附加组件 ID
+Invalid Kodi add-on id.	无效的 Kodi 附加组件 ID。
+Invalid theme JSON:\n%s	无效的主题 JSON：\n%s
+iptv-org: Science	iptv-org：科学
+Isolated	已隔离
+Jellyfin / Emby / Silo Server	Jellyfin / Emby / Silo 服务器
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin 拒绝了登录（会话已过期？）。请在“设置 → Jellyfin”中重新登录。
+Jellyfin Sink Webhook URL (Settings -> Integrations -> Create Sink)	Jellyfin Sink Webhook URL（设置 -> 集成 -> 创建 Sink）
+Jellyfin Webhook (Yamtrack / Ryot / compatible)	Jellyfin Webhook（Yamtrack / Ryot / 兼容服务）
+Jellyfin Webhook URL (from Yamtrack -> Integrations -> Jellyfin)	Jellyfin Webhook URL（来自 Yamtrack -> 集成 -> Jellyfin）
+Join Room	加入房间
+Joined Watch Together: %s	已加入一起看：%s
+Jump back to Live edge (L)	跳回直播最新位置 (L)
+just now	刚刚
+Keep sharing finished torrent downloads until CosmiStream quits	持续分享已完成的种子下载，直到退出 CosmiStream
+Kodi add-on (no ZIP)	Kodi 附加组件（无 ZIP）
+Kodi add-on (ZIP)	Kodi 附加组件（ZIP）
+Kodi add-on timed out after %ds.	Kodi 附加组件在 %d 秒后超时。
+Kodi Add-on ZIP (*.zip)	Kodi 附加组件 ZIP (*.zip)
+Kodi Add-ons	Kodi 附加组件
+KODI ADD-ONS	KODI 附加组件
+Kodi add-ons & CloudStream plugins	Kodi 附加组件与 CloudStream 插件
+Kodi plugin failed to run.	Kodi 插件运行失败。
+Kodi Repo	Kodi 存储库
+Kodi repository (%s) · install a video plugin inside CosmiStream	Kodi 存储库（%s）· 在 CosmiStream 内安装视频插件
+Language	语言
+Languages	语言
+Last sync %s	上次同步 %s
+Last sync %s  ·  %d change waiting to upload	上次同步 %s  ·  %d 项更改等待上传
+Last sync %s  ·  %d changes waiting to upload	上次同步 %s  ·  %d 项更改等待上传
+Later	稍后
+Latest in %s	%s 最新内容
+Layout	布局
+Leave Room	离开房间
+Left Watch Together room	已离开一起看房间
+Letterboxd username (e.g. johndoe)	Letterboxd 用户名（例如 johndoe）
+Letterboxd Username (syncs your public diary RSS feed into Library)	Letterboxd 用户名（将你的公开日记 RSS 订阅同步到媒体库）
+Libraries: %s	媒体库：%s
+Library  ·  Streams  ·  Music  ·  Photos  ·  Books	媒体库  ·  流  ·  音乐  ·  照片  ·  图书
+Libre software (GPLv3+), developed on CodeFloe	自由软件（GPLv3+），在 CodeFloe 上开发
+libtorrent peer connection limits, swarm connect boost and timeouts	libtorrent 节点连接限制、swarm 连接加速和超时
+Lightweight self-hosted watched list — syncs watched & planned items	轻量级自托管观看列表，同步已看和计划观看的项目
+Linux desktop	Linux 桌面
+List	列表
+Live	直播
+Live HLS Test	直播 HLS 测试
+Live Preview	实时预览
+Live preview studio with presets, contrast checker & custom colors	带预设、对比度检查器和自定义颜色的实时预览工作室
+Live stream	直播流
+Live TV & Webcams	直播电视与网络摄像头
+Load	加载
+Load %d more	再加载 %d 个
+Load an M3U playlist URL or upload an .m3u file above.	请在上方加载 M3U 播放列表 URL 或上传 .m3u 文件。
+Load an XMLTV .xml or .xml.gz guide to show Now Playing, progress bars, and upcoming schedules.	加载 XMLTV .xml 或 .xml.gz 节目指南，以显示正在播放、进度条和即将播出的节目表。
+Load an XMLTV EPG URL or upload a .xml / .xml.gz guide	加载 XMLTV EPG URL 或上传 .xml / .xml.gz 节目指南
+Load EPG URL	加载 EPG URL
+Load the best match in your first language when the stream has none in your languages	当流中没有你的语言时，加载你首选语言中的最佳匹配
+Loaded %d channels from %s.	已从 %2$s 加载 %1$d 个频道。
+Loaded %d channels.	已加载 %d 个频道。
+Loading	加载中
+Loading %d channel feeds…	正在加载 %d 个频道订阅源…
+Loading %d channel feed…	正在加载 %d 个频道订阅源…
+Loading %s	正在加载 %s
+Loading %s…	正在加载 %s…
+Loading add-ons…	正在加载附加组件…
+Loading biography and filmography…	正在加载个人简介和作品年表…
+Loading catalog from Cinemeta...	正在从 Cinemeta 加载目录...
+Loading categories…	正在加载分类…
+Loading channels…	正在加载频道…
+Loading channel…	正在加载频道…
+Loading countries…	正在加载国家/地区…
+Loading EPG…	正在加载 EPG…
+Loading episodes…	正在加载分集…
+Loading from Jellyfin…	正在从 Jellyfin 加载…
+Loading libraries…	正在加载媒体库…
+Loading more episodes…	正在加载更多分集…
+Loading playlist…	正在加载播放列表…
+Loading tracks…	正在加载曲目…
+Loading XMLTV TV Guide…	正在加载 XMLTV 电视节目指南…
+Loading “%s”…	正在加载“%s”…
+Loading…	加载中…
+Local .cs3	本地 .cs3
+Local CloudStream .cs3 extension	本地 CloudStream .cs3 扩展
+Local file	本地文件
+Local Files	本地文件
+Local files	本地文件
+Local files history cleared for %s	已清除 %s 的本地文件历史
+Local profile  ·  %d profile	本地用户档案  ·  %d 个用户档案
+Local profile  ·  %d profiles	本地用户档案  ·  %d 个用户档案
+Local stream	本地流
+Local streaming server, torrent cache, peer profile and transcode options	本地流媒体服务器、种子缓存、节点配置和转码选项
+Low	低
+M3U Playlists (*.m3u, *.m3u8)	M3U 播放列表 (*.m3u, *.m3u8)
+macOS mirrors over AirPlay, not Miracast:\nopen Control Center → Screen Mirroring and pick your TV.	macOS 通过 AirPlay 而非 Miracast 进行镜像：\n打开控制中心 → 屏幕镜像，然后选择你的电视。
+Made an add-on? Submit it on stremio-addons.net	做了附加组件？请在 stremio-addons.net 上提交
+Magnet link	磁力链接
+Magnet link copied	已复制磁力链接
+Main app canvas backdrop	应用主画布背景
+Manage	管理
+Manage profiles	管理用户档案
+Manage Profiles	管理用户档案
+Mark %s unwatched	将 %s 标记为未看
+Mark %s watched	将 %s 标记为已看
+Mark all of %s watched	将 %s 全部标记为已看
+Mark as unwatched	标记为未看
+Mark as watched	标记为已看
+Mark episode unwatched	将本集标记为未看
+Mark episode watched	将本集标记为已看
+Mark watched	标记为已看
+Marketplace	市场
+Mature audiences only	仅限成熟观众
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	种子流媒体缓存和 mpv 预读缓冲区的最大磁盘用量
+Maximum simultaneous peer connections for Custom torrent profile	自定义种子配置的最大同时节点连接数
+MDBList API key	MDBList API 密钥
+MDBList API Key:	MDBList API 密钥：
+MDBList Multi-Source Ratings	MDBList 多来源评分
+Media	媒体
+Media Server	媒体服务器
+Merging video and audio	正在合并视频和音频
+Message	消息
+Metadata	元数据
+Metadata API Keys (Stored Locally)	元数据 API 密钥（保存在本地）
+Metadata Language	元数据语言
+Metadata: %s  ·  %s	元数据：%s  ·  %s
+Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	在 Linux 上进行 Miracast 镜像需要 GNOME Network Displays。\n\n请从 Flathub（org.gnome.NetworkDisplays）或你的发行版安装，然后重试。
+Mirror %d	镜像 %d
+Missing	缺失
+More	更多
+More from %s	更多来自 %s
+More info	更多信息
+More Like This	更多类似内容
+Most-viewed uploads of this week mentioning “%s” (YouTube no longer offers a Trending feed).	本周提及“%s”的观看次数最多的上传视频（YouTube 已不再提供热门订阅源）。
+Movie	电影
+Movie Details	电影详情
+Movies	电影
+Movies & Series	电影与剧集
+Movies (%d)	电影（%d）
+Movies and episodes with IMDb ids (add-on streams, downloads, Jellyfin) report play / pause / stop	带有 IMDb ID 的电影和剧集（附加组件流、下载、Jellyfin）会报告播放/暂停/停止
+Movies, TV shows & anime tracker with PIN sign-in, two-way history & scrobbling	电影、电视节目和动漫追踪器，支持 PIN 登录、双向历史同步和观看记录
+mpv / VLC not found	未找到 mpv / VLC
+mpv failed — trying VLC fallback…	mpv 失败，正在尝试备用的 VLC…
+mpv VapourSynth Support	mpv VapourSynth 支持
+Music	音乐
+Mute	静音
+Mute (M)	静音 (M)
+Muted	已静音
+My Cosmic Theme	我的 Cosmic 主题
+My playlist	我的播放列表
+Name	名称
+Name and avatar	名称和头像
+Names can be at most 32 characters.	名称最多 32 个字符。
+Names cannot contain slashes or control characters.	名称不能包含斜杠或控制字符。
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	原生 HDR10/DV/HLG 输出、HDR10 回退或 SDR 色调映射
+Native Wayland window (HDR / VRR)	原生 Wayland 窗口（HDR / VRR）
+Navigate to the folder you want to use	导航到你要使用的文件夹
+Navigation Layout	导航布局
+Navigation rail & side drawers	导航栏与侧边抽屉
+Needs ffmpeg (not found)	需要 ffmpeg（未找到）
+NEEDS SETUP	需要设置
+Neither mpv nor vlc is installed (required for music playback)	未安装 mpv 或 vlc（播放音乐需要）
+Network	网络
+Network error	网络错误
+Never	从不
+New alliances form as the countdown accelerates toward the core.	随着倒计时向核心加速，新的联盟逐渐形成。
+New Profile	新建用户档案
+New releases	新上线
+NewPipe / LibreTube JSON export or Google Takeout subscriptions.csv	NewPipe / LibreTube JSON 导出或 Google Takeout subscriptions.csv
+Next	下一个
+Next %s: %s	下一%s：%s
+Next channel (PgUp / N)	下一个频道 (PgUp / N)
+Next Episode	下一集
+Next up	接下来观看
+Next: %s	下一个：%s
+No	否
+No %s receivers found. Same Wi-Fi? Or enter the IP address.	未找到 %s 接收器。是否连接到同一 Wi-Fi？或输入 IP 地址。
+No add-ons match this filter.	没有附加组件与此筛选条件匹配。
+No additional trackers connected	未连接其他追踪器
+No app is set up to open this link.\n\nIt was copied to the clipboard instead.	没有设置用于打开此链接的应用。\n\n已改为复制到剪贴板。
+No audio	无音频
+No biography available.	暂无个人简介。
+No caching	不缓存
+No channels found in %s.	在 %s 中未找到频道。
+No channels found in that playlist.	该播放列表中未找到频道。
+No channels found.	未找到频道。
+No channels in this list.	此列表中没有频道。
+No channels or shows match your filter.	没有频道或节目与你的筛选条件匹配。
+No channels.	没有频道。
+No CloudStream extensions match this filter.	没有 CloudStream 扩展与此筛选条件匹配。
+No CloudStream repositories added yet	尚未添加 CloudStream 存储库
+No description.	无简介。
+No direct match for "%s" · browse inside CosmiStream	没有“%s”的直接匹配 · 在 CosmiStream 内浏览
+No direct match on %s for "%s"	%s 上没有“%s”的直接匹配
+No direct streams found from %s for "%s".	未从 %s 找到“%s”的直接流。
+No downloads here	这里没有下载内容
+No episodes found.	未找到分集。
+No episodes in this season.	本季没有分集。
+No episodes on this day.	这一天没有分集。
+No external player command is set.\n\nSet one in Settings → Player → Command.	未设置外部播放器命令。\n\n请在“设置 → 播放器 → 命令”中设置。
+No history yet. Videos you play appear here (stored only on this computer).	暂无历史记录。你播放的视频将显示在这里（仅保存在此电脑上）。
+No items returned	未返回任何项目
+No libraries are shared with this user.	没有与此用户共享的媒体库。
+No libraries shared with this user	没有与此用户共享的媒体库
+No mainUrl found in %s (.cs3)	在 %s 中未找到 mainUrl (.cs3)
+No matching items	没有匹配的项目
+No new releases in your Library (episodes from the last %d days, movies from this or last year).	你的媒体库中没有新上线内容（最近 %d 天的剧集，今年或去年的电影）。
+No other audio tracks	没有其他音轨
+No peers	无节点
+No playable streams for this title yet. Install a stream add-on in Add-ons.	此影片暂无可播放的流。请在“附加组件”中安装流附加组件。
+No playlists found.	未找到播放列表。
+No programmes found in %s	在 %s 中未找到节目
+No programmes found in EPG	在 EPG 中未找到节目
+No recent uploads.	暂无最近上传。
+No schedule entries in this time window	此时间段内没有节目表条目
+No settings match “%s”	没有与“%s”匹配的设置
+No Snapshots	无快照
+No subscriptions yet. Search for a channel and press Subscribe, or import your subscriptions from NewPipe / LibreTube / Google Takeout in the Channels tab. Subscriptions stay on this computer and use each channel's public RSS feed.	暂无订阅。搜索频道并按“订阅”，或在“频道”标签页中从 NewPipe / LibreTube / Google Takeout 导入订阅。订阅保存在此电脑上，并使用各频道的公开 RSS 订阅源。
+No subtitles	无字幕
+No titles match "%s".	没有与“%s”匹配的影片。
+No titles match these filters.	没有影片与这些筛选条件匹配。
+No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below.	尚未连接追踪器。请在下方配置 Trakt 或任何自由开源的自托管/云端追踪器。
+No video	无视频
+No video files found (supported: %s).	未找到视频文件（支持：%s）。
+No video plugins found in repository	存储库中未找到视频插件
+No videos found.	未找到视频。
+No watch history yet. Sign in to Trakt or configure trackers in Settings, or mark titles watched.	暂无观看历史。请登录 Trakt 或在设置中配置追踪器，或将影片标记为已看。
+No watched titles yet.	暂无已看影片。
+No XMLTV EPG loaded  ·  Click EPG Setup above or click channel to watch live	未加载 XMLTV EPG  ·  点击上方的“EPG 设置”或点击频道观看直播
+No XMLTV EPG loaded  ·  Click EPG Setup to add TV Guide	未加载 XMLTV EPG  ·  点击“EPG 设置”添加电视节目指南
+No XMLTV schedule entries matched this channel.	没有与此频道匹配的 XMLTV 节目表条目。
+Non-music section	非音乐片段
+none found	未找到
+None in this stream	此流中没有
+None of your enabled add-ons provide %s streams for this title.	你启用的附加组件均未为此影片提供 %s 流。
+None yet: any Stremio add-on with the "subtitles" resource is used automatically	暂无：任何带有“subtitles”资源的 Stremio 附加组件都会自动使用
+Not a YouTube video link	不是 YouTube 视频链接
+Not armed	未启用
+Not available in the Flatpak sandbox: install the official binary	在 Flatpak 沙盒中不可用：请安装官方二进制文件
+Not connected	未连接
+Not connected. Sign in to browse and play your Jellyfin libraries.	未连接。登录后即可浏览和播放你的 Jellyfin 媒体库。
+Not found on PATH	在 PATH 中未找到
+Not found on the Jellyfin server (HTTP 404)	在 Jellyfin 服务器上未找到（HTTP 404）
+Not found: downloads fall back to single-file formats (install ffmpeg for full quality)	未找到：下载将回退到单文件格式（安装 ffmpeg 以获得完整画质）
+Not isolated	未隔离
+Not sandboxed: add-ons and plugins run with your user's permissions (%s). Install bubblewrap (bwrap) to isolate them.	未使用沙盒：附加组件和插件以你的用户权限运行（%s）。请安装 bubblewrap (bwrap) 以隔离它们。
+Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template	未设置：请选择 .vpy 脚本或生成 NVIDIA RTX VSR 入门模板
+Not signed in to Trakt	未登录 Trakt
+Not watched	未看
+Nothing downloaded yet	尚未下载任何内容
+Nothing found.	未找到任何内容。
+Nothing here yet for %s. Add titles with the + button or sync Trakt / trackers.	%s 暂无内容。使用 + 按钮添加影片，或同步 Trakt/追踪器。
+Nothing saved yet. Use “Watch later” on a video page.	尚未保存任何内容。请在视频页面上使用“稍后观看”。
+Nothing to play in:\n%s	没有可播放的内容：\n%s
+Nothing to show.	没有可显示的内容。
+Now	现在
+Now: %s	正在播放：%s
+Now: %s    ·    Next: %s	正在播放：%s    ·    下一个：%s
+NVIDIA / NEURAL UPSCALING	NVIDIA / 神经网络超分
+Off	关闭
+Official channels, no account · plays in CosmiStream · SponsorBlock	官方频道，无需账户 · 在 CosmiStream 中播放 · SponsorBlock
+Official full episodes from verified YouTube channels	来自已认证 YouTube 频道的官方完整剧集
+Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed	官方 Stremio 附加组件（opensubtitles-v3.strem.io），无需账户或密钥
+Official upload · plays in CosmiStream	官方上传 · 在 CosmiStream 中播放
+OK	确定
+On	开启
+On a windswept island at the edge of reality, a strange traveler offers a chance to live any life across infinite worlds.	在现实边缘一座狂风呼啸的岛屿上，一位神秘旅人提供了在无限世界中体验任何人生的机会。
+Online	在线
+Online Subtitles	在线字幕
+Online subtitles	在线字幕
+Online subtitles from Stremio subtitle add-ons, in your languages	来自 Stremio 字幕附加组件的在线字幕，使用你的语言
+Open	打开
+Open %s	打开 %s
+Open a video file (Ctrl+O)	打开视频文件 (Ctrl+O)
+Open channel	打开频道
+Open containing folder	打开所在文件夹
+Open file	打开文件
+Open file...	打开文件...
+Open file…	打开文件…
+Open Folder	打开文件夹
+Open folder	打开文件夹
+Open in external player	在外部播放器中打开
+Open Installer	打开安装程序
+Open Magnet Link	打开磁力链接
+Open on CodeFloe	在 CodeFloe 上打开
+Open on youtube.com	在 youtube.com 上打开
+Open Picker	打开选择器
+Open Releases	打开发布页面
+Open sample	打开示例
+Open sample stream in browser	在浏览器中打开示例流
+Open Theme Studio	打开主题工作室
+Open trakt.tv	打开 trakt.tv
+Open video file	打开视频文件
+Open Web	打开网页
+Open with	打开方式
+Opened %s	已打开 %s
+Opened %s (saved in %s)	已打开 %s（保存在 %s）
+Opened %s in external Kodi	已在外部 Kodi 中打开 %s
+Opening Credits	片头字幕
+Opening stream…	正在打开流…
+Opens streams in this application. Trakt scrobbling, resume and Up Next only work in the built-in player	在此应用程序中打开流。Trakt 观看记录、续播和接下来观看仅在内置播放器中可用
+OpenSubtitles v3 and installed subtitle add-ons	OpenSubtitles v3 和已安装的字幕附加组件
+Optional Bearer token	可选的 Bearer 令牌
+Optional — leave blank for syncplay.pl	可选：留空则使用 syncplay.pl
+Optional: CosmiStream has its own app. A PKCE app needs no secret.	可选：CosmiStream 有自己的应用。PKCE 应用无需密钥。
+Optional: paste existing Access Token	可选：粘贴现有的访问令牌
+Optional: Ryot API / Auth Token (for GraphQL history pull)	可选：Ryot API / 身份验证令牌（用于 GraphQL 历史拉取）
+Options	选项
+or drop videos here	或将视频拖放到这里
+Or JWT Token	或 JWT 令牌
+Or paste an existing JWT token	或粘贴现有的 JWT 令牌
+Origin Country	原产国家/地区
+Original	原始
+Original Language	原始语言
+original quality	原始画质
+Original-Language Artwork Fallback	原始语言插图回退
+Other	其他
+OTHER	其他
+Output	输出
+Parallel Downloads	并行下载
+Parallel frame requests sent to VapourSynth (auto matches CPU/GPU pipeline)	发送到 VapourSynth 的并行帧请求数（自动将匹配 CPU/GPU 管线）
+Parental guidance suggested	建议家长指导
+Parents strongly cautioned · 13+	强烈建议家长注意 · 13+
+Parents strongly cautioned · 14+	强烈建议家长注意 · 14+
+Part-time	非全天
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	直通多声道音频（5.1 / 7.1），而不是缩混为立体声
+Password	密码
+Paste a shared CosmiStream palette	粘贴分享的 CosmiStream 配色
+Paste the code from trakt.tv	粘贴来自 trakt.tv 的代码
+Paste the HTTPS URL of a Stremio-compatible addon manifest.	粘贴 Stremio 兼容附加组件清单的 HTTPS URL。
+Paste Theme JSON to Import	粘贴要导入的主题 JSON
+Pasted link	粘贴的链接
+Pause	暂停
+Pause playback when minimized	最小化时暂停播放
+Pause rotation	暂停轮播
+Paused	已暂停
+Payload Format	负载格式
+Per-Episode Ratings	分集评分
+Person	人物
+Personal API Key (from mdblist.com/preferences)	个人 API 密钥（来自 mdblist.com/preferences）
+Personal HTTPS media source	个人 HTTPS 媒体来源
+Personalize a local profile with its own library, watch history and avatar	为本地用户档案设置专属的媒体库、观看历史和头像
+Pick a folder and enter a file name	选择文件夹并输入文件名
+Pick a stream from the Streams list	从流列表中选择一个流
+Pick a stream from the Streams list after choosing an episode.\nIf it's empty, install a stream add-on under Add-ons.	选择分集后，从流列表中选择一个流。\n如果列表为空，请在“附加组件”下安装流附加组件。
+Pick a stream from the Streams list.\nIf it's empty, install a stream add-on under Add-ons.	从流列表中选择一个流。\n如果列表为空，请在“附加组件”下安装流附加组件。
+Pick an episode to search your add-ons for streams.	选择一集，以在附加组件中搜索流。
+Pick any custom colour	选择任意自定义颜色
+Pick or override metadata provider for this title	为此影片选择或覆盖元数据提供方
+Pick who's watching on this device	选择在此设备上观看的人
+Picture-in-Picture	画中画
+Picture-in-Picture (P)	画中画 (P)
+Pictures	图片
+PIN timed out. Try again.	PIN 已超时。请重试。
+Play	播放
+Play / pause	播放/暂停
+Play / pause (Space)	播放/暂停 (Space)
+Play a direct HLS/MP4 live stream URL	播放 HLS/MP4 直播流的直接 URL
+Play a direct live stream URL	播放直播流的直接 URL
+Play a Local File	播放本地文件
+Play a video file from this computer (Ctrl+O)	播放此电脑上的视频文件 (Ctrl+O)
+Play album	播放专辑
+Play all	全部播放
+Play audio only	仅播放音频
+Play from the beginning	从头播放
+Play now	立即播放
+Play S%d E%d	播放 S%d E%d
+Play Special %d	播放特别篇 %d
+Play while downloading	边下边播
+Play, pause, seek and quick room chat stay synced automatically for everyone in the room	播放、暂停、跳转和房间快捷聊天会为房间内的所有人自动同步
+Play: %s	播放：%s
+Playback	播放
+Playback failed	播放失败
+Playback speed	播放速度
+Player	播放器
+Player controls	播放器控件
+Playing	正在播放
+Playing in %d s	%d 秒后播放
+playing in mpv's window	正在 mpv 窗口中播放
+Playing in native Wayland mpv window	正在原生 Wayland mpv 窗口中播放
+Playing in the mpv window	正在 mpv 窗口中播放
+Playing in VLC (fallback)	正在 VLC 中播放（备用）
+Playing with VLC (fallback)…	正在使用 VLC 播放（备用）…
+Playing with VLC…	正在使用 VLC 播放…
+Playing “%s” in %s	正在 %2$s 中播放“%1$s”
+Playlist	播放列表
+Playlist cleared.	播放列表已清空。
+Playlists	播放列表
+Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).	请选择 CosmiStream 缓存和设置文件夹以外的文件夹\n（流媒体缓存会在退出时清除）。
+Please enter a name.	请输入名称。
+Please enter a theme name.	请输入主题名称。
+Please enter the add-on's manifest URL.	请输入附加组件的清单 URL。
+Please restart CosmiStream manually (%s).	请手动重启 CosmiStream（%s）。
+Plugin %s was modified after it was installed (SHA-256 mismatch). Remove and reinstall it.	插件 %s 在安装后被修改（SHA-256 不匹配）。请移除并重新安装。
+Plugin returned an error	插件返回了错误
+Plugin sandbox	插件沙盒
+Pluto TV  ·  Live	Pluto TV  ·  直播
+Political plots and a galaxy-wide journey.	政治阴谋与一场横跨银河的旅程。
+Popular	热门
+Popular Movies	热门电影
+Popular Series	热门剧集
+Popular this week	本周热门
+Popular videos need yt-dlp.	热门视频需要 yt-dlp。
+Portuguese (Brazil)	葡萄牙语（巴西）
+Poster / Artwork Provider	海报/插图提供方
+Preferences	偏好设置
+Preferred Languages	首选语言
+Preferred locale for titles, descriptions & localized posters	标题、简介和本地化海报的首选区域设置
+Preferred metadata & episode mapping source for anime	动漫的首选元数据和分集映射来源
+Preferred subtitle languages, first is used for auto-load	首选字幕语言，第一个用于自动加载
+Preparing %s…	正在准备 %s…
+Preparing stream…	正在准备流…
+Pressing Esc while fullscreen exits fullscreen before closing the player	全屏时按 Esc 会先退出全屏，然后再关闭播放器
+PREVIEW  ·  %s	预览  ·  %s
+Preview / recap	预告/前情提要
+Previous	上一个
+Previous channel (PgDn / P)	上一个频道 (PgDn / P)
+Primary Accent	主强调色
+Primary buttons, active badges & glow	主要按钮、活动徽章和光晕
+Primary headings & body typography	主要标题和正文字体
+Primary metadata providers, language fallback and artwork	主要元数据提供方、语言回退和插图
+Primary Providers	主要提供方
+Privacy	隐私
+Processing…	处理中…
+Profile Name	用户档案名称
+Profile Picker	用户档案选择器
+Profiles	用户档案
+Profiles are stored locally on this device	用户档案保存在此设备本地
+Profiles on this device	此设备上的用户档案
+Project	项目
+Provider API Keys (Optional)	提供方 API 密钥（可选）
+Public server (syncplay.pl:8999) or your own self-hosted Syncplay instance	公共服务器（syncplay.pl:8999）或你自托管的 Syncplay 实例
+Python 3 is required to run Kodi add-ons inside CosmiStream (python3 was not found on PATH).	在 CosmiStream 内运行 Kodi 附加组件需要 Python 3（在 PATH 中未找到 python3）。
+Quality	画质
+Quality: %s	画质：%s
+Queued	已排队
+Quit on close	关闭时退出
+Random	随机
+Randomize	随机生成
+Rating	评分
+Rating sources and catalog enrichment	评分来源与目录增强
+RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider	RatingPosterDB（RPDB）、TMDB、Fanart.tv，或与主要提供方一致
+Ratings	评分
+Re-checked streaming server status	已重新检查流媒体服务器状态
+Re-register	重新注册
+Read Kodi movie/episode libraries and cast playback.	读取 Kodi 电影/剧集媒体库并投放播放。
+Reading %s…	正在读取 %s…
+Ready	就绪
+Ready to download and automatically install %s.	已准备好下载并自动安装 %s。
+Ready to sync on next playback	已准备好在下次播放时同步
+Recap	前情回顾
+Recent	最近
+Recently Opened Files	最近打开的文件
+Refresh	刷新
+Relaunch Now	立即重新启动
+Relaunch now to start using the new version.	立即重新启动以开始使用新版本。
+Release Info	发布信息
+Reload	重新加载
+Remove	移除
+Remove Custom	移除自定义
+Remove from Library	从媒体库移除
+Remove from list (keep the file)	从列表中移除（保留文件）
+Remove from Local files	从本地文件中移除
+Remove from Watch later	从稍后观看中移除
+Remove local search queries from this session	移除此会话中的本地搜索记录
+Remove Photo	移除照片
+Removed %s	已移除 %s
+Removing…	正在移除…
+Report an Issue	报告问题
+Repository couldn't be reached	无法连接存储库
+Requesting Simkl PIN…	正在请求 Simkl PIN…
+Rescan	重新扫描
+Reset to Active	重置为当前
+Reset to Auto	重置为自动
+Resolving %s…	正在解析 %s…
+Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\nCurrent local library, profiles and settings will be replaced.	恢复 %s 备份（v%s）？\n\n用户档案：%d  ·  媒体库：%d  ·  已看：%d  ·  附加组件：%d\n\n当前的本地媒体库、用户档案和设置将被替换。
+Restore (%d)…	恢复（%d）…
+Restore Auto-Backup	恢复自动备份
+Restore CosmiStream Backup	恢复 CosmiStream 备份
+Restore File…	恢复文件…
+Restore from File	从文件恢复
+Restore from one of the local automatic snapshots in %s	从 %s 中的本地自动快照之一恢复
+Restored %d CloudStream plugin from backup	已从备份恢复 %d 个 CloudStream 插件
+Restored %d CloudStream plugins from backup	已从备份恢复 %d 个 CloudStream 插件
+Restricted · under 17 with a parent	限制级 · 17 岁以下需家长陪同
+Results for "%s"	“%s”的结果
+Results for “%s”	“%s”的结果
+Resume	继续播放
+Resume %s	继续播放 %s
+Resume from %s	从 %s 继续播放
+Resume points and next episodes from Trakt as a Home row	将来自 Trakt 的续播点和下一集显示为首页的一行
+Resume rotation	继续轮播
+Retry	重试
+Retrying: %s	正在重试：%s
+Retrying…	正在重试…
+Return to Desktop UI (Ctrl+Shift+T)	返回桌面界面 (Ctrl+Shift+T)
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history pull	自建追踪器：Jellyfin sink 观看记录 + 可选的 GraphQL 历史拉取
+Room Name	房间名称
+Room name (share with friends on PC or Android/TV)	房间名称（分享给 PC 或 Android/TV 上的好友）
+Rotten Tomatoes Audience Score: %s	Rotten Tomatoes 观众评分：%s
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Rotten Tomatoes 新鲜度：%s · 新鲜认证
+Rotten Tomatoes Tomatometer: %s · Fresh	Rotten Tomatoes 新鲜度：%s · 新鲜
+Rotten Tomatoes Tomatometer: %s · Rotten	Rotten Tomatoes 新鲜度：%s · 烂番茄
+RPDB API Key:	RPDB API 密钥：
+Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)	播放时运行所选的 .vpy 滤镜脚本（例如 NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr）
+Running %s inside CosmiStream…	正在 CosmiStream 内运行 %s…
+Runtime	时长
+Sandbox disabled (%s). Add-ons and plugins run with your user's permissions.	沙盒已禁用（%s）。附加组件和插件以你的用户权限运行。
+Saturation	饱和度
+Save	保存
+Save & Apply Theme	保存并应用主题
+Save Changes	保存更改
+Save Keys	保存密钥
+Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file. It includes add-on configuration keys (e.g. debrid) — keep it private	将用户档案、媒体库、观看状态、主题、附加组件和设置保存到可移植的 JSON 文件中。其中包含附加组件配置密钥（例如 debrid），请妥善保管
+Save Token	保存令牌
+Saved on this device	已保存在此设备上
+Saving Ryot configuration…	正在保存 Ryot 配置…
+Sci-Fi	科幻
+Screen mirroring (Miracast)…	屏幕镜像（Miracast）…
+Screenshot	截图
+Screenshot (S)	截图 (S)
+Screenshot failed	截图失败
+Screenshot failed: %s	截图失败：%s
+Screenshot saved to %s	截图已保存到 %s
+Scrobble what you watch, sync history, watchlist and resume points	记录你的观看内容，同步历史、待看列表和续播点
+Scrobbling	观看记录
+Scroll left	向左滚动
+Scroll right	向右滚动
+Search add-ons…	搜索附加组件…
+Search addons	搜索附加组件
+Search categories	搜索分类
+Search channels or shows	搜索频道或节目
+Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)	搜索频道 · 按 Enter 或点击切换（上一个/下一个：PgDn/PgUp 或 P/N · 直播：L）
+Search countries	搜索国家/地区
+Search failed: %s	搜索失败：%s
+Search or paste link	搜索或粘贴链接
+Search settings	搜索设置
+Search sources	搜索来源
+Search YouTube	搜索 YouTube
+Searching %d add-on for streams...	正在 %d 个附加组件中搜索流...
+Searching %d add-ons for streams...	正在 %d 个附加组件中搜索流...
+Searching %s…	正在搜索 %s…
+Searching needs yt-dlp.	搜索需要 yt-dlp。
+Searching your network…	正在搜索你的网络…
+Searching “%s”…	正在搜索“%s”…
+Searching…	正在搜索…
+Season	季
+Season %d	第 %d 季
+Seasons	季
+Secondary Accent	次强调色
+Secondary tags, gradients & highlights	次要标签、渐变和高亮
+Seconds before automatically playing the next episode	自动播放下一集前的秒数
+See All	查看全部
+Seed After Download	下载后做种
+Seeding	做种中
+Seekable	可跳转
+Seeking	跳转中
+Seeking…	跳转中…
+Select a file or drag & drop it anywhere in this window	选择文件，或将其拖放到此窗口中的任意位置
+Select a profile to rename or remove it	选择用户档案以重命名或移除
+Select an Option	选择一个选项
+Select Folder	选择文件夹
+Select Letterboxd watched.csv or diary.csv	选择 Letterboxd watched.csv 或 diary.csv
+Select Letterboxd watchlist.csv	选择 Letterboxd watchlist.csv
+Select VapourSynth Filter (.vpy)	选择 VapourSynth 滤镜 (.vpy)
+Self-hosted all-in-one tracker — real-time scrobbling via Jellyfin webhook URL	自托管一体化追踪器：通过 Jellyfin webhook URL 实时记录观看
+Self-hosted movie/TV tracker with full IMDb history & watchlist sync	自托管电影/电视追踪器，支持完整 IMDb 历史和待看列表同步
+Self-promotion	自我推广
+Send	发送
+Send a generic name instead of the title to the Syncplay server and room members	向 Syncplay 服务器和房间成员发送通用名称而不是影片标题
+Send play/pause/stop & watched events to any self-hosted server, Home Assistant or n8n	将播放/暂停/停止和已看事件发送到任何自托管服务器、Home Assistant 或 n8n
+Separate mpv window	独立 mpv 窗口
+Separate window	独立窗口
+Series	剧集
+Series (%d)	剧集（%d）
+Server	服务器
+Server (Syncplay host:port)	服务器（Syncplay 主机:端口）
+Server address	服务器地址
+Server options	服务器选项
+Server Password	服务器密码
+Server password (optional, blank for syncplay.pl)	服务器密码（可选，syncplay.pl 留空）
+Server URL	服务器 URL
+Server URL (optional, for pulling watched history into Library)	服务器 URL（可选，用于将观看历史拉取到媒体库）
+Server, room name and display name are required	服务器、房间名称和显示名称为必填项
+Server: %s	服务器：%s
+Session Status	会话状态
+Set as Default	设为默认
+Setting up CloudStream support (one-time download %d/%d)…	正在设置 CloudStream 支持（一次性下载 %d/%d）…
+Settings → Player.	设置 → 播放器。
+Shader preset: %s	着色器预设：%s
+Share, cast & open externally	分享、投放与外部打开
+SHARPENING (1:1)	锐化 (1:1)
+Show	显示
+Show Details	显示详情
+Show estimated dislikes (asks returnyoutubedislikeapi.com, a third party)	显示估计的踩数（会请求第三方 returnyoutubedislikeapi.com）
+Show hidden	显示已隐藏项
+Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages	在详情页显示 IMDb、Rotten Tomatoes 和 Metacritic 评分
+Show Less	收起
+Show More	显示更多
+Show More (%d left)	显示更多（剩余 %d 个）
+Show skip button	显示跳过按钮
+Show the Up Next card and auto-advance to the next episode	显示“接下来观看”卡片并自动进入下一集
+Show time left / total	显示剩余时间/总时长
+Shown to other members in the room and in chat notices	在房间中和聊天通知里向其他成员显示
+Side Rail	侧边栏
+Sidebar	侧边栏
+Sign in	登录
+Sign in & Sync	登录并同步
+Sign in to Trakt	登录 Trakt
+Sign out	退出登录
+Sign-in cancelled	登录已取消
+Sign-in was cancelled. You can close this tab and return to CosmiStream.	登录已取消。你可以关闭此标签页并返回 CosmiStream。
+Signature verified · applying update automatically (this may take a few seconds)	签名已验证 · 正在自动应用更新（可能需要几秒钟）
+Signed in	已登录
+Signed in as %s	已登录为 %s
+Signed in as %s on %s (%s)	已在 %2$s 上登录为 %1$s（%3$s）
+Signed in to Trakt. You can close this tab and return to CosmiStream.	已登录 Trakt。你可以关闭此标签页并返回 CosmiStream。
+Signing in to Watcharr…	正在登录 Watcharr…
+Signing in…	正在登录…
+Simkl App Client ID	Simkl 应用客户端 ID
+Sintel trailer (loop)	Sintel 预告片（循环）
+Skip	跳过
+Skip %s	跳过%s
+Skip automatically	自动跳过
+Skip Credits	跳过片尾
+Skip Intro	跳过片头
+Skip Recap	跳过前情提要
+Skip Segments	跳过片段
+Skip to the end of the intro chapter (I)	跳到片头章节末尾 (I)
+Skipped %s	已跳过%s
+Skipped intro	已跳过片头
+Slim icon rail on the left or a top navigation bar (Desktop mode)	左侧精简图标栏或顶部导航栏（桌面模式）
+SNI Bypass	SNI 绕过
+Soft	柔和
+Software (CPU)	软件（CPU）
+Solid	实色
+Something went wrong (%s)	出现问题（%s）
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION（XR 风格）
+Source	来源
+Source Code	源代码
+Source Name:	来源名称：
+Source: %s	来源：%s
+Sources	来源
+Sources & Add-ons	来源与附加组件
+Specials	特别篇
+Speed	速度
+Speed %s	速度 %s
+Speed 1×	速度 1×
+Split TLS hello for CloudStream sites	为 CloudStream 网站拆分 TLS hello
+SponsorBlock category “%s”	SponsorBlock 类别“%s”
+Standard desktop layout or 10-foot TV cinema mode (Ctrl+Shift+T)	标准桌面布局或 10 英尺电视影院模式 (Ctrl+Shift+T)
+Start buffer	起始缓冲
+Start casting	开始投放
+Start over	重新开始
+Starter Palettes	入门配色
+Starting	正在启动
+Starting %s...	正在启动 %s...
+Starting CloudStream plugin sandbox…	正在启动 CloudStream 插件沙盒…
+Starting download of %s...	正在开始下载 %s...
+Starting player…	正在启动播放器…
+Starting torrent engine…	正在启动种子引擎…
+Starting yt-dlp	正在启动 yt-dlp
+State	状态
+Status	状态
+Stop casting	停止投放
+Stop music	停止音乐
+Stop watching	停止观看
+Stop watching (remove from this row)	停止观看（从此行移除）
+Storage	存储
+Store personal TMDB, TheTVDB, MDBList or RPDB keys locally	在本地保存个人 TMDB、TheTVDB、MDBList 或 RPDB 密钥
+Stored credentials	已保存的凭据
+Stream	流
+Stream details	流详情
+Stream this torrent?\n\nName: %s\nInfo hash: %s\nTrackers: %d\n\nBitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	要流式播放此种子吗？\n\n名称：%s\n信息哈希：%s\n追踪器：%d\n\nBitTorrent 是点对点的：其他节点和追踪器将看到你的 IP 地址（如果你在意，请使用 VPN）。
+Stream torrent	流式播放种子
+Stream URL	流 URL
+Streaming	流媒体
+Streaming HTTPS endpoint	流媒体 HTTPS 端点
+Streaming quality (lower values transcode on the server)	流媒体画质（较低的值会在服务器上转码）
+Streaming server	流媒体服务器
+Streams	流
+Stremio Addons	Stremio 附加组件
+Stremio community & official add-ons plus Kodi's official add-on repository	Stremio 社区和官方附加组件，以及 Kodi 官方附加组件存储库
+Stremio Link Recognition	Stremio 链接识别
+Submit	提交
+Subscribe	订阅
+Subscribed	已订阅
+Subscribed to %s	已订阅 %s
+Subscriptions	订阅
+Subscriptions (*.json, *.csv, *.opml, *.xml)	订阅 (*.json, *.csv, *.opml, *.xml)
+Subtitle	字幕
+Subtitle %d	字幕 %d
+Subtitle delay	字幕延迟
+Subtitle delay %s	字幕延迟 %s
+Subtitle delay 0 ms	字幕延迟 0 ms
+Subtitles	字幕
+Subtitles loaded: %s	已加载字幕：%s
+Subtitles loaded: %s (%s)	已加载字幕：%s（%s）
+Subtitles off	字幕已关闭
+Subtitles: %s	字幕：%s
+Subtitles: %s (%s)	字幕：%s（%s）
+Suitable for all children	适合所有儿童
+Summary	摘要
+Surround sound	环绕声
+Switch	切换
+Switch the filter to see the others.	切换筛选条件以查看其他内容。
+Switch to %s	切换到 %s
+Switch to Desktop UI (Ctrl+Shift+T)	切换到桌面界面 (Ctrl+Shift+T)
+Switch to TV UI (Ctrl+Shift+T)	切换到电视界面 (Ctrl+Shift+T)
+Switching	正在切换
+Switching to %s	正在切换到 %s
+Switching to %s…	正在切换到 %s…
+Sync	同步
+Sync & Ratings	同步与评分
+Sync all now	立即全部同步
+Sync now	立即同步
+Sync Status	同步状态
+Sync your public Letterboxd diary RSS feed by username, or import watched/watchlist CSV	按用户名同步你的 Letterboxd 公开日记 RSS 订阅，或导入已看/待看列表 CSV
+Sync · %s (%d)	同步 · %s（%d）
+Synced  ·  Last sync %s  ·  %d history titles cached	已同步  ·  上次同步 %s  ·  已缓存 %d 个历史影片
+Syncing trackers…	正在同步追踪器…
+Syncing…	正在同步…
+Syncplay Room	Syncplay 房间
+Syncplay Server	Syncplay 服务器
+TBA	待定
+Teaser	先导预告
+Test connection	测试连接
+Test Streams	测试流
+Text Color	文字颜色
+Text Size	文字大小
+Text, icons and spacing	文字、图标和间距
+That doesn't look like a file on this computer.	这看起来不像此电脑上的文件。
+That doesn't look like a Trakt client ID	这看起来不像 Trakt 客户端 ID
+That doesn't look like an IP address or host name.	这看起来不像 IP 地址或主机名。
+That file could not be read as an image.	无法将该文件读取为图像。
+That magnet link has no BitTorrent info hash.	该磁力链接没有 BitTorrent 信息哈希。
+The Chromecast could not play this stream (unsupported format or unreachable URL)	Chromecast 无法播放此流（格式不受支持或 URL 无法访问）
+The Chromecast did not accept the stream	Chromecast 未接受该流
+The Chromecast did not start its media player	Chromecast 未启动其媒体播放器
+The Chromecast refused the stream (%s)	Chromecast 拒绝了该流（%s）
+The full-screen “Who's watching?” screen	全屏“谁在观看？”界面
+The season finale converges on the truth hidden since the beginning.	季终集汇聚于自开始便隐藏的真相。
+The signed download is verified, then CosmiStream updates in place and offers a relaunch.	签名下载会先经过验证，然后 CosmiStream 会就地更新并提供重新启动选项。
+The stream could not be played (%s).\n\nThe broadcast or server may be offline, or VLC is not installed for fallback.	无法播放该流（%s）。\n\n广播或服务器可能已离线，或未安装作为备用的 VLC。
+The stream could not be played (%s: %s).	无法播放该流（%s：%s）。
+The stream could not be played (mpv: %s; VLC fallback: %s).	无法播放该流（mpv：%s；备用 VLC：%s）。
+The torrent engine failed to load: %s	种子引擎加载失败：%s
+Theme Name	主题名称
+Theme Presets	主题预设
+Theme Studio	主题工作室
+Themes	主题
+TheTVDB API Key:	TheTVDB API 密钥：
+Third-party Add-ons	第三方附加组件
+This album has no tracks.	此专辑没有曲目。
+This channel has no public videos.	此频道没有公开视频。
+This CosmiStream build has no CloudStream plugin runtime	此 CosmiStream 版本没有 CloudStream 插件运行时
+This device	此设备
+This folder is empty. Try going Back or opening another category.	此文件夹为空。请尝试返回或打开其他分类。
+This library is empty.	此媒体库为空。
+This playlist is empty.	此播放列表为空。
+This release has no signed SHA256SUMS; refusing to install it automatically. Download it manually from the releases page.	此版本没有已签名的 SHA256SUMS；拒绝自动安装。请从发布页面手动下载。
+This repository didn't list any installable video/audio plugins matching your filter.	此存储库未列出任何与你的筛选条件匹配的可安装视频/音频插件。
+This sign-in link doesn't match the one CosmiStream opened. Please try again.	此登录链接与 CosmiStream 打开的链接不匹配。请重试。
+This stream can't be seeked	此流无法跳转
+this track	此曲目
+Timing	时间
+Title	标题
+TMDB API Key:	TMDB API 密钥：
+TMDB Enrichment	TMDB 内容增强
+Token stored in an owner-only file in %s	令牌已保存在 %s 中仅所有者可访问的文件中
+Tools	工具
+Top 10 Today	今日前 10
+Top Bar	顶部栏
+Top Rated	评分最高
+Torrent health	种子健康度
+Torrent profile	种子配置
+Torrent streaming isn't available on this system.\nIt needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).	此系统不支持种子流式播放。\n需要内置的 libtorrent4j 库（GNU/Linux x86_64 或 32 位 ARM）。
+Torrents	种子
+Tracker sync failed: %s	追踪器同步失败：%s
+Tracker sync issues: %s	追踪器同步问题：%s
+Tracks	曲目
+Tracks & stream	音轨与流
+Trailer	预告片
+Trailer sound	预告片声音
+Trailers	预告片
+Trakt answered HTTP %d	Trakt 返回了 HTTP %d
+Trakt refused the code (HTTP %d)	Trakt 拒绝了该代码（HTTP %d）
+Trakt sync failed: %s	Trakt 同步失败：%s
+Trakt Sync Options	Trakt 同步选项
+Trakt user	Trakt 用户
+Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling	Trakt、自由开源自托管和云端观看历史、待看列表、Letterboxd 与观看记录
+Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks	Trakt、MediaTracker、Ryot、Yamtrack、Watcharr（自由开源）、Letterboxd、Simkl、MDBList 与 Webhook
+Transcode profile	转码配置
+Transcode · %d Mbps	转码 · %d Mbps
+Transcode · original quality	转码 · 原始画质
+Translucent (experimental)	半透明（实验性）
+Trapped between two worlds, every choice carries an irreversible cost.	被困于两个世界之间，每一个选择都要付出不可逆转的代价。
+Trending Movies	趋势电影
+Trending Series	趋势剧集
+Try again	重试
+Try Again	重试
+Try clearing the filter box above.	请尝试清空上方的筛选框。
+Trying another way to play…	正在尝试其他播放方式…
+TV (10-foot)	电视（10 英尺）
+TV Guide (EPG)	电视节目指南（EPG）
+TV Guide (XMLTV EPG)	电视节目指南（XMLTV EPG）
+TV UI (Cinema 10-foot) enabled  ·  Ctrl+Shift+T to return to Desktop	已启用电视界面（10 英尺影院）  ·  按 Ctrl+Shift+T 返回桌面
+Two explorers navigate the impossible gears and surreal corridors of an endless living machine.	两位探险者穿行于一台无尽活体机器中不可思议的齿轮与超现实走廊。
+Two-way: titles added or removed on either side follow on the other	双向：在任意一侧添加或移除的影片都会同步到另一侧
+Types: %s	类型：%s
+UI Mode	界面模式
+Ultra Fast	极快
+Unable to load addons.xml from this repository.	无法从此存储库加载 addons.xml。
+Unavailable	不可用
+Undefined	未定义
+Undo	撤销
+Unencrypted Connection	未加密的连接
+Unexpected plugin response.	意外的插件响应。
+Unified Streaming live demo channel	Unified Streaming 直播演示频道
+Uninstall	卸载
+Unknown	未知
+Unknown error	未知错误
+Unlimited	无限制
+Unmute	取消静音
+Unmuted	已取消静音
+Unpause	继续播放
+Unsubscribed from %s	已取消订阅 %s
+Untitled	未命名
+Up	上
+Up next	接下来观看
+UP NEXT	接下来观看
+Up next cancelled	已取消接下来观看
+Up Next Countdown	接下来观看倒计时
+Up next on Home	首页显示接下来观看
+Up next on Trakt	Trakt 上接下来观看
+Up to date (v%s)	已是最新版本（v%s）
+Upcoming Movies	即将上映的电影
+Upcoming Series	即将播出的剧集
+Update	更新
+Update & Restart	更新并重启
+Update Armed Room	更新已启用的房间
+Update Available	有可用更新
+Update available	有可用更新
+Update available: v%s	有可用更新：v%s
+Update check error: %s	检查更新出错：%s
+Update downloaded and verified. One quick step to install:	更新已下载并验证。只需一步即可安装：
+Update Failed	更新失败
+Update Installed	更新已安装
+Update server returned HTTP %d	更新服务器返回了 HTTP %d
+Updating CosmiStream	正在更新 CosmiStream
+Upload	上传
+Upload .cs3	上传 .cs3
+Upload .xml / .xml.gz	上传 .xml / .xml.gz
+Upload CloudStream Extension (.cs3)	上传 CloudStream 扩展 (.cs3)
+Upload Custom Icon…	上传自定义图标…
+Upload Kodi Add-on ZIP	上传 Kodi 附加组件 ZIP
+Upload Kodi ZIP	上传 Kodi ZIP
+Upload M3U	上传 M3U
+Upload M3U Playlist	上传 M3U 播放列表
+Upload Photo…	上传照片…
+Upload XMLTV EPG	上传 XMLTV EPG
+Uploaded Kodi add-on “%s”	已上传 Kodi 附加组件“%s”
+Uploaded Kodi add-on “%s” v%s	已上传 Kodi 附加组件“%s” v%s
+Uploaded Kodi repository “%s”  ·  refreshing Marketplace…	已上传 Kodi 存储库“%s”  ·  正在刷新市场…
+Uploaded M3U	已上传 M3U
+Uploaded XMLTV	已上传 XMLTV
+UPSCALING & GLSL SHADERS	超分与 GLSL 着色器
+Use %s icon	使用 %s 图标
+Use default	使用默认值
+Use system default	跟随系统
+Use the download button next to a stream on a title's page, or on a Jellyfin movie or episode.	在影片页面上使用流旁边的下载按钮，或在 Jellyfin 电影或剧集上使用。
+Use the same Syncplay server and room name with your friends on Desktop, Android, or Android TV	与你在桌面版、Android 或 Android TV 上的好友使用相同的 Syncplay 服务器和房间名称
+Use this folder	使用此文件夹
+Use your own Trakt API app	使用你自己的 Trakt API 应用
+User-added HTTPS web source	用户添加的 HTTPS 网络来源
+Username (password is exchanged for a token and never stored)	用户名（密码会换取令牌，且永不保存）
+Using CosmiStream's app	正在使用 CosmiStream 的应用
+Using the app from TRAKT_CLIENT_ID	正在使用来自 TRAKT_CLIENT_ID 的应用
+Using your own app	正在使用你自己的应用
+VapourSynth Script (*.vpy)	VapourSynth 脚本 (*.vpy)
+VapourSynth Script (.vpy)	VapourSynth 脚本 (.vpy)
+VapourSynth script set: %s	已设置 VapourSynth 脚本：%s
+Verified channel	已认证频道
+verified channel	已认证频道
+Verifying API key…	正在验证 API 密钥…
+Verifying release signature (SHA256SUMS.sig)…	正在验证发布签名（SHA256SUMS.sig）…
+Verifying Simkl token…	正在验证 Simkl 令牌…
+Version %s  ·  Package: %s	版本 %s  ·  软件包：%s
+Video & HDR Pipeline	视频与 HDR 管线
+Video + audio are merged with ffmpeg	视频和音频将使用 ffmpeg 合并
+Video details and playback need yt-dlp.	视频详情和播放需要 yt-dlp。
+Video files	视频文件
+Video player	视频播放器
+Video quality	视频画质
+Video Window	视频窗口
+Video with sound, or the audio track only	带声音的视频，或仅音轨
+Videos	视频
+View	查看
+View Details	查看详情
+View layout	视图布局
+VLC could not be started (%s).\n\nInstall VLC, or choose Built-in (mpv) in Settings → Player.	无法启动 VLC（%s）。\n\n请安装 VLC，或在“设置 → 播放器”中选择“内置（mpv）”。
+VLC not available	VLC 不可用
+Volume	音量
+Volume %d%%	音量 %d%%
+Volume (↑ / ↓, mouse wheel)	音量（↑ / ↓、鼠标滚轮）
+waiting for a free slot	正在等待空闲名额
+Waiting for approval on simkl.com…	正在等待 simkl.com 上的批准…
+Waiting for peer statistics	正在等待节点统计信息
+Waiting for your browser…	正在等待你的浏览器…
+Watch	观看
+Watch %s	观看 %s
+Watch history	观看历史
+Watch later	稍后观看
+Watch Live	观看直播
+Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV (Syncplay protocol)	在 GNU/Linux、Android 和 Android TV 上与好友同步观看电影、剧集和直播电视（Syncplay 协议）
+Watch the trailer	观看预告片
+Watch the trailer on YouTube	在 YouTube 上观看预告片
+Watch Together	一起看
+Watch Together  ·  %s	一起看  ·  %s
+Watch Together (Syncplay room)	一起看（Syncplay 房间）
+Watch Together (Syncplay)	一起看（Syncplay）
+Watch Together armed for %s — start playing any title to connect	已为 %s 启用一起看，开始播放任意影片即可连接
+Watch Together auto-join disarmed	已解除一起看自动加入
+Watch Together disconnected: %s	一起看已断开连接：%s
+Watch Together: %s doesn't support TLS — the connection is not encrypted	一起看：%s 不支持 TLS，连接未加密
+Watch Together…	一起看…
+Watch trailer	观看预告片
+Watched	已看
+Watched (click to unmark)	已看（点击取消标记）
+Watched history	观看历史
+Watched history & watchlist sync using your personal MDBList API key	使用你的个人 MDBList API 密钥同步观看历史和待看列表
+Watched history synced, but Trakt sync had problems with %s	观看历史已同步，但 Trakt 同步 %s 时出现问题
+Watched · click badge or right-click to toggle	已看 · 点击徽章或右键切换
+Watched · click to mark unwatched	已看 · 点击标记为未看
+Watched — click to mark as unwatched	已看，点击标记为未看
+Watching (%d): %s	正在观看（%d）：%s
+Watchlist & Library	待看列表与媒体库
+Weak	弱
+Web Media	网络媒体
+Web page	网页
+Web Sources	网络来源
+Web stream	网络流
+Webhook active  ·  %s	Webhook 已启用  ·  %s
+Website	网站
+Where CosmiStream finds catalogs, streams and libraries	CosmiStream 获取目录、流和媒体库的位置
+Where offline copies go, torrent seeding and local files	离线副本存放位置、种子做种和本地文件
+Which player plays your streams, skipping, Up Next and the video pipeline	由哪个播放器播放你的流、跳过、接下来观看和视频管线
+Without ffmpeg: the original m4a	无 ffmpeg 时：原始 m4a
+XMLTV Guides (*.xml, *.xml.gz, *.gz)	XMLTV 节目指南 (*.xml, *.xml.gz, *.gz)
+Year	年份
+Yes	是
+You are on v%s	你当前使用的是 v%s
+You aren't subscribed to any channel yet.	你尚未订阅任何频道。
+You can also open Watch Together directly from the player HUD at any time	你也可以随时从播放器 HUD 直接打开一起看
+You're up to date	已是最新版本
+You've watched everything in your saved Library.	你已看完已保存媒体库中的所有内容。
+You: %s	你：%s
+Your display name	你的显示名称
+Your Jellyfin, Emby or Silo user	你的 Jellyfin、Emby 或 Silo 用户
+your languages	你的语言
+Your profiles, library, themes and settings have been restored.	你的用户档案、媒体库、主题和设置已恢复。
+Your YouTube data (local)	你的 YouTube 数据（本地）
+YouTube (auto-generated) · %s	YouTube（自动生成）· %s
+YouTube captions in %s	%s YouTube 字幕
+YouTube captions in your languages	你的语言的 YouTube 字幕
+YouTube captions in your preferred subtitle languages are added automatically (Settings › Subtitles)	你首选字幕语言的 YouTube 字幕会自动添加（设置 › 字幕）
+YouTube needs yt-dlp. Install it with your package manager (e.g. "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") or install the official binary from Settings › YouTube.	YouTube 需要 yt-dlp。请使用包管理器安装（例如“sudo apt install yt-dlp”、“sudo dnf install yt-dlp”、“sudo pacman -S yt-dlp”），或从“设置 › YouTube”安装官方二进制文件。
+YouTube needs yt-dlp. The Flatpak can't use a yt-dlp installed on the host; install the official yt-dlp binary from Settings › YouTube (it is downloaded from the yt-dlp GitHub releases and checksum-verified).	YouTube 需要 yt-dlp。Flatpak 无法使用主机上安装的 yt-dlp；请从“设置 › YouTube”安装官方 yt-dlp 二进制文件（从 yt-dlp GitHub 发布页面下载并校验校验和）。
+YouTube video	YouTube 视频
+YouTube · %s (verified)	YouTube · %s（已认证）
+yt-dlp failed (exit %d)	yt-dlp 失败（退出码 %d）
+yt-dlp, playback quality, SponsorBlock and your local YouTube data	yt-dlp、播放画质、SponsorBlock 和你的本地 YouTube 数据
+· yt-dlp needed	· 需要 yt-dlp
+‹ CH	‹ 频道
+← / → to browse  ·  Esc to close	← / → 浏览  ·  Esc 关闭
+↓ %s  ·  stream needs ~%s	↓ %s  ·  流需要约 %s
+▶  Play	▶  播放
+●  Checking…	●  正在检查…
+●  GO LIVE (−%s)	●  转到直播（−%s）
+●  LIVE	●  直播
+●  Offline	●  离线
+●  Online	●  在线
+●  Online (Built-in)	●  在线（内置）
+● LIVE	● 直播
+✓ In Library	✓ 已在媒体库中
+Started from the beginning	已从头开始播放
+Resumed at %s · Home to start over	已从 %s 继续播放 · 按 Home 从头开始
+Intro	片头
+Intro  ·  %s	片头  ·  %s
+Recap	前情提要
+Recap  ·  %s	前情提要  ·  %s
+Credits	片尾字幕
+Credits  ·  %s	片尾字幕  ·  %s
+Preview	预告
+Preview  ·  %s	预告  ·  %s
+Open router ports	打开路由器端口
+Let torrents ask the router to forward a port (UPnP / NAT-PMP) for more peers. Off for privacy.	允许种子请求路由器转发端口（UPnP / NAT-PMP）以获取更多节点。为保护隐私默认关闭。
+Built in	内置
+Stremio streaming servers (status only)	Stremio 流媒体服务器（仅状态）
+Torrent cache, peer profile and transcode options	种子缓存、节点配置和转码选项
+Where titles, artwork, cast and ratings come from	标题、插图、演职员和评分的来源
+Keys	密钥
+Titles, synopses & artwork	标题、简介和插图
+Cinemeta (Stremio's catalog), with metahub posters and backdrops	Cinemeta（Stremio 的目录），附带 metahub 海报和背景图
+Cast, trailers & biographies	演职员、预告片和个人简介
+TMDB, when a TMDB key is set below	TMDB（在下方设置 TMDB 密钥时）
+Language for TMDB cast names, trailers, biographies and search	TMDB 演职员姓名、预告片、个人简介和搜索所用的语言
+Store personal TMDB or MDBList keys locally	在本地保存个人 TMDB 或 MDBList 密钥
+Add a TMDB key (Settings → Metadata) to open titles without an IMDb id	添加 TMDB 密钥（设置 → 元数据）即可打开没有 IMDb ID 的标题
+Couldn't find “%s”	找不到“%s”
+Screenshots need the mpv player (Settings → Player)	截图需要 mpv 播放器（设置 → 播放器）
+Intro, recap & credits timestamps (IntroDB, AniSkip, TheIntroDB) with chapter fallback.	片头、回顾和片尾时间戳（IntroDB、AniSkip、TheIntroDB），以章节作为备用。
+Personalize a local profile with its own name, avatar, Continue watching and settings	为本地配置文件设置专属的名称、头像、继续观看和设置
+Couldn't save:\n%s	无法保存：\n%s
+Casting finished	投放已完成
+Casting ended:	投放已结束：
+Connection to the Chromecast was lost	与 Chromecast 的连接已断开
+Connection to the FCast receiver was lost	与 FCast 接收器的连接已断开
+The FCast receiver couldn't play this stream	FCast 接收器无法播放此流
+Public torrent-index search	公共种子索引搜索
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	同时在 Bitsearch 和 BT4G 上搜索该作品的种子（作为单独的来源显示）。默认关闭。
+Appearance	外观
+Size	大小
+Subtitle text size (applies from the next video)	字幕文字大小（从下一个视频开始生效）
+Color	颜色
+Text color of plain subtitles (SRT, VTT)	普通字幕（SRT、VTT）的文字颜色
+Outline around the letters, or a dark box behind them	字母周围的描边，或其后方的深色背景框
+Position	位置
+Raise subtitles above burned-in text or the player controls	将字幕抬高到内嵌文字或播放器控件上方
+Bold	粗体
+Bold subtitle text	字幕文字加粗
+Small	小
+Normal	正常
+Large	大
+Extra large	特大
+White	白色
+Yellow	黄色
+Cyan	青色
+Green	绿色
+Outline	描边
+Shadow box	阴影框
+Bottom	底部
+Raised	抬高
+With VLC	使用 VLC 时
+Upscaling shaders, VapourSynth, the HDR policy, hardware-decoding options and subtitle styling need mpv	放大着色器、VapourSynth、HDR 策略、硬件解码选项和字幕样式需要 mpv
+That source didn't play — trying another…	该来源无法播放 — 正在尝试其他来源…
+Looking for receivers on this Wi-Fi…	正在此 Wi-Fi 上查找接收器…
+Back 30 s	后退 30 秒
+Forward 30 s	前进 30 秒
+Play here	在此播放
+Dolby Vision & HDR10+ player	Dolby Vision 和 HDR10+ 播放器
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in UMedia (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or keep the player above	对于名称含 DV / Dolby Vision / HDR10+ 的流：每次询问、始终在 UMedia 中打开（逐帧色调映射的 DoVi 配置文件 5、7、8），或使用上面的播放器
+Ask each time	每次询问
+Built-in player	内置播放器
+Remember my choice	记住我的选择
+This is a Dolby Vision / HDR10+ stream	这是 Dolby Vision / HDR10+ 流
+UMedia plays Dolby Vision profiles 5, 7 and 8 with frame-by-frame tone mapping. Open it there?	UMedia 使用逐帧色调映射播放 Dolby Vision 配置文件 5、7 和 8。要在 UMedia 中打开吗？
+Open in UMedia	在 UMedia 中打开
+Get UMedia	获取 UMedia
+UMedia isn't installed — playing here	未安装 UMedia — 在此播放
+Both play inside CosmiStream: UMedia's engine (Dolby Vision profiles 5, 7 and 8, frame-by-frame tone mapping) or mpv's Dolby Vision mode.	两者都在 CosmiStream 内播放：UMedia 引擎（Dolby Vision 配置文件 5、7、8，逐帧色调映射）或 mpv 的 Dolby Vision 模式。
+Play in UMedia	用 UMedia 播放
+Play with mpv	用 mpv 播放
+UMedia isn't installed — using mpv's Dolby Vision mode	未安装 UMedia — 使用 mpv 的 Dolby Vision 模式
+For streams named DV / Dolby Vision / HDR10+, inside CosmiStream: ask, UMedia's engine (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or mpv's Dolby Vision mode (libplacebo)	对于名称含 DV / Dolby Vision / HDR10+ 的流，在 CosmiStream 内：每次询问、UMedia 引擎（逐帧色调映射的 DoVi 配置文件 5、7、8）或 mpv 的 Dolby Vision 模式（libplacebo）
+Dolby Vision & HDR10+ mode	Dolby Vision 和 HDR10+ 模式
+DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata	DV / HDR10+ 流使用带逐帧动态色调映射的 libplacebo（gpu-next）：Dolby Vision 配置文件 5、7（含 FEL）、8 及 HDR10+ 元数据
+Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	浏览并播放你自己的 Jellyfin、Emby 或 Silo 服务器（局域网或远程）

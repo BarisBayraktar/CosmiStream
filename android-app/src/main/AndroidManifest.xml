@@ -5,6 +5,8 @@
     <!-- Package visibility on Android 11+ so we can detect whether a real local/system file picker exists
          and fall back to CosmiStream's built-in file picker on Android TV / minimal devices. -->
     <queries>
+        <!-- Just Player (external engine option): visibility so CosmiStream can tell whether it is installed. -->
+        <package android:name="com.brouken.player" />
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT" />
             <data android:mimeType="*/*" />
@@ -30,6 +32,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- "Wi-Fi only" downloads: pause on metered / no network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Finding Chromecast / FCast receivers over mDNS (multicast lock while the device list is open). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- In-app self-updater: hands downloaded signed APK directly to Android's package installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android TV launcher "Play Next" ("Sıradakine geç") row integration. -->
@@ -57,7 +61,8 @@
             android:name=".CosmiStreamActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|locale|layoutDirection">
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -143,6 +148,7 @@
             android:name=".YouTubeActivity"
             android:exported="false"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <!-- YouTube background audio: MediaSession + media notification while the player keeps running. -->
         <service

@@ -20,6 +20,14 @@ internal data class CinemetaVideo(
     val thumbnail: String?
 )
 
+/** One YouTube trailer/clip from Cinemeta (`trailerStreams[]` / `trailers[]`). */
+internal data class CinemetaTrailer(
+    val ytId: String,
+    val title: String,
+    val type: String,
+    val official: Boolean = true
+)
+
 /** A catalog entry or full meta object from Cinemeta. Fields missing in catalog responses are empty. */
 internal data class CinemetaMeta(
     val id: String,
@@ -37,7 +45,8 @@ internal data class CinemetaMeta(
     val cast: List<String>,
     val videos: List<CinemetaVideo>,
     /** ISO-8601 release timestamp (full meta only; for movies the premiere / release date), if known. */
-    val released: String? = null
+    val released: String? = null,
+    val trailers: List<CinemetaTrailer> = emptyList()
 )
 
 /**
@@ -98,8 +107,50 @@ internal object Cinemeta {
             genres = genres,
             cast = strings(o.optJSONArray("cast")),
             videos = videos,
-            released = str(o, "released").ifEmpty { null }
+            released = str(o, "released").ifEmpty { null },
+            trailers = parseTrailers(o)
         )
+    }
+
+    private fun parseTrailers(o: JSONObject): List<CinemetaTrailer> {
+        val out = ArrayList<CinemetaTrailer>()
+        val seen = LinkedHashSet<String>()
+        val ts = o.optJSONArray("trailerStreams")
+        if (ts != null) {
+            for (i in 0 until ts.length()) {
+                val t = ts.optJSONObject(i) ?: continue
+                val yt = DetailsExtras.extractYouTubeId(str(t, "ytId")) ?: continue
+                if (!seen.add(yt)) continue
+                val title = str(t, "title")
+                val type = inferTrailerType(title, null)
+                out += CinemetaTrailer(yt, title.ifEmpty { type }, type, true)
+            }
+        }
+        val tr = o.optJSONArray("trailers")
+        if (tr != null) {
+            for (i in 0 until tr.length()) {
+                val t = tr.optJSONObject(i) ?: continue
+                val yt = DetailsExtras.extractYouTubeId(str(t, "source")) ?: continue
+                if (!seen.add(yt)) continue
+                val type = DetailsExtras.normalizeVideoType(str(t, "type"))
+                out += CinemetaTrailer(yt, type, type, true)
+            }
+        }
+        return out
+    }
+
+    private fun inferTrailerType(title: String, rawType: String?): String {
+        if (!rawType.isNullOrBlank()) return DetailsExtras.normalizeVideoType(rawType)
+        val low = title.lowercase()
+        return when {
+            "teaser" in low -> "Teaser"
+            "behind the scenes" in low || "making of" in low -> "Behind the Scenes"
+            "featurette" in low -> "Featurette"
+            "blooper" in low || "gag reel" in low -> "Bloopers"
+            "clip" in low -> "Clip"
+            "recap" in low -> "Recap"
+            else -> "Trailer"
+        }
     }
 
     /** Episodes sorted by season/episode; season 0 (specials) only when there is nothing else. */

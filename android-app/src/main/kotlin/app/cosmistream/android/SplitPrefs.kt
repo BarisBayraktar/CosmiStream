@@ -25,6 +25,8 @@ internal class SplitPrefs private constructor(
         val SECRET_KEYS: Set<String> = setOf(
             "wt_pass",
             "custom_addon_urls",
+            // Add-on manifest URL -> name (the URLs can carry the same keys as custom_addon_urls).
+            "addon_name_cache",
             "iptv_playlist_url",
             "iptv_epg_url",
             "streaming_server_urls"

@@ -62,6 +62,165 @@ public final class CosmiStream {
   private final Image appIconLight = loadImage("/app/cosmistream/icon-light.png");
   private final Image appLogo = loadImage("/app/cosmistream/logo.png");
   private final Image appLogoLight = loadImage("/app/cosmistream/logo-light.png");
+  private static final Path CUSTOM_ICON_FILE = CONFIG_DIR.resolve("custom_icon.png");
+  private volatile BufferedImage customAppIconCache;
+  private volatile boolean customAppIconLoaded;
+
+  private static final String[][] APP_ICON_STYLES = {
+      {"default", "Auto"},
+      {"dark", "Cosmic Dark"},
+      {"light", "Cosmic Light"},
+      {"gold", "Solar Gold"},
+      {"crimson", "Red Giant"},
+      {"emerald", "Aurora Mint"},
+      {"oled", "Midnight OLED"},
+      {"sakura", "Nebula Rose"}
+  };
+
+  private BufferedImage loadCustomAppIcon() {
+    if (customAppIconLoaded) return customAppIconCache;
+    customAppIconLoaded = true;
+    try {
+      if (Files.isRegularFile(CUSTOM_ICON_FILE)) {
+        customAppIconCache = ImageIO.read(CUSTOM_ICON_FILE.toFile());
+      }
+    } catch (IOException ignored) {
+    }
+    return customAppIconCache;
+  }
+
+  /** Renders a crisp built-in alternate orbital CosmiStream icon for the given style id. */
+  private BufferedImage renderIconStyle(String style, int size) {
+    String id = style == null ? "default" : style;
+    if ("custom".equals(id)) {
+      BufferedImage c = loadCustomAppIcon();
+      if (c != null) return c;
+      id = "default";
+    }
+    if ("default".equals(id)) {
+      Image src = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+      if (src != null) return toBuffered(src, size);
+    } else if ("dark".equals(id) && appIcon != null) {
+      return toBuffered(appIcon, size);
+    } else if ("light".equals(id) && appIconLight != null) {
+      return toBuffered(appIconLight, size);
+    }
+    Color bgTop, bgBot, ring, core;
+    switch (id) {
+      case "gold" -> { bgTop = new Color(40, 28, 12); bgBot = new Color(18, 12, 6); ring = new Color(250, 204, 21); core = new Color(255, 244, 204); }
+      case "crimson" -> { bgTop = new Color(56, 12, 22); bgBot = new Color(20, 6, 12); ring = new Color(244, 63, 94); core = new Color(255, 224, 230); }
+      case "emerald" -> { bgTop = new Color(10, 42, 34); bgBot = new Color(6, 18, 16); ring = new Color(52, 211, 153); core = new Color(220, 252, 238); }
+      case "oled" -> { bgTop = new Color(14, 14, 16); bgBot = new Color(0, 0, 0); ring = new Color(240, 240, 245); core = Color.WHITE; }
+      case "sakura" -> { bgTop = new Color(46, 18, 44); bgBot = new Color(18, 10, 26); ring = new Color(244, 114, 182); core = new Color(253, 232, 244); }
+      default -> { bgTop = new Color(22, 28, 52); bgBot = new Color(10, 12, 24); ring = Theme.GOLD; core = Color.WHITE; }
+    }
+    BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = img.createGraphics();
+    Theme.enableAA(g);
+    float arc = size * 0.28f;
+    Shape tile = new RoundRectangle2D.Float(1, 1, size - 2, size - 2, arc, arc);
+    g.setPaint(new GradientPaint(0, 0, bgTop, size, size, bgBot));
+    g.fill(tile);
+    g.setPaint(new RadialGradientPaint(size * 0.5f, size * 0.45f, size * 0.45f,
+        new float[]{0f, 1f}, new Color[]{Theme.alpha(ring, 85), new Color(0, 0, 0, 0)}));
+    g.fill(tile);
+    g.setColor(Theme.alpha(ring, 90));
+    g.setStroke(new BasicStroke(Math.max(1.2f, size * 0.025f)));
+    g.draw(tile);
+
+    double cx = size / 2.0, cy = size / 2.0;
+    double r1 = size * 0.33, r2 = size * 0.22;
+    g.setColor(Theme.alpha(ring, 120));
+    g.setStroke(new BasicStroke(Math.max(1.4f, size * 0.032f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.draw(new java.awt.geom.Arc2D.Double(cx - r1, cy - r1, r1 * 2, r1 * 2, 30, 265, java.awt.geom.Arc2D.OPEN));
+    g.setColor(ring);
+    g.setStroke(new BasicStroke(Math.max(1.8f, size * 0.045f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g.draw(new java.awt.geom.Arc2D.Double(cx - r2, cy - r2, r2 * 2, r2 * 2, -45, 220, java.awt.geom.Arc2D.OPEN));
+
+    // Orbit star dot
+    double a = Math.toRadians(30);
+    double sx = cx + r1 * Math.cos(a), sy = cy - r1 * Math.sin(a);
+    double sr = Math.max(2.0, size * 0.055);
+    g.setColor(core);
+    g.fill(new Ellipse2D.Double(sx - sr, sy - sr, sr * 2, sr * 2));
+
+    // Centered play triangle
+    double ps = size * 0.24;
+    java.awt.geom.Path2D play = new java.awt.geom.Path2D.Double();
+    play.moveTo(cx - ps * 0.34, cy - ps * 0.48);
+    play.lineTo(cx + ps * 0.56, cy);
+    play.lineTo(cx - ps * 0.34, cy + ps * 0.48);
+    play.closePath();
+    g.setColor(core);
+    g.fill(play);
+    g.dispose();
+    return img;
+  }
+
+  private static BufferedImage toBuffered(Image img, int size) {
+    BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = out.createGraphics();
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g.drawImage(img, 0, 0, size, size, null);
+    g.dispose();
+    return out;
+  }
+
+  private Image activeAppIcon() {
+    String style = prefs.getProperty("ui.appIcon", "default");
+    if ("default".equals(style)) return Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+    return renderIconStyle(style, 128);
+  }
+
+  private Image activeAppLogo() {
+    String style = prefs.getProperty("ui.appIcon", "default");
+    if ("default".equals(style)) return Theme.isLight() && appLogoLight != null ? appLogoLight : appLogo;
+    return renderIconStyle(style, 128);
+  }
+
+  private void applyAppIconStyle(String style) {
+    prefs.setProperty("ui.appIcon", style);
+    savePrefs();
+    refreshWindowIcon();
+  }
+
+  /**
+   * Pushes the active icon style to the window (several sizes, so title bars, Alt-Tab and
+   * task switchers each pick a crisp one) and, where supported, to the Windows taskbar / macOS dock.
+   * Called on startup, on every shell rebuild (theme switches flip the "Auto" light/dark icon) and on style change.
+   */
+  private void refreshWindowIcon() {
+    if (frame == null) return;
+    String style = prefs.getProperty("ui.appIcon", "default");
+    List<Image> sizes = new ArrayList<>();
+    for (int s : new int[]{16, 24, 32, 48, 64, 128, 256}) {
+      BufferedImage img = renderIconStyle(style, s);
+      if (img != null) sizes.add(img.getWidth() == s ? img : toBuffered(img, s));
+    }
+    if (sizes.isEmpty()) return;
+    frame.setIconImages(sizes);
+    try {
+      if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
+        Taskbar.getTaskbar().setIconImage(sizes.get(sizes.size() - 1));
+      }
+    } catch (RuntimeException ignored) {
+      // Some window managers report support and then refuse; the frame icon is enough there.
+    }
+  }
+
+  /** Deletes the uploaded custom icon and falls back to the automatic light/dark icon. */
+  private void removeCustomAppIcon() {
+    try {
+      Files.deleteIfExists(CUSTOM_ICON_FILE);
+    } catch (IOException ex) {
+      showError("Could not remove the custom app icon:\n" + ex.getMessage());
+      return;
+    }
+    customAppIconCache = null;
+    customAppIconLoaded = true;
+    if ("custom".equals(prefs.getProperty("ui.appIcon", "default"))) applyAppIconStyle("default");
+  }
   final Properties prefs = loadPrefs();
   private final Set<String> libraryIds = loadLibrary();
   /** Hover quick look for poster cards (created with the main window). */
@@ -72,6 +231,17 @@ public final class CosmiStream {
   final TraktUi traktUi = new TraktUi(this, trakt);
   private boolean traktSyncing;
   final Trackers trackers = new Trackers(CONFIG_DIR);
+  {
+    // Simkl removal must not wipe history of titles (or episodes) the user has watched.
+    trackers.hasWatchHistory = id -> {
+      if (id == null) return false;
+      try {
+        return watchedIds.stream().anyMatch(w -> w.equals(id) || w.startsWith(id + ":"));
+      } catch (java.util.ConcurrentModificationException ex) {
+        return true; // unsure: err on the side of keeping the history
+      }
+    };
+  }
   final TrackersUi trackersUi = new TrackersUi(this, trackers);
   private boolean trackersSyncing;
   private final List<MediaCatalog.AddonItem> addons = new ArrayList<>(MediaCatalog.DEFAULT_ADDONS);
@@ -92,6 +262,9 @@ public final class CosmiStream {
   private String activePage = "Home";
   private String searchQuery = "";
   private String discoverFilter = "All";      // genre filter
+  /** Per-genre Cinemeta catalogs (movies + series) loaded for the Discover genre filter. */
+  private final Map<String, List<MediaCatalog.MediaCard>> genreCatalogs = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Set<String> genreLoading = java.util.concurrent.ConcurrentHashMap.newKeySet();
   private String discoverType = "All";        // All | Movies | Series
   private String discoverSort = "Recent";
   private boolean discoverHideWatched = false;
@@ -181,8 +354,10 @@ public final class CosmiStream {
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
     configureDesktopAppId();
+    I18n.init(startPrefs); // so the first windows come up translated
     SwingUtilities.invokeLater(() -> {
       Theme.applyGlobalDefaults();
+      UiTranslator.install();
       new CosmiStream().start();
     });
   }
@@ -400,6 +575,56 @@ public final class CosmiStream {
     }
   }
 
+  /** Safe, collision-free file-name part for a profile name ("Ali Veli" -> "Ali_Veli-3f2a"). */
+  static String profileFileKey(String name) {
+    String n = name == null ? "" : name;
+    String safe = n.replaceAll("[^A-Za-z0-9_-]", "_");
+    if (safe.length() > 40) safe = safe.substring(0, 40);
+    return safe + "-" + String.format(Locale.ROOT, "%08x", n.hashCode());
+  }
+
+  private static Path libraryFileFor(String profileName) { return CONFIG_DIR.resolve("library-" + profileFileKey(profileName) + ".txt"); }
+  private static Path watchedFileFor(String profileName) { return CONFIG_DIR.resolve("watched-" + profileFileKey(profileName) + ".txt"); }
+
+  /** The profile whose Library / watch history is in {@link #libraryIds} / {@link #watchedIds}. */
+  private String dataProfile;
+
+  /**
+   * Each profile has its own Library and watch history. The first run of this version copies the old shared
+   * library.txt / watched.txt to every existing profile (kept as a backup); profiles made later start empty.
+   */
+  private void ensureProfileData() {
+    if (profile == null || profile.equals(dataProfile)) return;
+    if (!"1".equals(prefs.getProperty("profiles.dataSplit"))) {
+      for (String p : profiles()) {
+        try {
+          if (Files.exists(LIBRARY_FILE) && !Files.exists(libraryFileFor(p))) Files.copy(LIBRARY_FILE, libraryFileFor(p));
+          if (Files.exists(WATCHED_FILE) && !Files.exists(watchedFileFor(p))) Files.copy(WATCHED_FILE, watchedFileFor(p));
+        } catch (IOException ignored) {}
+      }
+      prefs.setProperty("profiles.dataSplit", "1");
+      savePrefs();
+    }
+    libraryIds.clear();
+    libraryIds.addAll(readIds(libraryFileFor(profile), false));
+    watchedIds.clear();
+    watchedIds.addAll(readIds(watchedFileFor(profile), true));
+    dataProfile = profile;
+  }
+
+  private static Set<String> readIds(Path file, boolean watched) {
+    Set<String> ids = new LinkedHashSet<>();
+    if (!Files.exists(file)) return ids;
+    try {
+      for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        String s = line.trim();
+        if (s.isEmpty() || (watched && !s.matches("tt\\d+(:\\d+:\\d+)?"))) continue;
+        ids.add(s);
+      }
+    } catch (IOException ignored) {}
+    return ids;
+  }
+
   private static Set<String> loadLibrary() {
     Set<String> ids = new LinkedHashSet<>();
     if (Files.exists(LIBRARY_FILE)) {
@@ -434,16 +659,18 @@ public final class CosmiStream {
   }
 
   private void saveWatched() {
+    if (dataProfile == null) return; // nothing loaded for a profile yet
     try {
       Files.createDirectories(CONFIG_DIR);
-      Files.write(WATCHED_FILE, watchedIds, StandardCharsets.UTF_8);
+      Files.write(watchedFileFor(dataProfile), watchedIds, StandardCharsets.UTF_8);
     } catch (IOException ignored) {}
   }
 
   private void saveLibrary() {
+    if (dataProfile == null) return;
     try {
       Files.createDirectories(CONFIG_DIR);
-      Files.write(LIBRARY_FILE, libraryIds, StandardCharsets.UTF_8);
+      Files.write(libraryFileFor(dataProfile), libraryIds, StandardCharsets.UTF_8);
     } catch (IOException ignored) {}
   }
 
@@ -504,6 +731,7 @@ public final class CosmiStream {
     int customConns = 250;
     try { customConns = Integer.parseInt(prefs.getProperty("streaming.customConnections", "250")); }
     catch (NumberFormatException ignored) {}
+    TorrentStreamer.openPorts = Boolean.parseBoolean(prefs.getProperty("streaming.openPorts", "false"));
     TorrentStreamer.configure(
         prefs.getProperty("streaming.torrentProfile", "Default"),
         prefs.getProperty("streaming.cacheSize", "10 GiB"),
@@ -520,7 +748,7 @@ public final class CosmiStream {
         }
       }
     });
-    if (appIcon != null) frame.setIconImage(appIcon);
+    refreshWindowIcon();
     frame.getContentPane().setBackground(Theme.BG);
     frame.setMinimumSize(new Dimension(1120, 720)); // physical: must fit small screens
     Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
@@ -765,20 +993,7 @@ public final class CosmiStream {
   }
 
   private void promptAddProfile(Runnable onAdded) {
-    List<String> currentProfiles = profiles();
-    String input = JOptionPane.showInputDialog(frame, "Profile name:");
-    if (input == null || input.isBlank()) return;
-    String cleaned = sanitizeProfileName(input);
-    String err = validateProfileName(input, null);
-    if (err != null) {
-      JOptionPane.showMessageDialog(frame, err, "CosmiStream", JOptionPane.WARNING_MESSAGE);
-      return;
-    }
-    currentProfiles.add(cleaned);
-    if (saveProfiles(currentProfiles)) {
-      profile = cleaned;
-      onAdded.run();
-    }
+    openProfileEditor(null, onAdded);
   }
 
   // =========================================================================
@@ -1045,6 +1260,7 @@ public final class CosmiStream {
   /** Pill dropdown (value + caret) used for settings choices. */
   JComponent choiceValue(String[] options, String selected, java.util.function.Consumer<String> onPick) {
     JLabel l = new JLabel(selected);
+    String[] current = {selected}; // l shows the translation; keep the English value for the popup
     l.setFont(Theme.font(Font.BOLD, 14f));
     l.setForeground(Theme.TEXT);
     Theme.RoundedPanel pill = new Theme.RoundedPanel(999, Theme.SURFACE_ALT) {
@@ -1063,7 +1279,8 @@ public final class CosmiStream {
       @Override public void mouseEntered(MouseEvent e) { pill.setColors(hover, null, null); }
       @Override public void mouseExited(MouseEvent e) { pill.setColors(Theme.SURFACE_ALT, null, null); }
       @Override public void mouseClicked(MouseEvent e) {
-        showChoicePopup(pill, options, l.getText(), pill.getWidth(), true, v -> {
+        showChoicePopup(pill, options, current[0], pill.getWidth(), true, v -> {
+          current[0] = v;
           l.setText(v);
           pill.revalidate();
           onPick.accept(v);
@@ -1298,7 +1515,7 @@ public final class CosmiStream {
     north.setOpaque(false);
     JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     brand.setOpaque(false);
-    Image themedLogo = Theme.isLight() && appLogoLight != null ? appLogoLight : appLogo;
+    Image themedLogo = activeAppLogo();
     ImageIcon logoIcon = scaledIcon(themedLogo, 38, 38);
     if (logoIcon != null) brand.add(new JLabel(logoIcon));
     JLabel wordmark = new JLabel("CosmiStream");
@@ -1489,239 +1706,397 @@ public final class CosmiStream {
         if (newName != null) prefs.setProperty("profile." + newName + "." + key.substring(prefix.length()), v);
       }
     }
+    // Per-profile lists keyed by the bare name (Continue watching, hidden Up next): move on rename, drop on
+    // delete, so a later profile with the old name doesn't inherit them.
+    for (String base : new String[]{"continue.", "upnext.hidden."}) {
+      String v = prefs.getProperty(base + oldName);
+      if (v == null) continue;
+      prefs.remove(base + oldName);
+      if (newName != null) prefs.setProperty(base + newName, v);
+    }
+    // Library / watch history files follow the profile (deleted with it).
+    for (Path[] f : new Path[][]{{libraryFileFor(oldName), newName == null ? null : libraryFileFor(newName)},
+        {watchedFileFor(oldName), newName == null ? null : watchedFileFor(newName)}}) {
+      try {
+        if (!Files.exists(f[0])) continue;
+        if (f[1] == null) Files.delete(f[0]);
+        else Files.move(f[0], f[1], java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException ignored) {}
+    }
+    if (oldName.equals(dataProfile)) dataProfile = newName; // the loaded sets now belong to the new name
   }
 
+  /**
+   * Opens the full-page Profile Studio for creating ({@code name == null}) or editing a profile.
+   * Mounts inside {@code pageHost} when the shell is active, or directly in {@code frame} from the picker.
+   */
   private void openProfileEditor(String name, Runnable afterChange) {
-    JDialog dlg = new JDialog(frame, "Edit profile", true);
-    dlg.setUndecorated(true);
-    JComponent editor = buildProfileEditor(name, dlg::dispose, afterChange);
-    dlg.setContentPane(editor);
-    dlg.pack();
-    dlg.setLocationRelativeTo(frame);
-    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(),
-        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-    dlg.setVisible(true);
+    if (quickLook != null) quickLook.hide();
+    boolean inShell = pageHost != null && pageHost.isShowing();
+    Runnable close = inShell
+        ? () -> navigateTo(activePage)
+        : this::chooseProfile;
+    JComponent editor = buildProfileEditor(name, close, afterChange != null ? afterChange : close);
+    editor.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "profileStudioBack");
+    editor.getActionMap().put("profileStudioBack", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { close.run(); }
+    });
+    if (inShell) {
+      putPage(editor, "ProfileStudio");
+      detailsItemId = null;
+      customPage = true;
+      jellyfin.invalidate();
+      pageCards.show(pageHost, "ProfileStudio");
+      pageHost.revalidate();
+      pageHost.repaint();
+    } else {
+      frame.setContentPane(editor);
+      frame.revalidate();
+      frame.repaint();
+    }
   }
 
-  /** Editor panel (also used directly by the screenshot harness). */
+  /** Full-page Profile Studio (create when {@code name == null}, edit otherwise). */
   private JComponent buildProfileEditor(String name, Runnable close, Runnable afterChange) {
-    final BufferedImage[] photo = {avatarImage(name)};
+    final boolean isNew = (name == null || name.isBlank());
+    final String initialName = isNew ? "" : name;
+    final BufferedImage[] photo = {isNew ? null : avatarImage(name)};
     final boolean[] photoChanged = {false};
-    final Runnable[] pickedBuiltIn = {null}; // clears the built-in picture highlight
-    final Color[] color = {profileColor(name)};
-    final JTextField nameField = new JTextField(name);
+    final int[] picked = {-1};
+    final Color[] color = {isNew ? PROFILE_SWATCHES[profiles().size() % PROFILE_SWATCHES.length] : profileColor(name)};
+    final JTextField nameField = new JTextField(initialName);
+    final String[] avatarTab = {"All"};
 
-    JPanel root = new JPanel(new BorderLayout(0, 22));
-    root.setBackground(Theme.SURFACE);
-    root.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.alpha(Theme.TEXT, 30), 1),
-        Theme.pad(22, 26, 22, 26)));
-
-    // Header
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    JLabel title = new JLabel("Edit profile");
-    title.setFont(Theme.font(Font.BOLD, 22f));
-    title.setForeground(Theme.TEXT);
-    header.add(title, BorderLayout.WEST);
-    Theme.CircleIconButton closeBtn = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close", 34);
-    closeBtn.addActionListener(e -> close.run());
-    header.add(closeBtn, BorderLayout.EAST);
-    root.add(header, BorderLayout.NORTH);
-
-    JPanel body = new JPanel();
-    body.setOpaque(false);
-    body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-
-    // Avatar preview + photo buttons
-    JComponent preview = new JComponent() {
+    JPanel root = new JPanel(new BorderLayout()) {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        Theme.enableAA(g2);
-        Shape sq = new RoundRectangle2D.Float(0, 0, 132, 132, 56, 56);
-        String n = nameField.getText().trim();
-        paintAvatarContent(g2, n.isEmpty() ? name : n, photo[0], color[0], sq, 54f);
+        g2.setColor(Theme.BG);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.setPaint(new RadialGradientPaint(
+            getWidth() * 0.24f, getHeight() * 0.28f, Math.max(260f, getWidth() * 0.45f),
+            new float[]{0f, 1f},
+            new Color[]{Theme.alpha(color[0], Theme.isLight() ? 38 : 52), Theme.alpha(Theme.BG, 0)}));
+        g2.fillRect(0, 0, getWidth(), getHeight());
         g2.dispose();
       }
     };
-    preview.setPreferredSize(Theme.dim(132, 132));
-    preview.setMaximumSize(Theme.dim(132, 132));
+    root.setBorder(Theme.pad(TOP_INSET, SIDE_PAD, 28, SIDE_PAD));
 
-    Theme.PillButton chooseBtn = new Theme.PillButton("Choose photo...", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
-    Theme.PillButton removeBtn = new Theme.PillButton("Remove photo", Theme.PillButton.Style.OUTLINE).compact();
+    // Top bar: Back + page title + subtitle
+    JPanel topBar = new JPanel(new BorderLayout(16, 0));
+    topBar.setOpaque(false);
+    topBar.setBorder(Theme.pad(0, 0, 18, 0));
+    Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back (Esc)", 42);
+    backBtn.addActionListener(e -> close.run());
+    JPanel backWrap = new JPanel(new GridBagLayout());
+    backWrap.setOpaque(false);
+    backWrap.add(backBtn);
+    topBar.add(backWrap, BorderLayout.WEST);
+
+    JPanel headingStack = new JPanel();
+    headingStack.setOpaque(false);
+    headingStack.setLayout(new BoxLayout(headingStack, BoxLayout.Y_AXIS));
+    JLabel pageTitle = new JLabel(isNew ? I18n.t("Create Profile") : I18n.t("Edit profile"));
+    pageTitle.setFont(Theme.tracked(Font.BOLD, 30f, -0.01f));
+    pageTitle.setForeground(Theme.TEXT);
+    JLabel pageSub = new JLabel(isNew
+        ? "Personalize a local profile with its own library, watch history and avatar"
+        : "Customize your profile identity, avatar picture and accent colour");
+    pageSub.setFont(Theme.font(Font.PLAIN, 14f));
+    pageSub.setForeground(Theme.TEXT_MUTED);
+    headingStack.add(pageTitle);
+    headingStack.add(Box.createVerticalStrut(3));
+    headingStack.add(pageSub);
+    topBar.add(headingStack, BorderLayout.CENTER);
+    root.add(topBar, BorderLayout.NORTH);
+
+    // ---- LEFT COLUMN: Live Profile Identity Card ----
+    Theme.RoundedPanel previewCard = new Theme.RoundedPanel(26, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    previewCard.setLayout(new BoxLayout(previewCard, BoxLayout.Y_AXIS));
+    previewCard.setBorder(Theme.pad(28, 26, 26, 26));
+    previewCard.setPreferredSize(Theme.dim(320, 520));
+
+    JComponent livePreview = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth(), h = getHeight();
+        int d = Theme.s(156);
+        int ax = (w - d) / 2;
+        int ay = (h - d) / 2;
+        // Ambient colour halo
+        g2.setPaint(new RadialGradientPaint(w / 2f, h / 2f, d * 0.72f,
+            new float[]{0f, 0.65f, 1f},
+            new Color[]{Theme.alpha(color[0], 95), Theme.alpha(color[0], 25), new Color(0, 0, 0, 0)}));
+        g2.fillOval(0, 0, w, h);
+        Shape sq = new RoundRectangle2D.Float(ax, ay, d, d, 62, 62);
+        String n = nameField.getText().trim();
+        paintAvatarContent(g2, n.isEmpty() ? (isNew ? "?" : name) : n, photo[0], color[0], sq, 62f);
+        g2.setColor(Theme.alpha(Color.WHITE, 65));
+        g2.setStroke(new BasicStroke(2f));
+        g2.draw(sq);
+        g2.dispose();
+      }
+    };
+    livePreview.setPreferredSize(Theme.dim(210, 194));
+    livePreview.setMaximumSize(Theme.dim(260, 194));
+    livePreview.setAlignmentX(Component.CENTER_ALIGNMENT);
+    previewCard.add(livePreview);
+
+    JLabel liveNameLbl = new JLabel(isNew ? "New Profile" : name);
+    liveNameLbl.putClientProperty("html.disable", Boolean.TRUE);
+    liveNameLbl.setFont(Theme.font(Font.BOLD, 22f));
+    liveNameLbl.setForeground(Theme.TEXT);
+    liveNameLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
+    previewCard.add(Box.createVerticalStrut(6));
+    previewCard.add(liveNameLbl);
+
+    // Live mini header pill preview
+    JComponent miniChip = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        String n = nameField.getText().trim();
+        String label = n.isEmpty() ? (isNew ? "New Profile" : name) : n;
+        g2.setFont(Theme.font(Font.BOLD, 12.5f));
+        FontMetrics fm = g2.getFontMetrics();
+        String shown = ellipsize(label, fm, getWidth() - 56);
+        int pw = Math.min(getWidth() - 8, fm.stringWidth(shown) + 48);
+        int ph = 34;
+        int px = (getWidth() - pw) / 2;
+        int py = (getHeight() - ph) / 2;
+        g2.setColor(Theme.SURFACE_ALT);
+        g2.fillRoundRect(px, py, pw, ph, ph, ph);
+        g2.setColor(Theme.BORDER);
+        g2.drawRoundRect(px, py, pw - 1, ph - 1, ph, ph);
+        Shape av = new RoundRectangle2D.Float(px + 5, py + 5, 24, 24, 10, 10);
+        paintAvatarContent(g2, shown, photo[0], color[0], av, 12f);
+        g2.setColor(Theme.TEXT);
+        g2.drawString(shown, px + 36, py + (ph + fm.getAscent() - fm.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    miniChip.setPreferredSize(Theme.dim(240, 44));
+    miniChip.setMaximumSize(Theme.dim(260, 44));
+    miniChip.setAlignmentX(Component.CENTER_ALIGNMENT);
+    previewCard.add(Box.createVerticalStrut(10));
+    previewCard.add(miniChip);
+    previewCard.add(Box.createVerticalStrut(20));
+
+    Theme.PillButton chooseBtn = new Theme.PillButton("Upload Photo…", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
+    Theme.PillButton randomBtn = new Theme.PillButton("Randomize", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.SPARKLE);
+    Theme.PillButton removeBtn = new Theme.PillButton("Remove Photo", Theme.PillButton.Style.OUTLINE).compact();
     removeBtn.setEnabled(photo[0] != null);
-    chooseBtn.addActionListener(e -> {
-      List<String> exts = new ArrayList<>();
-      Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
-      for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
-        if (readable.contains(ext)) exts.add(ext);
-      }
-      Path picked = FilePicker.openFile(root, "Choose a profile photo", null,
-          "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0]));
-      if (picked == null) return;
-      try {
-        BufferedImage img = ImageIO.read(picked.toFile());
-        if (img == null) {
-          showError("That file could not be read as an image.");
-          return;
-        }
-        photo[0] = squareAvatar(img);
-        photoChanged[0] = true;
-        if (pickedBuiltIn[0] != null) pickedBuiltIn[0].run();
-        removeBtn.setEnabled(true);
-        preview.repaint();
-      } catch (IOException ex) {
-        showError("Could not read image:\n" + ex.getMessage());
-      }
-    });
-    removeBtn.addActionListener(e -> {
-      photo[0] = null;
-      photoChanged[0] = true;
-      if (pickedBuiltIn[0] != null) pickedBuiltIn[0].run();
-      removeBtn.setEnabled(false);
-      preview.repaint();
-    });
+    for (Theme.PillButton b : new Theme.PillButton[]{chooseBtn, randomBtn, removeBtn}) {
+      b.setAlignmentX(Component.CENTER_ALIGNMENT);
+      b.setMaximumSize(new Dimension(Theme.s(240), Theme.s(40)));
+    }
+    previewCard.add(chooseBtn);
+    previewCard.add(Box.createVerticalStrut(10));
+    previewCard.add(randomBtn);
+    previewCard.add(Box.createVerticalStrut(10));
+    previewCard.add(removeBtn);
+    previewCard.add(Box.createVerticalStrut(18));
 
-    JPanel photoCol = new JPanel();
-    photoCol.setOpaque(false);
-    photoCol.setLayout(new BoxLayout(photoCol, BoxLayout.Y_AXIS));
-    JLabel photoHint = new JLabel("<html>Pick a built-in picture below or<br>choose a photo (square crop). Without one,<br>the initial is shown on the colour below.</html>");
-    photoHint.setFont(Theme.font(Font.PLAIN, 12.5f));
-    photoHint.setForeground(Theme.TEXT_MUTED);
-    chooseBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-    removeBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-    photoHint.setAlignmentX(Component.LEFT_ALIGNMENT);
-    photoCol.add(Box.createVerticalGlue());
-    photoCol.add(chooseBtn);
-    photoCol.add(Box.createVerticalStrut(10));
-    photoCol.add(removeBtn);
-    photoCol.add(Box.createVerticalStrut(12));
-    photoCol.add(photoHint);
-    photoCol.add(Box.createVerticalGlue());
+    JLabel localHint = new JLabel("<html><center>Stored privately on this device.<br>Pick a built-in illustration, upload<br>a photo, or use your initial.</center></html>", SwingConstants.CENTER);
+    localHint.setFont(Theme.font(Font.PLAIN, 12f));
+    localHint.setForeground(Theme.TEXT_MUTED);
+    localHint.setAlignmentX(Component.CENTER_ALIGNMENT);
+    previewCard.add(localHint);
+    previewCard.add(Box.createVerticalGlue());
 
-    JPanel avatarRow = new JPanel();
-    avatarRow.setOpaque(false);
-    avatarRow.setLayout(new BoxLayout(avatarRow, BoxLayout.X_AXIS));
-    avatarRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    avatarRow.add(preview);
-    avatarRow.add(Box.createHorizontalStrut(22));
-    avatarRow.add(photoCol);
-    body.add(avatarRow);
-    body.add(Box.createVerticalStrut(22));
+    // ---- RIGHT COLUMN: Name, Built-in Avatar Gallery, Colour Swatches ----
+    JPanel rightCol = new JPanel();
+    rightCol.setOpaque(false);
+    rightCol.setLayout(new BoxLayout(rightCol, BoxLayout.Y_AXIS));
 
-    // Built-in pictures (drawn in code, saved like a chosen photo)
-    body.add(sectionLabel("Built-in pictures"));
-    body.add(Box.createVerticalStrut(Theme.s(8)));
-    JPanel builtInStack = new JPanel();
-    builtInStack.setOpaque(false);
-    builtInStack.setLayout(new BoxLayout(builtInStack, BoxLayout.Y_AXIS));
-    builtInStack.setBorder(Theme.pad(4, 2, 4, 8));
-    final int[] picked = {-1};
-    java.util.function.Consumer<int[]> addAvatarGroup = range -> {
-      if (builtInStack.getComponentCount() > 0) builtInStack.add(Box.createVerticalStrut(Theme.s(14)));
+    // Card 1: Profile Name
+    Theme.RoundedPanel nameCard = new Theme.RoundedPanel(22, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    nameCard.setLayout(new BoxLayout(nameCard, BoxLayout.Y_AXIS));
+    nameCard.setBorder(Theme.pad(18, 22, 16, 22));
+    nameCard.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-      JPanel grid = new JPanel(new GridLayout(0, 6, Theme.s(10), Theme.s(10)));
+    JPanel nameHead = new JPanel(new BorderLayout());
+    nameHead.setOpaque(false);
+    nameHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel nameTitle = new JLabel("Profile Name");
+    nameTitle.setFont(Theme.font(Font.BOLD, 15.5f));
+    nameTitle.setForeground(Theme.TEXT);
+    JLabel charCount = new JLabel(initialName.length() + " / 32");
+    charCount.setFont(Theme.font(Font.BOLD, 12f));
+    charCount.setForeground(Theme.TEXT_MUTED);
+    nameHead.add(nameTitle, BorderLayout.WEST);
+    nameHead.add(charCount, BorderLayout.EAST);
+    nameHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(24)));
+    nameCard.add(nameHead);
+    nameCard.add(Box.createVerticalStrut(10));
+
+    Theme.RoundedPanel nameWrap = new Theme.RoundedPanel(14, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
+    nameWrap.setLayout(new BorderLayout());
+    nameWrap.setBorder(Theme.pad(11, 16, 11, 16));
+    nameWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    nameWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(48)));
+    nameField.setOpaque(false);
+    nameField.setBorder(BorderFactory.createEmptyBorder());
+    nameField.setForeground(Theme.TEXT);
+    nameField.setCaretColor(Theme.GOLD);
+    nameField.setFont(Theme.font(Font.BOLD, 16f));
+    nameWrap.add(nameField, BorderLayout.CENTER);
+    nameCard.add(nameWrap);
+
+    JLabel error = new JLabel(" ");
+    error.setFont(Theme.font(Font.PLAIN, 12.5f));
+    error.setForeground(Theme.DANGER);
+    error.setAlignmentX(Component.LEFT_ALIGNMENT);
+    error.setBorder(Theme.pad(6, 4, 0, 0));
+    nameCard.add(error);
+    nameCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, nameCard.getPreferredSize().height + 8));
+    rightCol.add(nameCard);
+    rightCol.add(Box.createVerticalStrut(16));
+
+    // Card 2: Avatar Gallery with Category Filter Tabs
+    Theme.RoundedPanel galleryCard = new Theme.RoundedPanel(22, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    galleryCard.setLayout(new BoxLayout(galleryCard, BoxLayout.Y_AXIS));
+    galleryCard.setBorder(Theme.pad(18, 22, 18, 22));
+    galleryCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JPanel galHead = new JPanel(new BorderLayout(12, 0));
+    galHead.setOpaque(false);
+    galHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel galTitle = new JLabel("Built-in Avatars");
+    galTitle.setFont(Theme.font(Font.BOLD, 15.5f));
+    galTitle.setForeground(Theme.TEXT);
+    galHead.add(galTitle, BorderLayout.WEST);
+
+    JPanel galTabs = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    galTabs.setOpaque(false);
+    List<Theme.ChipButton> tabBtns = new ArrayList<>();
+    JPanel avatarGridHost = new JPanel(new BorderLayout());
+    avatarGridHost.setOpaque(false);
+    avatarGridHost.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    Runnable refreshAllPreviews = () -> {
+      livePreview.repaint();
+      miniChip.repaint();
+      root.repaint();
+    };
+
+    Runnable[] rebuildGalleryRef = new Runnable[1];
+    rebuildGalleryRef[0] = () -> {
+      int start = 0, end = BuiltInAvatars.NAMES.length;
+      if ("Cinema".equals(avatarTab[0])) { start = BuiltInAvatars.CINEMA_START; end = BuiltInAvatars.NAMES.length; }
+      else if ("Cosmic".equals(avatarTab[0])) { start = 0; end = BuiltInAvatars.CINEMA_START; }
+
+      JPanel grid = new JPanel(new GridLayout(0, 6, Theme.s(12), Theme.s(12)));
       grid.setOpaque(false);
-      grid.setAlignmentX(Component.LEFT_ALIGNMENT);
-      for (int i = range[0]; i < range[1]; i++) {
+      grid.setBorder(Theme.pad(6, 2, 6, 8));
+      for (int i = start; i < end; i++) {
         final int idx = i;
         BufferedImage art = BuiltInAvatars.render(i);
         final boolean[] hov = {false};
-        JComponent thumb = new JComponent() {
+        JComponent tile = new JComponent() {
           @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             Theme.enableAA(g2);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            int d = Math.min(getWidth(), getHeight()) - 6;
-            int x = (getWidth() - d) / 2;
-            int y = (getHeight() - d) / 2;
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = getWidth();
+            int d = Theme.s(62);
+            int x = (w - d) / 2;
+            int y = 4;
             Shape c = new Ellipse2D.Double(x, y, d, d);
             Graphics2D a = (Graphics2D) g2.create();
             a.clip(c);
             a.drawImage(art, x, y, d, d, null);
             a.dispose();
-            if (picked[0] == idx) {
+            boolean sel = picked[0] == idx;
+            if (sel) {
               g2.setColor(Theme.GOLD);
               g2.setStroke(new BasicStroke(3f));
               g2.draw(new Ellipse2D.Double(x - 1.5, y - 1.5, d + 3, d + 3));
+              g2.fillOval(x + d - 16, y + d - 16, 18, 18);
+              Theme.drawIcon(g2, Theme.Icon.CHECK, x + d - 13, y + d - 13, 12, Color.BLACK);
             } else if (hov[0]) {
-              g2.setColor(Theme.alpha(Theme.TEXT, 165));
+              g2.setColor(Theme.alpha(Theme.TEXT, 180));
               g2.setStroke(new BasicStroke(2f));
               g2.draw(new Ellipse2D.Double(x - 1, y - 1, d + 2, d + 2));
             }
+            g2.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 11f));
+            FontMetrics fm = g2.getFontMetrics();
+            String lbl = ellipsize(BuiltInAvatars.NAMES[idx], fm, w - 2);
+            g2.setColor(sel ? Theme.GOLD : Theme.TEXT_MUTED);
+            g2.drawString(lbl, (w - fm.stringWidth(lbl)) / 2f, y + d + 16);
             g2.dispose();
           }
         };
-        thumb.setPreferredSize(Theme.dim(62, 62));
-        thumb.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        thumb.setToolTipText(BuiltInAvatars.NAMES[i]);
-        thumb.addMouseListener(new MouseAdapter() {
-          @Override public void mouseEntered(MouseEvent e) { hov[0] = true; thumb.repaint(); }
-          @Override public void mouseExited(MouseEvent e) { hov[0] = false; thumb.repaint(); }
+        tile.setPreferredSize(Theme.dim(78, 88));
+        tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        tile.setToolTipText(BuiltInAvatars.NAMES[i]);
+        tile.addMouseListener(new MouseAdapter() {
+          @Override public void mouseEntered(MouseEvent e) { hov[0] = true; tile.repaint(); }
+          @Override public void mouseExited(MouseEvent e) { hov[0] = false; tile.repaint(); }
           @Override public void mouseClicked(MouseEvent e) {
             picked[0] = idx;
             photo[0] = art;
             photoChanged[0] = true;
             removeBtn.setEnabled(true);
-            builtInStack.repaint();
-            preview.repaint();
+            avatarGridHost.repaint();
+            refreshAllPreviews.run();
           }
         });
-        grid.add(thumb);
+        grid.add(tile);
       }
-      grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, grid.getPreferredSize().height));
-      builtInStack.add(grid);
+      JScrollPane sp = Theme.modernScroll(grid, false);
+      sp.setPreferredSize(Theme.dim(560, 210));
+      avatarGridHost.removeAll();
+      avatarGridHost.add(sp, BorderLayout.CENTER);
+      avatarGridHost.revalidate();
+      avatarGridHost.repaint();
     };
-    addAvatarGroup.accept(new int[]{BuiltInAvatars.CINEMA_START, BuiltInAvatars.NAMES.length});
-    addAvatarGroup.accept(new int[]{0, BuiltInAvatars.CINEMA_START});
-    JScrollPane builtInScroll = Theme.modernScroll(builtInStack, false);
-    builtInScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
-    builtInScroll.setPreferredSize(Theme.dim(480, 236));
-    builtInScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(236)));
-    pickedBuiltIn[0] = () -> {
-      picked[0] = -1;
-      builtInStack.repaint();
-    };
-    body.add(builtInScroll);
-    body.add(Box.createVerticalStrut(Theme.s(20)));
 
-    // Name
-    body.add(sectionLabel("Name"));
-    body.add(Box.createVerticalStrut(8));
-    Theme.RoundedPanel nameWrap = new Theme.RoundedPanel(16, Theme.SURFACE_ALT);
-    nameWrap.setLayout(new BorderLayout());
-    nameWrap.setBorder(Theme.pad(10, 14, 10, 14));
-    nameWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-    nameWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(44)));
-    nameField.setOpaque(false);
-    nameField.setBorder(BorderFactory.createEmptyBorder());
-    nameField.setForeground(Theme.TEXT);
-    nameField.setCaretColor(Theme.GOLD);
-    nameField.setFont(Theme.font(Font.BOLD, 15f));
-    nameWrap.add(nameField, BorderLayout.CENTER);
-    body.add(nameWrap);
-    JLabel error = new JLabel(" ");
-    error.setFont(Theme.font(Font.PLAIN, 12.5f));
-    error.setForeground(Theme.DANGER);
-    error.setAlignmentX(Component.LEFT_ALIGNMENT);
-    error.setBorder(Theme.pad(6, 6, 0, 0));
-    body.add(error);
-    nameField.getDocument().addDocumentListener(new DocumentListener() {
-      private void go() {
-        String err = validateProfileName(nameField.getText(), name);
-        error.setText(err == null ? " " : err);
-        preview.repaint();
-      }
-      @Override public void insertUpdate(DocumentEvent e) { go(); }
-      @Override public void removeUpdate(DocumentEvent e) { go(); }
-      @Override public void changedUpdate(DocumentEvent e) { go(); }
-    });
-    body.add(Box.createVerticalStrut(14));
+    for (String tab : new String[]{"All", "Cinema", "Cosmic"}) {
+      Theme.ChipButton tb = new Theme.ChipButton(tab, "All".equals(tab));
+      tb.addActionListener(e -> {
+        avatarTab[0] = tab;
+        for (Theme.ChipButton b : tabBtns) b.setActive(b == tb);
+        rebuildGalleryRef[0].run();
+      });
+      tabBtns.add(tb);
+      galTabs.add(tb);
+    }
+    galHead.add(galTabs, BorderLayout.EAST);
+    galHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(38)));
+    galleryCard.add(galHead);
+    galleryCard.add(Box.createVerticalStrut(10));
+    galleryCard.add(avatarGridHost);
+    rebuildGalleryRef[0].run();
+    rightCol.add(galleryCard);
+    rightCol.add(Box.createVerticalStrut(16));
 
-    // Colour swatches
-    body.add(sectionLabel("Colour"));
-    body.add(Box.createVerticalStrut(10));
-    JPanel swatches = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    // Card 3: Accent Colour Swatches + Custom Color Picker
+    Theme.RoundedPanel colorCard = new Theme.RoundedPanel(22, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    colorCard.setLayout(new BoxLayout(colorCard, BoxLayout.Y_AXIS));
+    colorCard.setBorder(Theme.pad(18, 22, 18, 22));
+    colorCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JPanel colorHead = new JPanel(new BorderLayout());
+    colorHead.setOpaque(false);
+    colorHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel colorTitle = new JLabel("Accent Colour");
+    colorTitle.setFont(Theme.font(Font.BOLD, 15.5f));
+    colorTitle.setForeground(Theme.TEXT);
+    JLabel colorHexLbl = new JLabel(Theme.toHex(color[0]));
+    colorHexLbl.setFont(Theme.font(Font.BOLD, 12.5f));
+    colorHexLbl.setForeground(Theme.TEXT_MUTED);
+    colorHead.add(colorTitle, BorderLayout.WEST);
+    colorHead.add(colorHexLbl, BorderLayout.EAST);
+    colorHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(24)));
+    colorCard.add(colorHead);
+    colorCard.add(Box.createVerticalStrut(12));
+
+    JPanel swatches = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
     swatches.setOpaque(false);
     swatches.setBorder(Theme.pad(0, -10, 0, 0));
     swatches.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1731,106 +2106,221 @@ public final class CosmiStream {
           Graphics2D g2 = (Graphics2D) g.create();
           Theme.enableAA(g2);
           boolean sel = sw.getRGB() == color[0].getRGB();
-          g2.setPaint(new GradientPaint(0, 0, Theme.blend(sw, Color.WHITE, 0.2f), 38, 38, Theme.blend(sw, Color.BLACK, 0.25f)));
-          g2.fill(new RoundRectangle2D.Float(4, 4, 30, 30, 13, 13));
+          g2.setPaint(new GradientPaint(0, 0, Theme.blend(sw, Color.WHITE, 0.2f), 40, 40, Theme.blend(sw, Color.BLACK, 0.25f)));
+          g2.fill(new RoundRectangle2D.Float(4, 4, 32, 32, 14, 14));
           if (sel) {
             g2.setColor(Theme.TEXT);
             g2.setStroke(new BasicStroke(2.2f));
-            g2.draw(new RoundRectangle2D.Float(1, 1, 36, 36, 17, 17));
-            Theme.drawIcon(g2, Theme.Icon.CHECK, 11, 11, 16, Color.WHITE);
+            g2.draw(new RoundRectangle2D.Float(1, 1, 38, 38, 17, 17));
+            Theme.drawIcon(g2, Theme.Icon.CHECK, 12, 12, 16, Color.WHITE);
           }
           g2.dispose();
         }
       };
-      chip.setPreferredSize(Theme.dim(38, 38));
+      chip.setPreferredSize(Theme.dim(40, 40));
       chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       chip.setToolTipText(Theme.toHex(sw));
       chip.addMouseListener(new MouseAdapter() {
         @Override public void mouseClicked(MouseEvent e) {
           color[0] = sw;
+          colorHexLbl.setText(Theme.toHex(sw));
           swatches.repaint();
-          preview.repaint();
+          refreshAllPreviews.run();
         }
       });
       swatches.add(chip);
     }
-    swatches.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
-    body.add(swatches);
-    root.add(body, BorderLayout.CENTER);
-
-    // Footer
-    JPanel footer = new JPanel(new BorderLayout());
-    footer.setOpaque(false);
-    boolean lastProfile = profiles().size() <= 1;
-    Theme.PillButton deleteBtn = new Theme.PillButton("Delete profile", Theme.PillButton.Style.DANGER).compact();
-    deleteBtn.setEnabled(!lastProfile);
-    deleteBtn.setToolTipText(lastProfile ? "At least one profile must remain" : "Delete this profile");
-    deleteBtn.addActionListener(e -> {
-      int ok = JOptionPane.showConfirmDialog(root,
-          "Delete the profile \"" + name + "\"? Its photo and colour will be removed.",
-          "Delete profile", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-      if (ok != JOptionPane.OK_OPTION) return;
-      List<String> list = profiles();
-      if (list.size() <= 1) return;
-      list.removeIf(p -> p.equals(name));
-      if (!saveProfiles(list)) return;
-      try { Files.deleteIfExists(avatarFileFor(name)); } catch (IOException ignored) {}
-      avatarCache.remove(name.toLowerCase(Locale.ROOT));
-      migrateProfilePrefs(name, null);
-      savePrefs();
-      if (profile.equals(name)) profile = list.get(0);
-      close.run();
-      afterChange.run();
-    });
-    footer.add(deleteBtn, BorderLayout.WEST);
-
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    right.setOpaque(false);
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
-    cancel.addActionListener(e -> close.run());
-    Theme.PillButton save = new Theme.PillButton("Save", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.CHECK);
-    save.addActionListener(e -> {
-      String err = validateProfileName(nameField.getText(), name);
-      if (err != null) {
-        error.setText(err);
-        return;
+    // Custom colour picker chip
+    JComponent customSwatch = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setColor(Theme.SURFACE_ALT);
+        g2.fill(new RoundRectangle2D.Float(4, 4, 32, 32, 14, 14));
+        g2.setColor(Theme.BORDER_STRONG);
+        g2.draw(new RoundRectangle2D.Float(4, 4, 32, 32, 14, 14));
+        Theme.drawIcon(g2, Theme.Icon.PALETTE, 11, 11, 18, Theme.TEXT);
+        g2.dispose();
       }
+    };
+    customSwatch.setPreferredSize(Theme.dim(40, 40));
+    customSwatch.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    customSwatch.setToolTipText("Pick any custom colour");
+    customSwatch.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        Color pickedCol = JColorChooser.showDialog(root, "Pick Profile Colour", color[0]);
+        if (pickedCol != null) {
+          color[0] = pickedCol;
+          colorHexLbl.setText(Theme.toHex(pickedCol));
+          swatches.repaint();
+          refreshAllPreviews.run();
+        }
+      }
+    });
+    swatches.add(customSwatch);
+    colorCard.add(swatches);
+    colorCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, colorCard.getPreferredSize().height + 8));
+    rightCol.add(colorCard);
+
+    // Wire actions
+    chooseBtn.addActionListener(e -> {
+      List<String> exts = new ArrayList<>();
+      Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
+      for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
+        if (readable.contains(ext)) exts.add(ext);
+      }
+      Path pickedFile = FilePicker.openFile(root, "Choose a profile photo", null,
+          "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0]));
+      if (pickedFile == null) return;
+      try {
+        BufferedImage img = ImageIO.read(pickedFile.toFile());
+        if (img == null) { showError("That file could not be read as an image."); return; }
+        photo[0] = squareAvatar(img);
+        photoChanged[0] = true;
+        picked[0] = -1;
+        removeBtn.setEnabled(true);
+        avatarGridHost.repaint();
+        refreshAllPreviews.run();
+      } catch (IOException ex) {
+        showError("Could not read image:\n" + ex.getMessage());
+      }
+    });
+    randomBtn.addActionListener(e -> {
+      java.util.Random rnd = new java.util.Random();
+      int idx = rnd.nextInt(BuiltInAvatars.NAMES.length);
+      picked[0] = idx;
+      photo[0] = BuiltInAvatars.render(idx);
+      photoChanged[0] = true;
+      color[0] = PROFILE_SWATCHES[rnd.nextInt(PROFILE_SWATCHES.length)];
+      colorHexLbl.setText(Theme.toHex(color[0]));
+      removeBtn.setEnabled(true);
+      swatches.repaint();
+      avatarGridHost.repaint();
+      refreshAllPreviews.run();
+    });
+    removeBtn.addActionListener(e -> {
+      photo[0] = null;
+      photoChanged[0] = true;
+      picked[0] = -1;
+      removeBtn.setEnabled(false);
+      avatarGridHost.repaint();
+      refreshAllPreviews.run();
+    });
+
+    nameField.getDocument().addDocumentListener(new DocumentListener() {
+      private void go() {
+        String raw = nameField.getText();
+        String trimmed = raw.trim();
+        charCount.setText(trimmed.length() + " / 32");
+        charCount.setForeground(trimmed.length() > 32 ? Theme.DANGER : Theme.TEXT_MUTED);
+        liveNameLbl.setText(trimmed.isEmpty() ? (isNew ? "New Profile" : name) : trimmed);
+        String err = trimmed.isEmpty() ? null : validateProfileName(raw, isNew ? null : name);
+        error.setText(err == null ? " " : err);
+        refreshAllPreviews.run();
+      }
+      @Override public void insertUpdate(DocumentEvent e) { go(); }
+      @Override public void removeUpdate(DocumentEvent e) { go(); }
+      @Override public void changedUpdate(DocumentEvent e) { go(); }
+    });
+
+    // Center two-column studio layout
+    JPanel studio = new JPanel(new BorderLayout(24, 0));
+    studio.setOpaque(false);
+    JPanel leftWrap = new JPanel(new BorderLayout());
+    leftWrap.setOpaque(false);
+    leftWrap.add(previewCard, BorderLayout.NORTH);
+    studio.add(leftWrap, BorderLayout.WEST);
+    studio.add(rightCol, BorderLayout.CENTER);
+
+    JPanel centerContainer = new JPanel(new GridBagLayout());
+    centerContainer.setOpaque(false);
+    GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 1.0; gbc.weighty = 1.0;
+    gbc.anchor = GridBagConstraints.NORTH;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    studio.setMaximumSize(new Dimension(Theme.s(1040), Integer.MAX_VALUE));
+    centerContainer.add(studio, gbc);
+    JScrollPane mainScroll = Theme.modernScroll(centerContainer, false);
+    root.add(mainScroll, BorderLayout.CENTER);
+
+    // Action Footer
+    Runnable doSave = () -> {
+      String err = validateProfileName(nameField.getText(), isNew ? null : name);
+      if (err != null) { error.setText(err); nameField.requestFocusInWindow(); return; }
       String newName = sanitizeProfileName(nameField.getText());
       List<String> list = profiles();
-      int idx = list.indexOf(name);
-      if (idx < 0) list.add(newName); else list.set(idx, newName);
+      if (isNew) {
+        list.add(newName);
+      } else {
+        int idx = list.indexOf(name);
+        if (idx < 0) list.add(newName); else list.set(idx, newName);
+      }
       if (!saveProfiles(list)) return;
 
-      Path oldFile = avatarFileFor(name);
+      Path oldFile = isNew ? null : avatarFileFor(name);
       Path newFile = avatarFileFor(newName);
       try {
         Files.createDirectories(AVATARS_DIR);
         if (photoChanged[0]) {
-          Files.deleteIfExists(oldFile);
+          if (oldFile != null) Files.deleteIfExists(oldFile);
           if (photo[0] != null) ImageIO.write(photo[0], "png", newFile.toFile());
           else Files.deleteIfExists(newFile);
-        } else if (!oldFile.equals(newFile) && Files.exists(oldFile)) {
+        } else if (oldFile != null && !oldFile.equals(newFile) && Files.exists(oldFile)) {
           Files.move(oldFile, newFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
       } catch (IOException ex) {
         showError("Could not save the profile photo:\n" + ex.getMessage());
       }
-      avatarCache.remove(name.toLowerCase(Locale.ROOT));
+      if (!isNew) avatarCache.remove(name.toLowerCase(Locale.ROOT));
       avatarCache.remove(newName.toLowerCase(Locale.ROOT));
-
-      if (!newName.equals(name)) migrateProfilePrefs(name, newName);
+      if (!isNew && !newName.equals(name)) migrateProfilePrefs(name, newName);
       prefs.setProperty(colorKey(newName), Theme.toHex(color[0]));
       savePrefs();
-      if (profile.equals(name)) profile = newName;
-      close.run();
+      if (isNew || profile.equals(name)) profile = newName;
       afterChange.run();
-    });
-    right.add(cancel);
-    right.add(save);
-    footer.add(right, BorderLayout.EAST);
+    };
+    nameField.addActionListener(e -> doSave.run());
+
+    JPanel footer = new JPanel(new BorderLayout());
+    footer.setOpaque(false);
+    footer.setBorder(Theme.pad(16, 0, 0, 0));
+    if (!isNew) {
+      boolean lastProfile = profiles().size() <= 1;
+      Theme.PillButton deleteBtn = new Theme.PillButton("Delete Profile", Theme.PillButton.Style.DANGER).compact();
+      deleteBtn.setEnabled(!lastProfile);
+      deleteBtn.setToolTipText(lastProfile ? "At least one profile must remain" : "Delete this profile");
+      deleteBtn.addActionListener(e -> {
+        int ok = JOptionPane.showConfirmDialog(root,
+            "Delete the profile \"" + name + "\"? Its photo and colour will be removed.",
+            "Delete profile", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) return;
+        List<String> list = profiles();
+        if (list.size() <= 1) return;
+        list.removeIf(p -> p.equals(name));
+        if (!saveProfiles(list)) return;
+        try { Files.deleteIfExists(avatarFileFor(name)); } catch (IOException ignored) {}
+        avatarCache.remove(name.toLowerCase(Locale.ROOT));
+        migrateProfilePrefs(name, null);
+        savePrefs();
+        if (profile.equals(name)) profile = list.get(0);
+        afterChange.run();
+      });
+      footer.add(deleteBtn, BorderLayout.WEST);
+    }
+
+    JPanel rightFoot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    rightFoot.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton(I18n.t("Cancel"), Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> close.run());
+    Theme.PillButton save = new Theme.PillButton(isNew ? "Create Profile" : "Save Changes",
+        Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.CHECK);
+    save.addActionListener(e -> doSave.run());
+    rightFoot.add(cancel);
+    rightFoot.add(save);
+    footer.add(rightFoot, BorderLayout.EAST);
     root.add(footer, BorderLayout.SOUTH);
 
-    root.setPreferredSize(new Dimension(Theme.s(540), root.getPreferredSize().height));
+    SwingUtilities.invokeLater(nameField::requestFocusInWindow);
     return root;
   }
 
@@ -1931,7 +2421,9 @@ public final class CosmiStream {
       activePlayer.stop();
       activePlayer = null;
     }
+    ensureProfileData(); // switching profile: load that profile's Library / watch history
     manageProfilesMode = false;
+    refreshWindowIcon();
 
     JPanel shell = new JPanel(new BorderLayout());
     shell.setBackground(Theme.BG);
@@ -2032,7 +2524,7 @@ public final class CosmiStream {
     JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.s(12), 0));
     top.setOpaque(false);
     top.setBorder(Theme.pad(22, 18, 22, 10));
-    Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+    Image themedIcon = activeAppIcon();
     ImageIcon ic = scaledIcon(themedIcon, 34, 34);
     top.add(ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 26, Theme.GOLD));
     JLabel brandLbl = new JLabel("CosmiStream");
@@ -2267,7 +2759,7 @@ public final class CosmiStream {
     JPanel top = new JPanel(new FlowLayout(expanded ? FlowLayout.LEFT : FlowLayout.CENTER, 12, 0));
     top.setOpaque(false);
     top.setBorder(Theme.pad(20, expanded ? 16 : 0, 18, 0));
-    Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+    Image themedIcon = activeAppIcon();
     ImageIcon ic = scaledIcon(themedIcon, 38, 38);
     JComponent logoLbl = ic != null ? new JLabel(ic) : Theme.iconLabel(Theme.Icon.SPARKLE, 28, Theme.GOLD);
     top.add(logoLbl);
@@ -2447,7 +2939,7 @@ public final class CosmiStream {
     if (includeNavTabs) {
       JPanel ln = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
       ln.setOpaque(false);
-      Image themedIcon = Theme.isLight() && appIconLight != null ? appIconLight : appIcon;
+      Image themedIcon = activeAppIcon();
       ImageIcon ic = scaledIcon(themedIcon, 30, 30);
       if (ic != null) {
         JLabel l = new JLabel(ic);
@@ -3284,6 +3776,9 @@ public final class CosmiStream {
   /** Wires the player to Trakt scrobbling and subtitle add-ons. */
   private void installPlayerServices() {
     PlayerOverlay.services = new PlayerOverlay.Services() {
+      @Override public void openExternal(String title, PlayerOverlay.Source source, TorrentStreamer.Stream torrent) {
+        SwingUtilities.invokeLater(() -> playExternal(title, source, torrent));
+      }
       @Override public void scrobble(String action, PlayerOverlay.Media media, double progress) {
         if (traktOn("scrobble")) {
           Trakt.IO.execute(() -> {
@@ -4622,27 +5117,113 @@ public final class CosmiStream {
    * (finished movies drop out; series stay so new episodes show up).
    */
   private PlayerOverlay.Context continueContext(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep) {
+    return continueContext(item, ep, null, null);
+  }
+
+  /**
+   * The next released episode after S{@code s}E{@code e}: the next one in the season, else the first of the next
+   * season; null when there is none (yet).
+   */
+  private static MediaCatalog.EpisodeItem nextEpisodeAfter(MediaCatalog.MediaCard item, int s, int e) {
+    MediaCatalog.EpisodeItem next = null;
+    for (MediaCatalog.EpisodeItem x : MediaCatalog.episodesFor(item, s)) {
+      if (x.episode() > e && (next == null || x.episode() < next.episode())) next = x;
+    }
+    if (next == null) {
+      for (MediaCatalog.EpisodeItem x : MediaCatalog.episodesFor(item, s + 1)) {
+        if (x.episode() >= 1 && (next == null || x.episode() < next.episode())) next = x;
+      }
+    }
+    if (next == null) return null;
+    Cinemeta.Meta meta = MediaCatalog.META.get(item.id());
+    if (meta != null) {
+      for (Cinemeta.Release r : meta.releases()) {
+        if (r.season() == next.season() && r.episode() == next.episode() && r.released() != null
+            && r.released().isAfter(java.time.Instant.now())) return null; // not out yet
+      }
+    }
+    return next;
+  }
+
+  /** As above; {@code provider} / {@code resolution} of the playing stream steer Up next to the same kind. */
+  private PlayerOverlay.Context continueContext(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep,
+                                                String provider, String resolution) {
     if (item == null || item.id() == null || item.id().isBlank() || MediaCatalog.isSample(item)) return null;
     int season = ep != null ? ep.season() : 0;
     int episode = ep != null ? ep.episode() : 0;
     double[] last = {0, 0};
+    // Where this title / episode was left off (any stream source): playback resumes there.
+    double resume = 0;
+    for (ContinueEntry e : continueEntries()) {
+      if (!e.id().equals(item.id()) || e.season() != season || e.episode() != episode) continue;
+      if (e.position() > 5 && (e.duration() <= 0 || e.position() < e.duration() * 0.95)) {
+        resume = e.position();
+        last[1] = e.duration();
+      }
+      break;
+    }
+    double resumeAt = resume;
+    long[] lastSave = {0};
     PlayerOverlay.Media media = new PlayerOverlay.Media(ep != null ? "episode" : "movie", item.id(),
         ep != null ? season : null, ep != null ? episode : null, null, item.title(), null, null);
     return new PlayerOverlay.Context() {
       @Override public PlayerOverlay.Media media() { return media; }
-      @Override public void onLoaded(PlayerOverlay.Source src) {
-        SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, 0, 0, System.currentTimeMillis()), false));
+      @Override public double resumePosition() { return resumeAt; }
+      @Override public void skipSegments(java.util.function.Consumer<List<PlayerOverlay.SkipSegment>> answer) {
+        if (!introDbEnabled()) {
+          answer.accept(List.of());
+          return;
+        }
+        Thread t = new Thread(() -> {
+          List<PlayerOverlay.SkipSegment> segs = IntroDb.segments(item.id(), season, episode, prefs);
+          SwingUtilities.invokeLater(() -> answer.accept(segs));
+        }, "cosmistream-introdb");
+        t.setDaemon(true);
+        t.start();
       }
-      @Override public void onProgress(double positionSec, boolean paused, String event) { last[0] = positionSec; }
+      @Override public void onLoaded(PlayerOverlay.Source src) {
+        // Moves the title to the front of Continue watching without dropping its resume point.
+        SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, resumeAt, last[1],
+            System.currentTimeMillis()), false));
+      }
+      @Override public void onProgress(double positionSec, boolean paused, String event) {
+        last[0] = positionSec;
+        long now = System.currentTimeMillis();
+        // Saved while playing too, so a crash or a closed window doesn't lose the place.
+        if (positionSec > 5 && now - lastSave[0] >= 30_000) {
+          lastSave[0] = now;
+          SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, positionSec, last[1], now), false));
+        }
+      }
       @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
-                                         java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
+                                         java.util.function.Consumer<PlayerOverlay.Source> next) {
+        // Another source of the same list before giving up (the player then tries VLC / shows the error).
+        SwingUtilities.invokeLater(() -> {
+          if (provider == null || !playNextStreamAfterFailure()) next.accept(null);
+        });
+      }
       @Override public List<String> qualities() { return List.of(); }
       @Override public String currentQuality() { return ""; }
       @Override public void onQuality(String quality, double positionSec, PlayerOverlay.TrackRef audio,
                                       PlayerOverlay.TrackRef subtitle, java.util.function.Consumer<PlayerOverlay.Source> next) {
         next.accept(null);
       }
-      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) { answer.accept(null); }
+      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) {
+        MediaCatalog.EpisodeItem next = ep == null ? null : nextEpisodeAfter(item, season, episode);
+        if (next == null) {
+          answer.accept(null);
+          return;
+        }
+        String sub = "S" + next.season() + " E" + next.episode()
+            + (next.title() != null && !next.title().isBlank() ? "  \u00B7  " + next.title() : "");
+        answer.accept(new PlayerOverlay.UpNext(item.title(), sub, () -> {
+          // Open the next episode's sources pre-filtered to the same add-on / resolution and start the first.
+          pendingAutoPlay = item.id() + ":" + next.season() + ":" + next.episode();
+          pendingAutoPlayProvider = provider;
+          pendingAutoPlayResolution = resolution;
+          showDetailsPage(item, next.season(), next);
+        }));
+      }
       @Override public void onStop(double positionSec, double durationSec, boolean ended) {
         double pos = positionSec > 0 ? positionSec : last[0];
         last[1] = durationSec;
@@ -4661,6 +5242,11 @@ public final class CosmiStream {
         });
       }
     };
+  }
+
+  /** The built-in "IntroDB Skip Segments" add-on (Add-ons page) is installed and switched on. */
+  private boolean introDbEnabled() {
+    return Boolean.parseBoolean(prefs.getProperty("addon.enabled.core.introdb", "true"));
   }
 
   private final Set<String> continueMetaTried = new java.util.HashSet<>();
@@ -4965,12 +5551,12 @@ public final class CosmiStream {
         else open.run();
       }
       private void showMenu(MouseEvent e) {
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem cont = new JMenuItem(entry != null ? "Continue watching" : "Resume");
+        JPopupMenu menu = new Theme.ContextMenu();
+        JMenuItem cont = new Theme.MenuItem(entry != null ? "Continue watching" : "Resume");
         cont.addActionListener(a -> open.run());
         menu.add(cont);
         if (onStop != null) {
-          JMenuItem stop = new JMenuItem("Stop watching");
+          JMenuItem stop = new Theme.MenuItem("Stop watching");
           stop.addActionListener(a -> confirmStop.run());
           menu.add(stop);
         }
@@ -5156,6 +5742,43 @@ public final class CosmiStream {
 
   /** "tt..." or "tt..:s:e" whose first stream should start as soon as the add-ons list one (Play was pressed). */
   private String pendingAutoPlay;
+  /** Stream fallback: rows of the open source list, what is playing, and what already failed for this episode. */
+  private List<JComponent> fallbackRows = List.of();
+  private String fallbackFor;
+  private String playingStreamKey;
+  private final Set<String> failedStreamKeys = new java.util.HashSet<>();
+
+  /**
+   * A stream failed to load: starts the next source of the same list (same add-on first), up to 4 per episode.
+   * Returns false when there is none, so the player falls back / reports the error as before.
+   */
+  private boolean playNextStreamAfterFailure() {
+    if (playingStreamKey != null) failedStreamKeys.add(playingStreamKey);
+    if (failedStreamKeys.size() > 4) return false;
+    String provider = null;
+    for (JComponent r : fallbackRows) {
+      if (java.util.Objects.equals(r.getClientProperty("cosmistream.key"), playingStreamKey)) {
+        provider = (String) r.getClientProperty("cosmistream.provider");
+      }
+    }
+    Runnable sameAddon = null, any = null;
+    for (JComponent r : fallbackRows) {
+      if (!(r.getClientProperty("cosmistream.play") instanceof Runnable run)) continue;
+      if (Boolean.TRUE.equals(r.getClientProperty("cosmistream.youtube"))) continue;
+      Object key = r.getClientProperty("cosmistream.key");
+      if (key == null || failedStreamKeys.contains(key)) continue;
+      if (sameAddon == null && provider != null && provider.equals(r.getClientProperty("cosmistream.provider"))) sameAddon = run;
+      if (any == null) any = run;
+    }
+    Runnable next = sameAddon != null ? sameAddon : any;
+    if (next == null) return false;
+    toast("That source didn't play \u2014 trying another\u2026", null, null);
+    next.run(); // replaces the failing player
+    return true;
+  }
+  /** Up next: start the next episode's source list on the add-on / resolution that was playing. */
+  private String pendingAutoPlayProvider;
+  private String pendingAutoPlayResolution;
 
   /** Bumped on every details render: async sections only fill in the page they were started for. */
   private int detailsGen;
@@ -5195,8 +5818,14 @@ public final class CosmiStream {
     cert.setVisible(false);
     meta.add(cert);
     if (item.rating() != null && !item.rating().isBlank()) meta.add(imdbBadge(item.rating(), 16f));
+    JPanel rtSlot = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    rtSlot.setOpaque(false);
+    rtSlot.setBorder(Theme.pad(0, 10, 0, 0));
+    RottenTomatoes.Score cachedRt = RottenTomatoes.cached(item.id());
+    if (cachedRt != null) populateRtBadges(rtSlot, cachedRt, 16f);
+    meta.add(rtSlot);
     meta.setAlignmentX(Component.LEFT_ALIGNMENT);
-    meta.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(32)));
+    meta.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(36)));
     col.add(meta);
 
     List<String> genres = MediaCatalog.GENRES.getOrDefault(item.id(),
@@ -5252,31 +5881,22 @@ public final class CosmiStream {
       }
     }
 
-    // ---- cast
-    List<String> cast = MediaCatalog.castFor(item);
-    if (!cast.isEmpty()) {
-      col.add(Box.createVerticalStrut(40));
-      col.add(detailsHeading("Cast"));
-      JPanel row = flushRow(22);
-      for (String name : cast) row.add(castMember(name));
-      col.add(fullWidth(horizontalScroller(row, 168)));
-    }
+    // ---- cast (immediate cached/Cinemeta render, async full cast with portraits & character names)
+    JPanel castBlock = asyncBlock();
+    Runnable returnToDetails = () -> showDetailsPage(item, season, selectedEpisode);
+    List<MediaCatalog.CastMember> initialCast = initialCastFor(item);
+    if (!initialCast.isEmpty()) renderCastBlock(castBlock, initialCast, returnToDetails);
+    col.add(castBlock);
 
     // ---- comments (Trakt, async)
     JPanel commentsBlock = asyncBlock();
     col.add(commentsBlock);
 
-    // ---- trailer
-    String trailer = MediaCatalog.TRAILERS.get(item.id());
-    if (trailer != null) {
-      col.add(Box.createVerticalStrut(40));
-      col.add(detailsHeading("Trailers"));
-      JPanel row = flushRow(0);
-      row.add(trailerCard(item, trailer));
-      row.setAlignmentX(Component.LEFT_ALIGNMENT);
-      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-      col.add(row);
-    }
+    // ---- trailers (immediate cached/Cinemeta render, async full videos with category filter)
+    JPanel trailersBlock = asyncBlock();
+    List<MediaCatalog.TrailerItem> initialTrailers = initialTrailersFor(item);
+    if (!initialTrailers.isEmpty()) renderTrailersBlock(trailersBlock, item, initialTrailers);
+    col.add(trailersBlock);
 
     // ---- show details
     col.add(Box.createVerticalStrut(40));
@@ -5300,9 +5920,14 @@ public final class CosmiStream {
     JPanel relatedBlock = asyncBlock();
     col.add(relatedBlock);
 
-    // ---- async fills
+    // ---- async fills (run in parallel on META_IO so cast, trailers, RT scores, comments & related arrive quickly)
     boolean show = isSeries;
-    Trakt.IO.execute(() -> {
+    String tmdbKey = tmdbKeyIfEnabled();
+    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
+    // Settings → Metadata → MDBList Multi-Source Ratings: off = don't use the MDBList key for scores.
+    String mdblistKey = Boolean.parseBoolean(prefs.getProperty("meta.mdblistRatings", "true")) ? mdblistApiKey() : "";
+
+    Trakt.META_IO.execute(() -> {
       String c = trakt.certification(item.id(), show);
       SwingUtilities.invokeLater(() -> {
         if (gen != detailsGen || c == null) return;
@@ -5312,7 +5937,36 @@ public final class CosmiStream {
         meta.revalidate();
       });
     });
-    Trakt.IO.execute(() -> {
+    if (cachedRt == null) {
+      Trakt.META_IO.execute(() -> {
+        RottenTomatoes.Score rt = RottenTomatoes.lookup(item.id(), item.title(), item.year(), show, mdblistKey);
+        SwingUtilities.invokeLater(() -> {
+          if (gen != detailsGen || rt == null || !rt.hasAny()) return;
+          populateRtBadges(rtSlot, rt, 16f);
+          meta.revalidate();
+          meta.repaint();
+        });
+      });
+    }
+    if (!hasRichCachedCast(item.id())) {
+      Trakt.META_IO.execute(() -> {
+        List<MediaCatalog.CastMember> rich = fetchFullCast(item, show, tmdbKey, metaLang);
+        SwingUtilities.invokeLater(() -> {
+          if (gen != detailsGen || rich.isEmpty()) return;
+          renderCastBlock(castBlock, rich, returnToDetails);
+        });
+      });
+    }
+    if (!hasRichCachedVideos(item.id())) {
+      Trakt.META_IO.execute(() -> {
+        List<MediaCatalog.TrailerItem> vids = fetchAllTrailers(item, show, tmdbKey, metaLang);
+        SwingUtilities.invokeLater(() -> {
+          if (gen != detailsGen || vids.isEmpty()) return;
+          renderTrailersBlock(trailersBlock, item, vids);
+        });
+      });
+    }
+    Trakt.META_IO.execute(() -> {
       List<Trakt.Comment> list = trakt.comments(item.id(), show);
       SwingUtilities.invokeLater(() -> {
         if (gen != detailsGen || list.isEmpty()) return;
@@ -5325,7 +5979,7 @@ public final class CosmiStream {
         commentsBlock.repaint();
       });
     });
-    Trakt.IO.execute(() -> {
+    Trakt.META_IO.execute(() -> {
       List<Trakt.Related> list = trakt.related(item.id(), show);
       SwingUtilities.invokeLater(() -> {
         if (gen != detailsGen || list.isEmpty()) return;
@@ -5679,8 +6333,13 @@ public final class CosmiStream {
 
   /** Trailers play in the app's player via yt-dlp; without it, on youtube.com. Never scrobbled as the title. */
   private void playTrailer(MediaCatalog.MediaCard item, String trailer) {
+    playTrailer(item, trailer, "Trailer");
+  }
+
+  private void playTrailer(MediaCatalog.MediaCard item, String trailer, String label) {
+    String suffix = (label == null || label.isBlank()) ? "Trailer" : label.trim();
     if (YtDlp.available()) {
-      youtube.play(new YouTube.VideoItem(trailer, item.title() + " · Trailer", null, null, null, -1, -1, null, false),
+      youtube.play(new YouTube.VideoItem(trailer, item.title() + " · " + suffix, null, null, null, -1, -1, null, false),
           List.of(), 0, false, null);
     } else {
       AutoUpdateClient.openUrl(YouTube.watchUrl(trailer));
@@ -5696,8 +6355,12 @@ public final class CosmiStream {
     return null;
   }
 
-  /** Paints {@code url} cover-cropped into the rectangle; false when it isn't loaded (yet). */
+  /** Paints {@code url} cover-cropped into the rectangle with optional vertical bias (0.0=top, 0.5=center). */
   private static boolean paintCover(Graphics2D g, String url, double x, double y, double w, double h) {
+    return paintCoverBiased(g, url, x, y, w, h, 0.5);
+  }
+
+  private static boolean paintCoverBiased(Graphics2D g, String url, double x, double y, double w, double h, double yBias) {
     BufferedImage img = url == null ? null : Artwork.get(url);
     if (img == null) return false;
     Graphics2D gi = (Graphics2D) g.create();
@@ -5706,7 +6369,8 @@ public final class CosmiStream {
     double s = Math.max(w / img.getWidth(), h / img.getHeight());
     double dw = img.getWidth() * s;
     double dh = img.getHeight() * s;
-    gi.drawImage(img, (int) Math.round(x + (w - dw) / 2), (int) Math.round(y + (h - dh) / 2), (int) Math.ceil(dw), (int) Math.ceil(dh), null);
+    gi.drawImage(img, (int) Math.round(x + (w - dw) / 2), (int) Math.round(y + (h - dh) * yBias),
+        (int) Math.ceil(dw), (int) Math.ceil(dh), null);
     gi.dispose();
     return true;
   }
@@ -5778,10 +6442,11 @@ public final class CosmiStream {
       @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
       private void maybePopup(MouseEvent e) {
         if (!e.isPopupTrigger() || total == 0) return;
-        JPopupMenu menu = new JPopupMenu();
+        Theme.ContextMenu menu = new Theme.ContextMenu();
         String sLabel = season == 0 ? "Specials" : "Season " + season;
+        menu.addHeader(item.title() + "  \u00B7  " + I18n.display(sLabel) + "  \u00B7  " + done + "/" + total);
         boolean allDone = done >= total;
-        JMenuItem mi = new JMenuItem(allDone ? "Mark " + sLabel + " unwatched" : "Mark " + sLabel + " watched");
+        JMenuItem mi = new Theme.MenuItem(allDone ? "Mark " + sLabel + " unwatched" : "Mark " + sLabel + " watched");
         mi.addActionListener(ev -> {
           setSeasonWatched(item, season, !allDone);
           showDetailsPage(item, season, null);
@@ -5800,7 +6465,8 @@ public final class CosmiStream {
   private JComponent episodeCard(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep, boolean selected) {
     String still = thumbnailOf(item, ep.season(), ep.episode());
     String epKey = item.id() + ":" + ep.season() + ":" + ep.episode();
-    String rating = Cinemeta.EPISODE_RATING.get(epKey);
+    // Settings → Metadata → Per-Episode Ratings.
+    String rating = Boolean.parseBoolean(prefs.getProperty("meta.episodeRatings", "true")) ? Cinemeta.EPISODE_RATING.get(epKey) : null;
     boolean watched = ep.watched() || watchedIds.contains(epKey);
     double progress = watched ? 0.0 : episodeProgressFor(item.id(), ep.season(), ep.episode());
     boolean[] hov = {false};
@@ -5958,21 +6624,23 @@ public final class CosmiStream {
       @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
       private void maybePopup(MouseEvent e) {
         if (!e.isPopupTrigger()) return;
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem toggleEp = new JMenuItem(watched ? "Mark episode unwatched" : "Mark episode watched");
+        Theme.ContextMenu menu = new Theme.ContextMenu();
+        menu.addHeader(shortCode(ep.code()) + (ep.title() != null && !ep.title().isBlank() ? "  \u00B7  " + ep.title() : ""));
+        JMenuItem toggleEp = new Theme.MenuItem(watched ? "Mark episode unwatched" : "Mark episode watched");
         toggleEp.addActionListener(ev -> {
           setWatched(epKey, !watched, true);
           showDetailsPage(item, ep.season(), selected ? ep : null);
         });
         menu.add(toggleEp);
+        menu.addSeparator();
         String sLabel = ep.season() == 0 ? "Specials" : "Season " + ep.season();
-        JMenuItem markSeason = new JMenuItem("Mark all of " + sLabel + " watched");
+        JMenuItem markSeason = new Theme.MenuItem("Mark all of " + sLabel + " watched");
         markSeason.addActionListener(ev -> {
           setSeasonWatched(item, ep.season(), true);
           showDetailsPage(item, ep.season(), selected ? ep : null);
         });
         menu.add(markSeason);
-        JMenuItem unmarkSeason = new JMenuItem("Mark all of " + sLabel + " unwatched");
+        JMenuItem unmarkSeason = new Theme.MenuItem("Mark all of " + sLabel + " unwatched");
         unmarkSeason.addActionListener(ev -> {
           setSeasonWatched(item, ep.season(), false);
           showDetailsPage(item, ep.season(), selected ? ep : null);
@@ -5995,25 +6663,406 @@ public final class CosmiStream {
     return c;
   }
 
-  /** Round avatar with the name underneath. */
-  private JComponent castMember(String name) {
-    JPanel p = new JPanel();
-    p.setOpaque(false);
-    p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-    JComponent avatar = smallProfileAvatar(name, 112, false);
-    avatar.setAlignmentX(Component.CENTER_ALIGNMENT);
-    JLabel n = new JLabel(name);
-    n.setFont(Theme.font(Font.PLAIN, 16f));
-    n.setForeground(Theme.TEXT);
-    n.setAlignmentX(Component.CENTER_ALIGNMENT);
-    FontMetrics fm = n.getFontMetrics(n.getFont());
-    n.setText(ellipsize(name, fm, 132));
-    n.setToolTipText(name);
-    p.add(avatar);
-    p.add(Box.createVerticalStrut(10));
-    p.add(n);
-    p.setPreferredSize(Theme.dim(136, 160));
-    return p;
+  private String tmdbKeyIfEnabled() {
+    if (!Boolean.parseBoolean(prefs.getProperty("meta.tmdbEnrich", "true"))) return "";
+    return prefs.getProperty("meta.tmdbApiKey", "").trim();
+  }
+
+  private String mdblistApiKey() {
+    String k = prefs.getProperty("meta.mdblistApiKey", "").trim();
+    if (!k.isEmpty()) return k;
+    return trackers.get("mdblist.apiKey");
+  }
+
+  private boolean hasRichCachedCast(String imdbId) {
+    List<MediaCatalog.CastMember> tm = TmdbClient.cachedCast(imdbId);
+    if (tm != null && !tm.isEmpty()) return true;
+    List<MediaCatalog.CastMember> tr = trakt.cachedPeople(imdbId);
+    return tr != null && !tr.isEmpty();
+  }
+
+  private boolean hasRichCachedVideos(String imdbId) {
+    List<MediaCatalog.TrailerItem> tm = TmdbClient.cachedVideos(imdbId);
+    if (tm != null && !tm.isEmpty()) return true;
+    List<MediaCatalog.TrailerItem> tr = trakt.cachedVideos(imdbId);
+    return tr != null && !tr.isEmpty();
+  }
+
+  private List<MediaCatalog.CastMember> initialCastFor(MediaCatalog.MediaCard item) {
+    List<MediaCatalog.CastMember> tm = TmdbClient.cachedCast(item.id());
+    if (tm != null && !tm.isEmpty()) return tm;
+    List<MediaCatalog.CastMember> tr = trakt.cachedPeople(item.id());
+    if (tr != null && !tr.isEmpty()) return tr;
+    List<String> fallback = MediaCatalog.castFor(item);
+    List<MediaCatalog.CastMember> out = new ArrayList<>(fallback.size());
+    for (String name : fallback) {
+      out.add(new MediaCatalog.CastMember(name, "", null, null, null, 0L));
+    }
+    return out;
+  }
+
+  private List<MediaCatalog.CastMember> fetchFullCast(MediaCatalog.MediaCard item, boolean show,
+                                                      String tmdbKey, String lang) {
+    List<MediaCatalog.CastMember> list = List.of();
+    if (TmdbClient.usable(tmdbKey)) {
+      list = TmdbClient.cast(tmdbKey, lang, item.id(), show);
+    }
+    if (list.isEmpty()) {
+      list = trakt.people(item.id(), show);
+    }
+    return list;
+  }
+
+  private List<MediaCatalog.TrailerItem> initialTrailersFor(MediaCatalog.MediaCard item) {
+    List<MediaCatalog.TrailerItem> base = MediaCatalog.TRAILER_LIST.getOrDefault(item.id(), List.of());
+    List<MediaCatalog.TrailerItem> tm = TmdbClient.cachedVideos(item.id());
+    if (tm != null && !tm.isEmpty()) return mergeVideos(tm, base);
+    List<MediaCatalog.TrailerItem> tr = trakt.cachedVideos(item.id());
+    if (tr != null && !tr.isEmpty()) return mergeVideos(tr, base);
+    if (!base.isEmpty()) return base;
+    String single = MediaCatalog.TRAILERS.get(item.id());
+    return single == null ? List.of() : List.of(new MediaCatalog.TrailerItem(single, "Trailer", "Trailer", true));
+  }
+
+  private List<MediaCatalog.TrailerItem> fetchAllTrailers(MediaCatalog.MediaCard item, boolean show,
+                                                          String tmdbKey, String lang) {
+    List<MediaCatalog.TrailerItem> primary = List.of();
+    if (TmdbClient.usable(tmdbKey)) {
+      primary = TmdbClient.videos(tmdbKey, lang, item.id(), show);
+    }
+    if (primary.isEmpty()) {
+      primary = trakt.videos(item.id(), show);
+    }
+    List<MediaCatalog.TrailerItem> base = MediaCatalog.TRAILER_LIST.getOrDefault(item.id(), List.of());
+    return mergeVideos(primary, base);
+  }
+
+  private static List<MediaCatalog.TrailerItem> mergeVideos(List<MediaCatalog.TrailerItem> primary,
+                                                            List<MediaCatalog.TrailerItem> secondary) {
+    List<MediaCatalog.TrailerItem> out = new ArrayList<>();
+    Set<String> seen = new LinkedHashSet<>();
+    for (MediaCatalog.TrailerItem v : primary) if (seen.add(v.ytId())) out.add(v);
+    for (MediaCatalog.TrailerItem v : secondary) if (seen.add(v.ytId())) out.add(v);
+    return List.copyOf(out);
+  }
+
+  /** Populates Rotten Tomatoes critics (Tomatometer) and audience (Popcornmeter) badges beside IMDb. */
+  private void populateRtBadges(JPanel slot, RottenTomatoes.Score rt, float size) {
+    slot.removeAll();
+    if (rt == null || !rt.hasAny()) return;
+    if (rt.critics() >= 0) {
+      slot.add(rtBadge(rt.critics(), false, rt.certified(), rt.url(), size));
+    }
+    if (rt.audience() >= 0) {
+      slot.add(rtBadge(rt.audience(), true, false, rt.url(), size));
+    }
+  }
+
+  /** Draws a Rotten Tomatoes score badge (tomato/splat for critics, popcorn bucket for audience). */
+  private JComponent rtBadge(int score, boolean audience, boolean certified, String url, float size) {
+    String pct = score + "%";
+    boolean fresh = score >= 60;
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int h = getHeight();
+        int iconS = (int) Math.round(size * 1.05);
+        int ix = 2;
+        int iy = (h - iconS) / 2;
+
+        if (!audience) {
+          if (fresh) {
+            // Fresh red tomato with green stem/leaf (and subtle gold ring when Certified Fresh)
+            if (certified) {
+              g2.setColor(new Color(245, 197, 24));
+              g2.setStroke(new BasicStroke(1.6f));
+              g2.drawOval(ix - 1, iy, iconS + 2, iconS + 2);
+            }
+            g2.setColor(new Color(235, 48, 38));
+            g2.fillOval(ix + 1, iy + 3, iconS - 2, iconS - 3);
+            g2.setColor(new Color(255, 125, 110, 140));
+            g2.fillOval(ix + 4, iy + 5, Math.max(3, iconS / 4), Math.max(2, iconS / 5));
+            g2.setColor(new Color(52, 199, 89));
+            g2.fillPolygon(
+                new int[]{ix + iconS / 2, ix + iconS / 2 - 4, ix + iconS / 2 + 4},
+                new int[]{iy + 1, iy + 5, iy + 5}, 3);
+          } else {
+            // Rotten green splat
+            g2.setColor(new Color(62, 185, 80));
+            g2.fillOval(ix + 2, iy + 3, iconS - 4, iconS - 4);
+            g2.fillOval(ix, iy + iconS / 2 - 2, 5, 5);
+            g2.fillOval(ix + iconS - 5, iy + 2, 5, 5);
+            g2.fillOval(ix + iconS - 4, iy + iconS - 6, 4, 4);
+          }
+        } else {
+          // Audience popcorn bucket (red/white striped with golden kernels when >=60%, muted green when <60%)
+          int bw = Math.max(10, iconS - 4);
+          int bh = Math.max(9, iconS - 6);
+          int bx = ix + (iconS - bw) / 2;
+          int by = iy + iconS - bh;
+          g2.setColor(fresh ? new Color(250, 204, 21) : new Color(145, 180, 95));
+          g2.fillOval(bx + 1, by - 4, 5, 5);
+          g2.fillOval(bx + bw / 2 - 2, by - 5, 5, 5);
+          g2.fillOval(bx + bw - 5, by - 4, 5, 5);
+          g2.setColor(fresh ? new Color(235, 55, 45) : new Color(95, 140, 82));
+          g2.fillRoundRect(bx, by, bw, bh, 3, 3);
+          g2.setColor(new Color(255, 255, 255, 210));
+          g2.fillRect(bx + bw / 3, by + 1, Math.max(2, bw / 6), bh - 2);
+          g2.fillRect(bx + (bw * 2) / 3, by + 1, Math.max(2, bw / 6), bh - 2);
+        }
+
+        g2.setFont(Theme.font(Font.BOLD, size));
+        FontMetrics rf = g2.getFontMetrics();
+        Color textCol = !audience
+            ? (fresh ? new Color(255, 92, 82) : new Color(102, 214, 118))
+            : (fresh ? new Color(250, 204, 21) : new Color(145, 198, 120));
+        g2.setColor(hov[0] ? Theme.blend(textCol, Color.WHITE, 0.25f) : textCol);
+        g2.drawString(pct, ix + iconS + 6, (h + rf.getAscent() - rf.getDescent()) / 2f);
+        g2.dispose();
+      }
+    };
+    FontMetrics rf = c.getFontMetrics(Theme.font(Font.BOLD, size));
+    int iconS = (int) Math.round(size * 1.05);
+    c.setPreferredSize(new Dimension(2 + iconS + 6 + rf.stringWidth(pct) + 4, (int) (size * 1.6)));
+    String tip = !audience
+        ? ("Rotten Tomatoes Tomatometer: " + pct + (certified ? " · Certified Fresh" : fresh ? " · Fresh" : " · Rotten"))
+        : ("Rotten Tomatoes Audience Score: " + pct);
+    c.setToolTipText(url != null ? tip + " · Click to open on Rotten Tomatoes" : tip);
+    if (url != null) {
+      c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      c.addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+        @Override public void mouseClicked(MouseEvent e) {
+          if (SwingUtilities.isLeftMouseButton(e)) AutoUpdateClient.openUrl(url);
+        }
+      });
+    }
+    return c;
+  }
+
+  /** Renders or updates the Cast section with portraits, actor names, character names, and click-for-info. */
+  private void renderCastBlock(JPanel castBlock, List<MediaCatalog.CastMember> cast, Runnable returnToDetails) {
+    castBlock.removeAll();
+    if (cast.isEmpty()) {
+      castBlock.revalidate();
+      castBlock.repaint();
+      return;
+    }
+    castBlock.add(Box.createVerticalStrut(40));
+    castBlock.add(detailsHeading("Cast"));
+    JPanel row = flushRow(18);
+    for (MediaCatalog.CastMember cm : cast) {
+      row.add(castMember(cm, () -> showPersonPage(cm, returnToDetails)));
+    }
+    castBlock.add(fullWidth(horizontalScroller(row, 192)));
+    castBlock.revalidate();
+    castBlock.repaint();
+  }
+
+  /** Clickable circular portrait with actor name and character name underneath. */
+  private JComponent castMember(MediaCatalog.CastMember cm, Runnable onClick) {
+    String name = cm.name();
+    String character = cm.character() == null ? "" : cm.character().trim();
+    String photoUrl = cm.photoUrl();
+    Color base = avatarColorFor(name);
+    boolean[] hov = {false};
+
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int d = Theme.s(108);
+        int ax = (w - d) / 2;
+        int ay = 4;
+
+        Shape circle = new Ellipse2D.Double(ax, ay, d, d);
+        Graphics2D ac = (Graphics2D) g2.create();
+        ac.clip(circle);
+        boolean painted = photoUrl != null && paintCoverBiased(ac, photoUrl, ax, ay, d, d, 0.20);
+        if (!painted) {
+          ac.setPaint(new GradientPaint(ax, ay, Theme.blend(base, Color.WHITE, 0.22f), ax + d, ay + d, base.darker()));
+          ac.fillRect(ax, ay, d, d);
+          ac.setColor(Color.WHITE);
+          ac.setFont(Theme.font(Font.BOLD, d * 0.42f));
+          String ch = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
+          FontMetrics fm = ac.getFontMetrics();
+          ac.drawString(ch, ax + (d - fm.stringWidth(ch)) / 2, ay + (d + fm.getAscent() - fm.getDescent()) / 2);
+        }
+        if (hov[0]) {
+          ac.setColor(new Color(255, 255, 255, 28));
+          ac.fillRect(ax, ay, d, d);
+        }
+        ac.dispose();
+
+        // Subtle ring (brightens to gold on hover)
+        g2.setColor(hov[0] ? Theme.GOLD : Theme.alpha(Color.WHITE, 42));
+        g2.setStroke(new BasicStroke(hov[0] ? 2.6f : 1.2f));
+        g2.draw(new Ellipse2D.Double(ax + 0.5, ay + 0.5, d - 1, d - 1));
+
+        // Actor name
+        g2.setFont(Theme.font(hov[0] ? Font.BOLD : Font.PLAIN, 15f));
+        FontMetrics nfm = g2.getFontMetrics();
+        String shownName = ellipsize(name, nfm, w - 6);
+        int ny = ay + d + 22;
+        g2.setColor(hov[0] ? Theme.GOLD : Theme.TEXT);
+        g2.drawString(shownName, (w - nfm.stringWidth(shownName)) / 2f, ny);
+
+        // Character name underneath
+        if (!character.isEmpty()) {
+          g2.setFont(Theme.font(Font.PLAIN, 13f));
+          FontMetrics cfm = g2.getFontMetrics();
+          String shownChar = ellipsize(character, cfm, w - 6);
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(shownChar, (w - cfm.stringWidth(shownChar)) / 2f, ny + 19);
+        }
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(Theme.dim(128, 182));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.setToolTipText(character.isEmpty() ? (name + " · Click for info") : (name + " as " + character + " · Click for info"));
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e) && onClick != null) onClick.run();
+      }
+    });
+    return c;
+  }
+
+  /** Renders or updates the Trailers section with a category filter dropdown pill and horizontal video cards. */
+  private void renderTrailersBlock(JPanel trailersBlock, MediaCatalog.MediaCard item,
+                                   List<MediaCatalog.TrailerItem> videos) {
+    trailersBlock.removeAll();
+    if (videos.isEmpty()) {
+      trailersBlock.revalidate();
+      trailersBlock.repaint();
+      return;
+    }
+
+    // Collect distinct video categories in display priority order.
+    Map<String, List<MediaCatalog.TrailerItem>> byType = new LinkedHashMap<>();
+    List<String> order = List.of("Trailer", "Teaser", "Clip", "Featurette", "Behind the Scenes", "Opening Credits", "Bloopers", "Recap");
+    for (String cat : order) {
+      for (MediaCatalog.TrailerItem v : videos) {
+        if (cat.equalsIgnoreCase(v.type())) {
+          byType.computeIfAbsent(cat, k -> new ArrayList<>()).add(v);
+        }
+      }
+    }
+    for (MediaCatalog.TrailerItem v : videos) {
+      boolean known = false;
+      for (String cat : order) if (cat.equalsIgnoreCase(v.type())) known = true;
+      if (known) continue; // already grouped above
+      String other = v.type() == null || v.type().isBlank() ? "Other" : v.type();
+      String key = byType.keySet().stream().filter(k -> k.equalsIgnoreCase(other)).findFirst().orElse(other);
+      byType.computeIfAbsent(key, k -> new ArrayList<>()).add(v);
+    }
+
+    String defaultCat = byType.containsKey("Trailer") ? "Trailer"
+        : (byType.size() == 1 ? byType.keySet().iterator().next() : "All");
+    String[] selectedCat = {defaultCat};
+
+    trailersBlock.add(Box.createVerticalStrut(40));
+
+    // Header row: "Trailers" + category filter dropdown pill ("Trailer v")
+    JPanel headRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    headRow.setOpaque(false);
+    headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel heading = new JLabel("Trailers");
+    heading.setFont(Theme.font(Font.BOLD, 26f));
+    heading.setForeground(Theme.TEXT);
+    headRow.add(heading);
+    headRow.add(Box.createHorizontalStrut(14));
+
+    JPanel rowHolder = new JPanel(new BorderLayout());
+    rowHolder.setOpaque(false);
+    rowHolder.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JButton catPill = new JButton() {
+      private boolean hov;
+      {
+        addMouseListener(new MouseAdapter() {
+          @Override public void mouseEntered(MouseEvent e) { hov = true; repaint(); }
+          @Override public void mouseExited(MouseEvent e) { hov = false; repaint(); }
+        });
+      }
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth(), h = getHeight();
+        g2.setColor(hov ? new Color(255, 255, 255, 42) : new Color(0, 0, 0, 120));
+        g2.fillRoundRect(0, 0, w, h, h, h);
+        g2.setColor(new Color(255, 255, 255, hov ? 95 : 52));
+        g2.setStroke(new BasicStroke(1.1f));
+        g2.drawRoundRect(0, 0, w - 1, h - 1, h, h);
+        g2.setFont(getFont());
+        FontMetrics fm = g2.getFontMetrics();
+        String lbl = getText();
+        g2.setColor(Theme.TEXT);
+        g2.drawString(lbl, 16, (h + fm.getAscent() - fm.getDescent()) / 2f);
+        Theme.drawIcon(g2, Theme.Icon.CHEVRON_DOWN, w - 26, (h - 14) / 2.0, 14, Theme.TEXT_MUTED);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() {
+        FontMetrics fm = getFontMetrics(getFont());
+        return new Dimension(fm.stringWidth(getText()) + 48, Theme.s(36));
+      }
+    };
+    catPill.setFont(Theme.font(Font.BOLD, 14f));
+    catPill.setContentAreaFilled(false);
+    catPill.setBorderPainted(false);
+    catPill.setFocusPainted(false);
+    catPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+    Runnable refreshRow = () -> {
+      catPill.setText(selectedCat[0]);
+      catPill.revalidate();
+      catPill.repaint();
+      List<MediaCatalog.TrailerItem> filtered = "All".equals(selectedCat[0])
+          ? videos
+          : byType.getOrDefault(selectedCat[0], videos);
+      JPanel row = flushRow(16);
+      for (MediaCatalog.TrailerItem v : filtered) row.add(trailerCard(item, v));
+      rowHolder.removeAll();
+      rowHolder.add(fullWidth(horizontalScroller(row, 252)), BorderLayout.CENTER);
+      rowHolder.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(258)));
+      rowHolder.revalidate();
+      rowHolder.repaint();
+    };
+
+    catPill.addActionListener(e -> {
+      List<String> opts = new ArrayList<>();
+      if (byType.size() > 1) opts.add("All (" + videos.size() + ")");
+      for (Map.Entry<String, List<MediaCatalog.TrailerItem>> en : byType.entrySet()) {
+        opts.add(en.getKey() + " (" + en.getValue().size() + ")");
+      }
+      String currentLabel = "All".equals(selectedCat[0])
+          ? "All (" + videos.size() + ")"
+          : selectedCat[0] + " (" + byType.getOrDefault(selectedCat[0], List.of()).size() + ")";
+      showChoicePopup(catPill, opts.toArray(new String[0]), currentLabel, 210, false, pick -> {
+        String cat = pick.replaceAll("\\s*\\(\\d+\\)$", "");
+        selectedCat[0] = cat;
+        refreshRow.run();
+      });
+    });
+
+    headRow.add(catPill);
+    headRow.setBorder(Theme.pad(0, 0, 14, 0));
+    headRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(54)));
+    trailersBlock.add(headRow);
+    trailersBlock.add(rowHolder);
+    refreshRow.run();
+    trailersBlock.revalidate();
+    trailersBlock.repaint();
   }
 
   /** A Trakt comment card: user, text (spoilers hidden until clicked), "10/10  117 likes". */
@@ -6064,40 +7113,510 @@ public final class CosmiStream {
     return c;
   }
 
-  /** YouTube thumbnail with a play mark; plays the trailer. */
-  private JComponent trailerCard(MediaCatalog.MediaCard item, String trailer) {
-    String thumb = "https://i.ytimg.com/vi/" + trailer + "/hqdefault.jpg";
+  /** YouTube video thumbnail card with play overlay, title and category label; clicks to play. */
+  private JComponent trailerCard(MediaCatalog.MediaCard item, MediaCatalog.TrailerItem video) {
+    String thumb = "https://i.ytimg.com/vi/" + video.ytId() + "/hqdefault.jpg";
+    String title = (video.title() == null || video.title().isBlank()) ? video.type() : video.title();
+    boolean showTypeSub = video.type() != null && !video.type().isBlank() && !video.type().equalsIgnoreCase(title);
     boolean[] hov = {false};
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         int w = getWidth();
-        int ih = 186;
-        Shape art = new RoundRectangle2D.Double(0, 0, w, ih, 16, 16);
+        int ih = Theme.s(186);
+        Shape art = new RoundRectangle2D.Double(1, 1, w - 2, ih - 2, 16, 16);
         Graphics2D a = (Graphics2D) g2.create();
         a.clip(art);
-        if (!paintCover(a, thumb, 0, 0, w, ih)) paintArt(a, item, 0, 0, w, ih, true);
-        a.setColor(new Color(0, 0, 0, hov[0] ? 60 : 90));
+        if (!paintCover(a, thumb, 1, 1, w - 2, ih - 2)) paintArt(a, item, 1, 1, w - 2, ih - 2, true);
+        a.setColor(new Color(0, 0, 0, hov[0] ? 45 : 85));
         a.fillRect(0, 0, w, ih);
-        a.setColor(new Color(255, 255, 255, 220));
-        a.fillOval(w / 2 - 28, ih / 2 - 28, 56, 56);
-        Theme.drawIcon(a, Theme.Icon.PLAY, w / 2.0 - 11, ih / 2.0 - 12, 24, new Color(18, 20, 26));
+        int pd = hov[0] ? 58 : 52;
+        a.setColor(new Color(255, 255, 255, hov[0] ? 245 : 215));
+        a.fillOval((w - pd) / 2, (ih - pd) / 2, pd, pd);
+        Theme.drawIcon(a, Theme.Icon.PLAY, w / 2.0 - 10, ih / 2.0 - 11, 22, new Color(18, 20, 26));
         a.dispose();
-        g2.setFont(Theme.font(Font.BOLD, 17f));
-        g2.setColor(Theme.TEXT);
-        g2.drawString("Trailer", 0, ih + 28);
+        if (hov[0]) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.2f));
+          g2.draw(art);
+        }
+        g2.setFont(Theme.font(Font.BOLD, 15.5f));
+        g2.setColor(hov[0] ? Theme.GOLD : Theme.TEXT);
+        g2.drawString(ellipsize(title, g2.getFontMetrics(), w - 4), 2, ih + 25);
+        if (showTypeSub) {
+          g2.setFont(Theme.font(Font.PLAIN, 13f));
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(video.type(), 2, ih + 45);
+        }
         g2.dispose();
       }
     };
-    c.setPreferredSize(Theme.dim(330, 222));
+    c.setPreferredSize(Theme.dim(330, 244));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.setToolTipText(title + (showTypeSub ? " (" + video.type() + ")" : ""));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { playTrailer(item, trailer); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (SwingUtilities.isLeftMouseButton(e)) playTrailer(item, video.ytId(), title);
+      }
     });
     return c;
+  }
+
+  private int personGen;
+
+  /** Full-screen Cast Info page: portrait, biography, personal facts, links, and clickable filmography. */
+  private void showPersonPage(MediaCatalog.CastMember member, Runnable onBack) {
+    if (quickLook != null) quickLook.hide();
+    int gen = ++personGen;
+    Runnable back = onBack != null ? onBack : () -> navigateTo(activePage);
+
+    JPanel root = new JPanel(new BorderLayout()) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(Theme.BG);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(avatarColorFor(member.name()), 55), 0, Theme.s(360), Theme.alpha(Theme.BG, 0)));
+        g2.fillRect(0, 0, getWidth(), Theme.s(360));
+        g2.dispose();
+      }
+    };
+    root.setBorder(Theme.pad(TOP_INSET, SIDE_PAD, 28, SIDE_PAD));
+
+    // Top bar: Back button + external links slot
+    JPanel topBar = new JPanel(new BorderLayout());
+    topBar.setOpaque(false);
+    Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
+    backBtn.addActionListener(e -> back.run());
+    JPanel backWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    backWrap.setOpaque(false);
+    backWrap.add(backBtn);
+    topBar.add(backWrap, BorderLayout.WEST);
+
+    JPanel linksWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    linksWrap.setOpaque(false);
+    topBar.add(linksWrap, BorderLayout.EAST);
+    root.add(topBar, BorderLayout.NORTH);
+
+    Theme.ScrollColumn body = new Theme.ScrollColumn();
+    body.setBorder(Theme.pad(22, 4, 48, 16));
+
+    // Hero block (re-rendered once PersonInfo arrives)
+    JPanel heroSlot = asyncBlock();
+    JPanel creditsSlot = asyncBlock();
+    body.add(heroSlot);
+    body.add(creditsSlot);
+
+    Runnable renderInitial = () -> {
+      MediaCatalog.PersonInfo stub = new MediaCatalog.PersonInfo(
+          member.name(), "", "", "", "", "", member.photoUrl(), member.imdbId(),
+          member.tmdbId(), member.traktSlug(), "", List.of());
+      populatePersonHero(heroSlot, linksWrap, stub, true);
+    };
+    renderInitial.run();
+
+    root.add(Theme.modernScroll(body, false), BorderLayout.CENTER);
+    root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "personBack");
+    root.getActionMap().put("personBack", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { back.run(); }
+    });
+
+    putPage(root, "Person");
+    detailsItemId = null;
+    customPage = true;
+    jellyfin.invalidate();
+    pageCards.show(pageHost, "Person");
+    pageHost.revalidate();
+    pageHost.repaint();
+
+    // Load full person info asynchronously (TMDB when key configured, else Trakt public API).
+    String tmdbKey = tmdbKeyIfEnabled();
+    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
+    Trakt.META_IO.execute(() -> {
+      MediaCatalog.PersonInfo info = null;
+      if (TmdbClient.usable(tmdbKey)) {
+        info = TmdbClient.personInfo(tmdbKey, metaLang, member);
+      }
+      if (info == null) {
+        info = trakt.personInfo(member);
+      }
+      MediaCatalog.PersonInfo resolved = info;
+      SwingUtilities.invokeLater(() -> {
+        if (gen != personGen) return;
+        if (resolved == null) {
+          MediaCatalog.PersonInfo fallback = new MediaCatalog.PersonInfo(
+              member.name(), "", "", "", "", "", member.photoUrl(), member.imdbId(),
+              member.tmdbId(), member.traktSlug(), "", List.of());
+          populatePersonHero(heroSlot, linksWrap, fallback, false);
+          return;
+        }
+        populatePersonHero(heroSlot, linksWrap, resolved, false);
+        populatePersonCredits(creditsSlot, resolved, tmdbKey, () -> showPersonPage(member, back));
+      });
+    });
+  }
+
+  private void populatePersonHero(JPanel heroSlot, JPanel linksWrap, MediaCatalog.PersonInfo info, boolean loading) {
+    heroSlot.removeAll();
+    linksWrap.removeAll();
+    if (info.imdbId() != null && info.imdbId().startsWith("nm")) {
+      Theme.PillButton imdbBtn = new Theme.PillButton("IMDb", Theme.PillButton.Style.GLASS).compact();
+      imdbBtn.withIcon(Theme.Icon.EXTERNAL);
+      imdbBtn.addActionListener(e -> AutoUpdateClient.openUrl("https://www.imdb.com/name/" + info.imdbId() + "/"));
+      linksWrap.add(imdbBtn);
+    }
+    if (info.homepage() != null && info.homepage().startsWith("https://")) {
+      Theme.PillButton webBtn = new Theme.PillButton("Website", Theme.PillButton.Style.GLASS).compact();
+      webBtn.withIcon(Theme.Icon.GLOBE);
+      webBtn.addActionListener(e -> AutoUpdateClient.openUrl(info.homepage()));
+      linksWrap.add(webBtn);
+    }
+    linksWrap.revalidate();
+    linksWrap.repaint();
+
+    JPanel row = new JPanel(new BorderLayout(28, 0));
+    row.setOpaque(false);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    // Portrait card (180x244 rounded)
+    Color base = avatarColorFor(info.name());
+    JComponent portrait = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth(), h = getHeight();
+        Shape clip = new RoundRectangle2D.Double(1, 1, w - 2, h - 2, 22, 22);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(clip);
+        boolean painted = info.photoUrl() != null && paintCoverBiased(a, info.photoUrl(), 1, 1, w - 2, h - 2, 0.18);
+        if (!painted) {
+          a.setPaint(new GradientPaint(0, 0, Theme.blend(base, Color.WHITE, 0.22f), w, h, base.darker()));
+          a.fillRect(0, 0, w, h);
+          a.setColor(Color.WHITE);
+          a.setFont(Theme.font(Font.BOLD, 64f));
+          String ch = info.name().isEmpty() ? "?" : info.name().substring(0, 1).toUpperCase(Locale.ROOT);
+          FontMetrics fm = a.getFontMetrics();
+          a.drawString(ch, (w - fm.stringWidth(ch)) / 2, (h + fm.getAscent() - fm.getDescent()) / 2);
+        }
+        a.dispose();
+        g2.setColor(Theme.alpha(Color.WHITE, 45));
+        g2.setStroke(new BasicStroke(1.3f));
+        g2.draw(clip);
+        g2.dispose();
+      }
+    };
+    portrait.setPreferredSize(Theme.dim(184, 248));
+    JPanel portraitWrap = new JPanel(new BorderLayout());
+    portraitWrap.setOpaque(false);
+    portraitWrap.add(portrait, BorderLayout.NORTH);
+    row.add(portraitWrap, BorderLayout.WEST);
+
+    JPanel right = new JPanel();
+    right.setOpaque(false);
+    right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
+
+    JLabel nameLbl = new JLabel(info.name());
+    nameLbl.setFont(Theme.tracked(Font.BOLD, 38f, -0.01f));
+    nameLbl.setForeground(Theme.TEXT);
+    nameLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+    right.add(nameLbl);
+
+    // Metadata chips: Known For, Born (+ age), Died, Birthplace
+    List<String> facts = new ArrayList<>();
+    if (info.knownFor() != null && !info.knownFor().isBlank()) facts.add(info.knownFor());
+    if (info.birthday() != null && !info.birthday().isBlank()) {
+      String ageStr = formatBirthFact(info.birthday(), info.deathday());
+      facts.add("Born " + ageStr);
+    }
+    if (info.deathday() != null && !info.deathday().isBlank()) {
+      facts.add("Died " + formatIsoDate(info.deathday()));
+    }
+    if (info.birthplace() != null && !info.birthplace().isBlank()) {
+      facts.add(info.birthplace());
+    }
+    if (!facts.isEmpty()) {
+      right.add(Box.createVerticalStrut(10));
+      JLabel factLbl = new JLabel(String.join("  •  ", facts));
+      factLbl.setFont(Theme.font(Font.BOLD, 14.5f));
+      factLbl.setForeground(Theme.TEXT_MUTED);
+      factLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+      right.add(factLbl);
+    }
+
+    right.add(Box.createVerticalStrut(18));
+    String bio = info.biography() == null ? "" : info.biography().trim();
+    if (loading && bio.isEmpty()) {
+      right.add(mutedLine("Loading biography and filmography…"));
+    } else if (bio.isEmpty()) {
+      right.add(mutedLine("No biography available."));
+    } else {
+      boolean longBio = bio.length() > 420;
+      boolean[] expanded = {!longBio};
+      JTextArea bioArea = new JTextArea(longBio ? bio.substring(0, 420).trim() + "…" : bio);
+      bioArea.setEditable(false);
+      bioArea.setFocusable(false);
+      bioArea.setOpaque(false);
+      bioArea.setLineWrap(true);
+      bioArea.setWrapStyleWord(true);
+      bioArea.setForeground(Theme.TEXT);
+      bioArea.setFont(Theme.font(Font.PLAIN, 15.5f));
+      bioArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+      bioArea.setMaximumSize(new Dimension(Theme.s(860), Integer.MAX_VALUE));
+      right.add(bioArea);
+      if (longBio) {
+        right.add(Box.createVerticalStrut(8));
+        JButton toggle = new JButton("Show More");
+        toggle.setFont(Theme.font(Font.BOLD, 13.5f));
+        toggle.setForeground(Theme.GOLD);
+        toggle.setContentAreaFilled(false);
+        toggle.setBorderPainted(false);
+        toggle.setFocusPainted(false);
+        toggle.setBorder(Theme.pad(2, 0, 2, 0));
+        toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        toggle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        toggle.addActionListener(e -> {
+          expanded[0] = !expanded[0];
+          bioArea.setText(expanded[0] ? bio : bio.substring(0, 420).trim() + "…");
+          toggle.setText(expanded[0] ? "Show Less" : "Show More");
+          heroSlot.revalidate();
+          heroSlot.repaint();
+        });
+        right.add(toggle);
+      }
+    }
+
+    row.add(right, BorderLayout.CENTER);
+    heroSlot.add(row);
+    heroSlot.revalidate();
+    heroSlot.repaint();
+  }
+
+  /** Where the details page's Back goes for {@link #detailsBackId} (a person's filmography), else the page before. */
+  private Runnable detailsBackOverride;
+  private String detailsBackId;
+  /** The person page the filmography cards being built belong to. */
+  private Runnable personReturn;
+
+  private void populatePersonCredits(JPanel creditsSlot, MediaCatalog.PersonInfo info,
+                                     String tmdbKey, Runnable returnToPerson) {
+    personReturn = returnToPerson;
+    creditsSlot.removeAll();
+    List<MediaCatalog.PersonCredit> all = info.credits();
+    if (all == null || all.isEmpty()) {
+      creditsSlot.revalidate();
+      creditsSlot.repaint();
+      return;
+    }
+
+    int movieCount = 0, seriesCount = 0;
+    for (MediaCatalog.PersonCredit c : all) {
+      if (c.series()) seriesCount++; else movieCount++;
+    }
+
+    creditsSlot.add(Box.createVerticalStrut(40));
+    JPanel headRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    headRow.setOpaque(false);
+    headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel heading = new JLabel("Filmography");
+    heading.setFont(Theme.font(Font.BOLD, 26f));
+    heading.setForeground(Theme.TEXT);
+    headRow.add(heading);
+    headRow.add(Box.createHorizontalStrut(8));
+
+    String[] activeFilter = {"All"};
+    JPanel rowHolder = new JPanel(new BorderLayout());
+    rowHolder.setOpaque(false);
+    rowHolder.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    List<Theme.ChipButton> filterChips = new ArrayList<>();
+    Runnable rebuildRow = () -> {
+      JPanel row = flushRow(14);
+      for (MediaCatalog.PersonCredit cr : all) {
+        if ("Movies".equals(activeFilter[0]) && cr.series()) continue;
+        if ("Series".equals(activeFilter[0]) && !cr.series()) continue;
+        row.add(personCreditCard(cr, tmdbKey));
+      }
+      rowHolder.removeAll();
+      rowHolder.add(fullWidth(horizontalScroller(row, 336)), BorderLayout.CENTER);
+      rowHolder.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(342)));
+      rowHolder.revalidate();
+      rowHolder.repaint();
+    };
+
+    String[][] chips = {
+        {"All", "All (" + all.size() + ")"},
+        {"Movies", "Movies (" + movieCount + ")"},
+        {"Series", "Series (" + seriesCount + ")"}
+    };
+    for (String[] ch : chips) {
+      if ("Movies".equals(ch[0]) && movieCount == 0) continue;
+      if ("Series".equals(ch[0]) && seriesCount == 0) continue;
+      Theme.ChipButton btn = new Theme.ChipButton(ch[1], "All".equals(ch[0]));
+      btn.addActionListener(e -> {
+        activeFilter[0] = ch[0];
+        for (Theme.ChipButton b : filterChips) b.setActive(b == btn);
+        rebuildRow.run();
+      });
+      filterChips.add(btn);
+      headRow.add(btn);
+    }
+
+    headRow.setBorder(Theme.pad(0, 0, 14, 0));
+    headRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(54)));
+    creditsSlot.add(headRow);
+    creditsSlot.add(rowHolder);
+    rebuildRow.run();
+    creditsSlot.revalidate();
+    creditsSlot.repaint();
+  }
+
+  private JComponent personCreditCard(MediaCatalog.PersonCredit cr, String tmdbKey) {
+    String posterUrl = cr.posterUrl();
+    String id = cr.imdbId() != null ? cr.imdbId() : ("tmdb:" + cr.tmdbId());
+    if (cr.imdbId() != null && posterUrl != null) {
+      MediaCatalog.POSTERS.putIfAbsent(cr.imdbId(), posterUrl);
+      MediaCatalog.BACKGROUNDS.putIfAbsent(cr.imdbId(), "https://images.metahub.space/background/medium/" + cr.imdbId() + "/img");
+      MediaCatalog.LOGOS.putIfAbsent(cr.imdbId(), "https://images.metahub.space/logo/medium/" + cr.imdbId() + "/img");
+    }
+    int h = id.hashCode();
+    Color top = Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
+    Color bottom = Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
+    boolean[] hov = {false};
+
+    JComponent card = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int pad = 4;
+        double ax = pad, ay = pad, aw = w - pad * 2.0, ah = aw * 1.5;
+        Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 18, 18);
+        Graphics2D a2 = (Graphics2D) g2.create();
+        a2.clip(art);
+        boolean realArt = posterUrl != null && paintCover(a2, posterUrl, ax, ay, aw, ah);
+        if (!realArt) {
+          a2.setPaint(new GradientPaint((float) ax, (float) ay, top, (float) ax, (float) (ay + ah), bottom));
+          a2.fill(art);
+          paintArtTitle(a2, cr.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
+        }
+        a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.6), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 175)));
+        a2.fill(art);
+        // Type badge (Movie / Series)
+        String badge = cr.series() ? "SERIES" : "MOVIE";
+        a2.setFont(Theme.font(Font.BOLD, 10f));
+        FontMetrics bfm = a2.getFontMetrics();
+        int bw = bfm.stringWidth(badge) + 12;
+        a2.setColor(new Color(0, 0, 0, 165));
+        a2.fillRoundRect((int) (ax + 8), (int) (ay + 8), bw, 20, 10, 10);
+        a2.setColor(Color.WHITE);
+        a2.drawString(badge, (int) (ax + 14), (int) (ay + 22));
+        a2.dispose();
+
+        if (hov[0]) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.4f));
+          g2.draw(new RoundRectangle2D.Double(ax + 1, ay + 1, aw - 2, ah - 2, 19, 19));
+        }
+
+        double ty = ay + ah + 20;
+        g2.setFont(Theme.font(Font.BOLD, 14f));
+        g2.setColor(hov[0] ? Theme.GOLD : Theme.TEXT);
+        g2.drawString(ellipsize(cr.title(), g2.getFontMetrics(), w - 10), pad, (float) ty);
+
+        g2.setFont(Theme.font(Font.PLAIN, 12f));
+        g2.setColor(Theme.TEXT_MUTED);
+        String sub = cr.year() > 0 ? String.valueOf(cr.year()) : "";
+        if (cr.role() != null && !cr.role().isBlank()) {
+          sub = sub.isEmpty() ? cr.role() : (sub + " · " + cr.role());
+        }
+        if (!sub.isEmpty()) {
+          g2.drawString(ellipsize(sub, g2.getFontMetrics(), w - 10), pad, (float) (ty + 18));
+        }
+        g2.dispose();
+      }
+    };
+    card.setPreferredSize(Theme.dim(168, 322));
+    card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    card.setToolTipText(cr.title() + (cr.year() > 0 ? " (" + cr.year() + ")" : "")
+        + (cr.role() != null && !cr.role().isBlank() ? " — " + cr.role() : ""));
+    card.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        openPersonCredit(cr, tmdbKey, top, bottom);
+      }
+    });
+    return card;
+  }
+
+  private void openPersonCredit(MediaCatalog.PersonCredit cr, String tmdbKey, Color top, Color bottom) {
+    Runnable back = personReturn;
+    if (cr.imdbId() != null && cr.imdbId().matches("tt\\d+")) {
+      MediaCatalog.MediaCard existing = MediaCatalog.byId(cr.imdbId());
+      MediaCatalog.MediaCard target = existing != null ? existing
+          : new MediaCatalog.MediaCard(cr.imdbId(), cr.title(), cr.series() ? "Series" : "Movie", cr.year(),
+              "", "", "", "", "", null, null, null, 0, top, bottom, null);
+      detailsBackOverride = back;
+      detailsBackId = target.id();
+      showDetailsPage(target, 1, null);
+      return;
+    }
+    if (!(cr.tmdbId() > 0 && TmdbClient.usable(tmdbKey))) {
+      toast("Add a TMDB key (Settings \u2192 Metadata) to open titles without an IMDb id", null, null);
+      return;
+    }
+    {
+      Trakt.META_IO.execute(() -> {
+        String imdb = TmdbClient.resolveImdbId(tmdbKey, cr.tmdbId(), cr.series());
+        if (imdb == null) {
+          SwingUtilities.invokeLater(() -> toast("Couldn't find \u201C" + cr.title() + "\u201D", null, null));
+          return;
+        }
+        if (cr.posterUrl() != null) MediaCatalog.POSTERS.putIfAbsent(imdb, cr.posterUrl());
+        MediaCatalog.BACKGROUNDS.putIfAbsent(imdb, "https://images.metahub.space/background/medium/" + imdb + "/img");
+        MediaCatalog.LOGOS.putIfAbsent(imdb, "https://images.metahub.space/logo/medium/" + imdb + "/img");
+        SwingUtilities.invokeLater(() -> {
+          MediaCatalog.MediaCard existing = MediaCatalog.byId(imdb);
+          MediaCatalog.MediaCard target = existing != null ? existing
+              : new MediaCatalog.MediaCard(imdb, cr.title(), cr.series() ? "Series" : "Movie", cr.year(),
+                  "", "", "", "", "", null, null, null, 0, top, bottom, null);
+          detailsBackOverride = back;
+          detailsBackId = target.id();
+          showDetailsPage(target, 1, null);
+        });
+      });
+    }
+  }
+
+  private static String formatIsoDate(String iso) {
+    if (iso == null || iso.length() < 10) return iso == null ? "" : iso;
+    try {
+      java.time.LocalDate d = java.time.LocalDate.parse(iso.substring(0, 10));
+      return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
+          + " " + d.getDayOfMonth() + ", " + d.getYear();
+    } catch (Exception ex) {
+      return iso;
+    }
+  }
+
+  private static String formatBirthFact(String birthday, String deathday) {
+    String formatted = formatIsoDate(birthday);
+    try {
+      java.time.LocalDate born = java.time.LocalDate.parse(birthday.substring(0, 10));
+      java.time.LocalDate end = (deathday != null && deathday.length() >= 10)
+          ? java.time.LocalDate.parse(deathday.substring(0, 10))
+          : java.time.LocalDate.now();
+      int age = java.time.Period.between(born, end).getYears();
+      if (age >= 0 && age <= 130) return formatted + " (" + age + ")";
+    } catch (Exception ignored) {
+    }
+    return formatted;
   }
 
   /** One "label  value" row of the details table with a hairline under it; skipped when there is no value. */
@@ -6138,6 +7657,14 @@ public final class CosmiStream {
     final int season = seasons.isEmpty() || seasons.contains(requestedSeason) ? requestedSeason
         : (seasons.contains(1) ? 1 : seasons.get(0));
     final String[] providerFilter = {"All"};
+    final String[] resFilter = {"All"};
+    if (pendingAutoPlay != null && selectedEpisode != null
+        && pendingAutoPlay.equals(requested.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode())) {
+      if (pendingAutoPlayProvider != null) providerFilter[0] = pendingAutoPlayProvider;
+      if (pendingAutoPlayResolution != null) resFilter[0] = pendingAutoPlayResolution;
+    }
+    pendingAutoPlayProvider = null;
+    pendingAutoPlayResolution = null;
 
     JPanel backdrop = new JPanel(new BorderLayout()) {
       @Override
@@ -6165,36 +7692,25 @@ public final class CosmiStream {
     JPanel topBar = new JPanel(new BorderLayout());
     topBar.setOpaque(false);
     Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
-    backBtn.addActionListener(e -> navigateTo(activePage));
+    if (detailsBackId == null || !detailsBackId.equals(item.id())) {
+      detailsBackOverride = null; // another title: Back goes to the page before again
+      detailsBackId = null;
+    }
+    Runnable backTo = detailsBackOverride;
+    backBtn.addActionListener(e -> {
+      if (backTo != null) {
+        detailsBackOverride = null;
+        detailsBackId = null;
+        backTo.run();
+      } else {
+        navigateTo(activePage);
+      }
+    });
     JPanel backWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     backWrap.setOpaque(false);
     backWrap.add(backBtn);
     topBar.add(backWrap, BorderLayout.WEST);
 
-    String curMetaProv = activeMetadataProviderFor(item);
-    String curMetaLang = prefs.getProperty("meta.language", "en-US");
-    Theme.PillButton metaPickerBtn = new Theme.PillButton("Metadata: " + curMetaProv + "  ·  " + curMetaLang, Theme.PillButton.Style.GLASS).compact();
-    metaPickerBtn.withIcon(Theme.Icon.DATABASE);
-    metaPickerBtn.setToolTipText("Pick or override metadata provider for this title");
-    metaPickerBtn.addActionListener(e -> {
-      List<String> opts = new ArrayList<>();
-      opts.add("Auto (Use Settings Default)");
-      for (String p : MediaCatalog.METADATA_PROVIDERS) opts.add(p);
-      String current = prefs.getProperty("meta.override." + item.id(), "").isBlank() ? "Auto (Use Settings Default)" : curMetaProv;
-      showChoicePopup(metaPickerBtn, opts.toArray(new String[0]), current, 260, true, s -> {
-        if (s.startsWith("Auto")) {
-          prefs.remove("meta.override." + item.id());
-        } else {
-          prefs.setProperty("meta.override." + item.id(), s);
-        }
-        savePrefs();
-        showDetailsPage(item, season, selectedEpisode);
-      });
-    });
-    JPanel metaWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-    metaWrap.setOpaque(false);
-    metaWrap.add(metaPickerBtn);
-    topBar.add(metaWrap, BorderLayout.EAST);
     backdrop.add(topBar, BorderLayout.NORTH);
 
     boolean isSeries = "Series".equalsIgnoreCase(item.type());
@@ -6204,6 +7720,11 @@ public final class CosmiStream {
     if (pendingAutoPlay != null && !pendingAutoPlay.equals(playKey)) pendingAutoPlay = null;
     // The current stream rows (filled as add-ons answer) and "play the best one": the first playable row.
     List<JComponent> shownRows = new ArrayList<>();
+    if (!playKey.equals(fallbackFor)) {
+      fallbackFor = playKey;
+      failedStreamKeys.clear();
+    }
+    fallbackRows = shownRows; // the same list object, kept up to date as rows are rendered
     // Prefer the add-ons' streams (ranked by the add-on); an "official upload" found on YouTube is only a loose title
     // match, so it is picked only once it has been the sole option for a few seconds.
     long[] pressedAt = {0};
@@ -6305,15 +7826,51 @@ public final class CosmiStream {
       }
       List<CloudStreamRepos.Plugin> installedCloudStream = new ArrayList<>();
       for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
-        if (CloudStreamStreamer.supportsMediaType(cp, isSeries)) installedCloudStream.add(cp);
+        // Skip plugins whose .cs3 isn't on disk (e.g. restored from a backup, not re-downloaded yet).
+        if (cp.isInstalled() && CloudStreamStreamer.supportsMediaType(cp, isSeries)) installedCloudStream.add(cp);
       }
       Map<String, String> kodiSearching = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
       Set<String> kodiFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
       Set<String> csFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
       String[] streamsNote = {null};
 
+      // Resolution tabs (All · 4K · 1080p · …) under the add-on dropdown; counts follow the add-on filter.
+      JPanel resTabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+      resTabs.setOpaque(false);
+      resTabs.setAlignmentX(Component.LEFT_ALIGNMENT);
+      resTabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
       Runnable[] renderStreamsRef = new Runnable[1];
+      Runnable rebuildResTabs = () -> {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        int total = 0;
+        for (MediaCatalog.StreamSource src : allStreams) {
+          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
+          counts.merge(resolutionOf(src), 1, Integer::sum);
+          total++;
+        }
+        if (!"All".equals(resFilter[0]) && !counts.containsKey(resFilter[0])) resFilter[0] = "All";
+        resTabs.removeAll();
+        List<String> tabs = new ArrayList<>();
+        tabs.add("All");
+        for (String r : RESOLUTIONS) if (counts.containsKey(r)) tabs.add(r);
+        for (String r : tabs) {
+          int n = "All".equals(r) ? total : counts.get(r);
+          Theme.ChipButton chip = new Theme.ChipButton(I18n.t(r) + " (" + n + ")", r.equals(resFilter[0]));
+          chip.setFont(Theme.font(Font.BOLD, 12.5f));
+          chip.setBorder(Theme.pad(6, 12, 6, 12));
+          chip.addActionListener(e -> {
+            if (r.equals(resFilter[0])) return;
+            resFilter[0] = r;
+            renderStreamsRef[0].run();
+          });
+          resTabs.add(chip);
+        }
+        resTabs.setVisible(tabs.size() > 2); // only worth showing when there's more than one resolution
+        resTabs.revalidate();
+        resTabs.repaint();
+      };
       renderStreamsRef[0] = () -> {
+        rebuildResTabs.run();
         streamList.removeAll();
         if (streamsNote[0] != null) {
           JTextArea note = new JTextArea(streamsNote[0]);
@@ -6332,6 +7889,7 @@ public final class CosmiStream {
         Map<String, List<MediaCatalog.StreamSource>> groups = new LinkedHashMap<>();
         for (MediaCatalog.StreamSource src : allStreams) {
           if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
+          if (!"All".equals(resFilter[0]) && !resolutionOf(src).equals(resFilter[0])) continue;
           groups.computeIfAbsent(src.provider(), k -> new ArrayList<>()).add(src);
         }
         if (allStreams.isEmpty() && enabledKodiAll.isEmpty() && installedCloudStream.isEmpty() && streamsNote[0] == null) {
@@ -6508,10 +8066,26 @@ public final class CosmiStream {
           providers.add("Kodi Add-ons");
         }
         if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (MediaCatalog.StreamSource src : allStreams) {
+          counts.merge(src.provider(), 1, Integer::sum);
+        }
+        Map<String, String> labelToProvider = new LinkedHashMap<>();
+        String[] labels = new String[providers.size()];
+        String selectedLabel = providerFilter[0];
+        for (int i = 0; i < providers.size(); i++) {
+          String p = providers.get(i);
+          int cnt = "All".equals(p) ? allStreams.size() : counts.getOrDefault(p, 0);
+          String disp = "All".equals(p) ? I18n.t("All") : p;
+          String lbl = cnt > 0 ? (disp + " (" + cnt + ")") : disp;
+          labels[i] = lbl;
+          labelToProvider.put(lbl, p);
+          if (p.equals(providerFilter[0])) selectedLabel = lbl;
+        }
         filterHolder.removeAll();
-        JComponent dd = dropdownPill(providers.toArray(new String[0]), providerFilter[0], 300,
+        JComponent dd = dropdownPill(labels, selectedLabel, 300,
             Theme.alpha(Theme.TEXT, Theme.isLight() ? 16 : 22), v -> {
-              providerFilter[0] = v;
+              providerFilter[0] = labelToProvider.getOrDefault(v, "All");
               renderStreamsRef[0].run();
             });
         dd.setPreferredSize(Theme.dim(300, 50));
@@ -6525,11 +8099,32 @@ public final class CosmiStream {
       // Place source filter dropdown right at the top of the Streams panel (above the sources list).
       streamHeader.add(filterHolder, 0);
       if (streamHeader.getComponentCount() > 1) streamHeader.add(Box.createVerticalStrut(10), 1);
+      streamHeader.add(resTabs, Math.min(2, streamHeader.getComponentCount()));
+      streamHeader.add(Box.createVerticalStrut(8), Math.min(3, streamHeader.getComponentCount()));
       fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, () -> {
         rebuildPills.run();
         renderStreamsRef[0].run();
       });
       int ytGen = streamsGen;
+      // Optional public torrent-index search (Bitsearch, BT4G): isolated, its failures never affect other sources.
+      if (Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"))) {
+        String tq = TorrentSearch.queryFor(item, selectedEpisode);
+        Thread ts = new Thread(() -> {
+          List<StremioAddons.Stream> found = TorrentSearch.search(tq);
+          SwingUtilities.invokeLater(() -> {
+            if (ytGen != streamsGen || found.isEmpty()) return;
+            for (StremioAddons.Stream st : found) {
+              MediaCatalog.StreamSource ss = toStreamSource(st);
+              streamOf.put(ss, st);
+              allStreams.add(ss);
+            }
+            rebuildPills.run();
+            renderStreamsRef[0].run();
+          });
+        }, "cosmistream-torrent-search");
+        ts.setDaemon(true);
+        ts.start();
+      }
       // Search installed Kodi video plugins (like seyirTURK) in the background so streams appear directly like Torrentio.
       for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
         String searchKey = "kodi:" + kz.id();
@@ -6755,18 +8350,26 @@ public final class CosmiStream {
         playYouTubeSource(item, episode, src);
         return;
       }
-      PlayerOverlay.Context ctx = continueContext(item, episode);
+      PlayerOverlay.Context ctx = continueContext(item, episode, src.provider(), resolutionOf(src));
+      playingStreamKey = raw != null && raw.isTorrent() ? raw.infoHash() : src.url();
+      // Dolby Vision / HDR10+: ask / decide now, before a torrent buffers, so the answer isn't a wait away.
+      playingIsDv = isDolbyVisionOrHdr10Plus(src.quality() + " " + src.title() + " " + src.details()
+          + (raw != null ? " " + raw.name() + " " + raw.title() : ""));
+      playingIsDv = playingIsDv && Boolean.parseBoolean(prefs.getProperty("player.dvMode", "true"));
+      playingDvUMedia = false; // mpv's built-in Dolby Vision mode is the engine
       if (raw != null && raw.isTorrent()) {
         playTorrent(playTitle, raw, ctx);
       } else {
         playInApp(playTitle, src.provider() + (src.quality() != null && !src.quality().isBlank() ? " · " + src.quality() : ""),
-            PlayerOverlay.Source.of(src.url()), null, ctx);
+            StremioAddons.sourceFor(src.url()), null, ctx);
       }
     };
     play.addActionListener(e -> playIt.run());
     if (src.url() != null || (raw != null && raw.isTorrent())) {
       row.putClientProperty("cosmistream.play", playIt);
       row.putClientProperty("cosmistream.youtube", "YouTube".equals(src.provider()) && raw == null);
+      row.putClientProperty("cosmistream.key", raw != null && raw.isTorrent() ? raw.infoHash() : src.url());
+      row.putClientProperty("cosmistream.provider", src.provider());
     }
     final boolean[] hov = {false};
     Runnable restyle = () -> row.setColors(hov[0] || row.isFocusOwner() ? hoverFill : clear, null,
@@ -6904,13 +8507,86 @@ public final class CosmiStream {
         item.type() + (item.year() > 0 ? " \u00B7 " + item.year() : ""), item.sampleStreamUrl(), null);
   }
 
-  static final String[] EXTERNAL_PLAYERS = {"mpv", "VLC", "Celluloid", "Haruna", "Custom command"};
+  static final String[] EXTERNAL_PLAYERS = {"mpv", "UMedia", "VLC", "Celluloid", "Haruna", "Custom command"};
+
+  /** Stream names that announce Dolby Vision or HDR10+ (DV, DoVi, Dolby Vision, HDR10+, HDR10Plus). */
+  private static final java.util.regex.Pattern DV_OR_HDR10P = java.util.regex.Pattern.compile(
+      "(?i)(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision|hdr10\\+|hdr10[ ._-]?plus)(?![a-z0-9])");
+
+  /**
+   * Settings → Player → "Dolby Vision & HDR10+ player": both choices play inside CosmiStream's own player.
+   * "Ask each time" (default), "UMedia" (embedded UMedia engine) or "Built-in player" (mpv in Dolby Vision mode).
+   * The question can remember the answer. Returns true for UMedia.
+   */
+  private boolean useUMediaForDv() {
+    String mode = prefs.getProperty("player.dvPlayer", "Ask each time");
+    // Without UMedia there's nothing to choose: mpv's built-in Dolby Vision mode plays it, no question, no download.
+    if (!commandOnPath("umedia")) return false;
+    if ("UMedia".equals(mode)) return true;
+    if (!"Ask each time".equals(mode)) return false;
+    JCheckBox remember = new JCheckBox(I18n.t("Remember my choice"));
+    remember.setOpaque(false);
+    JLabel msg = new JLabel("<html><b>" + I18n.t("This is a Dolby Vision / HDR10+ stream") + "</b><br><br>"
+        + I18n.t("Both play inside CosmiStream: UMedia's engine (Dolby Vision profiles 5, 7 and 8, frame-by-frame tone mapping) or mpv's Dolby Vision mode.")
+        + "</html>");
+    msg.setPreferredSize(new Dimension(Theme.s(420), msg.getPreferredSize().height + Theme.s(18)));
+    JPanel body = new JPanel(new BorderLayout(0, 12));
+    body.setOpaque(false);
+    body.add(msg, BorderLayout.CENTER);
+    body.add(remember, BorderLayout.SOUTH);
+    String[] options = {I18n.t("Play in UMedia"), I18n.t("Play with mpv")};
+    int pick = JOptionPane.showOptionDialog(frame, body, "CosmiStream", JOptionPane.DEFAULT_OPTION,
+        JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+    boolean umedia = pick == 0;
+    if (pick >= 0 && remember.isSelected()) {
+      prefs.setProperty("player.dvPlayer", umedia ? "UMedia" : "Built-in player");
+      savePrefs();
+    }
+    return umedia;
+  }
+
+  /** True when {@code name} is an executable on PATH (inside the Flatpak: assume the host has it). */
+  static boolean commandOnPath(String name) {
+    if (System.getenv("FLATPAK_ID") != null) return true;
+    String path = System.getenv("PATH");
+    if (path == null) return false;
+    boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    for (String dir : path.split(java.io.File.pathSeparator)) {
+      if (dir.isBlank()) continue;
+      for (String ext : win ? new String[]{".exe", ".bat", ""} : new String[]{""}) {
+        Path p = Paths.get(dir, name + ext);
+        if (Files.isRegularFile(p) && Files.isExecutable(p)) return true;
+      }
+    }
+    return false;
+  }
+
+  static boolean isDolbyVisionOrHdr10Plus(String text) {
+    return text != null && DV_OR_HDR10P.matcher(text).find();
+  }
+
+  /**
+   * The next {@link #playInApp} is a Dolby Vision / HDR10+ stream (set where the stream row is picked). With
+   * Settings → Player → "Dolby Vision & HDR10+ player" = UMedia, such streams open in UMedia instead of mpv / VLC.
+   */
+  private boolean playingIsDv;
+  /** For a Dolby Vision / HDR10+ stream: embed UMedia (true) or mpv in Dolby Vision mode (false); see playInApp. */
+  private boolean playingDvUMedia;
 
   /**
    * Hands the stream to the external player chosen in Settings -> Player. No shell is involved (arguments are passed
    * as a list). A torrent stream stays open until the player exits. Inside the Flatpak the player runs on the host.
    */
   private void playExternal(String title, PlayerOverlay.Source source, TorrentStreamer.Stream torrent) {
+    playExternal(title, source, torrent, null, prefs.getProperty("player.external", "mpv"));
+  }
+
+  /**
+   * As above with a playback context and an explicit player. mpv and UMedia (an mpv fork) get a private JSON-IPC
+   * socket so the position is read while they play: resume, Continue watching and watched marks keep working.
+   */
+  private void playExternal(String title, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
+                            PlayerOverlay.Context ctx, String which) {
     jellyfin.music().stop();
     if (activePlayer != null) {
       activePlayer.stop();
@@ -6918,8 +8594,8 @@ public final class CosmiStream {
     }
     PlayerOverlay.stopMpv();
     String url = source.url();
-    String which = prefs.getProperty("player.external", "mpv");
     List<String> cmd = new ArrayList<>();
+    Path ipcSocket = null;
     switch (which) {
       case "VLC" -> {
         cmd.add("vlc");
@@ -6943,9 +8619,11 @@ public final class CosmiStream {
         }
         if (!hasUrl) cmd.add(url);
       }
-      default -> { // mpv: title, start position, external subtitles and auth headers
-        cmd.add("mpv");
+      default -> { // mpv / UMedia (mpv fork): title, start position, external subtitles and auth headers
+        cmd.add("UMedia".equals(which) ? "umedia" : "mpv");
         cmd.add("--force-media-title=" + title);
+        ipcSocket = ctx == null ? null : externalIpcSocket();
+        if (ipcSocket != null) cmd.add("--input-ipc-server=" + ipcSocket);
         if (source.start() > 0.5) cmd.add(String.format(Locale.ROOT, "--start=%.3f", source.start()));
         for (PlayerOverlay.ExternalSub sub : source.subs()) if (sub.url() != null) cmd.add("--sub-file=" + sub.url());
         for (String k : List.of("http-header-fields", "user-agent", "referrer")) {
@@ -6970,19 +8648,90 @@ public final class CosmiStream {
       return;
     }
     toast("Playing \u201C" + title + "\u201D in " + ("Custom command".equals(which) ? program : which), null, null);
-    if (torrent != null) {
+    if (ctx != null) ctx.onLoaded(source);
+    Path sock = ipcSocket;
+    double[] last = {Double.NaN, Double.NaN}; // position, duration (from IPC)
+    if (sock != null) {
+      Thread poll = new Thread(() -> {
+        while (proc.isAlive()) {
+          try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+          double p = mpvIpcNumber(sock, "time-pos"), d = mpvIpcNumber(sock, "duration");
+          if (!Double.isNaN(p)) last[0] = p;
+          if (!Double.isNaN(d)) last[1] = d;
+          if (!Double.isNaN(p) && ctx != null) ctx.onProgress(p, false, "TimeUpdate");
+        }
+      }, "cosmistream-external-ipc");
+      poll.setDaemon(true);
+      poll.start();
+    }
+    if (torrent != null || ctx != null) {
       Thread t = new Thread(() -> {
         try {
           proc.waitFor();
         } catch (InterruptedException ignored) {
           Thread.currentThread().interrupt();
         } finally {
-          torrent.close();
+          if (torrent != null) torrent.close();
+          if (sock != null) {
+            try { Files.deleteIfExists(sock); } catch (IOException ignored) {}
+          }
+          if (ctx != null && !Double.isNaN(last[0])) {
+            double pos = last[0], dur = Double.isNaN(last[1]) ? 0 : last[1];
+            SwingUtilities.invokeLater(() -> ctx.onStop(pos, dur, dur > 0 && pos / dur > 0.95));
+          }
         }
       }, "cosmistream-external-player");
       t.setDaemon(true);
       t.start();
     }
+  }
+
+  /**
+   * A fresh socket path for an external mpv / UMedia, in an owner-only folder; null on Windows (mpv uses named
+   * pipes there). Inside the Flatpak it lives in the app's runtime dir, which the host player can reach.
+   */
+  private static Path externalIpcSocket() {
+    if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return null;
+    try {
+      String flatpak = System.getenv("FLATPAK_ID");
+      String runtime = System.getenv("XDG_RUNTIME_DIR");
+      Path dir = flatpak != null && runtime != null ? Paths.get(runtime, "app", flatpak)
+          : runtime != null ? Paths.get(runtime, "cosmistream") : CONFIG_DIR.resolve("run");
+      Files.createDirectories(dir);
+      SecureFiles.ownerOnlyDir(dir);
+      return dir.resolve("ext-" + Long.toHexString(System.nanoTime()) + ".sock");
+    } catch (IOException | RuntimeException ex) {
+      return null;
+    }
+  }
+
+  /** One numeric property from mpv's JSON IPC (NaN when unavailable). */
+  static double mpvIpcNumber(Path sock, String property) {
+    if (!Files.exists(sock)) return Double.NaN;
+    try (java.nio.channels.SocketChannel ch = java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) {
+      ch.connect(java.net.UnixDomainSocketAddress.of(sock));
+      ch.write(java.nio.ByteBuffer.wrap(("{\"command\":[\"get_property\",\"" + property + "\"],\"request_id\":7}\n")
+          .getBytes(StandardCharsets.UTF_8)));
+      java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(4096);
+      StringBuilder sb = new StringBuilder();
+      long until = System.currentTimeMillis() + 1500;
+      ch.configureBlocking(true);
+      while (System.currentTimeMillis() < until) {
+        buf.clear();
+        int n = ch.read(buf);
+        if (n <= 0) break;
+        sb.append(new String(buf.array(), 0, n, StandardCharsets.UTF_8));
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("\\{[^{}]*\"request_id\"\\s*:\\s*7[^{}]*\\}").matcher(sb);
+        if (m.find()) {
+          java.util.regex.Matcher v = java.util.regex.Pattern.compile("\"data\"\\s*:\\s*(-?[0-9.eE+]+)").matcher(m.group());
+          return v.find() ? Double.parseDouble(v.group(1)) : Double.NaN;
+        }
+      }
+    } catch (IOException | RuntimeException ignored) {
+      // player gone / not ready yet
+    }
+    return Double.NaN;
   }
 
   /** Splits a command line on spaces, honouring "double" and 'single' quotes (no shell, no expansion). */
@@ -7026,14 +8775,29 @@ public final class CosmiStream {
   void playInApp(String title, String subtitle, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
                          PlayerOverlay.Context ctx) {
     String url = source == null ? null : source.url();
+    // Kodi / CloudStream links can be magnets: stream them through the torrent engine, not mpv.
+    StremioAddons.Stream magnet = torrent == null ? magnetStream(url, source == null ? null : source.label(), title) : null;
+    if (magnet != null) {
+      playTorrent(title, magnet, ctx);
+      return;
+    }
     if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/"))) {
       if (torrent != null) torrent.close();
       JOptionPane.showMessageDialog(frame, "There is no playable stream URL for \"" + title + "\".",
           "CosmiStream", JOptionPane.WARNING_MESSAGE);
       return;
     }
+    if (ctx != null && source.start() <= 0) {
+      double resumeAt = ctx.resumePosition();
+      if (resumeAt > 0) source = new PlayerOverlay.Source(source.url(), source.props(), source.subs(), resumeAt, source.label());
+    }
+    boolean dv = playingIsDv;
+    boolean dvUMedia = playingDvUMedia;
+    playingIsDv = false;
+    playingDvUMedia = false;
+
     if ("external".equals(prefs.getProperty("player.engine", "mpv"))) {
-      playExternal(title, source, torrent);
+      playExternal(title, source, torrent, ctx, prefs.getProperty("player.external", "mpv"));
       return;
     }
     jellyfin.music().stop();
@@ -7058,6 +8822,7 @@ public final class CosmiStream {
         showShell();
       }
     });
+    if (dv) self[0].useDolbyVision(dvUMedia); // in-app Dolby Vision / HDR10+ (mpv gpu-next or embedded UMedia)
     activePlayer = self[0];
     frame.setContentPane(activePlayer);
     frame.revalidate();
@@ -7214,7 +8979,9 @@ public final class CosmiStream {
 
     JPanel bar = filterBar();
     bar.add(segmented(new String[]{"All", "Movies", "Series"}, discoverType, v -> { discoverType = v; rebuildDiscoverPage(); }));
-    bar.add(popupButton("Genre:", new String[]{"All", "Sci-Fi", "Fantasy", "Animation", "Action", "Comedy"}, discoverFilter,
+    List<String> genreOpts = new ArrayList<>(List.of("All"));
+    genreOpts.addAll(Cinemeta.GENRE_OPTIONS);
+    bar.add(popupButton("Genre:", genreOpts.toArray(new String[0]), discoverFilter,
         v -> { discoverFilter = v; rebuildDiscoverPage(); }));
     bar.add(popupButton("Sort:", SORT_OPTIONS, discoverSort, v -> { discoverSort = v; rebuildDiscoverPage(); }));
     bar.add(toggleChip("Hide watched", discoverHideWatched, on -> { discoverHideWatched = on; rebuildDiscoverPage(); }));
@@ -7225,6 +8992,36 @@ public final class CosmiStream {
     List<MediaCatalog.MediaCard> pool = new ArrayList<>(MediaCatalog.CATALOG);
     Set<String> poolIds = new java.util.HashSet<>();
     for (MediaCatalog.MediaCard c : pool) poolIds.add(c.id());
+    // A genre filter also pulls that genre's own Cinemeta catalogs, so it isn't limited to the overall top list.
+    Set<String> genreHits = new java.util.HashSet<>();
+    if (!"All".equals(discoverFilter)) {
+      String g = discoverFilter;
+      List<MediaCatalog.MediaCard> byGenre = genreCatalogs.get(g);
+      if (byGenre != null) {
+        for (MediaCatalog.MediaCard c : byGenre) {
+          genreHits.add(c.id());
+          if (poolIds.add(c.id())) pool.add(c);
+        }
+      } else if (genreLoading.add(g)) {
+        Thread gt = new Thread(() -> {
+          List<MediaCatalog.MediaCard> found = new ArrayList<>();
+          for (String type : List.of("movie", "series")) {
+            try {
+              found.addAll(Cinemeta.genreCatalog(type, g));
+            } catch (IOException | RuntimeException ignored) {
+              // offline: the filter still works on the titles already known
+            }
+          }
+          SwingUtilities.invokeLater(() -> {
+            genreLoading.remove(g);
+            if (!found.isEmpty()) genreCatalogs.put(g, List.copyOf(found));
+            if (g.equals(discoverFilter) && "Discover".equals(activePage)) rebuildDiscoverPage();
+          });
+        }, "cosmistream-genre-catalog");
+        gt.setDaemon(true);
+        gt.start();
+      }
+    }
     // Remote search hits match by title on Cinemeta's side, so they skip the local text filter.
     Set<String> remoteHits = new java.util.HashSet<>();
     if (!searchQuery.isEmpty() && searchQuery.equals(searchResultsFor)) {
@@ -7234,7 +9031,9 @@ public final class CosmiStream {
       }
     }
     for (MediaCatalog.MediaCard item : pool) {
-      boolean matchesGenre = "All".equals(discoverFilter) || item.genre().equalsIgnoreCase(discoverFilter);
+      // Any of the title's genres (Cinemeta lists them alphabetically, so the first alone misses most).
+      boolean matchesGenre = "All".equals(discoverFilter) || genreHits.contains(item.id()) || item.genre().equalsIgnoreCase(discoverFilter)
+          || MediaCatalog.GENRES.getOrDefault(item.id(), List.of()).stream().anyMatch(g -> g.equalsIgnoreCase(discoverFilter));
       boolean matchesQuery = q.isEmpty()
           || remoteHits.contains(item.id())
           || item.title().toLowerCase().contains(q)
@@ -7492,8 +9291,10 @@ public final class CosmiStream {
           Cinemeta.Meta meta = known != null && "Series".equalsIgnoreCase(known.type())
               ? Cinemeta.meta("series", id) : Cinemeta.metaAnyType(id);
           MediaCatalog.META.put(id, meta);
-        } catch (IOException | RuntimeException ignored) {
-          // unknown id / offline: simply not on the calendar
+        } catch (IOException ex) {
+          calendarFetched.remove(id); // offline / timeout: try again next time the Calendar opens
+        } catch (RuntimeException ignored) {
+          // unexpected answer: simply not on the calendar
         }
       }
       SwingUtilities.invokeLater(() -> {
@@ -8192,7 +9993,21 @@ public final class CosmiStream {
         }
 
         List<JComponent> controls = new ArrayList<>();
-        if (addon.installed()) {
+        if ("core.introdb".equals(addon.id())) {
+          // The one built-in with a real off switch (online skip timestamps); remembered across restarts.
+          Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(introDbEnabled(), on -> {
+            prefs.setProperty("addon.enabled.core.introdb", Boolean.toString(on));
+            savePrefs();
+          });
+          toggle.setToolTipText("Enable / disable");
+          controls.add(toggle);
+        } else if (addon.id().startsWith("core.") || addon.id().startsWith("community.")) {
+          // Part of the app (configured in Settings): no fake toggle / uninstall.
+          JLabel builtIn = new JLabel("Built in");
+          builtIn.setFont(Theme.font(Font.BOLD, 12.5f));
+          builtIn.setForeground(Theme.TEXT_MUTED);
+          controls.add(builtIn);
+        } else if (addon.installed()) {
           Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(addon.enabled(), on ->
               addons.set(idx, new MediaCatalog.AddonItem(addon.id(), addon.name(), addon.version(), addon.description(), addon.caps(), addon.category(), true, on))
           );
@@ -8476,7 +10291,7 @@ public final class CosmiStream {
           {"Sync & Ratings", Theme.Icon.STAR, "ratings mdblist imdb enrichment episode"}}},
       {"Integrations", new Object[][]{
           {"Sources & Add-ons", Theme.Icon.LINK, "sources addons add-ons kodi web stremio scheme handler default protocol"},
-          {"Jellyfin", Theme.Icon.TV, "media server libraries sign in"},
+          {"Jellyfin", Theme.Icon.TV, "media server libraries sign in emby silo"},
           {"Trackers", Theme.Icon.REPLAY, "trackers trakt scrobble history watchlist up next sync alternatives foss simkl mdblist letterboxd mediatracker ryot yamtrack watcharr webhook self-hosted"},
           {"YouTube", Theme.Icon.PLAY, "yt-dlp sponsorblock quality dislike"}}},
       {"This device", new Object[][]{
@@ -8661,7 +10476,8 @@ public final class CosmiStream {
     JComponent ic = Theme.iconLabel(icon, 19, selected ? Theme.GOLD : Theme.TEXT_MUTED);
     ic.setPreferredSize(Theme.dim(22, 22));
     row.add(ic, BorderLayout.WEST);
-    JLabel t = new JLabel(I18n.t(sec));
+    // "Jellyfin" stays the section key; the same integration also serves Emby and Silo servers.
+    JLabel t = new JLabel("Jellyfin".equals(sec) ? "Jellyfin / Emby / Silo" : I18n.t(sec));
     t.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 15f));
     t.setForeground(selected ? Theme.TEXT : Theme.TEXT_MUTED);
     row.add(t, BorderLayout.CENTER);
@@ -8839,38 +10655,165 @@ public final class CosmiStream {
     pane.add(Box.createVerticalStrut(30));
 
     Theme.RoundedPanel custom = settingsCard(pane, "Custom Themes");
-    Theme.PillButton createThemeBtn = new Theme.PillButton("Create", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLUS);
+    Theme.PillButton createThemeBtn = new Theme.PillButton("Open Theme Studio", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PALETTE);
     createThemeBtn.addActionListener(e -> openCustomThemeDialog());
-    addRow(custom, settingsRow("Create Custom Theme", "Pick background, surface, accent and text colors", createThemeBtn));
+    addRow(custom, settingsRow("Create Custom Theme", "Live preview studio with presets, contrast checker & custom colors", createThemeBtn));
     Theme.PillButton importThemeBtn = new Theme.PillButton("Import", Theme.PillButton.Style.OUTLINE).compact();
     importThemeBtn.addActionListener(e -> openImportThemeDialog());
     addRow(custom, settingsRow("Import Theme JSON", "Paste a shared CosmiStream palette", importThemeBtn));
     Theme.PillButton exportThemeBtn = new Theme.PillButton("Export", Theme.PillButton.Style.OUTLINE).compact();
     exportThemeBtn.addActionListener(e -> showExportThemeDialog());
     addRow(custom, settingsRow("Export Active Theme", "Copy \"" + Theme.active().name() + "\" as JSON", exportThemeBtn));
+
+    // ---- App Icon Picker Card ----
+    Theme.RoundedPanel iconCard = settingsCard(pane, "App Icon");
+    JPanel iconBody = new JPanel();
+    iconBody.setOpaque(false);
+    iconBody.setLayout(new BoxLayout(iconBody, BoxLayout.Y_AXIS));
+    iconBody.setBorder(Theme.pad(14, 18, 16, 18));
+    iconBody.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    String activeIconId = prefs.getProperty("ui.appIcon", "default");
+    JPanel iconGrid = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 10));
+    iconGrid.setOpaque(false);
+    iconGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+    for (String[] st : APP_ICON_STYLES) {
+      iconGrid.add(appIconTile(st[0], st[1], st[0].equals(activeIconId)));
+    }
+    if (loadCustomAppIcon() != null) {
+      iconGrid.add(appIconTile("custom", "Custom", "custom".equals(activeIconId)));
+    }
+    iconBody.add(iconGrid);
+    iconBody.add(Box.createVerticalStrut(12));
+
+    JPanel iconActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    iconActions.setOpaque(false);
+    iconActions.setAlignmentX(Component.LEFT_ALIGNMENT);
+    Theme.PillButton uploadIconBtn = new Theme.PillButton("Upload Custom Icon…", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.PLUS);
+    uploadIconBtn.addActionListener(e -> chooseCustomAppIcon(pane));
+    Theme.PillButton resetIconBtn = new Theme.PillButton("Reset to Auto", Theme.PillButton.Style.OUTLINE).compact();
+    resetIconBtn.setEnabled(!"default".equals(activeIconId));
+    resetIconBtn.addActionListener(e -> {
+      applyAppIconStyle("default");
+      showShell();
+      openSettingsSection("Themes");
+    });
+    iconActions.add(uploadIconBtn);
+    iconActions.add(resetIconBtn);
+    if (loadCustomAppIcon() != null) {
+      Theme.PillButton removeIconBtn = new Theme.PillButton("Remove Custom", Theme.PillButton.Style.OUTLINE).compact();
+      removeIconBtn.setToolTipText("Delete the uploaded icon from this device");
+      removeIconBtn.addActionListener(e -> {
+        removeCustomAppIcon();
+        showShell();
+        openSettingsSection("Themes");
+      });
+      iconActions.add(removeIconBtn);
+    }
+    JLabel iconNote = new JLabel("Changes the window, taskbar and Alt-Tab icon. Your desktop launcher keeps the installed icon.");
+    iconNote.setFont(Theme.font(Font.PLAIN, 12f));
+    iconNote.setForeground(Theme.TEXT_MUTED);
+    iconNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+    iconNote.setBorder(Theme.pad(0, 0, 10, 0));
+    iconBody.add(iconNote);
+    iconBody.add(iconActions);
+    addRow(iconCard, iconBody);
+  }
+
+  private JComponent appIconTile(String id, String label, boolean selected) {
+    BufferedImage art = renderIconStyle(id, 96);
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int s = Theme.s(60);
+        int x = (w - s) / 2;
+        int y = 6;
+        Shape clip = new RoundRectangle2D.Float(x, y, s, s, 18, 18);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(clip);
+        a.drawImage(art, x, y, s, s, null);
+        a.dispose();
+        if (selected) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.8f));
+          g2.draw(new RoundRectangle2D.Float(x - 2, y - 2, s + 4, s + 4, 20, 20));
+          g2.fillOval(x + s - 14, y + s - 14, 18, 18);
+          Theme.drawIcon(g2, Theme.Icon.CHECK, x + s - 11, y + s - 11, 12, Color.BLACK);
+        } else if (hov[0]) {
+          g2.setColor(Theme.alpha(Theme.TEXT, 150));
+          g2.setStroke(new BasicStroke(1.8f));
+          g2.draw(new RoundRectangle2D.Float(x - 1, y - 1, s + 2, s + 2, 19, 19));
+        }
+        g2.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 12f));
+        FontMetrics fm = g2.getFontMetrics();
+        String shown = ellipsize(label, fm, w - 4);
+        g2.setColor(selected ? Theme.GOLD : Theme.TEXT_MUTED);
+        g2.drawString(shown, (w - fm.stringWidth(shown)) / 2f, y + s + 19);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(Theme.dim(86, 94));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.setToolTipText("Use " + label + " icon");
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        applyAppIconStyle(id);
+        showShell();
+        openSettingsSection("Themes");
+      }
+    });
+    return c;
+  }
+
+  private void chooseCustomAppIcon(Component parent) {
+    List<String> exts = new ArrayList<>();
+    Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
+    for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
+      if (readable.contains(ext)) exts.add(ext);
+    }
+    Path picked = FilePicker.openFile(parent, "Choose custom app icon", null,
+        "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0]));
+    if (picked == null) return;
+    try {
+      BufferedImage img = ImageIO.read(picked.toFile());
+      if (img == null) { showError("That file could not be read as an image."); return; }
+      BufferedImage sq = squareAvatar(img);
+      Files.createDirectories(CONFIG_DIR);
+      ImageIO.write(sq, "png", CUSTOM_ICON_FILE.toFile());
+      customAppIconCache = sq;
+      customAppIconLoaded = true;
+      applyAppIconStyle("custom");
+      showShell();
+      openSettingsSection("Themes");
+    } catch (IOException ex) {
+      showError("Could not save custom app icon:\n" + ex.getMessage());
+    }
   }
 
   private void populateMetadataPickerSettings(JPanel pane) {
-    settingsPageHeader(pane, "Metadata", "Primary metadata providers, language fallback and artwork");
+    settingsPageHeader(pane, "Metadata", "Where titles, artwork, cast and ratings come from");
 
-    Theme.RoundedPanel providersCard = settingsCard(pane, "Primary Providers");
-    addRow(providersCard, settingsRow("Movies", "Default provider for movie titles, synopses, cast & artwork",
-        prefChoice(MediaCatalog.METADATA_PROVIDERS, "meta.movieProvider", "TMDB")));
-    addRow(providersCard, settingsRow("Series", "Default provider for TV series, seasons & episode air dates",
-        prefChoice(MediaCatalog.METADATA_PROVIDERS, "meta.seriesProvider", "TMDB")));
-    addRow(providersCard, settingsRow("Anime", "Preferred metadata & episode mapping source for anime",
-        prefChoice(MediaCatalog.METADATA_PROVIDERS, "meta.animeProvider", "AniList")));
-    addRow(providersCard, settingsRow("Metadata Language", "Preferred locale for titles, descriptions & localized posters",
+    // Only what the app really does: Cinemeta for catalog data, TMDB (with a key) for cast / trailers / bios.
+    Theme.RoundedPanel sourcesCard = settingsCard(pane, "Sources");
+    addRow(sourcesCard, settingsRow("Titles, synopses & artwork", "Cinemeta (Stremio's catalog), with metahub posters and backdrops",
+        new JLabel("Cinemeta")));
+    addRow(sourcesCard, settingsRow("Cast, trailers & biographies", "TMDB, when a TMDB key is set below",
+        new JLabel(TmdbClient.usable(tmdbKeyIfEnabled()) ? "TMDB" : "Off")));
+    addRow(sourcesCard, settingsRow("Metadata Language", "Language for TMDB cast names, trailers, biographies and search",
         prefChoice(MediaCatalog.METADATA_LANGUAGES, "meta.language", I18n.defaultMetadataLanguage())));
-    addRow(providersCard, settingsRow("Original-Language Artwork Fallback", "Fall back to original/English backdrops when localized artwork is missing",
-        prefToggle("meta.artworkFallback", "true")));
 
-    Theme.RoundedPanel enrichCard = settingsCard(pane, "Artwork & Keys");
-    addRow(enrichCard, settingsRow("Poster / Artwork Provider", "RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider",
-        prefChoice(MediaCatalog.ARTWORK_PROVIDERS, "meta.artworkProvider", "Match Primary")));
+    Theme.RoundedPanel enrichCard = settingsCard(pane, "Keys");
     Theme.PillButton keysBtn = new Theme.PillButton("Configure", Theme.PillButton.Style.OUTLINE).compact();
     keysBtn.addActionListener(e -> openMetadataApiKeysDialog());
-    addRow(enrichCard, settingsRow("Provider API Keys (Optional)", "Store personal TMDB, TheTVDB, MDBList or RPDB keys locally", keysBtn));
+    addRow(enrichCard, settingsRow("Provider API Keys (Optional)", "Store personal TMDB or MDBList keys locally", keysBtn));
   }
 
   private void populateSyncRatingsSettings(JPanel pane) {
@@ -8910,6 +10853,14 @@ public final class CosmiStream {
           savePrefs();
           openSettingsSection("Player");
         })));
+    addRow(engineCard, settingsRow("Dolby Vision & HDR10+ mode",
+        "DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata",
+        prefToggle("player.dvMode", "true")));
+    if ("vlc".equals(engine)) {
+      addRow(engineCard, settingsRow("With VLC",
+          "Upscaling shaders, VapourSynth, the HDR policy, hardware-decoding options and subtitle styling need mpv",
+          new JLabel("")));
+    }
     if ("mpv".equals(engine) || (!"vlc".equals(engine) && !"external".equals(engine))) {
       String[] windows = {
           "Inside CosmiStream (X11 / XWayland)",
@@ -9007,7 +10958,7 @@ public final class CosmiStream {
         : "Connected: " + String.join(", ", connTrackers), trackersBtn));
     Theme.PillButton jfBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     jfBtn.addActionListener(e -> openSettingsSection("Jellyfin"));
-    addRow(card, settingsRow("Jellyfin Server", "Browse and play your own media server", jfBtn));
+    addRow(card, settingsRow("Jellyfin / Emby / Silo Server", "Browse and play your own Jellyfin, Emby or Silo media server", jfBtn));
     Theme.PillButton subsBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     subsBtn.addActionListener(e -> openSettingsSection("Subtitles"));
     addRow(card, settingsRow("Online Subtitles", "OpenSubtitles v3 and installed subtitle add-ons", subsBtn));
@@ -10266,6 +12217,17 @@ public final class CosmiStream {
     addRow(langs, settingsRow("Auto-load Subtitles", "Load the best match in your first language when the stream has none in your languages",
         prefToggle(OnlineSubtitles.PREF_AUTOLOAD, "true")));
 
+    Theme.RoundedPanel look = settingsCard(pane, "Appearance");
+    addRow(look, settingsRow("Size", "Subtitle text size (applies from the next video)",
+        prefChoice(new String[]{"Small", "Normal", "Large", "Extra large"}, "subs.size", "Normal")));
+    addRow(look, settingsRow("Color", "Text color of plain subtitles (SRT, VTT)",
+        prefChoice(new String[]{"White", "Yellow", "Cyan", "Green"}, "subs.color", "White")));
+    addRow(look, settingsRow("Background", "Outline around the letters, or a dark box behind them",
+        prefChoice(new String[]{"Outline", "Shadow box"}, "subs.background", "Outline")));
+    addRow(look, settingsRow("Position", "Raise subtitles above burned-in text or the player controls",
+        prefChoice(new String[]{"Bottom", "Raised"}, "subs.position", "Bottom")));
+    addRow(look, settingsRow("Bold", "Bold subtitle text", prefToggle("subs.bold", "false")));
+
     Theme.RoundedPanel sources = settingsCard(pane, "Sources");
     addRow(sources, settingsRow("OpenSubtitles v3", "Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed",
         prefToggle(OnlineSubtitles.PREF_BUILTIN, "true")));
@@ -10599,9 +12561,10 @@ public final class CosmiStream {
   }
 
   private void populateStreamingSettings(JPanel pane) {
-    settingsPageHeader(pane, "Streaming", "Local streaming server, torrent cache, peer profile and transcode options");
+    settingsPageHeader(pane, "Streaming", "Torrent cache, peer profile and transcode options");
 
-    Theme.RoundedPanel srvCard = settingsCard(pane, "Streaming server");
+    // Torrents stream through CosmiStream's built-in engine; these Stremio-style servers are only status-checked.
+    Theme.RoundedPanel srvCard = settingsCard(pane, "Stremio streaming servers (status only)");
     String rawUrls = prefs.getProperty("streaming.serverUrls", "http://127.0.0.1:11470/");
     List<String> urls = new ArrayList<>();
     for (String u : rawUrls.split("\\|")) {
@@ -10720,10 +12683,6 @@ public final class CosmiStream {
     srvCard.add(srvList);
 
     Theme.RoundedPanel optsCard = settingsCard(pane, "Server options");
-    addRow(optsCard, settingsRow("Streaming HTTPS endpoint",
-        "Expose local streaming server over HTTPS for remote / LAN clients",
-        prefChoice(new String[]{"Disabled", "Auto (local)", "Custom"}, "streaming.httpsEndpoint", "Disabled")));
-
     String[] cacheOpts = {"No caching", "2 GiB", "5 GiB", "10 GiB", "20 GiB", "Unlimited"};
     addRow(optsCard, settingsRow("Cache size",
         "Maximum disk budget for torrent streaming cache and mpv read-ahead buffer",
@@ -10742,6 +12701,16 @@ public final class CosmiStream {
           savePrefs();
           applyTorrentProfileFromPrefs();
           openSettingsSection("Streaming");
+        })));
+    addRow(optsCard, settingsRow("Public torrent-index search",
+        "Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.",
+        prefToggle("streaming.torrentSearch", "false")));
+    addRow(optsCard, settingsRow("Open router ports",
+        "Let torrents ask the router to forward a port (UPnP / NAT-PMP) for more peers. Off for privacy.",
+        new Theme.ToggleSwitch(Boolean.parseBoolean(prefs.getProperty("streaming.openPorts", "false")), on -> {
+          prefs.setProperty("streaming.openPorts", Boolean.toString(on));
+          savePrefs();
+          applyTorrentProfileFromPrefs();
         })));
     if ("Custom".equalsIgnoreCase(curProf)) {
       String[] connChoices = {"100", "150", "250", "400", "600"};
@@ -10764,6 +12733,7 @@ public final class CosmiStream {
     int customConns = 250;
     try { customConns = Integer.parseInt(prefs.getProperty("streaming.customConnections", "250")); }
     catch (NumberFormatException ignored) {}
+    TorrentStreamer.openPorts = Boolean.parseBoolean(prefs.getProperty("streaming.openPorts", "false"));
     TorrentStreamer.configure(
         prefs.getProperty("streaming.torrentProfile", "Default"),
         prefs.getProperty("streaming.cacheSize", "10 GiB"),
@@ -11041,10 +13011,9 @@ public final class CosmiStream {
     Theme.loadCustomThemes(THEMES_DIR);
     prefs.clear();
     prefs.putAll(loadPrefs());
-    libraryIds.clear();
-    libraryIds.addAll(loadLibrary());
-    watchedIds.clear();
-    watchedIds.addAll(loadWatched());
+    dataProfile = null; // re-read this profile's Library / watch history (and split a pre-split backup)
+    prefs.remove("profiles.dataSplit");
+    ensureProfileData();
     stremioAddons.clear();
     stremioAddons.addAll(StremioAddons.loadInstalled(CONFIG_DIR));
     SniBypass.setEnabled(!"false".equalsIgnoreCase(prefs.getProperty("cloudstream.sniBypass", "true")));
@@ -11212,13 +13181,9 @@ public final class CosmiStream {
     JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
     form.setOpaque(false);
     JTextField tmdb = new JTextField(prefs.getProperty("meta.tmdbApiKey", ""));
-    JTextField tvdb = new JTextField(prefs.getProperty("meta.tvdbApiKey", ""));
     JTextField mdblist = new JTextField(prefs.getProperty("meta.mdblistApiKey", ""));
-    JTextField rpdb = new JTextField(prefs.getProperty("meta.rpdbApiKey", ""));
     form.add(new JLabel("TMDB API Key:")); form.add(tmdb);
-    form.add(new JLabel("TheTVDB API Key:")); form.add(tvdb);
     form.add(new JLabel("MDBList API Key:")); form.add(mdblist);
-    form.add(new JLabel("RPDB API Key:")); form.add(rpdb);
 
     JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
     footer.setOpaque(false);
@@ -11227,9 +13192,7 @@ public final class CosmiStream {
     Theme.PillButton save = new Theme.PillButton("Save Keys", Theme.PillButton.Style.PRIMARY_GOLD);
     save.addActionListener(e -> {
       prefs.setProperty("meta.tmdbApiKey", tmdb.getText().trim());
-      prefs.setProperty("meta.tvdbApiKey", tvdb.getText().trim());
       prefs.setProperty("meta.mdblistApiKey", mdblist.getText().trim());
-      prefs.setProperty("meta.rpdbApiKey", rpdb.getText().trim());
       savePrefs();
       dlg.dispose();
     });
@@ -11243,25 +13206,15 @@ public final class CosmiStream {
     dlg.setVisible(true);
   }
 
+  /** Full-page Theme Studio: live miniature app preview, WCAG contrast checker, starter presets & 6-role studio. */
   private void openCustomThemeDialog() {
-    JDialog dlg = new JDialog(frame, "Create Custom Theme", true);
-    dlg.setSize(480, 420);
-    dlg.setLocationRelativeTo(frame);
+    if (quickLook != null) quickLook.hide();
+    Runnable goBack = () -> {
+      navigateTo("Settings");
+      openSettingsSection("Themes");
+    };
 
-    JPanel root = new JPanel(new BorderLayout(0, 14));
-    root.setBackground(Theme.SURFACE);
-    root.setBorder(Theme.pad(20, 24, 20, 24));
-
-    JLabel heading = new JLabel("Create Custom Theme");
-    heading.setFont(Theme.font(Font.BOLD, 20f));
-    heading.setForeground(Theme.GOLD);
-    root.add(heading, BorderLayout.NORTH);
-
-    JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
-    form.setOpaque(false);
-
-    JTextField nameField = new JTextField("My Cosmic Theme");
-    Color[] chosen = {
+    final Color[] chosen = {
         Theme.BG,
         Theme.SIDEBAR,
         Theme.SURFACE,
@@ -11269,41 +13222,523 @@ public final class CosmiStream {
         Theme.INDIGO,
         Theme.TEXT
     };
-    String[] labels = {"Background", "Sidebar", "Card Surface", "Primary Accent", "Secondary Accent", "Text Color"};
+    final String[] roleNames = {"Background", "Sidebar", "Card Surface", "Primary Accent", "Secondary Accent", "Text Color"};
+    final String[] roleHints = {
+        "Main app canvas backdrop",
+        "Navigation rail & side drawers",
+        "Cards, settings rows & popups",
+        "Primary buttons, active badges & glow",
+        "Secondary tags, gradients & highlights",
+        "Primary headings & body typography"
+    };
+    final String[][] roleQuickSwatches = {
+        {"#080A12", "#000000", "#111827", "#140D1B", "#0B1914", "#F4F1EA"},
+        {"#0D101B", "#08080A", "#182032", "#1C1326", "#0F221C", "#EAE5DA"},
+        {"#161B2B", "#141418", "#1F293D", "#271B36", "#152E26", "#FFFFFF"},
+        {"#F5C518", "#F43F5E", "#38BDF8", "#34D399", "#A855F7", "#FB923C"},
+        {"#6366F1", "#EC4899", "#14B8A6", "#F59E0B", "#8B5CF6", "#06B6D4"},
+        {"#F8FAFC", "#F2EAD3", "#E2E8F0", "#FFFFFF", "#1E293B", "#18181B"}
+    };
+    final Object[][] starterPresets = {
+        {"Active", Theme.BG, Theme.SIDEBAR, Theme.SURFACE, Theme.GOLD, Theme.INDIGO, Theme.TEXT},
+        {"Midnight Gold", new Color(0x090C16), new Color(0x0E1322), new Color(0x161D31), new Color(0xF5C518), new Color(0x6366F1), new Color(0xF8FAFC)},
+        {"Sakura Dusk", new Color(0x160D1A), new Color(0x1F1324), new Color(0x2B1B32), new Color(0xF472B6), new Color(0xC084FC), new Color(0xFDF2F8)},
+        {"Emerald Forest", new Color(0x081512), new Color(0x0D201B), new Color(0x142E27), new Color(0x34D399), new Color(0x2DD4BF), new Color(0xECFDF5)},
+        {"Crimson Noir", new Color(0x12090B), new Color(0x1B0E11), new Color(0x28151A), new Color(0xF43F5E), new Color(0xFB923C), new Color(0xFFF1F2)},
+        {"Nordic Ice", new Color(0xF3F6FA), new Color(0xE8EEF5), new Color(0xFFFFFF), new Color(0x2563EB), new Color(0x0EA5E9), new Color(0x0F172A)},
+        {"OLED Pure", new Color(0x000000), new Color(0x08080A), new Color(0x141418), new Color(0xF5C518), new Color(0x38BDF8), new Color(0xFFFFFF)}
+    };
 
-    form.add(new JLabel("Theme Name:"));
-    form.add(nameField);
+    JTextField nameField = new JTextField("My Cosmic Theme");
+    JTextField[] hexFields = new JTextField[6];
+    JComponent[] swatchBtns = new JComponent[6];
+    boolean[] updatingFields = {false};
 
-    for (int i = 0; i < labels.length; i++) {
+    JPanel root = new JPanel(new BorderLayout()) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(Theme.BG);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.setPaint(new RadialGradientPaint(getWidth() * 0.25f, getHeight() * 0.25f, Math.max(300f, getWidth() * 0.48f),
+            new float[]{0f, 1f}, new Color[]{Theme.alpha(chosen[3], Theme.isLight() ? 34 : 44), Theme.alpha(Theme.BG, 0)}));
+        g2.fillRect(0, 0, getWidth(), getHeight());
+        g2.dispose();
+      }
+    };
+    root.setBorder(Theme.pad(TOP_INSET, SIDE_PAD, 24, SIDE_PAD));
+
+    // Top bar
+    JPanel topBar = new JPanel(new BorderLayout(16, 0));
+    topBar.setOpaque(false);
+    topBar.setBorder(Theme.pad(0, 0, 18, 0));
+    Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back (Esc)", 42);
+    backBtn.addActionListener(e -> goBack.run());
+    JPanel backWrap = new JPanel(new GridBagLayout());
+    backWrap.setOpaque(false);
+    backWrap.add(backBtn);
+    topBar.add(backWrap, BorderLayout.WEST);
+
+    JPanel headTitles = new JPanel();
+    headTitles.setOpaque(false);
+    headTitles.setLayout(new BoxLayout(headTitles, BoxLayout.Y_AXIS));
+    JLabel hTitle = new JLabel("Theme Studio");
+    hTitle.setFont(Theme.tracked(Font.BOLD, 30f, -0.01f));
+    hTitle.setForeground(Theme.TEXT);
+    JLabel hSub = new JLabel("Craft a custom CosmiStream palette with live preview and contrast verification");
+    hSub.setFont(Theme.font(Font.PLAIN, 14f));
+    hSub.setForeground(Theme.TEXT_MUTED);
+    headTitles.add(hTitle);
+    headTitles.add(Box.createVerticalStrut(3));
+    headTitles.add(hSub);
+    topBar.add(headTitles, BorderLayout.CENTER);
+
+    Theme.PillButton importBtn = new Theme.PillButton("Import JSON", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.DOWNLOAD);
+    importBtn.addActionListener(e -> openImportThemeDialog());
+    JPanel headRight = new JPanel(new GridBagLayout());
+    headRight.setOpaque(false);
+    headRight.add(importBtn);
+    topBar.add(headRight, BorderLayout.EAST);
+    root.add(topBar, BorderLayout.NORTH);
+
+    // ---- LEFT COLUMN: Live Miniature CosmiStream App Preview + Contrast + Presets ----
+    JPanel leftCol = new JPanel();
+    leftCol.setOpaque(false);
+    leftCol.setLayout(new BoxLayout(leftCol, BoxLayout.Y_AXIS));
+    leftCol.setPreferredSize(Theme.dim(410, 560));
+
+    Theme.RoundedPanel previewShell = new Theme.RoundedPanel(24, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    previewShell.setLayout(new BorderLayout(0, 12));
+    previewShell.setBorder(Theme.pad(18, 18, 16, 18));
+    previewShell.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JPanel prevHead = new JPanel(new BorderLayout());
+    prevHead.setOpaque(false);
+    JLabel prevTitle = new JLabel("Live Preview");
+    prevTitle.setFont(Theme.font(Font.BOLD, 14.5f));
+    prevTitle.setForeground(Theme.TEXT);
+    JLabel contrastBadge = new JLabel();
+    contrastBadge.setFont(Theme.font(Font.BOLD, 12f));
+    prevHead.add(prevTitle, BorderLayout.WEST);
+    prevHead.add(contrastBadge, BorderLayout.EAST);
+    previewShell.add(prevHead, BorderLayout.NORTH);
+
+    JComponent miniApp = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth(), h = getHeight();
+        Color bg = chosen[0], side = chosen[1], surf = chosen[2], acc = chosen[3], acc2 = chosen[4], txt = chosen[5];
+        Color muted = Theme.blend(bg, txt, 0.60f);
+
+        Shape frameShape = new RoundRectangle2D.Float(1, 1, w - 2, h - 2, 18, 18);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(frameShape);
+
+        // Background canvas
+        a.setColor(bg);
+        a.fillRect(0, 0, w, h);
+
+        // Miniature sidebar
+        int sw = 68;
+        a.setColor(side);
+        a.fillRect(0, 0, sw, h);
+        a.setColor(Theme.alpha(txt, 22));
+        a.drawLine(sw, 0, sw, h);
+        // Sidebar brand dot + nav pills
+        a.setColor(acc);
+        a.fillOval(22, 16, 24, 24);
+        a.setColor(isLightColor(acc) ? new Color(16, 18, 24) : Color.WHITE);
+        Theme.drawIcon(a, Theme.Icon.PLAY, 28, 22, 12, isLightColor(acc) ? new Color(16, 18, 24) : Color.WHITE);
+        for (int i = 0; i < 4; i++) {
+          int ny = 58 + i * 32;
+          if (i == 0) {
+            a.setColor(Theme.alpha(acc, 42));
+            a.fillRoundRect(10, ny, sw - 20, 24, 12, 12);
+            a.setColor(acc);
+            a.fillRoundRect(4, ny + 4, 3, 16, 3, 3);
+          }
+          a.setColor(i == 0 ? acc : Theme.alpha(txt, 110));
+          a.fillRoundRect(20, ny + 8, sw - 40, 8, 4, 4);
+        }
+
+        // Main area: title bar + Hero banner
+        int mx = sw + 16;
+        int mw = w - mx - 16;
+        String tName = nameField.getText().trim().isEmpty() ? "My Cosmic Theme" : nameField.getText().trim();
+        a.setFont(Theme.font(Font.BOLD, 12.5f));
+        a.setColor(txt);
+        a.drawString(ellipsize(tName, a.getFontMetrics(), mw - 60), mx, 28);
+        // Secondary accent chip top-right
+        a.setColor(Theme.alpha(acc2, 55));
+        a.fillRoundRect(w - 64, 14, 48, 20, 10, 10);
+        a.setFont(Theme.font(Font.BOLD, 9.5f));
+        a.setColor(acc2);
+        a.drawString("4K HDR", w - 58, 27);
+
+        // Hero card
+        int hy = 42, hh = 112;
+        Shape heroShape = new RoundRectangle2D.Float(mx, hy, mw, hh, 14, 14);
+        a.setPaint(new GradientPaint(mx, hy, Theme.blend(surf, acc2, 0.22f), mx + mw, hy + hh, surf));
+        a.fill(heroShape);
+        a.setColor(Theme.alpha(txt, 24));
+        a.draw(heroShape);
+
+        a.setFont(Theme.font(Font.BOLD, 16f));
+        a.setColor(txt);
+        a.drawString("Dune: Part Three", mx + 14, hy + 30);
+        a.setFont(Theme.font(Font.PLAIN, 10.5f));
+        a.setColor(muted);
+        a.drawString("2026  •  Sci-Fi  •  IMDb 7.9", mx + 14, hy + 48);
+        a.drawString("Political plots and a galaxy-wide journey.", mx + 14, hy + 64);
+
+        // Primary Accent Play button + Outline chip
+        a.setColor(acc);
+        a.fillRoundRect(mx + 14, hy + 76, 80, 24, 12, 12);
+        a.setColor(isLightColor(acc) ? new Color(16, 18, 24) : Color.WHITE);
+        a.setFont(Theme.font(Font.BOLD, 10.5f));
+        a.drawString("▶  Play", mx + 32, hy + 92);
+        a.setColor(Theme.alpha(txt, 26));
+        a.fillRoundRect(mx + 102, hy + 76, 72, 24, 12, 12);
+        a.setColor(txt);
+        a.drawString("+ Library", mx + 114, hy + 92);
+
+        // Mini poster row underneath
+        int py = hy + hh + 14;
+        int cardW = (mw - 20) / 3;
+        int cardH = h - py - 14;
+        for (int i = 0; i < 3; i++) {
+          int cx = mx + i * (cardW + 10);
+          a.setColor(surf);
+          a.fillRoundRect(cx, py, cardW, cardH, 10, 10);
+          a.setPaint(new GradientPaint(cx, py, Theme.blend(surf, i == 0 ? acc : (i == 1 ? acc2 : muted), 0.30f),
+              cx, py + cardH - 22, surf));
+          a.fillRoundRect(cx + 4, py + 4, cardW - 8, Math.max(20, cardH - 26), 7, 7);
+          if (i == 0) {
+            a.setColor(acc);
+            a.setStroke(new BasicStroke(1.6f));
+            a.drawRoundRect(cx, py, cardW, cardH, 10, 10);
+            a.setStroke(new BasicStroke(1f));
+          }
+          a.setColor(txt);
+          a.fillRoundRect(cx + 6, py + cardH - 16, (int) (cardW * 0.65), 6, 3, 3);
+        }
+        a.dispose();
+
+        g2.setColor(Theme.BORDER_STRONG);
+        g2.draw(frameShape);
+        g2.dispose();
+      }
+    };
+    miniApp.setPreferredSize(Theme.dim(374, 276));
+    previewShell.add(miniApp, BorderLayout.CENTER);
+
+    JPanel prevFoot = new JPanel(new BorderLayout(8, 0));
+    prevFoot.setOpaque(false);
+    Theme.PillButton autoContrastBtn = new Theme.PillButton("Auto-Fix Text Contrast", Theme.PillButton.Style.GLASS).compact();
+    Theme.PillButton randThemeBtn = new Theme.PillButton("Randomize", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.SPARKLE);
+    prevFoot.add(autoContrastBtn, BorderLayout.WEST);
+    prevFoot.add(randThemeBtn, BorderLayout.EAST);
+    previewShell.add(prevFoot, BorderLayout.SOUTH);
+    leftCol.add(previewShell);
+    leftCol.add(Box.createVerticalStrut(16));
+
+    // Starter Presets card
+    Theme.RoundedPanel presetCard = new Theme.RoundedPanel(22, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    presetCard.setLayout(new BoxLayout(presetCard, BoxLayout.Y_AXIS));
+    presetCard.setBorder(Theme.pad(16, 18, 16, 18));
+    presetCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel presTitle = new JLabel("Starter Palettes");
+    presTitle.setFont(Theme.font(Font.BOLD, 14.5f));
+    presTitle.setForeground(Theme.TEXT);
+    presTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+    presetCard.add(presTitle);
+    presetCard.add(Box.createVerticalStrut(10));
+    JPanel presetFlow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+    presetFlow.setOpaque(false);
+    presetFlow.setBorder(Theme.pad(0, -8, 0, 0));
+    presetFlow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    Runnable refreshStudio = () -> {
+      updatingFields[0] = true;
+      for (int i = 0; i < 6; i++) {
+        if (hexFields[i] != null) hexFields[i].setText(Theme.toHex(chosen[i]));
+        if (swatchBtns[i] != null) swatchBtns[i].repaint();
+      }
+      updatingFields[0] = false;
+      double ratio = contrastRatio(chosen[0], chosen[5]);
+      String grade = ratio >= 7.0 ? "AAA" : ratio >= 4.5 ? "AA" : "Low";
+      contrastBadge.setText(String.format(Locale.ROOT, "Contrast %.1f:1 · %s", ratio, grade));
+      contrastBadge.setForeground(ratio >= 7.0 ? Theme.EMERALD : ratio >= 4.5 ? Theme.GOLD : Theme.DANGER);
+      miniApp.repaint();
+      root.repaint();
+    };
+
+    for (Object[] sp : starterPresets) {
+      String pName = (String) sp[0];
+      Color pBg = (Color) sp[1], pAcc = (Color) sp[4];
+      JButton pb = new JButton(pName) {
+        private boolean hov;
+        {
+          addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { hov = true; repaint(); }
+            @Override public void mouseExited(MouseEvent e) { hov = false; repaint(); }
+          });
+        }
+        @Override protected void paintComponent(Graphics g) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+          int w = getWidth(), h = getHeight();
+          g2.setColor(hov ? Theme.SURFACE_ALT : Theme.alpha(Theme.TEXT, 14));
+          g2.fillRoundRect(0, 0, w, h, h, h);
+          g2.setColor(Theme.BORDER);
+          g2.drawRoundRect(0, 0, w - 1, h - 1, h, h);
+          g2.setColor(pBg);
+          g2.fillOval(8, (h - 16) / 2, 16, 16);
+          g2.setColor(pAcc);
+          g2.fillOval(16, (h - 12) / 2, 12, 12);
+          g2.setFont(getFont());
+          g2.setColor(Theme.TEXT);
+          FontMetrics fm = g2.getFontMetrics();
+          g2.drawString(getText(), 34, (h + fm.getAscent() - fm.getDescent()) / 2f);
+          g2.dispose();
+        }
+        @Override public Dimension getPreferredSize() {
+          FontMetrics fm = getFontMetrics(getFont());
+          return new Dimension(fm.stringWidth(getText()) + 48, Theme.s(32));
+        }
+      };
+      pb.setFont(Theme.font(Font.BOLD, 12f));
+      pb.setContentAreaFilled(false);
+      pb.setBorderPainted(false);
+      pb.setFocusPainted(false);
+      pb.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      pb.addActionListener(e -> {
+        for (int i = 0; i < 6; i++) chosen[i] = (Color) sp[i + 1];
+        if (!"Active".equals(pName)) nameField.setText(pName + " Custom");
+        refreshStudio.run();
+      });
+      presetFlow.add(pb);
+    }
+    presetCard.add(presetFlow);
+    leftCol.add(presetCard);
+
+    autoContrastBtn.addActionListener(e -> {
+      chosen[5] = isLightColor(chosen[0]) ? new Color(0x0F172A) : new Color(0xF8FAFC);
+      refreshStudio.run();
+    });
+    randThemeBtn.addActionListener(e -> {
+      java.util.Random r = new java.util.Random();
+      float hue = r.nextFloat();
+      boolean light = r.nextInt(5) == 0;
+      if (light) {
+        chosen[0] = Color.getHSBColor(hue, 0.08f, 0.96f);
+        chosen[1] = Color.getHSBColor(hue, 0.12f, 0.91f);
+        chosen[2] = Color.WHITE;
+        chosen[3] = Color.getHSBColor(hue, 0.78f, 0.78f);
+        chosen[4] = Color.getHSBColor((hue + 0.14f) % 1f, 0.70f, 0.75f);
+        chosen[5] = new Color(0x0F172A);
+      } else {
+        chosen[0] = Color.getHSBColor(hue, 0.36f, 0.09f);
+        chosen[1] = Color.getHSBColor(hue, 0.34f, 0.13f);
+        chosen[2] = Color.getHSBColor(hue, 0.30f, 0.18f);
+        chosen[3] = Color.getHSBColor((hue + 0.12f) % 1f, 0.78f, 0.94f);
+        chosen[4] = Color.getHSBColor((hue + 0.55f) % 1f, 0.70f, 0.88f);
+        chosen[5] = new Color(0xF8FAFC);
+      }
+      refreshStudio.run();
+    });
+
+    // ---- RIGHT COLUMN: Theme Name + 6 Color Role Studio Cards ----
+    JPanel rightCol = new JPanel();
+    rightCol.setOpaque(false);
+    rightCol.setLayout(new BoxLayout(rightCol, BoxLayout.Y_AXIS));
+
+    Theme.RoundedPanel nameCard = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    nameCard.setLayout(new BoxLayout(nameCard, BoxLayout.Y_AXIS));
+    nameCard.setBorder(Theme.pad(14, 18, 16, 18));
+    nameCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel nLbl = new JLabel("Theme Name");
+    nLbl.setFont(Theme.font(Font.BOLD, 14f));
+    nLbl.setForeground(Theme.TEXT);
+    nLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+    nameCard.add(nLbl);
+    nameCard.add(Box.createVerticalStrut(8));
+    Theme.RoundedPanel nameWrap = new Theme.RoundedPanel(12, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
+    nameWrap.setLayout(new BorderLayout());
+    nameWrap.setBorder(Theme.pad(9, 14, 9, 14));
+    nameWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+    nameWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(44)));
+    nameField.setOpaque(false);
+    nameField.setBorder(BorderFactory.createEmptyBorder());
+    nameField.setForeground(Theme.TEXT);
+    nameField.setCaretColor(Theme.GOLD);
+    nameField.setFont(Theme.font(Font.BOLD, 15f));
+    nameField.getDocument().addDocumentListener(new DocumentListener() {
+      @Override public void insertUpdate(DocumentEvent e) { miniApp.repaint(); }
+      @Override public void removeUpdate(DocumentEvent e) { miniApp.repaint(); }
+      @Override public void changedUpdate(DocumentEvent e) { miniApp.repaint(); }
+    });
+    nameWrap.add(nameField, BorderLayout.CENTER);
+    nameCard.add(nameWrap);
+    nameCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, nameCard.getPreferredSize().height + 6));
+    rightCol.add(nameCard);
+    rightCol.add(Box.createVerticalStrut(12));
+
+    JPanel rolesGrid = new JPanel(new GridLayout(0, 2, 12, 12));
+    rolesGrid.setOpaque(false);
+    rolesGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+    for (int i = 0; i < 6; i++) {
       final int idx = i;
-      form.add(new JLabel(labels[i] + ":"));
-      JButton pick = new JButton(Theme.toHex(chosen[idx]));
-      pick.setBackground(chosen[idx]);
-      pick.setForeground(isLightColor(chosen[idx]) ? new Color(11, 19, 43) : Color.WHITE);
-      pick.addActionListener(e -> {
-        Color picked = JColorChooser.showDialog(dlg, "Pick " + labels[idx], chosen[idx]);
-        if (picked != null) {
-          chosen[idx] = picked;
-          pick.setText(Theme.toHex(picked));
-          pick.setBackground(picked);
-          pick.setForeground(isLightColor(picked) ? new Color(11, 19, 43) : Color.WHITE);
+      Theme.RoundedPanel rc = new Theme.RoundedPanel(18, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+      rc.setLayout(new BoxLayout(rc, BoxLayout.Y_AXIS));
+      rc.setBorder(Theme.pad(14, 16, 14, 16));
+
+      JPanel topRow = new JPanel(new BorderLayout(10, 0));
+      topRow.setOpaque(false);
+      topRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+      JComponent swatch = new JComponent() {
+        @Override protected void paintComponent(Graphics g) {
+          Graphics2D g2 = (Graphics2D) g.create();
+          Theme.enableAA(g2);
+          g2.setColor(chosen[idx]);
+          g2.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 12, 12);
+          g2.setColor(Theme.alpha(Theme.TEXT, 75));
+          g2.drawRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 12, 12);
+          g2.dispose();
+        }
+      };
+      swatch.setPreferredSize(Theme.dim(38, 38));
+      swatch.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      swatch.setToolTipText("Click to open colour picker for " + roleNames[idx]);
+      swatch.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent e) {
+          Color p = JColorChooser.showDialog(root, "Pick " + roleNames[idx], chosen[idx]);
+          if (p != null) {
+            chosen[idx] = p;
+            refreshStudio.run();
+          }
         }
       });
-      form.add(pick);
-    }
+      swatchBtns[idx] = swatch;
 
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+      JPanel info = new JPanel();
+      info.setOpaque(false);
+      info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+      JLabel rn = new JLabel(roleNames[idx]);
+      rn.setFont(Theme.font(Font.BOLD, 13.5f));
+      rn.setForeground(Theme.TEXT);
+      JLabel rh = new JLabel(roleHints[idx]);
+      rh.setFont(Theme.font(Font.PLAIN, 11.5f));
+      rh.setForeground(Theme.TEXT_MUTED);
+      info.add(rn);
+      info.add(rh);
+
+      JTextField hex = new JTextField(Theme.toHex(chosen[idx]), 7);
+      hex.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
+      hex.setForeground(Theme.TEXT);
+      hex.setBackground(Theme.SURFACE_ALT);
+      hex.setCaretColor(Theme.GOLD);
+      hex.setBorder(BorderFactory.createCompoundBorder(
+          BorderFactory.createLineBorder(Theme.BORDER, 1, true), Theme.pad(4, 7, 4, 7)));
+      hex.getDocument().addDocumentListener(new DocumentListener() {
+        private void parse() {
+          if (updatingFields[0]) return;
+          String t = hex.getText().trim();
+          if (t.matches("^#?[0-9A-Fa-f]{6}$")) {
+            String clean = t.startsWith("#") ? t : ("#" + t);
+            chosen[idx] = Color.decode(clean);
+            swatch.repaint();
+            double ratio = contrastRatio(chosen[0], chosen[5]);
+            String grade = ratio >= 7.0 ? "AAA" : ratio >= 4.5 ? "AA" : "Low";
+            contrastBadge.setText(String.format(Locale.ROOT, "Contrast %.1f:1 · %s", ratio, grade));
+            contrastBadge.setForeground(ratio >= 7.0 ? Theme.EMERALD : ratio >= 4.5 ? Theme.GOLD : Theme.DANGER);
+            miniApp.repaint();
+            root.repaint();
+          }
+        }
+        @Override public void insertUpdate(DocumentEvent e) { parse(); }
+        @Override public void removeUpdate(DocumentEvent e) { parse(); }
+        @Override public void changedUpdate(DocumentEvent e) { parse(); }
+      });
+      hexFields[idx] = hex;
+
+      topRow.add(swatch, BorderLayout.WEST);
+      topRow.add(info, BorderLayout.CENTER);
+      topRow.add(hex, BorderLayout.EAST);
+      rc.add(topRow);
+      rc.add(Box.createVerticalStrut(10));
+
+      JPanel miniSwatches = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+      miniSwatches.setOpaque(false);
+      miniSwatches.setBorder(Theme.pad(0, -7, 0, 0));
+      miniSwatches.setAlignmentX(Component.LEFT_ALIGNMENT);
+      for (String sh : roleQuickSwatches[idx]) {
+        Color sc = Color.decode(sh);
+        JComponent dot = new JComponent() {
+          @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            Theme.enableAA(g2);
+            boolean sel = sc.getRGB() == chosen[idx].getRGB();
+            g2.setColor(sc);
+            g2.fillOval(2, 2, 20, 20);
+            g2.setColor(sel ? Theme.GOLD : Theme.alpha(Theme.TEXT, 65));
+            g2.setStroke(new BasicStroke(sel ? 2.2f : 1f));
+            g2.drawOval(1, 1, 22, 22);
+            g2.dispose();
+          }
+        };
+        dot.setPreferredSize(Theme.dim(24, 24));
+        dot.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        dot.setToolTipText(sh);
+        dot.addMouseListener(new MouseAdapter() {
+          @Override public void mouseClicked(MouseEvent e) {
+            chosen[idx] = sc;
+            refreshStudio.run();
+            rolesGrid.repaint();
+          }
+        });
+        miniSwatches.add(dot);
+      }
+      rc.add(miniSwatches);
+      rolesGrid.add(rc);
+    }
+    rightCol.add(rolesGrid);
+
+    JPanel studio = new JPanel(new BorderLayout(24, 0));
+    studio.setOpaque(false);
+    JPanel leftWrap = new JPanel(new BorderLayout());
+    leftWrap.setOpaque(false);
+    leftWrap.add(leftCol, BorderLayout.NORTH);
+    studio.add(leftWrap, BorderLayout.WEST);
+    studio.add(rightCol, BorderLayout.CENTER);
+
+    JScrollPane scroll = Theme.modernScroll(studio, false);
+    root.add(scroll, BorderLayout.CENTER);
+
+    // Footer
+    JPanel footer = new JPanel(new BorderLayout());
     footer.setOpaque(false);
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE);
-    cancel.addActionListener(e -> dlg.dispose());
-    Theme.PillButton save = new Theme.PillButton("Save & Apply", Theme.PillButton.Style.PRIMARY_GOLD);
+    footer.setBorder(Theme.pad(16, 0, 0, 0));
+    Theme.PillButton resetBtn = new Theme.PillButton("Reset to Active", Theme.PillButton.Style.OUTLINE).compact();
+    resetBtn.addActionListener(e -> {
+      chosen[0] = Theme.BG; chosen[1] = Theme.SIDEBAR; chosen[2] = Theme.SURFACE;
+      chosen[3] = Theme.GOLD; chosen[4] = Theme.INDIGO; chosen[5] = Theme.TEXT;
+      refreshStudio.run();
+    });
+    footer.add(resetBtn, BorderLayout.WEST);
+
+    JPanel rightFoot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    rightFoot.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton(I18n.t("Cancel"), Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> goBack.run());
+    Theme.PillButton save = new Theme.PillButton("Save & Apply Theme", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.CHECK);
     save.addActionListener(e -> {
       String rawName = sanitizeProfileName(nameField.getText());
-      if (rawName.isEmpty()) {
-        showError("Please enter a theme name.");
-        return;
-      }
-      String id = "custom-" + rawName.toLowerCase().replaceAll("[^a-z0-9]+", "-");
+      if (rawName.isEmpty()) { showError("Please enter a theme name."); nameField.requestFocusInWindow(); return; }
+      String id = "custom-" + rawName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
       Color muted = Theme.blend(chosen[0], chosen[5], 0.62f);
       Theme.Palette custom = new Theme.Palette(
           id, rawName, chosen[0], chosen[1], chosen[2], chosen[3], chosen[4], chosen[5], muted, false
@@ -11313,19 +13748,44 @@ public final class CosmiStream {
         Theme.applyPalette(custom);
         prefs.setProperty("ui.theme", custom.id());
         savePrefs();
-        dlg.dispose();
         showShell();
+        openSettingsSection("Themes");
       } catch (IOException ex) {
         showError("Could not save custom theme:\n" + ex.getMessage());
       }
     });
-    footer.add(cancel);
-    footer.add(save);
-
-    root.add(form, BorderLayout.CENTER);
+    rightFoot.add(cancel);
+    rightFoot.add(save);
+    footer.add(rightFoot, BorderLayout.EAST);
     root.add(footer, BorderLayout.SOUTH);
-    dlg.setContentPane(root);
-    dlg.setVisible(true);
+
+    refreshStudio.run();
+    root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "themeStudioBack");
+    root.getActionMap().put("themeStudioBack", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { goBack.run(); }
+    });
+
+    putPage(root, "ThemeStudio");
+    detailsItemId = null;
+    customPage = true;
+    jellyfin.invalidate();
+    pageCards.show(pageHost, "ThemeStudio");
+    pageHost.revalidate();
+    pageHost.repaint();
+  }
+
+  private static double relLuminance(Color c) {
+    double[] rgb = {c.getRed() / 255.0, c.getGreen() / 255.0, c.getBlue() / 255.0};
+    for (int i = 0; i < 3; i++) {
+      rgb[i] = rgb[i] <= 0.03928 ? (rgb[i] / 12.92) : Math.pow((rgb[i] + 0.055) / 1.055, 2.4);
+    }
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+
+  private static double contrastRatio(Color a, Color b) {
+    double l1 = relLuminance(a), l2 = relLuminance(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   }
 
   private void openImportThemeDialog() {
@@ -11926,6 +14386,26 @@ public final class CosmiStream {
 
   private static final java.util.regex.Pattern SIZE_P = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s?(GB|MB|GiB|MiB)", java.util.regex.Pattern.CASE_INSENSITIVE);
   private static final java.util.regex.Pattern SEEDS_P = java.util.regex.Pattern.compile("\uD83D\uDC64\\s*(\\d+)");
+  /** Resolution tabs of the source picker, best first ("Other" = no resolution in the name). */
+  static final List<String> RESOLUTIONS = List.of("4K", "1440p", "1080p", "720p", "SD", "Other");
+  private static final java.util.regex.Pattern RES_4K = java.util.regex.Pattern.compile("(?i)\\b(2160p|4k|uhd)\\b");
+  private static final java.util.regex.Pattern RES_1440 = java.util.regex.Pattern.compile("(?i)\\b(1440p|2k)\\b");
+  private static final java.util.regex.Pattern RES_1080 = java.util.regex.Pattern.compile("(?i)\\b(1080p|1080i|fhd)\\b");
+  private static final java.util.regex.Pattern RES_720 = java.util.regex.Pattern.compile("(?i)\\b720p\\b");
+  private static final java.util.regex.Pattern RES_SD = java.util.regex.Pattern.compile("(?i)\\b(576p|540p|480p|360p|240p|sd|dvdrip|dvdscr|dvd)\\b");
+
+  /** Which resolution tab a stream belongs to, from its quality, title and details text (Kodi / CloudStream too). */
+  static String resolutionOf(MediaCatalog.StreamSource s) {
+    String t = (s.quality() == null ? "" : s.quality()) + " " + (s.title() == null ? "" : s.title()) + " "
+        + (s.details() == null ? "" : s.details());
+    if (RES_4K.matcher(t).find()) return "4K";
+    if (RES_1440.matcher(t).find()) return "1440p";
+    if (RES_1080.matcher(t).find()) return "1080p";
+    if (RES_720.matcher(t).find()) return "720p";
+    if (RES_SD.matcher(t).find()) return "SD";
+    return "Other";
+  }
+
   private static final java.util.regex.Pattern RES_P = java.util.regex.Pattern.compile("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 
   /** Maps an add-on stream to the Details list row (name/title lines carry quality, size and seeders). */
@@ -11959,6 +14439,37 @@ public final class CosmiStream {
    * Fetches torrent metadata, buffers the start of the file, then plays it in mpv via the loopback server.
    * {@code ctx} (may be null) is the playback context, e.g. Continue watching bookkeeping.
    */
+  /** A {@code magnet:} link as a torrent stream (hex info hash, its trackers), or null when it isn't one. */
+  static StremioAddons.Stream magnetStream(String url, String addon, String title) {
+    if (url == null || !url.regionMatches(true, 0, "magnet:", 0, 7)) return null;
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)xt=urn:btih:([0-9a-f]{40}|[a-z2-7]{32})").matcher(url);
+    if (!m.find()) return null;
+    String hash = m.group(1);
+    if (hash.length() == 32) { // base32 -> hex
+      String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      StringBuilder hex = new StringBuilder();
+      long buf = 0;
+      int bits = 0;
+      for (char c : hash.toUpperCase(Locale.ROOT).toCharArray()) {
+        buf = (buf << 5) | alphabet.indexOf(c);
+        bits += 5;
+        while (bits >= 8) {
+          bits -= 8;
+          hex.append(String.format(Locale.ROOT, "%02x", (buf >> bits) & 0xff));
+        }
+      }
+      hash = hex.toString();
+    }
+    List<String> trackers = new ArrayList<>();
+    for (String part : url.substring(url.indexOf('?') + 1).split("&")) {
+      if (part.startsWith("tr=")) {
+        trackers.add("tracker:" + java.net.URLDecoder.decode(part.substring(3), java.nio.charset.StandardCharsets.UTF_8));
+      }
+    }
+    String name = addon == null ? "Torrent" : addon;
+    return new StremioAddons.Stream(name, name, title == null ? "" : title, null, hash.toLowerCase(Locale.ROOT), null, trackers);
+  }
+
   private void playTorrent(String title, StremioAddons.Stream st, PlayerOverlay.Context ctx) {
     if (!TorrentStreamer.isAvailable()) {
       showError("Torrent streaming isn't available on this system.\n"
@@ -11974,110 +14485,196 @@ public final class CosmiStream {
     final int[] bufPct = {0};
     final long animStart = System.nanoTime();
     java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+    PlayerOverlay.Media mediaMeta = ctx == null ? null : ctx.media();
+    String imdbId = mediaMeta == null ? null : mediaMeta.imdbId();
+    String bgUrl = imdbId == null ? null : MediaCatalog.BACKGROUNDS.get(imdbId);
+    String logoUrl = imdbId == null ? null : MediaCatalog.LOGOS.get(imdbId);
+
+    final int starCount = 22;
+    final double[] starX = new double[starCount];
+    final double[] starY = new double[starCount];
+    final double[] starR = new double[starCount];
+    final double[] starSpd = new double[starCount];
+    final double[] starPh = new double[starCount];
+    java.util.Random starRnd = new java.util.Random((title == null ? 0 : title.hashCode()) * 31L + 7919L);
+    for (int i = 0; i < starCount; i++) {
+      starX[i] = starRnd.nextDouble();
+      starY[i] = starRnd.nextDouble();
+      starR[i] = 0.9 + starRnd.nextDouble() * 1.7;
+      starSpd[i] = 0.012 + starRnd.nextDouble() * 0.022;
+      starPh[i] = starRnd.nextDouble() * Math.PI * 2.0;
+    }
 
     JPanel body = new JPanel(new BorderLayout()) {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         int w = getWidth(), h = getHeight();
-        // Cinema backdrop with deep radial vignette
-        g2.setColor(new Color(9, 11, 18));
+        double elapsed = (System.nanoTime() - animStart) / 1_000_000_000.0;
+        double breath = 0.5 + 0.5 * Math.sin(elapsed * 1.9);
+
+        // 1) Deep cosmic background + breathing backdrop image
+        g2.setColor(new Color(8, 10, 18));
         g2.fillRect(0, 0, w, h);
-        float phase = ((System.nanoTime() - animStart) / 1_000_000_000f) / 2.4f;
-        float pMod = phase - (float) Math.floor(phase);
-        float breath = (float) (0.5 + 0.5 * Math.sin(pMod * 2.0 * Math.PI));
-
-        int cx = w / 2;
-        int cy = h / 2 - 42;
-        float baseR = 46f;
-        float maxR = 72f;
-
-        // Soft pulsing center aura
-        g2.setPaint(new RadialGradientPaint(cx, cy, maxR * 1.45f,
-            new float[]{0f, 1f},
-            new Color[]{Theme.alpha(Theme.GOLD, (int) (55 + 45 * breath)), Theme.alpha(Theme.GOLD, 0)}));
-        g2.fillOval((int) (cx - maxR * 1.45f), (int) (cy - maxR * 1.45f),
-            (int) (maxR * 2.9f), (int) (maxR * 2.9f));
-
-        // Staggered concentric sonar pulse rings
-        for (int i = 0; i < 2; i++) {
-          float rp = (pMod + i * 0.5f) % 1f;
-          float rr = baseR + (maxR - baseR) * rp;
-          int a = Math.max(0, Math.min(255, (int) ((1f - rp) * (1f - rp) * 150f)));
-          g2.setColor(Theme.alpha(Theme.GOLD, a));
-          g2.setStroke(new BasicStroke(2f));
-          g2.drawOval((int) (cx - rr), (int) (cy - rr), (int) (rr * 2), (int) (rr * 2));
+        BufferedImage bg = bgUrl == null ? null : Artwork.get(bgUrl);
+        if (bg != null) {
+          Graphics2D bi = (Graphics2D) g2.create();
+          bi.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.28f));
+          bi.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+          double zoom = 1.0 + 0.035 * breath;
+          double s = Math.max(w / (double) bg.getWidth(), h / (double) bg.getHeight()) * zoom;
+          int dw = (int) Math.ceil(bg.getWidth() * s);
+          int dh = (int) Math.ceil(bg.getHeight() * s);
+          bi.drawImage(bg, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+          bi.dispose();
         }
 
-        // Base ring track
-        g2.setColor(new Color(255, 255, 255, 44));
-        g2.setStroke(new BasicStroke(3.8f));
-        g2.drawOval((int) (cx - baseR), (int) (cy - baseR), (int) (baseR * 2), (int) (baseR * 2));
+        // 2) Cinema vignette + breathing nebula glow
+        g2.setPaint(new RadialGradientPaint(w / 2f, h / 2f, (float) (Math.hypot(w, h) * 0.6),
+            new float[]{0f, 0.55f, 1f},
+            new Color[]{new Color(8, 10, 18, 90), new Color(8, 10, 18, 210), new Color(5, 6, 11, 248)}));
+        g2.fillRect(0, 0, w, h);
 
-        // Live buffer progress arc
+        double cx = w / 2.0;
+        double cy = h * 0.34;
+        float auraR = (float) (120 + 18 * breath);
+        g2.setPaint(new RadialGradientPaint((float) cx, (float) cy, auraR,
+            new float[]{0f, 0.55f, 1f},
+            new Color[]{Theme.alpha(Theme.GOLD, (int) (46 + 26 * breath)), Theme.alpha(Theme.GOLD, 12), new Color(0, 0, 0, 0)}));
+        g2.fillRect(0, 0, w, h);
+
+        // 3) Drifting starlight dust
+        for (int i = 0; i < starCount; i++) {
+          double sx = ((starX[i] + elapsed * starSpd[i] * 0.35) % 1.0) * w;
+          double sy = ((starY[i] - elapsed * starSpd[i]) % 1.0 + 1.0) % 1.0 * h;
+          double tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 2.2 + starPh[i]));
+          g2.setColor(new Color(255, 252, 240, (int) (tw * 115)));
+          g2.fill(new Ellipse2D.Double(sx - starR[i], sy - starR[i], starR[i] * 2, starR[i] * 2));
+        }
+
+        // 4) Dual-orbit Cosmic Aperture Emblem
+        double outerR = 54.0;
+        double innerR = 40.0;
+        g2.setColor(new Color(255, 255, 255, 34));
+        g2.setStroke(new BasicStroke(1.2f));
+        g2.draw(new Ellipse2D.Double(cx - outerR, cy - outerR, outerR * 2, outerR * 2));
+
+        Graphics2D gOuter = (Graphics2D) g2.create();
+        gOuter.rotate(-elapsed * 0.65, cx, cy);
+        gOuter.setColor(Theme.alpha(Theme.GOLD_BRIGHT, 115));
+        gOuter.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{9f, 16f}, 0f));
+        gOuter.draw(new Ellipse2D.Double(cx - outerR, cy - outerR, outerR * 2, outerR * 2));
+        gOuter.dispose();
+
+        g2.setColor(new Color(255, 255, 255, 36));
+        g2.setStroke(new BasicStroke(3.2f));
+        g2.draw(new Ellipse2D.Double(cx - innerR, cy - innerR, innerR * 2, innerR * 2));
+
         int pct = Math.max(0, Math.min(100, bufPct[0]));
         if (pct > 0) {
           g2.setColor(Theme.GOLD);
-          g2.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-          g2.drawArc((int) (cx - baseR), (int) (cy - baseR), (int) (baseR * 2), (int) (baseR * 2),
-              90, -(int) Math.round(3.6 * pct));
+          g2.setStroke(new BasicStroke(3.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+          g2.draw(new java.awt.geom.Arc2D.Double(cx - innerR, cy - innerR, innerR * 2, innerR * 2,
+              90, -3.6 * pct, java.awt.geom.Arc2D.OPEN));
         }
 
-        // Rotating glowing orbital sweep
-        int sweepStart = (int) (-(pMod * 720f) % 360f);
-        g2.setColor(Color.WHITE);
-        g2.setStroke(new BasicStroke(4.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g2.drawArc((int) (cx - baseR), (int) (cy - baseR), (int) (baseR * 2), (int) (baseR * 2),
-            sweepStart, 95);
+        double headDeg = (elapsed * 155.0) % 360.0;
+        for (int seg = 0; seg < 14; seg++) {
+          double t = seg / 14.0;
+          int a = (int) Math.round((1.0 - t) * (1.0 - t) * 235);
+          g2.setColor(Theme.alpha(seg < 3 ? Color.WHITE : Theme.GOLD_BRIGHT, a));
+          g2.setStroke(new BasicStroke((float) (3.8 - t * 2.0), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+          g2.draw(new java.awt.geom.Arc2D.Double(cx - innerR, cy - innerR, innerR * 2, innerR * 2,
+              -(headDeg - seg * 7.5), 8.5, java.awt.geom.Arc2D.OPEN));
+        }
+        double headRad = Math.toRadians(headDeg);
+        double hx = cx + innerR * Math.cos(headRad);
+        double hy = cy + innerR * Math.sin(headRad);
+        g2.setPaint(new RadialGradientPaint((float) hx, (float) hy, 11f,
+            new float[]{0f, 0.45f, 1f},
+            new Color[]{Color.WHITE, Theme.alpha(Theme.GOLD_BRIGHT, 150), new Color(0, 0, 0, 0)}));
+        g2.fill(new Ellipse2D.Double(hx - 11, hy - 11, 22, 22));
 
-        // Percentage inside ring
         if (pct > 0) {
           String pctStr = pct + "%";
           g2.setFont(Theme.font(Font.BOLD, 17f));
           FontMetrics pfm = g2.getFontMetrics();
           g2.setColor(Color.WHITE);
-          g2.drawString(pctStr, cx - pfm.stringWidth(pctStr) / 2, cy + (pfm.getAscent() - pfm.getDescent()) / 2);
+          g2.drawString(pctStr, (float) (cx - pfm.stringWidth(pctStr) / 2.0), (float) (cy + (pfm.getAscent() - pfm.getDescent()) / 2.0));
+        } else {
+          double pSize = 22.0 * (0.94 + 0.09 * breath);
+          Theme.drawIcon(g2, Theme.Icon.PLAY, cx - pSize * 0.42, cy - pSize * 0.5, pSize,
+              new Color(255, 255, 255, (int) (195 + 60 * breath)));
         }
 
-        // Breathing Stremio-style title
-        int titleAlpha = (int) ((0.62f + 0.38f * breath) * 255f);
-        g2.setFont(Theme.font(Font.BOLD, 22f));
-        FontMetrics tfm = g2.getFontMetrics();
-        String shownTitle = title == null ? "" : title;
-        if (tfm.stringWidth(shownTitle) > w - 64 && shownTitle.length() > 36) {
-          shownTitle = shownTitle.substring(0, 35) + "\u2026";
+        // 5) Title Logo or breathing cinema title
+        double yCur = cy + outerR + 18;
+        BufferedImage logo = logoUrl == null ? null : trimmed(Artwork.get(logoUrl));
+        if (logo != null) {
+          double ls = Math.min(260.0 / logo.getWidth(), 50.0 / logo.getHeight());
+          int lw = (int) Math.round(logo.getWidth() * ls);
+          int lh = (int) Math.round(logo.getHeight() * ls);
+          Graphics2D lg = (Graphics2D) g2.create();
+          lg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (0.76 + 0.24 * breath)));
+          lg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+          lg.drawImage(logo, (int) Math.round(cx - lw / 2.0), (int) Math.round(yCur), lw, lh, null);
+          lg.dispose();
+          yCur += lh + 10;
+        } else {
+          g2.setFont(Theme.tracked(Font.BOLD, 21f, -0.01f));
+          FontMetrics tfm = g2.getFontMetrics();
+          String shownTitle = ellipsize(title == null ? "" : title, tfm, w - 72);
+          g2.setColor(new Color(255, 255, 255, (int) (190 + 65 * breath)));
+          g2.drawString(shownTitle, (float) (cx - tfm.stringWidth(shownTitle) / 2.0), (float) (yCur + tfm.getAscent()));
+          yCur += tfm.getHeight() + 8;
         }
-        g2.setColor(new Color(255, 255, 255, Math.max(0, Math.min(255, titleAlpha))));
-        g2.drawString(shownTitle, cx - tfm.stringWidth(shownTitle) / 2, cy + 84);
 
-        // Stage & live stats line
-        g2.setFont(Theme.font(Font.PLAIN, 13.5f));
-        FontMetrics sfm = g2.getFontMetrics();
+        // 6) Frosted status capsule + shimmer sweep bar
         String stLine = stageText[0] == null ? "" : stageText[0];
-        g2.setColor(new Color(255, 255, 255, 195));
-        g2.drawString(stLine, cx - sfm.stringWidth(stLine) / 2, cy + 112);
+        g2.setFont(Theme.font(Font.BOLD, 13.5f));
+        FontMetrics sfm = g2.getFontMetrics();
+        int pillW = Math.max(300, Math.min(w - 64, sfm.stringWidth(stLine) + 64));
+        int pillH = 54;
+        double px = cx - pillW / 2.0;
+        double py = yCur + 4;
+        g2.setColor(new Color(16, 19, 30, 195));
+        g2.fill(new RoundRectangle2D.Double(px, py, pillW, pillH, 16, 16));
+        g2.setColor(new Color(255, 255, 255, 42));
+        g2.setStroke(new BasicStroke(1.1f));
+        g2.draw(new RoundRectangle2D.Double(px + 0.5, py + 0.5, pillW - 1, pillH - 1, 16, 16));
 
-        // Shimmer progress bar
-        int bw = 260, bh = 4, bx = cx - bw / 2, by = cy + 128;
-        g2.setColor(new Color(255, 255, 255, 50));
-        g2.fillRoundRect(bx, by, bw, bh, bh, bh);
+        String shownSt = ellipsize(stLine, sfm, pillW - 44);
+        double stX = cx - (sfm.stringWidth(shownSt) + 14) / 2.0;
+        double stY = py + 24;
+        g2.setColor(Theme.alpha(Theme.GOLD_BRIGHT, (int) (145 + 110 * breath)));
+        g2.fill(new Ellipse2D.Double(stX, stY - 8, 7, 7));
+        g2.setColor(Color.WHITE);
+        g2.drawString(shownSt, (float) (stX + 13), (float) stY);
+
+        double barW = pillW - 40;
+        double barH = 4.0;
+        double bx = cx - barW / 2.0;
+        double by = py + pillH - 14;
+        Shape track = new RoundRectangle2D.Double(bx, by, barW, barH, barH, barH);
+        g2.setColor(new Color(255, 255, 255, 44));
+        g2.fill(track);
+        Graphics2D bg2 = (Graphics2D) g2.create();
+        bg2.clip(track);
         if (pct > 0) {
-          int fw = Math.max(bh, (int) (bw * (pct / 100.0)));
-          g2.setColor(Theme.GOLD);
-          g2.fillRoundRect(bx, by, fw, bh, bh, bh);
+          bg2.setColor(Theme.GOLD);
+          bg2.fill(new RoundRectangle2D.Double(bx, by, Math.max(barH, barW * (pct / 100.0)), barH, barH, barH));
         }
-        float bandW = bw * 0.36f;
-        float sx = bx - bandW + (bw + bandW * 2f) * ((pMod * 1.5f) % 1f);
-        Shape oldClip = g2.getClip();
-        g2.setClip(new java.awt.geom.RoundRectangle2D.Float(bx, by, bw, bh, bh, bh));
-        g2.setPaint(new LinearGradientPaint(sx, 0, sx + bandW, 0,
+        double bandW = barW * 0.36;
+        double sx = bx - bandW + (barW + bandW * 2.0) * ((elapsed * 0.65) % 1.0);
+        bg2.setPaint(new LinearGradientPaint((float) sx, (float) by, (float) (sx + bandW), (float) by,
             new float[]{0f, 0.5f, 1f},
-            new Color[]{new Color(255, 255, 255, 0), new Color(255, 255, 255, 190), new Color(255, 255, 255, 0)}));
-        g2.fillRect(bx, by, bw, bh);
-        g2.setClip(oldClip);
+            new Color[]{new Color(255, 255, 255, 0), new Color(255, 255, 255, 210), new Color(255, 255, 255, 0)}));
+        bg2.fillRect((int) bx, (int) by, (int) Math.ceil(barW), (int) Math.ceil(barH));
+        bg2.dispose();
 
-        g2.setColor(Theme.BORDER_STRONG);
-        g2.setStroke(new BasicStroke(1f));
+        g2.setColor(Theme.alpha(Color.WHITE, 46));
+        g2.setStroke(new BasicStroke(1.2f));
         g2.drawRect(0, 0, w - 1, h - 1);
         g2.dispose();
       }
@@ -12101,7 +14698,7 @@ public final class CosmiStream {
     foot.add(cancel);
     body.add(foot, BorderLayout.SOUTH);
     dlg.setContentPane(body);
-    dlg.setSize(540, 340);
+    dlg.setSize(580, 380);
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> { cancelled.set(true); closeDlg.run(); },
         KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -12121,8 +14718,16 @@ public final class CosmiStream {
     Thread worker = new Thread(() -> {
       TorrentStreamer.Stream ts = null;
       try {
-        ts = TorrentStreamer.open(TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(),
-            seed, false, 60, say, cancelled::get);
+        PlayerOverlay.Media m = ctx == null ? null : ctx.media();
+        if (m != null && m.season() != null && m.episode() != null) {
+          TorrentStreamer.EPISODE_HINT.set(new int[]{m.season(), m.episode()}); // season packs: that episode
+        }
+        try {
+          ts = TorrentStreamer.open(TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(),
+              seed, false, 60, say, cancelled::get);
+        } finally {
+          TorrentStreamer.EPISODE_HINT.remove();
+        }
         long started = System.currentTimeMillis();
         while (!cancelled.get()) {
           TorrentStreamer.Stats s = ts.stats();
@@ -12160,7 +14765,10 @@ public final class CosmiStream {
         String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         SwingUtilities.invokeLater(() -> {
           closeDlg.run();
-          if (!cancelled.get()) showError("Couldn't start the torrent:\n" + msg);
+          if (cancelled.get()) return;
+          // No peers / metadata timeout: try the next source of the list before reporting the error.
+          if (ctx != null && st.infoHash() != null && st.infoHash().equals(playingStreamKey) && playNextStreamAfterFailure()) return;
+          showError("Couldn't start the torrent:\n" + msg);
         });
       } catch (LinkageError ex) {
         if (ts != null) ts.close();
@@ -12424,6 +15032,9 @@ public final class CosmiStream {
     String sub = (files.size() > 1 ? (index + 1) + " of " + files.size() + "  \u00B7  " : "")
         + (dl != null ? "Downloaded" : "Local file") + (parent != null && parent.getFileName() != null ? "  \u00B7  " + parent.getFileName() : "");
     PlayerOverlay.Source src = new PlayerOverlay.Source(path, Map.of(), List.of(), start, "Local file");
+    playingIsDv = isDolbyVisionOrHdr10Plus(p.getFileName() == null ? path : p.getFileName().toString());
+    playingIsDv = playingIsDv && Boolean.parseBoolean(prefs.getProperty("player.dvMode", "true"));
+    playingDvUMedia = false;
     playInApp(title, sub, src, null, localContext(files, index, path, title));
   }
 
@@ -12464,6 +15075,11 @@ public final class CosmiStream {
         boolean finished = ended || (durationSec > 0 && pos / durationSec > 0.95);
         if (pos > 5 || finished) localMedia.savePosition(prof, path, title, pos, durationSec, finished);
         SwingUtilities.invokeLater(() -> {
+          // A finished download of a known title counts as watched, like a finished stream.
+          if (finished && media != null && media.imdbId() != null) {
+            boolean ep = media.season() != null && media.episode() != null && media.season() > 0;
+            setWatched(ep ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.imdbId(), true, !traktOn("scrobble"));
+          }
           if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
           if (pageMap.containsKey("Library") && "Downloaded".equals(libraryTypeFilter)) putPage(buildLibraryPage(), "Library");
         });

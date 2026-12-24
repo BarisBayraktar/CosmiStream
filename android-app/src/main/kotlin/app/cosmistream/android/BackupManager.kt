@@ -51,6 +51,8 @@ object BackupManager {
     }
 
     private fun isSensitiveKey(key: String): Boolean {
+        // Per-profile Library / history keys embed the profile name, which must not trip the word checks below.
+        if (ProfileData.isProfileDataKey(key)) return false
         val k = key.lowercase(Locale.ROOT)
         return k.contains("token") || k.contains("secret") || k.contains("password") ||
             k == "wt_pass" || k == "wt.pass" || k.endsWith("_pass") || k.endsWith(".pass") ||
@@ -62,6 +64,47 @@ object BackupManager {
 
     private const val MAX_EMBEDDED_KODI_ZIP_BYTES = 16 * 1024 * 1024
 
+    /** Android profile photo files: "p_" + hex hash of the lower-case profile name (see avatarFile in the activity). */
+    private const val AVATAR_DIR = "avatars"
+    private val AVATAR_NAME = Regex("p_[0-9a-f]{1,8}\\.png")
+    private const val MAX_AVATAR_BYTES = 2L * 1024 * 1024
+
+    /** PNG or JPEG signature (the avatar decoder reads either, whatever the file extension). */
+    private fun isImage(b: ByteArray): Boolean {
+        val png = b.size > 8 && (b[0].toInt() and 0xff) == 0x89 && b[1] == 'P'.code.toByte() &&
+            b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()
+        val jpeg = b.size > 3 && (b[0].toInt() and 0xff) == 0xFF && (b[1].toInt() and 0xff) == 0xD8 && (b[2].toInt() and 0xff) == 0xFF
+        return png || jpeg
+    }
+
+    /**
+     * Restores the backup's "avatars" (name -> base64). Only Android names are written (Desktop's own names are
+     * ignored), and only PNG / JPEG data up to 2 MB; anything else is skipped quietly.
+     */
+    private fun restoreAvatars(context: Context, root: JSONObject) {
+        val avatars = root.optJSONObject("avatars") ?: return
+        val dir = File(context.filesDir, AVATAR_DIR)
+        val keys = avatars.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            if (!AVATAR_NAME.matches(name)) continue
+            val b64 = avatars.opt(name) as? String ?: continue
+            // Base64 of 2 MB is ~2.8 MB of text: reject oversized entries before decoding them.
+            if (b64.length > MAX_AVATAR_BYTES * 4 / 3 + 16) continue
+            val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.DEFAULT) }.getOrNull() ?: continue
+            if (bytes.size > MAX_AVATAR_BYTES || !isImage(bytes)) continue
+            runCatching {
+                if (!dir.isDirectory) dir.mkdirs()
+                val target = File(dir, name)
+                // Belt and braces: the regex already rules out separators and "..".
+                if (target.parentFile?.canonicalPath != dir.canonicalPath) return@runCatching
+                val tmp = File(dir, "$name.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(target)) { target.delete(); if (!tmp.renameTo(target)) tmp.delete() }
+            }
+        }
+    }
+
     fun createBackupJson(prefs: SharedPreferences, appVersion: String, context: Context? = null): String {
         val root = JSONObject()
         root.put("format", FORMAT)
@@ -71,8 +114,9 @@ object BackupManager {
         root.put("createdAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
 
         val profiles = prefs.getStringSet("profiles", emptySet()).orEmpty().sorted()
-        val library = prefs.getStringSet("library_ids", emptySet()).orEmpty().sorted()
-        val watched = prefs.getStringSet("watched_ids", emptySet()).orEmpty().sorted()
+        // Cross-platform fields carry the active profile's Library / history; androidPrefs has every profile's.
+        val library = prefs.getStringSet(ProfileData.activeKey(prefs, "library_ids"), emptySet()).orEmpty().sorted()
+        val watched = prefs.getStringSet(ProfileData.activeKey(prefs, "watched_ids"), emptySet()).orEmpty().sorted()
         val addons = prefs.getStringSet("custom_addon_urls", emptySet()).orEmpty().sorted()
 
         root.put("activeProfile", prefs.getString("active_profile", "").orEmpty())
@@ -134,6 +178,18 @@ object BackupManager {
                 })
             }
             if (kodiArr.length() > 0) root.put("kodiAddons", kodiArr)
+
+            // Profile photos (filesDir/avatars/p_<hash>.png), name -> base64. Desktop uses the same "avatars" key
+            // with its own file names; each platform restores only names matching its own pattern.
+            val avatars = JSONObject()
+            File(context.filesDir, AVATAR_DIR).listFiles()?.sortedBy { it.name }?.forEach { f ->
+                if (!AVATAR_NAME.matches(f.name) || !f.isFile || f.length() !in 1L..MAX_AVATAR_BYTES) return@forEach
+                runCatching {
+                    val bytes = f.readBytes()
+                    if (isImage(bytes)) avatars.put(f.name, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                }
+            }
+            if (avatars.length() > 0) root.put("avatars", avatars)
         }
 
         val androidPrefs = JSONObject()
@@ -304,6 +360,12 @@ object BackupManager {
             root.optString("activeProfile").takeIf { it.isNotBlank() }?.let { ed.putString("active_profile", it) }
             root.optString("themeId").takeIf { it.isNotBlank() }?.let { ed.putString("theme_id", it) }
         }
+        if (androidPrefs?.optJSONObject(ProfileData.SPLIT_FLAG)?.optBoolean("v") != true) {
+            // Pre-split (or Desktop) backup: its shared Library / history replace this device's per-profile copies
+            // and are split to every profile again when the app reloads its state.
+            ed.remove(ProfileData.SPLIT_FLAG)
+            for (k in prefs.all.keys) if (ProfileData.isProfileDataKey(k)) ed.remove(k)
+        }
         ed.apply()
 
         if (context != null) {
@@ -365,6 +427,7 @@ object BackupManager {
                 }
                 KodiZipAddons.saveInstalled(context, existing)
             }
+            runCatching { restoreAvatars(context, root) }
         }
         return inspectBackup(rawJson)
     }

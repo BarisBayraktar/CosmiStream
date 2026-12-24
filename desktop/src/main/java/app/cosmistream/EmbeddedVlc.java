@@ -65,6 +65,8 @@ final class EmbeddedVlc implements Closeable {
   private volatile double lastVolume = 100.0;
   private volatile boolean muted = false;
   private volatile double lastSpeed = 1.0;
+  /** Subtitle / audio delay VLC was stepped to (seconds); oldrc can't report them. */
+  private double lastSubDelay = 0, lastAudioDelay = 0;
 
   private EmbeddedVlc(Process process, Path socketDir, EmbeddedMpv.Listener listener) {
     this.process = process;
@@ -506,7 +508,10 @@ final class EmbeddedVlc implements Closeable {
 
   CompletableFuture<Object> request(Object... args) {
     CompletableFuture<Object> f = new CompletableFuture<>();
-    if (args != null && args.length > 0) {
+    if (args != null && args.length > 0 && "screenshot-to-file".equals(String.valueOf(args[0]))) {
+      // libVLC has no frame grab here: fail so the player doesn't claim "Screenshot saved".
+      f.completeExceptionally(new IOException("Screenshots need the mpv player (Settings \u2192 Player)"));
+    } else if (args != null && args.length > 0) {
       command(args);
       f.complete(null);
     } else {
@@ -545,6 +550,20 @@ final class EmbeddedVlc implements Closeable {
         muted = Boolean.TRUE.equals(value);
         sendCommand("volume " + (muted ? 0 : Math.round(lastVolume * 2.56)));
         listener.onProperty("mute", muted);
+      }
+      case "sub-delay", "audio-delay" -> {
+        // oldrc has no absolute delay command: step VLC's own hotkeys (50 ms each) from the last known value.
+        if (!(value instanceof Number n)) return;
+        boolean sub = name.equals("sub-delay");
+        double target = Math.max(-600, Math.min(600, n.doubleValue()));
+        double current = sub ? lastSubDelay : lastAudioDelay;
+        long steps = Math.round((target - current) / 0.05);
+        String key = (sub ? "key-subdelay-" : "key-audiodelay-") + (steps > 0 ? "up" : "down");
+        for (long i = 0; i < Math.min(Math.abs(steps), 400); i++) sendCommand("key " + key);
+        double reached = current + Math.signum(steps) * Math.min(Math.abs(steps), 400) * 0.05;
+        if (sub) lastSubDelay = reached;
+        else lastAudioDelay = reached;
+        listener.onProperty(name, reached);
       }
       case "speed" -> {
         if (value instanceof Number n) {

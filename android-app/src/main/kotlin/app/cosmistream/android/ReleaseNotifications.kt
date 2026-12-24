@@ -212,7 +212,11 @@ internal object ReleaseNotifications {
 
     fun librarySeries(ctx: Context): List<Follow> {
         val p = prefs(ctx)
-        return FollowSet.librarySeries(p.getStringSet("library_ids", emptySet()).orEmpty().toSet(), p.getString("item_cache", null))
+        // The active profile's Library (each profile has its own; see ProfileData).
+        return FollowSet.librarySeries(
+            p.getStringSet(ProfileData.activeKey(p, "library_ids"), emptySet()).orEmpty().toSet(),
+            p.getString(ProfileData.activeKey(p, "item_cache"), null)
+        )
     }
 
     fun effectiveFollows(ctx: Context): List<Follow> = FollowSet.effective(explicitFollows(ctx), librarySeries(ctx), muted(ctx))

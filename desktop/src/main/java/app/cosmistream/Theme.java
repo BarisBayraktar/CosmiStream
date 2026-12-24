@@ -1403,4 +1403,159 @@ final class Theme {
       }
     });
   }
+
+  // ---------------------------------------------------------------- context menus
+
+  /**
+   * App-styled right-click / popup menu: a rounded floating card with a soft shadow, padding and thin inset
+   * separators. Use with {@link MenuItem}. Inside the app window the corners are transparent; when Swing has to
+   * open the popup in its own window (too big for the frame) the card is painted square, because translucent
+   * windows don't render on every X11 compositor.
+   */
+  static class ContextMenu extends javax.swing.JPopupMenu {
+    ContextMenu() {
+      setOpaque(false);
+      setBackground(new Color(0, 0, 0, 0));
+      setBorder(BorderFactory.createEmptyBorder(s(7), s(6), s(8), s(6)));
+    }
+
+    private boolean ownWindow() {
+      Window w = SwingUtilities.getWindowAncestor(this);
+      return w != null && w.getType() == Window.Type.POPUP;
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      enableAA(g2);
+      int w = getWidth(), h = getHeight();
+      if (ownWindow()) {
+        g2.setColor(SURFACE_ALT);
+        g2.fillRect(0, 0, w, h);
+        g2.setColor(alpha(TEXT, 34));
+        g2.drawRect(0, 0, w - 1, h - 1);
+      } else {
+        int r = s(16);
+        g2.setColor(new Color(0, 0, 0, 60));
+        g2.fillRoundRect(2, 3, w - 3, h - 3, r, r);
+        g2.setColor(SURFACE_ALT);
+        g2.fillRoundRect(0, 0, w - 2, h - 3, r, r);
+        g2.setColor(alpha(TEXT, 30));
+        g2.drawRoundRect(0, 0, w - 3, h - 4, r, r);
+      }
+      g2.dispose();
+    }
+
+    @Override public void addSeparator() { add(new MenuSeparator()); }
+
+    /** Optional small caption at the top (e.g. the title the menu is about). */
+    void addHeader(String text) {
+      JLabel l = new JLabel(text);
+      l.setFont(font(Font.BOLD, 11.5f));
+      l.setForeground(TEXT_MUTED);
+      l.setBorder(pad(4, 14, 6, 14));
+      add(l);
+    }
+
+    @Override public void show(Component invoker, int x, int y) {
+      super.show(invoker, x, y);
+      Container pc = getParent();
+      if (pc instanceof JComponent jc && !(pc instanceof JLayeredPane)) {
+        jc.setOpaque(false);
+        jc.setBackground(new Color(0, 0, 0, 0));
+      }
+    }
+  }
+
+  private static final class MenuSeparator extends JComponent {
+    MenuSeparator() { setPreferredSize(new Dimension(1, s(11))); }
+    @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, s(11)); }
+    @Override protected void paintComponent(Graphics g) {
+      g.setColor(alpha(TEXT, 26));
+      g.fillRect(s(12), getHeight() / 2, Math.max(0, getWidth() - s(24)), 1);
+    }
+  }
+
+  /**
+   * A {@link ContextMenu} entry: icon, label, rounded hover highlight with a gold accent bar. The icon and the red
+   * "destructive" tint are picked from the label (Play, Download, Mark watched, Remove...) unless given.
+   */
+  static class MenuItem extends javax.swing.JMenuItem {
+    private final Icon glyph;
+    private final boolean danger;
+
+    MenuItem(String text) { this(text, menuIconFor(text), menuIsDanger(text)); }
+
+    MenuItem(String text, Icon glyph, boolean danger) {
+      super(text);
+      this.glyph = glyph;
+      this.danger = danger;
+      setOpaque(false);
+      setFont(font(Font.PLAIN, 13.5f));
+      setBorder(pad(8, 10, 8, 18));
+      setRolloverEnabled(true);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+
+    @Override public Dimension getPreferredSize() {
+      FontMetrics fm = getFontMetrics(getFont());
+      Insets in = getInsets();
+      int w = in.left + s(30) + fm.stringWidth(getText() == null ? "" : getText()) + in.right;
+      int h = Math.max(s(36), fm.getHeight() + in.top + in.bottom);
+      return new Dimension(Math.max(s(210), w), h);
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      enableAA(g2);
+      int w = getWidth(), h = getHeight();
+      boolean hot = isEnabled() && (isArmed() || getModel().isRollover());
+      Color accent = danger ? DANGER : GOLD;
+      if (hot) {
+        g2.setColor(alpha(accent, 38));
+        g2.fillRoundRect(s(2), 1, w - s(4), h - 2, s(10), s(10));
+        g2.setColor(accent);
+        g2.fillRoundRect(s(3), h / 2 - s(8), s(3), s(16), s(3), s(3));
+      }
+      int x = getInsets().left + s(2);
+      if (glyph != null) {
+        Color ic = !isEnabled() ? alpha(TEXT_MUTED, 120) : danger ? DANGER : hot ? GOLD : TEXT_MUTED;
+        drawIcon(g2, glyph, x, (h - s(17)) / 2.0, s(17), ic);
+      }
+      x += s(30);
+      g2.setFont(getFont());
+      g2.setColor(!isEnabled() ? TEXT_MUTED : danger ? DANGER : TEXT);
+      FontMetrics fm = g2.getFontMetrics();
+      String t = getText() == null ? "" : getText();
+      g2.drawString(t, x, (h + fm.getAscent() - fm.getDescent()) / 2);
+      g2.dispose();
+    }
+  }
+
+  /** Icon for a menu label (English, as written in code). */
+  static Icon menuIconFor(String label) {
+    String t = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT).trim();
+    if (t.contains("unwatched")) return Icon.REPLAY;
+    if (t.contains("watched")) return Icon.CHECK;
+    if (t.contains("from the beginning") || t.contains("start over") || t.startsWith("restart")) return Icon.REPLAY;
+    if (t.startsWith("resume") || t.startsWith("continue")) return Icon.PLAY_CIRCLE;
+    if (t.startsWith("remove") || t.startsWith("delete")) return Icon.TRASH;
+    if (t.startsWith("stop")) return Icon.CLOSE;
+    if (t.contains("download")) return Icon.DOWNLOAD;
+    if (t.contains("folder")) return Icon.FOLDER;
+    if (t.contains("watch later") || t.startsWith("add ")) return Icon.PLUS;
+    if (t.contains("cast") || t.contains("mirroring")) return Icon.TV;
+    if (t.contains("external") || t.contains("browser") || t.contains("torrent client")) return Icon.EXTERNAL;
+    if (t.startsWith("copy") || t.contains("link")) return Icon.LINK;
+    if (t.contains("channel")) return Icon.USER;
+    if (t.startsWith("play")) return Icon.PLAY;
+    if (t.startsWith("open") || t.contains("details") || t.contains("info")) return Icon.INFO;
+    if (t.startsWith("edit") || t.startsWith("rename")) return Icon.EDIT;
+    return null;
+  }
+
+  /** Destructive actions get the red tint. */
+  static boolean menuIsDanger(String label) {
+    String t = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT).trim();
+    return t.startsWith("remove") || t.startsWith("delete") || t.startsWith("stop") || t.startsWith("cancel download");
+  }
 }

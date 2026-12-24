@@ -52,9 +52,16 @@ final class Trakt {
   static final String APPS_URL = "https://trakt.tv/oauth/applications";
   private static final int QUEUE_MAX = 200;
 
-  /** One ordered worker for all Trakt traffic (scrobbles keep their start / pause / stop order). */
+  /** One ordered worker for authenticated Trakt sync/scrobble traffic (keeps start / pause / stop order). */
   static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "cosmistream-trakt");
+    t.setDaemon(true);
+    return t;
+  });
+
+  /** Parallel worker pool for public read-only Trakt metadata (cast, videos, comments, related, person info). */
+  static final ExecutorService META_IO = Executors.newFixedThreadPool(4, r -> {
+    Thread t = new Thread(r, "cosmistream-trakt-meta");
     t.setDaemon(true);
     return t;
   });
@@ -970,6 +977,276 @@ final class Trakt {
 
   private final Map<String, List<Comment>> comments = new java.util.concurrent.ConcurrentHashMap<>();
   private final Map<String, List<Related>> related = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, List<MediaCatalog.CastMember>> castCache = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, List<MediaCatalog.TrailerItem>> videosCache = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, MediaCatalog.PersonInfo> personCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Cached cast if already fetched, else null. */
+  List<MediaCatalog.CastMember> cachedPeople(String imdbId) {
+    return imdbId == null ? null : castCache.get(imdbId);
+  }
+
+  /** Cached videos if already fetched, else null. */
+  List<MediaCatalog.TrailerItem> cachedVideos(String imdbId) {
+    return imdbId == null ? null : videosCache.get(imdbId);
+  }
+
+  /** Full cast with character names and headshot URLs from Trakt's public API (no sign-in needed). Cached; blocking. */
+  List<MediaCatalog.CastMember> people(String imdbId, boolean show) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return List.of();
+    List<MediaCatalog.CastMember> hit = castCache.get(imdbId);
+    if (hit != null) return hit;
+    List<MediaCatalog.CastMember> out = new ArrayList<>();
+    try {
+      Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/people?extended=images", null, false, true);
+      Map<String, Object> root = r.status() / 100 == 2 ? Json.obj(r.json()) : null;
+      List<Object> arr = root == null ? null : Json.arr(root.get("cast"));
+      if (arr != null) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (Object o : arr) {
+          if (out.size() >= 30) break;
+          Map<String, Object> c = Json.obj(o);
+          Map<String, Object> p = c == null ? null : Json.obj(c.get("person"));
+          String name = Json.str(p, "name");
+          if (name == null || name.isBlank()) continue;
+          Map<String, Object> ids = Json.obj(p.get("ids"));
+          String slug = Json.str(ids, "slug");
+          String nm = Json.str(ids, "imdb");
+          Long tmdb = Json.num(ids, "tmdb");
+          String dedup = slug != null && !slug.isBlank() ? slug : name.toLowerCase(java.util.Locale.ROOT);
+          if (!seen.add(dedup)) continue;
+          String role = joinStrings(Json.arr(c.get("characters")), Json.str(c, "character"));
+          String photo = headshotOf(p);
+          out.add(new MediaCatalog.CastMember(name.trim(), role, photo, slug, nm, tmdb == null ? 0L : tmdb));
+        }
+      }
+    } catch (IOException ex) {
+      return List.of(); // not cached so next visit retries
+    }
+    List<MediaCatalog.CastMember> res = List.copyOf(out);
+    if (!res.isEmpty()) castCache.put(imdbId, res);
+    return res;
+  }
+
+  /** All YouTube videos (trailers, teasers, clips, featurettes...) from Trakt's public API. Cached; blocking. */
+  List<MediaCatalog.TrailerItem> videos(String imdbId, boolean show) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return List.of();
+    List<MediaCatalog.TrailerItem> hit = videosCache.get(imdbId);
+    if (hit != null) return hit;
+    record Scored(MediaCatalog.TrailerItem item, int score) {}
+    List<Scored> scored = new ArrayList<>();
+    try {
+      Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/videos", null, false, true);
+      List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
+      if (arr != null) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (Object o : arr) {
+          Map<String, Object> v = Json.obj(o);
+          if (v == null) continue;
+          String site = Json.str(v, "site");
+          if (site != null && !site.isBlank() && !"youtube".equalsIgnoreCase(site)) continue;
+          String yt = MediaCatalog.extractYouTubeId(Json.str(v, "url"));
+          if (yt == null || !seen.add(yt)) continue;
+          String type = MediaCatalog.normalizeVideoType(Json.str(v, "type"));
+          String title = Json.str(v, "title");
+          if (title == null || title.isBlank()) title = type;
+          boolean official = Boolean.TRUE.equals(v.get("official"));
+          String lang = Json.str(v, "language");
+          int sc = (official ? 100 : 0)
+              + ("en".equalsIgnoreCase(lang) ? 50 : 0)
+              + videoTypeRank(type);
+          scored.add(new Scored(new MediaCatalog.TrailerItem(yt, title.trim(), type, official), sc));
+        }
+      }
+    } catch (IOException ex) {
+      return List.of();
+    }
+    scored.sort((a, b) -> Integer.compare(b.score(), a.score()));
+    List<MediaCatalog.TrailerItem> res = new ArrayList<>(scored.size());
+    for (Scored s : scored) res.add(s.item());
+    List<MediaCatalog.TrailerItem> fin = List.copyOf(res);
+    if (!fin.isEmpty()) videosCache.put(imdbId, fin);
+    return fin;
+  }
+
+  /** Full person details (biography, birthday, birthplace, headshot, filmography) via Trakt public API. Cached. */
+  MediaCatalog.PersonInfo personInfo(MediaCatalog.CastMember member) {
+    if (member == null || member.name() == null || member.name().isBlank()) return null;
+    String key = personCacheKey(member);
+    MediaCatalog.PersonInfo hit = personCache.get(key);
+    if (hit != null) return hit;
+    try {
+      String id = member.traktSlug();
+      if (id == null || id.isBlank()) id = member.imdbId();
+      if (id == null || id.isBlank()) id = searchPersonSlug(member.name());
+      if (id == null || id.isBlank()) return null;
+      Resp r = send("GET", "/people/" + enc(id) + "?extended=full,images", null, false, true);
+      if (r.status() / 100 != 2) return null;
+      Map<String, Object> p = Json.obj(r.json());
+      if (p == null) return null;
+      String name = Json.str(p, "name");
+      if (name == null || name.isBlank()) name = member.name();
+      String bio = Json.str(p, "biography");
+      String birthday = Json.str(p, "birthday");
+      String death = Json.str(p, "death");
+      String birthplace = Json.str(p, "birthplace");
+      String knownFor = Json.str(p, "known_for_department");
+      String homepage = Json.str(p, "homepage");
+      Map<String, Object> ids = Json.obj(p.get("ids"));
+      String slug = Json.str(ids, "slug");
+      String nm = Json.str(ids, "imdb");
+      Long tmdb = Json.num(ids, "tmdb");
+      String photo = headshotOf(p);
+      if (photo == null) photo = member.photoUrl();
+
+      List<MediaCatalog.PersonCredit> credits = fetchPersonCredits(slug != null && !slug.isBlank() ? slug : id, knownFor);
+      MediaCatalog.PersonInfo info = new MediaCatalog.PersonInfo(
+          name.trim(),
+          bio == null ? "" : bio.trim(),
+          birthday == null ? "" : birthday.trim(),
+          death == null ? "" : death.trim(),
+          birthplace == null ? "" : birthplace.trim(),
+          knownFor == null ? "" : knownFor.trim(),
+          photo,
+          nm != null && !nm.isBlank() ? nm : member.imdbId(),
+          tmdb != null ? tmdb : member.tmdbId(),
+          slug != null && !slug.isBlank() ? slug : member.traktSlug(),
+          homepage == null ? "" : homepage.trim(),
+          credits
+      );
+      personCache.put(key, info);
+      if (slug != null && !slug.isBlank()) personCache.put("slug:" + slug, info);
+      return info;
+    } catch (IOException ex) {
+      return null;
+    }
+  }
+
+  private String searchPersonSlug(String name) throws IOException {
+    Resp r = send("GET", "/search/person?query=" + enc(name.trim()) + "&limit=5", null, false, true);
+    List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
+    if (arr == null || arr.isEmpty()) return null;
+    String firstSlug = null;
+    for (Object o : arr) {
+      Map<String, Object> p = Json.obj(Json.obj(o) == null ? null : Json.obj(o).get("person"));
+      if (p == null) continue;
+      String slug = Json.str(Json.obj(p.get("ids")), "slug");
+      if (slug == null || slug.isBlank()) continue;
+      if (firstSlug == null) firstSlug = slug;
+      String pn = Json.str(p, "name");
+      if (pn != null && pn.equalsIgnoreCase(name.trim())) return slug;
+    }
+    return firstSlug;
+  }
+
+  private List<MediaCatalog.PersonCredit> fetchPersonCredits(String personId, String knownFor) {
+    Map<String, MediaCatalog.PersonCredit> byImdb = new LinkedHashMap<>();
+    collectCredits("/people/" + enc(personId) + "/movies", false, byImdb, knownFor);
+    collectCredits("/people/" + enc(personId) + "/shows", true, byImdb, knownFor);
+    List<MediaCatalog.PersonCredit> list = new ArrayList<>(byImdb.values());
+    list.sort((a, b) -> {
+      if (a.year() > 0 && b.year() <= 0) return -1;
+      if (b.year() > 0 && a.year() <= 0) return 1;
+      return Integer.compare(b.year(), a.year());
+    });
+    return list.size() > 40 ? List.copyOf(list.subList(0, 40)) : List.copyOf(list);
+  }
+
+  private void collectCredits(String path, boolean show, Map<String, MediaCatalog.PersonCredit> out, String knownFor) {
+    try {
+      Resp r = send("GET", path, null, false, true);
+      Map<String, Object> root = r.status() / 100 == 2 ? Json.obj(r.json()) : null;
+      if (root == null) return;
+      String mediaKey = show ? "show" : "movie";
+      List<Object> cast = Json.arr(root.get("cast"));
+      if (cast != null) {
+        for (Object o : cast) {
+          Map<String, Object> entry = Json.obj(o);
+          Map<String, Object> m = entry == null ? null : Json.obj(entry.get(mediaKey));
+          String imdb = imdbOf(m);
+          String title = Json.str(m, "title");
+          if (imdb == null || title == null || title.isBlank() || out.containsKey(imdb)) continue;
+          Long year = Json.num(m, "year");
+          Long tmdb = Json.num(Json.obj(m.get("ids")), "tmdb");
+          String role = joinStrings(Json.arr(entry.get("characters")), Json.str(entry, "character"));
+          String poster = "https://images.metahub.space/poster/medium/" + imdb + "/img";
+          out.put(imdb, new MediaCatalog.PersonCredit(imdb, tmdb == null ? 0L : tmdb, title.trim(), show,
+              year == null ? 0 : year.intValue(), role, poster));
+        }
+      }
+      // If the person has few acting credits (e.g. a director/writer), also gather crew credits.
+      if (out.size() < 6 || (knownFor != null && !knownFor.isBlank() && !"acting".equalsIgnoreCase(knownFor))) {
+        Map<String, Object> crew = Json.obj(root.get("crew"));
+        if (crew != null) {
+          for (Object deptObj : crew.values()) {
+            List<Object> dept = Json.arr(deptObj);
+            if (dept == null) continue;
+            for (Object o : dept) {
+              Map<String, Object> entry = Json.obj(o);
+              Map<String, Object> m = entry == null ? null : Json.obj(entry.get(mediaKey));
+              String imdb = imdbOf(m);
+              String title = Json.str(m, "title");
+              if (imdb == null || title == null || title.isBlank() || out.containsKey(imdb)) continue;
+              Long year = Json.num(m, "year");
+              Long tmdb = Json.num(Json.obj(m.get("ids")), "tmdb");
+              String job = joinStrings(Json.arr(entry.get("jobs")), Json.str(entry, "job"));
+              String poster = "https://images.metahub.space/poster/medium/" + imdb + "/img";
+              out.put(imdb, new MediaCatalog.PersonCredit(imdb, tmdb == null ? 0L : tmdb, title.trim(), show,
+                  year == null ? 0 : year.intValue(), job, poster));
+            }
+          }
+        }
+      }
+    } catch (IOException ignored) {
+    }
+  }
+
+  private static String personCacheKey(MediaCatalog.CastMember m) {
+    if (m.traktSlug() != null && !m.traktSlug().isBlank()) return "slug:" + m.traktSlug();
+    if (m.imdbId() != null && !m.imdbId().isBlank()) return "imdb:" + m.imdbId();
+    return "name:" + m.name().trim().toLowerCase(java.util.Locale.ROOT);
+  }
+
+  private static String headshotOf(Map<String, Object> person) {
+    Map<String, Object> imgs = person == null ? null : Json.obj(person.get("images"));
+    List<Object> hs = imgs == null ? null : Json.arr(imgs.get("headshot"));
+    if (hs == null) return null;
+    for (Object o : hs) {
+      if (o instanceof String s && !s.isBlank()) {
+        String u = s.trim();
+        if (u.startsWith("https://")) return u;
+        if (u.startsWith("http://")) return "https://" + u.substring(7);
+        if (u.startsWith("//")) return "https:" + u;
+        return "https://" + u;
+      }
+    }
+    return null;
+  }
+
+  private static String joinStrings(List<Object> arr, String fallback) {
+    if (arr != null && !arr.isEmpty()) {
+      List<String> parts = new ArrayList<>();
+      for (Object o : arr) {
+        if (o instanceof String s && !s.isBlank() && !parts.contains(s.trim())) parts.add(s.trim());
+      }
+      if (!parts.isEmpty()) return String.join(" / ", parts);
+    }
+    return fallback == null ? "" : fallback.trim();
+  }
+
+  static int videoTypeRank(String type) {
+    return switch (type) {
+      case "Trailer" -> 30;
+      case "Teaser" -> 25;
+      case "Clip" -> 20;
+      case "Featurette" -> 15;
+      case "Behind the Scenes" -> 12;
+      case "Opening Credits" -> 10;
+      case "Bloopers" -> 8;
+      case "Recap" -> 6;
+      default -> 2;
+    };
+  }
 
   /** The most-liked public comments on a title (no sign-in needed); empty when none or offline. Cached; blocking. */
   List<Comment> comments(String imdbId, boolean show) {

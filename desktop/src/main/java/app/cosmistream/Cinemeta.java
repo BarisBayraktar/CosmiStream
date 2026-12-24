@@ -42,6 +42,26 @@ final class Cinemeta {
     return "Series".equalsIgnoreCase(card.type()) ? "series" : "movie";
   }
 
+  /** Genres Cinemeta's "top" catalogs can be filtered by (its manifest's genre options). */
+  static final List<String> GENRE_OPTIONS = List.of("Action", "Adventure", "Animation", "Biography", "Comedy", "Crime",
+      "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Mystery", "Romance", "Sci-Fi", "Sport",
+      "Thriller", "War", "Western");
+
+  /** The most popular titles of one genre (Cinemeta "top" catalog with {@code genre=}). */
+  static List<MediaCatalog.MediaCard> genreCatalog(String type, String genre) throws IOException {
+    String url = BASE + "/catalog/" + type + "/top/genre="
+        + URLEncoder.encode(genre, StandardCharsets.UTF_8).replace("+", "%20") + ".json";
+    Map<String, Object> root = parse(StremioAddons.fetchText(url));
+    List<MediaCatalog.MediaCard> out = new ArrayList<>();
+    List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
+    if (metas == null) return out;
+    for (Object o : metas) {
+      MediaCatalog.MediaCard c = toCard(Json.obj(o), type);
+      if (c != null) out.add(c);
+    }
+    return out;
+  }
+
   /** Popular titles ("top" catalog), or search results when {@code query} is non-blank. */
   static List<MediaCatalog.MediaCard> catalog(String type, String query) throws IOException {
     String url = BASE + "/catalog/" + type + "/top"
@@ -161,8 +181,11 @@ final class Cinemeta {
     if (background != null && background.startsWith("https://")) MediaCatalog.BACKGROUNDS.put(id, background);
     String logo = Json.str(m, "logo");
     if (logo != null && logo.startsWith("https://")) MediaCatalog.LOGOS.put(id, logo);
-    String trailer = trailerId(m);
-    if (trailer != null) MediaCatalog.TRAILERS.put(id, trailer);
+    List<MediaCatalog.TrailerItem> allTrailers = trailerList(m);
+    if (!allTrailers.isEmpty()) {
+      MediaCatalog.TRAILERS.put(id, allTrailers.get(0).ytId());
+      MediaCatalog.TRAILER_LIST.merge(id, allTrailers, (oldList, newList) -> newList.size() >= oldList.size() ? newList : oldList);
+    }
     if (genres != null) {
       List<String> all = new ArrayList<>();
       for (Object g : genres) if (g instanceof String s && !s.isBlank() && all.size() < 4) all.add(s);
@@ -177,24 +200,46 @@ final class Cinemeta {
     return card;
   }
 
-  /** First YouTube id from {@code trailerStreams[].ytId} or {@code trailers[].source} (Trailer type first). */
-  private static String trailerId(Map<String, Object> m) {
+  /** All YouTube videos from {@code trailerStreams[]} and {@code trailers[]}, deduplicated by id. */
+  private static List<MediaCatalog.TrailerItem> trailerList(Map<String, Object> m) {
+    List<MediaCatalog.TrailerItem> out = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.LinkedHashSet<>();
     List<Object> ts = Json.arr(m.get("trailerStreams"));
     if (ts != null) {
       for (Object o : ts) {
-        String yt = Json.str(Json.obj(o), "ytId");
-        if (yt != null && yt.matches("[A-Za-z0-9_-]{6,20}")) return yt;
+        Map<String, Object> t = Json.obj(o);
+        String yt = MediaCatalog.extractYouTubeId(Json.str(t, "ytId"));
+        if (yt == null || !seen.add(yt)) continue;
+        String title = Json.str(t, "title");
+        String type = inferVideoType(title, null);
+        out.add(new MediaCatalog.TrailerItem(yt, title == null || title.isBlank() ? type : title.trim(), type, true));
       }
     }
     List<Object> tr = Json.arr(m.get("trailers"));
     if (tr != null) {
       for (Object o : tr) {
         Map<String, Object> t = Json.obj(o);
-        String src = Json.str(t, "source");
-        if (src != null && src.matches("[A-Za-z0-9_-]{6,20}")) return src;
+        String src = MediaCatalog.extractYouTubeId(Json.str(t, "source"));
+        if (src == null || !seen.add(src)) continue;
+        String type = MediaCatalog.normalizeVideoType(Json.str(t, "type"));
+        out.add(new MediaCatalog.TrailerItem(src, type, type, true));
       }
     }
-    return null;
+    return List.copyOf(out);
+  }
+
+  private static String inferVideoType(String title, String rawType) {
+    if (rawType != null && !rawType.isBlank()) return MediaCatalog.normalizeVideoType(rawType);
+    if (title != null) {
+      String low = title.toLowerCase(Locale.ROOT);
+      if (low.contains("teaser")) return "Teaser";
+      if (low.contains("behind the scenes") || low.contains("making of")) return "Behind the Scenes";
+      if (low.contains("featurette")) return "Featurette";
+      if (low.contains("blooper") || low.contains("gag reel")) return "Bloopers";
+      if (low.contains("clip")) return "Clip";
+      if (low.contains("recap")) return "Recap";
+    }
+    return "Trailer";
   }
 
   /** Keeps whichever card carries more information (meta responses are richer than catalog entries). */

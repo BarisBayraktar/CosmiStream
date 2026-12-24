@@ -917,21 +917,21 @@ final class YouTubeUi {
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
       @Override public void mouseClicked(MouseEvent e) {
         if (SwingUtilities.isRightMouseButton(e)) {
-          JPopupMenu m = new JPopupMenu();
-          JMenuItem p = new JMenuItem("Play");
+          JPopupMenu m = new Theme.ContextMenu();
+          JMenuItem p = new Theme.MenuItem("Play");
           p.addActionListener(x -> play(v, list, -1, false, null));
-          JMenuItem a = new JMenuItem("Play audio only");
+          JMenuItem a = new Theme.MenuItem("Play audio only");
           a.addActionListener(x -> play(v, list, -1, true, null));
-          JMenuItem wl = new JMenuItem(store.inWatchLater(v.id()) ? "Remove from Watch later" : "Watch later");
+          JMenuItem wl = new Theme.MenuItem(store.inWatchLater(v.id()) ? "Remove from Watch later" : "Watch later");
           wl.addActionListener(x -> store.setWatchLater(v, !store.inWatchLater(v.id())));
-          JMenuItem dl = new JMenuItem("Download…");
+          JMenuItem dl = new Theme.MenuItem("Download…");
           dl.addActionListener(x -> openDownloadDialog(v, null, null));
           m.add(p);
           m.add(a);
           m.add(wl);
           m.add(dl);
           if (v.channelId() != null) {
-            JMenuItem chn = new JMenuItem("Open channel");
+            JMenuItem chn = new Theme.MenuItem("Open channel");
             chn.addActionListener(x -> go(new View("channel", v.channelId(), v.channel(), null, null)));
             m.add(chn);
           }

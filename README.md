@@ -9,7 +9,7 @@
 [![Get it on Obtainium](docs/assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.cosmistream.android%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmiStream%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmiStream%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) [![Get it on Barış' F-Droid Repo](docs/assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
 
 CosmiStream is a libre (GPLv3+), privacy-first media center for **GNU/Linux**, **Android** and **Android TV**.
-It brings your add-on streams, torrents, your own Jellyfin server, local files, Live TV and official YouTube
+It brings your add-on streams, torrents, your own Jellyfin / Emby / Silo server, local files, Live TV and official YouTube
 content together in one player — with Trakt, FOSS & cloud watch trackers, a release calendar, 10-foot TV UI on
 both Android TV and PC, and Watch Together, without ads, analytics, accounts or Google services.
 
@@ -27,7 +27,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - [Watch Together](#watch-together)
   - [Downloads and local files](#downloads-and-local-files)
   - [Add-ons, Marketplace and Web Sources](#add-ons-marketplace-and-web-sources)
-  - [Jellyfin](#jellyfin)
+  - [Jellyfin, Emby & Silo](#jellyfin-emby--silo)
   - [Trakt and Watch Trackers](#trakt-and-watch-trackers)
   - [Settings reference](#settings-reference)
 - [Android and Android TV](#android-and-android-tv)
@@ -180,8 +180,8 @@ fullscreen. The controls hide after three seconds without mouse movement and com
   subtitle and audio delay; speed.
 - **Online subtitles:** from OpenSubtitles v3 and installed subtitle add-ons, in your preferred languages
   (Settings → Subtitles), loaded automatically when the stream has none in your language.
-- **Skip intro / recap / credits:** IntroDB segments with an embedded-chapter fallback; each segment type can
-  prompt, auto-skip or be off (Settings → Player).
+- **Skip intro / recap / credits:** community timestamps from IntroDB, AniSkip (anime) and TheIntroDB, with an
+  embedded-chapter fallback; each segment type can prompt, auto-skip or be off (Settings → Player).
 - **Up Next:** a countdown card for the next episode with *Play now* / *Cancel*.
 - **Torrents:** Stremio-style animated buffering overlay (concentric pulse rings, orbital progress arc,
   breathing title and live peers / seeds / speed / %) plus live peer health in the player (signal, peers / seeds,
@@ -190,11 +190,11 @@ fullscreen. The controls hide after three seconds without mouse movement and com
   (Settings → Player → HDR Negotiation Policy), plus one-click **GLSL Upscaling Shaders** (NVIDIA NIS, ArtCNN HQ /
   Denoise+Sharpen / Fast, Sony Reality Creation Balanced / Cinema HQ, AMD CAS, Anime4K v4, FSRCNNX) and an
   optional **Custom VapourSynth / NVIDIA RTX VSR (`.vpy`)** hook on GNU/Linux.
-- **Streaming & Torrent tuning:** Settings → Streaming configures local streaming server URLs (with live
-  Online/Offline checks), HTTPS endpoint mode, disk & mpv read-ahead cache budget, libtorrent peer profile
-  (`Default`, `Soft`, `Fast`, `Ultra Fast`, `Custom`) and decode / transcode profile.
+- **Streaming & Torrent tuning:** Settings → Streaming configures disk & mpv read-ahead cache budget, libtorrent
+  peer profile (`Default`, `Soft`, `Fast`, `Ultra Fast`, `Custom`), router port mapping and decode / transcode
+  profile, and shows the Online/Offline status of Stremio streaming servers.
 - **Which player:** Settings → Player → *Video player* chooses **Built-in (mpv)** (default, VLC fallback),
-  **Built-in (VLC)** or an **External player** (mpv, VLC, Celluloid, Haruna or a custom command with `{url}` and
+  **Built-in (VLC)** or an **External player** (mpv, [UMedia](https://umediaplayer.com/), VLC, Celluloid, Haruna or a custom command with `{url}` and
   `{title}`). The built-in players keep the controls, Trakt scrobbling, resume and Up Next; external players only
   get the stream (mpv also receives the title, resume position, subtitles and auth headers). In the Flatpak the
   external player runs on the host.
@@ -253,13 +253,15 @@ watching** sends a generic title instead of the real one. Only the file name, ne
   entries for [IHavenoTV](https://ihavenotv.com/) (documentaries), [Famelack](https://famelack.com/) (live TV,
   radio, webcams), [uflix.cc](https://uflix.cc/), [dizilla.so](https://dizilla.so/) and
   [supercartoons.net](https://supercartoons.net/), plus your own HTTPS sources (*Add web source*).
-- Optional public torrent-index search (Bitsearch, BT4G) is isolated behind its own provider; failures there never
-  affect other playback.
+- Optional public torrent-index search (Bitsearch, BT4G; Settings → Streaming, desktop) is isolated behind its own
+  provider; failures there never affect other playback. Results appear as their own sources in the source picker.
 
-### Jellyfin
+### Jellyfin, Emby & Silo
 
-Sign in under **Settings → Jellyfin** (LAN addresses such as `192.168.1.10:8096` work; a pasted `/web/…` URL is
-trimmed). Home shows the server's *Continue watching*, *Next up* and *Latest* rows; Library lists its libraries.
+The same integration works with **Jellyfin**, **Emby** and **Silo** servers (they share Jellyfin's API; the server
+type is detected from `/System/Info/Public`, and Emby's `/emby` base path is handled). Sign in under **Settings →
+Integrations → Jellyfin / Emby / Silo Server** on desktop or **Settings → Jellyfin / Emby / Silo** on Android (LAN
+addresses such as `192.168.1.10:8096` work; a pasted `/web/…` URL is trimmed). Home shows the server's *Continue watching*, *Next up* and *Latest* rows; Library lists its libraries.
 Playback uses direct play (auth headers go to mpv over IPC, never on its command line), falls back to the server's
 HLS transcode, and offers a Quality menu (Original, 20 … 1 Mbps) that keeps position and track choices, plus
 external subtitles, resume, progress reporting and Up Next. Music plays as an audio queue, photos open in a
@@ -295,9 +297,9 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 | --- | --- | --- |
 | Preferences | **Interface** | App language (auto-detected from device across 14 languages), UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), privacy |
 | | **Player** | Video player choice and window (X11/XWayland embedded, Native Wayland HDR/VRR, or separate window), Playback toggles (surround sound, hardware decoding, pause on minimize), Desktop app options, skip segments (intro/recap/credits), Up Next countdown, HDR policy, controls style, GLSL upscaling shaders and VapourSynth (`.vpy`) |
-| | **Streaming** | Local streaming server URLs with live Online/Offline probe, HTTPS endpoint, cache size, libtorrent peer profile (Default / Soft / Fast / Ultra Fast / Custom) and transcode profile |
+| | **Streaming** | Cache size, libtorrent peer profile (Default / Soft / Fast / Ultra Fast / Custom), router port mapping, transcode profile and a status check for Stremio streaming servers |
 | | **Subtitles** | Preferred languages, auto-load, subtitle sources |
-| | **Metadata** | Primary providers per movies / series / anime, language (defaults to device locale), artwork, API keys |
+| | **Metadata** | Sources (Cinemeta; TMDB with a key), language (defaults to device locale), API keys |
 | | **Sync & Ratings** | Rating sources (MDBList, episode ratings), Trackers shortcut |
 | Integrations | **Sources & Add-ons** | Overview of connected providers, `stremio://` default handler registration, add-on manager |
 | | **Jellyfin** · **Trackers** · **YouTube** | Sign-in and options for Jellyfin, Trakt + FOSS/cloud trackers, and YouTube |
@@ -318,9 +320,9 @@ a colour. Profiles live only on this device.
 **Themes.** Event Horizon (default), Cosmic Epoch, Cosmic Gold, Cosmic Latte, Midnight Violet, Deep Indigo,
 Emerald Cinema, Crimson Theater, OLED Obsidian and Cosmic Light, plus your own themes (create, import or export JSON palettes).
 
-**Metadata.** Primary and fallback providers (TMDB, Cinemeta, TheTVDB, AniList, add-on native) per media type,
-metadata language with original-language artwork fallback, TMDB enrichment, MDBList ratings (IMDb / RT /
-Metacritic), RPDB / Fanart.tv posters and per-title overrides from the title page.
+**Metadata.** Titles, synopses and artwork come from Cinemeta (with metahub posters and backdrops). With a TMDB
+key, TMDB adds full cast with photos, trailers and biographies in your metadata language; MDBList (with a key) and
+Rotten Tomatoes add IMDb / RT / Metacritic ratings.
 
 **Backup and restore & file picker.** Settings → About exports profiles, library, watched status, themes, add-ons
 and settings to a portable JSON file, restores backups made on desktop or Android, and keeps up to five automatic
@@ -336,7 +338,21 @@ Android TV boxes and minimal devices that lack a local picker.
 ## Android and Android TV
 
 Requires **Android 7.0 (API 24) or newer** (Android 8.0+ uses embedded libmpv with automatic libVLC fallback;
-Android 7.0/7.1 uses bundled libVLC automatically).
+Android 7.0/7.1 uses bundled libVLC automatically). Settings → Playback → *Player engine* can also hand every
+video to [Just Player](https://github.com/moneytoo/Player), a good choice for Dolby Vision on compatible devices
+(Profile 7 files play as Profile 8.1 without the enhancement layer; results depend on the device's hardware).
+CosmiStream passes the title, start position and stream (through a local relay when it needs request headers) and
+reads the stop position back, so resume, watched marks and Continue watching keep working. It is also in the
+player's *Share & Cast* sheet as *Open in Just Player*.
+
+**Dolby Vision & HDR10+, in the app.** DV / HDR10+ streams play in CosmiStream's own player (same controls, tracks,
+resume, skip intro and Up Next). On desktop the engine is mpv with libplacebo (`gpu-next`): it applies the Dolby
+Vision RPU (profile 5 IPT reshaping, profile 7 with its full enhancement layer, profile 8) and HDR10+ metadata, with
+dynamic per-frame tone mapping. Dolby Vision is recognised from the stream name and from the file itself (mpv reports
+the DoVi profile, shown in the player's Stream panel). Settings → Player → *Dolby Vision & HDR10+ mode* turns it off.
+The Flatpak bundles mpv 0.42 with FFmpeg 9.1 and libplacebo; the AppImage uses the system's mpv (0.36+ needed for
+Dolby Vision). On Android, an in-app ExoPlayer (Media3) engine uses the device's hardware Dolby Vision decoder, or
+Just Player can be used as an external app.
 
 The Android app covers the same ground: Home (including **installed add-on catalog rows**), Discover, Library
 (with `All | History | Watchlist` filters showing full Trakt & tracker watch history), Calendar, title pages with
@@ -388,12 +404,13 @@ device transfer, and tokens are stripped from log messages.
 
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
-TMDB / MDBList / Fanart.tv when you add their keys, Trakt (ratings, comments and related titles; your account only
+TMDB / MDBList when you add their keys, IntroDB / AniSkip / ani.zip / TheIntroDB for skip timestamps, Bitsearch / BT4G
+when torrent-index search is on, Trakt (ratings, comments and related titles; your account only
 if you sign in), any alternative watch trackers you connect (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd
 RSS, Simkl, MDBList or custom webhooks), YouTube (via yt-dlp / NewPipeExtractor), SponsorBlock, subtitle add-ons,
 iptv-org and Pluto TV for Live TV, CodeFloe for update checks, the Syncplay server you choose for Watch Together,
 and BitTorrent peers when you stream a torrent. Torrent peers see your IP address (a VPN is recommended), and
-UPnP / NAT-PMP router port mapping is off unless you enable it.
+UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Streaming → Open router ports).
 
 ## Security
 

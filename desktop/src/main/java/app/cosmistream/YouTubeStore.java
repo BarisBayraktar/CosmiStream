@@ -98,10 +98,18 @@ final class YouTubeStore {
   // ---- import -----------------------------------------------------------------------------------------------
 
   private static final Pattern CHANNEL_IN_URL = Pattern.compile("/channel/(UC[A-Za-z0-9_-]{22})");
+  private static final Pattern OPML_OUTLINE = Pattern.compile("(?is)<outline\\b[^>]*>");
+  private static final Pattern OPML_CHANNEL = Pattern.compile("(?:channel_id=|/channel/)(UC[A-Za-z0-9_-]{22})");
+  private static final Pattern OPML_TITLE = Pattern.compile("(?i)\\b(title|text)\\s*=\\s*\"([^\"]*)\"");
+
+  private static String xmlUnescape(String s) {
+    return s.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&#39;", "'").replace("&amp;", "&");
+  }
 
   /**
    * Reads subscriptions from a NewPipe or LibreTube JSON export (any object with a channel URL / channelId and a
-   * name) or a Google Takeout {@code subscriptions.csv} (Channel Id, Channel Url, Channel Title).
+   * name), a Google Takeout {@code subscriptions.csv} (Channel Id, Channel Url, Channel Title) or an OPML file.
    */
   static List<Sub> parseImport(String text) throws IOException {
     String t = text.strip();
@@ -115,6 +123,17 @@ final class YouTubeStore {
         throw new IOException("Not a valid JSON export: " + ex.getMessage());
       }
       walk(root, out, 0);
+    } else if (t.startsWith("<")) {
+      // OPML (YouTube / NewPipe / FreeTube "subscription_manager"): <outline text="Name" xmlUrl="...?channel_id=UC...">
+      Matcher outline = OPML_OUTLINE.matcher(t);
+      while (outline.find()) {
+        String tag = outline.group();
+        Matcher id = OPML_CHANNEL.matcher(tag);
+        if (!id.find()) continue;
+        Matcher name = OPML_TITLE.matcher(tag);
+        String title = name.find() ? xmlUnescape(name.group(2)) : id.group(1);
+        out.add(new Sub(id.group(1), title));
+      }
     } else {
       for (String line : t.split("\\R")) {
         String[] cols = line.split(",", 3);

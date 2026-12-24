@@ -1,0 +1,1703 @@
+# Turkish desktop UI strings: English<TAB>Turkish (\n, \t, \\ escaped). Entries in I18n.java win.
+"%s" was installed, but it doesn't provide streams,\nso it won't add anything to the Streams list.	"%s" yüklendi, ancak yayın sağlamıyor;\nbu yüzden Yayınlar listesine bir şey eklemeyecek.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f MB  ·  %%%d
+%.1f MB downloaded	%.1f MB indirildi
+%.1f MB/s	%.1f MB/sn
+%.1f%% of %s	%%%.1f / %s
+%.2f copies	%.2f kopya
+%d add-on	%d eklenti
+%d add-on match	%d eşleşen eklenti
+%d add-ons	%d eklenti
+%d add-ons match	%d eşleşen eklenti
+%d available	%d mevcut
+%d ch	%d kanal
+%d channels	%d kanal
+%d channels  ·  %d geo-blocked or part-time  ·  list by iptv-org	%d kanal  ·  %d bölge engelli veya yarı zamanlı  ·  liste: iptv-org
+%d channels  ·  import NewPipe / LibreTube JSON or Takeout CSV	%d kanal  ·  NewPipe / LibreTube JSON veya Takeout CSV içe aktar
+%d channels  ·  list by iptv-org	%d kanal  ·  liste: iptv-org
+%d d ago	%d g önce
+%d days ago	%d gün önce
+%d downloading	%d indiriliyor
+%d failed	%d başarısız
+%d favourite	%d favori
+%d favourites	%d favori
+%d finished	%d tamamlandı
+%d found	%d bulundu
+%d h ago	%d sa önce
+%d item	%d öğe
+%d items	%d öğe
+%d like	%d beğeni
+%d likes	%d beğeni
+%d min	%d dk
+%d min ago	%d dk önce
+%d paused	%d duraklatıldı
+%d peer	%d eş
+%d peers	%d eş
+%d peers  ·  %d seeds  ·  ↓ %s	%d eş  ·  %d kaynak  ·  ↓ %s
+%d peers (%d seeds)	%d eş (%d kaynak)
+%d peers · %d seeds	%d eş · %d kaynak
+%d plugin list	%d eklenti listesi
+%d plugin lists	%d eklenti listesi
+%d Season	%d Sezon
+%d Seasons	%d Sezon
+%d seeds · %d leechers	%d kaynak · %d indiren
+%d subs	%d altyazı
+%d track	%d parça
+%d tracks	%d parça
+%d videos with resume positions	Devam konumu olan %d video
+%d watched	%d izlendi
+%d%% · RESUME	%%%d · DEVAM
+%d/%d watched	%d/%d izlendi
+%dh %dm left	%d sa %d dk kaldı
+%dm left	%d dk kaldı
+%s  ·  %d videos	%s  ·  %d video
+%s  ·  %d%% (Auto)	%s  ·  %d%% (Otomatik)
+%s  ·  matches this file	%s  ·  bu dosyayla eşleşiyor
+%s  ·  Playing in %d s	%s  ·  %d sn içinde oynatılacak
+%s  ·  preferred	%s  ·  tercih edilen
+%s %d%%: restart CosmiStream to apply	%s %d%%: uygulamak için CosmiStream'i yeniden başlatın
+%s (%s) is gated by an anti-bot challenge	%s (%s) bot karşıtı doğrulama ile korunuyor
+%s (custom, x to delete)	%s (özel, silmek için x)
+%s (switch profile)	%s (profil değiştir)
+%s as %s · Click for info	%1$s, %2$s rolünde · Bilgi için tıklayın
+%s Auto (%d%%): restart CosmiStream to apply	%s Otomatik (%d%%): uygulamak için CosmiStream'i yeniden başlatın
+%s Custom	%s Özel
+%s dislikes (est.)	%s beğenmeme (tahmini)
+%s joined %s	%s, %s odasına katıldı
+%s left	%s kaldı
+%s left %s	%s, %s odasından ayrıldı
+%s needs a quick Cloudflare check: complete it in the browser window that opened.	%s kısa bir Cloudflare denetimi istiyor: açılan tarayıcı penceresinde tamamlayın.
+%s paused	%s duraklattı
+%s resumed	%s devam ettirdi
+%s seeked to %s	%s, %s konumuna sardı
+%s stream	%s yayını
+%s subscribers	%s abone
+%s views	%s görüntülenme
+%s · %d peers (%d seeds) · ↓ %s · ↑ %s	%s · %d eş (%d kaynak) · ↓ %s · ↑ %s
+%s · %d sources	%s · %d kaynak
+%s · Click for info	%s · Bilgi için tıklayın
+%s · Click to open on Rotten Tomatoes	%s · Rotten Tomatoes'ta açmak için tıklayın
+%s · Direct Stream	%s · Doğrudan Yayın
+%s · Trailer	%s · Fragman
+%s · via %s	%s · %s üzerinden
+%s's built-in search requires VIP — use Browse to pick from free categories.	%s yerleşik araması VIP gerektiriyor — ücretsiz kategorilerden seçmek için Göz At'ı kullanın.
+(Port %d is busy, so paste the code from the sign-in page.)	(%d numaralı port meşgul, bu yüzden giriş sayfasındaki kodu yapıştırın.)
++ Folder	+ Klasör
+1. Create an app on trakt.tv	1. trakt.tv’de bir uygulama oluşturun
+1. Pick & share a room	1. Bir oda seçin ve paylaşın
+2. Arm auto-join or join in-player	2. Otomatik katılımı hazırlayın veya oynatıcıdan katılın
+2. Redirect URI	2. Yönlendirme URI’si
+2026  •  Sci-Fi  •  IMDb 7.9	2026  •  Bilim Kurgu  •  IMDb 7.9
+3. Client ID	3. İstemci Kimliği
+3. Stay in sync	3. Eşzamanlı kalın
+4. Save	4. Kaydet
+<html><center>Stored privately on this device.<br>Pick a built-in illustration, upload<br>a photo, or use your initial.</center></html>	<html><center>Bu cihazda gizli olarak saklanır.<br>Yerleşik bir çizim seçin, bir fotoğraf<br>yükleyin veya baş harfinizi kullanın.</center></html>
+<html><div style='text-align:center;width:440px'>mpv is running natively on Wayland (with fractional scaling, VRR and Wayland HDR support). CosmiStream controls, tracks, online subtitles, skip intro, Watch Together and Trakt/tracker scrobbling all stay active here over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv, Wayland üzerinde yerel olarak çalışıyor (kesirli ölçekleme, VRR ve Wayland HDR desteğiyle). CosmiStream kontrolleri, parçalar, çevrimiçi altyazılar, giriş atlama, Birlikte İzle ve Trakt/takipçi scrobble özellikleri IPC üzerinden burada etkin kalır.</div></html>
+<html><div style='text-align:center;width:440px'>mpv opened its own video window. These controls, tracks, online subtitles and stream stats still drive playback over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv kendi video penceresini açtı. Bu kontroller, parçalar, çevrimiçi altyazılar ve yayın istatistikleri IPC üzerinden oynatmayı yönetmeye devam eder.</div></html>
+<html><div style='text-align:center;width:440px'>VLC opened its own video window as a fallback to mpv. These controls, tracks and stream stats still drive playback.</div></html>	<html><div style='text-align:center;width:440px'>VLC, mpv'ye yedek olarak kendi video penceresini açtı. Bu kontroller, parçalar ve yayın istatistikleri oynatmayı yönetmeye devam eder.</div></html>
+<html><div style='width:440px'><b>%s</b><br><br>CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.<br><br>Only install add-ons and repositories from sources you trust.</div></html>	<html><div style='width:440px'><b>%s</b><br><br>CloudStream eklentileri ve Kodi eklentileri, CosmiStream içinde çalışan üçüncü taraf kodlardır. Hesaplarınıza, ayarlarınıza ve dosyalarınıza erişebilir, herhangi bir sunucuyla iletişim kurabilirler.<br><br>Yalnızca güvendiğiniz kaynaklardan eklenti ve depo yükleyin.</div></html>
+<html><div style='width:460px'><b>Add-ons run code inside CosmiStream and can access your accounts and files. Only restore backups you made yourself or fully trust.</b><br><br>Uncheck anything you don't recognise. Plugins are downloaded again over HTTPS from the host shown.</div></html>	<html><div style='width:460px'><b>Eklentiler CosmiStream içinde kod çalıştırır ve hesaplarınıza ve dosyalarınıza erişebilir. Yalnızca kendi yaptığınız veya tamamen güvendiğiniz yedekleri geri yükleyin.</b><br><br>Tanımadığınız her şeyin işaretini kaldırın. Eklentiler gösterilen sunucudan HTTPS üzerinden yeniden indirilir.</div></html>
+<html>Approve CosmiStream on trakt.tv. If this window doesn't close by itself,<br>copy the code the Trakt sign-in page shows and paste it here:</html>	<html>CosmiStream’i trakt.tv’de onaylayın. Bu pencere kendiliğinden kapanmazsa,<br>Trakt giriş sayfasında gösterilen kodu kopyalayıp buraya yapıştırın:</html>
+<html>Open <b>%s</b> and enter PIN: <b>%s</b></html>	<html><b>%s</b> adresini açın ve PIN’i girin: <b>%s</b></html>
+A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.	Yalnız bir gezgin, bir zamanlar kurtardığı ejderhayı ararken donmuş diyarları aşıyor ve her kapının ardında kozmik bir gizemi açığa çıkarıyor.
+A peaceful woodland morning turns into an inventive chain of slapstick contraptions across the forest canopy.	Huzurlu bir orman sabahı, ağaçların tepesinde yaratıcı ve komik düzeneklerden oluşan bir zincire dönüşüyor.
+A profile named "%s" already exists.	"%s" adlı bir profil zaten var.
+A shepherdess and her loyal hound confront ancient spirits above the mist to awaken the turning of the seasons.	Bir çoban kız ve sadık köpeği, mevsimlerin dönüşünü uyandırmak için sisin üstünde kadim ruhlarla yüzleşiyor.
+Accent Colour	Vurgu Rengi
+Access Token (filled automatically by PIN sign-in)	Erişim Token’ı (PIN ile girişte otomatik doldurulur)
+Action	Aksiyon
+Active	Etkin
+Active (CosmiStream JSON)  ·  %s	Etkin (CosmiStream JSON)  ·  %s
+Active (Jellyfin Webhook)  ·  %s	Etkin (Jellyfin Webhook)  ·  %s
+Active guide: %d channels, %d programmes (%s)	Etkin rehber: %d kanal, %d program (%s)
+Active profile  ·  stored under ~/.config/cosmistream/	Etkin profil  ·  ~/.config/cosmistream/ altında saklanır
+Adaptive	Uyarlanabilir
+Add	Ekle
+Add & Play	Ekle ve Oynat
+Add a CloudStream repository above or upload a local .cs3 archive.	Yukarıdan bir CloudStream deposu ekleyin veya yerel bir .cs3 arşivi yükleyin.
+Add a CloudStream repository?	Bir CloudStream deposu eklensin mi?
+Add addon	Eklenti ekle
+Add CloudStream repo	CloudStream deposu ekle
+Add CloudStream Repository	CloudStream Deposu Ekle
+Add HTTPS Web Source	HTTPS Web Kaynağı Ekle
+Add profile	Profil ekle
+Add Profile	Profil Ekle
+Add Repository	Depo Ekle
+Add series to your Library to see their episodes here.	Bölümlerini burada görmek için Kütüphanenize dizi ekleyin.
+Add Source	Kaynak Ekle
+Add stream URL	Yayın URL'si ekle
+Add to Library	Kütüphaneye Ekle
+Add URL	URL Ekle
+Add web source	Web kaynağı ekle
+Add-on exited without returning any items (exit %d).	Eklenti hiç öğe döndürmeden çıktı (çıkış kodu %d).
+Add-on Manager	Eklenti Yöneticisi
+Add-on streams need an IMDb id, and this title has none.	Eklenti yayınları IMDb kimliği gerektirir ve bu yapımın kimliği yok.
+Add-ons and CloudStream plugins are not sandboxed on this system (%s). Install bubblewrap (bwrap) to isolate them from your files.	Bu sistemde eklentiler ve CloudStream eklentileri korumalı alanda çalışmıyor (%s). Dosyalarınızdan yalıtmak için bubblewrap (bwrap) kurun.
+Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to your home folder or CosmiStream's tokens.	Eklentiler ve CloudStream eklentileri bir bubblewrap korumalı alanında çalışır: yalnızca ağ erişimi; ev klasörünüze veya CosmiStream belirteçlerine erişim yok.
+Add-ons and CloudStream plugins run in a Flatpak sub-sandbox: network only, no access to your files, CosmiStream's tokens or D-Bus.	Eklentiler ve CloudStream eklentileri bir Flatpak alt korumalı alanında çalışır: yalnızca ağ erişimi; dosyalarınıza, CosmiStream belirteçlerine veya D-Bus'a erişim yok.
+Added CloudStream repo “%s”	CloudStream deposu “%s” eklendi
+Added to Downloads: %s	İndirmelere eklendi: %s
+Adding…	Ekleniyor…
+Adults only	Yalnızca yetişkinler
+All (%d)	Tümü (%d)
+All categories	Tüm kategoriler
+All files	Tüm dosyalar
+All groups (%d)	Tüm gruplar (%d)
+Already in Downloads (%s)	Zaten İndirmeler'de (%s)
+Also: Ctrl+O, drag & drop, or paste a path	Ayrıca: Ctrl+O, sürükle-bırak veya yol yapıştırma
+An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket from a suburban backyard.	Hırslı bir mucit ve kaotik kedi yardımcı pilotu, banliyödeki bir arka bahçeden el yapımı bir roket fırlatmaya çalışıyor.
+An unexpected signal pulls the crew into uncharted territory.	Beklenmedik bir sinyal mürettebatı keşfedilmemiş topraklara sürükler.
+Animation	Animasyon
+another address	başka bir adres
+Another file of this torrent is already in Downloads. Finish or remove it first.	Bu torrentin başka bir dosyası zaten İndirmeler'de. Önce onu tamamlayın veya kaldırın.
+Any movie, episode or Live TV stream you start will automatically join %s on %s	Başlattığınız her film, bölüm veya Canlı TV yayını %2$s üzerindeki %1$s odasına otomatik katılır
+API Token (optional)	API Token’ı (isteğe bağlı)
+App Icon	Uygulama Simgesi
+Application	Uygulama
+Application Token	Uygulama Token’ı
+Application Token (Settings -> Application Tokens)	Uygulama Token’ı (Ayarlar -> Application Tokens)
+Application Updates	Uygulama Güncellemeleri
+Arm Auto-Join for Next Play	Sonraki Oynatmada Otomatik Katıl
+Arm the room here before hitting Play, or click Watch Together in the player top-right HUD	Oynat'a basmadan önce odayı burada hazırlayın veya oynatıcının sağ üstündeki Birlikte İzle'ye tıklayın
+Artwork & Keys	Görseller ve Anahtarlar
+Aspect ratio	En boy oranı
+At least one profile must remain	En az bir profil kalmalıdır
+Audio	Ses
+Audio %d	Ses %d
+Audio & subtitles (T)	Ses ve altyazılar (T)
+Audio delay	Ses gecikmesi
+Audio delay %s	Ses gecikmesi %s
+Audio delay 0 ms	Ses gecikmesi 0 ms
+Audio format	Ses biçimi
+Audio only	Yalnızca ses
+Audio, subtitles & video (T)	Ses, altyazılar ve video (T)
+Audio: %s	Ses: %s
+Auto	Otomatik
+Auto (local)	Otomatik (yerel)
+Auto (Use Settings Default)	Otomatik (Ayarlar varsayılanı)
+Auto-Backup	Otomatik Yedekleme
+Auto-Backup Schedule	Otomatik Yedekleme Zamanı
+Auto-check Updates on Startup	Başlangıçta Güncellemeleri Otomatik Denetle
+Auto-Fix Text Contrast	Metin Kontrastını Otomatik Düzelt
+Auto-Join on Play	Oynatınca Otomatik Katıl
+Auto-load Subtitles	Altyazıları Otomatik Yükle
+Auto-play Next Episode	Sonraki Bölümü Otomatik Oynat
+Automatic (%d%% here)	Otomatik (burada %d%%)
+Automatically connect to this room whenever you start a video	Bir video başlattığınızda bu odaya otomatik bağlan
+Automatically pause video when the CosmiStream window is minimized and resume on restore	CosmiStream penceresi simge durumuna küçültülünce videoyu otomatik duraklat, geri açılınca devam et
+Automatically save rotating snapshots (keeps last %d) · Last: %s	Dönüşümlü anlık yedekleri otomatik kaydet (son %d tanesi tutulur) · Son: %s
+Availability	Erişilebilirlik
+Back	Geri
+Back (Esc)	Geri (Esc)
+Back 10 s (←)	10 sn geri (←)
+Back to Live	Canlıya dön
+Back to this month	Bu aya dön
+Background	Arka Plan
+Backup & Restore	Yedekle ve Geri Yükle
+Backup failed:\n%s	Yedekleme başarısız:\n%s
+Backup Now	Şimdi Yedekle
+Backup Restored	Yedek Geri Yüklendi
+Backup Saved	Yedek Kaydedildi
+Bearer Token (optional)	Bearer Token (isteğe bağlı)
+Behavior when end credits begin	Kapanış jeneriği başladığında davranış
+Behavior when entering "Previously on" recaps	"Önceki bölümlerde" özetlerine gelindiğinde davranış
+Behavior when entering an episode intro	Bölüm girişine gelindiğinde davranış
+Best	En iyi
+Born %s	Doğum: %s
+Brightness	Parlaklık
+Browse	Göz at
+Browse & switch Live TV channels (G)	Canlı TV kanallarına göz at ve geç (G)
+Browse and play this Kodi add-on inside CosmiStream	Bu Kodi eklentisini CosmiStream içinde gezin ve oynatın
+Browse and play your own Jellyfin server (LAN or remote)	Kendi Jellyfin sunucunuza göz atın ve oynatın (yerel ağ veya uzak)
+Browse and play your own Jellyfin, Emby or Silo media server	Kendi Jellyfin, Emby veya Silo medya sunucunuzu gezin ve oynatın
+Browse series	Dizilere göz at
+Browse this Kodi repository and install add-ons inside CosmiStream	Bu Kodi deposunu gezin ve eklentileri CosmiStream içinde yükleyin
+Browse…	Gözat…
+Buffered ahead	İleri arabellek
+Buffered Frames	Arabelleğe Alınan Kareler
+Buffering	Arabelleğe alınıyor
+Buffering %d%%	Arabelleğe alınıyor %%%d
+Buffering %s	Arabelleğe alınıyor %s
+Buffering…	Arabelleğe alınıyor…
+Bugs, ideas and questions	Hatalar, fikirler ve sorular
+Built-in (mpv)	Yerleşik (mpv)
+Built-in (VLC)	Yerleşik (VLC)
+Built-in Avatars	Yerleşik Avatarlar
+Built-in dark, OLED and light themes plus custom JSON palettes	Yerleşik koyu, OLED ve açık temalar ile özel JSON paletleri
+Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).	Yerleşik altyazı eklentisi: oynatıcıda çevrimiçi altyazılar (Ayarlar, Altyazılar).
+By %s	Geliştiren: %s
+Bypass	Devre Dışı
+Cache size	Önbellek boyutu
+Calendar	Takvim
+Can't write the backup to:\n%s	Yedek şuraya yazılamıyor:\n%s
+Can't write the backup to:\n%s\n\nIn the Flatpak, only Documents, Downloads and Videos are writable. Choose another folder.	Yedek şuraya yazılamıyor:\n%s\n\nFlatpak'te yalnızca Belgeler, İndirilenler ve Videolar klasörleri yazılabilir. Başka bir klasör seçin.
+Can't write the backup to:\n%s\n\nThat folder is read-only. Choose another folder.	Yedek şuraya yazılamıyor:\n%s\n\nO klasör salt okunur. Başka bir klasör seçin.
+Cancel and delete the partial file	İptal et ve yarım dosyayı sil
+Cancel download	İndirmeyi iptal et
+Cancel downloading "%s" and delete the partial file?	"%s" indirmesi iptal edilip yarım dosya silinsin mi?
+Cancelling…	İptal ediliyor…
+Captions	Altyazılar
+Card Surface	Kart Yüzeyi
+Cards, settings rows & popups	Kartlar, ayar satırları ve açılır pencereler
+Cartoons & Kids	Çizgi Filmler ve Çocuk
+Catalogs	Kataloglar
+Categories	Kategoriler
+Category:	Kategori:
+Certification	Yaş Sınırı
+CH ›	KNL ›
+Changes the window, taskbar and Alt-Tab icon. Your desktop launcher keeps the installed icon.	Pencere, görev çubuğu ve Alt-Tab simgesini değiştirir. Masaüstü başlatıcınız yüklü simgeyi korur.
+Change…	Değiştir…
+Channel	Kanal
+Channel %d	Kanal %d
+Channels	Kanallar
+Chapter marks from the description	Açıklamadaki bölüm işaretleri
+Chapters	Bölümler
+Check again	Tekrar denetle
+Check CodeFloe releases automatically when CosmiStream launches	CosmiStream açıldığında CodeFloe sürümlerini otomatik denetle
+Checking CodeFloe releases...	CodeFloe sürümleri denetleniyor...
+Checking dependency %s…	%s bağımlılığı denetleniyor…
+Checking existing data	Mevcut veriler denetleniyor
+Checking files	Dosyalar denetleniyor
+Checking Letterboxd RSS feed…	Letterboxd RSS akışı kontrol ediliyor…
+Checking…	Denetleniyor…
+Chinese (Traditional)	Çince (Geleneksel)
+Choose	Seç
+Choose a category	Bir kategori seçin
+Choose a country	Bir ülke seçin
+Choose a profile	Bir profil seçin
+Choose a profile photo	Bir profil fotoğrafı seçin
+Choose another folder.	Başka bir klasör seçin.
+Choose custom app icon	Özel uygulama simgesi seçin
+Choose quality / server	Kalite / sunucu seç
+Choose source	Kaynak seç
+Choose source (%s)	Kaynak seç (%s)
+Choose the download folder	İndirme klasörünü seçin
+Cinema	Sinema
+Clear	Temizle
+Clear EPG	EPG'yi Temizle
+Clear History	Geçmişi Temizle
+Clear history	Geçmişi temizle
+Clear Search History	Arama Geçmişini Temizle
+Click "Add CloudStream repo" (or paste a repo.json, plugins.json, or cloudstreamrepo:// link into the top search bar) to browse and download CloudStream .cs3 extensions. Built-in video extractors (Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 embeds) are always active for Kodi and pasted web links.	CloudStream .cs3 eklentilerini gezmek ve indirmek için "CloudStream deposu ekle"ye tıklayın (veya üstteki arama çubuğuna bir repo.json, plugins.json ya da cloudstreamrepo:// bağlantısı yapıştırın). Yerleşik video çıkarıcılar (Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 gömmeleri) Kodi ve yapıştırılan web bağlantıları için her zaman etkindir.
+Click to mark watched	İzlendi olarak işaretlemek için tıklayın
+Click to open colour picker for %s	%s için renk seçiciyi açmak üzere tıklayın
+Click to reset	Sıfırlamak için tıklayın
+Click to toggle watched status for Season %d	%d. Sezonun izlenme durumunu değiştirmek için tıklayın
+Click to view streams · right-click to mark watched	Yayınları görmek için tıklayın · izlendi işaretlemek için sağ tıklayın
+Client ID	İstemci Kimliği
+Client ID (create a free app at simkl.com/settings/developer/new)	İstemci Kimliği (simkl.com/settings/developer/new adresinde ücretsiz bir uygulama oluşturun)
+Close (Esc)	Kapat (Esc)
+Close panel	Paneli kapat
+Close streams	Yayınları kapat
+Cloudflare check for %s failed: %s	%s için Cloudflare denetimi başarısız: %s
+Cloudflare check for %s needs Chromium, Chrome, Brave or Edge installed	%s için Cloudflare denetimi Chromium, Chrome, Brave veya Edge kurulu olmasını gerektirir
+Cloudflare check for %s timed out	%s için Cloudflare denetimi zaman aşımına uğradı
+Cloudflare check for %s was closed before it finished	%s için Cloudflare denetimi bitmeden kapatıldı
+CloudStream Extension (*.cs3)	CloudStream Eklentisi (*.cs3)
+CLOUDSTREAM EXTENSIONS (.CS3)	CLOUDSTREAM EKLENTİLERİ (.CS3)
+CloudStream plugin	CloudStream eklentisi
+CloudStream plugin worker exited	CloudStream eklenti işlemi sonlandı
+CloudStream Repo	CloudStream Deposu
+CLOUDSTREAM REPOSITORIES (%d)	CLOUDSTREAM DEPOLARI (%d)
+CloudStream repository	CloudStream deposu
+CloudStream runtime failed to start: %s	CloudStream çalışma ortamı başlatılamadı: %s
+Collapse	Daralt
+Collapse sidebar (Ctrl+B)	Kenar çubuğunu daralt (Ctrl+B)
+Comedy	Komedi
+Command	Komut
+Comments	Yorumlar
+Community	Topluluk
+Concurrent Frames	Eşzamanlı Kareler
+Configure & Install	Yapılandır ve Yükle
+Configure a room below	Aşağıdan bir oda yapılandırın
+Connect & Sync	Bağlan ve Eşitle
+Connect to a server	Bir sunucuya bağlan
+Connect Trakt	Trakt’ı Bağla
+Connect your self-hosted Jellyfin libraries and direct streams.	Kendi barındırdığınız Jellyfin kütüphanelerini ve doğrudan yayınları bağlayın.
+Connected	Bağlı
+Connected  ·  movies, TV & anime history, watchlist & scrobbling	Bağlı  ·  film, dizi ve anime geçmişi, izleme listesi ve otomatik kayıt
+Connected (GraphQL)	Bağlı (GraphQL)
+Connected (Sink webhook + GraphQL)	Bağlı (Sink webhook + GraphQL)
+Connected (Sink webhook)	Bağlı (Sink webhook)
+Connected as %s  ·  movies, TV & anime history, watchlist & scrobbling	%s olarak bağlı  ·  film, dizi ve anime geçmişi, izleme listesi ve otomatik kayıt
+Connected as @%s  ·  public diary RSS sync + CSV history/watchlist import	@%s olarak bağlı  ·  herkese açık günlük RSS eşitleme + CSV geçmiş/izleme listesi içe aktarma
+Connected Providers	Bağlı Sağlayıcılar
+Connected to %s	%s ile bağlantı kuruldu
+Connected to %s  ·  history, watchlist & scrobble	%s adresine bağlı  ·  geçmiş, izleme listesi ve otomatik kayıt
+Connected: %s	Bağlı: %s
+Connected: %s  ·  Last sync %s  ·  %d history titles cached	Bağlı: %s  ·  Son eşitleme %s  ·  %d geçmiş yapımı önbellekte
+Connecting to CodeFloe Releases…	CodeFloe Sürümlerine bağlanılıyor…
+Connecting to MediaTracker…	MediaTracker’a bağlanılıyor…
+Connecting to Pluto TV…	Pluto TV'ye bağlanılıyor…
+Connecting to swarm	Sürüye bağlanılıyor
+Connecting…	Bağlanılıyor…
+Connection closed by server	Bağlantı sunucu tarafından kapatıldı
+Connection failed	Bağlantı başarısız
+Connection lost, retrying (%d/5)	Bağlantı koptu, yeniden deneniyor (%d/5)
+Contains spoilers · click to show	Sürprizbozan içerir · göstermek için tıklayın
+Continue %s	%s devam et
+Continue watching	İzlemeye Devam Et
+Continue watching (Jellyfin)	İzlemeye Devam Et (Jellyfin)
+Continuing	Devam ediyor
+Contrast	Kontrast
+Contrast %.1f:1 · %s	Kontrast %.1f:1 · %s
+Controls Style	Denetim Stili
+Converting audio	Ses dönüştürülüyor
+Copied room invite (%s)	Oda daveti kopyalandı (%s)
+Copied room name: %s	Oda adı kopyalandı: %s
+Copied!	Kopyalandı!
+Copy	Kopyala
+Copy "%s" as JSON	"%s" temasını JSON olarak kopyala
+Copy Command	Komutu Kopyala
+Copy Invite	Daveti Kopyala
+Copy link	Bağlantıyı kopyala
+Copy Room	Odayı Kopyala
+Cosmic	Kozmik
+CosmiStream Backup (*.json)	CosmiStream Yedeği (*.json)
+CosmiStream custom theme	CosmiStream özel teması
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\nInstall one with your package manager (e.g. "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv", or install "vlc"), then try again.	CosmiStream yayınları mpv ile (yedek olarak VLC ile) oynatır, ancak PATH içinde ikisi de bulunamadı.\n\nPaket yöneticinizle birini kurun (ör. "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv" veya "vlc" kurun), ardından tekrar deneyin.
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream Trakt’ı kullanır ancak Trakt tarafından onaylanmış veya sertifikalandırılmış değildir.
+CosmiStream v%s is available	CosmiStream v%s mevcut
+CosmiStream v%s is ready.	CosmiStream v%s hazır.
+CosmiStream v%s is the latest release.	CosmiStream v%s en son sürüm.
+CosmiStream · Home	CosmiStream · Ana Sayfa
+Could not check for updates:\n%s	Güncellemeler denetlenemedi:\n%s
+Could not complete the update.	Güncelleme tamamlanamadı.
+Could not load %s: %s	%s yüklenemedi: %s
+Could not load playlist: %s	Oynatma listesi yüklenemedi: %s
+Could not read image:\n%s	Görsel okunamadı:\n%s
+Could not read M3U file: %s	M3U dosyası okunamadı: %s
+Could not remove the custom app icon:\n%s	Özel uygulama simgesi kaldırılamadı:\n%s
+Could not restore backup:\n%s	Yedek geri yüklenemedi:\n%s
+Could not save custom app icon:\n%s	Özel uygulama simgesi kaydedilemedi:\n%s
+Could not save custom theme:\n%s	Özel tema kaydedilemedi:\n%s
+Could not save profiles:\n%s	Profiller kaydedilemedi:\n%s
+Could not save settings:\n%s	Ayarlar kaydedilemedi:\n%s
+Could not save the profile photo:\n%s	Profil fotoğrafı kaydedilemedi:\n%s
+Could not start mpv (%s) or VLC fallback (%s).	mpv (%s) ve VLC yedeği (%s) başlatılamadı.
+Couldn't add CloudStream repository:\n%s	CloudStream deposu eklenemedi:\n%s
+Couldn't add the download:\n%s	İndirme eklenemedi:\n%s
+Couldn't create RTX VSR template:\n%s	RTX VSR şablonu oluşturulamadı:\n%s
+Couldn't download %s:\n%s	%s indirilemedi:\n%s
+Couldn't download shader %s:\n%s	%s gölgelendiricisi indirilemedi:\n%s
+Couldn't extract a direct playable stream from %s (the host may use an unsupported player or anti-bot protection).	%s kaynağından doğrudan oynatılabilir yayın çıkarılamadı (sunucu desteklenmeyen bir oynatıcı veya bot koruması kullanıyor olabilir).
+Couldn't fetch repository catalog: %s	Depo kataloğu alınamadı: %s
+Couldn't find %s on Cinemeta.	%s Cinemeta'da bulunamadı.
+Couldn't import .cs3 extension:\n%s	.cs3 uzantısı içe aktarılamadı:\n%s
+Couldn't import Kodi ZIP:\n%s	Kodi ZIP içe aktarılamadı:\n%s
+Couldn't install %s:\n%s	%s yüklenemedi:\n%s
+Couldn't install the add-on: %s	Eklenti kurulamadı: %s
+Couldn't install yt-dlp: %s	yt-dlp kurulamadı: %s
+Couldn't install “%s”: %s	“%s” yüklenemedi: %s
+Couldn't load %s	%s yüklenemedi
+Couldn't load channels for %s	%s için kanallar yüklenemedi
+Couldn't load popular videos: %s	Popüler videolar yüklenemedi: %s
+Couldn't load the channel: %s	Kanal yüklenemedi: %s
+Couldn't load the feed: %s	Akış yüklenemedi: %s
+Couldn't load the list: %s	Liste yüklenemedi: %s
+Couldn't load the marketplace: %s	Mağaza yüklenemedi: %s
+Couldn't load the playlist: %s	Oynatma listesi yüklenemedi: %s
+Couldn't load the video: %s	Video yüklenemedi: %s
+Couldn't load this photo	Bu fotoğraf yüklenemedi
+Couldn't load: %s	Yüklenemedi: %s
+Couldn't play %s	%s çalınamadı
+Couldn't play from %s:\n%s	%s kaynağından oynatılamadı:\n%s
+Couldn't play the download:\n%s	İndirilen dosya oynatılamadı:\n%s
+Couldn't play this track	Bu parça çalınamadı
+Couldn't play this video:\n%s	Bu video oynatılamadı:\n%s
+Couldn't prepare stream: %s	Yayın hazırlanamadı: %s
+Couldn't reach Cinemeta	Cinemeta'ya ulaşılamadı
+Couldn't reach Cinemeta (%s). Showing offline open-movie samples.	Cinemeta'ya ulaşılamadı (%s). Çevrimdışı açık film örnekleri gösteriliyor.
+Couldn't reach Cinemeta. Showing offline open-movie samples.	Cinemeta'ya ulaşılamadı. Çevrimdışı açık film örnekleri gösteriliyor.
+Couldn't reach Pluto TV: %s	Pluto TV'ye ulaşılamadı: %s
+Couldn't reach: %s	Ulaşılamadı: %s
+Couldn't read Kodi plugin output: %s	Kodi eklenti çıktısı okunamadı: %s
+Couldn't remove %s:\n%s	%s kaldırılamadı:\n%s
+Couldn't save add-ons: %s	Eklentiler kaydedilemedi: %s
+Couldn't save EPG file:\n%s	EPG dosyası kaydedilemedi:\n%s
+Couldn't save Live TV favourites:\n%s	Canlı TV favorileri kaydedilemedi:\n%s
+Couldn't save: %s	Kaydedilemedi: %s
+Couldn't start %s	%s başlatılamadı
+Couldn't start mpv (%s) or VLC fallback (%s)	mpv başlatılamadı (%s) ve yedek VLC de başlatılamadı (%s)
+Couldn't start the external player “%s”:\n%s\n\nInstall it, or pick another player in Settings → Player.	Harici oynatıcı “%s” başlatılamadı:\n%s\n\nYükleyin veya Ayarlar → Oynatıcı bölümünden başka bir oynatıcı seçin.
+Couldn't start the Pluto TV channel:\n%s	Pluto TV kanalı başlatılamadı:\n%s
+Couldn't start the torrent:\n%s	Torrent başlatılamadı:\n%s
+Countries	Ülkeler
+cover art	kapak resmi
+Cover image inside the file	Dosyanın içinde kapak resmi
+Craft a custom CosmiStream palette with live preview and contrast verification	Canlı önizleme ve kontrast denetimiyle özel bir CosmiStream paleti oluşturun
+Create app	Uygulama oluştur
+Create Custom Theme	Özel Tema Oluştur
+Create Profile	Profil Oluştur
+Create RTX VSR Template	RTX VSR Şablonu Oluştur
+Create Simkl App	Simkl Uygulaması Oluştur
+Created RTX VSR template at %s	RTX VSR şablonu oluşturuldu: %s
+CSV Files (*.csv)	CSV Dosyaları (*.csv)
+Curated free online documentaries covering science, history, nature, and culture.	Bilim, tarih, doğa ve kültürü kapsayan seçkin ücretsiz çevrimiçi belgeseller.
+Currently handled by %s. Register CosmiStream so add-on Install buttons open here.	Şu anda %s tarafından açılıyor. Eklentilerin Yükle düğmelerinin burada açılması için CosmiStream'i kaydedin.
+Custom	Özel
+Custom command	Özel komut
+Custom max connections	Özel maksimum bağlantı
+Custom Scrobble Webhook  ·  FOSS / Self-Hosted	Özel Otomatik Kayıt Webhook’u  ·  Açık Kaynak / Kendi Sunucunuz
+Custom Stream (%s)	Özel Yayın (%s)
+Custom Themes	Özel Temalar
+Custom VapourSynth / NVIDIA RTX VSR (Linux)	Özel VapourSynth / NVIDIA RTX VSR (Linux)
+Customize your profile identity, avatar picture and accent colour	Profil kimliğinizi, avatar resminizi ve vurgu renginizi özelleştirin
+Data Folder	Veri Klasörü
+Decode / hardware pipeline override for incompatible or high-bitrate streams	Uyumsuz veya yüksek bit hızlı yayınlar için kod çözme / donanım hattı geçersiz kılma
+Default	Varsayılan
+Default provider for movie titles, synopses, cast & artwork	Film adları, özetler, oyuncular ve görseller için varsayılan sağlayıcı
+Default provider for TV series, seasons & episode air dates	Diziler, sezonlar ve bölüm yayın tarihleri için varsayılan sağlayıcı
+Default quality	Varsayılan kalite
+Delete	Sil
+Delete "%s" from disk?	"%s" diskten silinsin mi?
+Delete file	Dosyayı sil
+Delete Profile	Profili Sil
+Delete profile	Profili sil
+Delete the profile "%s"? Its photo and colour will be removed.	"%s" profili silinsin mi? Fotoğrafı ve rengi kaldırılacak.
+Delete the uploaded icon from this device	Yüklenen simgeyi bu cihazdan sil
+Delete this profile	Bu profili sil
+Dependencies not installed (declined).	Bağımlılıklar yüklenmedi (reddedildi).
+Description	Açıklama
+Description:	Açıklama:
+Desktop	Masaüstü
+Desktop app	Masaüstü uygulaması
+Desktop UI	Masaüstü arayüzü
+Desktop UI restored	Masaüstü arayüzü geri yüklendi
+Details	Detaylar
+Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).	Cihaz koduyla giriş, scrobble, izleme geçmişi, izleme listesi ve Sıradaki (Ayarlar, Takipçiler).
+Died %s	Vefat: %s
+Direct	Doğrudan
+Direct (HTTP) downloads run %d at a time; the rest wait in the queue and unfinished ones resume when CosmiStream starts	Doğrudan (HTTP) indirmeler aynı anda %d tane çalışır; diğerleri sırada bekler, tamamlanmayanlar CosmiStream başladığında devam eder
+Direct CloudStream plugins.json list	Doğrudan CloudStream plugins.json listesi
+Direct HTTP	Doğrudan HTTP
+Direct play	Doğrudan oynatma
+Direct play (api_key)	Doğrudan oynatma (api_key)
+Direct stream	Doğrudan yayın
+Disabled	Devre dışı
+Disarm	Devre Dışı Bırak
+DISC %d	DİSK %d
+Disconnected	Bağlantı kesildi
+Display individual episode ratings inside season episode lists	Sezon bölüm listelerinde her bölümün puanını göster
+Display Name	Görünen Ad
+Docs	Belgeler
+Documentaries	Belgeseller
+Documents	Belgeler
+Done	Bitti
+Done editing	Düzenlemeyi bitir
+Down	Çalışmıyor
+Download	İndir
+Download %s	%s indir
+Download & open	İndir ve aç
+Download episode	Bölümü indir
+Download Folder	İndirme Klasörü
+Download folder and seeding	İndirme klasörü ve paylaşım
+Download for offline viewing	Çevrimdışı izlemek için indir
+Download for offline viewing (D)	Çevrimdışı izlemek için indir (D)
+Download the official yt-dlp release (checksum-verified) into %s	Resmi yt-dlp sürümünü (sağlama toplamı doğrulanmış) %s konumuna indir
+Downloaded	İndirilenler
+Downloaded %s (.cs3)	%s indirildi (.cs3)
+Downloaded & activated %s	%s indirildi ve etkinleştirildi
+Downloading	İndiriliyor
+Downloading %s	%s indiriliyor
+Downloading %s…	%s indiriliyor…
+Downloading add-on ZIP…	Eklenti ZIP'i indiriliyor…
+Downloading audio (%d/2)	Ses indiriliyor (%d/2)
+Downloading yt-dlp…	yt-dlp indiriliyor…
+Downloading…	İndiriliyor…
+Download…	İndir…
+Dune: Part Three	Dune: Üçüncü Bölüm
+Edit	Düzenle
+Edit profile	Profili düzenle
+Edit Profile	Profili Düzenle
+Edit profiles	Profilleri düzenle
+Edit this profile	Bu profili düzenle
+Embed chapters	Bölümleri göm
+Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	CosmiStream içine göm (X11 / XWayland) veya mpv'yi tam IPC denetimiyle Wayland'de yerel olarak çalıştır
+Embed subtitles	Altyazıları göm
+Embed thumbnail	Küçük resmi göm
+Embedded (mpv --wid)	Gömülü (mpv --wid)
+embedded ZIP in backup	yedekteki gömülü ZIP
+Embedding subtitles / chapters / thumbnail	Altyazılar / bölümler / küçük resim ekleniyor
+Empty folder	Boş klasör
+Enable / disable	Etkinleştir / devre dışı bırak
+Enable VapourSynth Filter	VapourSynth Filtresini Etkinleştir
+Enabled	Etkin
+Endcards / credits	Bitiş kartları / jenerik
+Ended	Sona erdi
+Enrich add-on catalogs with TMDB translations, cast & ratings	Eklenti kataloglarını TMDB çevirileri, oyuncular ve puanlarla zenginleştir
+Enrichment	Zenginleştirme
+Enter code instead	Bunun yerine kod gir
+Enter your Simkl Client ID and click "Get PIN" (or paste an Access Token).	Simkl İstemci Kimliğinizi girip "PIN Al"a tıklayın (veya bir Erişim Token’ı yapıştırın).
+Enter your username	Kullanıcı adınızı girin
+EPG Active	EPG Etkin
+EPG error: %s	EPG hatası: %s
+EPG file is too large (max 512 MB).	EPG dosyası çok büyük (en fazla 512 MB).
+EPG Setup	EPG Kurulumu
+EPG: %d channels  ·  %d programmes	EPG: %d kanal  ·  %d program
+EPG: %d channels  ·  %d programmes (%s)	EPG: %d kanal  ·  %d program (%s)
+Episode %d	Bölüm %d
+Equalizer	Ekolayzır
+Error: %s	Hata: %s
+Escape key exit full screen	Esc tuşuyla tam ekrandan çık
+Everyone in the same room stays synced across PC, Android and Android TV	Aynı odadaki herkes PC, Android ve Android TV'de eşzamanlı kalır
+Excellent	Mükemmel
+exit code %d	çıkış kodu %d
+Exit CosmiStream when closing the window (off minimizes to keep downloads & playback running)	Pencere kapatılınca CosmiStream'den çık (kapalıysa indirme ve oynatma sürsün diye küçültülür)
+Exit Fullscreen	Tam Ekrandan Çık
+Exit fullscreen	Tam ekrandan çık
+Exit fullscreen (F / Esc)	Tam ekrandan çık (F / Esc)
+Exit Picture-in-Picture (P)	Resim içinde Resim'den çık (P)
+Exit video fullscreen (F / Esc)	Video tam ekrandan çık (F / Esc)
+Expand sidebar (Ctrl+B)	Kenar çubuğunu genişlet (Ctrl+B)
+Export	Dışa Aktar
+Export Active Theme	Etkin Temayı Dışa Aktar
+Export Backup	Yedeği Dışa Aktar
+Export CosmiStream Backup	CosmiStream Yedeğini Dışa Aktar
+Exported backup to:\n%s	Yedek dışa aktarıldı:\n%s
+Exported backup to:\n%s\n\nKeep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	Yedek şuraya aktarıldı:\n%s\n\nBu dosyayı gizli tutun: eklentilerinizin yapılandırmasını içerir (eklenti URL'leri debrid / API anahtarları içerebilir). Yalnızca kullanıcınızın okuyabileceği şekilde kaydedildi.
+Expose local streaming server over HTTPS for remote / LAN clients	Yerel yayın sunucusunu uzak / yerel ağ istemcileri için HTTPS üzerinden aç
+External Kodi	Harici Kodi
+External player	Harici oynatıcı
+External Player	Harici Oynatıcı
+Extra, on top of the zoom	Yakınlaştırmaya ek olarak
+Extracting %s…	%s çıkarılıyor…
+Extracting video stream…	Video yayını çıkarılıyor…
+Failed	Başarısız
+Fair	Orta
+Fall back to original/English backdrops when localized artwork is missing	Yerelleştirilmiş görsel yoksa orijinal/İngilizce arka planları kullan
+Fallback: open this add-on in external Kodi desktop app	Yedek: bu eklentiyi harici Kodi masaüstü uygulamasında aç
+Fantasy	Fantastik
+Fast	Hızlı
+Favourites	Favoriler
+FEATURED  ·  %d / %d	ÖNE ÇIKAN  ·  %d / %d
+Featured titles	Öne çıkan yapımlar
+Feedback	Geri Bildirim
+Fetching add-on catalog from %s…	%s kaynağından eklenti kataloğu alınıyor…
+Fetching checksums…	Sağlama toplamları alınıyor…
+Fetching CloudStream plugins.json catalog…	CloudStream plugins.json kataloğu alınıyor…
+Fetching metadata	Meta veriler alınıyor
+Fetching torrent info from %d peer...	%d eşten torrent bilgisi alınıyor...
+Fetching torrent info from %d peers...	%d eşten torrent bilgisi alınıyor...
+Fetching torrent metadata	Torrent meta verileri alınıyor
+ffmpeg isn't installed: CosmiStream will download a single-file format instead (often 360p) and can't convert or embed anything. Install ffmpeg for full quality.	ffmpeg yüklü değil: CosmiStream bunun yerine tek dosyalı bir biçim (genellikle 360p) indirecek ve hiçbir şeyi dönüştüremeyecek veya gömemeyecek. Tam kalite için ffmpeg yükleyin.
+File	Dosya
+File name	Dosya adı
+File not found:\n%s	Dosya bulunamadı:\n%s
+Filesystem	Dosya Sistemi
+Filler tangent	Dolgu / konu dışı
+Filter by channel group	Kanal grubuna göre filtrele
+Filter channels…	Kanalları filtrele…
+Filter files…	Dosyaları filtrele…
+Filter items in this list	Bu listedeki öğeleri filtrele
+Find official streaming availability across supported services.	Desteklenen servislerde resmi yayın erişilebilirliğini bulun.
+Finding peers and fetching torrent metadata...	Eşler bulunuyor ve torrent meta verileri alınıyor...
+Finding peers...	Eşler bulunuyor...
+Finding peers…	Eşler aranıyor…
+Finish Installation	Kurulumu Tamamla
+Finished	Tamamlandı
+Finished, seeding	Tamamlandı, paylaşılıyor
+Folder	Klasör
+Folder path	Klasör yolu
+For children 7 and older	7 yaş ve üzeri çocuklar için
+For “Audio only” (converted with ffmpeg)	“Yalnızca ses” için (ffmpeg ile dönüştürülür)
+Forget the Local files row and resume positions of %s (files stay on disk)	%s için Yerel dosyalar satırını ve kaldığı yerleri unut (dosyalar diskte kalır)
+Forward 10 s (→)	10 sn ileri (→)
+Found	Bulundu
+Found %s (%s %s)	Bulundu: %s (%s %s)
+Found %s (%s)	Bulundu: %s (%s)
+Found: downloads can merge best video + audio, convert audio and embed extras	Bulundu: indirmeler en iyi video + sesi birleştirebilir, sesi dönüştürebilir ve ekstraları gömebilir
+Frame buffer depth passed to mpv's VapourSynth bridge (4 is balanced for 2x VSR)	mpv'nin VapourSynth köprüsüne verilen kare arabelleği derinliği (2x VSR için 4 dengelidir)
+Free ad-supported cartoons and kids' content with multi-language support.	Çoklu dil destekli, reklamla desteklenen ücretsiz çizgi filmler ve çocuk içerikleri.
+Free ad-supported movies and TV series with multi-language support.	Çoklu dil destekli, reklamla desteklenen ücretsiz filmler ve diziler.
+Free broadcasts, M3U playlists & Electronic Program Guide (EPG)	Ücretsiz yayınlar, M3U oynatma listeleri ve Elektronik Program Rehberi (EPG)
+Free global live television streams, news broadcasts, radio, and public webcams.	Ücretsiz küresel canlı TV yayınları, haber yayınları, radyo ve herkese açık web kameraları.
+From Cinemeta	Cinemeta'dan
+From start	Baştan
+From the app page (no secret needed)	Uygulama sayfasından (gizli anahtar gerekmez)
+From your Jellyfin	Jellyfin Sunucundan
+Full historical import (from letterboxd.com/settings/data/)	Tüm geçmişi içe aktar (letterboxd.com/settings/data/ adresinden)
+Fullscreen	Tam Ekran
+Fullscreen (F)	Tam ekran (F)
+Fullscreen video (F)	Video tam ekran (F)
+General audiences	Genel izleyici
+Generate nvidia_rtx_vsr.vpy template for NVIDIA Maxine VFX SDK / vs-nvvsr	NVIDIA Maxine VFX SDK / vs-nvvsr için nvidia_rtx_vsr.vpy şablonu oluştur
+Geo	Bölge
+Get API Key	API Anahtarı Al
+Get PIN	PIN Al
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.	Bazı yayın sitelerine bağlantıları sıfırlayan İSS ana bilgisayar adı (SNI) engellemesini aşar.
+GNU/Linux Backend	GNU/Linux Arka Ucu
+Good	İyi
+Grid	Izgara
+Hardware-accelerated decoding	Donanım hızlandırmalı çözme
+HDR Negotiation Policy	HDR Uyum Politikası
+Hide geo-blocked & part-time	Bölge engelli ve yarı zamanlıları gizle
+Hide hidden	Gizlileri gizle
+Hide watched	İzlenenleri gizle
+Hide What I'm Watching	Ne İzlediğimi Gizle
+Highest quality up to this resolution	Bu çözünürlüğe kadar en yüksek kalite
+Highest resolution to stream (“Auto” in the player)	Yayın için en yüksek çözünürlük (oynatıcıda “Otomatik”)
+History	Geçmiş
+How It Works	Nasıl Çalışır
+How matching works	Eşleştirme nasıl çalışır
+How often automatic local backups run on launch	Açılışta otomatik yerel yedeklemelerin ne sıklıkla yapılacağı
+Images (%s)	Resimler (%s)
+IMDb rating	IMDb puanı
+Import	İçe Aktar
+Import a CosmiStream backup exported from Desktop or Android / Android TV	Masaüstü veya Android / Android TV'den dışa aktarılmış bir CosmiStream yedeğini içe aktar
+Import a Kodi add-on or Kodi repository .zip file	Bir Kodi eklentisi veya Kodi deposu .zip dosyasını içe aktar
+Import a local .m3u or .m3u8 playlist file	Yerel bir .m3u veya .m3u8 oynatma listesi dosyası içe aktar
+Import a local CloudStream .cs3 extension archive	Yerel bir CloudStream .cs3 eklenti arşivini içe aktar
+Import JSON	JSON İçe Aktar
+Import subscriptions…	Abonelikleri içe aktar…
+Import Theme JSON	Tema JSON'unu İçe Aktar
+Import watched/diary CSV	İzlenenler/günlük CSV’sini içe aktar
+Import watchlist CSV	İzleme listesi CSV’sini içe aktar
+Import YouTube subscriptions	YouTube aboneliklerini içe aktar
+Imported %d film into Library.	%d film Kütüphane’ye aktarıldı.
+Imported %d films into Library.	%d film Kütüphane’ye aktarıldı.
+Imported %d new subscription (%d channels in the file).	%1$d yeni abonelik içe aktarıldı (dosyada %2$d kanal var).
+Imported %d new subscriptions (%d channels in the file).	%1$d yeni abonelik içe aktarıldı (dosyada %2$d kanal var).
+Imported CloudStream extension “%s”	CloudStream eklentisi “%s” içe aktarıldı
+Importing %s…	%s içe aktarılıyor…
+In a neon-drenched Amsterdam under siege by synthetic machines, a group of scientists race to rewrite a crucial memory.	Sentetik makinelerin kuşattığı neon ışıklı Amsterdam'da bir grup bilim insanı, hayati bir anıyı yeniden yazmak için zamana karşı yarışıyor.
+In Downloads	İndirmelerde
+In order: %s	Sıra: %s
+In order: %s  (system language, then English)	Sıra: %s  (sistem dili, ardından İngilizce)
+In Watch later	Daha sonra izle listesinde
+In your Library (click to remove)	Kütüphanenizde (kaldırmak için tıklayın)
+Input	Giriş
+Inside a forgotten orbital power plant, an intruder must outsmart autonomous guardians before the core collapses.	Unutulmuş bir yörünge santralinde bir davetsiz misafir, çekirdek çökmeden önce otonom bekçileri alt etmek zorunda.
+Inside CosmiStream (X11 / XWayland)	CosmiStream içinde (X11 / XWayland)
+Install	Yükle
+Install & Open	Yükle ve Aç
+Install .cs3	.cs3 Yükle
+Install a CloudStream .cs3 extension?	Bir CloudStream .cs3 eklentisi yüklensin mi?
+Install a Kodi add-on ZIP?	Bir Kodi eklenti ZIP'i yüklensin mi?
+Install failed: %s	Kurulum başarısız: %s
+Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)	Katalog, yayın ve altyazı eklentilerini yükleyin veya açıp kapatın (Stremio eklenti protokolü)
+Install own copy	Kendi kopyasını yükle
+Install the Kodi add-on “%s”?	“%s” Kodi eklentisi yüklensin mi?
+Install Update	Güncellemeyi Yükle
+Install yt-dlp	yt-dlp’yi yükle
+Install yt-dlp to look for them (Settings › YouTube)	Aramak için yt-dlp yükleyin (Ayarlar › YouTube)
+Installed	Yüklü
+Installed %s	%s kuruldu
+Installed %s in CosmiStream	%s CosmiStream'e yüklendi
+Installed Subtitle Add-ons	Yüklü Altyazı Eklentileri
+Installed yt-dlp %s	yt-dlp %s yüklendi
+Installing %s	%s kuruluyor
+Installing %s and dependencies…	%s ve bağımlılıkları yükleniyor…
+Installing dependency %s…	%s bağımlılığı yükleniyor…
+Installing Flatpak package…	Flatpak paketi yükleniyor…
+Installing...	Yükleniyor...
+Installing…	Yükleniyor…
+Interaction reminder	Etkileşim hatırlatması
+Interface Zoom	Arayüz Yakınlaştırma
+Intro skipped	Giriş atlandı
+Intro, recap & credits timestamps with chapter fallback.	Giriş, özet ve jenerik zaman damgaları; yoksa bölüm işaretleri kullanılır.
+Invalid Kodi add-on ID	Geçersiz Kodi eklenti kimliği
+Invalid Kodi add-on id.	Geçersiz Kodi eklenti kimliği.
+Invalid theme JSON:\n%s	Geçersiz tema JSON'u:\n%s
+iptv-org: Science	iptv-org: Bilim
+Isolated	Yalıtılmış
+Jellyfin / Emby / Silo Server	Jellyfin / Emby / Silo Sunucusu
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin girişi reddetti (oturum süresi mi doldu?). Ayarlar → Jellyfin bölümünden yeniden giriş yapın.
+Jellyfin Sink Webhook URL (Settings -> Integrations -> Create Sink)	Jellyfin Sink Webhook URL’si (Settings -> Integrations -> Create Sink)
+Jellyfin Webhook (Yamtrack / Ryot / compatible)	Jellyfin Webhook (Yamtrack / Ryot / uyumlu)
+Jellyfin Webhook URL (from Yamtrack -> Integrations -> Jellyfin)	Jellyfin Webhook URL’si (Yamtrack -> Integrations -> Jellyfin)
+Join Room	Odaya Katıl
+Joined Watch Together: %s	Birlikte İzle'ye katılındı: %s
+Jump back to Live edge (L)	Canlı yayına geri dön (L)
+just now	az önce
+Keep sharing finished torrent downloads until CosmiStream quits	Tamamlanan torrent indirmelerini CosmiStream kapanana kadar paylaşmaya devam et
+Kodi add-on (no ZIP)	Kodi eklentisi (ZIP yok)
+Kodi add-on (ZIP)	Kodi eklentisi (ZIP)
+Kodi add-on timed out after %ds.	Kodi eklentisi %d sn sonra zaman aşımına uğradı.
+Kodi Add-on ZIP (*.zip)	Kodi Eklenti ZIP'i (*.zip)
+Kodi Add-ons	Kodi Eklentileri
+KODI ADD-ONS	KODI EKLENTİLERİ
+Kodi add-ons & CloudStream plugins	Kodi eklentileri ve CloudStream eklentileri
+Kodi plugin failed to run.	Kodi eklentisi çalıştırılamadı.
+Kodi Repo	Kodi Deposu
+Kodi repository (%s) · install a video plugin inside CosmiStream	Kodi deposu (%s) · CosmiStream içinde bir video eklentisi yükleyin
+Language	Dil
+Languages	Diller
+Last sync %s	Son eşitleme %s
+Last sync %s  ·  %d change waiting to upload	Son eşitleme %s  ·  %d değişiklik yüklenmeyi bekliyor
+Last sync %s  ·  %d changes waiting to upload	Son eşitleme %s  ·  %d değişiklik yüklenmeyi bekliyor
+Later	Sonra
+Latest in %s	%s içinde en yeniler
+Leave Room	Odadan Ayrıl
+Left Watch Together room	Birlikte İzle odasından ayrıldınız
+Letterboxd username (e.g. johndoe)	Letterboxd kullanıcı adı (ör. johndoe)
+Letterboxd Username (syncs your public diary RSS feed into Library)	Letterboxd Kullanıcı Adı (herkese açık günlük RSS akışınızı Kütüphane’ye eşitler)
+Libraries: %s	Kütüphaneler: %s
+Library  ·  Streams  ·  Music  ·  Photos  ·  Books	Kütüphane  ·  Yayınlar  ·  Müzik  ·  Fotoğraflar  ·  Kitaplar
+Libre software (GPLv3+), developed on CodeFloe	Özgür yazılım (GPLv3+), CodeFloe'da geliştirilir
+libtorrent peer connection limits, swarm connect boost and timeouts	libtorrent eş bağlantı sınırları, sürü bağlantı hızlandırması ve zaman aşımları
+Lightweight self-hosted watched list — syncs watched & planned items	Kendi sunucunuzda hafif izlenenler listesi — izlenen ve planlanan öğeleri eşitler
+Linux desktop	Linux masaüstü
+List	Liste
+Live	Canlı
+Live HLS Test	Canlı HLS Testi
+Live Preview	Canlı Önizleme
+Live preview studio with presets, contrast checker & custom colors	Hazır temalar, kontrast denetleyici ve özel renklerle canlı önizleme stüdyosu
+Live stream	Canlı yayın
+Live TV & Webcams	Canlı TV ve Web Kameraları
+Load	Yükle
+Load %d more	%d tane daha yükle
+Load an M3U playlist URL or upload an .m3u file above.	Yukarıdan bir M3U oynatma listesi URL'si yükleyin veya .m3u dosyası karşıya yükleyin.
+Load an XMLTV .xml or .xml.gz guide to show Now Playing, progress bars, and upcoming schedules.	Şu an yayında, ilerleme çubukları ve yaklaşan yayın akışını göstermek için bir XMLTV .xml veya .xml.gz rehberi yükleyin.
+Load an XMLTV EPG URL or upload a .xml / .xml.gz guide	Bir XMLTV EPG URL'si yükleyin veya .xml / .xml.gz rehberi karşıya yükleyin
+Load EPG URL	EPG URL'si Yükle
+Load the best match in your first language when the stream has none in your languages	Yayında dillerinizde altyazı yoksa ilk dilinizdeki en iyi eşleşmeyi yükle
+Loaded %d channels from %s.	%2$s dosyasından %1$d kanal yüklendi.
+Loaded %d channels.	%d kanal yüklendi.
+Loading	Yükleniyor
+Loading %d channel feeds…	%d kanal akışı yükleniyor…
+Loading %d channel feed…	%d kanal akışı yükleniyor…
+Loading %s	%s yükleniyor
+Loading %s…	%s yükleniyor…
+Loading add-ons…	Eklentiler yükleniyor…
+Loading catalog from Cinemeta...	Katalog Cinemeta'dan yükleniyor...
+Loading categories…	Kategoriler yükleniyor…
+Loading channels…	Kanallar yükleniyor…
+Loading channel…	Kanal yükleniyor…
+Loading countries…	Ülkeler yükleniyor…
+Loading EPG…	EPG yükleniyor…
+Loading episodes…	Bölümler yükleniyor…
+Loading from Jellyfin…	Jellyfin'den yükleniyor…
+Loading libraries…	Kütüphaneler yükleniyor…
+Loading more episodes…	Daha fazla bölüm yükleniyor…
+Loading playlist…	Oynatma listesi yükleniyor…
+Loading tracks…	Parçalar yükleniyor…
+Loading XMLTV TV Guide…	XMLTV TV Rehberi yükleniyor…
+Loading “%s”…	“%s” yükleniyor…
+Loading…	Yükleniyor…
+Local .cs3	Yerel .cs3
+Local CloudStream .cs3 extension	Yerel CloudStream .cs3 eklentisi
+Local file	Yerel dosya
+Local Files	Yerel Dosyalar
+Local files	Yerel dosyalar
+Local files history cleared for %s	%s için yerel dosya geçmişi temizlendi
+Local profile  ·  %d profile	Yerel profil  ·  %d profil
+Local profile  ·  %d profiles	Yerel profil  ·  %d profil
+Local stream	Yerel yayın
+Local streaming server, torrent cache, peer profile and transcode options	Yerel yayın sunucusu, torrent önbelleği, eş profili ve dönüştürme seçenekleri
+Low	Düşük
+M3U Playlists (*.m3u, *.m3u8)	M3U Oynatma Listeleri (*.m3u, *.m3u8)
+Made an add-on? Submit it on stremio-addons.net	Eklenti mi yaptınız? stremio-addons.net'e gönderin
+Magnet link	Magnet bağlantısı
+Main app canvas backdrop	Ana uygulama zemini
+Manage	Yönet
+Manage profiles	Profilleri yönet
+Mark %s unwatched	%s izlenmedi olarak işaretle
+Mark %s watched	%s izlendi olarak işaretle
+Mark all of %s watched	%s tümünü izlendi olarak işaretle
+Mark as unwatched	İzlenmedi olarak işaretle
+Mark as watched	İzlendi olarak işaretle
+Mark episode unwatched	Bölümü izlenmedi olarak işaretle
+Mark episode watched	Bölümü izlendi olarak işaretle
+Mark watched	İzlendi işaretle
+Mature audiences only	Yalnızca yetişkin izleyiciler
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	Torrent yayın önbelleği ve mpv ön okuma arabelleği için en fazla disk alanı
+Maximum simultaneous peer connections for Custom torrent profile	Özel torrent profili için en fazla eşzamanlı eş bağlantısı
+MDBList API key	MDBList API anahtarı
+MDBList API Key:	MDBList API Anahtarı:
+MDBList Multi-Source Ratings	MDBList Çok Kaynaklı Puanlar
+Media	Medya
+Media Server	Medya Sunucusu
+Merging video and audio	Video ve ses birleştiriliyor
+Message	Mesaj
+Metadata API Keys (Stored Locally)	Meta Veri API Anahtarları (Yerel Olarak Saklanır)
+Metadata Language	Meta Veri Dili
+Metadata: %s  ·  %s	Meta veri: %s  ·  %s
+Mirror %d	Yansı %d
+Missing	Eksik
+More	Daha Fazla
+More from %s	%s kanalından daha fazla
+More Like This	Benzerleri
+Most-viewed uploads of this week mentioning “%s” (YouTube no longer offers a Trending feed).	Bu hafta “%s” geçen en çok izlenen yüklemeler (YouTube artık Trendler akışı sunmuyor).
+Movie	Film
+Movie Details	Film Detayları
+Movies	Filmler
+Movies & Series	Filmler ve Diziler
+Movies (%d)	Filmler (%d)
+Movies and episodes with IMDb ids (add-on streams, downloads, Jellyfin) report play / pause / stop	IMDb kimliği olan filmler ve bölümler (eklenti yayınları, indirmeler, Jellyfin) oynat / duraklat / durdur bildirir
+Movies, TV shows & anime tracker with PIN sign-in, two-way history & scrobbling	PIN ile giriş, çift yönlü geçmiş ve otomatik kayıtlı film, dizi ve anime takipçisi
+mpv / VLC not found	mpv / VLC bulunamadı
+mpv failed — trying VLC fallback…	mpv başarısız — VLC yedeği deneniyor…
+mpv VapourSynth Support	mpv VapourSynth Desteği
+Music	Müzik
+Mute	Sessiz
+Mute (M)	Sessiz (M)
+Muted	Sessiz
+My Cosmic Theme	Kozmik Temam
+My playlist	Oynatma listem
+Name	Ad
+Name and avatar	Ad ve avatar
+Names can be at most 32 characters.	Adlar en fazla 32 karakter olabilir.
+Names cannot contain slashes or control characters.	Adlar eğik çizgi veya kontrol karakteri içeremez.
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	Yerel HDR10/DV/HLG çıkışı, HDR10 yedeği veya SDR ton eşleme
+Native Wayland window (HDR / VRR)	Yerel Wayland penceresi (HDR / VRR)
+Navigate to the folder you want to use	Kullanmak istediğiniz klasöre gidin
+Navigation Layout	Gezinme Düzeni
+Navigation rail & side drawers	Gezinme çubuğu ve yan paneller
+Needs ffmpeg (not found)	ffmpeg gerekli (bulunamadı)
+NEEDS SETUP	KURULUM GEREKLİ
+Neither mpv nor vlc is installed (required for music playback)	Ne mpv ne de vlc yüklü (müzik çalmak için gerekli)
+Network	Ağ
+Network error	Ağ hatası
+Never	Hiçbir zaman
+New alliances form as the countdown accelerates toward the core.	Geri sayım çekirdeğe doğru hızlanırken yeni ittifaklar kurulur.
+New Profile	Yeni Profil
+New releases	Yeni çıkanlar
+NewPipe / LibreTube JSON export or Google Takeout subscriptions.csv	NewPipe / LibreTube JSON dışa aktarımı veya Google Takeout subscriptions.csv
+Next	Sonraki
+Next %s: %s	Sonraki %s: %s
+Next channel (PgUp / N)	Sonraki kanal (PgUp / N)
+Next Episode	Sonraki Bölüm
+Next up	Sıradaki
+Next: %s	Sonraki: %s
+No	Hayır
+No add-ons match this filter.	Bu filtreyle eşleşen eklenti yok.
+No additional trackers connected	Bağlı ek takipçi yok
+No audio	Ses yok
+No caching	Önbellek yok
+No channels found in %s.	%s içinde kanal bulunamadı.
+No channels found in that playlist.	Bu oynatma listesinde kanal bulunamadı.
+No channels found.	Kanal bulunamadı.
+No channels in this list.	Bu listede kanal yok.
+No channels or shows match your filter.	Filtrenize uyan kanal veya program yok.
+No channels.	Kanal yok.
+No CloudStream extensions match this filter.	Bu filtreyle eşleşen CloudStream eklentisi yok.
+No CloudStream repositories added yet	Henüz CloudStream deposu eklenmedi
+No description.	Açıklama yok.
+No direct match for "%s" · browse inside CosmiStream	"%s" için doğrudan eşleşme yok · CosmiStream içinde göz atın
+No direct match on %s for "%s"	%1$s üzerinde "%2$s" için doğrudan eşleşme yok
+No direct streams found from %s for "%s".	%1$s kaynağında "%2$s" için doğrudan yayın bulunamadı.
+No downloads here	Burada indirme yok
+No episodes found.	Bölüm bulunamadı.
+No episodes in this season.	Bu sezonda bölüm yok.
+No episodes on this day.	Bu günde bölüm yok.
+No external player command is set.\n\nSet one in Settings → Player → Command.	Harici oynatıcı komutu ayarlanmamış.\n\nAyarlar → Oynatıcı → Komut bölümünden bir tane ayarlayın.
+No history yet. Videos you play appear here (stored only on this computer).	Henüz geçmiş yok. Oynattığınız videolar burada görünür (yalnızca bu bilgisayarda saklanır).
+No items returned	Hiç öğe döndürülmedi
+No libraries are shared with this user.	Bu kullanıcıyla paylaşılan kütüphane yok.
+No libraries shared with this user	Bu kullanıcıyla paylaşılan kütüphane yok
+No mainUrl found in %s (.cs3)	%s içinde mainUrl bulunamadı (.cs3)
+No matching items	Eşleşen öğe yok
+No new releases in your Library (episodes from the last %d days, movies from this or last year).	Kütüphanenizde yeni çıkan yok (son %d günün bölümleri, bu yılın veya geçen yılın filmleri).
+No other audio tracks	Başka ses parçası yok
+No peers	Eş yok
+No playable streams for this title yet. Install a stream add-on in Add-ons.	Bu yapım için henüz oynatılabilir yayın yok. Eklentiler'den bir yayın eklentisi yükleyin.
+No playlists found.	Oynatma listesi bulunamadı.
+No programmes found in %s	%s içinde program bulunamadı
+No programmes found in EPG	EPG'de program bulunamadı
+No recent uploads.	Yeni yükleme yok.
+No schedule entries in this time window	Bu zaman aralığında yayın akışı kaydı yok
+No settings match “%s”	“%s” ile eşleşen ayar yok
+No Snapshots	Anlık Yedek Yok
+No subscriptions yet. Search for a channel and press Subscribe, or import your subscriptions from NewPipe / LibreTube / Google Takeout in the Channels tab. Subscriptions stay on this computer and use each channel's public RSS feed.	Henüz abonelik yok. Bir kanal arayıp Abone ol’a basın veya Kanallar sekmesinden NewPipe / LibreTube / Google Takeout aboneliklerinizi içe aktarın. Abonelikler bu bilgisayarda kalır ve her kanalın herkese açık RSS akışını kullanır.
+No subtitles	Altyazı yok
+No titles match "%s".	"%s" ile eşleşen yapım yok.
+No titles match these filters.	Bu filtrelerle eşleşen yapım yok.
+No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below.	Henüz bağlı takipçi yok. Aşağıdan Trakt veya herhangi bir açık kaynaklı kendi sunucunuzda / bulut takipçisini yapılandırın.
+No video	Video yok
+No video files found (supported: %s).	Video dosyası bulunamadı (desteklenenler: %s).
+No video plugins found in repository	Depoda video eklentisi bulunamadı
+No videos found.	Video bulunamadı.
+No watch history yet. Sign in to Trakt or configure trackers in Settings, or mark titles watched.	Henüz izleme geçmişi yok. Trakt'ta oturum açın, Ayarlar'dan takipçileri yapılandırın veya yapımları izlendi olarak işaretleyin.
+No watched titles yet.	Henüz izlenen yapım yok.
+No XMLTV EPG loaded  ·  Click EPG Setup above or click channel to watch live	XMLTV EPG yüklenmedi  ·  Yukarıdaki EPG Kurulumu'na veya canlı izlemek için kanala tıklayın
+No XMLTV EPG loaded  ·  Click EPG Setup to add TV Guide	XMLTV EPG yüklenmedi  ·  TV Rehberi eklemek için EPG Kurulumu'na tıklayın
+No XMLTV schedule entries matched this channel.	Bu kanalla eşleşen XMLTV yayın akışı kaydı yok.
+Non-music section	Müzik dışı bölüm
+none found	bulunamadı
+None in this stream	Bu yayında yok
+None of your enabled add-ons provide %s streams for this title.	Etkin eklentilerinizin hiçbiri bu yapım için %s yayını sunmuyor.
+None yet: any Stremio add-on with the "subtitles" resource is used automatically	Henüz yok: "subtitles" kaynağına sahip her Stremio eklentisi otomatik olarak kullanılır
+Not a YouTube video link	YouTube video bağlantısı değil
+Not armed	Hazır değil
+Not available in the Flatpak sandbox: install the official binary	Flatpak korumalı alanında kullanılamaz: resmi dosyayı yükleyin
+Not connected	Bağlı değil
+Not connected. Sign in to browse and play your Jellyfin libraries.	Bağlı değil. Jellyfin kütüphanelerinize göz atmak ve oynatmak için giriş yapın.
+Not found on PATH	PATH üzerinde bulunamadı
+Not found on the Jellyfin server (HTTP 404)	Jellyfin sunucusunda bulunamadı (HTTP 404)
+Not found: downloads fall back to single-file formats (install ffmpeg for full quality)	Bulunamadı: indirmeler tek dosyalı biçimlere geri döner (tam kalite için ffmpeg yükleyin)
+Not isolated	Yalıtılmamış
+Not sandboxed: add-ons and plugins run with your user's permissions (%s). Install bubblewrap (bwrap) to isolate them.	Korumalı alan yok: eklentiler kullanıcınızın izinleriyle çalışır (%s). Yalıtmak için bubblewrap (bwrap) kurun.
+Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template	Ayarlanmadı — bir .vpy betiği seçin veya NVIDIA RTX VSR başlangıç şablonunu oluşturun
+Not signed in to Trakt	Trakt'ta oturum açılmadı
+Not watched	İzlenmedi
+Nothing downloaded yet	Henüz bir şey indirilmedi
+Nothing found.	Hiçbir şey bulunamadı.
+Nothing here yet for %s. Add titles with the + button or sync Trakt / trackers.	%s için henüz bir şey yok. + düğmesiyle yapım ekleyin veya Trakt / takipçileri eşitleyin.
+Nothing saved yet. Use “Watch later” on a video page.	Henüz kaydedilen bir şey yok. Bir video sayfasında “Daha sonra izle”yi kullanın.
+Nothing to play in:\n%s	Oynatılacak bir şey yok:\n%s
+Nothing to show.	Gösterilecek bir şey yok.
+Now	Şimdi
+Now: %s	Şimdi: %s
+Now: %s    ·    Next: %s	Şimdi: %s    ·    Sonraki: %s
+NVIDIA / NEURAL UPSCALING	NVIDIA / SİNİRSEL YÜKSELTME
+Off	Kapalı
+Official channels, no account · plays in CosmiStream · SponsorBlock	Resmi kanallar, hesap gerekmez · CosmiStream’de oynatılır · SponsorBlock
+Official full episodes from verified YouTube channels	Doğrulanmış YouTube kanallarından resmi tam bölümler
+Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed	Resmi Stremio eklentisi (opensubtitles-v3.strem.io), hesap veya anahtar gerekmez
+Official upload · plays in CosmiStream	Resmi yükleme · CosmiStream'de oynatılır
+OK	Tamam
+On	Açık
+On a windswept island at the edge of reality, a strange traveler offers a chance to live any life across infinite worlds.	Gerçekliğin kıyısındaki rüzgârlı bir adada tuhaf bir yolcu, sonsuz dünyalarda dilediğin hayatı yaşama şansı sunuyor.
+Online	Çevrimiçi
+Online Subtitles	Çevrimiçi Altyazılar
+Online subtitles	Çevrimiçi altyazılar
+Online subtitles from Stremio subtitle add-ons, in your languages	Stremio altyazı eklentilerinden, kendi dillerinizde çevrimiçi altyazılar
+Open %s	%s aç
+Open a video file (Ctrl+O)	Video dosyası aç (Ctrl+O)
+Open channel	Kanalı aç
+Open containing folder	Bulunduğu klasörü aç
+Open file	Dosya aç
+Open file...	Dosya aç...
+Open file…	Dosya aç…
+Open Folder	Klasörü Aç
+Open folder	Klasörü aç
+Open Installer	Yükleyiciyi Aç
+Open Magnet Link	Magnet Bağlantısını Aç
+Open on CodeFloe	CodeFloe'da Aç
+Open on youtube.com	youtube.com’da aç
+Open Picker	Seçiciyi Aç
+Open Releases	Sürümleri Aç
+Open sample	Örneği aç
+Open sample stream in browser	Örnek yayını tarayıcıda aç
+Open Theme Studio	Tema Stüdyosunu Aç
+Open trakt.tv	trakt.tv’yi aç
+Open video file	Video dosyası aç
+Open Web	Açık Web
+Open with	Birlikte aç
+Opened %s	%s açıldı
+Opened %s (saved in %s)	%s açıldı (%s konumuna kaydedildi)
+Opened %s in external Kodi	%s harici Kodi'de açıldı
+Opening stream…	Yayın açılıyor…
+Opens streams in this application. Trakt scrobbling, resume and Up Next only work in the built-in player	Yayınları bu uygulamada açar. Trakt kaydı, kaldığı yerden devam ve Sıradaki yalnızca yerleşik oynatıcıda çalışır
+OpenSubtitles v3 and installed subtitle add-ons	OpenSubtitles v3 ve yüklü altyazı eklentileri
+Optional Bearer token	İsteğe bağlı Bearer token
+Optional — leave blank for syncplay.pl	İsteğe bağlı — syncplay.pl için boş bırakın
+Optional: CosmiStream has its own app. A PKCE app needs no secret.	İsteğe bağlı: CosmiStream’in kendi uygulaması var. PKCE uygulaması gizli anahtar gerektirmez.
+Optional: paste existing Access Token	İsteğe bağlı: mevcut Erişim Token’ını yapıştırın
+Optional: Ryot API / Auth Token (for GraphQL history pull)	İsteğe bağlı: Ryot API / Kimlik Doğrulama Token’ı (GraphQL geçmiş çekme için)
+Options	Seçenekler
+or drop videos here	veya videoları buraya bırakın
+Or JWT Token	Veya JWT Token’ı
+Or paste an existing JWT token	Veya mevcut bir JWT token’ı yapıştırın
+Origin Country	Menşe Ülke
+Original	Orijinal
+Original Language	Orijinal Dil
+original quality	orijinal kalite
+Original-Language Artwork Fallback	Orijinal Dilde Görsel Yedeği
+Other	Diğer
+OTHER	DİĞER
+Output	Çıkış
+Parallel Downloads	Paralel İndirmeler
+Parallel frame requests sent to VapourSynth (auto matches CPU/GPU pipeline)	VapourSynth'e gönderilen paralel kare istekleri (otomatik, CPU/GPU hattına uyar)
+Parental guidance suggested	Ebeveyn rehberliği önerilir
+Parents strongly cautioned · 13+	Ebeveynlere kesin uyarı · 13+
+Parents strongly cautioned · 14+	Ebeveynlere kesin uyarı · 14+
+Part-time	Yarı zamanlı
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Çok kanallı sesi (5.1 / 7.1) stereoya indirgemek yerine doğrudan aktar
+Password	Parola
+Paste a shared CosmiStream palette	Paylaşılan bir CosmiStream paletini yapıştırın
+Paste the code from trakt.tv	trakt.tv’deki kodu yapıştırın
+Paste the HTTPS URL of a Stremio-compatible addon manifest.	Stremio uyumlu bir eklenti manifestosunun HTTPS URL'sini yapıştırın.
+Paste Theme JSON to Import	İçe aktarmak için tema JSON'unu yapıştırın
+Pasted link	Yapıştırılan bağlantı
+Pause playback when minimized	Küçültüldüğünde oynatmayı duraklat
+Pause rotation	Döngüyü duraklat
+Paused	Duraklatıldı
+Payload Format	Veri Biçimi
+Per-Episode Ratings	Bölüm Bazında Puanlar
+Person	Kişi
+Personal API Key (from mdblist.com/preferences)	Kişisel API Anahtarı (mdblist.com/preferences adresinden)
+Personal HTTPS media source	Kişisel HTTPS medya kaynağı
+Personalize a local profile with its own library, watch history and avatar	Kendi kütüphanesi, izleme geçmişi ve avatarıyla yerel bir profili kişiselleştirin
+Pick a folder and enter a file name	Bir klasör seçin ve dosya adı girin
+Pick a stream from the Streams list	Yayınlar listesinden bir yayın seçin
+Pick a stream from the Streams list after choosing an episode.\nIf it's empty, install a stream add-on under Add-ons.	Bir bölüm seçtikten sonra Yayınlar listesinden bir yayın seçin.\nListe boşsa Eklentiler bölümünden bir yayın eklentisi yükleyin.
+Pick a stream from the Streams list.\nIf it's empty, install a stream add-on under Add-ons.	Yayınlar listesinden bir yayın seçin.\nListe boşsa Eklentiler bölümünden bir yayın eklentisi yükleyin.
+Pick an episode to search your add-ons for streams.	Eklentilerinizde yayın aramak için bir bölüm seçin.
+Pick any custom colour	İstediğiniz özel rengi seçin
+Pick or override metadata provider for this title	Bu yapım için meta veri sağlayıcısını seçin veya geçersiz kılın
+Pick who's watching on this device	Bu cihazda kimin izlediğini seçin
+Picture-in-Picture	Resim içinde Resim
+Picture-in-Picture (P)	Resim içinde Resim (P)
+Pictures	Resimler
+PIN timed out. Try again.	PIN’in süresi doldu. Tekrar deneyin.
+Play / pause	Oynat / duraklat
+Play / pause (Space)	Oynat / duraklat (Boşluk)
+Play a direct HLS/MP4 live stream URL	Doğrudan HLS/MP4 canlı yayın URL'si oynat
+Play a direct live stream URL	Doğrudan canlı yayın URL'si oynat
+Play a Local File	Yerel Dosya Oynat
+Play a video file from this computer (Ctrl+O)	Bu bilgisayardan bir video dosyası oynat (Ctrl+O)
+Play album	Albümü çal
+Play all	Tümünü oynat
+Play audio only	Yalnızca sesi oynat
+Play from the beginning	Baştan oynat
+Play now	Şimdi oynat
+Play S%d E%d	Oynat S%d B%d
+Play Special %d	Oynat Özel %d
+Play while downloading	İndirirken oynat
+Play, pause, seek and quick room chat stay synced automatically for everyone in the room	Oynatma, duraklatma, sarma ve hızlı oda sohbeti odadaki herkes için otomatik eşitlenir
+Play: %s	Oynat: %s
+Playback	Oynatma
+Playback failed	Oynatma başarısız
+Playback speed	Oynatma hızı
+Player controls	Oynatıcı denetimleri
+Playing	Oynatılıyor
+Playing in %d s	%d sn içinde oynatılacak
+playing in mpv's window	mpv penceresinde oynatılıyor
+Playing in native Wayland mpv window	Yerel Wayland mpv penceresinde oynatılıyor
+Playing in the mpv window	mpv penceresinde oynatılıyor
+Playing in VLC (fallback)	VLC'de oynatılıyor (yedek)
+Playing with VLC (fallback)…	VLC ile oynatılıyor (yedek)…
+Playing with VLC…	VLC ile oynatılıyor…
+Playing “%s” in %s	“%s”, %s ile oynatılıyor
+Playlist	Oynatma listesi
+Playlist cleared.	Oynatma listesi temizlendi.
+Playlists	Oynatma listeleri
+Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).	Lütfen CosmiStream'in önbellek ve ayar klasörlerinin dışında bir klasör seçin\n(yayın önbelleği çıkışta temizlenir).
+Please enter a name.	Lütfen bir ad girin.
+Please enter a theme name.	Lütfen bir tema adı girin.
+Please enter the add-on's manifest URL.	Lütfen eklentinin manifesto URL'sini girin.
+Please restart CosmiStream manually (%s).	Lütfen CosmiStream'i elle yeniden başlatın (%s).
+Plugin %s was modified after it was installed (SHA-256 mismatch). Remove and reinstall it.	%s eklentisi yüklendikten sonra değiştirilmiş (SHA-256 uyuşmazlığı). Kaldırıp yeniden yükleyin.
+Plugin returned an error	Eklenti bir hata döndürdü
+Plugin sandbox	Eklenti korumalı alanı
+Pluto TV  ·  Live	Pluto TV  ·  Canlı
+Political plots and a galaxy-wide journey.	Siyasi entrikalar ve galaksiyi aşan bir yolculuk.
+Popular	Popüler
+Popular this week	Bu hafta popüler
+Popular videos need yt-dlp.	Popüler videolar için yt-dlp gerekli.
+Portuguese (Brazil)	Portekizce (Brezilya)
+Poster / Artwork Provider	Afiş / Görsel Sağlayıcı
+Preferred Languages	Tercih Edilen Diller
+Preferred locale for titles, descriptions & localized posters	Başlıklar, açıklamalar ve yerelleştirilmiş afişler için tercih edilen dil
+Preferred metadata & episode mapping source for anime	Anime için tercih edilen meta veri ve bölüm eşleme kaynağı
+Preferred subtitle languages, first is used for auto-load	Tercih edilen altyazı dilleri; ilki otomatik yükleme için kullanılır
+Preparing %s…	%s hazırlanıyor…
+Preparing stream…	Yayın hazırlanıyor…
+Pressing Esc while fullscreen exits fullscreen before closing the player	Tam ekrandayken Esc'ye basmak, oynatıcıyı kapatmadan önce tam ekrandan çıkar
+PREVIEW  ·  %s	ÖNİZLEME  ·  %s
+Preview / recap	Önizleme / özet
+Previous	Önceki
+Previous channel (PgDn / P)	Önceki kanal (PgDn / P)
+Primary Accent	Birincil Vurgu
+Primary buttons, active badges & glow	Birincil düğmeler, etkin rozetler ve parıltı
+Primary headings & body typography	Ana başlıklar ve gövde metni
+Primary metadata providers, language fallback and artwork	Birincil meta veri sağlayıcıları, yedek dil ve görseller
+Primary Providers	Birincil Sağlayıcılar
+Processing…	İşleniyor…
+Profile Name	Profil Adı
+Profile Picker	Profil Seçici
+Profiles	Profiller
+Profiles are stored locally on this device	Profiller bu cihazda yerel olarak saklanır
+Profiles on this device	Bu cihazdaki profiller
+Project	Proje
+Provider API Keys (Optional)	Sağlayıcı API Anahtarları (İsteğe Bağlı)
+Public server (syncplay.pl:8999) or your own self-hosted Syncplay instance	Herkese açık sunucu (syncplay.pl:8999) veya kendi barındırdığınız Syncplay sunucusu
+Python 3 is required to run Kodi add-ons inside CosmiStream (python3 was not found on PATH).	Kodi eklentilerini CosmiStream içinde çalıştırmak için Python 3 gerekli (PATH üzerinde python3 bulunamadı).
+Quality	Kalite
+Quality: %s	Kalite: %s
+Queued	Sırada
+Quit on close	Kapatınca çık
+Random	Rastgele
+Randomize	Rastgele
+Rating	Puan
+Rating sources and catalog enrichment	Puan kaynakları ve katalog zenginleştirme
+RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider	RatingPosterDB (RPDB), TMDB, Fanart.tv veya birincil sağlayıcıyla aynı
+Ratings	Puanlar
+Re-checked streaming server status	Yayın sunucusu durumu yeniden denetlendi
+Re-register	Yeniden Kaydet
+Read Kodi movie/episode libraries and cast playback.	Kodi film/bölüm kütüphanelerini okuyun ve oynatmayı yayınlayın.
+Reading %s…	%s okunuyor…
+Ready	Hazır
+Ready to download and automatically install %s.	%s indirilip otomatik olarak yüklenmeye hazır.
+Ready to sync on next playback	Sonraki oynatmada eşitlemeye hazır
+Recent	Son
+Recently Opened Files	Son Açılan Dosyalar
+Refresh	Yenile
+Relaunch Now	Şimdi Yeniden Başlat
+Relaunch now to start using the new version.	Yeni sürümü kullanmaya başlamak için şimdi yeniden başlatın.
+Release Info	Yayın Bilgisi
+Reload	Yeniden Yükle
+Remove	Kaldır
+Remove Custom	Özeli Kaldır
+Remove from Library	Kütüphaneden Kaldır
+Remove from list (keep the file)	Listeden kaldır (dosyayı koru)
+Remove from Local files	Yerel dosyalardan kaldır
+Remove from Watch later	Daha sonra izle listesinden kaldır
+Remove local search queries from this session	Bu oturumdaki yerel arama sorgularını sil
+Remove Photo	Fotoğrafı Kaldır
+Removed %s	%s kaldırıldı
+Removing…	Kaldırılıyor…
+Report an Issue	Sorun Bildir
+Repository couldn't be reached	Depoya ulaşılamadı
+Requesting Simkl PIN…	Simkl PIN’i isteniyor…
+Reset to Active	Etkin Temaya Sıfırla
+Reset to Auto	Otomatiğe Sıfırla
+Resolving %s…	%s çözümleniyor…
+Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\nCurrent local library, profiles and settings will be replaced.	%s yedeği (v%s) geri yüklensin mi?\n\nProfiller: %d  ·  Kütüphane: %d  ·  İzlenen: %d  ·  Eklentiler: %d\n\nMevcut yerel kütüphane, profiller ve ayarlar değiştirilecek.
+Restore (%d)…	Geri Yükle (%d)…
+Restore Auto-Backup	Otomatik Yedeği Geri Yükle
+Restore CosmiStream Backup	CosmiStream Yedeğini Geri Yükle
+Restore File…	Dosyadan Geri Yükle…
+Restore from File	Dosyadan Geri Yükle
+Restore from one of the local automatic snapshots in %s	%s içindeki yerel otomatik anlık yedeklerden birinden geri yükle
+Restored %d CloudStream plugin from backup	Yedekten %d CloudStream eklentisi geri yüklendi
+Restored %d CloudStream plugins from backup	Yedekten %d CloudStream eklentisi geri yüklendi
+Restricted · under 17 with a parent	Kısıtlı · 17 yaş altı ebeveynle
+Results for "%s"	"%s" için sonuçlar
+Results for “%s”	“%s” için sonuçlar
+Resume %s	%s sürdür
+Resume from %s	%s konumundan devam et
+Resume points and next episodes from Trakt as a Home row	Trakt’tan devam noktaları ve sonraki bölümler Ana Sayfa satırı olarak
+Resume rotation	Döngüyü sürdür
+Retry	Tekrar dene
+Retrying: %s	Yeniden deneniyor: %s
+Retrying…	Yeniden deneniyor…
+Return to Desktop UI (Ctrl+Shift+T)	Masaüstü arayüzüne dön (Ctrl+Shift+T)
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history pull	Roll Your Own Tracker — Jellyfin sink ile otomatik kayıt + isteğe bağlı GraphQL geçmiş çekme
+Room Name	Oda Adı
+Room name (share with friends on PC or Android/TV)	Oda adı (PC veya Android/TV'deki arkadaşlarınızla paylaşın)
+Rotten Tomatoes Audience Score: %s	Rotten Tomatoes İzleyici Puanı: %s
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Rotten Tomatoes Tomatometer: %s · Onaylı Taze
+Rotten Tomatoes Tomatometer: %s · Fresh	Rotten Tomatoes Tomatometer: %s · Taze
+Rotten Tomatoes Tomatometer: %s · Rotten	Rotten Tomatoes Tomatometer: %s · Çürük
+RPDB API Key:	RPDB API Anahtarı:
+Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)	Seçtiğiniz .vpy filtre betiğini oynatmada çalıştır (ör. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)
+Running %s inside CosmiStream…	%s CosmiStream içinde çalıştırılıyor…
+Runtime	Süre
+Sandbox disabled (%s). Add-ons and plugins run with your user's permissions.	Korumalı alan devre dışı (%s). Eklentiler kullanıcınızın izinleriyle çalışır.
+Saturation	Doygunluk
+Save & Apply Theme	Temayı Kaydet ve Uygula
+Save Changes	Değişiklikleri Kaydet
+Save Keys	Anahtarları Kaydet
+Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file. It includes add-on configuration keys (e.g. debrid) — keep it private	Profilleri, kütüphaneyi, izlenme durumunu, temaları, eklentileri ve ayarları taşınabilir bir JSON dosyasına kaydet. Eklenti yapılandırma anahtarlarını (ör. debrid) içerir — gizli tutun
+Save Token	Token’ı Kaydet
+Saving Ryot configuration…	Ryot yapılandırması kaydediliyor…
+Sci-Fi	Bilim Kurgu
+Screenshot	Ekran görüntüsü
+Screenshot (S)	Ekran görüntüsü (S)
+Screenshot failed	Ekran görüntüsü alınamadı
+Screenshot failed: %s	Ekran görüntüsü alınamadı: %s
+Screenshot saved to %s	Ekran görüntüsü kaydedildi: %s
+Scrobble what you watch, sync history, watchlist and resume points	İzlediklerinizi otomatik kaydedin; geçmişi, izleme listesini ve devam noktalarını eşitleyin
+Scrobbling	Otomatik kayıt
+Scroll left	Sola kaydır
+Scroll right	Sağa kaydır
+Search add-ons…	Eklentilerde ara…
+Search addons	Eklentilerde ara
+Search categories	Kategori ara
+Search channels or shows	Kanal veya program ara
+Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)	Kanal ara · Geçmek için Enter'a basın veya tıklayın  (Önceki/Sonraki: PgDn/PgUp veya P/N · Canlı: L)
+Search countries	Ülke ara
+Search failed: %s	Arama başarısız: %s
+Search or paste link	Ara veya bağlantı yapıştır
+Search sources	Kaynaklarda ara
+Search YouTube	YouTube’da ara
+Searching %d add-on for streams...	%d eklentide yayın aranıyor...
+Searching %d add-ons for streams...	%d eklentide yayın aranıyor...
+Searching %s…	%s aranıyor…
+Searching needs yt-dlp.	Arama için yt-dlp gerekli.
+Searching “%s”…	“%s” aranıyor…
+Searching…	Aranıyor…
+Season	Sezon
+Season %d	Sezon %d
+Seasons	Sezonlar
+Secondary Accent	İkincil Vurgu
+Secondary tags, gradients & highlights	İkincil etiketler, geçişler ve vurgular
+Seconds before automatically playing the next episode	Sonraki bölüm otomatik oynatılmadan önceki saniye
+See All	Tümünü gör
+Seed After Download	İndirdikten Sonra Paylaş
+Seeding	Paylaşılıyor
+Seekable	Sarılabilir
+Seeking	Sarılıyor
+Seeking…	Sarılıyor…
+Select a file or drag & drop it anywhere in this window	Bir dosya seçin veya bu pencerede herhangi bir yere sürükleyip bırakın
+Select a profile to rename or remove it	Yeniden adlandırmak veya kaldırmak için bir profil seçin
+Select an Option	Bir seçenek belirleyin
+Select Folder	Klasör Seç
+Select Letterboxd watched.csv or diary.csv	Letterboxd watched.csv veya diary.csv dosyasını seçin
+Select Letterboxd watchlist.csv	Letterboxd watchlist.csv dosyasını seçin
+Select VapourSynth Filter (.vpy)	VapourSynth Filtresi Seç (.vpy)
+Self-hosted all-in-one tracker — real-time scrobbling via Jellyfin webhook URL	Kendi sunucunuzda hepsi bir arada takipçi — Jellyfin webhook URL’si ile gerçek zamanlı otomatik kayıt
+Self-hosted movie/TV tracker with full IMDb history & watchlist sync	Tam IMDb geçmişi ve izleme listesi eşitlemeli, kendi sunucunuzda film/dizi takipçisi
+Self-promotion	Kendi tanıtımı
+Send	Gönder
+Send a generic name instead of the title to the Syncplay server and room members	Syncplay sunucusuna ve oda üyelerine yapım adı yerine genel bir ad gönder
+Send play/pause/stop & watched events to any self-hosted server, Home Assistant or n8n	Oynat/duraklat/durdur ve izlendi olaylarını herhangi bir kendi sunucunuza, Home Assistant’a veya n8n’e gönderin
+Separate mpv window	Ayrı mpv penceresi
+Separate window	Ayrı pencere
+Series	Diziler
+Series (%d)	Diziler (%d)
+Server	Sunucu
+Server (Syncplay host:port)	Sunucu (Syncplay host:port)
+Server address	Sunucu adresi
+Server options	Sunucu seçenekleri
+Server Password	Sunucu Parolası
+Server password (optional, blank for syncplay.pl)	Sunucu parolası (isteğe bağlı, syncplay.pl için boş bırakın)
+Server URL	Sunucu URL’si
+Server URL (optional, for pulling watched history into Library)	Sunucu URL’si (isteğe bağlı, izleme geçmişini Kütüphane’ye çekmek için)
+Server, room name and display name are required	Sunucu, oda adı ve görünen ad gereklidir
+Server: %s	Sunucu: %s
+Session Status	Oturum Durumu
+Set as Default	Varsayılan Yap
+Setting up CloudStream support (one-time download %d/%d)…	CloudStream desteği kuruluyor (tek seferlik indirme %d/%d)…
+Settings → Player.	Ayarlar → Oynatıcı.
+Shader preset: %s	Gölgelendirici ön ayarı: %s
+SHARPENING (1:1)	KESKİNLEŞTİRME (1:1)
+Show	Göster
+Show Details	Dizi Detayları
+Show estimated dislikes (asks returnyoutubedislikeapi.com, a third party)	Tahmini beğenmeme sayısını göster (üçüncü taraf returnyoutubedislikeapi.com’a sorulur)
+Show hidden	Gizlileri göster
+Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages	Ayrıntı sayfalarında IMDb, Rotten Tomatoes ve Metacritic puanlarını göster
+Show More (%d left)	Daha Fazla (%d kaldı)
+Show skip button	Atla düğmesini göster
+Show the Up Next card and auto-advance to the next episode	Sıradaki kartını göster ve otomatik olarak sonraki bölüme geç
+Show time left / total	Kalan / toplam süreyi göster
+Shown to other members in the room and in chat notices	Odadaki diğer üyelere ve sohbet bildirimlerinde gösterilir
+Side Rail	Yan Menü
+Sidebar	Kenar Çubuğu
+Sign in & Sync	Giriş Yap ve Eşitle
+Sign in to Trakt	Trakt’a giriş yap
+Sign-in cancelled	Giriş iptal edildi
+Sign-in was cancelled. You can close this tab and return to CosmiStream.	Giriş iptal edildi. Bu sekmeyi kapatıp CosmiStream’e dönebilirsiniz.
+Signature verified · applying update automatically (this may take a few seconds)	İmza doğrulandı · güncelleme otomatik uygulanıyor (birkaç saniye sürebilir)
+Signed in	Oturum açıldı
+Signed in as %s	%s olarak oturum açıldı
+Signed in as %s on %s (%s)	%2$s (%3$s) üzerinde %1$s olarak giriş yapıldı
+Signed in to Trakt. You can close this tab and return to CosmiStream.	Trakt’a giriş yapıldı. Bu sekmeyi kapatıp CosmiStream’e dönebilirsiniz.
+Signing in to Watcharr…	Watcharr’a giriş yapılıyor…
+Signing in…	Giriş yapılıyor…
+Simkl App Client ID	Simkl Uygulama İstemci Kimliği
+Sintel trailer (loop)	Sintel fragmanı (döngü)
+Skip	Atla
+Skip %s	%s atla
+Skip automatically	Otomatik atla
+Skip Credits	Jeneriği Atla
+Skip Intro	Girişi Atla
+Skip Recap	Özeti Atla
+Skip Segments	Bölüm Atlama
+Skip to the end of the intro chapter (I)	Giriş bölümünün sonuna atla (I)
+Skipped %s	%s atlandı
+Skipped intro	Giriş atlandı
+Slim icon rail on the left or a top navigation bar (Desktop mode)	Solda ince simge çubuğu veya üstte gezinme çubuğu (Masaüstü modu)
+SNI Bypass	SNI Atlatma
+Soft	Hafif
+Software (CPU)	Yazılım (CPU)
+Solid	Opak
+Something went wrong (%s)	Bir şeyler ters gitti (%s)
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION (XR TARZI)
+Source Code	Kaynak Kodu
+Source Name:	Kaynak Adı:
+Source: %s	Kaynak: %s
+Specials	Özel Bölümler
+Speed	Hız
+Speed %s	Hız %s
+Speed 1×	Hız 1×
+Split TLS hello for CloudStream sites	CloudStream siteleri için TLS el sıkışmasını böl
+SponsorBlock category “%s”	SponsorBlock kategorisi “%s”
+Standard desktop layout or 10-foot TV cinema mode (Ctrl+Shift+T)	Standart masaüstü düzeni veya 10 fit TV sinema modu (Ctrl+Shift+T)
+Start buffer	Başlangıç arabelleği
+Start over	Baştan başla
+Starter Palettes	Hazır Paletler
+Starting	Başlatılıyor
+Starting %s...	%s başlatılıyor...
+Starting CloudStream plugin sandbox…	CloudStream eklenti korumalı alanı başlatılıyor…
+Starting download of %s...	%s indirilmeye başlanıyor...
+Starting player…	Oynatıcı başlatılıyor…
+Starting torrent engine…	Torrent motoru başlatılıyor…
+Starting yt-dlp	yt-dlp başlatılıyor
+State	Durum
+Status	Durum
+Stop music	Müziği durdur
+Stop watching	İzlemeyi bırak
+Stop watching (remove from this row)	İzlemeyi bırak (bu satırdan kaldır)
+Storage	Depolama
+Store personal TMDB, TheTVDB, MDBList or RPDB keys locally	Kişisel TMDB, TheTVDB, MDBList veya RPDB anahtarlarını yerel olarak sakla
+Stored credentials	Kayıtlı kimlik bilgileri
+Stream	Yayın
+Stream details	Yayın ayrıntıları
+Stream this torrent?\n\nName: %s\nInfo hash: %s\nTrackers: %d\n\nBitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	Bu torrent yayınlansın mı?\n\nAd: %s\nBilgi özeti: %s\nİzleyiciler: %d\n\nBitTorrent eşler arasıdır: diğer eşler ve izleyiciler IP adresinizi görür (bu sizin için önemliyse VPN kullanın).
+Stream torrent	Torrent'i yayınla
+Stream URL	Yayın URL'si
+Streaming HTTPS endpoint	HTTPS yayın uç noktası
+Streaming quality (lower values transcode on the server)	Yayın kalitesi (düşük değerler sunucuda dönüştürülür)
+Streaming server	Yayın sunucusu
+Stremio Addons	Stremio Eklentileri
+Stremio community & official add-ons plus Kodi's official add-on repository	Stremio topluluk ve resmi eklentileri ile Kodi'nin resmi eklenti deposu
+Stremio Link Recognition	Stremio Bağlantı Tanıma
+Submit	Gönder
+Subscribe	Abone ol
+Subscribed	Abone olundu
+Subscribed to %s	Abone olundu: %s
+Subscriptions	Abonelikler
+Subscriptions (*.json, *.csv, *.opml, *.xml)	Abonelikler (*.json, *.csv, *.opml, *.xml)
+Subtitle	Altyazı
+Subtitle %d	Altyazı %d
+Subtitle delay	Altyazı gecikmesi
+Subtitle delay %s	Altyazı gecikmesi %s
+Subtitle delay 0 ms	Altyazı gecikmesi 0 ms
+Subtitles loaded: %s	Altyazılar yüklendi: %s
+Subtitles loaded: %s (%s)	Altyazı yüklendi: %s (%s)
+Subtitles off	Altyazılar kapalı
+Subtitles: %s	Altyazılar: %s
+Subtitles: %s (%s)	Altyazı: %s (%s)
+Suitable for all children	Tüm çocuklar için uygun
+Summary	Özet
+Surround sound	Surround ses
+Swarm	Sürü
+Switch	Geç
+Switch the filter to see the others.	Diğerlerini görmek için filtreyi değiştirin.
+Switch to %s	%s profiline geç
+Switch to Desktop UI (Ctrl+Shift+T)	Masaüstü arayüzüne geç (Ctrl+Shift+T)
+Switch to TV UI (Ctrl+Shift+T)	TV arayüzüne geç (Ctrl+Shift+T)
+Switching	Geçiş
+Switching to %s	Geçiliyor: %s
+Switching to %s…	Geçiliyor: %s…
+Sync	Eşitleme
+Sync now	Şimdi eşitle
+Sync your public Letterboxd diary RSS feed by username, or import watched/watchlist CSV	Herkese açık Letterboxd günlük RSS akışınızı kullanıcı adıyla eşitleyin veya izlenenler/izleme listesi CSV’sini içe aktarın
+Sync · %s (%d)	Senkron · %s (%d)
+Synced  ·  Last sync %s  ·  %d history titles cached	Eşitlendi  ·  Son eşitleme %s  ·  %d geçmiş yapımı önbellekte
+Syncing trackers…	Takipçiler eşitleniyor…
+Syncing…	Eşitleniyor…
+Syncplay Room	Syncplay Odası
+Syncplay Server	Syncplay Sunucusu
+TBA	Duyurulacak
+Test connection	Bağlantıyı test et
+Test Streams	Test Yayınları
+Text Color	Metin Rengi
+Text Size	Metin Boyutu
+Text, icons and spacing	Metin, simgeler ve boşluklar
+That doesn't look like a file on this computer.	Bu, bu bilgisayardaki bir dosyaya benzemiyor.
+That doesn't look like a Trakt client ID	Bu bir Trakt istemci kimliğine benzemiyor
+That file could not be read as an image.	Bu dosya resim olarak okunamadı.
+That magnet link has no BitTorrent info hash.	Bu magnet bağlantısında BitTorrent bilgi özeti yok.
+The Chromecast could not play this stream (unsupported format or unreachable URL)	Chromecast bu yayını oynatamadı (desteklenmeyen biçim veya erişilemeyen URL)
+The Chromecast did not accept the stream	Chromecast yayını kabul etmedi
+The Chromecast did not start its media player	Chromecast medya oynatıcısını başlatmadı
+The Chromecast refused the stream (%s)	Chromecast yayını reddetti (%s)
+The full-screen “Who's watching?” screen	Tam ekran “Kim izliyor?” ekranı
+The season finale converges on the truth hidden since the beginning.	Sezon finali, en başından beri saklanan gerçekte birleşir.
+The signed download is verified, then CosmiStream updates in place and offers a relaunch.	İmzalı indirme doğrulanır, ardından CosmiStream yerinde güncellenir ve yeniden başlatmayı önerir.
+The stream could not be played (%s).\n\nThe broadcast or server may be offline, or VLC is not installed for fallback.	Yayın oynatılamadı (%s).\n\nYayın veya sunucu çevrimdışı olabilir ya da yedek için VLC kurulu değil.
+The stream could not be played (%s: %s).	Yayın oynatılamadı (%s: %s).
+The stream could not be played (mpv: %s; VLC fallback: %s).	Yayın oynatılamadı (mpv: %s; VLC yedeği: %s).
+The torrent engine failed to load: %s	Torrent motoru yüklenemedi: %s
+Theme Name	Tema Adı
+Theme Presets	Hazır Temalar
+Theme Studio	Tema Stüdyosu
+TheTVDB API Key:	TheTVDB API Anahtarı:
+Third-party Add-ons	Üçüncü Taraf Eklentiler
+This album has no tracks.	Bu albümde parça yok.
+This channel has no public videos.	Bu kanalın herkese açık videosu yok.
+This CosmiStream build has no CloudStream plugin runtime	Bu CosmiStream sürümünde CloudStream eklenti çalışma ortamı yok
+This folder is empty. Try going Back or opening another category.	Bu klasör boş. Geri dönmeyi veya başka bir kategori açmayı deneyin.
+This library is empty.	Bu kütüphane boş.
+This playlist is empty.	Bu oynatma listesi boş.
+This release has no signed SHA256SUMS; refusing to install it automatically. Download it manually from the releases page.	Bu sürümde imzalı SHA256SUMS yok; otomatik kurulum reddedildi. Sürümler sayfasından elle indirin.
+This repository didn't list any installable video/audio plugins matching your filter.	Bu depo, filtrenize uyan yüklenebilir video/ses eklentisi listelemedi.
+This sign-in link doesn't match the one CosmiStream opened. Please try again.	Bu giriş bağlantısı CosmiStream’in açtığıyla eşleşmiyor. Lütfen tekrar deneyin.
+This stream can't be seeked	Bu yayında ileri/geri sarılamaz
+this track	bu parça
+Timing	Zamanlama
+Title	Başlık
+TMDB API Key:	TMDB API Anahtarı:
+TMDB Enrichment	TMDB Zenginleştirme
+Token stored in an owner-only file in %s	Token, %s içinde yalnızca sahibinin erişebildiği bir dosyada saklanıyor
+Tools	Araçlar
+Top Bar	Üst Çubuk
+Top Rated	En Çok Oy Alanlar
+Torrent health	Torrent sağlığı
+Torrent profile	Torrent profili
+Torrent streaming isn't available on this system.\nIt needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).	Torrent yayını bu sistemde kullanılamıyor.\nPakete dahil libtorrent4j kitaplığı gerekir (GNU/Linux x86_64 veya 32 bit ARM).
+Torrents	Torrentler
+Tracker sync failed: %s	İzleyici eşitlemesi başarısız: %s
+Tracker sync issues: %s	Takipçi eşitleme sorunları: %s
+Tracks	Parçalar
+Tracks & stream	Parçalar ve yayın
+Trailer sound	Fragman sesi
+Trakt answered HTTP %d	Trakt HTTP %d yanıtı verdi
+Trakt refused the code (HTTP %d)	Trakt kodu reddetti (HTTP %d)
+Trakt sync failed: %s	Trakt eşitlemesi başarısız: %s
+Trakt user	Trakt kullanıcısı
+Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling	Trakt, açık kaynaklı kendi sunucunuzda ve bulut izleme geçmişi, izleme listeleri, Letterboxd ve otomatik kayıt
+Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks	Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList ve Webhook'lar
+Transcode profile	Dönüştürme profili
+Transcode · %d Mbps	Dönüştürme · %d Mbps
+Transcode · original quality	Dönüştürme · orijinal kalite
+Translucent (experimental)	Yarı saydam (deneysel)
+Trapped between two worlds, every choice carries an irreversible cost.	İki dünya arasında sıkışıp kalınca her seçimin geri dönüşü olmayan bir bedeli olur.
+Try again	Tekrar dene
+Try Again	Tekrar Dene
+Try clearing the filter box above.	Yukarıdaki filtre kutusunu temizlemeyi deneyin.
+Trying another way to play…	Başka bir oynatma yolu deneniyor…
+TV (10-foot)	TV (10 fit)
+TV Guide (EPG)	TV Rehberi (EPG)
+TV Guide (XMLTV EPG)	TV Rehberi (XMLTV EPG)
+TV UI (Cinema 10-foot) enabled  ·  Ctrl+Shift+T to return to Desktop	TV arayüzü (Sinema 10-foot) etkin  ·  Masaüstüne dönmek için Ctrl+Shift+T
+Two explorers navigate the impossible gears and surreal corridors of an endless living machine.	İki kâşif, sonsuz ve canlı bir makinenin imkânsız dişlileri ve gerçeküstü koridorlarında yol buluyor.
+Two-way: titles added or removed on either side follow on the other	Çift yönlü: bir tarafta eklenen veya kaldırılan yapımlar diğer tarafa da yansır
+Types: %s	Türler: %s
+UI Mode	Arayüz Modu
+Ultra Fast	Çok Hızlı
+Unable to load addons.xml from this repository.	Bu depodan addons.xml yüklenemedi.
+Unavailable	Kullanılamıyor
+Undefined	Tanımsız
+Undo	Geri al
+Unencrypted Connection	Şifrelenmemiş Bağlantı
+Unexpected plugin response.	Beklenmeyen eklenti yanıtı.
+Unified Streaming live demo channel	Unified Streaming canlı demo kanalı
+Uninstall	Kaldır
+Unknown	Bilinmiyor
+Unknown error	Bilinmeyen hata
+Unlimited	Sınırsız
+Unmute	Sesi aç
+Unmuted	Ses açıldı
+Unpause	Devam ettir
+Unsubscribed from %s	Abonelikten çıkıldı: %s
+Untitled	Adsız
+Up	Yukarı
+Up next	Sıradaki
+UP NEXT	SIRADAKİ
+Up next cancelled	Sıradaki iptal edildi
+Up Next Countdown	Sıradaki Geri Sayımı
+Up next on Home	Ana Sayfada Sıradaki
+Up to date (v%s)	Güncel (v%s)
+Update & Restart	Güncelle ve Yeniden Başlat
+Update Armed Room	Hazır Odayı Güncelle
+Update Available	Güncelleme Mevcut
+Update available: v%s	Güncelleme mevcut: v%s
+Update check error: %s	Güncelleme denetimi hatası: %s
+Update downloaded and verified. One quick step to install:	Güncelleme indirildi ve doğrulandı. Yüklemek için tek bir adım kaldı:
+Update Failed	Güncelleme Başarısız
+Update Installed	Güncelleme Yüklendi
+Update server returned HTTP %d	Güncelleme sunucusu HTTP %d döndürdü
+Updating CosmiStream	CosmiStream Güncelleniyor
+Upload	Yükleme
+Upload .cs3	.cs3 Yükle
+Upload .xml / .xml.gz	.xml / .xml.gz Yükle
+Upload CloudStream Extension (.cs3)	CloudStream Eklentisi Yükle (.cs3)
+Upload Custom Icon…	Özel Simge Yükle…
+Upload Kodi Add-on ZIP	Kodi Eklenti ZIP'i Yükle
+Upload Kodi ZIP	Kodi ZIP Yükle
+Upload M3U	M3U yükle
+Upload M3U Playlist	M3U Oynatma Listesi Yükle
+Upload Photo…	Fotoğraf Yükle…
+Upload XMLTV EPG	XMLTV EPG Yükle
+Uploaded Kodi add-on “%s”	Kodi eklentisi “%s” yüklendi
+Uploaded Kodi add-on “%s” v%s	Kodi eklentisi “%s” v%s yüklendi
+Uploaded Kodi repository “%s”  ·  refreshing Marketplace…	Kodi deposu “%s” yüklendi  ·  Mağaza yenileniyor…
+Uploaded M3U	Yüklenen M3U
+Uploaded XMLTV	Yüklenen XMLTV
+UPSCALING & GLSL SHADERS	YÜKSELTME VE GLSL GÖLGELENDİRİCİLER
+Use %s icon	%s simgesini kullan
+Use default	Varsayılanı kullan
+Use system default	Sistem varsayılanını kullan
+Use the download button next to a stream on a title's page, or on a Jellyfin movie or episode.	Bir yapımın sayfasındaki yayının yanındaki veya bir Jellyfin film ya da bölümündeki indirme düğmesini kullanın.
+Use the same Syncplay server and room name with your friends on Desktop, Android, or Android TV	Masaüstü, Android veya Android TV'deki arkadaşlarınızla aynı Syncplay sunucusunu ve oda adını kullanın
+Use this folder	Bu klasörü kullan
+User-added HTTPS web source	Kullanıcının eklediği HTTPS web kaynağı
+Username (password is exchanged for a token and never stored)	Kullanıcı adı (parola bir token ile değiştirilir ve asla saklanmaz)
+Using CosmiStream's app	CosmiStream’in uygulaması kullanılıyor
+Using the app from TRAKT_CLIENT_ID	TRAKT_CLIENT_ID’deki uygulama kullanılıyor
+Using your own app	Kendi uygulamanız kullanılıyor
+VapourSynth Script (*.vpy)	VapourSynth Betiği (*.vpy)
+VapourSynth Script (.vpy)	VapourSynth Betiği (.vpy)
+VapourSynth script set: %s	VapourSynth betiği ayarlandı: %s
+Verified channel	Doğrulanmış kanal
+verified channel	doğrulanmış kanal
+Verifying API key…	API anahtarı doğrulanıyor…
+Verifying release signature (SHA256SUMS.sig)…	Sürüm imzası doğrulanıyor (SHA256SUMS.sig)…
+Verifying Simkl token…	Simkl token’ı doğrulanıyor…
+Version %s  ·  Package: %s	Sürüm %s  ·  Paket: %s
+Video & HDR Pipeline	Video ve HDR Hattı
+Video + audio are merged with ffmpeg	Video + ses ffmpeg ile birleştirilir
+Video details and playback need yt-dlp.	Video ayrıntıları ve oynatma için yt-dlp gerekli.
+Video files	Video dosyaları
+Video player	Video oynatıcı
+Video quality	Video kalitesi
+Video Window	Video Penceresi
+Video with sound, or the audio track only	Sesli video veya yalnızca ses parçası
+Videos	Videolar
+View	Görüntüle
+View Details	Ayrıntıları Gör
+View layout	Görünüm düzeni
+VLC could not be started (%s).\n\nInstall VLC, or choose Built-in (mpv) in Settings → Player.	VLC başlatılamadı (%s).\n\nVLC'yi kurun veya Ayarlar → Oynatıcı bölümünden Yerleşik (mpv) seçin.
+VLC not available	VLC kullanılamıyor
+Volume	Ses düzeyi
+Volume %d%%	Ses %%%d
+Volume (↑ / ↓, mouse wheel)	Ses seviyesi (↑ / ↓, fare tekerleği)
+waiting for a free slot	boş yer bekleniyor
+Waiting for approval on simkl.com…	simkl.com üzerinde onay bekleniyor…
+Waiting for peer statistics	Eş istatistikleri bekleniyor
+Waiting for your browser…	Tarayıcınız bekleniyor…
+Watch	İzle
+Watch %s	%s izle
+Watch history	İzleme geçmişi
+Watch later	Daha sonra izle
+Watch Live	Canlı İzle
+Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV (Syncplay protocol)	GNU/Linux, Android ve Android TV'de arkadaşlarınızla filmleri, dizileri ve Canlı TV'yi eşzamanlı izleyin (Syncplay protokolü)
+Watch the trailer	Fragmanı izle
+Watch the trailer on YouTube	Fragmanı YouTube'da izle
+Watch Together	Birlikte İzle
+Watch Together  ·  %s	Birlikte İzle  ·  %s
+Watch Together (Syncplay room)	Birlikte İzle (Syncplay odası)
+Watch Together (Syncplay)	Birlikte İzle (Syncplay)
+Watch Together armed for %s — start playing any title to connect	Birlikte İzle %s için hazır — bağlanmak için herhangi bir yapımı oynatın
+Watch Together auto-join disarmed	Birlikte İzle otomatik katılımı devre dışı
+Watch Together disconnected: %s	Birlikte İzle bağlantısı kesildi: %s
+Watch Together: %s doesn't support TLS — the connection is not encrypted	Birlikte İzle: %s TLS desteklemiyor — bağlantı şifreli değil
+Watch Together…	Birlikte İzle…
+Watch trailer	Fragmanı izle
+Watched	İzlendi
+Watched (click to unmark)	İzlendi (kaldırmak için tıklayın)
+Watched history	İzleme geçmişi
+Watched history & watchlist sync using your personal MDBList API key	Kişisel MDBList API anahtarınızla izleme geçmişi ve izleme listesi eşitleme
+Watched history synced, but Trakt sync had problems with %s	İzleme geçmişi eşitlendi, ancak Trakt eşitlemesinde şunlarla ilgili sorunlar oldu: %s
+Watched · click badge or right-click to toggle	İzlendi · değiştirmek için rozete tıklayın veya sağ tıklayın
+Watched · click to mark unwatched	İzlendi · izlenmedi olarak işaretlemek için tıklayın
+Watched — click to mark as unwatched	İzlendi — izlenmedi olarak işaretlemek için tıklayın
+Watching (%d): %s	İzleyenler (%d): %s
+Watchlist & Library	İzleme Listesi ve Kütüphane
+Weak	Zayıf
+Web Media	Web Medyası
+Web page	Web sayfası
+Web Sources	Web Kaynakları
+Web stream	Web yayını
+Webhook active  ·  %s	Webhook etkin  ·  %s
+Webhook URL	Webhook URL’si
+Where CosmiStream finds catalogs, streams and libraries	CosmiStream'in katalogları, yayınları ve kütüphaneleri bulduğu yerler
+Where offline copies go, torrent seeding and local files	Çevrimdışı kopyaların konumu, torrent paylaşımı ve yerel dosyalar
+Which player plays your streams, skipping, Up Next and the video pipeline	Yayınlarınızı hangi oynatıcının oynatacağı, atlama, Sıradaki ve video hattı
+Without ffmpeg: the original m4a	ffmpeg olmadan: orijinal m4a
+XMLTV Guides (*.xml, *.xml.gz, *.gz)	XMLTV Rehberleri (*.xml, *.xml.gz, *.gz)
+Year	Yıl
+Yes	Evet
+You are on v%s	Kullandığınız sürüm: v%s
+You aren't subscribed to any channel yet.	Henüz hiçbir kanala abone değilsiniz.
+You can also open Watch Together directly from the player HUD at any time	Birlikte İzle'yi istediğiniz zaman doğrudan oynatıcı arayüzünden de açabilirsiniz
+You're up to date	Güncelsiniz
+You've watched everything in your saved Library.	Kayıtlı Kütüphanenizdeki her şeyi izlediniz.
+You: %s	Sen: %s
+Your display name	Görünen adınız
+Your Jellyfin, Emby or Silo user	Jellyfin, Emby veya Silo kullanıcınız
+your languages	dilleriniz
+Your profiles, library, themes and settings have been restored.	Profilleriniz, kütüphaneniz, temalarınız ve ayarlarınız geri yüklendi.
+Your YouTube data (local)	YouTube verileriniz (yerel)
+YouTube (auto-generated) · %s	YouTube (otomatik oluşturulmuş) · %s
+YouTube captions in %s	%s dilinde YouTube altyazıları
+YouTube captions in your languages	Dillerinizde YouTube altyazıları
+YouTube captions in your preferred subtitle languages are added automatically (Settings › Subtitles)	Tercih ettiğiniz altyazı dillerindeki YouTube altyazıları otomatik olarak eklenir (Ayarlar › Altyazılar)
+YouTube needs yt-dlp. Install it with your package manager (e.g. "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") or install the official binary from Settings › YouTube.	YouTube için yt-dlp gerekli. Paket yöneticinizle yükleyin (ör. "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") veya resmi dosyayı Ayarlar › YouTube bölümünden yükleyin.
+YouTube needs yt-dlp. The Flatpak can't use a yt-dlp installed on the host; install the official yt-dlp binary from Settings › YouTube (it is downloaded from the yt-dlp GitHub releases and checksum-verified).	YouTube için yt-dlp gerekli. Flatpak, ana sistemde yüklü yt-dlp’yi kullanamaz; resmi yt-dlp dosyasını Ayarlar › YouTube bölümünden yükleyin (yt-dlp GitHub sürümlerinden indirilir ve sağlama toplamı doğrulanır).
+YouTube video	YouTube videosu
+YouTube · %s (verified)	YouTube · %s (doğrulanmış)
+yt-dlp failed (exit %d)	yt-dlp başarısız oldu (çıkış %d)
+yt-dlp, playback quality, SponsorBlock and your local YouTube data	yt-dlp, oynatma kalitesi, SponsorBlock ve yerel YouTube verileriniz
+· yt-dlp needed	· yt-dlp gerekli
+‹ CH	‹ KNL
+← / → to browse  ·  Esc to close	Gezinmek için ← / →  ·  Kapatmak için Esc
+↓ %s  ·  stream needs ~%s	↓ %s  ·  yayın için gereken ~%s
+▶  Play	▶  Oynat
+●  Checking…	●  Denetleniyor…
+●  GO LIVE (−%s)	●  CANLIYA GEÇ (−%s)
+●  LIVE	●  CANLI
+●  Offline	●  Çevrimdışı
+●  Online	●  Çevrimiçi
+●  Online (Built-in)	●  Çevrimiçi (Yerleşik)
+● LIVE	● CANLI
+Started from the beginning	Baştan başlatıldı
+Resumed at %s · Home to start over	%s konumundan devam ediliyor · Baştan için Home
+Intro	Giriş
+Intro  ·  %s	Giriş  ·  %s
+Recap	Özet
+Recap  ·  %s	Özet  ·  %s
+Credits	Jenerik
+Credits  ·  %s	Jenerik  ·  %s
+Preview	Önizleme
+Preview  ·  %s	Önizleme  ·  %s
+Casting finished	Yayın bitti
+Casting ended:	Yayın sona erdi:
+Connection to the Chromecast was lost	Chromecast ile bağlantı koptu
+Connection to the FCast receiver was lost	FCast alıcısı ile bağlantı koptu
+The FCast receiver couldn't play this stream	FCast alıcısı bu yayını oynatamadı
+Open router ports	Yönlendirici portlarını aç
+Let torrents ask the router to forward a port (UPnP / NAT-PMP) for more peers. Off for privacy.	Daha fazla eş için torrentlerin yönlendiriciden port yönlendirmesi istemesine izin ver (UPnP / NAT-PMP). Gizlilik için kapalı.
+Built in	Yerleşik
+Stremio streaming servers (status only)	Stremio yayın sunucuları (yalnızca durum)
+Torrent cache, peer profile and transcode options	Torrent önbelleği, eş profili ve dönüştürme seçenekleri
+Where titles, artwork, cast and ratings come from	Başlıkların, görsellerin, oyuncu kadrosunun ve puanların kaynağı
+Sources	Kaynaklar
+Keys	Anahtarlar
+Titles, synopses & artwork	Başlıklar, özetler ve görseller
+Cinemeta (Stremio's catalog), with metahub posters and backdrops	Cinemeta (Stremio kataloğu), metahub posterleri ve arka planlarıyla
+Cast, trailers & biographies	Oyuncular, fragmanlar ve biyografiler
+TMDB, when a TMDB key is set below	TMDB, aşağıda bir TMDB anahtarı girildiğinde
+Language for TMDB cast names, trailers, biographies and search	TMDB oyuncu adları, fragmanlar, biyografiler ve arama için dil
+Store personal TMDB or MDBList keys locally	Kişisel TMDB veya MDBList anahtarlarını yerel olarak sakla
+Add a TMDB key (Settings → Metadata) to open titles without an IMDb id	IMDb kimliği olmayan başlıkları açmak için bir TMDB anahtarı ekleyin (Ayarlar → Meta Veriler)
+Couldn't find “%s”	“%s” bulunamadı
+Screenshots need the mpv player (Settings → Player)	Ekran görüntüleri için mpv oynatıcısı gerekir (Ayarlar → Oynatıcı)
+Intro, recap & credits timestamps (IntroDB, AniSkip, TheIntroDB) with chapter fallback.	Giriş, özet ve jenerik zaman damgaları (IntroDB, AniSkip, TheIntroDB), bölüm yedeğiyle.
+Personalize a local profile with its own name, avatar, Continue watching and settings	Yerel bir profili kendi adı, avatarı, İzlemeye Devam Et listesi ve ayarlarıyla kişiselleştir
+Couldn't save:\n%s	Kaydedilemedi:\n%s
+Public torrent-index search	Herkese açık torrent dizini araması
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Başlık için Bitsearch ve BT4G'de de torrent ara (kendi kaynakları olarak gösterilir). Varsayılan olarak kapalı.
+Appearance	Görünüm
+Size	Boyut
+Subtitle text size (applies from the next video)	Altyazı metin boyutu (sonraki videodan itibaren geçerli)
+Color	Renk
+Text color of plain subtitles (SRT, VTT)	Düz altyazıların metin rengi (SRT, VTT)
+Outline around the letters, or a dark box behind them	Harflerin çevresinde kontur veya arkalarında koyu bir kutu
+Position	Konum
+Raise subtitles above burned-in text or the player controls	Altyazıları gömülü metnin veya oynatıcı kontrollerinin üstüne yükselt
+Bold	Kalın
+Bold subtitle text	Kalın altyazı metni
+Small	Küçük
+Normal	Normal
+Large	Büyük
+Extra large	Çok büyük
+White	Beyaz
+Yellow	Sarı
+Cyan	Camgöbeği
+Green	Yeşil
+Outline	Kontur
+Shadow box	Gölge kutusu
+Bottom	Alt
+Raised	Yükseltilmiş
+With VLC	VLC ile
+Upscaling shaders, VapourSynth, the HDR policy, hardware-decoding options and subtitle styling need mpv	Büyütme gölgelendiricileri, VapourSynth, HDR politikası, donanım kod çözme seçenekleri ve altyazı stili için mpv gerekir
+That source didn't play — trying another…	Bu kaynak oynatılamadı — başka biri deneniyor…
+Looking for receivers on this Wi-Fi…	Bu Wi-Fi ağında alıcılar aranıyor…
+Back 30 s	30 sn geri
+Forward 30 s	30 sn ileri
+Play here	Burada oynat
+Dolby Vision & HDR10+ player	Dolby Vision ve HDR10+ oynatıcısı
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in UMedia (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or keep the player above	DV / Dolby Vision / HDR10+ adlı yayınlar için: sor, her zaman UMedia'da aç (kare kare ton eşlemeli DoVi profil 5, 7 ve 8) veya yukarıdaki oynatıcıyı kullan
+Ask each time	Her seferinde sor
+Built-in player	Yerleşik oynatıcı
+Remember my choice	Seçimimi hatırla
+This is a Dolby Vision / HDR10+ stream	Bu bir Dolby Vision / HDR10+ yayını
+UMedia plays Dolby Vision profiles 5, 7 and 8 with frame-by-frame tone mapping. Open it there?	UMedia, Dolby Vision profil 5, 7 ve 8'i kare kare ton eşlemeyle oynatır. Orada açılsın mı?
+Open in UMedia	UMedia'da aç
+Get UMedia	UMedia'yı edin
+UMedia isn't installed — playing here	UMedia yüklü değil — burada oynatılıyor
+Both play inside CosmiStream: UMedia's engine (Dolby Vision profiles 5, 7 and 8, frame-by-frame tone mapping) or mpv's Dolby Vision mode.	İkisi de CosmiStream içinde oynatılır: UMedia motoru (Dolby Vision profil 5, 7 ve 8, kare kare ton eşleme) veya mpv'nin Dolby Vision modu.
+Play in UMedia	UMedia ile oynat
+Play with mpv	mpv ile oynat
+UMedia isn't installed — using mpv's Dolby Vision mode	UMedia yüklü değil — mpv'nin Dolby Vision modu kullanılıyor
+For streams named DV / Dolby Vision / HDR10+, inside CosmiStream: ask, UMedia's engine (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or mpv's Dolby Vision mode (libplacebo)	DV / Dolby Vision / HDR10+ adlı yayınlar için, CosmiStream içinde: sor, UMedia motoru (kare kare ton eşlemeli DoVi profil 5, 7 ve 8) veya mpv'nin Dolby Vision modu (libplacebo)
+Dolby Vision & HDR10+ mode	Dolby Vision ve HDR10+ modu
+DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata	DV / HDR10+ yayınları dinamik kare kare ton eşlemeli libplacebo (gpu-next) kullanır: Dolby Vision profil 5, 7 (FEL ile) ve 8 ile HDR10+ meta verisi
+Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Kendi Jellyfin, Emby veya Silo sunucuna göz at ve oynat (yerel ağ veya uzak)

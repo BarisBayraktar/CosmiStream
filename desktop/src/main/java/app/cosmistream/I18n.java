@@ -49,7 +49,11 @@ final class I18n {
   static void applyPref(String saved, Locale device) {
     prefCode = (saved == null || saved.isBlank()) ? AUTO : saved.trim().toLowerCase(Locale.ROOT);
     currentCode = resolveEffectiveCode(prefCode, device == null ? Locale.getDefault() : device);
+    DISPLAY_CACHE.clear();
+    UiTranslator.applyDefaults();
   }
+
+  static boolean isEnglish() { return "en".equals(currentCode) || !TABLES.containsKey(currentCode); }
 
   static String currentCode() { return currentCode; }
   static String prefCode() { return prefCode; }
@@ -118,6 +122,165 @@ final class I18n {
     return table.getOrDefault(english, english);
   }
 
+  // ---------------------------------------------------------------- display translation
+
+  private static final Map<String, String> DISPLAY_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final Map<String, List<Template>> TEMPLATES = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.regex.Pattern LETTER = java.util.regex.Pattern.compile("\\p{L}");
+  private static final java.util.regex.Pattern HTML_TEXT = java.util.regex.Pattern.compile(">([^<>]+)<");
+  /** printf-style placeholders: %s, %d, %.1f, %1$s… */
+  private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("%(?:(\\d+)\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?([sdf])");
+
+  /** A key with placeholders compiled to a regex; {@code args[i]} is the capture group of the i-th value placeholder. */
+  private record Template(java.util.regex.Pattern pattern, String value, int literalLength) {}
+
+  /**
+   * Translation for text already on screen (labels, buttons, tooltips). Unlike {@link #t}, it also handles
+   * surrounding whitespace, filled-in templates ({@code "3 found"} via the key {@code "%d found"}) and the
+   * text nodes of {@code <html>} strings. Returns {@code text} unchanged when nothing matches.
+   */
+  static String display(String text) {
+    if (text == null || text.isEmpty() || isEnglish() || !LETTER.matcher(text).find()) return text;
+    String hit = DISPLAY_CACHE.get(text);
+    if (hit != null) return hit;
+    String out = computeDisplay(text);
+    if (DISPLAY_CACHE.size() > 20_000) DISPLAY_CACHE.clear();
+    DISPLAY_CACHE.put(text, out);
+    return out;
+  }
+
+  private static String computeDisplay(String text) {
+    Map<String, String> table = TABLES.get(currentCode);
+    String exact = table.get(text);
+    if (exact != null) return exact;
+    if (text.regionMatches(true, 0, "<html>", 0, 6)) {
+      java.util.regex.Matcher m = HTML_TEXT.matcher(text);
+      StringBuilder sb = new StringBuilder();
+      while (m.find()) {
+        String node = m.group(1);
+        m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(">" + translateTrimmed(node, table) + "<"));
+      }
+      m.appendTail(sb);
+      return sb.toString();
+    }
+    return translateTrimmed(text, table);
+  }
+
+  /** Looks up the trimmed core of {@code s} (exact, then templates) and keeps its surrounding whitespace. */
+  private static String translateTrimmed(String s, Map<String, String> table) {
+    int a = 0, b = s.length();
+    while (a < b && Character.isWhitespace(s.charAt(a))) a++;
+    while (b > a && Character.isWhitespace(s.charAt(b - 1))) b--;
+    if (a == b) return s;
+    String core = s.substring(a, b);
+    String tr = table.get(core);
+    if (tr == null) tr = fillTemplate(core);
+    return tr == null ? s : s.substring(0, a) + tr + s.substring(b);
+  }
+
+  private static String fillTemplate(String core) {
+    if (!LETTER.matcher(core).find()) return null;
+    for (Template tp : TEMPLATES.computeIfAbsent(currentCode, I18n::compileTemplates)) {
+      java.util.regex.Matcher m = tp.pattern().matcher(core);
+      if (!m.matches()) continue;
+      java.util.regex.Matcher v = PLACEHOLDER.matcher(tp.value().replace("%%", "\u0000"));
+      StringBuilder sb = new StringBuilder();
+      int seq = 0;
+      while (v.find()) {
+        int idx = v.group(1) != null ? Integer.parseInt(v.group(1)) : ++seq;
+        String arg = idx >= 1 && idx <= m.groupCount() ? m.group(idx) : "";
+        v.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(arg));
+      }
+      v.appendTail(sb);
+      return sb.toString().replace("\u0000", "%");
+    }
+    return null;
+  }
+
+  /** Keys containing placeholders, as anchored regexes; longest literal text first so specific keys win. */
+  private static List<Template> compileTemplates(String code) {
+    List<Template> out = new java.util.ArrayList<>();
+    Map<String, String> table = TABLES.get(code);
+    if (table == null) return out;
+    for (Map.Entry<String, String> e : table.entrySet()) {
+      String key = e.getKey();
+      if (key.indexOf('%') < 0) continue;
+      java.util.regex.Matcher m = PLACEHOLDER.matcher(key);
+      StringBuilder rx = new StringBuilder();
+      StringBuilder literal = new StringBuilder();
+      int last = 0, seq = 0, groups = 0;
+      int[] groupOfArg = new int[16];
+      boolean ok = true;
+      while (m.find()) {
+        String lit = key.substring(last, m.start()).replace("%%", "%");
+        rx.append(java.util.regex.Pattern.quote(lit));
+        literal.append(lit);
+        int idx = m.group(1) != null ? Integer.parseInt(m.group(1)) : ++seq;
+        if (idx < 1 || idx >= groupOfArg.length) { ok = false; break; }
+        groupOfArg[idx] = ++groups;
+        rx.append(switch (m.group(2)) {
+          case "d" -> "(-?[\\d.,]+)";
+          case "f" -> "(-?[\\d.,]+)";
+          default -> "(.+?)";
+        });
+        last = m.end();
+      }
+      if (!ok || groups == 0) continue;
+      String tail = key.substring(last).replace("%%", "%");
+      rx.append(java.util.regex.Pattern.quote(tail));
+      literal.append(tail);
+      if (!LETTER.matcher(literal).find()) continue; // "%s" alone would match everything
+      // Re-number the value's placeholders to capture groups (keys are matched left to right).
+      String value = e.getValue();
+      java.util.regex.Matcher vm = PLACEHOLDER.matcher(value.replace("%%", "\u0000"));
+      StringBuilder vb = new StringBuilder();
+      int vseq = 0;
+      while (vm.find()) {
+        int idx = vm.group(1) != null ? Integer.parseInt(vm.group(1)) : ++vseq;
+        int g = idx >= 1 && idx < groupOfArg.length ? groupOfArg[idx] : 0;
+        vm.appendReplacement(vb, java.util.regex.Matcher.quoteReplacement("%" + g + "$s"));
+      }
+      vm.appendTail(vb);
+      out.add(new Template(java.util.regex.Pattern.compile(rx.toString(), java.util.regex.Pattern.DOTALL),
+          vb.toString().replace("\u0000", "%%"), literal.length()));
+    }
+    out.sort((x, y) -> Integer.compare(y.literalLength(), x.literalLength()));
+    return out;
+  }
+
+  /** Extra entries from {@code /i18n/<code>.tsv} ("english TAB translation", \n \t \\ escaped); code tables win. */
+  private static void mergeResource(Map<String, Map<String, String>> all, String code) {
+    java.io.InputStream in = I18n.class.getResourceAsStream("/i18n/" + code + ".tsv");
+    if (in == null) return;
+    Map<String, String> table = all.computeIfAbsent(code, k -> new LinkedHashMap<>());
+    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = r.readLine()) != null) {
+        if (line.isEmpty() || line.startsWith("#")) continue;
+        int tab = line.indexOf('\t');
+        if (tab <= 0) continue;
+        table.putIfAbsent(unescapeTsv(line.substring(0, tab)), unescapeTsv(line.substring(tab + 1)));
+      }
+    } catch (java.io.IOException ignored) {
+      // Missing extras only mean more English text.
+    }
+  }
+
+  private static String unescapeTsv(String s) {
+    if (s.indexOf('\\') < 0) return s;
+    StringBuilder b = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '\\' && i + 1 < s.length()) {
+        char n = s.charAt(++i);
+        b.append(n == 'n' ? '\n' : n == 't' ? '\t' : n);
+      } else {
+        b.append(c);
+      }
+    }
+    return b.toString();
+  }
+
   private static Map<String, String> mapOf(String... kv) {
     Map<String, String> m = new LinkedHashMap<>();
     for (int i = 0; i + 1 < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
@@ -130,6 +293,25 @@ final class I18n {
     Map<String, Map<String, String>> all = new LinkedHashMap<>();
     all.put("tr", mapOf(
         "Home", "Ana Sayfa",
+        "Cast", "Oyuncular",
+        "Trailers", "Fragmanlar",
+        "Trailer", "Fragman",
+        "Teaser", "Tanıtım",
+        "Clip", "Klip",
+        "Featurette", "Özel Video",
+        "Behind the Scenes", "Kamera Arkası",
+        "Opening Credits", "Açılış Jeneriği",
+        "Bloopers", "Çekim Hataları",
+        "Recap", "Özet",
+        "Filmography", "Filmografi",
+        "Biography", "Biyografi",
+        "Born", "Doğum",
+        "Died", "Vefat",
+        "Website", "Web Sitesi",
+        "Show More", "Daha Fazla",
+        "Show Less", "Daha Az",
+        "No biography available.", "Biyografi bulunmuyor.",
+        "Loading biography and filmography\u2026", "Biyografi ve filmografi yükleniyor\u2026",
         "Discover", "Keşfet",
         "Live TV", "Canlı TV",
         "YouTube", "YouTube",
@@ -202,7 +384,48 @@ final class I18n {
         "Cancel", "İptal",
         "Save", "Kaydet",
         "Open", "Aç",
-        "Close", "Kapat"
+        "Close", "Kapat",
+        // Player: share & cast
+        "Share, cast & open externally", "Paylaş, yayınla ve harici aç",
+        "Copy magnet link", "Magnet bağlantısını kopyala",
+        "Magnet link copied", "Magnet bağlantısı kopyalandı",
+        "Copy download link", "İndirme bağlantısını kopyala",
+        "Copy download link (includes access key)", "İndirme bağlantısını kopyala (erişim anahtarı dahil)",
+        "Download link copied", "İndirme bağlantısı kopyalandı",
+        "Download with torrent client", "Torrent istemcisiyle indir",
+        "Download in browser", "Tarayıcıda indir",
+        "Copied", "Kopyalandı",
+        "No app is set up to open this link.\n\nIt was copied to the clipboard instead.",
+        "Bu bağlantıyı açacak bir uygulama ayarlı değil.\n\nBunun yerine panoya kopyalandı.",
+        "Cast controls\u2026", "Yayın kumandası\u2026",
+        "Cast to Chromecast\u2026", "Chromecast'e yayınla\u2026",
+        "Cast to FCast\u2026", "FCast'e yayınla\u2026",
+        "Cast to %s", "%s'e yayınla",
+        "Screen mirroring (Miracast)\u2026", "Ekran yansıtma (Miracast)\u2026",
+        "Open in external player", "Harici oynatıcıda aç",
+        "macOS mirrors over AirPlay, not Miracast:\nopen Control Center \u2192 Screen Mirroring and pick your TV.",
+        "macOS, Miracast yerine AirPlay ile yansıtır:\nDenetim Merkezi \u2192 Ekran Yansıtma'yı açıp TV'nizi seçin.",
+        "Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.",
+        "Linux'ta Miracast yansıtma için GNOME Network Displays gerekir.\n\nFlathub'dan (org.gnome.NetworkDisplays) veya dağıtımınızdan kurup tekrar deneyin.",
+        "Searching your network\u2026", "Ağınız taranıyor\u2026",
+        "No %s receivers found. Same Wi-Fi? Or enter the IP address.",
+        "Hiç %s alıcısı bulunamadı. Aynı Wi-Fi'de misiniz? Ya da IP adresini girin.",
+        "%d found \u2014 pick one.", "%d bulundu \u2014 birini seçin.",
+        "Enter IP\u2026", "IP gir\u2026",
+        "%s receiver IP address (optionally ip:port):", "%s alıcısının IP adresi (isteğe bağlı ip:port):",
+        "That doesn't look like an IP address or host name.", "Bu bir IP adresi veya ana makine adı gibi görünmüyor.",
+        "Rescan", "Yeniden tara",
+        "Start casting", "Yayını başlat",
+        "Connecting to %s\u2026", "Bağlanılıyor: %s\u2026",
+        "Casting to %s", "Yayınlanıyor: %s",
+        "Chromecasts often can't play MKV / HEVC / AC3. If the TV stays black, pick another source.",
+        "Chromecast'ler çoğu zaman MKV / HEVC / AC3 oynatamaz. TV siyah kalırsa başka bir kaynak seçin.",
+        "Couldn't cast to %s:", "%s cihazına yayınlanamadı:",
+        "Casting", "Yayın",
+        "Casting to", "Yayınlanıyor:",
+        "Connection lost", "Bağlantı koptu",
+        "Pause", "Duraklat",
+        "Stop casting", "Yayını durdur"
     ));
     all.put("de", mapOf(
         "Home", "Startseite",
@@ -369,6 +592,7 @@ final class I18n {
         "Downloads", "التنزيلات", "Settings", "الإعدادات", "Search", "بحث", "Trackers", "المتتبعات",
         "App Language", "لغة التطبيق", "System default", "لغة النظام"
     ));
+    for (Language l : SUPPORTED) if (!"en".equals(l.code())) mergeResource(all, l.code());
     return all;
   }
 }

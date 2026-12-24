@@ -48,7 +48,7 @@ final class PlayerOverlay extends JPanel {
   private static PlayerOverlay current;
   private static boolean shutdownHookInstalled;
 
-  private static final int SIDE_WIDTH = Theme.s(344);
+  private static final int SIDE_WIDTH = Theme.s(368);
 
   /**
    * What mpv loads: the URL, mpv properties applied over IPC right before {@code loadfile} (e.g.
@@ -104,6 +104,12 @@ final class PlayerOverlay extends JPanel {
 
     /** Age rating of what is playing ("TV-MA", "R"), or null. Blocking; called on a background thread. */
     default String ageRating(Media media) { return null; }
+
+    /**
+     * Hands playback to the external player from Settings -> Player. When {@code torrent} is non-null the
+     * callee owns it from now on (closes it when the external player exits).
+     */
+    default void openExternal(String title, Source source, TorrentStreamer.Stream torrent) {}
   }
 
   static volatile Services services;
@@ -153,6 +159,9 @@ final class PlayerOverlay extends JPanel {
 
     /** What is playing (scrobbling, online subtitles); null when unknown. */
     default Media media() { return null; }
+
+    /** Saved position to resume at (seconds) when the source has no start of its own; 0 = from the beginning. */
+    default double resumePosition() { return 0; }
 
     /** Skippable segments of the current item (asked after each load; answer on the EDT). */
     default void skipSegments(java.util.function.Consumer<List<SkipSegment>> answer) { answer.accept(List.of()); }
@@ -253,9 +262,21 @@ final class PlayerOverlay extends JPanel {
   private final Card sidePanel = new Card(new BorderLayout());
   private final CardLayout sideCards = new CardLayout();
   private final JPanel sideBody = new JPanel(sideCards);
-  private final Theme.ChipButton tracksTab = new Theme.ChipButton("Audio & Subtitles", true);
-  private final Theme.ChipButton streamTab = new Theme.ChipButton("Stream", false);
-  private final Theme.ScrollColumn tracksColumn = new Theme.ScrollColumn();
+  /** Per-type accents so Audio / Subtitles / Video read as different places at a glance. */
+  private static final Color AUDIO_ACCENT = new Color(0x38BDF8);
+  private static final Color VIDEO_ACCENT = new Color(0x34D399);
+  private static Color subsAccent() { return Theme.GOLD; }
+  private final TypeTab audioTab = new TypeTab("Audio", AUDIO_ACCENT);
+  private final TypeTab subsTab = new TypeTab("Subtitles", null);
+  private final TypeTab videoTab = new TypeTab("Video", VIDEO_ACCENT);
+  private final TypeTab streamTab = new TypeTab("Stream", null);
+  private final Theme.ScrollColumn audioColumn = new Theme.ScrollColumn();
+  private final Theme.ScrollColumn subsColumn = new Theme.ScrollColumn();
+  private final Theme.ScrollColumn videoColumn = new Theme.ScrollColumn();
+  /** Which track tab "T" / the subtitles button reopens. */
+  private String lastTrackView = "subs";
+  /** Accent picked up by {@link OptionRow}s created while a track column is being built. */
+  private Color rowAccent = Theme.GOLD;
   private final Theme.ScrollColumn streamColumn = new Theme.ScrollColumn();
   private String sideView;
   private final JLabel titleLabel = new JLabel();
@@ -267,7 +288,36 @@ final class PlayerOverlay extends JPanel {
   private final JLabel upNextNote = new JLabel(" ");
   private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 52);
   private final GlyphButton muteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 38);
+  private final GlyphButton pipBtn = new GlyphButton(Glyph.PIP, "Picture-in-Picture (P)", 40);
+  private final GlyphButton castBtn = new GlyphButton(Glyph.CAST, I18n.t("Share, cast & open externally"), 40);
+  /** Set when the torrent was handed to an external player, which then owns (and closes) it. */
+  private boolean torrentHandedOff;
+  private CastSession castSession;
+  private CastRelay castRelay;
+  private JDialog castDialog;
+  /**
+   * Dolby Vision / HDR10+ stream: render with libplacebo ({@code --vo=gpu-next}), which applies the DoVi RPU
+   * (Profile 5 reshaping, dynamic tone mapping) and HDR10+ metadata, and hint HDR to the display. {@code engine}
+   * is the mpv-compatible program to embed ("mpv", or "umedia" for UMedia's Dolby Vision pipeline).
+   */
+  private boolean dolbyVisionMode;
+  private String engine = "mpv";
+  /** {profile, level} mpv reported for the playing video track, or null (not Dolby Vision / not known yet). */
+  private int[] dolbyVisionProfile;
+
+  /** Call before {@link #start()}. */
+  void useDolbyVision(boolean umedia) {
+    dolbyVisionMode = true;
+    engine = umedia ? "umedia" : "mpv";
+  }
+
+  /** The receiver being cast to and an optional hint (MKV on Chromecast), shown in the remote. */
+  private String castDeviceName;
+  private String castHint;
   private final Theme.CircleIconButton fullscreenBtn = new Theme.CircleIconButton(Theme.Icon.FULLSCREEN, "Fullscreen (F)", 40);
+  private boolean pipMode;
+  private Rectangle prePipBounds;
+  private int prePipState;
   private final Theme.PillButton speedChipBtn = new Theme.PillButton("1\u00D7", Theme.PillButton.Style.GLASS).compact();
   private final JComponent vlcBadge = Theme.badge("VLC", Theme.alpha(Theme.GOLD, 52), Theme.GOLD_BRIGHT);
   private final VolumeBar volumeBar = new VolumeBar();
@@ -318,6 +368,8 @@ final class PlayerOverlay extends JPanel {
   private final Spinner spinner = new Spinner();
   private final JLabel loadingTitle = new JLabel(" ");
   private final JLabel loadingStatus = new JLabel(" ");
+  /** Full-stage cosmic cinema opening animation shown from play-press until the first frame is ready. */
+  private CosmicOpeningStage openingStage;
   /** Age rating shown under the title for a few seconds when playback starts (red bar, "TV-MA", its meaning). */
   private final RatingCard ratingCard = new RatingCard();
   private boolean ratingRequested;
@@ -443,7 +495,10 @@ final class PlayerOverlay extends JPanel {
       boolean preferWayland = !preferVlc && "wayland".equalsIgnoreCase(windowMode) && EmbeddedMpv.isWaylandAvailable();
       boolean allowEmbed = !preferVlc && "embedded".equalsIgnoreCase(windowMode);
       Long wid = allowEmbed ? EmbeddedMpv.x11WindowId(videoCanvas) : null;
-      boolean waylandHdr = !"SDR_TONEMAP".equalsIgnoreCase(prefs.getProperty("player.hdrPolicy", "AUTO"));
+      // Settings → Player → HDR Negotiation Policy (hdr.policy; older builds read player.hdrPolicy).
+      String hdrPolicy = prefs.getProperty("hdr.policy", prefs.getProperty("player.hdrPolicy", "AUTO")).toUpperCase(Locale.ROOT);
+      boolean forceSdr = hdrPolicy.equals("FORCE_SDR") || hdrPolicy.equals("SDR_TONEMAP");
+      boolean waylandHdr = !forceSdr;
       embedded = wid != null;
       if (!embedded) showRemotePanel();
       Listener listener = new Listener();
@@ -455,6 +510,27 @@ final class PlayerOverlay extends JPanel {
       if (ctx != null) {
         extra.add("--idle=yes");
         extra.add("--ytdl=no");
+      }
+      switch (hdrPolicy) {
+        case "FORCE_SDR", "SDR_TONEMAP" -> {
+          // Always tone-map HDR down to an SDR (BT.709 / BT.1886) target, never hint HDR to the display.
+          extra.add("--target-colorspace-hint=no");
+          extra.add("--target-prim=bt.709");
+          extra.add("--target-trc=bt.1886");
+          extra.add("--tone-mapping=bt.2446a");
+        }
+        case "TONE_MAP" -> {
+          // HDR10 fallback: tone-map with measured scene peaks instead of relying on display metadata.
+          extra.add("--tone-mapping=bt.2446a");
+          extra.add("--hdr-compute-peak=yes");
+        }
+        case "PASSTHROUGH" -> extra.add("--target-colorspace-hint=yes");
+        default -> {}
+      }
+      if (dolbyVisionMode) {
+        // Dolby Vision / HDR10+ in the app's own player: libplacebo reads the DoVi RPU and HDR10+ dynamic metadata.
+        extra.add("--vo=gpu-next"); // mpv < 0.41 defaulted to vo=gpu, which ignores Dolby Vision metadata
+        extra.add("--hdr-compute-peak=yes"); // per-frame peak detection: dynamic tone mapping
       }
       // Surround sound vs stereo downmix
       boolean surround = !"false".equalsIgnoreCase(prefs.getProperty("player.surroundSound", "true"));
@@ -524,7 +600,18 @@ final class PlayerOverlay extends JPanel {
           EmbeddedMpv m;
           boolean usedWaylandFallback = false;
           try {
-            m = EmbeddedMpv.start(first.url(), wid, preferWayland, waylandHdr, title, listener, extra, props);
+            if ("mpv".equals(engine)) {
+              m = EmbeddedMpv.start(first.url(), wid, preferWayland, waylandHdr, title, listener, extra, props);
+            } else {
+              try {
+                m = EmbeddedMpv.start(engine, first.url(), wid, preferWayland, waylandHdr, title, listener, extra, props);
+              } catch (IOException | RuntimeException engineEx) {
+                // UMedia missing / failed: the same stream in mpv's Dolby Vision mode.
+                System.err.println("CosmiStream: " + engine + " didn't start (" + engineEx.getMessage() + "), using mpv");
+                engine = "mpv";
+                m = EmbeddedMpv.start(first.url(), wid, preferWayland, waylandHdr, title, listener, extra, props);
+              }
+            }
           } catch (IOException | RuntimeException embedEx) {
             // If X11/XWayland embedding failed on a Wayland session, fall back to native Wayland mpv before VLC.
             if (wid != null && !(embedEx instanceof EmbeddedMpv.MpvMissingException) && EmbeddedMpv.isWaylandAvailable()) {
@@ -624,6 +711,12 @@ final class PlayerOverlay extends JPanel {
       ctx.onLoaded(source);
     }
     scrobble(paused ? "pause" : "start");
+    if (source.start() > 5 && mpv != null) {
+      long s = (long) source.start();
+      String at = s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+          : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+      mpv.showText(I18n.display("Resumed at %s · Home to start over").replace("%s", at), 4000);
+    }
     requestOnlineSubtitles();
     requestAgeRating();
     if (ctx != null) {
@@ -679,11 +772,18 @@ final class PlayerOverlay extends JPanel {
 
   // ---------------------------------------------------------------- skip segments (SponsorBlock)
 
+  /** A segment's end; "until the end" segments (credits) end at the duration, NaN while that's unknown. */
+  private double segEnd(SkipSegment sg) {
+    if (!Double.isInfinite(sg.end())) return sg.end();
+    return duration > 0 ? duration : Double.NaN;
+  }
+
   private void checkSegments() {
     if (!fileLoaded || Double.isNaN(pos) || skipSegments.isEmpty() || seekBar.dragging) return;
     SkipSegment inside = null;
     for (SkipSegment sg : skipSegments) {
-      if (pos >= sg.start() && pos < sg.end() - 0.4) {
+      double end = segEnd(sg);
+      if (!Double.isNaN(end) && pos >= sg.start() && pos < end - 0.4) {
         inside = sg;
         break;
       }
@@ -694,7 +794,7 @@ final class PlayerOverlay extends JPanel {
       SkipSegment sg = inside;
       lastAutoSkip = sg;
       lastAutoSkipAt = now;
-      seekTo(sg.end());
+      seekTo(segEnd(sg));
       osd("Skipped " + sg.label());
       showSkipBar("toast", "Skipped " + sg.label(), "Undo", () -> {
         skipUndone.add(sg);
@@ -707,8 +807,8 @@ final class PlayerOverlay extends JPanel {
     if (inside != null && (!inside.auto() || skipUndone.contains(inside))) {
       SkipSegment sg = inside;
       if (!"toast".equals(skipBarMode) || now > skipToastUntil) {
-        showSkipBar("button", sg.label() + "  \u00B7  " + fmt(sg.end() - sg.start()), "Skip " + sg.label(), () -> {
-          seekTo(sg.end());
+        showSkipBar("button", sg.label() + "  \u00B7  " + fmt(segEnd(sg) - sg.start()), "Skip " + sg.label(), () -> {
+          seekTo(segEnd(sg));
           hideSkipBar();
         });
       }
@@ -718,7 +818,7 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void showSkipBar(String mode, String text, String button, Runnable action) {
-    boolean same = mode.equals(skipBarMode) && text.equals(skipBarText.getText());
+    boolean same = mode.equals(skipBarMode) && I18n.display(text).equals(skipBarText.getText());
     skipBarMode = mode;
     skipBarAction = action;
     if (same) return;
@@ -915,11 +1015,11 @@ final class PlayerOverlay extends JPanel {
 
   private void pickQuality(Component anchor) {
     if (ctx == null) return;
-    JPopupMenu menu = new JPopupMenu();
+    JPopupMenu menu = new Theme.ContextMenu();
     menu.setBackground(Theme.SURFACE_ALT);
     String cur = ctx.currentQuality();
     for (String q : ctx.qualities()) {
-      JMenuItem mi = new JMenuItem((q.equals(cur) ? "\u2022  " : "     ") + q);
+      JMenuItem mi = new Theme.MenuItem((q.equals(cur) ? "\u2022  " : "     ") + q);
       mi.setFont(Theme.font(q.equals(cur) ? Font.BOLD : Font.PLAIN, 13f));
       mi.setForeground(q.equals(cur) ? Theme.GOLD : Theme.TEXT);
       mi.setBackground(Theme.SURFACE_ALT);
@@ -937,6 +1037,611 @@ final class PlayerOverlay extends JPanel {
       menu.add(mi);
     }
     menu.show(anchor, 0, -menu.getPreferredSize().height - 4); // the button sits in the bottom bar
+  }
+
+  // ---------------------------------------------------------------- share & cast
+
+  private Map<String, String> streamHeaders() { return CastRelay.headersFromMpvProps(source.props()); }
+
+  /**
+   * The stream URL as something another device or app can open, or null when it only works inside this player
+   * (the loopback torrent server, a local file). A media-server token that travels in a header is moved into
+   * {@code api_key} so the copied link still plays.
+   */
+  private String shareableUrl() {
+    String url = source.url();
+    if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return null;
+    if (CastRelay.needsRelay(url, Map.of())) return null;
+    String token = null;
+    for (Map.Entry<String, String> h : streamHeaders().entrySet()) {
+      String k = h.getKey().toLowerCase(Locale.ROOT);
+      if (k.equals("x-emby-token") || k.equals("x-mediabrowser-token")) token = h.getValue();
+      if ((k.equals("authorization") || k.equals("x-emby-authorization")) && token == null) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Token=\"([^\"]+)\"").matcher(h.getValue());
+        if (m.find()) token = m.group(1);
+      }
+    }
+    if (token != null && !url.contains("api_key=")) {
+      url += (url.contains("?") ? "&" : "?") + "api_key=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
+    }
+    return url;
+  }
+
+  private void showShareCastMenu(Component anchor) {
+    JPopupMenu menu = new Theme.ContextMenu();
+    menu.setBackground(Theme.SURFACE_ALT);
+    java.util.function.BiConsumer<String, Runnable> item = (label, action) -> {
+      JMenuItem mi = new Theme.MenuItem(I18n.t(label));
+      mi.setFont(Theme.font(Font.PLAIN, 13f));
+      mi.setForeground(Theme.TEXT);
+      mi.setBackground(Theme.SURFACE_ALT);
+      mi.addActionListener(e -> action.run());
+      menu.add(mi);
+    };
+    String share = shareableUrl();
+    boolean needsHeaders = !streamHeaders().isEmpty();
+    if (torrent != null) item.accept("Copy magnet link", () -> copyToClipboard(torrent.magnetUri(), "Magnet link copied"));
+    if (share != null) {
+      item.accept(needsHeaders ? "Copy download link (includes access key)" : "Copy download link",
+          () -> copyToClipboard(share, "Download link copied"));
+    }
+    if (torrent != null) item.accept("Download with torrent client", () -> openExternally(torrent.magnetUri()));
+    else if (share != null && !needsHeaders) item.accept("Download in browser", () -> openExternally(share));
+    if (menu.getComponentCount() > 0) menu.addSeparator();
+    if (castSession != null) {
+      item.accept("Cast controls…", () -> showCastControls(null));
+      item.accept("Stop casting", this::endCast);
+    } else {
+      item.accept("Cast to Chromecast…", () -> pickCastDevice(CastDiscovery.Kind.CHROMECAST));
+      item.accept("Cast to FCast…", () -> pickCastDevice(CastDiscovery.Kind.FCAST));
+    }
+    item.accept("Screen mirroring (Miracast)…", this::openScreenMirroring);
+    menu.addSeparator();
+    item.accept("Open in external player", this::handOffToExternalPlayer);
+    menu.show(anchor, 0, -menu.getPreferredSize().height - 4); // the button sits in the bottom bar
+  }
+
+  private void copyToClipboard(String text, String done) {
+    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
+    osd(I18n.t(done));
+  }
+
+  /** Opens a URL / magnet with the system handler (browser, torrent client). */
+  private void openExternally(String uri) {
+    try {
+      if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+        Desktop.getDesktop().browse(java.net.URI.create(uri));
+        return;
+      }
+    } catch (IOException | RuntimeException ignored) {
+      // No handler registered through AWT: try xdg-open below.
+    }
+    try {
+      new ProcessBuilder("xdg-open", uri).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    } catch (IOException e) {
+      message("No app is set up to open this link.\n\nIt was copied to the clipboard instead.");
+      copyToClipboard(uri, "Copied");
+    }
+  }
+
+  private void message(String text) {
+    JOptionPane.showMessageDialog(frame, I18n.t(text), "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
+  }
+
+  /** Stops the embedded player and continues in the external player at the current position. */
+  private void handOffToExternalPlayer() {
+    Services sv = services;
+    if (sv == null) return;
+    double at = Double.isNaN(pos) ? source.start() : pos;
+    Source s = new Source(source.url(), source.props(), source.subs(), at, source.label());
+    TorrentStreamer.Stream t = torrent;
+    if (t != null) torrentHandedOff = true; // the external player keeps streaming from it
+    String ttl = title;
+    goBack();
+    sv.openExternal(ttl, s, t);
+  }
+
+  private void openScreenMirroring() {
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    try {
+      if (os.contains("win")) {
+        // The "Cast" / Connect flyout (same as Win+K).
+        new ProcessBuilder("explorer.exe", "ms-settings-connectabledevices:devicediscovery").start();
+        return;
+      }
+      if (os.contains("mac")) {
+        message("macOS mirrors over AirPlay, not Miracast:\nopen Control Center → Screen Mirroring and pick your TV.");
+        return;
+      }
+      boolean flatpak = System.getenv("FLATPAK_ID") != null;
+      List<List<String>> cands = List.of(List.of("gnome-network-displays"), List.of("flatpak", "run", "org.gnome.NetworkDisplays"));
+      for (List<String> c : cands) {
+        List<String> cmd = new ArrayList<>(c);
+        if (flatpak) { cmd.add(0, "--host"); cmd.add(0, "flatpak-spawn"); }
+        try {
+          Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+          if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS) || p.exitValue() == 0) return; // still running = launched
+        } catch (IOException ignored) {
+          // Not installed: try the next one.
+        }
+      }
+    } catch (IOException | InterruptedException e) {
+      if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+    }
+    message("Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.");
+  }
+
+  /** Device picker: scans the LAN for receivers of {@code kind}; also takes a typed IP address. */
+  /** Device picker: scans the LAN for receivers of {@code kind}; also takes a typed IP address. */
+  private void pickCastDevice(CastDiscovery.Kind kind) {
+    String what = kind == CastDiscovery.Kind.CHROMECAST ? "Chromecast" : "FCast";
+    JDialog dlg = new JDialog(frame, I18n.t("Cast to %s").formatted(what), Dialog.ModalityType.MODELESS);
+    List<CastDiscovery.Device> devices = new ArrayList<>();
+    CastDiscovery.Device[] selected = {null};
+    boolean[] scanning = {false};
+
+    // Header: gold TV badge, title, live status line.
+    JPanel header = new JPanel(new BorderLayout(14, 0));
+    header.setOpaque(false);
+    header.add(castBadge(), BorderLayout.WEST);
+    JPanel titles = new JPanel();
+    titles.setOpaque(false);
+    titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+    JLabel title = new JLabel(I18n.t("Cast to %s").formatted(what));
+    title.setFont(Theme.font(Font.BOLD, 17f));
+    title.setForeground(Theme.TEXT);
+    JLabel status = new JLabel(I18n.t("Searching your network…"));
+    status.setFont(Theme.font(Font.PLAIN, 12.5f));
+    status.setForeground(Theme.TEXT_MUTED);
+    titles.add(title);
+    titles.add(Box.createVerticalStrut(3));
+    titles.add(status);
+    header.add(titles, BorderLayout.CENTER);
+
+    Theme.ScrollColumn listCol = new Theme.ScrollColumn();
+    listCol.setOpaque(false);
+    listCol.setBorder(Theme.pad(4, 2, 4, 2));
+    JScrollPane sp = Theme.modernScroll(listCol, false);
+    sp.setPreferredSize(new Dimension(Theme.s(420), Theme.s(230)));
+    sp.setBorder(BorderFactory.createEmptyBorder());
+    sp.setOpaque(false);
+    sp.getViewport().setOpaque(false);
+
+    Theme.PillButton castGo = new Theme.PillButton(I18n.t("Start casting"), Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    castGo.setEnabled(false);
+    Runnable go = () -> {
+      CastDiscovery.Device d = selected[0];
+      if (d == null) return;
+      dlg.dispose();
+      startCast(d);
+    };
+    castGo.addActionListener(e -> go.run());
+
+    Runnable[] render = new Runnable[1];
+    render[0] = () -> {
+      listCol.removeAll();
+      if (devices.isEmpty()) {
+        JPanel empty = new JPanel();
+        empty.setOpaque(false);
+        empty.setLayout(new BoxLayout(empty, BoxLayout.Y_AXIS));
+        empty.setBorder(Theme.pad(34, 10, 20, 10));
+        JComponent tv = Theme.iconLabel(Theme.Icon.TV, 34, Theme.alpha(Theme.TEXT_MUTED, 150));
+        tv.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JLabel msg = new JLabel(scanning[0] ? I18n.t("Looking for receivers on this Wi-Fi…")
+            : I18n.t("No %s receivers found. Same Wi-Fi? Or enter the IP address.").formatted(what));
+        msg.setFont(Theme.font(Font.PLAIN, 13f));
+        msg.setForeground(Theme.TEXT_MUTED);
+        msg.setAlignmentX(Component.CENTER_ALIGNMENT);
+        empty.add(tv);
+        empty.add(Box.createVerticalStrut(12));
+        empty.add(msg);
+        listCol.add(empty);
+      }
+      for (CastDiscovery.Device d : devices) {
+        boolean sel = d.equals(selected[0]);
+        Color fill = sel ? Theme.alpha(Theme.GOLD, 30) : Theme.SURFACE_ALT;
+        Theme.RoundedPanel card = new Theme.RoundedPanel(14, fill, fill, sel ? Theme.GOLD : Theme.alpha(Theme.TEXT, 22));
+        card.setLayout(new BorderLayout(12, 0));
+        card.setBorder(Theme.pad(11, 14, 11, 14));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(62)));
+        card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        card.add(Theme.iconLabel(Theme.Icon.TV, 22, sel ? Theme.GOLD : Theme.TEXT_MUTED), BorderLayout.WEST);
+        JPanel txt = new JPanel();
+        txt.setOpaque(false);
+        txt.setLayout(new BoxLayout(txt, BoxLayout.Y_AXIS));
+        JLabel name = new JLabel(d.name());
+        name.setFont(Theme.font(Font.BOLD, 14f));
+        name.setForeground(Theme.TEXT);
+        name.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a device name, never translated
+        JLabel addr = new JLabel(d.host() + ":" + d.port());
+        addr.setFont(Theme.font(Font.PLAIN, 12f));
+        addr.setForeground(Theme.TEXT_MUTED);
+        txt.add(name);
+        txt.add(Box.createVerticalStrut(2));
+        txt.add(addr);
+        card.add(txt, BorderLayout.CENTER);
+        if (sel) card.add(Theme.iconLabel(Theme.Icon.CHECK, 18, Theme.GOLD), BorderLayout.EAST);
+        card.addMouseListener(new MouseAdapter() {
+          @Override public void mouseEntered(MouseEvent e) { if (!sel) card.setColors(Theme.alpha(Theme.TEXT, 18), null, null); }
+          @Override public void mouseExited(MouseEvent e) { if (!sel) card.setColors(Theme.SURFACE_ALT, null, null); }
+          @Override public void mouseClicked(MouseEvent e) {
+            selected[0] = d;
+            castGo.setEnabled(true);
+            if (e.getClickCount() >= 2) go.run();
+            else render[0].run();
+          }
+        });
+        listCol.add(card);
+        listCol.add(Box.createVerticalStrut(8));
+      }
+      listCol.revalidate();
+      listCol.repaint();
+    };
+
+    Runnable[] scan = new Runnable[1];
+    scan[0] = () -> {
+      scanning[0] = true;
+      status.setText(I18n.t("Searching your network…"));
+      render[0].run();
+      Thread t = new Thread(() -> {
+        List<CastDiscovery.Device> found = CastDiscovery.scan(3500);
+        SwingUtilities.invokeLater(() -> {
+          scanning[0] = false;
+          for (CastDiscovery.Device d : found) {
+            if (d.kind() != kind) continue;
+            if (devices.stream().noneMatch(x -> x.host().equals(d.host()))) devices.add(d);
+          }
+          if (selected[0] == null && !devices.isEmpty()) {
+            selected[0] = devices.get(0);
+            castGo.setEnabled(true);
+          }
+          status.setText(devices.isEmpty()
+              ? I18n.t("No %s receivers found. Same Wi-Fi? Or enter the IP address.").formatted(what)
+              : I18n.t("%d found — pick one.").formatted(devices.size()));
+          render[0].run();
+        });
+      }, "cosmistream-cast-scan");
+      t.setDaemon(true);
+      t.start();
+    };
+
+    Theme.PillButton ipBtn = new Theme.PillButton(I18n.t("Enter IP…"), Theme.PillButton.Style.OUTLINE).compact();
+    ipBtn.addActionListener(e -> {
+      String ip = JOptionPane.showInputDialog(dlg, I18n.t("%s receiver IP address (optionally ip:port):").formatted(what), "");
+      if (ip == null || ip.isBlank()) return;
+      ip = ip.trim();
+      int port = kind == CastDiscovery.Kind.CHROMECAST ? CastDiscovery.CHROMECAST_PORT : CastDiscovery.FCAST_PORT;
+      int colon = ip.lastIndexOf(':');
+      if (colon > 0 && ip.indexOf(':') == colon) {
+        try { port = Integer.parseInt(ip.substring(colon + 1)); } catch (NumberFormatException ignored) {}
+        ip = ip.substring(0, colon);
+      }
+      if (!ip.matches("[A-Za-z0-9.\\-]+")) { message("That doesn't look like an IP address or host name."); return; }
+      dlg.dispose();
+      startCast(new CastDiscovery.Device(kind, ip, ip, port));
+    });
+    Theme.PillButton rescan = new Theme.PillButton(I18n.t("Rescan"), Theme.PillButton.Style.OUTLINE).compact();
+    rescan.addActionListener(e -> scan[0].run());
+
+    JPanel footer = new JPanel(new BorderLayout());
+    footer.setOpaque(false);
+    footer.add(ipBtn, BorderLayout.WEST);
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    right.setOpaque(false);
+    right.add(rescan);
+    right.add(castGo);
+    footer.add(right, BorderLayout.EAST);
+
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(20, 22, 18, 22));
+    body.add(header, BorderLayout.NORTH);
+    body.add(sp, BorderLayout.CENTER);
+    body.add(footer, BorderLayout.SOUTH);
+    body.registerKeyboardAction(e -> go.run(), KeyStroke.getKeyStroke("ENTER"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    body.registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.setContentPane(body);
+    dlg.pack();
+    dlg.setLocationRelativeTo(frame);
+    dlg.setVisible(true);
+    scan[0].run();
+  }
+
+  /** Round gold badge with a TV glyph (cast dialogs' header). */
+  private static JComponent castBadge() {
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int d = Math.min(getWidth(), getHeight());
+        g2.setColor(Theme.alpha(Theme.GOLD, 46));
+        g2.fillOval(0, 0, d, d);
+        Theme.drawIcon(g2, Theme.Icon.TV, d * 0.25, d * 0.25, d * 0.5, Theme.GOLD);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(Theme.s(46), Theme.s(46)));
+    return c;
+  }
+
+  private void startCast(CastDiscovery.Device device) {
+    endCast();
+    String url = source.url();
+    Map<String, String> headers = streamHeaders();
+    String fileName = torrent != null ? torrent.fileName() : null;
+    java.nio.file.Path localFile = CastRelay.localPath(url);
+    if (fileName == null && localFile != null && localFile.getFileName() != null) fileName = localFile.getFileName().toString();
+    if (fileName == null) {
+      try {
+        String path = java.net.URI.create(url).getPath();
+        if (path != null && path.lastIndexOf('/') >= 0) fileName = path.substring(path.lastIndexOf('/') + 1);
+      } catch (IllegalArgumentException ignored) {
+        // Keep the default name.
+      }
+    }
+    String mime = CastSession.guessMime(fileName != null && fileName.contains(".") ? fileName : url);
+    double at = Double.isNaN(pos) ? source.start() : pos;
+    String name = fileName;
+    osd(I18n.t("Connecting to %s…").formatted(device.name()));
+    Thread t = new Thread(() -> {
+      CastRelay relay = null;
+      try {
+        String castUrl = url;
+        if (CastRelay.needsRelay(url, headers)) {
+          relay = CastRelay.start(url, headers, device.host(), name);
+          castUrl = relay.url();
+        }
+        CastSession cs = CastSession.start(device, castUrl, mime, title, at, Map.of());
+        CastRelay r = relay;
+        SwingUtilities.invokeLater(() -> {
+          if (stopped) {
+            new Thread(cs::stop).start();
+            if (r != null) r.close();
+            return;
+          }
+          castSession = cs;
+          castRelay = r;
+          cs.setOnEnded(why -> SwingUtilities.invokeLater(() -> {
+            if (castSession != cs) return; // already ended or replaced by a newer cast
+            endCast();
+            if (why == null) osd(I18n.t("Casting finished"));
+            else message(I18n.t("Casting ended:") + "\n" + I18n.t(why));
+          }));
+          castBtn.setActive(true);
+          set("pause", true);
+          osd(I18n.t("Casting to %s").formatted(device.name()));
+          String hint = device.kind() == CastDiscovery.Kind.CHROMECAST && mime.contains("matroska")
+              ? I18n.t("Chromecasts often can't play MKV / HEVC / AC3. If the TV stays black, pick another source.") : null;
+          castDeviceName = device.name();
+          castHint = hint;
+          showCastControls(null);
+        });
+      } catch (IOException | RuntimeException ex) {
+        if (relay != null) relay.close();
+        String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        SwingUtilities.invokeLater(() -> message(I18n.t("Couldn't cast to %s:").formatted(device.name()) + "\n" + msg));
+      }
+    }, "cosmistream-cast-start");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Remote for the active cast: device & title, seekable progress, −30 / play-pause / +30, Play here, Stop. */
+  private void showCastControls(String ignored) {
+    if (castSession == null) return;
+    if (castDialog != null && castDialog.isDisplayable()) {
+      castDialog.toFront();
+      return;
+    }
+    JDialog dlg = new JDialog(frame, I18n.t("Casting"), Dialog.ModalityType.MODELESS);
+    castDialog = dlg;
+
+    JPanel header = new JPanel(new BorderLayout(14, 0));
+    header.setOpaque(false);
+    header.add(castBadge(), BorderLayout.WEST);
+    JPanel titles = new JPanel();
+    titles.setOpaque(false);
+    titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+    JLabel dev = new JLabel(I18n.t("Casting to %s").formatted(castDeviceName == null ? "TV" : castDeviceName));
+    dev.setFont(Theme.font(Font.BOLD, 16f));
+    dev.setForeground(Theme.TEXT);
+    JLabel what = new JLabel(title == null ? "" : title);
+    what.setFont(Theme.font(Font.PLAIN, 12.5f));
+    what.setForeground(Theme.TEXT_MUTED);
+    what.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // media title
+    titles.add(dev);
+    titles.add(Box.createVerticalStrut(3));
+    titles.add(what);
+    header.add(titles, BorderLayout.CENTER);
+
+    JPanel top = new JPanel();
+    top.setOpaque(false);
+    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+    header.setAlignmentX(Component.LEFT_ALIGNMENT);
+    top.add(header);
+    if (castHint != null) {
+      Color amber = new Color(240, 180, 70);
+      Theme.RoundedPanel chip = new Theme.RoundedPanel(12, Theme.alpha(amber, 34), Theme.alpha(amber, 34), Theme.alpha(amber, 110));
+      chip.setLayout(new BorderLayout(10, 0));
+      chip.setBorder(Theme.pad(9, 12, 9, 12));
+      chip.setAlignmentX(Component.LEFT_ALIGNMENT);
+      chip.add(Theme.iconLabel(Theme.Icon.INFO, 16, amber), BorderLayout.WEST);
+      JLabel hl = new JLabel("<html>" + castHint.replace("&", "&amp;").replace("<", "&lt;") + "</html>");
+      hl.setFont(Theme.font(Font.PLAIN, 12.5f));
+      hl.setForeground(Theme.TEXT);
+      chip.add(hl, BorderLayout.CENTER);
+      top.add(Box.createVerticalStrut(12));
+      top.add(chip);
+    }
+
+    // Seekable progress: times on both sides, gold fill, click to jump.
+    JLabel posLbl = new JLabel("0:00");
+    JLabel durLbl = new JLabel(duration > 0 ? clock(duration) : "–:––");
+    for (JLabel l : new JLabel[]{posLbl, durLbl}) {
+      l.setFont(Theme.font(Font.BOLD, 12.5f));
+      l.setForeground(Theme.TEXT_MUTED);
+    }
+    double[] shownPos = {0};
+    java.util.function.Consumer<CastAction> run = a -> {
+      CastSession cs = castSession;
+      if (cs == null) return;
+      Thread t = new Thread(() -> {
+        try {
+          a.apply(cs);
+        } catch (IOException ex) {
+          SwingUtilities.invokeLater(() -> posLbl.setText(I18n.t("Connection lost")));
+        }
+      }, "cosmistream-cast-cmd");
+      t.setDaemon(true);
+      t.start();
+    };
+    JComponent bar = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth(), h = getHeight(), th = Theme.s(6), y = (h - th) / 2;
+        g2.setColor(Theme.alpha(Theme.TEXT, 34));
+        g2.fillRoundRect(0, y, w, th, th, th);
+        double f = duration > 0 ? Math.max(0, Math.min(1, shownPos[0] / duration)) : 0;
+        int fw = (int) Math.round(w * f);
+        if (fw > 0) {
+          g2.setPaint(new GradientPaint(0, y, Theme.GOLD, Math.max(1, fw), y, Theme.GOLD_BRIGHT));
+          g2.fillRoundRect(0, y, fw, th, th, th);
+        }
+        int k = Theme.s(14);
+        g2.setColor(Theme.GOLD_BRIGHT);
+        g2.fillOval(Math.max(0, Math.min(w - k, fw - k / 2)), (h - k) / 2, k, k);
+        g2.dispose();
+      }
+    };
+    bar.setPreferredSize(new Dimension(Theme.s(300), Theme.s(22)));
+    bar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    bar.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!(duration > 0)) return;
+        double target = Math.max(0, Math.min(duration - 1, duration * e.getX() / (double) Math.max(1, bar.getWidth())));
+        shownPos[0] = target;
+        bar.repaint();
+        run.accept(cs -> cs.seek(target));
+      }
+    });
+    JPanel progress = new JPanel(new BorderLayout(10, 0));
+    progress.setOpaque(false);
+    progress.add(posLbl, BorderLayout.WEST);
+    progress.add(bar, BorderLayout.CENTER);
+    progress.add(durLbl, BorderLayout.EAST);
+
+    // Transport: −30 / play-pause (gold) / +30.
+    boolean[] castPaused = {false};
+    Theme.CircleIconButton back30 = new Theme.CircleIconButton(Theme.Icon.REPLAY, I18n.t("Back 30 s"), 46);
+    back30.addActionListener(e -> run.accept(cs -> cs.seek(Math.max(0, (Double.isNaN(cs.position()) ? 0 : cs.position()) - 30))));
+    Theme.CircleIconButton playPause = new Theme.CircleIconButton(Theme.Icon.PAUSE, I18n.t("Pause"), 60);
+    playPause.setActive(true);
+    playPause.addActionListener(e -> {
+      CastSession now = castSession;
+      castPaused[0] = now != null ? !now.paused() : !castPaused[0];
+      playPause.setKind(castPaused[0] ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
+      playPause.setToolTipText(I18n.t(castPaused[0] ? "Play" : "Pause"));
+      run.accept(castPaused[0] ? CastSession::pause : CastSession::resume);
+    });
+    Theme.CircleIconButton fwd30 = new Theme.CircleIconButton(Theme.Icon.FORWARD, I18n.t("Forward 30 s"), 46);
+    fwd30.addActionListener(e -> run.accept(cs -> cs.seek((Double.isNaN(cs.position()) ? 0 : cs.position()) + 30)));
+    JPanel transport = new JPanel(new FlowLayout(FlowLayout.CENTER, Theme.s(18), 0));
+    transport.setOpaque(false);
+    transport.add(back30);
+    transport.add(playPause);
+    transport.add(fwd30);
+
+    // Actions: continue here, or stop.
+    Theme.PillButton playHere = new Theme.PillButton(I18n.t("Play here"), Theme.PillButton.Style.OUTLINE).compact();
+    playHere.addActionListener(e -> {
+      CastSession cs = castSession;
+      double at = cs == null || Double.isNaN(cs.position()) ? Double.NaN : cs.position();
+      endCast();
+      if (!Double.isNaN(at)) seekTo(at);
+      set("pause", false);
+    });
+    Theme.PillButton stopBtn = new Theme.PillButton(I18n.t("Stop casting"), Theme.PillButton.Style.DANGER).compact();
+    stopBtn.addActionListener(e -> endCast());
+    JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+    actions.setOpaque(false);
+    actions.add(playHere);
+    actions.add(stopBtn);
+
+    JPanel middle = new JPanel();
+    middle.setOpaque(false);
+    middle.setLayout(new BoxLayout(middle, BoxLayout.Y_AXIS));
+    for (JComponent c : new JComponent[]{progress, transport, actions}) c.setAlignmentX(Component.CENTER_ALIGNMENT);
+    middle.add(progress);
+    middle.add(Box.createVerticalStrut(16));
+    middle.add(transport);
+    middle.add(Box.createVerticalStrut(18));
+    middle.add(actions);
+
+    JPanel body = new JPanel(new BorderLayout(0, 18));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(20, 22, 20, 22));
+    body.add(top, BorderLayout.NORTH);
+    body.add(middle, BorderLayout.CENTER);
+    body.registerKeyboardAction(e -> playPause.doClick(), KeyStroke.getKeyStroke("SPACE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    body.registerKeyboardAction(e -> back30.doClick(), KeyStroke.getKeyStroke("LEFT"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    body.registerKeyboardAction(e -> fwd30.doClick(), KeyStroke.getKeyStroke("RIGHT"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    body.registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+    javax.swing.Timer tick = new javax.swing.Timer(500, e -> {
+      CastSession cs = castSession;
+      if (cs == null) return;
+      if (cs.paused() != castPaused[0]) { // follow the receiver (paused on the TV remote, buffering, ...)
+        castPaused[0] = cs.paused();
+        playPause.setKind(castPaused[0] ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
+      }
+      double p = cs.position();
+      if (!Double.isNaN(p)) {
+        shownPos[0] = p;
+        posLbl.setText(clock(p));
+        if (duration > 0) durLbl.setText(clock(duration));
+        bar.repaint();
+      }
+    });
+    tick.start();
+    dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowClosed(java.awt.event.WindowEvent e) { tick.stop(); }
+    });
+    dlg.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    dlg.setContentPane(body);
+    dlg.pack();
+    dlg.setMinimumSize(new Dimension(Theme.s(440), dlg.getHeight()));
+    dlg.setLocationRelativeTo(frame);
+    dlg.setVisible(true);
+  }
+
+  /** h:mm:ss, or m:ss under an hour. */
+  private static String clock(double sec) {
+    long s = Math.max(0, (long) sec);
+    return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+  }
+
+  private interface CastAction { void apply(CastSession cs) throws IOException; }
+
+  /** Ends the active cast (receiver stopped, relay closed). Local playback stays paused where it was. */
+  private void endCast() {
+    CastSession cs = castSession;
+    castSession = null;
+    if (cs != null) {
+      Thread t = new Thread(cs::stop, "cosmistream-cast-stop");
+      t.setDaemon(true);
+      t.start();
+    }
+    CastRelay r = castRelay;
+    castRelay = null;
+    if (r != null) r.close();
+    if (castDialog != null) {
+      castDialog.dispose();
+      castDialog = null;
+    }
+    castBtn.setActive(false);
   }
 
   // ---------------------------------------------------------------- up next
@@ -1025,6 +1730,32 @@ final class PlayerOverlay extends JPanel {
     if (embedded && mpv != null && !mpv.isVlc()) {
       mpv.setPropertyString("cursor-autohide", chromeShown ? "no" : "always");
     }
+    if (mpv != null && !mpv.isVlc()) applySubtitleStyle();
+  }
+
+  /**
+   * Settings → Subtitles → Appearance, over IPC (an option an older mpv lacks is just ignored there, while on the
+   * command line it would stop mpv from starting). Styles plain subtitles; ASS keeps its own look but is scaled.
+   */
+  private void applySubtitleStyle() {
+    String size = prefs.getProperty("subs.size", "Normal");
+    mpv.setPropertyString("sub-scale", switch (size) {
+      case "Small" -> "0.8";
+      case "Large" -> "1.25";
+      case "Extra large" -> "1.55";
+      default -> "1";
+    });
+    mpv.setPropertyString("sub-color", switch (prefs.getProperty("subs.color", "White")) {
+      case "Yellow" -> "#FFE14D";
+      case "Cyan" -> "#7FE8FF";
+      case "Green" -> "#8CFF8C";
+      default -> "#FFFFFF";
+    });
+    boolean box = "Shadow box".equals(prefs.getProperty("subs.background", "Outline"));
+    mpv.setPropertyString("sub-border-style", box ? "background-box" : "outline-and-shadow");
+    if (box) mpv.setPropertyString("sub-back-color", "#A0000000");
+    mpv.setPropertyString("sub-pos", "Raised".equals(prefs.getProperty("subs.position", "Bottom")) ? "90" : "100");
+    mpv.setPropertyString("sub-bold", Boolean.parseBoolean(prefs.getProperty("subs.bold", "false")) ? "yes" : "no");
   }
 
   /** Stops mpv and closes the torrent stream. Idempotent; does not navigate. */
@@ -1041,16 +1772,19 @@ final class PlayerOverlay extends JPanel {
     scrobble("stop");
     if (ctx != null) ctx.onStop(Double.isNaN(pos) ? 0 : pos, duration, eof);
     if (fullscreen) setFullscreen(false);
+    if (pipMode) setPip(false);
     if (minimizeListener != null) {
       frame.removeWindowStateListener(minimizeListener);
       minimizeListener = null;
     }
     detachChrome();
     spinner.setRunning(false);
+    if (openingStage != null) openingStage.stopImmediately();
     if (mpv != null) mpv.close();
     KodiRuntime.stopActiveProxy();
     if (watchTogether != null) { watchTogether.close(); watchTogether = null; }
-    if (torrent != null) torrent.close();
+    endCast();
+    if (torrent != null && !torrentHandedOff) torrent.close();
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
   }
 
@@ -1076,12 +1810,13 @@ final class PlayerOverlay extends JPanel {
       if (p == null) return;
       EmbeddedMpv m = p.mpv;
       if (m != null) m.killNow();
-      if (p.torrent != null) p.torrent.close();
+      if (p.torrent != null && !p.torrentHandedOff) p.torrent.close();
     }, "cosmistream-mpv-exit"));
   }
 
   private void goBack() {
     if (fullscreen) setFullscreen(false);
+    if (pipMode) setPip(false);
     stop();
     onBack.run();
   }
@@ -1197,7 +1932,17 @@ final class PlayerOverlay extends JPanel {
         case "audio-delay" -> { if (v instanceof Number n) audioDelay = n.doubleValue(); }
         case "media-title" -> mediaTitle = v instanceof String s ? s : null;
         case "chapter-list" -> { chapters = MpvTracks.parseChapters(v); structural = true; }
-        case "track-list" -> { tracks = MpvTracks.parseTracks(v); tracksChanged = true; }
+        case "track-list" -> {
+          tracks = MpvTracks.parseTracks(v);
+          tracksChanged = true;
+          int[] dv = MpvTracks.dolbyVision(v);
+          if (dv != null && dolbyVisionProfile == null) {
+            dolbyVisionProfile = dv;
+            // Dolby Vision found in the file itself (the name may not say so): per-frame peak detection for
+            // dynamic tone mapping. The DoVi RPU / FEL are applied by gpu-next (mpv's default VO since 0.41).
+            if (mpv != null && !mpv.isVlc()) mpv.setPropertyString("hdr-compute-peak", "yes");
+          }
+        }
         case "aid" -> { aid = MpvTracks.trackId(v); tracksChanged = true; }
         case "sid" -> { sid = MpvTracks.trackId(v); tracksChanged = true; }
         case "vid" -> { vid = MpvTracks.trackId(v); tracksChanged = true; }
@@ -1486,6 +2231,8 @@ final class PlayerOverlay extends JPanel {
   private void checkIntro() {
     String mode = prefs.getProperty("skip.intro", "PROMPT");
     double[] r = fileLoaded && !Double.isNaN(pos) ? MpvTracks.introRangeAt(chapters, pos, duration) : null;
+    // Online intro timestamps (IntroDB) have their own Skip bar: don't offer the chapter button as well.
+    for (SkipSegment sg : skipSegments) if ("intro".equals(sg.category())) r = null;
     boolean show = r != null && !"OFF".equalsIgnoreCase(mode);
     if (r != null && "AUTO_SKIP".equalsIgnoreCase(mode) && seekable) {
       // Skip each intro once, so seeking back into it on purpose is respected.
@@ -1599,7 +2346,7 @@ final class PlayerOverlay extends JPanel {
     TorrentStreamer.Stats s = torrentStats;
     int level = healthLevel(s, neededRate(), cacheAhead);
     String nextText = s == null ? "Connecting\u2026" : s.peers() + (s.peers() == 1 ? " peer" : " peers");
-    boolean textChanged = !nextText.equals(signalChip.getText());
+    boolean textChanged = !I18n.display(nextText).equals(signalChip.getText());
     signalChip.set(level, nextText);
     if (textChanged && floating && streamActions.isVisible()) chromeLayer.relayout();
     signalChip.setToolTipText(s == null ? "Torrent health" : healthName(level) + " \u00B7 " + s.peers() + " peers ("
@@ -2060,6 +2807,7 @@ final class PlayerOverlay extends JPanel {
 
     bufferingBadge.setVisible(false);
     GlyphButton subsBtn = new GlyphButton(Glyph.SUBTITLES, "Audio & subtitles (T)", 40);
+    subsBtn.setToolTipText("Audio, subtitles & video (T)");
     subsBtn.addActionListener(e -> toggleSide("tracks"));
     GlyphButton shotBtn = new GlyphButton(Glyph.CAMERA, "Screenshot (S)", 40);
     shotBtn.addActionListener(e -> takeScreenshot());
@@ -2072,6 +2820,10 @@ final class PlayerOverlay extends JPanel {
     right.add(nf(skipIntroBtn));
     right.add(nf(subsBtn));
     right.add(nf(shotBtn));
+    castBtn.addActionListener(e -> showShareCastMenu(castBtn));
+    right.add(nf(castBtn));
+    pipBtn.addActionListener(e -> setPip(!pipMode));
+    right.add(nf(pipBtn));
     right.add(nf(fullscreenBtn));
 
     JPanel row = new JPanel(new SidesCenterLayout(12));
@@ -2154,10 +2906,10 @@ final class PlayerOverlay extends JPanel {
     add(south, BorderLayout.SOUTH);
   }
 
-  /** Centered "Connecting… / Buffering…" card shown over the (still black) video until playback runs. */
+  /** Centered cosmic buffering card (mid-playback) + full-stage Cosmic Opening Animation (initial open). */
   private void buildLoadingCard() {
-    loadingCard.setBorder(Theme.pad(18, 20, 18, 26));
-    loadingTitle.setFont(Theme.font(Font.BOLD, 16f));
+    loadingCard.setBorder(Theme.pad(16, 20, 16, 26));
+    loadingTitle.setFont(Theme.font(Font.BOLD, 15.5f));
     loadingTitle.setForeground(Theme.TEXT);
     loadingStatus.setFont(Theme.font(Font.PLAIN, 13f));
     loadingStatus.setForeground(Theme.TEXT_MUTED);
@@ -2169,7 +2921,17 @@ final class PlayerOverlay extends JPanel {
     words.add(loadingStatus);
     loadingCard.add(center(spinner), BorderLayout.WEST);
     loadingCard.add(center(words), BorderLayout.CENTER);
+    loadingCard.setVisible(false);
     chromeLayer.add(loadingCard);
+
+    Media m = ctx == null ? null : ctx.media();
+    String imdb = m == null ? null : m.imdbId();
+    String bgUrl = imdb == null ? null : MediaCatalog.BACKGROUNDS.get(imdb);
+    String logoUrl = imdb == null ? null : MediaCatalog.LOGOS.get(imdb);
+    openingStage = new CosmicOpeningStage(title, subtitle, bgUrl, logoUrl, () -> {
+      if (floating) chromeLayer.relayout();
+    });
+    chromeLayer.add(openingStage);
   }
 
   /** Wraps {@code c} so it is vertically centered in a BorderLayout slot. */
@@ -2188,26 +2950,32 @@ final class PlayerOverlay extends JPanel {
     JPanel head = new JPanel(new BorderLayout(8, 0));
     head.setOpaque(false);
     head.setBorder(Theme.pad(14, 16, 10, 12));
-    JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    JPanel tabs = new JPanel(new GridLayout(1, 4, Theme.s(4), 0));
     tabs.setOpaque(false);
-    for (Theme.ChipButton c : new Theme.ChipButton[]{tracksTab, streamTab}) {
-      c.setFont(Theme.font(Font.BOLD, 12.5f));
-      c.setBorder(Theme.pad(7, 14, 7, 14));
-      tabs.add(nf(c));
-    }
-    tracksTab.addActionListener(e -> showSide("tracks"));
+    tabs.setBorder(Theme.pad(10, 0, 0, 0));
+    for (TypeTab c : new TypeTab[]{audioTab, subsTab, videoTab, streamTab}) tabs.add(nf(c));
+    audioTab.addActionListener(e -> showSide("audio"));
+    subsTab.addActionListener(e -> showSide("subs"));
+    videoTab.addActionListener(e -> showSide("video"));
     streamTab.addActionListener(e -> showSide("stream"));
     Theme.CircleIconButton close = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close panel", 30);
     close.addActionListener(e -> toggleSide(sideView));
-    head.add(tabs, BorderLayout.CENTER);
+    JLabel headTitle = new JLabel("Tracks & stream");
+    headTitle.setFont(Theme.font(Font.BOLD, 14f));
+    headTitle.setForeground(Theme.TEXT);
+    head.add(headTitle, BorderLayout.CENTER);
     head.add(nf(close), BorderLayout.EAST);
+    head.add(tabs, BorderLayout.SOUTH);
     sidePanel.add(head, BorderLayout.NORTH);
 
-    tracksColumn.setBorder(Theme.pad(4, 16, 18, 14));
-    streamColumn.setBorder(Theme.pad(4, 16, 18, 14));
+    for (Theme.ScrollColumn c : new Theme.ScrollColumn[]{audioColumn, subsColumn, videoColumn, streamColumn}) {
+      c.setBorder(Theme.pad(4, 16, 18, 14));
+    }
     buildStreamColumn();
     sideBody.setOpaque(false);
-    sideBody.add(Theme.modernScroll(tracksColumn, false), "tracks");
+    sideBody.add(Theme.modernScroll(audioColumn, false), "audio");
+    sideBody.add(Theme.modernScroll(subsColumn, false), "subs");
+    sideBody.add(Theme.modernScroll(videoColumn, false), "video");
     sideBody.add(Theme.modernScroll(streamColumn, false), "stream");
     sidePanel.add(sideBody, BorderLayout.CENTER);
     sidePanel.setVisible(false);
@@ -2217,11 +2985,15 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void toggleSide(String view) {
+    if ("tracks".equals(view)) {
+      // The tracks shortcut toggles the panel when any track tab is open, else reopens the last one used.
+      view = isTrackView(sideView) ? sideView : lastTrackView;
+    }
     if (sidePanel.isVisible() && view != null && view.equals(sideView)) {
       sidePanel.setVisible(false);
       sideView = null;
     } else {
-      showSide(view == null ? "tracks" : view);
+      showSide(view == null ? lastTrackView : view);
     }
     stage.revalidate();
     stage.repaint();
@@ -2229,10 +3001,16 @@ final class PlayerOverlay extends JPanel {
     requestFocusInWindow();
   }
 
+  private static boolean isTrackView(String v) { return "audio".equals(v) || "subs".equals(v) || "video".equals(v); }
+
   private void showSide(String view) {
+    if ("tracks".equals(view)) view = lastTrackView;
+    if (isTrackView(view)) lastTrackView = view;
     sideView = view;
     sideCards.show(sideBody, view);
-    tracksTab.setActive("tracks".equals(view));
+    audioTab.setActive("audio".equals(view));
+    subsTab.setActive("subs".equals(view));
+    videoTab.setActive("video".equals(view));
     streamTab.setActive("stream".equals(view));
     if (!sidePanel.isVisible()) {
       sidePanel.setVisible(true);
@@ -2246,50 +3024,112 @@ final class PlayerOverlay extends JPanel {
   // ---------------------------------------------------------------- tracks panel
 
   private void rebuildTracksPanel() {
-    tracksColumn.removeAll();
     List<MpvTracks.Track> subs = MpvTracks.ofType(tracks, "sub");
     List<MpvTracks.Track> audio = MpvTracks.ofType(tracks, "audio");
     List<MpvTracks.Track> video = MpvTracks.ofType(tracks, "video");
+    audioTab.setCount(audio.size());
+    subsTab.setCount(subs.size());
+    videoTab.setCount(video.size());
 
-    sectionHeader(tracksColumn, "Subtitles", subs.isEmpty() ? "none in this stream" : subs.size() + " available");
-    tracksColumn.add(new OptionRow("Off", "No subtitles", sid == 0, () -> selectTrack("sub", 0)));
+    // ---- Subtitles
+    subsColumn.removeAll();
+    rowAccent = subsAccent();
+    typeBanner(subsColumn, "Subtitles", subs.isEmpty() ? "None in this stream" : subs.size() + " available",
+        activeLabel(subs, sid, "Off"), subsAccent());
+    subsColumn.add(new OptionRow("Off", "No subtitles", sid == 0, () -> selectTrack("sub", 0)));
     for (MpvTracks.Track t : subs) {
-      tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == sid, () -> selectTrack("sub", t.id())));
+      subsColumn.add(new OptionRow(t.label(), t.details(), t.id() == sid, () -> selectTrack("sub", t.id())));
     }
     addOnlineSection();
-    tracksColumn.add(stepper("Subtitle delay", subDelayLabel, () -> stepSubDelay(-0.1), () -> stepSubDelay(0.1),
+    sectionHeader(subsColumn, "Timing", null, subsAccent());
+    subsColumn.add(stepper("Subtitle delay", subDelayLabel, () -> stepSubDelay(-0.1), () -> stepSubDelay(0.1),
         () -> { set("sub-delay", 0); osd("Subtitle delay 0 ms"); }));
 
-    sectionHeader(tracksColumn, "Audio", audio.isEmpty() ? (fileLoaded ? "no audio" : "loading\u2026") : audio.size() + " available");
+    // ---- Audio
+    audioColumn.removeAll();
+    rowAccent = AUDIO_ACCENT;
+    typeBanner(audioColumn, "Audio", audio.isEmpty() ? (fileLoaded ? "No audio" : "Loading\u2026") : audio.size() + " available",
+        activeLabel(audio, aid, null), AUDIO_ACCENT);
     for (MpvTracks.Track t : audio) {
-      tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == aid, () -> selectTrack("audio", t.id())));
+      audioColumn.add(new OptionRow(t.label(), t.details(), t.id() == aid, () -> selectTrack("audio", t.id())));
     }
-    tracksColumn.add(stepper("Audio delay", audioDelayLabel, () -> stepAudioDelay(-0.1), () -> stepAudioDelay(0.1),
+    sectionHeader(audioColumn, "Timing", null, AUDIO_ACCENT);
+    audioColumn.add(stepper("Audio delay", audioDelayLabel, () -> stepAudioDelay(-0.1), () -> stepAudioDelay(0.1),
         () -> { set("audio-delay", 0); osd("Audio delay 0 ms"); }));
 
+    // ---- Video
+    videoColumn.removeAll();
+    rowAccent = VIDEO_ACCENT;
     List<MpvTracks.Track> realVideo = new ArrayList<>();
     for (MpvTracks.Track t : video) if (!t.image()) realVideo.add(t);
-    if (!video.isEmpty()) {
-      sectionHeader(tracksColumn, "Video", video.size() + (video.size() == 1 ? " track" : " tracks"));
-      for (MpvTracks.Track t : video) {
-        tracksColumn.add(new OptionRow(t.label(), t.details(), t.id() == vid, () -> selectTrack("video", t.id())));
-      }
-      if (realVideo.isEmpty()) tracksColumn.add(new OptionRow("Off", "Audio only", vid == 0, () -> selectTrack("video", 0)));
+    typeBanner(videoColumn, "Video", video.isEmpty() ? (fileLoaded ? "No video" : "Loading\u2026")
+        : video.size() + (video.size() == 1 ? " track" : " tracks"), activeLabel(video, vid, null), VIDEO_ACCENT);
+    for (MpvTracks.Track t : video) {
+      videoColumn.add(new OptionRow(t.label(), t.details(), t.id() == vid, () -> selectTrack("video", t.id())));
     }
-
-    sectionHeader(tracksColumn, "Playback", null);
-    tracksColumn.add(stepper("Speed", speedLabel, () -> stepSpeed(-1), () -> stepSpeed(1),
+    if (!video.isEmpty() && realVideo.isEmpty()) {
+      videoColumn.add(new OptionRow("Off", "Audio only", vid == 0, () -> selectTrack("video", 0)));
+    }
+    sectionHeader(videoColumn, "Playback", null, VIDEO_ACCENT);
+    videoColumn.add(stepper("Speed", speedLabel, () -> stepSpeed(-1), () -> stepSpeed(1),
         () -> { set("speed", 1.0); osd("Speed 1\u00D7"); }));
+    rowAccent = Theme.GOLD;
+
     refreshTrackLabels();
-    tracksColumn.revalidate();
-    tracksColumn.repaint();
+    for (JComponent c : new JComponent[]{audioColumn, subsColumn, videoColumn}) {
+      c.revalidate();
+      c.repaint();
+    }
+  }
+
+  /** Label of the active track among {@code list}, or {@code offLabel} when none (id 0) is selected. */
+  private static String activeLabel(List<MpvTracks.Track> list, long activeId, String offLabel) {
+    for (MpvTracks.Track t : list) if (t.id() == activeId) return t.label();
+    return activeId == 0 ? offLabel : null;
+  }
+
+  /** Coloured heading at the top of a track tab: accent bar, title, count and what's playing now. */
+  private static void typeBanner(JPanel col, String title, String note, String current, Color accent) {
+    JComponent banner = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth(), h = getHeight() - Theme.s(8);
+        g2.setColor(Theme.alpha(accent, 26));
+        g2.fill(new RoundRectangle2D.Float(0, Theme.s(4), w, h, 14, 14));
+        g2.setColor(accent);
+        g2.fill(new RoundRectangle2D.Float(0, Theme.s(4), Theme.s(4), h, 4, 4));
+        int tx = Theme.s(16);
+        g2.setFont(Theme.font(Font.BOLD, 16f));
+        FontMetrics fm = g2.getFontMetrics();
+        int base = Theme.s(4) + Theme.s(10) + fm.getAscent();
+        g2.drawString(title, tx, base);
+        g2.setFont(Theme.font(Font.PLAIN, 11.5f));
+        FontMetrics fm2 = g2.getFontMetrics();
+        g2.setColor(Theme.TEXT_DIM);
+        g2.drawString(note, w - fm2.stringWidth(note) - Theme.s(12), base);
+        String now = current == null ? "" : "Now: " + current;
+        if (!now.isEmpty()) {
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(clip(now, fm2, w - tx - Theme.s(12)), tx, base + fm2.getHeight() + Theme.s(3));
+        }
+        g2.dispose();
+      }
+    };
+    int h = Theme.s(current == null ? 50 : 66);
+    banner.setPreferredSize(new Dimension(SIDE_WIDTH - 40, h));
+    banner.setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
+    banner.setAlignmentX(Component.LEFT_ALIGNMENT);
+    col.add(banner);
+    col.add(Box.createVerticalStrut(Theme.s(6)));
   }
 
   /** "Online" subtitles from subtitle add-ons, grouped by language (preferred languages first). */
   private void addOnlineSection() {
     Services svc = services;
     if (!onlineRequested || svc == null) return;
-    sectionHeader(tracksColumn, "Online", onlineStatus);
+    sectionHeader(subsColumn, "Online", onlineStatus, subsAccent());
     if (onlineSubs == null || onlineSubs.isEmpty()) return;
     List<String> pref = svc.subtitleLanguages();
     for (Map.Entry<String, List<OnlineSubtitles.Sub>> g : OnlineSubtitles.grouped(onlineSubs, pref).entrySet()) {
@@ -2321,7 +3161,7 @@ final class PlayerOverlay extends JPanel {
           requestFocusInWindow();
         }
       });
-      tracksColumn.add(head);
+      subsColumn.add(head);
       if (!open) continue;
       int shown = 0;
       for (OnlineSubtitles.Sub sub : list) {
@@ -2332,7 +3172,7 @@ final class PlayerOverlay extends JPanel {
         }
         String label = sub.title().isBlank() ? name : sub.title();
         String detail = sub.addon() + (sub.hashMatch() ? "  \u00B7  matches this file" : "");
-        tracksColumn.add(new OptionRow(label, detail, selected, () -> addOnlineSub(sub, false)));
+        subsColumn.add(new OptionRow(label, detail, selected, () -> addOnlineSub(sub, false)));
       }
     }
   }
@@ -2344,12 +3184,16 @@ final class PlayerOverlay extends JPanel {
   }
 
   private static void sectionHeader(JPanel col, String text, String note) {
+    sectionHeader(col, text, note, Theme.GOLD);
+  }
+
+  private static void sectionHeader(JPanel col, String text, String note, Color accent) {
     JPanel row = new JPanel(new BorderLayout());
     row.setOpaque(false);
     row.setBorder(Theme.pad(16, 2, 8, 2));
     JLabel l = new JLabel(text.toUpperCase(Locale.ROOT));
     l.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
-    l.setForeground(Theme.GOLD);
+    l.setForeground(accent);
     row.add(l, BorderLayout.WEST);
     if (note != null) {
       JLabel n = new JLabel(note);
@@ -2477,13 +3321,19 @@ final class PlayerOverlay extends JPanel {
     rows.add(new String[]{"Seekable", fileLoaded ? (seekable ? "yes" : "no") : "\u2014"});
     MpvTracks.Track v = selected("video", vid);
     if (v != null && !v.details().isEmpty()) rows.add(new String[]{"Video", v.details()});
+    int[] dvp = dolbyVisionProfile;
+    if (dvp != null) {
+      rows.add(new String[]{"Dolby Vision", "Profile " + dvp[0] + (dvp[1] > 0 ? " \u00B7 level " + dvp[1] : "")
+          + (dvp[0] == 7 ? " \u00B7 FEL applied" : dvp[0] == 5 ? " \u00B7 IPT reshaping" : "")});
+    }
     MpvTracks.Track a = selected("audio", aid);
     if (a != null) {
       String lang = MpvTracks.languageName(a.lang());
       String d = a.details();
       rows.add(new String[]{"Audio", lang == null ? (d.isEmpty() ? a.label() : d) : lang + (d.isEmpty() ? "" : " \u00B7 " + d)});
     }
-    rows.add(new String[]{"Output", embedded ? "Embedded (mpv --wid)" : "Separate mpv window"});
+    rows.add(new String[]{"Output", (embedded ? "Embedded (" + engine + " --wid)" : "Separate " + engine + " window")
+        + (dolbyVisionMode ? "  \u00B7  Dolby Vision mode (gpu-next)" : "")});
 
     statsGrid.removeAll();
     GridBagConstraints c = new GridBagConstraints();
@@ -2548,7 +3398,7 @@ final class PlayerOverlay extends JPanel {
       String liveText = (paused || behind >= 5.0)
           ? "\u25CF  GO LIVE (\u2212" + fmt(behind) + ")"
           : "\u25CF  LIVE";
-      if (!liveText.equals(liveJumpBtn.getText())) liveJumpBtn.setText(liveText);
+      if (!I18n.display(liveText).equals(liveJumpBtn.getText())) liveJumpBtn.setText(liveText);
     }
 
     String chip = !fileLoaded ? (mpv == null ? "Starting" : "Loading")
@@ -2574,34 +3424,64 @@ final class PlayerOverlay extends JPanel {
     refreshHealth();
   }
 
-  /** The centered loading card: while the stream opens, and while it buffers during playback. */
+  /** Full-stage cosmic opening animation while the stream opens; compact buffering card during mid-playback stalls. */
   private void refreshLoadingCard() {
     if (!floating) return;
-    boolean show = !eof && (!fileLoaded || (buffering && !paused));
-    if (show) {
-      String text;
-      if (torrent != null) {
-        TorrentStreamer.Stats st = torrentStats;
-        text = st == null ? "Finding peers\u2026"
-            : (fileLoaded ? "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "") + "  \u00B7  " : "")
-              + st.peers() + (st.peers() == 1 ? " peer" : " peers") + "  \u00B7  \u2193 " + rate(st.downloadRate());
-      } else if (!fileLoaded) {
-        String host = source == null ? null : hostOf(source.url());
-        text = mpv == null ? "Starting player\u2026"
-            : host == null || !host.contains(".") ? "Opening stream\u2026" : "Connecting to " + host + "\u2026";
+    boolean initialOpen = !eof && !fileLoaded && loadError == null;
+    boolean midBuffer = !eof && fileLoaded && buffering && !paused;
+
+    String stageText;
+    String detailText = "";
+    int pct = -1;
+    if (torrent != null) {
+      TorrentStreamer.Stats st = torrentStats;
+      if (st == null) {
+        stageText = "Finding peers\u2026";
+        detailText = "Connecting to swarm";
       } else {
-        text = "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026");
+        pct = fileLoaded ? bufferingState : st.bufferedPercent();
+        stageText = fileLoaded
+            ? ("Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026"))
+            : (pct > 0 ? "Buffering " + pct + "%" : prettyState(st.state()));
+        detailText = st.peers() + (st.peers() == 1 ? " peer" : " peers")
+            + "  \u00B7  " + st.seeds() + (st.seeds() == 1 ? " seed" : " seeds")
+            + "  \u00B7  \u2193 " + rate(st.downloadRate());
       }
-      boolean changed = !text.equals(loadingStatus.getText()) || !title.equals(loadingTitle.getText());
-      loadingTitle.setText(title);
-      loadingStatus.setText(text);
-      if (changed && loadingCard.isVisible()) chromeLayer.relayout(); // width may have changed
+    } else if (!fileLoaded) {
+      String host = source == null ? null : hostOf(source.url());
+      stageText = mpv == null ? "Starting player\u2026"
+          : (host == null || !host.contains(".") ? "Opening stream\u2026" : "Connecting to " + host + "\u2026");
+      if (source != null && source.label() != null && !source.label().isBlank()) detailText = source.label();
+    } else {
+      pct = bufferingState;
+      stageText = "Buffering" + (bufferingState >= 0 ? " " + bufferingState + "%" : "\u2026");
+      if (cacheSpeed > 0) detailText = "\u2193 " + rate(cacheSpeed);
     }
-    if (loadingCard.isVisible() != show) {
-      loadingCard.setVisible(show);
+
+    if (openingStage != null) {
+      if (initialOpen) {
+        openingStage.update(title, subtitle, stageText, detailText, pct);
+        if (!openingStage.isVisible()) {
+          openingStage.showOpening();
+          chromeLayer.relayout();
+        }
+      } else if (openingStage.isVisible()) {
+        openingStage.dismissSmoothly(translucent);
+      }
+    }
+
+    if (midBuffer) {
+      String line = detailText.isEmpty() ? stageText : (stageText + "  \u00B7  " + detailText);
+      boolean changed = !I18n.display(line).equals(loadingStatus.getText()) || !I18n.display(title).equals(loadingTitle.getText());
+      loadingTitle.setText(title);
+      loadingStatus.setText(line);
+      if (changed && loadingCard.isVisible()) chromeLayer.relayout();
+    }
+    if (loadingCard.isVisible() != midBuffer) {
+      loadingCard.setVisible(midBuffer);
       chromeLayer.relayout();
     }
-    spinner.setRunning(show);
+    spinner.setRunning(midBuffer);
   }
 
   private void setStatus(String s) {
@@ -2621,9 +3501,17 @@ final class PlayerOverlay extends JPanel {
     bind(im, am, "RIGHT", "fwd10", () -> seekRelative(10));
     bind(im, am, "shift LEFT", "back60", () -> seekRelative(-60));
     bind(im, am, "shift RIGHT", "fwd60", () -> seekRelative(60));
+    bind(im, am, "HOME", "startOver", () -> {
+      cmd("seek", 0, "absolute");
+      osd(I18n.display("Started from the beginning"));
+    });
     bind(im, am, "UP", "volUp", () -> changeVolume(5));
     bind(im, am, "DOWN", "volDown", () -> changeVolume(-5));
     bind(im, am, "F", "fullscreen", () -> setFullscreen(!fullscreen));
+    bind(im, am, "P", "pip", () -> {
+      if (ctx != null && ctx.channelGuide() != null) switchChannelBy(-1);
+      else setPip(!pipMode);
+    });
     bind(im, am, "M", "mute", this::toggleMute);
     bind(im, am, "C", "cycleSub", () -> cycleTrack("sub"));
     bind(im, am, "A", "cycleAudio", () -> cycleTrack("audio"));
@@ -2636,7 +3524,6 @@ final class PlayerOverlay extends JPanel {
     bind(im, am, "L", "jumpLive", () -> { if (fileLoaded && !(duration > 0)) jumpToLive(); });
     bind(im, am, "G", "channelGuide", this::openChannelGuideDialog);
     bind(im, am, "N", "nextChannel", () -> switchChannelBy(1));
-    bind(im, am, "P", "prevChannel", () -> switchChannelBy(-1));
     bind(im, am, "PAGE_UP", "nextChapter", () -> {
       if (ctx != null && ctx.channelGuide() != null) switchChannelBy(1);
       else cmd("add", "chapter", 1);
@@ -2668,6 +3555,7 @@ final class PlayerOverlay extends JPanel {
 
   private void setFullscreen(boolean on) {
     if (on == fullscreen) return;
+    if (on && pipMode) setPip(false);
     fullscreen = on;
     // In native Wayland / separate mpv window mode, toggle fullscreen on mpv's video window directly over IPC.
     if (!embedded && mpv != null && !mpv.isVlc()) {
@@ -2693,6 +3581,55 @@ final class PlayerOverlay extends JPanel {
     }
     fullscreenBtn.setActive(on);
     fullscreenBtn.setToolTipText(on ? "Exit fullscreen (F / Esc)" : "Fullscreen (F)");
+    SwingUtilities.invokeLater(this::syncChrome);
+    activity();
+    requestFocusInWindow();
+  }
+
+  /** Toggles floating always-on-top Picture-in-Picture mini-player mode (restores previous bounds on exit). */
+  private void setPip(boolean on) {
+    if (on == pipMode) return;
+    if (on && fullscreen) setFullscreen(false);
+    pipMode = on;
+    if (on && sidePanel.isVisible()) toggleSide(sideView);
+
+    // Native Wayland / separate mpv window mode: toggle ontop + compact floating window via IPC.
+    if (!embedded && mpv != null && !mpv.isVlc()) {
+      mpv.setProperty("ontop", on);
+      mpv.setProperty("border", !on);
+      if (on) mpv.setProperty("window-scale", 0.35);
+      else mpv.setProperty("window-scale", 1.0);
+      pipBtn.setActive(on);
+      pipBtn.setToolTipText(on ? "Exit Picture-in-Picture (P)" : "Picture-in-Picture (P)");
+      return;
+    }
+
+    if (on) {
+      prePipBounds = frame.getBounds();
+      prePipState = frame.getExtendedState();
+      GraphicsConfiguration gc = frame.getGraphicsConfiguration() != null
+          ? frame.getGraphicsConfiguration()
+          : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
+      Rectangle screen = gc.getBounds();
+      Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+      int pipW = Math.min(520, Math.max(400, (int) (screen.width * 0.28)));
+      int pipH = (int) Math.round(pipW * 9.0 / 16.0);
+      int x = screen.x + screen.width - ins.right - pipW - 24;
+      int y = screen.y + screen.height - ins.bottom - pipH - 24;
+      frame.setExtendedState(Frame.NORMAL);
+      frame.setBounds(x, y, pipW, pipH);
+      frame.setAlwaysOnTop(true);
+    } else {
+      frame.setAlwaysOnTop(false);
+      if ((prePipState & Frame.MAXIMIZED_BOTH) != 0) {
+        frame.setExtendedState(prePipState);
+      } else if (prePipBounds != null) {
+        frame.setExtendedState(Frame.NORMAL);
+        frame.setBounds(prePipBounds);
+      }
+    }
+    pipBtn.setActive(on);
+    pipBtn.setToolTipText(on ? "Exit Picture-in-Picture (P)" : "Picture-in-Picture (P)");
     SwingUtilities.invokeLater(this::syncChrome);
     activity();
     requestFocusInWindow();
@@ -3053,7 +3990,7 @@ final class PlayerOverlay extends JPanel {
         // skip segments (SponsorBlock), over the progress so they stay visible
         for (SkipSegment sg : skipSegments) {
           int x1 = pad + (int) (w * Math.max(0, sg.start()) / duration);
-          int x2 = pad + (int) (w * Math.min(1, sg.end() / duration));
+          int x2 = pad + (int) (w * Math.min(1, (Double.isInfinite(sg.end()) ? duration : sg.end()) / duration));
           g2.setColor(sg.color() == null ? Theme.EMERALD : sg.color());
           g2.fillRect(x1, y, Math.max(2, x2 - x1), th);
         }
@@ -3145,11 +4082,104 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
+  /** Side-panel tab with its own accent colour (null = the theme accent) and an optional track count. */
+  private static final class TypeTab extends JButton {
+    private final Color fixedAccent;
+    private boolean active;
+    private boolean hovered;
+    private int count = -1;
+
+    TypeTab(String text, Color accent) {
+      super(text);
+      this.fixedAccent = accent;
+      setOpaque(false);
+      setContentAreaFilled(false);
+      setBorderPainted(false);
+      setFocusPainted(false);
+      setRolloverEnabled(false);
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      setFont(Theme.font(Font.BOLD, 12f));
+      addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
+      });
+    }
+
+    private Color accent() { return fixedAccent != null ? fixedAccent : Theme.GOLD; }
+
+    void setActive(boolean a) {
+      active = a;
+      repaint();
+    }
+
+    void setCount(int n) {
+      if (n == count) return;
+      count = n;
+      revalidate();
+      repaint();
+    }
+
+    private String badge() { return count > 0 ? String.valueOf(count) : null; }
+
+    @Override public Dimension getPreferredSize() {
+      FontMetrics fm = getFontMetrics(getFont());
+      return new Dimension(fm.stringWidth(getText()) + Theme.s(20), Theme.s(30));
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      int w = getWidth(), h = getHeight();
+      Color a = accent();
+      g2.setColor(active ? Theme.alpha(a, hovered ? 70 : 52) : (hovered ? Theme.SURFACE_ALT : Theme.SURFACE));
+      g2.fillRoundRect(0, 0, w, h, h, h);
+      if (active) {
+        g2.setColor(Theme.alpha(a, 150));
+        g2.drawRoundRect(0, 0, w - 1, h - 1, h, h);
+      }
+      g2.setFont(getFont());
+      FontMetrics fm = g2.getFontMetrics();
+      FontMetrics fbm = g2.getFontMetrics(Theme.font(Font.BOLD, 10.5f));
+      int dot = Theme.s(7);
+      int textW = fm.stringWidth(getText());
+      String b0 = badge();
+      int badgeW = b0 == null ? 0 : Theme.s(5) + fbm.stringWidth(b0) + Theme.s(10);
+      int dotW = dot + Theme.s(5);
+      int avail = w - Theme.s(12);
+      boolean showDot = true;
+      if (textW + dotW + badgeW > avail) badgeW = 0;      // narrow: the banner still shows the count
+      if (textW + dotW + badgeW > avail) showDot = false;
+      int x = Math.max(Theme.s(6), (w - (textW + (showDot ? dotW : 0) + badgeW)) / 2);
+      if (showDot) {
+        g2.setColor(active ? a : Theme.alpha(a, 170));
+        g2.fillOval(x, (h - dot) / 2, dot, dot);
+        x += dotW;
+      }
+      g2.setColor(active ? a : Theme.TEXT);
+      g2.drawString(getText(), x, (h + fm.getAscent() - fm.getDescent()) / 2f);
+      x += fm.stringWidth(getText());
+      String b = badgeW > 0 ? b0 : null;
+      if (b != null) {
+        g2.setFont(Theme.font(Font.BOLD, 10.5f));
+        FontMetrics fb = g2.getFontMetrics();
+        int bw = fb.stringWidth(b) + Theme.s(10), bh = Theme.s(17);
+        int bx = x + Theme.s(5), by = (h - bh) / 2;
+        g2.setColor(Theme.alpha(a, active ? 90 : 45));
+        g2.fillRoundRect(bx, by, bw, bh, bh, bh);
+        g2.setColor(Theme.TEXT);
+        g2.drawString(b, bx + (bw - fb.stringWidth(b)) / 2f, by + (bh + fb.getAscent() - fb.getDescent()) / 2f);
+      }
+      g2.dispose();
+    }
+  }
+
   /** A selectable row in the tracks panel (radio-style). */
   private final class OptionRow extends JComponent {
     private final String label;
     private final String detail;
     private final boolean selected;
+    private final Color accent = rowAccent;
     private boolean hovered;
 
     OptionRow(String label, String detail, boolean selected, Runnable action) {
@@ -3178,13 +4208,13 @@ final class PlayerOverlay extends JPanel {
       int w = getWidth();
       int h = getHeight() - 4;
       if (selected || hovered) {
-        g2.setColor(selected ? Theme.alpha(Theme.GOLD, hovered ? 52 : 36) : Theme.alpha(Theme.TEXT, 16));
+        g2.setColor(selected ? Theme.alpha(accent, hovered ? 52 : 36) : Theme.alpha(Theme.TEXT, 16));
         g2.fill(new RoundRectangle2D.Float(0, 2, w, h, 12, 12));
       }
       // radio
       int cy = 2 + h / 2;
       g2.setStroke(new BasicStroke(1.6f));
-      g2.setColor(selected ? Theme.GOLD : Theme.alpha(Theme.TEXT, 110));
+      g2.setColor(selected ? accent : Theme.alpha(Theme.TEXT, 110));
       g2.drawOval(12, cy - 8, 16, 16);
       if (selected) g2.fillOval(16, cy - 4, 8, 8);
       int tx = 40;
@@ -3275,7 +4305,7 @@ final class PlayerOverlay extends JPanel {
 
     void set(int level, String text) {
       this.level = level;
-      if (!text.equals(getText())) setText(text);
+      if (!I18n.display(text).equals(getText())) setText(text);
       repaint();
     }
 
@@ -3482,6 +4512,10 @@ final class PlayerOverlay extends JPanel {
         y -= d.height + 10;
       }
 
+      if (openingStage != null && openingStage.isVisible()) {
+        openingStage.setBounds(0, 0, w, h);
+      }
+
       if (loadingCard.isVisible()) {
         Dimension d = loadingCard.getPreferredSize();
         int cw = Math.min(Math.max(d.width, 340), bw);
@@ -3552,14 +4586,360 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
-  /** Indeterminate progress ring for the loading card. */
+  /**
+   * Full-stage Cosmic Cinema video opening animation: breathing dimmed backdrop + vignette,
+   * drifting starlight particles, counter-rotating dual-orbit glowing comet aperture with play emblem
+   * or live percentage, smoothly breathing title/logo, and a frosted glass status capsule with light sweep.
+   */
+  private static final class CosmicOpeningStage extends JComponent {
+    private static final int STAR_COUNT = 26;
+    private final double[] starX = new double[STAR_COUNT];
+    private final double[] starY = new double[STAR_COUNT];
+    private final double[] starR = new double[STAR_COUNT];
+    private final double[] starSpd = new double[STAR_COUNT];
+    private final double[] starPhase = new double[STAR_COUNT];
+
+    private String title;
+    private String subtitle;
+    private String stage = "Opening stream\u2026";
+    private String detail = "";
+    private int percent = -1;
+    private final String bgUrl;
+    private final String logoUrl;
+    private final Runnable onHidden;
+
+    private double phase;
+    private float opacity = 0f;
+    private boolean fadingOut;
+    private long lastNs;
+    private final Timer animTimer;
+
+    CosmicOpeningStage(String title, String subtitle, String bgUrl, String logoUrl, Runnable onHidden) {
+      this.title = title == null ? "" : title;
+      this.subtitle = subtitle == null ? "" : subtitle;
+      this.bgUrl = bgUrl;
+      this.logoUrl = logoUrl;
+      this.onHidden = onHidden;
+      setOpaque(false);
+      setVisible(false);
+      // Deterministic starlight distribution so repainting is flicker-free.
+      java.util.Random rnd = new java.util.Random(this.title.hashCode() * 31L + 7919L);
+      for (int i = 0; i < STAR_COUNT; i++) {
+        starX[i] = rnd.nextDouble();
+        starY[i] = rnd.nextDouble();
+        starR[i] = 1.0 + rnd.nextDouble() * 1.9;
+        starSpd[i] = 0.010 + rnd.nextDouble() * 0.022;
+        starPhase[i] = rnd.nextDouble() * Math.PI * 2.0;
+      }
+      animTimer = new Timer(16, e -> tick());
+    }
+
+    void update(String title, String subtitle, String stage, String detail, int percent) {
+      if (title != null) this.title = title;
+      this.subtitle = subtitle == null ? "" : subtitle;
+      this.stage = stage == null ? "" : stage;
+      this.detail = detail == null ? "" : detail;
+      this.percent = percent;
+    }
+
+    void showOpening() {
+      fadingOut = false;
+      opacity = Math.max(opacity, 0.08f);
+      lastNs = System.nanoTime();
+      setVisible(true);
+      if (!animTimer.isRunning()) animTimer.start();
+      repaint();
+    }
+
+    void dismissSmoothly(boolean canFade) {
+      if (!isVisible()) return;
+      if (!canFade) {
+        stopImmediately();
+        if (onHidden != null) onHidden.run();
+        return;
+      }
+      fadingOut = true;
+      if (!animTimer.isRunning()) {
+        lastNs = System.nanoTime();
+        animTimer.start();
+      }
+    }
+
+    void stopImmediately() {
+      fadingOut = false;
+      opacity = 0f;
+      animTimer.stop();
+      setVisible(false);
+    }
+
+    private void tick() {
+      long now = System.nanoTime();
+      double dt = lastNs == 0 ? 0.016 : Math.min(0.08, Math.max(0.004, (now - lastNs) / 1_000_000_000.0));
+      lastNs = now;
+      phase += dt;
+      if (fadingOut) {
+        opacity = Math.max(0f, opacity - (float) (dt / 0.26));
+        if (opacity <= 0.005f) {
+          stopImmediately();
+          if (onHidden != null) onHidden.run();
+          return;
+        }
+      } else if (opacity < 1f) {
+        opacity = Math.min(1f, opacity + (float) (dt / 0.22));
+      }
+      repaint();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      int w = getWidth();
+      int h = getHeight();
+      if (w <= 0 || h <= 0 || opacity <= 0.005f) return;
+
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      if (opacity < 0.995f) {
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
+      }
+
+      // 1) Deep cosmic background
+      g2.setColor(new Color(8, 10, 18));
+      g2.fillRect(0, 0, w, h);
+
+      // 2) Subtle breathing cinema backdrop image (when available)
+      double breath = 0.5 + 0.5 * Math.sin(phase * 1.9);
+      java.awt.image.BufferedImage bg = bgUrl == null ? null : Artwork.get(bgUrl);
+      if (bg != null) {
+        Graphics2D bi = (Graphics2D) g2.create();
+        bi.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (0.26 * opacity)));
+        bi.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        double zoom = 1.0 + 0.035 * breath;
+        double s = Math.max(w / (double) bg.getWidth(), h / (double) bg.getHeight()) * zoom;
+        int dw = (int) Math.ceil(bg.getWidth() * s);
+        int dh = (int) Math.ceil(bg.getHeight() * s);
+        bi.drawImage(bg, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+        bi.dispose();
+      }
+
+      // 3) Cinema radial vignette + subtle breathing nebula aura
+      float maxR = (float) (Math.hypot(w, h) * 0.58);
+      g2.setPaint(new java.awt.RadialGradientPaint(
+          w / 2f, h / 2f, Math.max(1f, maxR),
+          new float[]{0f, 0.52f, 1f},
+          new Color[]{new Color(8, 10, 18, 95), new Color(8, 10, 18, 215), new Color(5, 6, 11, 250)}));
+      g2.fillRect(0, 0, w, h);
+
+      Color accent = Theme.GOLD;
+      Color accentBright = Theme.GOLD_BRIGHT;
+      float auraR = (float) (Math.min(w, h) * (0.34 + 0.04 * breath));
+      g2.setPaint(new java.awt.RadialGradientPaint(
+          w / 2f, h * 0.42f, Math.max(1f, auraR),
+          new float[]{0f, 0.55f, 1f},
+          new Color[]{
+              Theme.alpha(accent, (int) (36 + 22 * breath)),
+              Theme.alpha(accent, (int) (12 + 8 * breath)),
+              new Color(0, 0, 0, 0)
+          }));
+      g2.fillRect(0, 0, w, h);
+
+      // 4) Drifting starlight dust particles
+      for (int i = 0; i < STAR_COUNT; i++) {
+        double sx = ((starX[i] + phase * starSpd[i] * 0.35) % 1.0) * w;
+        double sy = ((starY[i] - phase * starSpd[i]) % 1.0 + 1.0) % 1.0 * h;
+        double twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(phase * 2.2 + starPhase[i]));
+        int a = (int) Math.round(twinkle * 115);
+        g2.setColor(new Color(255, 252, 240, a));
+        double r = starR[i];
+        g2.fill(new java.awt.geom.Ellipse2D.Double(sx - r, sy - r, r * 2, r * 2));
+      }
+
+      // Gentle entrance / reveal zoom transform on the centerpiece
+      double scale = fadingOut ? (1.0 + (1.0 - opacity) * 0.04) : (0.96 + 0.04 * opacity);
+      double cx = w / 2.0;
+      double cy = h / 2.0;
+      g2.translate(cx, cy);
+      g2.scale(scale, scale);
+      g2.translate(-cx, -cy);
+
+      // 5) Signature Dual-Orbit Cosmic Aperture Emblem
+      double orbCy = h * 0.41;
+      double outerR = Theme.s(58);
+      double innerR = Theme.s(44);
+
+      // Outer faint orbit with rotating dashed accents
+      g2.setColor(new Color(255, 255, 255, 34));
+      g2.setStroke(new BasicStroke(1.2f));
+      g2.draw(new java.awt.geom.Ellipse2D.Double(cx - outerR, orbCy - outerR, outerR * 2, outerR * 2));
+
+      Graphics2D gOuter = (Graphics2D) g2.create();
+      gOuter.rotate(-phase * 0.65, cx, orbCy);
+      gOuter.setColor(Theme.alpha(accentBright, 110));
+      gOuter.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{10f, 18f}, 0f));
+      gOuter.draw(new java.awt.geom.Ellipse2D.Double(cx - outerR, orbCy - outerR, outerR * 2, outerR * 2));
+      gOuter.dispose();
+
+      // Inner orbit track
+      g2.setColor(new Color(255, 255, 255, 36));
+      g2.setStroke(new BasicStroke(3.2f));
+      g2.draw(new java.awt.geom.Ellipse2D.Double(cx - innerR, orbCy - innerR, innerR * 2, innerR * 2));
+
+      // Live circular progress arc when percent > 0
+      if (percent > 0) {
+        int clamped = Math.min(100, percent);
+        g2.setColor(accent);
+        g2.setStroke(new BasicStroke(3.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(new java.awt.geom.Arc2D.Double(cx - innerR, orbCy - innerR, innerR * 2, innerR * 2,
+            90, -360.0 * (clamped / 100.0), java.awt.geom.Arc2D.OPEN));
+      }
+
+      // Luminous comet arc with glowing leading starhead dot
+      double headDeg = (phase * 155.0) % 360.0;
+      for (int seg = 0; seg < 14; seg++) {
+        double t = seg / 14.0;
+        int alpha = (int) Math.round((1.0 - t) * (1.0 - t) * 235);
+        g2.setColor(Theme.alpha(seg < 3 ? Color.WHITE : accentBright, alpha));
+        g2.setStroke(new BasicStroke((float) (4.0 - t * 2.2), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(new java.awt.geom.Arc2D.Double(cx - innerR, orbCy - innerR, innerR * 2, innerR * 2,
+            -(headDeg - seg * 7.5), 8.5, java.awt.geom.Arc2D.OPEN));
+      }
+      double headRad = Math.toRadians(headDeg);
+      double hx = cx + innerR * Math.cos(headRad);
+      double hy = orbCy + innerR * Math.sin(headRad);
+      g2.setPaint(new java.awt.RadialGradientPaint(
+          (float) hx, (float) hy, 12f,
+          new float[]{0f, 0.45f, 1f},
+          new Color[]{Color.WHITE, Theme.alpha(accentBright, 150), new Color(0, 0, 0, 0)}));
+      g2.fill(new java.awt.geom.Ellipse2D.Double(hx - 12, hy - 12, 24, 24));
+
+      // Centerpiece inside orbit: live percentage OR pulsing cinema play aperture
+      if (percent > 0) {
+        String pctStr = Math.min(100, percent) + "%";
+        g2.setFont(Theme.font(Font.BOLD, 19f));
+        FontMetrics pfm = g2.getFontMetrics();
+        g2.setColor(Color.WHITE);
+        g2.drawString(pctStr, (float) (cx - pfm.stringWidth(pctStr) / 2.0), (float) (orbCy + (pfm.getAscent() - pfm.getDescent()) / 2.0));
+      } else {
+        double pSize = Theme.s(24) * (0.94 + 0.09 * breath);
+        Theme.drawIcon(g2, Theme.Icon.PLAY, cx - pSize * 0.42, orbCy - pSize * 0.5, pSize,
+            new Color(255, 255, 255, (int) (195 + 60 * breath)));
+      }
+
+      // 6) Title Logo (when available) or smoothly breathing bold cinema title
+      double yCursor = orbCy + outerR + Theme.s(26);
+      java.awt.image.BufferedImage logoImg = logoUrl == null ? null : CosmiStream.trimmed(Artwork.get(logoUrl));
+      if (logoImg != null) {
+        double maxW = Math.min(w * 0.52, Theme.s(360));
+        double maxH = Theme.s(82);
+        double ls = Math.min(maxW / logoImg.getWidth(), maxH / logoImg.getHeight());
+        int lw = (int) Math.round(logoImg.getWidth() * ls);
+        int lh = (int) Math.round(logoImg.getHeight() * ls);
+        Graphics2D lg = (Graphics2D) g2.create();
+        lg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) ((0.76 + 0.24 * breath) * opacity)));
+        lg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        lg.drawImage(logoImg, (int) Math.round(cx - lw / 2.0), (int) Math.round(yCursor), lw, lh, null);
+        lg.dispose();
+        yCursor += lh + Theme.s(12);
+      } else if (!title.isBlank()) {
+        g2.setFont(Theme.tracked(Font.BOLD, 28f, -0.01f));
+        FontMetrics tfm = g2.getFontMetrics();
+        String shown = ellipsize(title, tfm, (int) Math.min(w - 80, Theme.s(680)));
+        g2.setColor(new Color(255, 255, 255, (int) (190 + 65 * breath)));
+        g2.drawString(shown, (float) (cx - tfm.stringWidth(shown) / 2.0), (float) (yCursor + tfm.getAscent()));
+        yCursor += tfm.getHeight() + Theme.s(6);
+      }
+      if (!subtitle.isBlank()) {
+        g2.setFont(Theme.font(Font.PLAIN, 14.5f));
+        FontMetrics sfm = g2.getFontMetrics();
+        String sub = ellipsize(subtitle, sfm, (int) Math.min(w - 80, Theme.s(640)));
+        g2.setColor(new Color(255, 255, 255, 175));
+        g2.drawString(sub, (float) (cx - sfm.stringWidth(sub) / 2.0), (float) (yCursor + sfm.getAscent()));
+        yCursor += sfm.getHeight() + Theme.s(12);
+      } else {
+        yCursor += Theme.s(10);
+      }
+
+      // 7) Frosted glass status capsule + luminous light-sweep progress bar
+      g2.setFont(Theme.font(Font.BOLD, 14.5f));
+      FontMetrics stFm = g2.getFontMetrics();
+      g2.setFont(Theme.font(Font.PLAIN, 12.5f));
+      FontMetrics dtFm = g2.getFontMetrics();
+      int textW = Math.max(stFm.stringWidth(stage) + 18, detail.isBlank() ? 0 : dtFm.stringWidth(detail));
+      int pillW = Math.max(Theme.s(280), Math.min(w - 64, textW + Theme.s(56)));
+      int pillH = detail.isBlank() ? Theme.s(62) : Theme.s(82);
+      double px = cx - pillW / 2.0;
+      double py = yCursor + Theme.s(6);
+
+      g2.setColor(new Color(16, 19, 30, 190));
+      g2.fill(new RoundRectangle2D.Double(px, py, pillW, pillH, 18, 18));
+      g2.setColor(new Color(255, 255, 255, 42));
+      g2.setStroke(new BasicStroke(1.1f));
+      g2.draw(new RoundRectangle2D.Double(px + 0.5, py + 0.5, pillW - 1, pillH - 1, 18, 18));
+
+      // Pulsing status dot + stage text
+      g2.setFont(Theme.font(Font.BOLD, 14.5f));
+      int stW = stFm.stringWidth(stage);
+      double stX = cx - (stW + 14) / 2.0;
+      double stY = py + Theme.s(26);
+      g2.setColor(Theme.alpha(accentBright, (int) (145 + 110 * breath)));
+      g2.fill(new java.awt.geom.Ellipse2D.Double(stX, stY - 9, 8, 8));
+      g2.setColor(Color.WHITE);
+      g2.drawString(stage, (float) (stX + 14), (float) stY);
+
+      if (!detail.isBlank()) {
+        g2.setFont(Theme.font(Font.PLAIN, 12.5f));
+        String dtShown = ellipsize(detail, dtFm, pillW - 32);
+        g2.setColor(new Color(255, 255, 255, 185));
+        g2.drawString(dtShown, (float) (cx - dtFm.stringWidth(dtShown) / 2.0), (float) (stY + Theme.s(20)));
+      }
+
+      // Shimmer progress bar inside capsule
+      double barW = pillW - Theme.s(44);
+      double barH = 4.0;
+      double bx = cx - barW / 2.0;
+      double by = py + pillH - Theme.s(15);
+      Shape track = new RoundRectangle2D.Double(bx, by, barW, barH, barH, barH);
+      g2.setColor(new Color(255, 255, 255, 44));
+      g2.fill(track);
+      Graphics2D bg2 = (Graphics2D) g2.create();
+      bg2.clip(track);
+      if (percent > 0) {
+        double fw = Math.max(barH, barW * (Math.min(100, percent) / 100.0));
+        bg2.setColor(accent);
+        bg2.fill(new RoundRectangle2D.Double(bx, by, fw, barH, barH, barH));
+      }
+      double bandW = barW * 0.36;
+      double sx = bx - bandW + (barW + bandW * 2.0) * ((phase * 0.65) % 1.0);
+      bg2.setPaint(new java.awt.LinearGradientPaint(
+          (float) sx, (float) by, (float) (sx + bandW), (float) by,
+          new float[]{0f, 0.5f, 1f},
+          new Color[]{new Color(255, 255, 255, 0), new Color(255, 255, 255, 210), new Color(255, 255, 255, 0)}));
+      bg2.fillRect((int) bx, (int) by, (int) Math.ceil(barW), (int) Math.ceil(barH));
+      bg2.dispose();
+
+      g2.dispose();
+    }
+
+    private static String ellipsize(String s, FontMetrics fm, int maxW) {
+      if (s == null || fm.stringWidth(s) <= maxW) return s == null ? "" : s;
+      String ell = "\u2026";
+      int lo = 0, hi = s.length();
+      while (lo < hi) {
+        int mid = (lo + hi + 1) >>> 1;
+        if (fm.stringWidth(s.substring(0, mid) + ell) <= maxW) lo = mid;
+        else hi = mid - 1;
+      }
+      return s.substring(0, lo) + ell;
+    }
+  }
+
+  /** Dual-orbit cosmic aperture spinner for the compact mid-playback buffering card. */
   private static final class Spinner extends JComponent {
-    private final Timer timer = new Timer(33, e -> repaint());
+    private final Timer timer = new Timer(16, e -> repaint());
     private double angle;
 
     Spinner() {
       setOpaque(false);
-      setPreferredSize(Theme.dim(36, 36));
+      setPreferredSize(Theme.dim(44, 44));
     }
 
     void setRunning(boolean on) {
@@ -3570,25 +4950,47 @@ final class PlayerOverlay extends JPanel {
     @Override protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       Theme.enableAA(g2);
-      angle = (angle + 9) % 360;
-      int d = Math.min(getWidth(), getHeight()) - 6;
-      int x = (getWidth() - d) / 2;
-      int y = (getHeight() - d) / 2;
-      g2.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      g2.setColor(Theme.alpha(Theme.TEXT, 30));
-      g2.drawOval(x, y, d, d);
+      angle = (angle + 4.5) % 360;
+      double cx = getWidth() / 2.0;
+      double cy = getHeight() / 2.0;
+      double outerR = Math.min(getWidth(), getHeight()) / 2.0 - 3.5;
+      double innerR = outerR * 0.72;
+
+      g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g2.setColor(Theme.alpha(Theme.TEXT, 32));
+      g2.draw(new java.awt.geom.Ellipse2D.Double(cx - outerR, cy - outerR, outerR * 2, outerR * 2));
+      g2.setColor(Theme.alpha(Theme.GOLD_BRIGHT, 140));
+      g2.draw(new java.awt.geom.Arc2D.Double(cx - outerR, cy - outerR, outerR * 2, outerR * 2, angle * 0.65, 95, java.awt.geom.Arc2D.OPEN));
+
+      g2.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g2.setColor(Theme.alpha(Theme.TEXT, 28));
+      g2.draw(new java.awt.geom.Ellipse2D.Double(cx - innerR, cy - innerR, innerR * 2, innerR * 2));
       g2.setColor(Theme.GOLD);
-      g2.draw(new java.awt.geom.Arc2D.Double(x, y, d, d, -angle, 100, java.awt.geom.Arc2D.OPEN));
+      g2.draw(new java.awt.geom.Arc2D.Double(cx - innerR, cy - innerR, innerR * 2, innerR * 2, -angle, 125, java.awt.geom.Arc2D.OPEN));
+
+      double headRad = Math.toRadians(angle);
+      double hx = cx + innerR * Math.cos(headRad);
+      double hy = cy + innerR * Math.sin(headRad);
+      g2.setColor(Color.WHITE);
+      g2.fill(new java.awt.geom.Ellipse2D.Double(hx - 2.3, hy - 2.3, 4.6, 4.6));
       g2.dispose();
     }
   }
 
-  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA, BACK10, FWD10 }
+  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA, BACK10, FWD10, PIP, CAST }
 
-  /** Circle button with glyphs Theme.Icon doesn't have (speaker, CC, camera). */
+  /** Circle button with glyphs Theme.Icon doesn't have (speaker, CC, camera, PiP). */
   private static final class GlyphButton extends JButton {
     private Glyph glyph;
     private boolean hovered;
+    private boolean active;
+
+    void setActive(boolean on) {
+      if (active != on) {
+        active = on;
+        repaint();
+      }
+    }
 
     GlyphButton(Glyph glyph, String tip, int size0) {
       int size = Theme.s(size0);
@@ -3619,12 +5021,12 @@ final class PlayerOverlay extends JPanel {
       int d = Math.min(getWidth(), getHeight());
       int ox = (getWidth() - d) / 2;
       int oy = (getHeight() - d) / 2;
-      g2.setColor(Theme.alpha(Theme.TEXT, hovered ? 52 : 28));
+      g2.setColor(active ? Theme.alpha(Theme.GOLD, 195) : Theme.alpha(Theme.TEXT, hovered ? 52 : 28));
       g2.fillOval(ox, oy, d, d);
       double s = d * 0.46;
       double x = ox + (d - s) / 2.0;
       double y = oy + (d - s) / 2.0;
-      g2.setColor(Theme.TEXT);
+      g2.setColor(active ? new Color(18, 20, 26) : Theme.TEXT);
       g2.setStroke(new BasicStroke((float) (s * 0.1), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       switch (glyph) {
         case VOLUME, MUTED -> {
@@ -3683,6 +5085,27 @@ final class PlayerOverlay extends JPanel {
           g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.4, y + s * 0.1, x + s * 0.6, y + s * 0.1));
           g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.6, y + s * 0.1, x + s * 0.68, y + s * 0.24));
           g2.draw(new java.awt.geom.Ellipse2D.Double(x + s * 0.32, y + s * 0.38, s * 0.36, s * 0.36));
+        }
+        case PIP -> {
+          g2.draw(new RoundRectangle2D.Double(x, y + s * 0.14, s, s * 0.72, s * 0.18, s * 0.18));
+          g2.fill(new RoundRectangle2D.Double(x + s * 0.48, y + s * 0.48, s * 0.42, s * 0.30, s * 0.10, s * 0.10));
+        }
+        case CAST -> {
+          // Screen outline open at the bottom-left, with the cast "signal" arcs in that corner.
+          Path2D scr = new Path2D.Double();
+          scr.moveTo(x, y + s * 0.4);
+          scr.lineTo(x, y + s * 0.18);
+          scr.quadTo(x, y + s * 0.1, x + s * 0.08, y + s * 0.1);
+          scr.lineTo(x + s * 0.92, y + s * 0.1);
+          scr.quadTo(x + s, y + s * 0.1, x + s, y + s * 0.18);
+          scr.lineTo(x + s, y + s * 0.82);
+          scr.quadTo(x + s, y + s * 0.9, x + s * 0.92, y + s * 0.9);
+          scr.lineTo(x + s * 0.6, y + s * 0.9);
+          g2.draw(scr);
+          double bx = x, by = y + s * 0.9;
+          g2.draw(new java.awt.geom.Arc2D.Double(bx - s * 0.46, by - s * 0.46, s * 0.92, s * 0.92, 0, 90, java.awt.geom.Arc2D.OPEN));
+          g2.draw(new java.awt.geom.Arc2D.Double(bx - s * 0.26, by - s * 0.26, s * 0.52, s * 0.52, 0, 90, java.awt.geom.Arc2D.OPEN));
+          g2.fill(new java.awt.geom.Ellipse2D.Double(bx - s * 0.06, by - s * 0.12, s * 0.12, s * 0.12));
         }
       }
       g2.dispose();

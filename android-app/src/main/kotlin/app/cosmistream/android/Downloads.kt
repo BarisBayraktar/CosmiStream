@@ -314,9 +314,11 @@ object Downloads {
         list().filter { it.state.isActive }.forEach { pause(it.id) }
     }
 
-    /** Stops sharing finished torrents. */
-    fun stopSeeding() {
-        synchronized(lock) { jobs.values.filter { it.seeding }.forEach { it.stop = Stop.PAUSE } }
+    /** Stops sharing finished torrents: only [id] when given, else all of them. */
+    fun stopSeeding(id: String? = null) {
+        synchronized(lock) {
+            jobs.values.filter { it.seeding && (id == null || it.id == id) }.forEach { it.stop = Stop.PAUSE }
+        }
     }
 
     /**

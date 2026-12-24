@@ -48,7 +48,8 @@ final class MpvOptions {
 
   /** {@code args} without the options this mpv doesn't support; everything after a bare {@code --} is kept. */
   static List<String> filter(List<String> args) {
-    Set<String> names = knownOptions();
+    String bin = args.isEmpty() ? "mpv" : args.get(0);
+    Set<String> names = "mpv".equals(bin) ? knownOptions() : OTHER_ENGINES.computeIfAbsent(bin, MpvOptions::probe);
     if (names.isEmpty()) return args;
     List<String> out = new ArrayList<>(args.size());
     boolean positional = false;
@@ -81,10 +82,15 @@ final class MpvOptions {
     }
   }
 
-  private static Set<String> probe() {
+  /** Option names of other mpv-compatible engines (UMedia), probed once each. */
+  private static final java.util.Map<String, Set<String>> OTHER_ENGINES = new java.util.concurrent.ConcurrentHashMap<>();
+
+  private static Set<String> probe() { return probe("mpv"); }
+
+  private static Set<String> probe(String binary) {
     Set<String> names = new HashSet<>();
     try {
-      Process p = new ProcessBuilder("mpv", "--no-config", "--list-options").redirectErrorStream(true).start();
+      Process p = new ProcessBuilder(binary, "--no-config", "--list-options").redirectErrorStream(true).start();
       try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
         names = parse(r.lines().toList());
       }

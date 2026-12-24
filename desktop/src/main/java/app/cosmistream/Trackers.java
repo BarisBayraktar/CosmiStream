@@ -26,6 +26,9 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,6 +64,23 @@ final class Trackers {
     return t;
   });
 
+  /** Fires the delayed retry of queued tracker writes (the retry itself runs on {@link #IO}). */
+  private static final ScheduledExecutorService RETRY = Executors.newSingleThreadScheduledExecutor(r -> {
+    Thread t = new Thread(r, "cosmistream-trackers-retry");
+    t.setDaemon(true);
+    return t;
+  });
+
+  private static final String CINEMETA = "https://v3-cinemeta.strem.io";
+  /** Offline / failed-write queue limits (mirrors Trakt's queue: capped size and age, plus an attempt cap). */
+  private static final int PUSH_QUEUE_MAX = 200;
+  private static final long PUSH_QUEUE_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000;
+  private static final int PUSH_MAX_ATTEMPTS = 10;
+  private static final long PUSH_RETRY_DELAY_MS = 5L * 60 * 1000;
+  /** New Ryot metadata -> IMDb resolutions per sync (each costs a GraphQL call plus Cinemeta lookups). */
+  private static final int RYOT_LOOKUPS_PER_SYNC = 60;
+  private static final int TMDB_CACHE_MAX = 3000;
+
   record SimklPin(String userCode, String verificationUrl, int expiresIn, int interval) {}
 
   record SyncResult(
@@ -83,6 +103,23 @@ final class Trackers {
   private final Map<String, Long> mediaTrackerIds = new LinkedHashMap<>();
   /** Cache of "title|year" -> IMDb id for Letterboxd RSS / CSV resolution. */
   private final Map<String, String> letterboxdImdbCache = new LinkedHashMap<>();
+  /**
+   * Failed tracker writes waiting for a retry. Each entry names the tracker ("t") and holds either a raw request
+   * (method "m", path "p" relative to the tracker's base URL, body "b") or a high-level action ("a"); credentials and
+   * base/webhook URLs are never stored here, they are re-read from the tracker config at send time.
+   */
+  private final List<Map<String, Object>> pushQueue = new ArrayList<>();
+  /** Tracker ids whose credentials were rejected (401/403) and need reconnecting. */
+  private final Set<String> authFailed = new LinkedHashSet<>();
+  /** "movie:tt1" / "tv:tt1" -> TMDB id (0 = Cinemeta has none). */
+  private final Map<String, Long> tmdbCache = new LinkedHashMap<>();
+  /** Ryot metadata id -> {imdb, title, year} (imdb "" = can't be mapped to IMDb). */
+  private final Map<String, Map<String, Object>> ryotCache = new LinkedHashMap<>();
+  /** Watcharr IMDb id -> watched entry (Watcharr keys content by TMDB id; entries come from the last list pull). */
+  private record WatcharrEntry(long id, String status) {}
+  private final Map<String, WatcharrEntry> watcharrEntries = new LinkedHashMap<>();
+  private final AtomicBoolean retryScheduled = new AtomicBoolean();
+  private final AtomicBoolean flushing = new AtomicBoolean();
   private volatile long lastSync;
 
   Trackers(Path configDir) {
@@ -107,6 +144,7 @@ final class Trackers {
     String v = value == null ? "" : value.trim();
     if (v.isEmpty()) cfg.remove(key); else cfg.setProperty(key, v);
     saveConfig();
+    configChanged(List.of(key));
   }
 
   synchronized void setMany(Map<String, String> values) throws IOException {
@@ -115,6 +153,25 @@ final class Trackers {
       if (v.isEmpty()) cfg.remove(e.getKey()); else cfg.setProperty(e.getKey(), v);
     }
     saveConfig();
+    configChanged(values.keySet());
+  }
+
+  /** A (re)connect or disconnect: clears that tracker's "reconnect" flag and its server-specific id caches. */
+  private synchronized void configChanged(Collection<String> keys) {
+    boolean changed = false;
+    for (String k : keys) {
+      if (!k.toLowerCase(Locale.ROOT).matches(".*(token|apikey|url|clientid|username)$")) continue; // option toggles
+      int dot = k.indexOf('.');
+      String id = dot > 0 ? k.substring(0, dot) : k;
+      changed |= authFailed.remove(id);
+      switch (id) {
+        case "mediatracker" -> mediaTrackerIds.clear();
+        case "watcharr" -> watcharrEntries.clear();
+        case "ryot" -> changed |= !ryotCache.isEmpty() && ryotCache.keySet().removeIf(x -> true);
+        default -> {}
+      }
+    }
+    if (changed) saveState();
   }
 
   synchronized boolean simklConnected() { return !get("simkl.accessToken").isEmpty() && !get("simkl.clientId").isEmpty(); }
@@ -360,41 +417,45 @@ final class Trackers {
 
   private void simklPushHistory(Collection<Trakt.Ref> refs, boolean add) {
     if (!simklConnected() || !bool("simkl.history", true)) return;
-    try {
-      Map<String, String> headers = Map.of("simkl-api-key", get("simkl.clientId"), "Authorization", "Bearer " + get("simkl.accessToken"));
-      send("POST", SIMKL_API + (add ? "/sync/history" : "/sync/history/remove"), headers, Trakt.itemsBody(refs));
-    } catch (IOException ex) {
-      System.err.println("Trackers (Simkl): history push failed (" + ex.getMessage() + ")");
-    }
+    deliver(rawOp("simkl", "POST", add ? "/sync/history" : "/sync/history/remove", Trakt.itemsBody(refs)), true);
   }
+
+  /**
+   * True when the title (or any of its episodes) has local watch history. Simkl has no "remove from plan to
+   * watch" call; its only removal, /sync/history/remove, also deletes every play, so it is skipped then.
+   */
+  java.util.function.Predicate<String> hasWatchHistory = id -> false;
 
   private void simklPushWatchlist(Trakt.Ref ref, boolean add) {
     if (!simklConnected() || !bool("simkl.watchlist", true)) return;
-    try {
-      Map<String, String> headers = Map.of("simkl-api-key", get("simkl.clientId"), "Authorization", "Bearer " + get("simkl.accessToken"));
-      if (add) {
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("to", "plantowatch");
-        entry.put("ids", Map.of("imdb", ref.imdbId()));
-        String key = "show".equals(ref.type()) ? "shows" : "movies";
-        send("POST", SIMKL_API + "/sync/add-to-list", headers, Map.of(key, List.of(entry)));
-      } else {
-        send("POST", SIMKL_API + "/sync/history/remove", headers, Trakt.itemsBody(List.of(ref)));
-      }
-    } catch (IOException ex) {
-      System.err.println("Trackers (Simkl): watchlist push failed (" + ex.getMessage() + ")");
+    if (!add && hasWatchHistory.test(ref.imdbId())) return; // keep the user's Simkl history
+    if (add) {
+      Map<String, Object> entry = new LinkedHashMap<>();
+      entry.put("to", "plantowatch");
+      entry.put("ids", Map.of("imdb", ref.imdbId()));
+      String key = "show".equals(ref.type()) ? "shows" : "movies";
+      deliver(rawOp("simkl", "POST", "/sync/add-to-list", Map.of(key, List.of(entry))), true);
+    } else {
+      deliver(rawOp("simkl", "POST", "/sync/history/remove", Trakt.itemsBody(List.of(ref))), true);
     }
   }
 
-  private void simklScrobble(String action, PlayerOverlay.Media m, double progress) {
+  /** Scrobbles to Simkl; a finished (stop >= 80 %) play that can't get through is queued as a history entry. */
+  private void simklScrobble(String action, PlayerOverlay.Media m, double progress, Trakt.Ref watchedRef) {
     if (!simklConnected() || !bool("simkl.scrobble", true)) return;
     Map<String, Object> body = Trakt.scrobbleBody(m, progress);
     if (body == null) return;
     try {
-      Map<String, String> headers = Map.of("simkl-api-key", get("simkl.clientId"), "Authorization", "Bearer " + get("simkl.accessToken"));
-      send("POST", SIMKL_API + "/scrobble/" + action, headers, body);
+      runOp(rawOp("simkl", "POST", "/scrobble/" + action, body));
+    } catch (PushException ex) {
+      if ((ex.retryable || ex.auth) && watchedRef != null) {
+        enqueuePush(rawOp("simkl", "POST", "/sync/history", Trakt.itemsBody(List.of(watchedRef))));
+      } else {
+        System.err.println("Trackers (Simkl): scrobble failed (" + ex.getMessage() + ")");
+      }
     } catch (IOException ex) {
-      System.err.println("Trackers (Simkl): scrobble failed (" + ex.getMessage() + ")");
+      System.err.println("Trackers (Simkl): scrobble failed (" + brief(ex) + ")");
+      if (watchedRef != null) enqueuePush(rawOp("simkl", "POST", "/sync/history", Trakt.itemsBody(List.of(watchedRef))));
     }
   }
 
@@ -511,23 +572,14 @@ final class Trackers {
 
   private void mdblistPushHistory(Collection<Trakt.Ref> refs, boolean add) {
     if (!mdblistConnected() || !add || !bool("mdblist.history", true)) return;
-    try {
-      send("POST", MDBLIST_API + "/sync/watched?apikey=" + enc(get("mdblist.apiKey")), null, Trakt.itemsBody(refs));
-    } catch (IOException ex) {
-      System.err.println("Trackers (MDBList): watched push failed (" + ex.getMessage() + ")");
-    }
+    deliver(rawOp("mdblist", "POST", "/sync/watched", Trakt.itemsBody(refs)), true);
   }
 
   private void mdblistPushWatchlist(Trakt.Ref ref, boolean add) {
     if (!mdblistConnected() || !bool("mdblist.watchlist", true)) return;
-    try {
-      String path = add ? "/watchlist/items/add" : "/watchlist/items/remove";
-      String key = "show".equals(ref.type()) ? "shows" : "movies";
-      send("POST", MDBLIST_API + path + "?apikey=" + enc(get("mdblist.apiKey")), null,
-          Map.of(key, List.of(Map.of("imdb", ref.imdbId()))));
-    } catch (IOException ex) {
-      System.err.println("Trackers (MDBList): watchlist push failed (" + ex.getMessage() + ")");
-    }
+    String path = add ? "/watchlist/items/add" : "/watchlist/items/remove";
+    String key = "show".equals(ref.type()) ? "shows" : "movies";
+    deliver(rawOp("mdblist", "POST", path, Map.of(key, List.of(Map.of("imdb", ref.imdbId())))), true);
   }
 
   // =====================================================================================================
@@ -597,37 +649,61 @@ final class Trackers {
 
   private void mediaTrackerPushHistory(Collection<Trakt.Ref> refs, boolean add) {
     if (!mediaTrackerConnected() || !add || !bool("mediatracker.history", true)) return;
-    String base = get("mediatracker.url");
-    String tok = get("mediatracker.token");
     for (Trakt.Ref ref : refs) {
-      try {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("mediaType", "movie".equals(ref.type()) ? "movie" : "tv");
-        body.put("id", Map.of("imdbId", ref.imdbId()));
-        if ("episode".equals(ref.type())) {
-          body.put("seasonNumber", (long) ref.season());
-          body.put("episodeNumber", (long) ref.episode());
-        }
-        send("PUT", base + "/api/seen/by-external-id?token=" + enc(tok), null, body);
-      } catch (IOException ex) {
-        System.err.println("Trackers (MediaTracker): seen push failed (" + ex.getMessage() + ")");
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("mediaType", "movie".equals(ref.type()) ? "movie" : "tv");
+      body.put("id", Map.of("imdbId", ref.imdbId()));
+      if ("episode".equals(ref.type())) {
+        body.put("seasonNumber", (long) ref.season());
+        body.put("episodeNumber", (long) ref.episode());
+      } else if ("show".equals(ref.type())) {
+        continue; // MediaTracker's by-external-id seen call needs an episode for a show
       }
+      deliver(rawOp("mediatracker", "PUT", "/api/seen/by-external-id", body), true);
     }
   }
 
   private void mediaTrackerPushWatchlist(Trakt.Ref ref, boolean add) {
     if (!mediaTrackerConnected() || !bool("mediatracker.watchlist", true)) return;
-    Long internalId;
-    synchronized (this) { internalId = mediaTrackerIds.get(ref.imdbId()); }
-    if (internalId == null) return;
-    try {
-      String base = get("mediatracker.url");
-      String tok = get("mediatracker.token");
-      String url = base + "/api/watchlist?mediaItemId=" + internalId + "&token=" + enc(tok);
-      send(add ? "PUT" : "DELETE", url, null, add ? Map.of("mediaItemId", internalId) : null);
-    } catch (IOException ex) {
-      System.err.println("Trackers (MediaTracker): watchlist push failed (" + ex.getMessage() + ")");
+    Map<String, Object> op = actionOp("mediatracker", "mt.watchlist", ref.imdbId(), !"movie".equals(ref.type()));
+    op.put("add", add);
+    deliver(op, true);
+  }
+
+  /**
+   * PUT / DELETE /api/watchlist?mediaItemId=… MediaTracker has no watchlist call by external id, so a title that
+   * wasn't in the last pull is looked up with /api/search (by its Cinemeta title) and matched on imdbId / tmdbId.
+   */
+  private void mediaTrackerWatchlistNow(String imdb, boolean series, boolean add) throws IOException {
+    Long id = mediaTrackerResolveId(imdb, series);
+    if (id == null) {
+      if (!add) return; // not in MediaTracker at all: nothing to remove
+      throw new PushException("MediaTracker has no item for " + imdb, 404, false);
     }
+    push("mediatracker", add ? "PUT" : "DELETE", "/api/watchlist?mediaItemId=" + id, null);
+  }
+
+  private Long mediaTrackerResolveId(String imdb, boolean series) throws IOException {
+    synchronized (this) {
+      Long cached = mediaTrackerIds.get(imdb);
+      if (cached != null) return cached;
+    }
+    MetaIds meta = cinemetaIds(imdb, series);
+    if (meta == null || meta.name().isBlank()) return null;
+    Resp r = push("mediatracker", "GET", "/api/search?q=" + enc(meta.name()) + "&mediaType=" + (series ? "tv" : "movie"), null);
+    List<Object> arr = Json.arr(r.json());
+    if (arr == null) return null;
+    for (Object o : arr) {
+      Map<String, Object> item = Json.obj(o);
+      Long id = Json.num(item, "id");
+      if (id == null) continue;
+      Long tmdb = Json.num(item, "tmdbId");
+      if (imdb.equals(Json.str(item, "imdbId")) || (meta.tmdb() > 0 && tmdb != null && tmdb == meta.tmdb())) {
+        synchronized (this) { mediaTrackerIds.put(imdb, id); }
+        return id;
+      }
+    }
+    return null;
   }
 
   // =====================================================================================================
@@ -667,39 +743,125 @@ final class Trackers {
     setMany(vals);
   }
 
+  /**
+   * Pulls Ryot's "Completed" collection (movies and shows). userMetadataList only returns Ryot metadata ids, so each
+   * new id is looked up with metadataDetails (identifier + source, e.g. a TMDB id) and mapped to IMDb through
+   * Cinemeta; the mapping is cached. GraphQL errors fail the sync instead of being skipped.
+   */
   private void syncRyot(Set<String> watched, Map<String, Trakt.HistoryEntry> history) throws IOException {
     String srv = get("ryot.url");
     String tok = get("ryot.token");
     if (srv.isEmpty() || tok.isEmpty()) return;
     Map<String, String> headers = Map.of("Authorization", "Bearer " + tok);
-    String query = "query($lot: MediaLot!) { userMetadataList(input: { lot: $lot, filter: { general: COMPLETED } }) { response { items } } }";
+    Map<String, Object> cols = ryotQuery(srv, headers, "query { userCollectionsList { response { id name } } }", Map.of());
+    String completedId = null;
+    List<Object> colList = Json.arr(Json.obj(cols.get("userCollectionsList")) == null ? null
+        : Json.obj(cols.get("userCollectionsList")).get("response"));
+    if (colList != null) {
+      for (Object o : colList) {
+        Map<String, Object> c = Json.obj(o);
+        if ("Completed".equalsIgnoreCase(Json.str(c, "name"))) completedId = Json.str(c, "id");
+      }
+    }
+    if (completedId == null) throw new IOException("Ryot has no \"Completed\" collection");
+    String listQ = "query($input: UserMetadataListInput!) { userMetadataList(input: $input) "
+        + "{ response { details { nextPage } items } } }";
+    String detailsQ = "query($id: String!) { metadataDetails(metadataId: $id) "
+        + "{ response { identifier source title publishYear } } }";
+    int lookups = 0;
+    boolean skipped = false;
     for (String lot : List.of("MOVIE", "SHOW")) {
-      Resp r = send("POST", srv + "/backend/graphql", headers,
-          Map.of("query", query, "variables", Map.of("lot", lot)));
-      if (r.status() / 100 != 2) continue;
-      Map<String, Object> root = Json.obj(r.json());
-      Map<String, Object> data = root == null ? null : Json.obj(root.get("data"));
-      Map<String, Object> uml = data == null ? null : Json.obj(data.get("userMetadataList"));
-      Map<String, Object> resp = uml == null ? null : Json.obj(uml.get("response"));
-      List<Object> items = resp == null ? null : Json.arr(resp.get("items"));
-      if (items == null) continue;
       boolean series = "SHOW".equals(lot);
-      for (Object o : items) {
-        if (o instanceof String id && id.matches("tt\\d+")) {
-          watched.add(id);
-          mergeHistory(history, new Trakt.HistoryEntry(id, series, id, 0, 0L, 1));
-        } else if (o instanceof Map<?, ?>) {
-          Map<String, Object> m = Json.obj(o);
-          String id = extractImdbFlexible(m);
-          if (id != null) {
-            watched.add(id);
-            String title = firstNonBlank(Json.str(m, "title"), id);
-            int year = parseYear(m.get("publishYear"), m.get("year"));
-            mergeHistory(history, new Trakt.HistoryEntry(id, series, title, year, 0L, 1));
+      Long page = 1L;
+      for (int pages = 0; page != null && pages < 50; pages++) {
+        Map<String, Object> filter = Map.of("collections", List.of(Map.of(
+            "collectionId", completedId, "presence", "PRESENT_IN", "strategy", "AND")));
+        Map<String, Object> input = Map.of("lot", lot, "filter", filter, "search", Map.of("page", page));
+        Map<String, Object> data = ryotQuery(srv, headers, listQ, Map.of("input", input));
+        Map<String, Object> uml = Json.obj(data.get("userMetadataList"));
+        Map<String, Object> resp = uml == null ? null : Json.obj(uml.get("response"));
+        if (resp == null) throw new IOException("Ryot returned no userMetadataList");
+        Map<String, Object> details = Json.obj(resp.get("details"));
+        Long next = Json.num(details, "nextPage");
+        page = next != null && next > page ? next : null;
+        List<Object> items = Json.arr(resp.get("items"));
+        if (items == null) continue;
+        for (Object o : items) {
+          if (!(o instanceof String metaId)) continue;
+          Map<String, Object> hit;
+          synchronized (this) { hit = ryotCache.get(metaId); }
+          if (hit == null) {
+            if (lookups >= RYOT_LOOKUPS_PER_SYNC) { skipped = true; continue; }
+            lookups++;
+            hit = ryotResolve(srv, headers, detailsQ, metaId, series);
+            if (hit == null) continue; // Cinemeta unreachable: try again next sync
+            synchronized (this) { ryotCache.put(metaId, hit); }
           }
+          String imdb = Json.str(hit, "imdb");
+          if (imdb == null || !imdb.matches("tt\\d+")) continue;
+          watched.add(imdb);
+          Long yr = Json.num(hit, "year");
+          mergeHistory(history, new Trakt.HistoryEntry(imdb, series, firstNonBlank(Json.str(hit, "title"), imdb),
+              yr == null ? 0 : yr.intValue(), 0L, 1));
         }
       }
     }
+    if (skipped) System.err.println("Trackers (Ryot): more titles to map, continuing on the next sync");
+  }
+
+  /** One Ryot GraphQL call; non-2xx and GraphQL "errors" are failures. Returns the "data" object. */
+  private Map<String, Object> ryotQuery(String srv, Map<String, String> headers, String query,
+                                        Map<String, Object> variables) throws IOException {
+    Map<String, Object> req = new LinkedHashMap<>();
+    req.put("query", query);
+    req.put("variables", variables);
+    Resp r = send("POST", srv + "/backend/graphql", headers, req);
+    if (r.status() == 401 || r.status() == 403) throw new IOException("Ryot rejected the API token (HTTP " + r.status() + ")");
+    if (r.status() / 100 != 2) throw new IOException("Ryot HTTP " + r.status());
+    Map<String, Object> root = Json.obj(r.json());
+    List<Object> errors = root == null ? null : Json.arr(root.get("errors"));
+    if (errors != null && !errors.isEmpty()) {
+      String msg = firstNonBlank(Json.str(Json.obj(errors.get(0)), "message"), "GraphQL error");
+      throw new IOException("Ryot: " + (msg.length() > 120 ? msg.substring(0, 120) + "…" : msg));
+    }
+    Map<String, Object> data = root == null ? null : Json.obj(root.get("data"));
+    if (data == null) throw new IOException("Ryot returned no data");
+    return data;
+  }
+
+  /** metadataDetails -> {imdb, title, year}; imdb is "" when the source id has no IMDb match, null on a network miss. */
+  private Map<String, Object> ryotResolve(String srv, Map<String, String> headers, String detailsQ,
+                                          String metaId, boolean series) throws IOException {
+    Map<String, Object> data;
+    try {
+      data = ryotQuery(srv, headers, detailsQ, Map.of("id", metaId));
+    } catch (IOException ex) {
+      if (String.valueOf(ex.getMessage()).startsWith("Ryot: ")) return Map.of("imdb", ""); // GraphQL error for this item
+      throw ex;
+    }
+    Map<String, Object> md = Json.obj(data.get("metadataDetails"));
+    Map<String, Object> d = md == null ? null : Json.obj(md.get("response"));
+    if (d == null) return Map.of("imdb", "");
+    String identifier = strOrEmpty(Json.str(d, "identifier")).trim();
+    String source = strOrEmpty(Json.str(d, "source")).toUpperCase(Locale.ROOT);
+    String title = strOrEmpty(Json.str(d, "title"));
+    Long yr = Json.num(d, "publishYear");
+    int year = yr == null ? 0 : yr.intValue();
+    String imdb = "";
+    if (identifier.matches("tt\\d+")) {
+      imdb = identifier;
+    } else if (("TMDB".equals(source) || "TVDB".equals(source)) && identifier.matches("\\d+") && !title.isBlank()) {
+      try {
+        imdb = imdbFromCinemeta(title, year, series, "TMDB".equals(source), Long.parseLong(identifier));
+      } catch (IOException ex) {
+        return null;
+      }
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("imdb", imdb);
+    out.put("title", title);
+    out.put("year", (long) year);
+    return out;
   }
 
   // =====================================================================================================
@@ -769,6 +931,7 @@ final class Trackers {
     if (r.status() / 100 != 2) throw new IOException("Watcharr HTTP " + r.status());
     List<Object> arr = Json.arr(r.json());
     if (arr == null) return;
+    rememberWatcharr(arr);
     for (Object o : arr) {
       Map<String, Object> item = Json.obj(o);
       if (item == null) continue;
@@ -804,6 +967,126 @@ final class Trackers {
         mergeHistory(history, new Trakt.HistoryEntry(imdb, series, title, year, at, series ? epCount : 1));
       }
     }
+  }
+
+  /** Rebuilds the IMDb -> Watcharr watched-entry map from a GET /api/watched list. */
+  private void rememberWatcharr(List<Object> arr) {
+    Map<String, WatcharrEntry> fresh = new LinkedHashMap<>();
+    for (Object o : arr) {
+      Map<String, Object> item = Json.obj(o);
+      Long id = Json.num(item, "id");
+      if (id == null) continue;
+      String imdb = extractImdbFlexible(Json.obj(item.get("content")));
+      if (imdb == null) imdb = extractImdbFlexible(item);
+      if (imdb != null) fresh.put(imdb, new WatcharrEntry(id, strOrEmpty(Json.str(item, "status")).toUpperCase(Locale.ROOT)));
+    }
+    synchronized (this) {
+      watcharrEntries.clear();
+      watcharrEntries.putAll(fresh);
+    }
+  }
+
+  private WatcharrEntry watcharrEntry(String imdb) throws IOException {
+    synchronized (this) {
+      WatcharrEntry e = watcharrEntries.get(imdb);
+      if (e != null) return e;
+    }
+    List<Object> arr = Json.arr(push("watcharr", "GET", "/api/watched", null).json());
+    if (arr != null) rememberWatcharr(arr);
+    synchronized (this) { return watcharrEntries.get(imdb); }
+  }
+
+  /** POST /api/watched {contentType, tmdbId, status}: Watcharr keys content by TMDB id, resolved via Cinemeta. */
+  private WatcharrEntry watcharrCreate(String imdb, boolean series, String status) throws IOException {
+    long tmdb = tmdbFor(imdb, series);
+    if (tmdb <= 0) tmdb = watcharrSearchTmdb(imdb, series);
+    if (tmdb <= 0) throw new PushException("Watcharr: no TMDB id for " + imdb, 404, false);
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("contentType", series ? "tv" : "movie");
+    body.put("tmdbId", tmdb);
+    body.put("contentId", tmdb); // pre-"tmdbId" Watcharr releases
+    body.put("status", status);
+    body.put("rating", 0L);
+    Map<String, Object> created = Json.obj(push("watcharr", "POST", "/api/watched", body).json());
+    Long id = Json.num(created, "id");
+    if (id == null) return null;
+    WatcharrEntry e = new WatcharrEntry(id, status);
+    synchronized (this) { watcharrEntries.put(imdb, e); }
+    return e;
+  }
+
+  /** Fallback TMDB lookup through Watcharr's own search ("imdb:tt…" goes to TMDB's find-by-external-id). */
+  private long watcharrSearchTmdb(String imdb, boolean series) throws IOException {
+    try {
+      Map<String, Object> root = Json.obj(push("watcharr", "GET", "/api/search?query=" + enc("imdb:" + imdb), null).json());
+      List<Object> results = root == null ? null : Json.arr(root.get("results"));
+      if (results == null) return 0;
+      for (Object o : results) {
+        Map<String, Object> m = Json.obj(o);
+        String type = strOrEmpty(Json.str(m, "type")).toLowerCase(Locale.ROOT);
+        if (series != ("tv".equals(type) || "show".equals(type))) continue;
+        Long tmdb = Json.num(Json.obj(m == null ? null : m.get("ids")), "tmdb");
+        if (tmdb != null && tmdb > 0) return tmdb;
+      }
+    } catch (PushException ex) {
+      if (ex.auth || ex.retryable) throw ex; // otherwise: an older Watcharr without this search
+    }
+    return 0;
+  }
+
+  /** Watched / planned status for a title. Never downgrades a watched or in-progress entry to PLANNED. */
+  private void watcharrSetStatus(String imdb, boolean series, String status) throws IOException {
+    WatcharrEntry e = watcharrEntry(imdb);
+    if (e == null) {
+      watcharrCreate(imdb, series, status);
+      return;
+    }
+    if (status.equals(e.status()) || "PLANNED".equals(status)) return;
+    push("watcharr", "PUT", "/api/watched/" + e.id(), Map.of("status", status));
+    synchronized (this) { watcharrEntries.put(imdb, new WatcharrEntry(e.id(), status)); }
+  }
+
+  /** POST /api/watched/episode; creates the show as WATCHING first when it isn't on the list. */
+  private void watcharrEpisode(String imdb, int season, int episode) throws IOException {
+    WatcharrEntry e = watcharrEntry(imdb);
+    if (e == null) e = watcharrCreate(imdb, true, "WATCHING");
+    if (e == null) throw new PushException("Watcharr didn't return the new entry", 502, false);
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("watchedId", e.id());
+    body.put("seasonNumber", (long) season);
+    body.put("episodeNumber", (long) episode);
+    body.put("status", "FINISHED");
+    push("watcharr", "POST", "/api/watched/episode", body);
+  }
+
+  /** Library removal: deletes the Watcharr entry only while it is still PLANNED (keeps watched history/ratings). */
+  private void watcharrUnplan(String imdb) throws IOException {
+    WatcharrEntry e = watcharrEntry(imdb);
+    if (e == null || !"PLANNED".equals(e.status())) return;
+    push("watcharr", "DELETE", "/api/watched/" + e.id(), null);
+    synchronized (this) { watcharrEntries.remove(imdb); }
+  }
+
+  private void watcharrPushHistory(Collection<Trakt.Ref> refs, boolean add) {
+    if (!watcharrConnected() || !add || !bool("watcharr.history", true)) return;
+    for (Trakt.Ref ref : refs) {
+      boolean ep = "episode".equals(ref.type());
+      Map<String, Object> op = actionOp("watcharr", ep ? "wa.episode" : "wa.status", ref.imdbId(), !"movie".equals(ref.type()));
+      if (ep) {
+        op.put("s", (long) ref.season());
+        op.put("e", (long) ref.episode());
+      } else {
+        op.put("status", "FINISHED");
+      }
+      deliver(op, true);
+    }
+  }
+
+  private void watcharrPushWatchlist(Trakt.Ref ref, boolean add) {
+    if (!watcharrConnected() || !bool("watcharr.watchlist", true)) return;
+    Map<String, Object> op = actionOp("watcharr", add ? "wa.status" : "wa.unplan", ref.imdbId(), !"movie".equals(ref.type()));
+    if (add) op.put("status", "PLANNED");
+    deliver(op, true);
   }
 
   // =====================================================================================================
@@ -1041,23 +1324,364 @@ final class Trackers {
     return m;
   }
 
-  private void sendWebhook(String label, String url, String bearer, boolean jsonFormat,
-                           String action, String imdbId, boolean series, String title,
-                           Integer season, Integer episode, double progress) {
-    if (url == null || url.isBlank() || imdbId == null || !imdbId.matches("tt\\d+")) return;
-    Map<String, Object> payload = jsonFormat
-        ? genericJsonPayload(action, imdbId, series, title, season, episode, progress)
-        : jellyfinWebhookPayload(action, imdbId, series, title, season, episode, progress);
-    Map<String, String> headers = bearer != null && !bearer.isBlank()
-        ? Map.of("Authorization", "Bearer " + bearer) : Map.of();
-    try {
-      Resp r = send("POST", url, headers, payload);
-      if (r.status() / 100 != 2) {
-        System.err.println("Trackers (" + label + "): webhook returned HTTP " + r.status());
+  /**
+   * Jellyfin-format / JSON webhook (Ryot sink, Yamtrack, custom webhook). The webhook URL is re-read from the config
+   * at send time, so a queued stop never stores it; a failed "stop" is queued, start / pause are not.
+   */
+  private void sendWebhook(String tracker, String action, String imdbId, boolean episode, String title,
+                           Integer season, Integer episodeNo, double progress) {
+    if (imdbId == null || !imdbId.matches("tt\\d+")) return;
+    Map<String, Object> op = actionOp(tracker, "hook", imdbId, episode);
+    op.put("action", action);
+    op.put("title", title == null ? imdbId : title);
+    if (season != null) op.put("s", (long) season);
+    if (episodeNo != null) op.put("e", (long) episodeNo);
+    op.put("progress", progress);
+    deliver(op, "stop".equals(action));
+  }
+
+  private void runHook(String tracker, Map<String, Object> op) throws IOException {
+    String imdb = Json.str(op, "imdb");
+    boolean episode = Boolean.TRUE.equals(op.get("series"));
+    String title = Json.str(op, "title");
+    Long s = Json.num(op, "s");
+    Long e = Json.num(op, "e");
+    Integer season = s == null ? null : s.intValue();
+    Integer ep = e == null ? null : e.intValue();
+    double progress = op.get("progress") instanceof Number n ? n.doubleValue() : 100.0;
+    String action = firstNonBlank(Json.str(op, "action"), "stop");
+    boolean json = "webhook".equals(tracker) && "json".equalsIgnoreCase(get("webhook.format"));
+    Map<String, Object> payload = json
+        ? genericJsonPayload(action, imdb, episode, title, season, ep, progress)
+        : jellyfinWebhookPayload(action, imdb, episode, title, season, ep, progress);
+    if ("ryot".equals(tracker)) {
+      // Ryot's Jellyfin sink needs a TMDb id (IMDb-only payloads fail). For an episode it reads the show's id from
+      // SeriesProvider_tmdb; Provider_* would be the episode's own ids.
+      long tmdb = tmdbFor(imdb, episode);
+      if (tmdb > 0) {
+        if (episode) {
+          payload.put("SeriesProvider_tmdb", String.valueOf(tmdb));
+          payload.put("SeriesProvider_imdb", imdb);
+        } else {
+          payload.put("Provider_tmdb", String.valueOf(tmdb));
+        }
       }
-    } catch (IOException ex) {
-      System.err.println("Trackers (" + label + "): webhook failed (" + ex.getMessage() + ")");
     }
+    push(tracker, "POST", "", payload);
+  }
+
+  // =====================================================================================================
+  // Tracker writes: send, classify, retry queue
+  // =====================================================================================================
+
+  /** A tracker write that didn't get a 2xx. {@code retryable}: 429 / 5xx; {@code auth}: credentials rejected. */
+  private static final class PushException extends IOException {
+    final int status;
+    final boolean retryable;
+    final boolean auth;
+
+    PushException(String msg, int status, boolean auth) {
+      super(msg);
+      this.status = status;
+      this.auth = auth;
+      this.retryable = !auth && (status == 429 || status >= 500);
+    }
+  }
+
+  static String trackerName(String id) {
+    return switch (id == null ? "" : id) {
+      case "simkl" -> "Simkl";
+      case "mdblist" -> "MDBList";
+      case "mediatracker" -> "MediaTracker";
+      case "watcharr" -> "Watcharr";
+      case "ryot" -> "Ryot";
+      case "yamtrack" -> "Yamtrack";
+      case "webhook" -> "Webhook";
+      default -> String.valueOf(id);
+    };
+  }
+
+  private boolean pushConnected(String tracker) {
+    return switch (tracker == null ? "" : tracker) {
+      case "simkl" -> simklConnected();
+      case "mdblist" -> mdblistConnected();
+      case "mediatracker" -> mediaTrackerConnected();
+      case "watcharr" -> watcharrConnected();
+      case "ryot" -> !get("ryot.webhookUrl").isEmpty();
+      case "yamtrack" -> yamtrackConnected();
+      case "webhook" -> webhookConnected();
+      default -> false;
+    };
+  }
+
+  /**
+   * Sends one request to a tracker, adding its base URL and credentials from the current config. Returns on 2xx;
+   * otherwise throws {@link PushException} (401/403 also flag the tracker as needing a reconnect — Watcharr uses
+   * 403 for rejected content, so only its 401 counts).
+   */
+  private Resp push(String tracker, String method, String path, Object body) throws IOException {
+    if (!pushConnected(tracker)) throw new PushException(trackerName(tracker) + " is not connected", 400, false);
+    String p = path == null ? "" : path;
+    String sep = p.contains("?") ? "&" : "?";
+    Map<String, String> headers = new LinkedHashMap<>();
+    String url;
+    switch (tracker) {
+      case "simkl" -> {
+        url = SIMKL_API + p;
+        headers.put("simkl-api-key", get("simkl.clientId"));
+        headers.put("Authorization", "Bearer " + get("simkl.accessToken"));
+      }
+      case "mdblist" -> url = MDBLIST_API + p + sep + "apikey=" + enc(get("mdblist.apiKey"));
+      case "mediatracker" -> url = get("mediatracker.url") + p + sep + "token=" + enc(get("mediatracker.token"));
+      case "watcharr" -> {
+        url = get("watcharr.url") + p;
+        headers.put("Authorization", "Bearer " + get("watcharr.token"));
+      }
+      case "ryot" -> url = get("ryot.webhookUrl");
+      case "yamtrack" -> url = get("yamtrack.webhookUrl");
+      default -> {
+        url = get("webhook.url");
+        String bearer = get("webhook.token");
+        if (!bearer.isEmpty()) headers.put("Authorization", "Bearer " + bearer);
+      }
+    }
+    Resp r = send(method, url, headers, body);
+    int st = r.status();
+    if (st / 100 == 2) {
+      boolean cleared;
+      synchronized (this) {
+        cleared = authFailed.remove(tracker);
+        if (cleared) saveState();
+      }
+      return r;
+    }
+    boolean auth = st == 401 || (st == 403 && !"watcharr".equals(tracker));
+    if (auth) {
+      synchronized (this) {
+        if (authFailed.add(tracker)) saveState();
+      }
+    }
+    throw new PushException(trackerName(tracker) + " HTTP " + st, st, auth);
+  }
+
+  private static Map<String, Object> rawOp(String tracker, String method, String path, Object body) {
+    Map<String, Object> op = new LinkedHashMap<>();
+    op.put("t", tracker);
+    op.put("m", method);
+    op.put("p", path);
+    if (body != null) op.put("b", body);
+    return op;
+  }
+
+  private static Map<String, Object> actionOp(String tracker, String action, String imdb, boolean series) {
+    Map<String, Object> op = new LinkedHashMap<>();
+    op.put("t", tracker);
+    op.put("a", action);
+    op.put("imdb", imdb);
+    op.put("series", series);
+    return op;
+  }
+
+  private void runOp(Map<String, Object> op) throws IOException {
+    String t = Json.str(op, "t");
+    String a = Json.str(op, "a");
+    if (a == null) {
+      push(t, firstNonBlank(Json.str(op, "m"), "POST"), Json.str(op, "p"), op.get("b"));
+      return;
+    }
+    String imdb = Json.str(op, "imdb");
+    if (imdb == null || !imdb.matches("tt\\d+")) return;
+    boolean series = Boolean.TRUE.equals(op.get("series"));
+    switch (a) {
+      case "hook" -> runHook(t, op);
+      case "mt.watchlist" -> mediaTrackerWatchlistNow(imdb, series, Boolean.TRUE.equals(op.get("add")));
+      case "wa.status" -> watcharrSetStatus(imdb, series, firstNonBlank(Json.str(op, "status"), "FINISHED"));
+      case "wa.unplan" -> watcharrUnplan(imdb);
+      case "wa.episode" -> {
+        Long s = Json.num(op, "s");
+        Long e = Json.num(op, "e");
+        if (s != null && e != null) watcharrEpisode(imdb, s.intValue(), e.intValue());
+      }
+      default -> System.err.println("Trackers: dropping unknown queued action " + a);
+    }
+  }
+
+  /**
+   * Sends a write now. Network errors, 429 / 5xx and rejected credentials queue it (when {@code queue}) for a later
+   * retry; other 4xx are logged and dropped. Writes for a tracker that already has queued ones wait behind them.
+   */
+  private void deliver(Map<String, Object> op, boolean queue) {
+    String t = Json.str(op, "t");
+    if (queue && hasQueued(t)) {
+      enqueuePush(op);
+      flushPushQueue();
+      return;
+    }
+    try {
+      runOp(op);
+    } catch (PushException ex) {
+      if (queue && (ex.retryable || ex.auth)) enqueuePush(op);
+      else System.err.println("Trackers (" + trackerName(t) + "): write failed (" + ex.getMessage() + ")");
+    } catch (IOException ex) {
+      System.err.println("Trackers (" + trackerName(t) + "): write failed (" + brief(ex) + ")");
+      if (queue) enqueuePush(op);
+    } catch (RuntimeException ex) {
+      System.err.println("Trackers (" + trackerName(t) + "): write failed (" + brief(ex) + ")");
+    }
+  }
+
+  private synchronized boolean hasQueued(String tracker) {
+    for (Map<String, Object> op : pushQueue) if (tracker != null && tracker.equals(Json.str(op, "t"))) return true;
+    return false;
+  }
+
+  synchronized int pendingPushes() { return pushQueue.size(); }
+
+  /** Tracker names whose credentials were rejected by a write and need reconnecting. */
+  synchronized List<String> needsReconnect() {
+    List<String> out = new ArrayList<>();
+    for (String id : authFailed) if (pushConnected(id)) out.add(trackerName(id));
+    return out;
+  }
+
+  private void enqueuePush(Map<String, Object> op) {
+    synchronized (this) {
+      op.putIfAbsent("at", System.currentTimeMillis());
+      pushQueue.add(op);
+      while (pushQueue.size() > PUSH_QUEUE_MAX) pushQueue.remove(0);
+      saveState();
+    }
+    scheduleRetry();
+  }
+
+  private void scheduleRetry() {
+    if (!retryScheduled.compareAndSet(false, true)) return;
+    RETRY.schedule(() -> {
+      retryScheduled.set(false);
+      IO.execute(this::flushPushQueue);
+    }, PUSH_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+  }
+
+  /**
+   * Replays queued writes in order per tracker: a tracker whose write still fails transiently waits for the next
+   * retry (after {@link #PUSH_MAX_ATTEMPTS} it is dropped), one with rejected credentials waits for a reconnect,
+   * and writes for disconnected trackers, older than 30 days or refused with another 4xx are dropped.
+   */
+  void flushPushQueue() {
+    if (!flushing.compareAndSet(false, true)) return;
+    boolean retryLater = false;
+    try {
+      List<Map<String, Object>> snapshot;
+      synchronized (this) { snapshot = new ArrayList<>(pushQueue); }
+      Set<String> blocked = new java.util.HashSet<>();
+      long now = System.currentTimeMillis();
+      for (Map<String, Object> op : snapshot) {
+        String t = Json.str(op, "t");
+        Long at = Json.num(op, "at");
+        boolean drop;
+        if (t == null || !pushConnected(t) || at == null || now - at > PUSH_QUEUE_MAX_AGE_MS) {
+          drop = true;
+        } else if (blocked.contains(t)) {
+          continue;
+        } else {
+          synchronized (this) {
+            if (authFailed.contains(t)) { blocked.add(t); continue; }
+          }
+          try {
+            runOp(op);
+            drop = true;
+          } catch (PushException ex) {
+            if (ex.auth) { blocked.add(t); continue; }
+            drop = !ex.retryable || bumpAttempts(op) >= PUSH_MAX_ATTEMPTS;
+            if (!drop) { blocked.add(t); retryLater = true; }
+            if (!ex.retryable) System.err.println("Trackers (" + trackerName(t) + "): dropping queued write (" + ex.getMessage() + ")");
+          } catch (IOException ex) {
+            drop = bumpAttempts(op) >= PUSH_MAX_ATTEMPTS;
+            if (!drop) { blocked.add(t); retryLater = true; }
+          } catch (RuntimeException ex) {
+            drop = true;
+          }
+        }
+        if (drop) synchronized (this) { pushQueue.removeIf(o -> o == op); }
+      }
+      synchronized (this) { saveState(); }
+    } finally {
+      flushing.set(false);
+    }
+    if (retryLater) scheduleRetry();
+  }
+
+  private synchronized long bumpAttempts(Map<String, Object> op) {
+    Long n = Json.num(op, "n");
+    long next = (n == null ? 0 : n) + 1;
+    op.put("n", next);
+    return next;
+  }
+
+  // =====================================================================================================
+  // Cinemeta id lookups (IMDb <-> TMDB / TVDB), free and keyless
+  // =====================================================================================================
+
+  private record MetaIds(String imdb, String name, int year, long tmdb, long tvdb) {}
+
+  private static long longOf(Object v) {
+    if (v instanceof Number n) return n.longValue();
+    if (v instanceof String s && s.trim().matches("\\d{1,12}")) return Long.parseLong(s.trim());
+    return 0;
+  }
+
+  /** GET Cinemeta /meta/{movie|series}/{imdb}.json; null when Cinemeta has no such title. */
+  private MetaIds cinemetaIds(String imdb, boolean series) throws IOException {
+    Resp r = send("GET", CINEMETA + "/meta/" + (series ? "series" : "movie") + "/" + imdb + ".json", null, null);
+    if (r.status() == 404) return null;
+    if (r.status() / 100 != 2) throw new IOException("Cinemeta HTTP " + r.status());
+    Map<String, Object> root = Json.obj(r.json());
+    Map<String, Object> meta = root == null ? null : Json.obj(root.get("meta"));
+    if (meta == null) return null;
+    MetaIds ids = new MetaIds(imdb, strOrEmpty(Json.str(meta, "name")),
+        parseYear(meta.get("releaseInfo"), meta.get("year")), longOf(meta.get("moviedb_id")), longOf(meta.get("tvdb_id")));
+    synchronized (this) {
+      tmdbCache.put((series ? "tv:" : "movie:") + imdb, ids.tmdb());
+      while (tmdbCache.size() > TMDB_CACHE_MAX) tmdbCache.remove(tmdbCache.keySet().iterator().next());
+    }
+    return ids;
+  }
+
+  /** TMDB id for an IMDb title (cached); 0 when unknown or Cinemeta is unreachable. */
+  private long tmdbFor(String imdb, boolean series) {
+    synchronized (this) {
+      Long c = tmdbCache.get((series ? "tv:" : "movie:") + imdb);
+      if (c != null) return c;
+    }
+    try {
+      MetaIds ids = cinemetaIds(imdb, series);
+      return ids == null ? 0 : ids.tmdb();
+    } catch (IOException ex) {
+      return 0;
+    }
+  }
+
+  /** Finds the IMDb id of a TMDB / TVDB title: Cinemeta title search, then the candidates' ids are compared. */
+  private String imdbFromCinemeta(String title, int year, boolean series, boolean tmdb, long id) throws IOException {
+    String type = series ? "series" : "movie";
+    Resp r = send("GET", CINEMETA + "/catalog/" + type + "/top/search=" + enc(title).replace("+", "%20") + ".json", null, null);
+    if (r.status() / 100 != 2) throw new IOException("Cinemeta HTTP " + r.status());
+    Map<String, Object> root = Json.obj(r.json());
+    List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
+    if (metas == null) return "";
+    int checked = 0;
+    for (Object o : metas) {
+      if (checked >= 4) break;
+      Map<String, Object> m = Json.obj(o);
+      String imdb = firstNonBlank(Json.str(m, "imdb_id"), Json.str(m, "id"));
+      if (!imdb.matches("tt\\d+")) continue;
+      int y = parseYear(m == null ? null : m.get("releaseInfo"));
+      if (year > 0 && y > 0 && Math.abs(y - year) > 1) continue;
+      checked++;
+      MetaIds ids = cinemetaIds(imdb, series);
+      if (ids != null && (tmdb ? ids.tmdb() : ids.tvdb()) == id) return imdb;
+    }
+    return "";
   }
 
   // =====================================================================================================
@@ -1070,6 +1694,8 @@ final class Trackers {
     Set<String> watchlist = new LinkedHashSet<>();
     List<String> ok = new ArrayList<>();
     List<String> problems = new ArrayList<>();
+    // Replay queued writes first so the pull below doesn't bring back something the user already changed here.
+    flushPushQueue();
 
     if (simklConnected()) {
       try {
@@ -1120,6 +1746,14 @@ final class Trackers {
       }
     }
 
+    synchronized (this) {
+      // A pull that worked proves the credentials; any other rejected write still needs a reconnect.
+      for (String name : ok) authFailed.remove(name.toLowerCase(Locale.ROOT));
+    }
+    for (String name : needsReconnect()) problems.add("reconnect " + name + " (credentials rejected)");
+    int pending = pendingPushes();
+    if (pending > 0) problems.add(pending + " tracker change" + (pending == 1 ? "" : "s") + " waiting to retry");
+
     List<Trakt.HistoryEntry> list = new ArrayList<>(history.values());
     list.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
     synchronized (this) {
@@ -1136,29 +1770,27 @@ final class Trackers {
 
   void scrobbleAll(String action, PlayerOverlay.Media m, double progress) {
     if (m == null || m.imdbId() == null || !m.imdbId().matches("tt\\d+")) return;
-    simklScrobble(action, m, progress);
     String title = m.title() != null ? m.title() : m.imdbId();
+    Trakt.Ref ref = null;
     if ("stop".equals(action) && progress >= 80.0) {
-      Trakt.Ref ref = m.isEpisode() && m.season() != null && m.episode() != null
+      ref = m.isEpisode() && m.season() != null && m.episode() != null
           ? Trakt.Ref.episode(m.imdbId(), m.season(), m.episode())
           : m.isEpisode() ? null : Trakt.Ref.movie(m.imdbId());
-      if (ref != null) {
-        mdblistPushHistory(List.of(ref), true);
-        mediaTrackerPushHistory(List.of(ref), true);
-      }
+    }
+    simklScrobble(action, m, progress, ref);
+    if (ref != null) {
+      mdblistPushHistory(List.of(ref), true);
+      mediaTrackerPushHistory(List.of(ref), true);
+      watcharrPushHistory(List.of(ref), true);
     }
     if (ryotConnected() && !get("ryot.webhookUrl").isEmpty()) {
-      sendWebhook("Ryot", get("ryot.webhookUrl"), null, false, action,
-          m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
+      sendWebhook("ryot", action, m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
     }
     if (yamtrackConnected()) {
-      sendWebhook("Yamtrack", get("yamtrack.webhookUrl"), null, false, action,
-          m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
+      sendWebhook("yamtrack", action, m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
     }
     if (webhookConnected()) {
-      sendWebhook("Webhook", get("webhook.url"), get("webhook.token"),
-          "json".equalsIgnoreCase(get("webhook.format")), action,
-          m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
+      sendWebhook("webhook", action, m.imdbId(), m.isEpisode(), title, m.season(), m.episode(), progress);
     }
   }
 
@@ -1167,22 +1799,19 @@ final class Trackers {
     simklPushHistory(refs, add);
     mdblistPushHistory(refs, add);
     mediaTrackerPushHistory(refs, add);
+    watcharrPushHistory(refs, add);
     if (add) {
       for (Trakt.Ref ref : refs) {
+        if ("show".equals(ref.type())) continue; // a Jellyfin-style play is a movie or an episode
         boolean isEp = "episode".equals(ref.type());
         String t = titleHint != null && !titleHint.isBlank() ? titleHint : ref.imdbId();
         Integer s = isEp ? ref.season() : null;
         Integer e = isEp ? ref.episode() : null;
         if (ryotConnected() && !get("ryot.webhookUrl").isEmpty()) {
-          sendWebhook("Ryot", get("ryot.webhookUrl"), null, false, "stop", ref.imdbId(), isEp, t, s, e, 100.0);
+          sendWebhook("ryot", "stop", ref.imdbId(), isEp, t, s, e, 100.0);
         }
-        if (yamtrackConnected()) {
-          sendWebhook("Yamtrack", get("yamtrack.webhookUrl"), null, false, "stop", ref.imdbId(), isEp, t, s, e, 100.0);
-        }
-        if (webhookConnected()) {
-          sendWebhook("Webhook", get("webhook.url"), get("webhook.token"),
-              "json".equalsIgnoreCase(get("webhook.format")), "stop", ref.imdbId(), isEp, t, s, e, 100.0);
-        }
+        if (yamtrackConnected()) sendWebhook("yamtrack", "stop", ref.imdbId(), isEp, t, s, e, 100.0);
+        if (webhookConnected()) sendWebhook("webhook", "stop", ref.imdbId(), isEp, t, s, e, 100.0);
       }
     }
   }
@@ -1192,6 +1821,7 @@ final class Trackers {
     simklPushWatchlist(ref, add);
     mdblistPushWatchlist(ref, add);
     mediaTrackerPushWatchlist(ref, add);
+    watcharrPushWatchlist(ref, add);
   }
 
   // =====================================================================================================
@@ -1331,6 +1961,28 @@ final class Trackers {
           if (e.getValue() instanceof String s) letterboxdImdbCache.put(e.getKey(), s);
         }
       }
+      List<Object> pq = Json.arr(m.get("pushQueue"));
+      if (pq != null) {
+        for (Object o : pq) {
+          Map<String, Object> op = Json.obj(o);
+          if (op != null && Json.str(op, "t") != null) pushQueue.add(op);
+        }
+      }
+      List<Object> af = Json.arr(m.get("authFailed"));
+      if (af != null) for (Object o : af) if (o instanceof String id) authFailed.add(id);
+      Map<String, Object> tc = Json.obj(m.get("tmdbCache"));
+      if (tc != null) {
+        for (Map.Entry<String, Object> e : tc.entrySet()) {
+          if (e.getValue() instanceof Number n) tmdbCache.put(e.getKey(), n.longValue());
+        }
+      }
+      Map<String, Object> rc = Json.obj(m.get("ryotCache"));
+      if (rc != null) {
+        for (Map.Entry<String, Object> e : rc.entrySet()) {
+          Map<String, Object> v = Json.obj(e.getValue());
+          if (v != null) ryotCache.put(e.getKey(), v);
+        }
+      }
       Long ls = Json.num(m, "lastSync");
       lastSync = ls == null ? 0 : ls;
     } catch (IOException | Json.ParseException ex) {
@@ -1354,6 +2006,11 @@ final class Trackers {
     m.put("history", hi);
     if (!letterboxdImdbCache.isEmpty()) m.put("lbCache", new LinkedHashMap<String, Object>(letterboxdImdbCache));
     m.put("lastSync", lastSync);
+    // No credentials or webhook URLs in here: queued writes name the tracker and are re-signed at send time.
+    if (!pushQueue.isEmpty()) m.put("pushQueue", new ArrayList<Object>(pushQueue));
+    if (!authFailed.isEmpty()) m.put("authFailed", new ArrayList<Object>(authFailed));
+    if (!tmdbCache.isEmpty()) m.put("tmdbCache", new LinkedHashMap<String, Object>(tmdbCache));
+    if (!ryotCache.isEmpty()) m.put("ryotCache", new LinkedHashMap<String, Object>(ryotCache));
     try {
       Files.createDirectories(stateFile.toAbsolutePath().getParent());
       Path tmp = stateFile.resolveSibling(stateFile.getFileName() + ".tmp");

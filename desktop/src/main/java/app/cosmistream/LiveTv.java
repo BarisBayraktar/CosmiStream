@@ -72,6 +72,8 @@ final class LiveTv {
   private final CosmiStream app;
   private final Path configDir;
   private final Path favFile;
+  /** "Add stream URL" entries, one URL per line (owner-only: URLs may carry credentials). */
+  private final Path customFile;
   private final PlutoTv pluto;
 
   // ---- state (EDT)
@@ -135,6 +137,7 @@ final class LiveTv {
     this.app = app;
     this.configDir = configDir;
     this.favFile = configDir.resolve("livetv_favourites.tsv");
+    this.customFile = configDir.resolve("livetv_custom.txt");
     this.pluto = new PlutoTv(configDir);
     java.util.Properties p = app.prefs;
     String s = p.getProperty("livetv.source", Src.COUNTRIES.name());
@@ -146,6 +149,7 @@ final class LiveTv {
     countryCode = p.getProperty("livetv.country", sys != null && sys.matches("[A-Z]{2}") ? sys : "US");
     categoryId = p.getProperty("livetv.category", "news");
     loadFavourites();
+    loadCustomStreams();
   }
 
   private boolean hideUnreliable() { return Boolean.parseBoolean(app.prefs.getProperty("livetv.hideUnreliable", "false")); }
@@ -598,7 +602,7 @@ final class LiveTv {
         g2.setFont(Theme.font(Font.BOLD, 14f));
         g2.setColor(Theme.TEXT);
         FontMetrics fm = g2.getFontMetrics();
-        g2.drawString(ellipsize(text, fm, w - x - 44), x, (h + fm.getAscent() - fm.getDescent()) / 2);
+        g2.drawString(ellipsize(I18n.display(text), fm, w - x - 44), x, (h + fm.getAscent() - fm.getDescent()) / 2);
         Theme.drawIcon(g2, Theme.Icon.CHEVRON_DOWN, w - 34, (h - 16) / 2.0, 16, Theme.TEXT_MUTED);
         g2.dispose();
       }
@@ -1175,9 +1179,10 @@ final class LiveTv {
         return;
       }
       dlg.dispose();
-      Channel ch = new Channel("url:" + u, "Custom Stream (" + host(u) + ")", "User", List.of("User"), null, u, null, null,
-          false, false, "", null, null, null, null);
+      Channel ch = customChannel(u);
+      customStreams.removeIf(c -> c.url().equals(u));
       customStreams.add(0, ch);
+      saveCustomStreams();
       if (src != Src.PLAYLIST) selectSource(Src.PLAYLIST);
       else showPlaylist();
       play(ch);
@@ -1821,6 +1826,7 @@ final class LiveTv {
       Font old = g2.getFont();
       g2.setFont(Theme.font(Font.BOLD, 10.5f));
       FontMetrics fm = g2.getFontMetrics();
+      text = I18n.display(text);
       int pw = fm.stringWidth(text) + 14;
       int ph = 19;
       int py = baseline - 14;
@@ -1884,7 +1890,7 @@ final class LiveTv {
       g2.setFont(Theme.font(Font.PLAIN, 11.5f));
       FontMetrics sf = g2.getFontMetrics();
       g2.setColor(Theme.TEXT_MUTED);
-      g2.drawString(ellipsize(ch.group() == null ? "Live TV" : ch.group(), sf, GUIDE_LEFT_W - cx - 16),
+      g2.drawString(ellipsize(ch.group() == null ? I18n.display("Live TV") : ch.group(), sf, GUIDE_LEFT_W - cx - 16),
           cx, y0 + h / 2 + sf.getAscent() + 2);
 
       // Right timeline strip
@@ -1906,7 +1912,7 @@ final class LiveTv {
             ? ch.info()
             : (epgGuide.isEmpty() ? "No XMLTV EPG loaded  \u00B7  Click EPG Setup above or click channel to watch live"
                 : "No schedule entries in this time window");
-        g2.drawString(ellipsize(msg, g2.getFontMetrics(), gw - 24), gx + 14, y0 + h / 2 + 5);
+        g2.drawString(ellipsize(I18n.display(msg), g2.getFontMetrics(), gw - 24), gx + 14, y0 + h / 2 + 5);
       } else {
         for (XmltvEpg.Programme p : progs) {
           long s = Math.max(winStart, p.startMs());
@@ -2074,6 +2080,32 @@ final class LiveTv {
             p[7].contains("g"), p[7].contains("n"), p.length > 8 ? p[8] : "", plutoId, null, tvgId, tvgName));
       }
     } catch (IOException ignored) {}
+  }
+
+  private Channel customChannel(String u) {
+    return new Channel("url:" + u, "Custom Stream (" + host(u) + ")", "User", List.of("User"), null, u, null, null,
+        false, false, "", null, null, null, null);
+  }
+
+  private void loadCustomStreams() {
+    if (!Files.exists(customFile)) return;
+    try {
+      for (String line : Files.readAllLines(customFile, StandardCharsets.UTF_8)) {
+        String u = line.trim();
+        if (u.startsWith("http://") || u.startsWith("https://")) customStreams.add(customChannel(u));
+      }
+    } catch (IOException ignored) {}
+  }
+
+  private void saveCustomStreams() {
+    StringBuilder sb = new StringBuilder();
+    for (Channel c : customStreams) sb.append(c.url()).append('\n');
+    try {
+      Files.createDirectories(customFile.getParent());
+      SecureFiles.writeString(customFile, sb.toString());
+    } catch (IOException ex) {
+      app.showError("Couldn't save:\n" + ex.getMessage());
+    }
   }
 
   private void saveFavourites() {

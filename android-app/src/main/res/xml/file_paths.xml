@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files shared with other apps through androidx FileProvider: Jellyfin books and downloaded APK updates. -->
+<!-- Files shared with other apps through androidx FileProvider: Jellyfin books, downloaded APK updates and downloaded videos. -->
 <paths>
     <cache-path name="books" path="jellyfin-books/" />
     <cache-path name="updates" path="updates/" />
+    <!-- Downloaded videos, handed to an external player ("Open in external player"). -->
+    <external-files-path name="downloads" path="Movies/CosmiStream/" />
+    <files-path name="downloads-internal" path="downloads/CosmiStream/" />
 </paths>

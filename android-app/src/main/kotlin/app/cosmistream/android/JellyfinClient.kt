@@ -26,8 +26,25 @@ internal data class JellyfinSession(
     val serverName: String
 )
 
-/** GET /System/Info/Public. */
-internal data class JellyfinServerInfo(val id: String, val name: String, val version: String)
+/** GET /System/Info/Public (supports Jellyfin, Emby, and Silo servers, including /emby base paths). */
+internal data class JellyfinServerInfo(
+    val id: String,
+    val name: String,
+    val version: String,
+    val productName: String = "",
+    val resolvedServer: String = ""
+) {
+    val brand: String get() {
+        val lp = productName.lowercase()
+        return when {
+            "emby" in lp -> "Emby"
+            "silo" in lp -> "Silo"
+            "jellyfin" in lp -> "Jellyfin"
+            productName.isNotBlank() -> productName
+            else -> "Media Server"
+        }
+    }
+}
 
 /** `UserData` of an item for the signed-in user. */
 internal data class JfUserData(
@@ -207,17 +224,40 @@ internal class JellyfinClient(
 
     // region connect
 
-    /** GET /System/Info/Public (no auth). Throws [JellyfinException] when [server] isn't a reachable Jellyfin server. */
+    /**
+     * GET /System/Info/Public (no auth). Works with Jellyfin, Emby, and Silo (Silo-Server/silo-server),
+     * automatically probing `/emby/System/Info/Public` if the root path fails.
+     */
     fun publicInfo(server: String): JellyfinServerInfo {
         val base = normalizeServer(server)
-        val body = request("GET", "$base/System/Info/Public", null, token = null, authCall = false)
+        return try {
+            parseServerInfo(base, request("GET", "$base/System/Info/Public", null, token = null, authCall = false))
+        } catch (firstErr: JellyfinException) {
+            if (!base.endsWith("/emby", ignoreCase = true)) {
+                val embyBase = "$base/emby"
+                try {
+                    return parseServerInfo(embyBase, request("GET", "$embyBase/System/Info/Public", null, token = null, authCall = false))
+                } catch (_: JellyfinException) {
+                    // fall through to original error
+                }
+            }
+            throw firstErr
+        }
+    }
+
+    private fun parseServerInfo(base: String, body: String): JellyfinServerInfo {
         val o = try { JSONObject(body) } catch (e: JSONException) { throw notJellyfin(e) }
         val id = str(o, "Id")
         val product = str(o, "ProductName")
-        if (id.isEmpty() || (product.isNotEmpty() && !product.contains("Jellyfin", ignoreCase = true) && !product.contains("Emby", ignoreCase = true))) {
-            throw notJellyfin(null)
-        }
-        return JellyfinServerInfo(id, str(o, "ServerName").ifEmpty { base.substringAfter("://") }, str(o, "Version"))
+        val name = str(o, "ServerName")
+        if (id.isEmpty() && name.isEmpty()) throw notJellyfin(null)
+        return JellyfinServerInfo(
+            id = id.ifEmpty { name },
+            name = name.ifEmpty { base.substringAfter("://") },
+            version = str(o, "Version"),
+            productName = product,
+            resolvedServer = base
+        )
     }
 
     /** POST /Users/AuthenticateByName. Returns a session; the password is never stored or logged. */
@@ -456,11 +496,23 @@ internal class JellyfinClient(
         return sb.toString()
     }
 
+    /** Resolves a server-relative path without doubling `/emby` when [base] already ends with `/emby`. */
+    private fun resolveRelative(base: String, path: String): String {
+        val cleanPath = if (base.endsWith("/emby", ignoreCase = true) && path.startsWith("/emby/", ignoreCase = true)) {
+            path.substring(5)
+        } else {
+            path
+        }
+        return if (cleanPath.startsWith("/")) base + cleanPath else "$base/$cleanPath"
+    }
+
     /** External subtitle URL for [stream] of [source]. */
     fun subtitleUrl(itemId: String, source: JfMediaSource, stream: JfStream): String {
         val s = requireSession()
         val delivery = stream.deliveryUrl
-        if (!delivery.isNullOrEmpty() && delivery.startsWith("/") && !delivery.contains("api_key", ignoreCase = true)) return s.server + delivery
+        if (!delivery.isNullOrEmpty() && delivery.startsWith("/") && !delivery.contains("api_key", ignoreCase = true)) {
+            return resolveRelative(s.server, delivery)
+        }
         return "${s.server}/Videos/${enc(itemId)}/${enc(source.id)}/Subtitles/${stream.index}/Stream.${subtitleFormat(stream.codec)}"
     }
 
@@ -473,8 +525,7 @@ internal class JellyfinClient(
         val u = source.transcodingUrl?.takeIf { it.isNotBlank() } ?: return null
         return when {
             u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true) -> u
-            u.startsWith("/") -> s.server + u
-            else -> s.server + "/" + u
+            else -> resolveRelative(s.server, u)
         }
     }
 
@@ -501,7 +552,7 @@ internal class JellyfinClient(
      */
     fun mpvHeaders(): List<String> {
         val t = quoteParam(requireSession().token)
-        return listOf("Authorization: MediaBrowser Token=\"$t\"", "X-Emby-Token: $t")
+        return listOf("Authorization: MediaBrowser Token=\"$t\"", "X-Emby-Authorization: MediaBrowser Token=\"$t\"", "X-Emby-Token: $t")
     }
 
     fun reportStart(itemId: String, mediaSourceId: String, playSessionId: String?, positionMs: Long, paused: Boolean,
@@ -742,7 +793,9 @@ internal class JellyfinClient(
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", userAgent)
-            conn.setRequestProperty("Authorization", authHeader(token))
+            val auth = authHeader(token)
+            conn.setRequestProperty("Authorization", auth)
+            conn.setRequestProperty("X-Emby-Authorization", auth)
             if (!token.isNullOrEmpty()) conn.setRequestProperty("X-Emby-Token", quoteParam(token))
             if (body != null || method == "POST") {
                 // A body-less POST still sends "Content-Length: 0" (some proxies reject POSTs without a length).

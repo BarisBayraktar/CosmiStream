@@ -1,0 +1,1814 @@
+# ko desktop UI strings: English<TAB>translation (\n, \t, \\ escaped). Entries in I18n.java win.
+"%s" was installed, but it doesn't provide streams,\nso it won't add anything to the Streams list.	"%s"이(가) 설치되었지만 스트림을 제공하지 않으므로\n스트림 목록에 아무것도 추가되지 않습니다.
+%.1f MB downloaded	%.1f MB 다운로드됨
+%.1f%% of %s	%2$s 중 %1$.1f%%
+%.2f copies	%.2f부
+%d add-on	애드온 %d개
+%d add-on match	일치하는 애드온 %d개
+%d add-ons	애드온 %d개
+%d add-ons match	일치하는 애드온 %d개
+%d available	%d개 사용 가능
+%d ch	%d채널
+%d channels	채널 %d개
+%d channels  ·  %d geo-blocked or part-time  ·  list by iptv-org	채널 %d개  ·  지역 차단 또는 시간제 %d개  ·  목록 제공: iptv-org
+%d channels  ·  import NewPipe / LibreTube JSON or Takeout CSV	채널 %d개  ·  NewPipe / LibreTube JSON 또는 Takeout CSV 가져오기
+%d channels  ·  list by iptv-org	채널 %d개  ·  목록 제공: iptv-org
+%d d ago	%d일 전
+%d days ago	%d일 전
+%d downloading	%d개 다운로드 중
+%d failed	%d개 실패
+%d favourite	즐겨찾기 %d개
+%d favourites	즐겨찾기 %d개
+%d finished	%d개 완료
+%d found	%d개 찾음
+%d found — pick one.	%d개 찾음 — 하나를 선택하세요.
+%d h ago	%d시간 전
+%d item	%d개 항목
+%d items	%d개 항목
+%d like	좋아요 %d개
+%d likes	좋아요 %d개
+%d min	%d분
+%d min ago	%d분 전
+%d paused	%d개 일시정지됨
+%d peer	피어 %d개
+%d peers	피어 %d개
+%d peers  ·  %d seeds  ·  ↓ %s	피어 %d개  ·  시드 %d개  ·  ↓ %s
+%d peers (%d seeds)	피어 %d개 (시드 %d개)
+%d peers · %d seeds	피어 %d개 · 시드 %d개
+%d plugin list	플러그인 목록 %d개
+%d plugin lists	플러그인 목록 %d개
+%d Season	시즌 %d개
+%d Seasons	시즌 %d개
+%d seeds · %d leechers	시드 %d개 · 리처 %d개
+%d subs	자막 %d개
+%d track	트랙 %d개
+%d tracks	트랙 %d개
+%d videos with resume positions	이어보기 위치가 있는 동영상 %d개
+%d watched	%d개 시청함
+%d%% · RESUME	%d%% · 이어서 재생
+%d/%d watched	%d/%d 시청함
+%dh %dm left	%d시간 %d분 남음
+%dm left	%d분 남음
+%s  ·  %d videos	%s  ·  동영상 %d개
+%s  ·  %d%% (Auto)	%s  ·  %d%% (자동)
+%s  ·  matches this file	%s  ·  이 파일과 일치
+%s  ·  Playing in %d s	%s  ·  %d초 후 재생
+%s  ·  preferred	%s  ·  선호
+%s %d%%: restart CosmiStream to apply	%s %d%%: 적용하려면 CosmiStream을 다시 시작하세요
+%s (%s) is gated by an anti-bot challenge	%s(%s)은(는) 봇 방지 확인으로 차단되어 있습니다
+%s (custom, x to delete)	%s (사용자 지정, x로 삭제)
+%s (switch profile)	%s (프로필 전환)
+%s as %s · Click for info	%2$s(으)로 %1$s · 클릭하여 정보 보기
+%s Auto (%d%%): restart CosmiStream to apply	%s 자동 (%d%%): 적용하려면 CosmiStream을 다시 시작하세요
+%s Custom	%s 사용자 지정
+%s dislikes (est.)	싫어요 %s개 (추정)
+%s joined %s	%s님이 %s에 참여했습니다
+%s left	%s 남음
+%s left %s	%s님이 %s에서 나갔습니다
+%s needs a quick Cloudflare check: complete it in the browser window that opened.	%s에 빠른 Cloudflare 확인이 필요합니다. 열린 브라우저 창에서 완료하세요.
+%s paused	%s님이 일시정지했습니다
+%s receiver IP address (optionally ip:port):	%s 수신기 IP 주소 (ip:port 형식도 가능):
+%s resumed	%s님이 재개했습니다
+%s seeked to %s	%s님이 %s(으)로 이동했습니다
+%s stream	%s 스트림
+%s subscribers	구독자 %s명
+%s views	조회수 %s회
+%s · %d peers (%d seeds) · ↓ %s · ↑ %s	%s · 피어 %d개 (시드 %d개) · ↓ %s · ↑ %s
+%s · %d sources	%s · 소스 %d개
+%s · Click for info	%s · 클릭하여 정보 보기
+%s · Click to open on Rotten Tomatoes	%s · 클릭하여 Rotten Tomatoes에서 열기
+%s · Direct Stream	%s · 다이렉트 스트림
+%s · Trailer	%s · 예고편
+%s · via %s	%s · %s 경유
+%s's built-in search requires VIP — use Browse to pick from free categories.	%s의 기본 검색은 VIP 전용입니다. 찾아보기에서 무료 카테고리를 선택하세요.
+(Port %d is busy, so paste the code from the sign-in page.)	(포트 %d이(가) 사용 중이므로 로그인 페이지의 코드를 붙여넣으세요.)
++ Folder	+ 폴더
++ Library	+ 라이브러리
+1. Create an app on trakt.tv	1. trakt.tv에서 앱 만들기
+1. Pick & share a room	1. 방 선택 및 공유
+2. Arm auto-join or join in-player	2. 자동 참여 설정 또는 플레이어에서 참여
+2. Redirect URI	2. 리디렉션 URI
+2026  •  Sci-Fi  •  IMDb 7.9	2026  •  SF  •  IMDb 7.9
+3. Client ID	3. 클라이언트 ID
+3. Stay in sync	3. 동기화 유지
+4. Save	4. 저장
+<html><center>Stored privately on this device.<br>Pick a built-in illustration, upload<br>a photo, or use your initial.</center></html>	<html><center>이 기기에만 비공개로 저장됩니다.<br>기본 일러스트를 고르거나, 사진을<br>업로드하거나, 이니셜을 사용하세요.</center></html>
+<html><div style='text-align:center;width:440px'>mpv is running natively on Wayland (with fractional scaling, VRR and Wayland HDR support). CosmiStream controls, tracks, online subtitles, skip intro, Watch Together and Trakt/tracker scrobbling all stay active here over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv가 Wayland에서 네이티브로 실행 중입니다(분수 배율, VRR, Wayland HDR 지원). CosmiStream 컨트롤, 트랙, 온라인 자막, 인트로 건너뛰기, 함께 보기, Trakt/트래커 스크로블링이 모두 IPC를 통해 계속 작동합니다.</div></html>
+<html><div style='text-align:center;width:440px'>mpv opened its own video window. These controls, tracks, online subtitles and stream stats still drive playback over IPC.</div></html>	<html><div style='text-align:center;width:440px'>mpv가 자체 동영상 창을 열었습니다. 이 컨트롤, 트랙, 온라인 자막, 스트림 통계는 IPC를 통해 계속 재생을 제어합니다.</div></html>
+<html><div style='text-align:center;width:440px'>VLC opened its own video window as a fallback to mpv. These controls, tracks and stream stats still drive playback.</div></html>	<html><div style='text-align:center;width:440px'>mpv 대신 VLC가 자체 동영상 창을 열었습니다. 이 컨트롤, 트랙, 스트림 통계는 계속 재생을 제어합니다.</div></html>
+<html><div style='width:440px'><b>%s</b><br><br>CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.<br><br>Only install add-ons and repositories from sources you trust.</div></html>	<html><div style='width:440px'><b>%s</b><br><br>CloudStream 플러그인과 Kodi 애드온은 CosmiStream 안에서 실행되는 서드파티 코드입니다. 계정, 설정, 파일에 접근하고 모든 서버에 연결할 수 있습니다.<br><br>신뢰할 수 있는 출처의 애드온과 저장소만 설치하세요.</div></html>
+<html><div style='width:460px'><b>Add-ons run code inside CosmiStream and can access your accounts and files. Only restore backups you made yourself or fully trust.</b><br><br>Uncheck anything you don't recognise. Plugins are downloaded again over HTTPS from the host shown.</div></html>	<html><div style='width:460px'><b>애드온은 CosmiStream 안에서 코드를 실행하며 계정과 파일에 접근할 수 있습니다. 직접 만들었거나 완전히 신뢰하는 백업만 복원하세요.</b><br><br>모르는 항목은 선택 해제하세요. 플러그인은 표시된 호스트에서 HTTPS로 다시 다운로드됩니다.</div></html>
+<html>Approve CosmiStream on trakt.tv. If this window doesn't close by itself,<br>copy the code the Trakt sign-in page shows and paste it here:</html>	<html>trakt.tv에서 CosmiStream을 승인하세요. 이 창이 자동으로 닫히지 않으면<br>Trakt 로그인 페이지에 표시된 코드를 복사해 여기에 붙여넣으세요:</html>
+<html>Open <b>%s</b> and enter PIN: <b>%s</b></html>	<html><b>%s</b>을(를) 열고 PIN을 입력하세요: <b>%s</b></html>
+A lone wanderer crosses frozen realms searching for the dragon she once rescued, uncovering a cosmic mystery behind every gate.	홀로 떠도는 방랑자가 한때 구해 준 용을 찾아 얼어붙은 세계를 가로지르며, 문마다 숨겨진 우주의 비밀을 밝혀냅니다.
+A peaceful woodland morning turns into an inventive chain of slapstick contraptions across the forest canopy.	평화로운 숲속의 아침이 숲 꼭대기를 가로지르는 기발한 슬랩스틱 장치의 연쇄로 바뀝니다.
+A profile named "%s" already exists.	"%s" 이름의 프로필이 이미 있습니다.
+A shepherdess and her loyal hound confront ancient spirits above the mist to awaken the turning of the seasons.	양치기 소녀와 충직한 개가 안개 위의 고대 정령들과 맞서며 계절의 순환을 깨웁니다.
+About	정보
+Accent Colour	강조 색상
+Access Token (filled automatically by PIN sign-in)	액세스 토큰 (PIN 로그인 시 자동 입력)
+Account	계정
+Action	액션
+Active	활성
+Active (CosmiStream JSON)  ·  %s	활성 (CosmiStream JSON)  ·  %s
+Active (Jellyfin Webhook)  ·  %s	활성 (Jellyfin 웹훅)  ·  %s
+Active guide: %d channels, %d programmes (%s)	활성 편성표: 채널 %d개, 프로그램 %d개 (%s)
+Active profile  ·  stored under ~/.config/cosmistream/	활성 프로필  ·  ~/.config/cosmistream/ 에 저장됨
+Adaptive	적응형
+Add	추가
+Add & Play	추가 후 재생
+Add a CloudStream repository above or upload a local .cs3 archive.	위에서 CloudStream 저장소를 추가하거나 로컬 .cs3 파일을 업로드하세요.
+Add a CloudStream repository?	CloudStream 저장소를 추가할까요?
+Add addon	애드온 추가
+Add CloudStream repo	CloudStream 저장소 추가
+Add CloudStream Repository	CloudStream 저장소 추가
+Add HTTPS Web Source	HTTPS 웹 소스 추가
+Add profile	프로필 추가
+Add Profile	프로필 추가
+Add Repository	저장소 추가
+Add series to your Library to see their episodes here.	라이브러리에 시리즈를 추가하면 여기에 에피소드가 표시됩니다.
+Add Source	소스 추가
+Add stream URL	스트림 URL 추가
+Add to Library	라이브러리에 추가
+Add URL	URL 추가
+Add web source	웹 소스 추가
+Add-on exited without returning any items (exit %d).	애드온이 항목을 반환하지 않고 종료되었습니다 (종료 코드 %d).
+Add-on Manager	애드온 관리자
+Add-on streams need an IMDb id, and this title has none.	애드온 스트림에는 IMDb ID가 필요하지만 이 작품에는 없습니다.
+Add-ons	애드온
+Add-ons and CloudStream plugins are not sandboxed on this system (%s). Install bubblewrap (bwrap) to isolate them from your files.	이 시스템에서는 애드온과 CloudStream 플러그인이 샌드박스되지 않습니다 (%s). 파일로부터 격리하려면 bubblewrap(bwrap)을 설치하세요.
+Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to your home folder or CosmiStream's tokens.	애드온과 CloudStream 플러그인은 bubblewrap 샌드박스에서 실행됩니다. 네트워크만 허용되며 홈 폴더나 CosmiStream 토큰에는 접근할 수 없습니다.
+Add-ons and CloudStream plugins run in a Flatpak sub-sandbox: network only, no access to your files, CosmiStream's tokens or D-Bus.	애드온과 CloudStream 플러그인은 Flatpak 하위 샌드박스에서 실행됩니다. 네트워크만 허용되며 파일, CosmiStream 토큰, D-Bus에는 접근할 수 없습니다.
+Added CloudStream repo “%s”	CloudStream 저장소 “%s” 추가됨
+Added to Downloads: %s	다운로드에 추가됨: %s
+Adding…	추가 중…
+Adults only	성인 전용
+All	전체
+All (%d)	전체 (%d)
+All categories	모든 카테고리
+All files	모든 파일
+All groups (%d)	모든 그룹 (%d)
+Already in Downloads (%s)	이미 다운로드에 있음 (%s)
+Also: Ctrl+O, drag & drop, or paste a path	또는: Ctrl+O, 드래그 앤 드롭, 경로 붙여넣기
+An ambitious inventor and a chaotic feline co-pilot attempt to launch a handmade rocket from a suburban backyard.	야심 찬 발명가와 제멋대로인 고양이 부조종사가 교외 뒷마당에서 손수 만든 로켓을 발사하려 합니다.
+An unexpected signal pulls the crew into uncharted territory.	예상치 못한 신호가 승무원들을 미지의 영역으로 이끕니다.
+Animation	애니메이션
+another address	다른 주소
+Another file of this torrent is already in Downloads. Finish or remove it first.	이 토런트의 다른 파일이 이미 다운로드에 있습니다. 먼저 완료하거나 제거하세요.
+Any movie, episode or Live TV stream you start will automatically join %s on %s	시작하는 모든 영화, 에피소드, 라이브 TV 스트림이 %2$s의 %1$s에 자동으로 참여합니다
+API Token (optional)	API 토큰 (선택 사항)
+App Icon	앱 아이콘
+Application	애플리케이션
+Application Token	애플리케이션 토큰
+Application Token (Settings -> Application Tokens)	애플리케이션 토큰 (설정 -> 애플리케이션 토큰)
+Application Updates	앱 업데이트
+Arm Auto-Join for Next Play	다음 재생 시 자동 참여 설정
+Arm the room here before hitting Play, or click Watch Together in the player top-right HUD	재생을 누르기 전에 여기서 방을 설정하거나, 플레이어 오른쪽 위 HUD에서 함께 보기를 클릭하세요
+Artwork & Keys	아트워크 및 키
+Aspect ratio	화면 비율
+At least one profile must remain	프로필이 최소 하나는 있어야 합니다
+Audio	오디오
+Audio %d	오디오 %d
+Audio & subtitles (T)	오디오 및 자막 (T)
+Audio delay	오디오 지연
+Audio delay %s	오디오 지연 %s
+Audio delay 0 ms	오디오 지연 0 ms
+Audio format	오디오 형식
+Audio only	오디오만
+Audio, subtitles & video (T)	오디오, 자막 및 비디오 (T)
+Audio: %s	오디오: %s
+Auto	자동
+Auto (local)	자동 (로컬)
+Auto (Use Settings Default)	자동 (설정 기본값 사용)
+Auto-Backup	자동 백업
+Auto-Backup Schedule	자동 백업 일정
+Auto-check Updates on Startup	시작 시 업데이트 자동 확인
+Auto-Fix Text Contrast	텍스트 대비 자동 보정
+Auto-Join on Play	재생 시 자동 참여
+Auto-load Subtitles	자막 자동 불러오기
+Auto-play Next Episode	다음 에피소드 자동 재생
+Automatic (%d%% here)	자동 (여기서는 %d%%)
+Automatically connect to this room whenever you start a video	동영상을 시작할 때마다 이 방에 자동으로 연결
+Automatically follows your device's language	기기 언어를 자동으로 따릅니다
+Automatically pause video when the CosmiStream window is minimized and resume on restore	CosmiStream 창이 최소화되면 동영상을 자동으로 일시정지하고 복원하면 재개
+Automatically save rotating snapshots (keeps last %d) · Last: %s	순환 스냅샷을 자동 저장 (최근 %d개 유지) · 마지막: %s
+Availability	시청 가능 여부
+Back	뒤로
+Back (Esc)	뒤로 (Esc)
+Back 10 s (←)	10초 뒤로 (←)
+Back to Live	라이브로 돌아가기
+Back to this month	이번 달로 돌아가기
+Background	배경
+Backup & Restore	백업 및 복원
+Backup failed:\n%s	백업 실패:\n%s
+Backup Now	지금 백업
+Backup Restored	백업 복원됨
+Backup Saved	백업 저장됨
+Bearer Token (optional)	Bearer 토큰 (선택 사항)
+Behavior when end credits begin	엔딩 크레딧이 시작될 때의 동작
+Behavior when entering "Previously on" recaps	"지난 이야기" 요약에 들어갈 때의 동작
+Behavior when entering an episode intro	에피소드 인트로에 들어갈 때의 동작
+Behind the Scenes	비하인드 신
+Best	최고
+Biography	약력
+Bloopers	NG 장면
+Born	출생
+Born %s	%s 출생
+Brightness	밝기
+Browse	찾아보기
+Browse & switch Live TV channels (G)	라이브 TV 채널 찾아보기 및 전환 (G)
+Browse and play this Kodi add-on inside CosmiStream	CosmiStream 안에서 이 Kodi 애드온 찾아보기 및 재생
+Browse and play your own Jellyfin server (LAN or remote)	내 Jellyfin 서버 찾아보기 및 재생 (LAN 또는 원격)
+Browse and play your own Jellyfin, Emby or Silo media server	내 Jellyfin, Emby 또는 Silo 미디어 서버 찾아보기 및 재생
+Browse series	시리즈 찾아보기
+Browse this Kodi repository and install add-ons inside CosmiStream	이 Kodi 저장소를 찾아보고 CosmiStream 안에서 애드온 설치
+Browse…	찾아보기…
+Buffered ahead	미리 버퍼링됨
+Buffered Frames	버퍼링된 프레임
+Buffering	버퍼링
+Buffering %d%%	버퍼링 %d%%
+Buffering %s	버퍼링 %s
+Buffering…	버퍼링 중…
+Bugs, ideas and questions	버그, 아이디어 및 질문
+Built-in (mpv)	내장 (mpv)
+Built-in (VLC)	내장 (VLC)
+Built-in Avatars	기본 아바타
+Built-in dark, OLED and light themes plus custom JSON palettes	기본 다크, OLED, 라이트 테마 및 사용자 지정 JSON 팔레트
+Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).	기본 자막 애드온: 플레이어의 온라인 자막 (설정, 자막).
+By %s	%s 제작
+Bypass	우회
+Cache size	캐시 크기
+Calendar	캘린더
+Can't write the backup to:\n%s	백업을 다음 위치에 쓸 수 없습니다:\n%s
+Can't write the backup to:\n%s\n\nIn the Flatpak, only Documents, Downloads and Videos are writable. Choose another folder.	백업을 다음 위치에 쓸 수 없습니다:\n%s\n\nFlatpak에서는 문서, 다운로드, 동영상 폴더에만 쓸 수 있습니다. 다른 폴더를 선택하세요.
+Can't write the backup to:\n%s\n\nThat folder is read-only. Choose another folder.	백업을 다음 위치에 쓸 수 없습니다:\n%s\n\n해당 폴더는 읽기 전용입니다. 다른 폴더를 선택하세요.
+Cancel	취소
+Cancel and delete the partial file	취소하고 부분 파일 삭제
+Cancel download	다운로드 취소
+Cancel downloading "%s" and delete the partial file?	"%s" 다운로드를 취소하고 부분 파일을 삭제할까요?
+Cancelling…	취소 중…
+Captions	캡션
+Card Surface	카드 표면
+Cards, settings rows & popups	카드, 설정 행 및 팝업
+Cartoons & Kids	만화 및 어린이
+Cast	출연진
+Cast controls…	캐스트 컨트롤…
+Cast to %s	%s(으)로 캐스트
+Cast to Chromecast…	Chromecast로 캐스트…
+Cast to FCast…	FCast로 캐스트…
+Casting	캐스트 중
+Casting to	캐스트 대상
+Casting to %s	%s(으)로 캐스트 중
+Catalogs	카탈로그
+Categories	카테고리
+Category:	카테고리:
+Certification	등급
+Changes the window, taskbar and Alt-Tab icon. Your desktop launcher keeps the installed icon.	창, 작업 표시줄, Alt-Tab 아이콘을 변경합니다. 데스크톱 실행 아이콘은 설치된 아이콘을 유지합니다.
+Change…	변경…
+Channel	채널
+Channel %d	채널 %d
+Channels	채널
+Chapter marks from the description	설명의 챕터 표시
+Chapters	챕터
+Check again	다시 확인
+Check CodeFloe releases automatically when CosmiStream launches	CosmiStream 실행 시 CodeFloe 릴리스 자동 확인
+Checking CodeFloe releases...	CodeFloe 릴리스 확인 중...
+Checking dependency %s…	종속성 %s 확인 중…
+Checking existing data	기존 데이터 확인 중
+Checking files	파일 확인 중
+Checking Letterboxd RSS feed…	Letterboxd RSS 피드 확인 중…
+Checking…	확인 중…
+Chinese (Traditional)	중국어 (번체)
+Choose	선택
+Choose a category	카테고리 선택
+Choose a country	국가 선택
+Choose a profile	프로필 선택
+Choose a profile photo	프로필 사진 선택
+Choose another folder.	다른 폴더를 선택하세요.
+Choose custom app icon	사용자 지정 앱 아이콘 선택
+Choose quality / server	화질 / 서버 선택
+Choose source	소스 선택
+Choose source (%s)	소스 선택 (%s)
+Choose the download folder	다운로드 폴더 선택
+Chromecasts often can't play MKV / HEVC / AC3. If the TV stays black, pick another source.	Chromecast는 MKV / HEVC / AC3를 재생하지 못하는 경우가 많습니다. TV 화면이 계속 검게 나오면 다른 소스를 선택하세요.
+Cinema	영화관
+Clear	지우기
+Clear EPG	EPG 지우기
+Clear History	기록 지우기
+Clear history	기록 지우기
+Clear Search History	검색 기록 지우기
+Click "Add CloudStream repo" (or paste a repo.json, plugins.json, or cloudstreamrepo:// link into the top search bar) to browse and download CloudStream .cs3 extensions. Built-in video extractors (Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 embeds) are always active for Kodi and pasted web links.	"CloudStream 저장소 추가"를 클릭하거나(또는 상단 검색창에 repo.json, plugins.json, cloudstreamrepo:// 링크를 붙여넣어) CloudStream .cs3 확장 프로그램을 찾아보고 다운로드하세요. 내장 동영상 추출기(Vidmoly, OK.ru, Streamtape, Doodstream, Filemoon, HLS/MP4 임베드)는 Kodi와 붙여넣은 웹 링크에 항상 활성화되어 있습니다.
+Click to mark watched	클릭하여 시청함으로 표시
+Click to open colour picker for %s	클릭하여 %s 색상 선택기 열기
+Click to reset	클릭하여 초기화
+Click to toggle watched status for Season %d	클릭하여 시즌 %d 시청 상태 전환
+Click to view streams · right-click to mark watched	클릭하여 스트림 보기 · 우클릭하여 시청함으로 표시
+Client ID	클라이언트 ID
+Client ID (create a free app at simkl.com/settings/developer/new)	클라이언트 ID (simkl.com/settings/developer/new 에서 무료 앱 만들기)
+Clip	클립
+Close	닫기
+Close (Esc)	닫기 (Esc)
+Close panel	패널 닫기
+Close streams	스트림 닫기
+Cloud Trackers	클라우드 트래커
+Cloudflare check for %s failed: %s	%s의 Cloudflare 확인 실패: %s
+Cloudflare check for %s needs Chromium, Chrome, Brave or Edge installed	%s의 Cloudflare 확인에는 Chromium, Chrome, Brave 또는 Edge가 설치되어 있어야 합니다
+Cloudflare check for %s timed out	%s의 Cloudflare 확인 시간 초과
+Cloudflare check for %s was closed before it finished	%s의 Cloudflare 확인이 완료되기 전에 닫혔습니다
+CloudStream Extension (*.cs3)	CloudStream 확장 프로그램 (*.cs3)
+CLOUDSTREAM EXTENSIONS (.CS3)	CLOUDSTREAM 확장 프로그램 (.CS3)
+CloudStream plugin	CloudStream 플러그인
+CloudStream plugin worker exited	CloudStream 플러그인 워커가 종료되었습니다
+CloudStream Repo	CloudStream 저장소
+CLOUDSTREAM REPOSITORIES (%d)	CLOUDSTREAM 저장소 (%d)
+CloudStream repository	CloudStream 저장소
+CloudStream runtime failed to start: %s	CloudStream 런타임을 시작하지 못했습니다: %s
+Collapse	접기
+Collapse sidebar (Ctrl+B)	사이드바 접기 (Ctrl+B)
+Comedy	코미디
+Command	명령
+Comments	댓글
+Community	커뮤니티
+Concurrent Frames	동시 프레임
+Configure	구성
+Configure & Install	구성 및 설치
+Configure a room below	아래에서 방을 구성하세요
+Connect	연결
+Connect & Sync	연결 및 동기화
+Connect to a server	서버에 연결
+Connect Trakt	Trakt 연결
+Connect your self-hosted Jellyfin libraries and direct streams.	자체 호스팅 Jellyfin 라이브러리와 다이렉트 스트림을 연결하세요.
+Connected	연결됨
+Connected  ·  movies, TV & anime history, watchlist & scrobbling	연결됨  ·  영화, TV 및 애니 기록, 워치리스트, 스크로블링
+Connected (GraphQL)	연결됨 (GraphQL)
+Connected (Sink webhook + GraphQL)	연결됨 (Sink 웹훅 + GraphQL)
+Connected (Sink webhook)	연결됨 (Sink 웹훅)
+Connected as %s  ·  movies, TV & anime history, watchlist & scrobbling	%s(으)로 연결됨  ·  영화, TV 및 애니 기록, 워치리스트, 스크로블링
+Connected as @%s  ·  public diary RSS sync + CSV history/watchlist import	@%s(으)로 연결됨  ·  공개 다이어리 RSS 동기화 + CSV 기록/워치리스트 가져오기
+Connected Providers	연결된 제공자
+Connected to %s	%s에 연결됨
+Connected to %s  ·  history, watchlist & scrobble	%s에 연결됨  ·  기록, 워치리스트 및 스크로블
+Connected Trackers	연결된 트래커
+Connected: %s	연결됨: %s
+Connected: %s  ·  Last sync %s  ·  %d history titles cached	연결됨: %s  ·  마지막 동기화 %s  ·  기록 작품 %d개 캐시됨
+Connecting to %s…	%s에 연결 중…
+Connecting to CodeFloe Releases…	CodeFloe 릴리스에 연결 중…
+Connecting to MediaTracker…	MediaTracker에 연결 중…
+Connecting to Pluto TV…	Pluto TV에 연결 중…
+Connecting to swarm	스웜에 연결 중
+Connecting…	연결 중…
+Connection closed by server	서버에서 연결을 종료했습니다
+Connection failed	연결 실패
+Connection lost	연결이 끊어졌습니다
+Connection lost, retrying (%d/5)	연결이 끊어져 다시 시도 중 (%d/5)
+Contains spoilers · click to show	스포일러 포함 · 클릭하여 보기
+Continue %s	%s 계속 보기
+Continue watching	계속 보기
+Continue Watching	계속 보기
+Continue watching (Jellyfin)	계속 보기 (Jellyfin)
+Continuing	방영 중
+Contrast	대비
+Contrast %.1f:1 · %s	대비 %.1f:1 · %s
+Controls Style	컨트롤 스타일
+Converting audio	오디오 변환 중
+Copied	복사됨
+Copied room invite (%s)	방 초대 복사됨 (%s)
+Copied room name: %s	방 이름 복사됨: %s
+Copied!	복사됨!
+Copy	복사
+Copy "%s" as JSON	"%s"을(를) JSON으로 복사
+Copy Command	명령 복사
+Copy download link	다운로드 링크 복사
+Copy download link (includes access key)	다운로드 링크 복사 (액세스 키 포함)
+Copy Invite	초대 복사
+Copy link	링크 복사
+Copy magnet link	마그넷 링크 복사
+Copy Room	방 복사
+Cosmic	코스믹
+CosmiStream Backup (*.json)	CosmiStream 백업 (*.json)
+CosmiStream custom theme	CosmiStream 사용자 지정 테마
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\nInstall one with your package manager (e.g. "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv", or install "vlc"), then try again.	CosmiStream은 mpv(대체로 VLC)로 스트림을 재생하지만 PATH에서 둘 다 찾을 수 없습니다.\n\n패키지 관리자로 하나를 설치한 후(예: "sudo apt install mpv", "sudo dnf install mpv",\n"sudo pacman -S mpv" 또는 "vlc" 설치) 다시 시도하세요.
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream은 Trakt를 사용하지만 Trakt의 보증이나 인증을 받지 않았습니다.
+CosmiStream v%s is available	CosmiStream v%s 사용 가능
+CosmiStream v%s is ready.	CosmiStream v%s 준비 완료.
+CosmiStream v%s is the latest release.	CosmiStream v%s이(가) 최신 릴리스입니다.
+CosmiStream · Home	CosmiStream · 홈
+Could not check for updates:\n%s	업데이트를 확인할 수 없습니다:\n%s
+Could not complete the update.	업데이트를 완료할 수 없습니다.
+Could not load %s: %s	%s을(를) 불러올 수 없습니다: %s
+Could not load playlist: %s	재생목록을 불러올 수 없습니다: %s
+Could not read image:\n%s	이미지를 읽을 수 없습니다:\n%s
+Could not read M3U file: %s	M3U 파일을 읽을 수 없습니다: %s
+Could not remove the custom app icon:\n%s	사용자 지정 앱 아이콘을 제거할 수 없습니다:\n%s
+Could not restore backup:\n%s	백업을 복원할 수 없습니다:\n%s
+Could not save custom app icon:\n%s	사용자 지정 앱 아이콘을 저장할 수 없습니다:\n%s
+Could not save custom theme:\n%s	사용자 지정 테마를 저장할 수 없습니다:\n%s
+Could not save profiles:\n%s	프로필을 저장할 수 없습니다:\n%s
+Could not save settings:\n%s	설정을 저장할 수 없습니다:\n%s
+Could not save the profile photo:\n%s	프로필 사진을 저장할 수 없습니다:\n%s
+Could not start mpv (%s) or VLC fallback (%s).	mpv(%s) 또는 대체 VLC(%s)를 시작할 수 없습니다.
+Couldn't add CloudStream repository:\n%s	CloudStream 저장소를 추가할 수 없습니다:\n%s
+Couldn't add the download:\n%s	다운로드를 추가할 수 없습니다:\n%s
+Couldn't cast to %s:	%s(으)로 캐스트할 수 없습니다:
+Couldn't create RTX VSR template:\n%s	RTX VSR 템플릿을 만들 수 없습니다:\n%s
+Couldn't download %s:\n%s	%s을(를) 다운로드할 수 없습니다:\n%s
+Couldn't download shader %s:\n%s	셰이더 %s을(를) 다운로드할 수 없습니다:\n%s
+Couldn't extract a direct playable stream from %s (the host may use an unsupported player or anti-bot protection).	%s에서 직접 재생 가능한 스트림을 추출할 수 없습니다 (호스트가 지원되지 않는 플레이어나 봇 방지 보호를 사용 중일 수 있습니다).
+Couldn't fetch repository catalog: %s	저장소 카탈로그를 가져올 수 없습니다: %s
+Couldn't find %s on Cinemeta.	Cinemeta에서 %s을(를) 찾을 수 없습니다.
+Couldn't import .cs3 extension:\n%s	.cs3 확장 프로그램을 가져올 수 없습니다:\n%s
+Couldn't import Kodi ZIP:\n%s	Kodi ZIP을 가져올 수 없습니다:\n%s
+Couldn't install %s:\n%s	%s을(를) 설치할 수 없습니다:\n%s
+Couldn't install the add-on: %s	애드온을 설치할 수 없습니다: %s
+Couldn't install yt-dlp: %s	yt-dlp를 설치할 수 없습니다: %s
+Couldn't install “%s”: %s	“%s”을(를) 설치할 수 없습니다: %s
+Couldn't load %s	%s을(를) 불러올 수 없습니다
+Couldn't load channels for %s	%s의 채널을 불러올 수 없습니다
+Couldn't load popular videos: %s	인기 동영상을 불러올 수 없습니다: %s
+Couldn't load the channel: %s	채널을 불러올 수 없습니다: %s
+Couldn't load the feed: %s	피드를 불러올 수 없습니다: %s
+Couldn't load the list: %s	목록을 불러올 수 없습니다: %s
+Couldn't load the marketplace: %s	마켓플레이스를 불러올 수 없습니다: %s
+Couldn't load the playlist: %s	재생목록을 불러올 수 없습니다: %s
+Couldn't load the video: %s	동영상을 불러올 수 없습니다: %s
+Couldn't load this photo	이 사진을 불러올 수 없습니다
+Couldn't load: %s	불러올 수 없습니다: %s
+Couldn't play %s	%s을(를) 재생할 수 없습니다
+Couldn't play from %s:\n%s	%s에서 재생할 수 없습니다:\n%s
+Couldn't play the download:\n%s	다운로드한 파일을 재생할 수 없습니다:\n%s
+Couldn't play this track	이 트랙을 재생할 수 없습니다
+Couldn't play this video:\n%s	이 동영상을 재생할 수 없습니다:\n%s
+Couldn't prepare stream: %s	스트림을 준비할 수 없습니다: %s
+Couldn't reach Cinemeta	Cinemeta에 연결할 수 없습니다
+Couldn't reach Cinemeta (%s). Showing offline open-movie samples.	Cinemeta에 연결할 수 없습니다 (%s). 오프라인 오픈 무비 샘플을 표시합니다.
+Couldn't reach Cinemeta. Showing offline open-movie samples.	Cinemeta에 연결할 수 없습니다. 오프라인 오픈 무비 샘플을 표시합니다.
+Couldn't reach Pluto TV: %s	Pluto TV에 연결할 수 없습니다: %s
+Couldn't reach: %s	연결할 수 없습니다: %s
+Couldn't read Kodi plugin output: %s	Kodi 플러그인 출력을 읽을 수 없습니다: %s
+Couldn't remove %s:\n%s	%s을(를) 제거할 수 없습니다:\n%s
+Couldn't save add-ons: %s	애드온을 저장할 수 없습니다: %s
+Couldn't save EPG file:\n%s	EPG 파일을 저장할 수 없습니다:\n%s
+Couldn't save Live TV favourites:\n%s	라이브 TV 즐겨찾기를 저장할 수 없습니다:\n%s
+Couldn't save: %s	저장할 수 없습니다: %s
+Couldn't start %s	%s을(를) 시작할 수 없습니다
+Couldn't start mpv (%s) or VLC fallback (%s)	mpv(%s) 또는 대체 VLC(%s)를 시작할 수 없습니다
+Couldn't start the external player “%s”:\n%s\n\nInstall it, or pick another player in Settings → Player.	외부 플레이어 “%s”을(를) 시작할 수 없습니다:\n%s\n\n설치하거나 설정 → 플레이어에서 다른 플레이어를 선택하세요.
+Couldn't start the Pluto TV channel:\n%s	Pluto TV 채널을 시작할 수 없습니다:\n%s
+Couldn't start the torrent:\n%s	토런트를 시작할 수 없습니다:\n%s
+Countries	국가
+cover art	커버 아트
+Cover image inside the file	파일 내부 커버 이미지
+Craft a custom CosmiStream palette with live preview and contrast verification	실시간 미리보기와 대비 검증으로 나만의 CosmiStream 팔레트 만들기
+Create app	앱 만들기
+Create Custom Theme	사용자 지정 테마 만들기
+Create Profile	프로필 만들기
+Create RTX VSR Template	RTX VSR 템플릿 만들기
+Create Simkl App	Simkl 앱 만들기
+Created RTX VSR template at %s	%s에 RTX VSR 템플릿을 만들었습니다
+CSV Files (*.csv)	CSV 파일 (*.csv)
+Curated free online documentaries covering science, history, nature, and culture.	과학, 역사, 자연, 문화를 다루는 엄선된 무료 온라인 다큐멘터리.
+Currently handled by %s. Register CosmiStream so add-on Install buttons open here.	현재 %s에서 처리합니다. 애드온 설치 버튼이 여기서 열리도록 CosmiStream을 등록하세요.
+Custom	사용자 지정
+Custom command	사용자 지정 명령
+Custom max connections	사용자 지정 최대 연결 수
+Custom Scrobble Webhook  ·  FOSS / Self-Hosted	사용자 지정 스크로블 웹훅  ·  FOSS / 자체 호스팅
+Custom Stream (%s)	사용자 지정 스트림 (%s)
+Custom Themes	사용자 지정 테마
+Custom VapourSynth / NVIDIA RTX VSR (Linux)	사용자 지정 VapourSynth / NVIDIA RTX VSR (Linux)
+Customize your profile identity, avatar picture and accent colour	프로필 정보, 아바타 사진, 강조 색상 사용자 지정
+Data Folder	데이터 폴더
+Decode / hardware pipeline override for incompatible or high-bitrate streams	호환되지 않거나 비트레이트가 높은 스트림을 위한 디코딩 / 하드웨어 파이프라인 재정의
+Default	기본값
+Default provider for movie titles, synopses, cast & artwork	영화 제목, 줄거리, 출연진, 아트워크의 기본 제공자
+Default provider for TV series, seasons & episode air dates	TV 시리즈, 시즌, 에피소드 방영일의 기본 제공자
+Default quality	기본 화질
+Delete	삭제
+Delete "%s" from disk?	디스크에서 "%s"을(를) 삭제할까요?
+Delete file	파일 삭제
+Delete Profile	프로필 삭제
+Delete profile	프로필 삭제
+Delete the profile "%s"? Its photo and colour will be removed.	"%s" 프로필을 삭제할까요? 사진과 색상도 제거됩니다.
+Delete the uploaded icon from this device	이 기기에서 업로드한 아이콘 삭제
+Delete this profile	이 프로필 삭제
+Dependencies not installed (declined).	종속성이 설치되지 않았습니다 (거부됨).
+Description	설명
+Description:	설명:
+Desktop	데스크톱
+Desktop app	데스크톱 앱
+Desktop UI	데스크톱 UI
+Desktop UI restored	데스크톱 UI 복원됨
+Details	세부 정보
+Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).	기기 코드 로그인, 스크로블링, 시청 기록, 워치리스트, 다음 볼 항목 (설정, 트래커).
+Died	사망
+Died %s	%s 사망
+Direct	직접
+Direct (HTTP) downloads run %d at a time; the rest wait in the queue and unfinished ones resume when CosmiStream starts	직접(HTTP) 다운로드는 한 번에 %d개씩 실행됩니다. 나머지는 대기열에서 기다리며, 완료되지 않은 항목은 CosmiStream 시작 시 재개됩니다
+Direct CloudStream plugins.json list	직접 CloudStream plugins.json 목록
+Direct HTTP	직접 HTTP
+Direct play	직접 재생
+Direct play (api_key)	직접 재생 (api_key)
+Direct stream	다이렉트 스트림
+Disabled	사용 안 함
+Disarm	해제
+DISC %d	디스크 %d
+Disconnect	연결 해제
+Disconnected	연결 끊김
+Display	디스플레이
+Display individual episode ratings inside season episode lists	시즌 에피소드 목록에 개별 에피소드 평점 표시
+Display Name	표시 이름
+Docs	문서
+Documentaries	다큐멘터리
+Documents	문서
+Done	완료
+Done editing	편집 완료
+Down	다운
+Download	다운로드
+Download %s	%s 다운로드
+Download & open	다운로드 후 열기
+Download episode	에피소드 다운로드
+Download Folder	다운로드 폴더
+Download folder and seeding	다운로드 폴더 및 시딩
+Download for offline viewing	오프라인 시청용으로 다운로드
+Download for offline viewing (D)	오프라인 시청용으로 다운로드 (D)
+Download in browser	브라우저에서 다운로드
+Download link copied	다운로드 링크 복사됨
+Download the official yt-dlp release (checksum-verified) into %s	공식 yt-dlp 릴리스(체크섬 검증됨)를 %s에 다운로드
+Download with torrent client	토런트 클라이언트로 다운로드
+Downloaded	다운로드됨
+Downloaded %s (.cs3)	%s 다운로드됨 (.cs3)
+Downloaded & activated %s	%s 다운로드 및 활성화됨
+Downloading	다운로드 중
+Downloading %s	%s 다운로드 중
+Downloading %s…	%s 다운로드 중…
+Downloading add-on ZIP…	애드온 ZIP 다운로드 중…
+Downloading audio (%d/2)	오디오 다운로드 중 (%d/2)
+Downloading yt-dlp…	yt-dlp 다운로드 중…
+Downloading…	다운로드 중…
+Downloads	다운로드
+Download…	다운로드…
+Dune: Part Three	듄: 파트 3
+Edit	편집
+Edit profile	프로필 편집
+Edit Profile	프로필 편집
+Edit profiles	프로필 편집
+Edit this profile	이 프로필 편집
+Embed chapters	챕터 삽입
+Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	CosmiStream 안에 삽입(X11 / XWayland)하거나 전체 IPC 컨트롤과 함께 Wayland에서 mpv를 네이티브로 실행
+Embed subtitles	자막 삽입
+Embed thumbnail	썸네일 삽입
+Embedded (mpv --wid)	삽입 (mpv --wid)
+embedded ZIP in backup	백업에 포함된 ZIP
+Embedding subtitles / chapters / thumbnail	자막 / 챕터 / 썸네일 삽입 중
+Empty folder	빈 폴더
+Enable / disable	사용 / 사용 안 함
+Enable VapourSynth Filter	VapourSynth 필터 사용
+Enabled	사용
+Endcards / credits	엔드카드 / 크레딧
+Ended	종영
+Enrich add-on catalogs with TMDB translations, cast & ratings	TMDB 번역, 출연진, 평점으로 애드온 카탈로그 보강
+Enrichment	정보 보강
+Enter code instead	대신 코드 입력
+Enter IP…	IP 입력…
+Enter your Simkl Client ID and click "Get PIN" (or paste an Access Token).	Simkl 클라이언트 ID를 입력하고 "PIN 받기"를 클릭하세요 (또는 액세스 토큰 붙여넣기).
+Enter your username	사용자 이름 입력
+EPG Active	EPG 활성
+EPG error: %s	EPG 오류: %s
+EPG file is too large (max 512 MB).	EPG 파일이 너무 큽니다 (최대 512 MB).
+EPG Setup	EPG 설정
+EPG: %d channels  ·  %d programmes	EPG: 채널 %d개  ·  프로그램 %d개
+EPG: %d channels  ·  %d programmes (%s)	EPG: 채널 %d개  ·  프로그램 %d개 (%s)
+Episode %d	에피소드 %d
+Episodes	에피소드
+Equalizer	이퀄라이저
+Error: %s	오류: %s
+Escape key exit full screen	Esc 키로 전체 화면 종료
+Everyone in the same room stays synced across PC, Android and Android TV	같은 방에 있는 모든 사람이 PC, Android, Android TV에서 동기화됩니다
+Excellent	매우 좋음
+exit code %d	종료 코드 %d
+Exit CosmiStream when closing the window (off minimizes to keep downloads & playback running)	창을 닫으면 CosmiStream 종료 (끄면 최소화되어 다운로드와 재생이 계속됨)
+Exit Fullscreen	전체 화면 종료
+Exit fullscreen	전체 화면 종료
+Exit fullscreen (F / Esc)	전체 화면 종료 (F / Esc)
+Exit Picture-in-Picture (P)	PIP 종료 (P)
+Exit video fullscreen (F / Esc)	동영상 전체 화면 종료 (F / Esc)
+Expand sidebar (Ctrl+B)	사이드바 펼치기 (Ctrl+B)
+Export	내보내기
+Export Active Theme	현재 테마 내보내기
+Export Backup	백업 내보내기
+Export CosmiStream Backup	CosmiStream 백업 내보내기
+Exported backup to:\n%s	백업을 내보냈습니다:\n%s
+Exported backup to:\n%s\n\nKeep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	백업을 내보냈습니다:\n%s\n\n이 파일은 비공개로 보관하세요. 애드온 구성이 들어 있습니다(애드온 URL에 디브리드 / API 키가 포함될 수 있음). 내 사용자만 읽을 수 있도록 저장되었습니다.
+Expose local streaming server over HTTPS for remote / LAN clients	원격 / LAN 클라이언트를 위해 로컬 스트리밍 서버를 HTTPS로 공개
+External Kodi	외부 Kodi
+External player	외부 플레이어
+External Player	외부 플레이어
+Extra, on top of the zoom	확대/축소에 추가
+Extracting %s…	%s 추출 중…
+Extracting video stream…	동영상 스트림 추출 중…
+Failed	실패
+Fair	보통
+Fall back to original/English backdrops when localized artwork is missing	현지화된 아트워크가 없으면 원본/영어 배경 이미지 사용
+Fallback: open this add-on in external Kodi desktop app	대체: 외부 Kodi 데스크톱 앱에서 이 애드온 열기
+Fantasy	판타지
+Fast	빠름
+Favourites	즐겨찾기
+FEATURED  ·  %d / %d	추천  ·  %d / %d
+Featured titles	추천 작품
+Featurette	특집 영상
+Feedback	피드백
+Fetching add-on catalog from %s…	%s에서 애드온 카탈로그를 가져오는 중…
+Fetching checksums…	체크섬 가져오는 중…
+Fetching CloudStream plugins.json catalog…	CloudStream plugins.json 카탈로그 가져오는 중…
+Fetching metadata	메타데이터 가져오는 중
+Fetching torrent info from %d peer...	피어 %d개에서 토런트 정보를 가져오는 중...
+Fetching torrent info from %d peers...	피어 %d개에서 토런트 정보를 가져오는 중...
+Fetching torrent metadata	토런트 메타데이터 가져오는 중
+ffmpeg isn't installed: CosmiStream will download a single-file format instead (often 360p) and can't convert or embed anything. Install ffmpeg for full quality.	ffmpeg가 설치되어 있지 않습니다. CosmiStream은 대신 단일 파일 형식(주로 360p)을 다운로드하며 변환이나 삽입을 할 수 없습니다. 최고 화질을 원하면 ffmpeg를 설치하세요.
+File	파일
+File name	파일 이름
+File not found:\n%s	파일을 찾을 수 없습니다:\n%s
+Filesystem	파일 시스템
+Filler tangent	필러 / 여담
+Filmography	필모그래피
+Filter by channel group	채널 그룹으로 필터
+Filter channels…	채널 필터…
+Filter files…	파일 필터…
+Filter items in this list	이 목록의 항목 필터
+Filter streams by add-on	애드온별 스트림 필터
+Find official streaming availability across supported services.	지원되는 서비스에서 공식 스트리밍 제공 여부를 확인합니다.
+Finding peers and fetching torrent metadata...	피어를 찾고 토런트 메타데이터를 가져오는 중...
+Finding peers...	피어 찾는 중...
+Finding peers…	피어 찾는 중…
+Finish Installation	설치 완료
+Finished	완료됨
+Finished, seeding	완료됨, 시딩 중
+Folder	폴더
+Folder path	폴더 경로
+For children 7 and older	7세 이상 어린이용
+For “Audio only” (converted with ffmpeg)	“오디오만”용 (ffmpeg로 변환)
+Forget the Local files row and resume positions of %s (files stay on disk)	%s의 로컬 파일 행과 이어보기 위치 삭제 (파일은 디스크에 유지됨)
+Forward 10 s (→)	10초 앞으로 (→)
+FOSS & Self-Hosted Trackers	FOSS 및 자체 호스팅 트래커
+Found	찾음
+Found %s (%s %s)	%s 찾음 (%s %s)
+Found %s (%s)	%s 찾음 (%s)
+Found: downloads can merge best video + audio, convert audio and embed extras	찾음: 다운로드 시 최고 화질 비디오 + 오디오 병합, 오디오 변환, 부가 요소 삽입 가능
+Frame buffer depth passed to mpv's VapourSynth bridge (4 is balanced for 2x VSR)	mpv의 VapourSynth 브리지에 전달되는 프레임 버퍼 깊이 (2배 VSR에는 4가 적당)
+Free ad-supported cartoons and kids' content with multi-language support.	다국어를 지원하는 광고 기반 무료 만화 및 어린이 콘텐츠.
+Free ad-supported movies and TV series with multi-language support.	다국어를 지원하는 광고 기반 무료 영화 및 TV 시리즈.
+Free broadcasts, M3U playlists & Electronic Program Guide (EPG)	무료 방송, M3U 재생목록 및 전자 프로그램 가이드(EPG)
+Free global live television streams, news broadcasts, radio, and public webcams.	전 세계 무료 라이브 TV 스트림, 뉴스 방송, 라디오, 공개 웹캠.
+From Cinemeta	Cinemeta에서
+From start	처음부터
+From the app page (no secret needed)	앱 페이지에서 (시크릿 필요 없음)
+From your Jellyfin	내 Jellyfin에서
+Full historical import (from letterboxd.com/settings/data/)	전체 기록 가져오기 (letterboxd.com/settings/data/ 에서)
+Fullscreen	전체 화면
+Fullscreen (F)	전체 화면 (F)
+Fullscreen video (F)	동영상 전체 화면 (F)
+General audiences	전체 관람가
+Generate nvidia_rtx_vsr.vpy template for NVIDIA Maxine VFX SDK / vs-nvvsr	NVIDIA Maxine VFX SDK / vs-nvvsr용 nvidia_rtx_vsr.vpy 템플릿 생성
+Geo	지역
+Get API Key	API 키 받기
+Get PIN	PIN 받기
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites.	일부 스트리밍 사이트 연결을 끊는 ISP 호스트 이름(SNI) 차단을 우회합니다.
+GNU/Linux Backend	GNU/Linux 백엔드
+Good	좋음
+Grid	그리드
+Hardware-accelerated decoding	하드웨어 가속 디코딩
+HDR Negotiation Policy	HDR 협상 정책
+Hide geo-blocked & part-time	지역 차단 및 시간제 채널 숨기기
+Hide hidden	숨김 항목 숨기기
+Hide watched	시청한 항목 숨기기
+Hide What I'm Watching	시청 중인 항목 숨기기
+Highest quality up to this resolution	이 해상도까지 최고 화질
+Highest resolution to stream (“Auto” in the player)	스트리밍 최대 해상도 (플레이어의 “자동”)
+History	기록
+How It Works	작동 방식
+How matching works	일치 방식
+How often automatic local backups run on launch	실행 시 자동 로컬 백업 주기
+Images (%s)	이미지 (%s)
+IMDb rating	IMDb 평점
+Import	가져오기
+Import a CosmiStream backup exported from Desktop or Android / Android TV	데스크톱 또는 Android / Android TV에서 내보낸 CosmiStream 백업 가져오기
+Import a Kodi add-on or Kodi repository .zip file	Kodi 애드온 또는 Kodi 저장소 .zip 파일 가져오기
+Import a local .m3u or .m3u8 playlist file	로컬 .m3u 또는 .m3u8 재생목록 파일 가져오기
+Import a local CloudStream .cs3 extension archive	로컬 CloudStream .cs3 확장 프로그램 파일 가져오기
+Import JSON	JSON 가져오기
+Import subscriptions…	구독 가져오기…
+Import Theme JSON	테마 JSON 가져오기
+Import watched/diary CSV	시청/다이어리 CSV 가져오기
+Import watchlist CSV	워치리스트 CSV 가져오기
+Import YouTube subscriptions	YouTube 구독 가져오기
+Imported %d film into Library.	영화 %d편을 라이브러리로 가져왔습니다.
+Imported %d films into Library.	영화 %d편을 라이브러리로 가져왔습니다.
+Imported %d new subscription (%d channels in the file).	새 구독 %d개를 가져왔습니다 (파일에 채널 %d개).
+Imported %d new subscriptions (%d channels in the file).	새 구독 %d개를 가져왔습니다 (파일에 채널 %d개).
+Imported CloudStream extension “%s”	CloudStream 확장 프로그램 “%s” 가져옴
+Importing %s…	%s 가져오는 중…
+In a neon-drenched Amsterdam under siege by synthetic machines, a group of scientists race to rewrite a crucial memory.	합성 기계들에 포위된 네온빛 암스테르담에서, 과학자들이 결정적인 기억을 다시 쓰기 위해 시간과 싸웁니다.
+In Downloads	다운로드에 있음
+In Library	라이브러리에 있음
+In order: %s	순서: %s
+In order: %s  (system language, then English)	순서: %s  (시스템 언어, 그다음 영어)
+In Watch later	나중에 볼 동영상에 있음
+In your Library (click to remove)	라이브러리에 있음 (클릭하여 제거)
+Input	입력
+Inside a forgotten orbital power plant, an intruder must outsmart autonomous guardians before the core collapses.	잊혀진 궤도 발전소 안에서 침입자는 노심이 붕괴하기 전에 자율 경비 로봇들을 따돌려야 합니다.
+Inside CosmiStream (X11 / XWayland)	CosmiStream 내부 (X11 / XWayland)
+Install	설치
+Install & Open	설치 후 열기
+Install .cs3	.cs3 설치
+Install a CloudStream .cs3 extension?	CloudStream .cs3 확장 프로그램을 설치할까요?
+Install a Kodi add-on ZIP?	Kodi 애드온 ZIP을 설치할까요?
+Install failed: %s	설치 실패: %s
+Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)	카탈로그, 스트림, 자막 애드온 설치 또는 전환 (Stremio 애드온 프로토콜)
+Install own copy	내 사본 설치
+Install the Kodi add-on “%s”?	Kodi 애드온 “%s”을(를) 설치할까요?
+Install Update	업데이트 설치
+Install yt-dlp	yt-dlp 설치
+Install yt-dlp to look for them (Settings › YouTube)	찾으려면 yt-dlp를 설치하세요 (설정 › YouTube)
+Installed	설치됨
+Installed %s	%s 설치됨
+Installed %s in CosmiStream	CosmiStream에 %s 설치됨
+Installed Subtitle Add-ons	설치된 자막 애드온
+Installed yt-dlp %s	yt-dlp %s 설치됨
+Installing %s	%s 설치 중
+Installing %s and dependencies…	%s 및 종속성 설치 중…
+Installing dependency %s…	종속성 %s 설치 중…
+Installing Flatpak package…	Flatpak 패키지 설치 중…
+Installing...	설치 중...
+Installing…	설치 중…
+Integrations	연동
+Interaction reminder	상호작용 알림
+Interface	인터페이스
+Interface Zoom	인터페이스 확대/축소
+Intro skipped	인트로 건너뜀
+Intro, recap & credits timestamps with chapter fallback.	챕터 대체를 포함한 인트로, 요약, 크레딧 타임스탬프.
+Invalid Kodi add-on ID	잘못된 Kodi 애드온 ID
+Invalid Kodi add-on id.	잘못된 Kodi 애드온 ID입니다.
+Invalid theme JSON:\n%s	잘못된 테마 JSON:\n%s
+iptv-org: Science	iptv-org: 과학
+Isolated	격리됨
+Jellyfin / Emby / Silo Server	Jellyfin / Emby / Silo 서버
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin이 로그인을 거부했습니다 (세션 만료?). 설정 → Jellyfin에서 다시 로그인하세요.
+Jellyfin Sink Webhook URL (Settings -> Integrations -> Create Sink)	Jellyfin Sink 웹훅 URL (설정 -> 연동 -> Sink 만들기)
+Jellyfin Webhook (Yamtrack / Ryot / compatible)	Jellyfin 웹훅 (Yamtrack / Ryot / 호환)
+Jellyfin Webhook URL (from Yamtrack -> Integrations -> Jellyfin)	Jellyfin 웹훅 URL (Yamtrack -> 연동 -> Jellyfin 에서)
+Join Room	방 참여
+Joined Watch Together: %s	함께 보기 참여함: %s
+Jump back to Live edge (L)	라이브 지점으로 돌아가기 (L)
+just now	방금
+Keep sharing finished torrent downloads until CosmiStream quits	CosmiStream을 종료할 때까지 완료된 토런트 다운로드 계속 공유
+Kodi add-on (no ZIP)	Kodi 애드온 (ZIP 없음)
+Kodi add-on (ZIP)	Kodi 애드온 (ZIP)
+Kodi add-on timed out after %ds.	Kodi 애드온이 %d초 후 시간 초과되었습니다.
+Kodi Add-on ZIP (*.zip)	Kodi 애드온 ZIP (*.zip)
+Kodi Add-ons	Kodi 애드온
+KODI ADD-ONS	KODI 애드온
+Kodi add-ons & CloudStream plugins	Kodi 애드온 및 CloudStream 플러그인
+Kodi plugin failed to run.	Kodi 플러그인을 실행하지 못했습니다.
+Kodi Repo	Kodi 저장소
+Kodi repository (%s) · install a video plugin inside CosmiStream	Kodi 저장소 (%s) · CosmiStream 안에서 동영상 플러그인 설치
+Language	언어
+Languages	언어
+Last sync %s	마지막 동기화 %s
+Last sync %s  ·  %d change waiting to upload	마지막 동기화 %s  ·  업로드 대기 중인 변경 사항 %d개
+Last sync %s  ·  %d changes waiting to upload	마지막 동기화 %s  ·  업로드 대기 중인 변경 사항 %d개
+Later	나중에
+Latest in %s	%s 최신
+Layout	레이아웃
+Leave Room	방 나가기
+Left Watch Together room	함께 보기 방에서 나갔습니다
+Letterboxd username (e.g. johndoe)	Letterboxd 사용자 이름 (예: johndoe)
+Letterboxd Username (syncs your public diary RSS feed into Library)	Letterboxd 사용자 이름 (공개 다이어리 RSS 피드를 라이브러리에 동기화)
+Libraries: %s	라이브러리: %s
+Library  ·  Streams  ·  Music  ·  Photos  ·  Books	라이브러리  ·  스트림  ·  음악  ·  사진  ·  도서
+Libre software (GPLv3+), developed on CodeFloe	자유 소프트웨어 (GPLv3+), CodeFloe에서 개발
+libtorrent peer connection limits, swarm connect boost and timeouts	libtorrent 피어 연결 제한, 스웜 연결 부스트 및 시간 제한
+Lightweight self-hosted watched list — syncs watched & planned items	가벼운 자체 호스팅 시청 목록 — 시청함 및 볼 예정 항목 동기화
+Linux desktop	Linux 데스크톱
+List	목록
+Live	라이브
+Live HLS Test	라이브 HLS 테스트
+Live Preview	실시간 미리보기
+Live preview studio with presets, contrast checker & custom colors	프리셋, 대비 검사기, 사용자 지정 색상을 갖춘 실시간 미리보기 스튜디오
+Live stream	라이브 스트림
+Live TV & Webcams	라이브 TV 및 웹캠
+Load	불러오기
+Load %d more	%d개 더 불러오기
+Load an M3U playlist URL or upload an .m3u file above.	위에서 M3U 재생목록 URL을 불러오거나 .m3u 파일을 업로드하세요.
+Load an XMLTV .xml or .xml.gz guide to show Now Playing, progress bars, and upcoming schedules.	XMLTV .xml 또는 .xml.gz 편성표를 불러와 현재 방송, 진행률 표시줄, 예정 편성을 표시하세요.
+Load an XMLTV EPG URL or upload a .xml / .xml.gz guide	XMLTV EPG URL을 불러오거나 .xml / .xml.gz 편성표 업로드
+Load EPG URL	EPG URL 불러오기
+Load the best match in your first language when the stream has none in your languages	스트림에 내 언어가 없으면 첫 번째 언어로 가장 잘 맞는 자막 불러오기
+Loaded %d channels from %s.	%2$s에서 채널 %1$d개를 불러왔습니다.
+Loaded %d channels.	채널 %d개를 불러왔습니다.
+Loading	불러오는 중
+Loading %d channel feeds…	채널 피드 %d개 불러오는 중…
+Loading %d channel feed…	채널 피드 %d개 불러오는 중…
+Loading %s	%s 불러오는 중
+Loading %s…	%s 불러오는 중…
+Loading add-ons…	애드온 불러오는 중…
+Loading biography and filmography…	약력 및 필모그래피 불러오는 중…
+Loading catalog from Cinemeta...	Cinemeta에서 카탈로그 불러오는 중...
+Loading categories…	카테고리 불러오는 중…
+Loading channels…	채널 불러오는 중…
+Loading channel…	채널 불러오는 중…
+Loading countries…	국가 불러오는 중…
+Loading EPG…	EPG 불러오는 중…
+Loading episodes…	에피소드 불러오는 중…
+Loading from Jellyfin…	Jellyfin에서 불러오는 중…
+Loading libraries…	라이브러리 불러오는 중…
+Loading more episodes…	에피소드 더 불러오는 중…
+Loading playlist…	재생목록 불러오는 중…
+Loading tracks…	트랙 불러오는 중…
+Loading XMLTV TV Guide…	XMLTV TV 편성표 불러오는 중…
+Loading “%s”…	“%s” 불러오는 중…
+Loading…	불러오는 중…
+Local .cs3	로컬 .cs3
+Local CloudStream .cs3 extension	로컬 CloudStream .cs3 확장 프로그램
+Local file	로컬 파일
+Local Files	로컬 파일
+Local files	로컬 파일
+Local files history cleared for %s	%s의 로컬 파일 기록이 삭제되었습니다
+Local profile  ·  %d profile	로컬 프로필  ·  프로필 %d개
+Local profile  ·  %d profiles	로컬 프로필  ·  프로필 %d개
+Local stream	로컬 스트림
+Local streaming server, torrent cache, peer profile and transcode options	로컬 스트리밍 서버, 토런트 캐시, 피어 프로필, 트랜스코딩 옵션
+Low	낮음
+M3U Playlists (*.m3u, *.m3u8)	M3U 재생목록 (*.m3u, *.m3u8)
+macOS mirrors over AirPlay, not Miracast:\nopen Control Center → Screen Mirroring and pick your TV.	macOS는 Miracast가 아닌 AirPlay로 미러링합니다:\n제어 센터 → 화면 미러링을 열고 TV를 선택하세요.
+Made an add-on? Submit it on stremio-addons.net	애드온을 만드셨나요? stremio-addons.net에 제출하세요
+Magnet link	마그넷 링크
+Magnet link copied	마그넷 링크 복사됨
+Main app canvas backdrop	앱 메인 캔버스 배경
+Manage	관리
+Manage profiles	프로필 관리
+Manage Profiles	프로필 관리
+Mark %s unwatched	%s 안 본 것으로 표시
+Mark %s watched	%s 시청함으로 표시
+Mark all of %s watched	%s 전체를 시청함으로 표시
+Mark as unwatched	안 본 것으로 표시
+Mark as watched	시청함으로 표시
+Mark episode unwatched	에피소드를 안 본 것으로 표시
+Mark episode watched	에피소드를 시청함으로 표시
+Mark watched	시청함으로 표시
+Marketplace	마켓플레이스
+Mature audiences only	성인 관람가
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	토런트 스트리밍 캐시와 mpv 미리 읽기 버퍼의 최대 디스크 사용량
+Maximum simultaneous peer connections for Custom torrent profile	사용자 지정 토런트 프로필의 최대 동시 피어 연결 수
+MDBList API key	MDBList API 키
+MDBList API Key:	MDBList API 키:
+MDBList Multi-Source Ratings	MDBList 다중 소스 평점
+Media	미디어
+Media Server	미디어 서버
+Merging video and audio	비디오와 오디오 병합 중
+Message	메시지
+Metadata	메타데이터
+Metadata API Keys (Stored Locally)	메타데이터 API 키 (로컬에 저장)
+Metadata Language	메타데이터 언어
+Metadata: %s  ·  %s	메타데이터: %s  ·  %s
+Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	Linux에서 Miracast 미러링을 하려면 GNOME Network Displays가 필요합니다.\n\nFlathub(org.gnome.NetworkDisplays) 또는 배포판에서 설치한 후 다시 시도하세요.
+Mirror %d	미러 %d
+Missing	없음
+More	더 보기
+More from %s	%s의 다른 작품
+More info	자세한 정보
+More Like This	비슷한 작품
+Most-viewed uploads of this week mentioning “%s” (YouTube no longer offers a Trending feed).	이번 주 “%s”을(를) 언급한 조회수 높은 업로드 (YouTube는 더 이상 인기 급상승 피드를 제공하지 않습니다).
+Movie	영화
+Movie Details	영화 세부 정보
+Movies	영화
+Movies & Series	영화 및 시리즈
+Movies (%d)	영화 (%d)
+Movies and episodes with IMDb ids (add-on streams, downloads, Jellyfin) report play / pause / stop	IMDb ID가 있는 영화와 에피소드(애드온 스트림, 다운로드, Jellyfin)는 재생 / 일시정지 / 정지를 보고합니다
+Movies, TV shows & anime tracker with PIN sign-in, two-way history & scrobbling	PIN 로그인, 양방향 기록 및 스크로블링을 지원하는 영화, TV, 애니 트래커
+mpv / VLC not found	mpv / VLC를 찾을 수 없음
+mpv failed — trying VLC fallback…	mpv 실패 — 대체 VLC 시도 중…
+mpv VapourSynth Support	mpv VapourSynth 지원
+Music	음악
+Mute	음소거
+Mute (M)	음소거 (M)
+Muted	음소거됨
+My Cosmic Theme	나의 코스믹 테마
+My playlist	내 재생목록
+Name	이름
+Name and avatar	이름 및 아바타
+Names can be at most 32 characters.	이름은 최대 32자까지 가능합니다.
+Names cannot contain slashes or control characters.	이름에 슬래시나 제어 문자를 사용할 수 없습니다.
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	네이티브 HDR10/DV/HLG 출력, HDR10 대체 또는 SDR 톤 매핑
+Native Wayland window (HDR / VRR)	네이티브 Wayland 창 (HDR / VRR)
+Navigate to the folder you want to use	사용할 폴더로 이동하세요
+Navigation Layout	탐색 레이아웃
+Navigation rail & side drawers	탐색 레일 및 사이드 서랍
+Needs ffmpeg (not found)	ffmpeg 필요 (찾을 수 없음)
+NEEDS SETUP	설정 필요
+Neither mpv nor vlc is installed (required for music playback)	mpv와 vlc가 모두 설치되어 있지 않습니다 (음악 재생에 필요)
+Network	네트워크
+Network error	네트워크 오류
+Never	안 함
+New alliances form as the countdown accelerates toward the core.	카운트다운이 노심을 향해 빨라지면서 새로운 동맹이 결성됩니다.
+New Profile	새 프로필
+New releases	신작
+NewPipe / LibreTube JSON export or Google Takeout subscriptions.csv	NewPipe / LibreTube JSON 내보내기 또는 Google Takeout subscriptions.csv
+Next	다음
+Next %s: %s	다음 %s: %s
+Next channel (PgUp / N)	다음 채널 (PgUp / N)
+Next Episode	다음 에피소드
+Next up	다음 볼 항목
+Next: %s	다음: %s
+No	아니요
+No %s receivers found. Same Wi-Fi? Or enter the IP address.	%s 수신기를 찾을 수 없습니다. 같은 Wi-Fi에 연결되어 있나요? 또는 IP 주소를 입력하세요.
+No add-ons match this filter.	이 필터와 일치하는 애드온이 없습니다.
+No additional trackers connected	연결된 추가 트래커 없음
+No app is set up to open this link.\n\nIt was copied to the clipboard instead.	이 링크를 열도록 설정된 앱이 없습니다.\n\n대신 클립보드에 복사했습니다.
+No audio	오디오 없음
+No biography available.	약력 정보가 없습니다.
+No caching	캐시 안 함
+No channels found in %s.	%s에서 채널을 찾을 수 없습니다.
+No channels found in that playlist.	해당 재생목록에서 채널을 찾을 수 없습니다.
+No channels found.	채널을 찾을 수 없습니다.
+No channels in this list.	이 목록에 채널이 없습니다.
+No channels or shows match your filter.	필터와 일치하는 채널이나 프로그램이 없습니다.
+No channels.	채널이 없습니다.
+No CloudStream extensions match this filter.	이 필터와 일치하는 CloudStream 확장 프로그램이 없습니다.
+No CloudStream repositories added yet	아직 추가된 CloudStream 저장소가 없습니다
+No description.	설명이 없습니다.
+No direct match for "%s" · browse inside CosmiStream	"%s"에 대한 직접 일치 항목 없음 · CosmiStream 안에서 찾아보기
+No direct match on %s for "%s"	%s에서 "%s"에 대한 직접 일치 항목 없음
+No direct streams found from %s for "%s".	%s에서 "%s"에 대한 다이렉트 스트림을 찾을 수 없습니다.
+No downloads here	여기에 다운로드가 없습니다
+No episodes found.	에피소드를 찾을 수 없습니다.
+No episodes in this season.	이 시즌에 에피소드가 없습니다.
+No episodes on this day.	이날에는 에피소드가 없습니다.
+No external player command is set.\n\nSet one in Settings → Player → Command.	외부 플레이어 명령이 설정되지 않았습니다.\n\n설정 → 플레이어 → 명령에서 설정하세요.
+No history yet. Videos you play appear here (stored only on this computer).	아직 기록이 없습니다. 재생한 동영상이 여기에 표시됩니다 (이 컴퓨터에만 저장됨).
+No items returned	반환된 항목 없음
+No libraries are shared with this user.	이 사용자와 공유된 라이브러리가 없습니다.
+No libraries shared with this user	이 사용자와 공유된 라이브러리 없음
+No mainUrl found in %s (.cs3)	%s (.cs3)에서 mainUrl을 찾을 수 없습니다
+No matching items	일치하는 항목 없음
+No new releases in your Library (episodes from the last %d days, movies from this or last year).	라이브러리에 신작이 없습니다 (최근 %d일 내 에피소드, 올해 또는 작년 영화).
+No other audio tracks	다른 오디오 트랙 없음
+No peers	피어 없음
+No playable streams for this title yet. Install a stream add-on in Add-ons.	아직 이 작품에 재생 가능한 스트림이 없습니다. 애드온에서 스트림 애드온을 설치하세요.
+No playlists found.	재생목록을 찾을 수 없습니다.
+No programmes found in %s	%s에서 프로그램을 찾을 수 없습니다
+No programmes found in EPG	EPG에서 프로그램을 찾을 수 없습니다
+No recent uploads.	최근 업로드가 없습니다.
+No schedule entries in this time window	이 시간대에 편성 항목이 없습니다
+No settings match “%s”	“%s”과(와) 일치하는 설정이 없습니다
+No Snapshots	스냅샷 없음
+No subscriptions yet. Search for a channel and press Subscribe, or import your subscriptions from NewPipe / LibreTube / Google Takeout in the Channels tab. Subscriptions stay on this computer and use each channel's public RSS feed.	아직 구독이 없습니다. 채널을 검색해 구독을 누르거나, 채널 탭에서 NewPipe / LibreTube / Google Takeout 구독을 가져오세요. 구독은 이 컴퓨터에만 저장되며 각 채널의 공개 RSS 피드를 사용합니다.
+No subtitles	자막 없음
+No titles match "%s".	"%s"과(와) 일치하는 작품이 없습니다.
+No titles match these filters.	이 필터와 일치하는 작품이 없습니다.
+No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below.	아직 연결된 트래커가 없습니다. 아래에서 Trakt 또는 FOSS 자체 호스팅 / 클라우드 트래커를 구성하세요.
+No video	비디오 없음
+No video files found (supported: %s).	동영상 파일을 찾을 수 없습니다 (지원 형식: %s).
+No video plugins found in repository	저장소에서 동영상 플러그인을 찾을 수 없습니다
+No videos found.	동영상을 찾을 수 없습니다.
+No watch history yet. Sign in to Trakt or configure trackers in Settings, or mark titles watched.	아직 시청 기록이 없습니다. Trakt에 로그인하거나 설정에서 트래커를 구성하거나 작품을 시청함으로 표시하세요.
+No watched titles yet.	아직 시청한 작품이 없습니다.
+No XMLTV EPG loaded  ·  Click EPG Setup above or click channel to watch live	XMLTV EPG가 로드되지 않음  ·  위의 EPG 설정을 클릭하거나 채널을 클릭해 라이브 시청
+No XMLTV EPG loaded  ·  Click EPG Setup to add TV Guide	XMLTV EPG가 로드되지 않음  ·  EPG 설정을 클릭해 TV 편성표 추가
+No XMLTV schedule entries matched this channel.	이 채널과 일치하는 XMLTV 편성 항목이 없습니다.
+Non-music section	비음악 구간
+none found	찾을 수 없음
+None in this stream	이 스트림에 없음
+None of your enabled add-ons provide %s streams for this title.	활성화된 애드온 중 이 작품의 %s 스트림을 제공하는 애드온이 없습니다.
+None yet: any Stremio add-on with the "subtitles" resource is used automatically	아직 없음: "subtitles" 리소스가 있는 Stremio 애드온은 자동으로 사용됩니다
+Not a YouTube video link	YouTube 동영상 링크가 아닙니다
+Not armed	설정 안 됨
+Not available in the Flatpak sandbox: install the official binary	Flatpak 샌드박스에서는 사용할 수 없습니다: 공식 바이너리를 설치하세요
+Not connected	연결 안 됨
+Not connected. Sign in to browse and play your Jellyfin libraries.	연결되지 않았습니다. 로그인하여 Jellyfin 라이브러리를 찾아보고 재생하세요.
+Not found on PATH	PATH에서 찾을 수 없음
+Not found on the Jellyfin server (HTTP 404)	Jellyfin 서버에서 찾을 수 없음 (HTTP 404)
+Not found: downloads fall back to single-file formats (install ffmpeg for full quality)	찾을 수 없음: 다운로드는 단일 파일 형식으로 대체됩니다 (최고 화질을 원하면 ffmpeg 설치)
+Not isolated	격리 안 됨
+Not sandboxed: add-ons and plugins run with your user's permissions (%s). Install bubblewrap (bwrap) to isolate them.	샌드박스 없음: 애드온과 플러그인이 사용자 권한으로 실행됩니다 (%s). 격리하려면 bubblewrap(bwrap)을 설치하세요.
+Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template	설정 안 됨 — .vpy 스크립트를 선택하거나 NVIDIA RTX VSR 시작 템플릿 생성
+Not signed in to Trakt	Trakt에 로그인되지 않음
+Not watched	시청 안 함
+Nothing downloaded yet	아직 다운로드한 항목이 없습니다
+Nothing found.	찾은 항목이 없습니다.
+Nothing here yet for %s. Add titles with the + button or sync Trakt / trackers.	아직 %s에 항목이 없습니다. + 버튼으로 작품을 추가하거나 Trakt / 트래커를 동기화하세요.
+Nothing saved yet. Use “Watch later” on a video page.	아직 저장된 항목이 없습니다. 동영상 페이지에서 “나중에 볼 동영상”을 사용하세요.
+Nothing to play in:\n%s	재생할 항목이 없습니다:\n%s
+Nothing to show.	표시할 항목이 없습니다.
+Now	지금
+Now: %s	현재: %s
+Now: %s    ·    Next: %s	현재: %s    ·    다음: %s
+NVIDIA / NEURAL UPSCALING	NVIDIA / 신경망 업스케일링
+Off	끄기
+Official channels, no account · plays in CosmiStream · SponsorBlock	공식 채널, 계정 불필요 · CosmiStream에서 재생 · SponsorBlock
+Official full episodes from verified YouTube channels	인증된 YouTube 채널의 공식 전체 에피소드
+Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed	공식 Stremio 애드온 (opensubtitles-v3.strem.io), 계정이나 키 불필요
+Official upload · plays in CosmiStream	공식 업로드 · CosmiStream에서 재생
+OK	확인
+On	켜기
+On a windswept island at the edge of reality, a strange traveler offers a chance to live any life across infinite worlds.	현실의 끝자락, 바람 부는 섬에서 낯선 여행자가 무한한 세계에서 어떤 삶이든 살아 볼 기회를 제안합니다.
+Online	온라인
+Online Subtitles	온라인 자막
+Online subtitles	온라인 자막
+Online subtitles from Stremio subtitle add-ons, in your languages	내 언어로 된 Stremio 자막 애드온의 온라인 자막
+Open	열기
+Open %s	%s 열기
+Open a video file (Ctrl+O)	동영상 파일 열기 (Ctrl+O)
+Open channel	채널 열기
+Open containing folder	포함 폴더 열기
+Open file	파일 열기
+Open file...	파일 열기...
+Open file…	파일 열기…
+Open Folder	폴더 열기
+Open folder	폴더 열기
+Open in external player	외부 플레이어에서 열기
+Open Installer	설치 프로그램 열기
+Open Magnet Link	마그넷 링크 열기
+Open on CodeFloe	CodeFloe에서 열기
+Open on youtube.com	youtube.com에서 열기
+Open Picker	선택기 열기
+Open Releases	릴리스 열기
+Open sample	샘플 열기
+Open sample stream in browser	브라우저에서 샘플 스트림 열기
+Open Theme Studio	테마 스튜디오 열기
+Open trakt.tv	trakt.tv 열기
+Open video file	동영상 파일 열기
+Open Web	웹 열기
+Open with	연결 프로그램
+Opened %s	%s 열림
+Opened %s (saved in %s)	%s 열림 (%s에 저장됨)
+Opened %s in external Kodi	외부 Kodi에서 %s 열림
+Opening Credits	오프닝 크레딧
+Opening stream…	스트림 여는 중…
+Opens streams in this application. Trakt scrobbling, resume and Up Next only work in the built-in player	이 애플리케이션에서 스트림을 엽니다. Trakt 스크로블링, 이어서 재생, 다음 볼 항목은 내장 플레이어에서만 작동합니다
+OpenSubtitles v3 and installed subtitle add-ons	OpenSubtitles v3 및 설치된 자막 애드온
+Optional Bearer token	선택 사항: Bearer 토큰
+Optional — leave blank for syncplay.pl	선택 사항 — syncplay.pl을 사용하려면 비워 두세요
+Optional: CosmiStream has its own app. A PKCE app needs no secret.	선택 사항: CosmiStream에는 자체 앱이 있습니다. PKCE 앱은 시크릿이 필요 없습니다.
+Optional: paste existing Access Token	선택 사항: 기존 액세스 토큰 붙여넣기
+Optional: Ryot API / Auth Token (for GraphQL history pull)	선택 사항: Ryot API / 인증 토큰 (GraphQL 기록 가져오기용)
+Options	옵션
+or drop videos here	또는 여기에 동영상을 끌어다 놓으세요
+Or JWT Token	또는 JWT 토큰
+Or paste an existing JWT token	또는 기존 JWT 토큰 붙여넣기
+Origin Country	제작 국가
+Original	원본
+Original Language	원어
+original quality	원본 화질
+Original-Language Artwork Fallback	원어 아트워크 대체
+Other	기타
+OTHER	기타
+Output	출력
+Parallel Downloads	동시 다운로드
+Parallel frame requests sent to VapourSynth (auto matches CPU/GPU pipeline)	VapourSynth에 보내는 병렬 프레임 요청 수 (자동은 CPU/GPU 파이프라인에 맞춤)
+Parental guidance suggested	보호자 지도 권장
+Parents strongly cautioned · 13+	보호자 각별 주의 · 13세 이상
+Parents strongly cautioned · 14+	보호자 각별 주의 · 14세 이상
+Part-time	시간제
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	스테레오로 다운믹스하지 않고 다채널 오디오(5.1 / 7.1) 패스스루
+Password	비밀번호
+Paste a shared CosmiStream palette	공유된 CosmiStream 팔레트 붙여넣기
+Paste the code from trakt.tv	trakt.tv의 코드를 붙여넣으세요
+Paste the HTTPS URL of a Stremio-compatible addon manifest.	Stremio 호환 애드온 매니페스트의 HTTPS URL을 붙여넣으세요.
+Paste Theme JSON to Import	가져올 테마 JSON 붙여넣기
+Pasted link	붙여넣은 링크
+Pause	일시정지
+Pause playback when minimized	최소화 시 재생 일시정지
+Pause rotation	회전 일시정지
+Paused	일시정지됨
+Payload Format	페이로드 형식
+Per-Episode Ratings	에피소드별 평점
+Person	인물
+Personal API Key (from mdblist.com/preferences)	개인 API 키 (mdblist.com/preferences 에서)
+Personal HTTPS media source	개인 HTTPS 미디어 소스
+Personalize a local profile with its own library, watch history and avatar	자체 라이브러리, 시청 기록, 아바타를 가진 로컬 프로필 꾸미기
+Pick a folder and enter a file name	폴더를 선택하고 파일 이름을 입력하세요
+Pick a stream from the Streams list	스트림 목록에서 스트림을 선택하세요
+Pick a stream from the Streams list after choosing an episode.\nIf it's empty, install a stream add-on under Add-ons.	에피소드를 고른 후 스트림 목록에서 스트림을 선택하세요.\n목록이 비어 있으면 애드온에서 스트림 애드온을 설치하세요.
+Pick a stream from the Streams list.\nIf it's empty, install a stream add-on under Add-ons.	스트림 목록에서 스트림을 선택하세요.\n목록이 비어 있으면 애드온에서 스트림 애드온을 설치하세요.
+Pick an episode to search your add-ons for streams.	애드온에서 스트림을 검색할 에피소드를 선택하세요.
+Pick any custom colour	원하는 색상 선택
+Pick or override metadata provider for this title	이 작품의 메타데이터 제공자 선택 또는 재정의
+Pick who's watching on this device	이 기기에서 시청할 사람 선택
+Picture-in-Picture	PIP 모드
+Picture-in-Picture (P)	PIP 모드 (P)
+Pictures	사진
+PIN timed out. Try again.	PIN 시간이 초과되었습니다. 다시 시도하세요.
+Play	재생
+Play / pause	재생 / 일시정지
+Play / pause (Space)	재생 / 일시정지 (Space)
+Play a direct HLS/MP4 live stream URL	다이렉트 HLS/MP4 라이브 스트림 URL 재생
+Play a direct live stream URL	다이렉트 라이브 스트림 URL 재생
+Play a Local File	로컬 파일 재생
+Play a video file from this computer (Ctrl+O)	이 컴퓨터의 동영상 파일 재생 (Ctrl+O)
+Play album	앨범 재생
+Play all	모두 재생
+Play audio only	오디오만 재생
+Play from the beginning	처음부터 재생
+Play now	지금 재생
+Play S%d E%d	S%d E%d 재생
+Play Special %d	스페셜 %d 재생
+Play while downloading	다운로드하면서 재생
+Play, pause, seek and quick room chat stay synced automatically for everyone in the room	재생, 일시정지, 탐색, 빠른 방 채팅이 방의 모든 사람에게 자동으로 동기화됩니다
+Play: %s	재생: %s
+Playback	재생
+Playback failed	재생 실패
+Playback speed	재생 속도
+Player	플레이어
+Player controls	플레이어 컨트롤
+Playing	재생 중
+Playing in %d s	%d초 후 재생
+playing in mpv's window	mpv 창에서 재생 중
+Playing in native Wayland mpv window	네이티브 Wayland mpv 창에서 재생 중
+Playing in the mpv window	mpv 창에서 재생 중
+Playing in VLC (fallback)	VLC에서 재생 중 (대체)
+Playing with VLC (fallback)…	VLC로 재생 중 (대체)…
+Playing with VLC…	VLC로 재생 중…
+Playing “%s” in %s	%2$s에서 “%1$s” 재생 중
+Playlist	재생목록
+Playlist cleared.	재생목록을 비웠습니다.
+Playlists	재생목록
+Please choose a folder outside CosmiStream's cache and settings folders\n(the streaming cache is cleared on exit).	CosmiStream의 캐시 및 설정 폴더 밖의 폴더를 선택하세요\n(스트리밍 캐시는 종료 시 삭제됩니다).
+Please enter a name.	이름을 입력하세요.
+Please enter a theme name.	테마 이름을 입력하세요.
+Please enter the add-on's manifest URL.	애드온의 매니페스트 URL을 입력하세요.
+Please restart CosmiStream manually (%s).	CosmiStream을 직접 다시 시작하세요 (%s).
+Plugin %s was modified after it was installed (SHA-256 mismatch). Remove and reinstall it.	플러그인 %s이(가) 설치 후 수정되었습니다 (SHA-256 불일치). 제거 후 다시 설치하세요.
+Plugin returned an error	플러그인이 오류를 반환했습니다
+Plugin sandbox	플러그인 샌드박스
+Pluto TV  ·  Live	Pluto TV  ·  라이브
+Political plots and a galaxy-wide journey.	정치적 음모와 은하를 가로지르는 여정.
+Popular	인기
+Popular Movies	인기 영화
+Popular Series	인기 시리즈
+Popular this week	이번 주 인기
+Popular videos need yt-dlp.	인기 동영상을 보려면 yt-dlp가 필요합니다.
+Portuguese (Brazil)	포르투갈어 (브라질)
+Poster / Artwork Provider	포스터 / 아트워크 제공자
+Preferences	환경설정
+Preferred Languages	선호 언어
+Preferred locale for titles, descriptions & localized posters	제목, 설명, 현지화 포스터의 선호 로캘
+Preferred metadata & episode mapping source for anime	애니메이션의 선호 메타데이터 및 에피소드 매핑 소스
+Preferred subtitle languages, first is used for auto-load	선호 자막 언어, 첫 번째 언어가 자동 불러오기에 사용됨
+Preparing %s…	%s 준비 중…
+Preparing stream…	스트림 준비 중…
+Pressing Esc while fullscreen exits fullscreen before closing the player	전체 화면에서 Esc를 누르면 플레이어를 닫기 전에 전체 화면이 종료됩니다
+PREVIEW  ·  %s	미리보기  ·  %s
+Preview / recap	미리보기 / 요약
+Previous	이전
+Previous channel (PgDn / P)	이전 채널 (PgDn / P)
+Primary Accent	기본 강조 색상
+Primary buttons, active badges & glow	기본 버튼, 활성 배지 및 광채
+Primary headings & body typography	주요 제목 및 본문 서체
+Primary metadata providers, language fallback and artwork	주요 메타데이터 제공자, 언어 대체 및 아트워크
+Primary Providers	주요 제공자
+Privacy	개인정보 보호
+Processing…	처리 중…
+Profile Name	프로필 이름
+Profile Picker	프로필 선택기
+Profiles	프로필
+Profiles are stored locally on this device	프로필은 이 기기에 로컬로 저장됩니다
+Profiles on this device	이 기기의 프로필
+Project	프로젝트
+Provider API Keys (Optional)	제공자 API 키 (선택 사항)
+Public server (syncplay.pl:8999) or your own self-hosted Syncplay instance	공개 서버(syncplay.pl:8999) 또는 자체 호스팅 Syncplay 인스턴스
+Python 3 is required to run Kodi add-ons inside CosmiStream (python3 was not found on PATH).	CosmiStream 안에서 Kodi 애드온을 실행하려면 Python 3가 필요합니다 (PATH에서 python3을 찾을 수 없음).
+Quality	화질
+Quality: %s	화질: %s
+Queued	대기 중
+Quit on close	닫을 때 종료
+Random	무작위
+Randomize	무작위로 만들기
+Rating	평점
+Rating sources and catalog enrichment	평점 소스 및 카탈로그 보강
+RatingPosterDB (RPDB), TMDB, Fanart.tv, or match primary provider	RatingPosterDB (RPDB), TMDB, Fanart.tv 또는 주요 제공자와 일치
+Ratings	평점
+Re-checked streaming server status	스트리밍 서버 상태를 다시 확인했습니다
+Re-register	다시 등록
+Read Kodi movie/episode libraries and cast playback.	Kodi 영화/에피소드 라이브러리를 읽고 재생을 캐스트합니다.
+Reading %s…	%s 읽는 중…
+Ready	준비됨
+Ready to download and automatically install %s.	%s을(를) 다운로드하고 자동으로 설치할 준비가 되었습니다.
+Ready to sync on next playback	다음 재생 시 동기화 준비됨
+Recap	요약
+Recent	최근
+Recently Opened Files	최근 연 파일
+Refresh	새로 고침
+Relaunch Now	지금 다시 실행
+Relaunch now to start using the new version.	새 버전을 사용하려면 지금 다시 실행하세요.
+Release Info	출시 정보
+Reload	다시 불러오기
+Remove	제거
+Remove Custom	사용자 지정 제거
+Remove from Library	라이브러리에서 제거
+Remove from list (keep the file)	목록에서 제거 (파일은 유지)
+Remove from Local files	로컬 파일에서 제거
+Remove from Watch later	나중에 볼 동영상에서 제거
+Remove local search queries from this session	이 세션의 로컬 검색어 삭제
+Remove Photo	사진 제거
+Removed %s	%s 제거됨
+Removing…	제거 중…
+Report an Issue	문제 신고
+Repository couldn't be reached	저장소에 연결할 수 없습니다
+Requesting Simkl PIN…	Simkl PIN 요청 중…
+Rescan	다시 검색
+Reset to Active	활성으로 재설정
+Reset to Auto	자동으로 재설정
+Resolving %s…	%s 확인 중…
+Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\nCurrent local library, profiles and settings will be replaced.	%s 백업(v%s)을 복원할까요?\n\n프로필: %d  ·  라이브러리: %d  ·  시청함: %d  ·  애드온: %d\n\n현재 로컬 라이브러리, 프로필, 설정이 대체됩니다.
+Restore (%d)…	복원 (%d)…
+Restore Auto-Backup	자동 백업 복원
+Restore CosmiStream Backup	CosmiStream 백업 복원
+Restore File…	파일 복원…
+Restore from File	파일에서 복원
+Restore from one of the local automatic snapshots in %s	%s의 로컬 자동 스냅샷 중 하나에서 복원
+Restored %d CloudStream plugin from backup	백업에서 CloudStream 플러그인 %d개를 복원했습니다
+Restored %d CloudStream plugins from backup	백업에서 CloudStream 플러그인 %d개를 복원했습니다
+Restricted · under 17 with a parent	제한 관람가 · 17세 미만은 보호자 동반
+Results for "%s"	"%s" 검색 결과
+Results for “%s”	“%s” 검색 결과
+Resume	이어서 재생
+Resume %s	%s 이어서 재생
+Resume from %s	%s부터 이어서 재생
+Resume points and next episodes from Trakt as a Home row	Trakt의 이어보기 지점과 다음 에피소드를 홈 행으로 표시
+Resume rotation	회전 재개
+Retry	다시 시도
+Retrying: %s	다시 시도 중: %s
+Retrying…	다시 시도 중…
+Return to Desktop UI (Ctrl+Shift+T)	데스크톱 UI로 돌아가기 (Ctrl+Shift+T)
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history pull	나만의 트래커 — Jellyfin sink 스크로블링 + 선택적 GraphQL 기록 가져오기
+Room Name	방 이름
+Room name (share with friends on PC or Android/TV)	방 이름 (PC 또는 Android/TV 친구와 공유)
+Rotten Tomatoes Audience Score: %s	Rotten Tomatoes 관객 점수: %s
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Rotten Tomatoes 토마토미터: %s · Certified Fresh
+Rotten Tomatoes Tomatometer: %s · Fresh	Rotten Tomatoes 토마토미터: %s · Fresh
+Rotten Tomatoes Tomatometer: %s · Rotten	Rotten Tomatoes 토마토미터: %s · Rotten
+RPDB API Key:	RPDB API 키:
+Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)	재생 시 선택한 .vpy 필터 스크립트 실행 (예: NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)
+Running %s inside CosmiStream…	CosmiStream 안에서 %s 실행 중…
+Runtime	상영 시간
+Sandbox disabled (%s). Add-ons and plugins run with your user's permissions.	샌드박스 사용 안 함 (%s). 애드온과 플러그인이 사용자 권한으로 실행됩니다.
+Saturation	채도
+Save	저장
+Save & Apply Theme	테마 저장 및 적용
+Save Changes	변경 사항 저장
+Save Keys	키 저장
+Save profiles, library, watched status, themes, add-ons and settings to a portable JSON file. It includes add-on configuration keys (e.g. debrid) — keep it private	프로필, 라이브러리, 시청 상태, 테마, 애드온, 설정을 휴대용 JSON 파일로 저장합니다. 애드온 구성 키(예: 디브리드)가 포함되므로 비공개로 보관하세요
+Save Token	토큰 저장
+Saved on this device	이 기기에 저장됨
+Saving Ryot configuration…	Ryot 구성 저장 중…
+Sci-Fi	SF
+Screen mirroring (Miracast)…	화면 미러링 (Miracast)…
+Screenshot	스크린샷
+Screenshot (S)	스크린샷 (S)
+Screenshot failed	스크린샷 실패
+Screenshot failed: %s	스크린샷 실패: %s
+Screenshot saved to %s	스크린샷이 %s에 저장되었습니다
+Scrobble what you watch, sync history, watchlist and resume points	시청한 콘텐츠 스크로블, 기록, 워치리스트, 이어보기 지점 동기화
+Scrobbling	스크로블링
+Scroll left	왼쪽으로 스크롤
+Scroll right	오른쪽으로 스크롤
+Search add-ons…	애드온 검색…
+Search addons	애드온 검색
+Search categories	카테고리 검색
+Search channels or shows	채널 또는 프로그램 검색
+Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Live: L)	채널 검색 · Enter 또는 클릭하여 전환  (이전/다음: PgDn/PgUp 또는 P/N · 라이브: L)
+Search countries	국가 검색
+Search failed: %s	검색 실패: %s
+Search or paste link	검색 또는 링크 붙여넣기
+Search settings	설정 검색
+Search sources	소스 검색
+Search YouTube	YouTube 검색
+Searching %d add-on for streams...	애드온 %d개에서 스트림 검색 중...
+Searching %d add-ons for streams...	애드온 %d개에서 스트림 검색 중...
+Searching %s…	%s 검색 중…
+Searching needs yt-dlp.	검색하려면 yt-dlp가 필요합니다.
+Searching your network…	네트워크 검색 중…
+Searching “%s”…	“%s” 검색 중…
+Searching…	검색 중…
+Season	시즌
+Season %d	시즌 %d
+Seasons	시즌
+Secondary Accent	보조 강조 색상
+Secondary tags, gradients & highlights	보조 태그, 그라데이션 및 하이라이트
+Seconds before automatically playing the next episode	다음 에피소드를 자동 재생하기 전 대기 시간(초)
+See All	모두 보기
+Seed After Download	다운로드 후 시딩
+Seeding	시딩 중
+Seekable	탐색 가능
+Seeking	탐색 중
+Seeking…	탐색 중…
+Select a file or drag & drop it anywhere in this window	파일을 선택하거나 이 창 아무 곳에나 끌어다 놓으세요
+Select a profile to rename or remove it	이름을 바꾸거나 제거할 프로필을 선택하세요
+Select an Option	옵션 선택
+Select Folder	폴더 선택
+Select Letterboxd watched.csv or diary.csv	Letterboxd watched.csv 또는 diary.csv 선택
+Select Letterboxd watchlist.csv	Letterboxd watchlist.csv 선택
+Select VapourSynth Filter (.vpy)	VapourSynth 필터 선택 (.vpy)
+Self-hosted all-in-one tracker — real-time scrobbling via Jellyfin webhook URL	자체 호스팅 올인원 트래커 — Jellyfin 웹훅 URL을 통한 실시간 스크로블링
+Self-hosted movie/TV tracker with full IMDb history & watchlist sync	전체 IMDb 기록 및 워치리스트 동기화를 지원하는 자체 호스팅 영화/TV 트래커
+Self-promotion	자기 홍보
+Send	보내기
+Send a generic name instead of the title to the Syncplay server and room members	Syncplay 서버와 방 멤버에게 제목 대신 일반 이름 전송
+Send play/pause/stop & watched events to any self-hosted server, Home Assistant or n8n	재생/일시정지/정지 및 시청 이벤트를 자체 호스팅 서버, Home Assistant 또는 n8n으로 전송
+Separate mpv window	별도 mpv 창
+Separate window	별도 창
+Series	시리즈
+Series (%d)	시리즈 (%d)
+Server	서버
+Server (Syncplay host:port)	서버 (Syncplay 호스트:포트)
+Server address	서버 주소
+Server options	서버 옵션
+Server Password	서버 비밀번호
+Server password (optional, blank for syncplay.pl)	서버 비밀번호 (선택 사항, syncplay.pl은 비워 두기)
+Server URL	서버 URL
+Server URL (optional, for pulling watched history into Library)	서버 URL (선택 사항, 시청 기록을 라이브러리로 가져오기용)
+Server, room name and display name are required	서버, 방 이름, 표시 이름은 필수입니다
+Server: %s	서버: %s
+Session Status	세션 상태
+Set as Default	기본값으로 설정
+Setting up CloudStream support (one-time download %d/%d)…	CloudStream 지원 설정 중 (1회 다운로드 %d/%d)…
+Settings → Player.	설정 → 플레이어.
+Shader preset: %s	셰이더 프리셋: %s
+Share, cast & open externally	공유, 캐스트 및 외부에서 열기
+SHARPENING (1:1)	샤프닝 (1:1)
+Show	표시
+Show Details	세부 정보 표시
+Show estimated dislikes (asks returnyoutubedislikeapi.com, a third party)	예상 싫어요 수 표시 (서드파티인 returnyoutubedislikeapi.com에 요청)
+Show hidden	숨김 항목 표시
+Show IMDb, Rotten Tomatoes & Metacritic ratings on detail pages	세부 정보 페이지에 IMDb, Rotten Tomatoes, Metacritic 평점 표시
+Show Less	간략히
+Show More	더 보기
+Show More (%d left)	더 보기 (%d개 남음)
+Show skip button	건너뛰기 버튼 표시
+Show the Up Next card and auto-advance to the next episode	다음 볼 항목 카드를 표시하고 다음 에피소드로 자동 진행
+Show time left / total	남은 시간 / 전체 시간 표시
+Shown to other members in the room and in chat notices	방의 다른 멤버와 채팅 알림에 표시됩니다
+Side Rail	사이드 레일
+Sidebar	사이드바
+Sign in	로그인
+Sign in & Sync	로그인 및 동기화
+Sign in to Trakt	Trakt에 로그인
+Sign out	로그아웃
+Sign-in cancelled	로그인 취소됨
+Sign-in was cancelled. You can close this tab and return to CosmiStream.	로그인이 취소되었습니다. 이 탭을 닫고 CosmiStream으로 돌아가세요.
+Signature verified · applying update automatically (this may take a few seconds)	서명 확인됨 · 업데이트를 자동으로 적용하는 중 (몇 초 걸릴 수 있음)
+Signed in	로그인됨
+Signed in as %s	%s(으)로 로그인됨
+Signed in as %s on %s (%s)	%2$s에 %1$s(으)로 로그인됨 (%3$s)
+Signed in to Trakt. You can close this tab and return to CosmiStream.	Trakt에 로그인했습니다. 이 탭을 닫고 CosmiStream으로 돌아가세요.
+Signing in to Watcharr…	Watcharr에 로그인 중…
+Signing in…	로그인 중…
+Simkl App Client ID	Simkl 앱 클라이언트 ID
+Sintel trailer (loop)	Sintel 예고편 (반복)
+Skip	건너뛰기
+Skip %s	%s 건너뛰기
+Skip automatically	자동으로 건너뛰기
+Skip Credits	크레딧 건너뛰기
+Skip Intro	인트로 건너뛰기
+Skip Recap	요약 건너뛰기
+Skip Segments	구간 건너뛰기
+Skip to the end of the intro chapter (I)	인트로 챕터 끝으로 건너뛰기 (I)
+Skipped %s	%s 건너뜀
+Skipped intro	인트로 건너뜀
+Slim icon rail on the left or a top navigation bar (Desktop mode)	왼쪽의 슬림 아이콘 레일 또는 상단 탐색 바 (데스크톱 모드)
+SNI Bypass	SNI 우회
+Soft	부드럽게
+Software (CPU)	소프트웨어 (CPU)
+Solid	불투명
+Something went wrong (%s)	문제가 발생했습니다 (%s)
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION (XR 스타일)
+Source	소스
+Source Code	소스 코드
+Source Name:	소스 이름:
+Source: %s	소스: %s
+Sources	소스
+Sources & Add-ons	소스 및 애드온
+Specials	스페셜
+Speed	속도
+Speed %s	속도 %s
+Speed 1×	속도 1×
+Split TLS hello for CloudStream sites	CloudStream 사이트용 TLS hello 분할
+SponsorBlock category “%s”	SponsorBlock 카테고리 “%s”
+Standard desktop layout or 10-foot TV cinema mode (Ctrl+Shift+T)	표준 데스크톱 레이아웃 또는 10피트 TV 시네마 모드 (Ctrl+Shift+T)
+Start buffer	시작 버퍼
+Start casting	캐스트 시작
+Start over	처음부터 다시
+Starter Palettes	기본 팔레트
+Starting	시작 중
+Starting %s...	%s 시작 중...
+Starting CloudStream plugin sandbox…	CloudStream 플러그인 샌드박스 시작 중…
+Starting download of %s...	%s 다운로드 시작 중...
+Starting player…	플레이어 시작 중…
+Starting torrent engine…	토런트 엔진 시작 중…
+Starting yt-dlp	yt-dlp 시작 중
+State	상태
+Status	상태
+Stop casting	캐스트 중지
+Stop music	음악 정지
+Stop watching	시청 중단
+Stop watching (remove from this row)	시청 중단 (이 행에서 제거)
+Storage	저장소
+Store personal TMDB, TheTVDB, MDBList or RPDB keys locally	개인 TMDB, TheTVDB, MDBList 또는 RPDB 키를 로컬에 저장
+Stored credentials	저장된 자격 증명
+Stream	스트림
+Stream details	스트림 세부 정보
+Stream this torrent?\n\nName: %s\nInfo hash: %s\nTrackers: %d\n\nBitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	이 토런트를 스트리밍할까요?\n\n이름: %s\n정보 해시: %s\n트래커: %d\n\nBitTorrent는 P2P 방식입니다. 다른 피어와 트래커가 내 IP 주소를 볼 수 있습니다 (중요하다면 VPN을 사용하세요).
+Stream torrent	토런트 스트리밍
+Stream URL	스트림 URL
+Streaming	스트리밍
+Streaming HTTPS endpoint	스트리밍 HTTPS 엔드포인트
+Streaming quality (lower values transcode on the server)	스트리밍 화질 (낮은 값은 서버에서 트랜스코딩)
+Streaming server	스트리밍 서버
+Streams	스트림
+Stremio Addons	Stremio 애드온
+Stremio community & official add-ons plus Kodi's official add-on repository	Stremio 커뮤니티 및 공식 애드온과 Kodi 공식 애드온 저장소
+Stremio Link Recognition	Stremio 링크 인식
+Submit	제출
+Subscribe	구독
+Subscribed	구독 중
+Subscribed to %s	%s 구독함
+Subscriptions	구독
+Subscriptions (*.json, *.csv, *.opml, *.xml)	구독 (*.json, *.csv, *.opml, *.xml)
+Subtitle	자막
+Subtitle %d	자막 %d
+Subtitle delay	자막 지연
+Subtitle delay %s	자막 지연 %s
+Subtitle delay 0 ms	자막 지연 0 ms
+Subtitles	자막
+Subtitles loaded: %s	자막 불러옴: %s
+Subtitles loaded: %s (%s)	자막 불러옴: %s (%s)
+Subtitles off	자막 끔
+Subtitles: %s	자막: %s
+Subtitles: %s (%s)	자막: %s (%s)
+Suitable for all children	모든 어린이에게 적합
+Summary	줄거리
+Surround sound	서라운드 사운드
+Swarm	스웜
+Switch	전환
+Switch the filter to see the others.	다른 항목을 보려면 필터를 바꾸세요.
+Switch to %s	%s(으)로 전환
+Switch to Desktop UI (Ctrl+Shift+T)	데스크톱 UI로 전환 (Ctrl+Shift+T)
+Switch to TV UI (Ctrl+Shift+T)	TV UI로 전환 (Ctrl+Shift+T)
+Switching	전환 중
+Switching to %s	%s(으)로 전환 중
+Switching to %s…	%s(으)로 전환 중…
+Sync	동기화
+Sync & Ratings	동기화 및 평점
+Sync all now	지금 모두 동기화
+Sync now	지금 동기화
+Sync Status	동기화 상태
+Sync your public Letterboxd diary RSS feed by username, or import watched/watchlist CSV	사용자 이름으로 공개 Letterboxd 다이어리 RSS 피드를 동기화하거나 시청/워치리스트 CSV 가져오기
+Sync · %s (%d)	동기화 · %s (%d)
+Synced  ·  Last sync %s  ·  %d history titles cached	동기화됨  ·  마지막 동기화 %s  ·  기록 작품 %d개 캐시됨
+Syncing trackers…	트래커 동기화 중…
+Syncing…	동기화 중…
+Syncplay Room	Syncplay 방
+Syncplay Server	Syncplay 서버
+TBA	미정
+Teaser	티저
+Test connection	연결 테스트
+Test Streams	스트림 테스트
+Text Color	텍스트 색상
+Text Size	텍스트 크기
+Text, icons and spacing	텍스트, 아이콘 및 간격
+That doesn't look like a file on this computer.	이 컴퓨터의 파일이 아닌 것 같습니다.
+That doesn't look like a Trakt client ID	Trakt 클라이언트 ID가 아닌 것 같습니다
+That doesn't look like an IP address or host name.	IP 주소나 호스트 이름이 아닌 것 같습니다.
+That file could not be read as an image.	해당 파일을 이미지로 읽을 수 없습니다.
+That magnet link has no BitTorrent info hash.	해당 마그넷 링크에 BitTorrent 정보 해시가 없습니다.
+The Chromecast could not play this stream (unsupported format or unreachable URL)	Chromecast에서 이 스트림을 재생할 수 없습니다 (지원되지 않는 형식 또는 연결할 수 없는 URL)
+The Chromecast did not accept the stream	Chromecast가 스트림을 받아들이지 않았습니다
+The Chromecast did not start its media player	Chromecast가 미디어 플레이어를 시작하지 않았습니다
+The Chromecast refused the stream (%s)	Chromecast가 스트림을 거부했습니다 (%s)
+The full-screen “Who's watching?” screen	전체 화면 “누가 시청하나요?” 화면
+The season finale converges on the truth hidden since the beginning.	시즌 피날레에서 처음부터 숨겨져 온 진실이 드러납니다.
+The signed download is verified, then CosmiStream updates in place and offers a relaunch.	서명된 다운로드를 확인한 후 CosmiStream이 제자리에서 업데이트되고 다시 실행을 제안합니다.
+The stream could not be played (%s).\n\nThe broadcast or server may be offline, or VLC is not installed for fallback.	스트림을 재생할 수 없습니다 (%s).\n\n방송이나 서버가 오프라인이거나, 대체용 VLC가 설치되어 있지 않을 수 있습니다.
+The stream could not be played (%s: %s).	스트림을 재생할 수 없습니다 (%s: %s).
+The stream could not be played (mpv: %s; VLC fallback: %s).	스트림을 재생할 수 없습니다 (mpv: %s; 대체 VLC: %s).
+The torrent engine failed to load: %s	토런트 엔진을 불러오지 못했습니다: %s
+Theme Name	테마 이름
+Theme Presets	테마 프리셋
+Theme Studio	테마 스튜디오
+Themes	테마
+TheTVDB API Key:	TheTVDB API 키:
+Third-party Add-ons	서드파티 애드온
+This album has no tracks.	이 앨범에 트랙이 없습니다.
+This channel has no public videos.	이 채널에 공개 동영상이 없습니다.
+This CosmiStream build has no CloudStream plugin runtime	이 CosmiStream 빌드에는 CloudStream 플러그인 런타임이 없습니다
+This device	이 기기
+This folder is empty. Try going Back or opening another category.	이 폴더는 비어 있습니다. 뒤로 가거나 다른 카테고리를 열어 보세요.
+This library is empty.	이 라이브러리는 비어 있습니다.
+This playlist is empty.	이 재생목록은 비어 있습니다.
+This release has no signed SHA256SUMS; refusing to install it automatically. Download it manually from the releases page.	이 릴리스에는 서명된 SHA256SUMS가 없어 자동 설치를 거부합니다. 릴리스 페이지에서 직접 다운로드하세요.
+This repository didn't list any installable video/audio plugins matching your filter.	이 저장소에는 필터와 일치하는 설치 가능한 동영상/오디오 플러그인이 없습니다.
+This sign-in link doesn't match the one CosmiStream opened. Please try again.	이 로그인 링크가 CosmiStream이 연 링크와 일치하지 않습니다. 다시 시도하세요.
+This stream can't be seeked	이 스트림은 탐색할 수 없습니다
+this track	이 트랙
+Timing	타이밍
+Title	제목
+TMDB API Key:	TMDB API 키:
+TMDB Enrichment	TMDB 정보 보강
+Token stored in an owner-only file in %s	토큰이 %s의 소유자 전용 파일에 저장되었습니다
+Tools	도구
+Top 10 Today	오늘의 TOP 10
+Top Bar	상단 바
+Top Rated	최고 평점
+Torrent health	토런트 상태
+Torrent profile	토런트 프로필
+Torrent streaming isn't available on this system.\nIt needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).	이 시스템에서는 토런트 스트리밍을 사용할 수 없습니다.\n번들 libtorrent4j 라이브러리가 필요합니다 (GNU/Linux x86_64 또는 32비트 ARM).
+Torrents	토런트
+Tracker sync failed: %s	트래커 동기화 실패: %s
+Tracker sync issues: %s	트래커 동기화 문제: %s
+Tracks	트랙
+Tracks & stream	트랙 및 스트림
+Trailer	예고편
+Trailer sound	예고편 소리
+Trailers	예고편
+Trakt answered HTTP %d	Trakt가 HTTP %d을(를) 응답했습니다
+Trakt refused the code (HTTP %d)	Trakt가 코드를 거부했습니다 (HTTP %d)
+Trakt sync failed: %s	Trakt 동기화 실패: %s
+Trakt Sync Options	Trakt 동기화 옵션
+Trakt user	Trakt 사용자
+Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobbling	Trakt, FOSS 자체 호스팅 및 클라우드 시청 기록, 워치리스트, Letterboxd, 스크로블링
+Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks	Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList 및 웹훅
+Transcode profile	트랜스코딩 프로필
+Transcode · %d Mbps	트랜스코딩 · %d Mbps
+Transcode · original quality	트랜스코딩 · 원본 화질
+Translucent (experimental)	반투명 (실험적)
+Trapped between two worlds, every choice carries an irreversible cost.	두 세계 사이에 갇혀, 모든 선택에는 되돌릴 수 없는 대가가 따릅니다.
+Trending Movies	트렌딩 영화
+Trending Series	트렌딩 시리즈
+Try again	다시 시도
+Try Again	다시 시도
+Try clearing the filter box above.	위의 필터 상자를 지워 보세요.
+Trying another way to play…	다른 재생 방법을 시도하는 중…
+TV (10-foot)	TV (10피트)
+TV Guide (EPG)	TV 편성표 (EPG)
+TV Guide (XMLTV EPG)	TV 편성표 (XMLTV EPG)
+TV UI (Cinema 10-foot) enabled  ·  Ctrl+Shift+T to return to Desktop	TV UI(시네마 10피트) 사용 중  ·  Ctrl+Shift+T로 데스크톱으로 돌아가기
+Two explorers navigate the impossible gears and surreal corridors of an endless living machine.	두 탐험가가 끝없이 살아 움직이는 기계의 불가능한 톱니바퀴와 초현실적인 복도를 헤쳐 나갑니다.
+Two-way: titles added or removed on either side follow on the other	양방향: 한쪽에서 추가하거나 제거한 작품이 다른 쪽에도 반영됩니다
+Types: %s	유형: %s
+UI Mode	UI 모드
+Ultra Fast	초고속
+Unable to load addons.xml from this repository.	이 저장소에서 addons.xml을 불러올 수 없습니다.
+Unavailable	사용할 수 없음
+Undefined	정의되지 않음
+Undo	실행 취소
+Unencrypted Connection	암호화되지 않은 연결
+Unexpected plugin response.	예상치 못한 플러그인 응답입니다.
+Unified Streaming live demo channel	Unified Streaming 라이브 데모 채널
+Uninstall	제거
+Unknown	알 수 없음
+Unknown error	알 수 없는 오류
+Unlimited	무제한
+Unmute	음소거 해제
+Unmuted	음소거 해제됨
+Unpause	일시정지 해제
+Unsubscribed from %s	%s 구독 취소함
+Untitled	제목 없음
+Up	업
+Up next	다음 볼 항목
+UP NEXT	다음 볼 항목
+Up next cancelled	다음 볼 항목 취소됨
+Up Next Countdown	다음 볼 항목 카운트다운
+Up next on Home	홈에 다음 볼 항목 표시
+Up next on Trakt	Trakt의 다음 볼 항목
+Up to date (v%s)	최신 버전 (v%s)
+Upcoming Movies	개봉 예정 영화
+Upcoming Series	방영 예정 시리즈
+Update	업데이트
+Update & Restart	업데이트 및 다시 시작
+Update Armed Room	설정된 방 업데이트
+Update Available	업데이트 가능
+Update available	업데이트 가능
+Update available: v%s	업데이트 가능: v%s
+Update check error: %s	업데이트 확인 오류: %s
+Update downloaded and verified. One quick step to install:	업데이트를 다운로드하고 확인했습니다. 설치까지 간단한 한 단계만 남았습니다:
+Update Failed	업데이트 실패
+Update Installed	업데이트 설치됨
+Update server returned HTTP %d	업데이트 서버가 HTTP %d을(를) 반환했습니다
+Updating CosmiStream	CosmiStream 업데이트 중
+Upload	업로드
+Upload .cs3	.cs3 업로드
+Upload .xml / .xml.gz	.xml / .xml.gz 업로드
+Upload CloudStream Extension (.cs3)	CloudStream 확장 프로그램 업로드 (.cs3)
+Upload Custom Icon…	사용자 지정 아이콘 업로드…
+Upload Kodi Add-on ZIP	Kodi 애드온 ZIP 업로드
+Upload Kodi ZIP	Kodi ZIP 업로드
+Upload M3U	M3U 업로드
+Upload M3U Playlist	M3U 재생목록 업로드
+Upload Photo…	사진 업로드…
+Upload XMLTV EPG	XMLTV EPG 업로드
+Uploaded Kodi add-on “%s”	Kodi 애드온 “%s” 업로드됨
+Uploaded Kodi add-on “%s” v%s	Kodi 애드온 “%s” v%s 업로드됨
+Uploaded Kodi repository “%s”  ·  refreshing Marketplace…	Kodi 저장소 “%s” 업로드됨  ·  마켓플레이스 새로 고치는 중…
+Uploaded M3U	M3U 업로드됨
+Uploaded XMLTV	XMLTV 업로드됨
+UPSCALING & GLSL SHADERS	업스케일링 및 GLSL 셰이더
+Use %s icon	%s 아이콘 사용
+Use default	기본값 사용
+Use system default	시스템 기본값 사용
+Use the download button next to a stream on a title's page, or on a Jellyfin movie or episode.	작품 페이지의 스트림 옆 또는 Jellyfin 영화나 에피소드의 다운로드 버튼을 사용하세요.
+Use the same Syncplay server and room name with your friends on Desktop, Android, or Android TV	데스크톱, Android, Android TV의 친구들과 같은 Syncplay 서버와 방 이름을 사용하세요
+Use this folder	이 폴더 사용
+Use your own Trakt API app	자체 Trakt API 앱 사용
+User-added HTTPS web source	사용자가 추가한 HTTPS 웹 소스
+Username (password is exchanged for a token and never stored)	사용자 이름 (비밀번호는 토큰으로 교환되며 저장되지 않음)
+Using CosmiStream's app	CosmiStream 앱 사용 중
+Using the app from TRAKT_CLIENT_ID	TRAKT_CLIENT_ID의 앱 사용 중
+Using your own app	내 앱 사용 중
+VapourSynth Script (*.vpy)	VapourSynth 스크립트 (*.vpy)
+VapourSynth Script (.vpy)	VapourSynth 스크립트 (.vpy)
+VapourSynth script set: %s	VapourSynth 스크립트 설정됨: %s
+Verified channel	인증된 채널
+verified channel	인증된 채널
+Verifying API key…	API 키 확인 중…
+Verifying release signature (SHA256SUMS.sig)…	릴리스 서명 확인 중 (SHA256SUMS.sig)…
+Verifying Simkl token…	Simkl 토큰 확인 중…
+Version %s  ·  Package: %s	버전 %s  ·  패키지: %s
+Video & HDR Pipeline	비디오 및 HDR 파이프라인
+Video + audio are merged with ffmpeg	비디오 + 오디오는 ffmpeg로 병합됩니다
+Video details and playback need yt-dlp.	동영상 세부 정보와 재생에는 yt-dlp가 필요합니다.
+Video files	동영상 파일
+Video player	동영상 플레이어
+Video quality	동영상 화질
+Video Window	동영상 창
+Video with sound, or the audio track only	소리가 있는 동영상 또는 오디오 트랙만
+Videos	동영상
+View	보기
+View Details	세부 정보 보기
+View layout	보기 레이아웃
+VLC could not be started (%s).\n\nInstall VLC, or choose Built-in (mpv) in Settings → Player.	VLC를 시작할 수 없습니다 (%s).\n\nVLC를 설치하거나 설정 → 플레이어에서 내장 (mpv)을 선택하세요.
+VLC not available	VLC를 사용할 수 없음
+Volume	볼륨
+Volume %d%%	볼륨 %d%%
+Volume (↑ / ↓, mouse wheel)	볼륨 (↑ / ↓, 마우스 휠)
+waiting for a free slot	빈 슬롯 대기 중
+Waiting for approval on simkl.com…	simkl.com에서 승인 대기 중…
+Waiting for peer statistics	피어 통계 대기 중
+Waiting for your browser…	브라우저 대기 중…
+Watch	시청
+Watch %s	%s 시청
+Watch history	시청 기록
+Watch later	나중에 볼 동영상
+Watch Live	라이브 시청
+Watch movies, series and Live TV in sync with friends on GNU/Linux, Android and Android TV (Syncplay protocol)	GNU/Linux, Android, Android TV에서 친구들과 영화, 시리즈, 라이브 TV를 동기화해 시청 (Syncplay 프로토콜)
+Watch the trailer	예고편 보기
+Watch the trailer on YouTube	YouTube에서 예고편 보기
+Watch Together	함께 보기
+Watch Together  ·  %s	함께 보기  ·  %s
+Watch Together (Syncplay room)	함께 보기 (Syncplay 방)
+Watch Together (Syncplay)	함께 보기 (Syncplay)
+Watch Together armed for %s — start playing any title to connect	%s에 함께 보기 설정됨 — 아무 작품이나 재생하면 연결됩니다
+Watch Together auto-join disarmed	함께 보기 자동 참여 해제됨
+Watch Together disconnected: %s	함께 보기 연결 끊김: %s
+Watch Together: %s doesn't support TLS — the connection is not encrypted	함께 보기: %s은(는) TLS를 지원하지 않습니다 — 연결이 암호화되지 않습니다
+Watch Together…	함께 보기…
+Watch trailer	예고편 보기
+Watched	시청함
+Watched (click to unmark)	시청함 (클릭하여 해제)
+Watched history	시청 기록
+Watched history & watchlist sync using your personal MDBList API key	개인 MDBList API 키를 사용한 시청 기록 및 워치리스트 동기화
+Watched history synced, but Trakt sync had problems with %s	시청 기록은 동기화되었지만 Trakt 동기화 중 %s에 문제가 있었습니다
+Watched · click badge or right-click to toggle	시청함 · 배지를 클릭하거나 우클릭하여 전환
+Watched · click to mark unwatched	시청함 · 클릭하여 안 본 것으로 표시
+Watched — click to mark as unwatched	시청함 — 클릭하여 안 본 것으로 표시
+Watching (%d): %s	시청 중 (%d): %s
+Watchlist & Library	워치리스트 및 라이브러리
+Weak	약함
+Web Media	웹 미디어
+Web page	웹 페이지
+Web Sources	웹 소스
+Web stream	웹 스트림
+Webhook active  ·  %s	웹훅 활성  ·  %s
+Webhook URL	웹훅 URL
+Website	웹사이트
+Where CosmiStream finds catalogs, streams and libraries	CosmiStream이 카탈로그, 스트림, 라이브러리를 찾는 곳
+Where offline copies go, torrent seeding and local files	오프라인 사본 저장 위치, 토런트 시딩 및 로컬 파일
+Which player plays your streams, skipping, Up Next and the video pipeline	스트림을 재생할 플레이어, 건너뛰기, 다음 볼 항목 및 비디오 파이프라인
+Without ffmpeg: the original m4a	ffmpeg 없음: 원본 m4a
+XMLTV Guides (*.xml, *.xml.gz, *.gz)	XMLTV 편성표 (*.xml, *.xml.gz, *.gz)
+Year	연도
+Yes	예
+You are on v%s	현재 v%s 사용 중
+You aren't subscribed to any channel yet.	아직 구독한 채널이 없습니다.
+You can also open Watch Together directly from the player HUD at any time	언제든지 플레이어 HUD에서 바로 함께 보기를 열 수도 있습니다
+You're up to date	최신 버전입니다
+You've watched everything in your saved Library.	저장된 라이브러리의 모든 항목을 시청했습니다.
+You: %s	나: %s
+Your display name	표시 이름
+Your Jellyfin, Emby or Silo user	Jellyfin, Emby 또는 Silo 사용자
+your languages	내 언어
+Your profiles, library, themes and settings have been restored.	프로필, 라이브러리, 테마, 설정이 복원되었습니다.
+Your YouTube data (local)	내 YouTube 데이터 (로컬)
+YouTube (auto-generated) · %s	YouTube (자동 생성) · %s
+YouTube captions in %s	%s YouTube 자막
+YouTube captions in your languages	내 언어로 된 YouTube 자막
+YouTube captions in your preferred subtitle languages are added automatically (Settings › Subtitles)	선호 자막 언어의 YouTube 자막이 자동으로 추가됩니다 (설정 › 자막)
+YouTube needs yt-dlp. Install it with your package manager (e.g. "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") or install the official binary from Settings › YouTube.	YouTube를 사용하려면 yt-dlp가 필요합니다. 패키지 관리자로 설치하거나(예: "sudo apt install yt-dlp", "sudo dnf install yt-dlp", "sudo pacman -S yt-dlp") 설정 › YouTube에서 공식 바이너리를 설치하세요.
+YouTube needs yt-dlp. The Flatpak can't use a yt-dlp installed on the host; install the official yt-dlp binary from Settings › YouTube (it is downloaded from the yt-dlp GitHub releases and checksum-verified).	YouTube를 사용하려면 yt-dlp가 필요합니다. Flatpak은 호스트에 설치된 yt-dlp를 사용할 수 없으므로 설정 › YouTube에서 공식 yt-dlp 바이너리를 설치하세요 (yt-dlp GitHub 릴리스에서 다운로드되며 체크섬이 검증됩니다).
+YouTube video	YouTube 동영상
+YouTube · %s (verified)	YouTube · %s (인증됨)
+yt-dlp failed (exit %d)	yt-dlp 실패 (종료 코드 %d)
+yt-dlp, playback quality, SponsorBlock and your local YouTube data	yt-dlp, 재생 화질, SponsorBlock 및 로컬 YouTube 데이터
+· yt-dlp needed	· yt-dlp 필요
+← / → to browse  ·  Esc to close	← / →로 탐색  ·  Esc로 닫기
+↓ %s  ·  stream needs ~%s	↓ %s  ·  스트림에 ~%s 필요
+▶  Play	▶  재생
+●  Checking…	●  확인 중…
+●  GO LIVE (−%s)	●  라이브로 이동 (−%s)
+●  LIVE	●  라이브
+●  Offline	●  오프라인
+●  Online	●  온라인
+●  Online (Built-in)	●  온라인 (내장)
+● LIVE	● 라이브
+✓ In Library	✓ 라이브러리에 있음
+Started from the beginning	처음부터 재생합니다
+Resumed at %s · Home to start over	%s부터 이어서 재생 · Home 키로 처음부터
+Intro	인트로
+Intro  ·  %s	인트로  ·  %s
+Recap	요약
+Recap  ·  %s	요약  ·  %s
+Credits	엔딩 크레딧
+Credits  ·  %s	엔딩 크레딧  ·  %s
+Preview	미리보기
+Preview  ·  %s	미리보기  ·  %s
+Open router ports	라우터 포트 열기
+Let torrents ask the router to forward a port (UPnP / NAT-PMP) for more peers. Off for privacy.	더 많은 피어를 위해 토렌트가 라우터에 포트 포워딩을 요청하도록 허용합니다 (UPnP / NAT-PMP). 개인정보 보호를 위해 꺼져 있습니다.
+Built in	내장
+Stremio streaming servers (status only)	Stremio 스트리밍 서버 (상태만)
+Torrent cache, peer profile and transcode options	토렌트 캐시, 피어 프로필 및 트랜스코딩 옵션
+Where titles, artwork, cast and ratings come from	제목, 아트워크, 출연진, 평점의 출처
+Keys	키
+Titles, synopses & artwork	제목, 줄거리 및 아트워크
+Cinemeta (Stremio's catalog), with metahub posters and backdrops	Cinemeta (Stremio 카탈로그), metahub 포스터 및 배경 포함
+Cast, trailers & biographies	출연진, 예고편 및 약력
+TMDB, when a TMDB key is set below	TMDB (아래에 TMDB 키를 설정한 경우)
+Language for TMDB cast names, trailers, biographies and search	TMDB 출연진 이름, 예고편, 약력 및 검색 언어
+Store personal TMDB or MDBList keys locally	개인 TMDB 또는 MDBList 키를 로컬에 저장
+Add a TMDB key (Settings → Metadata) to open titles without an IMDb id	IMDb ID가 없는 제목을 열려면 TMDB 키를 추가하세요 (설정 → 메타데이터)
+Couldn't find “%s”	“%s”을(를) 찾을 수 없습니다
+Screenshots need the mpv player (Settings → Player)	스크린샷을 찍으려면 mpv 플레이어가 필요합니다 (설정 → 플레이어)
+Intro, recap & credits timestamps (IntroDB, AniSkip, TheIntroDB) with chapter fallback.	인트로, 요약 및 크레딧 타임스탬프 (IntroDB, AniSkip, TheIntroDB), 챕터로 대체.
+Personalize a local profile with its own name, avatar, Continue watching and settings	고유한 이름, 아바타, 계속 보기 및 설정으로 로컬 프로필을 개인화
+Couldn't save:\n%s	저장할 수 없습니다:\n%s
+Casting finished	캐스트 완료
+Casting ended:	캐스트 종료:
+Connection to the Chromecast was lost	Chromecast와의 연결이 끊어졌습니다
+Connection to the FCast receiver was lost	FCast 수신기와의 연결이 끊어졌습니다
+The FCast receiver couldn't play this stream	FCast 수신기에서 이 스트림을 재생할 수 없습니다
+Public torrent-index search	공개 토렌트 인덱스 검색
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch와 BT4G에서도 해당 작품의 토렌트를 검색합니다(별도 소스로 표시). 기본값은 꺼짐입니다.
+Appearance	모양
+Size	크기
+Subtitle text size (applies from the next video)	자막 글자 크기 (다음 동영상부터 적용)
+Color	색상
+Text color of plain subtitles (SRT, VTT)	일반 자막(SRT, VTT)의 글자 색상
+Outline around the letters, or a dark box behind them	글자 주위의 외곽선 또는 뒤쪽의 어두운 상자
+Position	위치
+Raise subtitles above burned-in text or the player controls	자막을 화면에 새겨진 글자나 플레이어 컨트롤 위로 올림
+Bold	굵게
+Bold subtitle text	굵은 자막 글자
+Small	작게
+Normal	보통
+Large	크게
+Extra large	아주 크게
+White	흰색
+Yellow	노란색
+Cyan	청록색
+Green	초록색
+Outline	외곽선
+Shadow box	그림자 상자
+Bottom	아래
+Raised	위로
+With VLC	VLC 사용 시
+Upscaling shaders, VapourSynth, the HDR policy, hardware-decoding options and subtitle styling need mpv	업스케일링 셰이더, VapourSynth, HDR 정책, 하드웨어 디코딩 옵션 및 자막 스타일에는 mpv가 필요합니다
+That source didn't play — trying another…	해당 소스를 재생하지 못했습니다 — 다른 소스를 시도하는 중…
+Looking for receivers on this Wi-Fi…	이 Wi-Fi에서 수신기를 찾는 중…
+Back 30 s	30초 뒤로
+Forward 30 s	30초 앞으로
+Play here	여기서 재생
+Dolby Vision & HDR10+ player	Dolby Vision 및 HDR10+ 플레이어
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in UMedia (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or keep the player above	이름에 DV / Dolby Vision / HDR10+가 있는 스트림: 매번 묻기, 항상 UMedia에서 열기(프레임 단위 톤 매핑의 DoVi 프로필 5, 7, 8), 또는 위의 플레이어 사용
+Ask each time	매번 묻기
+Built-in player	내장 플레이어
+Remember my choice	선택 기억
+This is a Dolby Vision / HDR10+ stream	Dolby Vision / HDR10+ 스트림입니다
+UMedia plays Dolby Vision profiles 5, 7 and 8 with frame-by-frame tone mapping. Open it there?	UMedia는 Dolby Vision 프로필 5, 7, 8을 프레임 단위 톤 매핑으로 재생합니다. UMedia에서 열까요?
+Open in UMedia	UMedia에서 열기
+Get UMedia	UMedia 받기
+UMedia isn't installed — playing here	UMedia가 설치되지 않아 여기서 재생합니다
+Both play inside CosmiStream: UMedia's engine (Dolby Vision profiles 5, 7 and 8, frame-by-frame tone mapping) or mpv's Dolby Vision mode.	둘 다 CosmiStream 안에서 재생됩니다: UMedia 엔진(Dolby Vision 프로필 5, 7, 8, 프레임 단위 톤 매핑) 또는 mpv의 Dolby Vision 모드.
+Play in UMedia	UMedia로 재생
+Play with mpv	mpv로 재생
+UMedia isn't installed — using mpv's Dolby Vision mode	UMedia가 설치되지 않아 mpv의 Dolby Vision 모드를 사용합니다
+For streams named DV / Dolby Vision / HDR10+, inside CosmiStream: ask, UMedia's engine (DoVi profiles 5, 7 and 8 with frame-by-frame tone mapping), or mpv's Dolby Vision mode (libplacebo)	이름에 DV / Dolby Vision / HDR10+가 있는 스트림, CosmiStream 안에서: 매번 묻기, UMedia 엔진(프레임 단위 톤 매핑의 DoVi 프로필 5, 7, 8) 또는 mpv의 Dolby Vision 모드(libplacebo)
+Dolby Vision & HDR10+ mode	Dolby Vision 및 HDR10+ 모드
+DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata	DV / HDR10+ 스트림은 프레임 단위 동적 톤 매핑의 libplacebo(gpu-next)를 사용합니다: Dolby Vision 프로필 5, 7(FEL 포함), 8 및 HDR10+ 메타데이터
+Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	내 Jellyfin, Emby 또는 Silo 서버를 둘러보고 재생(LAN 또는 원격)

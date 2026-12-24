@@ -29,6 +29,47 @@ final class MediaCatalog {
       String sampleStreamUrl
   ) {}
 
+  record CastMember(
+      String name,
+      String character,
+      String photoUrl,
+      String traktSlug,
+      String imdbId,
+      long tmdbId
+  ) {}
+
+  record TrailerItem(
+      String ytId,
+      String title,
+      String type,
+      boolean official
+  ) {}
+
+  record PersonCredit(
+      String imdbId,
+      long tmdbId,
+      String title,
+      boolean series,
+      int year,
+      String role,
+      String posterUrl
+  ) {}
+
+  record PersonInfo(
+      String name,
+      String biography,
+      String birthday,
+      String deathday,
+      String birthplace,
+      String knownFor,
+      String photoUrl,
+      String imdbId,
+      long tmdbId,
+      String traktSlug,
+      String homepage,
+      List<PersonCredit> credits
+  ) {}
+
   record EpisodeItem(int season, int episode, String title, String duration, String airDate, String overview, boolean watched) {
     String code() {
       return String.format("S%02dE%02d", season, episode);
@@ -91,6 +132,34 @@ final class MediaCatalog {
   static final Map<String, String> LOGOS = new java.util.concurrent.ConcurrentHashMap<>();
   /** First YouTube trailer id from Cinemeta ({@code trailers} / {@code trailerStreams}), by IMDb id. */
   static final Map<String, String> TRAILERS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** All YouTube trailers/clips from Cinemeta, by IMDb id. */
+  static final Map<String, List<TrailerItem>> TRAILER_LIST = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Normalized display category for video types ("Trailer", "Teaser", "Clip", "Featurette", ...). */
+  static String normalizeVideoType(String raw) {
+    if (raw == null || raw.isBlank()) return "Trailer";
+    String low = raw.trim().toLowerCase(java.util.Locale.ROOT).replace('_', ' ').replace('-', ' ');
+    return switch (low) {
+      case "trailer", "trailers" -> "Trailer";
+      case "teaser", "teasers" -> "Teaser";
+      case "clip", "clips" -> "Clip";
+      case "featurette", "featurettes" -> "Featurette";
+      case "behind the scenes", "bts" -> "Behind the Scenes";
+      case "opening credits" -> "Opening Credits";
+      case "bloopers", "blooper", "gag reel" -> "Bloopers";
+      case "recap", "recaps" -> "Recap";
+      default -> Character.toUpperCase(low.charAt(0)) + low.substring(1);
+    };
+  }
+  /** Extracts a YouTube video id from either a raw id or a youtube.com / youtu.be URL, or null. */
+  static String extractYouTubeId(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    String s = raw.trim();
+    if (s.matches("[A-Za-z0-9_-]{6,20}")) return s;
+    java.util.regex.Matcher m = java.util.regex.Pattern
+        .compile("(?:[?&]v=|youtu\\.be/|/embed/|/shorts/)([A-Za-z0-9_-]{6,20})")
+        .matcher(s);
+    return m.find() ? m.group(1) : null;
+  }
   /** All genres of a title (cards keep only the first), by IMDb id. */
   static final Map<String, List<String>> GENRES = new java.util.concurrent.ConcurrentHashMap<>();
   /** Full metadata fetched for the Details page, by IMDb id. */
@@ -237,14 +306,12 @@ final class MediaCatalog {
   );
 
   static final List<AddonItem> DEFAULT_ADDONS = List.of(
-      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Intro, recap & credits timestamps with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), "Installed", true, true),
+      new AddonItem("core.introdb", "IntroDB Skip Segments", "1.0.0", "Intro, recap & credits timestamps (IntroDB, AniSkip, TheIntroDB) with chapter fallback.", List.of("INTRO_SKIP", "NETWORK"), "Installed", true, true),
       new AddonItem("core.stremio", "Stremio HTTP Protocol", "0.1.0", "Data-only catalog, metadata, stream & subtitle add-on bridge.", List.of("CATALOG", "STREAM", "SUBTITLES"), "Installed", true, true),
       new AddonItem("core.jellyfin", "Jellyfin Gateway", "0.1.0", "Connect your self-hosted Jellyfin libraries and direct streams.", List.of("JELLYFIN", "LIBRARY"), "Installed", true, false),
-      new AddonItem("core.kodi", "Kodi JSON-RPC Bridge", "0.1.0", "Read Kodi movie/episode libraries and cast playback.", List.of("KODI", "REMOTE"), "Installed", true, false),
-      new AddonItem("core.trakt", "Trakt Sync", "1.0.0", "Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).", List.of("SYNC", "CALENDAR"), "Installed", true, false),
-      new AddonItem("community.cinemeta", "Cinemeta Catalog", "3.0.14", "Official metadata provider for movie and series catalogs.", List.of("CATALOG", "META"), "Stremio Addons", false, false),
-      new AddonItem("community.opensubs", "OpenSubtitles v3", "1.0.0", "Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).", List.of("SUBTITLES"), "Installed", true, true),
-      new AddonItem("community.watchhub", "WatchHub Links", "1.15.0", "Find official streaming availability across supported services.", List.of("STREAM"), "Community", false, false)
+      new AddonItem("core.trakt", "Trakt Sync", "1.0.0", "Device-code sign-in, scrobbling, watched history, watchlist and Up next (Settings, Trackers).", List.of("SYNC", "CALENDAR"), "Installed", true, true),
+      new AddonItem("community.cinemeta", "Cinemeta Catalog", "3.0.14", "Official metadata provider for movie and series catalogs.", List.of("CATALOG", "META"), "Installed", true, true),
+      new AddonItem("community.opensubs", "OpenSubtitles v3", "1.0.0", "Built-in subtitle add-on: online subtitles in the player (Settings, Subtitles).", List.of("SUBTITLES"), "Installed", true, true)
   );
 
   private MediaCatalog() {}

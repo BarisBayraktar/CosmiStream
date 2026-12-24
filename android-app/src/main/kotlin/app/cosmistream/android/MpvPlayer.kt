@@ -17,7 +17,8 @@ import java.util.Locale
 
 /**
  * Embedded libmpv (dev.jdtech.mpv) playing into a [SurfaceView], with automatic fallback to embedded
- * libVLC ([VlcBackend]) when libmpv cannot initialize or fails to open/play a stream.
+ * libVLC ([VlcBackend]) when libmpv cannot initialize or fails to open/play a stream. With `preferExo` (Dolby Vision /
+ * HDR10+ streams) a Media3 ExoPlayer engine ([ExoBackend]) plays first and hands over to mpv / libVLC when it fails.
  *
  * Threading: create, control and release on the main thread. mpv's event thread only posts to the main
  * thread, and every posted callback re-checks [released], so nothing reaches the listener after [release].
@@ -27,7 +28,12 @@ class MpvPlayer(
     context: Context,
     private val listener: Listener,
     /** No video output / surface at all (music): files load immediately and video tracks (cover art) are ignored. */
-    private val audioOnly: Boolean = false
+    private val audioOnly: Boolean = false,
+    /**
+     * Play through the Media3 ExoPlayer engine ([ExoBackend]: hardware Dolby Vision / HDR10+ decoders) instead of
+     * libmpv. When ExoPlayer can't start or fails on a file, this player switches to mpv (or libVLC) for good.
+     */
+    preferExo: Boolean = false
 ) : SurfaceHolder.Callback {
 
     interface Listener {
@@ -129,8 +135,17 @@ class MpvPlayer(
     private var vlc: VlcBackend? = null
     /** True while libVLC is actively handling playback instead of libmpv. */
     var usingVlc = false; private set
-    /** Name of the currently active playback engine ("mpv" or "libvlc"). */
-    val activeBackend: String get() = if (usingVlc) "libvlc" else "mpv"
+    private var exo: ExoBackend? = null
+    /** True while the Media3 ExoPlayer engine (Dolby Vision / HDR10+) is handling playback; never with [usingVlc]. */
+    var usingExo = false; private set
+    /** ExoPlayer failed once in this player: later files go to mpv / libVLC. */
+    private var exoFailed = false
+    /** Name of the currently active playback engine ("mpv", "libvlc" or "exoplayer"). */
+    val activeBackend: String get() = when {
+        usingExo -> "exoplayer"
+        usingVlc -> "libvlc"
+        else -> "mpv"
+    }
     val view: SurfaceView = SurfaceView(context)
 
     private var surfaceAttached = false
@@ -166,7 +181,7 @@ class MpvPlayer(
 
     private val observer = object : MPVLib.EventObserver {
         override fun eventProperty(property: String) = onMain {
-            if (usingVlc) return@onMain
+            if (usingVlc || usingExo) return@onMain
             when (property) {
                 "track-list" -> { readTracks(); listener.onTracksChanged() }
                 "chapter-list" -> { readChapters(); listener.onChaptersChanged() }
@@ -175,7 +190,7 @@ class MpvPlayer(
         override fun eventProperty(property: String, value: Long) {}
         override fun eventProperty(property: String, value: Double) {}
         override fun eventProperty(property: String, value: Boolean) = onMain {
-            if (usingVlc) return@onMain
+            if (usingVlc || usingExo) return@onMain
             when (property) {
                 "pause" -> { paused = value; listener.onStateChanged() }
                 "eof-reached" -> { eofReached = value; listener.onStateChanged() }
@@ -198,13 +213,13 @@ class MpvPlayer(
     private fun onEvent(eventId: Int, errorAtEnd: String?, statusAtEnd: Int) {
         when (eventId) {
             MPVLib.MpvEvent.MPV_EVENT_START_FILE -> {
-                if (usingVlc) return
+                if (usingVlc || usingExo) return
                 startsSeen++
                 fileActive = true
                 fileLoaded = false
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
-                if (usingVlc) return
+                if (usingVlc || usingExo) return
                 fileLoaded = true
                 loadSerial++
                 // `start` is a global option: don't let it apply to a later reload.
@@ -221,7 +236,7 @@ class MpvPlayer(
                 listener.onStateChanged()
             }
             MPVLib.MpvEvent.MPV_EVENT_END_FILE -> {
-                if (usingVlc) return
+                if (usingVlc || usingExo) return
                 val wasLoaded = fileLoaded
                 val resumeAt = if (wasLoaded && positionMs > 1_000L) positionMs else lastLoadStartMs
                 fileActive = false
@@ -279,6 +294,7 @@ class MpvPlayer(
      */
     fun addSubtitleFile(url: String, title: String): Boolean {
         if (released || !fileLoaded) return false
+        if (usingExo) return exo?.addSubtitleFile(url, title, null, select = true) != null
         if (usingVlc) return vlc?.addSubtitleFile(url, select = true) != null
         val m = mpv ?: return false
         val before = m.getPropertyInt("track-list/count") ?: 0
@@ -295,6 +311,7 @@ class MpvPlayer(
      */
     fun addOnlineSubtitle(path: String, title: String, lang: String?, select: Boolean): Int? {
         if (released || !fileLoaded) return null
+        if (usingExo) return exo?.addSubtitleFile(path, title, lang, select)
         if (usingVlc) return vlc?.addSubtitleFile(path, select = select)
         val m = mpv ?: return null
         val before = m.getPropertyInt("track-list/count") ?: 0
@@ -309,11 +326,18 @@ class MpvPlayer(
     }
 
     /** The [ExternalSub.key] of subtitle track [trackId] when it is one of ours, else null. */
-    fun externalSubKey(trackId: Int): Int? = if (usingVlc) vlc?.externalSubKey(trackId) else externalSubTracks[trackId]
+    fun externalSubKey(trackId: Int): Int? = when {
+        usingExo -> exo?.externalSubKey(trackId)
+        usingVlc -> vlc?.externalSubKey(trackId)
+        else -> externalSubTracks[trackId]
+    }
 
     /** Subtitle track id of the external subtitle with [key], or null. */
-    fun externalSubTrack(key: Int): Int? =
-        if (usingVlc) vlc?.externalSubTrack(key) else externalSubTracks.entries.firstOrNull { it.value == key }?.key
+    fun externalSubTrack(key: Int): Int? = when {
+        usingExo -> exo?.externalSubTrack(key)
+        usingVlc -> vlc?.externalSubTrack(key)
+        else -> externalSubTracks.entries.firstOrNull { it.value == key }?.key
+    }
 
     private fun ensureVlc(): VlcBackend {
         vlc?.let { return it }
@@ -361,6 +385,77 @@ class MpvPlayer(
         chapters = v.chapters
     }
 
+    private fun ensureExo(): ExoBackend {
+        exo?.let { return it }
+        return ExoBackend(view.context, view, object : ExoBackend.Callbacks {
+            override fun onFileLoaded() {
+                if (released || !usingExo) return
+                syncFromExo()
+                loadSerial++
+                listener.onStateChanged()
+            }
+            override fun onStateChanged() {
+                if (released || !usingExo) return
+                syncFromExo()
+                listener.onStateChanged()
+            }
+            override fun onTracksChanged() {
+                if (released || !usingExo) return
+                tracks = exo?.tracks.orEmpty()
+                listener.onTracksChanged()
+            }
+            override fun onError(message: String, httpStatus: Int) {
+                if (released || !usingExo) return
+                // Not from inside ExoPlayer's own listener dispatch: the fallback releases that player.
+                onMain { if (usingExo) fallbackFromExo(message) }
+            }
+        }).also { exo = it }
+    }
+
+    private fun syncFromExo() {
+        val e = exo ?: return
+        positionMs = e.positionMs
+        durationMs = e.durationMs
+        bufferedToMs = e.bufferedToMs
+        cachePercent = e.cachePercent
+        paused = e.paused
+        buffering = e.buffering
+        eofReached = e.eofReached
+        fileLoaded = e.fileLoaded
+        tracks = e.tracks
+        chapters = emptyList()
+    }
+
+    /** Drops the ExoPlayer engine for the rest of this player's life and hands the surface to mpv when it exists. */
+    private fun leaveExo() {
+        exoFailed = true
+        usingExo = false
+        exo?.release()
+        exo = null
+        fileLoaded = false
+        tracks = emptyList()
+        if (mpv != null && surfaceAttached && !audioOnly) attachMpvSurface()
+    }
+
+    /** ExoPlayer couldn't play the file (or one of its track types): continue it with mpv / libVLC from where it was. */
+    private fun fallbackFromExo(reason: String) {
+        val e = exo ?: return
+        // positionMs starts at the load's start position and keeps the last polled one after an error.
+        val resumeAt = if (e.positionMs > 1_000L) e.positionMs else lastLoadStartMs
+        val url = lastLoadedUrl
+        Log.w(TAG, "ExoPlayer failed (${LogRedact.text(reason)}); falling back to ${if (mpv != null) "mpv" else "libVLC"}")
+        leaveExo()
+        if (url != null) {
+            try {
+                loadNow(url, resumeAt)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Fallback after ExoPlayer failed: ${LogRedact.err(t)}")
+                listener.onError(reason, 0)
+            }
+        }
+        listener.onStateChanged()
+    }
+
     private fun switchToVlc(url: String, startMs: Long, mpvReason: String): Boolean {
         vlcTriedForLoad = true
         return try {
@@ -398,16 +493,18 @@ class MpvPlayer(
         vlc?.stop()
         vlc?.detachSurface()
         usingVlc = false
-        if (surfaceAttached && !audioOnly) {
-            val holder = view.holder
-            mpv?.let { m ->
-                runCatching { m.attachSurface(holder.surface) }
-                runCatching { m.setOptionString("force-window", "yes") }
-                if (surfaceWidth > 0 && surfaceHeight > 0) {
-                    runCatching { m.setPropertyString("android-surface-size", "${surfaceWidth}x$surfaceHeight") }
-                }
-                runCatching { m.setPropertyString("vo", VO) }
+        if (surfaceAttached && !audioOnly) attachMpvSurface()
+    }
+
+    private fun attachMpvSurface() {
+        val holder = view.holder
+        mpv?.let { m ->
+            runCatching { m.attachSurface(holder.surface) }
+            runCatching { m.setOptionString("force-window", "yes") }
+            if (surfaceWidth > 0 && surfaceHeight > 0) {
+                runCatching { m.setPropertyString("android-surface-size", "${surfaceWidth}x$surfaceHeight") }
             }
+            runCatching { m.setPropertyString("vo", VO) }
         }
     }
 
@@ -520,6 +617,18 @@ class MpvPlayer(
                 }
             }
         }
+        if (preferExo && !audioOnly) {
+            // mpv / libVLC above stay ready (unattached) as the fallback.
+            try {
+                ensureExo()
+                usingExo = true
+                usingVlc = false
+            } catch (t: Throwable) {
+                Log.w(TAG, "ExoPlayer initialization failed; using ${if (mpv != null) "mpv" else "libVLC"}: ${LogRedact.err(t)}")
+                exo = null
+                exoFailed = true
+            }
+        }
         if (!audioOnly) view.holder.addCallback(this)
     }
 
@@ -544,6 +653,7 @@ class MpvPlayer(
     fun setHttpHeaders(headers: List<String>) {
         if (released) return
         httpHeaders = headers.filter { it.isNotBlank() && ',' !in it && '\n' !in it && '\r' !in it }
+        // ExoPlayer reads them (with the stream options) at its next load.
         runCatching { mpv?.setPropertyString("http-header-fields", httpHeaders.joinToString(",")) }
     }
 
@@ -551,6 +661,7 @@ class MpvPlayer(
     fun setExternalSubtitles(subs: List<ExternalSub>) {
         externalSubs = subs
         vlc?.setExternalSubtitles(subs)
+        exo?.setExternalSubtitles(subs)
     }
 
     // region per-stream options (official sources: YouTube DASH audio, IPTV User-Agent / Referer)
@@ -577,7 +688,9 @@ class MpvPlayer(
     fun setVideoEnabled(enabled: Boolean) {
         if (released || audioOnly) return
         videoEnabled = enabled
-        if (usingVlc) {
+        if (usingExo) {
+            exo?.setVideoEnabled(enabled)
+        } else if (usingVlc) {
             vlc?.setVideoEnabled(enabled)
         } else {
             runCatching { mpv?.setPropertyString("vid", if (enabled) "auto" else "no") }
@@ -590,6 +703,20 @@ class MpvPlayer(
         lastLoadedUrl = url
         lastLoadStartMs = startMs
         vlcTriedForLoad = false
+        if (usingExo) {
+            val e = exo
+            // fdclose:// descriptors (local documents) are mpv's own scheme: those files go to mpv.
+            if (e != null && !url.startsWith("fdclose://")) {
+                e.setExternalSubtitles(externalSubs)
+                e.setVideoEnabled(videoEnabled)
+                e.fit = fit
+                if (surfaceAttached) e.attachSurface()
+                e.load(url, startMs, streamUserAgent, streamReferrer, httpHeaders, streamAudioFiles)
+                syncFromExo()
+                return
+            }
+            leaveExo()
+        }
         if (mpv != null && !mpvCaReady && url.startsWith("https://", ignoreCase = true)) {
             // mpv has no CA bundle (it would fail verification): play https through libVLC instead.
             val v = vlc
@@ -628,7 +755,9 @@ class MpvPlayer(
         pendingUrl = null
         lastLoadedUrl = null
         stoppedLoad = loadsIssued
-        if (usingVlc) {
+        if (usingExo) {
+            exo?.stop()
+        } else if (usingVlc) {
             vlc?.stop()
         } else {
             mpv?.command(arrayOf("stop"))
@@ -643,6 +772,11 @@ class MpvPlayer(
 
     fun play() {
         if (released) return
+        if (usingExo) {
+            exo?.play()
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.play()
             syncFromVlc()
@@ -655,6 +789,11 @@ class MpvPlayer(
 
     fun pause() {
         if (released) return
+        if (usingExo) {
+            exo?.pause()
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.pause()
             syncFromVlc()
@@ -667,6 +806,11 @@ class MpvPlayer(
 
     fun seekTo(ms: Long) {
         if (released || !fileLoaded) return
+        if (usingExo) {
+            exo?.seekTo(ms)
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.seekTo(ms)
             syncFromVlc()
@@ -679,6 +823,11 @@ class MpvPlayer(
 
     fun seekBy(deltaMs: Long) {
         if (released || !fileLoaded) return
+        if (usingExo) {
+            exo?.seekTo((positionMs + deltaMs).coerceAtLeast(0L))
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.seekTo((positionMs + deltaMs).coerceAtLeast(0L))
             syncFromVlc()
@@ -695,6 +844,11 @@ class MpvPlayer(
     /** Jumps back to the live edge of a timeshifted live stream and resumes playback. */
     fun jumpToLive() {
         if (released || !fileLoaded) return
+        if (usingExo) {
+            exo?.jumpToLive()
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.play()
             syncFromVlc()
@@ -712,6 +866,11 @@ class MpvPlayer(
     /** [type] "video" / "audio" / "sub"; null id turns the track type off. */
     fun selectTrack(type: String, id: Int?) {
         if (released) return
+        if (usingExo) {
+            // ExoPlayer applies it asynchronously; onTracksChanged reports the new selection.
+            exo?.selectTrack(type, id)
+            return
+        }
         if (usingVlc) {
             vlc?.selectTrack(type, id)
             return
@@ -729,33 +888,42 @@ class MpvPlayer(
     var speed: Double
         get() = when {
             released -> 1.0
+            usingExo -> exo?.speed ?: 1.0
             usingVlc -> vlc?.speed ?: 1.0
             else -> mpv?.getPropertyDouble("speed") ?: 1.0
         }
         set(value) {
             if (released) return
+            if (usingExo) {
+                exo?.speed = value
+                return
+            }
             if (usingVlc) vlc?.speed = value else mpv?.setPropertyDouble("speed", value)
         }
 
     var subDelayMs: Long
         get() = when {
             released -> 0L
+            usingExo -> 0L // ExoPlayer has no subtitle delay
             usingVlc -> vlc?.subDelayMs ?: 0L
             else -> ((mpv?.getPropertyDouble("sub-delay") ?: 0.0) * 1000).toLong()
         }
         set(value) {
             if (released) return
+            if (usingExo) return
             if (usingVlc) vlc?.subDelayMs = value else mpv?.setPropertyDouble("sub-delay", value / 1000.0)
         }
 
     var audioDelayMs: Long
         get() = when {
             released -> 0L
+            usingExo -> 0L // ExoPlayer has no audio delay
             usingVlc -> vlc?.audioDelayMs ?: 0L
             else -> ((mpv?.getPropertyDouble("audio-delay") ?: 0.0) * 1000).toLong()
         }
         set(value) {
             if (released) return
+            if (usingExo) return
             if (usingVlc) vlc?.audioDelayMs = value else mpv?.setPropertyDouble("audio-delay", value / 1000.0)
         }
 
@@ -765,6 +933,10 @@ class MpvPlayer(
         set(value) {
             field = value
             if (released) return
+            if (usingExo) {
+                exo?.fit = value
+                return
+            }
             if (usingVlc) {
                 vlc?.fit = value
                 return
@@ -801,6 +973,11 @@ class MpvPlayer(
             buffering = false
             return
         }
+        if (usingExo) {
+            exo?.poll()
+            syncFromExo()
+            return
+        }
         if (usingVlc) {
             vlc?.poll()
             syncFromVlc()
@@ -829,7 +1006,7 @@ class MpvPlayer(
     // region tracks & chapters
 
     private fun readTracks() {
-        if (released || usingVlc) return
+        if (released || usingVlc || usingExo) return
         val m = mpv ?: return
         val count = m.getPropertyInt("track-list/count") ?: 0
         val list = ArrayList<Track>(count)
@@ -860,7 +1037,7 @@ class MpvPlayer(
     }
 
     private fun readChapters() {
-        if (released || usingVlc) return
+        if (released || usingVlc || usingExo) return
         val m = mpv ?: return
         val count = m.getPropertyInt("chapter-list/count") ?: 0
         val dur = ((m.getPropertyDouble("duration") ?: 0.0) * 1000).toLong()
@@ -881,7 +1058,9 @@ class MpvPlayer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (released) return
         surfaceAttached = true
-        if (usingVlc) {
+        if (usingExo) {
+            exo?.attachSurface()
+        } else if (usingVlc) {
             vlc?.attachSurface(surfaceWidth, surfaceHeight)
         } else {
             mpv?.let { m ->
@@ -893,7 +1072,7 @@ class MpvPlayer(
         if (url != null) {
             pendingUrl = null
             loadNow(url, pendingStartMs)
-        } else if (!usingVlc) {
+        } else if (!usingVlc && !usingExo) {
             mpv?.setPropertyString("vo", VO)
         }
     }
@@ -902,7 +1081,9 @@ class MpvPlayer(
         if (released) return
         surfaceWidth = width
         surfaceHeight = height
-        if (usingVlc) {
+        if (usingExo) {
+            exo?.updateSurfaceSize()
+        } else if (usingVlc) {
             vlc?.updateSurfaceSize(width, height)
         } else {
             mpv?.setPropertyString("android-surface-size", "${width}x$height")
@@ -912,7 +1093,9 @@ class MpvPlayer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (released || !surfaceAttached) return
-        if (usingVlc) {
+        if (usingExo) {
+            exo?.detachSurface()
+        } else if (usingVlc) {
             vlc?.detachSurface()
         } else {
             // Must finish before returning: the Surface is invalid afterwards.
@@ -933,13 +1116,15 @@ class MpvPlayer(
         released = true
         main.removeCallbacksAndMessages(null)
         view.holder.removeCallback(this)
+        exo?.release()
+        exo = null
         vlc?.release()
         vlc = null
         mpv?.let { m ->
             runCatching { m.removeObserver(observer) }
             runCatching { m.removeLogObserver(logObserver) }
             runCatching {
-                if (surfaceAttached && !usingVlc) {
+                if (surfaceAttached && !usingVlc && !usingExo) {
                     m.setPropertyString("vo", "null")
                     m.detachSurface()
                 }

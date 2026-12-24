@@ -1,0 +1,6 @@
+- In-app Dolby Vision & HDR10+ (ExoPlayer engine) and Just Player support
+- Cast to Chromecast & FCast; Picture-in-Picture
+- Resume for every source, online skip intro/recap/credits, Up Next for add-on episodes, auto-fallback to the next source
+- Resolution tabs, optional Bitsearch/BT4G search, faster torrent seeking
+- Separate library & history per profile; Emby & Silo servers
+- Full cast & bios, trailers, Rotten Tomatoes scores; tracker sync fixes

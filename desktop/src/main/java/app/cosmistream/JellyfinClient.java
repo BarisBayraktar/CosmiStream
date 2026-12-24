@@ -56,8 +56,16 @@ final class JellyfinClient {
     @Override public String toString() { return "Session[" + userName + "@" + server + "]"; } // never print the token
   }
 
-  /** GET /System/Info/Public. */
-  record ServerInfo(String id, String name, String version) {}
+  /** GET /System/Info/Public (supports Jellyfin, Emby, and Silo servers, including /emby base paths). */
+  record ServerInfo(String id, String name, String version, String productName, String resolvedServer) {
+    String brand() {
+      String lp = productName == null ? "" : productName.toLowerCase(Locale.ROOT);
+      if (lp.contains("emby")) return "Emby";
+      if (lp.contains("silo")) return "Silo";
+      if (lp.contains("jellyfin")) return "Jellyfin";
+      return productName != null && !productName.isBlank() ? productName : "Media Server";
+    }
+  }
 
   /** {@code UserData} of an item for the signed-in user. */
   record UserData(boolean played, long positionTicks, double playedPercentage, int unplayedCount) {
@@ -213,16 +221,40 @@ final class JellyfinClient {
   // Connect
   // ---------------------------------------------------------------------------------------------------------
 
-  /** GET /System/Info/Public (no auth). Throws when {@code server} isn't a reachable Jellyfin server. */
+  /**
+   * GET /System/Info/Public (no auth). Works with Jellyfin, Emby, and Silo (Silo-Server/silo-server),
+   * automatically probing {@code /emby/System/Info/Public} if the root path returns 404.
+   */
   ServerInfo publicInfo(String server) throws JellyfinException {
     String base = normalizeServer(server);
-    Map<String, Object> o = parseObject(request("GET", base + "/System/Info/Public", null, null, false), true);
+    try {
+      return parseServerInfo(base, request("GET", base + "/System/Info/Public", null, null, false));
+    } catch (JellyfinException firstErr) {
+      if (!base.toLowerCase(Locale.ROOT).endsWith("/emby") && (firstErr.status == 404 || firstErr.status == 0)) {
+        String embyBase = base + "/emby";
+        try {
+          return parseServerInfo(embyBase, request("GET", embyBase + "/System/Info/Public", null, null, false));
+        } catch (JellyfinException ignored) {
+          // fall through to original error
+        }
+      }
+      throw firstErr;
+    }
+  }
+
+  private ServerInfo parseServerInfo(String base, String body) throws JellyfinException {
+    Map<String, Object> o = parseObject(body, true);
     String id = str(o, "Id");
     String product = str(o, "ProductName");
-    String lp = product.toLowerCase(Locale.ROOT);
-    if (id.isEmpty() || (!product.isEmpty() && !lp.contains("jellyfin") && !lp.contains("emby"))) throw notJellyfin(null);
     String name = str(o, "ServerName");
-    return new ServerInfo(id, name.isEmpty() ? base.substring(base.indexOf("://") + 3) : name, str(o, "Version"));
+    if (id.isEmpty() && name.isEmpty()) throw notJellyfin(null);
+    return new ServerInfo(
+        id.isEmpty() ? name : id,
+        name.isEmpty() ? base.substring(base.indexOf("://") + 3) : name,
+        str(o, "Version"),
+        product,
+        base
+    );
   }
 
   /** POST /Users/AuthenticateByName. The password is only sent, never stored or logged. */
@@ -494,6 +526,13 @@ final class JellyfinClient {
     return s.server() + "/Audio/" + enc(itemId) + "/stream?static=true";
   }
 
+  /** Resolves a server-relative path without doubling {@code /emby} when the server base already ends with it. */
+  private static String resolveRelative(String base, String path) {
+    String clean = (base.toLowerCase(Locale.ROOT).endsWith("/emby") && path.toLowerCase(Locale.ROOT).startsWith("/emby/"))
+        ? path.substring(5) : path;
+    return clean.startsWith("/") ? (base + clean) : (base + "/" + clean);
+  }
+
   /** Absolute URL for a server-relative path such as a TranscodingUrl. */
   String absolute(String relative) throws JellyfinException {
     Session s = requireSession();
@@ -506,7 +545,7 @@ final class JellyfinClient {
       return relative;
     }
     if (relative.startsWith("//")) throw new JellyfinException("Unexpected protocol-relative URL from the server");
-    return s.server() + (relative.startsWith("/") ? "" : "/") + relative;
+    return resolveRelative(s.server(), relative);
   }
 
   /** True when both URLs have the same scheme, host and (effective) port. */
@@ -549,7 +588,7 @@ final class JellyfinClient {
     Session s = requireSession();
     String delivery = stream.deliveryUrl();
     if (delivery != null && delivery.startsWith("/") && !delivery.toLowerCase(Locale.ROOT).contains("api_key")) {
-      return s.server() + delivery;
+      return resolveRelative(s.server(), delivery);
     }
     return s.server() + "/Videos/" + enc(itemId) + "/" + enc(source.id()) + "/Subtitles/" + stream.index() + "/Stream."
         + subtitleFormat(stream.codec());
@@ -561,7 +600,7 @@ final class JellyfinClient {
    */
   String mpvHeaderFields() throws JellyfinException {
     String t = quoteParam(requireSession().token());
-    return "X-Emby-Token: " + t + ",Authorization: MediaBrowser Token=\"" + t + "\"";
+    return "X-Emby-Token: " + t + ",Authorization: MediaBrowser Token=\"" + t + "\",X-Emby-Authorization: MediaBrowser Token=\"" + t + "\"";
   }
 
   void reportStart(String itemId, String mediaSourceId, String playSessionId, long positionMs, boolean paused,
@@ -710,8 +749,10 @@ final class JellyfinClient {
   /** Request headers that authenticate as the signed-in user (for the download manager; never persisted). */
   Map<String, String> authHeaders() throws JellyfinException {
     Session s = requireSession();
+    String auth = authHeader(s.token());
     Map<String, String> h = new java.util.LinkedHashMap<>();
-    h.put("Authorization", authHeader(s.token()));
+    h.put("Authorization", auth);
+    h.put("X-Emby-Authorization", auth);
     h.put("X-Emby-Token", quoteParam(s.token()));
     return h;
   }
@@ -798,7 +839,9 @@ final class JellyfinClient {
     conn.setUseCaches(false);
     conn.setRequestProperty("Accept", "application/json");
     conn.setRequestProperty("User-Agent", userAgent);
-    conn.setRequestProperty("Authorization", authHeader(token));
+    String auth = authHeader(token);
+    conn.setRequestProperty("Authorization", auth);
+    conn.setRequestProperty("X-Emby-Authorization", auth);
     if (token != null && !token.isEmpty()) conn.setRequestProperty("X-Emby-Token", quoteParam(token));
     return conn;
   }

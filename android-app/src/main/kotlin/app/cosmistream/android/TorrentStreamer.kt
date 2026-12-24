@@ -183,7 +183,9 @@ class TorrentStreamer(private val cacheRoot: File) {
             // Prime the start (playback) and the end (container index, e.g. MP4 moov / MKV cues).
             val headPieces = (firstPiece..minOf(lastPiece, firstPiece + HEAD_PIECES - 1)).toList()
             val tailPieces = (maxOf(firstPiece, lastPiece - 1)..lastPiece).toList()
-            (headPieces + tailPieces).forEachIndexed { i, p -> h.setPieceDeadline(p, 500 + i * 100) }
+            // The planner sets their deadlines (see PiecePlanner).
+            val planner = PiecePlanner(h, ti.numPieces(), firstPiece, lastPiece, pieceLen, fileSize)
+            planner.start()
 
             val needed = (headPieces + tailPieces).distinct()
             while (!stopped.get()) {
@@ -210,7 +212,7 @@ class TorrentStreamer(private val cacheRoot: File) {
                 runCatching { srv.close() }
                 return
             }
-            Thread({ serve(srv, token, h, file, fileOffset, fileSize, pieceLen, lastPiece) }, "cosmistream-torrent-http")
+            Thread({ serve(srv, token, h, file, fileOffset, fileSize, pieceLen, lastPiece, planner) }, "cosmistream-torrent-http")
                 .apply { isDaemon = true; start() }
 
             cb.onReady("http://127.0.0.1:${srv.localPort}/$token/${URLEncoder.encode(fs.fileName(chosen), "UTF-8")}", fs.fileName(chosen))
@@ -234,7 +236,7 @@ class TorrentStreamer(private val cacheRoot: File) {
 
     private fun serve(
         srv: ServerSocket, token: String, h: TorrentHandle, file: File,
-        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int
+        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int, planner: PiecePlanner
     ) {
         while (!stopped.get() && !srv.isClosed) {
             val socket = try {
@@ -255,7 +257,7 @@ class TorrentStreamer(private val cacheRoot: File) {
             try {
                 Thread({
                     try {
-                        socket.use { handleClient(it, token, h, file, fileOffset, fileSize, pieceLen, lastPiece) }
+                        socket.use { handleClient(it, token, h, file, fileOffset, fileSize, pieceLen, lastPiece, planner) }
                     } catch (e: Throwable) {
                         // Never let a client thread crash the app (interrupted, torrent removed, I/O error…).
                     } finally {
@@ -271,7 +273,7 @@ class TorrentStreamer(private val cacheRoot: File) {
 
     private fun handleClient(
         socket: Socket, token: String, h: TorrentHandle, file: File,
-        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int
+        fileOffset: Long, fileSize: Long, pieceLen: Long, lastPiece: Int, planner: PiecePlanner
     ) {
         socket.soTimeout = 30_000
         val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
@@ -329,15 +331,13 @@ class TorrentStreamer(private val cacheRoot: File) {
         var pos = start
         val buf = ByteArray(64 * 1024)
         var raf: RandomAccessFile? = null
+        // Each Range request (players seek by reconnecting) re-centres the piece plan on its offset.
+        val reader = planner.register(((fileOffset + start) / pieceLen).toInt())
         try {
             while (pos <= end && !stopped.get()) {
                 val piece = ((fileOffset + pos) / pieceLen).toInt()
-                // Pull the next window of pieces forward, then wait for the one we need.
-                for (i in 0 until READAHEAD_PIECES) {
-                    val p = piece + i
-                    if (p > lastPiece) break
-                    if (!h.havePiece(p)) h.setPieceDeadline(p, 200 + i * 150)
-                }
+                // Pull the window around this position forward, then wait for the piece we need.
+                planner.advance(reader, piece, !h.havePiece(piece))
                 var lastDone = -1L
                 var lastProgressAt = System.currentTimeMillis()
                 var polls = 0
@@ -373,7 +373,136 @@ class TorrentStreamer(private val cacheRoot: File) {
         } catch (e: SocketException) {
             // Player closed the connection (seek / stop) — normal.
         } finally {
+            planner.unregister(reader)
             raf?.close()
+        }
+    }
+
+    /**
+     * Seek-aware piece scheduling for the streamed file (mirrors the desktop TorrentStreamer.Stream):
+     * head/tail edges (container header, MP4 moov / MKV cues) stay priority 7 with deadlines only until on disk;
+     * around the playhead and every live reader, staggered deadlines on the next [urgentPieces] (~15 s of video).
+     * Deadlines from an old position are reset on each replan. Concurrent readers (a player's second connection
+     * near the end for the index) each keep a window instead of fighting.
+     *
+     * SEQUENTIAL_DOWNLOAD stays on: the sequential picker takes priority-7 pieces, then fills in order from the
+     * first missing piece whose priority isn't 0, and deadlines override both. Missing pieces behind the playhead
+     * get priority 0 so that cursor restarts at the playhead after a seek (data on disk is kept; seeking back
+     * restores them). Dropping sequential for a priority-7/6 window measured slower on desktop (rarest-first
+     * scatter across the window).
+     */
+    private inner class PiecePlanner(
+        private val h: TorrentHandle,
+        private val numPieces: Int,
+        private val firstPiece: Int,
+        private val lastPiece: Int,
+        pieceLen: Long,
+        fileSize: Long
+    ) {
+        private val urgentPieces: Int
+        private val readAheadPieces: Int
+        private val deadlineStepMs: Int
+        private val readers = HashMap<Long, Int>()
+        private val planned = HashMap<Long, Int>()
+        private var nextId = 0L
+        /** Playhead: piece of the newest non-index-probe reader; kept when that reader disconnects. */
+        private var anchor = firstPiece
+        private var anchorOwner = -1L
+        private val deadlined = HashSet<Int>()
+        private var lastPrios: Array<Priority>? = null
+
+        init {
+            // Bitrate guess without a duration: episodes (< 3 GB) ~45 min, films ~110 min. Only sizes the windows.
+            val bps = maxOf(250_000L, fileSize / (if (fileSize < (3L shl 30)) 2_700L else 6_600L))
+            val perPieceMs = maxOf(1L, pieceLen * 1000L / bps)
+            urgentPieces = ((bps * URGENT_SECONDS + pieceLen - 1) / pieceLen).coerceIn(6L, 48L).toInt()
+            readAheadPieces = minOf(96, urgentPieces * 2)
+            deadlineStepMs = (perPieceMs / 2).coerceIn(40L, 1_500L).toInt()
+        }
+
+        private fun isIndexProbe(piece: Int): Boolean =
+            piece > lastPiece - maxOf(TAIL_PIECES, (lastPiece - firstPiece) / 100)
+
+        @Synchronized fun start() {
+            // Never let the session queue (active_downloads) pause or delay the torrent being watched.
+            runCatching { h.unsetFlags(TorrentFlags.AUTO_MANAGED); h.resume() }
+            replan()
+        }
+
+        @Synchronized fun register(piece: Int): Long {
+            val id = ++nextId
+            readers[id] = piece
+            if (!isIndexProbe(piece)) {
+                anchorOwner = id
+                anchor = piece
+            }
+            return id // no planned entry yet: the first advance() replans
+        }
+
+        /** Replans on a new request, when the reader must wait, or after moving a quarter window. */
+        @Synchronized fun advance(id: Long, piece: Int, waiting: Boolean) {
+            readers[id] = piece
+            if (id == anchorOwner) anchor = piece
+            val at = planned[id]
+            if (waiting || at == null || kotlin.math.abs(piece - at) >= maxOf(1, urgentPieces / 4)) replan()
+        }
+
+        @Synchronized fun unregister(id: Long) {
+            readers.remove(id)
+            planned.remove(id)
+            if (!stopped.get()) replan()
+        }
+
+        private fun replan() {
+            try {
+                if (stopped.get() || !h.isValid) return
+                val want = HashMap<Int, Int>()
+                val edges = ArrayList<Int>()
+                fun need(p: Int, ms: Int): Boolean {
+                    if (h.havePiece(p)) return false
+                    want[p] = minOf(ms, want[p] ?: Int.MAX_VALUE)
+                    return true
+                }
+                val head = minOf(HEAD_PIECES, lastPiece - firstPiece + 1)
+                for (i in 0 until head) if (need(firstPiece + i, i * 150)) edges += firstPiece + i
+                for (i in 0 until TAIL_PIECES) {
+                    if (lastPiece - i < firstPiece + head) break
+                    if (need(lastPiece - i, 400 + i * 150)) edges += lastPiece - i
+                }
+                // Before the player's first request only the edges are urgent (more deadlines slow the header down).
+                val positions = HashSet(readers.values).apply { if (anchorOwner >= 0) add(anchor) }
+                for (pos in positions) {
+                    for (k in 0 until urgentPieces) {
+                        if (pos + k > lastPiece) break
+                        need(pos + k, 100 + k * deadlineStepMs)
+                    }
+                }
+                for (p in deadlined) if (p !in want) h.resetPieceDeadline(p)
+                for ((p, ms) in want) h.setPieceDeadline(p, ms)
+                deadlined.clear()
+                deadlined.addAll(want.keys)
+                planned.clear()
+                planned.putAll(readers)
+
+                val pr = Array(numPieces) { Priority.IGNORE }
+                // Quantised so the array (and prioritizePieces) only changes every quarter window of movement.
+                val q = maxOf(1, urgentPieces / 4)
+                val behind = firstPiece + ((anchor - firstPiece) / q) * q
+                for (p in behind..lastPiece) pr[p] = Priority.DEFAULT
+                for (pos in positions) {
+                    for (k in 0 until urgentPieces + readAheadPieces) {
+                        if (pos + k > lastPiece) break
+                        pr[pos + k] = Priority.DEFAULT
+                    }
+                }
+                for (p in edges) pr[p] = Priority.TOP_PRIORITY
+                if (lastPrios?.contentEquals(pr) != true) {
+                    h.prioritizePieces(pr)
+                    lastPrios = pr
+                }
+            } catch (e: Throwable) {
+                // handle being torn down
+            }
         }
     }
 
@@ -511,6 +640,12 @@ class TorrentStreamer(private val cacheRoot: File) {
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+            // Urgent pieces: only give a whole piece to one peer if it can deliver it in ~5 s (default 20 s); time out
+            // a silent request after 10 s (default 20 s); non-strict end game so the last blocks of a deadline piece
+            // can be requested twice instead of waiting on the slowest peer.
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 5)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.piece_timeout.swigValue(), 10)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
         }
 
         /** The shared session (started on first use) with settings that find peers and start streams sooner. */
@@ -557,7 +692,8 @@ class TorrentStreamer(private val cacheRoot: File) {
             runCatching { sm?.stop() }
         }
         private const val HEAD_PIECES = 6
-        private const val READAHEAD_PIECES = 12
+        private const val TAIL_PIECES = 2
+        private const val URGENT_SECONDS = 15L
         private const val MAX_CLIENTS = 8
         private const val STALL_TIMEOUT_MS = 180_000L
         private const val ACCEPT_BACKOFF_MS = 250L

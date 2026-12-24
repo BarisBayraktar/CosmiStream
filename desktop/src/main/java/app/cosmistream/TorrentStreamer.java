@@ -183,7 +183,12 @@ final class TorrentStreamer {
    * Settings that get a stream going sooner: connect to many peers quickly at the start, give up on dead ones
    * fast, announce to every tracker at once instead of tier by tier, and re-request slow pieces sooner.
    */
+  /** Router port mapping (UPnP / NAT-PMP); off unless Settings → Streaming → "Open router ports" is on. */
+  static volatile boolean openPorts = false;
+
   static void tuneForStreaming(SettingsPack sp) {
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_upnp.swigValue(), openPorts);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_natpmp.swigValue(), openPorts);
     String prof = torrentProfile == null ? "Default" : torrentProfile.toLowerCase(Locale.ROOT);
     int conns = 200, speed = 200, boost = 80, timeout = 7;
     switch (prof) {
@@ -204,6 +209,13 @@ final class TorrentStreamer {
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true);
+    // Urgent pieces: only hand a whole piece to one peer if it can deliver it in ~5 s (default 20 s), so a slow
+    // peer can't sit on the piece mpv is blocked on; time out a silent request after 10 s (default 20 s); and
+    // allow duplicate block requests before every block is requested (non-strict end game) so the last blocks of
+    // a deadline piece don't wait on the slowest peer.
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 5);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.piece_timeout.swigValue(), 10);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.strict_end_game_mode.swigValue(), false);
   }
 
   /** Applies Torrent profile and cache size from Settings (takes effect immediately on an active session). */
@@ -626,9 +638,36 @@ final class TorrentStreamer {
     cleanup.start();
   }
 
+  /**
+   * Season / episode the opening thread is after (set around {@link #open} by the caller), so a season pack
+   * whose add-on gave no file index plays that episode instead of the largest file. Null = no preference.
+   */
+  static final ThreadLocal<int[]> EPISODE_HINT = new ThreadLocal<>();
+
+  /** True when {@code name} looks like episode {@code s}x{@code e} (S01E02, s1.e2, 1x02, S01 E02...). */
+  static boolean matchesEpisode(String name, int s, int e) {
+    String n = name == null ? "" : name;
+    java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+        "(?i)(?:s0*" + s + "[ ._-]*e(?:p)?0*" + e + "|(?<!\\d)0*" + s + "x0*" + e + ")(?!\\d)");
+    return p.matcher(n).find();
+  }
+
   static int chooseFile(FileStorage fs, Integer fileIdx) {
     int n = fs.numFiles();
     if (fileIdx != null && fileIdx >= 0 && fileIdx < n && !fs.padFileAt(fileIdx)) return fileIdx;
+    int[] ep = EPISODE_HINT.get();
+    if (ep != null && ep[0] > 0 && ep[1] > 0) {
+      int match = -1;
+      long matchSize = -1;
+      for (int i = 0; i < n; i++) {
+        if (fs.padFileAt(i) || !VIDEO_EXT.matcher(fs.fileName(i)).matches()) continue;
+        if (matchesEpisode(fs.filePath(i), ep[0], ep[1]) && fs.fileSize(i) > matchSize) {
+          matchSize = fs.fileSize(i);
+          match = i;
+        }
+      }
+      if (match >= 0) return match;
+    }
     int best = -1;
     long bestSize = -1;
     for (int pass = 0; pass < 2 && best < 0; pass++) {
@@ -660,7 +699,6 @@ final class TorrentStreamer {
 
   /** An active torrent stream served at {@link #url()}. */
   static final class Stream implements Closeable {
-    private static final int READ_AHEAD_PIECES = 12;
     /** Give up on a piece after this long without any download progress. */
     private static final long STALL_TIMEOUT_MS = 180_000;
     private static final int MAX_CONNECTIONS = 8;
@@ -683,6 +721,29 @@ final class TorrentStreamer {
     private ServerSocket server;
     private volatile boolean closed;
 
+    // ---- Seek-aware piece scheduling (see replan()). Guarded by planLock. ----
+    private static final int HEAD_EDGE_PIECES = 6;
+    private static final int TAIL_EDGE_PIECES = 2;
+    private static final int URGENT_SECONDS = 15;
+    private final Object planLock = new Object();
+    private final int numPieces;
+    /** Pieces from the read position that get staggered deadlines (~URGENT_SECONDS of video). */
+    private final int urgentPieces;
+    /** Pieces after the urgent window kept wanted for readers behind the playhead (no deadline). */
+    private final int readAheadPieces;
+    /** Deadline step between consecutive urgent pieces (ms); half a piece's playback time. */
+    private final int deadlineStepMs;
+    /** Live HTTP readers: id -> piece being served. */
+    private final Map<Long, Integer> readers = new HashMap<>();
+    /** Reader positions the current plan was computed for. */
+    private final Map<Long, Integer> planned = new HashMap<>();
+    private long nextReaderId;
+    /** Playhead: the piece of the most recent non-index-probe reader; kept when that reader disconnects. */
+    private int anchor;
+    private long anchorOwner = -1;
+    private final java.util.Set<Integer> deadlined = new java.util.HashSet<>();
+    private Priority[] lastPrios;
+
     private Stream(SessionManager sm, TorrentHandle th, TorrentInfo ti, int idx, Path saveDir, String hash, boolean keepCache,
                    boolean owned) {
       this.sm = sm;
@@ -699,6 +760,14 @@ final class TorrentStreamer {
       this.lastPiece = (int) ((fileOffset + Math.max(0, fileSize - 1)) / pieceLen);
       this.filePath = Paths.get(fs.filePath(idx, saveDir.toAbsolutePath().toString()));
       this.fileName = fs.fileName(idx);
+      this.numPieces = ti.numPieces();
+      this.anchor = firstPiece;
+      // Bitrate guess without a duration: episodes (< 3 GB) ~45 min, films ~110 min. Only sizes the windows.
+      long bps = Math.max(250_000L, fileSize / (fileSize < (3L << 30) ? 2_700 : 6_600));
+      long perPieceMs = Math.max(1, (long) pieceLen * 1000 / bps);
+      this.urgentPieces = (int) Math.max(6, Math.min(48, (bps * URGENT_SECONDS + pieceLen - 1) / pieceLen));
+      this.readAheadPieces = Math.min(96, urgentPieces * 2);
+      this.deadlineStepMs = (int) Math.max(40, Math.min(1_500, perPieceMs / 2));
       byte[] rnd = new byte[16];
       new SecureRandom().nextBytes(rnd);
       this.token = HexFormat.of().formatHex(rnd);
@@ -706,6 +775,17 @@ final class TorrentStreamer {
 
     String fileName() { return fileName; }
     long fileSize() { return fileSize; }
+
+    /** A shareable magnet link for this torrent (with its trackers when libtorrent can build one). */
+    String magnetUri() {
+      try {
+        String m = th.makeMagnetUri();
+        if (m != null && m.startsWith("magnet:")) return m;
+      } catch (Throwable ignored) {
+        // Older libtorrent builds / a handle being torn down: fall back to the bare info hash.
+      }
+      return "magnet:?xt=urn:btih:" + hash + "&dn=" + URLEncoder.encode(fileName, StandardCharsets.UTF_8);
+    }
 
     String url() {
       return "http://127.0.0.1:" + server.getLocalPort() + "/" + token + "/"
@@ -721,16 +801,121 @@ final class TorrentStreamer {
       }
     }
 
-    /** First pieces (container header) and last pieces (MP4 moov / MKV cues) first. */
+    /**
+     * Initial plan: first pieces (container header) and last pieces (MP4 moov / MKV cues) first, plus the
+     * urgent window from the start of the file.
+     *
+     * SEQUENTIAL_DOWNLOAD stays on for owned streams: libtorrent's sequential picker takes priority-7 pieces
+     * first, then fills in index order from the first missing piece whose priority is not 0. Deadlines
+     * (time-critical requests) override both. So replan() sets missing pieces behind the playhead to priority 0,
+     * which moves that cursor to the playhead after a seek, instead of the old position soaking up every spare
+     * request slot. (Measured with Sintel: dropping sequential and using a priority-7/6 window was slower, since
+     * the picker then scatters requests across the whole window rarest-first.) Attached (download-manager)
+     * streams keep the download's flags and priorities and only get deadlines.
+     */
     void prioritizeEdges() {
-      int n = Math.min(6, lastPiece - firstPiece + 1);
-      for (int i = 0; i < n; i++) {
-        th.piecePriority(firstPiece + i, Priority.TOP_PRIORITY);
-        th.setPieceDeadline(firstPiece + i, 300 + i * 150);
+      if (owned) {
+        // Never let the session queue (active_downloads) pause or delay the torrent being watched.
+        try { th.unsetFlags(TorrentFlags.AUTO_MANAGED); th.resume(); } catch (Throwable ignored) {}
       }
-      for (int i = 0; i < 2 && lastPiece - i > firstPiece + n; i++) {
-        th.piecePriority(lastPiece - i, Priority.TOP_PRIORITY);
-        th.setPieceDeadline(lastPiece - i, 800 + i * 150);
+      synchronized (planLock) { replan(); }
+    }
+
+    /** True for reads in the last ~1% of the file: mpv's index probe (moov / cues), not the playhead. */
+    private boolean isIndexProbe(int piece) {
+      return piece > lastPiece - Math.max(TAIL_EDGE_PIECES, (lastPiece - firstPiece) / 100);
+    }
+
+    /** A new HTTP range request starting at {@code piece}; the newest non-probe request becomes the playhead. */
+    private long registerReader(int piece) {
+      synchronized (planLock) {
+        long id = ++nextReaderId;
+        readers.put(id, piece);
+        if (!isIndexProbe(piece)) {
+          anchorOwner = id;
+          anchor = piece;
+        }
+        return id; // planned has no entry yet: the first advanceReader replans
+      }
+    }
+
+    /**
+     * Reader {@code id} is about to serve {@code piece}. Replans on a new request, when the reader has to wait
+     * (it caught up with the download, or seeked), or after it moved a quarter window since the last plan.
+     */
+    private void advanceReader(long id, int piece, boolean waiting) {
+      synchronized (planLock) {
+        readers.put(id, piece);
+        if (id == anchorOwner) anchor = piece;
+        Integer at = planned.get(id);
+        if (waiting || at == null || Math.abs(piece - at) >= Math.max(1, urgentPieces / 4)) replan();
+      }
+    }
+
+    /** The request ended (finished, or mpv dropped it to seek). The playhead stays where it was. */
+    private void unregisterReader(long id) {
+      synchronized (planLock) {
+        readers.remove(id);
+        planned.remove(id);
+        if (!closed) replan(); // drop that reader's window (e.g. a finished index probe)
+      }
+    }
+
+    /**
+     * Recomputes deadlines (and, for owned streams, piece priorities) from scratch: head/tail edges at priority 7
+     * with deadlines until they are on disk; for the playhead and every live reader, staggered deadlines on the next
+     * urgentPieces. Deadlines left over from an old position are reset so they stop competing for bandwidth.
+     * Missing pieces behind the playhead get priority 0 so the sequential cursor restarts at the playhead (data
+     * already on disk is never discarded; seeking back restores them). Concurrent readers each keep their own
+     * window, so a second connection (mpv's index probe near the end) adds to the plan instead of replacing it.
+     * Caller holds planLock.
+     */
+    private void replan() {
+      try {
+        if (closed || !th.isValid()) return;
+        Map<Integer, Integer> want = new HashMap<>();
+        List<Integer> edges = new ArrayList<>();
+        int head = Math.min(HEAD_EDGE_PIECES, lastPiece - firstPiece + 1);
+        for (int i = 0; i < head; i++) {
+          if (!th.havePiece(firstPiece + i)) { want.merge(firstPiece + i, i * 150, Math::min); edges.add(firstPiece + i); }
+        }
+        for (int i = 0; i < TAIL_EDGE_PIECES && lastPiece - i >= firstPiece + head; i++) {
+          if (!th.havePiece(lastPiece - i)) { want.merge(lastPiece - i, 400 + i * 150, Math::min); edges.add(lastPiece - i); }
+        }
+        java.util.Set<Integer> positions = new java.util.HashSet<>(readers.values());
+        // Before mpv's first request only the edges are urgent (more deadlines would slow the header down).
+        if (anchorOwner >= 0) positions.add(anchor);
+        for (int pos : positions) {
+          for (int k = 0; k < urgentPieces && pos + k <= lastPiece; k++) {
+            int p = pos + k;
+            if (!th.havePiece(p)) want.merge(p, 100 + k * deadlineStepMs, Math::min);
+          }
+        }
+        for (int p : deadlined) {
+          if (!want.containsKey(p)) th.resetPieceDeadline(p);
+        }
+        for (Map.Entry<Integer, Integer> e : want.entrySet()) th.setPieceDeadline(e.getKey(), e.getValue());
+        deadlined.clear();
+        deadlined.addAll(want.keySet());
+        planned.clear();
+        planned.putAll(readers);
+
+        if (!owned) return;
+        Priority[] pr = Priority.array(Priority.IGNORE, numPieces);
+        // Quantised so the array (and prioritizePieces) only changes every quarter window of playhead movement.
+        int q = Math.max(1, urgentPieces / 4);
+        int behind = firstPiece + ((anchor - firstPiece) / q) * q;
+        for (int p = behind; p <= lastPiece; p++) pr[p] = Priority.DEFAULT;
+        for (int pos : positions) {
+          for (int k = 0; k < urgentPieces + readAheadPieces && pos + k <= lastPiece; k++) pr[pos + k] = Priority.DEFAULT;
+        }
+        for (int p : edges) pr[p] = Priority.TOP_PRIORITY;
+        if (!java.util.Arrays.equals(pr, lastPrios)) {
+          th.prioritizePieces(pr);
+          lastPrios = pr;
+        }
+      } catch (Throwable ignored) {
+        // handle being torn down
       }
     }
 
@@ -855,9 +1040,12 @@ final class TorrentStreamer {
       byte[] buf = new byte[64 * 1024];
       long pos = start;
       RandomAccessFile raf = null;
+      // Each Range request (mpv seeks by reconnecting) re-centres the plan on its offset.
+      long reader = registerReader((int) ((fileOffset + start) / pieceLen));
       try {
         while (pos <= end && !closed) {
           int piece = (int) ((fileOffset + pos) / pieceLen);
+          advanceReader(reader, piece, !th.havePiece(piece));
           waitForPiece(piece, client);
           if (closed) return;
           long pieceEndInFile = (long) (piece + 1) * pieceLen - fileOffset;
@@ -873,6 +1061,7 @@ final class TorrentStreamer {
         }
         out.flush();
       } finally {
+        unregisterReader(reader);
         if (raf != null) raf.close();
       }
     }
@@ -885,7 +1074,6 @@ final class TorrentStreamer {
       throw new IOException("Torrent file not created on disk");
     }
 
-    /** Blocks until {@code piece} is downloaded and verified, pushing deadlines for the read-ahead window. */
     /**
      * True once the client has closed its side (mpv drops the connection when it seeks). The client sends
      * nothing after its request headers, so a 1 ms read either times out (still connected) or hits EOF.
@@ -906,12 +1094,9 @@ final class TorrentStreamer {
       }
     }
 
+    /** Blocks until {@code piece} is on disk; deadlines/priorities were set by advanceReader. */
     private void waitForPiece(int piece, Socket client) throws IOException {
       if (th.havePiece(piece)) return;
-      int last = Math.min(lastPiece, piece + READ_AHEAD_PIECES);
-      for (int i = piece; i <= last; i++) {
-        if (!th.havePiece(i)) th.setPieceDeadline(i, 200 + (i - piece) * 250);
-      }
       long lastDone = -1;
       long lastProgressAt = System.currentTimeMillis();
       int polls = 0;
@@ -956,7 +1141,14 @@ final class TorrentStreamer {
       }
       synchronized (ACTIVE) { ACTIVE.remove(hash, this); }
       try { if (server != null) server.close(); } catch (IOException ignored) {}
-      if (!owned) return; // attached to a download: the download manager owns the torrent and its data
+      if (!owned) {
+        // Attached to a download: the download manager owns the torrent and its data; just drop our deadlines.
+        synchronized (planLock) {
+          try { for (int p : deadlined) th.resetPieceDeadline(p); } catch (Throwable ignored) {}
+          deadlined.clear();
+        }
+        return;
+      }
       try {
         if (th.isValid()) {
           if (keepCache) sm.remove(th); else sm.remove(th, SessionHandle.DELETE_FILES);

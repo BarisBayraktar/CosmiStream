@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 25
+val baseVersionCode = 27
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -26,7 +26,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.4.2"
+        versionName = "0.5.0"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -135,6 +135,14 @@ dependencies {
     // Playback engine: embedded libmpv (FFmpeg + libass) with libVLC fallback, native libs for all four ABIs.
     implementation("dev.jdtech.mpv:libmpv:1.0.0")
     implementation("org.videolan.android:libvlc-all:3.6.5")
+    // Dolby Vision / HDR10+ engine (Apache-2.0 AndroidX Media3 ExoPlayer, as in Just Player): hardware MediaCodec
+    // Dolby Vision / HEVC decoders straight to the player's SurfaceView, HLS / DASH, side-loaded subtitles drawn by
+    // media3-ui's SubtitleView. 1.8.x needs compileSdk >= 35, minSdk 21, and no Kotlin stdlib of its own.
+    val media3 = "1.8.0"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
     // BitTorrent streaming engine (Java API + 16 KB page-size aligned native libs per ABI)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")

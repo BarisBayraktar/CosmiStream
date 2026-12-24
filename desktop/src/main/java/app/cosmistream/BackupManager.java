@@ -37,7 +37,10 @@ final class BackupManager {
       "library.txt",
       "watched.txt",
       "web_sources.txt",
-      "addons.txt"
+      "addons.txt",
+      "local_media.json",         // Local files history & resume points
+      "livetv_favourites.tsv",    // Live TV favourites
+      "livetv_custom.txt"         // Live TV "Add stream URL" entries
   };
 
   private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm", Locale.ROOT);
@@ -159,6 +162,15 @@ final class BackupManager {
         desktopFiles.put(name, content);
       }
     }
+    // Per-profile Library / watch history (library-<profile>.txt, watched-<profile>.txt).
+    try (var stream = Files.list(configDir)) {
+      for (Path f : stream.sorted().toList()) {
+        String n = f.getFileName().toString();
+        if (PROFILE_DATA.matcher(n).matches() && Files.isRegularFile(f)) {
+          desktopFiles.put(n, Files.readString(f, StandardCharsets.UTF_8));
+        }
+      }
+    }
     Path themesDir = configDir.resolve("themes");
     if (Files.isDirectory(themesDir)) {
       try (var stream = Files.list(themesDir)) {
@@ -172,6 +184,19 @@ final class BackupManager {
       }
     }
     root.put("desktopFiles", desktopFiles);
+    // Profile photos (avatars/<name>-<hash>.png), base64 so the backup stays one JSON file.
+    Path avatarsDir = configDir.resolve("avatars");
+    if (Files.isDirectory(avatarsDir)) {
+      Map<String, Object> avatars = new LinkedHashMap<>();
+      try (var stream = Files.list(avatarsDir)) {
+        for (Path p : stream.sorted().toList()) {
+          String n = p.getFileName().toString();
+          if (!AVATAR_NAME.matcher(n).matches() || !Files.isRegularFile(p) || Files.size(p) > MAX_AVATAR_BYTES) continue;
+          avatars.put(n, java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(p)));
+        }
+      }
+      if (!avatars.isEmpty()) root.put("avatars", avatars);
+    }
     return Json.write(root) + "\n";
   }
 
@@ -313,6 +338,7 @@ final class BackupManager {
     SecureFiles.ownerOnlyDir(configDir);
     Set<String> selected = selectedAddons == null ? Set.of() : selectedAddons;
 
+    restoreAvatars(configDir, root);
     Map<String, Object> desktopFiles = Json.obj(root.get("desktopFiles"));
     if (desktopFiles != null && !desktopFiles.isEmpty()) {
       for (Map.Entry<String, Object> e : desktopFiles.entrySet()) {
@@ -462,13 +488,41 @@ final class BackupManager {
     }
   }
 
+  /** Avatar files as CosmiStream writes them: sanitized lowercase name, '-', hex hash, ".png". */
+  private static final java.util.regex.Pattern AVATAR_NAME = java.util.regex.Pattern.compile("[a-z0-9._-]{1,40}-[0-9a-f]{1,8}\\.png");
+  private static final long MAX_AVATAR_BYTES = 2L * 1024 * 1024;
+
+  /** Writes the backup's avatars: only well-formed names, real PNGs (signature checked) and at most 2 MB each. */
+  private static void restoreAvatars(Path configDir, Map<String, Object> root) throws IOException {
+    Map<String, Object> avatars = Json.obj(root.get("avatars"));
+    if (avatars == null || avatars.isEmpty()) return;
+    Path dir = configDir.resolve("avatars");
+    for (Map.Entry<String, Object> e : avatars.entrySet()) {
+      String n = e.getKey();
+      if (!AVATAR_NAME.matcher(n).matches() || n.startsWith(".") || !(e.getValue() instanceof String b64)) continue;
+      byte[] png;
+      try {
+        png = java.util.Base64.getDecoder().decode(b64);
+      } catch (IllegalArgumentException ex) {
+        continue;
+      }
+      boolean isPng = png.length > 8 && (png[0] & 0xff) == 0x89 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G';
+      if (!isPng || png.length > MAX_AVATAR_BYTES) continue;
+      Files.createDirectories(dir);
+      Files.write(dir.resolve(n), png);
+    }
+  }
+
+  private static final java.util.regex.Pattern PROFILE_DATA =
+      java.util.regex.Pattern.compile("(library|watched)-[A-Za-z0-9_-]{1,40}-[0-9a-f]{8}\\.txt");
+
   private static boolean isAllowedTopFile(String name) {
     for (String f : TOP_FILES) if (f.equals(name)) return true;
-    return false;
+    return PROFILE_DATA.matcher(name).matches();
   }
 
   /** Option values that are fine to restore: everything else under these keys is dropped. */
-  private static final Set<String> SAFE_EXTERNAL_PLAYERS = Set.of("mpv", "VLC", "Celluloid", "Haruna");
+  private static final Set<String> SAFE_EXTERNAL_PLAYERS = Set.of("mpv", "UMedia", "VLC", "Celluloid", "Haruna");
 
   /**
    * Drops playback settings that would run a command or load a script / file chosen by whoever made the backup:

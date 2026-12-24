@@ -238,12 +238,13 @@ final class DownloadsUi {
         if (st == Downloads.State.DOWNLOADING && it.note != null) lead = it.note;
         if (st == Downloads.State.CONNECTING && it.note != null) lead = it.note;
         if (st == Downloads.State.COMPLETED && it.seeding) lead = "Finished, seeding";
+        lead = I18n.display(lead);
         g2.drawString(lead, 0, y);
         int lx = bf.stringWidth(lead);
         if (!status.isEmpty()) {
           g2.setFont(mf.getFont());
           g2.setColor(st == Downloads.State.FAILED ? Theme.alpha(Theme.DANGER, 220) : Theme.TEXT_MUTED);
-          g2.drawString(CosmiStream.ellipsize("  \u00B7  " + status, mf, w - lx - 4), lx, y);
+          g2.drawString(CosmiStream.ellipsize("  \u00B7  " + I18n.display(status), mf, w - lx - 4), lx, y);
         }
         g2.dispose();
       }
@@ -527,12 +528,12 @@ final class DownloadsUi {
         Theme.drawIcon(g2, Theme.Icon.FOLDER, (w - 30) / 2.0, h / 2.0 - 34, 30, hov[0] ? Theme.GOLD : Theme.TEXT_MUTED);
         g2.setFont(Theme.font(Font.BOLD, 14f));
         FontMetrics fm = g2.getFontMetrics();
-        String t = "Open file\u2026";
+        String t = I18n.display("Open file\u2026");
         g2.setColor(Theme.TEXT);
         g2.drawString(t, (w - fm.stringWidth(t)) / 2, h / 2 + 16);
         g2.setFont(Theme.font(Font.PLAIN, 12f));
         fm = g2.getFontMetrics();
-        String k = "or drop videos here";
+        String k = I18n.display("or drop videos here");
         g2.setColor(Theme.TEXT_MUTED);
         g2.drawString(k, (w - fm.stringWidth(k)) / 2, h / 2 + 36);
         g2.dispose();
@@ -634,20 +635,20 @@ final class DownloadsUi {
         else play.run();
       }
       private void menu(MouseEvent e) {
-        JPopupMenu m = new JPopupMenu();
-        JMenuItem pl = new JMenuItem(lc.progress() > 0.005 ? "Resume" : "Play");
+        JPopupMenu m = new Theme.ContextMenu();
+        JMenuItem pl = new Theme.MenuItem(lc.progress() > 0.005 ? "Resume" : "Play");
         pl.addActionListener(a -> play.run());
         m.add(pl);
         if (lc.progress() > 0.005) {
-          JMenuItem start = new JMenuItem("Play from the beginning");
+          JMenuItem start = new Theme.MenuItem("Play from the beginning");
           start.addActionListener(a -> app.playLocalFile(Paths.get(lc.path()), lc.title(), false));
           m.add(start);
         }
-        JMenuItem folder = new JMenuItem("Open containing folder");
+        JMenuItem folder = new Theme.MenuItem("Open containing folder");
         folder.addActionListener(a -> openFolder(Paths.get(lc.path()).getParent()));
         m.add(folder);
         if (onHome) {
-          JMenuItem rm = new JMenuItem("Remove from Local files");
+          JMenuItem rm = new Theme.MenuItem("Remove from Local files");
           rm.addActionListener(a -> remove.run());
           m.add(rm);
         }
