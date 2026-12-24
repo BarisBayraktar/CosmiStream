@@ -332,6 +332,7 @@ public final class CosmiStream {
   private int lastCompletedDownloads = -1;
 
   public static void main(String[] args) {
+    DebugLog.install();
     if (args.length > 0 && args[0].equals("--cloudstream-test")) {
       System.exit(CloudStreamStreamer.cliTest(java.util.Arrays.copyOfRange(args, 1, args.length)));
       return;
@@ -8382,6 +8383,20 @@ public final class CosmiStream {
       row.putClientProperty("cosmistream.key", raw != null && raw.isTorrent() ? raw.infoHash() : src.url());
       row.putClientProperty("cosmistream.provider", src.provider());
     }
+    if (raw != null && raw.isTorrent() && Boolean.parseBoolean(prefs.getProperty("streaming.prefetch", "true"))) {
+      // Hover / focus a torrent row for a moment: fetch its torrent info now, so Play starts at once.
+      String magnet = TorrentStreamer.magnetFor(raw.infoHash(), raw.sources());
+      javax.swing.Timer warm = new javax.swing.Timer(350, e -> TorrentStreamer.prefetchMetadata(magnet));
+      warm.setRepeats(false);
+      row.addMouseListener(new MouseAdapter() {
+        @Override public void mouseEntered(MouseEvent e) { warm.restart(); }
+        @Override public void mouseExited(MouseEvent e) { warm.stop(); }
+      });
+      row.addFocusListener(new java.awt.event.FocusAdapter() {
+        @Override public void focusGained(java.awt.event.FocusEvent e) { warm.restart(); }
+        @Override public void focusLost(java.awt.event.FocusEvent e) { warm.stop(); }
+      });
+    }
     final boolean[] hov = {false};
     Runnable restyle = () -> row.setColors(hov[0] || row.isFocusOwner() ? hoverFill : clear, null,
         row.isFocusOwner() ? Theme.alpha(Theme.GOLD, 200) : null);
@@ -12713,6 +12728,9 @@ public final class CosmiStream {
           applyTorrentProfileFromPrefs();
           openSettingsSection("Streaming");
         })));
+    addRow(optsCard, settingsRow("Prepare torrents on hover",
+        "Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.",
+        prefToggle("streaming.prefetch", "true")));
     addRow(optsCard, settingsRow("Public torrent-index search",
         "Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.",
         prefToggle("streaming.torrentSearch", "false")));
@@ -12764,6 +12782,25 @@ public final class CosmiStream {
     }
   }
 
+  /** New CodeFloe issue prefilled with a template and non-personal diagnostics (no accounts, add-ons or history). */
+  private String bugReportUrl() {
+    String player = prefs.getProperty("player.engine", "mpv");
+    String info = "- CosmiStream: v" + AutoUpdateClient.CURRENT_VERSION + " (" + AutoUpdateClient.detectMode() + ")\n"
+        + "- OS: " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch") + "\n"
+        + "- Java: " + System.getProperty("java.version") + "\n"
+        + "- Desktop: " + java.util.Objects.toString(System.getenv("XDG_CURRENT_DESKTOP"), "?") + " / "
+        + java.util.Objects.toString(System.getenv("XDG_SESSION_TYPE"), "?") + "\n"
+        + "- Player: " + player + "\n"
+        + "- UI language: " + Locale.getDefault().toLanguageTag();
+    String log = DebugLog.recent(60, 3500);
+    String body = "**What happened?**\n\n\n**What did you expect?**\n\n\n**Steps to reproduce**\n1. \n\n**Environment**\n" + info
+        + (log.isEmpty() ? "" : "\n\n<details><summary>Debug log (last lines, secrets removed; check before posting)</summary>\n\n```\n"
+            + log + "\n```\n</details>");
+    java.util.function.Function<String, String> enc =
+        v -> java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+    return PROJECT_URL + "/issues/new?title=" + enc.apply("[Desktop] ") + "&body=" + enc.apply(body);
+  }
+
   private void populateBackupUpdateSettings(JPanel pane) {
     settingsPageHeader(pane, "About", "CosmiStream v" + AutoUpdateClient.CURRENT_VERSION + "  \u00B7  "
         + AutoUpdateClient.detectMode());
@@ -12775,7 +12812,7 @@ public final class CosmiStream {
     addRow(project, settingsRow("Source Code", "Libre software (GPLv3+), developed on CodeFloe", srcBtn));
     Theme.PillButton issueBtn = new Theme.PillButton("Report an Issue", Theme.PillButton.Style.OUTLINE).compact()
         .withIcon(Theme.Icon.EXTERNAL);
-    issueBtn.addActionListener(e -> AutoUpdateClient.openUrl(PROJECT_URL + "/issues"));
+    issueBtn.addActionListener(e -> AutoUpdateClient.openUrl(bugReportUrl()));
     addRow(project, settingsRow("Feedback", "Bugs, ideas and questions", issueBtn));
 
     Theme.RoundedPanel updateCard = settingsCard(pane, "Application");

@@ -55,7 +55,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.cosmistream.android.ArtView.Companion.blend
 import app.cosmistream.android.ArtView.Companion.withAlpha
-import app.cosmistream.metadata.ArtworkProvider
 import app.cosmistream.metadata.MetadataProvider
 import app.cosmistream.model.MediaId
 import app.cosmistream.playback.ChapterSkipExtractor
@@ -2022,7 +2021,8 @@ class CosmiStreamActivity : AppCompatActivity() {
      * a cinematic dark gradient scrim and crisp labels whenever D-pad focus enters the rail.
      */
     private fun buildTvRail(): Pair<View, View> {
-        val baseColor = if (Color.parseColor(activeTheme.sidebarHex) == Color.BLACK) Color.BLACK else bgColor()
+        // Navigation rail uses the theme's sidebar colour (pure black stays black, e.g. Cosmic Epoch).
+        val baseColor = sidebarColor()
         val collapsedBg = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(withAlpha(baseColor, 225), withAlpha(baseColor, 150), Color.TRANSPARENT)
@@ -2378,70 +2378,187 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun openProfileEditor(name: String?, onDone: () -> Unit) {
         editorOriginal = name
         editorName = name.orEmpty()
-        editorColor = if (name != null) avatarColor(name) else Color.parseColor(avatarPalette[profiles.size % avatarPalette.size])
+        editorColor = if (name != null) avatarColor(name) else Color.parseColor(profileSwatches[profiles.size % profileSwatches.size])
+        editorAvatarTab = "All"
         editorPhoto = name?.let { avatarBitmap(it) }
         editorPhotoChanged = false
         editorReturn = onDone
         renderProfileEditor()
     }
 
+    /** Desktop Profile Studio accent swatches. */
+    private val profileSwatches = listOf("#F0B44C", "#E2725B", "#D9487A", "#9B6BF2", "#7C9CFF", "#3FB6D9", "#3FBF8F", "#8C94A8")
+    /** Built-in avatar category tab in the profile editor: All / Cinema / Cosmic. */
+    private var editorAvatarTab = "All"
+    /** Tag of the control to refocus after the profile editor re-renders (keeps D-pad position). */
+    private var editorFocusTag: String? = null
+
     private fun renderProfileEditor() {
         resetTransientState()
         rerender = { renderProfileEditor() }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val isNew = editorOriginal == null
+        fun rerenderFocusing(tag: String) {
+            editorFocusTag = tag
+            renderProfileEditor()
+        }
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
-        pageHeader(body, if (isNew) "New profile" else "Edit profile", showBack = true) { editorReturn() }
+        pageHeader(body, if (isNew) "Create Profile" else "Edit profile", showBack = true) { editorReturn() }
+        body.addView(text(
+            if (isNew) "Personalize a local profile with its own library, watch history and avatar"
+            else "Customize your profile identity, avatar picture and accent colour",
+            13.5f, mutedColor()
+        ).apply {
+            setPadding(dp(24), 0, dp(24), dp(4))
+            setLineSpacing(0f, 1.1f)
+        })
 
-        // Live preview
+        // Live preview: big avatar with an accent ring, the name in the accent colour and a mini header chip.
+        val previewCard = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = rounded(surfaceColor(), 24)
+            setPadding(dp(16), dp(20), dp(16), dp(18))
+        }
         val previewHolder = FrameLayout(this)
+        val liveName = TextView(this).apply {
+            textSize = 22f
+            typeface = tfBold
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(14), 0, 0)
+        }
+        val chipAvatar = FrameLayout(this)
+        val chipName = TextView(this).apply {
+            textSize = 13f
+            typeface = tfBold
+            includeFontPadding = false
+            setTextColor(textColor())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
         fun refreshPreview() {
+            val shown = editorName.trim().ifEmpty { if (isNew) AppI18n.t("New Profile") else editorOriginal.orEmpty() }
+            val initial = shown.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
             previewHolder.removeAllViews()
-            val initial = editorName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            previewHolder.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dpf(128 * 0.3f + 8f)
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(3), editorColor)
+                }
+            }, FrameLayout.LayoutParams(dp(144), dp(144), Gravity.CENTER))
             previewHolder.addView(avatarView(initial, editorColor, editorPhoto, 128, ring = false),
                 FrameLayout.LayoutParams(dp(128), dp(128), Gravity.CENTER))
             previewHolder.addView(FrameLayout(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(accentColor())
-                    setStroke(dp(3), bgColor())
+                    setStroke(dp(3), surfaceColor())
                 }
                 addView(icon(R.drawable.ic_edit, 18, onAccentColor()), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.END))
+            liveName.text = shown
+            liveName.setTextColor(editorColor)
+            chipAvatar.removeAllViews()
+            chipAvatar.addView(avatarView(initial, editorColor, editorPhoto, 26, ring = false),
+                FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            chipName.text = shown
         }
         refreshPreview()
-        previewHolder.contentDescription = "Choose photo"
+        previewHolder.contentDescription = AppI18n.t("Upload Photo…")
+        previewHolder.tag = "pe_preview"
+        previewHolder.foreground = focusRingForeground(40)
         clickable(previewHolder) { launchPhotoPicker() }
-        val previewRow = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(12), 0, 0) }
-        previewRow.addView(previewHolder, lp(dp(140), dp(140)))
+        previewCard.addView(previewHolder, lp(dp(150), dp(150)))
+        previewCard.addView(liveName, lp(MATCH, WRAP))
+        val chip = hbox().apply {
+            background = rounded(raisedColor(), 999, withAlpha(textColor(), 30))
+            setPadding(dp(5), dp(5), dp(16), dp(5))
+        }
+        chip.addView(chipAvatar, lp(dp(26), dp(26)))
+        chip.addView(chipName, lp(WRAP, WRAP) { marginStart = dp(8) })
+        previewCard.addView(chip, lp(WRAP, WRAP) { topMargin = dp(10) })
 
         val photoButtons = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) }
-        photoButtons.addView(text(if (editorPhoto != null) "Change photo" else "Add photo", 14.5f, textColor(), tfBold).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(20), 0, dp(20), 0)
-            background = interactiveBg(withAlpha(accentColor(), 56), 999)
-            clickable(this) { launchPhotoPicker() }
-        }, lp(WRAP, dp(40)))
+        photoButtons.addView(pill("Upload Photo…", primary = true) { launchPhotoPicker() }.apply {
+            textSize = 14f
+            tag = "pe_upload"
+        })
+        photoButtons.addView(pill("Randomize", primary = false) {
+            val rnd = java.util.Random()
+            editorPhoto = BuiltInAvatars.render(rnd.nextInt(BuiltInAvatars.NAMES.size))
+            editorPhotoChanged = true
+            editorColor = Color.parseColor(profileSwatches[rnd.nextInt(profileSwatches.size)])
+            rerenderFocusing("pe_random")
+        }.apply {
+            textSize = 14f
+            tag = "pe_random"
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
         if (editorPhoto != null) {
-            photoButtons.addView(text("Remove", 14.5f, accentColor(), tfBold).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(18), 0, dp(18), 0)
-                background = interactiveBg(Color.TRANSPARENT, 999)
-                clickable(this) {
-                    editorPhoto = null
-                    editorPhotoChanged = true
-                    renderProfileEditor()
-                }
-            }, lp(WRAP, dp(40)) { marginStart = dp(8) })
+            photoButtons.addView(pill("Remove Photo", primary = false) {
+                editorPhoto = null
+                editorPhotoChanged = true
+                rerenderFocusing("pe_upload")
+            }.apply { textSize = 14f }, lp(WRAP, WRAP) { marginStart = dp(8) })
         }
-        previewRow.addView(photoButtons)
-        body.addView(previewRow, lp(MATCH, WRAP))
+        previewCard.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(photoButtons)
+        }, lp(WRAP, WRAP))
+        body.addView(previewCard, lp(MATCH, WRAP) { setMargins(dp(16), dp(8), dp(16), dp(4)) })
 
-        // Built-in avatars (two rows, D-pad focusable for Android TV)
-        body.addView(groupLabel("Built-in pictures"))
+        // Profile name (Material outlined text field)
+        body.addView(groupLabel("Profile Name"))
+        val nameField = EditText(this).apply {
+            setText(editorName)
+            setSelection(editorName.length)
+            hint = AppI18n.t("Profile name")
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 17f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(android.text.InputFilter.LengthFilter(32))
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 8, accentColor(), 2))
+                addState(intArrayOf(), rounded(Color.TRANSPARENT, 8, outlineColor(), 1))
+            }
+            setPadding(dp(16), 0, dp(16), 0)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    editorName = s?.toString().orEmpty()
+                    refreshPreview()
+                }
+            })
+        }
+        body.addView(nameField, lp(MATCH, dp(56)) { setMargins(dp(20), 0, dp(20), 0) })
+
+        // Built-in avatars with All / Cinema / Cosmic tabs (D-pad focusable)
+        body.addView(groupLabel("Built-in Avatars"))
+        val tabs = hbox().apply { setPadding(dp(20), 0, dp(20), dp(6)) }
+        for (tab in listOf("All", "Cinema", "Cosmic")) {
+            val sel = tab == editorAvatarTab
+            tabs.addView(text(tab, 13.5f, if (sel) onAccentColor() else textColor(), tfBold).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = interactiveBg(if (sel) accentColor() else raisedColor(), 999)
+                tag = "pe_tab_$tab"
+                clickable(this) {
+                    editorAvatarTab = tab
+                    rerenderFocusing("pe_tab_$tab")
+                }
+            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+        }
+        body.addView(tabs, lp(MATCH, WRAP))
         fun addBuiltInRow(indices: IntRange) {
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
@@ -2456,12 +2573,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                     setPadding(dp(4), dp(4), dp(4), dp(4))
                     foreground = focusRingForeground(18)
                     contentDescription = BuiltInAvatars.NAMES[idx]
+                    tag = "pe_avatar_$idx"
                 }
                 val thumbWrap = FrameLayout(this).apply {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(Color.TRANSPARENT)
-                        if (selected) setStroke(dp(3), accentColor())
+                        if (selected) setStroke(dp(3), editorColor)
                     }
                     setPadding(dp(3), dp(3), dp(3), dp(3))
                 }
@@ -2475,7 +2593,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 thumbWrap.addView(iv, FrameLayout.LayoutParams(dp(58), dp(58)))
                 itemCol.addView(thumbWrap, lp(dp(64), dp(64)))
-                itemCol.addView(text(BuiltInAvatars.NAMES[idx], 11f, if (selected) accentColor() else mutedColor(),
+                itemCol.addView(text(BuiltInAvatars.NAMES[idx], 11f, if (selected) editorColor else mutedColor(),
                     if (selected) tfBold else tfRegular).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -2485,51 +2603,41 @@ class CosmiStreamActivity : AppCompatActivity() {
                 clickable(itemCol) {
                     editorPhoto = bmp
                     editorPhotoChanged = true
-                    renderProfileEditor()
+                    rerenderFocusing("pe_avatar_$idx")
                 }
                 row.addView(itemCol, lp(WRAP, WRAP) { marginEnd = dp(6) })
             }
             scroller.addView(row)
             body.addView(scroller, lp(MATCH, WRAP))
         }
-        addBuiltInRow(BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size)
-        addBuiltInRow(0 until BuiltInAvatars.CINEMA_START)
-
-        // Name field (Material outlined text field)
-        body.addView(groupLabel("Name"))
-        val nameField = EditText(this).apply {
-            setText(editorName)
-            setSelection(editorName.length)
-            hint = "Profile name"
-            setTextColor(textColor())
-            setHintTextColor(mutedColor())
-            textSize = 17f
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            filters = arrayOf(android.text.InputFilter.LengthFilter(32))
-            background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 8, accentColor(), 2))
-                addState(intArrayOf(), rounded(Color.TRANSPARENT, 8, outlineColor(), 1))
+        val cinema = BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size
+        val cosmic = 0 until BuiltInAvatars.CINEMA_START
+        when (editorAvatarTab) {
+            "Cinema" -> {
+                addBuiltInRow(cinema.first until cinema.first + 9)
+                addBuiltInRow(cinema.first + 9..cinema.last)
             }
-            setPadding(dp(16), 0, dp(16), 0)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    editorName = s?.toString().orEmpty()
-                    if (editorPhoto == null) refreshPreview()
-                }
-            })
+            "Cosmic" -> {
+                addBuiltInRow(0 until 6)
+                addBuiltInRow(6 until BuiltInAvatars.CINEMA_START)
+            }
+            else -> {
+                addBuiltInRow(cinema)
+                addBuiltInRow(cosmic)
+            }
         }
-        body.addView(nameField, lp(MATCH, dp(56)) { setMargins(dp(20), 0, dp(20), 0) })
 
-        // Colour swatches
-        body.addView(groupLabel("Colour"))
-        body.addView(text("Used for the initial when there's no photo", 13.5f, mutedColor(), tfRegular).apply {
+        // Accent colour: preset swatches + custom picker
+        val colorHead = hbox().apply { setPadding(dp(20), dp(18), dp(20), dp(8)) }
+        colorHead.addView(text("Accent Colour", 16f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
+        colorHead.addView(text(hexOf(editorColor), 13f, mutedColor(), Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)))
+        body.addView(colorHead, lp(MATCH, WRAP))
+        body.addView(text("Used for the avatar ring, your name and the initial when there's no photo", 13.5f, mutedColor(), tfRegular).apply {
             setPadding(dp(24), 0, dp(24), dp(12))
         })
         val swatches = hbox().apply { setPadding(dp(20), 0, dp(20), 0) }
-        for (hex in avatarPalette) {
+        val customSelected = profileSwatches.none { Color.parseColor(it) == editorColor }
+        for (hex in profileSwatches) {
             val c = Color.parseColor(hex)
             val selected = c == editorColor
             val sw = FrameLayout(this).apply {
@@ -2539,29 +2647,68 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (selected) setStroke(dp(3), textColor())
                 }
                 foreground = focusRingForeground(999)
-                contentDescription = "Colour $hex"
+                contentDescription = AppI18n.t("Colour") + " $hex"
+                tag = "pe_color_$hex"
                 if (selected) addView(icon(R.drawable.ic_check, 20, Color.WHITE), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             }
             clickable(sw) {
                 editorColor = c
-                renderProfileEditor()
+                rerenderFocusing("pe_color_$hex")
             }
             swatches.addView(sw, lp(0, dp(40)) { weight = 1f; marginEnd = dp(8) })
         }
+        val customSw = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (customSelected) editorColor else raisedColor())
+                setStroke(dp(if (customSelected) 3 else 1), if (customSelected) textColor() else outlineColor())
+            }
+            foreground = focusRingForeground(999)
+            contentDescription = AppI18n.t("Pick any custom colour")
+            tag = "pe_color_custom"
+            addView(icon(R.drawable.ic_add, 20, if (customSelected) Color.WHITE else textColor()),
+                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        }
+        clickable(customSw) {
+            showColorPicker("Pick Profile Colour", editorColor, profileSwatches) { c ->
+                editorColor = c
+                rerenderFocusing("pe_color_custom")
+            }
+        }
+        swatches.addView(customSw, lp(0, dp(40)) { weight = 1f })
         body.addView(swatches)
+        body.addView(text("Pick any custom colour", 12.5f, mutedColor(), tfRegular).apply {
+            gravity = Gravity.END
+            setPadding(dp(20), dp(6), dp(20), 0)
+        }, lp(MATCH, WRAP))
 
-        val save = text(if (isNew) "Create profile" else "Save", 16f, onAccentColor(), tfBold).apply {
+        val save = text(if (isNew) "Create Profile" else "Save Changes", 16f, onAccentColor(), tfBold).apply {
             gravity = Gravity.CENTER
             background = interactiveBg(accentColor(), 999)
             clickable(this) { saveProfileEditor() }
         }
-        body.addView(save, lp(MATCH, dp(52)) { setMargins(dp(20), dp(32), dp(20), 0) })
-        if (!isNew && profiles.size > 1) {
-            body.addView(text("Delete profile", 15f, Color.parseColor("#EF5350"), tfBold).apply {
+        body.addView(save, lp(MATCH, dp(52)) { setMargins(dp(20), dp(28), dp(20), 0) })
+        body.addView(text("Cancel", 15f, textColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            clickable(this) { editorReturn() }
+        }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(8), dp(20), 0) })
+        if (!isNew) {
+            val lastProfile = profiles.size <= 1
+            body.addView(text("Delete profile", 15f, if (lastProfile) mutedColor() else Color.parseColor("#EF5350"), tfBold).apply {
                 gravity = Gravity.CENTER
                 background = interactiveBg(Color.TRANSPARENT, 999)
-                clickable(this) { confirmDeleteProfile(editorOriginal!!) }
-            }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(8), dp(20), 0) })
+                clickable(this) {
+                    if (profiles.size <= 1) {
+                        Toast.makeText(this@CosmiStreamActivity, AppI18n.t("At least one profile must remain"), Toast.LENGTH_SHORT).show()
+                    } else {
+                        confirmDeleteProfile(editorOriginal!!)
+                    }
+                }
+            }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(4), dp(20), 0) })
+            if (lastProfile) body.addView(text("At least one profile must remain", 12.5f, mutedColor(), tfRegular).apply {
+                gravity = Gravity.CENTER
+            }, lp(MATCH, WRAP))
         }
 
         scroll.addView(body)
@@ -2569,6 +2716,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         backAction = { editorReturn() }
         rootContainer.removeAllViews()
         rootContainer.addView(root)
+        val focusTag = editorFocusTag
+        editorFocusTag = null
+        if (focusTag != null) root.post { root.findViewWithTag<View>(focusTag)?.requestFocus() }
     }
 
     private fun saveProfileEditor() {
@@ -2625,6 +2775,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             .setTitle("Delete $name?")
             .setMessage("This removes the profile and its photo from this device.")
             .setPositiveButton("Delete") { _, _ ->
+                if (profiles.size <= 1) {
+                    Toast.makeText(this, AppI18n.t("At least one profile must remain"), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 profiles.remove(name)
                 if (activeProfile == name) activeProfile = profiles.first()
                 // Its Library / watch history go with it, so a later profile with this name starts empty.
@@ -4453,6 +4607,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 badges = parsed.badges,
                                 onDownload = onDownload
                             ) { startRow() }.apply { this.tag = parsed.provider }
+                            if (isTorrent) prefetchTorrentOnFocus(card, st)
                             startRow = fallbackRow(st.infoHash ?: st.url.orEmpty(), parsed.provider, card) { _ ->
                                 pendingStreamText = "${st.name} ${st.title}"
                                 if (isTorrent) {
@@ -4511,6 +4666,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     badges = parsed.badges,
                                     onDownload = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
                                 ) { startRow() }.apply { this.tag = parsed.provider }
+                                prefetchTorrentOnFocus(card, st)
                                 startRow = fallbackRow(st.infoHash ?: st.title, parsed.provider, card) { _ ->
                                     pendingStreamText = "${st.name} ${st.title}"
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
@@ -4599,6 +4755,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                             else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
                                         }
                                     ) { startRow() }.apply { this.tag = plugin.name }
+                                    prefetchTorrentOnFocus(card, tor)
                                     startRow = fallbackRow(tor?.infoHash ?: l.url, plugin.name, card) { _ ->
                                         pendingStreamText = "${l.name} ${sub}"
                                         if (tor != null) {
@@ -5848,6 +6005,40 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(dl, onDownload)
         wrap.addView(dl, lp(dp(56), MATCH) { marginStart = dp(8) })
         return wrap.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+    }
+
+    /**
+     * After ~350 ms of D-pad focus or mouse hover on a torrent stream [row], fetches its metadata in the background
+     * (Settings → "Prepare torrents on hover / focus"), so Play skips the metadata wait. Only once a torrent has been
+     * streamed before (the torrent notice was accepted), like the session warm-up.
+     */
+    private fun prefetchTorrentOnFocus(row: View, st: AddonStream?) {
+        if (st == null) return
+        val hash = st.infoHash ?: return
+        val target = if (row.isFocusable) row else (row as? ViewGroup)?.getChildAt(0) ?: row
+        val fire = Runnable {
+            if (!isDestroyed && target.isAttachedToWindow && prefs.getBoolean(PREF_TORRENT_PREFETCH, true) &&
+                prefs.getBoolean("torrent_used", false)
+            ) {
+                TorrentStreamer.prefetchMetadata(cacheDir, hash, st.name, st.trackers)
+            }
+        }
+        val prevFocus = target.onFocusChangeListener
+        target.setOnFocusChangeListener { v, hasFocus ->
+            prevFocus?.onFocusChange(v, hasFocus)
+            mainHandler.removeCallbacks(fire)
+            if (hasFocus) mainHandler.postDelayed(fire, TORRENT_PREFETCH_DELAY_MS)
+        }
+        target.setOnHoverListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_HOVER_ENTER -> {
+                    mainHandler.removeCallbacks(fire)
+                    mainHandler.postDelayed(fire, TORRENT_PREFETCH_DELAY_MS)
+                }
+                MotionEvent.ACTION_HOVER_EXIT -> if (!target.hasFocus()) mainHandler.removeCallbacks(fire)
+            }
+            false
+        }
     }
 
     /** Queues an add-on stream (direct file or torrent) for download. */
@@ -8854,7 +9045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val shader = MpvShaders.byId(prefs.getString("player_shader_preset", "off"))
                 if (shader.isBypass) "Engine: $eng · skip segments & HDR" else "Engine: $eng · Shader: ${shader.title}"
             },
-            SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode mediacodec") {
+            SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online cache size torrent profile soft fast ultra custom transcode mediacodec") {
                 val prof = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
                 val cache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
                 "$prof · $cache"
@@ -8863,7 +9054,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 OnlineSubtitles.preferred(prefs).take(2).joinToString(", ") { SubtitlesCore.languageName(it) }.ifBlank { "Online subtitles" }
             },
             SettingsNavItem(PAGE_METADATA, R.drawable.ic_movie, "providers tmdb language artwork overrides") {
-                "Providers, language and artwork"
+                "Language, TMDB key and overrides"
             },
             SettingsNavItem(PAGE_SYNC, R.drawable.ic_star, "ratings mdblist imdb enrichment scores") {
                 "MDBList and ratings"
@@ -8925,7 +9116,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_PLAYER -> "Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders"
         PAGE_STREAMING -> "Local streaming server, torrent cache, peer profile and transcode options"
         PAGE_SUBTITLES -> "Preferred languages and online subtitle add-ons"
-        PAGE_METADATA -> "Metadata providers, language and artwork sources"
+        PAGE_METADATA -> "Metadata language, TMDB key and per-title overrides"
         PAGE_SYNC -> "External ratings and catalog enrichment"
         PAGE_SOURCES -> "Stremio add-ons, web sources and Live TV"
         PAGE_JELLYFIN -> "Browse and play media from your own Jellyfin, Emby or Silo server"
@@ -9303,8 +9494,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(grid)
         body.addView(groupLabel("Custom"))
         body.addView(group(listOf(
-            row("Create custom theme", "Pick background, surface and accent colors", R.drawable.ic_add) { showCreateThemeDialog() }
+            row("Create custom theme", "Theme Studio: live preview, starter palettes, contrast check & JSON import",
+                R.drawable.ic_add, trailing = chevron()) { openThemeStudio(null) }
         ) + if (customThemes.isNotEmpty()) listOf(
+            row("Edit custom theme", "Open a custom theme in the Theme Studio", R.drawable.ic_edit, trailing = chevron()) {
+                val active = customThemes.firstOrNull { it.id == activeTheme.id }
+                if (customThemes.size == 1) openThemeStudio(customThemes.first())
+                else choose("Edit custom theme", customThemes.map { it.name }, active?.name ?: "") { idx ->
+                    customThemes.getOrNull(idx)?.let { openThemeStudio(it) }
+                }
+            },
             row("Delete custom theme", "${customThemes.size} custom theme(s)", R.drawable.ic_close) {
                 choose("Delete theme", customThemes.map { it.name }, "") { idx ->
                     val removed = customThemes.removeAt(idx)
@@ -10781,37 +10980,15 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildMetadataPage(body: LinearLayout) {
-        body.addView(groupLabel("Providers"))
-        val provs = MetadataProvider.entries
-        val movieProv = prefs.getString("meta_movie_provider", MetadataProvider.TMDB.name) ?: MetadataProvider.TMDB.name
-        val seriesProv = prefs.getString("meta_series_provider", MetadataProvider.TMDB.name) ?: MetadataProvider.TMDB.name
-        fun label(name: String) = provs.firstOrNull { it.name == name }?.displayName ?: name
-        body.addView(group(listOf(
-            row("Movies", "Primary metadata provider for movies", trailing = valueText(label(movieProv))) {
-                choose("Movies provider", provs.map { it.displayName }, label(movieProv)) {
-                    prefs.edit().putString("meta_movie_provider", provs[it].name).apply(); renderShell()
-                }
-            },
-            row("Series", "Provider for TV series and episodes", trailing = valueText(label(seriesProv))) {
-                choose("Series provider", provs.map { it.displayName }, label(seriesProv)) {
-                    prefs.edit().putString("meta_series_provider", provs[it].name).apply(); renderShell()
-                }
-            }
-        ), hasIcons = false))
+        // Movie / series provider pickers were removed: the choice was never used to fetch metadata (Cinemeta / TMDB
+        // enrichment run regardless), it only relabelled the Details button.
         body.addView(groupLabel("Presentation"))
         val langs = AppI18n.METADATA_LANGUAGE_TAGS
         val defaultMetaLang = AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
         val curLang = prefs.getString("meta_language", defaultMetaLang) ?: defaultMetaLang
-        val arts = ArtworkProvider.entries
-        val artProv = prefs.getString("meta_artwork_provider", ArtworkProvider.PRIMARY_PROVIDER.name) ?: ArtworkProvider.PRIMARY_PROVIDER.name
         body.addView(group(listOf(
             row("Language", "Titles, synopses and artwork", trailing = valueText(curLang)) {
                 choose("Metadata language", langs, curLang) { prefs.edit().putString("meta_language", langs[it]).apply(); renderShell() }
-            },
-            row("Artwork", "Poster and backdrop source", trailing = valueText(artProv)) {
-                choose("Artwork provider", arts.map { it.name }, artProv) {
-                    prefs.edit().putString("meta_artwork_provider", arts[it].name).apply(); renderShell()
-                }
             },
             row("TMDB API Key (Optional)", "Enrich cast, portraits, trailers & localized bios with TMDB",
                 trailing = valueText(if (prefs.getString("meta_tmdb_api_key", "").isNullOrBlank()) "Not set" else "Configured")) {
@@ -11166,9 +11343,6 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(srvCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(10)) })
 
         body.addView(groupLabel("Server options"))
-        val httpsOpts = listOf("Disabled", "Auto (local)", "Custom")
-        val curHttps = prefs.getString("streaming_https_endpoint", "Disabled") ?: "Disabled"
-
         val cacheOpts = listOf("No caching", "2 GiB", "5 GiB", "10 GiB", "20 GiB", "Unlimited")
         val curCache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
 
@@ -11182,11 +11356,6 @@ class CosmiStreamActivity : AppCompatActivity() {
         val curTranscode = prefs.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
 
         val optionRows = mutableListOf<View>(
-            row("Streaming HTTPS endpoint", "Expose local streaming server over HTTPS for remote / LAN clients", trailing = valueText(curHttps)) {
-                choose("Streaming HTTPS endpoint", httpsOpts, curHttps) {
-                    prefs.edit().putString("streaming_https_endpoint", httpsOpts[it]).apply(); renderShell()
-                }
-            },
             row("Cache size", "Maximum disk budget for torrent streaming cache and mpv read-ahead buffer", trailing = valueText(curCache)) {
                 choose("Cache size", cacheOpts, curCache) {
                     prefs.edit().putString("streaming_cache_size", cacheOpts[it]).apply()
@@ -11225,6 +11394,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 "Public torrent-index search",
                 "Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.",
                 PREF_TORRENT_SEARCH, false
+            )
+        )
+        optionRows.add(
+            toggleRow(
+                "Prepare torrents on hover / focus",
+                "Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.",
+                PREF_TORRENT_PREFETCH, true
             )
         )
         optionRows.add(
@@ -11306,6 +11482,26 @@ class CosmiStreamActivity : AppCompatActivity() {
             setLineSpacing(0f, 1.15f)
         })
 
+        body.addView(groupLabel("Project"))
+        body.addView(group(listOf(
+            row("Source Code", "Libre software (GPLv3+), developed on CodeFloe", R.drawable.ic_globe,
+                trailing = valueText("Open on CodeFloe")) {
+                openUrl("https://codefloe.com/BarisBayraktar/CosmiStream")
+            },
+            row("Feedback", "Bugs, ideas and questions", R.drawable.ic_open_in_new,
+                trailing = valueText("Report an Issue")) {
+                Thread {
+                    val url = bugReportUrl()
+                    runOnUiThread { openUrl(url) }
+                }.start()
+            },
+            row("Copy device info", "App version, Android version, device and player, to paste into a report", R.drawable.ic_info) {
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("CosmiStream device info", bugReportInfo()))
+                Toast.makeText(this, AppI18n.t("Device info copied"), Toast.LENGTH_SHORT).show()
+            }
+        ), hasIcons = true))
+
         body.addView(groupLabel("Backup & Restore"))
         val backups = BackupManager.listAutoBackups(this)
         val lastAt = prefs.getLong("backup_last_at", 0L)
@@ -11372,46 +11568,683 @@ class CosmiStreamActivity : AppCompatActivity() {
         ), hasIcons = false))
     }
 
-    private fun showCreateThemeDialog() {
-        val layout = vbox().apply { setPadding(dp(22), dp(8), dp(22), 0) }
-        val nameIn = EditText(this).apply { hint = "Theme name (e.g. Sunset Gold)"; setText("My Theme"); setSingleLine() }
-        val bgIn = EditText(this).apply { hint = "Background (#RRGGBB)"; setText(activeTheme.backgroundHex); setSingleLine() }
-        val surfIn = EditText(this).apply { hint = "Surface (#RRGGBB)"; setText(activeTheme.surfaceHex); setSingleLine() }
-        val accIn = EditText(this).apply { hint = "Accent (#RRGGBB)"; setText(activeTheme.accentHex); setSingleLine() }
-        layout.addView(nameIn); layout.addView(bgIn); layout.addView(surfIn); layout.addView(accIn)
+    // region theme studio
 
-        AlertDialog.Builder(this)
-            .setTitle("Create custom theme")
-            .setView(layout)
-            .setPositiveButton("Save & Apply") { _, _ ->
-                runCatching {
-                    val name = nameIn.text.toString().trim()
-                    val id = "custom-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-")
-                    val custom = AppTheme(
-                        id = id,
-                        name = name,
-                        backgroundHex = bgIn.text.toString().trim(),
-                        sidebarHex = bgIn.text.toString().trim(),
-                        surfaceHex = surfIn.text.toString().trim(),
-                        accentHex = accIn.text.toString().trim(),
-                        secondaryAccentHex = activeTheme.secondaryAccentHex,
-                        textHex = activeTheme.textHex,
-                        mutedTextHex = activeTheme.mutedTextHex,
-                        builtIn = false
-                    )
-                    customThemes.removeAll { it.id == custom.id }
-                    customThemes.add(custom)
-                    saveCustomThemes()
-                    activeTheme = custom
-                    prefs.edit().putString("theme_id", custom.id).apply()
-                    renderShell()
-                }.onFailure { err ->
-                    Toast.makeText(this, err.message ?: "Invalid hex color", Toast.LENGTH_LONG).show()
+    // Slot order: 0 background, 1 sidebar, 2 card surface, 3 text, 4 muted text, 5 primary accent, 6 secondary accent.
+    private val studioRoleNames = listOf(
+        "Background", "Sidebar", "Card Surface", "Text Color", "Muted text", "Primary Accent", "Secondary Accent"
+    )
+    private val studioRoleHints = listOf(
+        "Main app canvas backdrop",
+        "Navigation rail & side drawers",
+        "Cards, settings rows & popups",
+        "Primary headings & body typography",
+        "Captions, metadata & secondary labels",
+        "Primary buttons, active badges & glow",
+        "Secondary tags, gradients & highlights"
+    )
+    private val studioQuickSwatches = listOf(
+        listOf("#080A12", "#000000", "#111827", "#140D1B", "#0B1914", "#F4F1EA"),
+        listOf("#0D101B", "#08080A", "#182032", "#1C1326", "#0F221C", "#EAE5DA"),
+        listOf("#161B2B", "#141418", "#1F293D", "#271B36", "#152E26", "#FFFFFF"),
+        listOf("#F8FAFC", "#F2EAD3", "#E2E8F0", "#FFFFFF", "#1E293B", "#18181B"),
+        listOf("#8C94A8", "#94A3B8", "#92A0BD", "#A9A6BF", "#64748B", "#5A657D"),
+        listOf("#F5C518", "#F43F5E", "#38BDF8", "#34D399", "#A855F7", "#FB923C"),
+        listOf("#6366F1", "#EC4899", "#14B8A6", "#F59E0B", "#8B5CF6", "#06B6D4")
+    )
+    /** Desktop Theme Studio starter palettes: name, background, sidebar, surface, accent, secondary accent, text. */
+    private val studioStarters = listOf(
+        listOf("Midnight Gold", "#090C16", "#0E1322", "#161D31", "#F5C518", "#6366F1", "#F8FAFC"),
+        listOf("Sakura Dusk", "#160D1A", "#1F1324", "#2B1B32", "#F472B6", "#C084FC", "#FDF2F8"),
+        listOf("Emerald Forest", "#081512", "#0D201B", "#142E27", "#34D399", "#2DD4BF", "#ECFDF5"),
+        listOf("Crimson Noir", "#12090B", "#1B0E11", "#28151A", "#F43F5E", "#FB923C", "#FFF1F2"),
+        listOf("Nordic Ice", "#F3F6FA", "#E8EEF5", "#FFFFFF", "#2563EB", "#0EA5E9", "#0F172A"),
+        listOf("OLED Pure", "#000000", "#08080A", "#141418", "#F5C518", "#38BDF8", "#FFFFFF")
+    )
+    private val studioColors = IntArray(7)
+    private var studioName = ""
+    /** Id of the custom theme being edited, or null when creating a new one. */
+    private var studioEditingId: String? = null
+
+    private fun sidebarColor() = Color.parseColor(activeTheme.sidebarHex)
+
+    private fun hexOf(c: Int): String = String.format(Locale.ROOT, "#%06X", c and 0xFFFFFF)
+
+    private fun parseHexOrNull(raw: String?): Int? {
+        val t = raw?.trim()?.removePrefix("#") ?: return null
+        if (!Regex("^[0-9A-Fa-f]{6}$").matches(t)) return null
+        return Color.parseColor("#$t")
+    }
+
+    private fun relLuminance(c: Int): Double {
+        fun ch(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
+    }
+
+    /** WCAG 2.x contrast ratio between two colours (1..21). */
+    private fun contrastRatio(a: Int, b: Int): Double {
+        val l1 = relLuminance(a)
+        val l2 = relLuminance(b)
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    private fun loadStudioFrom(t: AppTheme) {
+        studioColors[0] = Color.parseColor(t.backgroundHex)
+        studioColors[1] = Color.parseColor(t.sidebarHex)
+        studioColors[2] = Color.parseColor(t.surfaceHex)
+        studioColors[3] = Color.parseColor(t.textHex)
+        studioColors[4] = Color.parseColor(t.mutedTextHex)
+        studioColors[5] = Color.parseColor(t.accentHex)
+        studioColors[6] = Color.parseColor(t.secondaryAccentHex)
+    }
+
+    /** Opens the full-page Theme Studio, prefilled with [edit] (a custom theme) or the active theme for a new one. */
+    private fun openThemeStudio(edit: AppTheme?) {
+        studioEditingId = edit?.id
+        studioName = edit?.name ?: AppI18n.t("My Cosmic Theme")
+        loadStudioFrom(edit ?: activeTheme)
+        renderThemeStudio()
+    }
+
+    private fun studioTheme(): AppTheme {
+        val name = studioName.trim().ifEmpty { AppI18n.t("My Cosmic Theme") }
+        val slug = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        val id = studioEditingId ?: ("custom-" + slug.ifEmpty { System.currentTimeMillis().toString() })
+        return AppTheme(
+            id = id,
+            name = name,
+            backgroundHex = hexOf(studioColors[0]),
+            sidebarHex = hexOf(studioColors[1]),
+            surfaceHex = hexOf(studioColors[2]),
+            accentHex = hexOf(studioColors[5]),
+            secondaryAccentHex = hexOf(studioColors[6]),
+            textHex = hexOf(studioColors[3]),
+            mutedTextHex = hexOf(studioColors[4]),
+            builtIn = false
+        )
+    }
+
+    private fun renderThemeStudio() {
+        resetTransientState()
+        rerender = { renderThemeStudio() }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val exit: () -> Unit = { openSettings(PAGE_THEME) }
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
+        pageHeader(body, "Theme Studio", showBack = true) { exit() }
+        body.addView(text("Craft a custom CosmiStream palette with live preview and contrast verification", 13.5f, mutedColor()).apply {
+            setPadding(dp(24), 0, dp(24), dp(4))
+            setLineSpacing(0f, 1.1f)
+        })
+
+        val previewHolder = FrameLayout(this)
+        val contrastBadge = text("", 12.5f, textColor(), tfBold)
+        val slotSwatches = arrayOfNulls<View>(7)
+        val slotHex = arrayOfNulls<TextView>(7)
+
+        fun refreshPreview() {
+            previewHolder.removeAllViews()
+            previewHolder.addView(buildStudioPreview(), FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        fun refresh() {
+            refreshPreview()
+            val ratio = contrastRatio(studioColors[0], studioColors[3])
+            val grade = if (ratio >= 7.0) "AAA" else if (ratio >= 4.5) "AA" else AppI18n.t("Low")
+            contrastBadge.text = String.format(Locale.ROOT, AppI18n.t("Contrast %.1f:1 · %s"), ratio, grade)
+            contrastBadge.setTextColor(Color.parseColor(if (ratio >= 7.0) "#34D399" else if (ratio >= 4.5) "#F5C518" else "#EF5350"))
+            for (i in 0 until 7) {
+                slotSwatches[i]?.background = rounded(studioColors[i], 12, withAlpha(textColor(), 90), 1)
+                slotHex[i]?.text = hexOf(studioColors[i])
+            }
+        }
+
+        // Theme name
+        val nameField = EditText(this).apply {
+            setText(studioName)
+            setSelection(studioName.length)
+            hint = AppI18n.t("Theme name (e.g. Sunset Gold)")
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 17f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(android.text.InputFilter.LengthFilter(40))
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 8, accentColor(), 2))
+                addState(intArrayOf(), rounded(Color.TRANSPARENT, 8, outlineColor(), 1))
+            }
+            setPadding(dp(16), 0, dp(16), 0)
+        }
+
+        // Live preview card
+        val previewCard = vbox().apply {
+            background = rounded(surfaceColor(), 20)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        val prevHead = hbox().apply { setPadding(dp(2), 0, dp(2), dp(10)) }
+        prevHead.addView(text("Live Preview", 15f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
+        prevHead.addView(contrastBadge)
+        previewCard.addView(prevHead, lp(MATCH, WRAP))
+        previewCard.addView(previewHolder, lp(MATCH, WRAP))
+        val prevFoot = hbox().apply { setPadding(0, dp(12), 0, 0) }
+        prevFoot.addView(pill("Auto-Fix Text Contrast", primary = false) {
+            studioColors[3] = Color.parseColor(if (isLight(studioColors[0])) "#0F172A" else "#F8FAFC")
+            if (contrastRatio(studioColors[0], studioColors[4]) < 3.0) studioColors[4] = blend(studioColors[0], studioColors[3], 0.62f)
+            refresh()
+        }.apply { textSize = 13.5f }, lp(0, WRAP) { weight = 1f })
+        prevFoot.addView(pill("Randomize", primary = false) {
+            randomizeStudio()
+            refresh()
+        }.apply { textSize = 13.5f }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        previewCard.addView(prevFoot, lp(MATCH, WRAP))
+
+        // Starter palettes (horizontal, D-pad focusable chips)
+        val presetsScroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val presetRow = hbox().apply { setPadding(dp(16), dp(2), dp(16), dp(6)) }
+        for (sp in studioStarters) {
+            val chip = hbox().apply {
+                background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 30))
+                setPadding(dp(10), dp(9), dp(16), dp(9))
+                contentDescription = sp[0]
+            }
+            val dots = FrameLayout(this)
+            dots.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(sp[1]))
+                    setStroke(dp(1), withAlpha(textColor(), 70))
+                }
+            }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER_VERTICAL))
+            dots.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(sp[4]))
+                }
+            }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL).apply { leftMargin = dp(11) })
+            chip.addView(dots, lp(dp(26), dp(20)))
+            chip.addView(text(sp[0], 13.5f, textColor(), tfBold), lp(WRAP, WRAP) { marginStart = dp(8) })
+            clickable(chip) {
+                studioColors[0] = Color.parseColor(sp[1])
+                studioColors[1] = Color.parseColor(sp[2])
+                studioColors[2] = Color.parseColor(sp[3])
+                studioColors[5] = Color.parseColor(sp[4])
+                studioColors[6] = Color.parseColor(sp[5])
+                studioColors[3] = Color.parseColor(sp[6])
+                studioColors[4] = blend(studioColors[0], studioColors[3], 0.62f)
+                if (studioEditingId == null) nameField.setText(sp[0] + " Custom")
+                refresh()
+            }
+            presetRow.addView(chip, lp(WRAP, WRAP) { marginEnd = dp(8) })
+        }
+        presetsScroller.addView(presetRow)
+
+        // Colour slots
+        val slotRows = (0 until 7).map { i ->
+            val r = hbox().apply {
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                minimumHeight = dp(64)
+                background = interactiveBg(Color.TRANSPARENT, 16)
+                contentDescription = AppI18n.t(studioRoleNames[i])
+            }
+            val sw = View(this)
+            slotSwatches[i] = sw
+            r.addView(sw, lp(dp(38), dp(38)) { marginEnd = dp(14) })
+            val col = vbox()
+            col.addView(text(studioRoleNames[i], 15f, textColor(), tfBold))
+            col.addView(text(studioRoleHints[i], 12.5f, mutedColor()).apply {
+                setPadding(0, dp(3), 0, 0)
+                setLineSpacing(0f, 1.1f)
+            })
+            r.addView(col, lp(0, WRAP) { weight = 1f })
+            val hx = text("", 13.5f, textColor(), Typeface.create(Typeface.MONOSPACE, Typeface.BOLD))
+            slotHex[i] = hx
+            r.addView(hx, lp(WRAP, WRAP) { marginStart = dp(10) })
+            clickable(r) {
+                showColorPicker(studioRoleNames[i], studioColors[i], studioQuickSwatches[i]) { c ->
+                    studioColors[i] = c
+                    refresh()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            r
+        }
+
+        // Layout: two columns on TV / tablets, one column on phones.
+        val leftCol = vbox()
+        val rightCol = vbox()
+        leftCol.addView(previewCard, lp(MATCH, WRAP) { setMargins(dp(16), dp(8), dp(16), dp(4)) })
+        leftCol.addView(groupLabel("Starter Palettes"))
+        leftCol.addView(presetsScroller, lp(MATCH, WRAP))
+        rightCol.addView(groupLabel("Theme Name"))
+        rightCol.addView(nameField, lp(MATCH, dp(56)) { setMargins(dp(20), 0, dp(20), dp(4)) })
+        rightCol.addView(groupLabel("Colours"))
+        rightCol.addView(group(slotRows, hasIcons = true))
+        if (isWideSettingsLayout()) {
+            val cols = hbox().apply { gravity = Gravity.TOP; setPadding(dp(8), 0, dp(8), 0) }
+            cols.addView(leftCol, lp(0, WRAP) { weight = 1f })
+            cols.addView(rightCol, lp(0, WRAP) { weight = 1.2f })
+            body.addView(cols, lp(MATCH, WRAP))
+        } else {
+            body.addView(leftCol, lp(MATCH, WRAP))
+            body.addView(rightCol, lp(MATCH, WRAP))
+        }
+
+        // Actions
+        val actionsScroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val actions = hbox().apply { setPadding(dp(16), dp(16), dp(16), 0) }
+        actions.addView(pill("Import JSON", primary = false) { showStudioImport() })
+        actions.addView(pill("Export JSON", primary = false) { showStudioExport() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        actions.addView(pill("Reset to Active", primary = false) {
+            loadStudioFrom(activeTheme)
+            refresh()
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        actionsScroller.addView(actions)
+        body.addView(actionsScroller, lp(MATCH, WRAP))
+
+        val save = text("Save & Apply Theme", 16f, onAccentColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(accentColor(), 999)
+            clickable(this) { saveThemeStudio() }
+        }
+        body.addView(save, lp(MATCH, dp(52)) { setMargins(dp(20), dp(20), dp(20), 0) })
+        body.addView(text("Cancel", 15f, textColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            clickable(this) { exit() }
+        }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(8), dp(20), 0) })
+
+        nameField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                studioName = s?.toString().orEmpty()
+                refreshPreview()
+            }
+        })
+        refresh()
+
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        backAction = { exit() }
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        if (isAndroidTv()) slotRows.firstOrNull()?.post { slotRows.first().requestFocus() }
+    }
+
+    /** Miniature app mock painted with the studio colours: sidebar rail, title card with poster, accent button and tag. */
+    private fun buildStudioPreview(): View {
+        val bg = studioColors[0]
+        val side = studioColors[1]
+        val surf = studioColors[2]
+        val txt = studioColors[3]
+        val muted = studioColors[4]
+        val acc = studioColors[5]
+        val acc2 = studioColors[6]
+        val onAcc = if (isLight(acc)) Color.parseColor("#0B132B") else Color.WHITE
+        val frame = hbox().apply {
+            gravity = Gravity.TOP
+            background = rounded(bg, 18, withAlpha(txt, 34), 1)
+            clipToOutline = true
+        }
+        val rail = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(side)
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        rail.addView(View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(acc) }
+        }, lp(dp(22), dp(22)))
+        for (i in 0 until 4) {
+            rail.addView(View(this).apply { background = rounded(if (i == 0) acc else withAlpha(txt, 110), 4) },
+                lp(dp(24), dp(7)) { topMargin = dp(if (i == 0) 20 else 14) })
+        }
+        frame.addView(rail, lp(dp(54), MATCH))
+
+        val main = vbox().apply { setPadding(dp(14), dp(12), dp(14), dp(14)) }
+        val head = hbox()
+        head.addView(TextView(this).apply {
+            text = studioName.trim().ifEmpty { AppI18n.t("My Cosmic Theme") }
+            textSize = 14f
+            setTextColor(txt)
+            typeface = tfBold
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, lp(0, WRAP) { weight = 1f })
+        head.addView(text("4K HDR", 10.5f, acc2, tfBold).apply {
+            background = rounded(withAlpha(acc2, 55), 999)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        main.addView(head, lp(MATCH, WRAP))
+
+        val card = vbox().apply {
+            background = rounded(surf, 14, withAlpha(txt, 24), 1)
+            setPadding(dp(10), dp(10), dp(10), dp(12))
+        }
+        val poster = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(blend(surf, acc, 0.55f), blend(surf, acc2, 0.45f), blend(bg, surf, 0.5f))
+            ).apply { cornerRadius = dpf(10f) }
+        }
+        poster.addView(icon(R.drawable.ic_play, 30, withAlpha(Color.WHITE, 210)),
+            FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
+        card.addView(poster, lp(MATCH, dp(92)))
+        card.addView(text("Dune: Part Three", 16f, txt, tfBold).apply { setPadding(0, dp(10), 0, 0) })
+        card.addView(text("2026  •  Sci-Fi  •  IMDb 7.9", 11.5f, muted).apply { setPadding(0, dp(5), 0, 0) })
+        card.addView(text("Political plots and a galaxy-wide journey.", 12.5f, muted).apply {
+            setPadding(0, dp(4), 0, 0)
+            setLineSpacing(0f, 1.1f)
+        })
+        val btns = hbox().apply { setPadding(0, dp(10), 0, 0) }
+        btns.addView(text("▶  Play", 12.5f, onAcc, tfBold).apply {
+            background = rounded(acc, 999)
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+        })
+        btns.addView(text("+ Library", 12.5f, txt, tfBold).apply {
+            background = rounded(withAlpha(txt, 26), 999)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        btns.addView(text("Sci-Fi", 11.5f, acc2, tfBold).apply {
+            background = rounded(withAlpha(acc2, 45), 999, withAlpha(acc2, 150), 1)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        card.addView(btns)
+        main.addView(card, lp(MATCH, WRAP) { topMargin = dp(10) })
+        frame.addView(main, lp(0, WRAP) { weight = 1f })
+        return frame
+    }
+
+    private fun randomizeStudio() {
+        val r = java.util.Random()
+        val hue = r.nextFloat() * 360f
+        fun hsv(h: Float, s: Float, v: Float): Int = Color.HSVToColor(floatArrayOf(h % 360f, s, v))
+        if (r.nextInt(5) == 0) {
+            studioColors[0] = hsv(hue, 0.08f, 0.96f)
+            studioColors[1] = hsv(hue, 0.12f, 0.91f)
+            studioColors[2] = Color.WHITE
+            studioColors[5] = hsv(hue, 0.78f, 0.78f)
+            studioColors[6] = hsv(hue + 50f, 0.70f, 0.75f)
+            studioColors[3] = Color.parseColor("#0F172A")
+        } else {
+            studioColors[0] = hsv(hue, 0.36f, 0.09f)
+            studioColors[1] = hsv(hue, 0.34f, 0.13f)
+            studioColors[2] = hsv(hue, 0.30f, 0.18f)
+            studioColors[5] = hsv(hue + 43f, 0.78f, 0.94f)
+            studioColors[6] = hsv(hue + 198f, 0.70f, 0.88f)
+            studioColors[3] = Color.parseColor("#F8FAFC")
+        }
+        studioColors[4] = blend(studioColors[0], studioColors[3], 0.62f)
+    }
+
+    private fun saveThemeStudio() {
+        if (studioName.trim().isEmpty()) {
+            Toast.makeText(this, AppI18n.t("Please enter a theme name."), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val custom = runCatching { studioTheme() }.getOrElse { err ->
+            Toast.makeText(this, err.message ?: AppI18n.t("Invalid hex color"), Toast.LENGTH_LONG).show()
+            return
+        }
+        customThemes.removeAll { it.id == custom.id }
+        customThemes.add(custom)
+        saveCustomThemes()
+        activeTheme = custom
+        prefs.edit().putString("theme_id", custom.id).apply()
+        openSettings(PAGE_THEME)
+    }
+
+    /**
+     * Loads desktop-compatible theme JSON (backgroundHex, sidebarHex, surfaceHex, accentHex, secondaryAccentHex,
+     * textHex, mutedTextHex, name) into the studio. Missing optional keys get the same defaults as the desktop import.
+     */
+    private fun applyStudioJson(raw: String): Boolean {
+        val result = runCatching {
+            val o = JSONObject(raw.trim())
+            fun opt(key: String): Int? {
+                val v = o.optString(key, "").trim()
+                if (v.isEmpty() || v == "null") return null
+                return parseHexOrNull(v) ?: throw IllegalArgumentException(AppI18n.t("Invalid hex color") + ": $v (#RRGGBB)")
+            }
+            val name = o.optString("name", "").trim()
+            val bg = opt("backgroundHex")
+            val surf = opt("surfaceHex")
+            val acc = opt("accentHex")
+            if (name.isEmpty() || name == "null" || bg == null || surf == null || acc == null) {
+                throw IllegalArgumentException(AppI18n.t("JSON must include name, backgroundHex, surfaceHex, and accentHex."))
+            }
+            val txt = opt("textHex") ?: Color.parseColor("#F5F7FC")
+            studioColors[0] = bg
+            studioColors[1] = opt("sidebarHex") ?: blend(bg, surf, 0.45f)
+            studioColors[2] = surf
+            studioColors[3] = txt
+            studioColors[4] = opt("mutedTextHex") ?: blend(bg, txt, 0.62f)
+            studioColors[5] = acc
+            studioColors[6] = opt("secondaryAccentHex") ?: highlightColor()
+            studioName = name
+        }
+        result.exceptionOrNull()?.let { err ->
+            Toast.makeText(this, AppI18n.t("Invalid theme JSON") + ": " + (err.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+        return result.isSuccess
+    }
+
+    private fun showStudioImport() {
+        choose("Import JSON", listOf("Paste JSON", "Choose JSON file"), "") { which ->
+            if (which == 0) {
+                showStudioPasteDialog()
+            } else {
+                openDocument(arrayOf("application/json", "text/plain", "*/*"), title = AppI18n.t("Choose JSON file"),
+                    extraExtensions = setOf("json")) { uri ->
+                    val raw = runCatching {
+                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull()
+                    if (raw == null) {
+                        Toast.makeText(this, AppI18n.t("Could not read file"), Toast.LENGTH_LONG).show()
+                    } else if (applyStudioJson(raw)) {
+                        Toast.makeText(this, AppI18n.t("Theme imported — review and save"), Toast.LENGTH_SHORT).show()
+                        renderThemeStudio()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showStudioPasteDialog() {
+        val input = EditText(this).apply {
+            hint = AppI18n.t("Paste theme JSON here")
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            typeface = Typeface.MONOSPACE
+            textSize = 13f
+            minLines = 6
+            maxLines = 12
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val wrap = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(input, FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Paste Theme JSON to Import"))
+            .setView(wrap)
+            .setPositiveButton(AppI18n.t("Import")) { _, _ ->
+                if (applyStudioJson(input.text.toString())) {
+                    Toast.makeText(this, AppI18n.t("Theme imported — review and save"), Toast.LENGTH_SHORT).show()
+                    renderThemeStudio()
+                }
+            }
+            .setNegativeButton(AppI18n.t("Cancel"), null)
             .show()
     }
+
+    private fun showStudioExport() {
+        val json = runCatching { AppTheme.toJson(studioTheme()) }.getOrElse { err ->
+            Toast.makeText(this, err.message ?: AppI18n.t("Invalid hex color"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val view = TextView(this).apply {
+            text = json
+            setTextColor(textColor())
+            typeface = Typeface.MONOSPACE
+            textSize = 12.5f
+            setTextIsSelectable(true)
+            setPadding(dp(22), dp(10), dp(22), dp(4))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Export JSON"))
+            .setView(ScrollView(this).apply { addView(view) })
+            .setPositiveButton(AppI18n.t("Share")) { _, _ ->
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_SUBJECT, studioName.trim().ifEmpty { "CosmiStream theme" } + ".json")
+                    putExtra(Intent.EXTRA_TEXT, json)
+                }
+                runCatching { startActivity(Intent.createChooser(share, AppI18n.t("Export JSON"))) }
+                    .onFailure { Toast.makeText(this, AppI18n.t("No app can share this"), Toast.LENGTH_SHORT).show() }
+            }
+            .setNeutralButton(AppI18n.t("Copy")) { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("CosmiStream theme", json))
+                Toast.makeText(this, AppI18n.t("Copied"), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(AppI18n.t("Close"), null)
+            .show()
+    }
+
+    /**
+     * Colour picker dialog: live swatch, hue / saturation / brightness sliders (D-pad left/right adjusts the focused
+     * slider), #RRGGBB hex input and optional quick swatches.
+     */
+    private fun showColorPicker(title: String, initial: Int, quick: List<String>, onPick: (Int) -> Unit) {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(initial, hsv)
+        var current = initial or -0x1000000
+        var syncing = false
+        val content = vbox().apply { setPadding(dp(22), dp(10), dp(22), dp(4)) }
+        val preview = View(this)
+        content.addView(preview, lp(MATCH, dp(52)))
+        val hexIn = EditText(this).apply {
+            setSingleLine()
+            hint = "#RRGGBB"
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 16f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            filters = arrayOf(android.text.InputFilter.LengthFilter(7))
+            imeOptions = EditorInfo.IME_ACTION_DONE
+        }
+        val labels = listOf("Hue", "Saturation", "Brightness")
+        val maxes = intArrayOf(360, 100, 100)
+        val bars = arrayOfNulls<SeekBar>(3)
+        val values = arrayOfNulls<TextView>(3)
+        fun syncUi(updateHex: Boolean) {
+            syncing = true
+            preview.background = rounded(current, 14, withAlpha(textColor(), 90), 1)
+            val prog = intArrayOf(Math.round(hsv[0]), Math.round(hsv[1] * 100f), Math.round(hsv[2] * 100f))
+            for (i in 0 until 3) {
+                bars[i]?.progress = prog[i]
+                values[i]?.text = if (i == 0) "${prog[i]}°" else "${prog[i]}%"
+            }
+            if (updateHex) {
+                hexIn.setText(hexOf(current))
+                hexIn.setSelection(hexIn.text.length)
+            }
+            syncing = false
+        }
+        for (i in 0 until 3) {
+            val head = hbox().apply { setPadding(0, dp(14), 0, dp(2)) }
+            head.addView(text(labels[i], 13.5f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
+            val v = text("", 13f, mutedColor(), tfMedium)
+            values[i] = v
+            head.addView(v)
+            content.addView(head, lp(MATCH, WRAP))
+            val bar = SeekBar(this).apply {
+                max = maxes[i]
+                isFocusable = true
+                keyProgressIncrement = if (i == 0) 5 else 2
+                progressTintList = ColorStateList.valueOf(accentColor())
+                thumbTintList = ColorStateList.valueOf(accentColor())
+                contentDescription = AppI18n.t(labels[i])
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (syncing) return
+                        if (i == 0) hsv[0] = progress.toFloat().coerceAtMost(359.9f) else hsv[i] = progress / 100f
+                        current = Color.HSVToColor(hsv)
+                        syncUi(updateHex = true)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            bars[i] = bar
+            content.addView(bar, lp(MATCH, dp(40)))
+        }
+        content.addView(text("Hex colour", 13.5f, textColor(), tfBold).apply { setPadding(0, dp(14), 0, 0) })
+        content.addView(hexIn, lp(MATCH, WRAP))
+        hexIn.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (syncing) return
+                val c = parseHexOrNull(s?.toString()) ?: return
+                current = c
+                Color.colorToHSV(c, hsv)
+                syncUi(updateHex = false)
+            }
+        })
+        if (quick.isNotEmpty()) {
+            content.addView(text("Quick picks", 13.5f, textColor(), tfBold).apply { setPadding(0, dp(14), 0, dp(8)) })
+            val qRow = hbox()
+            for (h in quick) {
+                val qc = Color.parseColor(h)
+                val dot = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(qc)
+                        setStroke(dp(1), withAlpha(textColor(), 90))
+                    }
+                    foreground = focusRingForeground(999)
+                    contentDescription = h
+                }
+                clickable(dot) {
+                    current = qc
+                    Color.colorToHSV(qc, hsv)
+                    syncUi(updateHex = true)
+                }
+                qRow.addView(dot, lp(dp(34), dp(34)) { marginEnd = dp(10) })
+            }
+            content.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(qRow)
+            }, lp(MATCH, WRAP))
+        }
+        syncUi(updateHex = true)
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t(title))
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton(AppI18n.t("Apply")) { _, _ ->
+                val typed = parseHexOrNull(hexIn.text.toString())
+                onPick(typed ?: current)
+            }
+            .setNegativeButton(AppI18n.t("Cancel"), null)
+            .show()
+        bars[0]?.post { bars[0]?.requestFocus() }
+    }
+
+    // endregion
 
     private fun pill(label: String, primary: Boolean, onClick: () -> Unit): TextView =
         text(AppI18n.t(label), 15f, if (primary) onAccentColor() else textColor(), tfBold).apply {
@@ -17509,6 +18342,55 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // endregion
 
+    /** Diagnostics for a bug report: nothing personal (no accounts, add-ons or history). */
+    private fun bugReportInfo(): String {
+        val engine = when (prefs.getString("player_engine", "mpv")) { "vlc" -> "VLC"; "justplayer" -> "Just Player"; else -> "mpv" }
+        val tv = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+        return buildString {
+            append("- CosmiStream: v").append(CURRENT_VERSION).append(" (Android)\n")
+            append("- Android: ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n")
+            append("- Device: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
+            append(if (tv) " (TV)" else "").append("\n")
+            append("- ABI: ").append(android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?").append("\n")
+            append("- Player: ").append(engine).append("\n")
+            append("- UI language: ").append(java.util.Locale.getDefault().toLanguageTag())
+        }
+    }
+
+    /**
+     * The app's own recent logcat lines (an app may read its own log without any permission), redacted: URLs,
+     * tokens, magnets, info hashes and IP addresses are masked. Call off the main thread.
+     */
+    private fun recentDebugLog(maxLines: Int = 60, maxChars: Int = 3500): String = runCatching {
+        val proc = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "300", "--pid=" + android.os.Process.myPid())
+            .redirectErrorStream(true).start()
+        val lines = proc.inputStream.bufferedReader().readLines()
+        proc.waitFor()
+        val out = ArrayDeque<String>()
+        var total = 0
+        for (raw in lines.asReversed()) {
+            if (out.size >= maxLines) break
+            if (raw.isBlank() || raw.startsWith("-----")) continue
+            var l = LogRedact.text(raw)
+                .replace(Regex("(?i)magnet:\\?\\S+"), "magnet:?…")
+                .replace(Regex("(?i)\\b[0-9a-f]{40}\\b"), "<hash>")
+                .replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b"), "<ip>")
+            if (l.length > 300) l = l.take(300) + "…"
+            if (total + l.length + 1 > maxChars) break
+            total += l.length + 1
+            out.addFirst(l)
+        }
+        out.joinToString("\n")
+    }.getOrDefault("")
+
+    private fun bugReportUrl(): String {
+        val log = recentDebugLog()
+        val body = "**What happened?**\n\n\n**What did you expect?**\n\n\n**Steps to reproduce**\n1. \n\n**Environment**\n" + bugReportInfo() +
+            (if (log.isEmpty()) "" else "\n\n<details><summary>Debug log (last lines, secrets removed; check before posting)</summary>\n\n```\n$log\n```\n</details>")
+        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
+        return "https://codefloe.com/BarisBayraktar/CosmiStream/issues/new?title=" + enc("[Android] ") + "&body=" + enc(body)
+    }
+
     private fun openUrl(url: String) {
         if (!url.startsWith("https://")) return
         runCatching {
@@ -17538,6 +18420,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PREF_TORRENT_OPEN_PORTS = "torrent_open_router_ports"
         /** Optional public torrent-index search (Bitsearch, BT4G) on Details; off by default. */
         private const val PREF_TORRENT_SEARCH = "streaming_torrent_search"
+        /** Fetch a torrent row's metadata when it is focused / hovered (on by default). */
+        private const val PREF_TORRENT_PREFETCH = "streaming_torrent_prefetch"
+        private const val TORRENT_PREFETCH_DELAY_MS = 350L
         private const val PREF_WT_HIDE_TITLE = "wt_hide_title"
         private const val PAGE_INTERFACE = "Interface"
         private const val PAGE_PROFILE = "Manage Profiles"

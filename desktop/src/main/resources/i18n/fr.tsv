@@ -1773,3 +1773,5 @@ For streams named DV / Dolby Vision / HDR10+, inside CosmiStream: ask, UMedia's 
 Dolby Vision & HDR10+ mode	Mode Dolby Vision et HDR10+
 DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mapping: Dolby Vision profiles 5, 7 (with FEL) and 8, and HDR10+ metadata	Les flux DV / HDR10+ utilisent libplacebo (gpu-next) avec un mappage des tons dynamique image par image : profils Dolby Vision 5, 7 (avec FEL) et 8, et métadonnées HDR10+
 Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Parcourez et lisez votre propre serveur Jellyfin, Emby ou Silo (réseau local ou distant)
+Prepare torrents on hover	Préparer les torrents au survol
+Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	Récupère les infos du torrent (quelques Ko depuis ses pairs) au survol ou à la sélection, pour que la lecture démarre aussitôt. Les pairs voient alors votre IP.

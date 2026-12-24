@@ -1,5 +1,6 @@
 package app.cosmistream.android
 
+import org.libtorrent4j.AnnounceEntry
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
@@ -78,6 +79,28 @@ class TorrentStreamer(private val cacheRoot: File) {
 
     private val dataDir: File get() = File(cacheRoot, "torrents")
 
+    /** Info hash this streamer is streaming (counted in [activeHashes]); guarded by [prefetchLock]. */
+    private var activeHash: String? = null
+
+    private fun markActive(hash: String) {
+        synchronized(prefetchLock) {
+            releaseActive()
+            activeHash = hash
+            activeHashes[hash] = (activeHashes[hash] ?: 0) + 1
+        }
+    }
+
+    private fun releaseActive() {
+        synchronized(prefetchLock) {
+            val old = activeHash
+            if (old != null) {
+                activeHash = null
+                val n = (activeHashes[old] ?: 1) - 1
+                if (n <= 0) activeHashes.remove(old) else activeHashes.put(old, n)
+            }
+        }
+    }
+
     fun start(infoHash: String, fileIdx: Int?, displayName: String, extraTrackers: List<String>, cb: Callbacks) {
         stop()
         synchronized(lock) {
@@ -96,6 +119,8 @@ class TorrentStreamer(private val cacheRoot: File) {
     }
 
     private fun run(hash: String, fileIdx: Int?, displayName: String, extraTrackers: List<String>, cb: Callbacks) {
+        // While this stream owns the hash, a hover prefetch of it never adds a second handle to the shared session.
+        markActive(hash)
         try {
             dataDir.mkdirs()
             // One session shared by every stream (and warmed up when a title opens), so its DHT and peers are ready.
@@ -111,11 +136,10 @@ class TorrentStreamer(private val cacheRoot: File) {
             if (stopped.get()) return
             cb.onStatus(Status("Finding peers…", 0, 0, 0))
             val trackers = (extraTrackers + DEFAULT_TRACKERS).distinct()
-            val magnet = buildString {
-                append("magnet:?xt=urn:btih:").append(hash)
-                append("&dn=").append(URLEncoder.encode(displayName, "UTF-8"))
-                for (t in trackers) append("&tr=").append(URLEncoder.encode(t, "UTF-8"))
-            }
+            val magnet = buildMagnet(hash, displayName, trackers)
+            // A hover / focus prefetch of this torrent may be about to deliver (and cache) its metadata.
+            awaitPrefetch(hash, PREFETCH_TIMEOUT_S + 5)
+            if (stopped.get()) return
             // Add the magnet itself and wait for its metadata on that torrent: the peers found meanwhile keep
             // downloading (fetching the metadata separately and re-adding the torrent dropped them).
             val sha = Sha1Hash.parseHex(hash)
@@ -127,7 +151,15 @@ class TorrentStreamer(private val cacheRoot: File) {
                 Thread.sleep(100)
             }
             if (stopped.get()) return
-            sm.download(magnet, dataDir, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            val cachedInfo = cachedMetadata(cacheRoot, hash)
+            if (cachedInfo != null) {
+                // Seen before: add with the remembered metadata, so peers are asked for video data right away.
+                val chosenCached = chooseFile(cachedInfo, fileIdx)
+                val startPrios = Array(cachedInfo.numFiles()) { if (it == chosenCached) Priority.TOP_PRIORITY else Priority.IGNORE }
+                sm.download(cachedInfo, dataDir, null, startPrios, null, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            } else {
+                sm.download(magnet, dataDir, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            }
             var found: TorrentHandle? = null
             for (i in 0 until 100) {
                 found = sm.find(sha)
@@ -144,6 +176,10 @@ class TorrentStreamer(private val cacheRoot: File) {
             if (!keepHandle) {
                 runCatching { sm.remove(h, SessionHandle.DELETE_FILES) }
                 return
+            }
+            if (cachedInfo != null) {
+                // A .torrent made from the info section has no trackers: re-add the magnet's.
+                for (tr in trackers) runCatching { h.addTracker(AnnounceEntry(tr)) }
             }
             h.resume()
             val metaDeadline = System.currentTimeMillis() + METADATA_TIMEOUT_S * 1000L
@@ -162,13 +198,9 @@ class TorrentStreamer(private val cacheRoot: File) {
                 cb.onError("Torrent metadata unavailable")
                 return
             }
+            if (cachedInfo == null) saveMetadata(cacheRoot, hash, ti) // next time: no metadata fetch
             val fs = ti.files()
-            val chosen = when {
-                fileIdx != null && fileIdx in 0 until fs.numFiles() -> fileIdx
-                else -> (0 until fs.numFiles())
-                    .sortedWith(compareByDescending<Int> { isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
-                    .first()
-            }
+            val chosen = chooseFile(ti, fileIdx)
             val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.TOP_PRIORITY else Priority.IGNORE }
             h.prioritizeFiles(priorities)
             h.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
@@ -231,6 +263,8 @@ class TorrentStreamer(private val cacheRoot: File) {
             // stopped
         } catch (e: Throwable) {
             if (!stopped.get()) cb.onError(e.message ?: e.javaClass.simpleName)
+        } finally {
+            if (stopped.get()) releaseActive()
         }
     }
 
@@ -415,7 +449,9 @@ class TorrentStreamer(private val cacheRoot: File) {
             // Bitrate guess without a duration: episodes (< 3 GB) ~45 min, films ~110 min. Only sizes the windows.
             val bps = maxOf(250_000L, fileSize / (if (fileSize < (3L shl 30)) 2_700L else 6_600L))
             val perPieceMs = maxOf(1L, pieceLen * 1000L / bps)
-            urgentPieces = ((bps * URGENT_SECONDS + pieceLen - 1) / pieceLen).coerceIn(6L, 48L).toInt()
+            // At least 8 MiB ahead is urgent (small-piece torrents), otherwise ~URGENT_SECONDS of video, at most 64.
+            val minUrgent = maxOf(6L, ((8L shl 20) + pieceLen - 1) / pieceLen)
+            urgentPieces = maxOf(minUrgent, minOf(64L, (bps * URGENT_SECONDS + pieceLen - 1) / pieceLen)).toInt()
             readAheadPieces = minOf(96, urgentPieces * 2)
             deadlineStepMs = (perPieceMs / 2).coerceIn(40L, 1_500L).toInt()
         }
@@ -542,6 +578,7 @@ class TorrentStreamer(private val cacheRoot: File) {
             sm = session
         }
         runCatching { srv?.close() }
+        releaseActive()
         w?.interrupt()
         h?.let { th -> runCatching { sm?.remove(th, SessionHandle.DELETE_FILES) } }
         runCatching { dataDir.deleteRecursively() }
@@ -622,28 +659,39 @@ class TorrentStreamer(private val cacheRoot: File) {
 
         private fun applyProfile(sp: SettingsPack) {
             applyPortMapping(sp)
+            // Peer timeouts follow Nuvio's streaming engine (3 s connect): dead peers are dropped fast so live ones fill in.
             val (conns, speed, boost, timeout) = when (torrentProfile.lowercase()) {
-                "soft" -> listOf(80, 60, 30, 10)
-                "fast" -> listOf(350, 350, 120, 5)
-                "ultra fast" -> listOf(500, 500, 200, 4)
-                "custom" -> listOf(customMaxConnections, customMaxConnections, (customMaxConnections / 2).coerceAtMost(200), 6)
-                else -> listOf(200, 200, 80, 7)
+                "soft" -> listOf(80, 60, 35, 5)
+                "fast" -> listOf(350, 350, 200, 3)
+                "ultra fast" -> listOf(500, 500, 200, 3)
+                "custom" -> listOf(customMaxConnections, customMaxConnections, (customMaxConnections / 2).coerceAtMost(200), 3)
+                else -> listOf(200, 200, 120, 3)
             }
             sp.setEnableDht(true)
+            // Local peer discovery (LAN multicast only): peers on the same network are the fastest source.
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_lsd.swigValue(), true)
             sp.setDhtBootstrapNodes(DHT_BOOTSTRAP)
             sp.connectionsLimit(conns)
             sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), speed)
             sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), boost)
             sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), timeout)
-            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20)
-            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 4)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 4)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.handshake_timeout.swigValue(), 20)
+            // Short request queues (1 s worth, at most 64 blocks per peer): urgent pieces aren't stuck behind a slow
+            // peer's backlog; a 100 ms tick lets deadlines and choking react quickly; TCP only (uTP ramps up slower).
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_queue_time.swigValue(), 1)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.max_out_request_queue.swigValue(), 64)
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.tick_interval.swigValue(), 100)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_outgoing_utp.swigValue(), false)
+            sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.close_redundant_connections.swigValue(), false)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
-            // Urgent pieces: only give a whole piece to one peer if it can deliver it in ~5 s (default 20 s); time out
-            // a silent request after 10 s (default 20 s); non-strict end game so the last blocks of a deadline piece
-            // can be requested twice instead of waiting on the slowest peer.
-            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 5)
+            // Urgent pieces: never hand a whole piece to one peer (0: its blocks spread over every peer, so it arrives
+            // sooner); time out a silent request after 10 s (default 20 s); non-strict end game so the last blocks of a
+            // deadline piece can be requested twice instead of waiting on the slowest peer.
+            sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 0)
             sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.piece_timeout.swigValue(), 10)
             sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
         }
@@ -668,6 +716,9 @@ class TorrentStreamer(private val cacheRoot: File) {
                 override fun run() {
                     val sm = synchronized(sessionLock) {
                         if (idleGeneration != gen) return
+                        // A stream still uses the session (a prefetch / warm-up released it meanwhile): keep it;
+                        // that stream's shutdown() schedules the stop again.
+                        if (synchronized(prefetchLock) { activeHashes.isNotEmpty() }) return
                         shared.also { shared = null }
                     }
                     runCatching { sm?.stop() }
@@ -691,6 +742,133 @@ class TorrentStreamer(private val cacheRoot: File) {
             }
             runCatching { sm?.stop() }
         }
+        // ------------------------------------------------------------ metadata cache + hover prefetch
+
+        private const val META_CACHE_DIR = ".meta-cache"
+        private const val META_CACHE_KEEP = 500
+        private const val PREFETCH_TIMEOUT_S = 25
+        private val HASH_RE = Regex("^[0-9a-f]{40}$")
+
+        /** Guards [activeHashes] and [prefetching]. */
+        private val prefetchLock = Any()
+        /** Info hashes being streamed (count per hash): never prefetched, so no second handle is added. */
+        private val activeHashes = HashMap<String, Int>()
+        /** Metadata fetches started from a focused / hovered row, by info hash; counted down when done. */
+        private val prefetching = HashMap<String, java.util.concurrent.CountDownLatch>()
+
+        fun buildMagnet(hash: String, displayName: String, trackers: List<String>): String = buildString {
+            append("magnet:?xt=urn:btih:").append(hash)
+            append("&dn=").append(URLEncoder.encode(displayName, "UTF-8"))
+            for (t in trackers) append("&tr=").append(URLEncoder.encode(t, "UTF-8"))
+        }
+
+        /** [fileIdx] when valid, else the largest video file (else the largest file). */
+        fun chooseFile(ti: TorrentInfo, fileIdx: Int?): Int {
+            val fs = ti.files()
+            return when {
+                fileIdx != null && fileIdx in 0 until fs.numFiles() -> fileIdx
+                else -> (0 until fs.numFiles())
+                    .sortedWith(compareByDescending<Int> { isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
+                    .first()
+            }
+        }
+
+        private fun metaFile(cacheRoot: File, hash: String) = File(File(cacheRoot, META_CACHE_DIR), "${hash.lowercase()}.torrent")
+
+        /** Cached .torrent for [hash] (checked to have that info hash), or null: replays skip the metadata fetch. */
+        fun cachedMetadata(cacheRoot: File, hash: String): TorrentInfo? {
+            val f = metaFile(cacheRoot, hash)
+            if (!f.isFile) return null
+            return try {
+                val ti = TorrentInfo(f.readBytes())
+                if (ti.infoHash().toHex().equals(hash, ignoreCase = true)) {
+                    f.setLastModified(System.currentTimeMillis())
+                    ti
+                } else {
+                    f.delete()
+                    null
+                }
+            } catch (e: Throwable) {
+                f.delete()
+                null
+            }
+        }
+
+        /** Remembers a torrent's metadata as a minimal .torrent ("d4:info…e"); trackers come from the magnet. */
+        fun saveMetadata(cacheRoot: File, hash: String, ti: TorrentInfo) {
+            try {
+                val span = ti.swig().get_info_section()
+                val n = span.size().toInt()
+                if (n <= 0 || n > 16 * 1024 * 1024) return
+                val info = ByteArray(n) { span.at(it.toLong()) }
+                saveMetadataBytes(cacheRoot, hash, info, wrapInfo = true)
+            } catch (e: Throwable) {
+                // the cache is only an optimisation
+            }
+        }
+
+        /** [data] is a whole .torrent, or ([wrapInfo]) just its info dictionary. Kept only if the hash matches. */
+        fun saveMetadataBytes(cacheRoot: File, hash: String, data: ByteArray, wrapInfo: Boolean) {
+            try {
+                val torrent = if (wrapInfo) "d4:info".toByteArray(Charsets.US_ASCII) + data + 'e'.code.toByte() else data
+                if (!TorrentInfo(torrent).infoHash().toHex().equals(hash, ignoreCase = true)) return
+                val dir = File(cacheRoot, META_CACHE_DIR)
+                dir.mkdirs()
+                val f = metaFile(cacheRoot, hash)
+                val tmp = File(dir, f.name + ".tmp")
+                tmp.writeBytes(torrent)
+                if (!tmp.renameTo(f)) { // rename(2) replaces atomically
+                    tmp.delete()
+                    return
+                }
+                val all = (dir.listFiles() ?: return).filter { it.name.endsWith(".torrent") }.sortedBy { it.lastModified() }
+                for (i in 0 until all.size - META_CACHE_KEEP) all[i].delete() // keep the newest
+            } catch (e: Throwable) {
+                // the cache is only an optimisation
+            }
+        }
+
+        /**
+         * Fetches and caches a torrent's metadata in the background (a few KB from its peers) with the shared session,
+         * so pressing Play starts downloading video at once. No-op when cached, already prefetching, or being streamed.
+         * SessionManager.fetchMagnet adds (and afterwards removes) its own temporary handle.
+         */
+        fun prefetchMetadata(cacheRoot: File, infoHash: String, displayName: String, extraTrackers: List<String>) {
+            val hash = infoHash.trim().lowercase()
+            if (!HASH_RE.matches(hash) || metaFile(cacheRoot, hash).isFile) return
+            val done = java.util.concurrent.CountDownLatch(1)
+            synchronized(prefetchLock) {
+                if (activeHashes.containsKey(hash) || prefetching.containsKey(hash)) return
+                prefetching[hash] = done
+            }
+            try {
+                Thread({
+                    try {
+                        val sm = acquireSession()
+                        val tmp = File(cacheRoot, ".meta").apply { mkdirs() }
+                        val magnet = buildMagnet(hash, displayName, (extraTrackers + DEFAULT_TRACKERS).distinct())
+                        val data: ByteArray? = sm.fetchMagnet(magnet, PREFETCH_TIMEOUT_S, tmp)
+                        if (data != null) saveMetadataBytes(cacheRoot, hash, data, wrapInfo = false)
+                    } catch (e: Throwable) {
+                        // no peers yet: Play fetches it as usual
+                    } finally {
+                        synchronized(prefetchLock) { prefetching.remove(hash) }
+                        done.countDown()
+                        releaseSessionLater()
+                    }
+                }, "cosmistream-torrent-prefetch").apply { isDaemon = true; start() }
+            } catch (e: Throwable) {
+                synchronized(prefetchLock) { prefetching.remove(hash) }
+                done.countDown()
+            }
+        }
+
+        /** Lets a running prefetch of [hash] finish (it saves the metadata and removes its handle) before streaming. */
+        private fun awaitPrefetch(hash: String, maxSeconds: Int) {
+            val latch = synchronized(prefetchLock) { prefetching[hash] } ?: return
+            latch.await(maxSeconds.toLong(), java.util.concurrent.TimeUnit.SECONDS)
+        }
+
         private const val HEAD_PIECES = 6
         private const val TAIL_PIECES = 2
         private const val URGENT_SECONDS = 15L
@@ -704,7 +882,23 @@ class TorrentStreamer(private val cacheRoot: File) {
             "udp://open.stealth.si:80/announce",
             "udp://tracker.torrent.eu.org:451/announce",
             "udp://exodus.desync.com:6969/announce",
-            "udp://open.demonii.com:1337/announce"
+            "udp://open.demonii.com:1337/announce",
+            "udp://zer0day.ch:1337/announce",
+            "udp://tracker.publictracker.xyz:6969/announce",
+            "http://tracker.renfei.net:8080/announce",
+            "udp://udp.tracker.projectk.org:23333/announce",
+            "udp://tracker.tryhackx.org:6969/announce",
+            "udp://tracker.theoks.net:6969/announce",
+            "udp://tracker.startwork.cv:1337/announce",
+            "udp://tracker.qu.ax:6969/announce",
+            "udp://tracker.plx.im:6969/announce",
+            "udp://tracker.nyaa.vc:6969/announce",
+            "udp://tracker.iperson.xyz:6969/announce",
+            "udp://tracker.gmi.gd:6969/announce",
+            "udp://tracker.fnix.net:6969/announce",
+            "udp://tracker.flatuslifir.is:6969/announce",
+            "udp://tracker.ducks.party:1984/announce",
+            "udp://tracker.bluefrog.pw:2710/announce"
         )
 
         /**

@@ -1,0 +1,5 @@
+- Much faster torrent start: cached torrent info, prepared when you focus a source; Nuvio-style peer tuning, 22 trackers, local peer discovery, 8 MB start buffer
+- New Theme Studio: 7 colours, starter palettes, live preview, contrast check, edit themes, JSON import/export (same as desktop)
+- New Profile Studio: avatar categories, accent colours, live preview
+- Report an Issue with device info and a redacted debug log
+- Removed settings that did nothing

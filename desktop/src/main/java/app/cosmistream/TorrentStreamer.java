@@ -50,13 +50,30 @@ import java.util.regex.Pattern;
  */
 final class TorrentStreamer {
   static final String LIBTORRENT4J_VERSION = "2.1.0-35";
+  // Public trackers added to every torrent (incl. the list Nuvio ships): more trackers, peers found sooner.
   private static final List<String> FALLBACK_TRACKERS = List.of(
       "udp://tracker.opentrackr.org:1337/announce",
       "udp://open.demonii.com:1337/announce",
       "udp://open.stealth.si:80/announce",
       "udp://exodus.desync.com:6969/announce",
       "udp://explodie.org:6969/announce",
-      "udp://tracker.torrent.eu.org:451/announce"
+      "udp://tracker.torrent.eu.org:451/announce",
+      "udp://zer0day.ch:1337/announce",
+      "udp://tracker.publictracker.xyz:6969/announce",
+      "http://tracker.renfei.net:8080/announce",
+      "udp://udp.tracker.projectk.org:23333/announce",
+      "udp://tracker.tryhackx.org:6969/announce",
+      "udp://tracker.theoks.net:6969/announce",
+      "udp://tracker.startwork.cv:1337/announce",
+      "udp://tracker.qu.ax:6969/announce",
+      "udp://tracker.plx.im:6969/announce",
+      "udp://tracker.nyaa.vc:6969/announce",
+      "udp://tracker.iperson.xyz:6969/announce",
+      "udp://tracker.gmi.gd:6969/announce",
+      "udp://tracker.fnix.net:6969/announce",
+      "udp://tracker.flatuslifir.is:6969/announce",
+      "udp://tracker.ducks.party:1984/announce",
+      "udp://tracker.bluefrog.pw:2710/announce"
   );
   private static final Pattern VIDEO_EXT = Pattern.compile(".*\\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)$", Pattern.CASE_INSENSITIVE);
 
@@ -190,22 +207,35 @@ final class TorrentStreamer {
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_upnp.swigValue(), openPorts);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_natpmp.swigValue(), openPorts);
     String prof = torrentProfile == null ? "Default" : torrentProfile.toLowerCase(Locale.ROOT);
-    int conns = 200, speed = 200, boost = 80, timeout = 7;
+    // Peer timeouts follow Nuvio's streaming engine (3 s connect): dead peers are dropped fast so live ones fill in.
+    int conns = 200, speed = 200, boost = 120, timeout = 3;
     switch (prof) {
-      case "soft" -> { conns = 80; speed = 60; boost = 30; timeout = 10; }
-      case "fast" -> { conns = 350; speed = 350; boost = 120; timeout = 5; }
-      case "ultra fast" -> { conns = 500; speed = 500; boost = 200; timeout = 4; }
-      case "custom" -> { conns = Math.max(40, Math.min(800, customConnections)); speed = conns; boost = Math.min(200, conns / 2); timeout = 6; }
+      case "soft" -> { conns = 80; speed = 60; boost = 35; timeout = 5; }
+      case "fast" -> { conns = 350; speed = 350; boost = 200; timeout = 3; }
+      case "ultra fast" -> { conns = 500; speed = 500; boost = 200; timeout = 3; }
+      case "custom" -> { conns = Math.max(40, Math.min(800, customConnections)); speed = conns; boost = Math.min(200, conns / 2); timeout = 3; }
       default -> {}
     }
     sp.setEnableDht(true);
+    // Local peer discovery (LAN multicast only): peers on the same network are the fastest source.
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_lsd.swigValue(), true);
     sp.setDhtBootstrapNodes(DHT_BOOTSTRAP);
     sp.connectionsLimit(conns);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.connection_speed.swigValue(), speed);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.torrent_connect_boost.swigValue(), boost);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.peer_connect_timeout.swigValue(), timeout);
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 20);
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 10);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 4);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), 4);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.handshake_timeout.swigValue(), 20);
+    // Short request queues (1 s worth, at most 64 blocks per peer): urgent pieces aren't stuck behind a slow
+    // peer's backlog; a 100 ms tick lets deadlines and choking react quickly; TCP only (uTP is slower to ramp up).
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_queue_time.swigValue(), 1);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.max_out_request_queue.swigValue(), 64);
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.tick_interval.swigValue(), 100);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.enable_outgoing_utp.swigValue(), false);
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.close_redundant_connections.swigValue(), false);
+    // Never let estimated IP overhead of downloading eat into an upload limit (it delays our block requests).
+    sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.rate_limit_ip_overhead.swigValue(), false);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.smooth_connects.swigValue(), false);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_trackers.swigValue(), true);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true);
@@ -213,7 +243,8 @@ final class TorrentStreamer {
     // peer can't sit on the piece mpv is blocked on; time out a silent request after 10 s (default 20 s); and
     // allow duplicate block requests before every block is requested (non-strict end game) so the last blocks of
     // a deadline piece don't wait on the slowest peer.
-    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 5);
+    // 0: never hand a whole piece to one peer; its blocks spread over every peer, so a piece arrives sooner.
+    sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.whole_pieces_threshold.swigValue(), 0);
     sp.setInteger(org.libtorrent4j.swig.settings_pack.int_types.piece_timeout.swigValue(), 10);
     sp.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.strict_end_game_mode.swigValue(), false);
   }
@@ -327,8 +358,10 @@ final class TorrentStreamer {
   }
 
   private static void applyUploadLimit() {
-    // Without "Seed while watching" upload is capped to a trickle (needed for peer reciprocity).
-    session.uploadRateLimit(streamSeeding || downloadSeeding ? 0 : 32 * 1024);
+    // No upload cap while streaming (as on Android). A cap throttles the download itself: libtorrent counts the
+    // TCP/IP overhead of incoming data and the request messages against the upload limit, so 32 KB/s held a
+    // 3-4 MB/s stream to ~0.6 MB/s. "Seed while watching" off still means nothing is shared after playback ends.
+    session.uploadRateLimit(0);
   }
 
   /** Stops the session (and with it any seeding) when the JVM exits; deletes the streaming cache only. */
@@ -336,6 +369,120 @@ final class TorrentStreamer {
     if (shutdownHookInstalled) return;
     shutdownHookInstalled = true;
     Runtime.getRuntime().addShutdownHook(new Thread(() -> shutdown(false), "cosmistream-torrent-exit"));
+  }
+
+  // ---------------------------------------------------------------- metadata cache
+
+  private static Path metaCacheDir() { return cacheRoot().resolve(".meta-cache"); }
+
+  /** Cached .torrent for {@code hash} (checked to have that info hash), or null: replays skip the metadata fetch. */
+  static TorrentInfo cachedMetadata(String hash) {
+    Path f = metaCacheDir().resolve(hash.toLowerCase(Locale.ROOT) + ".torrent");
+    if (!Files.isRegularFile(f)) return null;
+    try {
+      TorrentInfo ti = new TorrentInfo(Files.readAllBytes(f));
+      if (!ti.infoHash().toHex().equalsIgnoreCase(hash)) return null;
+      Files.setLastModifiedTime(f, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+      return ti;
+    } catch (IOException | RuntimeException ex) {
+      try { Files.deleteIfExists(f); } catch (IOException ignored) {}
+      return null;
+    }
+  }
+
+  /** Remembers a torrent's metadata as a minimal .torrent ("d4:info…e"); trackers come from the magnet. */
+  static void saveMetadata(String hash, TorrentInfo ti) {
+    try {
+      org.libtorrent4j.swig.byte_span span = ti.swig().get_info_section();
+      int n = (int) span.size();
+      if (n <= 0 || n > 16 * 1024 * 1024) return;
+      byte[] info = new byte[n];
+      for (int i = 0; i < n; i++) info[i] = span.at(i);
+      saveMetadataBytes(hash, info, true);
+    } catch (RuntimeException | LinkageError ignored) {
+      // the cache is only an optimisation
+    }
+  }
+
+  /** {@code data} is a whole .torrent, or (wrapInfo) just its info dictionary. Kept only if the hash matches. */
+  static void saveMetadataBytes(String hash, byte[] data, boolean wrapInfo) {
+    try {
+      byte[] torrent = data;
+      if (wrapInfo) {
+        byte[] head = "d4:info".getBytes(StandardCharsets.US_ASCII);
+        torrent = new byte[head.length + data.length + 1];
+        System.arraycopy(head, 0, torrent, 0, head.length);
+        System.arraycopy(data, 0, torrent, head.length, data.length);
+        torrent[torrent.length - 1] = 'e';
+      }
+      if (!new TorrentInfo(torrent).infoHash().toHex().equalsIgnoreCase(hash)) return;
+      Path dir = metaCacheDir();
+      Files.createDirectories(dir);
+      Path f = dir.resolve(hash.toLowerCase(Locale.ROOT) + ".torrent");
+      Path tmp = dir.resolve(f.getFileName() + ".tmp");
+      Files.write(tmp, torrent);
+      Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+      pruneMetaCache(dir);
+    } catch (IOException | RuntimeException ignored) {
+      // the cache is only an optimisation
+    }
+  }
+
+  private static void pruneMetaCache(Path dir) {
+    try (var s = Files.list(dir)) {
+      List<Path> all = s.filter(p -> p.getFileName().toString().endsWith(".torrent")).sorted(Comparator.comparingLong(p -> {
+        try { return Files.getLastModifiedTime(p).toMillis(); } catch (IOException e) { return 0L; }
+      })).toList();
+      for (int i = 0; i < all.size() - 500; i++) Files.deleteIfExists(all.get(i)); // keep the 500 newest
+    } catch (IOException ignored) {}
+  }
+
+  /** Metadata fetches started ahead of time (hovering a torrent row), by info hash. */
+  private static final Map<String, java.util.concurrent.CompletableFuture<Void>> PREFETCH = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Fetches and caches a torrent's metadata in the background (a few KB from its peers), so pressing Play
+   * starts downloading video at once instead of first waiting for the torrent info. No-op when cached.
+   */
+  static void prefetchMetadata(String magnet) {
+    String hash = hashOf(magnet);
+    if (hash == null || cachedMetadata(hash) != null) return;
+    synchronized (ACTIVE) { if (ACTIVE.containsKey(hash)) return; }
+    PREFETCH.computeIfAbsent(hash, h -> java.util.concurrent.CompletableFuture.runAsync(() -> {
+      try {
+        byte[] data = fetchMetadata(magnet, 25);
+        saveMetadataBytes(h, data, false);
+      } catch (IOException | RuntimeException | LinkageError ignored) {
+        // no peers yet: Play fetches it as usual
+      } finally {
+        PREFETCH.remove(h);
+      }
+    }));
+  }
+
+  /** Lets a running prefetch of {@code hash} finish (it saves the metadata) before the stream adds the torrent. */
+  private static void awaitPrefetch(String hash, int maxSeconds) {
+    java.util.concurrent.CompletableFuture<Void> f = PREFETCH.get(hash);
+    if (f == null) return;
+    try {
+      f.get(maxSeconds, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (Exception ignored) {
+      // timed out / failed: continue with the magnet
+    }
+  }
+
+  /** The tr= trackers of a magnet link. */
+  static List<String> magnetTrackers(String magnet) {
+    List<String> out = new ArrayList<>();
+    int q = magnet.indexOf('?');
+    if (q < 0) return out;
+    for (String p : magnet.substring(q + 1).split("&")) {
+      if (!p.startsWith("tr=")) continue;
+      try {
+        out.add(java.net.URLDecoder.decode(p.substring(3), StandardCharsets.UTF_8));
+      } catch (IllegalArgumentException ignored) {}
+    }
+    return out;
   }
 
   /** Fetches a magnet's metadata (the .torrent bytes) with the shared session. Blocking. */
@@ -569,7 +716,16 @@ final class TorrentStreamer {
     Path saveDir = cacheRoot().resolve(hash);
     Files.createDirectories(saveDir);
     report(progress, "Finding peers...");
-    sm.download(magnet, saveDir.toFile(), TorrentFlags.SEQUENTIAL_DOWNLOAD);
+    awaitPrefetch(hash, Math.max(5, metadataTimeoutSec)); // a hover prefetch may be about to deliver the metadata
+    TorrentInfo cachedInfo = cachedMetadata(hash);
+    if (cachedInfo != null) {
+      // Seen before: add with the remembered metadata, so peers can be asked for data right away.
+      Priority[] start = Priority.array(Priority.IGNORE, cachedInfo.numFiles());
+      start[chooseFile(cachedInfo.files(), fileIdx)] = Priority.DEFAULT;
+      sm.download(cachedInfo, saveDir.toFile(), null, start, null, TorrentFlags.SEQUENTIAL_DOWNLOAD);
+    } else {
+      sm.download(magnet, saveDir.toFile(), TorrentFlags.SEQUENTIAL_DOWNLOAD);
+    }
     Stream stream = null;
     try {
       TorrentHandle th = null;
@@ -578,6 +734,11 @@ final class TorrentStreamer {
         if (th == null || !th.isValid()) sleep(100);
       }
       if (th == null || !th.isValid()) throw new IOException("Torrent could not be added");
+      if (cachedInfo != null) {
+        for (String tr : magnetTrackers(magnet)) {
+          try { th.addTracker(new org.libtorrent4j.AnnounceEntry(tr)); } catch (RuntimeException ignored) {}
+        }
+      }
       th.resume();
       long deadline = System.currentTimeMillis() + metadataTimeoutSec * 1000L;
       while (!th.status().hasMetadata()) {
@@ -592,6 +753,7 @@ final class TorrentStreamer {
       }
       TorrentInfo ti = th.torrentFile();
       if (ti == null) throw new IOException("Torrent metadata unavailable");
+      if (cachedInfo == null) saveMetadata(hash, ti); // next time: no metadata fetch
       FileStorage fs = ti.files();
       int idx = chooseFile(fs, fileIdx);
       Priority[] prios = Priority.array(Priority.IGNORE, ti.numFiles());
@@ -765,7 +927,8 @@ final class TorrentStreamer {
       // Bitrate guess without a duration: episodes (< 3 GB) ~45 min, films ~110 min. Only sizes the windows.
       long bps = Math.max(250_000L, fileSize / (fileSize < (3L << 30) ? 2_700 : 6_600));
       long perPieceMs = Math.max(1, (long) pieceLen * 1000 / bps);
-      this.urgentPieces = (int) Math.max(6, Math.min(48, (bps * URGENT_SECONDS + pieceLen - 1) / pieceLen));
+      int minUrgent = (int) Math.max(6, ((8L << 20) + pieceLen - 1) / pieceLen); // >= 8 MB ahead is urgent
+      this.urgentPieces = (int) Math.max(minUrgent, Math.min(64, (bps * URGENT_SECONDS + pieceLen - 1) / pieceLen));
       this.readAheadPieces = Math.min(96, urgentPieces * 2);
       this.deadlineStepMs = (int) Math.max(40, Math.min(1_500, perPieceMs / 2));
       byte[] rnd = new byte[16];
