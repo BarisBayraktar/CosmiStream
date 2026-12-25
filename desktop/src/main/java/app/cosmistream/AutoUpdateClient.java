@@ -74,7 +74,12 @@ final class AutoUpdateClient {
     }
   }
 
-  enum PackageMode { APPIMAGE, FLATPAK, STANDALONE }
+  /**
+   * How this copy was installed, which decides the update file: the AppImage, the Flatpak bundle, the Windows
+   * installer (.msi) or the Windows portable zip. Anything else (macOS .dmg, the portable Unix tarball, a source build)
+   * is STANDALONE and gets the release page instead of a download.
+   */
+  enum PackageMode { APPIMAGE, FLATPAK, WINDOWS_MSI, WINDOWS_PORTABLE, STANDALONE }
 
   static PackageMode detectMode() {
     String appImage = System.getenv("APPIMAGE");
@@ -85,7 +90,23 @@ final class AutoUpdateClient {
     if (flatpak != null && !flatpak.isBlank()) {
       return PackageMode.FLATPAK;
     }
+    if (Platform.isWindows()) {
+      Path root = windowsAppRoot();
+      if (root != null) {
+        // The portable zip carries app/cosmistream-portable (packaging/build-jpackage.sh); the installer doesn't.
+        return Files.exists(root.resolve("app").resolve("cosmistream-portable"))
+            ? PackageMode.WINDOWS_PORTABLE : PackageMode.WINDOWS_MSI;
+      }
+    }
     return PackageMode.STANDALONE;
+  }
+
+  /** The Windows app folder (holds CosmiStream.exe; jpackage sets -Dcosmistream.home to its app\ subfolder), or null. */
+  static Path windowsAppRoot() {
+    Path app = Platform.appDir();
+    if (app == null || app.getParent() == null) return null;
+    Path root = app.getParent();
+    return Files.isRegularFile(root.resolve("CosmiStream.exe")) ? root : null;
   }
 
   static UpdateInfo checkLatest() {
@@ -126,8 +147,14 @@ final class AutoUpdateClient {
       }
 
       PackageMode mode = detectMode();
-      String ext = (mode == PackageMode.FLATPAK) ? ".flatpak" : ".AppImage";
-      String[] asset = findAssetByExtension(rel, ext);
+      String ext = switch (mode) {
+        case FLATPAK -> ".flatpak";
+        case APPIMAGE -> ".AppImage";
+        case WINDOWS_MSI -> "-windows-x86_64.msi";
+        case WINDOWS_PORTABLE -> "-windows-x86_64.zip";
+        case STANDALONE -> null; // no in-place update for this build: offer the release page
+      };
+      String[] asset = ext == null ? null : findAssetByExtension(rel, ext);
       String[] sums = findAssetByName(rel, "SHA256SUMS");
       String[] sig = findAssetByName(rel, "SHA256SUMS.sig");
 
@@ -427,8 +454,17 @@ final class AutoUpdateClient {
     }
   }
 
-  /** Launches the newly installed AppImage or Flatpak and returns without waiting. */
+  /**
+   * Launches the newly installed AppImage or Flatpak and returns without waiting. On Windows, where a running app's
+   * files are locked, it starts a hidden PowerShell script that waits for CosmiStream to exit, installs the verified
+   * download (msiexec for the installer, unpack-and-copy for the portable zip) and starts CosmiStream.exe again;
+   * the caller then exits.
+   */
   static void relaunch(PackageMode mode, Path target) throws IOException {
+    if (mode == PackageMode.WINDOWS_MSI || mode == PackageMode.WINDOWS_PORTABLE) {
+      startWindowsInstaller(mode, target);
+      return;
+    }
     ProcessBuilder pb;
     if (mode == PackageMode.FLATPAK) {
       String appId = System.getenv("FLATPAK_ID");
@@ -440,6 +476,60 @@ final class AutoUpdateClient {
       pb = new ProcessBuilder("flatpak", "run", "app.cosmistream.CosmiStream");
     }
     pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start();
+  }
+
+  private static String psQuote(String s) { return "'" + s.replace("'", "''") + "'"; }
+
+  /** The update script for Windows (visible for tests). */
+  static String windowsInstallScript(PackageMode mode, Path download, Path appRoot, long pid) {
+    String exe = appRoot.resolve("CosmiStream.exe").toString();
+    StringBuilder ps = new StringBuilder();
+    ps.append("$ErrorActionPreference = 'Stop'\r\n");
+    ps.append("$log = Join-Path $env:TEMP 'cosmistream-update.log'\r\n");
+    ps.append("Start-Transcript -Path $log -Force | Out-Null\r\n");
+    ps.append("try {\r\n");
+    // Wait for this CosmiStream to exit (its files are locked while it runs).
+    ps.append("  Wait-Process -Id ").append(pid).append(" -Timeout 120 -ErrorAction SilentlyContinue\r\n");
+    ps.append("  Start-Sleep -Milliseconds 800\r\n");
+    if (mode == PackageMode.WINDOWS_MSI) {
+      // Same UpgradeCode, higher version: an in-place major upgrade. /passive shows progress, needs no clicks.
+      ps.append("  $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ")
+          .append(psQuote("\"" + download + "\"")).append(", '/passive', '/norestart') -Wait -PassThru\r\n");
+      ps.append("  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw \"msiexec exit code $($p.ExitCode)\" }\r\n");
+    } else {
+      ps.append("  $tmp = Join-Path $env:TEMP ('cosmistream-update-' + [guid]::NewGuid())\r\n");
+      ps.append("  Expand-Archive -LiteralPath ").append(psQuote(download.toString())).append(" -DestinationPath $tmp -Force\r\n");
+      // The zip holds a CosmiStream\ folder; copy it over this one (keeps files the user added; settings live in %APPDATA%).
+      ps.append("  robocopy (Join-Path $tmp 'CosmiStream') ").append(psQuote(appRoot.toString()))
+          .append(" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null\r\n");
+      ps.append("  if ($LASTEXITCODE -ge 8) { throw \"robocopy exit code $LASTEXITCODE\" }\r\n");
+      ps.append("  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue\r\n");
+    }
+    ps.append("  Remove-Item -LiteralPath ").append(psQuote(download.toString())).append(" -Force -ErrorAction SilentlyContinue\r\n");
+    ps.append("} catch {\r\n  Write-Output $_\r\n} finally {\r\n");
+    // Start CosmiStream again either way (the old version if the install failed).
+    ps.append("  Start-Process -FilePath ").append(psQuote(exe)).append("\r\n");
+    ps.append("  Stop-Transcript | Out-Null\r\n}\r\n");
+    return ps.toString();
+  }
+
+  private static void startWindowsInstaller(PackageMode mode, Path download) throws IOException {
+    Path root = windowsAppRoot();
+    if (root == null) throw new IOException("CosmiStream's install folder wasn't found");
+    Path script = download.toAbsolutePath().getParent().resolve("install-update.ps1");
+    // UTF-8 with BOM: Windows PowerShell 5 reads non-ASCII paths (e.g. a Turkish user name) correctly only with one.
+    byte[] body = windowsInstallScript(mode, download.toAbsolutePath(), root, ProcessHandle.current().pid())
+        .getBytes(StandardCharsets.UTF_8);
+    byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+    byte[] all = new byte[bom.length + body.length];
+    System.arraycopy(bom, 0, all, 0, bom.length);
+    System.arraycopy(body, 0, all, bom.length, body.length);
+    Files.write(script, all);
+    new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+        "-File", script.toString())
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
         .redirectError(ProcessBuilder.Redirect.DISCARD)
         .start();
   }

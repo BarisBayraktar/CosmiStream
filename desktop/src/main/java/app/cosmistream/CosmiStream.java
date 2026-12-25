@@ -15078,15 +15078,23 @@ public final class CosmiStream {
             progressFrac[0] = 1.0;
             progressBar.repaint();
             iconSlot.removeAll();
-            iconSlot.add(Theme.iconTile(Theme.Icon.CHECK, 44, Theme.EMERALD), BorderLayout.CENTER);
+            iconSlot.add(Theme.iconTile(Theme.Icon.CHECK, 52, Theme.EMERALD), BorderLayout.CENTER);
             iconSlot.revalidate();
-            heading.setText("Update Installed");
-            statusLbl.setText("CosmiStream v" + info.latestVersion() + " is ready.");
-            detailLbl.setText("Relaunch now to start using the new version.");
+            // Windows: files of a running app are locked, so the install happens after CosmiStream closes.
+            boolean windowsInstall = mode == AutoUpdateClient.PackageMode.WINDOWS_MSI
+                || mode == AutoUpdateClient.PackageMode.WINDOWS_PORTABLE;
+            heading.setText(I18n.t(windowsInstall ? "Ready to Install" : "Update Installed"));
+            statusLbl.setText(windowsInstall
+                ? "CosmiStream v" + info.latestVersion() + " is downloaded and verified."
+                : "CosmiStream v" + info.latestVersion() + " is ready.");
+            detailLbl.setText(windowsInstall
+                ? "CosmiStream closes, installs the update and starts again by itself."
+                : "Relaunch now to start using the new version.");
             foot.removeAll();
             Theme.PillButton laterBtn = new Theme.PillButton("Later", Theme.PillButton.Style.OUTLINE).compact();
             laterBtn.addActionListener(ev -> closeDlg.run());
-            Theme.PillButton relaunchBtn = new Theme.PillButton("Relaunch Now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
+            Theme.PillButton relaunchBtn = new Theme.PillButton(windowsInstall ? "Install & Restart" : "Relaunch Now",
+                Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
             relaunchBtn.addActionListener(ev -> {
               try {
                 AutoUpdateClient.relaunch(mode, target);

@@ -111,7 +111,11 @@ if [ "$OS" = windows ]; then
   cfg="$APP/app/CosmiStream.cfg"
   grep -q 'cosmistream-desktop.jar' "$cfg"
   test -f "$APP/app/libtorrent4j-windows-2.1.0-35.jar"
+  # The portable zip carries a marker, so the app updates itself with the zip (the installer build has none and
+  # updates with the .msi): AutoUpdateClient.detectMode.
+  printf 'CosmiStream portable (zip) build\r\n' > "$APP/app/cosmistream-portable"
   (cd "$WORK/image" && 7z a -tzip -mx=7 "$OUT/CosmiStream-$VERSION-windows-x86_64.zip" CosmiStream >/dev/null)
+  rm -f "$APP/app/cosmistream-portable"
   # The installer needs the WiX toolset (preinstalled on GitHub's Windows images).
   if jpackage --type msi --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$VERSION" \
       --vendor CosmiStream --win-menu --win-shortcut --win-dir-chooser --win-per-user-install \
