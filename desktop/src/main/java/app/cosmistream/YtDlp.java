@@ -37,8 +37,27 @@ final class YtDlp {
 
   private YtDlp() {}
 
-  /** Where an installed standalone binary lives ({@code <config>/bin/yt-dlp}). */
-  static void init(Path configDir) { configBin = configDir.resolve("bin").resolve("yt-dlp"); }
+  /** Where an installed standalone binary lives ({@code <config>/bin/yt-dlp}, {@code yt-dlp.exe} on Windows). */
+  static void init(Path configDir) {
+    configBin = configDir.resolve("bin").resolve(Platform.isWindows() ? "yt-dlp.exe" : "yt-dlp");
+  }
+
+  /**
+   * The release file for this system: the self-contained builds (no Python needed) where yt-dlp publishes one
+   * (Windows, macOS, GNU/Linux x86_64 / arm64), else the zipapp, which needs python3 (BSD, GNU/Hurd, others).
+   */
+  static String releaseAsset() {
+    if (Platform.isWindows()) return "yt-dlp.exe";
+    if (Platform.isMac()) return "yt-dlp_macos";
+    if (Platform.OS == Platform.Os.LINUX) {
+      if ("x86_64".equals(Platform.arch())) return "yt-dlp_linux";
+      if ("arm64".equals(Platform.arch())) return "yt-dlp_linux_aarch64";
+    }
+    return "yt-dlp";
+  }
+
+  /** True when {@link #releaseAsset} is the Python zipapp (python3 must be installed). */
+  static boolean needsPython() { return "yt-dlp".equals(releaseAsset()); }
 
   static Path installedBinary() { return configBin; }
 
@@ -200,7 +219,7 @@ final class YtDlp {
   // ---- installing the official standalone binary ------------------------------------------------------
 
   /**
-   * Downloads the official {@code yt-dlp} (zipapp, needs python3) from the latest GitHub release into
+   * Downloads the official yt-dlp for this system ({@link #releaseAsset}) from the latest GitHub release into
    * {@code <config>/bin/yt-dlp}, verified against the release's {@code SHA2-256SUMS}; owner-only permissions.
    * Returns the installed version.
    *
@@ -214,18 +233,19 @@ final class YtDlp {
     if (target == null) throw new IOException("Not initialised");
     HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
         .connectTimeout(Duration.ofSeconds(15)).build();
+    String asset = releaseAsset();
     progress.accept("Fetching checksums…");
     String sums = new String(get(http, RELEASE_BASE + "SHA2-256SUMS", 1024 * 1024), StandardCharsets.UTF_8);
     String expected = null;
     for (String line : sums.split("\\R")) {
       String[] parts = line.trim().split("\\s+");
-      if (parts.length == 2 && parts[1].replace("*", "").equals("yt-dlp") && parts[0].matches("[0-9a-fA-F]{64}")) {
+      if (parts.length == 2 && parts[1].replace("*", "").equals(asset) && parts[0].matches("[0-9a-fA-F]{64}")) {
         expected = parts[0].toLowerCase(Locale.ROOT);
       }
     }
-    if (expected == null) throw new IOException("The release has no checksum for yt-dlp");
-    progress.accept("Downloading yt-dlp…");
-    byte[] bin = get(http, RELEASE_BASE + "yt-dlp", 80 * 1024 * 1024);
+    if (expected == null) throw new IOException("The release has no checksum for " + asset);
+    progress.accept("Downloading " + asset + "…");
+    byte[] bin = get(http, RELEASE_BASE + asset, 80 * 1024 * 1024);
     String actual;
     try {
       actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bin));
@@ -256,7 +276,9 @@ final class YtDlp {
     progress.accept("Checking…");
     String v = version();
     if (v == null) {
-      throw new IOException("Installed, but it doesn't run here (the standalone yt-dlp needs python3 on PATH)");
+      throw new IOException(needsPython()
+          ? "Installed, but it doesn't run here (this yt-dlp build needs python3 on PATH)"
+          : "Installed, but it doesn't run here");
     }
     return v;
   }

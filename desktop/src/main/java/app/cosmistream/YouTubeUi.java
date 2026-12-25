@@ -1218,9 +1218,9 @@ final class YouTubeUi {
   /** Asks before downloading the official yt-dlp binary (checksum-verified) into the config dir. */
   void offerInstall(Runnable after) {
     String msg = YtDlp.installHint() + "\n\nDownload the official yt-dlp now?\n"
-        + "Source: " + YtDlp.RELEASE_BASE + "yt-dlp\n"
+        + "Source: " + YtDlp.RELEASE_BASE + YtDlp.releaseAsset() + "\n"
         + "It is verified against the release's SHA2-256SUMS and saved to:\n" + YtDlp.installedBinary()
-        + "\n(It needs python3; yt-dlp is free software under the Unlicense.)";
+        + (YtDlp.needsPython() ? "\n(This build needs python3; " : "\n(") + "yt-dlp is free software under the Unlicense.)";
     if (JOptionPane.showConfirmDialog(app.frame, msg, "Install yt-dlp", JOptionPane.OK_CANCEL_OPTION,
         JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
     JDialog dlg = busyDialog("Installing yt-dlp…");
@@ -1331,7 +1331,7 @@ final class YouTubeUi {
     col.add(buttons);
     bodyPanel.add(col, BorderLayout.CENTER);
     dlg.setContentPane(bodyPanel);
-    dlg.setSize(620, ffmpeg ? 680 : 740);
+    Theme.fitDialog(dlg, 620, ffmpeg ? 680 : 740);
     dlg.setLocationRelativeTo(app.frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
         JComponent.WHEN_IN_FOCUSED_WINDOW);

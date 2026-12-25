@@ -27,7 +27,8 @@ final class YouTube {
   static final Pattern CHANNEL_ID = Pattern.compile("UC[A-Za-z0-9_-]{22}");
   static final Pattern PLAYLIST_ID = Pattern.compile("[A-Za-z0-9_-]{10,64}");
   private static final Pattern WATCH = Pattern.compile(
-      "^https://(?:www\\.|m\\.)?(?:youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$");
+      "^https?://(?:www\\.|m\\.)?(?:youtube(?:-nocookie)?\\.com/(?:watch\\?(?:.*&)?v=|shorts/|live/|embed/|v/)|youtu\\.be/)"
+          + "([A-Za-z0-9_-]{11})(?:[?&#/].*)?$");
 
   private YouTube() {}
 
@@ -92,7 +93,10 @@ final class YouTube {
     return "https://www.youtube.com/watch?v=" + id;
   }
 
-  /** The video id of a youtube.com / youtu.be watch, shorts or live link, else null. */
+  /**
+   * The video id of a youtube.com / youtu.be watch, shorts, live or embed link (also youtube-nocookie.com, the
+   * privacy-mode embed sites like BelgeselX use), else null.
+   */
   static String videoIdOf(String url) {
     if (url == null) return null;
     Matcher m = WATCH.matcher(url.trim());

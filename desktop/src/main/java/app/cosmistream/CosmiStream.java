@@ -4066,6 +4066,14 @@ public final class CosmiStream {
 
   private void playCloudStreamDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                                CloudStreamStreamer.DiscoveredStream ds) {
+    // A plugin row that is a YouTube video (often a youtube-nocookie.com embed): play it with the YouTube player
+    // (yt-dlp), which the generic embed extractor can't do.
+    String ytId = ds.link() == null ? YouTube.videoIdOf(ds.url()) : null;
+    if (ytId != null) {
+      playYouTubeSource(item, episode, new MediaCatalog.StreamSource("YouTube", ds.pluginName(), ds.title(),
+          "via " + ds.pluginName(), "", 0, "https://www.youtube.com/watch?v=" + ytId));
+      return;
+    }
     int gen = ++playGen;
     String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
     PlayerOverlay.Context ctx = continueContext(item, episode);
@@ -10787,7 +10795,7 @@ public final class CosmiStream {
   /** Add add-on dialog; {@code prefill} (may be null) is a pasted manifest / stremio:// link. */
   private void openAddAddonModal(String prefill) {
     JDialog dlg = new JDialog(frame, "Add addon", true);
-    dlg.setSize(460, 210);
+    Theme.fitDialog(dlg, 460, 210);
     dlg.setLocationRelativeTo(frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
@@ -10878,7 +10886,7 @@ public final class CosmiStream {
 
   private void openAddWebSourceModal() {
     JDialog dlg = new JDialog(frame, "Add Custom Web Source", true);
-    dlg.setSize(480, 290);
+    Theme.fitDialog(dlg, 480, 290);
     dlg.setLocationRelativeTo(frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
@@ -12476,7 +12484,7 @@ public final class CosmiStream {
 
   private void openAddCloudStreamRepoModal(String prefill) {
     JDialog dlg = new JDialog(frame, "Add CloudStream Repository", true);
-    dlg.setSize(490, 220);
+    Theme.fitDialog(dlg, 490, 220);
     dlg.setLocationRelativeTo(frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
@@ -13083,7 +13091,7 @@ public final class CosmiStream {
     body.add(center, BorderLayout.CENTER);
     body.add(foot, BorderLayout.SOUTH);
     dlg.setContentPane(body);
-    dlg.setSize(460, 480);
+    Theme.fitDialog(dlg, 460, 480);
     dlg.setLocationRelativeTo(frame);
     dlg.setVisible(true);
     putPage(buildSettingsPage(), "Settings");
@@ -13883,7 +13891,7 @@ public final class CosmiStream {
     card.add(foot, BorderLayout.SOUTH);
     root.add(card, BorderLayout.CENTER);
     dlg.setContentPane(root);
-    dlg.setSize(460, 210);
+    Theme.fitDialog(dlg, 460, 210);
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
     dlg.setVisible(true);
@@ -13975,7 +13983,7 @@ public final class CosmiStream {
 
   private void openMetadataApiKeysDialog() {
     JDialog dlg = new JDialog(frame, "Metadata Provider API Keys", true);
-    dlg.setSize(480, 290);
+    Theme.fitDialog(dlg, 480, 290);
     dlg.setLocationRelativeTo(frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
@@ -14751,7 +14759,7 @@ public final class CosmiStream {
 
     root.add(card, BorderLayout.CENTER);
     dlg.setContentPane(root);
-    dlg.setSize(430, 175);
+    Theme.fitDialog(dlg, 430, 175);
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
     dlg.setVisible(true);
@@ -15974,7 +15982,7 @@ public final class CosmiStream {
     foot.add(cancel);
     body.add(foot, BorderLayout.SOUTH);
     dlg.setContentPane(body);
-    dlg.setSize(580, 380);
+    Theme.fitDialog(dlg, 580, 380);
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> { cancelled.set(true); closeDlg.run(); },
         KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);

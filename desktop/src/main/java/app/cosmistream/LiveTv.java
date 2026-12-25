@@ -845,7 +845,7 @@ final class LiveTv {
 
   private void openEpgSetupDialog() {
     JDialog dlg = new JDialog(app.frame, "Electronic Program Guide (XMLTV EPG)", true);
-    dlg.setSize(560, 310);
+    Theme.fitDialog(dlg, 560, 310);
     dlg.setLocationRelativeTo(app.frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 14));
@@ -972,7 +972,7 @@ final class LiveTv {
     List<XmltvEpg.Programme> progs = epgGuide.upcoming(c.tvgId(), c.tvgName(), c.name(), now, 24);
 
     JDialog dlg = new JDialog(app.frame, c.name() + " — TV Guide", true);
-    dlg.setSize(540, 560);
+    Theme.fitDialog(dlg, 540, 560);
     dlg.setLocationRelativeTo(app.frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 14));
@@ -1270,7 +1270,7 @@ final class LiveTv {
 
   private void addStreamUrl() {
     JDialog dlg = new JDialog(app.frame, "Add Live Stream URL", true);
-    dlg.setSize(480, 195);
+    Theme.fitDialog(dlg, 480, 195);
     dlg.setLocationRelativeTo(app.frame);
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
@@ -1617,7 +1617,7 @@ final class LiveTv {
     });
     body.add(Theme.modernScroll(jl, false), BorderLayout.CENTER);
     dlg.setContentPane(body);
-    dlg.setSize(540, Math.min(680, app.frame.getHeight() - 80));
+    Theme.fitDialog(dlg, 540, Math.min(680, app.frame.getHeight() - 80));
     dlg.setLocationRelativeTo(app.frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
         JComponent.WHEN_IN_FOCUSED_WINDOW);

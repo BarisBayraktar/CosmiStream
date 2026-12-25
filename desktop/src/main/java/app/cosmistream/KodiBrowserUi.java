@@ -663,7 +663,7 @@ final class KodiBrowserUi {
   private String promptInput(String heading, String prefill) {
     final String[] result = {null};
     JDialog dlg = new JDialog(app.frame(), heading, true);
-    dlg.setSize(440, 195);
+    Theme.fitDialog(dlg, 440, 195);
     dlg.setLocationRelativeTo(app.frame());
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
@@ -706,7 +706,7 @@ final class KodiBrowserUi {
   Integer promptSelect(String heading, List<String> options) {
     final Integer[] chosen = {null};
     JDialog dlg = new JDialog(app.frame(), heading, true);
-    dlg.setSize(460, Math.min(520, 140 + options.size() * 48));
+    Theme.fitDialog(dlg, 460, Math.min(520, 140 + options.size() * 48));
     dlg.setLocationRelativeTo(app.frame());
 
     JPanel body = new JPanel(new BorderLayout(0, 12));

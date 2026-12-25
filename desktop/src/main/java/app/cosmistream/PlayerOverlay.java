@@ -2150,7 +2150,7 @@ final class PlayerOverlay extends JPanel {
     });
     root.add(Theme.modernScroll(jl, false), BorderLayout.CENTER);
     dlg.setContentPane(root);
-    dlg.setSize(520, Math.min(620, Math.max(380, frame.getHeight() - 100)));
+    Theme.fitDialog(dlg, 520, Math.min(620, Math.max(380, frame.getHeight() - 100)));
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
         JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -2600,7 +2600,7 @@ final class PlayerOverlay extends JPanel {
     card.add(foot, BorderLayout.SOUTH);
     root.add(card, BorderLayout.CENTER);
     dlg.setContentPane(root);
-    dlg.setSize(470, active != null && active.isConnected() ? 235 : 375);
+    Theme.fitDialog(dlg, 470, active != null && active.isConnected() ? 235 : 375);
     dlg.setLocationRelativeTo(frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
     dlg.setVisible(true);

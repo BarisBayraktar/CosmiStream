@@ -386,6 +386,21 @@ final class Theme {
     }
   }
 
+  /**
+   * Sizes a dialog for its content at the current interface zoom: at least the designed size {@code w0 x h0} (scaled),
+   * larger when the content needs it (bigger zoom, longer translations), at most 92% of the screen. Replaces fixed
+   * setSize calls, which cut off fields and buttons at zooms above 100%.
+   */
+  static void fitDialog(java.awt.Window d, int w0, int h0) {
+    d.pack();
+    Dimension p = d.getSize();
+    Rectangle screen = d.getGraphicsConfiguration() != null ? d.getGraphicsConfiguration().getBounds()
+        : new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+    int w = Math.min(Math.max(s(w0), p.width), (int) (screen.width * 0.92));
+    int h = Math.min(Math.max(s(h0), p.height), (int) (screen.height * 0.92));
+    d.setSize(w, h);
+  }
+
   static void applyGlobalDefaults() {
     UIManager.put("Panel.background", BG);
     UIManager.put("OptionPane.background", SURFACE);
