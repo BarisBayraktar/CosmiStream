@@ -40,6 +40,8 @@ mkdir -p "$WORK/api" "$WORK/classes"
   "$ROOT/desktop/src/main/java/app/cosmistream/CloudStreamEngine.java" \
   "$ROOT/desktop/src/main/java/app/cosmistream/SniBypass.java" \
   "$ROOT/desktop/src/main/java/app/cosmistream/CloudflareSolver.java" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/Platform.java" \
+  "$ROOT/desktop/src/main/java/app/cosmistream/Libre.java" \
   "$ROOT/desktop/src/main/java/app/cosmistream/Json.java"
 "$JAVAC" --release 17 -nowarn -cp "$WORK/api$CP" -d "$WORK/classes" \
   $(find "$ROOT/desktop/cloudstream-bridge/src" -name '*.java')
