@@ -2084,7 +2084,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val brand = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(6), dp(26))
+            setPadding(dp(10), 0, dp(6), dp(16))
             isClickable = true
             setOnClickListener { setRailExpanded(!isExpanded) }
         }
@@ -2099,16 +2099,25 @@ class CosmiStreamActivity : AppCompatActivity() {
         brand.addView(brandTitle, lp(0, WRAP) { weight = 1f })
         rail.addView(brand)
 
+        // The main tabs plus the Documentaries / Cartoons / Theater screens (same order as the desktop sidebar);
+        // those three open their screen and come back to the current tab. Radio opens from Live TV.
+        class RailEntry(val label: String, val iconRes: Int, val tab: Tab?, val open: () -> Unit)
         val items = listOf(
-            Triple(Tab.HOME, "Home", R.drawable.ic_home),
-            Triple(Tab.EXPLORE, "Discover", R.drawable.ic_explore),
-            Triple(Tab.LIVE_TV, "Live TV", R.drawable.ic_tv),
-            Triple(Tab.LIBRARY, "Library", R.drawable.ic_library),
-            Triple(Tab.SETTINGS, "Settings", R.drawable.ic_settings)
+            RailEntry("Home", R.drawable.ic_home, Tab.HOME) { switchTab(Tab.HOME) },
+            RailEntry("Discover", R.drawable.ic_explore, Tab.EXPLORE) { switchTab(Tab.EXPLORE) },
+            RailEntry("Documentaries", R.drawable.ic_globe, null) { openFreeSite(true) { renderShell() } },
+            RailEntry("Cartoons", R.drawable.ic_palette, null) { openFreeSite(false) { renderShell() } },
+            RailEntry("Theater", R.drawable.ic_theater, null) { renderTheater { renderShell() } },
+            RailEntry("Live TV", R.drawable.ic_tv, Tab.LIVE_TV) { switchTab(Tab.LIVE_TV) },
+            RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
+            RailEntry("Settings", R.drawable.ic_settings, Tab.SETTINGS) { switchTab(Tab.SETTINGS) }
         )
         var activeView: View? = null
-        for ((tab, label, iconRes) in items) {
-            val active = tab == activeTab
+        for (entry in items) {
+            val tab = entry.tab
+            val label = entry.label
+            val iconRes = entry.iconRes
+            val active = tab != null && tab == activeTab
             val displayLabel = AppI18n.t(label)
             val indicatorBar = View(this).apply {
                 background = rounded(if (active) accentColor() else Color.TRANSPARENT, 999)
@@ -2122,11 +2131,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             val row = hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = interactiveBg(if (active) withAlpha(Color.WHITE, 34) else Color.TRANSPARENT, 12)
-                setPadding(dp(4), dp(12), dp(12), dp(12))
+                // 8 rows must fit a 1080p TV's 540dp height: compact rows (22dp icon + 8dp padding).
+                setPadding(dp(4), dp(8), dp(12), dp(8))
                 contentDescription = displayLabel
                 isFocusable = true
                 isClickable = true
-                setOnClickListener { switchTab(tab) }
+                setOnClickListener { entry.open() }
                 setOnFocusChangeListener { v, hasFocus ->
                     indicatorBar.background = rounded(if (hasFocus || active) accentColor() else Color.TRANSPARENT, 999)
                     iconView.imageTintList = ColorStateList.valueOf(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 175))
@@ -2142,7 +2152,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             row.addView(iconView)
             labelViews += tvLabel
             row.addView(tvLabel, lp(0, WRAP) { weight = 1f })
-            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(3) })
             if (active) activeView = row
         }
 
@@ -3923,21 +3933,6 @@ class CosmiStreamActivity : AppCompatActivity() {
         theaterEntry.addView(chevron())
         clickable(theaterEntry) { renderTheater { renderShell() } }
         body.addView(theaterEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
-        // Radio (RadioBrowser.kt / RadioPlayer.kt): stations worldwide, background playback.
-        val radioEntry = hbox().apply {
-            background = interactiveBg(surfaceColor(), 16)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
-        }
-        radioEntry.addView(icon(R.drawable.ic_notifications_active, 24, accentColor()))
-        val radioCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        radioCol.addView(text("Radio", 16f, textColor(), tfBold))
-        radioCol.addView(text("Live radio stations worldwide · keeps playing in the background", 13f, mutedColor(), tfRegular).apply {
-            setPadding(0, dp(2), 0, 0)
-        })
-        radioEntry.addView(radioCol, lp(0, WRAP) { weight = 1f })
-        radioEntry.addView(chevron())
-        clickable(radioEntry) { renderRadio { renderShell() } }
-        body.addView(radioEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
 
         catalogNotice()?.let { body.addView(it, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(16)) }) }
 
@@ -15493,6 +15488,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         sourcesRow.addView(sourceCard("Categories", "News, Sports…", R.drawable.ic_explore) { renderIptvCategories(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Pluto TV", "Free channels", R.drawable.ic_tv) { renderPlutoTv(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Famelack", "TV, radio, webcams", R.drawable.ic_globe) { renderFamelack(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
+        // Radio (RadioBrowser.kt / RadioPlayer.kt) lives here rather than as its own tab.
+        sourcesRow.addView(sourceCard("Radio", "Stations worldwide", R.drawable.ic_notifications_active) { renderRadio(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Favourites", if (favCount > 0) "$favCount saved" else "Starred", R.drawable.ic_star) {
             renderIptvChannelList("Favourite channels", null, refresh)
         }, lp(WRAP, WRAP))

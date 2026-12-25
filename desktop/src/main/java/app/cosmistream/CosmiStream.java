@@ -418,11 +418,25 @@ public final class CosmiStream {
   }
 
   boolean isTvUi() {
-    return "TV".equalsIgnoreCase(prefs.getProperty("ui.mode", "Desktop"));
+    return "TV".equalsIgnoreCase(prefs.getProperty("ui.mode", "Desktop")) || bigscreenAuto();
+  }
+
+  /** Running in Plasma Bigscreen with "TV mode on Plasma Bigscreen" on (default): 10-foot UI and fullscreen. */
+  boolean bigscreenAuto() {
+    return RemoteNav.isPlasmaBigscreen() && Boolean.parseBoolean(prefs.getProperty("ui.bigscreenAuto", "true"));
+  }
+
+  /** Remote / controller navigation: Auto = in the TV (10-foot) UI and under Plasma Bigscreen. */
+  boolean remoteNavEnabled() {
+    String m = prefs.getProperty("ui.remoteNav", "Auto");
+    if ("On".equalsIgnoreCase(m)) return true;
+    if ("Off".equalsIgnoreCase(m)) return false;
+    return isTvUi();
   }
 
   private void setTvUi(boolean tv) {
     prefs.setProperty("ui.mode", tv ? "TV" : "Desktop");
+    if (!tv && RemoteNav.isPlasmaBigscreen()) prefs.setProperty("ui.bigscreenAuto", "false"); // the user chose Desktop
     savePrefs();
     showShell();
     toast(tv ? "TV UI (Cinema 10-foot) enabled  \u00B7  Ctrl+Shift+T to return to Desktop" : "Desktop UI restored", null, null);
@@ -824,6 +838,9 @@ public final class CosmiStream {
       chooseProfile();
     }
     frame.setVisible(true);
+    // TV remotes / game controllers (Plasma Bigscreen turns them into arrows, Enter and Escape).
+    RemoteNav.install(frame, this::remoteNavEnabled, () -> activePlayer != null && activePlayer.isShowing(), () -> sideRail);
+    if (bigscreenAuto() && !appFullscreen) SwingUtilities.invokeLater(this::toggleAppFullscreen);
     startIpcServer();
     handleLaunchArgs();
     CloudflareSolver.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
@@ -2589,12 +2606,11 @@ public final class CosmiStream {
     Object[][] tvItems = {
         {Theme.Icon.HOME, "Home", "Home"},
         {Theme.Icon.COMPASS, "Discover", "Discover"},
-        {Theme.Icon.TV, "Live TV", "Live TV"},
         {Theme.Icon.LIBRARY, "Library", "Library"},
         {Theme.Icon.FILM, "Documentaries", "Documentaries"},
         {Theme.Icon.SPARKLE, "Cartoons", "Cartoons"},
         {Theme.Icon.MASKS, "Theater", "Theater"},
-        {Theme.Icon.RADIO, "Radio", "Radio"},
+        {Theme.Icon.TV, "Live TV", "Live TV"},
         {Theme.Icon.GEAR, "Settings", "Settings"}
     };
 
@@ -2872,11 +2888,10 @@ public final class CosmiStream {
         {Theme.Icon.LIBRARY, "Library"},
         {Theme.Icon.CALENDAR, "Calendar"},
         {"Watch", null},
-        {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.FILM, "Documentaries"},
         {Theme.Icon.SPARKLE, "Cartoons"},
         {Theme.Icon.MASKS, "Theater"},
-        {Theme.Icon.RADIO, "Radio"},
+        {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.USERS, "Watch Together"},
         {Theme.Icon.DOWNLOAD, "Downloads"},
     };
@@ -3038,7 +3053,7 @@ public final class CosmiStream {
         l.setBorder(Theme.pad(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "Documentaries", "Cartoons", "Theater", "Radio", "Watch Together", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Cartoons", "Theater", "Live TV", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(I18n.t(tab), false);
         btn.setBorder(Theme.pad(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -11243,6 +11258,13 @@ public final class CosmiStream {
         choiceValue(new String[]{"Desktop", "TV (10-foot)"}, isTvUi() ? "TV (10-foot)" : "Desktop", v -> {
           setTvUi("TV (10-foot)".equals(v));
         })));
+    addRow(ui, settingsRow("Remote & Controller Navigation",
+        "Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode",
+        prefChoice(new String[]{"Auto", "On", "Off"}, "ui.remoteNav", "Auto")));
+    if (RemoteNav.isPlasmaBigscreen()) {
+      addRow(ui, settingsRow("TV Mode on Plasma Bigscreen", "Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen",
+          prefToggle("ui.bigscreenAuto", "true")));
+    }
     addRow(ui, settingsRow("Navigation Layout", "Slim icon rail on the left or a top navigation bar (Desktop mode)",
         choiceValue(new String[]{"Side Rail", "Top Bar"}, prefs.getProperty("ui.navLayout", "Side Rail"), v -> {
           prefs.setProperty("ui.navLayout", v);

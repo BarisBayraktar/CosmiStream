@@ -184,6 +184,11 @@ final class LiveTv {
     epgSetupBtn.setToolTipText("Load an XMLTV EPG URL or upload a .xml / .xml.gz guide");
     epgSetupBtn.addActionListener(e -> openEpgSetupDialog());
 
+    // Radio stations (RadioUi) open from here rather than as their own sidebar tab.
+    Theme.PillButton radioBtn = new Theme.PillButton("Radio", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.RADIO);
+    radioBtn.setToolTipText("Live radio stations worldwide (Radio Browser)");
+    radioBtn.addActionListener(e -> app.navigateTo("Radio"));
+
     Theme.PillButton addBtn = new Theme.PillButton("Stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
     addBtn.setToolTipText("Play a direct HLS/MP4 live stream URL");
     addBtn.addActionListener(e -> addStreamUrl());
@@ -191,6 +196,7 @@ final class LiveTv {
     headRight.add(channelsViewChip);
     headRight.add(guideViewChip);
     headRight.add(Box.createHorizontalStrut(4));
+    headRight.add(radioBtn);
     headRight.add(epgSetupBtn);
     headRight.add(addBtn);
 

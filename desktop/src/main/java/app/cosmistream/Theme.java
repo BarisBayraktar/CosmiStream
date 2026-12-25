@@ -940,6 +940,9 @@ final class Theme {
     private boolean hovered = false;
     private boolean active = false;
     private Icon kind;
+
+    /** Which icon this button draws (RemoteNav finds a page's Back button by its ARROW_LEFT icon). */
+    Icon kind() { return kind; }
     private final int size;
 
     CircleIconButton(Icon kind, String tooltip, int size0) {
@@ -1013,6 +1016,8 @@ final class Theme {
     private final Icon kind;
     private final String label;
     private boolean active = false;
+
+    boolean isActive() { return active; }
     private boolean expanded = false;
     private boolean hovered = false;
     private float hoverT = 0f;

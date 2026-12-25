@@ -3507,6 +3507,9 @@ final class PlayerOverlay extends JPanel {
     InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
     ActionMap am = getActionMap();
     bind(im, am, "SPACE", "pause", this::togglePause);
+    // TV remotes / game controllers (Plasma Bigscreen: OK / A = Enter): play/pause and show the controls. Enter on a
+    // focused control button still clicks it (buttons handle Enter themselves before this window binding).
+    bind(im, am, "ENTER", "pauseEnter", () -> { activity(); togglePause(); });
     bind(im, am, "K", "pause2", this::togglePause);
     bind(im, am, "LEFT", "back10", () -> seekRelative(-10));
     bind(im, am, "RIGHT", "fwd10", () -> seekRelative(10));
