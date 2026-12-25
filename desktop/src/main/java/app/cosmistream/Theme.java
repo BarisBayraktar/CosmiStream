@@ -257,6 +257,7 @@ final class Theme {
     TEXT_MUTED = p.mutedText();
     TEXT_DIM = p.textDim();
     applyGlobalDefaults();
+    WindowsTitleBar.restyleAll(); // Windows: the system title bars follow the theme
   }
 
   private static boolean isBuiltInId(String id) {

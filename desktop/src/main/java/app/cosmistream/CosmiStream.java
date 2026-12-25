@@ -428,6 +428,7 @@ public final class CosmiStream {
     System.setProperty("swing.aatext", "true");
     configureDesktopAppId();
     I18n.init(startPrefs); // so the first windows come up translated
+    WindowsTitleBar.install(); // dark Windows title bars / borders in dark themes
     SwingUtilities.invokeLater(() -> {
       Theme.applyGlobalDefaults();
       UiTranslator.install();
