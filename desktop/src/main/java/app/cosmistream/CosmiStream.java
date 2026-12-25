@@ -13158,20 +13158,36 @@ public final class CosmiStream {
   }
 
   private void populateVapourSynthSettings(JPanel pane) {
-    Theme.RoundedPanel vsCard = settingsCard(pane, Libre.ENABLED ? "Custom VapourSynth (GNU/Linux)"
-        : "Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)");
+    // Windows: NVIDIA's RTX Video Super Resolution is built into the driver; mpv reaches it through the Direct3D 11
+    // video processor (d3d11vpp, scaling-mode=nvidia), no VapourSynth or SDK needed. Not in the Libre edition
+    // (NVIDIA's driver is nonfree), nor on macOS (no NVIDIA GPUs).
+    if (Platform.isWindows() && !Libre.ENABLED) {
+      Theme.RoundedPanel vsr = settingsCard(pane, "Video Super Resolution (NVIDIA RTX / Intel)");
+      addRow(vsr, settingsRow("Video Super Resolution",
+          "Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a "
+              + "current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the "
+              + "NVIDIA app or Control Panel",
+          prefChoice(new String[]{"Off", "NVIDIA RTX", "Intel"}, "player.vsr", "Off")));
+      addRow(vsr, settingsRow("Upscaling factor", "How much larger the GPU renders the video (2x turns 1080p into 4K)",
+          prefChoice(new String[]{"2x", "1.5x"}, "player.vsr.scale", "2x")));
+    }
+    boolean linuxRtx = !Libre.ENABLED && Platform.OS == Platform.Os.LINUX;
+    Theme.RoundedPanel vsCard = settingsCard(pane, linuxRtx ? "Custom VapourSynth / NVIDIA RTX VSR" : "Custom VapourSynth");
     boolean vsSupported = MpvOptions.hasVapourSynth();
     addRow(vsCard, settingsRow("mpv VapourSynth Support",
         vsSupported
-            ? "Installed mpv includes the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)"
-            : "Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters",
+            ? "Your mpv has the VapourSynth bridge" + (linuxRtx ? " (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)" : "")
+            : Platform.isWindows()
+                ? "This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth"
+                : "Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters",
         Theme.badge(vsSupported ? "Ready" : "Unavailable",
             vsSupported ? Theme.alpha(Theme.EMERALD, 36) : Theme.SURFACE_ALT,
             vsSupported ? Theme.EMERALD : Theme.TEXT_MUTED,
             vsSupported ? Theme.Icon.CHECK : null)));
 
     addRow(vsCard, settingsRow("Enable VapourSynth Filter",
-        "Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)",
+        linuxRtx ? "Run your selected .vpy filter script on playback (e.g. NVIDIA Maxine VFX SDK / vs-nvvsr / mpv-sr)"
+            : "Run your selected .vpy filter script on playback",
         prefToggle("player.vapoursynth.enabled", "false")));
 
     String curScript = prefs.getProperty("player.vapoursynth.script", "").trim();
@@ -13202,7 +13218,7 @@ public final class CosmiStream {
         showError("Couldn't create RTX VSR template:\n" + ex.getMessage());
       }
     });
-    scriptBtns.add(tmplBtn);
+    if (linuxRtx) scriptBtns.add(tmplBtn); // the template is for NVIDIA's Linux SDK
     if (!curScript.isEmpty()) {
       Theme.PillButton clrBtn = new Theme.PillButton("Clear", Theme.PillButton.Style.OUTLINE).compact();
       clrBtn.addActionListener(e -> {
@@ -13214,7 +13230,9 @@ public final class CosmiStream {
       scriptBtns.add(clrBtn);
     }
     addRow(vsCard, settingsRow("VapourSynth Script (.vpy)",
-        curScript.isEmpty() ? "Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template" : curScript,
+        curScript.isEmpty()
+            ? (linuxRtx ? "Not set — pick a .vpy script or generate the NVIDIA RTX VSR starter template" : "Not set — pick a .vpy script")
+            : curScript,
         scriptBtns));
 
     addRow(vsCard, settingsRow("Buffered Frames",

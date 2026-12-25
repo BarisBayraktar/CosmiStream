@@ -1705,3 +1705,18 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Kendi Jel
 Prepare torrents on hover	Üzerine gelince torrentleri hazırla
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	Üzerine geldiğinde veya seçtiğinde torrent bilgisini (eşlerinden birkaç KB) al, böylece oynatma hemen başlar. Eşler o anda IP adresini görür.
 Opening	Açılıyor
+Video Super Resolution (NVIDIA RTX / Intel)	Video Süper Çözünürlük (NVIDIA RTX / Intel)
+Video Super Resolution	Video Süper Çözünürlük
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	Videoyu ekran kartında büyütür ve temizler: NVIDIA RTX 20 serisi veya daha yenisi ya da Intel Arc / yeni Iris Xe, güncel sürücüyle. mpv'nin Direct3D 11 video işlemcisini kullanır; NVIDIA'da NVIDIA uygulamasında veya Denetim Masası'nda “RTX Video Enhancement”ı açın
+Upscaling factor	Büyütme oranı
+How much larger the GPU renders the video (2x turns 1080p into 4K)	Ekran kartının videoyu ne kadar büyük işleyeceği (2x, 1080p'yi 4K yapar)
+Custom VapourSynth / NVIDIA RTX VSR	Özel VapourSynth / NVIDIA RTX VSR
+Custom VapourSynth	Özel VapourSynth
+Your mpv has the VapourSynth bridge	mpv'nizde VapourSynth köprüsü var
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	mpv'nizde VapourSynth köprüsü var (açmak, CUDA/VFX SDK kareleri için --hwdec=auto-copy kullanır)
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	Bu mpv .vpy filtrelerini çalıştıramaz: VapourSynth'i (vapoursynth.com) ve VapourSynth destekli bir mpv sürümünü yükleyin
+Run your selected .vpy filter script on playback	Seçtiğiniz .vpy filtre betiğini oynatmada çalıştır
+Not set — pick a .vpy script	Ayarlanmadı — bir .vpy betiği seçin
+Installing ffmpeg…	ffmpeg yükleniyor…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	Tam kaliteli indirmeler için yt-dlp'nin ffmpeg derlemesi yükleniyor (yaklaşık 200 MB, sağlama toplamı doğrulanır)
+Odysee's servers are refusing this video right now	Odysee sunucuları bu videoyu şu an vermiyor

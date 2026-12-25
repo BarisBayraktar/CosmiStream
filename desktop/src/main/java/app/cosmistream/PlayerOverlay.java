@@ -562,9 +562,21 @@ final class PlayerOverlay extends JPanel {
         String vsConc = prefs.getProperty("player.vapoursynth.concurrentFrames", "auto");
         vsOpt = MpvShaders.vapourSynthMpvOption(java.nio.file.Path.of(vsPathStr), vsBuf, vsConc);
       }
-      if (!hwdecOn || "Software (CPU)".equalsIgnoreCase(transcode)) {
+      // Windows: NVIDIA RTX / Intel Video Super Resolution through the Direct3D 11 video processor (D3D11 frames).
+      String vsrMode = Platform.isWindows() && !Libre.ENABLED ? prefs.getProperty("player.vsr", "Off") : "Off";
+      String vsrScale = "1.5x".equals(prefs.getProperty("player.vsr.scale", "2x")) ? "1.5" : "2";
+      String rtxOpt = switch (vsrMode) {
+        case "NVIDIA RTX" -> "--vf-append=d3d11vpp=scaling-mode=nvidia:scale=" + vsrScale;
+        case "Intel" -> "--vf-append=d3d11vpp=scaling-mode=intel:scale=" + vsrScale;
+        default -> null;
+      };
+      if (rtxOpt != null && vsOpt == null && hwdecOn && !"Software (CPU)".equalsIgnoreCase(transcode)) {
+        extra.add("--hwdec=d3d11va");
+      } else if (!hwdecOn || "Software (CPU)".equalsIgnoreCase(transcode)) {
+        rtxOpt = null; // d3d11vpp works on hardware-decoded frames only
         extra.add("--hwdec=no");
       } else if (vsOpt != null) {
+        rtxOpt = null; // VapourSynth wants copied-back frames
         // VapourSynth filters (including NVIDIA Maxine RTX VSR) require CPU/CUDA copy-back hwdec.
         extra.add("--hwdec=auto-copy");
       } else if ("VAAPI (Intel/AMD)".equalsIgnoreCase(transcode)) {
@@ -588,6 +600,7 @@ final class PlayerOverlay extends JPanel {
       extra.addAll(MpvShaders.mpvOptions(CosmiStream.CONFIG_DIR, prefs.getProperty("player.shaderPreset", "off")));
       // Optional Custom VapourSynth / NVIDIA RTX VSR (.vpy) filter script
       if (vsOpt != null) extra.add(vsOpt);
+      if (rtxOpt != null) extra.add(rtxOpt);
       Thread t = new Thread(() -> {
         if (preferVlc) { // Settings -> Player: Built-in (VLC); VLC plays in its own window
           triedVlcFallback = true; // VLC is the chosen engine, not a fallback to try later
