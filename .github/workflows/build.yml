@@ -492,5 +492,7 @@ jobs:
             artifacts/libtorrent4j-hurd-*.jar
           # Keep the latest 3 releases hosted directly on CodeFloe and convert older releases (plus pre-releases
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
-          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|CosmiStream-TV-.*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
+          # EXTERNAL_ASSET_REGEX converts even the kept releases: never the ARM APKs (phone or CosmiStream TV), which
+          # Obtainium and the F-Droid repo download from CodeFloe; the x86 TV APKs match "x86" and stay links.
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3
