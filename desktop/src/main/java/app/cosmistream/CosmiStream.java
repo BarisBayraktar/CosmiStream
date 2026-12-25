@@ -15179,6 +15179,9 @@ public final class CosmiStream {
   /** {@code text} as HTML wrapped at {@code widthPx} (escaped), so long status lines wrap instead of being cut off. */
   static String wrapHtml(String text, int widthPx) {
     if (text == null || text.isEmpty()) return "";
+    // Already wrapped (the interface translation reads a label's text back and sets it again): keep it as is,
+    // instead of escaping the markup and showing "<html><div ...>" on screen.
+    if (text.regionMatches(true, 0, "<html>", 0, 6)) return text;
     String esc = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
     return "<html><div style='width:" + widthPx + "px'>" + esc + "</div></html>";
   }
