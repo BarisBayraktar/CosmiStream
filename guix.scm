@@ -130,6 +130,7 @@ This package provides @file{lib/libtorrent4j.so} and @file{share/java/libtorrent
 export PATH=\"~a${PATH:+:$PATH}\"
 exec ~a \\
   --add-exports=java.desktop/sun.awt=ALL-UNNAMED \\
+  --add-exports=java.desktop/sun.font=ALL-UNNAMED \\
   --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \\
   -Dcosmistream.libre=true \\
   -Dcosmistream.home=~a \\

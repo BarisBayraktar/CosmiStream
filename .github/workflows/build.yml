@@ -109,6 +109,24 @@ jobs:
         with:
           name: CosmiStream-desktop-jars
           path: dist/desktop-jars/*.jar
+      # The Windows mpv build imports vulkan-1.dll, which only GPU drivers install: without it mpv.exe can't start
+      # (STATUS_DLL_NOT_FOUND, exit code -1073741515). Bundle Khronos' loader (Apache-2.0, MSYS2's build: only
+      # needs system DLLs). Unpacked here because the package is .tar.zst. Pinned by SHA-256.
+      - name: Fetch the Vulkan loader for the Windows build
+        env:
+          VK_PKG: mingw-w64-ucrt-x86_64-vulkan-loader-1.4.317-2-any.pkg.tar.zst
+          VK_SHA256: a52f72d6e80ef4114db16cbfb53b6975af52d7b2fc116f548c27fd5daa6a60f3
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$VK_PKG" "https://repo.msys2.org/mingw/ucrt64/$VK_PKG"
+          echo "$VK_SHA256  $RUNNER_TEMP/$VK_PKG" | sha256sum -c -
+          mkdir -p dist/windows-bin
+          tar --zstd -xOf "$RUNNER_TEMP/$VK_PKG" ucrt64/bin/vulkan-1.dll > dist/windows-bin/vulkan-1.dll
+          tar --zstd -xOf "$RUNNER_TEMP/$VK_PKG" ucrt64/share/licenses/vulkan-loader/LICENSE > dist/windows-bin/vulkan-1.LICENSE.txt
+          ls -la dist/windows-bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-windows-bin
+          path: dist/windows-bin/*
       - name: Build AppImage (FUSE3 static runtime)
         env:
           # Pinned releases, verified by SHA-256 (matches the digests GitHub publishes for these assets).
@@ -261,6 +279,10 @@ jobs:
         with:
           name: CosmiStream-desktop-jars
           path: dist/desktop-jars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-windows-bin
+          path: dist/windows-bin
       # Pinned mpv, yt-dlp and libtorrent4j (Windows native) downloads, SHA-256 checked by the script.
       - name: Build the Windows installer (.msi) and portable zip
         run: packaging/build-jpackage.sh windows

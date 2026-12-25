@@ -11573,21 +11573,27 @@ public final class CosmiStream {
           new JLabel("")));
     }
     if ("mpv".equals(engine) || (!"vlc".equals(engine) && !"external".equals(engine))) {
-      String[] windows = {
-          "Inside CosmiStream (X11 / XWayland)",
-          "Native Wayland window (HDR / VRR)",
-          "Separate window"
-      };
+      // Wayland / X11 only exist on GNU/Linux, the BSDs and GNU/Hurd. Windows embeds through the window handle;
+      // macOS always plays in mpv's own window (there is no way to embed it into a Java window there).
+      String[] windows = Platform.isUnixDesktop()
+          ? new String[]{"Inside CosmiStream (X11 / XWayland)", "Native Wayland window (HDR / VRR)", "Separate window"}
+          : Platform.isWindows()
+              ? new String[]{"Inside CosmiStream", "Separate window"}
+              : new String[]{"Separate window"};
       String curMode = prefs.getProperty("player.windowMode", "");
       if (curMode.isBlank()) {
         curMode = "false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true")) ? "window" : "embedded";
       }
-      String curLabel = "wayland".equalsIgnoreCase(curMode) ? windows[1]
-          : "window".equalsIgnoreCase(curMode) ? windows[2] : windows[0];
-      addRow(engineCard, settingsRow("Video Window",
-          "Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls",
-          choiceValue(windows, curLabel, v -> {
-            String mode = v.equals(windows[1]) ? "wayland" : v.equals(windows[2]) ? "window" : "embedded";
+      String curLabel = "window".equalsIgnoreCase(curMode) || windows.length == 1 ? "Separate window"
+          : "wayland".equalsIgnoreCase(curMode) && windows.length == 3 ? windows[1] : windows[0];
+      String windowHint = Platform.isUnixDesktop()
+          ? "Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls"
+          : Platform.isWindows()
+              ? "Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)"
+              : "On macOS mpv plays in its own window; the CosmiStream controls work as a remote";
+      addRow(engineCard, settingsRow("Video Window", windowHint,
+          windows.length == 1 ? new JLabel(I18n.t("Separate window")) : choiceValue(windows, curLabel, v -> {
+            String mode = v.startsWith("Native Wayland") ? "wayland" : v.equals("Separate window") ? "window" : "embedded";
             prefs.setProperty("player.windowMode", mode);
             prefs.setProperty("player.embedded", Boolean.toString("embedded".equals(mode)));
             savePrefs();

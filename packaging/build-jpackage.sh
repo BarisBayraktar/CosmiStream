@@ -38,6 +38,13 @@ case "$OS" in
     7z x -y -o"$WORK/mpv" "$WORK/mpv.7z" >/dev/null
     cp "$WORK/mpv/mpv.exe" "$INPUT/bin/"
     [ -f "$WORK/mpv/d3dcompiler_43.dll" ] && cp "$WORK/mpv/d3dcompiler_43.dll" "$INPUT/bin/" || true
+    # mpv.exe imports vulkan-1.dll, which only GPU drivers install; without it mpv can't start (exit -1073741515).
+    # CI unpacks Khronos' loader into dist/windows-bin (see build.yml); a machine with GPU drivers works without it.
+    if [ -f "$ROOT/dist/windows-bin/vulkan-1.dll" ]; then
+      cp "$ROOT/dist/windows-bin/vulkan-1.dll" "$ROOT/dist/windows-bin/vulkan-1.LICENSE.txt" "$INPUT/bin/"
+    else
+      echo "::warning::dist/windows-bin/vulkan-1.dll missing: mpv will only start where GPU drivers installed it"
+    fi
     fetch "$YTDLP_BASE/yt-dlp.exe" 4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6 "$INPUT/bin/yt-dlp.exe"
     ICON="$ROOT/packaging/icons/cosmistream.ico"
     PEER_OPENS="--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
@@ -90,6 +97,7 @@ COMMON=(
   --runtime-image "$WORK/runtime"
   --icon "$ICON"
   --java-options "--add-exports=java.desktop/sun.awt=ALL-UNNAMED"
+  --java-options "--add-exports=java.desktop/sun.font=ALL-UNNAMED"
   --java-options "$PEER_OPENS"
   --java-options "-Dcosmistream.home=\$APPDIR"
   --java-options "-Dawt.useSystemAAFontSettings=on"

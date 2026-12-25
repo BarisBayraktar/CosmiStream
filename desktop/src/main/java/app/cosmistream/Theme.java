@@ -358,7 +358,32 @@ final class Theme {
 
   static Font font(int style, float size) {
     float px = size * ZOOM * TEXT_SCALE;
-    return new Font(FONT_FAMILY, style, Math.round(px)).deriveFont(px);
+    return withFallback(new Font(FONT_FAMILY, style, Math.round(px))).deriveFont(px);
+  }
+
+  private static volatile java.lang.reflect.Method compositeFont;
+  private static volatile boolean compositeUnavailable;
+
+  /**
+   * {@code f} with the desktop's fallback fonts behind it (Java's composite font, as Swing's GTK look uses), so
+   * characters the chosen family lacks (→ ✓ ● ★ in Noto Sans, e.g. inside the Flatpak) come from another font
+   * instead of showing as boxes. Needs --add-exports=java.desktop/sun.font=ALL-UNNAMED (every launcher passes it);
+   * without it the font is returned unchanged. Derived fonts keep the fallback.
+   */
+  static Font withFallback(Font f) {
+    if (compositeUnavailable) return f;
+    try {
+      java.lang.reflect.Method m = compositeFont;
+      if (m == null) {
+        m = Class.forName("sun.font.FontUtilities").getMethod("getCompositeFontUIResource", Font.class);
+        compositeFont = m;
+      }
+      Object r = m.invoke(null, f);
+      return r instanceof Font cf ? cf : f;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+      compositeUnavailable = true; // module not exported, or another JDK: keep the plain font
+      return f;
+    }
   }
 
   static void applyGlobalDefaults() {

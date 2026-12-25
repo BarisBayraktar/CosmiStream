@@ -57,6 +57,7 @@ fi
 # --add-exports/--add-opens: EmbeddedMpv reads the X11 window id to embed mpv (--wid).
 exec "$JAVA_BIN" \
   --add-exports=java.desktop/sun.awt=ALL-UNNAMED \
+  --add-exports=java.desktop/sun.font=ALL-UNNAMED \
   --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
