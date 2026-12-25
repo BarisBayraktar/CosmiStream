@@ -50,7 +50,7 @@
         tools:ignore="ScopedStorage" />
     <application
         android:theme="@style/Theme.CosmiStream"
-        android:label="CosmiStream"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"

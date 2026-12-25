@@ -80,7 +80,14 @@ android {
         }
     }
     buildTypes {
+        // Debug builds install next to the release app (own package id, own data) and say so in the launcher.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "CosmiStream Debug"
+        }
         release {
+            manifestPlaceholders["appLabel"] = "CosmiStream"
             // R8: shrink, optimize and obfuscate code, then drop unused resources.
             isMinifyEnabled = true
             isShrinkResources = true
