@@ -1,4 +1,4 @@
-CosmiStream is a GPLv3+ privacy-first media center for Android 7.0+ and Android TV (with a GNU/Linux desktop app).
+CosmiStream is a GPLv3+ privacy-first media center for Android 7.0+ and Android TV, with desktop apps for GNU/Linux, Windows, macOS, the BSDs and GNU/Hurd, and a Samsung / LG TV app.
 
 <b>Watch</b>
 <ul>

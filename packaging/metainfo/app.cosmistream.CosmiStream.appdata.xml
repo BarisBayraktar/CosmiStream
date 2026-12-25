@@ -8,10 +8,12 @@
   <description>
     <p>
       CosmiStream is a libre (GPLv3+), privacy-first media center for GNU/Linux,
-      Android 7.0+, and Android TV. It brings Stremio-compatible add-ons,
+      Android 7.0+ and Android TV, with experimental builds for Windows, macOS,
+      the BSDs, GNU/Hurd and Samsung / LG smart TVs, and an FSDG-clean
+      CosmiStream Libre edition for GNU Guix. It brings Stremio-compatible add-ons,
       CloudStream .cs3 plugins, Kodi add-on &amp; repository ZIPs, torrents
       (with animated buffering), Jellyfin, local files, Live TV (with M3U &amp;
-      streaming XMLTV EPG), official YouTube content, Watch Together (Syncplay),
+      streaming XMLTV EPG), internet radio, official YouTube content, Watch Together (Syncplay),
       GLSL upscaling shaders, native Wayland HDR/VRR mpv playback, sandboxed
       desktop add-ons, signed updates, automatic device language detection, a
       10-foot Cinema TV UI with Android TV Home Screen channel &amp; Play Next
