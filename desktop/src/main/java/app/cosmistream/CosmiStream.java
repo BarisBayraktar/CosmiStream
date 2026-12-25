@@ -240,6 +240,22 @@ public final class CosmiStream {
               java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         }
         Files.setLastModifiedTime(base, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+        // Plasma Bigscreen card artwork (packaging/upstream/plasma-bigscreen: looked up by desktop file id).
+        String card = switch (style) {
+          case "default" -> Theme.isLight() ? "light" : "dark";
+          case "custom" -> "dark";
+          default -> style;
+        };
+        try (InputStream in = CosmiStream.class.getResourceAsStream("/app/cosmistream/bigscreen/" + card + ".png")) {
+          if (in != null) {
+            Path artDir = Paths.get(System.getProperty("user.home"), ".local", "share", "plasma-bigscreen", "artwork");
+            Files.createDirectories(artDir);
+            Path tmp = Files.createTempFile(artDir, ".cosmistream-card", ".png");
+            Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp, artDir.resolve("app.cosmistream.CosmiStream.png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+          }
+        }
         // Refresh the icon caches launchers read (whichever tools this desktop has).
         for (List<String> cmd : List.of(List.of("gtk-update-icon-cache", "-f", "-t", base.toString()),
             List.of("kbuildsycoca6"), List.of("kbuildsycoca5"))) {

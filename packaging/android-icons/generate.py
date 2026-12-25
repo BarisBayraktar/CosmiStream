@@ -147,6 +147,22 @@ def banner(sid, top, bottom, a, b):
                     "-stroke", "none", words, "-gravity", "West", "-geometry", "+129+1", "-composite", out], check=True)
 
 
+def bigscreen_artwork(sid, top, bottom, a, b):
+    """Plasma Bigscreen card artwork (16:10, 640x400), bundled with the desktop app, which installs the chosen
+    style's card into ~/.local/share/plasma-bigscreen/artwork/ (see CosmiStream.exportLauncherIcon)."""
+    work = os.path.join(ROOT, "build", "android-icons")
+    tile = os.path.join(RES, "mipmap-xxxhdpi", f"ic_launcher_{sid}.png")
+    out = os.path.join(ROOT, "desktop", "src", "main", "resources", "app", "cosmistream", "bigscreen", f"{sid}.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    words = os.path.join(work, f"{sid}-words-big.png")
+    subprocess.run(["magick", "-background", "none", "-font", FONT, "-pointsize", "50",
+                    "-fill", a, "label:Cosmi", "-fill", b, "label:Stream", "+append", words], check=True)
+    subprocess.run(["magick", "-size", "640x400", "-define", "gradient:direction=SouthEast", f"gradient:{top}-{bottom}",
+                    "(", tile, "-resize", "236x236", ")", "-geometry", "+22+82", "-composite",
+                    "-fill", "none", "-stroke", a, "-strokewidth", "2.4", "-draw", "roundrectangle 42,102 238,298 42,42",
+                    "-stroke", "none", words, "-gravity", "West", "-geometry", "+262+2", "-composite", out], check=True)
+
+
 DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
 
@@ -165,6 +181,7 @@ def main():
             subprocess.run(["magick", "-background", "none", "-density", "600", tmp, "-resize", f"{px}x{px}", out],
                            check=True)
         banner(sid, top, bottom, a, b)
+        bigscreen_artwork(sid, top, bottom, a, b)
     write(os.path.join(d, "ic_launcher_symbol_mono.xml"), symbol_vector(None, None, None, mono=True))
     write(os.path.join(d, "ic_launcher_mono.xml"), layers("ic_launcher_symbol_mono", "ic_launcher_badge_mono"))
     write(os.path.join(d, "ic_launcher_badge.xml"), EMPTY)

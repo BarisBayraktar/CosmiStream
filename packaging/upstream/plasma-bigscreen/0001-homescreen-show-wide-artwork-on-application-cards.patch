@@ -1,0 +1,233 @@
+From e34d76ef6012bbbe4106d38a319cb9adac22ec86 Mon Sep 17 00:00:00 2001
+From: BarisBayraktar <astrobaris@astermail.org>
+Date: Fri, 25 Dec 2026 20:25:46 +0300
+Subject: [PATCH] homescreen: show wide artwork on application cards
+
+IconDelegate has had an `artwork` property ("TODO: Wide artwork to fill the card with instead of the
+icon") that nothing sets. This gives applications a way to provide it:
+
+- the desktop entry key X-KDE-Bigscreen-Artwork: an absolute path, or a file name looked up in
+  $XDG_DATA_DIRS/plasma-bigscreen/artwork/
+- without the key, $XDG_DATA_DIRS/plasma-bigscreen/artwork/<desktop file id>.{png,jpg,jpeg,webp}, so
+  packages can ship card artwork the way they ship icons, without editing their desktop file
+
+ApplicationListModel and FavsListModel expose it as ApplicationArtworkRole (favorites look it up live
+from the installed service rather than storing it), and AppDelegate / FavDelegate bind it to the card.
+Cards without artwork are unchanged: the icon on the tinted card.
+---
+ .../ui/launcher/delegates/AppDelegate.qml     |  1 +
+ .../ui/launcher/delegates/FavDelegate.qml     |  1 +
+ .../ui/launcher/delegates/IconDelegate.qml    |  2 +-
+ .../plugin/applicationlistmodel.cpp           | 34 +++++++++++++++++++
+ .../homescreen/plugin/applicationlistmodel.h  | 14 +++++++-
+ .../homescreen/plugin/favslistmodel.cpp       |  6 ++++
+ .../homescreen/plugin/favslistmodel.h         |  3 +-
+ 7 files changed, 58 insertions(+), 3 deletions(-)
+
+diff --git a/containments/homescreen/package/contents/ui/launcher/delegates/AppDelegate.qml b/containments/homescreen/package/contents/ui/launcher/delegates/AppDelegate.qml
+index 4bb6c1e..0aa564c 100644
+--- a/containments/homescreen/package/contents/ui/launcher/delegates/AppDelegate.qml
++++ b/containments/homescreen/package/contents/ui/launcher/delegates/AppDelegate.qml
+@@ -21,6 +21,7 @@ IconDelegate {
+     icon.name: modelData ? modelData.ApplicationIconRole : ""
+     text: modelData ? modelData.ApplicationNameRole : ""
+     subtitle: modelData ? (modelData.ApplicationCommentRole ?? "") : ""
++    artwork: modelData ? (modelData.ApplicationArtworkRole ?? "") : ""
+     useIconColors: Plasmoid.configuration.coloredTiles
+ 
+     onClicked: {
+diff --git a/containments/homescreen/package/contents/ui/launcher/delegates/FavDelegate.qml b/containments/homescreen/package/contents/ui/launcher/delegates/FavDelegate.qml
+index 460acc7..1dbf28f 100644
+--- a/containments/homescreen/package/contents/ui/launcher/delegates/FavDelegate.qml
++++ b/containments/homescreen/package/contents/ui/launcher/delegates/FavDelegate.qml
+@@ -19,6 +19,7 @@ IconDelegate {
+     icon.name: parent.modelData.ApplicationIconRole
+     text: parent.modelData ? parent.modelData.ApplicationNameRole : ""
+     subtitle: parent.modelData ? (parent.modelData.ApplicationCommentRole ?? "") : ""
++    artwork: parent.modelData ? (parent.modelData.ApplicationArtworkRole ?? "") : ""
+ 
+     onClicked: {
+         Bigscreen.NavigationSoundEffects.playClickedSound();
+diff --git a/containments/homescreen/package/contents/ui/launcher/delegates/IconDelegate.qml b/containments/homescreen/package/contents/ui/launcher/delegates/IconDelegate.qml
+index 31aafda..1751e94 100644
+--- a/containments/homescreen/package/contents/ui/launcher/delegates/IconDelegate.qml
++++ b/containments/homescreen/package/contents/ui/launcher/delegates/IconDelegate.qml
+@@ -38,7 +38,7 @@ QQC2.ItemDelegate {
+     // Raised above the row, for moving a favorite
+     property bool lifted: false
+ 
+-    // TODO: Wide artwork to fill the card with instead of the icon
++    // Wide artwork (a local file path) that fills the card instead of the icon; see applicationArtwork()
+     property string artwork
+ 
+     z: isCurrent ? 2 : 0
+diff --git a/containments/homescreen/plugin/applicationlistmodel.cpp b/containments/homescreen/plugin/applicationlistmodel.cpp
+index 0b959e7..2da56c3 100644
+--- a/containments/homescreen/plugin/applicationlistmodel.cpp
++++ b/containments/homescreen/plugin/applicationlistmodel.cpp
+@@ -11,9 +11,12 @@
+ // Qt
+ #include <QByteArray>
+ #include <QDateTime>
++#include <QDir>
++#include <QFileInfo>
+ #include <QModelIndex>
+ #include <QProcess>
+ #include <QRegularExpression>
++#include <QStandardPaths>
+ 
+ // KDE
+ #include <KApplicationTrader>
+@@ -43,6 +46,32 @@ bool isApplicationBlocklisted(const KService::Ptr &service, const QStringList &b
+     return service && blocklist.contains(service->desktopEntryName());
+ }
+ 
++QString applicationArtwork(const KService::Ptr &service)
++{
++    if (!service) {
++        return {};
++    }
++    const QString artworkDir = QStringLiteral("plasma-bigscreen/artwork/");
++    const QString value = service->property<QString>(QStringLiteral("X-KDE-Bigscreen-Artwork")).trimmed();
++    if (!value.isEmpty()) {
++        if (QDir::isAbsolutePath(value)) {
++            return QFileInfo(value).isFile() ? value : QString();
++        }
++        return QStandardPaths::locate(QStandardPaths::GenericDataLocation, artworkDir + value);
++    }
++    const QString id = service->desktopEntryName();
++    if (id.isEmpty()) {
++        return {};
++    }
++    for (const QLatin1String ext : {QLatin1String(".png"), QLatin1String(".jpg"), QLatin1String(".jpeg"), QLatin1String(".webp")}) {
++        const QString found = QStandardPaths::locate(QStandardPaths::GenericDataLocation, artworkDir + id + ext);
++        if (!found.isEmpty()) {
++            return found;
++        }
++    }
++    return {};
++}
++
+ ApplicationListModel::ApplicationListModel(QObject *parent)
+     : QAbstractListModel(parent)
+ {
+@@ -64,6 +93,7 @@ QHash<int, QByteArray> ApplicationListModel::roleNames() const
+     roleNames[ApplicationDesktopRole] = "ApplicationDesktopRole";
+     roleNames[ApplicationStartupNotifyRole] = "ApplicationStartupNotifyRole";
+     roleNames[ApplicationOriginalRowRole] = "ApplicationOriginalRowRole";
++    roleNames[ApplicationArtworkRole] = "ApplicationArtworkRole";
+ 
+     return roleNames;
+ }
+@@ -157,6 +187,7 @@ void ApplicationListModel::loadApplications()
+         data.entryPath = service->exec();
+         data.desktopPath = service->entryPath();
+         data.startupNotify = service->property<bool>("StartupNotify");
++        data.artwork = applicationArtwork(service);
+ 
+         beginInsertRows({}, m_applicationList.size(), m_applicationList.size());
+         m_applicationList.append(data);
+@@ -190,6 +221,8 @@ QVariant ApplicationListModel::data(const QModelIndex &index, int role) const
+         return m_applicationList.at(index.row()).startupNotify;
+     case ApplicationOriginalRowRole:
+         return index.row();
++    case ApplicationArtworkRole:
++        return m_applicationList.at(index.row()).artwork;
+ 
+     default:
+         return QVariant();
+@@ -244,6 +277,7 @@ QVariantMap ApplicationListSearchModel::itemMap(int row)
+     map[QStringLiteral("entryPath")] = data(idx, ApplicationListModel::ApplicationEntryPathRole);
+     map[QStringLiteral("desktopPath")] = data(idx, ApplicationListModel::ApplicationDesktopRole);
+     map[QStringLiteral("startupNotify")] = data(idx, ApplicationListModel::ApplicationStartupNotifyRole);
++    map[QStringLiteral("artwork")] = data(idx, ApplicationListModel::ApplicationArtworkRole);
+ 
+     return map;
+ }
+diff --git a/containments/homescreen/plugin/applicationlistmodel.h b/containments/homescreen/plugin/applicationlistmodel.h
+index b3f7e46..8ca340e 100644
+--- a/containments/homescreen/plugin/applicationlistmodel.h
++++ b/containments/homescreen/plugin/applicationlistmodel.h
+@@ -16,6 +16,16 @@
+ QStringList applicationsBlocklist();
+ bool isApplicationBlocklisted(const KService::Ptr &service, const QStringList &blocklist);
+ 
++/**
++ * Wide artwork for an application's card (16:10, e.g. 640x400 or 1280x800), or an empty string.
++ *
++ * Taken from the desktop entry's X-KDE-Bigscreen-Artwork key (an absolute path, or a file name in
++ * $XDG_DATA_DIRS/plasma-bigscreen/artwork/); without the key, from
++ * $XDG_DATA_DIRS/plasma-bigscreen/artwork/<desktop file id>.{png,jpg,jpeg,webp}, so packages can ship
++ * artwork the way they ship icons.
++ */
++QString applicationArtwork(const KService::Ptr &service);
++
+ namespace TaskManager
+ {
+ class TasksModel;
+@@ -29,6 +39,7 @@ struct ApplicationData {
+     QString storageId;
+     QString entryPath;
+     QString desktopPath;
++    QString artwork;
+     bool startupNotify = true;
+ };
+ 
+@@ -57,7 +68,8 @@ public:
+         ApplicationEntryPathRole,
+         ApplicationDesktopRole,
+         ApplicationStartupNotifyRole,
+-        ApplicationOriginalRowRole
++        ApplicationOriginalRowRole,
++        ApplicationArtworkRole
+     };
+     Q_ENUM(Roles)
+ 
+diff --git a/containments/homescreen/plugin/favslistmodel.cpp b/containments/homescreen/plugin/favslistmodel.cpp
+index 8e26853..66f492f 100644
+--- a/containments/homescreen/plugin/favslistmodel.cpp
++++ b/containments/homescreen/plugin/favslistmodel.cpp
+@@ -4,6 +4,8 @@
+ */
+ 
+ #include "favslistmodel.h"
++#include "applicationlistmodel.h"
++#include <KService>
+ #include <KConfigGroup>
+ #include <KSharedConfig>
+ #include <QVariantMap>
+@@ -207,6 +209,9 @@ QVariant FavsListModel::data(const QModelIndex &index, int role) const
+             return fav.value(QLatin1String("startupNotify"));
+         case ApplicationOriginalRowRole:
+             return index.row();
++        case ApplicationArtworkRole:
++            // Looked up live rather than stored with the favorite, so it follows the installed application.
++            return applicationArtwork(KService::serviceByStorageId(fav.value(QLatin1String("storageId")).toString()));
+ 
+         default:
+             return QVariant();
+@@ -234,6 +239,7 @@ QHash<int, QByteArray> FavsListModel::roleNames() const
+     roles[ApplicationDesktopRole] = "ApplicationDesktopRole";
+     roles[ApplicationStartupNotifyRole] = "ApplicationStartupNotifyRole";
+     roles[ApplicationOriginalRowRole] = "ApplicationOriginalRowRole";
++    roles[ApplicationArtworkRole] = "ApplicationArtworkRole";
+     return roles;
+ }
+ 
+diff --git a/containments/homescreen/plugin/favslistmodel.h b/containments/homescreen/plugin/favslistmodel.h
+index 75a9698..d81b082 100644
+--- a/containments/homescreen/plugin/favslistmodel.h
++++ b/containments/homescreen/plugin/favslistmodel.h
+@@ -66,7 +66,8 @@ public:
+         ApplicationEntryPathRole,
+         ApplicationDesktopRole,
+         ApplicationStartupNotifyRole,
+-        ApplicationOriginalRowRole
++        ApplicationOriginalRowRole,
++        ApplicationArtworkRole
+     };
+ 
+ Q_SIGNALS:
+-- 
+2.56.1
+
