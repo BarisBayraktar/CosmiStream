@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 32
+val baseVersionCode = 33
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -26,7 +26,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.6.2"
+        versionName = "0.6.3"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
