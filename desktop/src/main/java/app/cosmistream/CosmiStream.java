@@ -4001,6 +4001,13 @@ public final class CosmiStream {
     if (detailsItemId == null && !customPage) navigateTo(activePage);
   }
 
+  /** True when the list already has a row for this YouTube video. */
+  private static boolean hasYouTubeVideo(List<MediaCatalog.StreamSource> rows, String videoId) {
+    if (videoId == null) return false;
+    for (MediaCatalog.StreamSource r : rows) if (videoId.equals(YouTube.videoIdOf(r.url()))) return true;
+    return false;
+  }
+
   /** Details-page row for an official YouTube upload ("YouTube · <channel> ✓"). */
   private static MediaCatalog.StreamSource youTubeSource(YouTube.VideoItem v) {
     String channel = (v.channel() == null ? "" : "\u00B7 " + v.channel()) + (Boolean.TRUE.equals(v.verified()) ? " \u2713" : "");
@@ -8473,6 +8480,7 @@ public final class CosmiStream {
                 boolean added = false;
                 for (WebVideos.Hit h : hits) {
                   if (h.url().equals(sitePage) || !shownWeb.add(h.url())) continue; // "Play on <site>" row / duplicate
+                  if (hasYouTubeVideo(allStreams, YouTube.videoIdOf(h.url()))) continue; // already an official row
                   // A localized hit carries its language in the channel line, so the Language filter files it there.
                   String channel = nativeName == null ? h.channel()
                       : (h.channel() == null ? "" : h.channel() + " · ") + nativeName;
@@ -8489,6 +8497,13 @@ public final class CosmiStream {
               "cosmistream-web-videos");
           wt.setDaemon(true);
           wt.start();
+          // A film's own production on the theater channels (Shakespeare Network, National Theatre, OperaVision…).
+          if (selectedEpisode == null && item.id().matches("tt\\d+")) {
+            Thread tc = new Thread(() -> publishWeb.accept(TheaterChannels.forTitle(item.title(), item.year(),
+                Cinemeta.imdbStars(item.id())), null), "cosmistream-theater-channels");
+            tc.setDaemon(true);
+            tc.start();
+          }
           if (item.id().matches("tt\\d+")) {
             Thread lt = new Thread(() -> {
               int absEp = 0;
@@ -8613,7 +8628,9 @@ public final class CosmiStream {
       }
       youtube.officialUploads(item, selectedEpisode, (vids, err) -> {
         if (ytGen != streamsGen) return; // the user moved on
-        for (YouTube.VideoItem v : vids) allStreams.add(youTubeSource(v));
+        for (YouTube.VideoItem v : vids) {
+          if (!hasYouTubeVideo(allStreams, v.id())) allStreams.add(youTubeSource(v));
+        }
         if (vids.isEmpty() && err != null && !YtDlp.available()) {
           allStreams.add(new MediaCatalog.StreamSource("YouTube", "\u00B7 yt-dlp needed",
               "Official full episodes from verified YouTube channels", "Install yt-dlp to look for them (Settings \u203A YouTube)",

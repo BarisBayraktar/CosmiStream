@@ -396,6 +396,8 @@ final class TheaterUi {
     return title != null && STAGE_WORD.matcher(title).find() && !NOT_STAGE.matcher(title).find();
   }
   private static final long MIN_SECONDS = 30 * 60;
+  /** Chip for {@link TheaterChannels}' productions. */
+  private static final String CHANNELS_CHIP = "Theater channels";
 
   private JPanel root;
   private JPanel body;
@@ -489,6 +491,15 @@ final class TheaterUi {
       load();
     });
     tabs.add(films);
+    Theme.ChipButton channels = new Theme.ChipButton("▶ " + I18n.t(CHANNELS_CHIP), brand == NO_BRAND && CHANNELS_CHIP.equals(chip));
+    channels.setToolTipText(I18n.t("Full productions from Shakespeare Network, National Theatre, OperaVision, EuroArts, Ortaoyuncular and Nejat Uygur"));
+    channels.addActionListener(e -> {
+      chip = CHANNELS_CHIP;
+      brand = NO_BRAND;
+      buildHeader();
+      load();
+    });
+    tabs.add(channels);
     for (String[] t : TOPICS) {
       Theme.ChipButton c = new Theme.ChipButton("▶ " + I18n.t(t[0]), brand == NO_BRAND && t[0].equals(chip));
       c.setToolTipText(I18n.t("Full-length uploads on YouTube, Dailymotion and Odysee"));
@@ -524,17 +535,30 @@ final class TheaterUi {
     String q = query;
     int br = brand;
     boolean search = chip == null;
+    String chipNow = chip;
     setBody(message(I18n.t("Searching…")));
     io.execute(() -> {
       List<MediaCatalog.MediaCard> titles = br == PLAY_FILMS ? playFilms()
           : br != NO_BRAND ? stageCatalog(br) : search ? stageSearch(q) : List.of();
-      List<WebVideos.Hit> hits = br != NO_BRAND ? List.of() : performances(q, search);
+      List<WebVideos.Hit> hits = br != NO_BRAND ? List.of()
+          : CHANNELS_CHIP.equals(chipNow) ? TheaterChannels.all() : performances(q, search);
+      if (search) {
+        // A search also looks through the theater channels' productions, listed first.
+        List<WebVideos.Hit> mixed = new ArrayList<>(TheaterChannels.search(q));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (WebVideos.Hit h : mixed) seen.add(h.url());
+        for (WebVideos.Hit h : hits) if (seen.add(h.url())) mixed.add(h);
+        hits = mixed;
+      }
+      List<WebVideos.Hit> shown = hits;
       SwingUtilities.invokeLater(() -> {
         if (token != gen) return;
-        setBody(results(app, titles, hits, search ? q : null));
+        setBody(results(app, titles, shown, search ? q : null));
         status.setText((titles.isEmpty() ? "" : titles.size() + " " + I18n.t("productions"))
-            + (!titles.isEmpty() && !hits.isEmpty() ? "  ·  " : "")
-            + (hits.isEmpty() ? "" : hits.size() + " " + I18n.t("uploads") + " (" + String.join(", ", SITES) + ")"));
+            + (!titles.isEmpty() && !shown.isEmpty() ? "  ·  " : "")
+            + (shown.isEmpty() ? "" : shown.size() + " " + I18n.t("uploads") + " ("
+                + (CHANNELS_CHIP.equals(chipNow) ? TheaterChannels.CHANNELS.size() + " YouTube " + I18n.t("channels")
+                    : String.join(", ", SITES)) + ")"));
       });
     });
   }
