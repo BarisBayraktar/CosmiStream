@@ -25,7 +25,9 @@ internal data class IptvChannel(
     /** "[Geo-blocked]" in the name: only plays inside its country. */
     val geoBlocked: Boolean = false,
     /** "[Not 24/7]": not always on air. */
-    val notAlwaysOn: Boolean = false
+    val notAlwaysOn: Boolean = false,
+    /** Extra filter tags (Famelack: "TV" / "Radio" / "Webcams" and language names). */
+    val tags: List<String> = emptyList()
 ) {
     /** Name without the "(1080p)" / "[Geo-blocked]" decorations. */
     val cleanName: String get() = name.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\(\\d{3,4}[pi]\\)"), "").trim().ifEmpty { name }

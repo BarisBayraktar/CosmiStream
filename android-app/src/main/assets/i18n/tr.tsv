@@ -1,0 +1,962 @@
+# English<TAB>Türkçe — loaded by AppI18n.loadAssetTables (\n, \t escapes)
+(F-Droid or Play Store), then come back here.	(F-Droid veya Play Store), sonra buraya dönün.
+A download finished or failed	Bir indirme bitti veya başarısız oldu
+A new episode is out	Yeni bölüm yayında
+A newer release is available	Daha yeni bir sürüm var
+AMD CAS Sharpen (Balanced)	AMD CAS Keskinleştirme (Dengeli)
+AMD CAS Sharpen (Strong)	AMD CAS Keskinleştirme (Güçlü)
+API app changed: sign in again.	API uygulaması değişti: tekrar giriş yapın.
+API key is required	API anahtarı gerekli
+APK exceeded size limit	APK boyut sınırını aştı
+Accept	Kabul et
+Access Token (or leave blank to use PIN)	Erişim Belirteci (veya PIN kullanmak için boş bırakın)
+Access denied by the Jellyfin server	Jellyfin sunucusu erişimi reddetti
+Access token	Erişim jetonu
+Acting	Oyunculuk
+Action	Aksiyon
+Active	Etkin
+Add CloudStream repositories and install .cs3 plugins; their streams play on Details	CloudStream depoları ekleyin ve .cs3 eklentileri kurun; yayınları Ayrıntılar'da oynatılır
+Add a CloudStream repository above to see its plugins. Installed plugins 	Eklentilerini görmek için yukarıdan bir CloudStream deposu ekleyin. Kurulu eklentiler 
+Add language	Dil ekle
+Add repositories & install .cs3 plugins	Depo ekleyin ve .cs3 eklentileri kurun
+Add streaming server URL	Yayın sunucusu adresi ekle
+Add-on	Eklenti
+Add-ons run code	Eklentiler kod çalıştırır
+Add-ons run code inside CosmiStream and can access your accounts. 	Eklentiler CosmiStream içinde kod çalıştırır ve hesaplarınıza erişebilir. 
+Add-ons, web sources and Live TV	Eklentiler, web kaynakları ve Canlı TV
+Added to Downloads	İndirmelere eklendi
+Adding CloudStream repository…	CloudStream deposu ekleniyor…
+Albums	Albümler
+Alien	Uzaylı
+All files access	Tüm dosyalara erişim
+Allow App Installs	Uygulama Yüklemeye İzin Ver
+Allow notifications first (Android settings → Apps → CosmiStream → Notifications).	Önce bildirimlere izin verin (Android ayarları → Uygulamalar → CosmiStream → Bildirimler).
+Allow notifications for CosmiStream in Android settings	Android ayarlarında CosmiStream için bildirimlere izin verin
+Already in Downloads	Zaten İndirmeler'de
+Already in Movies	Zaten Filmler'de
+Animation	Animasyon
+Anime4K Mode A (Fast)	Anime4K Mod A (Hızlı)
+Anime4K Mode A (HQ)	Anime4K Mod A (HQ)
+Anime4K Mode B (Fast)	Anime4K Mod B (Hızlı)
+Anime4K Mode B (HQ)	Anime4K Mod B (HQ)
+Anime4K Mode C (Fast)	Anime4K Mod C (Hızlı)
+Anime4K Mode C (HQ)	Anime4K Mod C (HQ)
+Any network	Herhangi bir ağ
+Application Token	Uygulama Belirteci
+Application Token is required	Uygulama Belirteci gerekli
+Approve CosmiStream in the browser; you'll come back here automatically.	CosmiStream'i tarayıcıda onaylayın; otomatik olarak buraya döneceksiniz.
+Apr	Nis
+Arc Reactor	Ark Reaktörü
+Arm Auto-Join	Otomatik Katılımı Etkinleştir
+Art	Sanat
+ArtCNN C4F32 DS neural upscaler with built-in compression cleanup and detail recovery.	Yerleşik sıkıştırma temizliği ve detay kurtarma özellikli ArtCNN C4F32 DS sinirsel yükseltici.
+ArtCNN Denoise + Sharpen (HQ)	ArtCNN Gürültü Giderme + Keskinleştirme (HQ)
+ArtCNN Neural (Fast)	ArtCNN Sinirsel (Hızlı)
+Artists	Sanatçılar
+Astronaut	Astronot
+Audio	Ses
+Audio only	Yalnızca ses
+Audio · M4A (AAC)	Ses · M4A (AAC)
+Audio · MP3	Ses · MP3
+Audio · Opus	Ses · Opus
+Aug	Ağu
+Auto (original)	Otomatik (orijinal)
+Auto layout	Otomatik düzen
+Auto · 	Otomatik · 
+Auto-backup	Otomatik yedekleme
+Auto-load online subtitles	Çevrimiçi altyazıları otomatik yükle
+Automatically pause video when CosmiStream goes to the background	CosmiStream arka plana geçince videoyu otomatik duraklat
+Autoplay	Otomatik oynat
+Autoplay: 	Otomatik oynat: 
+Back 10 seconds	10 saniye geri
+Back to CosmiStream	CosmiStream'e dön
+Back to Live	Canlıya Dön
+Background playback	Arka planda oynatma
+Backup exported successfully	Yedek başarıyla dışa aktarıldı
+Backup restored	Yedek geri yüklendi
+Bad	Kötü
+Behavior when end credits begin	Bitiş jeneriği başladığında davranış
+Behavior when entering a previously-on recap	Önceki bölümler özetine girildiğinde davranış
+Behavior when entering an episode intro	Bölüm girişine girildiğinde davranış
+Best video	En iyi video
+Black hole	Kara delik
+Blocked by OS Exploit Protection (Dynamic Code Loading via storage). 	İşletim sisteminin Exploit Protection özelliği tarafından engellendi (depolamadan dinamik kod yükleme). 
+Brazil · 	Brezilya · 
+Browse & install community add-ons	Topluluk eklentilerine göz atın ve kurun
+Browse and switch channels	Kanallara göz atın ve değiştirin
+Built-in (VLC)	Yerleşik (VLC)
+Built-in (mpv)	Yerleşik (mpv)
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide 	Yerleşik Stremio altyazı eklentisi (hesap gerekmez). Altyazı sağlayan yüklü eklentiler 
+Bypass	Atla
+Camera	Kamera
+Can't play this stream	Bu yayın oynatılamıyor
+Can't reach Cinemeta	Cinemeta'ya ulaşılamıyor
+Can't reach Jellyfin	Jellyfin'e ulaşılamıyor
+Cancel download	İndirmeyi iptal et
+Cancel download?	İndirme iptal edilsin mi?
+Cancelled	İptal edildi
+Cancelling…	İptal ediliyor…
+Captions	Altyazılar
+Cartoon	Çizgi film
+Casting to …	Yayınlanıyor: …
+Catalog partly loaded	Katalog kısmen yüklendi
+Categories	Kategoriler
+Category	Kategori
+Channel	Kanal
+Channels	Kanallar
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. 	Kanallar iptv-org tarafından dizinlenen herkese açık yayınlardır; doğrudan yayıncıdan oynatılır. 
+Channels iptv-org marks as region-locked or not always on air	iptv-org'un bölge kısıtlı veya her zaman yayında olmayan olarak işaretlediği kanallar
+Chapters	Bölümler
+Check on startup	Açılışta denetle
+Check that the server is reachable and the sign-in still works	Sunucuya erişilebildiğini ve girişin hâlâ çalıştığını kontrol edin
+Checked against CodeFloe releases	CodeFloe sürümleriyle karşılaştırıldı
+Checking files…	Dosyalar denetleniyor…
+Checking followed titles…	Takip edilen yapımlar denetleniyor…
+Chinese (Traditional)	Çince (Geleneksel)
+Chinese (bilingual)	Çince (çift dilli)
+Choose	Seç
+Choose a profile	Bir profil seçin
+Choose option	Seçenek belirleyin
+Choose quality / server	Kalite / sunucu seçin
+Cinemeta has no details for this title	Cinemeta'da bu yapım için ayrıntı yok
+Cinemeta lists no episodes for this series yet.	Cinemeta bu dizi için henüz bölüm listelemiyor.
+Cinemeta only knows titles by IMDb id	Cinemeta yapımları yalnızca IMDb kimliğiyle tanıyor
+Cinemeta returned an empty catalog	Cinemeta boş bir katalog döndürdü
+Clear EPG	EPG'yi temizle
+Clear library?	Kütüphane temizlensin mi?
+Clear recent files?	Son dosyalar temizlensin mi?
+Clear search	Aramayı temizle
+Clear watch history	İzleme geçmişini temizle
+Cleared	Temizlendi
+Client ID and Access Token are required	İstemci Kimliği ve Erişim Belirteci gerekli
+Closed	Kapandı
+CloudStream plugins (downloaded again)	CloudStream eklentileri (yeniden indirilir)
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside 	CloudStream eklentileri ve Kodi eklentileri üçüncü tarafların yazdığı programlardır. Şunun içinde çalışırlar: 
+Code from Trakt	Trakt'tan gelen kod
+Comet	Kuyruklu yıldız
+Commentary	Yorum
+Compact mobile navigation bar (Auto switches to TV rail on Android TV)	Kompakt mobil gezinme çubuğu (Otomatik, Android TV'de TV rayına geçer)
+Compressed repository XML exceeds size limit	Sıkıştırılmış depo XML'i boyut sınırını aşıyor
+Configured	Yapılandırıldı
+Connect / Get PIN	Bağlan / PIN al
+Connect a tracker below first	Önce aşağıdan bir takipçi bağlayın
+Connect anyway	Yine de bağlan
+Connecting to Pluto TV…	Pluto TV'ye bağlanılıyor…
+Connecting…	Bağlanılıyor…
+Connection closed by server	Bağlantı sunucu tarafından kapatıldı
+Connection failed	Bağlantı başarısız
+Contacting the notifier…	Bildirim sunucusuyla iletişim kuruluyor…
+Continue	Devam et
+Continue anyway	Yine de devam et
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Hale oluşturmadan 1:1 doğal 1080p/4K'da çalışan kontrasta uyarlanan keskinleştirme.
+Converting…	Dönüştürülüyor…
+Copied UnifiedPush endpoint	UnifiedPush uç noktası kopyalandı
+Copy Invite	Daveti Kopyala
+CosmiStream device info	CosmiStream cihaz bilgisi
+CosmiStream stops scrobbling and syncing, and forgets the synced watch history on this device.	CosmiStream scrobble ve eşitlemeyi durdurur, bu cihazdaki eşitlenmiş izleme geçmişini unutur.
+CosmiStream test notification	CosmiStream test bildirimi
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream, Trakt'ı kullanır ancak Trakt tarafından onaylanmamış veya sertifikalandırılmamıştır.
+Costume & Make-Up	Kostüm ve Makyaj
+Could not finalize downloaded APK	İndirilen APK tamamlanamadı
+Could not open Android package installer.	Android paket yükleyicisi açılamadı.
+Could not open destination file	Hedef dosya açılamadı
+Couldn't connect	Bağlanılamadı
+Couldn't connect to the notifier	Bildirim sunucusuna bağlanılamadı
+Couldn't connect. Is the server running and reachable from this device?	Bağlanılamadı. Sunucu çalışıyor mu ve bu cihazdan erişilebiliyor mu?
+Couldn't create the file in Movies	Dosya Filmler'de oluşturulamadı
+Couldn't find that server	Bu sunucu bulunamadı
+Couldn't load that subtitle file	Altyazı dosyası yüklenemedi
+Couldn't load your Jellyfin library	Jellyfin kütüphaneniz yüklenemedi
+Couldn't move the file	Dosya taşınamadı
+Couldn't open the selected file	Seçilen dosya açılamadı
+Couldn't open the stream	Yayın açılamadı
+Couldn't reach Cinemeta	Cinemeta'ya ulaşılamadı
+Couldn't reach the server. Is this device on the same network?	Sunucuya ulaşılamadı. Bu cihaz aynı ağda mı?
+Couldn't reach: 	Ulaşılamadı: 
+Couldn't read that M3U file	M3U dosyası okunamadı
+Couldn't read that image	Bu görsel okunamadı
+Couldn't read the video from Streamtape (removed, or the page changed).	Video Streamtape'den okunamadı (kaldırılmış veya sayfa değişmiş olabilir).
+Couldn't save the book on this device	Kitap bu cihaza kaydedilemedi
+Couldn't save the file	Dosya kaydedilemedi
+Couldn't save the file on this device	Dosya bu cihaza kaydedilemedi
+Couldn't save the subtitle	Altyazı kaydedilemedi
+Couldn't share the file with a reader app	Dosya bir okuyucu uygulamayla paylaşılamadı
+Couldn't start the download service	İndirme hizmeti başlatılamadı
+Couldn't start the foreground service	Ön plan hizmeti başlatılamadı
+Couldn't start the torrent	Torrent başlatılamadı
+Countries	Ülkeler
+Creator	Yaratıcı
+Crew	Ekip
+Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent.	sponsor.ajay.app'ten topluluk kaynaklı bölümler. Video kimliğinin yalnızca 4 karakterlik karma öneki gönderilir.
+Custom HTTPS source	Özel HTTPS kaynağı
+Custom Scrobble Webhook	Özel Scrobble Webhook'u
+Custom Scrobble Webhook · FOSS / Self-Hosted	Özel izleme kaydı webhook'u · Özgür / kendi sunucunuz
+Custom add-on	Özel eklenti
+Daily	Günlük
+Data-only catalog, metadata, stream & subtitle bridge.	Yalnızca veri içeren katalog, üst veri, yayın ve altyazı köprüsü.
+Dec	Ara
+Decode / hardware pipeline override for incompatible or high-bitrate streams	Uyumsuz veya yüksek bit hızlı yayınlar için çözme / donanım hattı geçersiz kılma
+Default	Varsayılan
+Default quality	Varsayılan kalite
+Delete download?	İndirme silinsin mi?
+Delete finished downloads?	Tamamlanan indirmeler silinsin mi?
+Digital Rain	Dijital Yağmur
+Direct play	Doğrudan oynatma
+Directing	Yönetmenlik
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL yükseltme gölgelendiricilerini kapatır ve standart MPV ölçeklemesini kullanır.
+Disabled	Devre dışı
+Disconnect Trakt?	Trakt bağlantısı kesilsin mi?
+Disconnect from Jellyfin?	Jellyfin bağlantısı kesilsin mi?
+Disconnect the notifier?	Bildirim sunucusunun bağlantısı kesilsin mi?
+Disconnected	Bağlantı kesildi
+Disconnected from Jellyfin	Jellyfin bağlantısı kesildi
+Display Name	Görünen Ad
+Display name	Görünen ad
+Distributor connected · registering with the notifier…	Dağıtıcı bağlandı · bildirim sunucusuna kaydediliyor…
+Distributor found	Dağıtıcı bulundu
+Documentary	Belgesel
+Don't put a username in the server address	Sunucu adresine kullanıcı adı yazmayın
+Don't show again	Bir daha gösterme
+Done editing	Düzenlemeyi bitir
+Download	İndir
+Download error	İndirme hatası
+Download failed	İndirme başarısız
+Download not found	İndirme bulunamadı
+Download with yt-dlp	yt-dlp ile indir
+Downloaded	İndirildi
+Downloaded update does not match the release SHA-256 checksum; it was discarded.	İndirilen güncelleme sürümün SHA-256 sağlama toplamıyla eşleşmiyor; atıldı.
+Downloading	İndiriliyor
+Downloading from your Jellyfin server…	Jellyfin sunucunuzdan indiriliyor…
+Downloads (yt-dlp)	İndirmeler (yt-dlp)
+Downloads are kept in the app's own folder; uninstalling the app deletes them. 	İndirmeler uygulamanın kendi klasöründe tutulur; uygulamayı kaldırmak onları siler. 
+Downloads the matching APK for this device over HTTPS and launches Android's installer automatically.	Bu cihaza uygun APK'yı HTTPS üzerinden indirir ve Android yükleyicisini otomatik başlatır.
+Download…	İndir…
+EPG download exceeds 512 MB	EPG indirmesi 512 MB'ı aşıyor
+Edit profiles	Profilleri düzenle
+Editing	Kurgu
+Embed chapters	Bölümleri göm
+Embed subtitles	Altyazıları göm
+Embed thumbnail	Küçük resmi göm
+Embedding…	Gömülüyor…
+Endcards / credits	Bitiş kartları / jenerik
+English	İngilizce
+Enter a Simkl Client ID first	Önce bir Simkl İstemci Kimliği girin
+Enter a room name	Bir oda adı girin
+Enter a valid Letterboxd username	Geçerli bir Letterboxd kullanıcı adı girin
+Enter a valid Watcharr URL	Geçerli bir Watcharr URL'si girin
+Enter a valid Yamtrack Jellyfin webhook URL	Geçerli bir Yamtrack Jellyfin webhook URL'si girin
+Enter a valid server URL	Geçerli bir sunucu URL'si girin
+Enter a valid webhook URL	Geçerli bir webhook URL'si girin
+Enter the IMDb id (from the title's imdb.com address). For an episode add season and episode numbers.	IMDb kimliğini girin (yapımın imdb.com adresinden). Bölüm için sezon ve bölüm numaralarını ekleyin.
+Enter the notifier's access token	Bildirim sunucusunun erişim jetonunu girin
+Enter username + password, or a JWT token	Kullanıcı adı + parola veya bir JWT belirteci girin
+Enter your Simkl Client ID (from simkl.com/settings/developer/new) to sign in with a PIN, or paste an Access Token.	PIN ile giriş için Simkl İstemci Kimliğinizi (simkl.com/settings/developer/new) girin veya bir Erişim Belirteci yapıştırın.
+Enter your notifier's address and access token, then CosmiStream registers with the distributor above. 	Bildirim sunucunuzun adresini ve erişim jetonunu girin; ardından CosmiStream yukarıdaki dağıtıcıya kaydolur. 
+Ep. watched	Böl. izlendi
+Excellent	Mükemmel
+Export	Dışa aktar
+Export failed	Dışa aktarma başarısız
+Export profiles, library, themes, add-ons and settings to JSON	Profilleri, kütüphaneyi, temaları, eklentileri ve ayarları JSON olarak dışa aktar
+External	Harici
+FSRCNNX x2 (Fast)	FSRCNNX x2 (Hızlı)
+FSRCNNX x2 + CAS Sharpen	FSRCNNX x2 + CAS Keskinleştirme
+Failed to load repository	Depo yüklenemedi
+Fair	Orta
+Fantasy	Fantezi
+Fast	Hızlı
+Favourite	Favori
+Favourites	Favoriler
+Feb	Şub
+Fetch the newest yt-dlp release (YouTube changes often)	En yeni yt-dlp sürümünü al (YouTube sık değişir)
+Fetch the server key again and re-register this device	Sunucu anahtarını yeniden alın ve bu cihazı yeniden kaydedin
+Files already moved to Movies stay there.	Filmler'e taşınmış dosyalar orada kalır.
+Filler tangent	Konu dışı dolgu
+Filter add-ons…	Eklentileri filtrele…
+Find online subtitles	Çevrimiçi altyazı bul
+Find where to stream your favourite movies and shows.	Sevdiğiniz film ve dizileri nerede izleyebileceğinizi bulun.
+Find your personal API key at mdblist.com/preferences.	Kişisel API anahtarınızı mdblist.com/preferences adresinde bulabilirsiniz.
+Finding peers…	Eşler aranıyor…
+Finished downloads	Biten indirmeler
+First check within the hour	İlk denetim bir saat içinde
+Fit	Sığdır
+Followed movies coming out or out now	Takip ettiğiniz filmlerden vizyona girecek veya girmiş olanlar
+Forced	Zorunlu
+Forward 10 seconds	10 saniye ileri
+Free channels	Ücretsiz kanallar
+Free, ad-supported channels where Pluto TV is available	Pluto TV'nin bulunduğu yerlerde ücretsiz, reklam destekli kanallar
+From Library · new episodes	Kütüphaneden · yeni bölümler
+Full episodes / films the rights holder uploads to a verified channel	Hak sahibinin doğrulanmış bir kanala yüklediği tam bölümler / filmler
+Galaxy	Galaksi
+Gaming	Oyun
+Geo-blocked	Bölge kısıtlı
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites	Bazı yayın sitelerine bağlantıyı sıfırlayan ISS ana bilgisayar adı (SNI) engelini aşar
+Go to channel	Kanala git
+Good	İyi
+Grant access	Erişim ver
+Great	Harika
+Hardware (MediaCodec)	Donanım (MediaCodec)
+Hide geo-blocked & not 24/7	Bölge kısıtlı ve 7/24 olmayanları gizle
+Hide what I'm watching	Ne izlediğimi gizle
+High-quality Mode A restoration and upscaling for flagship GPUs.	Üst seviye GPU'lar için yüksek kaliteli Mod A onarım ve yükseltme.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1).	Yüksek kaliteli sinir ağı tabanlı 2x parlaklık yükseltici (FSRCNNX 16-0-4-1).
+High-quality soft restoration for clean anime sources.	Temiz anime kaynakları için yüksek kaliteli yumuşak onarım.
+High-quality upscale + denoise chain for noisy anime sources.	Gürültülü anime kaynakları için yüksek kaliteli yükseltme + gürültü giderme zinciri.
+Highest resolution to play	Oynatılacak en yüksek çözünürlük
+How often automatic local backups run	Otomatik yerel yedeklerin ne sıklıkla çalışacağı
+I approved it	Onayladım
+I understand	Anladım
+IHavenoTV has no player for this title.	IHavenoTV'de bu yapım için oynatıcı yok.
+Import a backup from Android, Android TV or Desktop	Android, Android TV veya Masaüstü yedeğini içe aktar
+Import a local Kodi add-on or Kodi repository .zip file	Yerel bir Kodi eklentisi veya Kodi deposu .zip dosyası içe aktarın
+In progress	Devam ediyor
+Input	Giriş
+Install Now	Şimdi Yükle
+Install Stremio Add-on	Stremio Eklentisi Yükle
+Install a Stremio add-on in Settings → Sources & add-ons to get streams	Yayın almak için Ayarlar → Kaynaklar ve eklentiler bölümünden bir Stremio eklentisi kurun
+Installer Failed	Yükleyici Başarısız Oldu
+Installing…	Kuruluyor…
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, 	Anlık uyarılar için iki parça gerekir: bu cihazda bir UnifiedPush dağıtıcı uygulaması (Sunup, ntfy, 
+Interaction reminder (subscribe)	Etkileşim hatırlatması (abone ol)
+Intermission / intro	Ara / giriş
+Intro, recap & credits timestamps with chapter fallback.	Giriş, özet ve jenerik zaman damgaları; bölüm işaretlerine geri dönüş.
+Invalid Server URL	Geçersiz sunucu URL'si
+Invalid Sink Webhook URL	Geçersiz Sink Webhook URL'si
+Invalid Stremio add-on link	Geçersiz Stremio eklenti bağlantısı
+Invalid addon.xml: unsafe or missing addon id	Geçersiz addon.xml: güvensiz veya eksik eklenti kimliği
+Invalid info hash	Geçersiz bilgi karması
+Invalid server address	Geçersiz sunucu adresi
+Invalid torrent	Geçersiz torrent
+Jan	Oca
+Jellyfin error	Jellyfin hatası
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin oturum açmayı reddetti (oturum süresi mi doldu?). Ayarlar → Jellyfin bölümünden yeniden oturum açın.
+Jellyfin sign-in needed	Jellyfin girişi gerekli
+Join Room	Odaya Katıl
+Jul	Tem
+Jump to live	Canlıya geç
+Jun	Haz
+Keep	Tut
+Keep downloading	İndirmeye devam et
+Keep playing audio with a media notification when you leave the app	Uygulamadan çıktığınızda sesi medya bildirimiyle çalmaya devam et
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; 	İndirmeler sürerken biten torrentleri paylaşmaya devam et. Yükleme bant genişliği kullanır; 
+Keep this backup private	Bu yedeği gizli tutun
+Keep watching	İzlemeye devam et
+Keep your Trakt watchlist and the Library in step, both ways	Trakt izleme listenizi ve Kütüphane'yi iki yönlü eşit tutun
+Kodi Repository	Kodi deposu
+Kodi add-ons (ZIPs inside the backup)	Kodi eklentileri (yedek içindeki ZIP'ler)
+Kodi plugin failed to run.	Kodi eklentisi çalıştırılamadı.
+Latest in …	En yeniler: …
+Launching installer…	Yükleyici başlatılıyor…
+Left Watch Together room	Birlikte İzle odasından ayrıldınız
+Let torrents ask your router to forward a port (UPnP / NAT-PMP). Can find more peers, but exposes this device to incoming connections	Torrentlerin yönlendiricinizden port yönlendirmesi istemesine izin ver (UPnP / NAT-PMP). Daha çok eş bulabilir, ancak bu cihazı gelen bağlantılara açar
+Letterboxd connected	Letterboxd bağlandı
+Letterboxd username (public profile)	Letterboxd kullanıcı adı (herkese açık profil)
+Library - Movies	Kütüphane - Filmler
+Library - Series	Kütüphane - Diziler
+Lighting	Işık
+Lightsabers	Işın kılıçları
+Lightweight ArtCNN C4F16 neural upscaler tuned for mobile & TV GPUs.	Mobil ve TV GPU'ları için ayarlanmış hafif ArtCNN C4F16 sinirsel yükseltici.
+Link	Bağlantı
+Live	Canlı
+Live (auto)	Canlı (otomatik)
+Live HLS Test	Canlı HLS testi
+Live TV channels on CosmiStream	CosmiStream'de canlı TV kanalları
+Loading	Yükleniyor
+Loading EPG…	EPG yükleniyor…
+Loading add-on manifest…	Eklenti bildirimi yükleniyor…
+Loading catalog from Cinemeta…	Katalog Cinemeta'dan yükleniyor…
+Loading categories…	Kategoriler yükleniyor…
+Loading channels…	Kanallar yükleniyor…
+Loading channel…	Kanal yükleniyor…
+Loading countries…	Ülkeler yükleniyor…
+Loading libraries…	Kütüphaneler yükleniyor…
+Loading playlist…	Oynatma listesi yükleniyor…
+Loading plugins from your repositories…	Eklentiler depolarınızdan yükleniyor…
+Loading popular titles from Cinemeta…	Popüler yapımlar Cinemeta'dan yükleniyor…
+Loading seasons…	Sezonlar yükleniyor…
+Loading subtitle…	Altyazı yükleniyor…
+Loading tracks…	Parçalar yükleniyor…
+Loading video…	Video yükleniyor…
+Loading your Jellyfin library…	Jellyfin kütüphaneniz yükleniyor…
+Local	Yerel
+Local file	Yerel dosya
+Long-press a video (or use the button on its page) to save it for later.	Bir videoyu daha sonra kaydetmek için uzun basın (veya sayfasındaki düğmeyi kullanın).
+Look for new episodes and releases right away	Yeni bölümleri ve çıkışları hemen ara
+Look for new releases when the app launches	Uygulama açılırken yeni sürümleri ara
+Looking for official uploads on YouTube…	YouTube'da resmi yüklemeler aranıyor…
+M3U Playlist URL	M3U Oynatma Listesi URL'si
+MDBList and ratings	MDBList ve puanlar
+MDBList connected	MDBList bağlandı
+MDBList ratings	MDBList puanları
+Magnet link	Magnet bağlantısı
+Mark as watched	İzlendi olarak işaretle
+Mark ep.	Böl. işaretle
+Mark season watched	Sezonu izlendi işaretle
+Mark watched	İzlendi işaretle
+Marked unwatched	İzlenmedi olarak işaretlendi
+Marked unwatched (synced to Trakt)	İzlenmedi olarak işaretlendi (Trakt ile eşitlendi)
+Marked watched	İzlendi olarak işaretlendi
+Marked watched (synced to Trakt)	İzlendi olarak işaretlendi (Trakt ile eşitlendi)
+Maximum Sony XR-style detail: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos & deband.	En yüksek Sony XR tarzı detay: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos ve band giderme.
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	Torrent yayın önbelleği ve mpv ileri okuma tamponu için en yüksek disk payı
+Maximum simultaneous peer connections for Custom torrent profile	Özel torrent profili için en fazla eşzamanlı eş bağlantısı
+Media Server	Medya sunucusu
+MediaTracker connected	MediaTracker bağlandı
+Meh	Fena değil
+Metadata language	Üst veri dili
+Metadata overrides cleared	Üst veri geçersiz kılmaları temizlendi
+Missing video URL	Video URL'si eksik
+Mobile layout	Mobil düzen
+Modern CNN neural luma upscaler (ArtCNN C4F32); sharper and cleaner than FSRCNNX.	Modern CNN tabanlı sinirsel parlaklık yükseltici (ArtCNN C4F32); FSRCNNX'ten daha keskin ve temiz.
+Monolith	Monolit
+Montenegrin	Karadağca
+Moon	Ay
+Move to Movies	Filmler'e taşı
+Move up	Yukarı taşı
+Moved to Movies/CosmiStream	Movies/CosmiStream klasörüne taşındı
+Movie releases	Film çıkışları
+Movie · release	Film · çıkış
+Movies & shows	Filmler ve diziler
+Movies, TV shows & anime tracker with PIN sign-in, history & scrobbling	PIN ile girişli, geçmiş ve scrobble destekli film, dizi ve anime takipçisi
+Moving to Movies needs Android 10 or newer	Filmler'e taşımak için Android 10 veya üzeri gerekir
+Multi-language subtitles for movies and TV shows.	Film ve diziler için çok dilli altyazılar.
+Music: non-music section	Müzik: müzik dışı bölüm
+N episodes	N bölüm
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl).	NVIDIA'nın resmi uzamsal yükseltici ve yönlü keskinleştiricisi (NVScaler.glsl).
+Name can't be empty	Ad boş olamaz
+Name contains characters that aren't allowed	Ad izin verilmeyen karakterler içeriyor
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	Doğal HDR10/DV/HLG çıkışı, HDR10 yedeği veya SDR ton eşleme
+Network error	Ağ hatası
+Neural Upscaler (ArtCNN HQ)	Sinirsel Yükseltici (ArtCNN HQ)
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for live-action; light GPU load.	Gerçek görüntülü yapımlar için sinir ağı tabanlı 2x parlaklık yükseltici (FSRCNNX 8-0-4-1); GPU yükü düşük.
+Never	Hiçbir zaman
+New	Yeni
+New episodes	Yeni bölümler
+New episodes of followed series, and followed movies when they come out	Takip edilen dizilerin yeni bölümleri ve takip edilen filmler çıktığında
+New episodes of series you follow	Takip ettiğiniz dizilerin yeni bölümleri
+News	Haberler
+News, Sports…	Haber, Spor…
+News, movies, kids, music, sports…	Haber, film, çocuk, müzik, spor…
+Next	Sonraki
+Next CH ›	Sonraki KN ›
+Next channel	Sonraki kanal
+Next photo	Sonraki fotoğraf
+Next track	Sonraki parça
+Next: 	Sonraki: 
+NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. 	NextPush…) bildirimleri iletir, bunları da kendi barındırdığınız küçük bir sunucu olan CosmiStream bildirimcisi gönderir. 
+No Trakt API app is configured	Trakt API uygulaması yapılandırılmamış
+No Trakt API app is configured.	Yapılandırılmış bir Trakt API uygulaması yok.
+No URL	URL yok
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush 	UnifiedPush dağıtıcısı bulunamadı. Sunup, ntfy veya NextPush gibi birini kurun 
+No YouTube channels found in that file	Bu dosyada YouTube kanalı bulunamadı
+No backup snapshots yet — tap Backup now to create one.	Henüz yedek anlık görüntüsü yok — oluşturmak için Şimdi yedekle'ye dokunun.
+No caching	Önbellek yok
+No channels listed here.	Burada listelenen kanal yok.
+No episode list available for this series.	Bu dizi için bölüm listesi yok.
+No episodes in this season.	Bu sezonda bölüm yok.
+No internet connection	İnternet bağlantısı yok
+No libraries on this server.	Bu sunucuda kütüphane yok.
+No limit	Sınır yok
+No local backup snapshots yet	Henüz yerel yedek anlık görüntüsü yok
+No matching EPG entries for this channel	Bu kanal için eşleşen EPG girdisi yok
+No notifier connected:	Bağlı bildirim sunucusu yok:
+No peers	Eş yok
+No playable stream was found for this video	Bu video için oynatılabilir yayın bulunamadı
+No recent uploads.	Yakın zamanda yüklenen yok.
+No results.	Sonuç yok.
+No subscriptions yet. Subscribe on a channel page, or import them from NewPipe, LibreTube or Google Takeout (Library → Import).	Henüz abonelik yok. Bir kanal sayfasından abone olun veya NewPipe, LibreTube ya da Google Takeout'tan içe aktarın (Kütüphane → İçe aktar).
+No subtitle add-ons enabled (Settings → Player)	Etkin altyazı eklentisi yok (Ayarlar → Oynatıcı)
+No watch history yet. Connect a tracker in Settings → Trackers, or mark titles watched.	Henüz izleme geçmişi yok. Ayarlar → Takipçiler bölümünden bir takipçi bağlayın veya yapımları izlendi olarak işaretleyin.
+None	Yok
+None found	Bulunamadı
+Northern Sami	Kuzey Samice
+Not a Trakt sign-in link	Trakt oturum açma bağlantısı değil
+Not approved yet — try again	Henüz onaylanmadı — tekrar deneyin
+Not found on the Jellyfin server (HTTP 404)	Jellyfin sunucusunda bulunamadı (HTTP 404)
+Not set	Ayarlanmadı
+Not signed in to Jellyfin	Jellyfin'de oturum açılmadı
+Not signed in to Trakt	Trakt'te oturum açılmadı
+Nothing here	Burada bir şey yok
+Nothing here.	Burada bir şey yok.
+Nothing to choose here.	Burada seçilecek bir şey yok.
+Nothing to delete	Silinecek bir şey yok
+Nothing to play yet	Henüz oynatılacak bir şey yok
+Nothing trending in your region right now.	Bölgenizde şu anda öne çıkan bir şey yok.
+Notification permission revoked	Bildirim izni geri alındı
+Notifications are blocked. Allow them in Android settings to get release alerts.	Bildirimler engellenmiş. Çıkış uyarıları almak için Android ayarlarından izin verin.
+Notifier error	Bildirim sunucusu hatası
+Notify me	Bana haber ver
+Nov	Kas
+Now: 	Şimdi: 
+Oct	Eki
+Off (Default)	Kapalı (Varsayılan)
+On GrapheneOS: open App info → CosmiStream → Exploit protection → enable 	GrapheneOS'ta: Uygulama bilgisi → CosmiStream → Exploit protection → şunu etkinleştirin: 
+On startup	Açılışta
+On · checked on this device	Açık · bu cihazda denetleniyor
+Ongoing downloads	Süren indirmeler
+Online subtitles	Çevrimiçi altyazılar
+Online subtitles listed per language in the player	Çevrimiçi altyazılar oynatıcıda dile göre listelenir
+Only add playlists of channels you're allowed to watch. Streams play directly from their source.	Yalnızca izleme hakkınız olan kanalların oynatma listelerini ekleyin. Yayınlar doğrudan kaynağından oynatılır.
+Only add repositories and add-ons from sources you trust.	Yalnızca güvendiğiniz kaynaklardan depo ve eklenti ekleyin.
+Only continue if you trust this source. The server will see your IP address.	Yalnızca bu kaynağa güveniyorsanız devam edin. Sunucu IP adresinizi görecek.
+Only download videos you're allowed to keep (your own uploads, or what the channel permits).	Yalnızca saklamanıza izin verilen videoları indirin (kendi yüklemeleriniz veya kanalın izin verdikleri).
+Only restore backups you made yourself or fully trust.	Yalnızca kendi aldığınız veya tamamen güvendiğiniz yedekleri geri yükleyin.
+Open	Aç
+Open Releases	Sürümleri Aç
+Open Settings	Ayarları Aç
+Open Web	Açık Web
+Open a video file	Bir video dosyası aç
+Open details	Ayrıntıları aç
+Open here	Burada aç
+Open router ports	Yönlendirici portlarını aç
+Open simkl.com/pin	simkl.com/pin adresini aç
+Open trakt.tv	trakt.tv'yi aç
+Open your distributor app and finish its setup (e.g. sign in), then connect again	Dağıtıcı uygulamanızı açıp kurulumunu tamamlayın (ör. oturum açın), sonra yeniden bağlanın
+Opening stream…	Yayın açılıyor…
+Opens trakt.tv in your browser and comes back here.	trakt.tv'yi tarayıcınızda açar ve buraya geri döner.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Sıkıştırma kusurları olan çoğu 1080p anime için optimize edilmiştir; GPU yükü düşük.
+Optional API Token	İsteğe bağlı API Belirteci
+Optional Bearer Token	İsteğe bağlı Bearer Belirteci
+Optional Server URL (for GraphQL history)	İsteğe bağlı Sunucu URL'si (GraphQL geçmişi için)
+Or existing JWT token	Veya mevcut JWT belirteci
+Others wait in the queue	Diğerleri sırada bekler
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Çok kanallı sesi (5.1 / 7.1) stereoya indirmeden olduğu gibi aktar
+Password	Parola
+Password (exchanged for token, never stored)	Parola (belirteçle değiştirilir, asla saklanmaz)
+Paste a CloudStream repository link first	Önce bir CloudStream deposu bağlantısı yapıştırın
+Pause all	Tümünü duraklat
+Pause downloads on mobile data and metered networks	Mobil veride ve sınırlı ağlarda indirmeleri duraklat
+Peers	Eşler
+Personal MDBList API Key	Kişisel MDBList API Anahtarı
+Pick an episode	Bir bölüm seçin
+Pick who's watching on this device	Bu cihazda kimin izlediğini seçin
+Planet	Gezegen
+Play / pause	Oynat / duraklat
+Play Next	Sıradakini oynat
+Play all	Tümünü oynat
+Play next	Sonrakini oynat
+Play now	Şimdi oynat
+Play the next video in the queue or the first related one	Kuyruktaki sonraki videoyu veya ilgili ilk videoyu oynat
+Play this link?	Bu bağlantı oynatılsın mı?
+Playback stopped unexpectedly	Oynatma beklenmedik şekilde durdu
+Playlist	Oynatma listesi
+Playlist & TV Guide (EPG)	Oynatma Listesi ve TV Rehberi (EPG)
+Playlists	Oynatma listeleri
+Pluto TV didn't start a session	Pluto TV oturum başlatmadı
+Pluto TV has no channels for your region	Pluto TV'nin bölgeniz için kanalı yok
+Pluto TV is free and ad-supported; its channel line-up depends on the country you're in.	Pluto TV ücretsiz ve reklam destekli; kanal listesi bulunduğunuz ülkeye göre değişir.
+Podcasts	Podcast'ler
+Poor	Zayıf
+Popular movies on CosmiStream	CosmiStream'de popüler filmler
+Popular series on CosmiStream	CosmiStream'de popüler diziler
+Portuguese (Brazil)	Portekizce (Brezilya)
+Posted by this device	Bu cihaz tarafından gönderildi
+Posting failed	Gönderilemedi
+Preferred subtitle languages	Tercih edilen altyazı dilleri
+Preparing playback…	Oynatma hazırlanıyor…
+Preparing…	Hazırlanıyor…
+Preview / recap	Önizleme / özet
+Previous channel	Önceki kanal
+Previous photo	Önceki fotoğraf
+Previous track	Önceki parça
+Production	Yapım
+Provide a Ryot Sink Webhook URL, or Server URL + API Token	Bir Ryot Sink Webhook URL'si veya Sunucu URL'si + API Belirteci girin
+Provides: 	Sağladıkları: 
+Push distributor	Push dağıtıcı
+Push isn't working yet, so	Push henüz çalışmıyor, bu yüzden
+Push via your notifier	Bildirim sunucunuz üzerinden push
+QR code of the Trakt sign-in link	Trakt giriş bağlantısının QR kodu
+Quality	Kalite
+Queued	Sırada
+Random	Rastgele
+Rate 	Puanla 
+Rating	Puan
+Re-checked streaming server status	Yayın sunucusu durumu yeniden denetlendi
+Ready	Hazır
+Ready to Install	Yüklemeye Hazır
+Redirect without Location	Location olmadan yönlendirme
+Redirected to an unsupported address	Desteklenmeyen bir adrese yönlendirildi
+Refreshing…	Yenileniyor…
+Refuse servers that can't encrypt the connection. syncplay.pl supports TLS; older self-hosted servers may not	Bağlantıyı şifreleyemeyen sunucuları reddet. syncplay.pl TLS'yi destekler; eski kendi kendine barındırılan sunucular desteklemeyebilir
+Region-locked channels only work inside their country.	Bölge kısıtlı kanallar yalnızca kendi ülkelerinde çalışır.
+Release notifications are working.	Yayın bildirimleri çalışıyor.
+Reload	Yeniden yükle
+Remember watched videos and resume positions on this device	İzlenen videoları ve kaldığınız yerleri bu cihazda hatırla
+Remove CosmiStream from your UnifiedPush distributor	CosmiStream'i UnifiedPush dağıtıcınızdan kaldırın
+Remove from Downloads?	İndirmelerden kaldırılsın mı?
+Remove from Watch later	Daha sonra izle'den kaldır
+Remove rating	Puanı kaldır
+Remove this device from the notifier and use local checks	Bu cihazı bildirim sunucusundan kaldırın ve yerel denetimleri kullanın
+Removed from Watch later	Daha sonra izle'den kaldırıldı
+Removes downloaded files from this device	İndirilen dosyaları bu cihazdan kaldırır
+Replicates Sony XR Clear Image: ArtCNN C4F16 + Adaptive-Sharpen (no halos) + deband.	Sony XR Clear Image'ı taklit eder: ArtCNN C4F16 + Adaptive-Sharpen (halesiz) + band giderme.
+Require encryption (TLS)	Şifrelemeyi zorunlu kıl (TLS)
+Reset to default	Varsayılana sıfırla
+Response exceeded size limit	Yanıt boyut sınırını aştı
+Response exceeds size limit	Yanıt boyut sınırını aşıyor
+Response too large	Yanıt çok büyük
+Restore auto-backup	Otomatik yedeği geri yükle
+Restore snapshot	Anlık görüntüyü geri yükle
+Resume points and next episodes from Trakt	Trakt'tan devam noktaları ve sonraki bölümler
+Retrying…	Yeniden deneniyor…
+Rocket	Roket
+Room Name	Oda Adı
+Room name	Oda adı
+Ryot rejected the API token	Ryot API belirtecini reddetti
+Ryot returned no data	Ryot veri döndürmedi
+Ryot saved	Ryot kaydedildi
+SRT, ASS or VTT from this device	Bu cihazdan SRT, ASS veya VTT
+Sample	Örnek
+Satellite	Uydu
+Save & Load	Kaydet ve Yükle
+Saved to Watch later	Daha sonra izle'ye kaydedildi
+Saving downloads failed	İndirmeler kaydedilemedi
+Scan a QR code with your phone, approve, and type the code Trakt shows.	Telefonunuzla bir QR kodu tarayın, onaylayın ve Trakt'ın gösterdiği kodu yazın.
+Scan with your phone, or open this link on any device, and approve CosmiStream. 	Telefonunuzla tarayın veya bu bağlantıyı herhangi bir cihazda açıp CosmiStream'i onaylayın. 
+Sci-Fi	Bilim kurgu
+Scrobbling, watched history, watchlist and Up next. 	Scrobble, izleme geçmişi, izleme listesi ve Sıradaki. 
+Search YouTube	YouTube'da ara
+Search channels	Kanallarda ara
+Search failed	Arama başarısız
+Search history cleared	Arama geçmişi temizlendi
+Search movies and series	Film ve dizi arayın
+Search movies, series and your Jellyfin	Film, dizi ve Jellyfin'inizde arayın
+Search unavailable	Arama kullanılamıyor
+Search, trending, subscriptions — no ads, SponsorBlock	Arama, trendler, abonelikler — reklamsız, SponsorBlock
+Searching Cinemeta…	Cinemeta'da aranıyor…
+Searching subtitle add-ons…	Altyazı eklentileri aranıyor…
+Searching your Jellyfin…	Jellyfin'iniz aranıyor…
+Season	Sezon
+Seconds before automatically playing the next episode	Sonraki bölümün otomatik oynatılmasından önceki saniye
+Seed after download	İndirmeden sonra tohumla
+Seeding	Tohumlanıyor
+Seek	Sar
+Selected ZIP file is empty	Seçilen ZIP dosyası boş
+Send a generic name instead of the movie or episode title to the server and room	Sunucuya ve odaya film veya bölüm adı yerine genel bir ad gönder
+Sending…	Gönderiliyor…
+Sent by your notifier through UnifiedPush	Bildirim sunucunuz tarafından UnifiedPush ile gönderildi
+Sep	Eyl
+Series · new episodes	Dizi · yeni bölümler
+Server (syncplay.pl:8999)	Sunucu (syncplay.pl:8999)
+Server Password (optional)	Sunucu Parolası (isteğe bağlı)
+Server not found. Check the address.	Sunucu bulunamadı. Adresi kontrol edin.
+Server password (optional)	Sunucu parolası (isteğe bağlı)
+Server refused to resume (HTTP 416)	Sunucu devam etmeyi reddetti (HTTP 416)
+Server sent a partial response without a valid Content-Range	Sunucu geçerli bir Content-Range olmadan kısmi yanıt gönderdi
+Set up XMLTV EPG	XMLTV EPG'yi ayarla
+Shader exceeds size limit	Gölgelendirici boyut sınırını aşıyor
+Show a link and QR code, then type the code Trakt gives you	Bir bağlantı ve QR kodu gösterin, sonra Trakt'ın verdiği kodu yazın
+Show a skip button	Atla düğmesi göster
+Show button	Düğmeyi göster
+Show estimated dislikes (returnyoutubedislike.com)	Tahmini beğenmeme sayısını göster (returnyoutubedislike.com)
+Show less	Daha az göster
+Show more	Daha fazla göster
+Show the Up Next countdown when credits start	Jenerik başlayınca Sıradaki geri sayımını göster
+Shuffle	Karıştır
+Sign in with Trakt	Trakt ile giriş yap
+Sign out and forget this server on this device	Çıkış yapın ve bu sunucuyu bu cihazdan unutun
+Sign out and revoke CosmiStream's access	Oturumu kapatın ve CosmiStream'in erişimini iptal edin
+Sign-in was declined on Trakt.	Oturum açma Trakt'te reddedildi.
+Signing in…	Giriş yapılıyor…
+Simkl App Client ID	Simkl Uygulama İstemci Kimliği
+Simkl connected	Simkl bağlandı
+Simkl error	Simkl hatası
+Simkl rejected the token	Simkl belirteci reddetti
+Simkl returned no PIN	Simkl PIN döndürmedi
+Site · channel	Site · kanal
+Skip automatically	Otomatik atla
+Skip sponsors and other segments	Sponsorları ve diğer bölümleri atla
+Soft	Yumuşak
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Temiz/yumuşak anime (720p/1080p) için az halkalanmalı daha yumuşak onarım.
+Software (CPU)	Yazılım (CPU)
+Sony Reality Creation (Balanced)	Sony Reality Creation (Dengeli)
+Sony Reality Creation (Cinema HQ)	Sony Reality Creation (Sinema HQ)
+Sound	Ses
+Source name	Kaynak adı
+Spanish (Latin America)	İspanyolca (Latin Amerika)
+Speed	Hız
+Split TLS hello for CloudStream sites	CloudStream siteleri için TLS hello'yu böl
+Star Shield	Yıldız Kalkanı
+Star channels to keep them here	Kanalları burada tutmak için yıldızlayın
+Starred	Yıldızlılar
+Stars	Yıldızlar
+Starship	Yıldız gemisi
+Starting yt-dlp…	yt-dlp başlatılıyor…
+Starting…	Başlatılıyor…
+Status	Durum
+Still no distributor found	Hâlâ dağıtıcı bulunamadı
+Stop	Durdur
+Stop seeding	Tohumlamayı durdur
+Stop watching	İzlemeyi bırak
+Stopped	Durduruldu
+Storage permission is needed to see files in Downloads & USB storage.	İndirilenler ve USB depolamadaki dosyaları görmek için depolama izni gerekir.
+Store it somewhere private and don't share it.	Güvenli bir yerde saklayın ve paylaşmayın.
+Stream link	Yayın bağlantısı
+Streaming quality	Yayın kalitesi
+Stretch	Uzat
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Net detay için 1:1 özgün çözünürlükte daha güçlü, kontrasta uyumlu keskinleştirme.
+Subscribe	Abone ol
+Subscribed	Abone olundu
+Subscriptions	Abonelikler
+Subscriptions exported (NewPipe format)	Abonelikler dışa aktarıldı (NewPipe biçimi)
+Subscriptions, SponsorBlock, Return YouTube Dislike and yt-dlp downloads	Abonelikler, SponsorBlock, Return YouTube Dislike ve yt-dlp indirmeleri
+Subtitle	Altyazı
+Subtitles earlier (−100 ms)	Altyazılar daha erken (−100 ms)
+Sun	Güneş
+SuperCartoons has no video for this cartoon.	SuperCartoons'ta bu çizgi film için video yok.
+Switching to original quality…	Orijinal kaliteye geçiliyor…
+Sync play, pause and seek with friends on PC or Android/TV.	Oynatma, duraklatma ve sarmayı PC veya Android/TV'deki arkadaşlarınızla eşitleyin.
+Sync your public Letterboxd diary RSS feed by username into Library	Herkese açık Letterboxd günlük RSS akışınızı kullanıcı adıyla Kütüphane'ye eşitleyin
+Syncing trackers…	Takipçiler eşitleniyor…
+Syncing with Trakt…	Trakt ile eşitleniyor…
+Syncplay Server	Syncplay Sunucusu
+Syncplay rooms across PC, Android & TV	PC, Android ve TV arasında Syncplay odaları
+Syncplay server (syncplay.pl:8999)	Syncplay sunucusu (syncplay.pl:8999)
+Syncs your public Letterboxd diary RSS feed into Library.	Herkese açık Letterboxd günlük RSS akışınızı Kütüphane'ye eşitler.
+TMDB API Key	TMDB API anahtarı
+TMDB API Key or Read Access Token	TMDB API anahtarı veya okuma erişim jetonu
+TV Guide (XMLTV EPG)	TV Rehberi (XMLTV EPG)
+TV layout	TV düzeni
+Tap a profile to change its photo, name or colour	Fotoğrafını, adını veya rengini değiştirmek için bir profile dokunun
+Tell Trakt what you're watching (movies and episodes with an IMDb id)	Trakt'a ne izlediğinizi bildirin (IMDb kimliği olan film ve bölümler)
+Terrible	Berbat
+Test channel and your M3U playlist	Test kanalı ve M3U oynatma listeniz
+Test notifications from Settings	Ayarlar'dan test bildirimleri
+Test sent. It should appear in a few seconds.	Test gönderildi. Birkaç saniye içinde görünmeli.
+Test stream	Test yayını
+Testing…	Test ediliyor…
+Text too long for a QR code	Metin QR kodu için çok uzun
+That add-on is already installed.	Bu eklenti zaten yüklü.
+That address doesn't look like a CosmiStream notifier	Bu adres bir CosmiStream bildirim sunucusuna benzemiyor
+That address doesn't look like a Jellyfin server	Bu adres bir Jellyfin sunucusuna benzemiyor
+That isn't an IMDb id (tt…)	Bu bir IMDb kimliği değil (tt…)
+That server address isn't valid	Bu sunucu adresi geçerli değil
+The Abyss player returned no MP4 sources.	Abyss oynatıcısı MP4 kaynağı döndürmedi.
+The Abyss player returned no playable source.	Abyss oynatıcısı oynatılabilir kaynak döndürmedi.
+The Chromecast couldn't play this stream	Chromecast bu yayını oynatamadı
+The Chromecast couldn't play this stream (format or codec not supported)	Chromecast bu yayını oynatamadı (biçim veya codec desteklenmiyor)
+The Chromecast couldn't start its media player	Chromecast medya oynatıcısını başlatamadı
+The Chromecast didn't answer	Chromecast yanıt vermedi
+The Chromecast didn't start its media player	Chromecast medya oynatıcısını başlatmadı
+The Chromecast didn't start playback	Chromecast oynatmayı başlatmadı
+The distributor couldn't reach its push server; it retries when online	Dağıtıcı anlık bildirim sunucusuna ulaşamadı; çevrimiçi olunca yeniden dener
+The distributor needs a VAPID key; tap Register again	Dağıtıcı bir VAPID anahtarı gerektiriyor; Kaydol'a yeniden dokunun
+The download isn't finished	İndirme bitmedi
+The download was cut short; try again	İndirme yarıda kesildi; yeniden deneyin
+The downloaded file is missing	İndirilen dosya bulunamadı
+The file is missing	Dosya bulunamadı
+The file is too large to open on this device	Dosya bu cihazda açılamayacak kadar büyük
+The file isn't available on the server (HTTP 404)	Dosya sunucuda yok (HTTP 404)
+The file stays in your Movies folder.	Dosya Filmler klasörünüzde kalır.
+The files themselves aren't touched.	Dosyaların kendisine dokunulmaz.
+The notifier didn't answer in time	Bildirim sunucusu zamanında yanıt vermedi
+The notifier rejected the access token	Bildirim sunucusu erişim belirtecini reddetti
+The notifier reported an error	Bildirim sunucusu bir hata bildirdi
+The notifier sent no VAPID key	Bildirim sunucusu VAPID anahtarı göndermedi
+The notifier's response is too large	Bildirim sunucusunun yanıtı çok büyük
+The official add-on for movie and series catalogs.	Film ve dizi katalogları için resmi eklenti.
+The receiver couldn't play this stream	Alıcı bu yayını oynatamadı
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	Sürüm imzası (SHA256SUMS.sig) geçersiz; bu güncelleme kurulmuyor.
+The request timed out	İstek zaman aşımına uğradı
+The server didn't offer a transcoded stream (is transcoding allowed for this user?)	Sunucu dönüştürülmüş bir yayın sunmadı (bu kullanıcı için dönüştürmeye izin var mı?)
+The server didn't respond in time	Sunucu zamanında yanıt vermedi
+The server rejected the saved sign-in (password changed or session revoked). Disconnect, then sign in again.	Sunucu kayıtlı girişi reddetti (parola değişmiş veya oturum iptal edilmiş olabilir). Bağlantıyı kesin, ardından yeniden giriş yapın.
+The token stays on this device and isn't backed up.	Jeton bu cihazda kalır ve yedeklenmez.
+The torrent stopped unexpectedly	Torrent beklenmedik şekilde durdu
+These repositories list no plugins.	Bu depolarda eklenti yok.
+This ZIP does not contain a Kodi addon.xml file	Bu ZIP bir Kodi addon.xml dosyası içermiyor
+This album has no tracks.	Bu albümde parça yok.
+This file is not a valid CosmiStream backup.	Bu dosya geçerli bir CosmiStream yedeği değil.
+This item has no playable media on the server.	Bu öğenin sunucuda oynatılabilir medyası yok.
+This library has no movies or series.	Bu kütüphanede film veya dizi yok.
+This playlist is empty.	Bu oynatma listesi boş.
+This release has no SHA256SUMS.sig; refusing to install it automatically.	Bu sürümde SHA256SUMS.sig yok; otomatik olarak kurulmuyor.
+This release has no SHA256SUMS; refusing to install it automatically. Download it from the releases page.	Bu sürümde SHA256SUMS yok; otomatik olarak kurulmuyor. Sürümler sayfasından indirin.
+This removes every saved title. It can't be undone.	Kayıtlı tüm yapımlar kaldırılır. Bu işlem geri alınamaz.
+This replaces your current local library, profiles, themes, add-ons and settings.	Bu işlem mevcut yerel kütüphanenizin, profillerinizin, temalarınızın, eklentilerinizin ve ayarlarınızın yerine geçer.
+This server doesn't offer encryption (TLS), which you required in Watch Together settings	Bu sunucu, Birlikte İzle ayarlarında zorunlu kıldığınız şifrelemeyi (TLS) sunmuyor
+This sign-in has expired. Start signing in again.	Bu oturum açma işleminin süresi doldu. Oturum açmayı yeniden başlatın.
+This sign-in link doesn't match the sign-in started here. Start again.	Bu oturum açma bağlantısı burada başlatılan işlemle eşleşmiyor. Yeniden başlatın.
+This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, 	Bu yayın bir torrentten geliyor. Oynatılırken (veya indirilirken) cihazınız diğer eşlerden indirir ve onlara yükler; 
+This stream is a live / adaptive playlist and can't be saved as a file	Bu yayın canlı / uyarlanabilir bir çalma listesi; dosya olarak kaydedilemez
+This title is on Google Drive, which CosmiStream for Android can't play yet.	Bu yapım Google Drive'da; Android için CosmiStream henüz bunu oynatamıyor.
+This user isn't allowed to download from the server	Bu kullanıcının sunucudan indirme izni yok
+This user isn't allowed to sign in	Bu kullanıcının oturum açma izni yok
+This video is age-restricted and can't be played without signing in	Bu videoda yaş sınırı var ve oturum açmadan oynatılamaz
+This video is for paying members only	Bu video yalnızca ücretli üyelere özel
+This video isn't available	Bu video kullanılamıyor
+This video isn't available in your country	Bu video ülkenizde kullanılamıyor
+Time Machine	Zaman Makinesi
+Titles, synopses and artwork	Başlıklar, özetler ve görseller
+Too many redirects	Çok fazla yönlendirme
+Top rated	En yüksek puanlılar
+Torrent failed	Torrent başarısız
+Torrent health	Torrent durumu
+Torrent streaming	Torrent yayını
+Track 2	Parça 2
+Trakt account connected	Trakt hesabı bağlandı
+Trakt asks to slow down; trying again later	Trakt yavaşlamamızı istiyor; daha sonra yeniden denenecek
+Trakt can't be reached (offline?)	Trakt'e ulaşılamıyor (çevrimdışı mısınız?)
+Trakt connected	Trakt bağlandı
+Trakt didn't accept that code (it may be used or expired). Start again.	Trakt bu kodu kabul etmedi (kullanılmış ya da süresi dolmuş olabilir). Yeniden başlatın.
+Trakt didn't send a sign-in code.	Trakt bir oturum açma kodu göndermedi.
+Trakt sent an unexpected answer. Try again.	Trakt beklenmeyen bir yanıt gönderdi. Yeniden deneyin.
+Trakt sent an unexpected token answer	Trakt beklenmeyen bir belirteç yanıtı gönderdi
+Trakt then shows a code: type it below.	Trakt ardından bir kod gösterir: aşağıya yazın.
+Transcode	Dönüştür
+Transcoded at full quality (direct play failed)	Tam kalitede dönüştürüldü (doğrudan oynatma başarısız oldu)
+Transcoded by the server	Sunucu tarafından dönüştürüldü
+Trending	Öne çıkanlar
+Try a different type or clear the filters.	Farklı bir tür deneyin veya filtreleri temizleyin.
+Turn on captions in your language when the channel provides them	Kanal sağlıyorsa altyazıları kendi dilinizde aç
+Turn on release notifications to get alerts.	Uyarı almak için çıkış bildirimlerini açın.
+Twin Suns	İkiz Güneşler
+Type the code Trakt shows after you approve CosmiStream.	CosmiStream'i onayladıktan sonra Trakt'ın gösterdiği kodu yazın.
+Ultra Fast	Ultra hızlı
+Uncompressed XMLTV guide exceeds 2 GB	Açılmış XMLTV rehberi 2 GB'ı aşıyor
+Uncompressed ZIP exceeds limit	Açılmış ZIP sınırı aşıyor
+Unencrypted connection	Şifrelenmemiş bağlantı
+Unencrypted notifier address	Şifrelenmemiş bildirim sunucusu adresi
+Unexpected Kodi addons.xml	Beklenmeyen Kodi addons.xml
+Unexpected catalog format	Beklenmeyen katalog biçimi
+Unexpected response	Beklenmeyen yanıt
+Unexpected response from the Jellyfin server	Jellyfin sunucusundan beklenmeyen yanıt
+Unfollow	Takibi bırak
+Unknown	Bilinmiyor
+Unlimited	Sınırsız
+Unpaid / self promotion	Ücretsiz / kendi tanıtımı
+Unsubscribe	Abonelikten çık
+Unsubscribe?	Abonelikten çıkılsın mı?
+Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	Bir bildirimci bağlanana kadar CosmiStream, yeni sürümleri bu cihazda birkaç saatte bir denetler.
+Untitled	Adsız
+Up next	Sıradaki
+Up to date	Güncel
+Upcoming episodes of followed & popular series	Takip edilen ve popüler dizilerin yaklaşan bölümleri
+Upcoming movie releases on CosmiStream	CosmiStream'de yakında çıkacak filmler
+Update Failed	Güncelleme Başarısız
+Update Room	Odayı Güncelle
+Update yt-dlp	yt-dlp'yi güncelle
+Updating your feed…	Akışınız güncelleniyor…
+Updating…	Güncelleniyor…
+Uploaded M3U	Yüklenen M3U
+Uploaded XMLTV	Yüklenen XMLTV
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Gürültülü/düşük bit hızlı anime için büyütme + gürültü azaltma zinciri; hızlı ayar.
+Use GPU video decoding (MediaCodec) via libmpv or libVLC	libmpv veya libVLC ile GPU video çözmeyi (MediaCodec) kullan
+Use the default provider for every title	Her yapım için varsayılan sağlayıcıyı kullan
+Use the download button next to an add-on stream or on a Jellyfin movie or episode. Downloads continue in the background.	Bir eklenti yayınının yanındaki veya bir Jellyfin film ya da bölümündeki indirme düğmesini kullanın. İndirmeler arka planda devam eder.
+User-added HTTPS web source	Kullanıcının eklediği HTTPS web kaynağı
+Username	Kullanıcı adı
+Username is required	Kullanıcı adı gerekli
+Verifying release checksums…	Sürüm sağlama toplamları doğrulanıyor…
+Video container	Video kapsayıcısı
+Videos you watch show up here.	İzlediğiniz videolar burada görünür.
+Visual Effects	Görsel Efektler
+Waiting for Wi-Fi	Wi-Fi bekleniyor
+Waiting for a connection	Bağlantı bekleniyor
+Watch Live	Canlı İzle
+Watch Together (Syncplay)	Birlikte İzle (Syncplay)
+Watch Together auto-join disarmed	Birlikte İzle otomatik katılımı devre dışı
+Watch Together server reply too long	Birlikte İzle sunucu yanıtı çok uzun
+Watch Together: this server doesn't support encryption; room traffic is not encrypted	Birlikte İzle: bu sunucu şifrelemeyi desteklemiyor; oda trafiği şifrelenmiyor
+Watch history	İzleme geçmişi
+Watch history is paused (Settings).	İzleme geçmişi duraklatıldı (Ayarlar).
+Watch later	Daha sonra izle
+Watcharr connected	Watcharr bağlandı
+Watcharr didn't return the new entry	Watcharr yeni girdiyi döndürmedi
+Watcharr returned no token	Watcharr belirteç döndürmedi
+Watched. Mark as unwatched	İzlendi. İzlenmedi olarak işaretle
+Weak	Zayıf
+Weak sauce :(	Çok kötü :(
+Web Media	Web medyası
+Webhook URL	Webhook URL'si
+Webhook saved	Webhook kaydedildi
+Weekly	Haftalık
+What has been downloaded so far is deleted.	Şimdiye kadar indirilenler silinir.
+When a video has no subtitles in a preferred language, add the best online match	Videoda tercih edilen dilde altyazı yoksa en iyi çevrimiçi eşleşmeyi ekle
+Wi-Fi only	Yalnızca Wi-Fi
+Writing	Senaryo
+Wrong username or password	Kullanıcı adı veya parola hatalı
+XMLTV EPG Guide URL (.xml / .xml.gz)	XMLTV EPG rehberi adresi (.xml / .xml.gz)
+XMLTV file exceeds 512 MB	XMLTV dosyası 512 MB'ı aşıyor
+Yamtrack webhook saved	Yamtrack webhook'u kaydedildi
+You can also download directly from CodeFloe Releases.	CodeFloe Sürümler sayfasından doğrudan da indirebilirsiniz.
+You don't have an app that can do this	Bunu yapabilecek bir uygulamanız yok
+You're responsible for making sure you're allowed to watch it.	İzleme hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.
+YouTube asked for a captcha (too many requests)	YouTube captcha istedi (çok fazla istek)
+YouTube closed the connection early	YouTube bağlantıyı erken kapattı
+YouTube didn't return any trending videos	YouTube öne çıkan video döndürmedi
+YouTube episodes on Details	Ayrıntılar'da YouTube bölümleri
+YouTube error	YouTube hatası
+YouTube is rate-limiting requests from this network; try again later	YouTube bu ağdan gelen istekleri sınırlıyor; daha sonra tekrar deneyin
+Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.	Trakt oturumunuzun süresi doldu. Ayarlar → Senkronizasyon ve puanlar bölümünden yeniden oturum açın.
+Your own Trakt API app	Kendi Trakt API uygulamanız
+Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Parolanız yalnızca sunucunuza gönderilir ve saklanmaz; CosmiStream erişim jetonunu bu cihazda tutar.
+Your saved movies in CosmiStream Library	CosmiStream Kütüphanesi'nde kayıtlı filmleriniz
+Your saved series in CosmiStream Library	CosmiStream Kütüphanesi'nde kayıtlı dizileriniz
+ZIP file exceeds 64 MB limit	ZIP dosyası 64 MB sınırını aşıyor
+Zoom / crop	Yakınlaştır / kırp
+acting	oyunculuk
+art	sanat
+camera	kamera
+crew	ekip
+directing	yönetmenlik
+editing	kurgu
+production	yapım
+sound	ses
+writing	senaryo
+# Stream languages (StreamLanguages.kt)
+Filter streams by audio / subtitle language	Yayınları ses / altyazı diline göre süz
+dubbed	dublaj
+subtitles	altyazı
+Multi audio	Çoklu ses
+Unspecified	Belirtilmemiş
+Turkish	Türkçe
+Italian	İtalyanca
+Spanish	İspanyolca
+French	Fransızca
+German	Almanca
+Russian	Rusça
+Ukrainian	Ukraynaca
+Portuguese	Portekizce
+Hindi	Hintçe
+Japanese	Japonca
+Korean	Korece
+Chinese	Çince
+Arabic	Arapça
+Polish	Lehçe
+Dutch	Felemenkçe
+Hungarian	Macarca
+Czech	Çekçe
+Greek	Yunanca
+Hebrew	İbranice
+Persian	Farsça
+Swedish	İsveççe
+Vietnamese	Vietnamca
+Thai	Tayca
+Indonesian	Endonezce
+Norwegian	Norveççe
+Danish	Danca
+Finnish	Fince
+Romanian	Rumence
+Bulgarian	Bulgarca
+Serbian	Sırpça
+Croatian	Hırvatça
+Slovak	Slovakça
+Lithuanian	Litvanca
+Latvian	Letonca
+Estonian	Estonca
+Malay	Malayca
+Filipino	Filipince
+# Preferred audio languages (AudioLanguages.kt)
+Preferred Audio Languages	Tercih edilen ses dilleri
+Audio languages	Ses dilleri
+Preferred audio languages, first is chosen when a video has several	Tercih edilen ses dilleri; bir videoda birden çok varsa ilki seçilir
+None: each video starts in its default track (usually the original)	Yok: her video kendi varsayılan ses parçasıyla başlar (genellikle özgün)
+Use each video's default	Her videonun varsayılanını kullan
+In order:	Sırayla:
+Move down	Aşağı taşı
++ Add language	+ Dil ekle
+Device language, then English (default)	Cihaz dili, ardından İngilizce (varsayılan)
+Use device language, then English	Cihaz dilini, ardından İngilizceyi kullan
+Audio & Subtitles	Ses ve Altyazılar
+Audio and subtitle languages, and online subtitles from Stremio add-ons	Ses ve altyazı dilleri, Stremio eklentilerinden çevrimiçi altyazılar
+Preferred Subtitle Languages	Tercih edilen altyazı dilleri

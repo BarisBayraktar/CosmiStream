@@ -316,6 +316,10 @@ public final class CosmiStream {
   final LiveTv liveTv = new LiveTv(this, CONFIG_DIR);
   /** YouTube page, player context, downloads and the Details-page official-upload source (yt-dlp). */
   final YouTubeUi youtube = new YouTubeUi(this, CONFIG_DIR);
+  final FreeSitesUi documentaries = new FreeSitesUi(this, FreeSitesUi.Kind.DOCUMENTARIES);
+  final FreeSitesUi cartoons = new FreeSitesUi(this, FreeSitesUi.Kind.CARTOONS);
+  final TheaterUi theater = new TheaterUi(this);
+  final RadioUi radio = new RadioUi(this);
   /** Per-profile history of opened local files (Home "Local files" row, resume positions). */
   final LocalMedia localMedia = new LocalMedia(CONFIG_DIR);
   /** Default download folder; refined in the background from xdg-user-dir (XDG_VIDEOS_DIR). */
@@ -582,6 +586,20 @@ public final class CosmiStream {
     String safe = n.replaceAll("[^A-Za-z0-9_-]", "_");
     if (safe.length() > 40) safe = safe.substring(0, 40);
     return safe + "-" + String.format(Locale.ROOT, "%08x", n.hashCode());
+  }
+
+  /** This profile's radio favourites and recently played stations. */
+  Path radioFile() { return CONFIG_DIR.resolve("radio-" + profileFileKey(profile) + ".json"); }
+
+  /** Radio and Jellyfin music share the bottom bar: starting a station stops the music queue. */
+  void stopMusicForRadio() { jellyfin.music().stop(); }
+
+  /** This profile's saved / played Documentaries and Cartoons (see {@link FreeSitesLibrary}). */
+  Path freeSitesLibraryFile() { return CONFIG_DIR.resolve("freesites-" + profileFileKey(profile) + ".json"); }
+
+  /** Rebuilds the Library page if it is showing (after a Documentaries / Cartoons entry changed). */
+  void refreshLibraryPage() {
+    if ("Library".equals(activePage) && detailsItemId == null && !customPage) navigateTo("Library");
   }
 
   private static Path libraryFileFor(String profileName) { return CONFIG_DIR.resolve("library-" + profileFileKey(profileName) + ".txt"); }
@@ -1211,8 +1229,23 @@ public final class CosmiStream {
       });
       card.add(row);
     }
-    popup.add(card);
     Dimension ps = card.getPreferredSize();
+    // Long lists (languages, countries…) scroll inside the popup instead of running off the screen.
+    int maxRows = 12;
+    if (options.length > maxRows) {
+      int rowH = Theme.s(38);
+      JScrollPane sp = Theme.modernScroll(card, false);
+      sp.setBorder(BorderFactory.createEmptyBorder());
+      sp.getVerticalScrollBar().setUnitIncrement(rowH);
+      sp.setPreferredSize(new Dimension(Math.max(ps.width, width) + Theme.s(14), rowH * maxRows + Theme.s(12)));
+      popup.add(sp);
+      int selIdx = java.util.Arrays.asList(options).indexOf(selected);
+      if (selIdx > 3) {
+        SwingUtilities.invokeLater(() -> sp.getViewport().setViewPosition(new Point(0, Math.max(0, (selIdx - 3) * rowH))));
+      }
+    } else {
+      popup.add(card);
+    }
     int x = alignRight ? anchor.getWidth() - Math.max(ps.width, width) : 0;
     showRounded(popup, anchor, x, anchor.getHeight() + 6);
   }
@@ -2477,7 +2510,13 @@ public final class CosmiStream {
     mainArea.add(pageHost);
 
     shell.add(mainArea, BorderLayout.CENTER);
-    shell.add(jellyfin.music().bar(), BorderLayout.SOUTH);
+    // Now-playing bars (Jellyfin music, radio) stack at the bottom of the window.
+    JPanel nowPlaying = new JPanel();
+    nowPlaying.setOpaque(false);
+    nowPlaying.setLayout(new BoxLayout(nowPlaying, BoxLayout.Y_AXIS));
+    nowPlaying.add(jellyfin.music().bar());
+    nowPlaying.add(radio.bar());
+    shell.add(nowPlaying, BorderLayout.SOUTH);
 
     frame.setContentPane(shell);
     navigateTo(activePage);
@@ -2517,7 +2556,10 @@ public final class CosmiStream {
         {Theme.Icon.COMPASS, "Discover", "Discover"},
         {Theme.Icon.TV, "Live TV", "Live TV"},
         {Theme.Icon.LIBRARY, "Library", "Library"},
-        {Theme.Icon.PLAY_CIRCLE, "YouTube", "YouTube"},
+        {Theme.Icon.FILM, "Documentaries", "Documentaries"},
+        {Theme.Icon.SPARKLE, "Cartoons", "Cartoons"},
+        {Theme.Icon.MASKS, "Theater", "Theater"},
+        {Theme.Icon.RADIO, "Radio", "Radio"},
         {Theme.Icon.GEAR, "Settings", "Settings"}
     };
 
@@ -2796,7 +2838,10 @@ public final class CosmiStream {
         {Theme.Icon.CALENDAR, "Calendar"},
         {"Watch", null},
         {Theme.Icon.TV, "Live TV"},
-        {Theme.Icon.PLAY_CIRCLE, "YouTube"},
+        {Theme.Icon.FILM, "Documentaries"},
+        {Theme.Icon.SPARKLE, "Cartoons"},
+        {Theme.Icon.MASKS, "Theater"},
+        {Theme.Icon.RADIO, "Radio"},
         {Theme.Icon.USERS, "Watch Together"},
         {Theme.Icon.DOWNLOAD, "Downloads"},
     };
@@ -2958,7 +3003,7 @@ public final class CosmiStream {
         l.setBorder(Theme.pad(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "YouTube", "Watch Together", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "Documentaries", "Cartoons", "Theater", "Radio", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(I18n.t(tab), false);
         btn.setBorder(Theme.pad(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -3964,6 +4009,10 @@ public final class CosmiStream {
     putPage(buildCalendarPage(), "Calendar");
     putPage(buildIptvPage(), "Live TV");
     putPage(youtube.page(), "YouTube");
+    putPage(documentaries.page(), "Documentaries");
+    putPage(cartoons.page(), "Cartoons");
+    putPage(theater.page(), "Theater");
+    putPage(radio.page(), "Radio");
     putPage(buildWatchTogetherPage(), "Watch Together");
     putPage(buildAddonsPage(), "Add-ons");
     putPage(buildSettingsPage(), "Settings");
@@ -4068,6 +4117,16 @@ public final class CosmiStream {
         .toList();
     content.add(rowHeader("Popular Series", () -> { discoverType = "Series"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }));
     content.add(horizontalPosterStrip(series));
+    content.add(Box.createVerticalStrut(30));
+
+    content.add(documentaries.homeCatalogRow());
+    content.add(Box.createVerticalStrut(30));
+    content.add(cartoons.homeCatalogRow());
+    content.add(rowHeader("SuperCartoons", () -> navigateTo("Cartoons")));
+    content.add(cartoons.homeRow(SIDE_PAD));
+    content.add(Box.createVerticalStrut(30));
+    content.add(rowHeader("Theater", () -> navigateTo("Theater")));
+    content.add(theater.homeRow(SIDE_PAD));
     content.add(Box.createVerticalStrut(30));
 
     List<MediaCatalog.MediaCard> topRated = new ArrayList<>(MediaCatalog.CATALOG);
@@ -4237,6 +4296,15 @@ public final class CosmiStream {
         .filter(c -> "Series".equalsIgnoreCase(c.type())).toList();
     content.add(rowHeader("Popular Series", () -> { discoverType = "Series"; discoverFilter = "All"; rebuildDiscoverPage(); navigateTo("Discover"); }, 24f));
     content.add(buildTvPosterRow(series, onHoverPreview));
+    content.add(Box.createVerticalStrut(28));
+    content.add(documentaries.homeCatalogRow());
+    content.add(Box.createVerticalStrut(28));
+    content.add(cartoons.homeCatalogRow());
+    content.add(rowHeader("SuperCartoons", () -> navigateTo("Cartoons"), 24f));
+    content.add(cartoons.homeRow(SIDE_PAD));
+    content.add(Box.createVerticalStrut(28));
+    content.add(rowHeader("Theater", () -> navigateTo("Theater"), 24f));
+    content.add(theater.homeRow(SIDE_PAD));
 
     return Theme.modernScroll(content, false);
   }
@@ -5624,6 +5692,12 @@ public final class CosmiStream {
   }
 
   /** 2:3 rounded poster with title painted on the art, title + year below. */
+  /** A Discover-style poster card (opens the Details page) for other pages. */
+  JComponent posterCard(MediaCatalog.MediaCard item) { return buildPosterCard(item); }
+
+  /** A Home-style horizontal poster strip for other pages. */
+  JComponent posterStrip(List<MediaCatalog.MediaCard> items) { return horizontalPosterStrip(items); }
+
   private JComponent buildPosterCard(MediaCatalog.MediaCard item) {
     final boolean[] hov = {false};
     boolean isSeries = "Series".equalsIgnoreCase(item.type());
@@ -5939,6 +6013,8 @@ public final class CosmiStream {
     // Settings → Metadata → MDBList Multi-Source Ratings: off = don't use the MDBList key for scores.
     String mdblistKey = Boolean.parseBoolean(prefs.getProperty("meta.mdblistRatings", "true")) ? mdblistApiKey() : "";
 
+    // A Documentaries / Cartoons title with no IMDb match ("site:" card): nothing to look up on Trakt, TMDB or RT.
+    if (item.id().startsWith("site:")) return col;
     Trakt.META_IO.execute(() -> {
       String c = trakt.certification(item.id(), show);
       SwingUtilities.invokeLater(() -> {
@@ -7670,6 +7746,8 @@ public final class CosmiStream {
         : (seasons.contains(1) ? 1 : seasons.get(0));
     final String[] providerFilter = {"All"};
     final String[] resFilter = {"All"};
+    // The language last picked in any sources list, used again when this title has it.
+    final String[] langFilter = {prefs.getProperty("streams.language", "All")};
     if (pendingAutoPlay != null && selectedEpisode != null
         && pendingAutoPlay.equals(requested.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode())) {
       if (pendingAutoPlayProvider != null) providerFilter[0] = pendingAutoPlayProvider;
@@ -7825,6 +7903,19 @@ public final class CosmiStream {
       List<MediaCatalog.StreamSource> allStreams = new ArrayList<>(MediaCatalog.streamsFor(
           item, selectedEpisode != null ? selectedEpisode.code() : null
       ));
+      // Opened from Documentaries / Cartoons: the site's own player is the first source.
+      String sitePage = freeSiteFor.get(selectedEpisode != null
+          ? item.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode() : item.id());
+      Object[] siteEntry = sitePage == null ? null : freeSiteItems.get(sitePage);
+      if (siteEntry != null) {
+        FreeSites.Item fsi = (FreeSites.Item) siteEntry[1];
+        boolean theaterHit = siteEntry[0] instanceof TheaterUi;
+        String siteName = theaterHit ? TheaterUi.toHit(fsi).site()
+            : sitePage.startsWith(FreeSites.DOCS_BASE) ? "IHavenoTV" : "SuperCartoons";
+        allStreams.add(0, new MediaCatalog.StreamSource(siteName, I18n.t(theaterHit ? "Original" : "Site"), I18n.t("Play on") + " " + siteName,
+            fsi.title() + "  \u00B7  " + I18n.t(theaterHit ? "The original upload" : "The site's own player") + " \u00B7 " + FreeSites.host(sitePage)
+                + (fsi.duration() != null ? "  \u00B7  " + fsi.duration() : ""), "", 0, sitePage));
+      }
       // The add-on's own stream (raw name / title text; torrent info) behind each row, by identity.
       Map<MediaCatalog.StreamSource, StremioAddons.Stream> streamOf = new java.util.IdentityHashMap<>();
       Map<MediaCatalog.StreamSource, KodiRuntime.DiscoveredStream> kodiStreamOf = new java.util.IdentityHashMap<>();
@@ -7833,6 +7924,7 @@ public final class CosmiStream {
       List<KodiZipAddons.KodiZipAddon> enabledKodiPlugins = new ArrayList<>();
       for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
         if (!kz.enabled()) continue;
+        rememberProviderLanguage(kz.name(), kodiAddonLanguage(kz), kz.name() + " " + kz.id() + " " + kz.description());
         enabledKodiAll.add(kz);
         if (kz.isVideoPlugin()) enabledKodiPlugins.add(kz);
       }
@@ -7840,6 +7932,7 @@ public final class CosmiStream {
       for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
         // Skip plugins whose .cs3 isn't on disk (e.g. restored from a backup, not re-downloaded yet).
         if (cp.isInstalled() && CloudStreamStreamer.supportsMediaType(cp, isSeries)) installedCloudStream.add(cp);
+        rememberProviderLanguage(cp.name(), cp.language(), cp.name() + " " + cp.description());
       }
       Map<String, String> kodiSearching = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
       Set<String> kodiFoundAny = java.util.Collections.synchronizedSet(new LinkedHashSet<>());
@@ -7852,6 +7945,67 @@ public final class CosmiStream {
       resTabs.setAlignmentX(Component.LEFT_ALIGNMENT);
       resTabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
       Runnable[] renderStreamsRef = new Runnable[1];
+      // Language dropdown (All · Turkish · English · Multi audio · Unspecified…), shown when streams differ.
+      JPanel langHolder = new JPanel(new BorderLayout());
+      langHolder.setOpaque(false);
+      langHolder.setAlignmentX(Component.LEFT_ALIGNMENT);
+      langHolder.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(46)));
+      Runnable rebuildLangs = () -> {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        int unspecified = 0;
+        for (MediaCatalog.StreamSource src : allStreams) {
+          if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
+          if (!"All".equals(resFilter[0]) && !resolutionOf(src).equals(resFilter[0])) continue;
+          java.util.Set<String> ls = languagesOf(src);
+          if (ls.isEmpty()) unspecified++;
+          for (String l : ls) counts.merge(l, 1, Integer::sum);
+        }
+        if (unspecified > 0) counts.put("Unspecified", unspecified);
+        langHolder.removeAll();
+        boolean show = counts.size() > 1 || (counts.size() == 1 && unspecified == 0 && !"All".equals(langFilter[0]));
+        String active = "All".equals(langFilter[0]) || counts.containsKey(langFilter[0]) ? langFilter[0] : "All";
+        if (show) {
+          List<String> labels = new ArrayList<>();
+          Map<String, String> labelToLang = new LinkedHashMap<>();
+          String allLabel = I18n.t("Language") + ": " + I18n.t("All");
+          labels.add(allLabel);
+          labelToLang.put(allLabel, "All");
+          String selected = allLabel;
+          List<Map.Entry<String, Integer>> sorted = new ArrayList<>(counts.entrySet());
+          // Alphabetical by the shown name (Turkish UI sorts "Türkçe" among the T's); each language's "· dubbed" /
+          // "· subtitles" right after it; Multi audio and Unspecified last.
+          java.text.Collator collator = java.text.Collator.getInstance(Locale.forLanguageTag(I18n.currentCode()));
+          collator.setStrength(java.text.Collator.PRIMARY);
+          sorted.sort((a, b) -> {
+            int ra = tail(a.getKey()), rb = tail(b.getKey());
+            if (ra != rb) return Integer.compare(ra, rb);
+            String ba = a.getKey().replaceFirst(" \\((dubbed|subtitles)\\)$", ""), bb = b.getKey().replaceFirst(" \\((dubbed|subtitles)\\)$", "");
+            if (!ba.equals(bb)) return collator.compare(I18n.t(ba), I18n.t(bb));
+            return Integer.compare(variantRank(a.getKey()), variantRank(b.getKey()));
+          });
+          for (Map.Entry<String, Integer> e : sorted) {
+            String lbl = I18n.t("Language") + ": " + languageLabel(e.getKey()) + " (" + e.getValue() + ")";
+            labels.add(lbl);
+            labelToLang.put(lbl, e.getKey());
+            if (e.getKey().equals(active)) selected = lbl;
+          }
+          JComponent dd = dropdownPill(labels.toArray(new String[0]), selected, 300,
+              Theme.alpha(Theme.TEXT, Theme.isLight() ? 12 : 16), v -> {
+                langFilter[0] = labelToLang.getOrDefault(v, "All");
+                prefs.setProperty("streams.language", langFilter[0]);
+                savePrefs();
+                renderStreamsRef[0].run();
+              });
+          dd.setPreferredSize(Theme.dim(300, 40));
+          dd.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
+          dd.setToolTipText(I18n.t("Filter streams by audio / subtitle language"));
+          langHolder.add(dd, BorderLayout.CENTER);
+          langHolder.setBorder(Theme.pad(6, 0, 2, 0));
+        }
+        langHolder.setVisible(show);
+        langHolder.revalidate();
+        langHolder.repaint();
+      };
       Runnable rebuildResTabs = () -> {
         Map<String, Integer> counts = new LinkedHashMap<>();
         int total = 0;
@@ -7883,6 +8037,7 @@ public final class CosmiStream {
       };
       renderStreamsRef[0] = () -> {
         rebuildResTabs.run();
+        rebuildLangs.run();
         streamList.removeAll();
         if (streamsNote[0] != null) {
           JTextArea note = new JTextArea(streamsNote[0]);
@@ -7902,6 +8057,11 @@ public final class CosmiStream {
         for (MediaCatalog.StreamSource src : allStreams) {
           if (!"All".equals(providerFilter[0]) && !src.provider().equalsIgnoreCase(providerFilter[0])) continue;
           if (!"All".equals(resFilter[0]) && !resolutionOf(src).equals(resFilter[0])) continue;
+          if (!"All".equals(langFilter[0]) && langHolder.isVisible()) {
+            java.util.Set<String> ls = languagesOf(src);
+            boolean keep = "Unspecified".equals(langFilter[0]) ? ls.isEmpty() : ls.contains(langFilter[0]);
+            if (!keep) continue;
+          }
           groups.computeIfAbsent(src.provider(), k -> new ArrayList<>()).add(src);
         }
         if (allStreams.isEmpty() && enabledKodiAll.isEmpty() && installedCloudStream.isEmpty() && streamsNote[0] == null) {
@@ -8065,6 +8225,7 @@ public final class CosmiStream {
         for (StremioAddons.Addon sa : stremioAddons) {
           if (isAddonEnabled(sa) && sa.providesStreams() && !providers.contains(sa.name())) {
             providers.add(sa.name());
+            rememberProviderLanguage(sa.name(), null, sa.name() + " " + sa.description());
           }
         }
         for (MediaCatalog.StreamSource src : allStreams) if (!providers.contains(src.provider())) providers.add(src.provider());
@@ -8112,6 +8273,7 @@ public final class CosmiStream {
       streamHeader.add(filterHolder, 0);
       if (streamHeader.getComponentCount() > 1) streamHeader.add(Box.createVerticalStrut(10), 1);
       streamHeader.add(resTabs, Math.min(2, streamHeader.getComponentCount()));
+      streamHeader.add(langHolder, Math.min(3, streamHeader.getComponentCount()));
       streamHeader.add(Box.createVerticalStrut(8), Math.min(3, streamHeader.getComponentCount()));
       fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, () -> {
         rebuildPills.run();
@@ -8136,6 +8298,91 @@ public final class CosmiStream {
         }, "cosmistream-torrent-search");
         ts.setDaemon(true);
         ts.start();
+      }
+      // IHavenoTV (documentaries) / SuperCartoons (animation) as sources: the site's copy of this film or episode.
+      List<String> itemGenres = MediaCatalog.GENRES.getOrDefault(item.id(), List.of());
+      boolean isDoc = itemGenres.stream().anyMatch(g -> g.equalsIgnoreCase("Documentary"));
+      boolean isAnim = !isDoc && itemGenres.stream().anyMatch(g -> g.equalsIgnoreCase("Animation"));
+      if (siteEntry == null && item.id().matches("tt\\d+") && (isDoc || isAnim)) {
+        String seriesTitle = isSeries ? item.title() : null;
+        String lookTitle = isSeries ? (selectedEpisode == null ? null : selectedEpisode.title()) : item.title();
+        if (lookTitle != null && !lookTitle.isBlank()) {
+          Thread st = new Thread(() -> {
+            List<FreeSites.Item> found = isDoc
+                ? FreeSites.documentaryOnSite(seriesTitle, lookTitle,
+                    selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode())
+                : FreeSites.cartoonOnSite(lookTitle);
+            SwingUtilities.invokeLater(() -> {
+              if (ytGen != streamsGen || found.isEmpty()) return;
+              String siteName = isDoc ? "IHavenoTV" : "SuperCartoons";
+              for (FreeSites.Item fi : found) {
+                freeSiteItems.put(fi.url(), new Object[]{isDoc ? documentaries : cartoons, fi});
+                allStreams.add(0, new MediaCatalog.StreamSource(siteName, I18n.t("Free"), I18n.t("Play on") + " " + siteName,
+                    fi.title() + (fi.subtitle() == null || fi.subtitle().isBlank() ? "" : "  \u00B7  " + fi.subtitle())
+                        + (fi.duration() != null ? "  \u00B7  " + fi.duration() : "") + "  \u00B7  " + FreeSites.host(fi.url()),
+                    "", 0, fi.url()));
+              }
+              rebuildPills.run();
+              renderStreamsRef[0].run();
+            });
+          }, "cosmistream-site-source");
+          st.setDaemon(true);
+          st.start();
+        }
+      }
+      // Video sites (Dailymotion, Odysee, Bilibili, Mail.ru): uploads whose title has the whole title / episode name.
+      if (Boolean.parseBoolean(prefs.getProperty("streaming.webVideos", "true"))) {
+        if (WebVideos.queryFor(item, selectedEpisode) != null) {
+          Thread wt = new Thread(() -> {
+            List<WebVideos.Hit> hits = new ArrayList<>(WebVideos.sourcesFor(item, selectedEpisode));
+            // The same title under its name in the app's / metadata languages (Turkish "Küçük Ev - 2. Bölüm").
+            java.util.LinkedHashSet<String> langs = userLanguages();
+            if (item.id().matches("tt\\d+")) {
+              int absEp = 0;
+              if (selectedEpisode != null) {
+                Cinemeta.Meta meta = MediaCatalog.META.get(item.id());
+                if (meta != null) {
+                  int n = 0;
+                  for (MediaCatalog.EpisodeItem e : meta.episodes()) {
+                    if (e.season() <= 0) continue;
+                    n++;
+                    if (e.season() == selectedEpisode.season() && e.episode() == selectedEpisode.episode()) { absEp = n; break; }
+                  }
+                }
+              }
+              java.util.Set<String> have = new java.util.HashSet<>();
+              for (WebVideos.Hit h : hits) have.add(h.url());
+              for (String lang : langs) {
+                for (String local : MultiLangTitles.titlesFor(item.id(), item.title(), lang)) {
+                  if (local.equalsIgnoreCase(item.title())) continue;
+                  List<WebVideos.Hit> found = WebVideos.localizedSourcesFor(local, lang, item.year(), selectedEpisode == null,
+                      selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode(),
+                      absEp, WebVideos.minSecondsFor(item, selectedEpisode));
+                  String nativeName = WebVideos.NATIVE_NAME.getOrDefault(lang, "");
+                  for (WebVideos.Hit h : found) {
+                    if (!have.add(h.url())) continue;
+                    // Carry the language in the channel line, so the Language filter files it there.
+                    hits.add(new WebVideos.Hit(h.site(), h.url(), h.title(),
+                        (h.channel() == null ? "" : h.channel() + " · ") + nativeName, h.thumb(), h.duration()));
+                  }
+                }
+              }
+            }
+            SwingUtilities.invokeLater(() -> {
+              if (ytGen != streamsGen || hits.isEmpty()) return;
+              for (WebVideos.Hit h : hits) {
+                if (h.url().equals(sitePage)) continue; // already the "Play on <site>" row
+                allStreams.add(new MediaCatalog.StreamSource(h.site(), h.duration() == null ? "" : h.duration(), h.title(),
+                    (h.channel() == null ? "" : h.channel() + "  \u00B7  ") + h.site() + " \u00B7 " + I18n.t("plays in CosmiStream"),
+                    "", 0, h.url()));
+              }
+              rebuildPills.run();
+              renderStreamsRef[0].run();
+            });
+          }, "cosmistream-web-videos");
+          wt.setDaemon(true);
+          wt.start();
+        }
       }
       // Search installed Kodi video plugins (like seyirTURK) in the background so streams appear directly like Torrentio.
       for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
@@ -8369,6 +8616,26 @@ public final class CosmiStream {
           + (raw != null ? " " + raw.name() + " " + raw.title() : ""));
       playingIsDv = playingIsDv && Boolean.parseBoolean(prefs.getProperty("player.dvMode", "true"));
       playingDvUMedia = false; // mpv's built-in Dolby Vision mode is the engine
+      Object[] site = raw == null && src.url() != null ? freeSiteItems.get(src.url()) : null;
+      if (site != null) {
+        if (site[0] instanceof FreeSitesUi fu) {
+          fu.playOnSite((FreeSites.Item) site[1]);
+        } else {
+          WebVideos.Hit h = TheaterUi.toHit((FreeSites.Item) site[1]);
+          TheaterUi.recordTheaterPlay(this, h);
+          TheaterUi.play(this, h);
+        }
+        return;
+      }
+      // Any other source of a title opened from Documentaries / Cartoons still lands in their Library history.
+      String opened = freeSiteFor.get(episode != null ? item.id() + ":" + episode.season() + ":" + episode.episode() : item.id());
+      Object[] openedEntry = opened == null ? null : freeSiteItems.get(opened);
+      if (openedEntry != null && openedEntry[0] instanceof FreeSitesUi fu) fu.recordPlay((FreeSites.Item) openedEntry[1]);
+      else if (openedEntry != null) TheaterUi.recordTheaterPlay(this, TheaterUi.toHit((FreeSites.Item) openedEntry[1]));
+      if (raw == null && WebVideos.isSiteUrl(src.url())) {
+        playWebVideo(playTitle, src.url(), ctx);
+        return;
+      }
       if (raw != null && raw.isTorrent()) {
         playTorrent(playTitle, raw, ctx);
       } else {
@@ -8614,6 +8881,7 @@ public final class CosmiStream {
   private void playExternal(String title, PlayerOverlay.Source source, TorrentStreamer.Stream torrent,
                             PlayerOverlay.Context ctx, String which) {
     jellyfin.music().stop();
+    radio.pauseForVideo();
     if (activePlayer != null) {
       activePlayer.stop();
       activePlayer = null;
@@ -8827,6 +9095,7 @@ public final class CosmiStream {
       return;
     }
     jellyfin.music().stop();
+    radio.pauseForVideo();
     Container previous = frame.getContentPane();
     if (activePlayer != null) {
       activePlayer.stop();
@@ -8868,6 +9137,11 @@ public final class CosmiStream {
   }
 
   private JComponent posterGrid(List<MediaCatalog.MediaCard> items, String emptyText) {
+    return Theme.modernScroll(posterGridPanel(items, emptyText), false);
+  }
+
+  /** The poster grid itself, for placing inside another scrolling column. */
+  private Theme.WrapGrid posterGridPanel(List<MediaCatalog.MediaCard> items, String emptyText) {
     Theme.WrapGrid grid = new Theme.WrapGrid(168, 304, 18);
     grid.setBorder(Theme.pad(0, 0, 40, 4));
     for (MediaCatalog.MediaCard item : items) {
@@ -8880,7 +9154,7 @@ public final class CosmiStream {
       empty.setBorder(Theme.pad(24, 4, 0, 0));
       grid.add(empty);
     }
-    return Theme.modernScroll(grid, false);
+    return grid;
   }
 
   private static final String[] SORT_OPTIONS = {"Recent", "Title", "Rating", "Year"};
@@ -8960,8 +9234,9 @@ public final class CosmiStream {
   }
 
   private static boolean matchesType(MediaCatalog.MediaCard item, String type) {
-    if ("Movies".equals(type)) return "Movie".equalsIgnoreCase(item.type());
-    if ("Series".equals(type)) return "Series".equalsIgnoreCase(item.type());
+    // Filmed stage productions (NT Live, MET Opera, Great Performances…) are Theater, not Movies / Series.
+    if ("Movies".equals(type)) return "Movie".equalsIgnoreCase(item.type()) && !TheaterUi.isStageProduction(item.title());
+    if ("Series".equals(type)) return "Series".equalsIgnoreCase(item.type()) && !TheaterUi.isStageProduction(item.title());
     return true;
   }
 
@@ -9004,7 +9279,27 @@ public final class CosmiStream {
     if (fromJellyfin != null) top.add(fromJellyfin);
 
     JPanel bar = filterBar();
-    bar.add(segmented(new String[]{"All", "Movies", "Series"}, discoverType, v -> { discoverType = v; rebuildDiscoverPage(); }));
+    bar.add(segmented(new String[]{"All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Videos"}, discoverType,
+        v -> { discoverType = v; rebuildDiscoverPage(); }));
+    // Documentaries / Cartoons: that site's own search (or newest titles), not the Cinemeta catalog.
+    if ("Theater".equals(discoverType)) {
+      top.add(bar);
+      root.add(top, BorderLayout.NORTH);
+      root.add(theater.searchTab(searchQuery), BorderLayout.CENTER);
+      return root;
+    }
+    if ("Videos".equals(discoverType)) {
+      top.add(bar);
+      root.add(top, BorderLayout.NORTH);
+      root.add(TheaterUi.searchGrid(this, searchQuery), BorderLayout.CENTER);
+      return root;
+    }
+    if ("Documentaries".equals(discoverType) || "Cartoons".equals(discoverType)) {
+      top.add(bar);
+      root.add(top, BorderLayout.NORTH);
+      root.add(("Documentaries".equals(discoverType) ? documentaries : cartoons).searchGrid(searchQuery), BorderLayout.CENTER);
+      return root;
+    }
     List<String> genreOpts = new ArrayList<>(List.of("All"));
     genreOpts.addAll(Cinemeta.GENRE_OPTIONS);
     bar.add(popupButton("Genre:", genreOpts.toArray(new String[0]), discoverFilter,
@@ -9072,8 +9367,26 @@ public final class CosmiStream {
     for (MediaCatalog.MediaCard c : pool) catalogOrder.add(0, c.id());
     sortItems(items, discoverSort, catalogOrder);
 
+    // "All" search results also show what IHavenoTV / SuperCartoons have for the query (strips stay hidden if nothing).
     root.add(top, BorderLayout.NORTH);
-    root.add(posterGrid(items, searchQuery.isEmpty() ? "No titles match these filters." : "No titles match \"" + searchQuery + "\"."), BorderLayout.CENTER);
+    String emptyText = searchQuery.isEmpty() ? "No titles match these filters." : "No titles match \"" + searchQuery + "\".";
+    if ("All".equals(discoverType) && !searchQuery.isBlank()) {
+      // The strips and the results scroll together (in the header they pushed the results off the page).
+      Theme.ScrollColumn col = new Theme.ScrollColumn();
+      col.add(documentaries.searchStrip(searchQuery, () -> { discoverType = "Documentaries"; rebuildDiscoverPage(); }));
+      col.add(cartoons.searchStrip(searchQuery, () -> { discoverType = "Cartoons"; rebuildDiscoverPage(); }));
+      col.add(theater.searchStripTheater(searchQuery, () -> { discoverType = "Theater"; rebuildDiscoverPage(); }));
+      col.add(TheaterUi.searchStrip(this, searchQuery, () -> { discoverType = "Videos"; rebuildDiscoverPage(); }));
+      Theme.WrapGrid grid = posterGridPanel(items, emptyText);
+      grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+      col.add(grid);
+      col.addComponentListener(new java.awt.event.ComponentAdapter() {
+        @Override public void componentResized(java.awt.event.ComponentEvent e) { grid.revalidate(); }
+      });
+      root.add(Theme.modernScroll(col, false), BorderLayout.CENTER);
+      return root;
+    }
+    root.add(posterGrid(items, emptyText), BorderLayout.CENTER);
     return root;
   }
 
@@ -9081,8 +9394,28 @@ public final class CosmiStream {
     JPanel root = pageRoot();
 
     JPanel bar = filterBar();
-    bar.add(popupButton("Type:", new String[]{"All", "Movies", "Series", "Downloaded"}, libraryTypeFilter,
+    bar.add(popupButton("Type:", new String[]{"All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Downloaded"}, libraryTypeFilter,
         v -> { libraryTypeFilter = v; navigateTo("Library"); }));
+    if ("Theater".equals(libraryTypeFilter)) {
+      JPanel north = new JPanel();
+      north.setOpaque(false);
+      north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+      north.add(jellyfin.librarySection());
+      north.add(bar);
+      root.add(north, BorderLayout.NORTH);
+      root.add(theaterLibraryView(), BorderLayout.CENTER);
+      return root;
+    }
+    if ("Documentaries".equals(libraryTypeFilter) || "Cartoons".equals(libraryTypeFilter)) {
+      JPanel north = new JPanel();
+      north.setOpaque(false);
+      north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+      north.add(jellyfin.librarySection());
+      north.add(bar);
+      root.add(north, BorderLayout.NORTH);
+      root.add(freeSiteLibraryView("Documentaries".equals(libraryTypeFilter)), BorderLayout.CENTER);
+      return root;
+    }
     if ("Downloaded".equals(libraryTypeFilter)) {
       JPanel north = new JPanel();
       north.setOpaque(false);
@@ -9177,6 +9510,187 @@ public final class CosmiStream {
     };
     root.add(posterGrid(items, empty), BorderLayout.CENTER);
     return root;
+  }
+
+  /** Titles whose genres were asked of Cinemeta for the Documentaries / Cartoons Library views (once per run). */
+  private final Set<String> genreLookups = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+  /**
+   * Library → Documentaries / Cartoons: every saved or watched title (Library, Trakt / tracker history, local
+   * watched marks, however it was played — torrents included) whose Cinemeta genres include Documentary /
+   * Animation, then the IHavenoTV / SuperCartoons entries. Titles whose genres aren't known yet are looked up in
+   * the background and the page refreshes as they arrive.
+   */
+  private JComponent freeSiteLibraryView(boolean docs) {
+    String genre = docs ? "Documentary" : "Animation";
+    LinkedHashSet<String> ids = new LinkedHashSet<>(libraryIds);
+    Map<String, Trakt.HistoryEntry> history = allHistoryEntries();
+    seedHistoryCards(new ArrayList<>(history.values()));
+    ids.addAll(history.keySet());
+    ids.addAll(watchedIds);
+    List<MediaCatalog.MediaCard> matches = new ArrayList<>();
+    List<String> unknown = new ArrayList<>();
+    for (String id : ids) {
+      if (id == null || !id.matches("tt\\d+")) continue;
+      Cinemeta.Meta meta = MediaCatalog.META.get(id);
+      MediaCatalog.MediaCard card = meta != null ? meta.card() : MediaCatalog.byId(id);
+      List<String> genres = MediaCatalog.GENRES.get(id);
+      boolean known = genres != null || meta != null;
+      boolean hit = (genres != null && genres.stream().anyMatch(g -> g.equalsIgnoreCase(genre)))
+          || (card != null && card.genre() != null && card.genre().toLowerCase(Locale.ROOT).contains(genre.toLowerCase(Locale.ROOT)));
+      // Animated documentaries (Prehistoric Planet, Walking with Dinosaurs) belong under Documentaries only.
+      if (!docs && hit && genres != null && genres.stream().anyMatch(g -> g.equalsIgnoreCase("Documentary"))) hit = false;
+      if (hit && card != null && TheaterUi.isStageProduction(card.title())) continue; // listed under Theater
+      if (hit && card != null) matches.add(card);
+      else if (!known && genreLookups.add(id)) unknown.add(id);
+    }
+    // Newest watched first, like the Library's "Recent" sort.
+    matches.sort((a, b) -> {
+      Trakt.HistoryEntry ha = history.get(a.id()), hb = history.get(b.id());
+      return Long.compare(hb == null ? 0 : hb.lastWatchedAt(), ha == null ? 0 : ha.lastWatchedAt());
+    });
+    if (!unknown.isEmpty()) {
+      List<String> batch = unknown.size() > 60 ? new ArrayList<>(unknown.subList(0, 60)) : unknown;
+      Thread t = new Thread(() -> {
+        int n = 0;
+        for (String id : batch) {
+          try {
+            MediaCatalog.META.put(id, Cinemeta.metaAnyType(id));
+          } catch (IOException | RuntimeException ignored) {
+            // stays unknown; not asked again this run
+          }
+          if (++n % 10 == 0 || n == batch.size()) SwingUtilities.invokeLater(this::refreshLibraryPage);
+        }
+      }, "cosmistream-library-genres");
+      t.setDaemon(true);
+      t.start();
+    }
+
+    Theme.ScrollColumn col = new Theme.ScrollColumn();
+    col.setBorder(Theme.pad(6, 0, 40, 0));
+    List<Theme.WrapGrid> grids = new ArrayList<>();
+    if (!matches.isEmpty()) {
+      col.add(libraryHeading(I18n.t(docs ? "Documentaries in your Library & history" : "Animation in your Library & history")
+          + "  ·  " + matches.size()));
+      Theme.WrapGrid g = new Theme.WrapGrid(168, 304, 18);
+      g.setBorder(Theme.pad(0, 0, 20, 4));
+      g.setAlignmentX(Component.LEFT_ALIGNMENT);
+      for (MediaCatalog.MediaCard c : matches) g.add(buildPosterCard(c));
+      col.add(g);
+      grids.add(g);
+    } else if (!unknown.isEmpty()) {
+      col.add(libraryHeading(I18n.t("Checking your Library & history for genres…")));
+    }
+    Theme.WrapGrid site = (docs ? documentaries : cartoons).libraryCards();
+    if (site != null) {
+      col.add(libraryHeading(docs ? "IHavenoTV" : "SuperCartoons"));
+      site.setAlignmentX(Component.LEFT_ALIGNMENT);
+      col.add(site);
+      grids.add(site);
+    }
+    if (matches.isEmpty() && site == null && unknown.isEmpty()) {
+      JLabel none = new JLabel(I18n.t(docs
+          ? "No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page."
+          : "No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page."));
+      none.setFont(Theme.font(Font.PLAIN, 14f));
+      none.setForeground(Theme.TEXT_MUTED);
+      none.setBorder(Theme.pad(24, 6, 0, 0));
+      col.add(none);
+    }
+    // The grids size their rows from their width, which they only learn after the first layout.
+    col.addComponentListener(new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) {
+        for (Theme.WrapGrid g : grids) g.revalidate();
+      }
+    });
+    return Theme.modernScroll(col, false);
+  }
+
+  /**
+   * Library → Theater: filmed stage productions you saved or watched however you played them (NT Live, MET Opera…,
+   * recognised by their titles), then saved / played uploads from the Theater page.
+   */
+  private JComponent theaterLibraryView() {
+    LinkedHashSet<String> ids = new LinkedHashSet<>(libraryIds);
+    Map<String, Trakt.HistoryEntry> history = allHistoryEntries();
+    seedHistoryCards(new ArrayList<>(history.values()));
+    ids.addAll(history.keySet());
+    ids.addAll(watchedIds);
+    List<MediaCatalog.MediaCard> matches = new ArrayList<>();
+    for (String id : ids) {
+      Cinemeta.Meta meta = id == null ? null : MediaCatalog.META.get(id);
+      MediaCatalog.MediaCard card = meta != null ? meta.card() : id == null ? null : MediaCatalog.byId(id);
+      if (card != null && TheaterUi.isTheater(card.title())) matches.add(card);
+    }
+    // Uploads you played that are an IMDb title ("Great Performances — Macbeth (2010)") show as that title.
+    java.util.Set<String> matchedIds = new java.util.HashSet<>();
+    for (MediaCatalog.MediaCard c : matches) matchedIds.add(c.id());
+    List<FreeSitesLibrary.Entry> uploadEntries = FreeSitesLibrary.of(freeSitesLibraryFile(), TheaterUi.LIBRARY_KIND);
+    java.util.Set<String> resolvedUploads = new java.util.HashSet<>();
+    List<WebVideos.Hit> pending = new ArrayList<>();
+    for (FreeSitesLibrary.Entry e : uploadEntries) {
+      WebVideos.Hit h = TheaterUi.toHit(e.item());
+      MediaCatalog.MediaCard c = TheaterUi.cachedImdbFor(h);
+      if (c == TheaterUi.UNKNOWN) {
+        pending.add(h);
+      } else if (c != null) {
+        resolvedUploads.add(h.url());
+        if (matchedIds.add(c.id())) matches.add(c);
+      }
+    }
+    if (!pending.isEmpty()) {
+      Thread t = new Thread(() -> {
+        for (WebVideos.Hit h : pending) TheaterUi.imdbFor(h);
+        SwingUtilities.invokeLater(this::refreshLibraryPage);
+      }, "cosmistream-theater-match");
+      t.setDaemon(true);
+      t.start();
+    }
+    matches.sort((a, b) -> {
+      Trakt.HistoryEntry ha = history.get(a.id()), hb = history.get(b.id());
+      return Long.compare(hb == null ? 0 : hb.lastWatchedAt(), ha == null ? 0 : ha.lastWatchedAt());
+    });
+    Theme.ScrollColumn col = new Theme.ScrollColumn();
+    col.setBorder(Theme.pad(6, 0, 40, 0));
+    List<Theme.WrapGrid> grids = new ArrayList<>();
+    if (!matches.isEmpty()) {
+      col.add(libraryHeading(I18n.t("Stage productions in your Library & history") + "  ·  " + matches.size()));
+      Theme.WrapGrid g = new Theme.WrapGrid(168, 304, 18);
+      g.setBorder(Theme.pad(0, 0, 20, 4));
+      g.setAlignmentX(Component.LEFT_ALIGNMENT);
+      for (MediaCatalog.MediaCard c : matches) g.add(buildPosterCard(c));
+      col.add(g);
+      grids.add(g);
+    }
+    Theme.WrapGrid uploads = TheaterUi.libraryCards(this, resolvedUploads);
+    if (uploads != null) {
+      col.add(libraryHeading(I18n.t("Full-length uploads")));
+      uploads.setAlignmentX(Component.LEFT_ALIGNMENT);
+      col.add(uploads);
+      grids.add(uploads);
+    }
+    if (grids.isEmpty()) {
+      JLabel none = new JLabel(I18n.t("No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page."));
+      none.setFont(Theme.font(Font.PLAIN, 14f));
+      none.setForeground(Theme.TEXT_MUTED);
+      none.setBorder(Theme.pad(24, 6, 0, 0));
+      col.add(none);
+    }
+    col.addComponentListener(new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) {
+        for (Theme.WrapGrid g : grids) g.revalidate();
+      }
+    });
+    return Theme.modernScroll(col, false);
+  }
+
+  private static JComponent libraryHeading(String text) {
+    JLabel l = new JLabel(text);
+    l.setFont(Theme.font(Font.BOLD, 18f));
+    l.setForeground(Theme.TEXT);
+    l.setAlignmentX(Component.LEFT_ALIGNMENT);
+    l.setBorder(Theme.pad(10, 2, 10, 0));
+    return l;
   }
 
   private static final String[] LIBRARY_STATUSES = {"All", "History", "Watched", "Not watched", "New releases"};
@@ -9904,10 +10418,18 @@ public final class CosmiStream {
         boolean tMatch = "All".equals(addonTypeFilter) || src.category().equals(addonTypeFilter);
         if (!qMatch || !tMatch) continue;
 
-        Theme.PillButton openBtn = new Theme.PillButton("Open", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.EXTERNAL);
+        // IHavenoTV and SuperCartoons have built-in pages that play their videos in CosmiStream.
+        String inAppPage = "open.ihavenotv".equals(src.id()) ? "Documentaries" : "open.supercartoons".equals(src.id()) ? "Cartoons" : null;
+        Theme.PillButton openBtn = new Theme.PillButton("Open",
+            inAppPage != null ? Theme.PillButton.Style.OUTLINE : Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.EXTERNAL);
         openBtn.setHorizontalTextPosition(SwingConstants.LEADING);
         openBtn.addActionListener(e -> AutoUpdateClient.openUrl(src.url()));
         List<JComponent> controls = new ArrayList<>();
+        if (inAppPage != null) {
+          Theme.PillButton browseBtn = new Theme.PillButton(I18n.t("Browse in app"), Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
+          browseBtn.addActionListener(e -> navigateTo(inAppPage));
+          controls.add(browseBtn);
+        }
         if (!src.builtIn()) {
           Theme.PillButton rmBtn = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE).compact();
           rmBtn.addActionListener(e -> {
@@ -9921,7 +10443,7 @@ public final class CosmiStream {
         controls.add(openBtn);
         list.add(addonCard(Theme.Icon.GLOBE, src.name(), src.url(),
             List.of(src.category(), src.builtIn() ? "Open Web" : "Custom"),
-            "Web page", src.description(), controls));
+            inAppPage != null ? "Plays in CosmiStream" : "Web page", src.description(), controls));
         list.add(Box.createVerticalStrut(12));
       }
     } else {
@@ -10312,7 +10834,7 @@ public final class CosmiStream {
               "playback surround sound hardware accelerated decoding hwdec minimize quit close escape fullscreen skip intro recap credits next episode autoplay countdown hdr tone map controls hud style upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx"},
           {"Streaming", Theme.Icon.GLOBE,
               "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode vaapi nvenc"},
-          {"Subtitles", Theme.Icon.GLOBE, "subtitles languages online opensubtitles"},
+          {"Audio & Subtitles", Theme.Icon.GLOBE, "audio subtitles languages dub dublaj altyazı online opensubtitles"},
           {"Metadata", Theme.Icon.DATABASE, "providers tmdb language artwork fanart"},
           {"Sync & Ratings", Theme.Icon.STAR, "ratings mdblist imdb enrichment episode"}}},
       {"Integrations", new Object[][]{
@@ -10387,7 +10909,7 @@ public final class CosmiStream {
       case "Jellyfin" -> jellyfin.populateSettings(pane);
       case "YouTube" -> youtube.populateSettings(pane);
       case "Trackers" -> trackersUi.populateSettings(pane);
-      case "Subtitles" -> populateSubtitleSettings(pane);
+      case "Audio & Subtitles", "Subtitles" -> populateSubtitleSettings(pane);
       case "Metadata" -> populateMetadataPickerSettings(pane);
       case "Sync & Ratings" -> populateSyncRatingsSettings(pane);
       case "Player" -> { populatePlaybackSettings(pane); populatePlayerSettings(pane); }
@@ -10986,7 +11508,7 @@ public final class CosmiStream {
     jfBtn.addActionListener(e -> openSettingsSection("Jellyfin"));
     addRow(card, settingsRow("Jellyfin / Emby / Silo Server", "Browse and play your own Jellyfin, Emby or Silo media server", jfBtn));
     Theme.PillButton subsBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
-    subsBtn.addActionListener(e -> openSettingsSection("Subtitles"));
+    subsBtn.addActionListener(e -> openSettingsSection("Audio & Subtitles"));
     addRow(card, settingsRow("Online Subtitles", "OpenSubtitles v3 and installed subtitle add-ons", subsBtn));
     Theme.PillButton manageAddons = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
@@ -12230,7 +12752,7 @@ public final class CosmiStream {
   }
 
   private void populateSubtitleSettings(JPanel pane) {
-    settingsPageHeader(pane, "Subtitles", "Online subtitles from Stremio subtitle add-ons, in your languages");
+    settingsPageHeader(pane, "Audio & Subtitles", "Audio and subtitle languages, and online subtitles from Stremio add-ons");
 
     Theme.RoundedPanel langs = settingsCard(pane, "Languages");
     List<String> pref = OnlineSubtitles.preferredLanguages(prefs);
@@ -12238,8 +12760,16 @@ public final class CosmiStream {
     for (String l : pref) names.add(OnlineSubtitles.languageName(l));
     Theme.PillButton edit = new Theme.PillButton("Edit", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.EDIT);
     edit.addActionListener(e -> openSubtitleLanguagesDialog());
-    addRow(langs, settingsRow("Preferred Languages", "In order: " + String.join(", ", names)
+    addRow(langs, settingsRow("Preferred Subtitle Languages", "In order: " + String.join(", ", names)
         + (prefs.getProperty(OnlineSubtitles.PREF_LANGS, "").isBlank() ? "  (system language, then English)" : ""), edit));
+    List<String> audioNames = new ArrayList<>();
+    for (String l : audioLanguages()) audioNames.add(OnlineSubtitles.languageName(l));
+    Theme.PillButton editAudio = new Theme.PillButton("Edit", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.EDIT);
+    editAudio.addActionListener(e -> openLanguageListDialog("Audio Languages",
+        "Preferred audio languages, first is chosen when a video has several", PREF_AUDIO_LANGS, audioLanguages()));
+    addRow(langs, settingsRow("Preferred Audio Languages", audioNames.isEmpty()
+        ? "None: each video starts in its default track (usually the original)"
+        : "In order: " + String.join(", ", audioNames) + "  ·  picks the audio track, ranks the Sources language list", editAudio));
     addRow(langs, settingsRow("Auto-load Subtitles", "Load the best match in your first language when the stream has none in your languages",
         prefToggle(OnlineSubtitles.PREF_AUTOLOAD, "true")));
 
@@ -12270,9 +12800,26 @@ public final class CosmiStream {
 
   /** Ordered list editor for the preferred subtitle languages. */
   private void openSubtitleLanguagesDialog() {
-    JDialog dlg = new JDialog(frame, "Subtitle Languages", true);
+    openLanguageListDialog("Subtitle Languages", "Preferred subtitle languages, first is used for auto-load",
+        OnlineSubtitles.PREF_LANGS, OnlineSubtitles.preferredLanguages(prefs));
+  }
+
+  static final String PREF_AUDIO_LANGS = "audio.languages";
+
+  /** Preferred audio languages (ISO 639-2, in order); empty = each video's default track. */
+  List<String> audioLanguages() {
+    List<String> out = new ArrayList<>();
+    for (String s : prefs.getProperty(PREF_AUDIO_LANGS, "").trim().split("[,\\s]+")) {
+      if (!s.isBlank() && !out.contains(s.trim())) out.add(s.trim());
+    }
+    return out;
+  }
+
+  /** Ordered list editor for a list of languages stored as ISO 639-2 codes under {@code prefKey}. */
+  private void openLanguageListDialog(String title, String header, String prefKey, List<String> initial) {
+    JDialog dlg = new JDialog(frame, title, true);
     DefaultListModel<String> model = new DefaultListModel<>();
-    for (String l : OnlineSubtitles.preferredLanguages(prefs)) model.addElement(l);
+    for (String l : initial) model.addElement(l);
     JList<String> list = new JList<>(model);
     list.setCellRenderer(new DefaultListCellRenderer() {
       @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
@@ -12308,25 +12855,31 @@ public final class CosmiStream {
       int i = list.getSelectedIndex();
       if (i >= 0 && i < model.size() - 1) { String v = model.remove(i); model.add(i + 1, v); list.setSelectedIndex(i + 1); }
     });
-    remove.addActionListener(e -> { int i = list.getSelectedIndex(); if (i >= 0 && model.size() > 1) model.remove(i); });
+    boolean audio = PREF_AUDIO_LANGS.equals(prefKey);
+    remove.addActionListener(e -> {
+      int i = list.getSelectedIndex();
+      if (i >= 0 && (audio || model.size() > 1)) model.remove(i); // the audio list may be emptied
+    });
     Theme.PillButton reset = new Theme.PillButton("Use system default", Theme.PillButton.Style.SUBTLE).compact();
     Theme.PillButton save = new Theme.PillButton("Save", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    if (audio) reset.setText(I18n.t("Use each video's default"));
     reset.addActionListener(e -> {
-      prefs.remove(OnlineSubtitles.PREF_LANGS);
+      prefs.remove(prefKey);
       savePrefs();
       dlg.dispose();
     });
     save.addActionListener(e -> {
       List<String> codes = new ArrayList<>();
       for (int i = 0; i < model.size(); i++) codes.add(model.get(i));
-      prefs.setProperty(OnlineSubtitles.PREF_LANGS, String.join(",", codes));
+      if (codes.isEmpty()) prefs.remove(prefKey);
+      else prefs.setProperty(prefKey, String.join(",", codes));
       savePrefs();
       dlg.dispose();
     });
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(18, 20, 16, 20));
-    JLabel head = new JLabel("Preferred subtitle languages, first is used for auto-load");
+    JLabel head = new JLabel(header);
     head.setFont(Theme.font(Font.BOLD, 14f));
     head.setForeground(Theme.TEXT);
     JPanel order = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -14443,6 +14996,213 @@ public final class CosmiStream {
   private static final java.util.regex.Pattern RES_SD = java.util.regex.Pattern.compile("(?i)\\b(576p|540p|480p|360p|240p|sd|dvdrip|dvdscr|dvd)\\b");
 
   /** Which resolution tab a stream belongs to, from its quality, title and details text (Kodi / CloudStream too). */
+  // ---- stream languages ---------------------------------------------------------------------------------------
+
+  /** Flag emoji country → language. */
+  private static final Map<String, String> FLAG_LANG = Map.ofEntries(
+      Map.entry("TR", "Turkish"), Map.entry("GB", "English"), Map.entry("US", "English"), Map.entry("AU", "English"),
+      Map.entry("CA", "English"), Map.entry("IT", "Italian"), Map.entry("ES", "Spanish"), Map.entry("MX", "Spanish"),
+      Map.entry("AR", "Spanish"), Map.entry("FR", "French"), Map.entry("DE", "German"), Map.entry("AT", "German"),
+      Map.entry("RU", "Russian"), Map.entry("UA", "Ukrainian"), Map.entry("PT", "Portuguese"), Map.entry("BR", "Portuguese"),
+      Map.entry("JP", "Japanese"), Map.entry("KR", "Korean"), Map.entry("CN", "Chinese"), Map.entry("TW", "Chinese"),
+      Map.entry("HK", "Chinese"), Map.entry("IN", "Hindi"), Map.entry("SA", "Arabic"), Map.entry("AE", "Arabic"),
+      Map.entry("EG", "Arabic"), Map.entry("PL", "Polish"), Map.entry("NL", "Dutch"), Map.entry("SE", "Swedish"),
+      Map.entry("NO", "Norwegian"), Map.entry("DK", "Danish"), Map.entry("FI", "Finnish"), Map.entry("GR", "Greek"),
+      Map.entry("HU", "Hungarian"), Map.entry("CZ", "Czech"), Map.entry("RO", "Romanian"), Map.entry("BG", "Bulgarian"),
+      Map.entry("IL", "Hebrew"), Map.entry("IR", "Persian"), Map.entry("TH", "Thai"), Map.entry("VN", "Vietnamese"),
+      Map.entry("ID", "Indonesian"), Map.entry("RS", "Serbian"), Map.entry("HR", "Croatian"), Map.entry("SK", "Slovak"),
+      Map.entry("LT", "Lithuanian"), Map.entry("LV", "Latvian"), Map.entry("EE", "Estonian"), Map.entry("MY", "Malay"),
+      Map.entry("PH", "Filipino"));
+
+  /** Words and release tags → language (whole words; the short tags only in capitals, as release names write them). */
+  private static final String[][] LANG_WORDS = {
+      {"Turkish", "\\b(?i:(turkish|türkçe|turkce|dublaj|altyaz[ıi]|tr ?dub))\\b|\\b(TR|TUR)\\b"},
+      {"English", "\\b(?i:(english))\\b|\\b(ENG|EN)\\b"},
+      {"Italian", "\\b(?i:(italian|italiano))\\b|\\b(ITA)\\b"},
+      {"Spanish", "\\b(?i:(spanish|español|espanol|latino|castellano))\\b|\\b(SPA|ESP|LAT)\\b"},
+      {"French", "\\b(?i:(french|français|truefrench|vostfr|vff|vf2))\\b|\\b(FRE|FRA|VF)\\b"},
+      {"German", "\\b(?i:(german|deutsch))\\b|\\b(GER|DEU)\\b"},
+      {"Russian", "\\b(?i:(russian))\\b|\\b(RUS)\\b"},
+      {"Ukrainian", "\\b(?i:(ukrainian))\\b|\\b(UKR)\\b"},
+      {"Portuguese", "\\b(?i:(portuguese|português|dublado|legendado))\\b|\\b(POR|PT-BR)\\b"},
+      {"Hindi", "\\b(?i:(hindi))\\b|\\b(HIN)\\b"},
+      {"Japanese", "\\b(?i:(japanese))\\b|\\b(JPN|JAP)\\b"},
+      {"Korean", "\\b(?i:(korean))\\b|\\b(KOR)\\b"},
+      {"Chinese", "\\b(?i:(chinese|mandarin|cantonese))\\b|\\b(CHI|CHS|CHT)\\b"},
+      {"Arabic", "\\b(?i:(arabic))\\b|\\b(ARA)\\b"},
+      {"Polish", "\\b(?i:(polish|polski|lektor))\\b|\\b(PL|POL)\\b"},
+      {"Dutch", "\\b(?i:(dutch|nederlands))\\b|\\b(NLD|DUT)\\b"},
+      {"Hungarian", "\\b(?i:(hungarian))\\b|\\b(HUN)\\b"},
+      {"Czech", "\\b(?i:(czech))\\b|\\b(CZE|CZ)\\b"},
+      {"Greek", "\\b(?i:(greek))\\b|\\b(GRE)\\b"},
+      {"Hebrew", "\\b(?i:(hebrew))\\b|\\b(HEB)\\b"},
+      {"Persian", "\\b(?i:(persian|farsi))\\b|\\b(PER)\\b"},
+      {"Swedish", "\\b(?i:(swedish))\\b|\\b(SWE)\\b"},
+      {"Vietnamese", "\\b(?i:(vietnamese))\\b|\\b(VIE)\\b"},
+      {"Thai", "\\b(?i:(thai))\\b|\\b(THA)\\b"},
+      {"Indonesian", "\\b(?i:(indonesian))\\b|\\b(IND)\\b"},
+  };
+  private static final java.util.regex.Pattern[] LANG_PATTERNS = new java.util.regex.Pattern[LANG_WORDS.length];
+  static {
+    for (int i = 0; i < LANG_WORDS.length; i++) {
+      LANG_PATTERNS[i] = java.util.regex.Pattern.compile(LANG_WORDS[i][1], java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+    }
+  }
+  private static final java.util.regex.Pattern MULTI_AUDIO =
+      java.util.regex.Pattern.compile("(?i)\\b(multi|multi-?audio|dual[ .-]?audio|dual)\\b");
+
+  /**
+   * Languages a stream row is in, from its name / description: flag emoji (Torrentio writes them), language words
+   * and release tags, and the script of the text (Cyrillic → Russian…). "Multi audio" for multi/dual releases.
+   * Empty when nothing says.
+   */
+  /**
+   * The language a source's add-on / plugin is in (CloudStream plugins say so; Kodi add-ons in their addon.xml;
+   * otherwise its name, "seyirTURK"), for rows whose own text names none. Filled when a Details page asks them.
+   */
+  static final Map<String, String> PROVIDER_LANGUAGE = new java.util.concurrent.ConcurrentHashMap<>();
+
+  static void rememberProviderLanguage(String provider, String langCodeOrName, String fallbackText) {
+    if (provider == null) return;
+    String name = CloudStreamStreamer.languageName(langCodeOrName);
+    if ((name == null || "English".equals(name)) && fallbackText != null) {
+      String t = fallbackText.toLowerCase(Locale.ROOT);
+      if (t.contains("turk") || t.contains("türk")) name = "Turkish";
+    }
+    if (name != null && !"English".equals(name)) PROVIDER_LANGUAGE.put(provider.toLowerCase(Locale.ROOT), name);
+  }
+
+  /** {@code <language>tr</language>} of an installed Kodi add-on (its first non-English one), or null. */
+  static String kodiAddonLanguage(KodiZipAddons.KodiZipAddon kz) {
+    try {
+      Path xml = KodiRuntime.addonsDir(CONFIG_DIR).resolve(kz.id()).resolve("addon.xml");
+      if (!Files.isRegularFile(xml)) return null;
+      java.util.regex.Matcher m = java.util.regex.Pattern.compile("<language>([^<]+)</language>").matcher(Files.readString(xml));
+      while (m.find()) {
+        for (String code : m.group(1).trim().split("\\s+")) {
+          if (!code.isBlank() && !code.toLowerCase(Locale.ROOT).startsWith("en")) return code;
+        }
+      }
+    } catch (IOException | RuntimeException ignored) {
+    }
+    return null;
+  }
+
+  static java.util.Set<String> languagesOf(MediaCatalog.StreamSource s) {
+    java.util.Set<String> out = languagesOfText(s);
+    // Nothing in the row itself: the add-on's / plugin's own language.
+    boolean any = out.stream().anyMatch(l -> !l.contains("(") && !"Multi audio".equals(l));
+    if (!any && s.provider() != null) {
+      String pl = PROVIDER_LANGUAGE.get(s.provider().toLowerCase(Locale.ROOT));
+      if (pl != null) out.add(pl);
+    }
+    return out;
+  }
+
+  private static java.util.Set<String> languagesOfText(MediaCatalog.StreamSource s) {
+    String t = (s.quality() == null ? "" : s.quality()) + " " + (s.title() == null ? "" : s.title()) + " "
+        + (s.details() == null ? "" : s.details());
+    java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    // Flag emoji: two regional-indicator symbols.
+    int[] cps = t.codePoints().toArray();
+    for (int i = 0; i + 1 < cps.length; i++) {
+      if (cps[i] >= 0x1F1E6 && cps[i] <= 0x1F1FF && cps[i + 1] >= 0x1F1E6 && cps[i + 1] <= 0x1F1FF) {
+        String cc = "" + (char) ('A' + cps[i] - 0x1F1E6) + (char) ('A' + cps[i + 1] - 0x1F1E6);
+        String lang = FLAG_LANG.get(cc);
+        if (lang != null) out.add(lang);
+        i++;
+      }
+    }
+    for (int i = 0; i < LANG_PATTERNS.length; i++) if (LANG_PATTERNS[i].matcher(t).find()) out.add(LANG_WORDS[i][0]);
+    // The script of the text itself.
+    boolean cyr = false, arab = false, heb = false, greek = false, thai = false, hangul = false, kana = false, han = false;
+    for (int cp : cps) {
+      Character.UnicodeScript sc;
+      try {
+        sc = Character.UnicodeScript.of(cp);
+      } catch (IllegalArgumentException e) {
+        continue;
+      }
+      switch (sc) {
+        case CYRILLIC -> cyr = true;
+        case ARABIC -> arab = true;
+        case HEBREW -> heb = true;
+        case GREEK -> greek = true;
+        case THAI -> thai = true;
+        case HANGUL -> hangul = true;
+        case HIRAGANA, KATAKANA -> kana = true;
+        case HAN -> han = true;
+        default -> { }
+      }
+    }
+    if (cyr && !out.contains("Ukrainian")) out.add("Russian");
+    if (arab && !out.contains("Persian")) out.add("Arabic");
+    if (heb) out.add("Hebrew");
+    if (greek) out.add("Greek");
+    if (thai) out.add("Thai");
+    if (hangul) out.add("Korean");
+    if (kana) out.add("Japanese");
+    else if (han) out.add("Chinese");
+    if (MULTI_AUDIO.matcher(t).find() || out.size() >= 3) out.add("Multi audio");
+    // Dubbed audio vs. subtitles, where the release says which (Turkish: dublaj / altyazı).
+    for (String[] d : DUB_SUB) {
+      if (!java.util.regex.Pattern.compile(d[2], java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) continue;
+      out.add(d[0]);
+      out.add(d[0] + ("dub".equals(d[1]) ? " (dubbed)" : " (subtitles)"));
+    }
+    // Generic "<lang> dub" / "<lang> subs" next to a language tag ("ITA dub", "Eng subs", "Dubbed in Spanish").
+    for (int i = 0; i < LANG_WORDS.length; i++) {
+      String lang = LANG_WORDS[i][0];
+      if (!out.contains(lang)) continue;
+      String tag = "(?:" + LANG_WORDS[i][1].replace("(?i:", "(?:") + ")";
+      if (java.util.regex.Pattern.compile("(?i)" + tag + "[\\s._-]*(dub|dubbed|dublaj|dubbing|audio)\\b|\\bdubbed (in )?" + tag,
+          java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) out.add(lang + " (dubbed)");
+      // "<lang> subs" — but not "ENG Sub Ita", where the language after "Sub" is the subtitle one.
+      if (java.util.regex.Pattern.compile("(?i)" + tag + "[\\s._-]*(sub|subs|subbed|subtitles?|altyaz[ıi]l?[ıi]?)\\b(?![\\s._-]*[A-Za-z]{2,3}\\b)"
+          + "|\\b(sub|subs|subtitles?)[\\s._:-]*" + tag, java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) {
+        out.add(lang + " (subtitles)");
+      }
+    }
+    // An explicit dual / multi-audio release carries its non-English languages as audio ("TR-ENG Dual Audio").
+    if (MULTI_AUDIO.matcher(t).find()) {
+      for (String l : new ArrayList<>(out)) {
+        if (l.contains("(") || "English".equals(l) || "Multi audio".equals(l) || out.contains(l + " (subtitles)")) continue;
+        out.add(l + " (dubbed)");
+      }
+    }
+    return out;
+  }
+
+  /** Sort group in the Language dropdown: languages, then Multi audio, then Unspecified. */
+  private static int tail(String key) { return "Unspecified".equals(key) ? 2 : "Multi audio".equals(key) ? 1 : 0; }
+
+  /** X, then X (dubbed), then X (subtitles). */
+  private static int variantRank(String key) { return key.endsWith("(dubbed)") ? 1 : key.endsWith("(subtitles)") ? 2 : 0; }
+
+  /** "Turkish (dubbed)" → "Turkish · dubbed" / Turkish UI "Türkçe dublaj". */
+  static String languageLabel(String key) {
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.+) \\((dubbed|subtitles)\\)$").matcher(key);
+    if (!m.matches()) return I18n.t(key);
+    return I18n.t(m.group(1)) + " · " + I18n.t("dubbed".equals(m.group(2)) ? "dubbed" : "subtitles");
+  }
+
+  /** {language, dub|sub, words that say it}: dubbed audio vs. subtitles in a language's own terms. */
+  private static final String[][] DUB_SUB = {
+      {"Turkish", "dub", "(?i)\\b(dublaj|dublajl[ıi]|tr[ ._-]?dub|türkçe[ ._-]?dub\\w*|turkce[ ._-]?dub\\w*)\\b"},
+      {"Turkish", "sub", "(?i)\\b(altyaz[ıi]|altyaz[ıi]l[ıi]|tr[ ._-]?sub\\w*|türkçe[ ._-]?altyaz\\w*|turkce[ ._-]?altyaz\\w*)\\b"},
+      {"Portuguese", "dub", "(?i)\\b(dublado|dual[ ._-]?áudio)\\b"},
+      {"Portuguese", "sub", "(?i)\\b(legendado)\\b"},
+      {"Spanish", "dub", "(?i)\\b(doblado|doblaje|audio[ ._-]?latino)\\b"},
+      {"Spanish", "sub", "(?i)\\b(subtitulado|subtitulos|subtítulos)\\b"},
+      {"French", "sub", "(?i)\\b(vostfr|vost)\\b"},
+      {"French", "dub", "(?i)\\b(vff|vf2|truefrench)\\b"},
+      {"Polish", "dub", "(?i)\\b(lektor|dubbing[ ._-]?pl)\\b"},
+      {"Polish", "sub", "(?i)\\b(napisy)\\b"},
+      {"Italian", "sub", "(?i)\\b(sub[ ._-]?ita)\\b"},
+      {"Russian", "dub", "(?i)\\b(дубляж|dub[ ._-]?rus)\\b"},
+      {"Russian", "sub", "(?i)\\b(субтитры)\\b"},
+  };
+
   static String resolutionOf(MediaCatalog.StreamSource s) {
     String t = (s.quality() == null ? "" : s.quality()) + " " + (s.title() == null ? "" : s.title()) + " "
         + (s.details() == null ? "" : s.details());
@@ -14516,6 +15276,148 @@ public final class CosmiStream {
     }
     String name = addon == null ? "Torrent" : addon;
     return new StremioAddons.Stream(name, name, title == null ? "" : title, null, hash.toLowerCase(Locale.ROOT), null, trackers);
+  }
+
+  /**
+   * The non-English languages this user watches in, for finding uploads under a title's local name: the app
+   * language, the metadata language, the computer's language, the preferred subtitle languages and the language
+   * last picked in a Sources list.
+   */
+  java.util.LinkedHashSet<String> userLanguages() {
+    java.util.LinkedHashSet<String> langs = new java.util.LinkedHashSet<>();
+    langs.add(I18n.currentCode());
+    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
+    if (metaLang != null && metaLang.length() >= 2) langs.add(metaLang.substring(0, 2).toLowerCase(Locale.ROOT));
+    langs.add(Locale.getDefault().getLanguage());
+    // Where the computer is (an English system in Istanbul still watches Turkish uploads).
+    String tzLang = TZ_LANGUAGE.get(java.util.TimeZone.getDefault().getID());
+    if (tzLang != null) langs.add(tzLang);
+    for (String name : prefs.getProperty(OnlineSubtitles.PREF_LANGS, "").split("[,;|]")) {
+      String code = languageCode(name.trim());
+      if (code != null) langs.add(code);
+    }
+    for (String a : audioLanguages()) {
+      String c = languageCode(OnlineSubtitles.languageName(a));
+      if (c != null) langs.add(c);
+    }
+    String picked = prefs.getProperty("streams.language", "All").replaceFirst(" \\((dubbed|subtitles)\\)$", "");
+    String code = languageCode(picked);
+    if (code != null) langs.add(code);
+    langs.removeIf(l -> l == null || l.isBlank() || "en".equals(l));
+    return langs;
+  }
+
+  private static final Map<String, String> TZ_LANGUAGE = Map.ofEntries(
+      Map.entry("Europe/Istanbul", "tr"), Map.entry("Asia/Istanbul", "tr"), Map.entry("Turkey", "tr"),
+      Map.entry("Europe/Berlin", "de"), Map.entry("Europe/Vienna", "de"), Map.entry("Europe/Zurich", "de"),
+      Map.entry("Europe/Paris", "fr"), Map.entry("Europe/Madrid", "es"), Map.entry("America/Mexico_City", "es"),
+      Map.entry("America/Argentina/Buenos_Aires", "es"), Map.entry("Europe/Rome", "it"), Map.entry("Europe/Lisbon", "pt"),
+      Map.entry("America/Sao_Paulo", "pt"), Map.entry("Europe/Moscow", "ru"), Map.entry("Europe/Warsaw", "pl"),
+      Map.entry("Europe/Amsterdam", "nl"), Map.entry("Europe/Kiev", "uk"), Map.entry("Europe/Kyiv", "uk"),
+      Map.entry("Europe/Athens", "el"), Map.entry("Europe/Bucharest", "ro"), Map.entry("Europe/Budapest", "hu"),
+      Map.entry("Europe/Prague", "cs"), Map.entry("Asia/Tokyo", "ja"), Map.entry("Asia/Seoul", "ko"),
+      Map.entry("Asia/Shanghai", "zh"), Map.entry("Asia/Tehran", "fa"), Map.entry("Asia/Riyadh", "ar"),
+      Map.entry("Africa/Cairo", "ar"), Map.entry("Asia/Baku", "az"));
+
+  /** "Turkish" / "tr" / "tur" / "Türkçe" → "tr"; null when it isn't a language. */
+  static String languageCode(String nameOrCode) {
+    if (nameOrCode == null || nameOrCode.isBlank() || "All".equals(nameOrCode) || "Unspecified".equals(nameOrCode)) return null;
+    return LanguageNames.code(nameOrCode);
+  }
+
+  /** Plays a Dailymotion / Odysee / Bilibili / Mail.ru video page: resolved with yt-dlp (or the site's API) first. */
+  void playWebVideo(String title, String pageUrl, PlayerOverlay.Context ctx) {
+    int gen = ++playGen;
+    String site = WebVideos.siteOf(pageUrl);
+    toast(I18n.t("Opening") + " " + site + "\u2026", null, null);
+    Thread t = new Thread(() -> {
+      try {
+        PlayerOverlay.Source src = WebVideos.resolve(pageUrl, site);
+        SwingUtilities.invokeLater(() -> {
+          if (gen == playGen) playInApp(title, src.label(), src, null, ctx);
+        });
+      } catch (IOException | RuntimeException ex) {
+        SwingUtilities.invokeLater(() -> {
+          if (gen == playGen) showError(I18n.t("Couldn't play from") + " " + site + ":\n" + ex.getMessage());
+        });
+      }
+    }, "cosmistream-web-video");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Documentaries / Cartoons titles by site page URL: {FreeSitesUi, FreeSites.Item} (their "Play on <site>" rows). */
+  private final Map<String, Object[]> freeSiteItems = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Details-page key (card id, or {@code id:season:episode}) → site page URL of the title opened there. */
+  private final Map<String, String> freeSiteFor = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Opens a Documentaries / Cartoons title on the Details page, like a film or series. With an IMDb match it is
+   * that film, or that episode of the series (so Torrentio & co. answer); otherwise a card is made from the site's
+   * own title, artwork and synopsis. Either way the sources list gets a "Play on <site>" row.
+   */
+  /**
+   * Opens a Theater performance (a YouTube / Dailymotion / Odysee upload) on the Details page like a film: the upload
+   * is the first source, then the other sources searched by a cleaned-up title ("Macbeth | Full Play" → "Macbeth").
+   */
+  void openTheaterDetails(TheaterUi ui, WebVideos.Hit h) {
+    FreeSites.Item it = TheaterUi.toItem(h);
+    freeSiteItems.put(it.url(), new Object[]{ui, it});
+    String id = "site:" + it.url();
+    String clean = TheaterUi.cleanTitle(h.title());
+    Integer year = null;
+    java.util.regex.Matcher ym = java.util.regex.Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b").matcher(h.title() == null ? "" : h.title());
+    if (ym.find()) year = Integer.parseInt(ym.group(1));
+    String synopsis = h.title() + "\n" + h.site() + (h.channel() == null ? "" : " · " + h.channel());
+    MediaCatalog.MediaCard card = new MediaCatalog.MediaCard(id, clean, "Movie", year == null ? 0 : year, "", "",
+        "Theater", h.duration() == null ? "" : h.duration(), synopsis, null, null, null, 0, Theme.SURFACE, Theme.BG, null);
+    if (h.thumb() != null) {
+      MediaCatalog.POSTERS.put(id, h.thumb());
+      MediaCatalog.BACKGROUNDS.put(id, h.thumb());
+    }
+    MediaCatalog.KNOWN.put(id, card);
+    metaFailed.add(id);
+    freeSiteFor.put(id, it.url());
+    showDetailsPage(card, 1, null);
+  }
+
+  void openFreeSiteDetails(FreeSitesUi ui, boolean docs, FreeSites.Item it, FreeSites.ImdbMatch match, Cinemeta.Meta meta) {
+    freeSiteItems.put(it.url(), new Object[]{ui, it});
+    if (match != null && meta != null) {
+      MediaCatalog.MediaCard card = meta.card();
+      MediaCatalog.META.put(card.id(), meta);
+      MediaCatalog.KNOWN.putIfAbsent(card.id(), card);
+      if (match.isEpisode()) {
+        freeSiteFor.put(card.id() + ":" + match.season() + ":" + match.episode(), it.url());
+        MediaCatalog.EpisodeItem ep = null;
+        for (MediaCatalog.EpisodeItem e : meta.episodes()) {
+          if (e.season() == match.season() && e.episode() == match.episode()) { ep = e; break; }
+        }
+        showDetailsPage(card, match.season(), ep);
+      } else {
+        freeSiteFor.put(card.id(), it.url());
+        showDetailsPage(card, 1, null);
+      }
+      return;
+    }
+    String id = "site:" + it.url();
+    Integer year = null;
+    java.util.regex.Matcher ym = java.util.regex.Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b")
+        .matcher(it.subtitle() == null ? "" : it.subtitle());
+    if (ym.find()) year = Integer.parseInt(ym.group(1));
+    String synopsis = it.synopsis() != null && !it.synopsis().isBlank() ? it.synopsis()
+        : (it.subtitle() == null ? "" : it.subtitle());
+    MediaCatalog.MediaCard card = new MediaCatalog.MediaCard(id, it.title(), "Movie", year == null ? 0 : year, "", "",
+        docs ? "Documentary" : "Animation", it.duration() == null ? "" : it.duration(), synopsis,
+        null, null, null, 0, Theme.SURFACE, Theme.BG, null);
+    if (it.thumb() != null) {
+      MediaCatalog.POSTERS.put(id, it.thumb());
+      MediaCatalog.BACKGROUNDS.put(id, it.thumb());
+    }
+    MediaCatalog.KNOWN.put(id, card);
+    metaFailed.add(id); // nothing to fetch from Cinemeta
+    freeSiteFor.put(id, it.url());
+    showDetailsPage(card, 1, null);
   }
 
   private void playTorrent(String title, StremioAddons.Stream st, PlayerOverlay.Context ctx) {

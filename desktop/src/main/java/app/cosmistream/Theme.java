@@ -416,7 +416,7 @@ final class Theme {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
     LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
-    FOLDER, TRASH, FILE_VIDEO
+    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -584,6 +584,40 @@ final class Theme {
         g.draw(new Arc2D.Double(2, 13.6, 13.2, 11.4, 0, 180, Arc2D.OPEN));
         g.draw(new Ellipse2D.Double(13.4, 5.2, 5.6, 5.6));
         g.draw(new Arc2D.Double(13.2, 14.2, 8.8, 9.6, 0, 145, Arc2D.OPEN));
+      }
+      case RADIO -> {
+        // A portable radio: body, speaker grille, tuning dial and antenna.
+        g.draw(new RoundRectangle2D.Double(3, 8.5, 18, 12, 3, 3));
+        g.draw(new Ellipse2D.Double(5.6, 11.4, 6.2, 6.2));
+        g.draw(new Line2D.Double(14.2, 12.4, 18.4, 12.4));
+        g.draw(new Line2D.Double(14.2, 15.0, 18.4, 15.0));
+        g.draw(new Line2D.Double(14.2, 17.6, 16.6, 17.6));
+        g.draw(new Line2D.Double(7.2, 8.5, 17.6, 3.2));
+      }
+      case MASKS -> {
+        // Comedy (front, lower left) over tragedy (back, upper right): theater.
+        Path2D front = new Path2D.Double();
+        front.moveTo(2.6, 8.6); front.quadTo(8.2, 6.6, 13.8, 8.6); front.lineTo(13.8, 13.2);
+        front.quadTo(13.8, 21.2, 8.2, 21.6); front.quadTo(2.6, 21.2, 2.6, 13.2); front.closePath();
+        Path2D back = new Path2D.Double();
+        back.moveTo(10.2, 3.2); back.quadTo(15.8, 1.2, 21.4, 3.2); back.lineTo(21.4, 7.8);
+        back.quadTo(21.4, 15.8, 15.8, 16.2); back.quadTo(13.4, 16.1, 12, 15); back.closePath();
+        // The back mask is hidden behind the front one (clip it out, with a little gap).
+        java.awt.geom.Area keep = new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(-4, -4, 32, 32));
+        java.awt.geom.Area cover = new java.awt.geom.Area(new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(front));
+        cover.add(new java.awt.geom.Area(front));
+        keep.subtract(cover);
+        Graphics2D b = (Graphics2D) g.create();
+        b.clip(keep);
+        b.draw(back);
+        b.draw(new Line2D.Double(14.2, 6.6, 16.0, 7.4));   // tragedy: slanted eyes
+        b.draw(new Line2D.Double(19.6, 6.6, 17.8, 7.4));
+        b.draw(new Arc2D.Double(15.0, 10.6, 4.6, 3.4, 20, 140, Arc2D.OPEN)); // frown
+        b.dispose();
+        g.draw(front);
+        g.draw(new Arc2D.Double(4.4, 11.0, 2.8, 2.2, 0, 180, Arc2D.OPEN));  // comedy: happy eyes
+        g.draw(new Arc2D.Double(9.2, 11.0, 2.8, 2.2, 0, 180, Arc2D.OPEN));
+        g.draw(new Arc2D.Double(5.4, 13.6, 5.6, 4.4, 200, 140, Arc2D.OPEN)); // smile
       }
       case SPARKLE -> {
         Path2D p = new Path2D.Double();

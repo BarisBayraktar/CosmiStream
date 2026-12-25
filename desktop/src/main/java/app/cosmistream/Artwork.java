@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -71,12 +72,13 @@ final class Artwork {
     if (img != null || FAILED.contains(url) || !IN_FLIGHT.add(url)) return img;
     POOL.execute(() -> {
       try {
-        BufferedImage loaded = readDiskCache(url);
+        String diskKey = diskKey(url);
+        BufferedImage loaded = readDiskCache(diskKey);
         if (loaded == null) {
           loaded = fetchAndDecode(url);
           if (loaded != null) {
             loaded = downscale(loaded);
-            writeDiskCache(url, loaded);
+            writeDiskCache(diskKey, loaded);
           }
         }
         if (loaded == null) {
@@ -95,7 +97,82 @@ final class Artwork {
     return null;
   }
 
+  // ---- IMDb posters ------------------------------------------------------------------------------------------
+  // metahub (Cinemeta's artwork) files some posters under the wrong IMDb id (Frozen Planet, tt2092588, shows a
+  // Korean variety show). IMDb's own poster, from its public suggestion feed, comes first; metahub is the fallback.
+
+  private static final java.util.regex.Pattern METAHUB_POSTER =
+      java.util.regex.Pattern.compile("^https://images\\.metahub\\.space/poster/(small|medium|large)/(tt\\d+)/img(?:\\.jpg)?$");
+  private static final Map<String, String> IMDB_POSTERS = new java.util.concurrent.ConcurrentHashMap<>();
+  private static volatile java.util.Properties imdbPosterFile;
+
+  /** Posters looked up through IMDb are cached under a new key (older metahub copies on disk are not reused). */
+  private static String diskKey(String url) {
+    return METAHUB_POSTER.matcher(url).matches() ? url + "#imdb-v1" : url;
+  }
+
+  private static synchronized java.util.Properties imdbPosterFile() {
+    if (imdbPosterFile != null) return imdbPosterFile;
+    java.util.Properties p = new java.util.Properties();
+    Path f = cacheDir().resolve("imdb-posters.properties");
+    try (java.io.InputStream in = Files.newInputStream(f)) {
+      p.load(in);
+    } catch (IOException ignored) {
+    }
+    imdbPosterFile = p;
+    return p;
+  }
+
+  private static synchronized void rememberImdbPoster(String id, String url) {
+    java.util.Properties p = imdbPosterFile();
+    p.setProperty(id, url);
+    try (java.io.OutputStream out = Files.newOutputStream(cacheDir().resolve("imdb-posters.properties"))) {
+      p.store(out, "IMDb poster URLs by title id (\"-\" = IMDb has none)");
+    } catch (IOException ignored) {
+    }
+  }
+
+  /** IMDb's poster for a title id, sized for cards; null when it has none or the lookup fails. */
+  static String imdbPoster(String id, String size) {
+    String known = IMDB_POSTERS.get(id);
+    if (known == null) known = imdbPosterFile().getProperty(id);
+    if (known == null) {
+      try {
+        String body = StremioAddons.fetchText("https://v3.sg.media-imdb.com/suggestion/x/" + id + ".json");
+        Object root = Json.parse(body);
+        String found = "-";
+        if (root instanceof Map<?, ?> m && m.get("d") instanceof List<?> d) {
+          for (Object o : d) {
+            if (o instanceof Map<?, ?> e && id.equals(e.get("id")) && e.get("i") instanceof Map<?, ?> i
+                && i.get("imageUrl") instanceof String u && u.startsWith("https://")) {
+              found = u;
+              break;
+            }
+          }
+        }
+        known = found;
+        rememberImdbPoster(id, found);
+      } catch (IOException | RuntimeException | Json.ParseException e) {
+        return null; // not remembered: tried again next run
+      }
+      IMDB_POSTERS.put(id, known);
+    }
+    if ("-".equals(known)) return null;
+    // Amazon image URLs take a resize directive before the extension: ..._V1_.jpg → ..._V1_QL75_UY<h>_.jpg
+    int h = "small".equals(size) ? 300 : "large".equals(size) ? 900 : 450;
+    return known.replaceFirst("\\._V1_.*\\.jpg$", "._V1_QL75_UY" + h + "_.jpg");
+  }
+
   private static BufferedImage fetchAndDecode(String url) throws IOException {
+    java.util.regex.Matcher mh = METAHUB_POSTER.matcher(url);
+    if (mh.matches()) {
+      String imdb = imdbPoster(mh.group(2), mh.group(1));
+      if (imdb != null) {
+        byte[] b = StremioAddons.fetchBytes(imdb, "image/jpeg,image/*;q=0.5", MAX_BYTES);
+        BufferedImage img = b != null && b.length >= 4 ? ImageIO.read(new ByteArrayInputStream(b)) : null;
+        if (img != null) return img;
+      }
+    }
     byte[] raw = StremioAddons.fetchBytes(url, "image/jpeg,image/png,image/webp;q=0.9,image/*;q=0.5", MAX_BYTES);
     BufferedImage img = raw != null && raw.length >= 4 ? ImageIO.read(new ByteArrayInputStream(raw)) : null;
     // metahub serves WebP posters when no ".jpg" suffix is appended; prefer its native JPEG to avoid spawning a decoder.

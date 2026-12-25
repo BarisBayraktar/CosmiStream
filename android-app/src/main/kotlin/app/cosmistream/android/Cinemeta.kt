@@ -66,6 +66,52 @@ internal object Cinemeta {
         return parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top/search=$q.json", userAgent)), type)
     }
 
+    /** GET /catalog/{type}/top/genre={genre}.json: the most popular titles of one genre (50, no paging). */
+    fun genreCatalog(type: String, genre: String, userAgent: String): List<CinemetaMeta> {
+        val g = URLEncoder.encode(genre, "UTF-8").replace("+", "%20")
+        return parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top/genre=$g.json", userAgent)), type)
+    }
+
+    private val genreSearchCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, List<CinemetaMeta>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CinemetaMeta>>?): Boolean = size > 20
+    })
+
+    /** True when [m]'s genres fit [genre]; "Animation" leaves out animated documentaries (they're Documentaries). */
+    fun fitsGenre(m: CinemetaMeta, genre: String): Boolean {
+        val has = m.genres.any { it.equals(genre, true) }
+        if (!genre.equals("Documentary", true) && m.genres.any { it.equals("Documentary", true) }) return false
+        return has
+    }
+
+    /**
+     * Series and films of [genre] matching [query]: Cinemeta search answers carry no genres, so the full meta of the
+     * top 15 hits per type is read in parallel and filtered (cached per genre and query). Full metas are returned.
+     */
+    fun genreSearch(genre: String, query: String, userAgent: String): List<CinemetaMeta> {
+        val key = genre + "|" + query.trim().lowercase(java.util.Locale.ROOT)
+        genreSearchCache[key]?.let { return it }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8) { r -> Thread(r, "cinemeta-genre-search").apply { isDaemon = true } }
+        val out = ArrayList<CinemetaMeta>()
+        try {
+            val seen = HashSet<String>()
+            val fs = ArrayList<java.util.concurrent.Future<CinemetaMeta?>>()
+            for (type in listOf("series", "movie")) {
+                val hits = runCatching { search(type, query, userAgent) }.getOrNull() ?: continue
+                for (c in hits.filter { Regex("""tt\d+""").matches(it.id) && seen.add(it.id) }.take(15)) {
+                    fs += pool.submit<CinemetaMeta?> {
+                        val full = runCatching { meta(type, c.id, userAgent) }.getOrNull()
+                        if (full != null && fitsGenre(full, genre)) full else null
+                    }
+                }
+            }
+            for (f in fs) runCatching { f.get(20, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()?.let { out += it }
+        } finally {
+            pool.shutdownNow()
+        }
+        if (out.isNotEmpty()) genreSearchCache[key] = out.toList()
+        return out
+    }
+
     /** GET /meta/{type}/{id}.json; null when Cinemeta has no meta of that type for the id (it answers `{}`). */
     fun meta(type: String, id: String, userAgent: String): CinemetaMeta? {
         val safeId = URLEncoder.encode(id, "UTF-8")

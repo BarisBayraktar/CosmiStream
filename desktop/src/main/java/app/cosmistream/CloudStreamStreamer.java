@@ -262,6 +262,9 @@ final class CloudStreamStreamer {
     return a.startsWith(b.substring(0, minLen)) || b.startsWith(a.substring(0, minLen));
   }
 
+  /** "tr" / "tur" / "Türkçe" / "Turkish (forced)" → "Turkish"; null when it isn't a language. */
+  static String languageName(String raw) { return LanguageNames.english(raw); }
+
   /**
    * Searches a downloaded CloudStream provider's website for {@code title} (plus localized titles for
    * {@code plugin.language()} resolved via {@link MultiLangTitles}) and {@code season}/{@code episode}
@@ -373,8 +376,17 @@ final class CloudStreamStreamer {
           : isTorrentLink(l) ? "Torrent" : "";
       String name = l.name() == null || l.name().isBlank() ? plugin.name() : l.name();
       String head = (q.isEmpty() ? "" : q + " \u00B7 ") + name;
+      // The link's source name (Turkish plugins write "Dublaj" / "Altyazı" there) and its subtitle languages
+      // ("Turkish subs") go into the row, where the Sources language filter reads them.
+      String source = l.source() == null || l.source().isBlank() || l.source().equalsIgnoreCase(name) ? "" : l.source();
+      java.util.LinkedHashSet<String> subLangs = new java.util.LinkedHashSet<>();
+      for (CloudStreamEngine.Subtitle sub : l.subtitles()) {
+        String ln = languageName(sub.lang());
+        if (ln != null) subLangs.add(ln + " subs");
+      }
       String details = String.join(" \u00B7 ", java.util.stream.Stream.of(
-              hostOf(l.url()), kind, l.subtitles().isEmpty() ? "" : l.subtitles().size() + " subs",
+              hostOf(l.url()), kind, source,
+              subLangs.isEmpty() ? (l.subtitles().isEmpty() ? "" : l.subtitles().size() + " subs") : String.join(" \u00B7 ", subLangs),
               l.matchedTitle() == null || l.matchedTitle().isBlank() ? "" : "\u201C" + l.matchedTitle() + "\u201D")
           .filter(x -> !x.isBlank()).toList());
       out.add(new DiscoveredStream(plugin.internalName(), plugin.name(), head, details,

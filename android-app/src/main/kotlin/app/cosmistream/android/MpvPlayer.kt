@@ -583,7 +583,9 @@ class MpvPlayer(
                     m.setOptionString("save-position-on-quit", "no")
                     val language = Locale.getDefault().isO3LanguageOrNull()
                     val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
-                    m.setOptionString("alang", prefs)
+                    // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
+                    val audio = AudioLanguages.withTwoLetter(AudioLanguages.preferred(ctx))
+                    m.setOptionString("alang", if (audio.isNotEmpty()) audio.joinToString(",") else prefs)
                     m.setOptionString("slang", prefs)
                     subtitleFont(ctx)?.let { (dir, family) ->
                         m.setOptionString("sub-fonts-dir", dir.path)

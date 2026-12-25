@@ -255,7 +255,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val images by lazy { ImageLoader(imageExecutor, mainHandler, USER_AGENT) }
+    private val images by lazy {
+        // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
+        ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
+        ImageLoader(imageExecutor, mainHandler, USER_AGENT)
+    }
     private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
 
     private var activeTab = Tab.HOME
@@ -614,6 +618,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer = FrameLayout(this)
         setContentView(rootContainer)
+        setUpRadioBar()
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             if (bars.top != topInset || bars.bottom != bottomInset) {
@@ -794,6 +799,9 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // The radio keeps playing (its service owns it); only this activity's mini-player listener goes.
+        radioBarListener?.let { RadioPlayer.removeListener(it) }
+        radioBarListener = null
         app.cosmistream.android.cs.CfWebSolver.detach(this)
         pipReceiver?.let { r -> pipReceiver = null; runCatching { unregisterReceiver(r) } }
         stopCasting(sendStop = true)
@@ -1377,6 +1385,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Called when a player showing [item] is released: remember where playback stopped. */
     private fun recordProgress(item: ShowItem, positionMs: Long, durationMs: Long) {
         if (durationMs <= 0L || positionMs < 0L) return
+        // "site:" cards (Documentaries / Cartoons without an IMDb id) keep their history in FreeSitesLibrary.
+        if (item.id.startsWith(SITE_ID_PREFIX)) return
         val percent = positionMs * 100 / durationMs
         val ep = parseEp(item.epCode)
         when {
@@ -2219,6 +2229,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             })
             bar.addView(cell, lp(0, WRAP) { weight = 1f })
         }
+        lastBottomNav = bar
         return bar.apply { layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM) }
     }
 
@@ -3052,6 +3063,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }
+        // Free sites (FreeSites.kt): latest documentaries and cartoons, cached for 30 minutes.
+        buildGenreHomeRow(body, docs = true)
+        buildGenreHomeRow(body, docs = false)
+        buildSiteCartoonHomeRow(body)
+        buildTheaterHomeRow(body)
     }
 
     /** Smoothly updates the TV billboard hero when D-pad focus moves across poster/continue cards (Prime/Max style). */
@@ -3763,8 +3779,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun filteredDiscover(source: List<ShowItem>): List<ShowItem> {
         var items = source.filter {
             when (discoverType) {
-                "Movies" -> it.typeKnown && !it.isSeries
-                "Series" -> it.isSeries
+                // Filmed stage productions (NT Live, MET Opera, Great Performances…) are Theater, not Movies / Series.
+                "Movies" -> it.typeKnown && !it.isSeries && !WebVideos.isStageProduction(it.title)
+                "Series" -> it.isSeries && !WebVideos.isStageProduction(it.title)
                 else -> true
             }
         }
@@ -3875,13 +3892,63 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(ytEntry) { startActivity(Intent(this, YouTubeActivity::class.java)) }
         body.addView(ytEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
         // endregion
+        // Free sites: Documentaries (IHavenoTV) and Cartoons (SuperCartoons), scrapers in FreeSites.kt.
+        for ((docs, iconRes) in listOf(true to R.drawable.ic_globe, false to R.drawable.ic_palette)) {
+            val entry = hbox().apply {
+                background = interactiveBg(surfaceColor(), 16)
+                setPadding(dp(16), dp(12), dp(12), dp(12))
+            }
+            entry.addView(icon(iconRes, 24, accentColor()))
+            val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+            col.addView(text(if (docs) "Documentaries" else "Cartoons", 16f, textColor(), tfBold))
+            col.addView(text(if (docs) "Documentary series and films · every source, including IHavenoTV" else "Animated series and films · every source, including SuperCartoons",
+                13f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
+            entry.addView(col, lp(0, WRAP) { weight = 1f })
+            entry.addView(chevron())
+            clickable(entry) { openFreeSite(docs) { renderShell() } }
+            body.addView(entry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
+        }
+        // Theater (WebVideos.kt): full stage plays, musicals, opera & ballet.
+        val theaterEntry = hbox().apply {
+            background = interactiveBg(surfaceColor(), 16)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        theaterEntry.addView(icon(R.drawable.ic_theater, 24, accentColor()))
+        val theaterCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+        theaterCol.addView(text("Theater", 16f, textColor(), tfBold))
+        theaterCol.addView(text("Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee", 13f, mutedColor(), tfRegular).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        theaterEntry.addView(theaterCol, lp(0, WRAP) { weight = 1f })
+        theaterEntry.addView(chevron())
+        clickable(theaterEntry) { renderTheater { renderShell() } }
+        body.addView(theaterEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
+        // Radio (RadioBrowser.kt / RadioPlayer.kt): stations worldwide, background playback.
+        val radioEntry = hbox().apply {
+            background = interactiveBg(surfaceColor(), 16)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        radioEntry.addView(icon(R.drawable.ic_notifications_active, 24, accentColor()))
+        val radioCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
+        radioCol.addView(text("Radio", 16f, textColor(), tfBold))
+        radioCol.addView(text("Live radio stations worldwide · keeps playing in the background", 13f, mutedColor(), tfRegular).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        radioEntry.addView(radioCol, lp(0, WRAP) { weight = 1f })
+        radioEntry.addView(chevron())
+        clickable(radioEntry) { renderRadio { renderShell() } }
+        body.addView(radioEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
 
         catalogNotice()?.let { body.addView(it, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(16)) }) }
 
         body.addView(filterBar(
-            segmented(listOf("All", "Movies", "Series"), discoverType) { discoverType = it; renderShell() },
+            segmented(listOf("All", "Movies", "Series"), discoverType) { discoverType = it; discoverExtra = null; renderShell() },
             sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; renderShell() }
         ))
+        // Extra tabs: site search (Documentaries, Cartoons), Theater performances and video sites (WebVideos.kt).
+        body.addView(chipRow(*listOf("Documentaries", "Cartoons", "Theater", "Videos").map { k ->
+            filterChip(k, discoverExtra == k) { discoverExtra = if (discoverExtra == k) null else k; renderShell() }
+        }.toTypedArray()))
         val genreCounts = HashMap<String, Int>()
         for (item in discoverBase()) for (g in item.genres) genreCounts[g] = (genreCounts[g] ?: 0) + 1
         val topGenres = genreCounts.entries.sortedByDescending { it.value }.take(14).map { it.key }.toMutableList()
@@ -3896,6 +3963,32 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun refresh() {
             results.removeAllViews()
             val q = searchQuery.trim()
+            val extra = discoverExtra
+            if (extra != null) {
+                val host = vbox()
+                results.addView(host)
+                val current = { screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && discoverExtra == extra && searchQuery.trim() == q }
+                when {
+                    q.isEmpty() && (extra == "Documentaries" || extra == "Cartoons") -> {
+                        // No query: the genre's popular series, then its popular films.
+                        val d = extra == "Documentaries"
+                        host.addView(loadingBlock(AppI18n.t("Loading…")))
+                        loadGenreCatalog(d, "series") { series ->
+                            loadGenreCatalog(d, "movie") { films ->
+                                if (!current() || !host.isAttachedToWindow) return@loadGenreCatalog
+                                host.removeAllViews()
+                                val all = (series.orEmpty() + films.orEmpty()).distinctBy { it.id }
+                                if (all.isEmpty()) host.addView(emptyState(if (d) R.drawable.ic_globe else R.drawable.ic_palette, "Nothing found", ""))
+                                else host.addView(posterGrid(all))
+                            }
+                        }
+                    }
+                    q.isEmpty() && extra == "Videos" -> host.addView(text("Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.",
+                        14f, mutedColor(), tfRegular).apply { setPadding(dp(22), dp(8), dp(22), dp(12)) })
+                    else -> buildDiscoverExtra(host, extra, q, strip = false, isCurrent = current)
+                }
+                return
+            }
             if (q.isNotEmpty() && jellyfin != null) {
                 results.addView(jfSection)
                 buildJfSearchSection(jfSection, q, discoverType) {
@@ -3948,6 +4041,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                         // Apply only if Explore still shows this query.
                         if (results.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && searchQuery.trim() == q) refresh()
                     }
+                }
+            }
+            // "All" with a query: compact strips of documentaries, cartoons, theater and videos (each hidden while empty).
+            if (discoverType == "All") {
+                val current = { screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && discoverExtra == null && searchQuery.trim() == q }
+                for (kind in listOf("Documentaries", "Cartoons", "Theater", "Videos")) {
+                    val stripHost = vbox()
+                    results.addView(stripHost)
+                    buildDiscoverExtra(stripHost, kind, q, strip = true, isCurrent = current)
                 }
             }
         }
@@ -4037,6 +4139,72 @@ class CosmiStreamActivity : AppCompatActivity() {
             segmented(listOf("All", "Movies", "Series"), libraryFilter) { libraryFilter = it; renderShell() },
             sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() }
         ))
+        // Documentaries / Cartoons (FreeSitesLibrary): filter chips; "All" lists them as rows below the titles.
+        body.addView(chipRow(
+            filterChip("Documentaries", libraryFilter == "Documentaries") {
+                libraryFilter = if (libraryFilter == "Documentaries") "All" else "Documentaries"; renderShell()
+            },
+            filterChip("Cartoons", libraryFilter == "Cartoons") {
+                libraryFilter = if (libraryFilter == "Cartoons") "All" else "Cartoons"; renderShell()
+            },
+            filterChip("Theater", libraryFilter == "Theater") {
+                libraryFilter = if (libraryFilter == "Theater") "All" else "Theater"; renderShell()
+            }
+        ))
+        if (libraryFilter == "Theater") {
+            // Filmed stage productions and films of plays (IMDb titles) saved or watched in any way, uploads that
+            // turned out to be IMDb titles among them; then the other saved / played uploads.
+            val allEntries = theaterLibraryEntries(libraryScope)
+            val matchedUploads = ArrayList<Pair<ShowItem, Long>>()
+            val matchedUrls = HashSet<String>()
+            val toResolve = ArrayList<WebVideos.Hit>()
+            for (e in allEntries) {
+                val (known, card) = WebVideos.cachedImdbFor(e.item.url)
+                when {
+                    known && card != null -> {
+                        matchedUploads += remember(showItemFrom(card, knownItems[card.id], full = false)) to e.playedAt
+                        matchedUrls += e.item.url
+                    }
+                    !known && uploadImdbAsked.add(e.item.url) -> toResolve += WebVideos.toHit(e.item)
+                }
+            }
+            if (toResolve.isNotEmpty()) {
+                runOfficial {
+                    for (h in toResolve) runCatching { WebVideos.imdbFor(h) }
+                    mainHandler.post {
+                        mainHandler.removeCallbacks(libraryRefresh)
+                        mainHandler.post(libraryRefresh)
+                    }
+                }
+            }
+            val (shown, checking) = buildGenreLibrarySection(body, docs = false, theater = true, extra = matchedUploads)
+            val entries = allEntries.filter { it.item.url !in matchedUrls }
+            if (entries.isNotEmpty()) {
+                if (shown > 0) body.addView(sectionTitle("Full-length uploads · " + entries.size))
+                body.addView(theaterLibraryGrid(entries))
+            } else if (shown == 0 && !checking) {
+                body.addView(emptyState(R.drawable.ic_theater, "Nothing here yet", "Plays you play or add with a long press show up here."))
+            }
+            return
+        }
+        if (libraryFilter == "Documentaries" || libraryFilter == "Cartoons") {
+            val docs = libraryFilter == "Documentaries"
+            // Regular IMDb titles saved or watched in any way, by Cinemeta genre; then the site's own entries.
+            val (shown, checking) = buildGenreLibrarySection(body, docs)
+            val entries = freeSiteLibraryEntries(docs, libraryScope)
+            if (entries.isNotEmpty()) {
+                body.addView(sectionTitle(if (docs) "IHavenoTV" else "SuperCartoons"))
+                body.addView(freeSiteLibraryGrid(docs, entries))
+            } else if (shown == 0 && !checking) {
+                body.addView(emptyState(if (docs) R.drawable.ic_globe else R.drawable.ic_palette, "Nothing here yet",
+                    if (docs) "No documentaries yet. Watch one (any source) or long-press → Add to Library on the Documentaries screen."
+                    else "No cartoons yet. Watch one (any source) or long-press → Add to Library on the Cartoons screen."))
+            }
+            return
+        }
+        val freeDocs = if (libraryFilter == "All") freeSiteLibraryEntries(true, libraryScope) else emptyList()
+        val freeCartoons = if (libraryFilter == "All") freeSiteLibraryEntries(false, libraryScope) else emptyList()
+        val freeTheater = if (libraryFilter == "All") theaterLibraryEntries(libraryScope) else emptyList()
         val historyMap = allWatchHistory()
         val candidateIds = LinkedHashSet<String>()
         when (libraryScope) {
@@ -4074,8 +4242,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         var items = all.filter {
             when (libraryFilter) {
-                "Movies" -> it.typeKnown && !it.isSeries
-                "Series" -> it.isSeries
+                "Movies" -> it.typeKnown && !it.isSeries && !WebVideos.isStageProduction(it.title)
+                "Series" -> it.isSeries && !WebVideos.isStageProduction(it.title)
                 else -> true
             }
         }
@@ -4089,7 +4257,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     .thenBy { it.title.lowercase() }
             )
         }
-        if (items.isEmpty()) {
+        if (items.isEmpty() && (freeDocs.isNotEmpty() || freeCartoons.isNotEmpty() || freeTheater.isNotEmpty())) {
+            // Only documentaries / cartoons: their sections below stand in for the empty state.
+        } else if (items.isEmpty()) {
             val emptyMsg = when (libraryScope) {
                 "History" -> "No watch history yet. Connect a tracker in Settings → Trackers, or mark titles watched."
                 "Watchlist" -> "Titles you add from a details page show up in $activeProfile's watchlist."
@@ -4098,6 +4268,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             body.addView(emptyState(R.drawable.ic_library, "Nothing here yet", emptyMsg))
         } else {
             body.addView(posterGrid(items))
+        }
+        for ((docs, entries) in listOf(true to freeDocs, false to freeCartoons)) {
+            if (entries.isEmpty()) continue
+            body.addView(sectionTitle(if (docs) "Documentaries" else "Cartoons", "More") {
+                libraryFilter = if (docs) "Documentaries" else "Cartoons"; renderShell()
+            })
+            body.addView(freeSiteLibraryGrid(docs, entries.take(12)))
+        }
+        if (freeTheater.isNotEmpty()) {
+            body.addView(sectionTitle("Theater", "More") { libraryFilter = "Theater"; renderShell() })
+            body.addView(theaterLibraryGrid(freeTheater.take(12)))
         }
         for (stub in missing.take(20)) {
             fetchMeta(stub) { full, _ ->
@@ -4225,16 +4406,34 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val actionLp = { if (tv) lp(WRAP, WRAP) { marginEnd = dp(10) } else lp(0, WRAP) { weight = 1f } }
         if (tv) actions.addView(play, lp(WRAP, dp(50)) { marginEnd = dp(14) })
-        actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib) {
-            toggleLibrary(item)
-            openDetailsView(item, selected)
-        }, actionLp())
+        val siteCard = if (item.id.startsWith(SITE_ID_PREFIX)) freeSiteFor[item.id] else null
+        val theaterCard = if (item.id.startsWith(SITE_ID_PREFIX)) theaterFor[item.id] else null
+        if (theaterCard != null) {
+            // A Theater performance: its Library entry lives in the "THEATER" library.
+            val savedTheater = FreeSitesLibrary.isSaved(prefs, freeSitesLibKey(), theaterCard.url)
+            actions.addView(roundAction(if (savedTheater) R.drawable.ic_check else R.drawable.ic_add, if (savedTheater) "In Library" else "Library", savedTheater) {
+                FreeSitesLibrary.setSaved(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(theaterCard), !savedTheater)
+                openDetailsView(item, selected)
+            }, actionLp())
+        } else if (siteCard != null) {
+            // A site title without an IMDb id: its Library entry lives in the Documentaries / Cartoons library.
+            val savedOnSite = FreeSitesLibrary.isSaved(prefs, freeSitesLibKey(), siteCard.second.url)
+            actions.addView(roundAction(if (savedOnSite) R.drawable.ic_check else R.drawable.ic_add, if (savedOnSite) "In Library" else "Library", savedOnSite) {
+                FreeSitesLibrary.setSaved(prefs, freeSitesLibKey(), FreeSitesLibrary.kindOf(siteCard.first), siteCard.second, !savedOnSite)
+                openDetailsView(item, selected)
+            }, actionLp())
+        } else {
+            actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib) {
+                toggleLibrary(item)
+                openDetailsView(item, selected)
+            }, actionLp())
+        }
         // Release notifications: follow / unfollow (or mute, for library series). Rebuilt when the meta arrives.
         val bellSlot = FrameLayout(this)
         actions.addView(bellSlot, actionLp())
         val curProv = activeMetadataProviderFor(item)
-        actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false) { showMetadataPicker(item) }, actionLp())
-        actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false) {
+        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false) { showMetadataPicker(item) }, actionLp())
+        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false) {
             val yearPart = if (item.year > 0) " (${item.year})" else ""
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -4321,6 +4520,24 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(resTabsRow)
         }
         col.addView(resTabsScroll, lp(MATCH, WRAP))
+        // Language dropdown (StreamLanguages.kt) under the resolution tabs: languages found across the visible streams,
+        // shown only when they differ; the pick is remembered ("streams.language") and reapplied on other titles.
+        var selectedStreamLang = prefs.getString("streams.language", "All") ?: "All"
+        val streamLangOf = java.util.WeakHashMap<View, Set<String>>()
+        var langOptions: List<Pair<String, Int>> = emptyList()
+        val langDropdownLabel = text("", 15f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val langDropdown = hbox().apply {
+            background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 36))
+            setPadding(dp(18), dp(10), dp(16), dp(10))
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = AppI18n.t("Filter streams by audio / subtitle language")
+            addView(text("${AppI18n.t("Language")}:", 13.5f, mutedColor(), tfMedium), lp(WRAP, WRAP) { marginEnd = dp(8) })
+            addView(langDropdownLabel, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+            addView(icon(R.drawable.ic_dropdown, 20, mutedColor()))
+            visibility = View.GONE
+        }
+        applyTvFocusScale(langDropdown, 1.02f)
+        col.addView(langDropdown, lp(MATCH, WRAP) { setMargins(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(10)) })
         val streamsLabel = text("", 13.5f, accentColor(), tfBold).apply {
             setPadding(dp(if (tv) 44 else 22), 0, dp(22), dp(8))
             visibility = View.GONE
@@ -4404,6 +4621,25 @@ class CosmiStreamActivity : AppCompatActivity() {
                     target?.requestFocus()
                 }
             }
+            // Languages of the streams that pass the source and resolution filters.
+            val langCounts = HashMap<String, Int>()
+            for (i in 0 until streamCol.childCount) {
+                val ch = streamCol.getChildAt(i)
+                val langs = streamLangOf[ch] ?: continue
+                val tagStr = streamSourceOf(ch)
+                if (selectedStreamSource != "All" && (tagStr == null || !tagStr.equals(selectedStreamSource, ignoreCase = true))) continue
+                if (selectedStreamRes != "All" && streamResOf[ch] != selectedStreamRes) continue
+                if (langs.isEmpty()) langCounts["Unspecified"] = (langCounts["Unspecified"] ?: 0) + 1
+                for (l in langs) langCounts[l] = (langCounts[l] ?: 0) + 1
+            }
+            val unspecified = langCounts["Unspecified"] ?: 0
+            val showLang = langCounts.size > 1 || (langCounts.size == 1 && unspecified == 0 && selectedStreamLang != "All")
+            // The remembered pick applies only where this title has it.
+            val activeLang = if (showLang && (selectedStreamLang == "All" || langCounts.containsKey(selectedStreamLang))) selectedStreamLang else "All"
+            // Alphabetical by shown name ("· dubbed" / "· subtitles" right after each language), Multi audio, Unspecified.
+            langOptions = if (showLang) StreamLanguages.sortAlphabetically(langCounts.keys).map { it to (langCounts[it] ?: 0) } else emptyList()
+            langDropdownLabel.text = if (activeLang == "All") AppI18n.t("All") else StreamLanguages.label(activeLang) + " (" + (langCounts[activeLang] ?: 0) + ")"
+            langDropdown.visibility = if (showLang) View.VISIBLE else View.GONE
             var visibleAny = false
             for (i in 0 until streamCol.childCount) {
                 val ch = streamCol.getChildAt(i)
@@ -4414,7 +4650,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                     tagStr != null && tagStr.equals(selectedStreamSource, ignoreCase = true)
                 }
                 // Rows without a resolution (notes, YouTube, browse cards) only show under the "All" resolution tab.
-                val show = sourceOk && (selectedStreamRes == "All" || streamResOf[ch] == selectedStreamRes)
+                val resOk = selectedStreamRes == "All" || streamResOf[ch] == selectedStreamRes
+                // Likewise rows without language info only show under the "All" language.
+                val langs = streamLangOf[ch]
+                val langOk = activeLang == "All" || (langs != null &&
+                    (if (activeLang == "Unspecified") langs.isEmpty() else activeLang in langs))
+                val show = sourceOk && resOk && langOk
                 ch.visibility = if (show) View.VISIBLE else View.GONE
                 if (show) {
                     val hasContent = if (tagStr == "YouTube" && ch is LinearLayout) ch.childCount > 0 else true
@@ -4434,6 +4675,21 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (clean.isNotEmpty() && streamSources.none { it.equals(clean, ignoreCase = true) }) {
                 streamSources.add(clean)
             }
+        }
+
+        clickable(langDropdown) {
+            val keys = listOf("All") + langOptions.map { it.first }
+            val labels = listOf(AppI18n.t("All")) + langOptions.map { (k, n) -> StreamLanguages.label(k) + " ($n)" }
+            val currentIdx = keys.indexOf(selectedStreamLang).coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle(AppI18n.t("Filter streams by audio / subtitle language"))
+                .setSingleChoiceItems(labels.toTypedArray(), currentIdx) { d, which ->
+                    d.dismiss()
+                    selectedStreamLang = keys[which]
+                    prefs.edit().putString("streams.language", selectedStreamLang).apply()
+                    applyStreamSourceFilter()
+                }
+                .show()
         }
 
         clickable(sourceDropdown) {
@@ -4532,9 +4788,38 @@ class CosmiStreamActivity : AppCompatActivity() {
             // Pre-register installed Stremio stream add-ons (like Torrentio) immediately so they appear first in the dropdown.
             for (u in customAddonUrls.sorted()) {
                 if (addonProvidesStreamsCache[u] == false) continue
-                registerStreamSource(canonicalAddonSourceName(u))
+                val addonName = canonicalAddonSourceName(u)
+                registerStreamSource(addonName)
+                // Stremio add-ons declare no language: their name / URL decides ("…turk…" -> Turkish).
+                StreamLanguages.rememberProvider(addonName, null, "$addonName $u")
             }
             // Anchor at the top of streamCol so Stremio add-on streams (Torrentio etc.) appear first right under the dropdown.
+            // Opened from a Documentaries / Cartoons title: its own site player comes first.
+            val siteKey = if (item.isSeries && sel != null) "${item.id}:${sel.first}:${sel.second}" else item.id
+            val siteSource = freeSiteFor[siteKey]
+            if (siteSource != null) {
+                val (siteDocs, siteItem) = siteSource
+                val siteName = if (siteDocs) "IHavenoTV" else "SuperCartoons"
+                registerStreamSource(siteName)
+                val ret = selected
+                streamCol.addView(streamCard(siteName, AppI18n.t("Site"), AppI18n.t("Play on") + " " + siteName,
+                    listOfNotNull(siteItem.title, siteItem.duration, FreeSites.host(siteItem.url)).joinToString(" · ")) {
+                    playFreeSiteItem(siteDocs, siteItem, isCurrent = { screenTag == tag }) { openDetailsView(item, ret) }
+                }.apply { this.tag = siteName })
+            }
+            // A Theater performance: the upload itself comes first.
+            val theaterSource = theaterFor[item.id]
+            if (theaterSource != null) {
+                registerStreamSource(theaterSource.site)
+                val ret = selected
+                streamCard(theaterSource.site, AppI18n.t("Original"), AppI18n.t("Play on") + " " + theaterSource.site,
+                    listOfNotNull(theaterSource.channel, theaterSource.duration, FreeSites.host(theaterSource.url)).joinToString(" · ")) {
+                    playTheaterHit(theaterSource, { screenTag == tag }) { openDetailsView(item, ret) }
+                }.also { c ->
+                    c.tag = theaterSource.site
+                    streamCol.addView(c)
+                }
+            }
             val addonTopAnchor = View(this).apply { visibility = View.GONE }
             streamCol.addView(addonTopAnchor, lp(0, 0))
             val sampleUrl = item.streamUrl
@@ -4558,7 +4843,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // endregion
             when {
-                !item.hasImdbId -> if (sampleUrl == null) note("Add-on streams need an IMDb id, and this title doesn't have one.")
+                !item.hasImdbId -> if (sampleUrl == null && siteSource == null && theaterSource == null) note("Add-on streams need an IMDb id, and this title doesn't have one.")
                 !item.typeKnown -> {
                     val err = metaError
                     note(if (err != null) "Couldn't load this title: $err" else "Loading details…")
@@ -4617,6 +4902,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 }
                             }
                             streamResOf[card] = streamResolutionOf(parsed.quality, st.name, st.title)
+                            streamLangOf[card] = StreamLanguages.ofRow(parsed.provider, parsed.quality, st.name, st.title)
                             registerStreamSource(parsed.provider)
                             if (firstAddonCard == null) firstAddonCard = card
                             streamCol.addView(card, insertPos++)
@@ -4672,6 +4958,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
                                 }
                                 streamResOf[card] = streamResolutionOf(parsed.quality, st.name, st.title)
+                                streamLangOf[card] = StreamLanguages.ofRow(parsed.provider, parsed.quality, st.name, st.title)
                                 registerStreamSource(parsed.provider)
                                 streamCol.addView(card, insertPos++)
                             }
@@ -4680,6 +4967,130 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }.getOrNull()
                 if (tsFuture != null) activeSearchFutures += tsFuture
+            }
+            // endregion
+            // region IHavenoTV (documentaries) / SuperCartoons (animation) as sources: the site's copy of this film / episode.
+            val itemGenres = item.genres.map { it.lowercase(Locale.ROOT) }
+            val onSiteDocs = "documentary" in itemGenres
+            val onSiteAnim = !onSiteDocs && "animation" in itemGenres
+            if (siteSource == null && item.hasImdbId && (onSiteDocs || onSiteAnim) && (!item.isSeries || sel != null)) {
+                val seriesTitle = if (item.isSeries) item.title else null
+                val lookTitle = if (item.isSeries) video?.title else item.title
+                if (!lookTitle.isNullOrBlank()) {
+                    val ret = selected
+                    val season = if (item.isSeries) sel?.first ?: 0 else 0
+                    val episode = if (item.isSeries) sel?.second ?: 0 else 0
+                    val siteFuture = runCatching {
+                        pluginSearchExecutor.submit {
+                            val found = runCatching {
+                                if (onSiteDocs) FreeSites.documentaryOnSite(seriesTitle, lookTitle, season, episode)
+                                else FreeSites.cartoonOnSite(lookTitle)
+                            }.getOrDefault(emptyList())
+                            mainHandler.post {
+                                if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                                if (found.isEmpty()) return@post
+                                val siteName = if (onSiteDocs) "IHavenoTV" else "SuperCartoons"
+                                registerStreamSource(siteName)
+                                var at = 0
+                                for (fi in found) {
+                                    val card = streamCard(siteName, AppI18n.t("Free"), AppI18n.t("Play on") + " " + siteName,
+                                        listOfNotNull(fi.title, fi.subtitle?.takeIf { it.isNotBlank() }, fi.duration, FreeSites.host(fi.url))
+                                            .joinToString(" · ")) {
+                                        playFreeSiteItem(onSiteDocs, fi, isCurrent = { screenTag == tag }) { openDetailsView(item, ret) }
+                                    }.apply { this.tag = siteName }
+                                    streamCol.addView(card, at++)
+                                }
+                                applyStreamSourceFilter()
+                            }
+                        }
+                    }.getOrNull()
+                    if (siteFuture != null) activeSearchFutures += siteFuture
+                }
+            }
+            // endregion
+            // region Video-site sources (Dailymotion, Odysee, Bilibili, Mail.ru): full uploads of the title (WebVideos.kt).
+            if (prefs.getBoolean(PREF_WEB_VIDEO_SOURCES, true) && item.typeKnown && (!item.isSeries || sel != null)) {
+                val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
+                val playItem = withNextEpisode(item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
+                val ret = selected
+                val isEp = item.isSeries && sel != null
+                val wvTitle = item.title
+                val wvYear = item.year
+                val wvRuntime = item.duration
+                val wvEpTitle = video?.title
+                // A Theater performance's own upload is already its "Original" row.
+                val original = theaterFor[item.id]?.url
+                // The same title under its name in the app's / metadata languages ("Küçük Ev - 2. Bölüm").
+                // UI, metadata, device, preferred subtitle and last stream-filter languages, plus a time-zone hint.
+                val metaLangPref = prefs.getString("meta_language", AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))).orEmpty()
+                val localLangs = LinkedHashSet(StreamLanguages.userLanguages(
+                    listOf(AppI18n.currentCode, metaLangPref, AppI18n.deviceLocale(this).language) +
+                        OnlineSubtitles.preferred(prefs) +
+                        AudioLanguages.preferred(prefs).ifEmpty { listOfNotNull(AudioLanguages.deviceLanguage()) } +
+                        listOf(prefs.getString("streams.language", null))
+                ))
+                val wvImdb = if (item.hasImdbId) item.id else null
+                // The episode's number counted across seasons (specials left out), for "<name> 26. Bölüm" uploads.
+                var absEp = 0
+                if (isEp && sel != null) {
+                    var n = 0
+                    for (v in item.videos.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))) {
+                        n++
+                        if (v.season == sel.first && v.episode == sel.second) { absEp = n; break }
+                    }
+                }
+                val wvSeason = sel?.first ?: 0
+                val wvEpisode = sel?.second ?: 0
+                val wvMin = WebVideos.minSecondsFor(wvRuntime, isEp)
+                val wvFuture = runCatching {
+                    pluginSearchExecutor.submit {
+                        val hits = ArrayList(runCatching { WebVideos.sourcesFor(wvTitle, wvYear, wvRuntime, wvEpTitle, isEp) }.getOrDefault(emptyList())
+                            .filter { it.url != original })
+                        if (wvImdb != null && localLangs.isNotEmpty()) {
+                            val have = hits.mapTo(HashSet()) { it.url }
+                            if (original != null) have += original
+                            for (lang in localLangs) {
+                                for (local in runCatching { MultiLangTitles.titlesFor(wvImdb, wvTitle, lang) }.getOrDefault(emptyList())) {
+                                    if (local.equals(wvTitle, ignoreCase = true)) continue
+                                    val found = runCatching {
+                                        WebVideos.localizedSourcesFor(local, lang, wvYear, !isEp, wvSeason, wvEpisode, absEp, wvMin)
+                                    }.getOrDefault(emptyList())
+                                    val nativeName = WebVideos.NATIVE_NAME[lang].orEmpty()
+                                    for (h in found) {
+                                        if (!have.add(h.url)) continue
+                                        // Carry the language in the channel line, so the Language filter files it there.
+                                        hits += h.copy(channel = listOfNotNull(h.channel?.takeIf { it.isNotBlank() }, nativeName.ifBlank { null }).joinToString(" · "))
+                                    }
+                                }
+                            }
+                        }
+                        mainHandler.post {
+                            if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
+                            if (hits.isEmpty()) return@post
+                            for (h in hits) {
+                                registerStreamSource(h.site)
+                                val subtitle = listOfNotNull(shortEp(epCode), h.site).joinToString(" · ")
+                                var startRow: () -> Unit = {}
+                                val card = streamCard(
+                                    provider = h.site,
+                                    quality = h.duration ?: "Web",
+                                    title = h.title,
+                                    sub = listOfNotNull(h.channel, FreeSites.host(h.url)).joinToString(" · ")
+                                ) { startRow() }.apply { this.tag = h.site }
+                                startRow = fallbackRow(h.url, h.site, card) { onFailed ->
+                                    playWebVideo(item.title, subtitle, h.url, playItem, isCurrent = { screenTag == tag }, onFailed = onFailed) {
+                                        openDetailsView(item, ret)
+                                    }
+                                }
+                                streamResOf[card] = streamResolutionOf(h.title)
+                                streamLangOf[card] = StreamLanguages.ofRow(h.site, h.title, h.channel)
+                                streamCol.addView(card)
+                            }
+                            applyStreamSourceFilter()
+                        }
+                    }
+                }.getOrNull()
+                if (wvFuture != null) activeSearchFutures += wvFuture
             }
             // endregion
             // region CloudStream plugins: each installed .cs3 runs its own search / episode lookup / loadLinks.
@@ -4692,6 +5103,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val ret = selected
                 for (plugin in csPlugins) {
                     registerStreamSource(plugin.name)
+                    StreamLanguages.rememberProvider(plugin.name, plugin.language, plugin.name + " " + plugin.description)
                     val pending = text("Searching ${plugin.name}…", 13.5f, mutedColor(), tfRegular).apply {
                         setPadding(dp(2), dp(4), 0, dp(8))
                         this.tag = plugin.name
@@ -4738,9 +5150,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         l.type == "DASH" -> "DASH"
                                         else -> null
                                     }
+                                    // Subtitle tracks by language ("Turkish subs"), else their count; the link's
+                                    // source when it isn't its name (Turkish plugins write "Dublaj" / "Altyazı" there).
+                                    val subLangs = l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
+                                    val subsText = when {
+                                        subLangs.isNotEmpty() -> subLangs.joinToString(" · ") { "$it subs" }
+                                        l.subtitles.isNotEmpty() -> "${l.subtitles.size} subs"
+                                        else -> null
+                                    }
+                                    val linkSource = l.source?.trim()?.takeIf { it.isNotEmpty() && !it.equals(l.name, ignoreCase = true) }
                                     val sub = listOfNotNull(
-                                        if (tor != null) null else host, kind,
-                                        l.subtitles.size.takeIf { it > 0 }?.let { "$it subs" },
+                                        if (tor != null) null else host, kind, linkSource, subsText,
                                         l.matchedTitle?.takeIf { it.isNotBlank() }?.let { "“$it”" }
                                     ).joinToString(" · ")
                                     val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
@@ -4773,6 +5193,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         }
                                     }
                                     streamResOf[card] = streamResolutionOf(l.qualityLabel(), l.name, sub)
+                                    streamLangOf[card] = StreamLanguages.ofRow(plugin.name, l.qualityLabel(), l.name, sub)
                                     streamCol.addView(card, pos++)
                                 }
                                 if (pos == at && links.isNotEmpty()) {
@@ -4798,6 +5219,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val ret = selected
                 for (kz in kodiPlugins) {
                     registerStreamSource(kz.name)
+                    StreamLanguages.rememberProvider(kz.name,
+                        StreamLanguages.kodiAddonLanguage(java.io.File(java.io.File(KodiRuntime.addonsDir(applicationContext), kz.id), "addon.xml")),
+                        kz.name + " " + kz.id + " " + kz.description)
                     val browseCard = streamCard(
                         provider = "Kodi",
                         quality = "Browse",
@@ -4846,6 +5270,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         }
                                     }
                                     streamResOf[card] = streamResolutionOf(ds.title, ds.details)
+                                    streamLangOf[card] = StreamLanguages.ofRow(kz.name, ds.title, ds.details)
                                     streamCol.addView(card, pos++)
                                 }
                                 if (discovered.isEmpty() && notice.isNotBlank()) {
@@ -5199,9 +5624,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             contentDescription = "Back"
         }
-        clickable(back) { renderShell() }
+        // Opened from a Documentaries / Cartoons title: Back returns to that screen.
+        val siteBack = freeSiteDetailsBack?.takeIf { it.first == item.id }?.second
+        val detailsBack: () -> Unit = if (siteBack != null) { { freeSiteDetailsBack = null; siteBack() } } else { { renderShell() } }
+        clickable(back) { detailsBack() }
         root.addView(back, FrameLayout.LayoutParams(dp(46), dp(46)).apply { setMargins(dp(16), topInset + dp(10), 0, 0) })
-        backAction = { renderShell() }
+        backAction = detailsBack
 
         rootContainer.removeAllViews()
         rootContainer.addView(root)
@@ -9050,7 +9478,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val cache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
                 "$prof · $cache"
             },
-            SettingsNavItem(PAGE_SUBTITLES, R.drawable.ic_globe, "subtitles languages online opensubtitles") {
+            SettingsNavItem(PAGE_SUBTITLES, R.drawable.ic_globe, "subtitles languages online opensubtitles audio dub dubbed dublaj altyazı altyazi ses") {
                 OnlineSubtitles.preferred(prefs).take(2).joinToString(", ") { SubtitlesCore.languageName(it) }.ifBlank { "Online subtitles" }
             },
             SettingsNavItem(PAGE_METADATA, R.drawable.ic_movie, "providers tmdb language artwork overrides") {
@@ -9115,7 +9543,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_INTERFACE -> "Layout and startup preferences saved on this device"
         PAGE_PLAYER -> "Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders"
         PAGE_STREAMING -> "Local streaming server, torrent cache, peer profile and transcode options"
-        PAGE_SUBTITLES -> "Preferred languages and online subtitle add-ons"
+        PAGE_SUBTITLES -> "Audio and subtitle languages, and online subtitles from Stremio add-ons"
         PAGE_METADATA -> "Metadata language, TMDB key and per-title overrides"
         PAGE_SYNC -> "External ratings and catalog enrichment"
         PAGE_SOURCES -> "Stremio add-ons, web sources and Live TV"
@@ -11398,6 +11826,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         )
         optionRows.add(
             toggleRow(
+                "Video-site sources",
+                "Also search Dailymotion, Odysee, Bilibili and Mail.ru for full uploads of the title (shown as their own sources).",
+                PREF_WEB_VIDEO_SOURCES, true
+            )
+        )
+        optionRows.add(
+            toggleRow(
                 "Prepare torrents on hover / focus",
                 "Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.",
                 PREF_TORRENT_PREFETCH, true
@@ -12368,6 +12803,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             },
             row("Channels by category", "News, movies, kids, music, sports…", R.drawable.ic_explore, trailing = chevron()) { renderIptvCategories(onBack) },
             row("Pluto TV", "Free, ad-supported channels where Pluto TV is available", R.drawable.ic_tv, trailing = chevron()) { renderPlutoTv(onBack) },
+            row("Famelack", "Free live TV, radio and webcams by country", R.drawable.ic_globe, trailing = chevron()) { renderFamelack(onBack) },
             row("Favourite channels", if (favs > 0) "$favs channels" else "Star channels to keep them here", R.drawable.ic_star, trailing = chevron()) {
                 renderIptvChannelList("Favourite channels", null, onBack)
             }
@@ -12422,10 +12858,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderIptvCountries(onBack: () -> Unit) {
+    /** Country picker (shared by iptv-org and Famelack); [onPick] replaces opening the iptv-org country playlist. */
+    private fun renderIptvCountries(onBack: () -> Unit, onPick: ((IptvCountry) -> Unit)? = null, exitTo: (() -> Unit)? = null) {
         val tag = "live:countries#${++detailsSerial}"
-        rerender = { renderIptvCountries(onBack) }
-        liveScreen("Countries", { renderLiveTv(onBack) }) { body ->
+        rerender = { renderIptvCountries(onBack, onPick, exitTo) }
+        liveScreen("Countries", exitTo ?: { renderLiveTv(onBack) }) { body ->
             screenTag = tag
             val list = vbox()
             var query = ""
@@ -12442,7 +12879,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 list.addView(group(shown.map { c ->
                     row("${c.flag}  ${c.name}", if (c.code == mine) "Your country" else c.code, trailing = chevron()) {
                         prefs.edit().putString(PREF_IPTV_COUNTRY, c.code).apply()
-                        renderIptvChannelList("${c.flag} ${c.name}", IptvOrg.countryPlaylist(c.code)) { renderIptvCountries(onBack) }
+                        if (onPick != null) onPick(c)
+                        else renderIptvChannelList("${c.flag} ${c.name}", IptvOrg.countryPlaylist(c.code)) { renderIptvCountries(onBack) }
                     }
                 }, hasIcons = false))
             }
@@ -12571,9 +13009,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val sub = listOfNotNull(ch.resolution, ch.group.takeIf { it.isNotBlank() }, if (ch.geoBlocked) "Geo-blocked" else null,
                         if (ch.notAlwaysOn) "Not 24/7" else null).joinToString(" · ")
                     list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
-                        openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null,
-                            extras = StreamExtras.forIptv(ch), liveChannels = liveEntries, liveIndex = idx) {
-                            renderIptvChannelList(title, url, onBack)
+                        if (Famelack.isYouTube(ch.url)) {
+                            // A Famelack favourite that is a YouTube live video.
+                            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, ch.url))
+                        } else {
+                            openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null,
+                                extras = StreamExtras.forIptv(ch), liveChannels = liveEntries, liveIndex = idx) {
+                                renderIptvChannelList(title, url, onBack)
+                            }
                         }
                     })
                 }
@@ -12614,6 +13057,561 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (it.isEmpty()) status.text = "No channels listed here."
                         fillChips(); fill()
                     }.onFailure { status.text = "Couldn't load channels: ${friendlyError(it)}" }
+                }
+            }
+        }
+    }
+
+    // region Radio (RadioBrowser.kt, RadioPlayer.kt): stations screen, mini player, now-playing screen
+
+    private val radioListsKey: String get() = profileDataKey(RadioBrowser.BASE_KEY)
+    /** "fav", "recent", "top", "genre:<tag>" or "search:<text>". */
+    private var radioView = "fav"
+    private var radioCountries: List<Triple<String, String, Int>>? = null
+    private val radioCache = HashMap<String, Pair<Long, List<RadioBrowser.Station>>>()
+    private var radioBarSuppressed = false
+    private var radioBarListener: (() -> Unit)? = null
+    private var lastBottomNav: View? = null
+    private lateinit var radioBar: LinearLayout
+    private lateinit var radioBarLogo: ImageView
+    private lateinit var radioBarName: TextView
+    private lateinit var radioBarNow: TextView
+    private lateinit var radioBarPlay: ImageView
+    private lateinit var radioBarFav: ImageView
+    private var radioBarLogoUrl: String? = null
+    private val radioNowTag = "radio:now"
+
+    private fun radioCountry(): String = prefs.getString("radio_country", null) ?: deviceCountry()
+
+    /** Starts [s] (from [list]) and loads its logo for the notification. */
+    private fun playRadio(s: RadioBrowser.Station, list: List<RadioBrowser.Station>) {
+        RadioPlayer.play(this, s, list)
+        s.logo?.let { url ->
+            images.load(url, 256, 256) { bmp -> if (bmp != null && RadioPlayer.station?.url == s.url) RadioPlayer.artwork = bmp }
+        }
+    }
+
+    /** "♪ song", "Connecting…", the error, or "Live · tags". */
+    private fun radioNowLine(): String {
+        val s = RadioPlayer.station ?: return ""
+        val err = RadioPlayer.error
+        return when {
+            err != null -> AppI18n.t(err).replace("Couldn't play this station: ", AppI18n.t("Couldn't play this station: "))
+            RadioPlayer.nowTitle != null -> "♪ " + RadioPlayer.nowTitle
+            RadioPlayer.buffering -> AppI18n.t("Connecting…")
+            else -> AppI18n.t("Live") + (s.subtitle.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        }
+    }
+
+    /** The now-playing bar, docked over the window above the bottom navigation (built once). */
+    private fun setUpRadioBar() {
+        RadioPlayer.onStarted = { st -> RadioBrowser.recordRecent(prefs, radioListsKey, st) }
+        val content = findViewById<FrameLayout>(android.R.id.content) ?: return
+        radioBar = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(blend(bgColor(), surfaceColor(), 0.9f), 16, outlineColor(), 1)
+            setPadding(dp(10), dp(8), dp(8), dp(8))
+            elevation = dpf(12f)
+            visibility = View.GONE
+        }
+        val info = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = interactiveBg(Color.TRANSPARENT, 12)
+        }
+        radioBarLogo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(raisedColor(), 8)
+            clipToOutline = true
+        }
+        info.addView(radioBarLogo, lp(dp(44), dp(44)) { marginEnd = dp(10) })
+        val col = vbox()
+        radioBarName = text("", 14.5f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        radioBarNow = text("", 12.5f, mutedColor(), tfRegular).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(2), 0, 0) }
+        col.addView(radioBarName)
+        col.addView(radioBarNow)
+        info.addView(col, lp(0, WRAP) { weight = 1f })
+        clickable(info) { renderRadioNowPlaying(rerender) }
+        radioBar.addView(info, lp(0, WRAP) { weight = 1f })
+        fun barButton(res: Int, desc: String, onClick: () -> Unit): ImageView = icon(res, 22, textColor()).apply {
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            contentDescription = desc
+            clickable(this, onClick)
+        }
+        radioBar.addView(barButton(R.drawable.ic_chevron_left, "Previous station") { RadioPlayer.step(-1) }, lp(dp(40), dp(40)))
+        radioBarPlay = barButton(R.drawable.ic_pause, "Play / pause") { RadioPlayer.toggle() }
+        radioBar.addView(radioBarPlay, lp(dp(44), dp(44)))
+        radioBar.addView(barButton(R.drawable.ic_chevron_right, "Next station") { RadioPlayer.step(1) }, lp(dp(40), dp(40)))
+        radioBarFav = barButton(R.drawable.ic_star, "Favourite") { toggleRadioFavourite(RadioPlayer.station) }
+        radioBar.addView(radioBarFav, lp(dp(40), dp(40)))
+        radioBar.addView(barButton(R.drawable.ic_close, "Stop") { RadioPlayer.stop() }, lp(dp(40), dp(40)))
+        content.addView(radioBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(10)) })
+        val l: () -> Unit = { if (!isDestroyed) updateRadioBar() }
+        radioBarListener = l
+        RadioPlayer.addListener(l)
+        // Every screen change (rootContainer's child replaced) re-places the bar.
+        rootContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) { mainHandler.post { updateRadioBar() } }
+            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+        })
+    }
+
+    private fun toggleRadioFavourite(s: RadioBrowser.Station?) {
+        val st = s ?: return
+        val on = RadioBrowser.toggleFavourite(prefs, radioListsKey, st)
+        toast(AppI18n.t(if (on) "Added to favourites" else "Removed from favourites") + ": " + st.name)
+        updateRadioBar()
+    }
+
+    /** Shows / hides and refreshes the now-playing bar for the current screen. */
+    private fun updateRadioBar() {
+        if (!::radioBar.isInitialized) return
+        val s = RadioPlayer.station
+        val show = s != null && !radioBarSuppressed && screenTag != radioNowTag
+        radioBar.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show || s == null) return
+        val tv = isAndroidTv()
+        val navH = if (screenTag == TAG_SHELL && !tv) (lastBottomNav?.height?.takeIf { it > 0 } ?: (dp(80) + bottomInset)) else bottomInset
+        (radioBar.layoutParams as? FrameLayout.LayoutParams)?.let { lpBar ->
+            val want = navH + dp(8)
+            if (lpBar.bottomMargin != want || lpBar.marginStart != (if (tv) tvRailWidthPx() + dp(10) else dp(10))) {
+                lpBar.bottomMargin = want
+                lpBar.marginStart = if (tv) tvRailWidthPx() + dp(10) else dp(10)
+                radioBar.layoutParams = lpBar
+            }
+        }
+        // Theme colours (the bar is built once, before a theme change).
+        radioBar.background = rounded(blend(bgColor(), surfaceColor(), 0.9f), 16, outlineColor(), 1)
+        radioBarName.setTextColor(textColor())
+        radioBarNow.setTextColor(mutedColor())
+        radioBarName.text = s.name
+        radioBarNow.text = radioNowLine()
+        radioBarPlay.setImageResource(if (RadioPlayer.paused) R.drawable.ic_play else R.drawable.ic_pause)
+        val fav = RadioBrowser.isFavourite(prefs, radioListsKey, s)
+        radioBarFav.imageTintList = ColorStateList.valueOf(if (fav) accentColor() else textColor())
+        if (radioBarLogoUrl != s.logo) {
+            radioBarLogoUrl = s.logo
+            radioBarLogo.setImageDrawable(null)
+            val url = s.logo
+            if (url != null) images.load(url, dp(44), dp(44)) { bmp -> if (bmp != null && radioBarLogoUrl == url) radioBarLogo.setImageBitmap(bmp) }
+        }
+    }
+
+    /** Square station logo, or the station's initials on a gradient when it has none (or it doesn't load). */
+    private fun radioLogo(s: RadioBrowser.Station, sizePx: Int, radiusDp: Int): View {
+        val frame = FrameLayout(this).apply {
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: Outline) { outline.setRoundRect(0, 0, v.width, v.height, dpf(radiusDp.toFloat())) }
+            }
+        }
+        val (top, bottom) = artPalette(s.url)
+        frame.addView(ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), s.url.hashCode()), FrameLayout.LayoutParams(MATCH, MATCH))
+        val initials = s.name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.substring(0, 1).uppercase(Locale.ROOT) }
+        val initialsView = text(initials.ifEmpty { "♪" }, sizePx / resources.displayMetrics.density / 3.2f, Color.WHITE, tfBlack).apply {
+            gravity = Gravity.CENTER
+            setShadowLayer(dpf(6f), 0f, dpf(2f), Color.argb(150, 0, 0, 0))
+        }
+        frame.addView(initialsView, FrameLayout.LayoutParams(MATCH, MATCH))
+        val logo = s.logo
+        if (logo != null) {
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.WHITE)
+                visibility = View.GONE
+            }
+            frame.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
+            images.load(logo, sizePx, sizePx) { bmp ->
+                if (bmp != null && iv.isAttachedToWindow) {
+                    iv.setImageBitmap(bmp)
+                    iv.visibility = View.VISIBLE
+                    initialsView.visibility = View.GONE
+                }
+            }
+        }
+        return frame
+    }
+
+    /** A station card: logo tile, name, "tags · N kbps", LIVE / PAUSED badge on the current station. */
+    private fun radioCard(s: RadioBrowser.Station, widthPx: Int, list: List<RadioBrowser.Station>, badges: MutableMap<String, TextView>, onChanged: () -> Unit): View {
+        val col = vbox().apply {
+            setPadding(dp(4), dp(4), dp(4), dp(6))
+            background = interactiveBg(Color.TRANSPARENT, 16)
+            contentDescription = s.name
+        }
+        val tile = FrameLayout(this)
+        tile.addView(radioLogo(s, widthPx, 14), FrameLayout.LayoutParams(MATCH, MATCH))
+        val badge = text("", 11f, onAccentColor(), tfBold).apply {
+            background = rounded(accentColor(), 6)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            visibility = View.GONE
+        }
+        tile.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
+        badges[s.url] = badge
+        col.addView(tile, lp(MATCH, widthPx - dp(8)))
+        col.addView(text(s.name, 14f, textColor(), tfBold).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(8), dp(2), 0)
+        }, lp(MATCH, WRAP))
+        if (s.subtitle.isNotBlank()) col.addView(text(s.subtitle, 12f, mutedColor(), tfRegular).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(3), dp(2), 0)
+        }, lp(MATCH, WRAP))
+        clickable(col) {
+            if (RadioPlayer.station?.url == s.url) RadioPlayer.toggle() else playRadio(s, list)
+        }
+        col.setOnLongClickListener {
+            val fav = RadioBrowser.isFavourite(prefs, radioListsKey, s)
+            AlertDialog.Builder(this)
+                .setTitle(s.name)
+                .setItems(arrayOf(AppI18n.t(if (fav) "Remove from favourites" else "Add to favourites"))) { _, _ ->
+                    toggleRadioFavourite(s)
+                    onChanged()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            true
+        }
+        applyTvFocusScale(col, 1.04f)
+        return col
+    }
+
+    /** The Radio screen: Favourites, Recent, Top · <country>, genres and search (Radio Browser). */
+    private fun renderRadio(onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "radio#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderRadio(onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        val body = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
+        pageHeader(body, "Radio", showBack = true) { onExit() }
+        val search = EditText(this).apply {
+            hint = AppI18n.t("Search stations")
+            if (radioView.startsWith("search:")) setText(radioView.removePrefix("search:"))
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 15f
+            typeface = tfRegular
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        search.setOnEditorActionListener { v, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (!enter) return@setOnEditorActionListener false
+            val q = v.text?.toString().orEmpty().trim()
+            if (q.isNotEmpty()) {
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
+                radioView = "search:$q"
+                renderRadio(onExit)
+            }
+            true
+        }
+        body.addView(search, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+        val cc = radioCountry()
+        val countryName = radioCountries?.firstOrNull { it.first.equals(cc, true) }?.second ?: cc.uppercase(Locale.ROOT)
+        val chips = ArrayList<View>()
+        chips += filterChip("Favourites", radioView == "fav") { radioView = "fav"; renderRadio(onExit) }
+        chips += filterChip("Recently played", radioView == "recent") { radioView = "recent"; renderRadio(onExit) }
+        chips += filterChip(AppI18n.t("Top") + " · " + countryName, radioView == "top") { radioView = "top"; renderRadio(onExit) }
+        chips += filterChip(AppI18n.t("Country") + "…", false) {
+            val list = radioCountries
+            if (list == null) {
+                toast(AppI18n.t("Loading…"))
+                runOfficial {
+                    val r = runCatching { RadioBrowser.countries() }
+                    mainHandler.post {
+                        if (isDestroyed) return@post
+                        r.onSuccess { radioCountries = it; if (screenTag == tag) renderRadio(onExit) }
+                            .onFailure { toast(AppI18n.t("Couldn't reach Radio Browser:") + " " + friendlyError(it)) }
+                    }
+                }
+            } else {
+                // A scrolling single-choice list, opened at the current country.
+                AlertDialog.Builder(this)
+                    .setTitle(AppI18n.t("Country"))
+                    .setSingleChoiceItems(list.map { "${it.second} (${it.third})" }.toTypedArray(),
+                        list.indexOfFirst { it.first.equals(cc, true) }) { d, which ->
+                        d.dismiss()
+                        prefs.edit().putString("radio_country", list[which].first).apply()
+                        radioView = "top"
+                        renderRadio(onExit)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        for ((label, t) in RadioBrowser.GENRES) chips += filterChip(label, radioView == "genre:$t") { radioView = "genre:$t"; renderRadio(onExit) }
+        body.addView(chipRow(*chips.toTypedArray()))
+        val status = text("", 13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) }
+        body.addView(status)
+        val grid = vbox()
+        body.addView(grid)
+        body.addView(spacer(120 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val badges = HashMap<String, TextView>()
+        fun refreshBadges() {
+            val cur = RadioPlayer.station?.url
+            for ((url, b) in badges) {
+                if (url == cur) {
+                    b.text = AppI18n.t(if (RadioPlayer.paused) "PAUSED" else "LIVE")
+                    b.visibility = View.VISIBLE
+                } else b.visibility = View.GONE
+            }
+        }
+        fun show(list: List<RadioBrowser.Station>, empty: String) {
+            grid.removeAllViews()
+            badges.clear()
+            if (list.isEmpty()) {
+                grid.addView(emptyState(R.drawable.ic_notifications_active, "Nothing here yet", empty))
+                return
+            }
+            status.text = AppI18n.t("${list.size} stations")
+            grid.addView(cardGrid(list.size, 140f) { i, w -> radioCard(list[i], w, list, badges) { if (radioView == "fav" && screenTag == tag) renderRadio(onExit) } })
+            refreshBadges()
+        }
+        lateinit var listener: () -> Unit
+        listener = {
+            if (screenTag != tag) RadioPlayer.removeListener(listener) else refreshBadges()
+        }
+        RadioPlayer.addListener(listener)
+
+        when {
+            radioView == "fav" -> show(RadioBrowser.load(prefs, radioListsKey, "favourites"),
+                "Long-press a station (or tap ★ in the player) to keep it here.")
+            radioView == "recent" -> show(RadioBrowser.load(prefs, radioListsKey, "recent"), "Stations you play show up here.")
+            else -> {
+                val v = radioView
+                val cached = radioCache[v + "|" + cc]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.second
+                if (cached != null) show(cached, "No stations found.")
+                else {
+                    grid.addView(loadingBlock(AppI18n.t("Loading…")))
+                    runOfficial {
+                        val r = runCatching {
+                            when {
+                                v == "top" -> RadioBrowser.top(cc)
+                                v.startsWith("genre:") -> RadioBrowser.byTag(v.removePrefix("genre:"))
+                                else -> RadioBrowser.search(v.removePrefix("search:"))
+                            }
+                        }
+                        mainHandler.post {
+                            if (isDestroyed || screenTag != tag) return@post
+                            r.onSuccess {
+                                radioCache[v + "|" + cc] = System.currentTimeMillis() to it
+                                show(it, "No stations found.")
+                            }.onFailure {
+                                grid.removeAllViews()
+                                grid.addView(text(AppI18n.t("Couldn't reach Radio Browser:") + " " + friendlyError(it), 14f, mutedColor(), tfRegular).apply {
+                                    setPadding(dp(22), dp(12), dp(22), dp(8))
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        backAction = onExit
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    /** Full now-playing screen: big logo, song, controls, volume and sleep timer. */
+    private fun renderRadioNowPlaying(onBack: () -> Unit) {
+        val s0 = RadioPlayer.station ?: return
+        resetTransientState()
+        screenTag = radioNowTag
+        rerender = { renderRadioNowPlaying(onBack) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this)
+        val body = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, bottomInset + dp(24)) }
+        pageHeader(body, "Radio", showBack = true) { onBack() }
+        val logoSize = minOf(dp(260), screenW() - dp(80))
+        val logoHost = FrameLayout(this)
+        logoHost.addView(radioLogo(s0, logoSize, 24), FrameLayout.LayoutParams(MATCH, MATCH))
+        body.addView(logoHost, lp(logoSize, logoSize) { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(12) })
+        val name = text(s0.name, 22f, textColor(), tfBold).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(18), dp(24), 0) }
+        val now = text("", 15f, mutedColor(), tfRegular).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(8), dp(24), 0) }
+        body.addView(name, lp(MATCH, WRAP))
+        body.addView(now, lp(MATCH, WRAP))
+        val controls = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(8)) }
+        fun control(res: Int, desc: String, size: Int, onClick: () -> Unit): ImageView = icon(res, size, textColor()).apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = interactiveBg(raisedColor(), 999)
+            contentDescription = desc
+            clickable(this, onClick)
+        }
+        val playBtn = control(R.drawable.ic_pause, "Play / pause", 30) { RadioPlayer.toggle() }
+        val favBtn = control(R.drawable.ic_star, "Favourite", 24) { toggleRadioFavourite(RadioPlayer.station) }
+        controls.addView(control(R.drawable.ic_chevron_left, "Previous station", 26) { RadioPlayer.step(-1) }, lp(dp(52), dp(52)) { marginEnd = dp(12) })
+        controls.addView(playBtn, lp(dp(64), dp(64)) { marginEnd = dp(12) })
+        controls.addView(control(R.drawable.ic_chevron_right, "Next station", 26) { RadioPlayer.step(1) }, lp(dp(52), dp(52)) { marginEnd = dp(12) })
+        controls.addView(favBtn, lp(dp(52), dp(52)) { marginEnd = dp(12) })
+        controls.addView(control(R.drawable.ic_close, "Stop", 24) { RadioPlayer.stop(); onBack() }, lp(dp(52), dp(52)))
+        body.addView(controls, lp(MATCH, WRAP))
+        body.addView(text("Volume", 13f, mutedColor(), tfMedium).apply { setPadding(dp(32), dp(16), dp(32), 0) }, lp(MATCH, WRAP))
+        body.addView(SeekBar(this).apply {
+            max = 100
+            progress = RadioPlayer.volume
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) { if (fromUser) RadioPlayer.setVolume(value) }
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+            })
+        }, lp(MATCH, WRAP) { setMargins(dp(24), dp(4), dp(24), 0) })
+        val sleepLabel = text("", 13f, mutedColor(), tfMedium).apply { setPadding(dp(32), dp(16), dp(32), dp(6)) }
+        body.addView(sleepLabel, lp(MATCH, WRAP))
+        val sleepRow = vbox()
+        body.addView(sleepRow, lp(MATCH, WRAP))
+        fun updateSleepLabel() {
+            val leftMin = if (RadioPlayer.sleepAt > 0) ((RadioPlayer.sleepAt - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1) else 0
+            sleepLabel.text = if (leftMin > 0) AppI18n.t("Sleep") + ": $leftMin min" else AppI18n.t("Sleep: off")
+        }
+        val opts = listOf(0, 15, 30, 45, 60, 90)
+        sleepRow.addView(chipRow(*opts.map { m ->
+            filterChip(if (m == 0) AppI18n.t("Off") else "$m min", false) { RadioPlayer.setSleep(m); updateSleepLabel() }
+        }.toTypedArray()))
+        updateSleepLabel()
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        var shownUrl = s0.url
+        fun refresh() {
+            val s = RadioPlayer.station
+            if (s == null) { onBack(); return }
+            if (s.url != shownUrl) {
+                shownUrl = s.url
+                logoHost.removeAllViews()
+                logoHost.addView(radioLogo(s, logoSize, 24), FrameLayout.LayoutParams(MATCH, MATCH))
+            }
+            name.text = s.name
+            now.text = radioNowLine()
+            playBtn.setImageResource(if (RadioPlayer.paused) R.drawable.ic_play else R.drawable.ic_pause)
+            favBtn.imageTintList = ColorStateList.valueOf(if (RadioBrowser.isFavourite(prefs, radioListsKey, s)) accentColor() else textColor())
+        }
+        refresh()
+        lateinit var listener: () -> Unit
+        listener = {
+            if (screenTag != radioNowTag) RadioPlayer.removeListener(listener) else { refresh(); updateSleepLabel() }
+        }
+        RadioPlayer.addListener(listener)
+        backAction = onBack
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        playBtn.post { if (isAndroidTv()) playBtn.requestFocus() }
+    }
+
+    // endregion
+
+    /** Famelack lists by URL (30 minutes). */
+    private val famelackCache = HashMap<String, Pair<Long, List<IptvChannel>>>()
+
+    /**
+     * Famelack (Famelack.kt): live TV / radio / webcams of the chosen country (the country picker is shared with
+     * iptv-org; TV / Radio / Webcams is remembered). YouTube-only channels open in YouTubeActivity.
+     */
+    private fun renderFamelack(onBack: () -> Unit, tagFilter: String? = null) {
+        val tag = "live:famelack#${++detailsSerial}"
+        rerender = { renderFamelack(onBack, tagFilter) }
+        liveScreen("Famelack", { renderLiveTv(onBack) }) { body ->
+            screenTag = tag
+            val kind = prefs.getString(PREF_FAMELACK_KIND, "tv")?.takeIf { it in Famelack.KINDS } ?: "tv"
+            val code = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
+            val country = iptvCountries.firstOrNull { it.code.equals(code, true) }
+            body.addView(chipRow(*Famelack.KINDS.map { k ->
+                filterChip(Famelack.kindLabel(k), k == kind) {
+                    prefs.edit().putString(PREF_FAMELACK_KIND, k).apply()
+                    renderFamelack(onBack)
+                }
+            }.toTypedArray()))
+            body.addView(group(listOf(
+                row("Country", country?.let { "${it.flag} ${it.name}" } ?: code.uppercase(Locale.ROOT), R.drawable.ic_globe, trailing = chevron()) {
+                    renderIptvCountries(onBack, onPick = { renderFamelack(onBack) }, exitTo = { renderFamelack(onBack) })
+                }
+            ), hasIcons = true))
+            if (iptvCountries.isEmpty()) loadIptvIndex { if (screenTag == tag) renderFamelack(onBack, tagFilter) }
+            var query = ""
+            val chips = vbox()
+            val status = text("", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+            val list = vbox()
+            var all: List<IptvChannel> = emptyList()
+            fun fill() {
+                list.removeAllViews()
+                val q = YouTubeEpisodes.normalize(query)
+                val shown = all.filter { (tagFilter == null || tagFilter in it.tags) && (q.isEmpty() || YouTubeEpisodes.normalize(it.name).contains(q)) }
+                status.text = if (all.isEmpty()) status.text else "${shown.size} of ${all.size} · Famelack"
+                val visible = shown.take(400)
+                // In-player zapping only between direct streams (YouTube channels open the YouTube player).
+                val direct = visible.filter { !Famelack.isYouTube(it.url) }
+                val liveEntries = direct.map { c -> LiveChannelEntry(c.cleanName, c.group, c.url, StreamExtras.forIptv(c)) }
+                val favKeys = iptvFavourites().map { it.key }.toSet()
+                for (ch in visible) {
+                    val yt = Famelack.isYouTube(ch.url)
+                    val sub = listOfNotNull(ch.tags.drop(1).joinToString(", ").ifBlank { null }, if (yt) "YouTube" else null,
+                        if (ch.geoBlocked) "Geo-blocked" else null).joinToString(" · ")
+                    list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
+                        if (yt) {
+                            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, ch.url))
+                        } else if (kind == "radio") {
+                            // Famelack radio plays in the radio player (background audio, mini player).
+                            val stations = direct.map { c ->
+                                RadioBrowser.Station(c.tvgId, c.cleanName, c.url, c.logo, c.tags.drop(1).joinToString(", "), code, null, 0)
+                            }
+                            stations.firstOrNull { it.url == ch.url }?.let { playRadio(it, stations) }
+                        } else {
+                            openPlayer(ch.cleanName, ch.group, ch.url, null, extras = StreamExtras.forIptv(ch),
+                                liveChannels = liveEntries, liveIndex = direct.indexOf(ch)) { renderFamelack(onBack, tagFilter) }
+                        }
+                    })
+                }
+            }
+            fun fillChips() {
+                chips.removeAllViews()
+                val langs = all.flatMap { it.tags.drop(1) }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                if (langs.size < 2) return
+                val views = listOf(filterChip("All", tagFilter == null) { renderFamelack(onBack, null) }) +
+                    langs.map { l -> filterChip(l, tagFilter == l) { renderFamelack(onBack, l) } }
+                chips.addView(chipRow(*views.toTypedArray()))
+            }
+            body.addView(searchField("Search channels") { query = it; fill() }, lp(MATCH, dp(52)) { setMargins(dp(20), dp(8), dp(20), dp(12)) })
+            body.addView(chips)
+            body.addView(status)
+            body.addView(list)
+            body.addView(text("Famelack lists publicly available streams; they play directly from the broadcaster.",
+                12.5f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(12), dp(24), 0) })
+            val url = Famelack.url(kind, code)
+            val cached = famelackCache[url]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.second
+            if (cached != null) {
+                all = cached
+                fillChips(); fill()
+                if (all.isEmpty()) status.text = "Famelack has no ${Famelack.kindLabel(kind).lowercase(Locale.ROOT)} for this country."
+                return@liveScreen
+            }
+            status.text = "Loading channels…"
+            runOfficial {
+                val r = runCatching { Famelack.parse(httpGet(url, 16 * 1024 * 1024), kind) }
+                mainHandler.post {
+                    if (isDestroyed || screenTag != tag) return@post
+                    r.onSuccess {
+                        famelackCache[url] = System.currentTimeMillis() to it
+                        all = it
+                        status.text = if (it.isEmpty()) "Famelack has no ${Famelack.kindLabel(kind).lowercase(Locale.ROOT)} for this country." else ""
+                        fillChips(); fill()
+                    }.onFailure { status.text = "Couldn't load Famelack: ${friendlyError(it)}" }
                 }
             }
         }
@@ -12696,6 +13694,1532 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    // endregion
+
+    // region free sites: Documentaries (IHavenoTV) and Cartoons (SuperCartoons), scrapers in FreeSites.kt
+
+    /** One screen of a free site: a chip ("tab"), a folder (series / character), the character list or a search. */
+    private data class FreeSiteView(val kind: String, val url: String, val label: String)
+
+    /** Navigation and loaded pages of one free site, kept so coming back from the player restores the grid. */
+    private class FreeSiteState(val docs: Boolean) {
+        val back = ArrayDeque<FreeSiteView>()
+        var current: FreeSiteView = if (docs) FreeSiteView("tab", FreeSites.DOCS_BASE + "/latest", "Latest")
+            else FreeSiteView("tab", FreeSites.CARTOONS_BASE + "/", "Newest")
+        var chips: List<FreeSites.Section>? = null
+        var chipsLoading = false
+        var characters: List<FreeSites.Section>? = null
+        val items = ArrayList<FreeSites.Item>()
+        var nextUrl: String? = null
+        var loadedView: FreeSiteView? = null
+        var focusUrl: String? = null
+    }
+
+    private val freeSiteStates = HashMap<Boolean, FreeSiteState>()
+
+    /** Opens the Documentaries ([docs]) or Cartoons screen; [onExit] leaves it. */
+    private fun openFreeSite(docs: Boolean, onExit: () -> Unit) {
+        renderGenreScreen(docs, onExit)
+    }
+
+    // region Documentaries / Cartoons as Cinemeta titles (genre catalogs + genre-filtered search)
+
+    private fun genreOf(docs: Boolean): String = if (docs) "Documentary" else "Animation"
+
+    /** "<genre>|<type>" -> popular titles of the genre (Cinemeta genre catalog). Main thread only. */
+    private val genreCatalogCache = HashMap<String, List<ShowItem>>()
+    /** "<genre>|<query>" -> genre-filtered search results. Main thread only. */
+    private val genreSearchItems = HashMap<String, List<ShowItem>>()
+    /** Screen state per site kind: the chip ("series" / "movie") or the search query. */
+    private val genreScreenChip = HashMap<Boolean, String>()
+    private val genreScreenQuery = HashMap<Boolean, String>()
+
+    /** Loads (or returns cached) popular [type] titles of the genre; [onDone] on the main thread. */
+    private fun loadGenreCatalog(docs: Boolean, type: String, onDone: (List<ShowItem>?) -> Unit) {
+        val key = genreOf(docs) + "|" + type
+        genreCatalogCache[key]?.let { onDone(it); return }
+        val genre = genreOf(docs)
+        runOfficial {
+            val r = runCatching { Cinemeta.genreCatalog(type, genre, USER_AGENT) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                val metas = r.getOrNull()
+                if (metas == null) { onDone(null); return@post }
+                // Stage productions are Theater; Cartoons leave out animated documentaries.
+                val items = metas.filter { (docs || !it.genres.any { g -> g.equals("Documentary", true) }) && !WebVideos.isStageProduction(it.name) }
+                    .map { remember(showItemFrom(it, knownItems[it.id], full = false)) }
+                if (items.isNotEmpty()) genreCatalogCache[key] = items
+                onDone(items)
+            }
+        }
+    }
+
+    /** Genre-filtered Cinemeta search (series and films); [onDone] on the main thread. */
+    private fun loadGenreSearch(docs: Boolean, q: String, onDone: (List<ShowItem>) -> Unit) {
+        val key = genreOf(docs) + "|" + q.trim().lowercase(Locale.ROOT)
+        genreSearchItems[key]?.let { onDone(it); return }
+        val genre = genreOf(docs)
+        runOfficial {
+            val metas = runCatching { Cinemeta.genreSearch(genre, q, USER_AGENT) }.getOrDefault(emptyList())
+            mainHandler.post {
+                if (isDestroyed) return@post
+                val items = metas.filter { !WebVideos.isStageProduction(it.name) }.map { remember(showItemFrom(it, knownItems[it.id], full = true)) }
+                if (items.isNotEmpty()) genreSearchItems[key] = items
+                onDone(items)
+            }
+        }
+    }
+
+    /**
+     * The Documentaries / Cartoons screen: Cinemeta titles of the genre ("Popular series" / "Popular films", or
+     * "Animated series" / "Animated films") and a genre-filtered search, as poster cards opening the normal details
+     * screen (where IHavenoTV / SuperCartoons appear as sources).
+     */
+    private fun renderGenreScreen(docs: Boolean, onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "genre:${genreOf(docs)}#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderGenreScreen(docs, onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        val body = vbox().apply {
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        pageHeader(body, if (docs) "Documentaries" else "Cartoons", showBack = true) { onExit() }
+        body.addView(text(if (docs) "Documentary series and films · every source, including IHavenoTV"
+            else "Animated series and films · every source, including SuperCartoons", 13f, mutedColor(), tfRegular).apply {
+            setPadding(dp(22), 0, dp(22), dp(12))
+        })
+        val query = genreScreenQuery[docs]
+        val chip = if (query != null) null else (genreScreenChip[docs] ?: "series")
+        val search = EditText(this).apply {
+            hint = AppI18n.t(if (docs) "Search documentaries" else "Search cartoons")
+            if (query != null) setText(query)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 15f
+            typeface = tfRegular
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        search.setOnEditorActionListener { v, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (!enter) return@setOnEditorActionListener false
+            val q = v.text?.toString().orEmpty().trim()
+            (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
+            if (q.isEmpty()) genreScreenQuery.remove(docs) else genreScreenQuery[docs] = q
+            renderGenreScreen(docs, onExit)
+            true
+        }
+        body.addView(search, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+        val chipsHost = vbox()
+        body.addView(chipsHost)
+        // Cartoons: after the catalog chips, SuperCartoons' Newest / series / Characters open the site's grids.
+        val siteState = if (docs) null else freeSiteStates.getOrPut(false) { FreeSiteState(false) }
+        fun fillGenreChips() {
+            chipsHost.removeAllViews()
+            val chipViews = ArrayList<View>()
+            for (type in listOf("series", "movie")) {
+                val label = if (docs) (if (type == "series") "Popular series" else "Popular films")
+                    else (if (type == "series") "Animated series" else "Animated films")
+                chipViews += filterChip(label, chip == type) {
+                    genreScreenQuery.remove(docs)
+                    genreScreenChip[docs] = type
+                    renderGenreScreen(docs, onExit)
+                }
+            }
+            if (siteState != null) {
+                val sections = siteState.chips ?: listOf(FreeSites.Section("Newest", FreeSites.CARTOONS_BASE + "/", null, null))
+                for (sec in sections) {
+                    chipViews += filterChip(sec.label, false) {
+                        siteState.back.clear()
+                        siteState.current = if (sec.url == "characters:") FreeSiteView("characters", "characters:", "Characters")
+                            else FreeSiteView("tab", sec.url, sec.label)
+                        siteState.focusUrl = null
+                        renderFreeSite(siteState, onExit)
+                    }
+                }
+            }
+            chipsHost.addView(chipRow(*chipViews.toTypedArray()))
+        }
+        fillGenreChips()
+        if (siteState != null && siteState.chips == null && !siteState.chipsLoading) {
+            siteState.chipsLoading = true
+            runOfficial {
+                val r = runCatching {
+                    listOf(FreeSites.Section("Newest", FreeSites.CARTOONS_BASE + "/", null, null)) +
+                        FreeSites.cartoonSeries() + FreeSites.Section("Characters", "characters:", null, null)
+                }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    siteState.chipsLoading = false
+                    r.onSuccess { siteState.chips = it }
+                    if (screenTag == tag && r.isSuccess) fillGenreChips()
+                }
+            }
+        }
+        if (query != null) {
+            body.addView(text(AppI18n.t("Search") + ": “" + query + "”", 17f, textColor(), tfBold).apply {
+                setPadding(dp(22), 0, dp(22), dp(6))
+            })
+        }
+        val grid = vbox()
+        body.addView(grid)
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        fun show(items: List<ShowItem>?) {
+            grid.removeAllViews()
+            when {
+                items == null -> {
+                    grid.addView(text(AppI18n.t("Couldn't load this page:") + " Cinemeta", 14f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(22), dp(12), dp(22), dp(8))
+                    })
+                    grid.addView(pill("Retry", primary = true) { renderGenreScreen(docs, onExit) }, lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, 0) })
+                }
+                items.isEmpty() -> grid.addView(emptyState(if (docs) R.drawable.ic_globe else R.drawable.ic_palette, "Nothing found", "Try other words."))
+                else -> grid.addView(posterGrid(items))
+            }
+        }
+        grid.addView(loadingBlock(AppI18n.t("Loading…")))
+        if (query != null) {
+            loadGenreSearch(docs, query) { found ->
+                if (screenTag != tag) return@loadGenreSearch
+                if (docs) {
+                    show(found)
+                    return@loadGenreSearch
+                }
+                // Cartoons: the catalog's animated titles, then SuperCartoons' own matches (folders first).
+                grid.removeAllViews()
+                if (found.isNotEmpty()) {
+                    grid.addView(sectionTitle("Animated series & films · " + found.size))
+                    grid.addView(posterGrid(found))
+                }
+                val siteHost = vbox()
+                grid.addView(siteHost)
+                fun showSite(items: List<FreeSites.Item>) {
+                    siteHost.removeAllViews()
+                    if (items.isEmpty()) {
+                        if (found.isEmpty()) siteHost.addView(emptyState(R.drawable.ic_palette, "Nothing found", "Try other words."))
+                        return
+                    }
+                    siteHost.addView(sectionTitle("SuperCartoons · " + items.size))
+                    val back: () -> Unit = { renderGenreScreen(false, onExit) }
+                    siteHost.addView(cardGrid(items.size, 190f) { i, w ->
+                        freeSiteCard(items[i], w, false) { }.also { c ->
+                            bindFreeSiteCard(c, false, items[i], isCurrent = { screenTag == tag }, onBack = back, onChanged = { })
+                        }
+                    })
+                }
+                val siteKey = query.trim().lowercase(Locale.ROOT)
+                val cachedSite = cartoonSiteSearchCache[siteKey]
+                if (cachedSite != null) {
+                    showSite(cachedSite)
+                } else {
+                    siteHost.addView(loadingBlock(AppI18n.t("Searching…")))
+                    runOfficial {
+                        val items = runCatching { FreeSites.searchCartoons(query).items }.getOrDefault(emptyList())
+                        mainHandler.post {
+                            if (isDestroyed) return@post
+                            cartoonSiteSearchCache[siteKey] = items
+                            if (screenTag == tag && siteHost.isAttachedToWindow) showSite(items)
+                        }
+                    }
+                }
+            }
+        } else {
+            loadGenreCatalog(docs, chip ?: "series") { if (screenTag == tag) show(it) }
+        }
+
+        backAction = onExit
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    /** Cartoons screen search: query -> SuperCartoons' matches. Main thread only. */
+    private val cartoonSiteSearchCache = HashMap<String, List<FreeSites.Item>>()
+    /** Home "SuperCartoons" row: (time, series folders + newest cartoons), kept for 30 minutes. */
+    private var siteCartoonHome: Pair<Long, List<FreeSites.Item>>? = null
+    private var siteCartoonHomeLoading = false
+
+    /** Home row "SuperCartoons": the site's series folders, then its newest cartoons; "More" opens the Cartoons screen. */
+    private fun buildSiteCartoonHomeRow(body: LinearLayout) {
+        val section = vbox()
+        body.addView(section)
+        fun fill(items: List<FreeSites.Item>) {
+            section.removeAllViews()
+            if (items.isEmpty()) return
+            section.addView(sectionTitle("SuperCartoons", "More") { openFreeSite(false) { renderShell() } })
+            val w = dp(if (isAndroidTv()) 200 else 168)
+            section.addView(cardStrip(items.take(22).map { fi ->
+                freeSiteCard(fi, w, false) { }.also { c ->
+                    bindFreeSiteCard(c, false, fi, isCurrent = { screenTag == TAG_SHELL }, onBack = { renderShell() }, onChanged = { })
+                }
+            }, w, homeInset = true))
+        }
+        val cached = siteCartoonHome
+        if (cached != null) fill(cached.second)
+        if (cached != null && System.currentTimeMillis() - cached.first < 30 * 60_000L) return
+        if (siteCartoonHomeLoading) return
+        siteCartoonHomeLoading = true
+        runOfficial {
+            val r = runCatching {
+                val folders = runCatching { FreeSites.cartoonSeries() }.getOrDefault(emptyList()).take(10)
+                    .map { s -> FreeSites.Item(s.url, s.label, s.note, s.thumb, null, null, null, null, true) }
+                folders + FreeSites.cartoons(FreeSites.CARTOONS_BASE + "/").items
+            }
+            mainHandler.post {
+                siteCartoonHomeLoading = false
+                if (isDestroyed) return@post
+                r.onSuccess { items ->
+                    siteCartoonHome = System.currentTimeMillis() to items
+                    if (screenTag == TAG_SHELL && activeTab == Tab.HOME && section.isAttachedToWindow) fill(items)
+                }
+            }
+        }
+    }
+
+    /** Home row "Popular documentary series" / "Popular animated series" (genre catalog), "More" opening the screen. */
+    private fun buildGenreHomeRow(body: LinearLayout, docs: Boolean) {
+        val section = vbox()
+        body.addView(section)
+        val fill: (List<ShowItem>) -> Unit = { items ->
+            section.removeAllViews()
+            if (items.isNotEmpty()) {
+                section.addView(sectionTitle(if (docs) "Popular documentary series" else "Popular animated series", "More") {
+                    genreScreenQuery.remove(docs)
+                    genreScreenChip[docs] = "series"
+                    openFreeSite(docs) { renderShell() }
+                })
+                section.addView(posterRow(items.take(HOME_ROW_SIZE)))
+            }
+        }
+        val cached = genreCatalogCache[genreOf(docs) + "|series"]
+        if (cached != null) {
+            fill(cached)
+            return
+        }
+        loadGenreCatalog(docs, "series") { items ->
+            if (items != null && section.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
+        }
+    }
+
+    // endregion
+
+    private fun renderFreeSite(st: FreeSiteState, onExit: () -> Unit) {
+        resetTransientState()
+        val docs = st.docs
+        val tag = "freesite:${if (docs) "docs" else "cartoons"}#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderFreeSite(st, onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val view = st.current
+        val tv = isAndroidTv()
+
+        fun go(v: FreeSiteView) {
+            st.back.addLast(st.current)
+            while (st.back.size > 30) st.back.removeFirst()
+            st.current = v
+            st.focusUrl = null
+            renderFreeSite(st, onExit)
+        }
+        fun goTab(v: FreeSiteView) {
+            st.back.clear()
+            st.current = v
+            st.focusUrl = null
+            renderFreeSite(st, onExit)
+        }
+        val goBack: () -> Unit = {
+            if (st.back.isEmpty()) {
+                onExit()
+            } else {
+                st.current = st.back.removeLast()
+                st.focusUrl = null
+                renderFreeSite(st, onExit)
+            }
+        }
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        val body = vbox().apply {
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        pageHeader(body, if (docs) "Documentaries" else "Cartoons", showBack = true) { goBack() }
+        body.addView(text(if (docs) "Free documentaries from IHavenoTV · plays in CosmiStream" else "Classic cartoons from SuperCartoons · plays in CosmiStream",
+            13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(12)) })
+
+        // Search (IME "search" / remote OK submits).
+        val search = EditText(this).apply {
+            hint = AppI18n.t(if (docs) "Search documentaries" else "Search cartoons")
+            if (view.kind == "search") setText(view.url)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 15f
+            typeface = tfRegular
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            val fill = if (activeTheme.id == "red-giant") Color.parseColor("#240B11") else Color.TRANSPARENT
+            val stroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else outlineColor()
+            background = rounded(fill, 8, stroke, 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        search.setOnEditorActionListener { v, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (!enter) return@setOnEditorActionListener false
+            val q = v.text?.toString().orEmpty().trim()
+            if (q.isNotEmpty()) {
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
+                go(FreeSiteView("search", q, q))
+            }
+            true
+        }
+        body.addView(search, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+
+        // Topic / series chips.
+        val chipsHost = vbox()
+        body.addView(chipsHost)
+        fun fillChips() {
+            chipsHost.removeAllViews()
+            val list = st.chips ?: listOf(if (docs) FreeSites.Section("Latest", FreeSites.DOCS_BASE + "/latest", null, null)
+                else FreeSites.Section("Newest", FreeSites.CARTOONS_BASE + "/", null, null))
+            val activeUrl = when (view.kind) {
+                "tab" -> view.url
+                "characters" -> "characters:"
+                else -> null
+            }
+            val chipViews = list.map { s ->
+                filterChip(s.label, s.url == activeUrl) {
+                    if (s.url == "characters:") goTab(FreeSiteView("characters", "characters:", "Characters"))
+                    else goTab(FreeSiteView("tab", s.url, s.label))
+                }
+            }
+            // Cartoons: the Cinemeta catalog chips come first (they switch to the catalog screen).
+            val catalogChips = if (docs) emptyList() else listOf("series" to "Animated series", "movie" to "Animated films").map { (type, label) ->
+                filterChip(label, false) {
+                    genreScreenQuery.remove(false)
+                    genreScreenChip[false] = type
+                    renderGenreScreen(false, onExit)
+                }
+            }
+            chipsHost.addView(chipRow(*(catalogChips + chipViews).toTypedArray()))
+        }
+        fillChips()
+        if (st.chips == null && !st.chipsLoading) {
+            st.chipsLoading = true
+            runOfficial {
+                val r = runCatching {
+                    if (docs) FreeSites.documentaryTopics()
+                    else listOf(FreeSites.Section("Newest", FreeSites.CARTOONS_BASE + "/", null, null)) +
+                        FreeSites.cartoonSeries() + FreeSites.Section("Characters", "characters:", null, null)
+                }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    st.chipsLoading = false
+                    r.onSuccess { st.chips = it }
+                    if (screenTag == tag && r.isSuccess) fillChips()
+                }
+            }
+        }
+
+        val where = when (view.kind) {
+            "search" -> AppI18n.t("Search") + ": “" + view.label + "”"
+            "folder" -> view.label
+            else -> null
+        }
+        if (where != null) {
+            body.addView(text(where, 17f, textColor(), tfBold).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(22), 0, dp(22), dp(6))
+            })
+        }
+        val status = text("", 13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) }
+        body.addView(status)
+        val grid = vbox()
+        body.addView(grid)
+        val footer = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        body.addView(footer, lp(MATCH, WRAP))
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        var loadingMore = false
+
+        fun play(item: FreeSites.Item) {
+            if (item.folder) {
+                go(FreeSiteView("folder", item.url, item.title))
+                return
+            }
+            st.focusUrl = item.url
+            openFreeSiteDetails(docs, item, isCurrent = { screenTag == tag }) { renderFreeSite(st, onExit) }
+        }
+
+        lateinit var loadMore: () -> Unit
+
+        fun renderFooter(error: String?) {
+            footer.removeAllViews()
+            when {
+                loadingMore -> footer.addView(loadingBlock(AppI18n.t("Loading more…")))
+                error != null -> {
+                    footer.addView(text(error, 14f, mutedColor(), tfRegular).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) })
+                    footer.addView(pill("Retry", primary = true) { if (st.items.isEmpty()) renderFreeSite(st, onExit) else loadMore() })
+                }
+                st.nextUrl != null -> footer.addView(pill("Load more", primary = false) { loadMore() }, lp(WRAP, WRAP) { topMargin = dp(4) })
+            }
+        }
+
+        fun renderGrid(focusUrl: String?) {
+            grid.removeAllViews()
+            val sidePad = dp(20)
+            val gap = dp(12)
+            val widthDp = screenW() / resources.displayMetrics.density
+            val cols = maxOf(2, (widthDp / (if (docs) 240f else 190f)).toInt())
+            val cellW = (screenW() - sidePad * 2 - gap * (cols - 1)) / cols
+            val inner = vbox().apply {
+                setPadding(sidePad, dp(4), sidePad, 0)
+                if (tv) {
+                    clipChildren = false
+                    clipToPadding = false
+                }
+            }
+            var focusView: View? = null
+            var firstCard: View? = null
+            for (chunk in st.items.chunked(cols)) {
+                val row = hbox().apply {
+                    gravity = Gravity.TOP
+                    if (tv) {
+                        clipChildren = false
+                        clipToPadding = false
+                    }
+                }
+                for ((i, item) in chunk.withIndex()) {
+                    val card = freeSiteCard(item, cellW, docs) { play(item) }
+                    // Long-press (touch, or a long OK on a remote): Add to / Remove from Library, open the series.
+                    card.setOnLongClickListener {
+                        freeSiteItemMenu(docs, item, onOpenSeries = { url, name -> go(FreeSiteView("folder", url, name)) },
+                            onBack = { renderFreeSite(st, onExit) }) { }
+                        true
+                    }
+                    if (firstCard == null) firstCard = card
+                    if (item.url == focusUrl) focusView = card
+                    row.addView(card, lp(cellW, WRAP) { if (i > 0) marginStart = gap })
+                }
+                inner.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+            }
+            grid.addView(inner)
+            status.text = if (st.items.isEmpty()) "" else AppI18n.t(if (st.items.size == 1) "1 title" else "${st.items.size} titles")
+            val target = focusView ?: if (tv && currentFocus == null) firstCard else null
+            target?.let { v -> v.post { if (v.isAttachedToWindow) v.requestFocus() } }
+        }
+
+        loadMore = {
+            val url = st.nextUrl
+            if (url != null && !loadingMore) {
+                loadingMore = true
+                renderFooter(null)
+                runOfficial {
+                    val r = runCatching { if (docs) FreeSites.documentaries(url) else FreeSites.cartoons(url) }
+                    mainHandler.post {
+                        if (isDestroyed || screenTag != tag || !grid.isAttachedToWindow) return@post
+                        loadingMore = false
+                        r.onSuccess { page ->
+                            val known = st.items.mapTo(HashSet()) { it.url }
+                            val fresh = page.items.filter { known.add(it.url) }
+                            st.items += fresh
+                            // A page with nothing new ends the list even if the site still links a next page.
+                            st.nextUrl = if (fresh.isEmpty()) null else page.nextUrl
+                            renderGrid(fresh.firstOrNull()?.url)
+                            renderFooter(null)
+                        }.onFailure { renderFooter(AppI18n.t("Couldn't load more:") + " " + friendlyError(it)) }
+                    }
+                }
+            }
+        }
+
+        fun showCharacters(list: List<FreeSites.Section>) {
+            grid.removeAllViews()
+            footer.removeAllViews()
+            if (list.isEmpty()) {
+                footer.addView(emptyState(R.drawable.ic_person, "Nothing here yet.", ""))
+                return
+            }
+            grid.addView(group(list.map { s ->
+                row(s.label, s.note, trailing = chevron()) { go(FreeSiteView("folder", s.url, s.label)) }
+            }, hasIcons = false))
+            status.text = AppI18n.t("${list.size} characters")
+        }
+
+        when {
+            view.kind == "characters" -> {
+                val cached = st.characters
+                if (cached != null) {
+                    showCharacters(cached)
+                } else {
+                    footer.addView(loadingBlock(AppI18n.t("Loading…")))
+                    runOfficial {
+                        val r = runCatching { FreeSites.cartoonCharacters() }
+                        mainHandler.post {
+                            if (isDestroyed || screenTag != tag) return@post
+                            r.onSuccess { st.characters = it; showCharacters(it) }.onFailure {
+                                footer.removeAllViews()
+                                renderFooter(AppI18n.t("Couldn't load this page:") + " " + friendlyError(it))
+                            }
+                        }
+                    }
+                }
+            }
+            st.loadedView == view && st.items.isNotEmpty() -> {
+                renderGrid(st.focusUrl)
+                renderFooter(null)
+            }
+            else -> {
+                st.items.clear()
+                st.nextUrl = null
+                st.loadedView = null
+                footer.addView(loadingBlock(AppI18n.t("Loading…")))
+                runOfficial {
+                    val r = runCatching {
+                        when {
+                            view.kind == "search" && docs -> FreeSites.searchDocumentaries(view.url)
+                            view.kind == "search" -> FreeSites.searchCartoons(view.url)
+                            docs -> FreeSites.documentaries(view.url)
+                            else -> FreeSites.cartoons(view.url)
+                        }
+                    }
+                    mainHandler.post {
+                        if (isDestroyed || screenTag != tag) return@post
+                        r.onSuccess { page ->
+                            st.items.clear()
+                            st.items += page.items
+                            st.nextUrl = page.nextUrl
+                            st.loadedView = view
+                            footer.removeAllViews()
+                            if (page.items.isEmpty()) {
+                                footer.addView(emptyState(if (docs) R.drawable.ic_globe else R.drawable.ic_palette,
+                                    if (view.kind == "search") "Nothing found" else "Nothing here yet.",
+                                    if (view.kind == "search") "Try other words." else ""))
+                            } else {
+                                renderGrid(null)
+                                renderFooter(null)
+                            }
+                        }.onFailure {
+                            footer.removeAllViews()
+                            renderFooter(AppI18n.t("Couldn't load this page:") + " " + friendlyError(it))
+                        }
+                    }
+                }
+            }
+        }
+
+        backAction = goBack
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    /** Thumbnail card of the free-site grids: 16:9 (documentaries) or 4:3 (cartoons) art, duration badge, title, subtitle. */
+    private fun freeSiteCard(item: FreeSites.Item, widthPx: Int, docs: Boolean, tagLabel: String? = null, onClick: () -> Unit): View {
+        val thumbH = if (docs) widthPx * 9 / 16 else widthPx * 3 / 4
+        val col = vbox().apply {
+            setPadding(dp(4), dp(4), dp(4), dp(6))
+            background = interactiveBg(Color.TRANSPARENT, 16)
+            contentDescription = item.title
+        }
+        val thumbFrame = FrameLayout(this).apply {
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, dpf(14f))
+                }
+            }
+        }
+        val (top, bottom) = artPalette(item.url)
+        val art = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), item.url.hashCode())
+        bindArt(art, item.thumb, widthPx, thumbH)
+        thumbFrame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (item.thumb.isNullOrBlank()) {
+            thumbFrame.addView(icon(if (item.folder) R.drawable.ic_library else R.drawable.ic_play, 32, withAlpha(Color.WHITE, 170)),
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+        }
+        val badge = if (item.folder) AppI18n.t("Series") else item.duration?.takeIf { it.isNotBlank() }
+        if (badge != null) {
+            thumbFrame.addView(text(badge, 11.5f, if (item.folder) onAccentColor() else Color.WHITE, tfBold).apply {
+                background = rounded(if (item.folder) accentColor() else Color.argb(190, 0, 0, 0), 6)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(8)) })
+        }
+        if (tagLabel != null) {
+            // Library tag ("Saved" / "Watched") in the top-left corner.
+            thumbFrame.addView(text(tagLabel, 11f, onAccentColor(), tfBold).apply {
+                background = rounded(accentColor(), 6)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
+        }
+        col.addView(thumbFrame, lp(MATCH, thumbH))
+        col.addView(text(item.title, 14f, textColor(), tfBold).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(8), dp(2), 0)
+        }, lp(MATCH, WRAP))
+        val sub = item.subtitle
+        if (!sub.isNullOrBlank()) {
+            col.addView(text(sub, 12f, mutedColor(), tfRegular).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(3), dp(2), 0)
+            }, lp(MATCH, WRAP))
+        }
+        clickable(col, onClick)
+        applyTvFocusScale(col, 1.04f)
+        return col
+    }
+
+    /** Pref key of the Documentaries / Cartoons library (FreeSitesLibrary) of the profile whose data is loaded. */
+    private fun freeSitesLibKey(): String = profileDataKey(FreeSitesLibrary.BASE_KEY)
+
+    /**
+     * Plays a documentary / cartoon (records it in the profile's Library history first): the built-in player, or
+     * YouTubeActivity for YouTube-hosted documentaries. [isCurrent] says whether the screen that asked is still shown;
+     * [onExit] runs when the player closes.
+     */
+    private fun playFreeSiteItem(docs: Boolean, item: FreeSites.Item, isCurrent: () -> Boolean, onExit: () -> Unit) {
+        recordFreeSitePlay(docs, item)
+        toast(AppI18n.t("Preparing") + " “" + item.title + "”…")
+        runOfficial {
+            val r = runCatching { if (docs) FreeSites.resolveDocumentary(item.url) else FreeSites.resolveCartoon(item.url) }
+            mainHandler.post {
+                if (isDestroyed || !isCurrent()) return@post
+                r.onSuccess { p ->
+                    val site = if (docs) "IHavenoTV" else "SuperCartoons"
+                    val sub = listOfNotNull(site, item.subtitle?.takeIf { s -> s.isNotBlank() }).joinToString("  ·  ")
+                    val ytId = p.youTubeId
+                    if (ytId != null) {
+                        startActivity(Intent(this, YouTubeActivity::class.java)
+                            .putExtra(YouTubeActivity.EXTRA_URL, "https://www.youtube.com/watch?v=$ytId"))
+                    } else {
+                        openPlayer(item.title, sub, p.url, null, extras = p.extras, onExit = onExit)
+                    }
+                }.onFailure { e ->
+                    // The site's player failed: the details screen lists the title's other sources.
+                    Toast.makeText(this, AppI18n.t("Couldn't play") + " “" + item.title + "”: " + friendlyError(e) + "\n" +
+                        AppI18n.t("Pick another source from Details & sources."), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** Details keys (card id, or "id:season:episode") of titles opened from Documentaries / Cartoons -> (docs, site item). */
+    private val freeSiteFor = HashMap<String, Pair<Boolean, FreeSites.Item>>()
+    /** Back action of the details screen last opened from a free-site title: (card id, action). */
+    private var freeSiteDetailsBack: Pair<String, () -> Unit>? = null
+
+    /**
+     * Opens the normal details screen for a documentary / cartoon: the IMDb series episode (selected, so its streams
+     * load) or film it matches on Cinemeta, else a "site:" card with the site's own title, artwork and synopsis.
+     * Either way the sources list starts with a "Play on <site>" row. The match runs off the main thread.
+     */
+    private fun openFreeSiteDetails(docs: Boolean, item: FreeSites.Item, isCurrent: () -> Boolean, onBack: () -> Unit) {
+        runOfficial {
+            val match = runCatching { FreeSites.matchImdb(item) }.getOrNull()
+            mainHandler.post {
+                if (isDestroyed || !isCurrent()) return@post
+                val show: ShowItem
+                val sel: Pair<Int, Int>?
+                if (match != null) {
+                    show = remember(showItemFrom(match.card, knownItems[match.card.id], full = false))
+                    sel = if (match.isEpisode) match.season to match.episode else null
+                    freeSiteFor[if (sel != null) "${show.id}:${sel.first}:${sel.second}" else show.id] = docs to item
+                } else {
+                    show = freeSiteShowItem(docs, item)
+                    sel = null
+                    freeSiteFor[show.id] = docs to item
+                }
+                freeSiteDetailsBack = show.id to onBack
+                openDetailsView(show, sel)
+            }
+        }
+    }
+
+    /** Details card of a site title with no IMDb match: never looked up on Cinemeta / Trakt / TMDB / RT. */
+    private fun freeSiteShowItem(docs: Boolean, item: FreeSites.Item): ShowItem = ShowItem(
+        id = SITE_ID_PREFIX + item.url,
+        title = item.title,
+        type = "Movie",
+        year = FreeSites.yearOf(item.subtitle),
+        rating = "",
+        genre = if (docs) "Documentary" else "Animation",
+        synopsis = item.synopsis.orEmpty(),
+        duration = item.duration.orEmpty(),
+        poster = item.thumb,
+        background = item.thumb,
+        metaLoaded = true,
+        typeKnown = true
+    )
+
+    /** Records a play of [item] in the profile's Documentaries / Cartoons library history. */
+    private fun recordFreeSitePlay(docs: Boolean, item: FreeSites.Item) {
+        FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.kindOf(docs), item)
+    }
+
+    /** Opens a series / character folder of a free site directly (from Home or the Library); Back returns to its tab. */
+    private fun openFreeSiteFolder(docs: Boolean, item: FreeSites.Item, onExit: () -> Unit) {
+        val st = freeSiteStates.getOrPut(docs) { FreeSiteState(docs) }
+        st.back.clear()
+        st.back.addLast(if (docs) FreeSiteView("tab", FreeSites.DOCS_BASE + "/latest", "Latest")
+            else FreeSiteView("tab", FreeSites.CARTOONS_BASE + "/", "Newest"))
+        st.current = FreeSiteView("folder", item.url, item.title)
+        st.focusUrl = null
+        renderFreeSite(st, onExit)
+    }
+
+    /**
+     * Long-press menu of a documentary / cartoon card: Add to / Remove from Library, Remove from history (played
+     * titles) and, for series episodes, open the series ([onOpenSeries] gets its URL and name). [onChanged] runs
+     * after the Library entry changed.
+     */
+    private fun freeSiteItemMenu(docs: Boolean, item: FreeSites.Item, onOpenSeries: (String, String) -> Unit, onBack: () -> Unit,
+                                 onChanged: () -> Unit) {
+        val key = freeSitesLibKey()
+        val entry = FreeSitesLibrary.load(prefs, key).firstOrNull { it.item.url == item.url }
+        val saved = entry?.saved == true
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        labels += AppI18n.t(if (saved) "Remove from Library" else "Add to Library")
+        actions.add {
+            FreeSitesLibrary.setSaved(prefs, key, FreeSitesLibrary.kindOf(docs), item, !saved)
+            toast(AppI18n.t(if (saved) "Removed from Library" else "Added to Library"))
+            onChanged()
+        }
+        if (entry != null && entry.playedAt > 0L) {
+            labels += AppI18n.t("Remove from history")
+            actions.add {
+                FreeSitesLibrary.forget(prefs, key, item.url)
+                onChanged()
+            }
+        }
+        val seriesUrl = item.seriesUrl
+        val seriesName = item.seriesName
+        if (!item.folder && seriesUrl != null && seriesName != null) {
+            labels += AppI18n.t("Open series") + ": " + seriesName
+            actions.add { onOpenSeries(seriesUrl, seriesName) }
+        }
+        if (!item.folder) {
+            val menuTag = screenTag
+            labels += AppI18n.t("Details & sources")
+            actions.add { openFreeSiteDetails(docs, item, isCurrent = { screenTag == menuTag }, onBack = onBack) }
+            labels += AppI18n.t("Play on") + " " + (if (docs) "IHavenoTV" else "SuperCartoons")
+            actions.add { playFreeSiteItem(docs, item, isCurrent = { screenTag == menuTag }, onExit = onBack) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(item.title)
+            .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Click / long-press handling shared by the Home rows and the Library grid. */
+    private fun bindFreeSiteCard(card: View, docs: Boolean, item: FreeSites.Item, isCurrent: () -> Boolean, onBack: () -> Unit, onChanged: () -> Unit) {
+        card.setOnClickListener {
+            if (item.folder) openFreeSiteFolder(docs, item, onBack)
+            else openFreeSiteDetails(docs, item, isCurrent, onBack)
+        }
+        card.setOnLongClickListener {
+            freeSiteItemMenu(docs, item, onOpenSeries = { url, name ->
+                openFreeSiteFolder(docs, FreeSites.Item(url, name, null, null, null, null, null, null, true), onBack)
+            }, onBack = onBack, onChanged = onChanged)
+            true
+        }
+    }
+
+    /** Theater uploads already sent to WebVideos.imdbFor by the Library (once per run). */
+    private val uploadImdbAsked = HashSet<String>()
+
+    /** IMDb ids already asked from Cinemeta for their genres by the Library's Documentaries / Cartoons views (once per run). */
+    private val genreLookupAsked = HashSet<String>()
+
+    /**
+     * Library → Documentaries / Cartoons: IMDb titles saved or watched in any way (Library, Trakt / tracker history,
+     * local watched marks, Continue watching) whose Cinemeta genres fit: "Documentary" for [docs], else "Animation"
+     * but not "Documentary". Newest watched first. Titles whose genres aren't known yet are looked up in the background
+     * (at most 60 per pass, each once per run) and the Library re-renders as they arrive. Returns (shown, still checking).
+     */
+    private fun buildGenreLibrarySection(body: LinearLayout, docs: Boolean, theater: Boolean = false,
+                                         extra: List<Pair<ShowItem, Long>> = emptyList()): Pair<Int, Boolean> {
+        val historyMap = allWatchHistory()
+        val ids = LinkedHashSet<String>()
+        when (libraryScope) {
+            "History" -> {
+                ids.addAll(historyMap.keys)
+                ids.addAll(watchRecords.map { it.id })
+            }
+            "Watchlist" -> ids.addAll(libraryIds)
+            else -> {
+                ids.addAll(libraryIds)
+                ids.addAll(historyMap.keys)
+                ids.addAll(watchRecords.map { it.id })
+            }
+        }
+        val lastWatched = watchRecords.associate { it.id to it.updated }
+        val matches = ArrayList<ShowItem>()
+        val unknown = ArrayList<ShowItem>()
+        for (id in ids) {
+            if (!MediaRef.isImdb(id)) continue
+            val hist = historyMap[id]
+            val item = knownItems[id] ?: ShowItem(
+                id = id,
+                title = hist?.title ?: id,
+                type = if (hist?.type == "series") "Series" else "Movie",
+                year = hist?.year ?: 0,
+                rating = "",
+                genre = "",
+                synopsis = "",
+                poster = "https://images.metahub.space/poster/medium/$id/img",
+                typeKnown = hist != null
+            )
+            if (theater) {
+                // Filmed stage productions are recognised by their (brand-prefixed) title.
+                if (item.title == id && !item.metaLoaded) unknown += item
+                else if (WebVideos.isTheater(item.title)) matches += item
+                continue
+            }
+            if (!item.metaLoaded && item.genres.isEmpty()) {
+                unknown += item
+                continue
+            }
+            // Stage productions are Theater (Great Performances is tagged Documentary on IMDb).
+            if (WebVideos.isStageProduction(item.title)) continue
+            val g = item.genres.map { it.lowercase(Locale.ROOT) }
+            val documentary = "documentary" in g
+            if (if (docs) documentary else !documentary && "animation" in g) matches += item
+        }
+        // Extra titles (Theater: uploads matched to their IMDb title) join with their own play time.
+        val extraTimes = HashMap<String, Long>()
+        for ((x, at) in extra) {
+            extraTimes[x.id] = maxOf(extraTimes[x.id] ?: 0L, at)
+            if (matches.none { it.id == x.id }) matches += x
+        }
+        val sorted = matches.sortedWith(
+            compareByDescending<ShowItem> { maxOf(historyMap[it.id]?.lastWatchedAt ?: 0L, lastWatched[it.id] ?: 0L, extraTimes[it.id] ?: 0L) }
+                .thenBy { it.title.lowercase() }
+        )
+        for (stub in unknown.filter { it.id !in genreLookupAsked }.take(60)) {
+            genreLookupAsked += stub.id
+            fetchMeta(stub) { _, _ ->
+                // Coalesce arrivals into one re-render, and only while the Library is on screen.
+                mainHandler.removeCallbacks(libraryRefresh)
+                mainHandler.postDelayed(libraryRefresh, 300L)
+            }
+        }
+        val checking = unknown.any { it.id in metaInFlight }
+        if (sorted.isNotEmpty()) {
+            body.addView(sectionTitle((if (theater) "Stage productions" else if (docs) "Documentaries" else "Animation") +
+                " in your Library & history · " + sorted.size))
+            body.addView(posterGrid(sorted))
+        } else if (checking) {
+            body.addView(text("Checking your Library & history for genres…", 14f, mutedColor(), tfRegular).apply {
+                setPadding(dp(22), dp(16), dp(22), dp(8))
+            })
+        }
+        return sorted.size to checking
+    }
+
+    /** Library: Documentaries / Cartoons entries of the profile for [scope] ("All", "History", "Watchlist"). */
+    private fun freeSiteLibraryEntries(docs: Boolean, scope: String): List<FreeSitesLibrary.Entry> =
+        FreeSitesLibrary.of(prefs, freeSitesLibKey(), FreeSitesLibrary.kindOf(docs)).filter {
+            when (scope) {
+                "History" -> it.playedAt > 0L
+                "Watchlist" -> it.saved
+                else -> true
+            }
+        }
+
+    /** Library grid of free-site entries with a "Saved" / "Watched" tag on each card. */
+    private fun freeSiteLibraryGrid(docs: Boolean, entries: List<FreeSitesLibrary.Entry>): View {
+        val tv = isAndroidTv()
+        val sidePad = dp(20)
+        val gap = dp(12)
+        val availW = contentWidthPx()
+        val widthDp = availW / resources.displayMetrics.density
+        val cols = maxOf(2, (widthDp / (if (docs) 240f else 190f)).toInt())
+        val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
+        val inner = vbox().apply {
+            setPadding(sidePad, dp(4), sidePad, 0)
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        for (chunk in entries.chunked(cols)) {
+            val row = hbox().apply {
+                gravity = Gravity.TOP
+                if (tv) {
+                    clipChildren = false
+                    clipToPadding = false
+                }
+            }
+            for ((i, e) in chunk.withIndex()) {
+                val card = freeSiteCard(e.item, cellW, docs, AppI18n.t(if (e.saved) "Saved" else "Watched")) { }
+                bindFreeSiteCard(card, docs, e.item, isCurrent = { screenTag == TAG_SHELL }, onBack = { renderShell() },
+                    onChanged = { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() })
+                row.addView(card, lp(cellW, WRAP) { if (i > 0) marginStart = gap })
+            }
+            inner.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+        }
+        return inner
+    }
+
+    // endregion
+
+    // region Theater and video sites (WebVideos.kt): Theater screen, Discover tabs / strips, web-video playback
+
+    /**
+     * Plays a video-site page: YouTube in YouTubeActivity, the others resolved (Odysee's API, else the bundled
+     * yt-dlp) into the built-in player. [onFailed] runs (after a toast) when it can't be resolved.
+     */
+    private fun playWebVideo(title: String, subtitle: String, pageUrl: String, item: ShowItem?, isCurrent: () -> Boolean,
+                             onFailed: () -> Unit = {}, onExit: () -> Unit) {
+        val yt = if (WebVideos.siteOf(pageUrl) == "YouTube") YouTube.videoIdOf(pageUrl) else null
+        if (yt != null) {
+            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, YouTube.watchUrl(yt)))
+            return
+        }
+        toast(AppI18n.t("Preparing") + " “" + title + "”…")
+        runOfficial {
+            val r = runCatching { WebVideos.resolve(applicationContext, pageUrl) }
+            mainHandler.post {
+                if (isDestroyed || !isCurrent()) return@post
+                r.onSuccess { res ->
+                    openPlayer(title, subtitle, res.url, item, extras = res.extras, onExit = onExit)
+                }.onFailure { e ->
+                    Toast.makeText(this, AppI18n.t("Couldn't play") + " “" + title + "”: " + friendlyError(e), Toast.LENGTH_LONG).show()
+                    onFailed()
+                }
+            }
+        }
+    }
+
+    /** Plays a Theater performance and records it in the profile's Library ("THEATER" entries). */
+    private fun playTheaterHit(h: WebVideos.Hit, isCurrent: () -> Boolean, onBack: () -> Unit) {
+        FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(h))
+        playWebVideo(h.title, h.site + (h.channel?.let { " · $it" } ?: ""), h.url, null, isCurrent, onExit = onBack)
+    }
+
+    /** Details keys ("site:<upload url>") of Theater performances -> the upload (its "Play on <site>" row). */
+    private val theaterFor = HashMap<String, WebVideos.Hit>()
+
+    /**
+     * Opens the normal details screen for a Theater performance: a "site:" movie card (cleaned title, "Theater",
+     * the thumbnail, the duration, the year in the title) whose sources start with the upload itself ("Original").
+     */
+    private fun openTheaterDetails(h: WebVideos.Hit, onBack: () -> Unit) {
+        val id = SITE_ID_PREFIX + h.url
+        theaterFor[id] = h
+        val year = Regex("""\b(19\d{2}|20\d{2})\b""").find(h.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val show = ShowItem(
+            id = id,
+            title = WebVideos.cleanTitle(h.title),
+            type = "Movie",
+            year = year,
+            rating = "",
+            genre = "Theater",
+            synopsis = h.title + "\n" + h.site + (h.channel?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+            duration = h.duration.orEmpty(),
+            poster = h.thumb,
+            background = h.thumb,
+            metaLoaded = true,
+            typeKnown = true
+        )
+        freeSiteDetailsBack = id to onBack
+        openDetailsView(show)
+    }
+
+    /** Long-press menu of a Theater card: Details & sources, Play on <site>, Add to / Remove from Library, Remove from history. */
+    private fun theaterMenu(h: WebVideos.Hit, onBack: () -> Unit, onChanged: () -> Unit) {
+        val key = freeSitesLibKey()
+        val entry = FreeSitesLibrary.load(prefs, key).firstOrNull { it.item.url == h.url }
+        val saved = entry?.saved == true
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        val menuTag = screenTag
+        labels += AppI18n.t("Details & sources")
+        actions.add { openTheaterDetails(h, onBack) }
+        labels += AppI18n.t("Play on") + " " + h.site
+        actions.add { playTheaterHit(h, { screenTag == menuTag }, onBack) }
+        labels += AppI18n.t(if (saved) "Remove from Library" else "Add to Library")
+        actions.add {
+            FreeSitesLibrary.setSaved(prefs, key, FreeSitesLibrary.THEATER, WebVideos.toItem(h), !saved)
+            toast(AppI18n.t(if (saved) "Removed from Library" else "Added to Library"))
+            onChanged()
+        }
+        if (entry != null && entry.playedAt > 0L) {
+            labels += AppI18n.t("Remove from history")
+            actions.add {
+                FreeSitesLibrary.forget(prefs, key, h.url)
+                onChanged()
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(h.title)
+            .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /**
+     * 16:9 video-site card (site badge, duration, title, "Site · channel"). [theater] cards record their plays and
+     * offer the Library menu on long-press; [tagLabel] replaces the site badge (Library: "Saved" / "Watched").
+     */
+    private fun webHitCard(h: WebVideos.Hit, widthPx: Int, theater: Boolean, tagLabel: String? = null, onBack: () -> Unit,
+                           onChanged: () -> Unit = {}): View {
+        val card = freeSiteCard(WebVideos.toItem(h), widthPx, true, tagLabel ?: h.site) { }
+        card.setOnClickListener {
+            val t = screenTag
+            if (theater) openTheaterDetails(h, onBack)
+            else playWebVideo(h.title, h.site, h.url, null, { screenTag == t }, onExit = onBack)
+        }
+        if (theater) card.setOnLongClickListener { theaterMenu(h, onBack, onChanged); true }
+        return card
+    }
+
+    /** A wrapping grid of [n] cards of at least [minCardDp]; [build] gets (index, cell width). */
+    private fun cardGrid(n: Int, minCardDp: Float, build: (Int, Int) -> View): View {
+        val tv = isAndroidTv()
+        val sidePad = dp(20)
+        val gap = dp(12)
+        val availW = contentWidthPx()
+        val cols = maxOf(2, (availW / resources.displayMetrics.density / minCardDp).toInt())
+        val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
+        val inner = vbox().apply {
+            setPadding(sidePad, dp(4), sidePad, 0)
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        for (start in 0 until n step cols) {
+            val row = hbox().apply {
+                gravity = Gravity.TOP
+                if (tv) {
+                    clipChildren = false
+                    clipToPadding = false
+                }
+            }
+            for (i in start until minOf(n, start + cols)) row.addView(build(i, cellW), lp(cellW, WRAP) { if (i > start) marginStart = gap })
+            inner.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+        }
+        return inner
+    }
+
+    /** A horizontal row of [cards] [widthPx] wide ([homeInset]: the TV Home's 88dp start inset). */
+    private fun cardStrip(cards: List<View>, widthPx: Int, homeInset: Boolean): View {
+        val tv = isAndroidTv()
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            clipChildren = false
+            setPadding(dp(if (tv && homeInset) 88 else 20), dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
+        }
+        val row = hbox().apply {
+            gravity = Gravity.TOP
+            clipChildren = false
+            clipToPadding = false
+        }
+        val gap = dp(if (tv) 18 else 12)
+        for (c in cards) row.addView(c, lp(widthPx, WRAP) { marginEnd = gap })
+        hsv.addView(row)
+        return hsv
+    }
+
+    /**
+     * Theater screen state: [theaterBrand] >= -1 shows filmed stage productions on Cinemeta (-1 = every brand,
+     * the default); -2 shows uploads for [theaterChip]'s topic, or, when [theaterChip] is null, a search for
+     * [theaterQuery] (stage productions, then strict full-length uploads).
+     */
+    private var theaterBrand: Int = WebVideos.ALL_BRANDS
+    private var theaterChip: String? = null
+    private var theaterQuery: String = ""
+    /** Stage productions by brand (-1 = all) / by search ("q:<query>"), as details items. Main thread only. */
+    private val stageItemsCache = HashMap<String, List<ShowItem>>()
+
+    /** [stageItemsCache] key of every brand (blank [q]) or of a search. */
+    private fun stageKeyFor(q: String?): String =
+        if (q.isNullOrBlank()) "b:${WebVideos.ALL_BRANDS}" else "q:" + q.trim().lowercase(Locale.ROOT)
+
+    /** Loads (cached) stage productions: a brand's / all ([query] null) or a search's; [onDone] on the main thread. */
+    private fun loadStageItems(brand: Int, query: String?, onDone: (List<ShowItem>) -> Unit) {
+        val key = if (query != null) "q:" + query.trim().lowercase(Locale.ROOT) else "b:$brand"
+        stageItemsCache[key]?.let { onDone(it); return }
+        runOfficial {
+            val metas = runCatching {
+                when {
+                    query != null -> WebVideos.stageSearch(query)
+                    brand == WebVideos.PLAY_FILMS -> WebVideos.playFilms()
+                    else -> WebVideos.stageCatalog(brand)
+                }
+            }.getOrDefault(emptyList())
+            mainHandler.post {
+                if (isDestroyed) return@post
+                val items = metas.map { remember(showItemFrom(it, knownItems[it.id], full = false)) }
+                if (items.isNotEmpty()) stageItemsCache[key] = items
+                onDone(items)
+            }
+        }
+    }
+
+    /**
+     * The Theater screen: filmed stage productions (IMDb / Cinemeta titles by brand, opening the normal details
+     * screen), then "▶" topic chips of full-length uploads on YouTube, Dailymotion and Odysee, and a search of both.
+     */
+    private fun renderTheater(onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "theater#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderTheater(onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        val body = vbox().apply {
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        pageHeader(body, "Theater", showBack = true) { onExit() }
+        body.addView(text("Filmed stage productions, plus full plays, musicals, opera & ballet uploads · YouTube, Dailymotion, Odysee",
+            13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(12)) })
+        val searching = theaterBrand == -2 && theaterChip == null
+        val search = EditText(this).apply {
+            hint = AppI18n.t("Search plays & performances")
+            if (searching) setText(theaterQuery)
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            textSize = 15f
+            typeface = tfRegular
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        search.setOnEditorActionListener { v, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (!enter) return@setOnEditorActionListener false
+            val q = v.text?.toString().orEmpty().trim()
+            if (q.isNotEmpty()) {
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
+                theaterBrand = -2
+                theaterChip = null
+                theaterQuery = q
+                renderTheater(onExit)
+            }
+            true
+        }
+        body.addView(search, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), dp(12)) })
+        val chipViews = ArrayList<View>()
+        chipViews += filterChip("Stage productions", theaterBrand == WebVideos.ALL_BRANDS) {
+            theaterBrand = WebVideos.ALL_BRANDS
+            renderTheater(onExit)
+        }
+        for ((b, brand) in WebVideos.BRANDS.withIndex()) {
+            chipViews += filterChip(brand.label, theaterBrand == b) {
+                theaterBrand = b
+                renderTheater(onExit)
+            }
+        }
+        chipViews += filterChip("Plays on film", theaterBrand == WebVideos.PLAY_FILMS) {
+            theaterBrand = WebVideos.PLAY_FILMS
+            renderTheater(onExit)
+        }
+        for ((label, q) in WebVideos.THEATER_TOPICS) {
+            chipViews += filterChip("▶ " + AppI18n.t(label), theaterBrand == -2 && theaterChip == label) {
+                theaterBrand = -2
+                theaterChip = label
+                theaterQuery = q
+                renderTheater(onExit)
+            }
+        }
+        body.addView(chipRow(*chipViews.toTypedArray()))
+        val status = text("", 13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) }
+        body.addView(status)
+        val grid = vbox()
+        body.addView(grid)
+        val footer = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        body.addView(footer, lp(MATCH, WRAP))
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val back: () -> Unit = { renderTheater(onExit) }
+        fun addUploads(hits: List<WebVideos.Hit>, heading: Boolean) {
+            if (hits.isEmpty()) return
+            if (heading) grid.addView(sectionTitle("Full-length uploads · " + hits.size))
+            grid.addView(cardGrid(hits.size, 240f) { i, w -> webHitCard(hits[i], w, theater = true, onBack = back) })
+        }
+        footer.addView(loadingBlock(AppI18n.t("Searching…")))
+        when {
+            theaterBrand >= WebVideos.ALL_BRANDS || theaterBrand == WebVideos.PLAY_FILMS -> loadStageItems(theaterBrand, null) { items ->
+                if (screenTag != tag) return@loadStageItems
+                footer.removeAllViews()
+                if (items.isEmpty()) footer.addView(emptyState(R.drawable.ic_theater, "Nothing found", ""))
+                else {
+                    status.text = if (theaterBrand == WebVideos.PLAY_FILMS) AppI18n.t("Films of plays by Shakespeare, Chekhov, Ibsen, Miller…")
+                        else AppI18n.t("${items.size} stage productions")
+                    grid.addView(posterGrid(items))
+                }
+            }
+            theaterChip != null -> {
+                val q = theaterQuery
+                runOfficial {
+                    val hits = runCatching { WebVideos.performances(q) }.getOrDefault(emptyList())
+                    mainHandler.post {
+                        if (isDestroyed || screenTag != tag) return@post
+                        footer.removeAllViews()
+                        if (hits.isEmpty()) {
+                            footer.addView(emptyState(R.drawable.ic_theater, "Nothing found", AppI18n.t("No full-length performances found for") + " “" + q + "”."))
+                            return@post
+                        }
+                        status.text = AppI18n.t("${hits.size} performances") + "  ·  " + WebVideos.THEATER_SITES.joinToString(", ")
+                        addUploads(hits, heading = false)
+                    }
+                }
+            }
+            else -> {
+                val q = theaterQuery
+                loadStageItems(WebVideos.ALL_BRANDS, q) { items ->
+                    if (screenTag != tag) return@loadStageItems
+                    if (items.isNotEmpty()) {
+                        grid.addView(sectionTitle("Filmed stage productions · " + items.size), 0)
+                        grid.addView(posterGrid(items), 1)
+                    }
+                }
+                runOfficial {
+                    val hits = runCatching { WebVideos.performances(q, userQuery = true) }.getOrDefault(emptyList())
+                    mainHandler.post {
+                        if (isDestroyed || screenTag != tag) return@post
+                        footer.removeAllViews()
+                        addUploads(hits, heading = true)
+                        if (hits.isEmpty() && grid.childCount == 0) {
+                            footer.addView(emptyState(R.drawable.ic_theater, "Nothing found", AppI18n.t("No full-length performances found for") + " “" + q + "”."))
+                        }
+                    }
+                }
+            }
+        }
+
+        backAction = onExit
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+    }
+
+    /** Home row "Theater": a poster strip of filmed stage productions (every brand), "More" opening the Theater screen. */
+    private fun buildTheaterHomeRow(body: LinearLayout) {
+        val section = vbox()
+        body.addView(section)
+        fun fill(items: List<ShowItem>) {
+            section.removeAllViews()
+            if (items.isEmpty()) return
+            section.addView(sectionTitle("Theater", "More") {
+                theaterBrand = WebVideos.ALL_BRANDS
+                renderTheater { renderShell() }
+            })
+            section.addView(posterRow(items.take(HOME_ROW_SIZE)))
+        }
+        val cached = stageItemsCache["b:${WebVideos.ALL_BRANDS}"]
+        if (cached != null) {
+            fill(cached)
+            return
+        }
+        loadStageItems(WebVideos.ALL_BRANDS, null) { items ->
+            if (!isDestroyed && section.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
+        }
+    }
+
+    /** Library: Theater entries of the profile for [scope] ("All", "History", "Watchlist"). */
+    private fun theaterLibraryEntries(scope: String): List<FreeSitesLibrary.Entry> =
+        FreeSitesLibrary.of(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER).filter {
+            when (scope) {
+                "History" -> it.playedAt > 0L
+                "Watchlist" -> it.saved
+                else -> true
+            }
+        }
+
+    private fun theaterLibraryGrid(entries: List<FreeSitesLibrary.Entry>): View = cardGrid(entries.size, 240f) { i, w ->
+        val e = entries[i]
+        webHitCard(WebVideos.toHit(e.item), w, theater = true, tagLabel = AppI18n.t(if (e.saved) "Saved" else "Watched"),
+            onBack = { renderShell() }, onChanged = { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() })
+    }
+
+    /** Discover's extra tabs: null (titles), "Documentaries", "Cartoons", "Theater" or "Videos". */
+    private var discoverExtra: String? = null
+    /** "<kind>|<query>" -> site items (Documentaries / Cartoons) or hits by site (Theater, Videos). Main thread only. */
+    private val discoverItemsCache = HashMap<String, List<FreeSites.Item>>()
+    private val discoverHitsCache = HashMap<String, Map<String, List<WebVideos.Hit>>>()
+    private val discoverExtraLoading = HashSet<String>()
+    /** The view currently showing each key, filled when its search answers. */
+    private val discoverExtraFill = HashMap<String, () -> Unit>()
+
+    /**
+     * Discover tab ([strip] false) or compact "All" strip ([strip] true, hidden while empty) of [kind] for [q] in
+     * [host]. Searches start after a short pause in typing and are cached per query.
+     */
+    private fun buildDiscoverExtra(host: LinearLayout, kind: String, q: String, strip: Boolean, isCurrent: () -> Boolean) {
+        // The Theater strip keeps only relevant titles, so it doesn't share the tab's cache entry.
+        val key = if (kind == "Theater" && strip) "Theater-strip|$q" else "$kind|$q"
+        val onBack: () -> Unit = { renderShell() }
+        val render: () -> Unit = render@{
+            host.removeAllViews()
+            val tv = isAndroidTv()
+            fun header() {
+                host.addView(sectionTitle(kind, "More") { discoverExtra = kind; renderShell() })
+            }
+            when (kind) {
+                "Documentaries", "Cartoons" -> {
+                    // Cinemeta titles of the genre, as posters opening the normal details screen.
+                    val docs = kind == "Documentaries"
+                    val items = genreSearchItems[genreOf(docs) + "|" + q.trim().lowercase(Locale.ROOT)].orEmpty()
+                    if (items.isEmpty()) {
+                        if (!strip) host.addView(emptyState(if (docs) R.drawable.ic_globe else R.drawable.ic_palette, "Nothing found", "Try other words."))
+                        return@render
+                    }
+                    if (strip) {
+                        header()
+                        host.addView(posterRow(items.take(12)))
+                    } else {
+                        host.addView(posterGrid(items))
+                    }
+                }
+                "Theater" -> {
+                    // Filmed stage productions (IMDb titles) first; the tab adds strict full-length uploads.
+                    val stage = stageItemsCache[stageKeyFor(q)].orEmpty()
+                    val hits = discoverHitsCache[key]?.get("Theater").orEmpty()
+                    if (strip) {
+                        if (stage.isEmpty()) return@render
+                        header()
+                        host.addView(posterRow(stage.take(12)))
+                        return@render
+                    }
+                    if (stage.isEmpty() && hits.isEmpty()) {
+                        host.addView(emptyState(R.drawable.ic_theater, "Nothing found", AppI18n.t("No full-length performances found for") + " “" + q + "”."))
+                        return@render
+                    }
+                    if (stage.isNotEmpty()) {
+                        host.addView(sectionTitle("Filmed stage productions · " + stage.size))
+                        host.addView(posterGrid(stage))
+                    }
+                    if (hits.isNotEmpty()) {
+                        host.addView(sectionTitle("Full-length uploads · " + hits.size))
+                        host.addView(cardGrid(hits.size, 240f) { i, w -> webHitCard(hits[i], w, theater = true, onBack = onBack) })
+                    }
+                }
+                else -> {
+                    val bySite = discoverHitsCache[key].orEmpty().filterValues { it.isNotEmpty() }
+                    if (bySite.isEmpty()) {
+                        if (!strip) host.addView(emptyState(R.drawable.ic_play, "Nothing found", AppI18n.t("No videos found for") + " “" + q + "”."))
+                        return@render
+                    }
+                    val w = dp(if (tv) 240 else 208)
+                    if (strip) {
+                        val mixed = ArrayList<WebVideos.Hit>()
+                        for (i in 0 until 4) for (l in bySite.values) if (i < l.size) mixed += l[i]
+                        header()
+                        host.addView(cardStrip(mixed.map { webHitCard(it, w, theater = false, onBack = onBack) }, w, homeInset = false))
+                    } else {
+                        for ((site, hits) in bySite) {
+                            host.addView(text("$site  ·  ${hits.size}", 16f, textColor(), tfBold).apply { setPadding(dp(22), dp(16), dp(22), dp(8)) })
+                            host.addView(cardStrip(hits.map { webHitCard(it, w, theater = false, onBack = onBack) }, w, homeInset = false))
+                        }
+                    }
+                }
+            }
+        }
+        discoverExtraFill[key] = render
+        val cached = if (kind == "Documentaries" || kind == "Cartoons") {
+            genreSearchItems.containsKey(genreOf(kind == "Documentaries") + "|" + q.trim().lowercase(Locale.ROOT)) || discoverItemsCache.containsKey(key)
+        } else discoverHitsCache.containsKey(key)
+        if (cached) {
+            render()
+            return
+        }
+        if (!strip) host.addView(loadingBlock(AppI18n.t("Searching…")))
+        if (key in discoverExtraLoading) return
+        // Wait for a pause in typing before searching the sites.
+        mainHandler.postDelayed({
+            if (isDestroyed || !isCurrent() || key in discoverExtraLoading) return@postDelayed
+            discoverExtraLoading += key
+            if (kind == "Documentaries" || kind == "Cartoons") {
+                // Genre-filtered Cinemeta search (cached in genreSearchItems; an empty answer is remembered here).
+                loadGenreSearch(kind == "Documentaries", q) { found ->
+                    discoverExtraLoading -= key
+                    if (found.isEmpty()) discoverItemsCache[key] = emptyList()
+                    if (isCurrent()) discoverExtraFill[key]?.invoke()
+                }
+                return@postDelayed
+            }
+            runOfficial {
+                val items: List<FreeSites.Item>?
+                val hits: Map<String, List<WebVideos.Hit>>?
+                var stageMetas: List<CinemetaMeta>? = null
+                when (kind) {
+                    "Documentaries" -> { items = runCatching { FreeSites.searchDocumentaries(q).items }.getOrDefault(emptyList()); hits = null }
+                    "Cartoons" -> { items = runCatching { FreeSites.searchCartoons(q).items }.getOrDefault(emptyList()); hits = null }
+                    "Theater" -> {
+                        items = null
+                        stageMetas = runCatching {
+                            if (q.isBlank()) WebVideos.stageCatalog(WebVideos.ALL_BRANDS) else WebVideos.stageSearch(q)
+                        }.getOrDefault(emptyList())
+                        // The tab also lists uploads: every query word and a stage word in the title (none for an empty query).
+                        hits = mapOf("Theater" to if (strip || q.isBlank()) emptyList()
+                            else runCatching { WebVideos.performances(q, userQuery = true) }.getOrDefault(emptyList()))
+                    }
+                    else -> { items = null; hits = runCatching { WebVideos.searchAll(q) }.getOrDefault(emptyMap()) }
+                }
+                mainHandler.post {
+                    discoverExtraLoading -= key
+                    if (isDestroyed) return@post
+                    if (items != null) discoverItemsCache[key] = items
+                    stageMetas?.let { m -> stageItemsCache[stageKeyFor(q)] = m.map { remember(showItemFrom(it, knownItems[it.id], full = false)) } }
+                    if (hits != null) discoverHitsCache[key] = hits
+                    if (isCurrent()) discoverExtraFill[key]?.invoke()
+                }
+            }
+        }, 700L)
     }
 
     // endregion
@@ -12968,6 +15492,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         sourcesRow.addView(sourceCard("Countries", countrySub, R.drawable.ic_globe) { renderIptvCountries(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Categories", "News, Sports…", R.drawable.ic_explore) { renderIptvCategories(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Pluto TV", "Free channels", R.drawable.ic_tv) { renderPlutoTv(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
+        sourcesRow.addView(sourceCard("Famelack", "TV, radio, webcams", R.drawable.ic_globe) { renderFamelack(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
         sourcesRow.addView(sourceCard("Favourites", if (favCount > 0) "$favCount saved" else "Starred", R.drawable.ic_star) {
             renderIptvChannelList("Favourite channels", null, refresh)
         }, lp(WRAP, WRAP))
@@ -13895,9 +16420,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         pendingStreamText = null
+        // A source played from the details screen of a Documentaries / Cartoons title: keep it in that Library.
+        if (item != null) {
+            val ep = parseEp(item.epCode)
+            freeSiteFor[if (ep != null) "${item.id}:${ep.first}:${ep.second}" else item.id]?.let { (d, si) -> recordFreeSitePlay(d, si) }
+            theaterFor[item.id]?.let { h -> FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(h)) }
+        }
         val useExoEngine = isDvStream && dvMode == "exo"
         resetTransientState()
         rerender = { }
+        // Video playback pauses the radio (and hides its mini player until the video player closes).
+        RadioPlayer.pause()
+        radioBarSuppressed = true
+        updateRadioBar()
 
         // The listener is created before the views it drives; these are filled in below.
         var onState: () -> Unit = {}
@@ -15727,6 +18262,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
+        radioBarSuppressed = false
         // The relay (and the torrent behind it) stops with the player, so end the cast too.
         stopCasting(sendStop = true)
         playerPipChanged = null
@@ -17882,14 +20418,18 @@ class CosmiStreamActivity : AppCompatActivity() {
     // region subtitles settings (android-integrations)
 
     private fun buildSubtitleSettings(body: LinearLayout) {
-        body.addView(groupLabel("Subtitles"))
+        body.addView(groupLabel("Audio & Subtitles"))
         val preferred = OnlineSubtitles.preferred(prefs)
         val prefText = preferred.joinToString(", ") { SubtitlesCore.languageName(it) }.ifBlank { "None" }
         val maxValues = listOf(3, 5, 10, 0)
         val maxLabels = listOf("3", "5", "10", "All")
         val curMax = OnlineSubtitles.maxPerLanguage(prefs)
         body.addView(group(listOf(
-            row("Preferred languages", prefText, trailing = chevron()) { showSubtitleLanguages() },
+            row("Preferred Subtitle Languages", prefText, trailing = chevron()) { showSubtitleLanguages() },
+            row("Preferred Audio Languages", AudioLanguages.preferred(prefs).let { a ->
+                if (a.isEmpty()) AppI18n.t("Device language, then English (default)")
+                else AppI18n.t("In order:") + " " + a.joinToString(", ") { SubtitlesCore.languageName(it) }
+            }, trailing = chevron()) { showAudioLanguages() },
             toggleRow("Auto-load online subtitles", "When a video has no subtitles in a preferred language, add the best online match",
                 OnlineSubtitles.KEY_AUTO, true),
             row("Results per language", "Online subtitles listed per language in the player",
@@ -17904,6 +20444,63 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Ordered preferred subtitle languages: tap one to move it up or remove it; add more from a list. */
+    /** Settings → Subtitles → Preferred Audio Languages: ordered list (add, up, down, remove); empty allowed. */
+    private fun showAudioLanguages() {
+        val current = AudioLanguages.preferred(prefs).toMutableList()
+        fun save() {
+            AudioLanguages.save(prefs, current)
+            if (screenTag == TAG_SHELL && (settingsPage == PAGE_SUBTITLES || settingsPage == PAGE_PLAYER)) renderShell()
+        }
+        val labels = current.mapIndexed { i, c -> "${i + 1}. ${SubtitlesCore.languageName(c)}" } +
+            AppI18n.t("+ Add language") + AppI18n.t("Use device language, then English")
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Preferred audio languages, first is chosen when a video has several"))
+            .setItems(labels.toTypedArray()) { _, which ->
+                when {
+                    which < current.size -> {
+                        val code = current[which]
+                        val options = listOfNotNull(
+                            if (which > 0) "Move up" else null,
+                            if (which < current.size - 1) "Move down" else null,
+                            "Remove"
+                        )
+                        AlertDialog.Builder(this)
+                            .setTitle(SubtitlesCore.languageName(code))
+                            .setItems(options.map { AppI18n.t(it) }.toTypedArray()) { _, o ->
+                                when (options[o]) {
+                                    "Move up" -> { current.removeAt(which); current.add(which - 1, code) }
+                                    "Move down" -> { current.removeAt(which); current.add(which + 1, code) }
+                                    else -> current.removeAt(which)
+                                }
+                                save()
+                                showAudioLanguages()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    which == current.size -> {
+                        val choices = SubtitlesCore.COMMON_LANGUAGES.filter { it !in current }
+                            .sortedBy { SubtitlesCore.languageName(it).lowercase() }
+                        AlertDialog.Builder(this)
+                            .setTitle(AppI18n.t("Add language"))
+                            .setItems(choices.map { SubtitlesCore.languageName(it) }.toTypedArray()) { _, i ->
+                                current += choices[i]
+                                save()
+                                showAudioLanguages()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    else -> {
+                        current.clear()
+                        save()
+                    }
+                }
+            }
+            .setNegativeButton("Done", null)
+            .show()
+    }
+
     private fun showSubtitleLanguages() {
         val current = OnlineSubtitles.preferred(prefs).toMutableList()
         fun save() {
@@ -18420,6 +21017,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PREF_TORRENT_OPEN_PORTS = "torrent_open_router_ports"
         /** Optional public torrent-index search (Bitsearch, BT4G) on Details; off by default. */
         private const val PREF_TORRENT_SEARCH = "streaming_torrent_search"
+        /** Famelack: "tv", "radio" or "webcams". */
+        private const val PREF_FAMELACK_KIND = "famelack_kind"
+        /** Details screen: Dailymotion / Odysee / Bilibili / Mail.ru uploads of the title as sources (WebVideos.kt). */
+        private const val PREF_WEB_VIDEO_SOURCES = "streaming_web_video_sources"
+        /** Id prefix of details cards built from a Documentaries / Cartoons page ("site:<page url>"). */
+        private const val SITE_ID_PREFIX = "site:"
         /** Fetch a torrent row's metadata when it is focused / hovered (on by default). */
         private const val PREF_TORRENT_PREFETCH = "streaming_torrent_prefetch"
         private const val TORRENT_PREFETCH_DELAY_MS = 350L
@@ -18431,7 +21034,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PAGE_METADATA = "Metadata"
         private const val PAGE_PLAYER = "Player"
         private const val PAGE_STREAMING = "Streaming"
-        private const val PAGE_SUBTITLES = "Subtitles"
+        private const val PAGE_SUBTITLES = "Audio & Subtitles"
         private const val PAGE_WATCH_TOGETHER = "Watch Together"
         private const val PAGE_SYNC = "Sync & Ratings"
         private const val PAGE_TRACKERS = "Trackers"

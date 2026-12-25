@@ -38,6 +38,11 @@ internal object YtPlaybackBridge {
         fun seekTo(ms: Long)
         /** Stop requested from the notification: stop playback and release. */
         fun stop()
+        /** Previous item (radio: previous station); off by default. */
+        val hasPrevious: Boolean get() = false
+        fun previous() {}
+        /** The activity the notification opens (radio: the main app). */
+        val openClass: Class<*> get() = YouTubeActivity::class.java
     }
 
     var controller: Controller? = null
@@ -80,6 +85,7 @@ class YtPlaybackService : Service() {
                 override fun onPlay() { YtPlaybackBridge.controller?.play(); update() }
                 override fun onPause() { YtPlaybackBridge.controller?.pause(); update() }
                 override fun onSkipToNext() { YtPlaybackBridge.controller?.next(); update() }
+                override fun onSkipToPrevious() { YtPlaybackBridge.controller?.previous(); update() }
                 override fun onSeekTo(pos: Long) { YtPlaybackBridge.controller?.seekTo(pos); update() }
                 override fun onStop() { YtPlaybackBridge.controller?.stop(); stopSelf() }
             })
@@ -91,6 +97,7 @@ class YtPlaybackService : Service() {
         when (intent?.action) {
             ACTION_TOGGLE -> YtPlaybackBridge.controller?.let { if (it.isPlaying) it.pause() else it.play() }
             ACTION_NEXT -> YtPlaybackBridge.controller?.next()
+            ACTION_PREVIOUS -> YtPlaybackBridge.controller?.previous()
             ACTION_STOP -> {
                 YtPlaybackBridge.controller?.stop()
                 if (!started) {
@@ -137,6 +144,7 @@ class YtPlaybackService : Service() {
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
             PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP
         if (c.hasNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+        if (c.hasPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         s.setPlaybackState(PlaybackState.Builder()
             .setActions(actions)
             .setState(if (c.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, c.positionMs, if (c.isPlaying) 1f else 0f)
@@ -157,7 +165,7 @@ class YtPlaybackService : Service() {
     private fun buildNotification(): Notification {
         val c = YtPlaybackBridge.controller
         val open = PendingIntent.getActivity(this, 0,
-            Intent(this, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            Intent(this, c?.openClass ?: YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             PendingIntent.FLAG_IMMUTABLE)
         val playing = c?.isPlaying == true
         val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -172,12 +180,22 @@ class YtPlaybackService : Service() {
             .setContentIntent(open)
             .setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(null, if (playing) "Pause" else "Play", pending(ACTION_TOGGLE, 1)).build())
-        if (c?.hasNext == true) b.addAction(Notification.Action.Builder(null, "Next", pending(ACTION_NEXT, 2)).build())
+        val compact = ArrayList<Int>()
+        var index = 0
+        if (c?.hasPrevious == true) {
+            b.addAction(Notification.Action.Builder(null, "Previous", pending(ACTION_PREVIOUS, 4)).build())
+            compact += index++
+        }
+        b.addAction(Notification.Action.Builder(null, if (playing) "Pause" else "Play", pending(ACTION_TOGGLE, 1)).build())
+        compact += index++
+        if (c?.hasNext == true) {
+            b.addAction(Notification.Action.Builder(null, "Next", pending(ACTION_NEXT, 2)).build())
+            compact += index++
+        }
         b.addAction(Notification.Action.Builder(null, "Stop", pending(ACTION_STOP, 3)).build())
         c?.artwork?.let { b.setLargeIcon(it) }
         b.style = Notification.MediaStyle().setMediaSession(session?.sessionToken)
-            .setShowActionsInCompactView(*(if (c?.hasNext == true) intArrayOf(0, 1) else intArrayOf(0)))
+            .setShowActionsInCompactView(*compact.toIntArray())
         return b.build()
     }
 
@@ -196,6 +214,7 @@ class YtPlaybackService : Service() {
         private const val ACTION_TOGGLE = "app.cosmistream.yt.TOGGLE"
         private const val ACTION_NEXT = "app.cosmistream.yt.NEXT"
         private const val ACTION_STOP = "app.cosmistream.yt.STOP"
+        private const val ACTION_PREVIOUS = "app.cosmistream.yt.PREVIOUS"
 
         fun start(ctx: Context) {
             runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, YtPlaybackService::class.java)) }

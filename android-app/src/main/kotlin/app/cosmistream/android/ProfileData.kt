@@ -13,8 +13,11 @@ import java.util.Locale
 internal object ProfileData {
     const val SPLIT_FLAG = "profiles_data_split"
 
-    /** Library ids, watched marks, Continue watching / resume positions, and the library's per-title cache. */
-    val BASE_KEYS = listOf("library_ids", "watched_ids", "watch_progress", "item_cache")
+    /**
+     * Library ids, watched marks, Continue watching / resume positions, the library's per-title cache, and the
+     * Documentaries / Cartoons library (FreeSitesLibrary).
+     */
+    val BASE_KEYS = listOf("library_ids", "watched_ids", "watch_progress", "item_cache", FreeSitesLibrary.BASE_KEY, RadioBrowser.BASE_KEY)
 
     /** Safe, collision-free key part for a profile name ("Ali Veli" -> "Ali_Veli-3f2a0c1d"). */
     fun profileKey(name: String): String {

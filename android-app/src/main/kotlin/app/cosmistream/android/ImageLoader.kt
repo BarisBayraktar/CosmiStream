@@ -72,7 +72,14 @@ internal class ImageLoader(
     }
 
     private fun fetch(url: String, reqW: Int, reqH: Int): Bitmap? {
-        val bytes = download(url, 8 * 1024 * 1024)
+        // metahub files some posters under the wrong IMDb id: prefer IMDb's own poster for the id (ImdbPosters).
+        ImdbPosters.forMetahub(url, userAgent)?.let { imdb ->
+            runCatching { decode(download(imdb, 8 * 1024 * 1024), reqW, reqH) }.getOrNull()?.let { return it }
+        }
+        return decode(download(url, 8 * 1024 * 1024), reqW, reqH)
+    }
+
+    private fun decode(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

@@ -43,9 +43,9 @@ final class VideoExtractors {
       Pattern.CASE_INSENSITIVE);
   private static final Pattern OKRU_OPTS_RE = Pattern.compile(
       "data-options=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
-  private static final Pattern STREAMTAPE_TOKEN_RE = Pattern.compile(
-      "(?:robotlink|ideoooolink|norobotlink)[^\\n]*?=\\s*['\"]([^'\"]+)['\"]\\s*\\+\\s*(?:''\\s*\\+\\s*)?\\(['\"]([^'\"]+)['\"]\\)\\.substring\\((\\d+)\\)",
-      Pattern.CASE_INSENSITIVE);
+  private static final Pattern STREAMTAPE_ASSIGN_RE = Pattern.compile(
+      "getElementById\\('(\\w+)'\\)\\.innerHTML\\s*=\\s*([\"'])([^\"']*)\\2\\s*\\+\\s*(?:''\\s*\\+\\s*)?\\(\\s*([\"'])([^\"']*)\\4\\s*\\)((?:\\.substring\\(\\d+\\))+)");
+  private static final Pattern STREAMTAPE_SUBSTRING_RE = Pattern.compile("\\.substring\\((\\d+)\\)");
   private static final Pattern DOOD_PASS_RE = Pattern.compile("(/pass_md5/[^'\"\\s]+)", Pattern.CASE_INSENSITIVE);
   private static final Pattern DOOD_TOKEN_RE = Pattern.compile("token=([a-zA-Z0-9_-]+)", Pattern.CASE_INSENSITIVE);
 
@@ -115,9 +115,15 @@ final class VideoExtractors {
       if (outer == null) return null;
       Map<String, Object> fv = Json.obj(outer.get("flashvars"));
       if (fv == null) return null;
-      String metaStr = Json.str(fv, "metadata");
-      if (metaStr == null || metaStr.isBlank()) return null;
-      Map<String, Object> meta = Json.obj(Json.parse(metaStr, 4 * 1024 * 1024));
+      // OK.ru sends "metadata" as a JSON string (older player) or as a JSON object (current one).
+      Object rawMeta = fv.get("metadata");
+      Map<String, Object> meta;
+      if (rawMeta instanceof String metaStr) {
+        if (metaStr.isBlank()) return null;
+        meta = Json.obj(Json.parse(metaStr, 4 * 1024 * 1024));
+      } else {
+        meta = Json.obj(rawMeta);
+      }
       if (meta == null) return null;
       String hls = Json.str(meta, "hlsManifestUrl");
       if (hls == null || hls.isBlank()) hls = Json.str(meta, "hlsMasterPlaylistUrl");
@@ -143,21 +149,34 @@ final class VideoExtractors {
     return null;
   }
 
+  /**
+   * Streamtape writes its link with several {@code getElementById(..).innerHTML = '<left>' + ('<right>').substring(a).substring(b)}
+   * statements; the ideoolink / botlink ones are decoys that point at wrong ids or expired tokens, and the
+   * substring calls are chained. The player reads {@code robotlink}, so its last assignment wins.
+   */
   static Extracted extractStreamtape(String url, String referer) throws IOException, InterruptedException {
     String html = fetchHtml(url, referer != null && !referer.isBlank() ? referer : originOf(url) + "/");
-    Matcher m = STREAMTAPE_TOKEN_RE.matcher(html);
-    if (m.find()) {
-      String left = m.group(1);
-      String right = m.group(2);
-      int sub = Integer.parseInt(m.group(3));
-      if (sub < right.length()) {
-        String full = left + right.substring(sub);
-        if (full.startsWith("//")) full = "https:" + full;
-        else if (!full.startsWith("http")) full = "https://" + full.replaceFirst("^/+", "");
-        if (!full.contains("stream=1")) full += (full.contains("?") ? "&" : "?") + "stream=1";
-        return new Extracted(full, "Streamtape", defaultHeaders(url), List.of());
+    Matcher m = STREAMTAPE_ASSIGN_RE.matcher(html);
+    String robot = null, other = null;
+    while (m.find()) {
+      String right = m.group(5);
+      Matcher sub = STREAMTAPE_SUBSTRING_RE.matcher(m.group(6));
+      boolean ok = true;
+      while (sub.find()) {
+        int n = Integer.parseInt(sub.group(1));
+        if (n > right.length()) { ok = false; break; }
+        right = right.substring(n);
       }
+      if (!ok) continue;
+      String full = m.group(3) + right;
+      if (full.startsWith("//")) full = "https:" + full;
+      else if (!full.startsWith("http")) full = "https://" + full.replaceFirst("^/+", "");
+      if (!full.contains("stream=1")) full += (full.contains("?") ? "&" : "?") + "stream=1";
+      if ("robotlink".equals(m.group(1))) robot = full;
+      else if (other == null && full.contains("get_video?id=")) other = full;
     }
+    String pick = robot != null ? robot : other;
+    if (pick != null) return new Extracted(pick, "Streamtape", defaultHeaders(url), List.of());
     return extractFromHtml(html, url, "Streamtape");
   }
 

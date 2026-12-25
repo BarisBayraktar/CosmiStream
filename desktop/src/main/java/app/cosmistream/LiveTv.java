@@ -45,7 +45,8 @@ final class LiveTv {
   private static final long GUIDE_WINDOW_MS = 3L * 3600_000L; // 3-hour rolling EPG grid
 
   enum Src {
-    COUNTRIES("Countries"), CATEGORIES("Categories"), FAVOURITES("Favourites"), PLUTO("Pluto TV"), PLAYLIST("My playlist");
+    COUNTRIES("Countries"), CATEGORIES("Categories"), FAVOURITES("Favourites"), PLUTO("Pluto TV"), FAMELACK("Famelack"),
+    PLAYLIST("My playlist");
     final String label;
     Src(String label) { this.label = label; }
   }
@@ -465,6 +466,7 @@ final class LiveTv {
         refilter();
       }
       case PLUTO -> loadPluto();
+      case FAMELACK -> loadFamelack();
       case PLAYLIST -> {
         String saved = app.prefs.getProperty("iptv.m3u", "");
         if (playlist == null && "local:m3u".equals(saved)) {
@@ -511,6 +513,19 @@ final class LiveTv {
         }));
         contextBar.add(Box.createHorizontalStrut(10));
         contextBar.add(searchBox());
+      }
+      case FAMELACK -> {
+        contextBar.add(app.dropdownPill(new String[]{"TV", "Radio", "Webcams"}, famelackKindLabel(), 160, v -> {
+          famelackKind = "Radio".equals(v) ? "radio" : "Webcams".equals(v) ? "webcams" : "tv";
+          app.prefs.setProperty("livetv.famelackKind", famelackKind);
+          app.savePrefs();
+          groupFilter = "All";
+          loadSource();
+        }));
+        contextBar.add(Box.createHorizontalStrut(10));
+        contextBar.add(selectorPill(countryCode, countryName(countryCode), "Choose a country", this::pickCountry));
+        contextBar.add(Box.createHorizontalStrut(10));
+        addGroupAndSearch(contextBar);
       }
       case PLAYLIST -> {
         buildPlaylistBar();
@@ -1065,6 +1080,104 @@ final class LiveTv {
     }, "cosmistream-livetv");
     t.setDaemon(true);
     t.start();
+  }
+
+  // ---- Famelack (famelack.com: free live TV, radio and public webcams, by country) ---------------------------
+
+  static final String FAMELACK_DATA = "https://data.famelack.com/";
+  private String famelackKind;
+  private final Map<String, List<Channel>> famelackCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+  private String famelackKindLabel() {
+    if (famelackKind == null) famelackKind = app.prefs.getProperty("livetv.famelackKind", "tv");
+    return "radio".equals(famelackKind) ? "Radio" : "webcams".equals(famelackKind) ? "Webcams" : "TV";
+  }
+
+  private void loadFamelack() {
+    famelackKindLabel();
+    String kind = famelackKind;
+    String cc = countryCode.toLowerCase(Locale.ROOT);
+    String url = FAMELACK_DATA + kind + "/countries/" + cc + ".json";
+    List<Channel> cached = famelackCache.get(url);
+    if (cached != null) {
+      gen++;
+      loading = false;
+      loaded = cached;
+      setStatus(countLine(cached) + "  \u00B7  Famelack", false);
+      rebuildGroupDropdown();
+      refilter();
+      return;
+    }
+    loaded = List.of();
+    refilter();
+    async("Loading channels\u2026", () -> parseFamelack(fetch(url), kind), chs -> {
+      famelackCache.put(url, chs);
+      loaded = chs;
+      setStatus(chs.isEmpty() ? "Famelack has no " + famelackKindLabel().toLowerCase(Locale.ROOT) + " for "
+          + countryName(countryCode) + "." : countLine(chs) + "  \u00B7  Famelack", chs.isEmpty());
+      rebuildGroupDropdown();
+      refilter();
+    }, err -> {
+      setStatus("Couldn't load Famelack for " + countryName(countryCode) + ": " + err, true);
+      refilter();
+    });
+  }
+
+  /**
+   * Famelack's JSON: [{nanoid, name, sources: {streams: [...], youtube: [embed urls]}, languages, isGeoBlocked}].
+   * The first direct stream plays; a YouTube-only channel plays its live video through the YouTube player.
+   */
+  static List<Channel> parseFamelack(String json, String kind) throws IOException {
+    Object root;
+    try {
+      root = Json.parse(json, 16 * 1024 * 1024);
+    } catch (Json.ParseException e) {
+      throw new IOException("Famelack answered something unexpected");
+    }
+    List<Channel> out = new ArrayList<>();
+    if (!(root instanceof List<?> list)) return out;
+    String group = "radio".equals(kind) ? "Radio" : "webcams".equals(kind) ? "Webcams" : "TV";
+    for (Object o : list) {
+      if (!(o instanceof Map<?, ?> m)) continue;
+      String name = m.get("name") instanceof String n ? n.trim() : null;
+      if (name == null || name.isEmpty()) continue;
+      String url = null;
+      if (m.get("sources") instanceof Map<?, ?> src) {
+        if (src.get("streams") instanceof List<?> st) {
+          for (Object u : st) if (u instanceof String us && us.startsWith("https://")) { url = us; break; }
+          if (url == null) for (Object u : st) if (u instanceof String us && us.startsWith("http://")) { url = us; break; }
+        }
+        if (url == null && src.get("youtube") instanceof List<?> yt) {
+          for (Object u : yt) {
+            if (!(u instanceof String us)) continue;
+            java.util.regex.Matcher vm = java.util.regex.Pattern.compile("/embed/([A-Za-z0-9_-]{11})").matcher(us);
+            if (vm.find()) { url = "https://www.youtube.com/watch?v=" + vm.group(1); break; }
+          }
+        }
+      }
+      if (url == null) continue;
+      List<String> groups = new ArrayList<>(List.of(group));
+      if (m.get("languages") instanceof List<?> langs) {
+        for (Object l : langs) if (l instanceof String ls && ls.length() == 3) groups.add(languageName(ls));
+      }
+      boolean geo = Boolean.TRUE.equals(m.get("isGeoBlocked"));
+      String id = m.get("nanoid") instanceof String nid ? nid : url;
+      out.add(new Channel("famelack:" + id, name, group, groups, null, url, null, null, geo, false, null, null,
+          "Famelack", null, name));
+    }
+    out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+    return out;
+  }
+
+  /** ISO 639-2 "tur" → "Turkish". */
+  private static String languageName(String iso3) {
+    for (Locale l : LanguageNames.isoLocales()) {
+      try {
+        if (iso3.equalsIgnoreCase(l.getISO3Language())) return l.getDisplayLanguage(Locale.ENGLISH);
+      } catch (java.util.MissingResourceException ignored) {
+      }
+    }
+    return iso3;
   }
 
   private void loadPlaylistUrl(String url, String failPrefix) {
@@ -2035,6 +2148,27 @@ final class LiveTv {
       }, "cosmistream-pluto-play");
       t.setDaemon(true);
       t.start();
+      return;
+    }
+    // Radio stations (Famelack's Radio list) play in the radio player, not the video player.
+    if ("Radio".equals(c.group()) && YouTube.videoIdOf(c.url()) == null) {
+      List<RadioUi.Station> list = new ArrayList<>();
+      RadioUi.Station self = null;
+      for (Channel ch : loaded) {
+        if (!"Radio".equals(ch.group())) continue;
+        RadioUi.Station st = new RadioUi.Station(ch.key(), ch.name(), ch.url(), ch.logo(),
+            ch.groups().size() > 1 ? String.join(",", ch.groups().subList(1, ch.groups().size())) : null, null, null, 0);
+        list.add(st);
+        if (ch == c) self = st;
+      }
+      if (self == null) self = new RadioUi.Station(c.key(), c.name(), c.url(), c.logo(), null, null, null, 0);
+      app.radio.play(self, list);
+      return;
+    }
+    // Famelack channels without a direct stream are YouTube live videos.
+    String ytId = YouTube.videoIdOf(c.url());
+    if (ytId != null) {
+      app.youtube.play(new YouTube.VideoItem(ytId, c.name(), c.group(), null, null, -1, -1, null, true), List.of(), -1, false, null);
       return;
     }
     Map<String, String> props = new LinkedHashMap<>();

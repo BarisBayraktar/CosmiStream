@@ -971,9 +971,11 @@ class YouTubeActivity : AppCompatActivity() {
         player = null
         playerBox = null
         nowVideo = null
-        YtPlaybackBridge.controller = null
+        // The radio may own the media session now (it stops when YouTube takes it): leave its service alone.
+        val radioOwns = YtPlaybackBridge.controller === RadioPlayer.bridge
+        if (!radioOwns) YtPlaybackBridge.controller = null
         // Autoplay to the next video keeps the media service (it may not be startable again from the background).
-        if (!keepService) YtPlaybackService.stop(this)
+        if (!keepService && !radioOwns) YtPlaybackService.stop(this)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (fullscreen) setFullscreen(false)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

@@ -180,7 +180,9 @@ internal class ExoBackend(
         val langs = preferredLanguages()
         val params = trackSelector.buildUponParameters()
         params.setTunnelingEnabled(false)
-        params.setPreferredAudioLanguages(*langs)
+        // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
+        val audioLangs = AudioLanguages.withTwoLetter(AudioLanguages.preferred(appContext))
+        params.setPreferredAudioLanguages(*(if (audioLangs.isNotEmpty()) audioLangs.toTypedArray() else langs))
         params.setPreferredTextLanguages(*langs)
         trackSelector.setParameters(params)
         player = ExoPlayer.Builder(appContext, renderers)

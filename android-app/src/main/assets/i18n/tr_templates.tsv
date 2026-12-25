@@ -1,0 +1,275 @@
+# English template<TAB>Türkçe template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	{0} biçimini destekleyen bir e-kitap veya belge okuyucu yükleyin (EPUB için bir EPUB okuyucu, PDF için bir PDF görüntüleyici), sonra tekrar deneyin.
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream bu cihazı şu sunucudan kaldırır ve yayınları yeniden kendisi kontrol eder: {0}.
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	Yerleşik arama VIP gerektiriyor ({0}) — ücretsiz kategorilerden seçmek için Göz At'a dokunun.
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	Torrent meta verisi {0} sn içinde alınamadı. Torrentin hiç eşi olmayabilir.
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	Torrent meta verisi {0} sn içinde alınamadı. Hiç eşi olmayabilir.
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream şu sunucudan çıkış yapar ve bu cihazdaki oturum bilgisini unutur: {0}.
+Playlist has more than {0} channels; only the first {1} were loaded.	Oynatma listesinde {0} kanaldan fazlası var; yalnızca ilk {1} kanal yüklendi.
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS içinde {0} için kayıt yok; bu güncelleme yüklenmeyecek.
+Titles you add from a details page show up in {0}'s watchlist.	Detay sayfasından eklediğiniz yapımlar şu profilin izleme listesinde görünür: {0}.
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream, Cinemeta'yı yaklaşık 6 saatte bir kendisi kontrol eder. {1}.
+This title plays from {0}, which CosmiStream can't play yet.	Bu yapım {0} üzerinden oynatılıyor; CosmiStream henüz bunu oynatamıyor.
+Add-on files not found for {0}. Try reinstalling the ZIP.	{0} için eklenti dosyaları bulunamadı. ZIP'i yeniden yüklemeyi deneyin.
+Backup restored · reinstalling {0} CloudStream plugin(s)…	Yedek geri yüklendi · {0} CloudStream eklentisi yeniden yükleniyor…
+Armed Watch Together for {0} — start playing to connect	Birlikte İzle hazır: {0} — bağlanmak için oynatmayı başlatın
+{0} did not return a playable stream URL for this item.	{0}, bu öğe için oynatılabilir bir yayın adresi döndürmedi.
+{0}, then paste its client ID here (no secret needed). 	{0}, ardından istemci kimliğini buraya yapıştırın (gizli anahtar gerekmez). 
+No matching files ({0} other file(s) hidden by filter)	Eşleşen dosya yok (filtre {0} başka dosyayı gizledi)
+Register CosmiStream in {0} right away via UnifiedPush	CosmiStream'i UnifiedPush ile hemen şuraya kaydet: {0}
+Add-on exited without returning any items (exit {0}).	Eklenti hiç öğe döndürmeden kapandı (çıkış {0}).
+Watch Together server certificate does not match {0}	Birlikte İzle sunucu sertifikası uyuşmuyor: {0}
+(redirect URI {0}), then enter its client ID below.	(yönlendirme URI'si {0}), ardından istemci kimliğini aşağıya girin.
+The distributor couldn't register CosmiStream ({0})	Dağıtıcı CosmiStream'i kaydedemedi ({0})
+{0} found only torrent links without an info hash.	{0} yalnızca bilgi karması (info hash) olmayan torrent bağlantıları buldu.
+The distributor rejected the registration ({0})	Dağıtıcı kaydı reddetti ({0})
+{0}. Showing the built-in sample films instead.	{0}. Bunun yerine yerleşik örnek filmler gösteriliyor.
+Keep last {0} snapshots automatically · Last: {1}	Son {0} yedek otomatik saklanır · Sonuncu: {1}
+Deletes this {0} archive ({1}) from CosmiStream.	Bu {0} arşivini ({1}) CosmiStream'den siler.
+{0} custom add-on(s), web sources and Live TV	{0} özel eklenti, web kaynakları ve Canlı TV
+{0}p (lower automatically when not available)	{0}p (mevcut değilse otomatik olarak düşürülür)
+You'll be notified about new episodes of {0}	Yeni bölümlerden haberdar edileceksiniz: {0}
+Couldn't renew the Trakt sign-in (HTTP {0})	Trakt oturumu yenilenemedi (HTTP {0})
+No decoder on this device for the {0} track	Bu cihazda {0} parçası için kod çözücü yok
+Not enough free storage (needs {0} MB more)	Yeterli boş depolama alanı yok ({0} MB daha gerekli)
+Remove all {0} saved titles for this device	Bu cihazdaki kayıtlı {0} yapımın tümünü kaldır
+{0} didn't answer a range request (HTTP {1}).	{0} aralık isteğine yanıt vermedi (HTTP {1}).
+ExoPlayer: no decoder for this {0} format	ExoPlayer: bu {0} biçimi için kod çözücü yok
+{0}. Check your connection and try again.	{0}. Bağlantınızı kontrol edip tekrar deneyin.
+Metadata: {0} · {1} · details from Cinemeta	Meta veri: {0} · {1} · Cinemeta detayları
+{0} snapshot(s) available on this device	Bu cihazda {0} yedek var
+Couldn't decode the Abyss player ({0}).	Abyss oynatıcısı çözülemedi ({0}).
+MDBList rejected the API key (HTTP {0})	MDBList API anahtarını reddetti (HTTP {0})
+yt-dlp found no playable stream on {0}.	yt-dlp, {0} üzerinde oynatılabilir yayın bulamadı.
+ (playlist truncated to the first {0})	 (oynatma listesi ilk {0} kanala kısaltıldı)
+No XMLTV schedule entries matched {0}.	Şu kanal için XMLTV programı bulunamadı: {0}.
+Ryot rejected the API token (HTTP {0})	Ryot API belirtecini reddetti (HTTP {0})
+Server resumed at byte {0} instead of {1}	Sunucu {1} yerine {0}. bayttan devam etti
+Watcharr rejected the token (HTTP {0})	Watcharr belirteci reddetti (HTTP {0})
+Couldn't read Kodi plugin output: {0}	Kodi eklentisi çıktısı okunamadı: {0}
+Registered with {0} · endpoint active	Kayıtlı: {0} · uç nokta etkin
+Repository {0} has no addons.xml URL.	{0} deposunda addons.xml adresi yok.
+You'll be notified when {0} comes out	Çıktığında haberdar edileceksiniz: {0}
+CosmiStream v{0} is ready to install	CosmiStream v{0} yüklemeye hazır
+Couldn't start the next episode: {0}	Sonraki bölüm başlatılamadı: {0}
+Muted {0}. It stays in your Library.	Sessize alındı: {0}. Kütüphanenizde kalır.
+reconnect {0} (credentials rejected)	{0} hesabını yeniden bağlayın (kimlik bilgileri reddedildi)
+Couldn't load the country list: {0}	Ülke listesi yüklenemedi: {0}
+Couldn't load the episode list: {0}	Bölüm listesi yüklenemedi: {0}
+Loading streams from {0} add-on(s)…	{0} eklentiden yayınlar yükleniyor…
+No streams from {0} for this title.	Bu yapım için {0} kaynağında yayın bulunamadı.
+Watched. Mark episode {0} unwatched	İzlendi. {0}. bölümü izlenmedi olarak işaretle
+A profile named {0} already exists	Bu adda bir profil zaten var: {0}
+Some rows couldn't be loaded ({0})	Bazı satırlar yüklenemedi ({0})
+Watcharr sign-in failed (HTTP {0})	Watcharr girişi başarısız (HTTP {0})
+Couldn't update the notifier: {0}	Bildirim hizmeti güncellenemedi: {0}
+Engine: {0} · skip segments & HDR	Motor: {0} · bölüm atlama ve HDR
+Kodi add-on timed out after {0}s.	Kodi eklentisi {0} sn sonra zaman aşımına uğradı.
+No ZIP download URL found for {0}	{0} için ZIP indirme adresi bulunamadı
+v{0} available · Backup & Restore	v{0} mevcut · Yedekle ve Geri Yükle
+Jellyfin server error (HTTP {0})	Jellyfin sunucu hatası (HTTP {0})
+MediaTracker has no item for {0}	MediaTracker'da bu IMDb kimliği için öğe yok: {0}
+No albums by {0} on this server.	Bu sunucuda şu sanatçıya ait albüm yok: {0}.
+Trakt sign-in failed (HTTP {0}).	Trakt girişi başarısız (HTTP {0}).
+Uploaded ZIP for {0} is missing.	{0} için yüklenen ZIP eksik.
+{0}. Long-press to rate on Trakt	{0}. Trakt'ta puanlamak için basılı tutun
+{0}p · episodes and SponsorBlock	{0}p · bölümler ve SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} güncel.
+Couldn't switch the stream: {0}	Yayın değiştirilemedi: {0}
+Next episode lookup failed: {0}	Sonraki bölüm aranamadı: {0}
+Using your app (client ID {0}…)	Kendi uygulamanız kullanılıyor (istemci kimliği {0}…)
+Couldn't load Marketplace: {0}	Mağaza yüklenemedi: {0}
+MediaTracker returned HTTP {0}	MediaTracker HTTP {0} döndürdü
+The notifier answered HTTP {0}	Bildirim sunucusu HTTP {0} yanıtı verdi
+Unexpected response (HTTP {0})	Beklenmeyen yanıt (HTTP {0})
+Connected: {0} peers · {1} seeds	Bağlı: {0} eş · {1} kaynak
+Couldn't import Kodi ZIP: {0}	Kodi ZIP'i içe aktarılamadı: {0}
+Couldn't load categories: {0}	Kategoriler yüklenemedi: {0}
+Couldn't load repository: {0}	Depo yüklenemedi: {0}
+Couldn't load the tracks: {0}	Parçalar yüklenemedi: {0}
+Couldn't load this title: {0}	Bu yapım yüklenemedi: {0}
+Downloading CosmiStream v{0}…	CosmiStream v{0} indiriliyor…
+Imported {0} new of {1} channels	{1} kanaldan {0} yenisi içe aktarıldı
+Preparing {0} & dependencies…	{0} ve bağımlılıkları hazırlanıyor…
+{0} profile(s) on this device	Bu cihazda {0} profil
+Couldn't add repository: {0}	Depo eklenemedi: {0}
+Couldn't reach Pluto TV: {0}	Pluto TV'ye ulaşılamadı: {0}
+Letterboxd returned HTTP {0}	Letterboxd HTTP {0} döndürdü
+Remove {0} from recent files	Son dosyalardan kaldır: {0}
+Swarm: {0} seeds · {1} leechers	Sürü: {0} kaynak · {1} indirici
+Watcharr: no TMDB id for {0}	Watcharr: bu IMDb kimliği için TMDB kimliği yok: {0}
+{0} · openly licensed sample	{0} · açık lisanslı örnek
+Couldn't copy the file: {0}	Dosya kopyalanamadı: {0}
+Couldn't load channels: {0}	Kanallar yüklenemedi: {0}
+Couldn't load episodes: {0}	Bölümler yüklenemedi: {0}
+Couldn't load playlist: {0}	Oynatma listesi yüklenemedi: {0}
+Couldn't read the file: {0}	Dosya okunamadı: {0}
+Couldn't update yt-dlp: {0}	yt-dlp güncellenemedi: {0}
+Jellyfin search failed: {0}	Jellyfin araması başarısız: {0}
+No updates found (HTTP {0})	Güncelleme bulunamadı (HTTP {0})
+Stop notifications for {0}?	{0} için bildirimler durdurulsun mu?
+Trakt sign-in failed ({0}).	Trakt girişi başarısız ({0}).
+Could not read backup: {0}	Yedek okunamadı: {0}
+Couldn't load details: {0}	Detaylar yüklenemedi: {0}
+Couldn't load plugins: {0}	Eklentiler yüklenemedi: {0}
+Couldn't load seasons: {0}	Sezonlar yüklenemedi: {0}
+Download failed (HTTP {0})	İndirme başarısız (HTTP {0})
+Downloaded & activated {0}	İndirildi ve etkinleştirildi: {0}
+Installing dependency {0}…	Bağımlılık yükleniyor: {0}…
+Joined Watch Together: {0}	Birlikte İzle'ye katıldınız: {0}
+Resolving stream from {0}…	{0} kaynağından yayın çözümleniyor…
+yt-dlp is up to date ({0})	yt-dlp güncel ({0})
+ · {0} couldn't be loaded	 · {0} yüklenemedi
+File not found (HTTP {0})	Dosya bulunamadı (HTTP {0})
+Load more ({0} remaining)	Daha fazla yükle ({0} kaldı)
+No app can open {0} files	{0} dosyalarını açabilen uygulama yok
+No channels found in {0}.	Şurada kanal bulunamadı: {0}.
+Trakt sign-in failed: {0}	Trakt girişi başarısız: {0}
+Access denied (HTTP {0})	Erişim reddedildi (HTTP {0})
+Added to Downloads · {0}	İndirmelere eklendi · {0}
+Copied room invite ({0})	Oda daveti kopyalandı ({0})
+Couldn't save photo: {0}	Fotoğraf kaydedilemedi: {0}
+Invalid backup JSON: {0}	Geçersiz yedek JSON'u: {0}
+Mark episode {0} watched	{0}. bölümü izlendi olarak işaretle
+Removed {0} from Library	Kütüphaneden kaldırıldı: {0}
+Update check failed: {0}	Güncelleme denetimi başarısız: {0}
+{0} is already installed	Zaten yüklü: {0}
+{0} unwatched episode(s)	{0} izlenmemiş bölüm
+{0}: too many redirects.	{0}: çok fazla yönlendirme.
+Opening {0} on YouTube…	YouTube'da açılıyor: {0}…
+Player unavailable: {0}	Oynatıcı kullanılamıyor: {0}
+Server error (HTTP {0})	Sunucu hatası (HTTP {0})
+Simkl returned HTTP {0}	Simkl HTTP {0} döndürdü
+v{0} · Updates & Backup	v{0} · Güncellemeler ve Yedekleme
+{0} found in {1} languages	{1} dilde {0} bulundu
+{0} plugin(s) installed	{0} eklenti yüklü
+Checked {0} of {1} titles	{1} yapımdan {0} tanesi denetlendi
+Connection to {0} lost	Bağlantı koptu: {0}
+Downloaded {0}% ({1} of {2})	%{0} indirildi ({1} / {2})
+Live TV Channels ({0})	Canlı TV Kanalları ({0})
+Peer strength 0 of {0}	Eş gücü: 0 / {0}
+Ryot returned HTTP {0}	Ryot HTTP {0} döndürdü
+Trakt error (HTTP {0})	Trakt hatası (HTTP {0})
+Trakt sync failed: {0}	Trakt eşitlemesi başarısız: {0}
+Auto-join armed · {0}	Otomatik katılım hazır · {0}
+Downloading {0} files	{0} dosya indiriliyor
+Followed titles ({0})	Takip edilen yapımlar ({0})
+Opened from link: {0}	Bağlantıdan açıldı: {0}
+Peer strength {0} of {1}	Eş gücü: {0} / {1}
+yt-dlp updated to {0}	yt-dlp güncellendi: {0}
+{0} peers ({1} seeds) · {2}	{0} eş ({1} kaynak) · {2}
+{0} titles in library	Kütüphanede {0} yapım
+Added {0} to Library	Kütüphaneye eklendi: {0}
+Download failed: {0}	İndirme başarısız: {0}
+No programmes in {0}	Programı yok: {0}
+Resume at {0} · {1}% · {2}	{0} konumundan devam · %{1} · {2}
+Stopped watching {0}	İzleme bırakıldı: {0}
+Watch Together · {0}	Birlikte İzle · {0}
+{0} is not connected	Bağlı değil: {0}
+Buffered ahead {0}s	{0} sn ileriye arabelleğe alındı
+Choose source ({0})	Kaynak seçin ({0})
+Couldn't read {0}: {1}	{0} okunamadı: {1}
+Playback error: {0}	Oynatma hatası: {0}
+Restore failed: {0}	Geri yükleme başarısız: {0}
+Subscriptions ({0})	Abonelikler ({0})
+Subtitle added: {0}	Altyazı eklendi: {0}
+Unregister from {0}	Kaydı sil: {0}
+Watch Together: {0}	Birlikte İzle: {0}
+{0} answered HTTP {1}.	{0} sunucusu HTTP {1} yanıtı verdi.
+{0} channels loaded	{0} kanal yüklendi
+{0} custom theme(s)	{0} özel tema
+Backup failed: {0}	Yedekleme başarısız: {0}
+Can't play “{0}”: {1}	“{0}” oynatılamıyor: {1}
+Connecting to {0}…	{0} bağlantısı kuruluyor…
+In progress · {0}%	Sürüyor · %{0}
+Network error: {0}	Ağ hatası: {0}
+Shader preset: {0}	Gölgelendirici ön ayarı: {0}
+Skipped {0} · Undo	Atlandı: {0} · Geri al
+Subtitle delay {0}	Altyazı gecikmesi {0}
+Torrent error: {0}	Torrent hatası: {0}
+{0} answered HTTP {1}	{0} sunucusu HTTP {1} yanıtı verdi
+{0} channels from {1}	{1} kaynağından {0} kanal
+{0} new episodes: {1}	{0} yeni bölüm: {1}
+{0} on this device	Bu cihazda {0}
+{0} peers ({1} seeds)	{0} eş ({1} kaynak)
+ · {0} downloaded	 · {0} indirildi
+All history ({0})	Tüm geçmiş ({0})
+Register with {0}	Kaydol: {0}
+Stop watching {0}	İzlemeyi bırak: {0}
+Switching to {0}…	Şuna geçiliyor: {0}…
+Coming soon: {0}	Çok yakında: {0}
+Couldn't run {0}	{0} çalıştırılamadı
+Downloading {0}…	{0} indiriliyor…
+New episode: {0}	Yeni bölüm: {0}
+Not found ({0}).	Bulunamadı ({0}).
+Test failed: {0}	Test başarısız: {0}
+{0} of {1} channels	{1} kanaldan {0} tanesi
+{0} performances	{0} gösteri
+Audio delay {0}	Ses gecikmesi {0}
+Downloads · {0}	İndirmeler · {0}
+EPG failed: {0}	EPG başarısız: {0}
+Extracting {0}…	{0} çıkarılıyor…
+Installing {0}…	{0} yükleniyor…
+Max {0} at once	Aynı anda en fazla {0}
+Playing in {0}s	{0} sn içinde oynatılacak
+Resume from {0}	{0} konumundan devam et
+{0} in progress	{0} sürüyor
+Can't open {0}	Açılamıyor: {0}
+Channels ({0})	Kanallar ({0})
+Chapters ({0})	Bölümler ({0})
+Download · {0}	İndir · {0}
+Metadata · {0}	Meta Veri · {0}
+Out today: {0}	Bugün çıktı: {0}
+Preparing {0}…	{0} hazırlanıyor…
+Searching {0}…	{0} aranıyor…
+Simkl PIN: {0}	Simkl PIN: {0}
+Unfollowed {0}	Takipten çıkarıldı: {0}
+Upcoming · {0}	Yakında · {0}
+{0} characters	{0} karakter
+{0} downloaded	{0} indirildi
+{0} of {1} titles	{1} yapımdan {0} tanesi
+{0} · {1} sources	{0} · {1} kaynak
+{0} — Schedule	{0} — Yayın Akışı
+Episode {0}, {1}	Bölüm {0}, {1}
+Following {0}	Takip ediliyor: {0}
+Installed {0}	Yüklendi: {0}
+Latest in {0}	{0} — En Yeniler
+seeked to {0}	{0} konumuna atlandı
+{0} available	{0} mevcut
+Coming {0}: {1}	Geliyor ({0}): {1}
+Install v{0}	v{0} sürümünü yükle
+Loading {0}…	{0} yükleniyor…
+Out now: {0}	Şimdi çıktı: {0}
+Released {0}	Çıkış tarihi: {0}
+Releases {0}	Çıkış: {0}
+Subtitle {0}	Altyazı {0}
+{0} cartoons	{0} çizgi film
+{0} channels	{0} kanal
+{0}% watched	%{0} izlendi
+ · from {0}	 · kaynak: {0}
+Delete {0}?	{0} silinsin mi?
+Episode {0}	Bölüm {0}
+Play S{0} E{1}	S{0} B{1} Oynat
+Remove {0}?	{0} kaldırılsın mı?
+Removed {0}	Kaldırıldı: {0}
+{0} joined {1}	{0}, {1} odasına katıldı
+{0} min ago	{0} dk önce
+{0} waiting	{0} bekliyor
+ · {0} new	 · {0} yeni
+Browse {0}	{0} içeriğine göz at
+Season {0}	Sezon {0}
+Skip {0} ›	Atla: {0} ›
+Sync · {0}	Eşitleme · {0}
+{0} mo ago	{0} ay önce
+{0} titles	{0} yapım
+{0} videos	{0} video
+{0} d ago	{0} gün önce
+{0} h ago	{0} sa önce
+{0} y ago	{0} yıl önce
+Documentaries in your Library & history · {0}	Kütüphanenizdeki ve geçmişinizdeki belgeseller · {0}
+Animation in your Library & history · {0}	Kütüphanenizdeki ve geçmişinizdeki animasyonlar · {0}
+Animated series & films · {0}	Animasyon dizileri ve filmleri · {0}
+Full-length uploads · {0}	Tam uzunlukta yüklemeler · {0}
+Filmed stage productions · {0}	Çekilmiş sahne yapımları · {0}
+Stage productions in your Library & history · {0}	Kütüphanenizdeki ve geçmişinizdeki sahne yapımları · {0}
+{0} stage productions	{0} sahne yapımı

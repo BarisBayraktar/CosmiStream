@@ -236,7 +236,7 @@ final class OnlineSubtitles {
     String n = normalize(code);
     if (n.equals("por-br")) return "Portuguese (Brazil)";
     if (n.equals("zho-tw")) return "Chinese (Traditional)";
-    for (Locale l : Locale.getAvailableLocales()) {
+    for (Locale l : LanguageNames.isoLocales()) {
       try {
         if (!l.getLanguage().isEmpty() && l.getISO3Language().equals(n)) {
           String name = l.getDisplayLanguage(Locale.ENGLISH);

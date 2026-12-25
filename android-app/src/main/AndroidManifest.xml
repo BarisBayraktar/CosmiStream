@@ -23,6 +23,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Radio (RadioPlayer): keep the CPU / Wi-Fi awake while a station plays with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Release notifications for followed series / movies (asked at runtime on Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Downloads keep running in a foreground service (type dataSync; Android 14+ needs the typed permission). -->

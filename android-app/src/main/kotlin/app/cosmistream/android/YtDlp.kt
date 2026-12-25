@@ -98,6 +98,25 @@ internal object YtDlp {
         return File(path)
     }
 
+    /**
+     * yt-dlp's `-J` info JSON for [url] (formats with their direct URLs and request headers), for playing video-site
+     * pages in the built-in player (WebVideos.resolve). Blocking.
+     */
+    fun dumpJson(ctx: Context, url: String): String {
+        ensureInit(ctx)
+        val req = YoutubeDLRequest(url)
+        req.addOption("-J")
+        req.addOption("--no-playlist")
+        req.addOption("--no-warnings")
+        val processId = "json-" + System.nanoTime()
+        val resp = YoutubeDL.getInstance().execute(req, processId) { _, _, _ -> }
+        val out = resp.out.trim()
+        if (!out.startsWith("{")) {
+            throw IllegalStateException(resp.err.lineSequence().lastOrNull { it.contains("ERROR") } ?: "yt-dlp returned no video info")
+        }
+        return out
+    }
+
     fun cancel(processId: String) {
         runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
     }

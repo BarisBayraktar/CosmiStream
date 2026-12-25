@@ -68,6 +68,11 @@ internal class VlcBackend(
             "--avcodec-fast",
         )
         if (audioOnly) opts += "--no-video"
+        // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
+        val audioLangs = AudioLanguages.withTwoLetter(AudioLanguages.preferred(context).ifEmpty {
+            listOfNotNull(AudioLanguages.deviceLanguage(), "eng")
+        })
+        opts += "--audio-language=" + audioLangs.joinToString(",")
         libVLC = LibVLC(context.applicationContext, opts)
         mediaPlayer = MediaPlayer(libVLC)
         mediaPlayer.setEventListener { event ->

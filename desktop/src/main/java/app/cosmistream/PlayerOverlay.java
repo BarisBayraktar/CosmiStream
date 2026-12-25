@@ -507,6 +507,19 @@ final class PlayerOverlay extends JPanel {
       // With a context, a failed load must not end mpv (idle=once would): the context retries another way.
       // ytdl=no: a failed URL must not be handed to youtube-dl (its command line would expose an api_key).
       List<String> extra = new ArrayList<>();
+      // Settings → Subtitles → Preferred Audio Languages: mpv picks the first matching audio track. Tracks are
+      // tagged with 3- or 2-letter codes, so both are given ("tur,tr").
+      String audioPref = prefs == null ? "" : prefs.getProperty("audio.languages", "").trim();
+      if (!audioPref.isEmpty()) {
+        java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+        for (String c : audioPref.split("[,\\s]+")) {
+          if (c.isBlank()) continue;
+          codes.add(c);
+          String two = LanguageNames.twoLetter(c);
+          if (two != null) codes.add(two);
+        }
+        extra.add("--alang=" + String.join(",", codes));
+      }
       if (ctx != null) {
         extra.add("--idle=yes");
         extra.add("--ytdl=no");

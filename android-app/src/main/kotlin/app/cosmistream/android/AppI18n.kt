@@ -95,6 +95,79 @@ internal object AppI18n {
         val saved = prefs.getString(PREF_APP_LANGUAGE, AUTO) ?: AUTO
         prefCode = saved
         currentCode = resolveEffectiveCode(saved, deviceLocale(ctx))
+        loadAssetTables(ctx)
+    }
+
+    /**
+     * Extra translations shipped as assets (too many for one Kotlin map initializer):
+     * `assets/i18n/<code>.tsv` holds `English<TAB>Translation` lines and `assets/i18n/<code>_templates.tsv`
+     * holds templates with `{0}`, `{1}`… placeholders (`{0} titles in library<TAB>Kütüphanede {0} yapım`),
+     * which match strings the code builds at runtime. `\n` and `\t` inside a field are escapes.
+     */
+    @Volatile private var assetsLoaded = false
+    private val ASSET_TABLES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private val ASSET_TEMPLATES = java.util.concurrent.ConcurrentHashMap<String, List<AssetTemplate>>()
+
+    /** [markers] are the English template's placeholder numbers in order of their capture groups. */
+    private class AssetTemplate(val regex: Regex, val markers: List<String>, val translation: String)
+
+    private val MARKER_RE = Regex("""\{(\d+)\}""")
+
+    private fun loadAssetTables(ctx: Context) {
+        if (assetsLoaded) return
+        assetsLoaded = true
+        val files = runCatching { ctx.assets.list("i18n")?.toList() }.getOrNull().orEmpty()
+        for (f in files) {
+            if (!f.endsWith(".tsv")) continue
+            val lines = runCatching {
+                ctx.assets.open("i18n/$f").bufferedReader(Charsets.UTF_8).use { it.readLines() }
+            }.getOrNull() ?: continue
+            val pairs = lines.mapNotNull { line ->
+                val tab = line.indexOf('\t')
+                if (tab <= 0 || line.startsWith("#")) null
+                else unescapeTsv(line.substring(0, tab)) to unescapeTsv(line.substring(tab + 1))
+            }
+            if (f.endsWith("_templates.tsv")) {
+                // Most specific first: "{0} profile(s) on this device" before "{0} on this device".
+                ASSET_TEMPLATES[f.removeSuffix("_templates.tsv")] = pairs
+                    .sortedByDescending { (en, _) -> MARKER_RE.replace(en, "").length }
+                    .mapNotNull { (en, tr) -> template(en, tr) }
+            } else {
+                ASSET_TABLES[f.removeSuffix(".tsv")] = pairs.toMap()
+            }
+        }
+    }
+
+    private fun unescapeTsv(s: String): String = s.replace("\\n", "\n").replace("\\t", "\t")
+
+    /** "{0} titles in library" → ^(.+?) titles in library$, capturing the placeholders in order. */
+    private fun template(en: String, tr: String): AssetTemplate? {
+        val markers = MARKER_RE.findAll(en).map { it.groupValues[1] }.toList()
+        if (markers.isEmpty()) return null
+        val parts = MARKER_RE.split(en)
+        val sb = StringBuilder("^")
+        parts.forEachIndexed { i, p ->
+            if (p.isNotEmpty()) sb.append(Regex.escape(p))
+            if (i < parts.size - 1) sb.append("(.+?)")
+        }
+        sb.append('$')
+        val regex = runCatching { Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL) }.getOrNull() ?: return null
+        return AssetTemplate(regex, markers, tr)
+    }
+
+    private fun translateFromAssets(english: String, langCode: String): String? {
+        ASSET_TABLES[langCode]?.get(english)?.let { return it }
+        for (t in ASSET_TEMPLATES[langCode].orEmpty()) {
+            val m = t.regex.matchEntire(english) ?: continue
+            var out = t.translation
+            m.groupValues.drop(1).forEachIndexed { i, value ->
+                val n = t.markers.getOrNull(i) ?: return@forEachIndexed
+                // A placeholder that is itself English UI text ("Movies") gets translated too.
+                out = out.replace("{$n}", TABLES[langCode]?.get(value) ?: ASSET_TABLES[langCode]?.get(value) ?: value)
+            }
+            return out
+        }
+        return null
     }
 
     fun applyPref(savedPref: String, device: Locale) {
@@ -121,6 +194,7 @@ internal object AppI18n {
         if (langCode == "en" || english.isEmpty()) return english
         TABLES[langCode]?.get(english)?.let { return it }
         if (langCode == "tr") translateDynamicTr(english)?.let { return it }
+        translateFromAssets(english, langCode)?.let { return it }
         return english
     }
 
@@ -147,6 +221,10 @@ internal object AppI18n {
     private val TR_PCT_WATCHED_RE = Regex("""^(\d+)% watched$""")
     private val TR_NEXT_EP_RE = Regex("""^Next: (.+)$""")
     private val TR_POPULAR_WEEK_RE = Regex("""^Popular This Week\s*·\s*(.+)$""")
+    private val TR_TITLES_COUNT_RE = Regex("""^(\d+) titles$""")
+    private val TR_CHARACTERS_COUNT_RE = Regex("""^(\d+) characters$""")
+    private val TR_PERFORMANCES_COUNT_RE = Regex("""^(\d+) performances$""")
+    private val TR_STATIONS_COUNT_RE = Regex("""^(\d+) stations$""")
 
     private fun translateDynamicTr(s: String): String? {
         TR_FEATURED_RE.matchEntire(s)?.let { return "ÖNE ÇIKAN  ·  ${it.groupValues[1]}" }
@@ -175,6 +253,10 @@ internal object AppI18n {
         TR_PCT_WATCHED_RE.matchEntire(s)?.let { return "%${it.groupValues[1]} izlendi" }
         TR_NEXT_EP_RE.matchEntire(s)?.let { return "Sonraki: ${it.groupValues[1]}" }
         TR_POPULAR_WEEK_RE.matchEntire(s)?.let { return "Bu Hafta Popüler · ${it.groupValues[1]}" }
+        TR_TITLES_COUNT_RE.matchEntire(s)?.let { return "${it.groupValues[1]} yapım" }
+        TR_CHARACTERS_COUNT_RE.matchEntire(s)?.let { return "${it.groupValues[1]} karakter" }
+        TR_PERFORMANCES_COUNT_RE.matchEntire(s)?.let { return "${it.groupValues[1]} gösteri" }
+        TR_STATIONS_COUNT_RE.matchEntire(s)?.let { return "${it.groupValues[1]} istasyon" }
         return null
     }
 
@@ -703,7 +785,132 @@ internal object AppI18n {
             "Delete profile" to "Profili sil",
             "At least one profile must remain" to "En az bir profil kalmalıdır",
             "Language, TMDB key and overrides" to "Dil, TMDB anahtarı ve geçersiz kılmalar",
-            "Metadata language, TMDB key and per-title overrides" to "Meta veri dili, TMDB anahtarı ve yapım bazlı geçersiz kılmalar"
+            "Metadata language, TMDB key and per-title overrides" to "Meta veri dili, TMDB anahtarı ve yapım bazlı geçersiz kılmalar",
+            // Free sites: Documentaries (IHavenoTV) and Cartoons (SuperCartoons)
+            "Documentaries" to "Belgeseller",
+            "Cartoons" to "Çizgi Filmler",
+            "Free documentaries from IHavenoTV · plays in CosmiStream" to "IHavenoTV'den ücretsiz belgeseller · CosmiStream'de oynatılır",
+            "Classic cartoons from SuperCartoons · plays in CosmiStream" to "SuperCartoons'tan klasik çizgi filmler · CosmiStream'de oynatılır",
+            "Free documentaries from IHavenoTV: science, nature, history…" to "IHavenoTV'den ücretsiz belgeseller: bilim, doğa, tarih…",
+            "Classic cartoons from SuperCartoons: Looney Tunes, Popeye, Tom and Jerry…" to "SuperCartoons'tan klasik çizgi filmler: Looney Tunes, Temel Reis, Tom ve Jerry…",
+            "Search documentaries" to "Belgesel ara",
+            "Search cartoons" to "Çizgi film ara",
+            "Recommended" to "Önerilen",
+            "Newest" to "En yeniler",
+            "Characters" to "Karakterler",
+            "Preparing" to "Hazırlanıyor",
+            "Couldn't play" to "Oynatılamadı",
+            "Load more" to "Daha fazla yükle",
+            "Loading more…" to "Daha fazlası yükleniyor…",
+            "Couldn't load more:" to "Daha fazlası yüklenemedi:",
+            "Couldn't load this page:" to "Bu sayfa yüklenemedi:",
+            "Nothing here yet." to "Burada henüz bir şey yok.",
+            "Nothing found" to "Hiçbir şey bulunamadı",
+            "Try other words." to "Başka kelimeler deneyin.",
+            "1 title" to "1 yapım",
+            "Astronomy" to "Astronomi",
+            "Brain" to "Beyin",
+            "Creativity" to "Yaratıcılık",
+            "Design" to "Tasarım",
+            "Economics" to "Ekonomi",
+            "Environment" to "Çevre",
+            "Health" to "Sağlık",
+            "Lifehack" to "Pratik Bilgiler",
+            "Math" to "Matematik",
+            "Music" to "Müzik",
+            "Nature" to "Doğa",
+            "People" to "İnsanlar",
+            "Physics" to "Fizik",
+            "Science" to "Bilim",
+            "Technology" to "Teknoloji",
+            "Travel" to "Seyahat",
+            "Add to Library" to "Kütüphaneye ekle",
+            "Remove from Library" to "Kütüphaneden kaldır",
+            "Added to Library" to "Kütüphaneye eklendi",
+            "Removed from Library" to "Kütüphaneden kaldırıldı",
+            "Remove from history" to "Geçmişten kaldır",
+            "Open series" to "Seriyi aç",
+            "Saved" to "Kaydedildi",
+            "More" to "Tümü",
+            "Details & sources" to "Ayrıntılar ve kaynaklar",
+            "Pick another source from Details & sources." to "Ayrıntılar ve kaynaklar bölümünden başka bir kaynak seçin.",
+            "Site" to "Site",
+            "Play on" to "Şurada oynat:",
+            // Theater and video sites (WebVideos)
+            "Theater" to "Tiyatro",
+            "Original" to "Orijinal",
+            "Stage productions" to "Sahne yapımları",
+            "Plays on film" to "Filme alınmış oyunlar",
+            // Radio
+            "Radio" to "Radyo",
+            "Live radio stations worldwide · keeps playing in the background" to "Dünyanın dört bir yanından canlı radyo istasyonları · arka planda çalmaya devam eder",
+            "Search stations" to "İstasyon ara",
+            "Recently played" to "Son çalınanlar",
+            "Top" to "En popüler",
+            "Country" to "Ülke",
+            "LIVE" to "CANLI",
+            "PAUSED" to "DURAKLATILDI",
+            "Connecting…" to "Bağlanıyor…",
+            "Sleep" to "Uyku",
+            "Sleep: off" to "Uyku: kapalı",
+            "Volume" to "Ses",
+            "Add to favourites" to "Favorilere ekle",
+            "Remove from favourites" to "Favorilerden kaldır",
+            "Added to favourites" to "Favorilere eklendi",
+            "Removed from favourites" to "Favorilerden kaldırıldı",
+            "Couldn't reach Radio Browser:" to "Radio Browser'a ulaşılamadı:",
+            "No stations found." to "İstasyon bulunamadı.",
+            "Stations you play show up here." to "Çaldığınız istasyonlar burada görünür.",
+            "Long-press a station (or tap ★ in the player) to keep it here." to "Burada tutmak için bir istasyona uzun basın (veya oynatıcıda ★'a dokunun).",
+            "The station stopped streaming." to "İstasyon yayını durdu.",
+            "Couldn't play this station: " to "Bu istasyon çalınamadı: ",
+            "Talk" to "Sohbet",
+            "Jazz" to "Caz",
+            "Classical" to "Klasik",
+            "Dance" to "Dans",
+            "Hits" to "Hitler",
+            "Electronic" to "Elektronik",
+            "Folk" to "Halk müziği",
+            "Oldies" to "Eskiler",
+            "Sports" to "Spor",
+            "Kids" to "Çocuk",
+            "Religious" to "Dini",
+            "Films of plays by Shakespeare, Chekhov, Ibsen, Miller…" to "Shakespeare, Çehov, İbsen, Miller… oyunlarının filmleri",
+            "Saved stage productions" to "Kaydedilmiş sahne yapımları",
+            "Full-length uploads" to "Tam uzunlukta yüklemeler",
+            "Shakespeare on stage" to "Sahnede Shakespeare",
+            "Royal Opera & Ballet" to "Royal Opera ve Bale",
+            "Filmed stage productions, plus full plays, musicals, opera & ballet uploads · YouTube, Dailymotion, Odysee" to "Çekilmiş sahne yapımları ve tam oyun, müzikal, opera ve bale yüklemeleri · YouTube, Dailymotion, Odysee",
+            "Popular films" to "Popüler filmler",
+            "Animated series" to "Animasyon diziler",
+            "Animated films" to "Animasyon filmler",
+            "Popular documentary series" to "Popüler belgesel dizileri",
+            "Popular animated series" to "Popüler animasyon dizileri",
+            "Free" to "Ücretsiz",
+            "Documentary series and films · every source, including IHavenoTV" to "Belgesel dizileri ve filmleri · IHavenoTV dahil tüm kaynaklar",
+            "Animated series and films · every source, including SuperCartoons" to "Animasyon dizileri ve filmleri · SuperCartoons dahil tüm kaynaklar",
+            "Checking your Library & history for genres…" to "Kütüphaneniz ve geçmişiniz türlere göre taranıyor…",
+            "No documentaries yet. Watch one (any source) or long-press → Add to Library on the Documentaries screen." to "Henüz belgesel yok. Bir tane izleyin (herhangi bir kaynaktan) veya Belgeseller ekranında uzun basıp → Kütüphaneye ekle'yi seçin.",
+            "No cartoons yet. Watch one (any source) or long-press → Add to Library on the Cartoons screen." to "Henüz çizgi film yok. Bir tane izleyin (herhangi bir kaynaktan) veya Çizgi Filmler ekranında uzun basıp → Kütüphaneye ekle'yi seçin.",
+            "Videos" to "Videolar",
+            "Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee" to "Tam sahne oyunları, müzikaller, opera ve bale · YouTube, Dailymotion, Odysee",
+            "Search plays & performances" to "Oyun ve gösteri ara",
+            "Searching…" to "Aranıyor…",
+            "No full-length performances found for" to "Tam uzunlukta gösteri bulunamadı:",
+            "No videos found for" to "Video bulunamadı:",
+            "Stage plays" to "Sahne oyunları",
+            "Musicals" to "Müzikaller",
+            "Opera" to "Opera",
+            "Ballet" to "Bale",
+            "Comedy" to "Komedi",
+            "Kids' theater" to "Çocuk tiyatrosu",
+            "Video-site sources" to "Video sitesi kaynakları",
+            "Also search Dailymotion, Odysee, Bilibili and Mail.ru for full uploads of the title (shown as their own sources)." to "Yapımın tam yüklemeleri için Dailymotion, Odysee, Bilibili ve Mail.ru'da da ara (ayrı kaynaklar olarak gösterilir).",
+            "Type a search, or browse the whole catalog." to "Bir arama yazın veya tüm kataloğa göz atın.",
+            "Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru." to "YouTube, Dailymotion, Odysee, Bilibili ve Mail.ru'da video bulmak için bir arama yazın.",
+            "Plays you play or add with a long press show up here." to "İzlediğiniz veya uzun basarak eklediğiniz oyunlar burada görünür.",
+            "Documentaries you play or add with a long press show up here." to "İzlediğiniz veya uzun basarak eklediğiniz belgeseller burada görünür.",
+            "Cartoons you play or add with a long press show up here." to "İzlediğiniz veya uzun basarak eklediğiniz çizgi filmler burada görünür."
         ),
         "de" to mapOf(
             "Home" to "Startseite",
