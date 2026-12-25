@@ -73,9 +73,14 @@ jlink \
   --strip-debug --no-man-pages --no-header-files --compress=2 \
   --output "$WORK/runtime"
 
+# jpackage on macOS rejects versions starting with 0 ("The first number in an app-version cannot be zero"), though
+# macOS itself is fine with them: package with a placeholder and write the real version into Info.plist below.
+PKG_VERSION="$VERSION"
+if [ "$OS" = macos ] && [ "${VERSION%%.*}" = 0 ]; then PKG_VERSION="1.0.0"; fi
+
 COMMON=(
   --name CosmiStream
-  --app-version "$VERSION"
+  --app-version "$PKG_VERSION"
   --vendor "CosmiStream"
   --description "Movies, series, live TV and more"
   --copyright "GPL-3.0-or-later"
@@ -119,9 +124,10 @@ else
     -c "Add :CFBundleURLTypes:0:CFBundleURLName string app.cosmistream.stremio" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string stremio" "$plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$plist"
   # Ad-hoc signature so Apple Silicon runs the edited bundle (users still right-click → Open the first time).
   codesign --force --deep --sign - "$APP"
-  jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$VERSION"
-  mv "$OUT/CosmiStream-$VERSION.dmg" "$OUT/CosmiStream-$VERSION-macos-arm64.dmg"
+  jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$PKG_VERSION"
+  mv "$OUT/CosmiStream-$PKG_VERSION.dmg" "$OUT/CosmiStream-$VERSION-macos-arm64.dmg"
 fi
 ls -la "$OUT"
