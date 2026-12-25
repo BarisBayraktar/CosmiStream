@@ -62,8 +62,11 @@ esac
   for j in *.jar; do [ "$j" = cosmistream-desktop.jar ] || cp_line="$cp_line $j"; done
   printf '%s\n' "$cp_line" > "$WORK/manifest-add.txt"
   jar --update --file cosmistream-desktop.jar --manifest "$WORK/manifest-add.txt"
-  unzip -p cosmistream-desktop.jar META-INF/MANIFEST.MF
 )
+# Show the result with the JDK's own jar tool (Git Bash on the Windows runners has no unzip).
+mkdir -p "$WORK/manifest-check"
+(cd "$WORK/manifest-check" && jar --extract --file "$INPUT/cosmistream-desktop.jar" META-INF/MANIFEST.MF \
+  && cat META-INF/MANIFEST.MF)
 
 jlink \
   --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
