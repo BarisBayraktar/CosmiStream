@@ -98,8 +98,26 @@ set_openssl_static() {
 	rm -f "$SRC/swig/CMakeLists.txt.bak"
 }
 
+# A static libcrypto.a may itself use zlib / zstd (Debian builds OpenSSL with both). Those symbols must be
+# linked too, or libtorrent4j.so ends up with unresolved references (and the smoke test fails to link).
+# Debian keeps libz and libzstd in its base system, so linking them shared costs nothing.
+openssl_extra_libs() {
+	a=""
+	for cand in "${OPENSSL_ROOT_DIR:+$OPENSSL_ROOT_DIR/lib/libcrypto.a}" "$(${CC:-cc} -print-file-name=libcrypto.a 2>/dev/null)"; do
+		[ -n "$cand" ] && [ -f "$cand" ] && { a=$cand; break; }
+	done
+	[ -n "$a" ] || return 0
+	extra=""
+	nm "$a" 2>/dev/null | grep -q ' U inflateInit_$' && extra="$extra -lz"
+	nm "$a" 2>/dev/null | grep -q ' U ZSTD_compress$' && extra="$extra -lzstd"
+	printf '%s' "${extra# }"
+}
+
 configure_and_build() {
 	rm -rf "$BUILD"
+	EXTRA_LIBS=""
+	grep -q 'set(OPENSSL_USE_STATIC_LIBS ON)' "$SRC/swig/CMakeLists.txt" && EXTRA_LIBS=$(openssl_extra_libs)
+	[ -n "$EXTRA_LIBS" ] && log "static libcrypto needs: $EXTRA_LIBS"
 	set -- \
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
 		"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -DNDEBUG" \
@@ -108,6 +126,8 @@ configure_and_build() {
 		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DCMAKE_DISABLE_FIND_PACKAGE_boost_json=ON \
 		-Dwebtorrent="$WEBTORRENT"
+	# Appended at the end of every link line, after libcrypto.a, where they resolve its references.
+	[ -n "$EXTRA_LIBS" ] && set -- "$@" "-DCMAKE_CXX_STANDARD_LIBRARIES=$EXTRA_LIBS"
 	[ -n "${OPENSSL_ROOT_DIR:-}" ] && set -- "$@" -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
 	[ -n "${CC:-}" ] && set -- "$@" -DCMAKE_C_COMPILER="$CC"
 	[ -n "${CXX:-}" ] && set -- "$@" -DCMAKE_CXX_COMPILER="$CXX"
@@ -211,7 +231,7 @@ libs=$(ninja_var LINK_LIBRARIES)
 cxx=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$BUILD/CMakeCache.txt")
 # shellcheck disable=SC2086 # word splitting of the flag lists is intended
 (cd "$BUILD" && "$cxx" $defines $includes $flags -fvisibility=default \
-	-o "$BUILD/lt-smoke" "$HERE/smoke/lt_smoke.cpp" $libs -lpthread)
+	-o "$BUILD/lt-smoke" "$HERE/smoke/lt_smoke.cpp" $libs ${EXTRA_LIBS:-} -lpthread)
 "$BUILD/lt-smoke" 2>&1 | tee "$OUT/native-smoke.txt"
 
 # ---- Java smoke test --------------------------------------------------------------------------

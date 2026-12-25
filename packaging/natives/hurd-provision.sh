@@ -12,7 +12,8 @@ grep -rhv '^#' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | grep 
 # workflow with a newer hurd_image.
 apt-get update
 apt-get install -y --no-install-recommends \
-	build-essential cmake ninja-build libboost-dev libssl-dev git ca-certificates binutils
+	build-essential cmake ninja-build libboost-dev libssl-dev git ca-certificates binutils \
+	zlib1g-dev libzstd-dev # Debian's static libcrypto.a uses zlib and zstd
 
 # Debian ships no OpenJDK binaries for hurd-amd64 or hurd-i386 (only the arch:all -doc and
 # -source packages; default-jdk there means gcj). Use one if that ever changes.
