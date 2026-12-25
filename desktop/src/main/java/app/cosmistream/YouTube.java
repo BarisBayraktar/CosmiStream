@@ -511,21 +511,33 @@ final class YouTube {
     return t.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}.]+", " ").trim();
   }
 
+  /** Another art form than a film / play: an upload of an opera, ballet or musical of the same title. */
+  static final Pattern OTHER_FORM = Pattern.compile(
+      "\\b(opera|operasi|ballet|bale|balet|musical|muzikal|oratorio|operetta|operet)\\b");
+
   private static final Pattern EXCLUDE = Pattern.compile(
-      "\\b(ozet|ozeti|fragman|fragmani|trailer|teaser|recap|promo|kamera arkasi|behind the scenes|reaction|tepki)\\b");
+      "\\b(ozet|ozeti|fragman|fragmani|trailer|teaser|recap|promo|kamera arkasi|behind the scenes|reaction|tepki|"
+          + "review|reviews|facts?|react|reacts|breakdown|explained|explanation|analysis|summary|summarized|"
+          + "incelemesi|inceleme|elestiri|ending explained|making of)\\b");
 
   /**
    * Full episodes / movies from verified (official) channels.
    *
    * @param absolute episode number counted across seasons (Turkish broadcasters number episodes this way)
-   * @param stars    a film's lead actors (IMDb): an upload naming the film and one of them counts too
+   * @param stars    a film's lead actors and cast: an upload naming the film and one of them counts too
+   * @param runtimeSec a film's runtime (0 = unknown): a full upload is about as long
+   * @param localTitle the film's title in its own language ("Hababam Sınıfı" for The Chaos Class), or null
    */
   static List<VideoItem> officialEpisodes(String title, boolean movie, int year, int season, int episode, int absolute,
-                                          boolean turkish, List<String> stars) throws IOException {
+                                          boolean turkish, List<String> stars, long runtimeSec, String localTitle)
+      throws IOException {
     List<String> queries = new ArrayList<>();
     if (movie) {
       queries.add(title + (year > 0 ? " " + year : "") + " full movie");
       if (turkish) queries.add(title + " full film");
+      if (localTitle != null && !fold(localTitle).equals(fold(title))) {
+        queries.add(0, localTitle + (turkish ? " tek parça" : (year > 0 ? " " + year : "") + " full movie"));
+      }
       if (!stars.isEmpty()) queries.add(title + (year > 0 ? " " + year : "") + " " + String.join(" ", stars.subList(0, Math.min(2, stars.size()))));
     } else if (turkish) {
       queries.add(title + " " + absolute + ". Bölüm");
@@ -540,7 +552,10 @@ final class YouTube {
       for (Map<String, Object> e : lines) {
         VideoItem v = videoItem(e);
         if (v.id() == null || !VIDEO_ID.matcher(v.id()).matches()) continue;
-        if (matchesOfficial(v, title, movie, year, season, episode, absolute, turkish, stars)) found.putIfAbsent(v.id(), v);
+        boolean match = matchesOfficial(v, title, movie, year, season, episode, absolute, turkish, stars, runtimeSec)
+            || (localTitle != null && matchesOfficial(v, localTitle, movie, year, season, episode, absolute, turkish,
+                stars, runtimeSec));
+        if (match) found.putIfAbsent(v.id(), v);
       }
       if (!found.isEmpty()) break;
     }
@@ -550,10 +565,11 @@ final class YouTube {
   }
 
   static boolean matchesOfficial(VideoItem v, String title, boolean movie, int year, int season, int episode,
-                                 int absolute, boolean turkish, List<String> stars) {
+                                 int absolute, boolean turkish, List<String> stars, long runtimeSec) {
     String t = fold(v.title());
     String name = fold(title);
     if (name.isEmpty() || !t.contains(name)) return false;
+    if (movie && !titlePartIs(v.title(), title, false)) return false; // a sequel / another title around the name
     if (EXCLUDE.matcher(t).find()) return false;
     // A verified channel, or one named after the show (collab uploads report no flag). A full-length film upload
     // from another channel counts when its title also names one of the film's lead actors ("Macbeth - Ian
@@ -561,11 +577,21 @@ final class YouTube {
     // version doesn't.
     if (movie && namesOtherYear(t, year)) return false; // "Macbeth | 1948 | Orson Welles" for the 1979 one
     boolean castNamed = movie && namesLeadActor(t, stars);
+    // An opera / ballet / musical of the same story (the Met's "Hamlet" for a Hamlet film), unless it names the cast.
+    if (movie && !castNamed && OTHER_FORM.matcher(t).find() && !OTHER_FORM.matcher(name).find()) return false;
     if (Boolean.FALSE.equals(v.verified()) && !castNamed) return false;
     if (v.verified() == null && !fold(v.channel()).contains(name) && !castNamed) return false;
     long minSec = movie ? 60 * 60 : 15 * 60;
     if (v.durationSec() < minSec) return false;
-    if (movie) return true;
+    if (movie) {
+      // Which film it is: the channel only says who uploaded it. A full upload runs about as long as the film
+      // (±8%: a "Julius Caesar" of 1 h 49 min isn't the 1953 one of 2 h 1 min; "facts & review" videos that
+      // name the cast are other lengths too), and the cast, the exact year or the running time has to agree.
+      if (runtimeSec > 0 && Math.abs(v.durationSec() - runtimeSec) > runtimeSec * 0.08) return false;
+      if (castNamed) return true;
+      if (year > 0 && Pattern.compile("\\b" + year + "\\b").matcher(t).find()) return true;
+      return runtimeSec > 0 || year <= 0; // the running time agreed, or there is nothing to compare with
+    }
     if (turkish) {
       return Pattern.compile("(?<![\\d])" + absolute + "\\.?\\s*bolum\\b").matcher(t).find();
     }
@@ -588,6 +614,41 @@ final class YouTube {
       return true;
     }
     return false;
+  }
+
+  private static final Pattern TITLE_SEPARATOR = Pattern.compile("\\s+[-–—|｜•·/]\\s+|[|｜]|:\\s+|[\\[\\]()「」【】]");
+  /** Words around a film's name in upload titles that don't make it another title ("Full HD", "izle", "4K"). */
+  private static final Pattern TITLE_NOISE = Pattern.compile(
+      "\\b(full|movie|film|filmi|hd|4k|uhd|1080p|720p|izle|tek|parca|restored|restorasyonlu|remastered|colorized|"
+          + "english|subtitles?|altyazili|turkce|dublaj|official|free|new|19\\d{2}|20\\d{2})\\b");
+
+  /**
+   * True when one part of an upload's title (between separators: " - ", "|", ": ", brackets) is the film's name,
+   * apart from words like "Full HD" or the year: "Hababam Sınıfı | FULL HD" is Hababam Sınıfı, "Hababam Sınıfı
+   * Dokuz Doğuruyor" (its sequel) isn't. {@code firstOnly}: only the title's first part counts.
+   */
+  static boolean titlePartIs(String rawTitle, String name, boolean firstOnly) {
+    String want = fold(name);
+    if (want.isEmpty() || rawTitle == null) return false;
+    for (String part : TITLE_SEPARATOR.split(rawTitle)) {
+      String p = TITLE_NOISE.matcher(fold(part)).replaceAll(" ").replaceAll("\\s+", " ").trim();
+      if (p.isEmpty()) continue; // only noise / a year: look at the next part
+      if (p.equals(want) || p.replaceFirst("^the ", "").equals(want.replaceFirst("^the ", ""))) return true;
+      if (firstOnly) return false;
+    }
+    return false;
+  }
+
+  /** How many of the names (their surnames, 3+ letters, as whole words) the folded title has. */
+  static int namedCount(String foldedTitle, List<String> names) {
+    int n = 0;
+    if (names == null) return 0;
+    for (String s : names) {
+      String[] parts = fold(s).split(" ");
+      String surname = parts.length == 0 ? "" : parts[parts.length - 1];
+      if (surname.length() >= 3 && Pattern.compile("\\b" + Pattern.quote(surname) + "\\b").matcher(foldedTitle).find()) n++;
+    }
+    return n;
   }
 
   /** True when the folded title has a lead actor's surname as a whole word (names of 3+ letters only). */

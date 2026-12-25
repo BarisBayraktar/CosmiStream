@@ -1753,3 +1753,4 @@ DV / HDR10+ streams use libplacebo (gpu-next) with dynamic per-frame tone mappin
 Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Deinen eigenen Jellyfin-, Emby- oder Silo-Server durchsuchen und abspielen (LAN oder remote)
 Prepare torrents on hover	Torrents beim Überfahren vorbereiten
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	Lädt die Torrent-Infos (einige KB von den Peers), wenn du darüberfährst oder ihn fokussierst, damit die Wiedergabe sofort startet. Peers sehen dabei deine IP.
+Opening	Wird geöffnet

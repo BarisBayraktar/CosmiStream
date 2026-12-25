@@ -8501,7 +8501,7 @@ public final class CosmiStream {
           // A film's own production on the theater channels (Shakespeare Network, National Theatre, OperaVision…).
           if (selectedEpisode == null && item.id().matches("tt\\d+")) {
             Thread tc = new Thread(() -> publishWeb.accept(TheaterChannels.forTitle(item.title(), item.year(),
-                Cinemeta.imdbStars(item.id())), null), "cosmistream-theater-channels");
+                Cinemeta.imdbStars(item.id()), Cinemeta.castFor(item.id())), null), "cosmistream-theater-channels");
             tc.setDaemon(true);
             tc.start();
           }

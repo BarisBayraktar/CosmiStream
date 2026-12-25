@@ -181,6 +181,14 @@ final class Cinemeta {
     return out;
   }
 
+  /** IMDb's lead actors, then Cinemeta's billed cast (the title's details must have been loaded), no repeats. */
+  static List<String> castFor(String id) {
+    java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(imdbStars(id));
+    Meta meta = MediaCatalog.META.get(id);
+    if (meta != null) for (String c : meta.cast()) if (all.size() < 12) all.add(c);
+    return List.copyOf(all);
+  }
+
   /** True when the names share nothing (neither contains the other) and the years are more than a year apart. */
   static boolean isMislinked(String name, int year, String imdbName, int imdbYear) {
     String a = normTitle(name), b = normTitle(imdbName);

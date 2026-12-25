@@ -1187,32 +1187,145 @@ final class YouTubeUi {
   }
 
   private JDialog busyDialog(String text) {
-    JDialog dlg = new JDialog(app.frame, "YouTube", false);
+    // "Opening “Title”…" → caption OPENING over the title; anything else is the title alone.
+    String caption = null;
+    String title = text;
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^Opening “(.*)”…$").matcher(text);
+    if (m.matches()) {
+      caption = "Opening";
+      title = m.group(1);
+    }
+    return busyCard(app, caption, title, text.startsWith("Installing") ? Theme.Icon.DOWNLOAD : Theme.Icon.PLAY);
+  }
+
+  /**
+   * A floating card while something loads: a rounded panel over the window (rounded window shape where the
+   * system allows it), an accent icon badge, a small caption over the title, a sliding accent bar and Cancel.
+   * Closing it (Cancel / Escape) fires the dialog's windowClosed.
+   */
+  static JDialog busyCard(CosmiStream app, String caption, String title, Theme.Icon icon) {
+    JDialog dlg = new JDialog(app.frame, "CosmiStream", false);
     dlg.setUndecorated(true);
-    JPanel body = new JPanel(new BorderLayout(14, 0));
-    body.setBackground(Theme.SURFACE);
-    body.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1),
-        Theme.pad(16, 20, 16, 16)));
-    JLabel l = new JLabel(text);
-    l.setFont(Theme.font(Font.BOLD, 14f));
-    l.setForeground(Theme.TEXT);
-    JProgressBar bar = new JProgressBar();
-    bar.setIndeterminate(true);
-    bar.setPreferredSize(Theme.dim(120, 6));
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
-    cancel.addActionListener(e -> dlg.dispose());
-    JPanel mid = new JPanel(new BorderLayout(0, 10));
-    mid.setOpaque(false);
-    mid.add(l, BorderLayout.NORTH);
-    mid.add(bar, BorderLayout.CENTER);
-    body.add(mid, BorderLayout.CENTER);
-    body.add(cancel, BorderLayout.EAST);
-    dlg.setContentPane(body);
-    dlg.pack();
-    dlg.setSize(Math.max(420, Math.min(640, dlg.getWidth())), dlg.getHeight());
-    dlg.setLocationRelativeTo(app.frame);
     dlg.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    int radius = Theme.s(22);
+    javax.swing.Timer[] animOut = new javax.swing.Timer[1];
+    JPanel root = busyCardPanel(caption, title, icon, radius, dlg::dispose, animOut);
+    javax.swing.Timer anim = animOut[0];
+    dlg.setContentPane(root);
+    dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
+        JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dlg.pack();
+    dlg.setSize(Math.max(Theme.s(440), Math.min(Theme.s(640), dlg.getWidth())), dlg.getHeight());
+    // Rounded corners: shape the window to the card (where shaped windows work), else the square corners show
+    // the page colour behind the card.
+    try {
+      if (java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+          .isWindowTranslucencySupported(java.awt.GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT)) {
+        dlg.setShape(new java.awt.geom.RoundRectangle2D.Float(0, 0, dlg.getWidth(), dlg.getHeight(), radius, radius));
+      }
+    } catch (RuntimeException ignored) {
+      // square card
+    }
+    dlg.setLocationRelativeTo(app.frame);
+    dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowOpened(java.awt.event.WindowEvent e) { anim.start(); }
+      @Override public void windowClosed(java.awt.event.WindowEvent e) { anim.stop(); }
+    });
     return dlg;
+  }
+
+  /** The busy card's content (see {@link #busyCard}); {@code animOut[0]} receives its bar animation timer. */
+  static JPanel busyCardPanel(String caption, String title, Theme.Icon icon, int radius, Runnable onCancel,
+                              javax.swing.Timer[] animOut) {
+    Theme.RoundedPanel body = new Theme.RoundedPanel(radius,
+        Theme.SURFACE_ALT, Theme.SURFACE, Theme.alpha(Theme.TEXT, 34));
+    body.setLayout(new BorderLayout(Theme.s(14), 0));
+    body.setBorder(Theme.pad(16, 16, 16, 16));
+
+    // accent badge with the icon
+    JComponent badge = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int d = Math.min(getWidth(), getHeight());
+        g2.setPaint(new GradientPaint(0, 0, Theme.GOLD_BRIGHT, d, d, Theme.GOLD));
+        g2.fill(new java.awt.geom.RoundRectangle2D.Float(0, (getHeight() - d) / 2f, d, d, d * 0.42f, d * 0.42f));
+        javax.swing.Icon ic = Theme.icon(icon, Math.round(d * 0.46f), Theme.NAVY_TEXT);
+        ic.paintIcon(this, g2, (d - ic.getIconWidth()) / 2, (getHeight() - ic.getIconHeight()) / 2);
+        g2.dispose();
+      }
+    };
+    badge.setPreferredSize(Theme.dim(46, 46));
+    JPanel badgeWrap = new JPanel(new GridBagLayout());
+    badgeWrap.setOpaque(false);
+    badgeWrap.add(badge);
+
+    JPanel mid = new JPanel();
+    mid.setOpaque(false);
+    mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
+    if (caption != null) {
+      JLabel cap = new JLabel(I18n.t(caption).toUpperCase(java.util.Locale.ROOT));
+      cap.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
+      cap.setForeground(Theme.GOLD);
+      cap.setAlignmentX(Component.LEFT_ALIGNMENT);
+      mid.add(cap);
+      mid.add(Box.createVerticalStrut(Theme.s(3)));
+    }
+    JLabel tl = new JLabel(title) {
+      @Override public Dimension getPreferredSize() {
+        Dimension d = super.getPreferredSize();
+        return new Dimension(Math.min(d.width, Theme.s(380)), d.height); // long titles end in "…"
+      }
+    };
+    tl.setToolTipText(title);
+    tl.setFont(Theme.font(Font.BOLD, 15f));
+    tl.setForeground(Theme.TEXT);
+    tl.setAlignmentX(Component.LEFT_ALIGNMENT);
+    mid.add(tl);
+    mid.add(Box.createVerticalStrut(Theme.s(10)));
+    int[] tick = {0};
+    JComponent bar = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth();
+        int h = getHeight();
+        java.awt.geom.RoundRectangle2D track = new java.awt.geom.RoundRectangle2D.Float(0, 0, w, h, h, h);
+        g2.setColor(Theme.alpha(Theme.TEXT, 26));
+        g2.fill(track);
+        g2.setClip(track);
+        int seg = Math.max(Theme.s(60), w / 3);
+        // ease in and out across the track
+        double t = (tick[0] % 90) / 90.0;
+        double e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        int pos = (int) Math.round(e * (w + seg)) - seg;
+        g2.setPaint(new GradientPaint(pos, 0, Theme.GOLD, pos + seg, 0, Theme.GOLD_BRIGHT));
+        g2.fill(new java.awt.geom.RoundRectangle2D.Float(pos, 0, seg, h, h, h));
+        g2.dispose();
+      }
+    };
+    bar.setPreferredSize(new Dimension(Theme.s(300), Theme.s(6)));
+    bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(6)));
+    bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+    mid.add(bar);
+    animOut[0] = new javax.swing.Timer(16, e -> {
+      tick[0]++;
+      bar.repaint();
+    });
+
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> onCancel.run());
+    JPanel cancelWrap = new JPanel(new GridBagLayout());
+    cancelWrap.setOpaque(false);
+    cancelWrap.add(cancel);
+
+    body.add(badgeWrap, BorderLayout.WEST);
+    body.add(mid, BorderLayout.CENTER);
+    body.add(cancelWrap, BorderLayout.EAST);
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(Theme.BG);
+    root.add(body);
+    return root;
   }
 
   /** Asks before downloading the official yt-dlp binary (checksum-verified) into the config dir. */
@@ -1346,6 +1459,16 @@ final class YouTubeUi {
    * Looks for the title's official upload on verified YouTube channels (Turkish broadcasters post full episodes as
    * "&lt;Series&gt; &lt;N&gt;. Bölüm"). {@code done} runs on the EDT with the matches (possibly empty), or an error text.
    */
+  /** A Turkish film's Turkish title (Wikidata), when it differs from the catalog's English one. */
+  private static String turkishTitle(MediaCatalog.MediaCard item) {
+    for (String t : MultiLangTitles.titlesFor(item.id(), item.title(), "tr")) {
+      if (t == null) continue;
+      t = t.replaceAll("\\s*\\((film|dizi|tv film|\\d{4} filmi?)\\)\\s*$", "").trim(); // Wikidata's "(film)"
+      if (!t.isBlank() && !YouTube.fold(t).equals(YouTube.fold(item.title()))) return t;
+    }
+    return null;
+  }
+
   void officialUploads(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep,
                        java.util.function.BiConsumer<List<YouTube.VideoItem>, String> done) {
     boolean movie = !"Series".equalsIgnoreCase(item.type());
@@ -1379,7 +1502,8 @@ final class YouTubeUi {
       String err = null;
       try {
         r = YouTube.officialEpisodes(item.title(), movie, item.year(), ep == null ? 0 : ep.season(),
-            ep == null ? 0 : ep.episode(), abs, turkish, movie ? Cinemeta.imdbStars(item.id()) : List.of());
+            ep == null ? 0 : ep.episode(), abs, turkish, movie ? Cinemeta.castFor(item.id()) : List.of(),
+            movie ? WebVideos.seconds(item.duration()) : 0, movie && turkish ? turkishTitle(item) : null);
       } catch (IOException | RuntimeException ex) {
         err = ex.getMessage();
       }

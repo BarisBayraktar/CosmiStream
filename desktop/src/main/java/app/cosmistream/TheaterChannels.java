@@ -27,13 +27,16 @@ final class TheaterChannels {
   /**
    * @param stageOnly the channel posts much else too (talks, concerts, news): only uploads whose title says they
    *                  are a stage performance count
+   * @param namesCast the channel names the actors in every title: an upload matches a film only when it names
+   *                  one of the film's cast (the year alone would pair Olivier's Hamlet with Gielgud's)
    */
-  record Channel(String name, String id, boolean stageOnly) {
-    Channel(String name, String id) { this(name, id, false); }
+  record Channel(String name, String id, boolean stageOnly, boolean namesCast) {
+    Channel(String name, String id) { this(name, id, false, false); }
+    Channel(String name, String id, boolean stageOnly) { this(name, id, stageOnly, false); }
   }
 
   static final List<Channel> CHANNELS = List.of(
-      new Channel("Shakespeare Network", "UCBD1uffdDBLhkapQvl3EBmg"),
+      new Channel("Shakespeare Network", "UCBD1uffdDBLhkapQvl3EBmg", false, true),
       new Channel("National Theatre", "UCUDq1XzCY0NIOYVJvEMQjqw"),
       new Channel("OperaVision", "UCBTlXPAfOx300RZfWNw8-qg"),
       new Channel("Stratford Festival", "UC_1Ricuv8kk5oUwJn4K4r7Q", true),
@@ -127,20 +130,38 @@ final class TheaterChannels {
 
   /**
    * A film's own production on these channels: the upload's title starts with the film's name, names no other
-   * year (recent "Restored 2026" years aside), and names the film's year (±1) or one of its lead actors, so the
-   * 1979 McKellen / Dench Macbeth doesn't list Paul Scofield's. Blocking.
+   * year (recent "Restored 2026" years aside), and names the film's people: one of its top-billed stars, two of
+   * its cast, or one of its cast and its exact year (Flora Robson alone doesn't make the 1955 BBC Romeo and Juliet
+   * the 1954 film). On channels whose titles don't
+   * list actors (National Theatre, OperaVision…), the film's exact year also counts, unless the upload is an
+   * opera / ballet / musical and the film isn't. So the 1979 McKellen / Dench Macbeth gets its upload, while the
+   * 2009 RSC Hamlet doesn't get the Met's Hamlet opera, nor Olivier's 1948 Hamlet Gielgud's. Blocking.
+   *
+   * @param stars the film's top-billed actors (IMDb)
+   * @param cast  its billed cast (may include the stars)
    */
-  static List<WebVideos.Hit> forTitle(String title, int year, List<String> stars) {
+  static List<WebVideos.Hit> forTitle(String title, int year, List<String> stars, List<String> cast) {
     List<WebVideos.Hit> out = new ArrayList<>();
     String want = YouTube.fold(title);
     if (want.length() < 3) return out;
-    for (WebVideos.Hit h : all()) {
-      String t = YouTube.fold(h.title()).replaceFirst("^(\\d+\\.? )+", "");
-      if (!(t.equals(want) || t.startsWith(want + " "))) continue;
-      if (YouTube.namesOtherYear(t, year)) continue;
-      boolean namesYear = year > 0 && Pattern.compile("\\b(" + (year - 1) + "|" + year + "|" + (year + 1) + ")\\b")
-          .matcher(t).find();
-      if (namesYear || YouTube.namesLeadActor(t, stars)) out.add(h);
+    boolean filmOther = YouTube.OTHER_FORM.matcher(want).find();
+    Map<Channel, List<WebVideos.Hit>> by = loadAll();
+    for (Map.Entry<Channel, List<WebVideos.Hit>> e : by.entrySet()) {
+      for (WebVideos.Hit h : e.getValue()) {
+        String t = YouTube.fold(h.title()).replaceFirst("^(\\d+\\.? )+", "");
+        if (!(t.equals(want) || t.startsWith(want + " "))) continue;
+        // the first part of the title is the film's name ("Henry IV, Part I - …" isn't Henry IV)
+        if (!YouTube.titlePartIs(h.title().replaceFirst("^\\s*\\d+\\.?\\s+", ""), title, true)) continue;
+        if (YouTube.namesOtherYear(t, year)) continue;
+        boolean exactYear = year > 0 && Pattern.compile("\\b" + year + "\\b").matcher(t).find();
+        int castNamed = YouTube.namedCount(t, cast);
+        if (YouTube.namesLeadActor(t, stars) || castNamed >= 2 || (castNamed == 1 && exactYear)) {
+          out.add(h);
+          continue;
+        }
+        if (e.getKey().namesCast()) continue;
+        if (exactYear && (filmOther || !YouTube.OTHER_FORM.matcher(t).find())) out.add(h);
+      }
     }
     return out;
   }
