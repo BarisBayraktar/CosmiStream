@@ -160,6 +160,9 @@
       [langChips('subtitleLanguage', CS.t('Off'), 'sub-lang')]));
     content.appendChild(section(CS.t('About'), null, [
       el('p.set-about', { text: 'CosmiStream TV ' + CS.VERSION + ' · ' + CS.platform.name }),
+      (CS.update && CS.update.available())
+        ? el('p.set-about', { text: CS.t('CosmiStream {0} is available.').replace('{0}', CS.update.available()) + ' ' + CS.update.howTo() })
+        : null,
       el('p.set-about', { text: CS.t('Free software under the GNU GPL v3 or later. Includes hls.js (Apache-2.0).') }),
       el('p.set-about', { text: CS.t('Metadata from Cinemeta. CosmiStream hosts no content.') })
     ]));

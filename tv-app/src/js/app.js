@@ -218,6 +218,7 @@
     CS.api.server.connect();
     var start = (location.hash || '').replace('#', '');
     resetTo(CS.screens[start] && (start === 'settings' || start === 'search') ? start : 'home');
+    if (CS.update) CS.update.init();
   }
 
   CS.app = {

@@ -76,11 +76,13 @@ the remote.
 
 1. Install [TizenBrew](https://github.com/reisxd/TizenBrew) on the TV. Follow its README; this uses Developer
    Mode and a one-time install from a PC.
-2. `tv-app/package.json` is a TizenBrew *app module* (`packageType: "app"`, `appPath: "src/index.html"`, plus
-   the media keys to register). Publish the `tv-app/` folder as an npm package, or as a repository whose root is
-   `tv-app/`. Then add it in TizenBrew's module manager, for example `npm/cosmistream-tv`.
-3. If your TizenBrew version can install `.wgt` files, you can install `dist/CosmiStream-<version>.wgt`
-   directly. TizenBrew signs it for your TV.
+2. In TizenBrew's module manager, add the npm module **`cosmistream-tv`** and start it.
+3. **Updates are automatic:** CI publishes each release to npm, and TizenBrew loads the newest published version
+   when you start CosmiStream. (`tv-app/package.json` is the TizenBrew *app module* definition: `packageType:
+   "app"`, `appPath: "src/index.html"`, plus the media keys to register.)
+4. If your TizenBrew version can install `.wgt` files, you can install `dist/CosmiStream-<version>.wgt`
+   directly instead. TizenBrew signs it for your TV. That copy doesn't update by itself; the app tells you when a
+   new version exists.
 
 **Option B: Tizen Studio / Tizen CLI with your own certificate**
 
@@ -100,10 +102,16 @@ the remote.
 
 ## Installing on an LG TV (webOS)
 
-**Option A: Homebrew Channel (rooted TVs)**
+**Option A: Homebrew Channel (rooted TVs), with updates**
 
-Copy `dist/app.cosmistream.tv_<version>_all.ipk` to the TV, or serve it over HTTP. Then install it from the
-Homebrew Channel (*Settings → Install from file / URL*), or over SSH with
+1. In Homebrew Channel, open *Settings → Extra repositories* and add
+   `https://github.com/BarisBayraktar/CosmiStream/releases/latest/download/webos-repo.json`
+   (it always points at the newest release; CI writes it from the release's `.ipk`, with its SHA-256).
+2. CosmiStream then shows up in Homebrew Channel's app list: install it there. New releases appear as an update in
+   the same place, and the app also tells you when one exists.
+
+You can also install one release by hand: copy `dist/app.cosmistream.tv_<version>_all.ipk` to the TV, or serve it
+over HTTP, then install it from the Homebrew Channel (*Settings → Install from file / URL*), or over SSH with
 `luna-send-pub -i 'luna://com.webos.appInstallService/dev/install' '{"id":"app.cosmistream.tv","ipkUrl":"/tmp/app.ipk","subscribe":true}'`.
 
 **Option B: Developer Mode and `ares-install`**

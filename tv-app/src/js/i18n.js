@@ -28,6 +28,10 @@
       'Could not load this row': 'Bu satır yüklenemedi',
       '{time} left': '{time} kaldı',
       'Press Back again to exit': 'Çıkmak için Geri tuşuna tekrar basın',
+      'CosmiStream {0} is available.': 'CosmiStream {0} yayımlandı.',
+      'TizenBrew installs it the next time you start CosmiStream.': 'TizenBrew, CosmiStream’i bir sonraki açışınızda kurar.',
+      'Update it in Homebrew Channel (CosmiStream repository).': 'Homebrew Channel’dan güncelleyin (CosmiStream deposu).',
+      'Reload the page to get it.': 'Almak için sayfayı yenileyin.',
       'Connected to {name}': '{name} cihazına bağlı',
 
       // Search
