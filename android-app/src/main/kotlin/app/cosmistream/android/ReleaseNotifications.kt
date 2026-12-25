@@ -711,7 +711,7 @@ internal object ReleaseNotifications {
         val pending = PendingIntent.getActivity(ctx, notifId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val poster = p.poster?.let { loadPoster(it) }
         val builder = NotificationCompat.Builder(ctx, t.channel)
-            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setSmallIcon(R.drawable.ic_stat_cosmistream)
             .setContentTitle(t.title)
             .setContentText(t.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(t.text))
@@ -727,7 +727,7 @@ internal object ReleaseNotifications {
             if (p.kind != PushPayload.TEST) {
                 // Group summary per show (the system shows it once a show has several notifications).
                 val summary = NotificationCompat.Builder(ctx, t.channel)
-                    .setSmallIcon(R.drawable.ic_stat_notify)
+                    .setSmallIcon(R.drawable.ic_stat_cosmistream)
                     .setContentTitle(p.title)
                     .setContentText(t.title)
                     .setContentIntent(pending)

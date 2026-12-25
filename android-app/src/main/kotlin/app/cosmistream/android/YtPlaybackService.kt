@@ -174,7 +174,7 @@ class YtPlaybackService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         })
-            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setSmallIcon(R.drawable.ic_stat_cosmistream)
             .setContentTitle(c?.title ?: "YouTube")
             .setContentText(c?.artist.orEmpty())
             .setContentIntent(open)

@@ -782,7 +782,7 @@ object Downloads {
         }
         val pending = PendingIntent.getActivity(app, notifId(r.id), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(app, CHANNEL_DONE)
-            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setSmallIcon(R.drawable.ic_stat_cosmistream)
             .setContentTitle(if (failed) "Download failed" else "Downloaded")
             .setContentText(listOf(r.title, r.subtitle).filter { it.isNotBlank() }.joinToString(" · ") +
                 if (failed && r.error != null) " — ${r.error}" else "")
