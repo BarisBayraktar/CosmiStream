@@ -1379,7 +1379,7 @@ final class YouTubeUi {
       String err = null;
       try {
         r = YouTube.officialEpisodes(item.title(), movie, item.year(), ep == null ? 0 : ep.season(),
-            ep == null ? 0 : ep.episode(), abs, turkish);
+            ep == null ? 0 : ep.episode(), abs, turkish, movie ? Cinemeta.imdbStars(item.id()) : List.of());
       } catch (IOException | RuntimeException ex) {
         err = ex.getMessage();
       }

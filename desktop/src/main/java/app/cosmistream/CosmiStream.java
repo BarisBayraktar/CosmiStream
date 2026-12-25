@@ -4005,7 +4005,8 @@ public final class CosmiStream {
   private static MediaCatalog.StreamSource youTubeSource(YouTube.VideoItem v) {
     String channel = (v.channel() == null ? "" : "\u00B7 " + v.channel()) + (Boolean.TRUE.equals(v.verified()) ? " \u2713" : "");
     String details = (v.durationSec() > 0 ? YouTube.duration(v.durationSec()) + "  \u00B7  " : "")
-        + (v.views() >= 0 ? YouTube.count(v.views()) + " views  \u00B7  " : "") + "Official upload \u00B7 plays in CosmiStream";
+        + (v.views() >= 0 ? YouTube.count(v.views()) + " views  \u00B7  " : "")
+        + (Boolean.TRUE.equals(v.verified()) ? "Official upload" : "YouTube upload") + " \u00B7 plays in CosmiStream";
     return new MediaCatalog.StreamSource("YouTube", channel, v.title(), details, "", 0, v.url());
   }
 

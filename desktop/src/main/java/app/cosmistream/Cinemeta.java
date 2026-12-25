@@ -82,6 +82,7 @@ final class Cinemeta {
   static Meta meta(String type, String id) throws IOException {
     Map<String, Object> root = parse(StremioAddons.fetchText(BASE + "/meta/" + type + "/" + id + ".json"));
     Map<String, Object> m = root == null ? null : Json.obj(root.get("meta"));
+    if (m != null) m = correctMislinked(id, m);
     MediaCatalog.MediaCard card = toCard(m, type);
     if (card == null) throw new IOException("No metadata for " + id);
     String country = Json.str(m, "country");
@@ -131,6 +132,91 @@ final class Cinemeta {
       releases.sort(Comparator.comparingInt(Release::season).thenComparingInt(Release::episode));
     }
     return new Meta(card, cast, eps, releases);
+  }
+
+  /** IMDb's own name, year, poster and stars per id ({@code {name, year, image, stars}}); empty when IMDb didn't answer. */
+  private static final Map<String, String[]> IMDB_BASICS = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Cinemeta takes most of a title's metadata from TMDB, and a few IMDb ids are linked to the wrong TMDB entry:
+   * tt0079499, the 1979 RSC "Macbeth", comes back as the 2010 short "Salesman Pete and the Amazing Stone from
+   * Outer Space!" with its plot, genres (so it lands in Cartoons), runtime and artwork. When IMDb's record for the
+   * id has a different name and a different year, the id's IMDb name, year and poster are used instead, and
+   * Cinemeta's TMDB-side fields (plot, genres, runtime, background, logo, trailers) are dropped. The rating and
+   * IMDb-side details stay.
+   */
+  static Map<String, Object> correctMislinked(String id, Map<String, Object> m) {
+    String[] imdb = IMDB_BASICS.computeIfAbsent(id, Cinemeta::imdbBasics);
+    if (imdb.length == 0) return m;
+    String name = Json.str(m, "name");
+    Matcher ym = YEAR.matcher(firstNonBlank(Json.str(m, "releaseInfo"), Json.str(m, "year"), ""));
+    int year = ym.find() ? Integer.parseInt(ym.group(1)) : 0;
+    int imdbYear = imdb[1].isEmpty() ? 0 : Integer.parseInt(imdb[1]);
+    if (!isMislinked(name, year, imdb[0], imdbYear)) return m;
+    Map<String, Object> fixed = new java.util.LinkedHashMap<>(m);
+    fixed.put("name", imdb[0]);
+    if (imdbYear > 0) fixed.put("releaseInfo", String.valueOf(imdbYear));
+    else fixed.remove("releaseInfo");
+    for (String k : new String[]{"year", "description", "genres", "genre", "runtime", "background", "logo",
+        "trailers", "trailerStreams", "moviedb_id", "slug"}) {
+      fixed.remove(k);
+    }
+    if (!imdb[2].isEmpty()) fixed.put("poster", imdb[2]);
+    MediaCatalog.BACKGROUNDS.remove(id);
+    MediaCatalog.LOGOS.remove(id);
+    MediaCatalog.GENRES.remove(id);
+    MediaCatalog.TRAILERS.remove(id);
+    MediaCatalog.TRAILER_LIST.remove(id);
+    MediaCatalog.KNOWN.remove(id);
+    return fixed;
+  }
+
+  /** IMDb's lead actors for an id ("Ian McKellen, Judi Dench"), at most four; empty when unknown. */
+  static List<String> imdbStars(String id) {
+    if (id == null || !id.matches("tt\\d+")) return List.of();
+    String[] imdb = IMDB_BASICS.computeIfAbsent(id, Cinemeta::imdbBasics);
+    if (imdb.length < 4 || imdb[3].isEmpty()) return List.of();
+    List<String> out = new ArrayList<>();
+    for (String n : imdb[3].split("\\s*,\\s*")) if (!n.isBlank() && out.size() < 4) out.add(n.trim());
+    return out;
+  }
+
+  /** True when the names share nothing (neither contains the other) and the years are more than a year apart. */
+  static boolean isMislinked(String name, int year, String imdbName, int imdbYear) {
+    String a = normTitle(name), b = normTitle(imdbName);
+    if (a.isEmpty() || b.isEmpty() || a.contains(b) || b.contains(a)) return false;
+    return year > 0 && imdbYear > 0 && Math.abs(year - imdbYear) > 1;
+  }
+
+  private static String normTitle(String s) {
+    if (s == null) return "";
+    return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}", "")
+        .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
+  }
+
+  /** {name, year, image} from IMDb's suggestion API for one id; empty array on any failure. */
+  private static String[] imdbBasics(String id) {
+    try {
+      Map<String, Object> root = Json.obj(Json.parse(
+          StremioAddons.fetchText("https://v3.sg.media-imdb.com/suggestion/x/" + id + ".json"), 256 * 1024));
+      List<Object> d = root == null ? null : Json.arr(root.get("d"));
+      if (d == null) return new String[0];
+      for (Object o : d) {
+        Map<String, Object> e = Json.obj(o);
+        if (e == null || !id.equals(Json.str(e, "id"))) continue;
+        String l = Json.str(e, "l");
+        if (l == null || l.isBlank()) return new String[0];
+        Long y = Json.num(e, "y");
+        Map<String, Object> img = Json.obj(e.get("i"));
+        String url = img == null ? null : Json.str(img, "imageUrl");
+        String stars = Json.str(e, "s");
+        return new String[]{l.trim(), y == null ? "" : String.valueOf(y),
+            url != null && url.startsWith("https://") ? url : "", stars == null ? "" : stars.trim()};
+      }
+    } catch (Exception ignored) {
+      // IMDb unreachable: keep Cinemeta's data
+    }
+    return new String[0];
   }
 
   /**

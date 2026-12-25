@@ -518,13 +518,15 @@ final class YouTube {
    * Full episodes / movies from verified (official) channels.
    *
    * @param absolute episode number counted across seasons (Turkish broadcasters number episodes this way)
+   * @param stars    a film's lead actors (IMDb): an upload naming the film and one of them counts too
    */
   static List<VideoItem> officialEpisodes(String title, boolean movie, int year, int season, int episode, int absolute,
-                                          boolean turkish) throws IOException {
+                                          boolean turkish, List<String> stars) throws IOException {
     List<String> queries = new ArrayList<>();
     if (movie) {
       queries.add(title + (year > 0 ? " " + year : "") + " full movie");
       if (turkish) queries.add(title + " full film");
+      if (!stars.isEmpty()) queries.add(title + (year > 0 ? " " + year : "") + " " + String.join(" ", stars.subList(0, Math.min(2, stars.size()))));
     } else if (turkish) {
       queries.add(title + " " + absolute + ". Bölüm");
     } else {
@@ -538,7 +540,7 @@ final class YouTube {
       for (Map<String, Object> e : lines) {
         VideoItem v = videoItem(e);
         if (v.id() == null || !VIDEO_ID.matcher(v.id()).matches()) continue;
-        if (matchesOfficial(v, title, movie, season, episode, absolute, turkish)) found.putIfAbsent(v.id(), v);
+        if (matchesOfficial(v, title, movie, year, season, episode, absolute, turkish, stars)) found.putIfAbsent(v.id(), v);
       }
       if (!found.isEmpty()) break;
     }
@@ -547,15 +549,20 @@ final class YouTube {
     return out;
   }
 
-  static boolean matchesOfficial(VideoItem v, String title, boolean movie, int season, int episode, int absolute,
-                                 boolean turkish) {
+  static boolean matchesOfficial(VideoItem v, String title, boolean movie, int year, int season, int episode,
+                                 int absolute, boolean turkish, List<String> stars) {
     String t = fold(v.title());
     String name = fold(title);
     if (name.isEmpty() || !t.contains(name)) return false;
     if (EXCLUDE.matcher(t).find()) return false;
-    // verified channel; collab uploads report no flag, accept those only from a channel named after the show
-    if (Boolean.FALSE.equals(v.verified())) return false;
-    if (v.verified() == null && !fold(v.channel()).contains(name)) return false;
+    // A verified channel, or one named after the show (collab uploads report no flag). A full-length film upload
+    // from another channel counts when its title also names one of the film's lead actors ("Macbeth - Ian
+    // McKellen - Judi Dench"): an anonymous "Macbeth by William Shakespeare" or a re-upload of a different
+    // version doesn't.
+    if (movie && namesOtherYear(t, year)) return false; // "Macbeth | 1948 | Orson Welles" for the 1979 one
+    boolean castNamed = movie && namesLeadActor(t, stars);
+    if (Boolean.FALSE.equals(v.verified()) && !castNamed) return false;
+    if (v.verified() == null && !fold(v.channel()).contains(name) && !castNamed) return false;
     long minSec = movie ? 60 * 60 : 15 * 60;
     if (v.durationSec() < minSec) return false;
     if (movie) return true;
@@ -565,6 +572,35 @@ final class YouTube {
     Pattern se = Pattern.compile("\\bs0*" + season + "\\s*e0*" + episode + "(?!\\d)");
     Pattern ep = Pattern.compile("\\b(?:episode|ep\\.?)\\s*0*(" + episode + (absolute > 0 ? "|" + absolute : "") + ")(?!\\d)");
     return se.matcher(t).find() || ep.matcher(t).find();
+  }
+
+  /**
+   * True when the title names a year that isn't the film's (±1): another version of the same title. Years from
+   * the last two years are ignored ("Restored 2026", "4K 2025": the upload, not the film).
+   */
+  static boolean namesOtherYear(String foldedTitle, int year) {
+    if (year <= 0) return false;
+    int now = java.time.Year.now().getValue();
+    Matcher y = Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b").matcher(foldedTitle);
+    while (y.find()) {
+      int n = Integer.parseInt(y.group(1));
+      if (n >= now - 1 || Math.abs(n - year) <= 1) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /** True when the folded title has a lead actor's surname as a whole word (names of 3+ letters only). */
+  static boolean namesLeadActor(String foldedTitle, List<String> stars) {
+    if (stars == null) return false;
+    for (String s : stars) {
+      String[] parts = fold(s).split(" ");
+      String surname = parts.length == 0 ? "" : parts[parts.length - 1];
+      if (surname.length() >= 3 && Pattern.compile("\\b" + Pattern.quote(surname) + "\\b").matcher(foldedTitle).find()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---- formatting -------------------------------------------------------------------------------------------------
