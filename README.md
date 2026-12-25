@@ -118,7 +118,11 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 ### Windows (experimental)
 
 The installer and the portable zip include their own Java runtime, **mpv** and **yt-dlp**; nothing else is needed.
-mpv plays inside the CosmiStream window. Settings live in `%APPDATA%\CosmiStream`, caches in
+Use the `.msi` to install CosmiStream (Start menu entry, updates through the installer), or unpack the `.zip`
+anywhere and run `CosmiStream.exe` (updates replace the unpacked folder). mpv plays inside the CosmiStream window.
+**ffmpeg** isn't bundled: without it, YouTube downloads use single-file formats (playback is unaffected); put
+`ffmpeg.exe` on `PATH` for the best quality. Settings → YouTube → *Install own copy* fetches `yt-dlp.exe` if you
+want a newer yt-dlp than the bundled one. Settings live in `%APPDATA%\CosmiStream`, caches in
 `%LOCALAPPDATA%\cosmistream`. The VLC engine isn't available on Windows (VLC's remote control there has no local
 socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
 
@@ -126,7 +130,8 @@ socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
 
 The `.dmg` is built for Apple Silicon and includes Java and yt-dlp. Install mpv with Homebrew
 (`brew install mpv`) or MacPorts. mpv plays in its own window, with the CosmiStream controls working as a remote.
-The app is ad-hoc signed, not notarized: the first time, right-click it in Finder and choose *Open*. Torrent
+Drag CosmiStream into *Applications*. The app is ad-hoc signed, not notarized: the first time, right-click it in
+Finder and choose *Open*. Torrent
 streaming needs Apple Silicon (libtorrent4j has no Intel macOS build). Settings live in
 `~/Library/Application Support/CosmiStream`.
 
@@ -146,6 +151,9 @@ tar -xzf CosmiStream-<version>-unix-portable.tar.gz && cd CosmiStream-<version>
 ./bin/cosmistream            # run in place
 ./install.sh                 # or install into ~/.local (PREFIX=/usr/local ./install.sh as root)
 ```
+
+The unpacked folder updates itself (keep it writable by your user; a system-wide `PREFIX=/usr/local` install is
+updated by running the new tarball's `install.sh` as root instead; the app then links to the release).
 
 These are X11 desktops, so mpv plays inside the CosmiStream window, as on GNU/Linux. Torrent streaming on FreeBSD
 uses CosmiStream's own libtorrent build (`.github/workflows/natives.yml`); upstream libtorrent4j has no build for
@@ -203,15 +211,39 @@ computer on the same network, the way Stremio's TV apps use a streaming server:
 2. On the TV, open **Settings → CosmiStream on your network** and enter that address and PIN.
 
 The TV remembers both and reconnects on start; the computer plays the torrent or plugin source and streams it to
-the TV. See
-[`tv-app/README.md`](tv-app/README.md) for installing with TizenBrew or the Tizen CLI (Samsung) and Developer Mode
-or Homebrew Channel (LG).
+the TV.
+
+**Installing and updating:**
+
+- **Samsung:** in [TizenBrew](https://github.com/reisxd/TizenBrew), add the npm module **`cosmistream-tv`**. It
+  updates by itself: TizenBrew loads the newest release every time you start CosmiStream.
+- **LG (rooted, Homebrew Channel):** in *Settings → Extra repositories*, add
+  `https://github.com/BarisBayraktar/CosmiStream/releases/latest/download/webos-repo.json`, then install
+  CosmiStream from the app list. New releases show up there as updates.
+- **Sideloaded** `.wgt` / `.ipk` files (Tizen CLI, webOS Developer Mode) don't update by themselves; the app shows
+  a notice when a new version is out.
+
+See [`tv-app/README.md`](tv-app/README.md) for the step-by-step instructions.
 
 ### Updates
 
-The desktop app checks CodeFloe for updates on start (Settings → About). The AppImage updates itself in place;
-the Flatpak downloads and installs the new bundle. Since 0.3.7 an update is only installed after its
-`SHA256SUMS` file's Ed25519 signature and the download's SHA-256 both verify.
+The desktop app checks CodeFloe for updates on start (Settings → About) and installs them with **Install &
+Restart**:
+
+| Build | How it updates |
+| --- | --- |
+| AppImage | replaced in place |
+| Flatpak | downloads and installs the new bundle |
+| Windows `.msi` | runs the new installer after CosmiStream closes, then starts it again |
+| Windows `.zip` | replaces the unpacked folder after CosmiStream closes, then starts it again |
+| macOS `.dmg` | replaces `CosmiStream.app` after it closes, then opens it again |
+| Portable tarball (BSD, GNU/Hurd, GNU/Linux) | replaces the unpacked folder after CosmiStream closes |
+| Libre edition, distribution packages, Guix | no self-updater: update through your package manager |
+
+Windows and macOS copies **older than 0.6.5** can't update themselves yet: install 0.6.5 by hand once. An update
+is only installed after its `SHA256SUMS` file's Ed25519 signature and the download's SHA-256 both verify.
+Android updates come from the F-Droid repository or Obtainium; TV updates are described
+[above](#smart-tvs-samsung-tizen-and-lg-webos-experimental).
 
 ## Getting started
 
