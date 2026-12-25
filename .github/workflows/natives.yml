@@ -1,0 +1,241 @@
+name: Build libtorrent4j natives (FreeBSD, GNU/Hurd)
+# Builds libtorrent4j.so for platforms upstream (aldenml/libtorrent4j) does not ship, from the
+# exact tag behind desktop/lib/libtorrent4j-2.1.0-35.jar. The resulting jars are committed to
+# desktop/lib by hand (see packaging/natives/README.md); nothing here publishes anything.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Which natives to build
+        type: choice
+        options: [all, freebsd, hurd]
+        default: all
+      freebsd_release:
+        description: FreeBSD release for vmactions/freebsd-vm ("14" = newest 14.x)
+        type: string
+        default: '14'
+      hurd_image:
+        description: Preinstalled image from cdimage.debian.org/cdimage/ports/latest/hurd-amd64/
+        type: string
+        default: debian-hurd-amd64-20260314.img.tar.xz
+      hurd_mem:
+        description: Guest RAM for the Hurd VM
+        type: string
+        default: 4G
+      hurd_cpus:
+        description: Guest CPUs for the Hurd VM (Debian's GNU Mach is uniprocessor by default)
+        type: string
+        default: '1'
+  # Called by build.yml on release tags, so the FreeBSD / GNU/Hurd jars ship with each release.
+  workflow_call:
+    inputs:
+      targets:
+        description: Which natives to build
+        type: string
+        default: all
+      freebsd_release:
+        description: FreeBSD release for vmactions/freebsd-vm ("14" = newest 14.x)
+        type: string
+        default: '14'
+      hurd_image:
+        description: Preinstalled image from cdimage.debian.org/cdimage/ports/latest/hurd-amd64/
+        type: string
+        default: debian-hurd-amd64-20260314.img.tar.xz
+      hurd_mem:
+        description: Guest RAM for the Hurd VM
+        type: string
+        default: 4G
+      hurd_cpus:
+        description: Guest CPUs for the Hurd VM (Debian's GNU Mach is uniprocessor by default)
+        type: string
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: natives-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LT4J_VERSION: 2.1.0-35
+
+jobs:
+  freebsd-x86_64:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com' && inputs.targets != 'hurd'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      # No persisted token: the whole workspace is rsynced into the VM.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, strip and smoke-test in a FreeBSD VM
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: ${{ inputs.freebsd_release }}
+          cpu: 4
+          mem: 12288
+          sync: rsync
+          copyback: true
+          # Base clang/libc++ and the base system's OpenSSL (static libssl.a/libcrypto.a in
+          # /usr/lib); Boost is header-only for this build. openjdk17 is for the smoke test only.
+          prepare: |
+            pkg install -y cmake ninja boost-libs git openjdk17
+          run: |
+            set -e
+            freebsd-version -ku
+            cc --version | head -n 1
+            # OpenJDK on FreeBSD expects fdescfs and procfs.
+            mount -t fdescfs fdesc /dev/fd 2>/dev/null || true
+            mount -t procfs proc /proc 2>/dev/null || true
+            # Source and build tree stay outside the workspace, so copyback only brings
+            # back natives-out/.
+            CC=cc CXX=c++ OPENSSL_ROOT_DIR=/usr \
+              WORK=/var/tmp/natives-work OUT="$PWD/natives-out/freebsd-x86_64" \
+              API_JAR="$PWD/desktop/lib/libtorrent4j-$LT4J_VERSION.jar" \
+              JAVA=/usr/local/openjdk17/bin/java \
+              sh packaging/natives/build-libtorrent4j.sh freebsd-x86_64
+          envs: LT4J_VERSION
+      - name: Package jar
+        run: |
+          mkdir -p dist
+          jar="libtorrent4j-freebsd-$LT4J_VERSION.jar"
+          python3 -I packaging/natives/make-jar.py natives-out/freebsd-x86_64/libtorrent4j.so freebsd-x86_64 "dist/$jar"
+          (cd dist && sha256sum "$jar" | tee "$jar.sha256")
+          grep -E '^(os\.|libtorrent |SMOKE)' natives-out/freebsd-x86_64/java-smoke.txt || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libtorrent4j-freebsd-jar
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: freebsd-x86_64-logs
+          path: |
+            natives-out/freebsd-x86_64/*.txt
+            natives-out/freebsd-x86_64/*.log
+          if-no-files-found: ignore
+
+  hurd-x86_64:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com' && inputs.targets != 'freebsd'
+    runs-on: ubuntu-24.04
+    # A single-CPU guest plus the Hurd's slow I/O: allow the full 6 h GitHub limit.
+    timeout-minutes: 360
+    env:
+      HURD_IMAGE: ${{ inputs.hurd_image }}
+      HURD_MEM: ${{ inputs.hurd_mem }}
+      HURD_CPUS: ${{ inputs.hurd_cpus }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub's Linux runners expose /dev/kvm; this documented udev rule makes it usable.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Install QEMU and disk tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils parted fdisk e2fsprogs
+          echo "HURD_DIR=$RUNNER_TEMP/hurd" >> "$GITHUB_ENV"
+      - name: Cache Hurd image
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/hurd/${{ inputs.hurd_image }}
+          key: hurd-image-${{ inputs.hurd_image }}
+      - name: Fetch image and verify it against SHA512SUMS
+        run: bash packaging/natives/hurd-vm.sh fetch
+      - name: Unpack, grow the disk, install an SSH key
+        run: bash packaging/natives/hurd-vm.sh prepare
+      # Clone on the host (fast network) and copy it in; the guest still checks the commits.
+      - name: Clone libtorrent4j ${{ env.LT4J_VERSION }} with submodules
+        run: |
+          git clone --depth 1 --branch "v$LT4J_VERSION" --recurse-submodules --shallow-submodules \
+            https://github.com/aldenml/libtorrent4j.git "$RUNNER_TEMP/libtorrent4j"
+          tar -czf "$RUNNER_TEMP/libtorrent4j-src.tgz" -C "$RUNNER_TEMP" libtorrent4j
+      - name: Boot Debian GNU/Hurd
+        run: |
+          bash packaging/natives/hurd-vm.sh boot
+          bash packaging/natives/hurd-vm.sh wait
+      - name: Install build dependencies in the guest
+        timeout-minutes: 90
+        run: |
+          bash packaging/natives/hurd-vm.sh ssh 'mkdir -p /root/w'
+          bash packaging/natives/hurd-vm.sh put packaging/natives/hurd-provision.sh /root/
+          bash packaging/natives/hurd-vm.sh run-detached 'sh /root/hurd-provision.sh'
+      - name: Build, strip and smoke-test in the guest
+        timeout-minutes: 300
+        run: |
+          bash packaging/natives/hurd-vm.sh put "$RUNNER_TEMP/libtorrent4j-src.tgz" \
+            "desktop/lib/libtorrent4j-$LT4J_VERSION.jar" /root/w/
+          bash packaging/natives/hurd-vm.sh put -r packaging/natives /root/w/
+          bash packaging/natives/hurd-vm.sh ssh 'cd /root/w && tar --no-same-owner -xzf libtorrent4j-src.tgz'
+          # webtorrent=OFF: libdatachannel's usrsctp has no GNU/Hurd port (it stops at
+          # "Unknown platform"). The JNI layer has no WebRTC entry points, so the exported
+          # JNI surface is unchanged (the build script checks it against upstream's).
+          bash packaging/natives/hurd-vm.sh run-detached \
+            "cd /root/w && WEBTORRENT=OFF WORK=/root/w API_JAR=/root/w/libtorrent4j-$LT4J_VERSION.jar JAVA=\$(cat /root/java-path 2>/dev/null || echo none) sh natives/build-libtorrent4j.sh hurd-x86_64"
+      - name: Copy results out of the guest
+        if: always()
+        run: |
+          mkdir -p natives-out
+          bash packaging/natives/hurd-vm.sh get /root/w/natives-out/hurd-x86_64 natives-out/ || true
+          ls -l natives-out/hurd-x86_64 || true
+      - name: Save the guest screen
+        if: failure()
+        run: bash packaging/natives/hurd-vm.sh screendump "$HURD_DIR/screen.ppm" || true
+      - name: Shut the guest down
+        if: always()
+        run: bash packaging/natives/hurd-vm.sh stop || true
+      - name: Package jar
+        run: |
+          mkdir -p dist
+          jar="libtorrent4j-hurd-$LT4J_VERSION.jar"
+          python3 -I packaging/natives/make-jar.py natives-out/hurd-x86_64/libtorrent4j.so hurd-x86_64 "dist/$jar"
+          (cd dist && sha256sum "$jar" | tee "$jar.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libtorrent4j-hurd-jar
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: hurd-x86_64-logs
+          path: |
+            natives-out/hurd-x86_64/*.txt
+            natives-out/hurd-x86_64/*.log
+            ${{ runner.temp }}/hurd/serial.log
+            ${{ runner.temp }}/hurd/screen.ppm
+          if-no-files-found: ignore
+
+  checksums:
+    needs: [freebsd-x86_64, hurd-x86_64]
+    # Collect whatever was built, even if the other target failed or was not selected.
+    if: ${{ !cancelled() && github.server_url == 'https://github.com' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: libtorrent4j-*-jar
+          merge-multiple: true
+          path: dist
+      - name: Write SHA256SUMS
+        run: |
+          cd dist
+          rm -f ./*.sha256
+          ls ./*.jar
+          sha256sum ./*.jar | sed 's#  \./#  #' | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libtorrent4j-natives-${{ env.LT4J_VERSION }}
+          path: dist/
+          if-no-files-found: error

@@ -212,7 +212,7 @@ final class PluginSandbox {
 
   private static Map<String, String> childEnv(Spec spec) {
     Map<String, String> env = new LinkedHashMap<>();
-    env.put("PATH", "/usr/local/bin:/usr/bin:/bin" + (insideFlatpak() ? ":/app/bin" : ""));
+    env.put("PATH", "/usr/local/bin:/usr/bin:/bin" + (insideFlatpak() ? ":/app/bin" : "") + guixPath());
     env.put("LANG", "C.UTF-8");
     env.put("LC_ALL", "C.UTF-8");
     if (spec.home != null) env.put("HOME", spec.home.toString());
@@ -278,10 +278,46 @@ final class PluginSandbox {
     return out;
   }
 
+  /** GNU Guix: programs live in the read-only /gnu/store, reached through profile symlinks. */
+  static boolean isGuix() {
+    return Files.isDirectory(Path.of("/gnu/store"));
+  }
+
+  /** Guix profile bin folders for the sandboxed PATH (empty elsewhere). */
+  private static String guixPath() {
+    if (!isGuix()) return "";
+    StringBuilder sb = new StringBuilder();
+    for (Path p : guixProfiles()) sb.append(':').append(p.resolve("bin"));
+    return sb.toString();
+  }
+
+  /** The user's and the system's Guix profiles: symlinks into /gnu/store. */
+  private static List<Path> guixProfiles() {
+    List<Path> out = new ArrayList<>();
+    String home = System.getProperty("user.home", "");
+    for (Path p : List.of(Path.of(home, ".guix-profile"), Path.of(home, ".guix-home", "profile"),
+        Path.of("/run/current-system/profile"))) {
+      if (Files.exists(p)) out.add(p);
+    }
+    return out;
+  }
+
   private static List<String> bwrapBaseArgs() {
     List<String> a = new ArrayList<>(List.of(
         "--unshare-all", "--share-net", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
-        "--ro-bind", "/usr", "/usr"));
+        "--ro-bind-try", "/usr", "/usr"));
+    if (isGuix()) {
+      // The whole store is world-readable and immutable (no user data): bind it read-only, plus the profile links
+      // and /run/current-system, so add-ons find python3, certificates and libraries the Guix way.
+      a.addAll(List.of("--ro-bind", "/gnu/store", "/gnu/store",
+          "--ro-bind-try", "/run/current-system", "/run/current-system"));
+      for (Path p : guixProfiles()) {
+        if (p.startsWith("/run/")) continue;
+        a.add("--ro-bind-try");
+        a.add(p.toString());
+        a.add(p.toString());
+      }
+    }
     // /bin, /lib … are symlinks into /usr on merged-/usr systems, real directories elsewhere.
     for (String d : List.of("/bin", "/sbin", "/lib", "/lib64", "/lib32", "/libx32")) {
       Path p = Path.of(d);
@@ -330,7 +366,21 @@ final class PluginSandbox {
     for (String c : List.of("/usr/bin/bwrap", "/usr/local/bin/bwrap", "/bin/bwrap")) {
       if (Files.isExecutable(Path.of(c))) return c;
     }
-    return null;
+    return Platform.which("bwrap"); // Guix, Nix and other non-FHS systems: from the user's profile
+  }
+
+  /** A "true" program that exists inside the sandbox (FHS path, else the store copy on Guix). */
+  private static String trueBinary() {
+    if (Files.isExecutable(Path.of("/usr/bin/true"))) return "/usr/bin/true";
+    if (Files.isExecutable(Path.of("/bin/true"))) return "/bin/true";
+    String t = Platform.which("true");
+    if (t != null) {
+      try {
+        return Path.of(t).toRealPath().toString();
+      } catch (IOException ignored) {
+      }
+    }
+    return "/bin/true";
   }
 
   /** Null when bubblewrap works (unprivileged user namespaces may be disabled, e.g. by AppArmor). */
@@ -339,7 +389,7 @@ final class PluginSandbox {
     cmd.add(bwrap);
     cmd.addAll(bwrapBaseArgs());
     cmd.add("--");
-    cmd.add(Files.isExecutable(Path.of("/usr/bin/true")) ? "/usr/bin/true" : "/bin/true");
+    cmd.add(trueBinary());
     return runProbe(cmd, "bubblewrap");
   }
 

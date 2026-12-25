@@ -1,0 +1,33 @@
+{
+  "name": "cosmistream-tv",
+  "version": "0.6.0",
+  "description": "CosmiStream for Samsung Tizen and LG webOS TVs (also a TizenBrew app module)",
+  "license": "GPL-3.0-or-later",
+  "private": false,
+  "packageType": "app",
+  "appName": "CosmiStream",
+  "appPath": "src/index.html",
+  "keys": [
+    "MediaPlayPause",
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaFastForward",
+    "MediaRewind",
+    "MediaTrackNext",
+    "MediaTrackPrevious",
+    "ColorF0Red",
+    "ColorF1Green",
+    "ColorF2Yellow",
+    "ColorF3Blue",
+    "ChannelUp",
+    "ChannelDown"
+  ],
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "./build.sh"
+  }
+}

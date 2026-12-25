@@ -410,11 +410,11 @@ final class DownloadsUi {
         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
           Desktop.getDesktop().open(dir.toFile());
         } else {
-          new ProcessBuilder("xdg-open", dir.toAbsolutePath().toString()).redirectErrorStream(true).start();
+          Platform.open(dir.toAbsolutePath().toString());
         }
       } catch (Exception ex) {
         try {
-          new ProcessBuilder("xdg-open", dir.toAbsolutePath().toString()).redirectErrorStream(true).start();
+          Platform.open(dir.toAbsolutePath().toString());
         } catch (Exception ignored) {}
       }
     }, "cosmistream-open-folder");

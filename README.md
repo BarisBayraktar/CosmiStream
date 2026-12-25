@@ -8,7 +8,9 @@
 
 [![Get it on Obtainium](docs/assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.cosmistream.android%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmiStream%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmiStream%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) [![Get it on Barış' F-Droid Repo](docs/assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
 
-CosmiStream is a libre (GPLv3+), privacy-first media center for **GNU/Linux**, **Android** and **Android TV**.
+CosmiStream is a libre (GPLv3+), privacy-first media center for **GNU/Linux**, **Android** and **Android TV**, with
+experimental builds for **Windows**, **macOS**, the **BSDs** (FreeBSD, OpenBSD, NetBSD, DragonFly BSD),
+**GNU/Hurd** and **Samsung (Tizen) / LG (webOS) smart TVs**.
 It brings your add-on streams, torrents, your own Jellyfin / Emby / Silo server, local files, Live TV and official YouTube
 content together in one player — with Trakt, FOSS & cloud watch trackers, a release calendar, 10-foot TV UI on
 both Android TV and PC, and Watch Together, without ads, analytics, accounts or Google services.
@@ -52,7 +54,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling, torrent peer
   health, **18 GLSL upscaling & sharpening presets** (NVIDIA NIS, ArtCNN neural upscaling, Sony Reality Creation
   XR-style, AMD CAS, Anime4K v4, FSRCNNX) on both Desktop and Android, and an optional **VapourSynth / NVIDIA
-  RTX VSR (`.vpy`)** filter hook on Linux.
+  RTX VSR (`.vpy`)** filter hook on GNU/Linux.
 - **Sync & Trackers:** unified **Settings → Trackers** combining Trakt (scrobbling, full watch history right
   in Library, two-way watchlist and Up next) with FOSS self-hosted trackers (**MediaTracker**, **Ryot**,
   **Yamtrack**, **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**,
@@ -84,6 +86,12 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - Android APKs per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and a universal APK,
   - `CosmiStream-x86_64.AppImage` for GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, a Flatpak bundle,
+  - `CosmiStream-<version>-windows-x86_64.msi` (installer) and `…-windows-x86_64.zip` (portable) for Windows 10/11,
+  - `CosmiStream-<version>-macos-arm64.dmg` for macOS on Apple Silicon,
+  - `CosmiStream-<version>-unix-portable.tar.gz` for FreeBSD, OpenBSD, NetBSD, DragonFly BSD and GNU/Hurd,
+  - `CosmiStream-Libre-<version>-portable.tar.gz`, the [FSDG libre edition](#cosmistream-libre-fsdg) for
+    GNU/Linux-libre and GNU/Hurd,
+  - `CosmiStream-<version>.wgt` (Samsung Tizen) and `app.cosmistream.tv_<version>_all.ipk` (LG webOS),
   - `cosmistream-notifier.jar`, the optional [self-hosted notifier](#self-hosted-notifier-new-episodes--releases).
 
 ### GNU/Linux requirements
@@ -106,6 +114,93 @@ chmod +x CosmiStream-x86_64.AppImage && ./CosmiStream-x86_64.AppImage
 # or
 flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream.CosmiStream
 ```
+
+### Windows (experimental)
+
+The installer and the portable zip include their own Java runtime, **mpv** and **yt-dlp**; nothing else is needed.
+mpv plays inside the CosmiStream window. Settings live in `%APPDATA%\CosmiStream`, caches in
+`%LOCALAPPDATA%\cosmistream`. The VLC engine isn't available on Windows (VLC's remote control there has no local
+socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
+
+### macOS (experimental)
+
+The `.dmg` is built for Apple Silicon and includes Java and yt-dlp. Install mpv with Homebrew
+(`brew install mpv`) or MacPorts. mpv plays in its own window, with the CosmiStream controls working as a remote.
+The app is ad-hoc signed, not notarized: the first time, right-click it in Finder and choose *Open*. Torrent
+streaming needs Apple Silicon (libtorrent4j has no Intel macOS build). Settings live in
+`~/Library/Application Support/CosmiStream`.
+
+### BSD and GNU/Hurd (experimental)
+
+`CosmiStream-<version>-unix-portable.tar.gz` runs on the system's Java 17+ and mpv:
+
+| System | Install the requirements |
+| --- | --- |
+| FreeBSD / DragonFly BSD | `pkg install openjdk17 mpv yt-dlp` |
+| OpenBSD | `pkg_add jdk mpv yt-dlp` |
+| NetBSD | `pkgin install openjdk17 mpv yt-dlp` |
+| GNU/Hurd (Debian) | `apt install openjdk-17-jre mpv yt-dlp` |
+
+```sh
+tar -xzf CosmiStream-<version>-unix-portable.tar.gz && cd CosmiStream-<version>
+./bin/cosmistream            # run in place
+./install.sh                 # or install into ~/.local (PREFIX=/usr/local ./install.sh as root)
+```
+
+These are X11 desktops, so mpv plays inside the CosmiStream window, as on GNU/Linux. Torrent streaming on FreeBSD
+uses CosmiStream's own libtorrent build (`.github/workflows/natives.yml`); upstream libtorrent4j has no build for
+it, nor for OpenBSD, NetBSD or DragonFly BSD, where everything except torrent sources works.
+
+**GNU/Hurd** has no OpenJDK port yet (the last one was an experimental OpenJDK 7 for 32-bit Hurd), so the desktop
+app can't run there. Instead, `./bin/cosmistream` opens the **CosmiStream web app** (the TV app, which works in
+desktop browsers too) in Firefox (`apt install firefox-esr`). It browses catalogs and plays add-on and direct
+streams by itself; for torrents and CloudStream / Kodi plugins, run CosmiStream on another computer, turn on
+**Settings → Streaming → TV app** there, and enter its address and PIN in the web app's **Settings → CosmiStream
+server**. Any system can open the web app with `./bin/cosmistream --web`. The libtorrent build for the Hurd
+(`natives.yml`, with `packaging/natives/hurd-libtorrent-routes.patch`) is ready for when Java arrives.
+
+### CosmiStream Libre (FSDG)
+
+CosmiStream is free software (GPL-3.0-or-later) everywhere. **CosmiStream Libre** additionally follows the GNU
+[Free System Distribution Guidelines](https://www.gnu.org/distros/free-system-distribution-guidelines.html), for
+FSF-endorsed distributions on **GNU/Linux-libre** (GNU Guix, Trisquel, Parabola, PureOS…) and on **GNU/Hurd**: it
+never offers, recommends or installs nonfree software. Compared with the regular build it leaves out:
+
+- CloudStream plugin repositories and Kodi add-on repositories / zips (third-party code of unknown or nonfree
+  licence),
+- UMedia (not free software) and the NVIDIA RTX VSR preset (needs NVIDIA's nonfree driver); the VapourSynth hook
+  stays,
+- Chrome, Edge and Vivaldi for the Cloudflare check (only Chromium / ungoogled-chromium),
+- the self-updater and the yt-dlp binary download: your distribution builds and updates everything from source.
+
+Network services (Stremio add-ons, Trakt and other trackers, Jellyfin, OpenSubtitles) are not software running on
+your computer and stay available. Torrent streaming uses libtorrent4j (MIT) with libtorrent (BSD-3), both free.
+
+**GNU Guix** builds all of it from source, libtorrent and libtorrent4j included, with [`guix.scm`](guix.scm):
+
+```sh
+guix build -f guix.scm                     # GNU/Linux-libre
+guix shell -f guix.scm -- cosmistream      # run it
+guix shell -D -f guix.scm                  # development environment
+```
+
+On GNU/Hurd, where Guix has no OpenJDK, `cosmistream-libre-web` (also in `guix.scm`) installs the web app with a
+`cosmistream-web` launcher for GNU IceCat or Firefox.
+
+On other free distributions, use `CosmiStream-Libre-<version>-portable.tar.gz` like the portable tarball above
+(Trisquel / PureOS: `sudo apt install openjdk-17-jre mpv yt-dlp bubblewrap`; Parabola:
+`sudo pacman -S jre17-openjdk mpv yt-dlp bubblewrap`). Any build starts as Libre with `-Dcosmistream.libre=true` or
+`COSMISTREAM_LIBRE=1`. On Guix, add-ons run in the bubblewrap sandbox with read-only access to `/gnu/store`.
+
+### Smart TVs: Samsung Tizen and LG webOS (experimental)
+
+`tv-app/` is a separate web app for TVs that can't run Android apps. On its own it browses catalogs, Stremio add-ons
+and direct / debrid streams. Point it at CosmiStream on your PC (Settings → CosmiStream server) to also play
+torrents, CloudStream and Kodi sources, the same way Stremio's TV apps use a streaming server. See
+[`tv-app/README.md`](tv-app/README.md) for installing with TizenBrew or the Tizen CLI (Samsung) and Developer Mode
+or Homebrew Channel (LG).
+
+### Updates
 
 The desktop app checks CodeFloe for updates on start (Settings → About). The AppImage updates itself in place;
 the Flatpak downloads and installs the new bundle. Since 0.3.7 an update is only installed after its
@@ -429,7 +524,7 @@ UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Str
 
 ## Building from source
 
-### Desktop (GNU/Linux)
+### Desktop (GNU/Linux; the same jar runs on every desktop system)
 
 Needs **JDK 17+** and **Gradle** (for the shared `:core` module):
 
@@ -443,6 +538,10 @@ jar --create --main-class app.cosmistream.CosmiStream --file dist/CosmiStream.Ap
 packaging/prepare-appdir.sh
 dist/CosmiStream.AppDir/AppRun
 ```
+
+For the other systems, copy the jar into `dist/desktop-jars/` and run `packaging/build-jpackage.sh windows` (on
+Windows, with JDK 17+ and 7-Zip) or `packaging/build-jpackage.sh macos` (on macOS), or `packaging/build-portable.sh`
+for the BSD / GNU/Hurd tarball. `packaging/natives/README.md` explains the FreeBSD and GNU/Hurd libtorrent builds.
 
 `desktop/cloudstream-bridge/build.sh` builds the small adapter jar that lets the desktop app run CloudStream `.cs3`
 plugins (their own search, episode lookup, `loadLinks` and extractors), so their streams play directly in the
@@ -499,7 +598,8 @@ hosts, and `/test` is rate-limited. See
 ## Automated builds and releases
 
 `.github/workflows/build.yml` builds R8-minified Android release APKs (one per ABI plus a universal APK), a
-GNU/Linux AppImage, a Flatpak bundle and the notifier jar (plus a container-image smoke build) on pushes and pull
+GNU/Linux AppImage, a Flatpak bundle, the Windows installer and zip, the macOS disk image, the BSD / GNU/Hurd
+portable tarball, the Tizen and webOS TV packages and the notifier jar (plus a container-image smoke build) on pushes and pull
 requests. In CI, set the repository secrets `COSMISTREAM_KEYSTORE_B64` (base64 keystore) and the three signing
 secrets above; the R8 mapping file is uploaded as an artifact for deobfuscating crash traces. All actions are pinned
 to commit SHAs, and appimagetool and the AppImage runtime are pinned and checksum-verified.
@@ -521,10 +621,12 @@ release-signing secrets are missing, so debug-signed APKs never reach CodeFloe.
 | Path | What it is |
 | --- | --- |
 | `core/` | Kotlin Multiplatform shared logic: providers, metadata, skip / Up Next, playback models, updater |
-| `desktop/` | GNU/Linux desktop app (Java Swing, X11/XWayland embedded & native Wayland mpv over JSON IPC, libtorrent4j) |
+| `desktop/` | Desktop app for GNU/Linux, Windows, macOS, the BSDs and GNU/Hurd (Java Swing, embedded or native-window mpv over JSON IPC, libtorrent4j) |
+| `tv-app/` | Samsung Tizen / LG webOS TV web app |
 | `android-app/` | Android and Android TV app |
 | `notifier/` | Optional self-hosted UnifiedPush notifier |
-| `packaging/` | AppImage, Flatpak, desktop entry, AppStream metadata, release scripts |
+| `packaging/` | AppImage, Flatpak, Windows / macOS (jpackage), portable BSD / GNU/Hurd and Libre tarballs, libtorrent natives, AppStream metadata, release scripts |
+| `guix.scm` | GNU Guix packages: CosmiStream Libre (built from source, GNU/Linux-libre) and its web app (GNU/Hurd) |
 | `fastlane/` | F-Droid / store metadata and changelogs |
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): architecture overview

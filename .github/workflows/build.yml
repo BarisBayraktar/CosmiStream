@@ -90,7 +90,7 @@ jobs:
       - name: Bundle minimal Java 17 runtime for AppImage
         run: |
           jlink \
-            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.httpserver \
             --strip-debug \
             --no-man-pages \
             --no-header-files \
@@ -98,6 +98,17 @@ jobs:
             --output dist/CosmiStream.AppDir/usr/jre
       - name: Assemble AppDir
         run: packaging/prepare-appdir.sh
+      # The same jar runs on every desktop system: hand it to the Windows / macOS / portable jobs.
+      - name: Collect the desktop jars
+        run: |
+          rm -rf dist/desktop-jars && mkdir -p dist/desktop-jars
+          cp dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar dist/desktop-jars/
+          cp core/build/libs/*.jar dist/desktop-jars/ 2>/dev/null || true
+          cp desktop/lib/libtorrent4j-2.1.0-35.jar dist/desktop-jars/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-desktop-jars
+          path: dist/desktop-jars/*.jar
       - name: Build AppImage (FUSE3 static runtime)
         env:
           # Pinned releases, verified by SHA-256 (matches the digests GitHub publishes for these assets).
@@ -163,9 +174,132 @@ jobs:
           name: CosmiStream-Notifier
           path: notifier/build/libs/cosmistream-notifier.jar
 
-  release:
+  tv:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Uses the runner's preinstalled Node.js for `node --check` and the pinned @webos-tools/cli (ares-package).
+      - name: Check the TV app's JavaScript
+        run: |
+          node --version
+          find tv-app/src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Build the Tizen .wgt and webOS .ipk
+        run: REQUIRE_IPK=1 tv-app/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-TV-Tizen
+          path: tv-app/dist/*.wgt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-TV-webOS
+          path: tv-app/dist/*.ipk
+
+  # FreeBSD and GNU/Hurd libtorrent4j natives, built from source in VMs (hours): on release tags only.
+  natives:
     if: github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
-    needs: [apk, linux, notifier]
+    uses: ./.github/workflows/natives.yml
+    permissions:
+      contents: read
+
+  portable:
+    # The BSD / GNU/Hurd tarballs (regular and the FSDG Libre edition), with the FreeBSD and Hurd torrent natives
+    # when the natives jobs built them (always on GNU/Linux x86_64).
+    if: ${{ !cancelled() && github.server_url == 'https://github.com' && needs.linux.result == 'success' }}
+    needs: [linux, natives]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-desktop-jars
+          path: dist/desktop-jars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: libtorrent4j-freebsd-jar
+          path: desktop/lib
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: libtorrent4j-hurd-jar
+          path: desktop/lib
+      - name: Build the portable tarballs (regular and Libre)
+        run: |
+          ls -la desktop/lib
+          packaging/build-portable.sh
+          LIBRE=1 packaging/build-portable.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-Portable
+          path: dist/*portable.tar.gz
+      # The natives on their own, for packagers (and the next commit into desktop/lib).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-libtorrent4j-natives
+          path: |
+            desktop/lib/libtorrent4j-freebsd-*.jar
+            desktop/lib/libtorrent4j-hurd-*.jar
+          if-no-files-found: ignore
+
+  windows:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
+    needs: [linux]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-desktop-jars
+          path: dist/desktop-jars
+      # Pinned mpv, yt-dlp and libtorrent4j (Windows native) downloads, SHA-256 checked by the script.
+      - name: Build the Windows installer (.msi) and portable zip
+        run: packaging/build-jpackage.sh windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-Windows
+          path: |
+            dist/*-windows-x86_64.zip
+            dist/*-windows-x86_64.msi
+
+  macos:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
+    needs: [linux]
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-desktop-jars
+          path: dist/desktop-jars
+      - name: Build the macOS disk image (Apple Silicon)
+        run: packaging/build-jpackage.sh macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-macOS
+          path: dist/*-macos-arm64.dmg
+
+  release:
+    # Android, GNU/Linux and the notifier are required. The newer Windows, macOS and TV packages are attached when
+    # their jobs succeed, so a failure there never blocks a release.
+    if: >-
+      ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+      && needs.apk.result == 'success' && needs.linux.result == 'success' && needs.notifier.result == 'success' }}
+    needs: [apk, linux, notifier, windows, macos, tv, natives, portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -190,8 +324,15 @@ jobs:
           trap 'rm -f "$key"' EXIT
           (umask 077 && printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key")
           cd artifacts
-          # Every released file (the R8 mapping is not released). An unmatched glob makes sha256sum fail.
-          ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar | LC_ALL=C sort > "$RUNNER_TEMP/released.txt"
+          # Every released file (the R8 mapping is not released). The required ones must exist (an unmatched glob
+          # makes ls fail); the optional platform packages are included when their jobs built them.
+          ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar > "$RUNNER_TEMP/required.txt"
+          shopt -s nullglob
+          optional=(*-windows-x86_64.zip *-windows-x86_64.msi *-macos-arm64.dmg *portable.tar.gz *.wgt *.ipk \
+            libtorrent4j-freebsd-*.jar libtorrent4j-hurd-*.jar)
+          shopt -u nullglob
+          { cat "$RUNNER_TEMP/required.txt"; printf '%s\n' "${optional[@]}"; } | grep -v '^$' | LC_ALL=C sort \
+            > "$RUNNER_TEMP/released.txt"
           tr '\n' '\0' < "$RUNNER_TEMP/released.txt" | xargs -0 sha256sum -- > SHA256SUMS
           openssl pkeyutl -sign -inkey "$key" -rawin -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
           rm -f "$key"
@@ -216,6 +357,14 @@ jobs:
             artifacts/*.apk
             artifacts/*.AppImage
             artifacts/*.flatpak
+            artifacts/*-windows-x86_64.zip
+            artifacts/*-windows-x86_64.msi
+            artifacts/*-macos-arm64.dmg
+            artifacts/*portable.tar.gz
+            artifacts/*.wgt
+            artifacts/*.ipk
+            artifacts/libtorrent4j-freebsd-*.jar
+            artifacts/libtorrent4j-hurd-*.jar
             artifacts/cosmistream-notifier.jar
             artifacts/SHA256SUMS
             artifacts/SHA256SUMS.sig
@@ -256,10 +405,20 @@ jobs:
             artifacts/SHA256SUMS.sig
           # Link the large universal and x86/x86_64 APKs as external assets pointing to the GitHub Release
           # (0 B of CodeFloe attachment quota, while keeping every APK listed natively in CodeFloe).
+          # The Windows, macOS, portable (BSD / GNU/Hurd / Libre) and TV packages are linked the same way.
+          shopt -s nullglob # optional platform packages may be missing (see the release job's condition)
           src/packaging/forgejo-release.sh link "$TAG" "$GITHUB_DL_BASE/$TAG" \
             artifacts/*universal*.apk \
-            artifacts/*x86*.apk
+            artifacts/*x86*.apk \
+            artifacts/*-windows-x86_64.zip \
+            artifacts/*-windows-x86_64.msi \
+            artifacts/*-macos-arm64.dmg \
+            artifacts/*portable.tar.gz \
+            artifacts/*.wgt \
+            artifacts/*.ipk \
+            artifacts/libtorrent4j-freebsd-*.jar \
+            artifacts/libtorrent4j-hurd-*.jar
           # Keep the latest 3 releases hosted directly on CodeFloe and convert older releases (plus pre-releases
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
-          EXTERNAL_ASSET_REGEX='(universal|x86).*\.apk$' \
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3

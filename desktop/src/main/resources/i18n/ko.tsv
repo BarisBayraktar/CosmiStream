@@ -474,7 +474,7 @@ Custom max connections	사용자 지정 최대 연결 수
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	사용자 지정 스크로블 웹훅  ·  FOSS / 자체 호스팅
 Custom Stream (%s)	사용자 지정 스트림 (%s)
 Custom Themes	사용자 지정 테마
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	사용자 지정 VapourSynth / NVIDIA RTX VSR (Linux)
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	사용자 지정 VapourSynth / NVIDIA RTX VSR (GNU/Linux)
 Customize your profile identity, avatar picture and accent colour	프로필 정보, 아바타 사진, 강조 색상 사용자 지정
 Data Folder	데이터 폴더
 Decode / hardware pipeline override for incompatible or high-bitrate streams	호환되지 않거나 비트레이트가 높은 스트림을 위한 디코딩 / 하드웨어 파이프라인 재정의

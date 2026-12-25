@@ -32,7 +32,7 @@ final class MpvOptions {
       if (vapourSynthSupported != null) return vapourSynthSupported;
       boolean ok = false;
       try {
-        Process p = new ProcessBuilder("mpv", "--no-config", "--vf=help").redirectErrorStream(true).start();
+        Process p = new ProcessBuilder(Platform.exe("mpv"), "--no-config", "--vf=help").redirectErrorStream(true).start();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
           String line;
           while ((line = r.readLine()) != null) {
@@ -49,7 +49,8 @@ final class MpvOptions {
   /** {@code args} without the options this mpv doesn't support; everything after a bare {@code --} is kept. */
   static List<String> filter(List<String> args) {
     String bin = args.isEmpty() ? "mpv" : args.get(0);
-    Set<String> names = "mpv".equals(bin) ? knownOptions() : OTHER_ENGINES.computeIfAbsent(bin, MpvOptions::probe);
+    String base = java.nio.file.Paths.get(bin).getFileName().toString().replaceFirst("(?i)\\.exe$", "");
+    Set<String> names = "mpv".equals(base) ? knownOptions() : OTHER_ENGINES.computeIfAbsent(bin, MpvOptions::probe);
     if (names.isEmpty()) return args;
     List<String> out = new ArrayList<>(args.size());
     boolean positional = false;
@@ -90,7 +91,7 @@ final class MpvOptions {
   private static Set<String> probe(String binary) {
     Set<String> names = new HashSet<>();
     try {
-      Process p = new ProcessBuilder(binary, "--no-config", "--list-options").redirectErrorStream(true).start();
+      Process p = new ProcessBuilder(Platform.exe(binary), "--no-config", "--list-options").redirectErrorStream(true).start();
       try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
         names = parse(r.lines().toList());
       }

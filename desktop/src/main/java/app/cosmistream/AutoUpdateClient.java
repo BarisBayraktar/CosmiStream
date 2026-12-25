@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.5.3";
+  static final String CURRENT_VERSION = "0.6.0";
   static final String RELEASES_API_URL =
       // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
       // tag_name and asset URLs in the response all belong to that one release.
@@ -446,15 +446,7 @@ final class AutoUpdateClient {
 
   /** Opens a local file (e.g. a {@code .flatpak} bundle in Software Center / Discover). */
   static boolean openFile(Path file) {
-    try {
-      new ProcessBuilder("xdg-open", file.toAbsolutePath().toString())
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .redirectError(ProcessBuilder.Redirect.DISCARD)
-          .start();
-      return true;
-    } catch (IOException ignored) {
-      return false;
-    }
+    return Platform.open(file.toAbsolutePath().toString());
   }
 
   static void openUrl(String url) {
@@ -465,12 +457,7 @@ final class AutoUpdateClient {
         return;
       }
     } catch (Exception ignored) {}
-    try {
-      new ProcessBuilder("xdg-open", url)
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .redirectError(ProcessBuilder.Redirect.DISCARD)
-          .start();
-    } catch (IOException ignored) {}
+    Platform.open(url);
   }
 
   /** SemVer 2.0 precedence, including pre-release identifiers (0.1.0-alpha < 0.1.0-alpha.1 < 0.1.0). */

@@ -1,0 +1,328 @@
+/*
+ * CosmiStream TV - data sources: Cinemeta catalogs and metadata, Stremio add-ons (streams, subtitles) and the
+ * CosmiStream desktop app on the LAN (sources, torrents, plugins).
+ * GPL-3.0-or-later.
+ */
+(function () {
+  var CINEMETA = 'https://v3-cinemeta.strem.io';
+  var SERVER_PORT = 11475;
+
+  // ---- Cinemeta ---------------------------------------------------------------------------------------------
+
+  var cache = {};
+  function cached(key, loader) {
+    if (!cache[key]) {
+      cache[key] = loader().catch(function (e) { delete cache[key]; throw e; });
+    }
+    return cache[key];
+  }
+
+  var cinemeta = {
+    /** Catalog items; genre optional ("Documentary"). */
+    catalog: function (type, genre) {
+      var url = CINEMETA + '/catalog/' + type + '/top' + (genre ? '/genre=' + encodeURIComponent(genre) : '') + '.json';
+      return cached(url, function () {
+        return CS.fetchJson(url).then(function (j) { return (j && j.metas) || []; });
+      });
+    },
+    search: function (type, query) {
+      var url = CINEMETA + '/catalog/' + type + '/top/search=' + encodeURIComponent(query) + '.json';
+      return cached(url, function () {
+        return CS.fetchJson(url).then(function (j) { return (j && j.metas) || []; });
+      });
+    },
+    meta: function (type, id) {
+      var url = CINEMETA + '/meta/' + type + '/' + encodeURIComponent(id) + '.json';
+      return cached(url, function () {
+        return CS.fetchJson(url).then(function (j) {
+          if (!j || !j.meta) throw new Error('No metadata for ' + id);
+          return j.meta;
+        });
+      });
+    }
+  };
+
+  // ---- Stremio add-ons --------------------------------------------------------------------------------------
+
+  /** "stremio://host/manifest.json" or a bare host -> https URL ending in /manifest.json. */
+  function normalizeAddonUrl(raw) {
+    var u = String(raw || '').trim();
+    if (!u) return '';
+    u = u.replace(/^stremio:\/\//i, 'https://');
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    if (!/\/manifest\.json(\?.*)?$/i.test(u)) u = u.replace(/\/+$/, '') + '/manifest.json';
+    return u;
+  }
+
+  function addonBase(url) { return url.replace(/\/manifest\.json(\?.*)?$/i, ''); }
+
+  /** True when the manifest offers resource for this type and id. */
+  function supports(manifest, resource, type, id) {
+    if (!manifest || !Array.isArray(manifest.resources)) return false;
+    var types = manifest.types || [];
+    var prefixes = manifest.idPrefixes;
+    var ok = manifest.resources.some(function (r) {
+      if (typeof r === 'string') return r === resource;
+      if (!r || r.name !== resource) return false;
+      if (Array.isArray(r.types)) types = r.types;
+      if (Array.isArray(r.idPrefixes)) prefixes = r.idPrefixes;
+      return true;
+    });
+    if (!ok) return false;
+    if (types.length && types.indexOf(type) < 0) return false;
+    if (Array.isArray(prefixes) && prefixes.length && !prefixes.some(function (p) { return id.indexOf(p) === 0; })) return false;
+    return true;
+  }
+
+  async function fetchManifest(url) {
+    var m = await CS.fetchJson(url, 15000);
+    if (!m || !m.id || !m.name) throw new Error('Not a Stremio add-on manifest');
+    // Keep only what the app needs.
+    return { id: m.id, name: m.name, version: m.version || '', description: m.description || '',
+      resources: m.resources || [], types: m.types || [], idPrefixes: m.idPrefixes || null };
+  }
+
+  /** The user's add-ons with manifests (fetched and stored once). */
+  async function installedAddons() {
+    var list = CS.store.addons();
+    var changed = false;
+    await Promise.all(list.map(async function (a) {
+      if (a.manifest) return;
+      try { a.manifest = await fetchManifest(a.url); changed = true; } catch (e) { CS.log('manifest failed', a.url, e.message); }
+    }));
+    if (changed) CS.store.saveAddons(list);
+    return list.filter(function (a) { return a.manifest; });
+  }
+
+  async function addAddon(raw) {
+    var url = normalizeAddonUrl(raw);
+    if (!url) throw new Error(CS.t('Enter an add-on URL'));
+    var list = CS.store.addons();
+    if (list.some(function (a) { return a.url === url; })) throw new Error(CS.t('This add-on is already installed'));
+    var manifest = await fetchManifest(url);
+    list.push({ url: url, manifest: manifest });
+    CS.store.saveAddons(list);
+    return manifest;
+  }
+
+  function removeAddon(url) {
+    CS.store.saveAddons(CS.store.addons().filter(function (a) { return a.url !== url; }));
+  }
+
+  /**
+   * Streams of every add-on for a video. onBatch(addon, streams) is called as each add-on answers, so the
+   * list fills progressively; resolves when all have answered or failed.
+   */
+  async function addonStreams(type, videoId, onBatch) {
+    var addons = (await installedAddons()).filter(function (a) { return supports(a.manifest, 'stream', type, videoId); });
+    await Promise.all(addons.map(async function (a) {
+      try {
+        var j = await CS.fetchJson(addonBase(a.url) + '/stream/' + type + '/' + videoId + '.json', 20000);
+        onBatch(a, (j && Array.isArray(j.streams)) ? j.streams : []);
+      } catch (e) {
+        CS.log('streams failed', a.manifest.name, e.message);
+        onBatch(a, [], e);
+      }
+    }));
+    return addons.length;
+  }
+
+  /** Subtitles of every add-on with the subtitles resource: [{lang, url, source}]. */
+  async function addonSubtitles(type, videoId) {
+    var addons = (await installedAddons()).filter(function (a) { return supports(a.manifest, 'subtitles', type, videoId); });
+    var out = [];
+    await Promise.all(addons.map(async function (a) {
+      try {
+        var j = await CS.fetchJson(addonBase(a.url) + '/subtitles/' + type + '/' + videoId + '.json', 15000);
+        ((j && j.subtitles) || []).forEach(function (s) {
+          if (s && s.url) out.push({ lang: s.lang || '', url: s.url, source: a.manifest.name });
+        });
+      } catch (e) {
+        CS.log('subtitles failed', a.manifest.name, e.message);
+      }
+    }));
+    return out;
+  }
+
+  // ---- CosmiStream desktop on the LAN -----------------------------------------------------------------------
+
+  var server = { base: '', info: null, connecting: null, listeners: [], pinListeners: [], needsPin: false };
+
+  /** "192.168.1.20" / "192.168.1.20:11475" / "http://pc:11475/" -> "http://192.168.1.20:11475". */
+  function normalizeServer(raw) {
+    var s = String(raw || '').trim().replace(/\/+$/, '');
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    var m = /^(https?:\/\/)([^\/:]+|\[[^\]]+\])(:\d+)?(\/.*)?$/i.exec(s);
+    if (!m) return '';
+    return m[1].toLowerCase() + m[2] + (m[3] || ':' + SERVER_PORT);
+  }
+
+  function hostOf(base) {
+    var m = /^https?:\/\/([^\/:]+|\[[^\]]+\])/i.exec(base || '');
+    return m ? m[1] : '';
+  }
+
+  function notify() { server.listeners.forEach(function (fn) { try { fn(server.info); } catch (e) { /* ignore */ } }); }
+
+  async function probe(base) {
+    var info = await CS.fetchJson(base + '/api/info', 4000);
+    if (!info || info.app !== 'CosmiStream') throw new Error(CS.t('Not a CosmiStream server'));
+    return info;
+  }
+
+  /** Connects to the given address (or the saved / last known one). Resolves to the info or null. */
+  function connect(raw) {
+    var settings = CS.store.settings();
+    var tries = [];
+    if (raw) tries.push(normalizeServer(raw));
+    else {
+      if (settings.server) tries.push(normalizeServer(settings.server));
+      if (settings.lastServerHost) tries.push(normalizeServer(settings.lastServerHost + ':' + SERVER_PORT));
+    }
+    tries = tries.filter(function (t, i) { return t && tries.indexOf(t) === i; });
+    if (!tries.length) return Promise.resolve(null);
+    server.connecting = (async function () {
+      var lastError = null;
+      for (var i = 0; i < tries.length; i++) {
+        try {
+          var info = await probe(tries[i]);
+          server.base = tries[i];
+          server.info = info;
+          server.needsPin = false;
+          CS.store.setSetting('lastServerHost', hostOf(tries[i]));
+          if (raw) CS.store.setSetting('server', tries[i].replace(/^http:\/\//, ''));
+          notify();
+          return info;
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      server.base = '';
+      server.info = null;
+      notify();
+      if (raw) throw lastError || new Error(CS.t('Could not reach the server'));
+      return null;
+    })();
+    var p = server.connecting;
+    p.then(function () { if (server.connecting === p) server.connecting = null; },
+      function () { if (server.connecting === p) server.connecting = null; });
+    return p;
+  }
+
+  function disconnect() {
+    server.base = '';
+    server.info = null;
+    CS.store.setSetting('server', '');
+    CS.store.setSetting('lastServerHost', '');
+    CS.store.setSetting('serverPin', '');
+    server.needsPin = false;
+    notify();
+  }
+
+  /** Waits for a running connection attempt, then reports whether a server is connected. */
+  async function serverReady() {
+    if (server.connecting) { try { await server.connecting; } catch (e) { /* not connected */ } }
+    return !!server.info;
+  }
+
+  /** Error raised on HTTP 401: the PIN shown on the PC is missing or wrong. */
+  function pinError(msg) {
+    var e = new Error(msg || CS.t('Enter the PIN shown on your PC'));
+    e.needsPin = true;
+    return e;
+  }
+
+  /** GET a server API path with the pairing PIN; maps 401 to a PIN error and {"error"} bodies to messages. */
+  async function serverGet(pathAndQuery, timeoutMs) {
+    if (!server.info) throw new Error(CS.t('Needs CosmiStream on your network'));
+    var pin = CS.store.settings().serverPin || '';
+    var headers = {};
+    if (pin) headers['X-CosmiStream-Pin'] = pin;
+    var res = await CS.withTimeout(fetch(server.base + pathAndQuery, { credentials: 'omit', headers: headers }),
+      timeoutMs || 15000, CS.t('CosmiStream'));
+    var body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    if (res.status === 401) {
+      server.needsPin = true;
+      notify();
+      var err = pinError(body && body.error ? body.error : null);
+      server.pinListeners.forEach(function (fn) { try { fn(err); } catch (x) { /* ignore */ } });
+      throw err;
+    }
+    if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+    server.needsPin = false;
+    return body;
+  }
+
+  function setPin(pin) {
+    CS.store.setSetting('serverPin', String(pin || '').replace(/\D/g, ''));
+    server.needsPin = false;
+    notify();
+  }
+
+  /**
+   * Sources the desktop app finds. meta: {title, year} (CloudStream plugins search by name). The desktop may take
+   * ~45 s while it asks every provider.
+   */
+  async function serverSources(type, id, season, episode, meta) {
+    if (!(await serverReady())) return [];
+    var q = 'type=' + encodeURIComponent(type) + '&id=' + encodeURIComponent(id);
+    if (season !== undefined && season !== null) q += '&season=' + encodeURIComponent(season) + '&episode=' + encodeURIComponent(episode);
+    if (meta && meta.title) q += '&title=' + encodeURIComponent(meta.title);
+    if (meta && meta.year) q += '&year=' + encodeURIComponent(meta.year);
+    var j = await serverGet('/api/sources?' + q, 75000);
+    return (j && Array.isArray(j.sources)) ? j.sources : [];
+  }
+
+  function checkPlay(j) {
+    if (!j || !j.url) throw new Error(CS.t('The server returned no stream'));
+    return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [] };
+  }
+
+  // A torrent's first play can take ~90 s (metadata and the first pieces).
+  var PLAY_TIMEOUT = 150000;
+
+  async function serverPlay(sourceId) {
+    return checkPlay(await serverGet('/api/play/' + encodeURIComponent(sourceId), PLAY_TIMEOUT));
+  }
+
+  async function serverTorrent(infoHash, fileIdx) {
+    var q = 'infoHash=' + encodeURIComponent(infoHash);
+    if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
+    return checkPlay(await serverGet('/api/torrent?' + q, PLAY_TIMEOUT));
+  }
+
+  CS.api = {
+    cinemeta: cinemeta,
+    addons: {
+      installed: installedAddons,
+      add: addAddon,
+      remove: removeAddon,
+      normalize: normalizeAddonUrl,
+      streams: addonStreams,
+      subtitles: addonSubtitles,
+      supports: supports
+    },
+    server: {
+      connect: connect,
+      disconnect: disconnect,
+      ready: serverReady,
+      info: function () { return server.info; },
+      base: function () { return server.base; },
+      isConnected: function () { return !!server.info; },
+      isConnecting: function () { return !!server.connecting; },
+      onChange: function (fn) { server.listeners.push(fn); },
+      offChange: function (fn) { server.listeners = server.listeners.filter(function (f) { return f !== fn; }); },
+      normalize: normalizeServer,
+      sources: serverSources,
+      play: serverPlay,
+      torrent: serverTorrent,
+      setPin: setPin,
+      pin: function () { return CS.store.settings().serverPin || ''; },
+      /** True when the server wants a PIN and none is saved, or the saved one was refused. */
+      needsPin: function () { return !!server.info && (server.needsPin || (!!server.info.token && !CS.store.settings().serverPin)); },
+      onPinNeeded: function (fn) { server.pinListeners.push(fn); }
+    }
+  };
+})();

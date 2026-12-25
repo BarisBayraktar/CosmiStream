@@ -75,20 +75,7 @@ final class YtDlp {
             + "\"sudo dnf install yt-dlp\", \"sudo pacman -S yt-dlp\") or install the official binary from Settings › YouTube.";
   }
 
-  static String onPath(String name) {
-    String path = System.getenv("PATH");
-    if (path == null) return null;
-    for (String dir : path.split(java.io.File.pathSeparator)) {
-      if (dir.isBlank()) continue;
-      try {
-        Path p = Paths.get(dir, name);
-        if (Files.isRegularFile(p) && Files.isExecutable(p)) return p.toString();
-      } catch (java.nio.file.InvalidPathException ignored) {
-        // odd PATH entry
-      }
-    }
-    return null;
-  }
+  static String onPath(String name) { return Platform.which(name); }
 
   /** Builds the full command line: executable, fixed safety options, then {@code args}. */
   static List<String> command(List<String> args) throws IOException {

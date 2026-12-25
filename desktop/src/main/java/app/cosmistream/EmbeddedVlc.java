@@ -147,7 +147,7 @@ final class EmbeddedVlc implements Closeable {
     List<List<String>> candidates = new ArrayList<>();
     for (String bin : binaries) {
       List<String> cmd = new ArrayList<>(args.size() + 1);
-      cmd.add(bin);
+      cmd.add(Platform.exe(bin));
       cmd.addAll(args);
       candidates.add(cmd);
     }

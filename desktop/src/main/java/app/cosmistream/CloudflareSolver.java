@@ -159,7 +159,35 @@ public final class CloudflareSolver {
     dirs.add("/usr/bin");
     dirs.add("/usr/local/bin");
     dirs.add("/opt/google/chrome");
+    // Windows and macOS install browsers in fixed app folders, not on PATH.
+    List<String> fixed = new ArrayList<>();
+    if (Platform.isWindows()) {
+      for (String env : new String[]{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"}) {
+        String b = System.getenv(env);
+        if (b == null) continue;
+        fixed.add(b + "\\Google\\Chrome\\Application\\chrome.exe");
+        fixed.add(b + "\\Microsoft\\Edge\\Application\\msedge.exe");
+        fixed.add(b + "\\BraveSoftware\\Brave-Browser\\Application\\brave.exe");
+        fixed.add(b + "\\Chromium\\Application\\chrome.exe");
+        fixed.add(b + "\\Vivaldi\\Application\\vivaldi.exe");
+      }
+    } else if (Platform.isMac()) {
+      fixed.add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+      fixed.add("/Applications/Chromium.app/Contents/MacOS/Chromium");
+      fixed.add("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser");
+      fixed.add("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+      fixed.add("/Applications/Vivaldi.app/Contents/MacOS/Vivaldi");
+    }
+    if (Libre.ENABLED) {
+      // Free browsers only (Chrome, Edge and Vivaldi are nonfree): see Libre.
+      names = new String[]{"chromium", "chromium-browser", "ungoogled-chromium"};
+      fixed.clear();
+    }
+    for (String f : fixed) if (Files.isRegularFile(Path.of(f))) return f;
+    if (Platform.isWindows()) dirs = new ArrayList<>(List.of((path == null ? "" : path).split(";")));
     for (String n : names) {
+      String w = Platform.isWindows() ? Platform.which(n) : null;
+      if (w != null) return w;
       for (String d : dirs) {
         if (d.isBlank()) continue;
         Path p = Path.of(d, n);

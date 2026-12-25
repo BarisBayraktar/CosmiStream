@@ -1,0 +1,475 @@
+/*
+ * CosmiStream TV - Player: HTML5 <video> (hls.js for .m3u8 where the TV has no native HLS), remote-friendly
+ * controls, audio / subtitle tracks, Stremio add-on subtitles (.srt -> WebVTT) and resume positions.
+ * GPL-3.0-or-later.
+ */
+(function () {
+  var el = function () { return CS.el.apply(null, arguments); };
+  var SEEK_STEP = 10;
+  var HIDE_AFTER = 4500;
+
+  function isHls(url, mime) {
+    return /\.m3u8($|\?|#)/i.test(url || '') || /mpegurl/i.test(mime || '');
+  }
+
+  /** Turns a source descriptor into {url, mime, subtitles}. */
+  async function resolve(source) {
+    if (!source) throw new Error(CS.t('No source'));
+    if (source.kind === 'url') {
+      return { url: source.url, mime: source.mime || '', subtitles: (source.subtitles || []).map(function (s) { return { lang: s.lang || '', url: s.url }; }) };
+    }
+    if (!(await CS.api.server.ready())) throw new Error(CS.t('Needs CosmiStream on your network'));
+    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx);
+    if (source.kind === 'server') return CS.api.server.play(source.id);
+    throw new Error(CS.t('No source'));
+  }
+
+  CS.screens.player = function (params) {
+    var settings = CS.store.settings();
+    var video = el('video.player-video', { preload: 'auto', autoplay: true, playsinline: true });
+    var isTorrent = !!(params.source && (params.source.kind === 'torrent' || params.sourceKind === 'torrent'));
+    var loadingText = el('div.player-loading-text', {
+      text: isTorrent ? CS.t('Starting torrent… (this can take a minute)')
+        : params.source && params.source.kind !== 'url' ? CS.t('Starting the stream on your CosmiStream…') : CS.t('Loading…')
+    });
+    var loading = el('div.player-loading', null, [el('div.spinner'), loadingText]);
+    var errorBox = el('div.player-error');
+
+    var title = el('div.player-title', { text: params.name || '' });
+    var subtitleLine = params.type === 'series' && CS.has(params.season)
+      ? CS.episodeCode(params.season, params.episode) + (params.episodeName ? ' · ' + params.episodeName : '') : '';
+    var timeCur = el('span.time', { text: '0:00' });
+    var timeDur = el('span.time', { text: '0:00' });
+    var barFill = el('div.bar-fill');
+    var barBuf = el('div.bar-buffer');
+    var barKnob = el('div.bar-knob');
+    var bar = CS.ui.focusable(el('div.bar', null, [barBuf, barFill, barKnob]));
+    var playBtn = CS.ui.focusable(el('div.pbtn.big', { text: '❚❚' }), togglePlay);
+    var backBtn = CS.ui.focusable(el('div.pbtn', { text: '↺ ' + SEEK_STEP }), function () { seekBy(-SEEK_STEP); });
+    var fwdBtn = CS.ui.focusable(el('div.pbtn', { text: SEEK_STEP + ' ↻' }), function () { seekBy(SEEK_STEP); });
+    var audioBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Audio') }), pickAudio);
+    var subBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Subtitles') }), pickSubtitles);
+    var ui = el('div.player-ui', null, [
+      el('div.player-top', null, [title, subtitleLine ? el('div.player-sub', { text: subtitleLine }) : null,
+        params.sourceLabel ? el('div.player-source', { text: params.sourceLabel }) : null]),
+      el('div.player-bottom', null, [
+        el('div.bar-row', null, [timeCur, bar, timeDur]),
+        el('div.btn-row', { 'data-group': 'player-buttons' }, [backBtn, playBtn, fwdBtn, el('div.spacer'), audioBtn, subBtn])
+      ])
+    ]);
+    var node = el('div.player', null, [video, ui, loading, errorBox]);
+
+    var hls = null;
+    var alive = true;
+    var hideTimer = null;
+    var pendingSeek = null, seekTimer = null;
+    var lastSave = 0;
+    var started = false;
+    var externalSubs = [];     // [{lang, url, label, track(TextTrack)|null, el}]
+    var ownTracks = [];        // TextTracks we added
+    var userPickedSub = false, userPickedAudio = false;
+    var blobUrls = [];
+    var saved = CS.store.progressForVideo(params.videoId);
+    var startAt = params.startAt || (saved && saved.t > 5 && !(saved.d && saved.t / saved.d > 0.92) ? saved.t : 0);
+    var resolved = null;
+
+    // ---- controls ------------------------------------------------------------------------------------------
+
+    function uiVisible() { return node.classList.contains('ui-on'); }
+
+    function showUI(focusEl) {
+      node.classList.add('ui-on');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(hideUI, HIDE_AFTER);
+      var cur = CS.nav.current();
+      if (focusEl) CS.nav.focus(focusEl);
+      else if (!cur || !node.contains(cur)) CS.nav.focus(playBtn);
+    }
+
+    function hideUI() {
+      if (video.paused && started) { hideTimer = setTimeout(hideUI, HIDE_AFTER); return; }
+      if (CS.app.modalOpen()) { hideTimer = setTimeout(hideUI, HIDE_AFTER); return; }
+      node.classList.remove('ui-on');
+    }
+
+    function togglePlay() {
+      if (video.paused) play(); else video.pause();
+      showUI();
+    }
+
+    function play() {
+      var p = video.play();
+      if (p && p.catch) p.catch(function (e) { CS.log('play() rejected', e && e.message); });
+    }
+
+    function duration() { return isFinite(video.duration) ? video.duration : 0; }
+
+    function seekBy(delta) {
+      var d = duration();
+      var base = pendingSeek !== null ? pendingSeek : video.currentTime;
+      var target = Math.max(0, base + delta);
+      if (d) target = Math.min(d - 1, target);
+      pendingSeek = target;
+      drawTime();
+      clearTimeout(seekTimer);
+      // Collect quick presses into one seek (cheaper for torrents streamed over the LAN).
+      seekTimer = setTimeout(function () {
+        if (pendingSeek !== null) { try { video.currentTime = pendingSeek; } catch (e) { /* not seekable yet */ } }
+        pendingSeek = null;
+      }, 450);
+      showUI();
+    }
+
+    function drawTime() {
+      var d = duration();
+      var t = pendingSeek !== null ? pendingSeek : video.currentTime;
+      timeCur.textContent = CS.formatTime(t);
+      timeDur.textContent = d ? CS.formatTime(d) : '--:--';
+      var pct = d ? Math.min(100, t / d * 100) : 0;
+      barFill.style.width = pct + '%';
+      barKnob.style.left = pct + '%';
+      try {
+        if (d && video.buffered.length) barBuf.style.width = Math.min(100, video.buffered.end(video.buffered.length - 1) / d * 100) + '%';
+      } catch (e) { /* no buffered info */ }
+    }
+
+    function drawPlayState() { playBtn.textContent = video.paused ? '▶' : '❚❚'; }
+
+    // ---- progress --------------------------------------------------------------------------------------------
+
+    function saveProgress(force) {
+      var now = Date.now();
+      if (!started || (!force && now - lastSave < 10000)) return;
+      var d = duration();
+      if (!d || video.currentTime < 1) return;
+      lastSave = now;
+      var src = params.source || null;
+      if (src && src.kind === 'url') src = { kind: 'url', url: src.url, mime: src.mime || '' };
+      CS.store.saveProgress({
+        metaId: params.metaId, type: params.type, videoId: params.videoId,
+        season: CS.has(params.season) ? params.season : null, episode: CS.has(params.episode) ? params.episode : null,
+        name: params.name || '', episodeName: params.episodeName || '',
+        poster: params.poster || '', background: params.background || '',
+        t: Math.floor(video.currentTime), d: Math.floor(d), source: src
+      });
+    }
+
+    // ---- tracks ----------------------------------------------------------------------------------------------
+
+    function audioOptions() {
+      var out = [];
+      if (hls && hls.audioTracks && hls.audioTracks.length) {
+        hls.audioTracks.forEach(function (t, i) {
+          out.push({ label: t.name || CS.languages.label(CS.languages.nameOf(t.lang)) || CS.t('Track {n}', { n: i + 1 }), lang: t.lang || '',
+            selected: hls.audioTrack === i, apply: function () { hls.audioTrack = i; } });
+        });
+        return out;
+      }
+      var list = video.audioTracks;
+      if (list && list.length) {
+        for (var i = 0; i < list.length; i++) {
+          (function (idx) {
+            var t = list[idx];
+            var lang = t.language ? CS.t(CS.languages.nameOf(t.language)) : '';
+            out.push({ label: t.label || lang || CS.t('Track {n}', { n: idx + 1 }), sub: t.label && lang ? lang : '', lang: t.language || '',
+              selected: t.enabled, apply: function () { for (var j = 0; j < list.length; j++) list[j].enabled = j === idx; } });
+          })(i);
+        }
+      }
+      return out;
+    }
+
+    function pickAudio() {
+      var opts = audioOptions();
+      if (opts.length < 2) { CS.toast(opts.length ? CS.t('This video has one audio track') : CS.t('This TV does not list the audio tracks of this video')); return; }
+      CS.ui.picker(CS.t('Audio'), opts.map(function (o, i) { return { label: o.label, sub: o.sub, value: i, selected: o.selected }; }), function (i) {
+        userPickedAudio = true;
+        opts[i].apply();
+        showUI(audioBtn);
+      });
+    }
+
+    function nativeTextTracks() {
+      var out = [];
+      var list = video.textTracks;
+      for (var i = 0; list && i < list.length; i++) {
+        var t = list[i];
+        if (ownTracks.indexOf(t) >= 0) continue;
+        if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
+        out.push(t);
+      }
+      return out;
+    }
+
+    function disableAllText() {
+      var list = video.textTracks;
+      for (var i = 0; list && i < list.length; i++) list[i].mode = 'disabled';
+      if (hls) hls.subtitleTrack = -1;
+    }
+
+    function subtitleOptions() {
+      var out = [{ label: CS.t('Off'), apply: function () { disableAllText(); }, selected: true, lang: '' }];
+      var any = false;
+      if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
+        hls.subtitleTracks.forEach(function (t, i) {
+          var sel = hls.subtitleTrack === i;
+          any = any || sel;
+          out.push({ label: t.name || CS.t(CS.languages.nameOf(t.lang)), sub: CS.t('In the stream'), lang: t.lang || '', selected: sel,
+            apply: function () { disableAllText(); hls.subtitleTrack = i; hls.subtitleDisplay = true; } });
+        });
+      } else {
+        nativeTextTracks().forEach(function (t) {
+          var sel = t.mode === 'showing';
+          any = any || sel;
+          out.push({ label: t.label || CS.t(CS.languages.nameOf(t.language)) || CS.t('Subtitles'), sub: CS.t('In the stream'), lang: t.language || '',
+            selected: sel, apply: function () { disableAllText(); t.mode = 'showing'; } });
+        });
+      }
+      externalSubs.forEach(function (s) {
+        var sel = !!(s.track && s.track.mode === 'showing');
+        any = any || sel;
+        out.push({ label: s.label, sub: s.source, lang: s.lang, selected: sel, apply: function () { showExternal(s); } });
+      });
+      out[0].selected = !any;
+      return out;
+    }
+
+    function pickSubtitles() {
+      var opts = subtitleOptions();
+      CS.ui.picker(CS.t('Subtitles'), opts.map(function (o, i) { return { label: o.label, sub: o.sub, value: i, selected: o.selected }; }), function (i) {
+        userPickedSub = true;
+        opts[i].apply();
+        showUI(subBtn);
+      });
+    }
+
+    async function showExternal(s) {
+      disableAllText();
+      if (!s.track) {
+        var src;
+        try {
+          src = await CS.subtitles.vttBlobUrl(s.url);
+          blobUrls.push(src);
+        } catch (e) {
+          CS.log('subtitle fetch failed, trying the URL directly', e.message);
+          src = s.url;
+        }
+        if (!alive) return;
+        var trackEl = el('track', { kind: 'subtitles', label: s.label, srclang: s.code || '', src: src });
+        video.appendChild(trackEl);
+        s.el = trackEl;
+        s.track = trackEl.track;
+        ownTracks.push(s.track);
+        trackEl.addEventListener('error', function () { CS.toast(CS.t('Could not load these subtitles')); });
+      }
+      disableAllText();
+      s.track.mode = 'showing';
+    }
+
+    function addExternal(list, source) {
+      var counts = {};
+      externalSubs.forEach(function (s) { counts[s.langName] = (counts[s.langName] || 0) + 1; });
+      list.forEach(function (s) {
+        if (!s || !s.url || externalSubs.some(function (e) { return e.url === s.url; })) return;
+        var langName = CS.languages.nameOf(s.lang) || CS.t('Unspecified');
+        counts[langName] = (counts[langName] || 0) + 1;
+        var codes = langName;
+        externalSubs.push({
+          lang: s.lang || '', langName: langName, url: s.url, source: s.source || source,
+          code: /^[a-z]{2,3}$/i.test(s.lang || '') ? s.lang.toLowerCase() : '',
+          label: CS.t(codes) + (counts[langName] > 1 ? ' ' + counts[langName] : ''), track: null
+        });
+      });
+      // Preferred language first.
+      var pref = settings.subtitleLanguage;
+      externalSubs.sort(function (a, b) {
+        var pa = a.langName === pref ? 0 : 1, pb = b.langName === pref ? 0 : 1;
+        return pa - pb;
+      });
+      autoSubtitle();
+    }
+
+    function autoSubtitle() {
+      var pref = settings.subtitleLanguage;
+      if (!pref || userPickedSub || !started) return;
+      var opts = subtitleOptions();
+      if (opts.some(function (o, i) { return i > 0 && o.selected && CS.languages.matches(o.lang, pref); })) return;
+      for (var i = 1; i < opts.length; i++) {
+        if (CS.languages.matches(opts[i].lang, pref)) { opts[i].apply(); userPickedSub = true; return; }
+      }
+    }
+
+    function autoAudio() {
+      var pref = settings.audioLanguage;
+      if (!pref || userPickedAudio) return;
+      var opts = audioOptions();
+      if (opts.length < 2) return;
+      for (var i = 0; i < opts.length; i++) {
+        if (CS.languages.matches(opts[i].lang, pref)) { if (!opts[i].selected) opts[i].apply(); userPickedAudio = true; return; }
+      }
+    }
+
+    // ---- loading ----------------------------------------------------------------------------------------------
+
+    function fail(msg) {
+      if (!alive) return;
+      loading.style.display = 'none';
+      CS.clear(errorBox);
+      errorBox.appendChild(el('h2', { text: CS.t('Playback failed') }));
+      errorBox.appendChild(el('p', { text: msg }));
+      errorBox.appendChild(CS.ui.button(CS.t('Back'), function () { CS.app.back(); }, 'primary'));
+      errorBox.style.display = 'block';
+      node.classList.remove('ui-on');
+      CS.nav.focusFirst(errorBox.querySelector('.focusable'));
+    }
+
+    function attach(r) {
+      var url = r.url;
+      var wantHls = isHls(url, r.mime);
+      var nativeHls = !!video.canPlayType('application/vnd.apple.mpegurl');
+      if (wantHls && !nativeHls && window.Hls && Hls.isSupported()) {
+        hls = new Hls({ enableWorker: true, startPosition: startAt > 0 ? startAt : -1, maxBufferLength: 30 });
+        hls.on(Hls.Events.ERROR, function (ev, data) {
+          if (!data || !data.fatal) return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+          fail(CS.t('The stream could not be played') + ' (' + (data.details || 'hls') + ')');
+        });
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, autoAudio);
+        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, function () { setTimeout(autoSubtitle, 0); });
+        hls.subtitleDisplay = false;
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, function () { play(); });
+      } else {
+        if (r.mime && !wantHls) {
+          video.appendChild(el('source', { src: url, type: r.mime }));
+          video.load();
+        } else {
+          video.src = url;
+        }
+        play();
+      }
+    }
+
+    video.addEventListener('loadedmetadata', function () {
+      if (startAt > 0 && !hls) { try { video.currentTime = startAt; } catch (e) { /* later */ } }
+      drawTime();
+      autoAudio();
+      setTimeout(autoSubtitle, 300);
+    });
+    video.addEventListener('playing', function () {
+      if (!started) {
+        started = true;
+        showUI();
+        autoSubtitle();
+      }
+      loading.style.display = 'none';
+      CS.platform.setScreenSaver(false);
+      drawPlayState();
+    });
+    video.addEventListener('waiting', function () { if (started) { loadingText.textContent = CS.t('Buffering…'); loading.style.display = ''; } });
+    video.addEventListener('canplay', function () { if (started) loading.style.display = 'none'; });
+    video.addEventListener('pause', function () { drawPlayState(); saveProgress(true); CS.platform.setScreenSaver(true); showUI(); });
+    video.addEventListener('play', drawPlayState);
+    video.addEventListener('timeupdate', function () { if (pendingSeek === null) drawTime(); saveProgress(false); });
+    video.addEventListener('progress', drawTime);
+    video.addEventListener('ended', function () {
+      saveProgress(true);
+      CS.app.back();
+    });
+    video.addEventListener('error', function () {
+      if (hls) return; // hls.js reports its own errors
+      var err = video.error;
+      var codes = { 1: 'aborted', 2: 'network', 3: 'decode', 4: 'format not supported' };
+      fail(CS.t('The stream could not be played') + (err ? ' (' + (codes[err.code] || err.code) + ')' : ''));
+    });
+    if (video.textTracks && video.textTracks.addEventListener) {
+      video.textTracks.addEventListener('addtrack', function () { setTimeout(autoSubtitle, 0); });
+    }
+    if (video.audioTracks && video.audioTracks.addEventListener) {
+      video.audioTracks.addEventListener('addtrack', function () { setTimeout(autoAudio, 0); });
+    }
+
+    function onVisibility() { if (document.hidden && !video.paused) video.pause(); }
+    document.addEventListener('visibilitychange', onVisibility);
+
+    function start() {
+      errorBox.style.display = 'none';
+      loading.style.display = '';
+      resolve(params.source).then(function (r) {
+        if (!alive) return;
+        resolved = r;
+        addExternal(r.subtitles || [], 'CosmiStream');
+        attach(r);
+      }).catch(function (e) {
+        if (!alive) return;
+        if (e && e.needsPin) {
+          // Wrong or missing PIN: ask for it and try again.
+          fail(e.message || CS.t('Enter the PIN shown on your PC'));
+          CS.ui.pinPrompt(e.message, function () { if (alive) start(); });
+          return;
+        }
+        fail(e.message || String(e));
+      });
+    }
+    start();
+
+    CS.api.addons.subtitles(params.type, params.videoId).then(function (list) {
+      if (alive) addExternal(list, CS.t('Add-on'));
+    });
+
+    // ---- keys -------------------------------------------------------------------------------------------------
+
+    function onKey(name) {
+      if (errorBox.style.display === 'block') return false;
+      switch (name) {
+        case 'PLAY_PAUSE': togglePlay(); return true;
+        case 'PLAY': play(); showUI(); return true;
+        case 'PAUSE': video.pause(); showUI(); return true;
+        case 'STOP': saveProgress(true); CS.app.back(); return true;
+        case 'FAST_FORWARD': seekBy(30); return true;
+        case 'REWIND': seekBy(-30); return true;
+        case 'BACK': return false;
+        default: break;
+      }
+      if (!uiVisible()) {
+        if (name === 'LEFT') { seekBy(-SEEK_STEP); CS.nav.focus(bar); return true; }
+        if (name === 'RIGHT') { seekBy(SEEK_STEP); CS.nav.focus(bar); return true; }
+        if (name === 'ENTER') { togglePlay(); return true; }
+        if (name === 'UP' || name === 'DOWN') { showUI(playBtn); return true; }
+        return false;
+      }
+      showUI();
+      if (CS.nav.current() === bar) {
+        if (name === 'LEFT') { seekBy(-SEEK_STEP); return true; }
+        if (name === 'RIGHT') { seekBy(SEEK_STEP); return true; }
+        if (name === 'ENTER') { togglePlay(); return true; }
+      }
+      return false;
+    }
+
+    return {
+      el: node,
+      nav: false,
+      initialFocus: function () { return playBtn; },
+      onKey: onKey,
+      onBack: function () {
+        if (uiVisible() && started && !video.paused && errorBox.style.display !== 'block') { node.classList.remove('ui-on'); return true; }
+        return false;
+      },
+      onHide: function () { video.pause(); },
+      destroy: function () {
+        saveProgress(true);
+        alive = false;
+        clearTimeout(hideTimer);
+        clearTimeout(seekTimer);
+        document.removeEventListener('visibilitychange', onVisibility);
+        CS.platform.setScreenSaver(true);
+        try { if (hls) hls.destroy(); } catch (e) { /* ignore */ }
+        try { video.removeAttribute('src'); while (video.firstChild) video.removeChild(video.firstChild); video.load(); } catch (e) { /* ignore */ }
+        blobUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } });
+      }
+    };
+  };
+})();

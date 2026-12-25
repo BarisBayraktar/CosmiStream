@@ -363,7 +363,43 @@ public final class CosmiStream {
     SwingUtilities.invokeLater(() -> {
       Theme.applyGlobalDefaults();
       UiTranslator.install();
-      new CosmiStream().start();
+      CosmiStream app = new CosmiStream();
+      instance = app;
+      app.start();
+    });
+    installOpenUriHandler();
+  }
+
+  private static volatile CosmiStream instance;
+
+  /**
+   * macOS hands stremio:// links (and files opened from Finder) to the running app as Apple events, not as
+   * command-line arguments: route them to the same handler the arguments use.
+   */
+  private static void installOpenUriHandler() {
+    if (!Platform.isMac() || !java.awt.Desktop.isDesktopSupported()) return;
+    try {
+      java.awt.Desktop d = java.awt.Desktop.getDesktop();
+      if (d.isSupported(java.awt.Desktop.Action.APP_OPEN_URI)) {
+        d.setOpenURIHandler(e -> deliverOpenedArgs(List.of(e.getURI().toString())));
+      }
+      if (d.isSupported(java.awt.Desktop.Action.APP_OPEN_FILE)) {
+        d.setOpenFileHandler(e -> {
+          List<String> files = new ArrayList<>();
+          for (java.io.File f : e.getFiles()) files.add(f.getAbsolutePath());
+          deliverOpenedArgs(files);
+        });
+      }
+    } catch (RuntimeException ignored) {
+      // no Apple event support in this runtime
+    }
+  }
+
+  private static void deliverOpenedArgs(List<String> args) {
+    SwingUtilities.invokeLater(() -> {
+      CosmiStream app = instance;
+      if (app == null) launchArgs = args; // still starting: handled once the window is up
+      else app.handleLaunchArgs(args);
     });
   }
 
@@ -471,11 +507,9 @@ public final class CosmiStream {
   }
 
   private static Path resolveConfigDir() {
-    String xdg = System.getenv("XDG_CONFIG_HOME");
-    Path base = (xdg != null && !xdg.isBlank())
-        ? Paths.get(xdg)
-        : Paths.get(System.getProperty("user.home"), ".config");
-    return base.resolve("cosmistream");
+    // GNU/Linux, BSD, Hurd: ~/.config/cosmistream (unchanged); Windows %APPDATA%\\CosmiStream; macOS ~/Library/Application Support/CosmiStream.
+    Path base = Platform.configBase();
+    return base.resolve(Platform.isWindows() || Platform.isMac() ? "CosmiStream" : "cosmistream");
   }
 
   private static Image loadImage(String resourcePath) {
@@ -746,6 +780,7 @@ public final class CosmiStream {
   }
 
   private void start() {
+    if (Boolean.parseBoolean(prefs.getProperty(TvServer.PREF_ENABLED, "false"))) startTvServer(false);
     Theme.loadCustomThemes(THEMES_DIR);
     String savedTheme = prefs.getProperty("ui.theme", Theme.DEFAULT_ID);
     if (!Theme.migrateId(savedTheme).equals(savedTheme)) {
@@ -8800,7 +8835,9 @@ public final class CosmiStream {
         item.type() + (item.year() > 0 ? " \u00B7 " + item.year() : ""), item.sampleStreamUrl(), null);
   }
 
-  static final String[] EXTERNAL_PLAYERS = {"mpv", "UMedia", "VLC", "Celluloid", "Haruna", "Custom command"};
+  static final String[] EXTERNAL_PLAYERS = Libre.ENABLED
+      ? new String[]{"mpv", "VLC", "Celluloid", "Haruna", "Custom command"}
+      : new String[]{"mpv", "UMedia", "VLC", "Celluloid", "Haruna", "Custom command"};
 
   /** Stream names that announce Dolby Vision or HDR10+ (DV, DoVi, Dolby Vision, HDR10+, HDR10Plus). */
   private static final java.util.regex.Pattern DV_OR_HDR10P = java.util.regex.Pattern.compile(
@@ -8814,7 +8851,7 @@ public final class CosmiStream {
   private boolean useUMediaForDv() {
     String mode = prefs.getProperty("player.dvPlayer", "Ask each time");
     // Without UMedia there's nothing to choose: mpv's built-in Dolby Vision mode plays it, no question, no download.
-    if (!commandOnPath("umedia")) return false;
+    if (Libre.ENABLED || !commandOnPath("umedia")) return false;
     if ("UMedia".equals(mode)) return true;
     if (!"Ask each time".equals(mode)) return false;
     JCheckBox remember = new JCheckBox(I18n.t("Remember my choice"));
@@ -8841,17 +8878,7 @@ public final class CosmiStream {
   /** True when {@code name} is an executable on PATH (inside the Flatpak: assume the host has it). */
   static boolean commandOnPath(String name) {
     if (System.getenv("FLATPAK_ID") != null) return true;
-    String path = System.getenv("PATH");
-    if (path == null) return false;
-    boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-    for (String dir : path.split(java.io.File.pathSeparator)) {
-      if (dir.isBlank()) continue;
-      for (String ext : win ? new String[]{".exe", ".bat", ""} : new String[]{""}) {
-        Path p = Paths.get(dir, name + ext);
-        if (Files.isRegularFile(p) && Files.isExecutable(p)) return true;
-      }
-    }
-    return false;
+    return Platform.which(name) != null;
   }
 
   static boolean isDolbyVisionOrHdr10Plus(String text) {
@@ -10353,7 +10380,10 @@ public final class CosmiStream {
     JPanel leftBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     leftBar.setOpaque(false);
     leftBar.setBorder(Theme.pad(0, -10, 0, 0));
-    leftBar.add(dropdownPill(new String[]{"Installed", "CloudStream", "Web Sources", "Community", "Stremio Addons"}, addonTab, 210, v -> {
+    String[] addonTabs = Libre.ENABLED ? new String[]{"Installed", "Web Sources", "Community", "Stremio Addons"}
+        : new String[]{"Installed", "CloudStream", "Web Sources", "Community", "Stremio Addons"};
+    if (Libre.ENABLED && "CloudStream".equals(addonTab)) addonTab = "Installed";
+    leftBar.add(dropdownPill(addonTabs, addonTab, 210, v -> {
       addonTab = v;
       addonTypeFilter = "All";
       putPage(buildAddonsPage(), "Add-ons");
@@ -11133,6 +11163,49 @@ public final class CosmiStream {
     return row;
   }
 
+  private volatile TvServer tvServer;
+
+  private void startTvServer(boolean showErrors) {
+    if (tvServer != null) return;
+    String pin = prefs.getProperty(TvServer.PREF_PIN, "");
+    if (!pin.matches("\\d{6}")) {
+      pin = TvServer.newPin();
+      prefs.setProperty(TvServer.PREF_PIN, pin);
+      savePrefs();
+    }
+    try {
+      tvServer = TvServer.start(pin, () -> new ArrayList<>(stremioAddons));
+    } catch (IOException | RuntimeException e) {
+      if (showErrors) showError("Couldn't start the TV app server on port " + TvServer.PORT + ":\n" + e.getMessage());
+    } catch (LinkageError e) {
+      // A Java runtime without the jdk.httpserver module (older AppImage builds).
+      if (showErrors) showError("This CosmiStream build's Java runtime has no HTTP server module (jdk.httpserver), "
+          + "so the TV app server can't run. Builds from 0.5.3 on include it.");
+    }
+  }
+
+  private void stopTvServer() {
+    TvServer t = tvServer;
+    tvServer = null;
+    if (t != null) t.stop();
+  }
+
+  /** "192.168.1.20:11475" for each IPv4 home-network address of this PC. */
+  static List<String> lanAddresses() {
+    List<String> out = new ArrayList<>();
+    try {
+      for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+        if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+        for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+          if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) out.add(a.getHostAddress() + ":" + TvServer.PORT);
+        }
+      }
+    } catch (java.net.SocketException ignored) {
+    }
+    if (out.isEmpty()) out.add("(no home-network address found)");
+    return out;
+  }
+
   Theme.ToggleSwitch prefToggle(String key, String def) {
     return new Theme.ToggleSwitch(
         Boolean.parseBoolean(prefs.getProperty(key, def)),
@@ -11514,6 +11587,9 @@ public final class CosmiStream {
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
     addRow(card, settingsRow("Add-on Manager", "Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)", manageAddons));
 
+    // xdg-mime registration is for X11/Wayland desktops; the Windows installer and the macOS app bundle declare the
+    // stremio:// scheme themselves.
+    if (!Platform.isUnixDesktop()) return;
     Theme.RoundedPanel linksCard = settingsCard(pane, "Stremio Link Recognition");
     String currentHandler = queryStremioSchemeHandler();
     boolean isDefault = "app.cosmistream.CosmiStream.desktop".equals(currentHandler);
@@ -11928,7 +12004,9 @@ public final class CosmiStream {
 
   // ---- Settings -> Marketplace ----------------------------------------------------
 
-  private static final String[] MARKET_TYPES = {"All", "Kodi", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
+  private static final String[] MARKET_TYPES = Libre.ENABLED
+      ? new String[]{"All", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"}
+      : new String[]{"All", "Kodi", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
 
   private void populateMarketplaceSettings(JPanel pane) {
     settingsPageHeader(pane, "Marketplace", "Stremio community & official add-ons plus Kodi's official add-on repository");
@@ -12939,7 +13017,8 @@ public final class CosmiStream {
   }
 
   private void populateVapourSynthSettings(JPanel pane) {
-    Theme.RoundedPanel vsCard = settingsCard(pane, "Custom VapourSynth / NVIDIA RTX VSR (Linux)");
+    Theme.RoundedPanel vsCard = settingsCard(pane, Libre.ENABLED ? "Custom VapourSynth (GNU/Linux)"
+        : "Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)");
     boolean vsSupported = MpvOptions.hasVapourSynth();
     addRow(vsCard, settingsRow("mpv VapourSynth Support",
         vsSupported
@@ -13142,6 +13221,31 @@ public final class CosmiStream {
   private void populateStreamingSettings(JPanel pane) {
     settingsPageHeader(pane, "Streaming", "Torrent cache, peer profile and transcode options");
 
+    // Smart TV app (Samsung Tizen / LG webOS): this PC plays torrents, add-ons and plugins for it.
+    Theme.RoundedPanel tvCard = settingsCard(pane, "TV app (Samsung / LG)");
+    boolean tvOn = tvServer != null;
+    Theme.ToggleSwitch tvToggle = new Theme.ToggleSwitch(tvOn, on -> {
+      prefs.setProperty(TvServer.PREF_ENABLED, Boolean.toString(on));
+      savePrefs();
+      if (on) startTvServer(true);
+      else stopTvServer();
+      putPage(buildSettingsPage(), "Settings");
+    });
+    addRow(tvCard, settingsRow("Serve the CosmiStream TV app",
+        "Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC", tvToggle));
+    if (tvOn) {
+      addRow(tvCard, settingsRow("Address to enter on the TV", String.join("   ", lanAddresses()), new JLabel()));
+      Theme.PillButton newPin = new Theme.PillButton("New PIN", Theme.PillButton.Style.OUTLINE).compact();
+      newPin.addActionListener(e -> {
+        prefs.setProperty(TvServer.PREF_PIN, TvServer.newPin());
+        savePrefs();
+        stopTvServer();
+        startTvServer(true);
+        putPage(buildSettingsPage(), "Settings");
+      });
+      addRow(tvCard, settingsRow("Pairing PIN", prefs.getProperty(TvServer.PREF_PIN, ""), newPin));
+    }
+
     // Torrents stream through CosmiStream's built-in engine; these Stremio-style servers are only status-checked.
     Theme.RoundedPanel srvCard = settingsCard(pane, "Stremio streaming servers (status only)");
     String rawUrls = prefs.getProperty("streaming.serverUrls", "http://127.0.0.1:11470/");
@@ -13339,7 +13443,7 @@ public final class CosmiStream {
   private String bugReportUrl() {
     String player = prefs.getProperty("player.engine", "mpv");
     String info = "- CosmiStream: v" + AutoUpdateClient.CURRENT_VERSION + " (" + AutoUpdateClient.detectMode() + ")\n"
-        + "- OS: " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch") + "\n"
+        + "- OS: " + Platform.displayName() + " (" + System.getProperty("os.name") + " " + System.getProperty("os.version") + ")" + " " + System.getProperty("os.arch") + "\n"
         + "- Java: " + System.getProperty("java.version") + "\n"
         + "- Desktop: " + java.util.Objects.toString(System.getenv("XDG_CURRENT_DESKTOP"), "?") + " / "
         + java.util.Objects.toString(System.getenv("XDG_SESSION_TYPE"), "?") + "\n"
@@ -13355,7 +13459,7 @@ public final class CosmiStream {
   }
 
   private void populateBackupUpdateSettings(JPanel pane) {
-    settingsPageHeader(pane, "About", "CosmiStream v" + AutoUpdateClient.CURRENT_VERSION + "  \u00B7  "
+    settingsPageHeader(pane, "About", (Libre.ENABLED ? "CosmiStream Libre v" : "CosmiStream v") + AutoUpdateClient.CURRENT_VERSION + "  \u00B7  "
         + AutoUpdateClient.detectMode());
 
     Theme.RoundedPanel project = settingsCard(pane, "Project");
@@ -14429,6 +14533,12 @@ public final class CosmiStream {
   // =========================================================================
 
   private void checkUpdatesAsync(boolean interactive) {
+    if (Libre.ENABLED) {
+      if (interactive && updateStatusLabel != null) {
+        updateStatusLabel.setText(I18n.t("CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)"));
+      }
+      return;
+    }
     if (interactive && updateStatusLabel != null) {
       updateStatusLabel.setText("Checking CodeFloe releases...");
     }

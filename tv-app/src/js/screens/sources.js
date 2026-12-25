@@ -1,0 +1,305 @@
+/*
+ * CosmiStream TV - Sources for one movie / episode: the user's Stremio add-ons merged with everything the
+ * CosmiStream desktop app on the LAN finds (torrents, CloudStream, Kodi, ...), with a language filter.
+ * GPL-3.0-or-later.
+ */
+(function () {
+  var el = function () { return CS.el.apply(null, arguments); };
+
+  var RES_P = /(?:^|[^A-Za-z0-9])(2160p|4k|uhd|1440p|1080p|720p|480p)(?![A-Za-z0-9])/i;
+  var SIZE_P = /(\d+(?:[.,]\d+)?)\s*(GB|MB|GiB|MiB)(?![A-Za-z])/i;
+  var SEEDS_P = /👤\s*(\d+)/; // 👤 12
+
+  /** A Stremio add-on stream as a list row. */
+  function fromAddon(addon, st, index) {
+    var name = String(st.name || addon.manifest.name || '');
+    var title = String(st.title || st.description || '');
+    var all = name + '\n' + title;
+    var lines = title.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var headline = lines.length ? lines[0] : name.replace(/\n/g, ' ').trim();
+    var details = lines.slice(1).join(' · ');
+    var m = RES_P.exec(all);
+    var quality = m ? m[1].toLowerCase().replace('2160p', '4K').replace('uhd', '4K').replace('4k', '4K') : '';
+    m = SIZE_P.exec(all);
+    var size = m ? m[1] + ' ' + m[2].toUpperCase() : '';
+    m = SEEDS_P.exec(all);
+    var infoHash = st.infoHash ? String(st.infoHash).toLowerCase() : '';
+    return {
+      key: 'a:' + addon.url + ':' + index,
+      provider: addon.manifest.name,
+      title: headline || addon.manifest.name,
+      details: details,
+      quality: quality,
+      size: size,
+      seeds: m ? Number(m[1]) : null,
+      languages: CS.languages.ofText(all),
+      url: st.url || '',
+      infoHash: st.url ? '' : infoHash,
+      fileIdx: st.fileIdx,
+      kind: st.url ? 'http' : infoHash ? 'torrent' : 'other',
+      // YouTube ids / external links can't play in the <video> element.
+      unsupported: !st.url && !infoHash,
+      subtitles: Array.isArray(st.subtitles) ? st.subtitles : []
+    };
+  }
+
+  /** A desktop /api/sources entry as a list row. */
+  function fromServer(src) {
+    var text = (src.quality || '') + ' ' + (src.title || '');
+    var langs = Array.isArray(src.languages) ? src.languages.slice() : [];
+    CS.languages.ofText(text).forEach(function (l) { if (langs.indexOf(l) < 0) langs.push(l); });
+    var lines = String(src.title || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    return {
+      key: 's:' + src.id,
+      serverId: String(src.id),
+      provider: src.provider || 'CosmiStream',
+      title: lines[0] || src.provider || '',
+      details: lines.slice(1).join(' · '),
+      quality: src.quality || '',
+      size: src.size || '',
+      seeds: null,
+      languages: langs,
+      kind: src.kind || 'http',
+      viaServer: true,
+      infoHash: src.infoHash ? String(src.infoHash).toLowerCase() : '',
+      fileIdx: src.fileIdx,
+      haystack: (String(src.id) + ' ' + String(src.title || '')).toLowerCase()
+    };
+  }
+
+  CS.screens.sources = function (params) {
+    var addonItems = [];   // in add-on order
+    var addonOrder = [];
+    var serverItems = [];
+    var filter = 'all';
+    var loadingAddons = false;
+    var serverState = 'idle'; // idle | loading | done | error | off | pin
+    var serverError = '';
+    var moved = false;
+    var addonCount = 0;
+    var alive = true;
+
+    var settings = CS.store.settings();
+    var heading = params.type === 'series' && CS.has(params.season)
+      ? CS.episodeCode(params.season, params.episode) + (params.episodeName ? ' · ' + params.episodeName : '')
+      : '';
+    var status = el('div.sources-status');
+    var chips = CS.ui.chips(function (k) { filter = k; draw(true); }, 'lang');
+    var list = el('div.sources-list', { 'data-group': 'sources' });
+    var scroller = el('div.sources-scroll.vscroll', { 'data-pad': '100' }, [list]);
+    var node = el('div.sources', null, [
+      el('div.sources-bg', { style: params.background ? { backgroundImage: 'url("' + params.background + '")' } : null }),
+      el('div.sources-head', null, [
+        el('h1.sources-title', { text: params.name || '' }),
+        heading ? el('div.sources-episode', { text: heading }) : null,
+        status
+      ]),
+      el('div.sources-filter', null, [el('span.filter-label', { text: CS.t('Language') }), chips.el]),
+      scroller
+    ]);
+
+    function connected() { return CS.api.server.isConnected(); }
+
+    function merged() {
+      var out = [];
+      addonOrder.forEach(function (url) {
+        addonItems.forEach(function (it) { if (it.addonUrl === url) out.push(it); });
+      });
+      var hashes = out.filter(function (it) { return it.infoHash; });
+      var seen = {};
+      serverItems.forEach(function (s) {
+        if (seen[s.serverId]) return;
+        seen[s.serverId] = true;
+        // Same torrent as an add-on row: keep the add-on row, adopt the server's language info.
+        for (var i = 0; i < hashes.length; i++) {
+          if (s.infoHash === hashes[i].infoHash || s.haystack.indexOf(hashes[i].infoHash) >= 0) {
+            s.languages.forEach(function (l) { if (hashes[i].languages.indexOf(l) < 0) hashes[i].languages.push(l); });
+            return;
+          }
+        }
+        out.push(s);
+      });
+      out.forEach(function (it) {
+        it.needsServer = !!(it.viaServer || (it.infoHash && !it.url));
+        it.disabled = it.unsupported || (it.needsServer && !connected());
+      });
+      // Preferred audio language first, playable before greyed-out; otherwise keep the add-ons' order.
+      var pref = settings.audioLanguage;
+      return out.map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
+        var pa = pref && a.it.languages.indexOf(pref) >= 0 ? 0 : 1, pb = pref && b.it.languages.indexOf(pref) >= 0 ? 0 : 1;
+        var da = a.it.disabled ? 1 : 0, db = b.it.disabled ? 1 : 0;
+        return da - db || pa - pb || a.i - b.i;
+      }).map(function (x) { return x.it; });
+    }
+
+    function langKeys(it) {
+      return it.languages.length ? it.languages : ['Unspecified'];
+    }
+
+    function drawStatus(count) {
+      var bits = [];
+      if (loadingAddons) bits.push(CS.t('Loading sources…'));
+      else bits.push(CS.t('{n} sources', { n: count }));
+      if (!loadingAddons && !addonCount && serverState !== 'done' && serverState !== 'loading') bits.push(CS.t('No add-on offers streams for this title'));
+      if (serverState === 'error') bits.push(CS.t('CosmiStream server did not answer') + (serverError ? ' (' + serverError + ')' : ''));
+      if (serverState === 'pin') bits.push(CS.t('Enter the PIN shown on your PC'));
+      if (!connected()) bits.push(CS.t('Torrents need CosmiStream on your network (Settings)'));
+      CS.clear(status);
+      // The desktop asks every provider (CloudStream, Kodi...) and can take ~45 s: say so, with a spinner.
+      if (serverState === 'loading') {
+        status.appendChild(el('span.spinner'));
+        status.appendChild(document.createTextNode(CS.t('Asking CosmiStream on your PC…') + '   \u00B7   '));
+      }
+      status.appendChild(document.createTextNode(bits.join('   \u00B7   ')));
+    }
+
+    function draw(keepFocus) {
+      if (!alive) return;
+      var items = merged();
+      var counts = {};
+      items.forEach(function (it) { langKeys(it).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
+      var keys = Object.keys(counts).sort(CS.languages.compareKeys);
+      if (filter !== 'all' && !counts[filter]) filter = 'all';
+      var chipItems = [{ key: 'all', label: CS.t('All'), count: items.length }].concat(keys.map(function (k) {
+        return { key: k, label: CS.languages.label(k), count: counts[k] };
+      }));
+      var cur = CS.nav.current();
+      var focusedChip = cur && chips.el.contains(cur) ? cur.__key : null;
+      var focusedKey = cur && list.contains(cur) ? cur.__key : null;
+      chips.set(chipItems, filter);
+      Array.prototype.forEach.call(chips.el.children, function (c, i) { c.__key = chipItems[i].key; });
+
+      var shown = items.filter(function (it) { return filter === 'all' || langKeys(it).indexOf(filter) >= 0; });
+      CS.clear(list);
+      var refocus = null;
+      shown.forEach(function (it) {
+        var row = renderRow(it);
+        if (it.key === focusedKey) refocus = row;
+        list.appendChild(row);
+      });
+      if (!shown.length) list.appendChild(el('div.row-empty', { text: loadingAddons || serverState === 'loading' ? CS.t('Looking for sources…') : CS.t('No sources found') }));
+      drawStatus(items.length);
+
+      if (focusedChip !== null) {
+        for (var i = 0; i < chips.el.children.length; i++) if (chips.el.children[i].__key === focusedChip) CS.nav.focus(chips.el.children[i]);
+      } else if (refocus) {
+        CS.nav.focus(refocus);
+      } else if (!moved && shown.length && !CS.app.modalOpen() && (!cur || chips.el.contains(cur) || !node.contains(cur))) {
+        // Until the user moves, the first source takes the focus as soon as there is one.
+        CS.nav.focusFirst(list.querySelector('.focusable'));
+      } else if (keepFocus && cur && !document.body.contains(cur)) {
+        CS.nav.focusFirst(list.querySelector('.focusable'));
+      } else if (!cur || !document.body.contains(cur)) {
+        CS.nav.focusFirst(list.querySelector('.focusable') || chips.el.querySelector('.focusable'));
+      }
+    }
+
+    function renderRow(it) {
+      var badges = el('div.src-badges', null, [
+        it.quality ? el('span.badge.q', { text: it.quality }) : null,
+        el('span.badge', { text: it.provider }),
+        it.kind && it.kind !== 'http' && it.kind !== 'other' ? el('span.badge.kind', { text: CS.t(it.kind === 'torrent' ? 'Torrent' : it.kind === 'plugin' ? 'Plugin' : it.kind) }) : null,
+        it.size ? el('span.badge.dim', { text: it.size }) : null,
+        it.seeds !== null && it.seeds !== undefined ? el('span.badge.dim', { text: '▲ ' + it.seeds }) : null
+      ]);
+      var langs = it.languages.filter(function (l) { return l.indexOf('(') < 0; });
+      var note = it.unsupported ? CS.t('This stream type is not supported on TV')
+        : it.disabled ? CS.t('Needs CosmiStream on your network') : '';
+      var row = el('div.src' + (it.disabled ? '.disabled' : ''), null, [
+        el('div.src-main', null, [
+          el('div.src-title', { text: it.title }),
+          it.details ? el('div.src-details', { text: it.details }) : null,
+          note ? el('div.src-note', { text: note }) : null
+        ]),
+        el('div.src-side', null, [badges, langs.length ? el('div.src-langs', { text: langs.map(CS.t).join(', ') }) : null])
+      ]);
+      row.__key = it.key;
+      return CS.ui.focusable(row, function () { choose(it); });
+    }
+
+    function choose(it) {
+      if (it.unsupported) { CS.toast(CS.t('This stream type is not supported on TV')); return; }
+      if (it.disabled) { CS.toast(CS.t('Needs CosmiStream on your network')); return; }
+      var source;
+      if (it.viaServer) source = { kind: 'server', id: it.serverId };
+      else if (it.infoHash) source = { kind: 'torrent', infoHash: it.infoHash, fileIdx: it.fileIdx };
+      else source = { kind: 'url', url: it.url, subtitles: it.subtitles };
+      var p = {};
+      Object.keys(params).forEach(function (k) { p[k] = params[k]; });
+      p.source = source;
+      p.sourceLabel = it.provider + (it.quality ? ' \u00B7 ' + it.quality : '');
+      p.sourceKind = it.kind;
+      p.startAt = 0;
+      CS.app.push('player', p);
+    }
+
+    // ---- load ----------------------------------------------------------------------------------------------
+
+    loadingAddons = true;
+    CS.api.addons.streams(params.type, params.videoId, function (addon, streams) {
+      if (!alive) return;
+      if (addonOrder.indexOf(addon.url) < 0) addonOrder.push(addon.url);
+      streams.forEach(function (st, i) {
+        var it = fromAddon(addon, st, i);
+        it.addonUrl = addon.url;
+        addonItems.push(it);
+      });
+      draw(true);
+    }).then(function (n) {
+      addonCount = n;
+      loadingAddons = false;
+      draw(true);
+    }).catch(function (e) {
+      CS.log('add-on streams failed', e);
+      loadingAddons = false;
+      draw(true);
+    });
+
+    function loadServer() {
+      serverState = 'loading';
+      serverError = '';
+      draw(true);
+      CS.api.server.ready().then(function (ok) {
+        if (!ok) { serverState = 'off'; draw(true); return null; }
+        return CS.api.server.sources(params.type, params.metaId, params.season, params.episode,
+          { title: params.name, year: params.year }).then(function (list) {
+          if (!alive) return;
+          serverItems = list.map(fromServer);
+          serverState = 'done';
+          draw(true);
+        });
+      }).catch(function (e) {
+        if (!alive) return;
+        CS.log('server sources failed', e);
+        if (e && e.needsPin) {
+          serverState = 'pin';
+          draw(true);
+          CS.ui.pinPrompt(e.message, function () { if (alive) loadServer(); });
+          return;
+        }
+        serverState = 'error';
+        serverError = e && e.message ? e.message : '';
+        draw(true);
+      });
+    }
+    loadServer();
+
+    var wasConnected = connected();
+    function onServer() {
+      // Connected later (e.g. the saved PC answered after this screen opened): ask it now.
+      if (!wasConnected && connected() && serverState !== 'loading' && serverState !== 'done') { wasConnected = true; loadServer(); return; }
+      wasConnected = connected();
+      draw(true);
+    }
+    CS.api.server.onChange(onServer);
+
+    draw(false);
+
+    return {
+      el: node,
+      initialFocus: function () { return list.querySelector('.focusable') || chips.el.querySelector('.focusable'); },
+      onKey: function (name) { if (name === 'UP' || name === 'DOWN' || name === 'LEFT' || name === 'RIGHT') moved = true; return false; },
+      destroy: function () { alive = false; CS.api.server.offChange(onServer); }
+    };
+  };
+})();

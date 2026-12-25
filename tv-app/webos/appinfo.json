@@ -1,0 +1,16 @@
+{
+  "id": "app.cosmistream.tv",
+  "version": "0.6.0",
+  "vendor": "CosmiStream",
+  "type": "web",
+  "main": "index.html",
+  "title": "CosmiStream",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#0A0D16",
+  "iconColor": "#0A0D16",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredMemory": 300,
+  "requiredACG": []
+}

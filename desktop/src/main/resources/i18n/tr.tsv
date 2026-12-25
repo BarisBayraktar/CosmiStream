@@ -441,7 +441,7 @@ Custom max connections	Özel maksimum bağlantı
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	Özel Otomatik Kayıt Webhook’u  ·  Açık Kaynak / Kendi Sunucunuz
 Custom Stream (%s)	Özel Yayın (%s)
 Custom Themes	Özel Temalar
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	Özel VapourSynth / NVIDIA RTX VSR (Linux)
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	Özel VapourSynth / NVIDIA RTX VSR (GNU/Linux)
 Customize your profile identity, avatar picture and accent colour	Profil kimliğinizi, avatar resminizi ve vurgu renginizi özelleştirin
 Data Folder	Veri Klasörü
 Decode / hardware pipeline override for incompatible or high-bitrate streams	Uyumsuz veya yüksek bit hızlı yayınlar için kod çözme / donanım hattı geçersiz kılma

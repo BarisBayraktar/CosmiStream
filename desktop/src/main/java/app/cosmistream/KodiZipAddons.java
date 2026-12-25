@@ -70,6 +70,7 @@ final class KodiZipAddons {
 
   /** Imports a Kodi {@code .zip} file, parses {@code addon.xml}, stores the archive, and updates the index. */
   static KodiZipAddon importZip(Path configDir, Path sourceZip) throws IOException {
+    if (Libre.ENABLED) throw new IOException(Libre.unavailable("Kodi add-ons"));
     if (sourceZip == null || !Files.isRegularFile(sourceZip)) throw new IOException("ZIP file not found");
     long sz = Files.size(sourceZip);
     if (sz <= 0 || sz > MAX_ZIP_BYTES) throw new IOException("ZIP file must be between 1 B and 64 MB");
@@ -154,6 +155,7 @@ final class KodiZipAddons {
   }
 
   static List<KodiZipAddon> loadInstalled(Path configDir) {
+    if (Libre.ENABLED) return List.of();
     Path file = indexFile(configDir);
     if (!Files.isRegularFile(file)) return List.of();
     try {

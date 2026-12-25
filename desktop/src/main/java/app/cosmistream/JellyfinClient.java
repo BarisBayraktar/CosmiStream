@@ -1276,7 +1276,7 @@ final class JellyfinClient {
         h = null;
       }
     }
-    if (h == null || h.isBlank()) h = "Linux desktop";
+    if (h == null || h.isBlank()) h = Platform.displayName() + " desktop";
     return h.length() > 64 ? h.substring(0, 64) : h;
   }
 }

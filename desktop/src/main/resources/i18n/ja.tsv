@@ -473,7 +473,7 @@ Custom max connections	カスタム最大接続数
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	カスタムスクロブル Webhook  ·  FOSS / セルフホスト
 Custom Stream (%s)	カスタムストリーム（%s）
 Custom Themes	カスタムテーマ
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	カスタム VapourSynth / NVIDIA RTX VSR（Linux）
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	カスタム VapourSynth / NVIDIA RTX VSR（Linux）
 Customize your profile identity, avatar picture and accent colour	プロフィールの名前、アバター画像、アクセントカラーをカスタマイズ
 Data Folder	データフォルダー
 Decode / hardware pipeline override for incompatible or high-bitrate streams	互換性のないストリームや高ビットレートのストリーム向けにデコード / ハードウェアパイプラインを上書き

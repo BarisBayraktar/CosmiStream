@@ -1332,8 +1332,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   // =========================================================================================================
 
   static Path cacheDir() {
-    String xdg = System.getenv("XDG_CACHE_HOME");
-    Path base = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(System.getProperty("user.home"), ".cache");
+    Path base = Platform.cacheBase();
     return base.resolve("cosmistream").resolve("jellyfin");
   }
 
@@ -1367,10 +1366,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         // fall back to xdg-open
       }
     }
-    try {
-      new ProcessBuilder("xdg-open", file.toString()).redirectErrorStream(true)
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-    } catch (IOException e) {
+    if (!Platform.open(file.toString())) {
       throw new JellyfinClient.JellyfinException("Downloaded to " + file + ", but no application could open it");
     }
   }

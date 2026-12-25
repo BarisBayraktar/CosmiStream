@@ -474,7 +474,7 @@ Custom max connections	自定义最大连接数
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	自定义记录 Webhook  ·  自由开源 / 自托管
 Custom Stream (%s)	自定义流（%s）
 Custom Themes	自定义主题
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	自定义 VapourSynth / NVIDIA RTX VSR（Linux）
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	自定义 VapourSynth / NVIDIA RTX VSR（Linux）
 Customize your profile identity, avatar picture and accent colour	自定义你的用户档案身份、头像图片和强调色
 Data Folder	数据文件夹
 Decode / hardware pipeline override for incompatible or high-bitrate streams	针对不兼容或高码率流的解码/硬件管线覆盖设置

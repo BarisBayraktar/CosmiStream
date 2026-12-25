@@ -59,6 +59,14 @@ final class AddonMarketplace {
 
   /** Loads Stremio official + community + Kodi official catalogs (cache first unless {@code refresh}). Blocking. */
   static List<Entry> load(Path configDir, boolean refresh) throws IOException {
+    List<Entry> all = loadAll(configDir, refresh);
+    if (!Libre.ENABLED) return all;
+    List<Entry> out = new java.util.ArrayList<>();
+    for (Entry e : all) if (!e.kodi()) out.add(e); // Kodi repository add-ons: see Libre
+    return out;
+  }
+
+  private static List<Entry> loadAll(Path configDir, boolean refresh) throws IOException {
     IOException firstError = null;
     Map<String, Entry> merged = new LinkedHashMap<>();
     for (boolean official : new boolean[]{true, false}) {

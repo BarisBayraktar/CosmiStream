@@ -467,7 +467,7 @@ Custom max connections	Máx. de conexiones personalizado
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	Webhook de scrobble personalizado  ·  FOSS / autoalojado
 Custom Stream (%s)	Transmisión personalizada (%s)
 Custom Themes	Temas personalizados
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	VapourSynth personalizado / NVIDIA RTX VSR (Linux)
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	VapourSynth personalizado / NVIDIA RTX VSR (GNU/Linux)
 Customize your profile identity, avatar picture and accent colour	Personaliza la identidad de tu perfil, la imagen de avatar y el color de acento
 Data Folder	Carpeta de datos
 Decode / hardware pipeline override for incompatible or high-bitrate streams	Forzar decodificación / canal de hardware para transmisiones incompatibles o de alta tasa de bits

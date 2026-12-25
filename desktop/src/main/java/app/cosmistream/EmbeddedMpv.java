@@ -9,12 +9,12 @@ import java.lang.reflect.Method;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.channels.ByteChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +38,7 @@ final class EmbeddedMpv implements Closeable {
 
   /** Thrown when the mpv executable is not installed. */
   static final class MpvMissingException extends IOException {
-    MpvMissingException(Throwable cause) { super("mpv not found in PATH", cause); }
+    MpvMissingException(Throwable cause) { super("mpv not found", cause); }
   }
 
   interface Listener {
@@ -54,7 +54,7 @@ final class EmbeddedMpv implements Closeable {
   private final ArrayDeque<String> logTail = new ArrayDeque<>();
   private final Map<Long, CompletableFuture<Object>> replies = new ConcurrentHashMap<>();
   private final AtomicLong nextRequestId = new AtomicLong(1000);
-  private SocketChannel channel;
+  private ByteChannel channel;
   private volatile boolean closing;
   private volatile boolean startFailed;
 
@@ -104,7 +104,8 @@ final class EmbeddedMpv implements Closeable {
       Class<?> caIface = Class.forName("sun.awt.AWTAccessor$ComponentAccessor");
       Object peer = caIface.getMethod("getPeer", Component.class).invoke(compAccessor, c);
       if (peer == null) return null;
-      for (String name : new String[]{"getContentWindow", "getWindow"}) {
+      // X11: XComponentPeer.getContentWindow / getWindow; Windows: WComponentPeer.getHWnd (mpv --wid takes an HWND).
+      for (String name : new String[]{"getContentWindow", "getWindow", "getHWnd"}) {
         Method m = findMethod(peer.getClass(), name);
         if (m != null) {
           m.setAccessible(true);
@@ -166,8 +167,11 @@ final class EmbeddedMpv implements Closeable {
                            String title, Listener listener, List<String> extraOptions,
                            Map<String, String> properties) throws IOException {
     Path dir = createPrivateDir();
-    Path sock = dir.resolve("mpv.sock");
-    List<String> cmd = new ArrayList<>(List.of(binary == null || binary.isBlank() ? "mpv" : binary,
+    // mpv's JSON IPC: a Unix socket in the private folder, or a named pipe on Windows (unguessable name).
+    String sock = Platform.isWindows()
+        ? "\\\\.\\pipe\\cosmistream-mpv-" + java.util.UUID.randomUUID()
+        : dir.resolve("mpv.sock").toString();
+    List<String> cmd = new ArrayList<>(List.of(Platform.exe(binary == null || binary.isBlank() ? "mpv" : binary),
         "--input-ipc-server=" + sock,
         "--no-osc", "--keep-open=yes", "--idle=once", "--force-window=yes", "--hwdec=auto-safe",
         "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=150MiB", "--force-seekable=yes",
@@ -242,7 +246,9 @@ final class EmbeddedMpv implements Closeable {
       throw new IllegalArgumentException("unsupported link type");
     }
     String abs = Paths.get(path).toAbsolutePath().normalize().toString();
-    if (!abs.startsWith("/")) throw new IllegalArgumentException("not an absolute path: " + abs);
+    // Unix: starts with '/'; Windows: "C:\\…" or "\\\\server\\…" (never an option or protocol prefix either).
+    if (!(abs.startsWith("/") || (Platform.isWindows() && Paths.get(abs).isAbsolute())))
+      throw new IllegalArgumentException("not an absolute path: " + abs);
     return abs;
   }
 
@@ -250,14 +256,13 @@ final class EmbeddedMpv implements Closeable {
     String runtime = System.getenv("XDG_RUNTIME_DIR");
     Path base = (runtime != null && !runtime.isBlank() && Files.isDirectory(Paths.get(runtime)))
         ? Paths.get(runtime) : Paths.get(System.getProperty("java.io.tmpdir"));
-    var perms = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
     try {
-      return Files.createTempDirectory(base, "cosmistream-mpv-", perms);
+      return Platform.privateTempDir(base, "cosmistream-mpv-");
     } catch (IOException ex) {
       // e.g. a read-only runtime dir in a sandbox: fall back to the temp dir (still a private 0700 directory)
       Path tmp = Paths.get(System.getProperty("java.io.tmpdir"));
       if (tmp.equals(base)) throw ex;
-      return Files.createTempDirectory(tmp, "cosmistream-mpv-", perms);
+      return Platform.privateTempDir(tmp, "cosmistream-mpv-");
     }
   }
 
@@ -282,19 +287,64 @@ final class EmbeddedMpv implements Closeable {
     t.start();
   }
 
-  private void connect(Path sock, Listener listener) throws IOException {
-    for (int i = 0; i < 300 && !Files.exists(sock); i++) { // up to 15 s (cold start / hwdec probing)
-      if (!process.isAlive()) throw new IOException("mpv exited during startup");
-      sleep(50);
+  private void connect(String sock, Listener listener) throws IOException {
+    if (Platform.isWindows()) {
+      this.channel = openPipe(sock);
+    } else {
+      Path path = Paths.get(sock);
+      for (int i = 0; i < 300 && !Files.exists(path); i++) { // up to 15 s (cold start / hwdec probing)
+        if (!process.isAlive()) throw new IOException("mpv exited during startup");
+        sleep(50);
+      }
+      if (!Files.exists(path)) throw new IOException("mpv did not open its IPC socket in time");
+      SocketChannel ch = SocketChannel.open(StandardProtocolFamily.UNIX);
+      ch.connect(UnixDomainSocketAddress.of(path));
+      this.channel = ch;
     }
-    if (!Files.exists(sock)) throw new IOException("mpv did not open its IPC socket in time");
-    SocketChannel ch = SocketChannel.open(StandardProtocolFamily.UNIX);
-    ch.connect(UnixDomainSocketAddress.of(sock));
-    this.channel = ch;
     Thread reader = new Thread(() -> readLoop(listener), "cosmistream-mpv-ipc");
     reader.setDaemon(true);
     reader.start();
     for (int i = 0; i < OBSERVED.length; i++) command("observe_property", i + 1, OBSERVED[i]);
+  }
+
+  /**
+   * Opens mpv's Windows named pipe once mpv has created it. Overlapped I/O (AsynchronousFileChannel), because the reader
+   * thread blocks in read while commands are written: on a plain synchronous pipe handle Windows would queue the write
+   * behind the pending read.
+   */
+  private ByteChannel openPipe(String name) throws IOException {
+    Path pipe = Paths.get(name);
+    IOException last = null;
+    for (int i = 0; i < 300; i++) { // up to 15 s
+      if (!process.isAlive()) throw new IOException("mpv exited during startup");
+      try {
+        java.nio.channels.AsynchronousFileChannel ch = java.nio.channels.AsynchronousFileChannel.open(pipe,
+            java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE);
+        return new ByteChannel() {
+          @Override public int read(ByteBuffer dst) throws IOException { return await(ch.read(dst, 0)); }
+          @Override public int write(ByteBuffer src) throws IOException { return await(ch.write(src, 0)); }
+          @Override public boolean isOpen() { return ch.isOpen(); }
+          @Override public void close() throws IOException { ch.close(); }
+        };
+      } catch (IOException e) {
+        last = e; // not created yet, or busy
+        sleep(50);
+      }
+    }
+    throw new IOException("mpv did not open its IPC pipe in time", last);
+  }
+
+  private static int await(java.util.concurrent.Future<Integer> f) throws IOException {
+    try {
+      return f.get();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException("interrupted", e);
+    } catch (java.util.concurrent.ExecutionException e) {
+      Throwable c = e.getCause();
+      if (c instanceof java.nio.channels.AsynchronousCloseException) return -1;
+      throw c instanceof IOException io ? io : new IOException(c);
+    }
   }
 
   private void readLoop(Listener listener) {

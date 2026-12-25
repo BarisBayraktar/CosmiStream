@@ -1,0 +1,28 @@
+diff --git a/src/enum_net.cpp b/src/enum_net.cpp
+index c413dfb..53c525e 100644
+--- a/src/enum_net.cpp
++++ b/src/enum_net.cpp
+@@ -1452,6 +1452,10 @@ int _System __libsocket_sysctl(int* mib, u_int namelen, void *oldp, size_t *oldl
+ 		}
+ #elif defined TORRENT_ANDROID && __ANDROID_API__ >= 24
+ 		ec = boost::asio::error::operation_not_supported;
++#elif defined TORRENT_HURD
++		// GNU/Hurd (pfinet) has no routing socket, netlink or sysctl route
++		// table. Report no routes and no error; session_impl then keeps
++		// unspecified listen addresses as they are (as on Android).
+ #else
+ #error "don't know how to enumerate network routes on this platform"
+ #endif
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+index 982bc61..e3e2a9f 100644
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -2101,7 +2101,7 @@ retry:
+ #endif
+ 			}
+ 
+-#if defined TORRENT_ANDROID && __ANDROID_API__ >= 24
++#if (defined TORRENT_ANDROID && __ANDROID_API__ >= 24) || defined TORRENT_HURD
+ 			// For Android API >= 24, enum_routes with the current NETLINK based
+ 			// implementation is unsupported (maybe in the future the operation
+ 			// will be restore using another implementation). If routes is empty,

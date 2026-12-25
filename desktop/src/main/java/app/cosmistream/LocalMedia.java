@@ -237,7 +237,7 @@ final class LocalMedia {
     Files.createDirectories(cache.getParent());
     Path tmp = Files.createTempDirectory(cache.getParent(), ".grab");
     try {
-      Process p = new ProcessBuilder(MpvOptions.filter(List.of("mpv", "--no-config", "--really-quiet", "--no-audio",
+      Process p = new ProcessBuilder(MpvOptions.filter(List.of(Platform.exe("mpv"), "--no-config", "--really-quiet", "--no-audio",
           "--ao=null", "--vo=image", "--vo-image-format=jpg", "--vo-image-jpeg-quality=85", "--vo-image-outdir=" + tmp,
           "--frames=1", "--start=15%", "--vf=scale=480:-2", "--hwdec=no", "--no-sub", "--sub-auto=no", "--ytdl=no",
           "--", video.toAbsolutePath().toString())))
@@ -256,9 +256,7 @@ final class LocalMedia {
   }
 
   private static Path thumbDir() {
-    String xdg = System.getenv("XDG_CACHE_HOME");
-    Path base = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(System.getProperty("user.home"), ".cache");
-    return base.resolve("cosmistream").resolve("thumbnails");
+    return Platform.cacheBase().resolve("cosmistream").resolve("thumbnails");
   }
 
   // ---- history --------------------------------------------------------------------------------------------

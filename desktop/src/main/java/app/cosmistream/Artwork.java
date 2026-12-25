@@ -207,7 +207,7 @@ final class Artwork {
 
   private static boolean commandExists(String cmd) {
     try {
-      Process p = new ProcessBuilder(cmd, "-version")
+      Process p = new ProcessBuilder(Platform.exe(cmd), "-version")
           .redirectOutput(ProcessBuilder.Redirect.DISCARD)
           .redirectError(ProcessBuilder.Redirect.DISCARD)
           .start();
@@ -229,6 +229,7 @@ final class Artwork {
     };
     Process proc = null;
     try {
+      argv[0] = Platform.exe(argv[0]);
       proc = new ProcessBuilder(argv).start();
       final Process p = proc;
       // Write WebP bytes on a short daemon thread so stdout draining cannot deadlock on large buffers.
@@ -276,8 +277,7 @@ final class Artwork {
   private static Path cacheDir() {
     Path d = diskCacheDir;
     if (d != null) return d;
-    String xdg = System.getenv("XDG_CACHE_HOME");
-    Path base = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(System.getProperty("user.home"), ".cache");
+    Path base = Platform.cacheBase();
     d = base.resolve("cosmistream").resolve("art");
     try {
       Files.createDirectories(d);

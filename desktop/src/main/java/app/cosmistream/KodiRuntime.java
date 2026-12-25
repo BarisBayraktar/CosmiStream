@@ -1311,7 +1311,13 @@ final class KodiRuntime {
     for (String c : List.of("/usr/bin/python3", "/usr/local/bin/python3")) {
       if (Files.isExecutable(Path.of(c))) return c;
     }
-    throw new IOException("Python 3 must be installed in /usr/bin to run Kodi add-ons in the plugin sandbox.");
+    // GNU Guix: python3 from the profile, run by its /gnu/store path (the store is bound into the sandbox).
+    String w = PluginSandbox.isGuix() ? Platform.which("python3") : null;
+    if (w != null) {
+      Path real = Path.of(w).toRealPath();
+      if (real.startsWith("/gnu/store")) return real.toString();
+    }
+    throw new IOException("Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.");
   }
 
   private static String findPython3() {

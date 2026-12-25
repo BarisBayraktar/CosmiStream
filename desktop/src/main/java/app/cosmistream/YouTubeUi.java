@@ -203,7 +203,7 @@ final class YouTubeUi {
     JPanel w = new JPanel(new GridBagLayout());
     w.setOpaque(false);
     w.add(install);
-    b.add(w, BorderLayout.EAST);
+    if (!Libre.ENABLED) b.add(w, BorderLayout.EAST); // Libre: yt-dlp comes from the distribution
     b.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(90)));
     JPanel wrap = new JPanel(new BorderLayout());
     wrap.setOpaque(false);

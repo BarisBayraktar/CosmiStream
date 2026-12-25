@@ -1,0 +1,181 @@
+/*
+ * CosmiStream TV - Details: backdrop, poster, description; for series a season picker and episodes.
+ * GPL-3.0-or-later.
+ */
+(function () {
+  var el = function () { return CS.el.apply(null, arguments); };
+
+  CS.screens.details = function (params) {
+    var type = params.type === 'series' ? 'series' : 'movie';
+    var backdrop = el('div.details-backdrop');
+    var content = el('div.details-content.vscroll', { 'data-pad': '120' });
+    var node = el('div.details', null, [backdrop, el('div.details-shade'), content]);
+    var meta = null;
+    var seasonChips = null, episodesRow = null, currentSeason = null;
+
+    content.appendChild(CS.ui.spinner(params.name || ''));
+
+    function playerParams(video, saved) {
+      return {
+        type: type, metaId: meta.id || params.id, videoId: video.id,
+        season: video.season, episode: video.episode, episodeName: video.name || video.title || '',
+        name: meta.name, poster: meta.poster, background: meta.background,
+        year: (String(meta.year || meta.releaseInfo || '').match(/\d{4}/) || [''])[0],
+        source: saved ? saved.source : null, startAt: saved ? saved.t : 0
+      };
+    }
+
+    function openSources(video) {
+      CS.app.push('sources', playerParams(video, null));
+    }
+
+    function render() {
+      CS.clear(content);
+      if (meta.background) backdrop.style.backgroundImage = 'url("' + meta.background + '")';
+      var poster = el('img.details-poster', { alt: '' });
+      if (meta.poster || params.poster) poster.src = meta.poster || params.poster;
+      var titleNode = meta.logo
+        ? el('img.details-logo', { src: meta.logo, alt: meta.name || '', onerror: function () { titleNode.replaceWith(el('h1.details-title', { text: meta.name })); } })
+        : el('h1.details-title', { text: meta.name || params.name || '' });
+      var facts = [];
+      if (meta.releaseInfo || meta.year) facts.push(String(meta.releaseInfo || meta.year));
+      if (meta.runtime) facts.push(meta.runtime);
+      if (meta.imdbRating) facts.push('IMDb ' + meta.imdbRating);
+      var genres = Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [];
+
+      var actions = el('div.details-actions', { 'data-group': 'actions' });
+      var progress = CS.store.progressFor(meta.id || params.id);
+      var episodes = type === 'series' ? videosOf(meta) : [];
+      var movieVideo = { id: meta.id || params.id, season: null, episode: null, name: '' };
+
+      if (progress && progress.t > 5 && progress.d && progress.t / progress.d < 0.92) {
+        var label = type === 'series' && CS.has(progress.season)
+          ? CS.t('Resume {code} at {time}', { code: CS.episodeCode(progress.season, progress.episode), time: CS.formatTime(progress.t) })
+          : CS.t('Resume at {time}', { time: CS.formatTime(progress.t) });
+        actions.appendChild(CS.ui.button(label, function () {
+          var v = type === 'series' ? findEpisode(episodes, progress.season, progress.episode) || { id: progress.videoId, season: progress.season, episode: progress.episode } : movieVideo;
+          if (progress.source) CS.app.push('player', playerParams(v, progress));
+          else openSources(v);
+        }, 'primary'));
+      }
+      if (type === 'movie') {
+        actions.appendChild(CS.ui.button(CS.t('Watch'), function () { openSources(movieVideo); }, progress ? '' : 'primary'));
+      } else if (episodes.length) {
+        var first = progress && CS.has(progress.season) ? findEpisode(episodes, progress.season, progress.episode) : null;
+        if (!first) first = episodes.filter(function (v) { return v.season > 0; })[0] || episodes[0];
+        actions.appendChild(CS.ui.button(
+          CS.t('Watch {code}', { code: CS.episodeCode(first.season, first.episode) }),
+          function () { openSources(first); }, progress ? '' : 'primary'));
+      }
+
+      var info = el('div.details-info', { 'data-scroll-anchor': '' }, [
+        titleNode,
+        el('div.details-facts', { text: facts.join('   ·   ') }),
+        genres.length ? el('div.details-genres', { text: genres.join(' · ') }) : null,
+        el('p.details-desc', { text: meta.description || '' }),
+        meta.cast && meta.cast.length ? el('div.details-cast', { text: CS.t('Cast') + ': ' + meta.cast.slice(0, 5).join(', ') }) : null,
+        actions
+      ]);
+      content.appendChild(el('div.details-head', null, [poster, info]));
+
+      if (type === 'series') renderSeasons(episodes, CS.has(params.season) ? params.season : progress && CS.has(progress.season) ? progress.season : null);
+      CS.nav.focusFirst(actions.querySelector('.focusable'));
+    }
+
+    function videosOf(m) {
+      return (m.videos || []).map(function (v) {
+        return { id: v.id, season: Number(v.season), episode: Number(v.episode || v.number), name: v.name || v.title || '',
+          thumbnail: v.thumbnail, released: v.released, overview: v.overview || v.description || '' };
+      }).filter(function (v) { return v.id && isFinite(v.season) && isFinite(v.episode); })
+        .sort(function (a, b) { return a.season - b.season || a.episode - b.episode; });
+    }
+
+    function findEpisode(list, s, e) {
+      for (var i = 0; i < list.length; i++) if (list[i].season === Number(s) && list[i].episode === Number(e)) return list[i];
+      return null;
+    }
+
+    function renderSeasons(episodes, wanted) {
+      var seasons = [];
+      episodes.forEach(function (v) { if (seasons.indexOf(v.season) < 0) seasons.push(v.season); });
+      // Specials (season 0) last.
+      seasons.sort(function (a, b) { return (a === 0 ? 1e6 : a) - (b === 0 ? 1e6 : b); });
+      if (!seasons.length) {
+        content.appendChild(el('div.row-empty', { text: CS.t('No episodes listed') }));
+        return;
+      }
+      currentSeason = CS.has(wanted) && seasons.indexOf(Number(wanted)) >= 0 ? Number(wanted) : seasons[0];
+      seasonChips = CS.ui.chips(function (s) {
+        currentSeason = s;
+        var active = drawSeasons();
+        drawEpisodes();
+        if (active) CS.nav.focus(active);
+      }, 'seasons');
+      episodesRow = CS.ui.row(CS.t('Episodes'), 'episodes');
+      var block = el('section.details-seasons', { 'data-scroll-anchor': '' }, [el('h2.row-title', { text: CS.t('Seasons') }), seasonChips.el]);
+      content.appendChild(block);
+      content.appendChild(episodesRow.el);
+
+      function drawSeasons() {
+        return seasonChips.set(seasons.map(function (s) {
+          return { key: s, label: s === 0 ? CS.t('Specials') : CS.t('Season {n}', { n: s }) };
+        }), currentSeason);
+      }
+      function drawEpisodes() {
+        var now = Date.now();
+        var cards = episodes.filter(function (v) { return v.season === currentSeason; }).map(function (v) {
+          var saved = CS.store.progressForVideo(v.id);
+          var upcoming = v.released && Date.parse(v.released) > now;
+          var thumb = el('img.ep-thumb', { alt: '' });
+          CS.lazy(thumb, v.thumbnail);
+          var kids = [
+            el('div.ep-image', null, [thumb,
+              saved && saved.d ? el('div.poster-progress', null, el('div', { style: { width: Math.round(Math.min(1, saved.t / saved.d) * 100) + '%' } })) : null]),
+            el('div.ep-title', { text: v.episode + '. ' + (v.name || CS.t('Episode {n}', { n: v.episode })) }),
+            el('div.ep-sub', { text: upcoming ? CS.t('Airs {date}', { date: new Date(v.released).toLocaleDateString(CS.i18n.current()) })
+              : v.released ? new Date(v.released).toLocaleDateString(CS.i18n.current()) : '' })
+          ];
+          var card = el('div.episode' + (upcoming ? '.upcoming' : ''), null, kids);
+          return CS.ui.focusable(card, function () { openSources(v); });
+        });
+        episodesRow.fill(cards);
+        var want = CS.has(params.episode) && currentSeason === Number(params.season)
+          ? episodesRow.track.children[Number(params.episode) - 1] : null;
+        if (want) episodesRow.el.__last = want;
+      }
+      drawSeasons();
+      drawEpisodes();
+    }
+
+    CS.api.cinemeta.meta(type, params.id).then(function (m) {
+      meta = m;
+      if (!meta.id) meta.id = params.id;
+      render();
+    }).catch(function (e) {
+      CS.clear(content);
+      content.appendChild(el('div.error-box', null, [
+        el('h2', { text: CS.t('Could not load this title') }),
+        el('p', { text: e.message }),
+        CS.ui.button(CS.t('Back'), function () { CS.app.back(); })
+      ]));
+      CS.nav.focusFirst();
+    });
+
+    return {
+      el: node,
+      onShow: function (returning) {
+        // Progress may have changed in the player: refresh the Resume button and episode bars.
+        if (returning && meta) {
+          var f = CS.nav.current();
+          var inEpisodes = f && episodesRow && episodesRow.el.contains(f);
+          var idx = inEpisodes ? Array.prototype.indexOf.call(episodesRow.track.children, f) : -1;
+          var keepSeason = currentSeason;
+          params.season = keepSeason;
+          if (idx >= 0) params.episode = idx + 1;
+          render();
+          if (idx >= 0 && episodesRow && episodesRow.track.children[idx]) CS.nav.focus(episodesRow.track.children[idx]);
+        }
+      }
+    };
+  };
+})();

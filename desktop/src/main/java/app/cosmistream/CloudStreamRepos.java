@@ -97,6 +97,7 @@ final class CloudStreamRepos {
 
   /** Fetches a CloudStream {@code repo.json} (or direct {@code plugins.json}) and saves it to the user's repo list. */
   static Repo addRepository(Path configDir, String rawUrl) throws IOException {
+    if (Libre.ENABLED) throw new IOException(Libre.unavailable("CloudStream plugins"));
     String url = normalizeRepoUrl(rawUrl);
     if (!isHttpsUrl(url)) {
       throw new IOException("CloudStream repository URL must use https:// (or cloudstreamrepo://)");
@@ -240,6 +241,7 @@ final class CloudStreamRepos {
   }
 
   static List<Plugin> fetchCatalog(Path configDir) {
+    if (Libre.ENABLED) return List.of();
     lastCatalogError = "";
     Map<String, Plugin> installedByKey = new LinkedHashMap<>();
     for (Plugin p : loadInstalled(configDir)) {
@@ -460,6 +462,7 @@ final class CloudStreamRepos {
   }
 
   static List<Plugin> loadInstalled(Path configDir) {
+    if (Libre.ENABLED) return List.of();
     synchronized (LOCK) {
       Path file = installedFile(configDir);
       if (!Files.isRegularFile(file)) return List.of();

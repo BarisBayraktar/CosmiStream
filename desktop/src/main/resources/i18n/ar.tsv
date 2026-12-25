@@ -475,7 +475,7 @@ Custom max connections	الحد الأقصى المخصص للاتصالات
 Custom Scrobble Webhook  ·  FOSS / Self-Hosted	Webhook مخصص لتسجيل المشاهدة  ·  مفتوح المصدر / مستضاف ذاتيًا
 Custom Stream (%s)	بث مخصص (%s)
 Custom Themes	السمات المخصصة
-Custom VapourSynth / NVIDIA RTX VSR (Linux)	VapourSynth مخصص / NVIDIA RTX VSR ‏(Linux)
+Custom VapourSynth / NVIDIA RTX VSR (GNU/Linux)	VapourSynth مخصص / NVIDIA RTX VSR ‏(GNU/Linux)
 Customize your profile identity, avatar picture and accent colour	خصّص هوية ملفك الشخصي وصورتك الرمزية ولون التمييز
 Data Folder	مجلد البيانات
 Decode / hardware pipeline override for incompatible or high-bitrate streams	تجاوز مسار فك الترميز / العتاد للبث غير المتوافق أو عالي معدل البت

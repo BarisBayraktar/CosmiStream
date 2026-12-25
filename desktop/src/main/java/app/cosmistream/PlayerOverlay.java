@@ -487,7 +487,8 @@ final class PlayerOverlay extends JPanel {
     // Run after layout so the canvas has its native window.
     SwingUtilities.invokeLater(() -> {
       if (stopped) return;
-      boolean preferVlc = "vlc".equalsIgnoreCase(prefs.getProperty("player.engine", "mpv"));
+      // The VLC engine is controlled over a Unix socket (rc-unix), which VLC doesn't offer on Windows.
+      boolean preferVlc = !Platform.isWindows() && "vlc".equalsIgnoreCase(prefs.getProperty("player.engine", "mpv"));
       String windowMode = prefs.getProperty("player.windowMode", "");
       if (windowMode.isBlank()) {
         windowMode = "false".equalsIgnoreCase(prefs.getProperty("player.embedded", "true")) ? "window" : "embedded";
@@ -669,9 +670,8 @@ final class PlayerOverlay extends JPanel {
           } catch (IOException | RuntimeException vlcEx) {
             if (mpvEx instanceof EmbeddedMpv.MpvMissingException) {
               SwingUtilities.invokeLater(() -> failAndGoBack("mpv / VLC not found",
-                  "CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found in PATH.\n\n"
-                      + "Install one with your package manager (e.g. \"sudo apt install mpv\", \"sudo dnf install mpv\",\n"
-                      + "\"sudo pacman -S mpv\", or install \"vlc\"), then try again."));
+                  "CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n"
+                      + Platform.mpvInstallHint() + ", then try again."));
             } else {
               String msg = mpvEx.getMessage() != null ? mpvEx.getMessage() : mpvEx.toString();
               String vMsg = vlcEx.getMessage() != null ? vlcEx.getMessage() : vlcEx.toString();
@@ -1129,9 +1129,7 @@ final class PlayerOverlay extends JPanel {
     } catch (IOException | RuntimeException ignored) {
       // No handler registered through AWT: try xdg-open below.
     }
-    try {
-      new ProcessBuilder("xdg-open", uri).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-    } catch (IOException e) {
+    if (!Platform.open(uri)) {
       message("No app is set up to open this link.\n\nIt was copied to the clipboard instead.");
       copyToClipboard(uri, "Copied");
     }
@@ -1181,7 +1179,7 @@ final class PlayerOverlay extends JPanel {
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
     }
-    message("Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.");
+    message("Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.");
   }
 
   /** Device picker: scans the LAN for receivers of {@code kind}; also takes a typed IP address. */

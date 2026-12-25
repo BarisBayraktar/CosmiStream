@@ -120,8 +120,7 @@ final class TorrentStreamer {
   }
 
   static Path cacheRoot() {
-    String xdg = System.getenv("XDG_CACHE_HOME");
-    Path base = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(System.getProperty("user.home"), ".cache");
+    Path base = Platform.cacheBase();
     return base.resolve("cosmistream").resolve("torrents");
   }
 
@@ -132,22 +131,51 @@ final class TorrentStreamer {
     } catch (Throwable t) {
       return false;
     }
-    return nativeResource() != null;
+    return systemNative() != null || nativeResource() != null;
   }
 
-  private static String nativeResource() {
-    String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
-    String dir = (arch.equals("amd64") || arch.equals("x86_64")) ? "x86_64" : (arch.startsWith("arm") ? "arm" : null);
-    if (dir == null || !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux")) return null;
-    String res = "lib/" + dir + "/libtorrent4j.so";
-    return TorrentStreamer.class.getClassLoader().getResource(res) != null ? res : null;
+  /**
+   * A libtorrent4j native library installed by the distribution (GNU Guix builds it from source), given with
+   * {@code -Dcosmistream.libtorrent4j=/gnu/store/…/lib/libtorrent4j.so}; null when unset or missing.
+   */
+  static Path systemNative() {
+    String p = System.getProperty("cosmistream.libtorrent4j");
+    if (p == null || p.isBlank()) return null;
+    Path path = Paths.get(p);
+    return Files.isRegularFile(path) ? path : null;
+  }
+
+  /**
+   * The libtorrent4j native for this OS and CPU. Upstream jars use lib/&lt;arch&gt;/ (one OS per jar: GNU/Linux x86_64
+   * and arm, Windows x86_64, macOS arm64); CosmiStream's own FreeBSD / GNU/Hurd builds use lib/&lt;os&gt;-&lt;arch&gt;/.
+   */
+  static String nativeResource() {
+    String arch = Platform.arch();
+    String file = Platform.nativeLibName("torrent4j");
+    List<String> candidates = new ArrayList<>();
+    switch (Platform.OS) {
+      case LINUX, WINDOWS, MAC -> candidates.add("lib/" + arch + "/" + file);
+      case FREEBSD -> candidates.add("lib/freebsd-" + arch + "/" + file);
+      case HURD -> candidates.add("lib/hurd-" + arch + "/" + file);
+      default -> { }
+    }
+    ClassLoader cl = TorrentStreamer.class.getClassLoader();
+    for (String res : candidates) if (cl.getResource(res) != null) return res;
+    return null;
   }
 
   /** Extracts the bundled native library (verified by SHA-256 against the jar copy) and points libtorrent4j at it. */
   private static synchronized void ensureNative() throws IOException {
     if (nativeReady) return;
+    Path sys = systemNative();
+    if (sys != null) {
+      System.setProperty("libtorrent4j.jni.path", sys.toAbsolutePath().toString());
+      nativeReady = true;
+      return;
+    }
     String res = nativeResource();
-    if (res == null) throw new IOException("Torrent streaming isn't available on this CPU/OS (libtorrent4j ships x86_64 and 32-bit ARM Linux only)");
+    if (res == null) throw new IOException("Torrent streaming isn't available on " + Platform.displayName() + " "
+        + Platform.arch() + " (no libtorrent4j native library for it)");
     byte[] lib;
     try (InputStream in = TorrentStreamer.class.getClassLoader().getResourceAsStream(res)) {
       if (in == null) throw new IOException("Missing " + res);
@@ -155,9 +183,10 @@ final class TorrentStreamer {
     }
     Path dir = cacheRoot().getParent().resolve("native");
     Files.createDirectories(dir);
-    Path target = dir.resolve("libtorrent4j-" + LIBTORRENT4J_VERSION + ".so");
+    String ext = res.substring(res.lastIndexOf('.'));
+    Path target = dir.resolve("libtorrent4j-" + LIBTORRENT4J_VERSION + "-" + Platform.OS.name().toLowerCase(Locale.ROOT) + ext);
     if (!Files.exists(target) || !sha256(Files.readAllBytes(target)).equals(sha256(lib))) {
-      Path tmp = Files.createTempFile(dir, "lt4j", ".so");
+      Path tmp = Files.createTempFile(dir, "lt4j", ext);
       Files.write(tmp, lib);
       Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
