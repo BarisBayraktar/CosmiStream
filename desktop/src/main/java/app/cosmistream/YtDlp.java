@@ -78,7 +78,14 @@ final class YtDlp {
 
   static boolean available() { return executable() != null; }
 
-  static boolean ffmpegAvailable() { return onPath("ffmpeg") != null; }
+  /** ffmpeg on PATH, or the copy CosmiStream installed next to yt-dlp (Windows). */
+  static boolean ffmpegAvailable() { return onPath("ffmpeg") != null || installedFfmpegDir() != null; }
+
+  /** The folder of the ffmpeg CosmiStream installed, when there is one and no ffmpeg on PATH. */
+  static Path installedFfmpegDir() {
+    Path f = FfmpegInstaller.installedFfmpeg();
+    return f != null && Files.isRegularFile(f) ? f.getParent() : null;
+  }
 
   /** True inside a Flatpak sandbox (its bundled mpv has no ytdl hook, the host's yt-dlp isn't visible). */
   static boolean inFlatpak() {
@@ -105,6 +112,11 @@ final class YtDlp {
     cmd.add("--ignore-config");
     cmd.add("--no-warnings");
     cmd.add("--no-cookies-from-browser");
+    Path ff = onPath("ffmpeg") == null ? installedFfmpegDir() : null;
+    if (ff != null) {
+      cmd.add("--ffmpeg-location");
+      cmd.add(ff.toString());
+    }
     cmd.addAll(args);
     return cmd;
   }

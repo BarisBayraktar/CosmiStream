@@ -68,6 +68,8 @@ final class YouTubeUi {
     this.app = app;
     YtDlp.init(configDir);
     this.store = new YouTubeStore(configDir);
+    // Windows has no ffmpeg: install yt-dlp's build in the background, so downloads get full quality.
+    FfmpegInstaller.ensureInBackground(() -> SwingUtilities.invokeLater(app::refreshSettings));
   }
 
   // =========================================================================================================
@@ -1544,9 +1546,43 @@ final class YouTubeUi {
       });
     });
     boolean ff = YtDlp.ffmpegAvailable();
-    app.addRow(tools, app.settingsRow("ffmpeg", ff ? "Found: downloads can merge best video + audio, convert audio and embed extras"
-            : "Not found: downloads fall back to single-file formats (install ffmpeg for full quality)",
-        Theme.badge(ff ? "Found" : "Missing", Theme.alpha(ff ? Theme.EMERALD : Theme.GOLD, 40), ff ? Theme.EMERALD : Theme.GOLD)));
+    JComponent ffRight;
+    if (!ff && FfmpegInstaller.supported()) {
+      // Installs itself on Windows: progress while it runs, else Install (again after a failure).
+      Theme.PillButton ffInstall = new Theme.PillButton("Install", Theme.PillButton.Style.OUTLINE).compact();
+      JLabel prog = new JLabel(" ");
+      prog.setFont(Theme.font(Font.BOLD, 12.5f));
+      prog.setForeground(Theme.GOLD);
+      JPanel right = new JPanel(new java.awt.CardLayout());
+      right.setOpaque(false);
+      right.add(ffInstall, "button");
+      right.add(prog, "progress");
+      javax.swing.Timer poll = new javax.swing.Timer(400, null);
+      poll.addActionListener(e -> {
+        if (!right.isShowing() && poll.isRunning() && !FfmpegInstaller.running()) { poll.stop(); return; }
+        boolean busy = FfmpegInstaller.running();
+        ((java.awt.CardLayout) right.getLayout()).show(right, busy ? "progress" : "button");
+        if (busy) prog.setText(I18n.t(FfmpegInstaller.status.isBlank() ? "Installing ffmpeg…" : FfmpegInstaller.status));
+      });
+      ffInstall.addActionListener(e -> {
+        FfmpegInstaller.ensureInBackground(() -> SwingUtilities.invokeLater(app::refreshSettings));
+        poll.start();
+      });
+      poll.start();
+      poll.getActionListeners()[0].actionPerformed(null);
+      ffRight = right;
+    } else {
+      ffRight = Theme.badge(ff ? "Found" : "Missing", Theme.alpha(ff ? Theme.EMERALD : Theme.GOLD, 40), ff ? Theme.EMERALD : Theme.GOLD);
+    }
+    String ffWhere = YtDlp.installedFfmpegDir() != null && YtDlp.onPath("ffmpeg") == null
+        ? "  ·  " + FfmpegInstaller.installedFfmpeg() : "";
+    String ffErr = FfmpegInstaller.lastError();
+    app.addRow(tools, app.settingsRow("ffmpeg", ff ? "Found: downloads can merge best video + audio, convert audio and embed extras" + ffWhere
+            : FfmpegInstaller.supported()
+                ? (ffErr != null ? "Couldn't install ffmpeg: " + ffErr
+                    : "Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads")
+                : "Not found: downloads fall back to single-file formats (install ffmpeg for full quality)",
+        ffRight));
 
     Theme.RoundedPanel playback = app.settingsCard(pane, "Playback");
     app.addRow(playback, app.settingsRow("Default quality", "Highest resolution to stream (“Auto” in the player)",
