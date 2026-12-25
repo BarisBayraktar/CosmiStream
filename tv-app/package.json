@@ -1,6 +1,6 @@
 {
   "name": "cosmistream-tv",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "CosmiStream for Samsung Tizen and LG webOS TVs (also a TizenBrew app module)",
   "license": "GPL-3.0-or-later",
   "private": false,
