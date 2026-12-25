@@ -31,7 +31,7 @@ internal object YtDownloadDialog {
         choices.forEachIndexed { i, c ->
             choiceGroup.addView(RadioButton(ctx).apply { id = 1000 + i; text = c.label; isChecked = c.name == saved })
         }
-        if (choiceGroup.checkedRadioButtonId == -1) choiceGroup.check(1000 + YtDlp.Choice.P1080.ordinal)
+        if (choiceGroup.checkedRadioButtonId == -1) choiceGroup.check(1000 + choices.indexOf(YtDlp.Choice.P1080))
         col.addView(choiceGroup)
         col.addView(label("Video container"))
         val containerGroup = RadioGroup(ctx).apply { orientation = RadioGroup.HORIZONTAL }

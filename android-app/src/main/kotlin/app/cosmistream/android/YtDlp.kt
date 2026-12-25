@@ -1,7 +1,6 @@
 package app.cosmistream.android
 
 import android.content.Context
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -13,6 +12,10 @@ import java.io.File
  */
 internal object YtDlp {
     @Volatile private var ready = false
+
+    /** True once youtubedl-android's ffmpeg is set up. */
+    @Volatile var ffmpegReady = false
+        private set
 
     /** A download choice from the dialog. */
     enum class Choice(val label: String, val audioOnly: Boolean) {
@@ -30,9 +33,17 @@ internal object YtDlp {
     /**
      * yt-dlp arguments for [choice] (pure; tested on the JVM). [subLangs] like "tr,en" picks the embedded subtitles.
      */
-    fun optionsFor(choice: Choice, container: Container, embedSubs: Boolean, embedChapters: Boolean, embedThumbnail: Boolean, subLangs: String): List<String> {
+    fun optionsFor(choice: Choice, container: Container, embedSubs: Boolean, embedChapters: Boolean, embedThumbnail: Boolean,
+                   subLangs: String, ffmpeg: Boolean = true): List<String> {
         val out = ArrayList<String>()
         fun opt(vararg a: String) { out += a }
+        if (!ffmpeg) {
+            // No ffmpeg: one file with video and audio together (or the original audio), nothing merged, converted
+            // or embedded.
+            val h = when (choice) { Choice.P1080 -> 1080; Choice.P720 -> 720; Choice.P480 -> 480; else -> 0 }
+            if (choice.audioOnly) opt("-f", "ba[ext=m4a]/ba/b") else opt("-f", if (h > 0) "b[height<=$h]/b" else "b")
+            return out
+        }
         when (choice) {
             Choice.AUDIO_M4A -> opt("-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a")
             Choice.AUDIO_OPUS -> opt("-f", "ba[acodec=opus]/ba/b", "-x", "--audio-format", "opus")
@@ -58,7 +69,13 @@ internal object YtDlp {
         if (ready) return@synchronized
         val app = ctx.applicationContext
         YoutubeDL.getInstance().init(app)
-        FFmpeg.getInstance().init(app)
+        // youtubedl-android's ffmpeg (reached by reflection, so a build without it still runs: single-file downloads).
+        ffmpegReady = runCatching {
+            val c = Class.forName("com.yausername.ffmpeg.FFmpeg")
+            val inst = c.getMethod("getInstance").invoke(null)
+            c.getMethod("init", Context::class.java).invoke(inst, app)
+            true
+        }.getOrDefault(false)
         ready = true
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CosmiStream TV only (merged over src/main): TV boxes give apps a small default heap, and the 10-foot screens
+     keep many posters and backdrops in memory; the phone app keeps the normal heap. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:largeHeap="true" />
+</manifest>

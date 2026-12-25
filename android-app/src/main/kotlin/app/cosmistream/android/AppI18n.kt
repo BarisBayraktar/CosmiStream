@@ -515,6 +515,21 @@ internal object AppI18n {
             "Popular Series" to "Popüler Diziler",
             "Popular series" to "Popüler Diziler",
             "Upcoming" to "Yakında",
+            "AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR" to
+                "AUTO / PASSTHROUGH: HDR10, HLG ve YouTube HDR ExoPlayer ile oynatılır ve ekran HDR moduna geçer. TONE_MAP / FORCE_SDR: mpv bunları SDR'ye ton eşler",
+            "TV picture processing" to "TV görüntü işleme",
+            "Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then" to
+                "Tüm videolar bu TV'nin kendi kod çözücüsüyle oynatılır; böylece Sony görüntü işlemcisi (Cognitive Processor XR / X1) ölçekleme, kontrast, hareket ve HDR'yi üstlenir. Bu durumda GLSL gölgelendiricileri kullanılmaz",
+            "Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then" to
+                "Tüm videolar bu TV'nin kendi kod çözücüsüyle oynatılır; böylece TV'nin görüntü işlemcisi ölçekleme, kontrast, hareket ve HDR'yi üstlenir. Bu durumda GLSL gölgelendiricileri kullanılmaz",
+            "Match frame rate" to "Kare hızını eşle",
+            "Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback" to
+                "Takılmasız akıcı hareket için ekranı videonun kare hızına (23.976 / 24 / 25 / 50 / 60 Hz) geçirir. TV görüntü işleme ve HDR / Dolby Vision oynatmada çalışır",
+            "PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR" to
+                "PASSTHROUGH: HDR10, HLG ve YouTube HDR ExoPlayer ile HDR olarak oynatılır. AUTO / TONE_MAP / FORCE_SDR: mpv oynatır, SDR'ye ton eşlenir",
+            "This screen doesn't report HDR support: HDR streams are tone-mapped to SDR" to
+                "Bu ekran HDR desteği bildirmiyor: HDR yayınlar SDR'ye ton eşlenir",
+            "On" to "Açık",
             "Upcoming Movies" to "Yakında Gelecek Filmler",
             "Upcoming Series" to "Yakında Gelecek Diziler",
             "Top 10 Today" to "Bugün İlk 10",

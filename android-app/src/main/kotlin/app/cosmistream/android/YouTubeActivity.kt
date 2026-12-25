@@ -760,7 +760,7 @@ class YouTubeActivity : AppCompatActivity() {
         val openBuiltIn = {
             AndroidFilePicker.showOpenFile(this, AppI18n.t("Import subscriptions"), mimeTypes) { uri -> handleUri(uri) }
         }
-        if (!AndroidFilePicker.hasSystemOpenDocument(this, mimeTypes)) {
+        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemOpenDocument(this, mimeTypes)) {
             openBuiltIn()
             return
         }
@@ -779,7 +779,7 @@ class YouTubeActivity : AppCompatActivity() {
         val openBuiltIn = {
             AndroidFilePicker.showSaveFile(this, AppI18n.t("Export subscriptions"), "subscriptions.json") { uri -> handleUri(uri) }
         }
-        if (!AndroidFilePicker.hasSystemCreateDocument(this, "application/json", "subscriptions.json")) {
+        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemCreateDocument(this, "application/json", "subscriptions.json")) {
             openBuiltIn()
             return
         }
@@ -1066,6 +1066,7 @@ class YouTubeActivity : AppCompatActivity() {
         details.addView(text(item.title.ifBlank { "Loading…" }, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0) })
         if (item.uploader.isNotBlank()) details.addView(text(item.uploader, 14f, muted()).apply { setPadding(dp(16), dp(6), dp(16), 0) })
 
+        YouTube.preferHdr = Hdr.passthrough(this)
         load({ YouTube.video(item.url) }) { r ->
             r.onFailure { e ->
                 box.removeView(openingOverlay)
@@ -1243,13 +1244,15 @@ class YouTubeActivity : AppCompatActivity() {
         var onState: () -> Unit = {}
         var onError: (String) -> Unit = {}
         var onTracks: () -> Unit = {}
+        val firstQuality = v.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)) ?: v.qualities.first()
         val p = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
                 override fun onStateChanged() = onState()
                 override fun onTracksChanged() = onTracks()
                 override fun onChaptersChanged() = Unit
                 override fun onError(message: String, httpStatus: Int) = onError(message)
-            })
+                // HDR formats (picked only on an HDR screen): ExoPlayer, for native HDR output; mpv stays the fallback.
+            }, preferExo = (firstQuality.hdr && Hdr.passthrough(this)) || TvPicture.nativePipeline(this))
         } catch (t: Throwable) {
             box.addView(text("Player unavailable: ${t.message}", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
             return
@@ -1260,7 +1263,7 @@ class YouTubeActivity : AppCompatActivity() {
 
         audioOnlyMode = prefs.getBoolean("yt_audio_only", false)
         var audioOnly by ::audioOnlyMode
-        var quality: YtQuality = v.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)) ?: v.qualities.first()
+        var quality: YtQuality = firstQuality
         val langs = preferredLangs()
         // "Captions" setting (PREF_CAPTIONS): once each load's tracks are in, show the caption in the preferred
         // language when on, or keep captions off (still listed in the subtitle picker) when off.

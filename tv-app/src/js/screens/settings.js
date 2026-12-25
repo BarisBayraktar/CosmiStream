@@ -158,6 +158,18 @@
     content.appendChild(section(CS.t('Preferred subtitle language'),
       CS.t('Subtitles in this language are turned on automatically.'),
       [langChips('subtitleLanguage', CS.t('Off'), 'sub-lang')]));
+    // ---- picture: the TV's own player and processor do the work; say what this screen can show ----------------
+    var caps = CS.display.caps();
+    function yesNo(v) { return v === true ? CS.t('Yes') : v === false ? CS.t('No') : CS.t('Not reported'); }
+    content.appendChild(section(CS.t('Picture'),
+      CS.t('Videos play in this TV\'s own player, so its picture processor handles upscaling, motion, frame rate and HDR. Adjust them in the TV\'s picture settings.'),
+      [
+        el('p.set-about', { text: 'HDR: ' + yesNo(caps.hdr) + ' \u00B7 Dolby Vision: ' + yesNo(caps.dolbyVision) +
+          (CS.platform.isTizen ? ' \u00B7 HDR10+: ' + yesNo(caps.hdr10plus) : '') }),
+        caps.dolbyVision === false
+          ? el('p.set-about', { text: CS.t('This TV can\'t show Dolby Vision: Dolby Vision + HDR10 files play in HDR10, and a Dolby Vision-only source plays an HDR10 copy of the title instead.') })
+          : null
+      ]));
     content.appendChild(section(CS.t('About'), null, [
       el('p.set-about', { text: 'CosmiStream TV ' + CS.VERSION + ' · ' + CS.platform.name }),
       (CS.update && CS.update.available())

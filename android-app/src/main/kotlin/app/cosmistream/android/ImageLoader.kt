@@ -19,10 +19,16 @@ import java.util.concurrent.RejectedExecutionException
 internal class ImageLoader(
     private val executor: ExecutorService,
     private val main: Handler,
-    private val userAgent: String
+    private val userAgent: String,
+    /**
+     * Lite mode (slow TV boxes): 16-bit colour (half the memory of ARGB_8888), at most 800 px wide, a smaller
+     * cache. Posters and backdrops look the same from the sofa; decoding and memory drop to about a quarter.
+     */
+    private val lite: Boolean = false
 ) {
     private val cache = object : LruCache<String, Bitmap>(
-        (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(8 * 1024, 96 * 1024)
+        (Runtime.getRuntime().maxMemory() / 1024L / (if (lite) 12L else 8L)).toInt()
+            .coerceIn(8 * 1024, if (lite) 40 * 1024 else 96 * 1024)
     ) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
@@ -39,7 +45,7 @@ internal class ImageLoader(
     private fun bucket(reqW: Int): Int = when {
         reqW <= 200 -> 200
         reqW <= 400 -> 400
-        reqW <= 800 -> 800
+        reqW <= 800 || lite -> 800
         else -> 1600
     }
 
@@ -85,7 +91,10 @@ internal class ImageLoader(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= reqW && bounds.outHeight / (sample * 2) >= reqH) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            if (lite) inPreferredConfig = Bitmap.Config.RGB_565
+        }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 

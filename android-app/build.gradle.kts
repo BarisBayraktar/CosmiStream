@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 37
+val baseVersionCode = 38
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -26,7 +26,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.6.7"
+        versionName = "0.6.8"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -36,6 +36,21 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+    // Two apps: the phone / tablet app, and CosmiStream TV for Android TV boxes: its own app id (installs next to
+    // the phone app), always the 10-foot layout, light on memory and GPU (16-bit images, no banner animations, ring-
+    // only focus), with the same yt-dlp + FFmpeg downloads (full YouTube qualities).
+    flavorDimensions += "device"
+    productFlavors {
+        create("mobile") {
+            dimension = "device"
+            buildConfigField("boolean", "TV_BUILD", "false")
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+            buildConfigField("boolean", "TV_BUILD", "true")
+        }
     }
     // libtorrent4j ships native libs for 4 ABIs; build one small APK per ABI plus a universal APK
     // (x86/x86_64 kept for emulators and x86 Android TV boxes).
@@ -108,10 +123,22 @@ android {
 
 androidComponents {
     onVariants { variant ->
+        val tv = variant.flavorName == "tv"
+        val debug = variant.buildType == "debug"
+        variant.manifestPlaceholders.put("appLabel", "CosmiStream" + (if (tv) " TV" else "") + (if (debug) " Debug" else ""))
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
             val offset = abiVersionOffsets[abi] ?: 0
             output.versionCode.set(baseVersionCode * 10 + offset)
+            // Phone APKs keep their names (CodeFloe, Obtainium, the F-Droid repo and the in-app updater match
+            // "android-app-<abi>-release.apk"); TV APKs: CosmiStream-TV-<version>-<arm64|armv7|x86_64|x86|universal>.apk.
+            val name = if (tv) {
+                val short = when (abi) { "arm64-v8a" -> "arm64"; "armeabi-v7a" -> "armv7"; null -> "universal"; else -> abi }
+                "CosmiStream-TV-" + android.defaultConfig.versionName + "-" + short + (if (debug) "-debug" else "") + ".apk"
+            } else {
+                "android-app-" + (abi ?: "universal") + "-" + variant.buildType + ".apk"
+            }
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set(name)
         }
     }
 }

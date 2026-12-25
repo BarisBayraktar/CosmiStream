@@ -144,6 +144,8 @@ internal class ExoBackend(
             if (released) return
             readTracks(tracks)
             applyPendingSelections()
+            // A new file of the same size doesn't report a size change: its frame rate is checked here too.
+            matchFrameRate()
             if (checkDecodable(tracks)) callbacks.onTracksChanged()
         }
 
@@ -157,6 +159,7 @@ internal class ExoBackend(
             videoHeight = videoSize.height
             videoPixelRatio = if (videoSize.pixelWidthHeightRatio > 0f) videoSize.pixelWidthHeightRatio else 1f
             applyFit()
+            matchFrameRate()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -193,6 +196,19 @@ internal class ExoBackend(
         player.addListener(listener)
         subtitleView.setUserDefaultStyle()
         subtitleView.setUserDefaultTextSize()
+    }
+
+    /**
+     * Settings → Video & HDR Pipeline → Match frame rate: the panel follows the selected video track (TvPicture).
+     * Format.NO_VALUE (-1) and unknown rates leave the display as it is; the same rate again changes nothing.
+     */
+    private fun matchFrameRate() {
+        val fps = player.videoFormat?.frameRate?.takeIf { it > 0f }
+            ?: player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.let { g ->
+                (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).frameRate }
+            }?.takeIf { it > 0f }
+            ?: return
+        TvPicture.applyFrameRate(view.context, fps)
     }
 
     // region surface
@@ -583,6 +599,7 @@ internal class ExoBackend(
         runCatching { player.stop() }
         runCatching { player.clearVideoSurface() }
         runCatching { player.release() }
+        TvPicture.restoreFrameRate(view.context)
         parentWithListener?.removeOnLayoutChangeListener(parentLayoutListener)
         parentWithListener = null
         (subtitleView.parent as? ViewGroup)?.removeView(subtitleView)

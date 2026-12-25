@@ -242,6 +242,8 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .badge.q { background: var(--gold); color: #10131C; font-weight: bold; }
 .badge.kind { background: rgba(96, 146, 255, 0.25); color: #C9D8FF; }
 .badge.dim { color: var(--muted); }
+.badge.hdr { background: rgba(255, 196, 64, 0.18); color: #FFD77A; font-weight: bold; }
+.badge.warn { background: rgba(255, 99, 99, 0.22); color: #FFB4B4; }
 .src-langs { font-size: 0.82rem; color: var(--muted); margin-top: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- player --------------------------------------------------------------------------------------------- */

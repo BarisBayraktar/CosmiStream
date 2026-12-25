@@ -42,18 +42,32 @@ jobs:
           COSMISTREAM_KEYSTORE_PASSWORD: ${{ secrets.COSMISTREAM_KEYSTORE_PASSWORD }}
           COSMISTREAM_KEY_ALIAS: ${{ secrets.COSMISTREAM_KEY_ALIAS }}
           COSMISTREAM_KEY_PASSWORD: ${{ secrets.COSMISTREAM_KEY_PASSWORD }}
-        run: gradle :core:jvmTest :android-app:assembleRelease
+        run: gradle :core:jvmTest :android-app:assembleMobileRelease :android-app:assembleTvRelease
+      - name: Collect the APKs
+        run: |
+          # Phone APKs keep their names (android-app-<abi>-release.apk: Obtainium, the F-Droid repo, the in-app
+          # updater); CosmiStream TV: CosmiStream-TV-<version>-<arm64|armv7|x86_64|x86>.apk (no universal one: the
+          # in-app updater and the F-Droid repo pick the box's own processor).
+          mkdir -p apks
+          cp android-app/build/outputs/apk/mobile/release/*.apk apks/
+          cp android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-arm64.apk \
+             android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-armv7.apk \
+             android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-x86_64.apk \
+             android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-x86.apk apks/
+          ls -l apks
       - name: Remove the decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Android
-          path: android-app/build/outputs/apk/release/*.apk
+          path: apks/*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Android-R8-mapping
-          path: android-app/build/outputs/mapping/release/mapping.txt
+          path: |
+            android-app/build/outputs/mapping/mobileRelease/mapping.txt
+            android-app/build/outputs/mapping/tvRelease/mapping.txt
 
   linux:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
@@ -448,11 +462,14 @@ jobs:
           fi
           src/packaging/forgejo-release.sh create "$TAG"
           # Upload the primary assets directly to CodeFloe (~284 MiB/release instead of ~813 MiB):
-          # ARM APKs (for Obtainium & F-Droid repo), Linux desktop bundles (for auto-update), the notifier jar and
+          # ARM APKs, phone and CosmiStream TV (for Obtainium & F-Droid repo: its sync sends the CodeFloe token with
+          # each download, so they must not be links to GitHub), Linux desktop bundles (for auto-update), the notifier jar and
           # the update-signing files (always uploaded, never linked; prune keeps them via KEEP_ASSET_REGEX).
           src/packaging/forgejo-release.sh upload "$TAG" \
             artifacts/*arm64-v8a*.apk \
             artifacts/*armeabi-v7a*.apk \
+            artifacts/CosmiStream-TV-*-arm64.apk \
+            artifacts/CosmiStream-TV-*-armv7.apk \
             artifacts/*.AppImage \
             artifacts/*.flatpak \
             artifacts/cosmistream-notifier.jar \
@@ -475,5 +492,5 @@ jobs:
             artifacts/libtorrent4j-hurd-*.jar
           # Keep the latest 3 releases hosted directly on CodeFloe and convert older releases (plus pre-releases
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
-          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|CosmiStream-TV-.*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3

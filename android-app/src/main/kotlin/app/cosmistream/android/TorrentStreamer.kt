@@ -87,6 +87,7 @@ class TorrentStreamer(private val cacheRoot: File) {
             releaseActive()
             activeHash = hash
             activeHashes[hash] = (activeHashes[hash] ?: 0) + 1
+            syncWifiLock()
         }
     }
 
@@ -98,6 +99,7 @@ class TorrentStreamer(private val cacheRoot: File) {
                 val n = (activeHashes[old] ?: 1) - 1
                 if (n <= 0) activeHashes.remove(old) else activeHashes.put(old, n)
             }
+            syncWifiLock()
         }
     }
 
@@ -753,6 +755,31 @@ class TorrentStreamer(private val cacheRoot: File) {
         private val prefetchLock = Any()
         /** Info hashes being streamed (count per hash): never prefetched, so no second handle is added. */
         private val activeHashes = HashMap<String, Int>()
+
+        /**
+         * Held while a torrent streams: Wi-Fi power saving (aggressive on Android TV boxes) otherwise sleeps the radio
+         * between packets and cuts BitTorrent throughput. Low-latency mode on Android 10+, high-performance before.
+         */
+        @Volatile private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+        fun initWifiLock(ctx: android.content.Context) {
+            if (wifiLock != null) return
+            wifiLock = runCatching {
+                val wm = ctx.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+                @Suppress("DEPRECATION")
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                wm.createWifiLock(mode, "cosmistream:torrent").apply { setReferenceCounted(false) }
+            }.getOrNull()
+        }
+
+        /** Call with [prefetchLock] held. */
+        private fun syncWifiLock() {
+            val l = wifiLock ?: return
+            runCatching {
+                if (activeHashes.isNotEmpty()) { if (!l.isHeld) l.acquire() } else if (l.isHeld) l.release()
+            }
+        }
         /** Metadata fetches started from a focused / hovered row, by info hash; counted down when done. */
         private val prefetching = HashMap<String, java.util.concurrent.CountDownLatch>()
 

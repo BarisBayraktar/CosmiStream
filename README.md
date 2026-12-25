@@ -33,6 +33,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - [Trakt and Watch Trackers](#trakt-and-watch-trackers)
   - [Settings reference](#settings-reference)
 - [Android and Android TV](#android-and-android-tv)
+  - [CosmiStream TV (the Android TV app)](#cosmistream-tv-the-android-tv-app)
 - [Files and privacy](#files-and-privacy)
 - [Security](#security)
 - [Building from source](#building-from-source)
@@ -79,11 +80,16 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
   - Repository URL: `https://barisbayraktar.codefloe.page/fdroid-repo/repo`
+  - Carries both **CosmiStream** (`app.cosmistream.android`, phones and tablets) and **CosmiStream TV**
+    (`app.cosmistream.android.tv`, [the Android TV app](#cosmistream-tv-the-android-tv-app)).
   - Repository SHA-256 fingerprint: `C2:67:0C:2F:59:25:EA:99:7F:4C:24:81:1F:58:CD:C9:78:DE:7D:1E:4B:9E:23:10:40:08:4F:BC:64:91:FF:19`
-- **Obtainium:** tap the *Get it on Obtainium* badge above to track CodeFloe releases directly.
+- **Obtainium:** tap the *Get it on Obtainium* badge above to track CodeFloe releases directly. For the TV app use
+  [CosmiStream TV on Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.cosmistream.android.tv%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmiStream%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmiStream%20TV%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ECosmiStream-TV-.%2A-arm64%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D) (64-bit boxes; on a 32-bit box change the APK filter to `-armv7`).
 - **Direct download:** every [CodeFloe release](https://codefloe.com/BarisBayraktar/CosmiStream/releases)
   (mirrored on [GitHub](https://github.com/BarisBayraktar/CosmiStream/releases)) has:
   - Android APKs per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and a universal APK,
+  - `CosmiStream-TV-<version>-arm64.apk`, `…-armv7.apk`, `…-x86_64.apk` and `…-x86.apk`,
+    [CosmiStream TV](#cosmistream-tv-the-android-tv-app) for Android TV / Google TV,
   - `CosmiStream-x86_64.AppImage` for GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, a Flatpak bundle,
   - `CosmiStream-<version>-windows-x86_64.msi` (installer) and `…-windows-x86_64.zip` (portable) for Windows 10/11,
@@ -213,6 +219,15 @@ computer on the same network, the way Stremio's TV apps use a streaming server:
 The TV remembers both and reconnects on start; the computer plays the torrent or plugin source and streams it to
 the TV.
 
+**Picture and HDR:** videos play in the TV's own player, so its picture processor (Samsung's Neural Quantum / Crystal
+processors, LG's α series) handles upscaling, motion, frame rate and HDR, and HDR10 / HLG / Dolby Vision show in HDR.
+An HLS stream with HDR and SDR versions plays the HDR one on an HDR TV and the SDR one otherwise. Sources carry
+HDR / HDR10+ / DV badges. Samsung TVs can't show Dolby Vision, so there they fall back to HDR10: Dolby Vision files
+with an HDR10 base (profiles 7 / 8, "DV HDR10") play as HDR10 and are labelled so, HLS streams take their HDR10
+variant, and picking a Dolby Vision-only source (profile 5, which has no HDR10 picture inside and would play with
+purple / green colours) plays the title's best HDR10 copy instead; those sources are listed last.
+**Settings → Picture** shows what the TV reports.
+
 **Installing and updating:**
 
 - **Samsung:** in [TizenBrew](https://github.com/reisxd/TizenBrew), add the npm module **`cosmistream-tv`**. It
@@ -242,7 +257,8 @@ Restart**:
 
 Windows and macOS copies **older than 0.6.5** can't update themselves yet: install 0.6.5 by hand once. An update
 is only installed after its `SHA256SUMS` file's Ed25519 signature and the download's SHA-256 both verify.
-Android updates come from the F-Droid repository or Obtainium; TV updates are described
+Android updates (phone and CosmiStream TV) come from the F-Droid repository, Obtainium or the in-app updater,
+which picks the APK of the app and processor it runs on; Samsung / LG TV updates are described
 [above](#smart-tvs-samsung-tizen-and-lg-webos-experimental).
 
 ## Getting started
@@ -501,13 +517,44 @@ NewPipeExtractor) and a YouTube page, unified **Settings → Trackers** (Trakt, 
 Watcharr, Custom Webhook, Letterboxd, Simkl, MDBList), Watch Together, automatic device language detection across
 14 languages, a built-in Android file picker fallback on devices without a local system picker, profiles with
 built-in pictures, backups and **Sources** (Web Sources). Settings matches Desktop with search, grouped cards and
-a two-pane split on tablets and TV. Android TV uses a dedicated **cinema TV UI** (expandable left icon rail with
-**Home**, **Discover**, **Live TV**, **Library** and **Settings**, Stremio-style double-contrast focus rings,
+a two-pane split on tablets and TV. Android TV uses a dedicated **cinema TV UI** (left rail with icons and labels for
+**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**, **Library** and **Settings**,
+Stremio-style double-contrast focus rings,
 full-bleed hero with live focus preview, Top 10 Today row, 16:9 Continue Watching cards with clean 2-line
 captions), publishes a **CosmiStream Home Screen channel** and **Play Next** ("Sıradakine geç") Continue Watching
 entries directly to the Android TV launcher, and registers cleanly with **UnifiedPush** distributors (**Sunup**,
 ntfy, NextPush) for release notifications from your
 [self-hosted notifier](#self-hosted-notifier-new-episodes--releases). No Google services are required.
+
+### CosmiStream TV (the Android TV app)
+
+**CosmiStream TV** is a separate APK of the same app, built for Android TV / Google TV boxes and smart TVs
+(`app.cosmistream.android.tv`, so it installs next to the phone app and keeps its own settings). Get it from
+[Barış' F-Droid Repo](#installation), [Obtainium](#installation) or the release page (`CosmiStream-TV-<version>-arm64.apk`
+for 64-bit boxes, `…-armv7.apk` for older 32-bit ones, `…-x86_64.apk` / `…-x86.apk` for Intel boxes). Its in-app
+updater only ever installs the TV APK for the box's own processor. What it does differently from the phone app:
+
+- **Always the 10-foot TV layout**, on any device, with the D-pad rail above.
+- **Picture quality, the TV's way.** *Settings → Video & HDR Pipeline → TV picture processing* (on by default) plays
+  every video through the TV's own hardware decoder straight to its video plane, so the set's picture processor
+  works on it at its fullest: **Sony Cognitive Processor XR / X1** (XR upscaling, XR Contrast, XR Motion Clarity),
+  LG α, Samsung, Philips, TCL and others. GLSL shaders are not used then. If a file can't play that way, the
+  player falls back to mpv / libVLC by itself. Live TV channels stay on mpv (IPTV formats, fast zapping).
+- **Native HDR.** HDR10, HLG, Dolby Vision and HDR10+ switch the TV into HDR mode with the stream's own metadata.
+  This includes YouTube HDR videos (VP9.2 / 10-bit AV1), which are picked only when the screen reports HDR. On an
+  SDR screen, or with *HDR Negotiation Policy* set to TONE_MAP / FORCE_SDR, HDR is tone-mapped by mpv. (The phone
+  app does this only with the policy set to PASSTHROUGH; on AUTO it keeps mpv and its shaders.)
+- **Match frame rate** (on by default): the screen switches to the video's frame rate (23.976 / 24 / 25 / 50 /
+  59.94 / 60 Hz), so films play without 3:2 judder. It goes back to the normal mode when the player closes.
+- **Faster torrents:** the *Fast* peer profile by default, and Wi-Fi kept in its high-performance / low-latency
+  mode while a torrent streams (TV boxes save power on Wi-Fi aggressively). A wired connection and, if your router
+  allows it, *Settings → Streaming → Open router ports* help the most.
+- **Launcher integration of its own:** the Home Screen channels, Play Next and live-channel tiles always open
+  CosmiStream TV, even with the phone app installed on the same device.
+- **Remote-friendly file picker:** opening M3U / XMLTV files, add-on ZIPs, backups and pictures always uses
+  CosmiStream's D-pad picker (USB drives, Download, Movies…) instead of the touch-oriented system one.
+- **Light on weak boxes:** 16-bit artwork, no banner animations or timed backdrop swaps, a larger memory budget
+  for artwork. Downloads work as in the phone app: yt-dlp with FFmpeg, so YouTube gets its full qualities.
 
 ## Files and privacy
 

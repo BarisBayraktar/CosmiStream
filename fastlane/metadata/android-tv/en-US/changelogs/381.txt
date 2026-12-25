@@ -1,0 +1,6 @@
+First release of CosmiStream TV, the Android TV app:
+- Every video through the TV's own decoder, so its picture processor (Sony XR, LG α…) works on it
+- Native HDR10 / HLG / Dolby Vision, YouTube HDR included
+- Screen follows the video's frame rate (23.976 / 24 / 25 / 50 Hz)
+- Faster torrents: Fast peer profile, Wi-Fi at full speed while streaming
+- Compact rail that fits the screen, D-pad file picker, launcher tiles open this app

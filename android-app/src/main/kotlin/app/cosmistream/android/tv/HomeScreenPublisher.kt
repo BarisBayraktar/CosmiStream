@@ -1,6 +1,7 @@
 package app.cosmistream.android.tv
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -65,7 +66,7 @@ class HomeScreenPublisher(private val context: Context) {
             val channelBuilder = PreviewChannel.Builder()
                 .setDisplayName(spec.displayName)
                 .setDescription(spec.description)
-                .setAppLinkIntentUri(Uri.parse(spec.appLinkUri))
+                .setAppLinkIntentUri(ownApp(Uri.parse(spec.appLinkUri)))
                 .setInternalProviderId(spec.providerId)
             if (logo != null) channelBuilder.setLogo(logo)
             val channel = channelBuilder.build()
@@ -275,8 +276,20 @@ class HomeScreenPublisher(private val context: Context) {
 
     private fun resolveIntentUri(item: TvHomeItem): Uri {
         val explicit = item.intentUri?.trim()?.takeIf { it.isNotEmpty() }
-        if (explicit != null) return Uri.parse(explicit)
-        return buildMediaUri(item.id)
+        return ownApp(if (explicit != null) Uri.parse(explicit) else buildMediaUri(item.id))
+    }
+
+    /**
+     * A cosmistream:// link as an intent: URI for this package ("intent://home#Intent;scheme=cosmistream;
+     * package=app.cosmistream.android.tv;…"): the launcher parses it with Intent.parseUri, so a tile opens the app
+     * that published it. Both CosmiStream and CosmiStream TV handle cosmistream:// and may be installed together;
+     * a bare link would ask which app to use, or open the other one.
+     */
+    private fun ownApp(uri: Uri): Uri {
+        if (!uri.scheme.equals("cosmistream", ignoreCase = true)) return uri
+        return runCatching {
+            Uri.parse(Intent(Intent.ACTION_VIEW, uri).setPackage(appContext.packageName).toUri(Intent.URI_INTENT_SCHEME))
+        }.getOrDefault(uri)
     }
 
     private fun buildMediaUri(id: String): Uri {

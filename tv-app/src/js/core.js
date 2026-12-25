@@ -8,7 +8,7 @@
 var CS = window.CS || {};
 window.CS = CS;
 
-CS.VERSION = '0.6.7'; // build.sh and the TizenBrew publish step stamp the release version
+CS.VERSION = '0.6.8'; // build.sh and the TizenBrew publish step stamp the release version
 
 /** Creates an element: el('div.card.focusable', {attrs}, [children or text]). */
 CS.el = function (spec, attrs, children) {

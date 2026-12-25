@@ -263,8 +263,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val images by lazy {
         // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
         ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
-        ImageLoader(imageExecutor, mainHandler, USER_AGENT)
+        ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode)
     }
+
+    /**
+     * CosmiStream TV (the "tv" build) runs light for TV boxes: 16-bit images at most 800 px wide, no billboard
+     * cross-fades or rotation, the billboard following the D-pad only once it settles, ring-only focus.
+     */
+    private val liteMode: Boolean get() = BuildConfig.TV_BUILD
     private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
 
     private var activeTab = Tab.HOME
@@ -323,13 +329,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         outline = outlineColor()
     )
 
+    // CosmiStream TV always uses the built-in picker: it is made for the D-pad (USB drives, Download, Movies…),
+    // while TVs that do ship the system DocumentsUI often have a touch-only or cut-down one.
     private fun launchPhotoPicker() {
         val openBuiltIn = {
             AndroidFilePicker.showOpenFile(this, AppI18n.t("Choose photo"), arrayOf("image/*"), filePickerColors()) { uri ->
                 handlePickedAvatar(uri)
             }
         }
-        if (!AndroidFilePicker.hasSystemGetContent(this, "image/*")) {
+        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemGetContent(this, "image/*")) {
             openBuiltIn()
             return
         }
@@ -595,6 +603,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         loadSavedState()
         AppI18n.init(this, prefs)
         applyTorrentProfileFromPrefs()
+        TorrentStreamer.initWifiLock(this)
         syncTvWatchNext()
         // CloudStream plugins: Cloudflare checks open in a WebView on this activity; optional SNI split.
         app.cosmistream.android.cs.CfWebSolver.attach(this)
@@ -1715,6 +1724,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** True on Android TV / Leanback devices, or when manually overridden in Settings -> Appearance. */
     private fun isAndroidTv(): Boolean {
+        if (BuildConfig.TV_BUILD) return true // CosmiStream TV is always the 10-foot app
         return when (prefs.getString("ui_mode", "auto")) {
             "tv" -> true
             "mobile" -> false
@@ -1726,29 +1736,35 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun tvRailWidthPx(): Int = if (isAndroidTv()) dp(76) else 0
+    private fun tvRailWidthPx(): Int = if (isAndroidTv()) dp(84) else 0
 
     private fun contentWidthPx(): Int = (screenW() - tvRailWidthPx()).coerceAtLeast(dp(320))
 
     /** Cinema-grade Stremio-style 10-foot scale + elevation lift + smooth scroll-into-view on D-pad focus. */
-    private fun applyTvFocusScale(v: View, scale: Float = 1.09f, onFocus: ((Boolean) -> Unit)? = null) {
+    /**
+     * Stremio-style TV focus: the white focus ring ([focusRingForeground]) with a light lift, no shadow. The focused
+     * card is drawn over its neighbours with translationZ: bringToFront() moved it to the end of its row (and
+     * re-laid the row out) on every D-pad press. Lite mode: the ring alone.
+     */
+    private fun applyTvFocusScale(v: View, scale: Float = 1.04f, onFocus: ((Boolean) -> Unit)? = null) {
         if (!isAndroidTv()) return
+        val lift = if (liteMode) 1f else scale.coerceAtMost(1.05f)
         v.setOnFocusChangeListener { view, hasFocus ->
             view.animate().cancel()
             if (hasFocus) {
-                view.bringToFront()
-                // Keep focused card comfortably inside the viewport with breathing room for the focus ring & scale.
-                val pad = dp(36)
-                val rect = android.graphics.Rect(-pad, -pad, view.width + pad, view.height + pad)
-                view.requestRectangleOnScreen(rect, false)
+                // Keep the focused card comfortably inside the viewport with room for the ring.
+                val pad = dp(28)
+                view.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, view.width + pad, view.height + pad), false)
             }
-            view.animate()
-                .scaleX(if (hasFocus) scale else 1f)
-                .scaleY(if (hasFocus) scale else 1f)
-                .setDuration(140L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .start()
-            view.elevation = if (hasFocus) dpf(20f) else 0f
+            view.translationZ = if (hasFocus) dpf(1f) else 0f
+            if (lift != 1f) {
+                view.animate()
+                    .scaleX(if (hasFocus) lift else 1f)
+                    .scaleY(if (hasFocus) lift else 1f)
+                    .setDuration(110L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            }
             onFocus?.invoke(hasFocus)
         }
     }
@@ -1994,7 +2010,19 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val root: View = if (tv) {
             // Netflix / Prime Video / Max TV shell: full-bleed canvas with an expandable translucent left icon rail.
-            FrameLayout(this).apply {
+            val (rail, activeNav) = buildTvRail()
+            object : FrameLayout(this) {
+                // Into the rail from the content (Left on the first card of a row) always lands on the current
+                // tab's row, not on whichever row happens to be level with the card.
+                override fun focusSearch(focused: View?, direction: Int): View? {
+                    val found = super.focusSearch(focused, direction)
+                    if (focused != null && found != null && !isInside(focused, rail) && isInside(found, rail)) {
+                        tvLastContentFocus = java.lang.ref.WeakReference(focused)
+                        return if (activeNav !== rail) activeNav else found
+                    }
+                    return found
+                }
+            }.apply {
                 setBackgroundColor(bgColor())
                 clipChildren = false
                 clipToPadding = false
@@ -2002,7 +2030,6 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (activeTab != Tab.HOME) marginStart = tvRailWidthPx()
                 }
                 addView(contentView, contentLp)
-                val (rail, activeNav) = buildTvRail()
                 addView(rail, FrameLayout.LayoutParams(tvRailWidthPx(), MATCH, Gravity.START))
                 post {
                     if (currentFocus == null) {
@@ -2037,6 +2064,18 @@ class CosmiStreamActivity : AppCompatActivity() {
      * whisper-thin 76dp icon rail while browsing content, smoothly expanding to 216dp with
      * a cinematic dark gradient scrim and crisp labels whenever D-pad focus enters the rail.
      */
+    /** The content view focus came from into the TV rail (Right goes back to it). */
+    private var tvLastContentFocus: java.lang.ref.WeakReference<View>? = null
+
+    private fun isInside(v: View, ancestor: View): Boolean {
+        var p: View? = v
+        while (p != null) {
+            if (p === ancestor) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
     private fun buildTvRail(): Pair<View, View> {
         // Navigation rail uses the theme's sidebar colour (pure black stays black, e.g. Cosmic Epoch).
         val baseColor = sidebarColor()
@@ -2044,67 +2083,54 @@ class CosmiStreamActivity : AppCompatActivity() {
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(withAlpha(baseColor, 225), withAlpha(baseColor, 150), Color.TRANSPARENT)
         )
-        val expandedBg = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(withAlpha(baseColor, 248), withAlpha(baseColor, 232), withAlpha(baseColor, 120), Color.TRANSPARENT)
-        )
-        val collapsedW = dp(76)
-        val expandedW = dp(224)
+        val collapsedW = tvRailWidthPx() // fixed (Stremio-style); widening re-laid the screen out on every focus change
 
-        val rail = vbox().apply {
+        val focusChildren = mutableListOf<View>()
+        // Fixed D-pad rules inside the rail. Android's geometric search jumped: the rail widens when focused and on
+        // Home the full-bleed content runs underneath it, so Up / Down could land on a card behind the rail or skip
+        // rows. Up / Down now step one row and stop at the ends, Left stays, Right goes back where you came from.
+        val rail = object : LinearLayout(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? {
+                val i = if (focused == null) -1 else focusChildren.indexOf(focused)
+                if (i >= 0) {
+                    when (direction) {
+                        View.FOCUS_UP -> return if (i > 0) focusChildren[i - 1] else focused
+                        View.FOCUS_DOWN -> return if (i < focusChildren.size - 1) focusChildren[i + 1] else focused
+                        View.FOCUS_LEFT -> return focused
+                        View.FOCUS_RIGHT -> tvLastContentFocus?.get()
+                            ?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }?.let { return it }
+                    }
+                }
+                return super.focusSearch(focused, direction)
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
             background = collapsedBg
             minimumWidth = collapsedW
-            setPadding(dp(12), topInset + dp(24), dp(14), dp(22) + bottomInset)
-            elevation = dpf(14f)
+            setPadding(dp(4), topInset + dp(12), dp(4), dp(10) + bottomInset)
             layoutParams = FrameLayout.LayoutParams(collapsedW, MATCH, Gravity.START)
         }
+        // Sized for a 540 dp-tall TV screen (1080p and 4K TVs alike): padding 22 + brand 32 + 8 entries x 50 + profile
+        // 49 = 503 dp (labels have a fixed 16 dp height and shrink to fit, so a larger font scale doesn't grow it).
+        // A ScrollView would take the D-pad over (its arrowScroll skips the focus rules above), so on a shorter
+        // screen the labels go and the icons stay (about 375 dp).
+        val railLabels = resources.configuration.screenHeightDp.let { it <= 0 || it >= 503 }
 
-        val labelViews = mutableListOf<View>()
-        var isExpanded = false
-        val focusChildren = mutableListOf<View>()
-
-        fun setRailExpanded(expand: Boolean) {
-            if (isExpanded == expand) return
-            isExpanded = expand
-            rail.background = if (expand) expandedBg else collapsedBg
-            val lp = rail.layoutParams
-            if (lp != null) {
-                lp.width = if (expand) expandedW else collapsedW
-                rail.layoutParams = lp
-            }
-            for (lv in labelViews) {
-                lv.animate().cancel()
-                if (expand) {
-                    lv.visibility = View.VISIBLE
-                    lv.alpha = 0f
-                    lv.animate().alpha(1f).setDuration(140L).start()
-                } else {
-                    lv.visibility = View.GONE
-                }
-            }
-        }
-
-        fun updateRailExpansion() {
-            val anyFocused = focusChildren.any { it.isFocused }
-            setRailExpanded(anyFocused)
-        }
 
         val brand = hbox().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(6), dp(16))
-            isClickable = true
-            setOnClickListener { setRailExpanded(!isExpanded) }
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+            isFocusable = false // the logo isn't a stop on the D-pad
         }
-        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(28), dp(28)))
+        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(24), dp(24)))
         val brandTitle = text("CosmiStream", 16f, Color.WHITE, tfBlack).apply {
             setPadding(dp(12), 0, 0, 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
         }
-        labelViews += brandTitle
         brand.addView(brandTitle, lp(0, WRAP) { weight = 1f })
-        rail.addView(brand)
+        rail.addView(brand, lp(MATCH, WRAP))
 
         // The main tabs plus the Documentaries / Cartoons / Theater screens (same order as the desktop sidebar);
         // those three open their screen and come back to the current tab. Radio opens from Live TV.
@@ -2126,62 +2152,62 @@ class CosmiStreamActivity : AppCompatActivity() {
             val iconRes = entry.iconRes
             val active = tab != null && tab == activeTab
             val displayLabel = AppI18n.t(label)
-            val indicatorBar = View(this).apply {
-                background = rounded(if (active) accentColor() else Color.TRANSPARENT, 999)
+            // Stremio-style entry: icon over a small label; the current page in an accent pill, the focused entry
+            // on a soft highlight. The rail keeps one width (it no longer widens on focus).
+            val pill = FrameLayout(this).apply {
+                background = rounded(if (active) withAlpha(accentColor(), 70) else Color.TRANSPARENT, 12)
             }
-            val iconView = icon(iconRes, 22, if (active) Color.WHITE else withAlpha(Color.WHITE, 175))
-            val tvLabel = text(displayLabel, 15.5f, if (active) Color.WHITE else withAlpha(Color.WHITE, 210), if (active) tfBold else tfMedium).apply {
-                setPadding(dp(14), 0, 0, 0)
+            val iconView = icon(iconRes, 22, if (active) Color.WHITE else withAlpha(Color.WHITE, 170))
+            pill.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            val tvLabel = text(displayLabel, 10f, if (active) Color.WHITE else withAlpha(Color.WHITE, 170), if (active) tfBold else tfMedium).apply {
+                gravity = Gravity.CENTER
                 maxLines = 1
-                visibility = View.GONE
+                ellipsize = TextUtils.TruncateAt.END
+                // Long names ("Documentaries", "Dokumentationen") shrink to fit the 84 dp rail instead of "Docume…".
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                }
             }
-            val row = hbox().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                background = interactiveBg(if (active) withAlpha(Color.WHITE, 34) else Color.TRANSPARENT, 12)
-                // 8 rows must fit a 1080p TV's 540dp height: compact rows (22dp icon + 8dp padding).
-                setPadding(dp(4), dp(8), dp(12), dp(8))
+            val row = vbox().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = interactiveBg(Color.TRANSPARENT, 14)
+                setPadding(dp(2), dp(3), dp(2), dp(3))
                 contentDescription = displayLabel
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { entry.open() }
                 setOnFocusChangeListener { v, hasFocus ->
-                    indicatorBar.background = rounded(if (hasFocus || active) accentColor() else Color.TRANSPARENT, 999)
-                    iconView.imageTintList = ColorStateList.valueOf(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 175))
-                    tvLabel.setTextColor(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 210))
-                    tvLabel.typeface = if (hasFocus || active) tfBold else tfMedium
-                    v.animate().cancel()
-                    v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f).setDuration(120L).start()
-                    rail.post { updateRailExpansion() }
+                    v.background = interactiveBg(if (hasFocus) withAlpha(Color.WHITE, 40) else Color.TRANSPARENT, 14)
+                    iconView.imageTintList = ColorStateList.valueOf(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 170))
+                    tvLabel.setTextColor(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 170))
                 }
             }
             focusChildren += row
-            row.addView(indicatorBar, lp(dp(4), dp(24)) { marginEnd = dp(9) })
-            row.addView(iconView)
-            labelViews += tvLabel
-            row.addView(tvLabel, lp(0, WRAP) { weight = 1f })
-            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(3) })
+            row.addView(pill, lp(dp(44), dp(26)))
+            if (railLabels) row.addView(tvLabel, lp(MATCH, dp(16)) { topMargin = dp(1) })
+            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(1) })
             if (active) activeView = row
         }
 
         rail.addView(View(this), lp(1, 0) { weight = 1f })
 
-        val profileRow = hbox().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = interactiveBg(withAlpha(Color.WHITE, 18), 14)
-            setPadding(dp(10), dp(10), dp(12), dp(10))
+        val profileRow = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = interactiveBg(Color.TRANSPARENT, 14)
+            setPadding(dp(2), dp(3), dp(2), dp(3))
             contentDescription = "Switch profile"
-            setOnFocusChangeListener { _, _ -> rail.post { updateRailExpansion() } }
+            setOnFocusChangeListener { v, hasFocus ->
+                v.background = interactiveBg(if (hasFocus) withAlpha(Color.WHITE, 40) else Color.TRANSPARENT, 14)
+            }
         }
         focusChildren += profileRow
-        profileRow.addView(avatar(activeProfile, 30, ring = false))
-        val profName = text(activeProfile, 14.5f, Color.WHITE, tfBold).apply {
-            setPadding(dp(12), 0, 0, 0)
+        profileRow.addView(avatar(activeProfile, 26, ring = false), lp(dp(26), dp(26)))
+        val profName = text(activeProfile, 10f, withAlpha(Color.WHITE, 200), tfMedium).apply {
+            gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            visibility = View.GONE
         }
-        labelViews += profName
-        profileRow.addView(profName, lp(0, WRAP) { weight = 1f })
+        if (railLabels) profileRow.addView(profName, lp(MATCH, dp(16)) { topMargin = dp(1) })
         clickable(profileRow) { renderProfileGate(fromShell = true) }
         rail.addView(profileRow, lp(MATCH, WRAP))
 
@@ -2270,7 +2296,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun sectionTitle(title: String, action: String? = null, onAction: (() -> Unit)? = null): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 88 else 20)
+        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
         val row = hbox().apply { setPadding(startPad, dp(if (tv) 28 else 26), dp(20), dp(12)) }
         row.addView(text(AppI18n.t(title), if (tv) 20f else 21f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
         if (action != null && onAction != null) {
@@ -2916,7 +2942,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val heroTextMaxW = if (tv) minOf((screenW() * 0.54f).toInt(), dp(580)) else MATCH
         val content = vbox().apply {
-            setPadding(dp(if (tv) 88 else 22), 0, dp(22), dp(if (tv) 28 else 14))
+            setPadding(dp(if (tv) 104 else 22), 0, dp(22), dp(if (tv) 28 else 14))
             clipChildren = false
             clipToPadding = false
         }
@@ -3028,7 +3054,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (latestVersion != null) body.addView(buildUpdateBanner())
         deepLinkNotice?.let { mediaId ->
             body.addView(text("Opened from link: $mediaId", 13f, accentColor(), tfMedium).apply {
-                setPadding(dp(if (tv) 88 else 20), dp(12), dp(20), dp(4))
+                setPadding(dp(if (tv) 104 else 20), dp(12), dp(20), dp(4))
                 background = interactiveBg(Color.TRANSPARENT, 8)
                 clickable(this) { openDetailsView(itemForId(mediaId)) }
             })
@@ -3097,10 +3123,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (tvHeroPreviewItem?.id == item.id) return@Runnable
             stopHeroRotation()
             tvHeroPreviewItem = item
-            bindHeroItem(views, item, eyebrowText = if (item.typeKnown) item.type.uppercase() else "FEATURED", showSegments = false, animate = true)
+            bindHeroItem(views, item, eyebrowText = if (item.typeKnown) item.type.uppercase() else "FEATURED", showSegments = false,
+                animate = !liteMode)
         }
         tvHeroPreviewRunnable = r
-        mainHandler.postDelayed(r, 200L)
+        // Lite: only once the D-pad settles, so scrolling a row doesn't decode a full-screen backdrop per press.
+        mainHandler.postDelayed(r, if (liteMode) 700L else 200L)
     }
 
     private fun bindHeroItem(v: HeroViews, item: ShowItem, eyebrowText: String, showSegments: Boolean, animate: Boolean) {
@@ -3302,6 +3330,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun scheduleHeroRotation(v: HeroViews) {
         stopHeroRotation()
+        if (liteMode) return // Lite: the billboard stays put (no timed backdrop swaps and cross-fades)
         val r = object : Runnable {
             override fun run() {
                 if (heroItems.isEmpty()) return
@@ -3447,7 +3476,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Keep-watching cards: 16:9 art with stacked gold "+N" badge, episode pill, progress edge, and Stremio side-by-side caption. */
     private fun continueRow(records: List<WatchRecord>): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 88 else 20)
+        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3535,7 +3564,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Netflix-style Top 10 row for Android TV: giant rank numeral beside each 2:3 cinema poster. */
     private fun top10Row(items: List<ShowItem>): View {
-        val startPad = dp(if (activeTab == Tab.HOME) 88 else 24)
+        val startPad = dp(if (activeTab == Tab.HOME) 104 else 24)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3575,7 +3604,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun posterRow(items: List<ShowItem>): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 88 else if (tv) 24 else 20)
+        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else if (tv) 24 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3658,7 +3687,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }, lp(widthPx, WRAP))
         }
-        applyTvFocusScale(col, 1.09f) { focused ->
+        applyTvFocusScale(col) { focused ->
             if (focused && activeTab == Tab.HOME) scheduleTvHeroPreview(item)
         }
         clickable(col) { openDetailsView(item) }
@@ -5452,7 +5481,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else -> "All"
             }
 
-            val startPad = dp(if (tv && activeTab == Tab.HOME) 88 else 20)
+            val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
             val headRow = hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(startPad, dp(if (tv) 28 else 26), dp(20), dp(12))
@@ -9500,7 +9529,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (shader.isBypass) "Engine: $eng · skip segments & HDR" else "Engine: $eng · Shader: ${shader.title}"
             },
             SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online cache size torrent profile soft fast ultra custom transcode mediacodec") {
-                val prof = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+                val prof = prefs.getString("streaming_torrent_profile", DEFAULT_TORRENT_PROFILE) ?: DEFAULT_TORRENT_PROFILE
                 val cache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
                 "$prof · $cache"
             },
@@ -9856,7 +9885,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             prefs.edit().putString("ui_mode", v).apply()
             renderShell()
         })
-        body.addView(modeCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(8)) })
+        // CosmiStream TV is always the TV layout.
+        if (!BuildConfig.TV_BUILD) body.addView(modeCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(8)) })
+
 
         body.addView(groupLabel("Language"))
         val deviceLocale = AppI18n.deviceLocale(this)
@@ -11623,13 +11654,28 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         body.addView(groupLabel("Video & HDR Pipeline"))
         body.addView(group(listOf(
-            row("HDR Negotiation Policy", "Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping", trailing = valueText(curHdr)) {
+            row("HDR Negotiation Policy", if (Hdr.displaySupportsHdr(this) && BuildConfig.TV_BUILD) "AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR"
+                else if (Hdr.displaySupportsHdr(this)) "PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR"
+                else "This screen doesn't report HDR support: HDR streams are tone-mapped to SDR", trailing = valueText(curHdr)) {
                 choose("HDR Negotiation Policy", hdrPolicies, curHdr) {
                     prefs.edit().putString("hdr_policy", hdrPolicies[it]).apply(); renderShell()
                 }
             },
             row("Android Backend", "libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders", trailing = activeBadge)
-        ), hasIcons = false))
+        ) + (if (BuildConfig.TV_BUILD || isAndroidTv()) listOf(
+            // TV only: a phone screen has its own picture pipeline and no display modes worth switching.
+            toggleRow(
+                "TV picture processing",
+                if (TvPicture.isSony) "Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then"
+                else "Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then",
+                TvPicture.PREF_NATIVE, TvPicture.nativePipelineDefault()
+            ),
+            toggleRow(
+                "Match frame rate",
+                "Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback",
+                TvPicture.PREF_MATCH_FPS, BuildConfig.TV_BUILD
+            )
+        ) else emptyList()), hasIcons = false))
 
         // Upscaling & GLSL Shaders (matches PC Desktop presets)
         body.addView(groupLabel("UPSCALING & GLSL SHADERS"))
@@ -11846,7 +11892,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val curCache = prefs.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
 
         val profileOpts = listOf("Default", "Soft", "Fast", "Ultra Fast", "Custom")
-        val curProfile = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+        val curProfile = prefs.getString("streaming_torrent_profile", DEFAULT_TORRENT_PROFILE) ?: DEFAULT_TORRENT_PROFILE
 
         val connOpts = listOf("100", "150", "250", "400", "600")
         val curConns = prefs.getString("streaming_custom_connections", "250") ?: "250"
@@ -11920,7 +11966,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun applyTorrentProfileFromPrefs() {
-        val profile = prefs.getString("streaming_torrent_profile", "Default") ?: "Default"
+        val profile = prefs.getString("streaming_torrent_profile", DEFAULT_TORRENT_PROFILE) ?: DEFAULT_TORRENT_PROFILE
         val customConns = prefs.getString("streaming_custom_connections", "250")?.toIntOrNull() ?: 250
         TorrentStreamer.configure(profile, customConns, prefs.getBoolean(PREF_TORRENT_OPEN_PORTS, false))
     }
@@ -12832,6 +12878,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit) {
         Toast.makeText(this, "Opening ${v.uploader} on YouTube…", Toast.LENGTH_SHORT).show()
         val serial = detailsSerial
+        YouTube.preferHdr = Hdr.passthrough(this)
         runOfficial {
             val result = runCatching { YouTube.video(v.url) }
             mainHandler.post {
@@ -12844,6 +12891,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         return@onSuccess
                     }
                     val langs = listOf(java.util.Locale.getDefault().language, "en").distinct()
+                    // An HDR format (picked only on an HDR screen) plays through ExoPlayer (openPlayer reads the name).
+                    if (q.hdr) pendingStreamText = listOfNotNull(pendingStreamText, "HDR").joinToString(" ")
                     openPlayer(title, subtitle, q.url, playItem, extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { onBack() }
                 }.onFailure {
                     Toast.makeText(this, "YouTube: " + YouTube.friendly(it.cause ?: it), Toast.LENGTH_LONG).show()
@@ -14917,7 +14966,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(if (tv && homeInset) 88 else 20), dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
+            setPadding(dp(if (tv && homeInset) 104 else 20), dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
         }
         val row = hbox().apply {
             gravity = Gravity.TOP
@@ -15334,7 +15383,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 writeToUri(uri)
             }
         }
-        if (!AndroidFilePicker.hasSystemCreateDocument(this, "application/json", suggested)) {
+        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemCreateDocument(this, "application/json", suggested)) {
             openBuiltInSave()
             return
         }
@@ -16500,7 +16549,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             freeSiteFor[if (ep != null) "${item.id}:${ep.first}:${ep.second}" else item.id]?.let { (d, si) -> recordFreeSitePlay(d, si) }
             theaterFor[item.id]?.let { h -> FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(h)) }
         }
-        val useExoEngine = isDvStream && dvMode == "exo"
+        // HDR10 / HLG: mpv only renders SDR on Android, so on an HDR screen these go to ExoPlayer for native HDR output
+        // (mpv / libVLC stay the fallback). DV / HDR10+ follow their own setting above. See Hdr.kt.
+        val isHdrStream = liveChannels == null && !isDvStream && Hdr.isHdrName(streamText)
+        val useExoEngine = (isDvStream && dvMode == "exo") || (isHdrStream && Hdr.passthrough(this)) ||
+            // TV picture processing (Sony XR…): every on-demand video through the TV's own decoder; DV keeps its own
+            // setting. Not Live TV: IPTV streams (TS / RTMP / HLS without .m3u8) suit mpv, and zapping would
+            // re-sync the HDMI mode on every channel.
+            (!isDvStream && liveChannels == null && TvPicture.nativePipeline(this))
         resetTransientState()
         rerender = { }
         // Video playback pauses the radio (and hides its mini player until the video player closes).
@@ -18989,7 +19045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val openBuiltIn = {
             AndroidFilePicker.showOpenFile(this, title, types, filePickerColors(), extraExtensions, onPicked)
         }
-        if (!AndroidFilePicker.hasSystemOpenDocument(this, types)) {
+        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemOpenDocument(this, types)) {
             openBuiltIn()
             return
         }
@@ -20054,7 +20110,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(if (tv && activeTab == Tab.HOME) 88 else 20), dp(if (tv) 10 else 0), dp(24), dp(if (tv) 14 else 0))
+            setPadding(dp(if (tv && activeTab == Tab.HOME) 104 else 20), dp(if (tv) 10 else 0), dp(24), dp(if (tv) 14 else 0))
         }
         val row = hbox().apply {
             gravity = Gravity.TOP
@@ -20664,23 +20720,34 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (!isAllowedReleaseAssetUrl(dl)) continue
                         if (name == "SHA256SUMS") sumsUrl = dl
                         if (name == "SHA256SUMS.sig") sumsSigUrl = dl
+                        // The phone app updates from android-app-<abi>-release.apk, CosmiStream TV from its own
+                        // CosmiStream-TV-<version>-<arm64|armv7|…>.apk.
+                        val isTvApk = name.startsWith("CosmiStream-TV-", ignoreCase = true)
                         if (name.endsWith(".apk", ignoreCase = true) &&
                             !name.contains("unsigned", ignoreCase = true) &&
-                            !name.contains("debug", ignoreCase = true)
+                            !name.contains("debug", ignoreCase = true) &&
+                            isTvApk == BuildConfig.TV_BUILD
                         ) {
                             apks += name to dl
                         }
                     }
                     for (abi in Build.SUPPORTED_ABIS) {
-                        val match = apks.firstOrNull { it.first.contains(abi, ignoreCase = true) }
+                        val key = if (BuildConfig.TV_BUILD) when (abi) {
+                            "arm64-v8a" -> "-arm64."
+                            "armeabi-v7a" -> "-armv7."
+                            else -> "-$abi."
+                        } else abi
+                        val match = apks.firstOrNull { it.first.contains(key, ignoreCase = true) }
                         if (match != null) {
                             apkUrl = match.second
                             break
                         }
                     }
                     if (apkUrl == null) {
+                        // No ABI match: the universal APK. The phone app may also take any APK (all phone ABIs are in
+                        // its universal one anyway); CosmiStream TV never offers another processor's APK.
                         apkUrl = apks.firstOrNull { it.first.contains("universal", ignoreCase = true) }?.second
-                            ?: apks.firstOrNull()?.second
+                            ?: if (BuildConfig.TV_BUILD) null else apks.firstOrNull()?.second
                     }
                 }
                 mainHandler.post {
@@ -21234,5 +21301,8 @@ private const val JUST_PLAYER_PKG = "com.brouken.player"
 
 /** Stream names that announce Dolby Vision or HDR10+ (DV, DoVi, Dolby Vision, HDR10+, HDR10Plus); not DVD / plain HDR10. */
 private val DV_OR_HDR10P = Regex("""(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision|hdr10\+|hdr10[ ._-]?plus)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+
+/** CosmiStream TV (mains power, wired / home Wi-Fi): more peers by default; the phone app stays on Default. */
+private val DEFAULT_TORRENT_PROFILE = if (BuildConfig.TV_BUILD) "Fast" else "Default"
 
 private fun isDolbyVisionOrHdr10Plus(text: String?): Boolean = text != null && DV_OR_HDR10P.containsMatchIn(text)

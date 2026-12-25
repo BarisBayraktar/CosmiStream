@@ -19,6 +19,18 @@
       'Popular movies': 'Popüler filmler',
       'Popular series': 'Popüler diziler',
       'Documentaries': 'Belgeseller',
+      // Picture / HDR
+      'Picture': 'Görüntü',
+      'Videos play in this TV\'s own player, so its picture processor handles upscaling, motion, frame rate and HDR. Adjust them in the TV\'s picture settings.':
+        'Videolar bu TV\'nin kendi oynatıcısında oynar; ölçekleme, hareket, kare hızı ve HDR\'yi TV\'nin görüntü işlemcisi üstlenir. Bunları TV\'nin görüntü ayarlarından değiştirebilirsiniz.',
+      'This TV can\'t show Dolby Vision: Dolby Vision + HDR10 files play in HDR10, and a Dolby Vision-only source plays an HDR10 copy of the title instead.':
+        'Bu TV Dolby Vision gösteremez: Dolby Vision + HDR10 dosyalar HDR10 olarak oynar, yalnızca Dolby Vision olan bir kaynak yerine başlığın HDR10 kopyası oynatılır.',
+      'Dolby Vision only': 'Yalnızca Dolby Vision',
+      'This TV can\'t show Dolby Vision: playing the HDR10 version': 'Bu TV Dolby Vision gösteremez: HDR10 sürümü oynatılıyor',
+      'No HDR10 version found: colours may look wrong on this TV': 'HDR10 sürümü bulunamadı: bu TV\'de renkler bozuk görünebilir',
+      'Not reported': 'Bildirilmiyor',
+      'Yes': 'Evet',
+      'No': 'Hayır',
       'Documentary series': 'Belgesel dizileri',
       'Animation': 'Animasyon',
       'Animated series': 'Animasyon dizileri',

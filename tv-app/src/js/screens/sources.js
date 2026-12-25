@@ -33,6 +33,7 @@
       size: size,
       seeds: m ? Number(m[1]) : null,
       languages: CS.languages.ofText(all),
+      picture: CS.display.ofText(all),
       url: st.url || '',
       infoHash: st.url ? '' : infoHash,
       fileIdx: st.fileIdx,
@@ -59,6 +60,7 @@
       size: src.size || '',
       seeds: null,
       languages: langs,
+      picture: CS.display.ofText(text),
       kind: src.kind || 'http',
       viaServer: true,
       infoHash: src.infoHash ? String(src.infoHash).toLowerCase() : '',
@@ -122,12 +124,14 @@
       out.forEach(function (it) {
         it.needsServer = !!(it.viaServer || (it.infoHash && !it.url));
         it.disabled = it.unsupported || (it.needsServer && !connected());
+        // Dolby Vision-only file on a TV without Dolby Vision (every Samsung): still playable, but listed last.
+        it.wrongColours = CS.display.dvOnlyUnsupported(it.picture);
       });
       // Preferred audio language first, playable before greyed-out; otherwise keep the add-ons' order.
       var pref = settings.audioLanguage;
       return out.map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
         var pa = pref && a.it.languages.indexOf(pref) >= 0 ? 0 : 1, pb = pref && b.it.languages.indexOf(pref) >= 0 ? 0 : 1;
-        var da = a.it.disabled ? 1 : 0, db = b.it.disabled ? 1 : 0;
+        var da = a.it.disabled ? 2 : a.it.wrongColours ? 1 : 0, db = b.it.disabled ? 2 : b.it.wrongColours ? 1 : 0;
         return da - db || pa - pb || a.i - b.i;
       }).map(function (x) { return x.it; });
     }
@@ -194,9 +198,22 @@
       }
     }
 
+    /** DV / HDR10+ / HDR, and a warning when this TV can't show a Dolby Vision-only file. */
+    function pictureBadge(it) {
+      var p = it.picture;
+      if (!p) return null;
+      if (it.wrongColours) return el('span.badge.warn', { text: CS.t('Dolby Vision only') });
+      // A TV without Dolby Vision shows the HDR10 / HDR10+ base of a DV + HDR file.
+      var noDv = CS.display.caps().dolbyVision === false;
+      var label = p.dv && noDv && p.hdr ? (p.hdr10plus ? 'HDR10+' : 'HDR10') + ' (DV)'
+        : p.dv ? (p.hdr10plus ? 'DV · HDR10+' : 'DV') : p.hdr10plus ? 'HDR10+' : p.hdr ? 'HDR' : '';
+      return label ? el('span.badge.hdr', { text: label }) : null;
+    }
+
     function renderRow(it) {
       var badges = el('div.src-badges', null, [
         it.quality ? el('span.badge.q', { text: it.quality }) : null,
+        pictureBadge(it),
         el('span.badge', { text: it.provider }),
         it.kind && it.kind !== 'http' && it.kind !== 'other' ? el('span.badge.kind', { text: CS.t(it.kind === 'torrent' ? 'Torrent' : it.kind === 'plugin' ? 'Plugin' : it.kind) }) : null,
         it.size ? el('span.badge.dim', { text: it.size }) : null,
@@ -217,9 +234,35 @@
       return CS.ui.focusable(row, function () { choose(it); });
     }
 
+    /**
+     * The HDR10 fallback for a Dolby Vision-only source on a TV without Dolby Vision: the best playable HDR10 / HDR10+
+     * (or DV with an HDR10 base) source of this title, same quality first, then one sharing a language, then the
+     * add-ons' order. null when there is none.
+     */
+    function hdr10Fallback(it) {
+      var best = null, bestScore = -1;
+      merged().forEach(function (o, i) {
+        if (o === it || o.disabled || o.unsupported || o.wrongColours || !o.picture || !o.picture.hdr) return;
+        var shared = o.languages.some(function (l) { return it.languages.indexOf(l) >= 0; });
+        var score = (o.quality && o.quality === it.quality ? 4 : 0) + (shared ? 2 : 0);
+        if (score > bestScore) { best = o; bestScore = score; }
+      });
+      return best;
+    }
+
     function choose(it) {
       if (it.unsupported) { CS.toast(CS.t('This stream type is not supported on TV')); return; }
       if (it.disabled) { CS.toast(CS.t('Needs CosmiStream on your network')); return; }
+      if (it.wrongColours) {
+        // Dolby Vision profile 5 has no HDR10 picture inside to fall back to: play an HDR10 copy instead.
+        var alt = hdr10Fallback(it);
+        if (alt) {
+          CS.toast(CS.t('This TV can\'t show Dolby Vision: playing the HDR10 version'), 4000);
+          it = alt;
+        } else {
+          CS.toast(CS.t('No HDR10 version found: colours may look wrong on this TV'), 4000);
+        }
+      }
       var source;
       if (it.viaServer) source = { kind: 'server', id: it.serverId };
       else if (it.infoHash) source = { kind: 'torrent', infoHash: it.infoHash, fileIdx: it.fileIdx };

@@ -51,6 +51,11 @@ copy_app() {
 copy_app "$DIST/tizen"
 sed "s/version=\"[0-9.]*\" viewmodes/version=\"$VERSION\" viewmodes/" tizen/config.xml > "$DIST/tizen/config.xml"
 cp tizen/icon.png "$DIST/tizen/icon.png"
+# Samsung's TV APIs (webapis: HDR support, screen saver) exist only once the firmware's webapis.js is loaded; the
+# shared index.html can't reference it ($WEBAPIS only resolves on a Samsung TV), so the Tizen copy gets it here.
+sed -i.bak 's#^\(  <script src="vendor/hls.js/hls.min.js"></script>\)#  <script src="$WEBAPIS/webapis/webapis.js"></script>\n\1#' "$DIST/tizen/index.html" \
+  && rm -f "$DIST/tizen/index.html.bak"
+grep -q 'webapis/webapis.js' "$DIST/tizen/index.html" || { echo "build.sh: webapis.js not added to the Tizen index.html" >&2; exit 1; }
 
 WGT="$DIST/CosmiStream-$VERSION.wgt"
 if ! command -v zip >/dev/null 2>&1; then

@@ -328,7 +328,13 @@
       var wantHls = isHls(url, r.mime);
       var nativeHls = !!video.canPlayType('application/vnd.apple.mpegurl');
       if (wantHls && !nativeHls && window.Hls && Hls.isSupported()) {
-        hls = new Hls({ enableWorker: true, startPosition: startAt > 0 ? startAt : -1, maxBufferLength: 30 });
+        // An HLS stream with HDR and SDR variants: the HDR one on an HDR TV (its player shows it in HDR), the SDR one
+        // on an SDR TV; the TV doesn't say -> hls.js decides. Full resolution always (the TV's processor upscales).
+        var hdrTv = CS.display.caps().hdr;
+        var hlsConfig = { enableWorker: true, startPosition: startAt > 0 ? startAt : -1, maxBufferLength: 30,
+          capLevelToPlayerSize: false };
+        if (hdrTv !== null) hlsConfig.videoPreference = { preferHDR: hdrTv };
+        hls = new Hls(hlsConfig);
         hls.on(Hls.Events.ERROR, function (ev, data) {
           if (!data || !data.fatal) return;
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }

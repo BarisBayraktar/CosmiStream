@@ -79,3 +79,6 @@
 -dontwarn com.fleeksoft.**
 -dontwarn retrofit2.**
 -dontwarn com.uwetrottmann.tmdb2.**
+
+# youtubedl-android's ffmpeg is reached by reflection (YtDlp.ensureInit).
+-keep class com.yausername.ffmpeg.** { *; }
