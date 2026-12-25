@@ -77,9 +77,14 @@ case "$cmd" in
       exit 0
     fi
     case "$tag" in *-*) prerelease=true ;; *) prerelease=false ;; esac
-    jq -n --arg tag "$tag" --argjson pre "$prerelease" --arg target "${TARGET_COMMIT:-}" \
-      '{tag_name: $tag, name: ("CosmiStream " + $tag), prerelease: $pre,
-        body: "Android APKs (one per ABI plus universal), GNU/Linux AppImage, Flatpak bundle and the self-hosted notifier jar."}
+    # Release notes: NOTES_FILE (the tagged release commit's message, written by the release job), else a summary.
+    if [ -n "${NOTES_FILE:-}" ] && [ -s "$NOTES_FILE" ]; then
+      notes=$(cat "$NOTES_FILE")
+    else
+      notes="CosmiStream for Android, Android TV, GNU/Linux, Windows, macOS, the BSDs, GNU/Hurd and Samsung / LG TVs."
+    fi
+    jq -n --arg tag "$tag" --argjson pre "$prerelease" --arg target "${TARGET_COMMIT:-}" --arg body "$notes" \
+      '{tag_name: $tag, name: ("CosmiStream " + $tag), prerelease: $pre, body: $body}
        + (if $target == "" then {} else {target_commitish: $target} end)' |
       api_curl -o /dev/null -H "Content-Type: application/json" --data @- "$FORGEJO_API/releases"
     echo "Created release $tag (prerelease=$prerelease)"

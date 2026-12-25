@@ -13094,7 +13094,14 @@ public final class CosmiStream {
     Theme.RoundedPanel videoCard = settingsCard(pane, "Video & HDR Pipeline");
     addRow(videoCard, settingsRow("HDR Negotiation Policy", "Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping",
         prefChoice(new String[]{"AUTO", "PASSTHROUGH", "TONE_MAP", "FORCE_SDR"}, "hdr.policy", "AUTO")));
-    addRow(videoCard, settingsRow("GNU/Linux Backend", "mpv JSON-IPC with gpu-next, hwdec=auto-safe & private socket",
+    // What actually renders on this system. HDR: mpv's target-colorspace-hint defaults to "auto" (0.40+), so with
+    // the AUTO policy mpv switches to HDR output whenever the display reports HDR, on every system.
+    String[] backend = Platform.isWindows()
+        ? new String[]{"Windows Backend", "Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC"}
+        : Platform.isMac()
+            ? new String[]{"macOS Backend", "mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket"}
+            : new String[]{Platform.displayName() + " Backend", "mpv JSON-IPC with gpu-next, hwdec=auto-safe & private socket"};
+    addRow(videoCard, settingsRow(backend[0], backend[1],
         Theme.badge("Active", Theme.alpha(Theme.EMERALD, 40), Theme.EMERALD, Theme.Icon.CHECK)));
 
     Theme.RoundedPanel hudCard = settingsCard(pane, "Player controls");
@@ -14765,36 +14772,60 @@ public final class CosmiStream {
     root.setBackground(Theme.BG);
     root.setBorder(Theme.pad(16, 16, 16, 16));
 
-    Theme.RoundedPanel card = new Theme.RoundedPanel(20, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
-    card.setLayout(new BorderLayout(0, 16));
-    card.setBorder(Theme.pad(22, 24, 20, 24));
+    // Everything sizes from the zoomed content (dlg.pack), so nothing is cut off at large interface zooms.
+    final int contentW = Theme.s(520);
+    Theme.RoundedPanel card = new Theme.RoundedPanel(22, Theme.SURFACE, Theme.SURFACE, Theme.BORDER);
+    card.setLayout(new BorderLayout(0, Theme.s(18)));
+    card.setBorder(Theme.pad(24, 26, 22, 26));
 
-    // Header
-    JPanel head = new JPanel(new BorderLayout(14, 0));
+    // Header: icon, title + "CosmiStream 0.6.2 · Flatpak", and the version change (drawn arrow: no font glyph)
+    JPanel head = new JPanel(new BorderLayout(Theme.s(16), 0));
     head.setOpaque(false);
     JPanel iconSlot = new JPanel(new BorderLayout());
     iconSlot.setOpaque(false);
-    iconSlot.add(Theme.iconTile(Theme.Icon.SPARKLE, 44, Theme.GOLD), BorderLayout.CENTER);
-    head.add(iconSlot, BorderLayout.WEST);
+    iconSlot.add(Theme.iconTile(Theme.Icon.SPARKLE, 52, Theme.GOLD), BorderLayout.CENTER);
+    JPanel iconWrap = new JPanel(new BorderLayout());
+    iconWrap.setOpaque(false);
+    iconWrap.add(iconSlot, BorderLayout.NORTH);
+    head.add(iconWrap, BorderLayout.WEST);
 
     JPanel headText = new JPanel();
     headText.setOpaque(false);
     headText.setLayout(new BoxLayout(headText, BoxLayout.Y_AXIS));
-    JLabel heading = new JLabel("Update Available");
-    heading.setFont(Theme.font(Font.BOLD, 18f));
+    JLabel heading = new JLabel(I18n.t("Update Available"));
+    heading.setFont(Theme.font(Font.BOLD, 21f));
     heading.setForeground(Theme.TEXT);
-    JPanel pills = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-    pills.setOpaque(false);
-    pills.setAlignmentX(Component.LEFT_ALIGNMENT);
-    pills.add(Theme.badge("v" + AutoUpdateClient.CURRENT_VERSION + "  \u2192  v" + info.latestVersion(),
-        Theme.alpha(Theme.GOLD, 42), Theme.GOLD_BRIGHT));
-    String modeName = mode == AutoUpdateClient.PackageMode.FLATPAK ? "Flatpak"
-        : mode == AutoUpdateClient.PackageMode.APPIMAGE ? "AppImage" : "Desktop";
-    pills.add(Theme.badge(modeName, Theme.alpha(Theme.TEXT, 22), Theme.TEXT_MUTED));
     heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+    String modeName = mode == AutoUpdateClient.PackageMode.FLATPAK ? "Flatpak"
+        : mode == AutoUpdateClient.PackageMode.APPIMAGE ? "AppImage" : Platform.displayName();
+    JLabel sub = new JLabel("CosmiStream " + info.latestVersion() + "  \u00B7  " + modeName);
+    sub.setFont(Theme.font(Font.PLAIN, 13.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    sub.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JPanel versions = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.s(8), 0));
+    versions.setOpaque(false);
+    versions.setAlignmentX(Component.LEFT_ALIGNMENT);
+    versions.add(Theme.badge("v" + AutoUpdateClient.CURRENT_VERSION, Theme.alpha(Theme.TEXT, 22), Theme.TEXT_MUTED));
+    versions.add(new JComponent() {
+      { setPreferredSize(Theme.dim(22, 14)); }
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setColor(Theme.GOLD);
+        g2.setStroke(new BasicStroke(Math.max(1.6f, Theme.s(2)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int w = getWidth(), h = getHeight(), cy = h / 2;
+        g2.drawLine(Theme.s(2), cy, w - Theme.s(3), cy);
+        g2.drawLine(w - Theme.s(8), cy - Theme.s(5), w - Theme.s(3), cy);
+        g2.drawLine(w - Theme.s(8), cy + Theme.s(5), w - Theme.s(3), cy);
+        g2.dispose();
+      }
+    });
+    versions.add(Theme.badge("v" + info.latestVersion(), Theme.alpha(Theme.GOLD, 48), Theme.GOLD_BRIGHT));
     headText.add(heading);
-    headText.add(Box.createVerticalStrut(6));
-    headText.add(pills);
+    headText.add(Box.createVerticalStrut(Theme.s(3)));
+    headText.add(sub);
+    headText.add(Box.createVerticalStrut(Theme.s(10)));
+    headText.add(versions);
     head.add(headText, BorderLayout.CENTER);
     card.add(head, BorderLayout.NORTH);
 
@@ -14803,13 +14834,19 @@ public final class CosmiStream {
     body.setOpaque(false);
     body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 
-    JLabel statusLbl = new JLabel("Ready to download and automatically install " + info.assetName() + ".");
-    statusLbl.setFont(Theme.font(Font.PLAIN, 13.5f));
+    JLabel statusLbl = new JLabel() {
+      @Override public void setText(String t) { super.setText(wrapHtml(t, contentW)); }
+    };
+    statusLbl.setText("Ready to download and automatically install " + info.assetName() + ".");
+    statusLbl.setFont(Theme.font(Font.BOLD, 14f));
     statusLbl.setForeground(Theme.TEXT);
     statusLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-    JLabel detailLbl = new JLabel("The signed download is verified, then CosmiStream updates in place and offers a relaunch.");
-    detailLbl.setFont(Theme.font(Font.PLAIN, 12f));
+    JLabel detailLbl = new JLabel() {
+      @Override public void setText(String t) { super.setText(wrapHtml(t, contentW)); }
+    };
+    detailLbl.setText("The signed download is verified, then CosmiStream updates in place and offers a relaunch.");
+    detailLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     detailLbl.setForeground(Theme.TEXT_MUTED);
     detailLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -14840,10 +14877,37 @@ public final class CosmiStream {
         g2.dispose();
       }
     };
-    progressBar.setPreferredSize(Theme.dim(460, 8));
-    progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(8)));
+    progressBar.setPreferredSize(new Dimension(contentW, Theme.s(10)));
+    progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(10)));
     progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
     progressBar.setVisible(false);
+
+    // What's new: the release notes (Markdown lightly cleaned), scrollable, shown until the download starts.
+    String notesText = cleanReleaseNotes(info.notes());
+    JTextArea notesArea = new JTextArea(notesText);
+    notesArea.setEditable(false);
+    notesArea.setLineWrap(true);
+    notesArea.setWrapStyleWord(true);
+    notesArea.setFont(Theme.font(Font.PLAIN, 12.5f));
+    notesArea.setForeground(Theme.TEXT);
+    notesArea.setBackground(Theme.SURFACE_ALT);
+    notesArea.setBorder(Theme.pad(12, 14, 12, 14));
+    notesArea.setCaretPosition(0);
+    JScrollPane notesScroll = Theme.modernScroll(notesArea, false);
+    notesScroll.setBorder(BorderFactory.createEmptyBorder());
+    notesScroll.setPreferredSize(new Dimension(contentW, Theme.s(notesText.length() > 600 ? 170 : 120)));
+    Theme.RoundedPanel notesBox = new Theme.RoundedPanel(14, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
+    notesBox.setLayout(new BorderLayout());
+    notesBox.add(notesScroll, BorderLayout.CENTER);
+    JLabel notesTitle = new JLabel(I18n.t("What's new"));
+    notesTitle.setFont(Theme.font(Font.BOLD, 13f));
+    notesTitle.setForeground(Theme.TEXT_MUTED);
+    JPanel notesPanel = new JPanel(new BorderLayout(0, Theme.s(8)));
+    notesPanel.setOpaque(false);
+    notesPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    notesPanel.add(notesTitle, BorderLayout.NORTH);
+    notesPanel.add(notesBox, BorderLayout.CENTER);
+    notesPanel.setVisible(!notesText.isBlank());
 
     Timer pulseTimer = new Timer(30, e -> {
       pulseTick[0]++;
@@ -14864,24 +14928,39 @@ public final class CosmiStream {
     cmdWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
     cmdWrap.setVisible(false);
 
+    body.add(notesPanel);
+    body.add(Box.createVerticalStrut(Theme.s(16)));
     body.add(statusLbl);
-    body.add(Box.createVerticalStrut(6));
+    body.add(Box.createVerticalStrut(Theme.s(4)));
     body.add(detailLbl);
-    body.add(Box.createVerticalStrut(14));
+    body.add(Box.createVerticalStrut(Theme.s(14)));
     body.add(progressBar);
-    body.add(Box.createVerticalStrut(10));
+    body.add(Box.createVerticalStrut(Theme.s(10)));
     body.add(cmdWrap);
     card.add(body, BorderLayout.CENTER);
 
-    // Footer buttons
-    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    // Footer: "signed and verified" note on the left, the buttons on the right
+    JPanel footBar = new JPanel(new BorderLayout(Theme.s(12), 0));
+    footBar.setOpaque(false);
+    JPanel trust = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.s(6), 0));
+    trust.setOpaque(false);
+    trust.add(Theme.iconLabel(Theme.Icon.CHECK, 14, Theme.EMERALD));
+    JLabel trustLbl = new JLabel(I18n.t("Signed and verified before installing"));
+    trustLbl.setFont(Theme.font(Font.PLAIN, 12f));
+    trustLbl.setForeground(Theme.TEXT_MUTED);
+    trust.add(trustLbl);
+    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, Theme.s(10), 0));
     foot.setOpaque(false);
-    card.add(foot, BorderLayout.SOUTH);
+    footBar.add(trust, BorderLayout.WEST);
+    footBar.add(foot, BorderLayout.EAST);
+    card.add(footBar, BorderLayout.SOUTH);
 
     root.add(card, BorderLayout.CENTER);
     dlg.setContentPane(root);
-    dlg.setSize(520, 250);
-    dlg.setLocationRelativeTo(frame);
+    Runnable relayout = () -> {
+      dlg.pack();
+      dlg.setLocationRelativeTo(frame);
+    };
 
     java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
     java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -14905,6 +14984,7 @@ public final class CosmiStream {
       progressFrac[0] = -1.0;
       progressBar.setVisible(true);
       cmdWrap.setVisible(false);
+      notesPanel.setVisible(false);
       pulseTimer.start();
 
       foot.removeAll();
@@ -14917,6 +14997,7 @@ public final class CosmiStream {
       foot.add(cancelBtn);
       foot.revalidate();
       foot.repaint();
+      relayout.run();
 
       Thread dl = new Thread(() -> {
         Path dest = null;
@@ -14982,10 +15063,9 @@ public final class CosmiStream {
                 foot.add(openSoftware);
                 foot.add(copyBtn);
                 foot.add(closeBtn);
-                dlg.setSize(560, 310);
-                dlg.setLocationRelativeTo(frame);
                 foot.revalidate();
                 foot.repaint();
+                relayout.run();
               });
               return;
             }
@@ -15019,6 +15099,7 @@ public final class CosmiStream {
             foot.add(relaunchBtn);
             foot.revalidate();
             foot.repaint();
+            relayout.run();
           });
         } catch (InterruptedException ex) {
           SwingUtilities.invokeLater(() -> {
@@ -15043,6 +15124,7 @@ public final class CosmiStream {
             foot.add(closeBtn);
             foot.revalidate();
             foot.repaint();
+            relayout.run();
           });
         }
       }, "cosmistream-update-download");
@@ -15051,6 +15133,7 @@ public final class CosmiStream {
     };
 
     if (autoStart) {
+      relayout.run();
       dlg.setVisible(true);
       startInstall.run();
     } else {
@@ -15062,8 +15145,38 @@ public final class CosmiStream {
       foot.add(updateBtn);
       dlg.getRootPane().registerKeyboardAction(e -> { if (!busy.get()) closeDlg.run(); },
           KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+      relayout.run();
       dlg.setVisible(true);
     }
+  }
+
+  /** {@code text} as HTML wrapped at {@code widthPx} (escaped), so long status lines wrap instead of being cut off. */
+  static String wrapHtml(String text, int widthPx) {
+    if (text == null || text.isEmpty()) return "";
+    String esc = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
+    return "<html><div style='width:" + widthPx + "px'>" + esc + "</div></html>";
+  }
+
+  /**
+   * Release notes (Markdown from the release page) as readable plain text: headings and emphasis markers dropped,
+   * "- " / "* " bullets as "•", the commit trailer (Co-Authored-By) removed, at most 60 lines.
+   */
+  static String cleanReleaseNotes(String md) {
+    if (md == null) return "";
+    StringBuilder out = new StringBuilder();
+    int lines = 0;
+    for (String raw : md.replace("\r", "").split("\n")) {
+      String l = raw.stripTrailing();
+      if (l.startsWith("Co-Authored-By:") || l.startsWith("Signed-off-by:")) continue;
+      l = l.replaceFirst("^#{1,6}\\s*", "");
+      l = l.replaceFirst("^(\\s*)[-*+]\\s+", "$1\u2022 ");
+      l = l.replace("**", "").replace("__", "").replace("`", "");
+      l = l.replaceAll("\\[([^\\]]+)]\\([^)]+\\)", "$1"); // [text](link) -> text
+      if (l.isBlank() && (out.length() == 0 || out.toString().endsWith("\n\n"))) continue;
+      out.append(l).append('\n');
+      if (++lines >= 60) { out.append("\u2026"); break; }
+    }
+    return out.toString().strip();
   }
 
   // ---- Stremio add-ons & torrent playback ---------------------------------

@@ -373,8 +373,18 @@ jobs:
           sha256sum --strict -c SHA256SUMS
       # Pinned: v3.1.0's new replace-and-verify upload path failed v0.2.0 twice with "Not Found - update a release
       # asset" after uploading part of the assets; v3.0.6 uploaded every earlier release.
+      # Release notes = the tagged release commit's message ("Release 0.6.3: …" and its bullet list), minus the
+      # trailer. The apps show them in the update dialog ("What's new").
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+      - name: Write the release notes
+        run: |
+          git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
+          cat release-notes.md
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
+          body_path: release-notes.md
           files: |
             artifacts/*.apk
             artifacts/*.AppImage
@@ -392,11 +402,9 @@ jobs:
             artifacts/SHA256SUMS.sig
       # Mirror the release to CodeFloe (Obtainium and Barış' F-Droid Repo read releases from there) without
       # building anything on CodeFloe's runners. Needs a CodeFloe access token with repository write scope.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: src
       - name: Publish to the CodeFloe release
         env:
+          NOTES_FILE: release-notes.md
           FORGEJO_API: https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream
           FORGEJO_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
           KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
