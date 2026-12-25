@@ -3186,11 +3186,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun metaLine(item: ShowItem, extra: List<String> = emptyList()): CharSequence {
         val parts = ArrayList<String>()
         if (item.rating.isNotBlank()) parts += "★ ${item.rating}"
-        if (item.genre.isNotBlank()) parts += item.genre
+        if (item.genre.isNotBlank()) parts += AppI18n.genre(item.genre)
         if (item.typeKnown) parts += AppI18n.t(item.type)
         val year = item.releaseInfo.ifBlank { if (item.year > 0) item.year.toString() else "" }
         if (year.isNotBlank()) parts += year
-        parts += extra.filter { it.isNotBlank() }
+        parts += extra.filter { it.isNotBlank() }.map { AppI18n.runtime(it) }
         val plain = parts.joinToString("  ·  ")
         return android.text.SpannableString(plain).apply {
             if (plain.startsWith("★")) {
@@ -3359,7 +3359,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (item.rating.isNotBlank()) parts += "★ ${item.rating.trim()}"
         val yearStr = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(4).takeIf { it.all(Char::isDigit) }.orEmpty()
         if (yearStr.isNotBlank()) parts += yearStr
-        if (item.genre.isNotBlank()) parts += item.genre.trim()
+        if (item.genre.isNotBlank()) parts += AppI18n.genre(item.genre.trim())
         else if (parts.isEmpty() && !fallback.isNullOrBlank()) parts += fallback.trim()
         else if (parts.isEmpty() && item.typeKnown) parts += item.type
         return parts.joinToString("  •  ")
@@ -3419,7 +3419,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val yearStr = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(5)
         if (yearStr.isNotBlank()) topMetaParts += yearStr
         val topMeta = topMetaParts.joinToString("  •  ")
-        val bottomMeta = item.genre.trim().ifBlank { fallback.orEmpty().trim() }
+        val bottomMeta = AppI18n.genre(item.genre.trim()).ifBlank { fallback.orEmpty().trim() }
 
         if (topMeta.isEmpty() && bottomMeta.isEmpty()) {
             row.addView(titleView, lp(widthPx - dp(4), WRAP))
@@ -3957,7 +3957,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (discoverGenre != "All" && discoverGenre !in topGenres) topGenres += discoverGenre
         val genres = listOf("All") + topGenres.sorted()
         body.addView(chipRow(*genres.map { g ->
-            filterChip(g, g == discoverGenre) { discoverGenre = g; renderShell() }
+            filterChip(if (g == "All") g else AppI18n.genre(g), g == discoverGenre) { discoverGenre = g; renderShell() }
         }.toTypedArray()))
 
         val results = vbox()
@@ -4310,14 +4310,17 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region details
 
+    /** Plots in the metadata language (TMDB / Wikipedia) per "id|language", for the details screen. */
+    private val localizedSynopsis = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private fun formatAirDate(iso: String?): String {
         if (iso.isNullOrBlank() || iso.length < 10) return ""
         return runCatching {
             val utc = java.util.TimeZone.getTimeZone("UTC")
             val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }
                 .parse(iso.substring(0, 10)) ?: return ""
-            val label = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).apply { timeZone = utc }.format(date)
-            if (date.time > System.currentTimeMillis()) "Upcoming · $label" else label
+            val label = java.text.SimpleDateFormat("MMM d, yyyy", AppI18n.locale()).apply { timeZone = utc }.format(date)
+            if (date.time > System.currentTimeMillis()) "${AppI18n.t("Upcoming")} · $label" else label
         }.getOrDefault("")
     }
 
@@ -4731,10 +4734,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .filter { it.isNotBlank() }.joinToString("  ·  ")
             titleView.text = item.title
             metaView.text = metaLine(item, listOf(item.duration, item.language))
-            synopsisView.text = item.synopsis.ifBlank { if (item.metaLoaded) AppI18n.t("No description available.") else "" }
+            synopsisView.text = (localizedSynopsis[item.id + "|" + curLang] ?: item.synopsis)
+                .ifBlank { if (item.metaLoaded) AppI18n.t("No description available.") else "" }
             synopsisView.visibility = if (synopsisView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
             val info = buildList {
-                if (item.genres.isNotEmpty()) add(item.genres.joinToString(" · "))
+                if (item.genres.isNotEmpty()) add(AppI18n.genres(item.genres).joinToString(" · "))
             }.joinToString("\n")
             infoView.text = info
             infoView.visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
@@ -5549,6 +5553,24 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                     }
                 }
+                // Cinemeta's plot is English: the metadata language's from TMDB (with a key), else the opening of
+                // the Wikipedia article in that language.
+                val synKey = idSnap + "|" + curLang
+                if (!MultiLangTitles.normalizeLang(curLang).let { it.isEmpty() || it == "en" } && !localizedSynopsis.containsKey(synKey)) {
+                    runNet {
+                        val local = DetailsExtras.localizedOverview(tmdbKey, idSnap, seriesSnap, curLang)
+                            ?: WikiSummaries.summary(idSnap, curLang)
+                        if (local != null) {
+                            localizedSynopsis[synKey] = local
+                            runOnUiThread {
+                                if (screenTag == tag) {
+                                    synopsisView.text = local
+                                    synopsisView.visibility = View.VISIBLE
+                                }
+                            }
+                        }
+                    }
+                }
                 if (DetailsExtras.cachedCast(idSnap) == null) {
                     runNet {
                         val richCast = DetailsExtras.fetchCast(this, idSnap, seriesSnap, tmdbKey, curLang)
@@ -5894,7 +5916,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setLineSpacing(0f, 1.05f)
             })
             val facts = buildList {
-                if (info.knownFor.isNotBlank()) add(info.knownFor)
+                if (info.knownFor.isNotBlank()) add(AppI18n.genre(info.knownFor.replaceFirstChar { it.uppercase() }))
                 if (info.birthday.isNotBlank()) add("${AppI18n.t("Born")} ${formatBirthFact(info.birthday, info.deathday)}")
                 if (info.deathday.isNotBlank()) add("${AppI18n.t("Died")} ${formatIsoDate(info.deathday)}")
                 if (info.birthplace.isNotBlank()) add(info.birthplace)
@@ -6112,6 +6134,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun formatIsoDate(iso: String): String {
         if (iso.length < 10) return iso
+        if (AppI18n.currentCode != "en") return AppI18n.date(iso)
         return try {
             val parts = iso.substring(0, 10).split("-")
             val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -6227,7 +6250,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
         })
         val metaRow = hbox().apply { setPadding(0, dp(5), 0, dp(5)); gravity = Gravity.CENTER_VERTICAL }
-        val metaText = listOf(formatAirDate(ep.released), item.duration).filter { it.isNotBlank() }.joinToString(" · ")
+        val metaText = listOf(formatAirDate(ep.released), AppI18n.runtime(item.duration)).filter { it.isNotBlank() }.joinToString(" · ")
         if (metaText.isNotEmpty()) metaRow.addView(text(metaText, 13f, mutedColor(), tfMedium))
         if (watched) {
             metaRow.addView(text("✓ Watched", 11.5f, Color.WHITE, tfBold).apply {
@@ -7311,7 +7334,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             synopsisView.text = it.overview
             synopsisView.visibility = if (it.overview.isBlank()) View.GONE else View.VISIBLE
             val info = buildList {
-                if (it.genres.isNotEmpty()) add(it.genres.joinToString(" · "))
+                if (it.genres.isNotEmpty()) add(AppI18n.genres(it.genres).joinToString(" · "))
                 if (it.isEpisode) add(listOf(jfEpLabel(it), it.name).filter { s -> s.isNotBlank() }.joinToString(" · "))
                 if (it.userData.played) add("Watched")
                 else if (it.isSeries && it.userData.unplayedCount > 0) add("${it.userData.unplayedCount} unwatched episode(s)")

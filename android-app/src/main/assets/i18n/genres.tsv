@@ -1,0 +1,51 @@
+# English genre / TMDB department	tr	de	es	fr	it	pt	ru	nl	pl	ja	ko	zh	ar  (CosmiStream: desktop Genres.java and Android Genres.kt load this file)
+Action	Aksiyon	Action	Acción	Action	Azione	Ação	Боевик	Actie	Akcja	アクション	액션	动作	أكشن
+Adventure	Macera	Abenteuer	Aventura	Aventure	Avventura	Aventura	Приключения	Avontuur	Przygodowy	アドベンチャー	모험	冒险	مغامرة
+Animation	Animasyon	Animation	Animación	Animation	Animazione	Animação	Мультфильм	Animatie	Animacja	アニメーション	애니메이션	动画	رسوم متحركة
+Biography	Biyografi	Biografie	Biografía	Biographie	Biografico	Biografia	Биография	Biografie	Biograficzny	伝記	전기	传记	سيرة ذاتية
+Comedy	Komedi	Komödie	Comedia	Comédie	Commedia	Comédia	Комедия	Komedie	Komedia	コメディ	코미디	喜剧	كوميديا
+Crime	Suç	Krimi	Crimen	Policier	Crime	Crime	Криминал	Misdaad	Kryminał	犯罪	범죄	犯罪	جريمة
+Documentary	Belgesel	Dokumentarfilm	Documental	Documentaire	Documentario	Documentário	Документальный	Documentaire	Dokumentalny	ドキュメンタリー	다큐멘터리	纪录	وثائقي
+Drama	Dram	Drama	Drama	Drame	Dramma	Drama	Драма	Drama	Dramat	ドラマ	드라마	剧情	دراما
+Family	Aile	Familie	Familia	Familial	Famiglia	Família	Семейный	Familie	Familijny	ファミリー	가족	家庭	عائلي
+Fantasy	Fantastik	Fantasy	Fantasía	Fantastique	Fantasy	Fantasia	Фэнтези	Fantasy	Fantasy	ファンタジー	판타지	奇幻	فانتازيا
+Film-Noir	Kara Film	Film noir	Cine negro	Film noir	Noir	Film noir	Нуар	Film noir	Film noir	フィルム・ノワール	필름 누아르	黑色电影	فيلم نوار
+Game-Show	Yarışma	Spielshow	Concurso	Jeu télévisé	Quiz	Game show	Игровое шоу	Spelshow	Teleturniej	ゲーム番組	게임 쇼	游戏节目	برنامج مسابقات
+History	Tarih	Historie	Historia	Histoire	Storia	História	История	Geschiedenis	Historyczny	歴史	역사	历史	تاريخ
+Horror	Korku	Horror	Terror	Horreur	Horror	Terror	Ужасы	Horror	Horror	ホラー	공포	恐怖	رعب
+Music	Müzik	Musik	Música	Musique	Musica	Música	Музыка	Muziek	Muzyczny	音楽	음악	音乐	موسيقى
+Musical	Müzikal	Musical	Musical	Comédie musicale	Musical	Musical	Мюзикл	Musical	Musical	ミュージカル	뮤지컬	歌舞	موسيقي
+Mystery	Gizem	Mystery	Misterio	Mystère	Mistero	Mistério	Детектив	Mysterie	Tajemnica	ミステリー	미스터리	悬疑	غموض
+News	Haber	Nachrichten	Noticias	Actualités	Notizie	Notícias	Новости	Nieuws	Wiadomości	ニュース	뉴스	新闻	أخبار
+Reality-TV	Reality Şov	Reality-TV	Telerrealidad	Téléréalité	Reality	Reality show	Реалити-шоу	Realityserie	Reality show	リアリティ番組	리얼리티	真人秀	تلفزيون الواقع
+Reality	Reality Şov	Reality-TV	Telerrealidad	Téléréalité	Reality	Reality show	Реалити-шоу	Realityserie	Reality show	リアリティ番組	리얼리티	真人秀	تلفزيون الواقع
+Romance	Romantik	Liebesfilm	Romance	Romance	Sentimentale	Romance	Мелодрама	Romantiek	Romans	ロマンス	로맨스	爱情	رومانسي
+Sci-Fi	Bilim Kurgu	Science-Fiction	Ciencia ficción	Science-fiction	Fantascienza	Ficção científica	Фантастика	Sciencefiction	Sci-Fi	SF	SF	科幻	خيال علمي
+Science Fiction	Bilim Kurgu	Science-Fiction	Ciencia ficción	Science-fiction	Fantascienza	Ficção científica	Фантастика	Sciencefiction	Sci-Fi	SF	SF	科幻	خيال علمي
+Short	Kısa Film	Kurzfilm	Cortometraje	Court métrage	Cortometraggio	Curta-metragem	Короткометражка	Korte film	Krótkometrażowy	短編	단편	短片	قصير
+Sport	Spor	Sport	Deporte	Sport	Sport	Esporte	Спорт	Sport	Sportowy	スポーツ	스포츠	运动	رياضة
+Talk-Show	Talk Şov	Talkshow	Programa de entrevistas	Talk-show	Talk show	Talk show	Ток-шоу	Talkshow	Talk-show	トーク番組	토크쇼	脱口秀	برنامج حواري
+Talk	Talk Şov	Talkshow	Programa de entrevistas	Talk-show	Talk show	Talk show	Ток-шоу	Talkshow	Talk-show	トーク番組	토크쇼	脱口秀	برنامج حواري
+Thriller	Gerilim	Thriller	Suspense	Thriller	Thriller	Suspense	Триллер	Thriller	Thriller	スリラー	스릴러	惊悚	إثارة
+War	Savaş	Kriegsfilm	Bélica	Guerre	Guerra	Guerra	Военный	Oorlog	Wojenny	戦争	전쟁	战争	حرب
+Western	Western	Western	Western	Western	Western	Faroeste	Вестерн	Western	Western	西部劇	서부	西部	غربي
+TV Movie	TV Filmi	TV-Film	Película de TV	Téléfilm	Film TV	Filme para TV	Телефильм	Televisiefilm	Film telewizyjny	テレビ映画	TV 영화	电视电影	فيلم تلفزيوني
+Action & Adventure	Aksiyon ve Macera	Action & Abenteuer	Acción y aventura	Action & Aventure	Azione e avventura	Ação e aventura	Боевик и приключения	Actie & avontuur	Akcja i przygoda	アクション＆アドベンチャー	액션 & 어드벤처	动作冒险	أكشن ومغامرة
+Sci-Fi & Fantasy	Bilim Kurgu ve Fantastik	Sci-Fi & Fantasy	Ciencia ficción y fantasía	Science-fiction & Fantastique	Fantascienza e fantasy	Ficção científica e fantasia	Фантастика и фэнтези	Sciencefiction & fantasy	Sci-Fi i fantasy	SF＆ファンタジー	SF & 판타지	科幻奇幻	خيال علمي وفانتازيا
+War & Politics	Savaş ve Politika	Krieg & Politik	Bélica y política	Guerre & Politique	Guerra e politica	Guerra e política	Война и политика	Oorlog & politiek	Wojna i polityka	戦争＆政治	전쟁 & 정치	战争政治	حرب وسياسة
+Kids	Çocuk	Kinder	Infantil	Enfants	Bambini	Infantil	Детский	Kinderen	Dla dzieci	キッズ	키즈	儿童	أطفال
+Soap	Pembe Dizi	Seifenoper	Telenovela	Feuilleton	Soap opera	Novela	Мыльная опера	Soap	Telenowela	ソープオペラ	연속극	肥皂剧	مسلسل درامي
+Anime	Anime	Anime	Anime	Anime	Anime	Anime	Аниме	Anime	Anime	アニメ	애니메이션	动漫	أنمي
+Acting	Oyunculuk	Schauspiel	Actuación	Interprétation	Recitazione	Atuação	Актёрское мастерство	Acteren	Aktorstwo	俳優	연기	表演	تمثيل
+Directing	Yönetmenlik	Regie	Dirección	Réalisation	Regia	Direção	Режиссура	Regie	Reżyseria	監督	연출	导演	إخراج
+Writing	Senaryo	Drehbuch	Guion	Scénario	Sceneggiatura	Roteiro	Сценарий	Scenario	Scenariusz	脚本	각본	编剧	كتابة
+Production	Yapımcılık	Produktion	Producción	Production	Produzione	Produção	Продюсирование	Productie	Produkcja	製作	제작	制片	إنتاج
+Sound	Ses	Ton	Sonido	Son	Suono	Som	Звук	Geluid	Dźwięk	音響	음향	音效	صوت
+Camera	Görüntü	Kamera	Cámara	Image	Fotografia	Câmera	Операторская работа	Camera	Zdjęcia	撮影	촬영	摄影	تصوير
+Editing	Kurgu	Schnitt	Montaje	Montage	Montaggio	Montagem	Монтаж	Montage	Montaż	編集	편집	剪辑	مونتاج
+Art	Sanat Yönetimi	Szenenbild	Dirección artística	Décors	Scenografia	Direção de arte	Художник	Art direction	Scenografia	美術	미술	美术	إدارة فنية
+Crew	Ekip	Crew	Equipo	Équipe	Troupe	Equipe	Съёмочная группа	Crew	Ekipa	スタッフ	스태프	剧组	طاقم
+Creator	Yaratıcı	Schöpfer	Creador	Créateur	Ideatore	Criador	Создатель	Bedenker	Twórca	クリエイター	크리에이터	创作者	مبتكر
+Costume & Make-Up	Kostüm ve Makyaj	Kostüm & Maske	Vestuario y maquillaje	Costumes & Maquillage	Costumi e trucco	Figurino e maquiagem	Костюмы и грим	Kostuum & make-up	Kostiumy i charakteryzacja	衣装＆メイク	의상 & 분장	服装化妆	أزياء ومكياج
+Visual Effects	Görsel Efekt	Visuelle Effekte	Efectos visuales	Effets visuels	Effetti visivi	Efeitos visuais	Визуальные эффекты	Visuele effecten	Efekty wizualne	視覚効果	시각 효과	视觉效果	مؤثرات بصرية
+Lighting	Işık	Licht	Iluminación	Lumière	Illuminazione	Iluminação	Освещение	Belichting	Oświetlenie	照明	조명	灯光	إضاءة

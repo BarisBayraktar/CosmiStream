@@ -66,7 +66,9 @@ internal object DetailsExtras {
         val tmdbId: Long,
         val traktSlug: String?,
         val homepage: String,
-        val credits: List<PersonCredit>
+        val credits: List<PersonCredit>,
+        /** True when [biography] is in the requested language (not English as a fallback). */
+        val bioLocalized: Boolean = false
     )
 
     data class RtScore(
@@ -293,6 +295,12 @@ internal object DetailsExtras {
         var info: PersonInfo? = null
         if (tmdbKey.isNotBlank()) info = tmdbPersonInfo(tmdbKey, lang, member)
         if (info == null) info = traktPersonInfo(ctx, member)
+        // Not in the app language (Trakt is English; TMDB often has no translation): the Wikipedia article's
+        // opening in that language, when there is one.
+        val i0 = info
+        if (i0 != null && !i0.bioLocalized && !MultiLangTitles.normalizeLang(lang).let { it.isEmpty() || it == "en" }) {
+            WikiSummaries.summary(i0.imdbId, lang)?.let { info = i0.copy(biography = it, bioLocalized = true) }
+        }
         if (info != null) {
             personCache[key] = info
             if (!info.traktSlug.isNullOrBlank()) personCache["slug:${info.traktSlug}"] = info
@@ -419,6 +427,7 @@ internal object DetailsExtras {
         val p = tmdbGet(apiKey, "/person/$pid", "append_to_response=combined_credits,external_ids&language=${enc(nLang)}")
             ?: return null
         var bio = optStr(p, "biography")
+        val bioLocalized = bio.isNotEmpty() && !nLang.startsWith("en", true)
         if (bio.isEmpty() && !nLang.equals("en-US", true)) {
             val en = tmdbGet(apiKey, "/person/$pid", "language=en-US")
             if (en != null) bio = optStr(en, "biography")
@@ -437,7 +446,8 @@ internal object DetailsExtras {
 
         val cc = p.optJSONObject("combined_credits")
         val credits = parseTmdbCredits(cc, knownFor)
-        return PersonInfo(name, bio, birthday, deathday, birthplace, knownFor, photo, imdbId, pid, member.traktSlug, homepage, credits)
+        return PersonInfo(name, bio, birthday, deathday, birthplace, knownFor, photo, imdbId, pid, member.traktSlug, homepage, credits,
+            bioLocalized)
     }
 
     private fun parseTmdbCredits(cc: JSONObject?, knownFor: String): List<PersonCredit> {
@@ -652,6 +662,17 @@ internal object DetailsExtras {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** A title's TMDB plot in [lang] ("tr-TR"), by IMDb id; null without a key, a match or a translation. */
+    fun localizedOverview(apiKey: String, imdbId: String, series: Boolean, lang: String): String? {
+        if (apiKey.isBlank() || !imdbId.matches(Regex("""tt\d+"""))) return null
+        val nLang = normLang(lang)
+        if (nLang.startsWith("en", true)) return null
+        val found = tmdbGet(apiKey, "/find/${enc(imdbId)}", "external_source=imdb_id&language=${enc(nLang)}") ?: return null
+        val arr = found.optJSONArray(if (series) "tv_results" else "movie_results")
+            ?: found.optJSONArray(if (series) "movie_results" else "tv_results")
+        return arr?.optJSONObject(0)?.let { optStr(it, "overview") }?.takeIf { it.isNotBlank() }
     }
 
     private fun tmdbGet(apiKey: String, path: String, query: String): JSONObject? {

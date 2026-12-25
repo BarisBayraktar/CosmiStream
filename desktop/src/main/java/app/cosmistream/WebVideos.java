@@ -255,6 +255,7 @@ final class WebVideos {
         Map<String, Object> res = Json.obj(Json.obj(Json.parse(r.body())).get("result"));
         String stream = res == null ? null : Json.str(res, "streaming_url");
         if (stream != null && stream.startsWith("https://")) {
+          awaitOdyseeStream(stream);
           Map<String, String> props = new LinkedHashMap<>();
           props.put("user-agent", UA);
           props.put("referrer", "https://odysee.com/");
@@ -263,6 +264,8 @@ final class WebVideos {
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         throw new IOException("interrupted");
+      } catch (OdyseeRefused refused) {
+        throw refused;
       } catch (IOException | RuntimeException | Json.ParseException ignored) {
         // fall back to yt-dlp
       }
@@ -347,6 +350,34 @@ final class WebVideos {
   private static final int PER_SITE_SOURCES = 6;
 
   /** True for a video page of one of these sites (its Details-page row resolves through {@link #resolve}). */
+  /**
+   * Odysee's CDN turns requests away for a while now and then (429 "Try again later", 401 "this content cannot
+   * be accessed at the moment"), which mpv only reports as exit code 1. Asks for the first bytes, waiting and
+   * asking again up to three times; still refused, it says so in words.
+   */
+  /** Odysee's CDN kept turning the stream away: reported as is (yt-dlp would get the same answer). */
+  static final class OdyseeRefused extends IOException {
+    OdyseeRefused(String m) { super(m); }
+  }
+
+  private static void awaitOdyseeStream(String stream) throws IOException, InterruptedException {
+    int status = 0;
+    for (int attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) Thread.sleep(1500L * attempt * attempt); // 1.5 s, 6 s, 13.5 s
+      try {
+        HttpResponse<Void> r = HTTP.send(HttpRequest.newBuilder(URI.create(stream)).timeout(Duration.ofSeconds(15))
+            .header("User-Agent", UA).header("Referer", "https://odysee.com/").header("Range", "bytes=0-1023")
+            .GET().build(), HttpResponse.BodyHandlers.discarding());
+        status = r.statusCode();
+      } catch (IOException ex) {
+        status = -1;
+      }
+      if (status != 429 && status != 401 && status != 503 && status != -1) return; // playable, or another error mpv reports
+    }
+    throw new OdyseeRefused("Odysee's servers are refusing this video right now (HTTP " + (status < 0 ? "timeout" : status)
+        + "). Try again in a minute.");
+  }
+
   static boolean isSiteUrl(String url) {
     if (url == null) return false;
     return url.startsWith("https://www.dailymotion.com/video/") || url.startsWith("https://odysee.com/")

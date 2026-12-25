@@ -245,6 +245,39 @@ internal object WebVideos {
      * best audio as a separate track. The format's own request headers go with it. Bilibili's CDN answers only
      * bounded ranges, so both of its tracks are served through [FreeSites.Proxy].
      */
+    /** Odysee's CDN kept turning the stream away: reported as is (yt-dlp would get the same answer). */
+    class OdyseeRefused(message: String) : IOException(message)
+
+    /**
+     * Odysee's CDN turns requests away for a while now and then (429 "Try again later", 401 "this content cannot
+     * be accessed at the moment"), which the player only reports as a failure. Asks for the first bytes, waiting
+     * and asking again up to three times; still refused, it says so in words.
+     */
+    private fun awaitOdyseeStream(stream: String) {
+        var status = 0
+        for (attempt in 0 until 4) {
+            if (attempt > 0) Thread.sleep(1500L * attempt * attempt) // 1.5 s, 6 s, 13.5 s
+            status = try {
+                val c = URL(stream).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 10_000
+                    c.readTimeout = 15_000
+                    c.setRequestProperty("User-Agent", UA)
+                    c.setRequestProperty("Referer", "https://odysee.com/")
+                    c.setRequestProperty("Range", "bytes=0-1023")
+                    c.responseCode
+                } finally {
+                    c.disconnect()
+                }
+            } catch (_: IOException) {
+                -1
+            }
+            if (status != 429 && status != 401 && status != 503 && status != -1) return
+        }
+        throw OdyseeRefused("Odysee's servers are refusing this video right now (HTTP " +
+            (if (status < 0) "timeout" else status.toString()) + "). Try again in a minute.")
+    }
+
     fun resolve(ctx: Context, pageUrl: String): Resolved {
         if (pageUrl.startsWith("https://ok.ru/video/")) {
             // OK.ru: the app's own extractor (yt-dlp's breaks whenever OK.ru changes its player).
@@ -261,9 +294,10 @@ internal object WebVideos {
                 val res = JSONObject(post("https://api.na-backend.odysee.com/api/v1/proxy?m=get", body)).optJSONObject("result")
                 val stream = res?.let { str(it, "streaming_url") }
                 if (stream != null && stream.startsWith("https://")) {
+                    awaitOdyseeStream(stream)
                     return Resolved(stream, StreamExtras(userAgent = UA, referrer = "https://odysee.com/"), str(res, "title"))
                 }
-            }
+            }.exceptionOrNull()?.let { if (it is OdyseeRefused) throw it }
             // else fall back to yt-dlp
         }
         val info = JSONObject(YtDlp.dumpJson(ctx, pageUrl))

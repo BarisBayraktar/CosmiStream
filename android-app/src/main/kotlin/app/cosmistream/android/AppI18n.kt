@@ -119,6 +119,10 @@ internal object AppI18n {
         val files = runCatching { ctx.assets.list("i18n")?.toList() }.getOrNull().orEmpty()
         for (f in files) {
             if (!f.endsWith(".tsv")) continue
+            if (f == "genres.tsv") {
+                loadGenres(ctx)
+                continue
+            }
             val lines = runCatching {
                 ctx.assets.open("i18n/$f").bufferedReader(Charsets.UTF_8).use { it.readLines() }
             }.getOrNull() ?: continue
@@ -136,6 +140,73 @@ internal object AppI18n {
                 ASSET_TABLES[f.removeSuffix(".tsv")] = pairs.toMap()
             }
         }
+    }
+
+    /** Genre and TMDB department names per language: language -> (lowercase English -> translation). */
+    private val GENRES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    /** `assets/i18n/genres.tsv`: English, then one column per language in the header's order. */
+    private fun loadGenres(ctx: Context) {
+        val lines = runCatching {
+            ctx.assets.open("i18n/genres.tsv").bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        }.getOrNull() ?: return
+        val header = lines.firstOrNull()?.removePrefix("#")?.split('\t') ?: return
+        val codes = header.drop(1).map { it.trim().substringBefore(' ') }
+        val maps = codes.associateWith { HashMap<String, String>() }
+        for (line in lines.drop(1)) {
+            if (line.isBlank() || line.startsWith("#")) continue
+            val cols = line.split('\t')
+            val en = cols[0].trim().lowercase(Locale.ROOT)
+            codes.forEachIndexed { i, c -> cols.getOrNull(i + 1)?.trim()?.takeIf { it.isNotEmpty() }?.let { maps[c]?.put(en, it) } }
+        }
+        GENRES.putAll(maps)
+    }
+
+    /** A genre or TMDB department ("Drama", "acting", "Sci-Fi & Fantasy") in the app language; as is otherwise. */
+    fun genre(name: String): String {
+        if (currentCode == "en" || name.isBlank()) return name
+        val table = GENRES[currentCode] ?: return name
+        val key = name.trim().lowercase(Locale.ROOT)
+        table[key]?.let { return it }
+        // TMDB's "Science-Fiction" / Trakt's "science-fiction" / "sci fi"
+        table[key.replace('-', ' ')]?.let { return it }
+        return name
+    }
+
+    fun genres(names: List<String>): List<String> = names.map { genre(it) }
+
+    /** The app language's locale (dates, numbers). */
+    fun locale(): Locale = if (currentCode == "en") Locale.US else Locale.forLanguageTag(currentCode)
+
+    /** "2009-12-28…" as a medium date in the app language ("28 Ara 1954"); the input when it isn't a date. */
+    fun date(iso: String): String {
+        if (iso.length < 10) return iso
+        return runCatching {
+            val utc = java.util.TimeZone.getTimeZone("UTC")
+            val d = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = utc }.parse(iso.substring(0, 10))
+                ?: return iso
+            java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale()).apply { timeZone = utc }.format(d)
+        }.getOrDefault(iso)
+    }
+
+    private val RUNTIME_UNITS = mapOf(
+        "tr" to ("sa" to "dk"), "de" to ("Std." to "Min."), "es" to ("h" to "min"), "fr" to ("h" to "min"),
+        "it" to ("h" to "min"), "pt" to ("h" to "min"), "ru" to ("ч" to "мин"), "nl" to ("u" to "min"),
+        "pl" to ("godz." to "min"), "ja" to ("時間" to "分"), "ko" to ("시간" to "분"), "zh" to ("小时" to "分钟"),
+        "ar" to ("س" to "د"))
+    private val RUNTIME_RE = Regex("""^(?:(\d+)h)?\s*(?:(\d+)m)?$""")
+
+    /** A runtime the app writes as "1h 45m" / "45m" / "2h", in the app language ("1 sa 45 dk"). */
+    fun runtime(s: String): String {
+        val (hu, mu) = RUNTIME_UNITS[currentCode] ?: return s
+        val m = RUNTIME_RE.matchEntire(s.trim()) ?: return s
+        val h = m.groupValues[1]
+        val min = m.groupValues[2]
+        if (h.isEmpty() && min.isEmpty()) return s
+        val cjk = currentCode == "ja" || currentCode == "ko" || currentCode == "zh"
+        val sep = if (cjk) "" else " "
+        return listOfNotNull(h.takeIf { it.isNotEmpty() }?.let { "$it$sep$hu" }, min.takeIf { it.isNotEmpty() }?.let { "$it$sep$mu" })
+            .joinToString(" ")
     }
 
     private fun unescapeTsv(s: String): String = s.replace("\\n", "\n").replace("\\t", "\t")
@@ -443,6 +514,7 @@ internal object AppI18n {
             "Popular movies" to "Popüler Filmler",
             "Popular Series" to "Popüler Diziler",
             "Popular series" to "Popüler Diziler",
+            "Upcoming" to "Yakında",
             "Upcoming Movies" to "Yakında Gelecek Filmler",
             "Upcoming Series" to "Yakında Gelecek Diziler",
             "Top 10 Today" to "Bugün İlk 10",
