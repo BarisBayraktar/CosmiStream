@@ -54,7 +54,7 @@ for cand in \
 done
 # --web, or no Java 17 at all (GNU/Hurd has no OpenJDK port yet): open the CosmiStream web app in a browser instead.
 # It browses catalogs and plays add-on / direct streams itself; torrents and plugins come from CosmiStream on
-# another computer (Settings → Streaming → TV app there, then Settings → CosmiStream server here).
+# another computer (Settings → Streaming → TV app there, then Settings → CosmiStream on your network here).
 open_web() {
   page="$HERE/share/cosmistream-web/index.html"
   [ -f "$page" ] || return 1
@@ -139,7 +139,7 @@ else works, but torrent sources can't play.
 GNU/Hurd: there's no OpenJDK for the Hurd yet, so ./bin/cosmistream opens the CosmiStream web app in Firefox
 instead (apt install firefox-esr mpv). It browses catalogs and plays add-on and direct streams by itself. For
 torrents and CloudStream / Kodi plugins, run CosmiStream on another computer, turn on Settings → Streaming → TV app
-there, and enter its address and PIN under Settings → CosmiStream server in the web app.
+there, and enter its address and PIN under Settings → CosmiStream on your network in the web app.
 Any system can open the web app with:  ./bin/cosmistream --web
 TXT
 

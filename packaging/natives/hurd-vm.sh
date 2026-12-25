@@ -116,10 +116,13 @@ cmd_boot() {
 		log "WARNING: /dev/kvm not usable, falling back to TCG emulation (very slow)"
 		accel=(-machine accel=tcg)
 	fi
-	# Same invocation as the image README (IDE disk, e1000 NIC, user-mode networking with
-	# the guest's port 22 forwarded), headless; the monitor socket allows a screendump.
+	# As in the image README (e1000 NIC, user-mode networking with the guest's port 22 forwarded),
+	# headless, except that the disk is on an AHCI (SATA) controller: with QEMU 10+/11's emulated IDE
+	# controller the Hurd's rumpdisk fails to read the root partition ("ext2fs: part:2:device:wd0:
+	# Input/output error") and the boot stops before sshd. GNU Mach / rumpdisk support AHCI.
 	qemu-system-x86_64 "${accel[@]}" -m "$HURD_MEM" -smp "$HURD_CPUS" \
-		-drive "file=$IMG,format=raw,cache=writeback" \
+		-drive "file=$IMG,format=raw,cache=writeback,if=none,id=hd0" \
+		-device ahci,id=ahci -device ide-hd,drive=hd0,bus=ahci.0 \
 		-net "user,hostfwd=tcp:127.0.0.1:$HURD_SSH_PORT-:22" -net nic,model=e1000 \
 		-display none -vga std -serial "file:$HURD_DIR/serial.log" \
 		-monitor "unix:$HURD_DIR/monitor.sock,server,nowait" \

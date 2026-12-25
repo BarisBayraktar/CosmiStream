@@ -156,7 +156,7 @@ app can't run there. Instead, `./bin/cosmistream` opens the **CosmiStream web ap
 desktop browsers too) in Firefox (`apt install firefox-esr`). It browses catalogs and plays add-on and direct
 streams by itself; for torrents and CloudStream / Kodi plugins, run CosmiStream on another computer, turn on
 **Settings → Streaming → TV app** there, and enter its address and PIN in the web app's **Settings → CosmiStream
-server**. Any system can open the web app with `./bin/cosmistream --web`. The libtorrent build for the Hurd
+on your network**. Any system can open the web app with `./bin/cosmistream --web`. The libtorrent build for the Hurd
 (`natives.yml`, with `packaging/natives/hurd-libtorrent-routes.patch`) is ready for when Java arrives.
 
 ### CosmiStream Libre (FSDG)
@@ -195,8 +195,15 @@ On other free distributions, use `CosmiStream-Libre-<version>-portable.tar.gz` l
 ### Smart TVs: Samsung Tizen and LG webOS (experimental)
 
 `tv-app/` is a separate web app for TVs that can't run Android apps. On its own it browses catalogs, Stremio add-ons
-and direct / debrid streams. Point it at CosmiStream on your PC (Settings → CosmiStream server) to also play
-torrents, CloudStream and Kodi sources, the same way Stremio's TV apps use a streaming server. See
+and direct / debrid streams. To also play torrents, CloudStream and Kodi sources, pair it with CosmiStream on a
+computer on the same network, the way Stremio's TV apps use a streaming server:
+
+1. On the computer, turn on **Settings → Streaming → TV app (Samsung / LG)**. It shows the address to enter
+   (for example `192.168.1.20:11475`) and a 6-digit pairing PIN.
+2. On the TV, open **Settings → CosmiStream on your network** and enter that address and PIN.
+
+The TV remembers both and reconnects on start; the computer plays the torrent or plugin source and streams it to
+the TV. See
 [`tv-app/README.md`](tv-app/README.md) for installing with TizenBrew or the Tizen CLI (Samsung) and Developer Mode
 or Homebrew Channel (LG).
 
