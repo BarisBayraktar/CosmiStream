@@ -24,15 +24,24 @@ import java.util.regex.Pattern;
 final class TheaterChannels {
   private TheaterChannels() {}
 
-  record Channel(String name, String id) {}
+  /**
+   * @param stageOnly the channel posts much else too (talks, concerts, news): only uploads whose title says they
+   *                  are a stage performance count
+   */
+  record Channel(String name, String id, boolean stageOnly) {
+    Channel(String name, String id) { this(name, id, false); }
+  }
 
   static final List<Channel> CHANNELS = List.of(
       new Channel("Shakespeare Network", "UCBD1uffdDBLhkapQvl3EBmg"),
       new Channel("National Theatre", "UCUDq1XzCY0NIOYVJvEMQjqw"),
       new Channel("OperaVision", "UCBTlXPAfOx300RZfWNw8-qg"),
+      new Channel("Stratford Festival", "UC_1Ricuv8kk5oUwJn4K4r7Q", true),
       new Channel("EuroArts", "UCt7SG8q4GUDMLfbkViwkWLQ"),
       new Channel("Ortaoyuncular", "UC98ZlICe6VW4k1I9PFyzUjw"),
-      new Channel("Nejat Uygur", "UCxKhNbgsM_DF_j2FFBozkag"));
+      new Channel("Nejat Uygur", "UCxKhNbgsM_DF_j2FFBozkag"),
+      new Channel("İKSV", "UCifL1IuTFbjEoCFRTs-Zeyw", true),
+      new Channel("T.C. Kültür ve Turizm Bakanlığı", "UCt2bu0B4TuBcnoK8AcQQNBw", true));
 
   /** Shortest upload that counts as a production (talks, scenes and trailers are shorter). */
   static final long MIN_SECONDS = 45 * 60;
@@ -46,7 +55,8 @@ final class TheaterChannels {
           + "lecture|talks?|panel|q ?& ?a|ambience|ambient|sleep|söyleşi|soylesi|röportaj|roportaj|panel|"
           + "documentary|belgesel|behind the scenes|making of|rehearsal|prova|social history|forum|webinar|seminar|"
           + "symposium|sempozyum|buluşma|buluşması|bulusma|toplantı|ödül töreni|award|awards|concert|konser|konseri|"
-          + "symphony|senfoni|recital|resital|mass in|requiem|oratorio|cantata|festival opening|açılış|audio description|road trip|reflects|documentaire|full concert)\\b");
+          + "symphony|senfoni|recital|resital|mass in|requiem|oratorio|cantata|festival opening|açılış|audio description|road trip|reflects|documentaire|full concert|meet the festival|sohbet|sohbetleri|sohbeti|bakanımız|bakan|bütçe|butce|komisyon|programında|konuğu|"
+          + "canlı yayın|basın toplantısı|tören|töreni|anlamak|çevirmek|drag race|queen prepares|biennial|bienal|bienali)\\b");
 
   private static final Map<String, List<WebVideos.Hit>> MEMORY = new ConcurrentHashMap<>();
 
@@ -81,6 +91,7 @@ final class TheaterChannels {
         continue;
       }
       if (sec < MIN_SECONDS || NOT_PRODUCTION.matcher(r[2]).find()) continue;
+      if (c.stageOnly() && !TheaterUi.looksLikeStageUpload(r[2])) continue;
       out.add(new WebVideos.Hit("YouTube", "https://www.youtube.com/watch?v=" + r[0], r[2], c.name(),
           "https://i.ytimg.com/vi/" + r[0] + "/hqdefault.jpg", YouTube.duration(sec)));
     }

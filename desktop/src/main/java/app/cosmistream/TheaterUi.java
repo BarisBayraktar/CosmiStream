@@ -387,6 +387,7 @@ final class TheaterUi {
   private static final java.util.regex.Pattern STAGE_WORD = java.util.regex.Pattern.compile(
       "(?iu)\\b(play|plays|theatre|theater|stage|staged|opera|operas|ballet|musical|shakespeare|performance|"
           + "tiyatro|tiyatrosu|tiyatroları|oyun|oyunu|sahne|sahnesi|perde|orta ?oyunu|ortaoyuncular|operet|bale|müzikal|"
+          + "karagöz|gölge oyunu|meddah|"
           + "teatro|théâtre|spektakl|спектакль|театр)\\b");
   private static final java.util.regex.Pattern NOT_STAGE = java.util.regex.Pattern.compile(
       "(?iu)\\b(audiobook|audio book|sesli kitap|radio play|radyo tiyatrosu|trailer|fragman|reaction|tepki|kids|for kids|"
@@ -492,7 +493,7 @@ final class TheaterUi {
     });
     tabs.add(films);
     Theme.ChipButton channels = new Theme.ChipButton("▶ " + I18n.t(CHANNELS_CHIP), brand == NO_BRAND && CHANNELS_CHIP.equals(chip));
-    channels.setToolTipText(I18n.t("Full productions from Shakespeare Network, National Theatre, OperaVision, EuroArts, Ortaoyuncular and Nejat Uygur"));
+    channels.setToolTipText(I18n.t("Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters"));
     channels.addActionListener(e -> {
       chip = CHANNELS_CHIP;
       brand = NO_BRAND;
