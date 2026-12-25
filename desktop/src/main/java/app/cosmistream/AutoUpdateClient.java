@@ -76,10 +76,10 @@ final class AutoUpdateClient {
 
   /**
    * How this copy was installed, which decides the update file: the AppImage, the Flatpak bundle, the Windows
-   * installer (.msi) or the Windows portable zip. Anything else (macOS .dmg, the portable Unix tarball, a source build)
-   * is STANDALONE and gets the release page instead of a download.
+   * installer (.msi) or portable zip, the macOS app (.dmg) and the portable Unix tarball (BSD, GNU/Hurd, GNU/Linux).
+   * STANDALONE (a source build, a read-only install, an Intel Mac) gets the release page instead of a download.
    */
-  enum PackageMode { APPIMAGE, FLATPAK, WINDOWS_MSI, WINDOWS_PORTABLE, STANDALONE }
+  enum PackageMode { APPIMAGE, FLATPAK, WINDOWS_MSI, WINDOWS_PORTABLE, MAC_APP, UNIX_PORTABLE, STANDALONE }
 
   static PackageMode detectMode() {
     String appImage = System.getenv("APPIMAGE");
@@ -98,7 +98,39 @@ final class AutoUpdateClient {
             ? PackageMode.WINDOWS_PORTABLE : PackageMode.WINDOWS_MSI;
       }
     }
+    if (Platform.isMac()) {
+      // Only an Apple Silicon build exists; the bundle's folder (e.g. /Applications) must be writable to replace it.
+      Path bundle = macAppBundle();
+      if (bundle != null && "arm64".equals(Platform.arch()) && bundle.getParent() != null
+          && Files.isWritable(bundle.getParent())) return PackageMode.MAC_APP;
+    }
+    if (Platform.isUnixDesktop() && !Libre.ENABLED) {
+      Path root = portableRoot();
+      if (root != null && Files.isWritable(root) && Files.isWritable(root.resolve("lib"))) return PackageMode.UNIX_PORTABLE;
+    }
     return PackageMode.STANDALONE;
+  }
+
+  /** CosmiStream.app when running from the macOS bundle (-Dcosmistream.home is its Contents/app folder), or null. */
+  static Path macAppBundle() {
+    Path app = Platform.appDir();
+    if (app == null || app.getParent() == null || app.getParent().getParent() == null) return null;
+    Path bundle = app.getParent().getParent();
+    return bundle.getFileName() != null && bundle.getFileName().toString().endsWith(".app") ? bundle : null;
+  }
+
+  /** The portable Unix tarball's folder (bin/cosmistream + lib/cosmistream-desktop.jar), or null. */
+  static Path portableRoot() {
+    Path root = Platform.appDir();
+    if (root == null) return null;
+    return Files.isRegularFile(root.resolve("bin").resolve("cosmistream"))
+        && Files.isRegularFile(root.resolve("lib").resolve("cosmistream-desktop.jar")) ? root : null;
+  }
+
+  /** Modes whose update is installed by a script after CosmiStream exits (its files are in use while it runs). */
+  static boolean installsAfterExit(PackageMode mode) {
+    return mode == PackageMode.WINDOWS_MSI || mode == PackageMode.WINDOWS_PORTABLE
+        || mode == PackageMode.MAC_APP || mode == PackageMode.UNIX_PORTABLE;
   }
 
   /** The Windows app folder (holds CosmiStream.exe; jpackage sets -Dcosmistream.home to its app\ subfolder), or null. */
@@ -152,6 +184,8 @@ final class AutoUpdateClient {
         case APPIMAGE -> ".AppImage";
         case WINDOWS_MSI -> "-windows-x86_64.msi";
         case WINDOWS_PORTABLE -> "-windows-x86_64.zip";
+        case MAC_APP -> "-macos-arm64.dmg";
+        case UNIX_PORTABLE -> "-unix-portable.tar.gz"; // not the Libre tarball ("-Libre-…-portable.tar.gz")
         case STANDALONE -> null; // no in-place update for this build: offer the release page
       };
       String[] asset = ext == null ? null : findAssetByExtension(rel, ext);
@@ -465,6 +499,10 @@ final class AutoUpdateClient {
       startWindowsInstaller(mode, target);
       return;
     }
+    if (mode == PackageMode.MAC_APP || mode == PackageMode.UNIX_PORTABLE) {
+      startUnixInstaller(mode, target);
+      return;
+    }
     ProcessBuilder pb;
     if (mode == PackageMode.FLATPAK) {
       String appId = System.getenv("FLATPAK_ID");
@@ -481,6 +519,59 @@ final class AutoUpdateClient {
   }
 
   private static String psQuote(String s) { return "'" + s.replace("'", "''") + "'"; }
+
+  private static String shQuote(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
+
+  /**
+   * The update script for macOS and the portable tarball (visible for tests). It waits for CosmiStream to exit,
+   * swaps in the new app (old copy kept until the new one is in place) and starts it; a failed install starts the
+   * old version again. Log: $TMPDIR/cosmistream-update.log.
+   */
+  static String unixInstallScript(PackageMode mode, Path download, Path target, long pid) {
+    String d = shQuote(download.toString()), t = shQuote(target.toString());
+    StringBuilder sh = new StringBuilder("#!/bin/sh\n");
+    sh.append("exec >\"${TMPDIR:-/tmp}/cosmistream-update.log\" 2>&1\nset -u\n");
+    sh.append("while kill -0 ").append(pid).append(" 2>/dev/null; do sleep 0.5; done\nsleep 1\n");
+    sh.append("T=").append(t).append("\nD=").append(d).append("\n");
+    if (mode == PackageMode.MAC_APP) {
+      sh.append("MNT=$(mktemp -d \"${TMPDIR:-/tmp}/cosmistream-dmg.XXXXXX\")\n");
+      sh.append("if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint \"$MNT\" \"$D\"; then\n");
+      sh.append("  if [ -d \"$MNT/CosmiStream.app\" ] && rm -rf \"$T.new\" && ditto \"$MNT/CosmiStream.app\" \"$T.new\"; then\n");
+      sh.append("    rm -rf \"$T.old\" && mv \"$T\" \"$T.old\" && mv \"$T.new\" \"$T\" && rm -rf \"$T.old\" || { [ -d \"$T\" ] || mv \"$T.old\" \"$T\"; }\n");
+      sh.append("  else echo \"copy failed\"; rm -rf \"$T.new\"; fi\n");
+      sh.append("  hdiutil detach \"$MNT\" -quiet || hdiutil detach \"$MNT\" -force -quiet\n");
+      sh.append("else echo \"hdiutil attach failed\"; fi\n");
+      sh.append("rmdir \"$MNT\" 2>/dev/null; rm -f \"$D\"\n");
+      sh.append("open \"$T\"\n");
+    } else {
+      sh.append("X=$(mktemp -d \"${TMPDIR:-/tmp}/cosmistream-update.XXXXXX\")\n");
+      // The tarball holds one CosmiStream-<version>/ folder (no --strip-components: OpenBSD's tar lacks it).
+      sh.append("if tar -xzf \"$D\" -C \"$X\"; then\n");
+      sh.append("  S=\"$X/$(ls \"$X\" | head -n 1)\"\n");
+      sh.append("  if [ -f \"$S/lib/cosmistream-desktop.jar\" ] && [ -x \"$S/bin/cosmistream\" ]; then\n");
+      sh.append("    rm -rf \"$T/lib.old\" && mv \"$T/lib\" \"$T/lib.old\" && cp -R \"$S/lib\" \"$T/lib\" && rm -rf \"$T/lib.old\" || { rm -rf \"$T/lib\"; mv \"$T/lib.old\" \"$T/lib\"; }\n");
+      sh.append("    cp \"$S/bin/cosmistream\" \"$T/bin/cosmistream\" && chmod +x \"$T/bin/cosmistream\"\n");
+      sh.append("    rm -rf \"$T/share/cosmistream-web\"; cp -R \"$S/share/.\" \"$T/share/\"\n");
+      sh.append("    for f in README.txt LICENSE install.sh; do [ -f \"$S/$f\" ] && cp \"$S/$f\" \"$T/$f\"; done\n");
+      sh.append("  else echo \"unexpected tarball layout\"; fi\n");
+      sh.append("else echo \"tar failed\"; fi\n");
+      sh.append("rm -rf \"$X\" \"$D\"\n");
+      sh.append("nohup \"$T/bin/cosmistream\" >/dev/null 2>&1 &\n");
+    }
+    return sh.toString();
+  }
+
+  private static void startUnixInstaller(PackageMode mode, Path download) throws IOException {
+    Path target = mode == PackageMode.MAC_APP ? macAppBundle() : portableRoot();
+    if (target == null) throw new IOException("CosmiStream's install folder wasn't found");
+    Path script = download.toAbsolutePath().getParent().resolve("install-update.sh");
+    Files.writeString(script, unixInstallScript(mode, download.toAbsolutePath(), target, ProcessHandle.current().pid()),
+        StandardCharsets.UTF_8);
+    new ProcessBuilder("/bin/sh", script.toString())
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start();
+  }
 
   /** The update script for Windows (visible for tests). */
   static String windowsInstallScript(PackageMode mode, Path download, Path appRoot, long pid) {

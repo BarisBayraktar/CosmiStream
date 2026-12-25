@@ -15080,9 +15080,8 @@ public final class CosmiStream {
             iconSlot.removeAll();
             iconSlot.add(Theme.iconTile(Theme.Icon.CHECK, 52, Theme.EMERALD), BorderLayout.CENTER);
             iconSlot.revalidate();
-            // Windows: files of a running app are locked, so the install happens after CosmiStream closes.
-            boolean windowsInstall = mode == AutoUpdateClient.PackageMode.WINDOWS_MSI
-                || mode == AutoUpdateClient.PackageMode.WINDOWS_PORTABLE;
+            // Windows / macOS / portable tarball: the install happens after CosmiStream closes (its files are in use).
+            boolean windowsInstall = AutoUpdateClient.installsAfterExit(mode); // Windows, macOS app, portable tarball
             heading.setText(I18n.t(windowsInstall ? "Ready to Install" : "Update Installed"));
             statusLbl.setText(windowsInstall
                 ? "CosmiStream v" + info.latestVersion() + " is downloaded and verified."
