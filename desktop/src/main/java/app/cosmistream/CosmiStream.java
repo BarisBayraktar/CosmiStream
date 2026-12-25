@@ -4064,6 +4064,9 @@ public final class CosmiStream {
     t.start();
   }
 
+  /** Sources panel: cards for Kodi plugins that found nothing (off: the panel lists only providers with streams). */
+  private static final boolean SHOW_EMPTY_KODI_CARDS = false;
+
   private void playCloudStreamDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
                                                CloudStreamStreamer.DiscoveredStream ds) {
     // A plugin row that is a YouTube video (often a youtube-nocookie.com embed): play it with the YouTube player
@@ -8278,13 +8281,14 @@ public final class CosmiStream {
           }
         }
 
-        // Fallback Kodi cards ONLY for plugins that returned 0 auto-matched streams (or repos if no video plugin is installed yet).
+        // Sources list only providers with streams: no fallback cards for Kodi plugins / repositories without a match
+        // (a Kodi plugin with streams still gets its section and Browse button; Add-ons browses any plugin).
         List<KodiZipAddons.KodiZipAddon> fallbackKodi = new ArrayList<>();
-        if (!enabledKodiPlugins.isEmpty()) {
+        if (SHOW_EMPTY_KODI_CARDS && !enabledKodiPlugins.isEmpty()) {
           for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
             if (!kodiSearching.containsKey("kodi:" + kz.id()) && !kodiFoundAny.contains(kz.id())) fallbackKodi.add(kz);
           }
-        } else {
+        } else if (SHOW_EMPTY_KODI_CARDS) {
           fallbackKodi.addAll(enabledKodiAll);
         }
         if (!fallbackKodi.isEmpty()
@@ -8361,14 +8365,14 @@ public final class CosmiStream {
         for (CloudStreamRepos.Plugin cp : installedCloudStream) {
           if (!providers.contains(cp.name())) providers.add(cp.name());
         }
-        if (enabledKodiPlugins.isEmpty() && !enabledKodiAll.isEmpty() && !providers.contains("Kodi Add-ons")) {
-          providers.add("Kodi Add-ons");
-        }
-        if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (MediaCatalog.StreamSource src : allStreams) {
           counts.merge(src.provider(), 1, Integer::sum);
         }
+        // Only providers that have streams for this title (in the order above: your add-ons first); others appear
+        // as soon as their first stream arrives.
+        providers.removeIf(p -> !"All".equals(p) && counts.getOrDefault(p, 0) == 0);
+        if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
         Map<String, String> labelToProvider = new LinkedHashMap<>();
         String[] labels = new String[providers.size()];
         String selectedLabel = providerFilter[0];
@@ -8459,11 +8463,33 @@ public final class CosmiStream {
       // Video sites (Dailymotion, Odysee, Bilibili, Mail.ru): uploads whose title has the whole title / episode name.
       if (Boolean.parseBoolean(prefs.getProperty("streaming.webVideos", "true"))) {
         if (WebVideos.queryFor(item, selectedEpisode) != null) {
-          Thread wt = new Thread(() -> {
-            List<WebVideos.Hit> hits = new ArrayList<>(WebVideos.sourcesFor(item, selectedEpisode));
-            // The same title under its name in the app's / metadata languages (Turkish "Küçük Ev - 2. Bölüm").
-            java.util.LinkedHashSet<String> langs = userLanguages();
-            if (item.id().matches("tt\\d+")) {
+          // The site search and each localized-title search (Turkish "Küçük Ev - 2. Bölüm") run in parallel; each
+          // list is shown as soon as it arrives, without videos another search already listed.
+          java.util.Set<String> shownWeb = new java.util.HashSet<>(); // touched on the EDT only
+          java.util.function.BiConsumer<List<WebVideos.Hit>, String> publishWeb = (hits, nativeName) ->
+              SwingUtilities.invokeLater(() -> {
+                if (ytGen != streamsGen || hits.isEmpty()) return;
+                boolean added = false;
+                for (WebVideos.Hit h : hits) {
+                  if (h.url().equals(sitePage) || !shownWeb.add(h.url())) continue; // "Play on <site>" row / duplicate
+                  // A localized hit carries its language in the channel line, so the Language filter files it there.
+                  String channel = nativeName == null ? h.channel()
+                      : (h.channel() == null ? "" : h.channel() + " · ") + nativeName;
+                  allStreams.add(new MediaCatalog.StreamSource(h.site(), h.duration() == null ? "" : h.duration(), h.title(),
+                      (channel == null ? "" : channel + "  \u00B7  ") + h.site() + " \u00B7 " + I18n.t("plays in CosmiStream"),
+                      "", 0, h.url()));
+                  added = true;
+                }
+                if (!added) return;
+                rebuildPills.run();
+                renderStreamsRef[0].run();
+              });
+          Thread wt = new Thread(() -> publishWeb.accept(WebVideos.sourcesFor(item, selectedEpisode), null),
+              "cosmistream-web-videos");
+          wt.setDaemon(true);
+          wt.start();
+          if (item.id().matches("tt\\d+")) {
+            Thread lt = new Thread(() -> {
               int absEp = 0;
               if (selectedEpisode != null) {
                 Cinemeta.Meta meta = MediaCatalog.META.get(item.id());
@@ -8476,38 +8502,23 @@ public final class CosmiStream {
                   }
                 }
               }
-              java.util.Set<String> have = new java.util.HashSet<>();
-              for (WebVideos.Hit h : hits) have.add(h.url());
-              for (String lang : langs) {
+              final int absEpisode = absEp;
+              for (String lang : userLanguages()) {
+                String nativeName = WebVideos.NATIVE_NAME.getOrDefault(lang, "");
                 for (String local : MultiLangTitles.titlesFor(item.id(), item.title(), lang)) {
                   if (local.equalsIgnoreCase(item.title())) continue;
-                  List<WebVideos.Hit> found = WebVideos.localizedSourcesFor(local, lang, item.year(), selectedEpisode == null,
-                      selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode(),
-                      absEp, WebVideos.minSecondsFor(item, selectedEpisode));
-                  String nativeName = WebVideos.NATIVE_NAME.getOrDefault(lang, "");
-                  for (WebVideos.Hit h : found) {
-                    if (!have.add(h.url())) continue;
-                    // Carry the language in the channel line, so the Language filter files it there.
-                    hits.add(new WebVideos.Hit(h.site(), h.url(), h.title(),
-                        (h.channel() == null ? "" : h.channel() + " · ") + nativeName, h.thumb(), h.duration()));
-                  }
+                  Thread one = new Thread(() -> publishWeb.accept(WebVideos.localizedSourcesFor(local, lang, item.year(),
+                      selectedEpisode == null, selectedEpisode == null ? 0 : selectedEpisode.season(),
+                      selectedEpisode == null ? 0 : selectedEpisode.episode(), absEpisode,
+                      WebVideos.minSecondsFor(item, selectedEpisode)), nativeName), "cosmistream-web-videos-" + lang);
+                  one.setDaemon(true);
+                  one.start();
                 }
               }
-            }
-            SwingUtilities.invokeLater(() -> {
-              if (ytGen != streamsGen || hits.isEmpty()) return;
-              for (WebVideos.Hit h : hits) {
-                if (h.url().equals(sitePage)) continue; // already the "Play on <site>" row
-                allStreams.add(new MediaCatalog.StreamSource(h.site(), h.duration() == null ? "" : h.duration(), h.title(),
-                    (h.channel() == null ? "" : h.channel() + "  \u00B7  ") + h.site() + " \u00B7 " + I18n.t("plays in CosmiStream"),
-                    "", 0, h.url()));
-              }
-              rebuildPills.run();
-              renderStreamsRef[0].run();
-            });
-          }, "cosmistream-web-videos");
-          wt.setDaemon(true);
-          wt.start();
+            }, "cosmistream-web-videos-local");
+            lt.setDaemon(true);
+            lt.start();
+          }
         }
       }
       // Search installed Kodi video plugins (like seyirTURK) in the background so streams appear directly like Torrentio.

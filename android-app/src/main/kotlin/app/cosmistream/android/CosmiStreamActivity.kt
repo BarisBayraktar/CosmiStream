@@ -250,7 +250,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Bounded pool for Kodi stream resolution dialogs (never starves [netExecutor]). */
     private val kodiResolveExecutor = Executors.newFixedThreadPool(2)
     /** Bounded pool for Details CloudStream & Kodi background searches (cancellable on episode switch/exit). */
-    private val pluginSearchExecutor = Executors.newFixedThreadPool(3)
+    private val pluginSearchExecutor = Executors.newFixedThreadPool(6)
+    /**
+     * Stremio add-on stream lookups: one request per add-on, all at once (network wait, not CPU). They used to queue
+     * one by one on the single-threaded [executor], so every extra add-on added its whole response time.
+     */
+    private val addonStreamExecutor = Executors.newFixedThreadPool(12) { r -> Thread(r, "cosmistream-addon-streams").apply { isDaemon = true } }
     private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(3)
@@ -815,6 +820,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         Downloads.removeListener(downloadsListener)
         executor.shutdownNow()
         netExecutor.shutdownNow()
+        addonStreamExecutor.shutdownNow()
         kodiResolveExecutor.shutdownNow()
         pluginSearchExecutor.shutdownNow()
         imageExecutor.shutdownNow()
@@ -4689,7 +4695,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         clickable(sourceDropdown) {
-            val sources = streamSources.toList()
+            // Only sources that have streams for this title (others appear once their first stream arrives).
+            val sources = streamSources.filter { it == "All" || countStreamsForSource(it) > 0 }
             val labels = sources.map { s ->
                 val c = countStreamsForSource(s)
                 val disp = if (s == "All") AppI18n.t("All") else s
@@ -16242,7 +16249,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         for (manifest in manifests) {
             try {
-                executor.execute {
+                addonStreamExecutor.execute {
                     val batch = ArrayList<AddonStream>()
                     var errMsg: String? = null
                     val normManifest = AddonMarketplace.normalizeManifestUrl(manifest) ?: manifest

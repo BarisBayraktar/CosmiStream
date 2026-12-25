@@ -359,14 +359,40 @@ final class StremioAddons {
     return out;
   }
 
+  /**
+   * Stream lookups get their own pool, large enough to ask every installed add-on at once (it is network wait,
+   * not CPU), so they neither queue behind each other nor behind catalog loading on {@link #EXECUTOR}.
+   */
+  private static final ExecutorService STREAMS = Executors.newFixedThreadPool(24, r -> {
+    Thread t = new Thread(r, "cosmistream-addon-streams");
+    t.setDaemon(true);
+    return t;
+  });
+
+  /** Recent stream answers (add-on + title / episode), so reopening a title or flipping episodes is instant. */
+  private record CachedStreams(List<Stream> streams, long at) {}
+  private static final Map<String, CachedStreams> STREAM_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final long STREAM_CACHE_MS = 10 * 60 * 1000L;
+
   static CompletableFuture<List<Stream>> fetchStreamsAsync(Addon addon, String type, String videoId) {
+    String key = addon.manifestUrl() + "|" + type + "|" + videoId;
+    CachedStreams hit = STREAM_CACHE.get(key);
+    if (hit != null && System.currentTimeMillis() - hit.at() < STREAM_CACHE_MS) {
+      return CompletableFuture.completedFuture(hit.streams());
+    }
     return CompletableFuture.supplyAsync(() -> {
       try {
-        return fetchStreams(addon, type, videoId);
+        List<Stream> found = fetchStreams(addon, type, videoId);
+        // Keep non-empty answers only, so an add-on that was briefly down is asked again next time.
+        if (!found.isEmpty()) {
+          if (STREAM_CACHE.size() > 400) STREAM_CACHE.clear();
+          STREAM_CACHE.put(key, new CachedStreams(List.copyOf(found), System.currentTimeMillis()));
+        }
+        return found;
       } catch (IOException ex) {
         throw new java.util.concurrent.CompletionException(ex);
       }
-    }, EXECUTOR);
+    }, STREAMS);
   }
 
   private static String nz(String s) { return s == null ? "" : s; }
