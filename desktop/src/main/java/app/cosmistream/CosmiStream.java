@@ -182,6 +182,7 @@ public final class CosmiStream {
   private void applyAppIconStyle(String style) {
     prefs.setProperty("ui.appIcon", style);
     savePrefs();
+    exportedIconKey = null; // a new custom image keeps the id "custom": always re-export on a pick
     refreshWindowIcon();
   }
 
@@ -200,6 +201,7 @@ public final class CosmiStream {
     }
     if (sizes.isEmpty()) return;
     frame.setIconImages(sizes);
+    exportLauncherIcon(style);
     try {
       if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
         Taskbar.getTaskbar().setIconImage(sizes.get(sizes.size() - 1));
@@ -207,6 +209,56 @@ public final class CosmiStream {
     } catch (RuntimeException ignored) {
       // Some window managers report support and then refuse; the frame icon is enough there.
     }
+  }
+
+  private String exportedIconKey;
+
+  /**
+   * Puts the chosen icon style into ~/.local/share/icons/hicolor/<size>/apps/app.cosmistream.CosmiStream.png, which
+   * desktop launchers (Plasma, Plasma Bigscreen, GNOME…) look up before the installed icon, so the app menu and
+   * Bigscreen's launcher show the same icon as the window. Only once a style has been picked (the installed icon
+   * stays otherwise), and not from inside the Flatpak (no access to the host's icon folders).
+   */
+  private void exportLauncherIcon(String style) {
+    if (!Platform.isUnixDesktop() || AutoUpdateClient.detectMode() == AutoUpdateClient.PackageMode.FLATPAK) return;
+    if ("default".equals(style) && prefs.getProperty("ui.appIcon.exported") == null) return;
+    String key = style + "|" + Theme.isLight();
+    if (key.equals(exportedIconKey)) return;
+    exportedIconKey = key;
+    Thread t = new Thread(() -> {
+      Path base = Paths.get(System.getProperty("user.home"), ".local", "share", "icons", "hicolor");
+      try {
+        for (int size : new int[]{48, 64, 128, 256, 512}) {
+          BufferedImage img = renderIconStyle(style, size);
+          if (img == null) continue;
+          if (img.getWidth() != size) img = toBuffered(img, size);
+          Path dir = base.resolve(size + "x" + size).resolve("apps");
+          Files.createDirectories(dir);
+          Path tmp = Files.createTempFile(dir, ".cosmistream-icon", ".png");
+          ImageIO.write(img, "png", tmp.toFile());
+          Files.move(tmp, dir.resolve("app.cosmistream.CosmiStream.png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+              java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        }
+        Files.setLastModifiedTime(base, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+        // Refresh the icon caches launchers read (whichever tools this desktop has).
+        for (List<String> cmd : List.of(List.of("gtk-update-icon-cache", "-f", "-t", base.toString()),
+            List.of("kbuildsycoca6"), List.of("kbuildsycoca5"))) {
+          if (Platform.which(cmd.get(0)) == null) continue;
+          try {
+            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+          } catch (IOException ignored) {
+          }
+        }
+        if (prefs.getProperty("ui.appIcon.exported") == null) {
+          prefs.setProperty("ui.appIcon.exported", "true");
+          SwingUtilities.invokeLater(this::savePrefs);
+        }
+      } catch (IOException ignored) {
+        // read-only home or no icon folder: the window icon still changed
+      }
+    }, "cosmistream-launcher-icon");
+    t.setDaemon(true);
+    t.start();
   }
 
   /** Deletes the uploaded custom icon and falls back to the automatic light/dark icon. */

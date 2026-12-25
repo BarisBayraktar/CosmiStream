@@ -859,6 +859,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val savedThemeId = prefs.getString("theme_id", AppTheme.DEFAULT_ID) ?: AppTheme.DEFAULT_ID
         activeTheme = allThemes().firstOrNull { it.id == savedThemeId } ?: AppTheme.BUILT_IN.first()
+        AppIcons.syncAuto(this, isLight(bgColor())) // "Auto" app icon follows the (profile's) theme
         if (!prefs.getBoolean("library_migrated_v2", false)) {
             // Older builds gave some built-in samples made-up IMDb ids; point saved entries at the fixed sample ids.
             // Runs once (on the old shared key, before the per-profile split copies it), so a real title that
@@ -9915,6 +9916,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             grid.addView(r, lp(MATCH, WRAP) { bottomMargin = gap })
         }
         body.addView(grid)
+        buildAppIconPicker(body, cols, sidePad, gap)
         body.addView(groupLabel("Custom"))
         body.addView(group(listOf(
             row("Create custom theme", "Theme Studio: live preview, starter palettes, contrast check & JSON import",
@@ -9939,6 +9941,49 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         ) else emptyList(), hasIcons = true))
+    }
+
+    /**
+     * Settings → Themes → App icon: the desktop app's eight icon styles (AppIcons.kt). Android only switches between
+     * built-in launcher icons, so there is no custom image here; each style also has its own Android TV banner.
+     */
+    private fun buildAppIconPicker(body: LinearLayout, cols: Int, sidePad: Int, gap: Int) {
+        body.addView(groupLabel("App icon"))
+        val chosen = AppIcons.chosen(this)
+        val iconCols = (cols * 2).coerceAtMost(8)
+        val grid = vbox().apply { setPadding(sidePad, 0, sidePad, dp(6)) }
+        for (chunk in AppIcons.STYLES.chunked(iconCols)) {
+            val r = hbox().apply { gravity = Gravity.TOP }
+            for ((i, style) in chunk.withIndex()) {
+                val selected = style.id == chosen
+                val tile = vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = interactiveBg(if (selected) withAlpha(accentColor(), 40) else surfaceColor(), 16)
+                    setPadding(dp(6), dp(12), dp(6), dp(10))
+                    contentDescription = AppI18n.t(style.label)
+                }
+                tile.addView(ImageView(this).apply { setImageResource(style.iconRes) }, lp(dp(56), dp(56)))
+                tile.addView(text(style.label, 12.5f, if (selected) accentColor() else textColor(), if (selected) tfBold else tfMedium).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    setPadding(0, dp(8), 0, 0)
+                })
+                if (style.id == "auto") {
+                    tile.addView(text("Follows the theme", 10.5f, mutedColor(), tfRegular).apply { gravity = Gravity.CENTER; maxLines = 2 })
+                }
+                clickable(tile) {
+                    if (style.id == chosen) return@clickable
+                    val changed = AppIcons.choose(this, style.id, isLight(bgColor()))
+                    if (changed) toast(AppI18n.t("Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears."))
+                    renderShell()
+                }
+                r.addView(tile, lp(0, WRAP) { weight = 1f; if (i > 0) marginStart = gap })
+            }
+            // Keep tile widths equal in a short last row.
+            for (k in chunk.size until iconCols) r.addView(View(this), lp(0, 1) { weight = 1f; marginStart = gap })
+            grid.addView(r, lp(MATCH, WRAP) { bottomMargin = gap })
+        }
+        body.addView(grid)
     }
 
     private fun themeCard(theme: AppTheme): View {
@@ -9974,6 +10019,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(card) {
             activeTheme = theme
             prefs.edit().putString("theme_id", theme.id).apply()
+            AppIcons.syncAuto(this, isLight(bgColor()))
             renderShell()
         }
         return card
@@ -12431,6 +12477,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         saveCustomThemes()
         activeTheme = custom
         prefs.edit().putString("theme_id", custom.id).apply()
+        AppIcons.syncAuto(this, isLight(bgColor()))
         openSettings(PAGE_THEME)
     }
 
