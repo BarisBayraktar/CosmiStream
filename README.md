@@ -744,7 +744,7 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 | Android and Android TV APKs | core unit tests (`:core:jvmTest`), release build with R8 |
 | GNU/Linux AppImage and Flatpak | core unit tests, build |
 | Windows `.msi` and `.zip` | build only (no start-up check yet) |
-| macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report; the bundled libtorrent4j library loads and a torrent session runs for 15 s |
+| macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report, with a screenshot (the Apple Silicon one shows the profile screen, the menus in the macOS menu bar and the themed title bar); the bundled libtorrent4j library loads and a torrent session runs for 15 s; the launcher and Java runtime are checked to be the `.dmg`'s CPU |
 | Intel macOS libtorrent4j library | built from libtorrent4j's v2.1.0-35 source; exported JNI functions compared with upstream's, native and Java smoke tests, linked against system libraries only |
 | Samsung Tizen / LG webOS app | JavaScript check |
 | Self-hosted notifier | unit tests |
@@ -758,14 +758,12 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 - Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
 - Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet).
 - Samsung Tizen / LG webOS app: as a web page in a desktop browser.
-- macOS Ventura on Intel, in the QEMU VM below: the app starts, with its menus in the macOS menu bar and the
-  themed title bar with the native traffic lights.
 
 **Not tested yet:**
 
 - The Samsung `.wgt` and LG `.ipk` on a real TV (only the browser version has been tried).
-- The Intel macOS `.dmg` built by CI (its first build is the next one) and torrent streaming on macOS.
-- macOS on Apple Silicon hardware.
+- macOS by hand: the Apple Silicon `.dmg` beyond CI's start-up check, and the Intel `.dmg` (its first CI build is
+  the next one) in the VM below.
 - The global menu on Wayland.
 - The app's new title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners).
 
