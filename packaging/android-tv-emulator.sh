@@ -40,6 +40,8 @@ fi
 # Where avdmanager keeps AVDs: ANDROID_AVD_HOME, else ANDROID_USER_HOME/avd (.tools/env.sh sets that), else ~/.android.
 AVD_HOME="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-${ANDROID_SDK_HOME:-$HOME}/.android}/avd}"
 [ -n "${ANDROID_USER_HOME:-}" ] && [ -z "${ANDROID_AVD_HOME:-}" ] && AVD_HOME="$ANDROID_USER_HOME/avd"
+# avdmanager follows ANDROID_USER_HOME, the emulator only ANDROID_AVD_HOME / ANDROID_SDK_HOME / ~/.android: name it.
+export ANDROID_AVD_HOME="$AVD_HOME"
 cfg="$AVD_HOME/$AVD.avd/config.ini"
 if [ ! -f "$cfg" ]; then
   avdmanager delete avd -n "$AVD" >/dev/null 2>&1 || true # a half-made one from an earlier run
