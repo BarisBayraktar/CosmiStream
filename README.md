@@ -757,9 +757,11 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
   menu in Plasma's panel.
 - Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
 - Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet).
+- Samsung Tizen / LG webOS app: as a web page in a desktop browser.
 
 **Not tested yet:**
 
+- The Samsung `.wgt` and LG `.ipk` on a real TV (only the browser version has been tried).
 - The Intel macOS `.dmg` on a Mac (its first CI build is the next one; see the VM below).
 - The global menu on Wayland and in the macOS menu bar.
 - The app's new title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners) and the
