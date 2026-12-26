@@ -6640,8 +6640,8 @@ public final class CosmiStream {
   }
 
   /**
-   * Season tile: the season's poster (TMDB / TVmaze, see {@link SeasonPosters}), else its first-episode still cropped
-   * to a poster, else the series' art; "Season N" underneath, plus watched badge.
+   * Season tile: the season's poster (TMDB / TVmaze, see {@link SeasonPosters}), else the series' poster, else its
+   * first-episode still cropped to a poster; "Season N" underneath, plus watched badge.
    */
   private JComponent seasonCard(MediaCatalog.MediaCard item, int season, boolean selected) {
     boolean posters = seasonPostersEnabled();
@@ -6664,9 +6664,10 @@ public final class CosmiStream {
         Shape art = new RoundRectangle2D.Double(2, 2, w - 4, ph - 4, 18, 18);
         Graphics2D a = (Graphics2D) g2.create();
         a.clip(art);
+        // The season's own poster, else the series' poster; the cropped episode still only when neither has loaded.
         String poster = posters ? SeasonPosters.cached(item.id(), season) : null;
-        if (!paintCover(a, poster, 2, 2, w - 4, ph - 4) && !paintCover(a, still, 2, 2, w - 4, ph - 4)) {
-          paintArt(a, item, 2, 2, w - 4, ph - 4, false);
+        if (!paintCover(a, poster, 2, 2, w - 4, ph - 4) && !paintArt(a, item, 2, 2, w - 4, ph - 4, false)) {
+          paintCover(a, still, 2, 2, w - 4, ph - 4); // over paintArt's drawn placeholder
         }
         a.setPaint(new GradientPaint(0, ph * 0.55f, new Color(0, 0, 0, 0), 0, ph, new Color(0, 0, 0, 170)));
         a.fill(art);
