@@ -417,9 +417,14 @@ jobs:
       # Start-up check of the .dmg users download: mount it, start the app, keep it running for 45 s, take a
       # screenshot. Fails when the app exits early or leaves a crash report (then the .dmg isn't released).
       - name: Check that the app starts
+        timeout-minutes: 15
         run: |
           set -u
-          brew install mpv >/dev/null 2>&1 || echo "::warning::mpv couldn't be installed; starting without it"
+          # Homebrew has no Intel bottles any more: on Intel it would compile mpv and FFmpeg for hours. The app starts
+          # without mpv (it only plays with it), so the Intel check runs without.
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            brew install mpv >/dev/null 2>&1 || echo "::warning::mpv couldn't be installed; starting without it"
+          fi
           mkdir -p smoke
           hdiutil attach dist/*-macos-${{ matrix.arch }}.dmg -nobrowse -readonly -mountpoint /tmp/cs-dmg
           cp -R /tmp/cs-dmg/CosmiStream.app "$RUNNER_TEMP/"
@@ -445,6 +450,7 @@ jobs:
       # this CPU's libtorrent4j native is on the bundle's class path, then loads it and starts a libtorrent session
       # for a magnet (fetching it isn't awaited). A native that is missing or doesn't load fails the job.
       - name: Check torrent streaming in the app
+        timeout-minutes: 5
         run: |
           set -u
           APP="$RUNNER_TEMP/CosmiStream.app"
