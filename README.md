@@ -757,7 +757,8 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 - GNU/Linux (KDE Plasma on X11): the AppImage and the Flatpak, including the app's own title bar and the global
   menu in Plasma's panel.
 - Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
-- Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet).
+- Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet), including the app's own title
+  bar.
 - Samsung Tizen / LG webOS app: as a web page in a desktop browser.
 
 **Not tested yet:**
@@ -766,7 +767,6 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 - macOS by hand: the Apple Silicon `.dmg` beyond CI's start-up check, and the Intel `.dmg` (its first CI build is
   the next one) in the VM below.
 - The global menu on Wayland.
-- The app's new title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners).
 
 **Testing the Intel macOS app without a Mac.** `packaging/macos-vm-qemu.sh` runs macOS Ventura in QEMU/KVM with
 OpenCore (the [OSX-KVM](https://github.com/kholia/OSX-KVM) setup, pinned): it downloads Ventura's recovery image
