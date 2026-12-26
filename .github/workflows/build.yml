@@ -347,6 +347,39 @@ jobs:
           path: dist/desktop-jars
       - name: Build the macOS disk image (Apple Silicon)
         run: packaging/build-jpackage.sh macos
+      # Start-up check of the .dmg users download: mount it, start the app, keep it running for 45 s, take a
+      # screenshot. Fails when the app exits early or leaves a crash report (then the .dmg isn't released).
+      - name: Check that the app starts
+        run: |
+          set -u
+          brew install mpv >/dev/null 2>&1 || echo "::warning::mpv couldn't be installed; starting without it"
+          mkdir -p smoke
+          hdiutil attach dist/*-macos-arm64.dmg -nobrowse -readonly -mountpoint /tmp/cs-dmg
+          cp -R /tmp/cs-dmg/CosmiStream.app "$RUNNER_TEMP/"
+          hdiutil detach /tmp/cs-dmg
+          APP="$RUNNER_TEMP/CosmiStream.app"
+          xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+          before=$(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | wc -l)
+          "$APP/Contents/MacOS/CosmiStream" > smoke/output.log 2>&1 &
+          pid=$!
+          sleep 45
+          screencapture -x smoke/screenshot.png 2>/dev/null || echo "::warning::no screenshot (screen capture not allowed)"
+          alive=yes; kill -0 "$pid" 2>/dev/null || alive=no
+          [ "$alive" = yes ] && kill "$pid" 2>/dev/null; sleep 3; kill -9 "$pid" 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*CosmiStream* ~/Library/Logs/DiagnosticReports/*java* smoke/ 2>/dev/null || true
+          after=$(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | wc -l)
+          echo "--- app output (last 60 lines)"; tail -n 60 smoke/output.log
+          if [ "$alive" = no ]; then echo "::error::CosmiStream exited within 45 s (see the output above)"; exit 1; fi
+          if [ "$after" -gt "$before" ] && ls smoke/ | grep -qi -e cosmistream -e java; then
+            echo "::error::CosmiStream left a crash report"; exit 1
+          fi
+          echo "CosmiStream started and kept running for 45 s"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: CosmiStream-macOS-startup-check
+          path: smoke/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-macOS
