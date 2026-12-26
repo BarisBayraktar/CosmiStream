@@ -629,6 +629,11 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before anything else: a crash from here on is kept and shown on the next start.
+        CrashRecorder.install(this)
+        CrashRecorder.takeReport(this)?.let { report ->
+            mainHandler.postDelayed({ if (!isDestroyed && !isFinishing) showCrashReport(report) }, 1200)
+        }
         loadSavedState()
         AppI18n.init(this, prefs)
         applyTorrentProfileFromPrefs()
@@ -20298,6 +20303,33 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         dialog.setOnShowListener { mainHandler.post(ticker) }
         dialog.show()
+    }
+
+    /** The last crash's report (see [CrashRecorder]): readable, copyable and shareable (TV boxes rarely have adb). */
+    private fun showCrashReport(report: String) {
+        val body = TextView(this).apply {
+            text = report
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 11f
+            setTextIsSelectable(true)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(body) }
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("CosmiStream closed unexpectedly"))
+            .setView(scroll)
+            .setPositiveButton(AppI18n.t("Share")) { _, _ ->
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "CosmiStream crash report")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                runCatching { startActivity(Intent.createChooser(send, AppI18n.t("Share crash report"))) }
+                    .onFailure { copyToClipboard("CosmiStream crash report", report, "Copied") }
+            }
+            .setNeutralButton(AppI18n.t("Copy")) { _, _ -> copyToClipboard("CosmiStream crash report", report, "Copied") }
+            .setNegativeButton(AppI18n.t("Close"), null)
+            .show()
     }
 
     private fun copyToClipboard(label: String, value: String, toastText: String) {
