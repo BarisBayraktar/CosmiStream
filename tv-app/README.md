@@ -12,8 +12,18 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
 
 ## What it does
 
+- **Profiles.** "Choose a profile" with the same built-in pictures as the other CosmiStream apps, and a drawn
+  background of your choice (Settings → Themes), tinted to the theme.
 - **Home.** Shows Continue watching plus Cinemeta rows: popular movies and series, documentaries and animation.
   A hero area at the top shows the focused title.
+- **Documentaries and Cartoons.** Cinemeta genre rows (popular and top rated films and series). With CosmiStream
+  on your PC connected, rows from the free documentary (ihavenotv) and cartoon (SuperCartoons) sites come first;
+  a series opens as a grid of its episodes.
+- **Theater.** Plays, opera and ballet from theater channels (Shakespeare Network, National Theatre, OperaVision…),
+  through CosmiStream on your PC.
+- **Live TV.** Free channels by country from [iptv-org](https://github.com/iptv-org/iptv); pick the country with the
+  Country button.
+- **Library.** Continue watching, and the titles you saved with *Add to Library* on their page (per profile).
 - **Search.** Searches Cinemeta. You can type on the on-screen keyboard (including ç ğ ı ö ş ü), or press OK on
   the text field to use the TV's own keyboard.
 - **Details.** Shows the backdrop, poster, description and cast. Series get a season picker and episodes.
@@ -23,26 +33,45 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
   - Streams with a direct link play on the TV.
   - Torrent-only streams need CosmiStream on your PC (see below). Without it they are greyed out and marked
     *Needs CosmiStream on your network*.
-- **Player.** Has play/pause, ±10 s seeking (←/→, or ⏪/⏩ for ±30 s), a progress bar, and audio and subtitle
-  track pickers where the TV exposes the tracks. Stremio add-on subtitles work too (`.srt` files are converted
-  to WebVTT). Resume positions are saved.
-- **Settings.** Set the interface language (English or Türkçe), add-ons, the CosmiStream server, and your
-  preferred audio and subtitle languages.
+- **Player.** Has play/pause, ±10 s seeking (←/→, or ⏪/⏩ for ±30 s), a progress bar, audio and subtitle
+  track pickers where the TV exposes the tracks, and an on-screen Back (also under the spinner while a stream
+  starts). Stremio add-on subtitles work too (`.srt` files are converted to WebVTT). Resume positions are saved.
+- **Settings.** Pages like the other apps: **Interface** (language: English or Türkçe), **Themes** (palette and
+  profile background), **Playback** (preferred audio and subtitle languages, picture), **Streaming** (CosmiStream
+  on your PC), **Add-ons** and **About**.
 
 ### Using it with CosmiStream on your PC (LAN mode)
 
 The desktop app can serve torrents, CloudStream plugins, Kodi add-ons, OK.ru and its other sources to the TV:
 
-1. Start CosmiStream on your PC. The address and a 6-digit PIN are under **Settings → Streaming → TV app**.
-2. On the TV, open **Settings → CosmiStream on your network** and enter the PC's address and the PIN. The
-   address can be `192.168.1.20` or `192.168.1.20:11475`; the port defaults to 11475.
+1. Start CosmiStream on your PC. The address and a 6-digit PIN are under **Settings → Streaming → TV app**, each
+   with a *Copy* button.
+2. On the TV, open **Settings → Streaming** and enter the PC's address and the PIN. The address can be
+   `192.168.1.20` or `192.168.1.20:11475`; the port defaults to 11475. Text fields take a paste (Ctrl+V) too.
 
 The TV remembers the address and PIN and reconnects when the app starts. It also retries the last address that
 answered. There is no mDNS discovery. If the PC rejects the PIN (HTTP 401), the TV asks for it again.
 
 Once connected, the Sources list adds everything the PC finds. That can take up to about 45 s, so your add-on
 rows show first and a spinner marks the wait. Rows for the same torrent are merged by info hash. Starting a
-torrent can take a minute or so while metadata and the first pieces arrive. The PC streams one video at a time.
+torrent can take a minute or so while metadata and the first pieces arrive; the player shows the PC's progress
+(*Fetching torrent info from 12 peers…*) and waits up to 5 minutes. The PC streams one video at a time.
+
+The PC also:
+
+- **Converts audio the TV can't decode.** The TV app tells the PC which audio formats its player decodes. When a
+  file's audio isn't one of them (DTS, TrueHD; Dolby Digital Plus in a PC browser), the PC's FFmpeg turns the
+  audio into stereo AAC and copies the video as it is, served as HLS. Seeking then reaches only as far as the
+  conversion has got.
+- **Plays Theater and the free sites** (`/api/web/…`): it lists them and hands the TV a stream it can play
+  (the site's own video through the PC, or YouTube's combined video + audio stream).
+- **Relays live channels** for a player without built-in HLS (the app opened in a PC browser): most channel
+  servers don't allow browsers (no CORS), so hls.js gets the stream through the PC instead.
+
+**Testing in a PC browser.** `src/index.html` (or `dist/tizen/index.html`) runs in Chromium or Firefox; the arrow
+keys, Enter and Esc work as the remote. A browser decodes fewer formats than a TV: HEVC (x265) sources are marked
+*HEVC: can't play in this browser* when the browser has no HEVC decoder (Firefox), and Dolby Digital Plus / DTS
+audio is converted by the PC as above.
 
 ### Remote control
 

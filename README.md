@@ -60,16 +60,20 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   in Library, two-way watchlist and Up next) with FOSS self-hosted trackers (**MediaTracker**, **Ryot**,
   **Yamtrack**, **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**,
   **MDBList**); per-title watched badges and a release Calendar for followed series.
-- **10-foot Cinema TV UI (Android TV & PC):** cinema layout with an expandable left icon rail (**Home**,
-  **Discover**, **Live TV**, **Library**, **Settings**), Stremio-style high-contrast focus frames, full-bleed hero
-  with live focus preview, Top 10 Today numbered row, clean 2-line card captions, animated torrent buffering,
-  **Android TV Home Screen channel & Play Next sync**, and an instant TV mode toggle on Desktop PC (`Ctrl+Shift+T`).
+- **10-foot Cinema TV UI (Android TV, Samsung / LG & PC):** cinema layout with a left icon rail on Android TV and
+  a top bar on Samsung / LG (**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**,
+  **Library**, **Settings**), a thin focus ring in the theme's accent colour with the focused poster popping like
+  the Android TV launcher's cards, full-bleed hero with live focus preview, Top 10 Today numbered row, clean 2-line
+  card captions, animated torrent buffering, **Android TV Home Screen channels & Play Next sync** (a Live TV channel
+  of your starred channels that plays live when focused), smooth remote / keyboard navigation on PC, and an instant
+  TV mode toggle on Desktop PC (`Ctrl+Shift+T`).
 - **Watch Together:** synchronized playback with friends over the Syncplay protocol (desktop, Android, TV).
 - **Add-on Marketplace & Home catalogs:** browse and install 700+ community add-ons from stremio-addons.net,
   Stremio's official collection and Kodi's official repository (plus upload Kodi add-on & repository `.zip`
   archives and native `stremio://` links); installed catalog add-ons automatically appear as rows on Home.
 - **Yours:** automatic device language detection across **14 languages** (with manual override in Settings →
-  Interface), local profiles with built-in profile pictures or your own photo, 10 themes plus custom JSON themes,
+  Interface), local profiles with built-in profile pictures or your own photo, a choice of drawn "Choose a profile"
+  backgrounds (astro & cinema, sci-fi, comic) tinted to your theme, 10 themes plus custom JSON themes,
   a custom theme-aware file picker on desktop and as an automatic fallback on Android / Android TV devices
   without a system file picker, interface zoom and text size, backup and restore.
 - **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
@@ -208,16 +212,27 @@ On other free distributions, use `CosmiStream-Libre-<version>-portable.tar.gz` l
 
 ### Smart TVs: Samsung Tizen and LG webOS (experimental)
 
-`tv-app/` is a separate web app for TVs that can't run Android apps. On its own it browses catalogs, Stremio add-ons
-and direct / debrid streams. To also play torrents, CloudStream and Kodi sources, pair it with CosmiStream on a
+`tv-app/` is a separate web app for TVs that can't run Android apps, with the same sections as the Android TV app in
+its top bar: **Home**, **Search**, **Documentaries**, **Cartoons**, **Theater**, **Live TV** (free channels by country
+from iptv-org), **Library** (Continue watching plus titles saved with *Add to Library*) and **Settings** (pages for
+Interface, Themes, Playback, Streaming, Add-ons and About). Profiles use the same built-in pictures as the other
+apps. On its own it browses catalogs, Stremio add-ons, direct / debrid streams and Live TV. To also play torrents,
+CloudStream and Kodi sources, **Theater** and the free documentary and cartoon sites, pair it with CosmiStream on a
 computer on the same network, the way Stremio's TV apps use a streaming server:
 
 1. On the computer, turn on **Settings → Streaming → TV app (Samsung / LG)**. It shows the address to enter
-   (for example `192.168.1.20:11475`) and a 6-digit pairing PIN.
-2. On the TV, open **Settings → CosmiStream on your network** and enter that address and PIN.
+   (for example `192.168.1.20:11475`) and a 6-digit pairing PIN, each with a *Copy* button.
+2. On the TV, open **Settings → Streaming** and enter that address and PIN.
 
-The TV remembers both and reconnects on start; the computer plays the torrent or plugin source and streams it to
-the TV.
+The TV remembers both and reconnects on start. The computer then:
+
+- plays the torrent or plugin source and streams it to the TV; while a torrent starts, the player shows its
+  progress (*Fetching torrent info from 12 peers…*);
+- converts audio the TV can't decode (DTS, TrueHD; Dolby Digital Plus in a browser) to AAC with FFmpeg and passes
+  the video through untouched, so such files don't play silently;
+- finds Theater productions and the free documentary (ihavenotv) and cartoon (SuperCartoons) sites, which the TV's
+  browser can't read itself, and hands the TV a stream it can play;
+- relays live channels that block browsers, when the app runs in a browser without built-in HLS (testing on a PC).
 
 **Picture and HDR:** videos play in the TV's own player, so its picture processor (Samsung's Neural Quantum / Crystal
 processors, LG's α series) handles upscaling, motion, frame rate and HDR, and HDR10 / HLG / Dolby Vision show in HDR.
@@ -553,8 +568,16 @@ updater only ever installs the TV APK for the box's own processor. What it does 
   CosmiStream TV, even with the phone app installed on the same device.
 - **Remote-friendly file picker:** opening M3U / XMLTV files, add-on ZIPs, backups and pictures always uses
   CosmiStream's D-pad picker (USB drives, Download, Movies…) instead of the touch-oriented system one.
-- **Light on weak boxes:** 16-bit artwork, no banner animations or timed backdrop swaps, a larger memory budget
-  for artwork. Downloads work as in the phone app: yt-dlp with FFmpeg, so YouTube gets its full qualities.
+- **Light on weak boxes:** a leanback Home whose rows build only the cards on screen, 16-bit artwork, no banner
+  animations or timed backdrop swaps, playback buffers sized to the box's RAM, mpv started only when a video needs it
+  and shut down off the UI thread (no freeze when leaving a video or the app), and YouTube formats limited to what
+  the box decodes in hardware (H.264 on boxes without VP9 / AV1). Downloads work as in the phone app: yt-dlp with
+  FFmpeg, so YouTube gets its full qualities.
+- **YouTube in the main player:** YouTube videos, trailers and YouTube live channels open in CosmiStream's own
+  player, with resume and SponsorBlock.
+- **Launcher channels that keep up:** Popular / Upcoming / Library channels, and a **Live TV** channel of your starred
+  channels (iptv-org, Famelack, Pluto TV…) with their logos that plays the channel live on the tile when it is
+  focused. The channels use the app icon you picked in *Settings → Themes → App icon*.
 
 ## Files and privacy
 
