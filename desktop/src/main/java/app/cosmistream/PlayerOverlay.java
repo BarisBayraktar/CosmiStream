@@ -3756,6 +3756,10 @@ final class PlayerOverlay extends JPanel {
       }
     } else {
       chromeLayer.solid = true;
+      // Outside the cards only the shape's edge can ever show: dark like the video, never a white flash.
+      w.setBackground(Color.BLACK);
+      w.getRootPane().setBackground(Color.BLACK);
+      w.getLayeredPane().setBackground(Color.BLACK);
     }
     chromeLayer.setOpaque(false);
     w.setContentPane(chromeLayer);
@@ -4551,7 +4555,16 @@ final class PlayerOverlay extends JPanel {
         loadingCard.setBounds(m + (bw - cw) / 2, Math.max(m, (h - d.height) / 2), cw, d.height);
       }
       for (Component c : getComponents()) if (c.isVisible()) c.validate();
+      // Swing also lays the cards out by itself (a card's text changed, e.g. the title card's second line from the
+      // file name to "Paused"): the shape must follow, or the old, larger shape shows the window's blank background
+      // as a white box beside the shrunk card.
+      if (!shaping) {
+        shaping = true;
+        try { applyShape(); } finally { shaping = false; }
+      }
     }
+
+    private boolean shaping;
 
     /** Window shape = the visible cards, so everything else (the bare video) gets the clicks. */
     void applyShape() {
