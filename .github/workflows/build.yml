@@ -372,8 +372,14 @@ jobs:
           OPENSSL_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
         run: |
           set -eu
-          brew install ninja boost >/dev/null
+          # Homebrew has no Intel bottles any more (it would compile Boost, ICU and CMake for ~45 min). The runner
+          # image has CMake and Ninja; libtorrent needs only Boost's headers, from the official release archive.
+          command -v ninja >/dev/null || brew install ninja >/dev/null
           command -v cmake >/dev/null || brew install cmake >/dev/null
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/boost.tar.bz2" "https://archives.boost.io/release/1.87.0/source/boost_1_87_0.tar.bz2"
+          echo "af57be25cb4c4f4b413ed692fe378affb4352ea50fbe294a11ef548f4d527d89  $RUNNER_TEMP/boost.tar.bz2" | shasum -a 256 -c -
+          tar -xjf "$RUNNER_TEMP/boost.tar.bz2" -C "$RUNNER_TEMP" boost_1_87_0/boost
+          export BOOST_ROOT="$RUNNER_TEMP/boost_1_87_0"
           w="$RUNNER_TEMP/openssl-src"; mkdir -p "$w"
           curl -fsSL --retry 3 -o "$w/openssl.tgz" \
             "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"

@@ -892,6 +892,7 @@ public final class CosmiStream {
       }
     });
     refreshWindowIcon();
+    if (WindowDecorations.enabled(prefs)) WindowDecorations.install(frame); // before the frame is first shown
     frame.getContentPane().setBackground(Theme.BG);
     frame.setMinimumSize(new Dimension(1120, 720)); // physical: must fit small screens
     Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
@@ -11391,6 +11392,15 @@ public final class CosmiStream {
     if (RemoteNav.isPlasmaBigscreen()) {
       addRow(ui, settingsRow("TV Mode on Plasma Bigscreen", "Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen",
           prefToggle("ui.bigscreenAuto", "true")));
+    }
+    if (WindowDecorations.optional()) {
+      addRow(ui, settingsRow("CosmiStream Title Bar",
+          "Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart",
+          new Theme.ToggleSwitch(Boolean.parseBoolean(prefs.getProperty(WindowDecorations.PREF, "false")), on -> {
+            prefs.setProperty(WindowDecorations.PREF, Boolean.toString(on));
+            savePrefs();
+            toast("Title bar: restart CosmiStream to apply", null, null);
+          })));
     }
     addRow(ui, settingsRow("Navigation Layout", "Slim icon rail on the left or a top navigation bar (Desktop mode)",
         choiceValue(new String[]{"Side Rail", "Top Bar"}, prefs.getProperty("ui.navLayout", "Side Rail"), v -> {

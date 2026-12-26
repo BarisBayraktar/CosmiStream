@@ -29,9 +29,20 @@ final class WindowsTitleBar {
       "Add-Type -Namespace CosmiStream -Name Dwm -MemberDefinition @'",
       "[DllImport(\"dwmapi.dll\")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);",
       "[DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);",
+      "[DllImport(\"user32.dll\")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);",
+      "[DllImport(\"user32.dll\")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);",
       "'@",
       "while ($null -ne ($l = [Console]::In.ReadLine())) {",
       "  $p = $l.Split(' ')",
+      // "S <hwnd>": an undecorated window (CosmiStream's own title bar) gets WS_MINIMIZEBOX | WS_MAXIMIZEBOX |
+      // WS_SYSMENU, so its taskbar button minimizes / restores it and Win+arrow keys work; no caption is drawn.
+      "  if ($p.Length -eq 2 -and $p[0] -eq 'S') {",
+      "    $h = [IntPtr][long]$p[1]",
+      "    $s = [long][CosmiStream.Dwm]::GetWindowLongPtr($h, -16) -bor 0x000B0000",
+      "    [void][CosmiStream.Dwm]::SetWindowLongPtr($h, -16, [IntPtr]$s)",
+      "    [void][CosmiStream.Dwm]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x37)",
+      "    continue",
+      "  }",
       "  if ($p.Length -lt 5) { continue }",
       "  $h = [IntPtr][long]$p[0]",
       "  $d = [int]$p[1]",
@@ -73,6 +84,16 @@ final class WindowsTitleBar {
     int text = light ? -1 : colorRef(Theme.TEXT);
     int border = light ? -1 : colorRef(Theme.BORDER != null ? Theme.BORDER : Theme.BG);
     send(Long.toUnsignedString(hwnd) + " " + (light ? 0 : 1) + " " + caption + " " + text + " " + border);
+  }
+
+  /**
+   * An undecorated window (CosmiStream's own title bar, {@link WindowDecorations}) has no minimize box, so Windows
+   * wouldn't minimize it from its taskbar button: give it the minimize / maximize boxes and the system menu.
+   */
+  static void allowTaskbarMinimize(Window w) {
+    if (!Platform.isWindows()) return;
+    Long hwnd = EmbeddedMpv.x11WindowId(w); // WComponentPeer.getHWnd on Windows
+    if (hwnd != null) send("S " + Long.toUnsignedString(hwnd));
   }
 
   /** A Windows COLORREF (0x00BBGGRR); -1 (0xFFFFFFFF) keeps the system colour. */

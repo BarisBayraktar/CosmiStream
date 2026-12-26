@@ -56,8 +56,10 @@ VBoxManage modifyvm "$VM" \
   --firmware efi --chipset ich9 --cpus "$CPUS" --memory "$RAM_MB" --vram 128 --graphicscontroller vmsvga \
   --ioapic on --rtc-use-utc on --mouse usbtablet --keyboard usb --usb-xhci on --audio-enabled off \
   --nic1 nat --nic-type1 82545EM
-# The guide's CPUID and Mac identity (Intel hosts), so macOS accepts the virtual hardware.
-VBoxManage modifyvm "$VM" --cpuidset 00000001 000106e5 00100800 0098e3fd bfebfbff
+# A Skylake CPU profile and a Mac identity, so macOS accepts the virtual hardware. (The guide's --cpuidset
+# 00000001 000106e5 … hangs the Ventura kernel right after boot.efi's ExitBootServices on newer Intel hosts,
+# e.g. a 13th-gen Core i7.)
+VBoxManage modifyvm "$VM" --cpu-profile "Intel Core i7-6700K"
 x() { VBoxManage setextradata "$VM" "$1" "$2"; }
 x "VBoxInternal/Devices/efi/0/Config/DmiSystemProduct" "iMac19,3"
 x "VBoxInternal/Devices/efi/0/Config/DmiSystemVersion" "1.0"
@@ -86,7 +88,7 @@ Created $VM in $DIR. Starting it now. In macOS Recovery:
      CosmiStream to Applications, right-click → Open the first time.
 
 If it hangs on a flashing keyboard/mouse icon, power off and try:  VBoxManage modifyvm "$VM" --usb-xhci off --usb-ehci on
-If it never gets past the Apple logo, try:  VBoxManage modifyvm "$VM" --cpu-profile "Intel Core i7-6700K"
+If it stops after "EXITBS:START", try fewer CPUs:  VBoxManage modifyvm "$VM" --cpus 2
 If VirtualBox says VT-x is in use (KVM loaded):  sudo modprobe -r kvm_intel
 EOF
 VBoxManage startvm "$VM"

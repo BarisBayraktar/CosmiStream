@@ -258,6 +258,7 @@ final class Theme {
     TEXT_DIM = p.textDim();
     applyGlobalDefaults();
     WindowsTitleBar.restyleAll(); // Windows: the system title bars follow the theme
+    WindowDecorations.repaintAll(); // CosmiStream's own title bar too
   }
 
   private static boolean isBuiltInId(String id) {
