@@ -756,7 +756,7 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 - GNU/Linux (KDE Plasma on X11): the AppImage and the Flatpak, including the app's own title bar and the global
   menu in Plasma's panel.
 - Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
-- Windows: in a virtual machine.
+- Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet).
 
 **Not tested yet:**
 
