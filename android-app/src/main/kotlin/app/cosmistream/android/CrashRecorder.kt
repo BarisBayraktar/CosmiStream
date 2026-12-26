@@ -27,13 +27,83 @@ object CrashRecorder {
         Thread.setDefaultUncaughtExceptionHandler(Recorder(app, previous))
     }
 
-    /** The report of the last crash, removed from the device once read; null when the app didn't crash. */
+    /**
+     * The report of the last crash, removed from the device once read; null when the app didn't crash. A Java
+     * crash is recorded by [install]'s handler. A death that never reaches Java (the low-memory killer, a native
+     * crash in mpv / VLC / libtorrent / Python, an ANR) comes from Android's own exit record (Android 11+).
+     */
     fun takeReport(context: Context): String? {
         val f = File(context.filesDir, FILE)
-        if (!f.isFile) return null
-        val text = runCatching { f.readText() }.getOrNull()
-        f.delete()
-        return text?.takeIf { it.isNotBlank() }
+        val javaReport = if (f.isFile) runCatching { f.readText() }.getOrNull().also { f.delete() } else null
+        val exit = lastAbnormalExit(context)
+        return when {
+            !javaReport.isNullOrBlank() -> javaReport + "\n--- Last log lines ---\n" + appLog(300).takeLast(MAX_CHARS)
+            exit != null -> exit
+            else -> null
+        }
+    }
+
+    /**
+     * CosmiStream's own recent log lines (main, system and crash buffers). Android lets an app read its own UID's
+     * entries without any permission, including those of a process that just died, so this shows what the app was
+     * doing before it closed. Blocking (runs logcat); a few hundred ms.
+     */
+    fun appLog(maxLines: Int = 1500): String = runCatching {
+        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", "main,system,crash", "-t", maxLines.toString())
+            .redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().use { it.readText() }
+        p.waitFor()
+        text.ifBlank { "(Android returned no log lines for CosmiStream.)" }
+    }.getOrElse { "(Couldn't read the log: ${it.message})" }
+
+    private const val PREFS = "crash_recorder"
+    private const val SEEN_EXIT = "last_seen_exit"
+
+    /** Android 11+: why the previous process ended, when that wasn't a normal exit (each exit is reported once). */
+    private fun lastAbnormalExit(context: Context): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+        val info = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 1) }.getOrNull()
+            ?.firstOrNull() ?: return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (info.timestamp <= prefs.getLong(SEEN_EXIT, 0L)) return null
+        prefs.edit().putLong(SEEN_EXIT, info.timestamp).apply()
+        val reason = when (info.reason) {
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "killed by Android for low memory"
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+            android.app.ApplicationExitInfo.REASON_ANR -> "not responding (ANR)"
+            android.app.ApplicationExitInfo.REASON_CRASH -> "Java crash"
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "killed for excessive resource use"
+            android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to start"
+            android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed by signal ${info.status}"
+            else -> return null // normal exits: closed by the user, by Android in the background, updated, ...
+        }
+        val trace = runCatching {
+            info.traceInputStream?.bufferedReader()?.use { r ->
+                val sb = StringBuilder()
+                var line = r.readLine()
+                while (line != null && sb.length < MAX_CHARS) { sb.appendLine(line); line = r.readLine() }
+                sb.toString()
+            }
+        }.getOrNull()
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        fun mb(kb: Long) = "${kb / 1024} MB"
+        return buildString {
+            appendLine("CosmiStream ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR}) closed: $reason")
+            appendLine("Time: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(info.timestamp)))
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
+            appendLine("CPU ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+            appendLine("App memory when it closed: ${mb(info.pss)} PSS, ${mb(info.rss)} RSS")
+            appendLine("Device RAM: ${mi.totalMem / (1024 * 1024)} MB total")
+            appendLine("Android's note: ${info.description ?: "-"}  (importance ${info.importance}, status ${info.status})")
+            if (!trace.isNullOrBlank()) {
+                appendLine()
+                append(trace)
+            }
+            appendLine()
+            appendLine("--- Last log lines ---")
+            append(appLog(300).takeLast(MAX_CHARS))
+        }
     }
 
     private class Recorder(

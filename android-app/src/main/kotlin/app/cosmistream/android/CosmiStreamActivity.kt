@@ -10788,7 +10788,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             SettingsNavItem(PAGE_NOTIFY, R.drawable.ic_notifications, "alerts release notifier unifiedpush push") {
                 notifySummary()
             },
-            SettingsNavItem(PAGE_ABOUT, R.drawable.ic_info, "version updates check backup restore export import data clear library") {
+            SettingsNavItem(PAGE_ABOUT, R.drawable.ic_info, "version updates check backup restore export import data clear library log logs crash troubleshooting debug") {
                 if (latestVersion != null) "v$latestVersion available · Backup & Restore" else "v$CURRENT_VERSION · Updates & Backup"
             }
         ),
@@ -10825,7 +10825,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_WATCH_TOGETHER -> "Synchronized playback over the Syncplay protocol"
         PAGE_DOWNLOADS -> "Offline downloads, Wi-Fi policy and local files"
         PAGE_NOTIFY -> "Release alerts and self-hosted UnifiedPush notifier"
-        PAGE_ABOUT -> "App version, updates, backups and local data"
+        PAGE_ABOUT -> "App version, updates, backups, the app log and local data"
         PAGE_PROFILE -> "Profiles on this device"
         PAGE_THEME -> "Built-in dark, OLED and light themes plus custom palettes"
         PAGE_MARKETPLACE -> "Community add-ons from stremio-addons.net and Stremio's official collection"
@@ -13431,6 +13431,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                         restoreBackupFromFile(backups[idx].file)
                     }
                 }
+            }
+        ), hasIcons = true))
+        body.addView(groupLabel("Troubleshooting"))
+        body.addView(group(listOf(
+            row("App log", "CosmiStream's recent log lines, to share when something goes wrong", R.drawable.ic_info) {
+                toast(AppI18n.t("Reading the log…"))
+                Thread {
+                    val log = CrashRecorder.appLog()
+                    mainHandler.post { if (!isDestroyed) showTextReport(AppI18n.t("App log"), log, "CosmiStream log") }
+                }.start()
             }
         ), hasIcons = true))
         body.addView(groupLabel("Local Data"))
@@ -20316,7 +20326,13 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** The last crash's report (see [CrashRecorder]): readable, copyable and shareable (TV boxes rarely have adb). */
-    private fun showCrashReport(report: String) {
+    private fun showCrashReport(report: String) =
+        showTextReport(AppI18n.t("CosmiStream closed unexpectedly"), report, "CosmiStream crash report")
+
+    /** A long text (crash report, app log) in a scrollable dialog with Share and Copy. */
+    private fun showTextReport(title: String, report: String, subject: String) {
+        // Share / Copy go through Binder (about 1 MB per transaction): the newest part of a long log only.
+        val portable = if (report.length > 150_000) "…\n" + report.takeLast(150_000) else report
         val body = TextView(this).apply {
             text = report
             typeface = android.graphics.Typeface.MONOSPACE
@@ -20325,19 +20341,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
         val scroll = android.widget.ScrollView(this).apply { addView(body) }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } // the newest lines (and a crash's cause) are at the end
         AlertDialog.Builder(this)
-            .setTitle(AppI18n.t("CosmiStream closed unexpectedly"))
+            .setTitle(title)
             .setView(scroll)
             .setPositiveButton(AppI18n.t("Share")) { _, _ ->
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "CosmiStream crash report")
-                    putExtra(Intent.EXTRA_TEXT, report)
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                    putExtra(Intent.EXTRA_TEXT, portable)
                 }
-                runCatching { startActivity(Intent.createChooser(send, AppI18n.t("Share crash report"))) }
-                    .onFailure { copyToClipboard("CosmiStream crash report", report, "Copied") }
+                runCatching { startActivity(Intent.createChooser(send, AppI18n.t("Share"))) }
+                    .onFailure { copyToClipboard(subject, portable, "Copied") }
             }
-            .setNeutralButton(AppI18n.t("Copy")) { _, _ -> copyToClipboard("CosmiStream crash report", report, "Copied") }
+            .setNeutralButton(AppI18n.t("Copy")) { _, _ -> copyToClipboard(subject, portable, "Copied") }
             .setNegativeButton(AppI18n.t("Close"), null)
             .show()
     }
