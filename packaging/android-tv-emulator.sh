@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# An Android TV emulator shaped like a low-end Allwinner H618 TV box (e.g. Alpsmart AS514: Android 12, 4 GB RAM,
+# 4 cores, the app in a 32-bit process) for testing CosmiStream TV where those boxes struggle.
+#
+#   packaging/android-tv-emulator.sh                    create the emulator (once) and start it
+#   packaging/android-tv-emulator.sh <app.apk>          ... and install that APK (use the x86 one: a 32-bit process,
+#                                                       like armeabi-v7a on the box)
+#   packaging/android-tv-emulator.sh --delete           remove it
+#
+# Android 12 has no 32-bit ARM emulator image, so it is Android TV 12 (API 31) on x86 with the app's x86 APK: the
+# same 32-bit address space and heap limits as armeabi-v7a, which is what matters for memory crashes.
+# Settings: HEAP_MB (Java heap for largeHeap apps, default 384), RAM_MB (4096), CORES (4),
+# SLOW_CORES=1 (hybrid Intel: run on the E-cores, closer to a Cortex-A53).
+# Needs KVM (/dev/kvm) and a display. Uses the SDK in .tools/ when present (. .tools/env.sh), else ANDROID_HOME.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$ROOT/.tools/env.sh" ] && . "$ROOT/.tools/env.sh"
+: "${ANDROID_HOME:?set ANDROID_HOME (or create .tools/env.sh)}"
+
+AVD=CosmiStream-H618
+IMAGE="system-images;android-31;android-tv;x86"
+HEAP_MB="${HEAP_MB:-384}"
+RAM_MB="${RAM_MB:-4096}"
+CORES="${CORES:-4}"
+die() { echo "error: $*" >&2; exit 1; }
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+
+if [ "${1:-}" = --delete ]; then
+  avdmanager delete avd -n "$AVD"
+  exit 0
+fi
+APK="${1:-}"
+[ -z "$APK" ] || [ -f "$APK" ] || die "no such APK: $APK"
+[ -w /dev/kvm ] || die "/dev/kvm isn't usable: 'sudo modprobe kvm_intel' (and stop VirtualBox / the macOS VM first)"
+
+if [ ! -d "$ANDROID_HOME/system-images/android-31/android-tv/x86" ] || ! command -v emulator >/dev/null; then
+  yes | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
+fi
+
+if ! emulator -list-avds | grep -qx "$AVD"; then
+  echo no | avdmanager create avd -n "$AVD" -k "$IMAGE" -d tv_1080p >/dev/null
+  cfg="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$AVD.avd/config.ini"
+  set_cfg() { if grep -q "^$1=" "$cfg"; then sed -i "s|^$1=.*|$1=$2|" "$cfg"; else echo "$1=$2" >> "$cfg"; fi; }
+  set_cfg hw.cpu.ncore "$CORES"
+  set_cfg hw.ramSize "$RAM_MB"
+  set_cfg vm.heapSize "$HEAP_MB"
+  set_cfg hw.keyboard yes
+  set_cfg hw.gpu.enabled yes
+  set_cfg hw.gpu.mode auto
+  set_cfg disk.dataPartition.size 8G
+  echo "Created $AVD: Android TV 12 x86, $CORES cores, $RAM_MB MB RAM, $HEAP_MB MB Java heap."
+fi
+
+pin=()
+if [ "${SLOW_CORES:-0}" = 1 ] && [ -r /sys/devices/cpu_atom/cpus ] && command -v taskset >/dev/null; then
+  pin=(taskset -c "$(cat /sys/devices/cpu_atom/cpus)")
+  echo "Running on the E-cores $(cat /sys/devices/cpu_atom/cpus) (slower, closer to a Cortex-A53)."
+fi
+"${pin[@]}" emulator -avd "$AVD" -no-snapshot-save -no-boot-anim >/dev/null 2>&1 &
+echo "Starting the emulator…"
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+echo "Booted: heap $(adb shell getprop dalvik.vm.heapsize | tr -d '\r'), ABIs $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')."
+
+if [ -n "$APK" ]; then
+  adb install -r "$APK"
+  adb shell monkey -p app.cosmistream.android.tv -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1 || true
+fi
+cat <<EOF
+
+The emulator is running. The TV remote is the keyboard: arrows, Enter, Esc (back).
+Crash details:   adb logcat -b crash -d
+Memory of the app: adb shell dumpsys meminfo app.cosmistream.android.tv | head -30
+The app also shows its own crash report on the next start (Share / Copy).
+EOF

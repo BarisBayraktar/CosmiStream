@@ -768,6 +768,12 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
   the next one) in the VM below.
 - The global menu on Wayland.
 
+**Testing CosmiStream TV like a low-end TV box.** `packaging/android-tv-emulator.sh [app.apk]` creates and starts an
+Android TV 12 emulator shaped like an Allwinner H618 box (4 cores, 4 GB RAM, a 384 MB Java heap, a 32-bit-only
+userland) and installs the APK given. Use the `x86` APK: it runs in a 32-bit process like `armeabi-v7a` on such
+boxes. `SLOW_CORES=1` runs it on a hybrid Intel CPU's E-cores, `HEAP_MB` / `RAM_MB` / `CORES` change the rest. It
+needs KVM and a display; crashes show with `adb logcat -b crash -d` and in the app's own report on the next start.
+
 **Testing the Intel macOS app without a Mac.** `packaging/macos-vm-qemu.sh` runs macOS Ventura in QEMU/KVM with
 OpenCore (the [OSX-KVM](https://github.com/kholia/OSX-KVM) setup, pinned): it downloads Ventura's recovery image
 from Apple, creates the disk and boots the installer (`--no-installer` afterwards, `--delete` to remove it). It
