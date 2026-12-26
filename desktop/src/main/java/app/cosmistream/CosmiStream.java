@@ -426,6 +426,7 @@ public final class CosmiStream {
     Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
+    GlobalMenu.prepareMac(); // macOS: menus in the screen menu bar (before any Swing class loads)
     configureDesktopAppId();
     I18n.init(startPrefs); // so the first windows come up translated
     WindowsTitleBar.install(); // dark Windows title bars / borders in dark themes
@@ -893,6 +894,7 @@ public final class CosmiStream {
     });
     refreshWindowIcon();
     if (WindowDecorations.enabled(prefs)) WindowDecorations.install(frame); // before the frame is first shown
+    globalMenu = GlobalMenu.install(frame, this::globalMenuItems); // Plasma / Unity global menu, macOS menu bar
     frame.getContentPane().setBackground(Theme.BG);
     frame.setMinimumSize(new Dimension(1120, 720)); // physical: must fit small screens
     Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
@@ -1640,6 +1642,8 @@ public final class CosmiStream {
   }
 
   private void chooseProfile() {
+    shellShowing = false;
+    refreshGlobalMenu();
     if (activePlayer != null) {
       activePlayer.stop();
       activePlayer = null;
@@ -2568,7 +2572,45 @@ public final class CosmiStream {
   // 2. MAIN SHELL (icon rail + floating top bar)
   // =========================================================================
 
+  private GlobalMenu globalMenu;
+  private boolean shellShowing; // the main UI (not the profile picker or an editor) is in the window
+
+  /** The global menu (Plasma / Unity panels, macOS menu bar): built from the app's current state. */
+  private List<GlobalMenu.Item> globalMenuItems() {
+    boolean ui = shellShowing;
+    List<GlobalMenu.Item> file = new ArrayList<>();
+    file.add(GlobalMenu.Item.action(I18n.t("Open File or Link…"), ui, this::openFileChooser));
+    file.add(GlobalMenu.Item.action(I18n.t("Switch Profile…"), ui, this::chooseProfile));
+    if (!Platform.isMac()) { // macOS has Quit in the app menu
+      file.add(GlobalMenu.Item.separator());
+      file.add(GlobalMenu.Item.action(I18n.t("Quit"), true, () -> {
+        frame.dispose();
+        System.exit(0);
+      }));
+    }
+    List<GlobalMenu.Item> go = new ArrayList<>();
+    for (String page : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "Watch Together",
+        "Add-ons", "Settings")) {
+      go.add(GlobalMenu.Item.radio(I18n.t(page), ui && page.equals(activePage), ui, () -> navigateTo(page)));
+    }
+    List<GlobalMenu.Item> view = List.of(
+        GlobalMenu.Item.check(I18n.t("Fullscreen"), appFullscreen, ui, this::toggleAppFullscreen),
+        GlobalMenu.Item.check(I18n.t("TV Mode"), isTvUi(), ui, () -> setTvUi(!isTvUi())));
+    List<GlobalMenu.Item> help = List.of(
+        GlobalMenu.Item.action(I18n.t("About CosmiStream"), ui, () -> openSettingsSection("About")));
+    return List.of(
+        GlobalMenu.Item.menu(I18n.t("File"), file),
+        GlobalMenu.Item.menu(I18n.t("Go"), go),
+        GlobalMenu.Item.menu(I18n.t("View"), view),
+        GlobalMenu.Item.menu(I18n.t("Help"), help));
+  }
+
+  private void refreshGlobalMenu() {
+    if (globalMenu != null) globalMenu.refresh();
+  }
+
   private void showShell() {
+    shellShowing = true;
     if (activePlayer != null) {
       activePlayer.stop();
       activePlayer = null;
@@ -3632,6 +3674,7 @@ public final class CosmiStream {
     pageCards.show(pageHost, pageName);
     pageHost.revalidate();
     pageHost.repaint();
+    refreshGlobalMenu(); // the Go menu's check mark
   }
 
   // ---- hooks for JellyfinUi -------------------------------------------------

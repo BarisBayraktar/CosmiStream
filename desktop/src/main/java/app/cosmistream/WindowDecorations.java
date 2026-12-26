@@ -252,7 +252,7 @@ final class WindowDecorations {
       Insets i = root.getInsets();
       Container cp = root.getContentPane();
       Dimension c = cp == null ? new Dimension() : preferred ? cp.getPreferredSize() : cp.getMinimumSize();
-      JMenuBar mb = root.getJMenuBar();
+      JMenuBar mb = Platform.isMac() ? null : root.getJMenuBar(); // macOS: in the screen menu bar
       Dimension m = mb == null || !mb.isVisible() ? new Dimension()
           : preferred ? mb.getPreferredSize() : mb.getMinimumSize();
       return new Dimension(Math.max(c.width, m.width) + i.left + i.right,
@@ -274,7 +274,7 @@ final class WindowDecorations {
       int t = barHeight();
       bar.setBounds(0, 0, w, t);
       y += t;
-      JMenuBar mb = root.getJMenuBar();
+      JMenuBar mb = Platform.isMac() ? null : root.getJMenuBar(); // macOS: in the screen menu bar
       if (mb != null && mb.isVisible()) {
         int mh = mb.getPreferredSize().height;
         mb.setBounds(0, y, w, mh);
