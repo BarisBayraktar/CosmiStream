@@ -11,7 +11,7 @@
 # (osrecovery.apple.com, via OpenCore's macrecovery.py), and OpenCore.qcow2 + OVMF firmware from
 # kholia/OSX-KVM at a pinned commit. Shares the recovery image with packaging/macos-vm.sh.
 # Needs: qemu-system-x86_64, qemu-img, python3, curl, /dev/kvm (Intel VT-x), ~40 GB free.
-# Settings: CPUS (default 4), RAM_MB (8192), DISK_GB (128), VM_DIR.
+# Settings: CPUS (default 4), RAM_MB (8192), DISK_GB (128), VM_DIR, PCORES_ONLY (1: P-cores only on hybrid CPUs).
 # SSH: guest port 22 is forwarded to localhost:2222 (enable Remote Login in macOS, then scp the .dmg in).
 # Apple's licence allows macOS VMs only on Apple hardware: this is for testing, at your own discretion.
 set -euo pipefail
@@ -138,4 +138,11 @@ else
   echo "  connect a VNC viewer (KRDC, Remmina, vncviewer) to localhost:5900. Type 'quit' here to stop the VM."
   args+=(-monitor stdio)
 fi
-exec qemu-system-x86_64 "${args[@]}"
+# Hybrid Intel CPUs (12th gen and later: P-cores + E-cores): macOS panics when its virtual CPUs move between the
+# two kinds (different CPUID / cache / timing). Keep the VM on the P-cores (PCORES_ONLY=0 to turn this off).
+pin=()
+if [ "${PCORES_ONLY:-1}" = 1 ] && [ -r /sys/devices/cpu_core/cpus ] && command -v taskset >/dev/null; then
+  pcores="$(cat /sys/devices/cpu_core/cpus)"
+  [ -n "$pcores" ] && pin=(taskset -c "$pcores") && echo "Hybrid CPU: running the VM on P-cores $pcores only."
+fi
+exec "${pin[@]}" qemu-system-x86_64 "${args[@]}"
