@@ -164,7 +164,7 @@ internal object FreeSites {
     /** Folder cards for (series URL -> name), fetched in parallel (each page once; cached). */
     fun seriesFolders(series: Map<String, String>): List<Item> {
         if (series.isEmpty()) return emptyList()
-        val pool = Executors.newFixedThreadPool(minOf(6, series.size)) { r -> Thread(r, "ihavenotv-series").apply { isDaemon = true } }
+        val pool = Executors.newFixedThreadPool(minOf(6, series.size), BgThreads.factory("ihavenotv-series"))
         try {
             val fs = series.map { (url, name) -> pool.submit<Item> { seriesFolder(url, name) } }
             return fs.mapNotNull { f -> runCatching { f.get(30, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
@@ -356,7 +356,7 @@ internal object FreeSites {
             if (sx == sy) x.second.compareTo(y.second) else if (sx) -1 else 1
         })
         if (hits.size > 60) hits = hits.subList(0, 60)
-        val pool: ExecutorService = Executors.newFixedThreadPool(8) { r -> Thread(r, "supercartoons-search").apply { isDaemon = true } }
+        val pool: ExecutorService = Executors.newFixedThreadPool(8, BgThreads.factory("supercartoons-search"))
         try {
             val futures: List<Future<Item>> = hits.map { (pageUrl, slug) ->
                 pool.submit<Item> {
@@ -1006,26 +1006,52 @@ internal object FreeSites {
 
     fun stripTags(s: String): String = s.replace(Regex("<[^>]+>"), "")
 
-    private val ENTITY = Regex("""&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|#39|nbsp);""")
 
+    /**
+     * HTML entities (&amp; &lt; &gt; &quot; &apos; &#39; &nbsp; &#123; &#x1F;) decoded in one pass, without a regex:
+     * Kotlin's Regex.replace(input) { … } moves on with matcher.find(from), which on Android copies the whole input
+     * to native memory for every match, and OK.ru's search page carries a large escaped JSON with thousands of them.
+     * Anything else stays as written.
+     */
     fun unescape(s: String): String {
-        if (s.indexOf('&') < 0) return s
-        return ENTITY.replace(s) { m ->
-            when (val e = m.groupValues[1]) {
+        var amp = s.indexOf('&')
+        if (amp < 0) return s
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (amp >= 0) {
+            out.append(s, i, amp)
+            val semi = s.indexOf(';', amp + 1)
+            val e = if (semi > amp && semi - amp <= 12) s.substring(amp + 1, semi) else null
+            val decoded = when (e) {
+                null -> null
                 "amp" -> "&"
                 "lt" -> "<"
                 "gt" -> ">"
                 "quot" -> "\""
                 "apos", "#39" -> "'"
                 "nbsp" -> " "
-                else -> try {
-                    val cp = if (e.startsWith("#x")) e.substring(2).toInt(16) else e.substring(1).toInt()
-                    String(Character.toChars(cp))
-                } catch (_: RuntimeException) {
-                    m.value
-                }
+                else -> if (e.length > 1 && e[0] == '#') {
+                    val hex = e.length > 2 && e[1] == 'x'
+                    val digits = if (hex) e.substring(2) else e.substring(1)
+                    val ok = digits.isNotEmpty() && digits.all { if (hex) it.isDigit() || it in 'a'..'f' || it in 'A'..'F' else it.isDigit() }
+                    if (!ok) null else try {
+                        String(Character.toChars(digits.toInt(if (hex) 16 else 10)))
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                } else null
             }
+            if (decoded != null) {
+                out.append(decoded)
+                i = semi + 1
+            } else {
+                out.append('&')
+                i = amp + 1
+            }
+            amp = s.indexOf('&', i)
         }
+        out.append(s, i, s.length)
+        return out.toString()
     }
 
     private fun normalize(s: String): String {

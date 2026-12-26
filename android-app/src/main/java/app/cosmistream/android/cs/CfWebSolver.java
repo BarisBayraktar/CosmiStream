@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Android counterpart of CloudStream's {@code CloudflareKiller}: a challenged page is loaded in a WebView
+ * Android counterpart of CloudStream's {@code CloudflareKiller} (phones and tablets only; off in CosmiStream TV): a challenged page is loaded in a WebView
  * (off screen first; shown in a dialog when the check needs a tap). Once Cloudflare sets
  * {@code cf_clearance}, that cookie and the WebView's user agent (the cookie is bound to it) are reused
  * for the site's requests. Clearances are cached until they expire; a site that could not be cleared is
@@ -97,6 +97,10 @@ public final class CfWebSolver {
   /** Blocking (never call on the main thread): clears {@code url}'s site or returns null. */
   public static Clearance solve(String url) {
     if (Looper.myLooper() == Looper.getMainLooper()) return null;
+    // CosmiStream TV: no Cloudflare check at all. Each one loaded a full Chromium page (and could pop up a dialog
+    // with it), which a TV box's CPU and memory pay for on every details screen; such a CloudStream source is
+    // skipped there instead, as if the site were down.
+    if (app.cosmistream.android.BuildConfig.TV_BUILD) return null;
     String host;
     try {
       URI parsed = URI.create(url);

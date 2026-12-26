@@ -41,7 +41,7 @@ internal object WebVideos {
 
     /** Every site's hits, in [SITES] order; a site that fails or times out contributes nothing. */
     fun searchAll(query: String, sites: List<String> = SITES): Map<String, List<Hit>> {
-        val pool = Executors.newFixedThreadPool(sites.size.coerceAtLeast(1)) { r -> Thread(r, "webvideos-search").apply { isDaemon = true } }
+        val pool = Executors.newFixedThreadPool(sites.size.coerceAtLeast(1), BgThreads.factory("webvideos-search"))
         try {
             val fs = LinkedHashMap<String, Future<List<Hit>>>()
             for (site in sites) fs[site] = pool.submit<List<Hit>> { search(site, query) }
@@ -537,7 +537,7 @@ internal object WebVideos {
         val nums = if (absDiffers) "$episode|$absoluteEpisode" else "$episode"
         val epRe = if (film || ew == null) null else Regex("""(?<![\d.])0*($nums)\s*\.?\s*-?\s*(?:${ew.third})\b""" +
             """|\b(?:${ew.third})\s*[:#.-]?\s*0*($nums)(?!\d)""")
-        val pool = Executors.newFixedThreadPool(6) { r -> Thread(r, "webvideos-local").apply { isDaemon = true } }
+        val pool = Executors.newFixedThreadPool(6, BgThreads.factory("webvideos-local"))
         val out = ArrayList<Hit>()
         try {
             val fs = ArrayList<Future<List<Hit>>>()
@@ -738,7 +738,7 @@ internal object WebVideos {
     /** Films of the plays above (Cinemeta, exact play titles only, up to 5 each), in the list's order. Blocking, cached. */
     fun playFilms(): List<CinemetaMeta> {
         playFilmsCache?.let { return it }
-        val pool = Executors.newFixedThreadPool(8) { r -> Thread(r, "theater-plays").apply { isDaemon = true } }
+        val pool = Executors.newFixedThreadPool(8, BgThreads.factory("theater-plays"))
         val out = ArrayList<CinemetaMeta>()
         try {
             val fs = PLAYS.map { play ->
@@ -856,7 +856,7 @@ internal object WebVideos {
         val out = ArrayList<CinemetaMeta>()
         val seen = HashSet<String>()
         if (brand == ALL_BRANDS) {
-            val pool = Executors.newFixedThreadPool(5) { r -> Thread(r, "theater-catalog").apply { isDaemon = true } }
+            val pool = Executors.newFixedThreadPool(5, BgThreads.factory("theater-catalog"))
             try {
                 val fs = BRANDS.indices.map { b -> pool.submit<List<CinemetaMeta>> { stageCatalog(b) } }
                 for (f in fs) runCatching { f.get(40, TimeUnit.SECONDS) }.getOrNull()?.forEach { if (seen.add(it.id)) out += it }
@@ -879,7 +879,7 @@ internal object WebVideos {
     /** Stage productions matching a search: the plain search plus each brand searched with the query. Blocking. */
     fun stageSearch(q: String): List<CinemetaMeta> {
         val queries = listOf(q) + BRANDS.map { it.queries[0] + " " + q }
-        val pool = Executors.newFixedThreadPool(6) { r -> Thread(r, "theater-search").apply { isDaemon = true } }
+        val pool = Executors.newFixedThreadPool(6, BgThreads.factory("theater-search"))
         val out = ArrayList<CinemetaMeta>()
         try {
             val fs = ArrayList<Future<List<CinemetaMeta>>>()

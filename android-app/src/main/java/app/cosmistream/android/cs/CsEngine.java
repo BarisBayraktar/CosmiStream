@@ -130,11 +130,8 @@ public final class CsEngine {
 
   private static final Pattern YEAR_RE = Pattern.compile("\\b(19|20)\\d{2}\\b");
   private static final Map<String, List<MainAPI>> LOADED = new ConcurrentHashMap<>();
-  private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
-    Thread t = new Thread(r, "cloudstream-plugin");
-    t.setDaemon(true);
-    return t;
-  });
+  private static final ExecutorService POOL =
+      Executors.newCachedThreadPool(app.cosmistream.android.BgThreads.factory("cloudstream-plugin"));
   private static volatile boolean networkReady;
 
   private CsEngine() {}

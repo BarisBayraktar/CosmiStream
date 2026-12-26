@@ -195,27 +195,52 @@ internal object StreamLanguages {
     fun languageName(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val t = raw.trim()
+        // Cached: the lookup below asks ICU (native) for the names of every available locale, and a details screen
+        // asks for each subtitle track of each CloudStream link; that was 40% of a TV box's main thread there.
+        NAME_CACHE[t]?.let { return it.ifEmpty { null } }
+        return computeLanguageName(t).also { NAME_CACHE[t] = it.orEmpty() }
+    }
+
+    /** Input (trimmed) -> English language name, "" when it isn't a language. */
+    private val NAME_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val CODE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun computeLanguageName(t: String): String? {
         val first = t.split(FIRST_SPLIT).firstOrNull().orEmpty()
         if (CODE.matches(first)) {
             val n = java.util.Locale.forLanguageTag(first.lowercase(java.util.Locale.ROOT)).getDisplayLanguage(java.util.Locale.ENGLISH)
             if (!n.isNullOrBlank() && !n.equals(first, ignoreCase = true)) return n
         }
         val low = t.lowercase(java.util.Locale.ROOT)
-        for (l in java.util.Locale.getAvailableLocales()) {
-            val own = l.getDisplayLanguage(l)
-            if (own.isNotBlank() && low.startsWith(own.lowercase(java.util.Locale.ROOT))) return l.getDisplayLanguage(java.util.Locale.ENGLISH)
-            val en = l.getDisplayLanguage(java.util.Locale.ENGLISH)
-            if (en.isNotBlank() && low.startsWith(en.lowercase(java.util.Locale.ROOT))) return en
-        }
+        for ((prefix, english) in NAME_INDEX) if (low.startsWith(prefix)) return english
         return null
+    }
+
+    /**
+     * Every available locale's language name, in its own language and in English (lower case) -> the English name,
+     * in the order Locale.getAvailableLocales() gives (own name before English for each, as the per-call loop did).
+     * Built once: asking ICU for these names on every lookup was what kept a TV box's main thread busy.
+     */
+    private val NAME_INDEX: List<Pair<String, String>> by lazy {
+        val out = ArrayList<Pair<String, String>>()
+        for (l in java.util.Locale.getAvailableLocales()) {
+            val en = l.getDisplayLanguage(java.util.Locale.ENGLISH)
+            val own = l.getDisplayLanguage(l)
+            if (own.isNotBlank() && en.isNotBlank()) out += own.lowercase(java.util.Locale.ROOT) to en
+            if (en.isNotBlank()) out += en.lowercase(java.util.Locale.ROOT) to en
+        }
+        out
     }
 
     /** "Turkish" / "tr" / "tur" / "Türkçe" -> "tr"; null when it isn't a language. */
     fun languageCode(nameOrCode: String?): String? {
         if (nameOrCode.isNullOrBlank() || nameOrCode == "All" || nameOrCode == "Unspecified") return null
         val english = languageName(base(nameOrCode)) ?: return null
-        return java.util.Locale.getAvailableLocales()
+        CODE_CACHE[english]?.let { return it.ifEmpty { null } }
+        val code = java.util.Locale.getAvailableLocales()
             .firstOrNull { english == it.getDisplayLanguage(java.util.Locale.ENGLISH) && it.language.isNotBlank() }?.language
+        CODE_CACHE[english] = code.orEmpty()
+        return code
     }
 
     /** Time zone -> the language people there most likely speak (a hint for local-title searches). */

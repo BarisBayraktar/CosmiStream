@@ -254,21 +254,19 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private val torrentExecutor = Executors.newSingleThreadExecutor()
     /** Cinemeta catalog / search / meta requests (kept apart from slow add-on stream lookups on [executor]). */
-    private val netExecutor = Executors.newFixedThreadPool(3)
+    private val netExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-net"))
     /** Bounded pool for Kodi stream resolution dialogs (never starves [netExecutor]). */
-    private val kodiResolveExecutor = Executors.newFixedThreadPool(2)
+    private val kodiResolveExecutor = Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-kodi-resolve"))
     /** Bounded pool for Details CloudStream & Kodi background searches (cancellable on episode switch/exit). */
-    private val pluginSearchExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 2 else 6)
+    private val pluginSearchExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 2 else 6, BgThreads.factory("cosmistream-plugin-search"))
     /**
      * Stremio add-on stream lookups: one request per add-on, all at once (network wait, not CPU). They used to queue
      * one by one on the single-threaded [executor], so every extra add-on added its whole response time.
      */
-    private val addonStreamExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 4 else 12) { r ->
-        Thread(r, "cosmistream-addon-streams").apply { isDaemon = true }
-    }
+    private val addonStreamExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 4 else 12, BgThreads.factory("cosmistream-addon-streams"))
     private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
-    private val imageExecutor = Executors.newFixedThreadPool(3)
+    private val imageExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-images"))
     private val mainHandler = Handler(Looper.getMainLooper())
     private val images by lazy {
         // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
@@ -641,6 +639,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Before anything else: a crash from here on is kept and shown on the next start.
         CrashRecorder.install(this)
+        // TV: slow-frame summaries in the App log ("CosmiFrames"), to see where a box's jank comes from.
+        if (BuildConfig.TV_BUILD) FrameMonitor.attach(this) { "${screenTag.ifEmpty { "-" }}/${activeTab.name.lowercase()}" }
         CrashRecorder.takeReport(this)?.let { report ->
             mainHandler.postDelayed({ if (!isDestroyed && !isFinishing) showCrashReport(report) }, 1200)
         }
@@ -1859,8 +1859,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         v.setOnFocusChangeListener { focusedView, hasFocus ->
             val view = target ?: focusedView
             view.animate().cancel()
-            if (hasFocus) {
-                // Keep the focused card comfortably inside the viewport with room for the ring.
+            if (hasFocus && !insideLeanbackGrid(focusedView)) {
+                // Keep the focused card comfortably inside the viewport with room for the ring. Not inside leanback's
+                // grids (TV Home): they align the focused item with their own animation, and this request made the
+                // grid jump there instantly instead (the page snapped back mid-scroll).
                 val pad = dp(28)
                 focusedView.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, focusedView.width + pad, focusedView.height + pad), false)
             }
@@ -1875,6 +1877,40 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             onFocus?.invoke(hasFocus)
         }
+    }
+
+    /**
+     * TV background for things that only pop on focus (source cards): the fill, a little lighter when focused or
+     * pressed, and no focus ring.
+     */
+    private fun popBg(fill: Int, radiusDp: Int): Drawable {
+        // A see-through row (episodes) lights up as a card when focused.
+        if (Color.alpha(fill) < 40) {
+            val card = surfaceColor()
+            return android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), rounded(card, radiusDp))
+                addState(intArrayOf(android.R.attr.state_pressed), rounded(card, radiusDp))
+                addState(intArrayOf(), rounded(fill, radiusDp))
+            }
+        }
+        val a = Color.alpha(fill)
+        fun mix(c: Int, t: Float) = (c + (255 - c) * t).toInt().coerceIn(0, 255)
+        val lighter = Color.argb(a.coerceAtLeast(200), mix(Color.red(fill), 0.10f), mix(Color.green(fill), 0.10f), mix(Color.blue(fill), 0.10f))
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), rounded(lighter, radiusDp))
+            addState(intArrayOf(android.R.attr.state_pressed), rounded(lighter, radiusDp))
+            addState(intArrayOf(), rounded(fill, radiusDp))
+        }
+    }
+
+    /** True when [v] sits in a leanback grid (VerticalGridView / HorizontalGridView), which scrolls to focus itself. */
+    private fun insideLeanbackGrid(v: View): Boolean {
+        var p = v.parent
+        while (p != null) {
+            if (p is androidx.leanback.widget.BaseGridView) return true
+            p = p.parent
+        }
+        return false
     }
 
     private fun rounded(fill: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Int = 1): GradientDrawable =
@@ -5687,8 +5723,25 @@ class CosmiStreamActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         col.addView(streamsLabel)
-        val streamCol = vbox().apply { setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), 0) }
-        col.addView(streamCol)
+        // TV: one horizontal row of source cards (scrolled to the focused one), like Stremio's; elsewhere a vertical
+        // list. The filters, counts, fallback order and lazy cards work on its children either way.
+        val streamCol = (if (tv) hbox() else vbox()).apply {
+            // TV: room above and below for the focused card's growth and shadow.
+            setPadding(dp(if (tv) 44 else 20), dp(if (tv) 10 else 0), dp(if (tv) 44 else 20), dp(if (tv) 14 else 0))
+            clipChildren = false // a focused source card grows into the padding
+            clipToPadding = false
+        }
+        if (tv) {
+            col.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                clipChildren = false
+                clipToPadding = false
+                addView(streamCol)
+            }, lp(MATCH, WRAP))
+        } else {
+            col.addView(streamCol)
+        }
         // Only the first [streamLimit] streams that pass the filters are laid out and drawn; the rest wait behind
         // "Show more" (a title can have 150+ streams, ~10 views each, re-laid out every time another source answers).
         var streamLimit = STREAM_PAGE
@@ -5822,6 +5875,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         shownStreams++
                     }
                 }
+                if (show && ch is LazyStreamRow) ch.ensureBuilt() // shown for the first time: build its card now
                 ch.visibility = if (show) View.VISIBLE else View.GONE
                 if (show) {
                     val hasContent = if (tagStr == "YouTube" && ch is LinearLayout) ch.childCount > 0 else true
@@ -5848,7 +5902,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val ch = streamCol.getChildAt(i)
                 if (ch.visibility != View.VISIBLE || !isCountedStreamView(ch) || (streamSourceOf(ch) == "YouTube" && ch is LinearLayout)) continue
                 if (n++ == firstNew) {
-                    if (ch.isFocusable) ch.requestFocus() else ch.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+                    when {
+                        ch is LazyStreamRow -> ch.ensureBuilt().requestFocus()
+                        ch.isFocusable -> ch.requestFocus()
+                        else -> ch.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+                    }
                     break
                 }
             }
@@ -6058,12 +6116,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val playItem = withNextEpisode(item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
                     val ret = selected
                     var firstAddonCard: View? = null
-                    fetchAddonStreams(type, videoId, onAddonBatch = { batch ->
-                        if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@fetchAddonStreams
+                    fun stale() = isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow
+                    fetchAddonStreams(type, videoId, onAddonBatch = { rawBatch ->
+                        if (stale()) return@fetchAddonStreams
+                        streamParseExecutor.execute {
+                        val prepared = prepareStreams(rawBatch, item.title)
+                        mainHandler.post post@{
+                        if (stale()) return@post
                         var insertPos = streamCol.indexOfChild(addonTopAnchor).coerceAtLeast(0)
-                        for (st in batch) {
+                        for (ps in prepared) {
+                            val st = ps.st
                             val isTorrent = st.url == null
-                            val parsed = parseAddonStream(st, item.title)
+                            val parsed = ps.parsed
                             val subtitle = listOfNotNull(shortEp(epCode), parsed.provider).joinToString(" · ")
                             val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
                             val canDownload = isTorrent || DownloadMath.isDownloadableUrl(st.url)
@@ -6071,15 +6135,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 if (isTorrent) confirmTorrentNotice { downloadStream(item.title, epLabel, st) } else downloadStream(item.title, epLabel, st)
                             }
                             var startRow: () -> Unit = {}
-                            val card = streamCard(
-                                provider = parsed.provider,
-                                quality = parsed.quality,
-                                title = parsed.headline,
-                                sub = parsed.details,
-                                badges = parsed.badges,
-                                onDownload = onDownload
-                            ) { startRow() }.apply { this.tag = parsed.provider }
-                            if (isTorrent) prefetchTorrentOnFocus(card, st)
+                            val card = LazyStreamRow(this) {
+                                streamCard(
+                                    provider = parsed.provider,
+                                    quality = parsed.quality,
+                                    title = parsed.headline,
+                                    sub = parsed.details,
+                                    badges = parsed.badges,
+                                    onDownload = onDownload
+                                ) { startRow() }.apply { this.tag = parsed.provider }.also { c ->
+                                    if (isTorrent) prefetchTorrentOnFocus(c, st)
+                                }
+                            }.apply { this.tag = parsed.provider }
                             startRow = fallbackRow(st.infoHash ?: st.url.orEmpty(), parsed.provider, card) { _ ->
                                 pendingStreamText = "${st.name} ${st.title}"
                                 if (isTorrent) {
@@ -6088,15 +6155,20 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     openPlayer(item.title, subtitle, st.url!!, playItem) { openDetailsView(item, ret) }
                                 }
                             }
-                            streamResOf[card] = streamResolutionOf(parsed.quality, st.name, st.title)
-                            streamLangOf[card] = StreamLanguages.ofRow(parsed.provider, parsed.quality, st.name, st.title)
+                            streamResOf[card] = ps.res
+                            streamLangOf[card] = ps.langs
                             registerStreamSource(parsed.provider)
                             if (firstAddonCard == null) firstAddonCard = card
                             streamCol.addView(card, insertPos++)
                         }
                         applyStreamSourceFilter()
+                        }
+                        }
                     }) { results, errors ->
-                        if (token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@fetchAddonStreams
+                        if (stale()) return@fetchAddonStreams
+                        // Behind the batches still being parsed (same single thread), so "focus the first card" has cards.
+                        streamParseExecutor.execute { mainHandler.post post@{
+                        if (stale()) return@post
                         streamCol.removeView(loading)
                         val summary = when {
                             results.isEmpty() && errors.isEmpty() -> "Your add-ons returned no streams for this title."
@@ -6105,7 +6177,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                         summary?.let { note(it) }
                         applyStreamSourceFilter()
-                        if (focusFirst) firstAddonCard?.requestFocus()
+                        if (focusFirst) firstAddonCard?.let { (it as? LazyStreamRow)?.ensureBuilt()?.requestFocus() ?: it.requestFocus() }
+                        } }
                     }
                 }
             }
@@ -6122,30 +6195,33 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val rows = found.map { r ->
                             AddonStream(r.source, r.source, r.title + (r.size?.let { "\n💾 $it" } ?: ""), null, r.hash, null, r.trackers)
                         }
+                        val preparedRows = prepareStreams(rows, item.title) // off the main thread, like add-on rows
                         mainHandler.post {
                             if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
                             if (rows.isEmpty()) return@post
                             var insertPos = streamCol.indexOfChild(addonTopAnchor).coerceAtLeast(0)
                             val epLabel = listOfNotNull(shortEp(epCode), video?.title).joinToString(" · ")
-                            for (st in rows) {
-                                val parsed = parseAddonStream(st, item.title)
+                            for (ps in preparedRows) {
+                                val st = ps.st
+                                val parsed = ps.parsed
                                 val subtitle = listOfNotNull(shortEp(epCode), parsed.provider).joinToString(" · ")
                                 var startRow: () -> Unit = {}
-                                val card = streamCard(
-                                    provider = parsed.provider,
-                                    quality = parsed.quality,
-                                    title = parsed.headline,
-                                    sub = parsed.details,
-                                    badges = parsed.badges,
-                                    onDownload = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
-                                ) { startRow() }.apply { this.tag = parsed.provider }
-                                prefetchTorrentOnFocus(card, st)
+                                val card = LazyStreamRow(this@CosmiStreamActivity) {
+                                    streamCard(
+                                        provider = parsed.provider,
+                                        quality = parsed.quality,
+                                        title = parsed.headline,
+                                        sub = parsed.details,
+                                        badges = parsed.badges,
+                                        onDownload = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
+                                    ) { startRow() }.apply { this.tag = parsed.provider }.also { c -> prefetchTorrentOnFocus(c, st) }
+                                }.apply { this.tag = parsed.provider }
                                 startRow = fallbackRow(st.infoHash ?: st.title, parsed.provider, card) { _ ->
                                     pendingStreamText = "${st.name} ${st.title}"
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
                                 }
-                                streamResOf[card] = streamResolutionOf(parsed.quality, st.name, st.title)
-                                streamLangOf[card] = StreamLanguages.ofRow(parsed.provider, parsed.quality, st.name, st.title)
+                                streamResOf[card] = ps.res
+                                streamLangOf[card] = ps.langs
                                 registerStreamSource(parsed.provider)
                                 streamCol.addView(card, insertPos++)
                             }
@@ -6311,6 +6387,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
                                 torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
                             }
+                            // Subtitle languages by name, worked out here rather than on the main thread.
+                            val subLangsOf = HashMap<app.cosmistream.android.cs.CsEngine.Link, List<String>>()
+                            for (l in res.getOrNull().orEmpty()) {
+                                subLangsOf[l] = l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
+                            }
                             mainHandler.post {
                                 if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
                                 val at = streamCol.indexOfChild(pending).coerceAtLeast(0)
@@ -6339,7 +6420,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     }
                                     // Subtitle tracks by language ("Turkish subs"), else their count; the link's
                                     // source when it isn't its name (Turkish plugins write "Dublaj" / "Altyazı" there).
-                                    val subLangs = l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
+                                    val subLangs = subLangsOf[l].orEmpty()
                                     val subsText = when {
                                         subLangs.isNotEmpty() -> subLangs.joinToString(" · ") { "$it subs" }
                                         l.subtitles.isNotEmpty() -> "${l.subtitles.size} subs"
@@ -6352,17 +6433,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     ).joinToString(" · ")
                                     val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
                                     var startRow: () -> Unit = {}
-                                    val card = streamCard(
-                                        provider = plugin.name,
-                                        quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
-                                        title = l.name,
-                                        sub = sub,
-                                        onDownload = if (!canDownload) null else { ->
-                                            if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
-                                            else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
-                                        }
-                                    ) { startRow() }.apply { this.tag = plugin.name }
-                                    prefetchTorrentOnFocus(card, tor)
+                                    val card = LazyStreamRow(this@CosmiStreamActivity) {
+                                        streamCard(
+                                            provider = plugin.name,
+                                            quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
+                                            title = l.name,
+                                            sub = sub,
+                                            onDownload = if (!canDownload) null else { ->
+                                                if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
+                                                else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
+                                            }
+                                        ) { startRow() }.apply { this.tag = plugin.name }.also { c -> prefetchTorrentOnFocus(c, tor) }
+                                    }.apply { this.tag = plugin.name }
                                     startRow = fallbackRow(tor?.infoHash ?: l.url, plugin.name, card) { _ ->
                                         pendingStreamText = "${l.name} ${sub}"
                                         if (tor != null) {
@@ -6444,12 +6526,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 val subtitle = listOfNotNull(shortEp(epCode), kz.name).joinToString(" · ")
                                 for (ds in discovered) {
                                     var startRow: () -> Unit = {}
-                                    val card = streamCard(
-                                        provider = kz.name,
-                                        quality = "Kodi",
-                                        title = ds.title,
-                                        sub = ds.details
-                                    ) { startRow() }.apply { this.tag = kz.name }
+                                    val card = LazyStreamRow(this@CosmiStreamActivity) {
+                                        streamCard(
+                                            provider = kz.name,
+                                            quality = "Kodi",
+                                            title = ds.title,
+                                            sub = ds.details
+                                        ) { startRow() }.apply { this.tag = kz.name }
+                                    }.apply { this.tag = kz.name }
                                     startRow = fallbackRow("kodi:${kz.id}:${ds.item.url}", kz.name, card) { onFailed ->
                                         resolveAndPlayKodiItem(kz.id, kz.name, ds.item, item.title, subtitle, playItem,
                                             onFailed = { pendingStreamKey = null; onFailed() }) {
@@ -6482,7 +6566,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun markSelectedEpisode() {
             for ((v, card) in episodeCards) {
                 val on = selected == (v.season to v.episode)
-                card.background = interactiveBg(if (on) withAlpha(accentColor(), 40) else Color.TRANSPARENT, 16)
+                val fill = if (on) withAlpha(accentColor(), 40) else Color.TRANSPARENT
+                card.background = if (isAndroidTv()) popBg(fill, 16) else interactiveBg(fill, 16)
             }
         }
 
@@ -6807,7 +6892,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (scroll.isInTouchMode) {
                         scrollToStreams()
                     } else {
-                        (0 until streamCol.childCount).map { streamCol.getChildAt(it) }.firstOrNull { it.isFocusable }?.requestFocus()
+                        // The first shown row: a card, or a lazily built source row's card.
+                        (0 until streamCol.childCount).map { streamCol.getChildAt(it) }
+                            .firstOrNull { it.visibility == View.VISIBLE && (it.isFocusable || (it is LazyStreamRow && it.card != null)) }
+                            ?.let { (it as? LazyStreamRow)?.card ?: it }?.requestFocus()
                             ?: episodeCards.firstOrNull { selected == (it.first.season to it.first.episode) }?.second?.requestFocus()
                     }
                 }
@@ -7436,7 +7524,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val inProgress = !watched && (isResume || epPct in 1..99)
         val card = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = interactiveBg(Color.TRANSPARENT, 16)
+            background = if (isAndroidTv()) popBg(Color.TRANSPARENT, 16) else interactiveBg(Color.TRANSPARENT, 16)
             setPadding(0, dp(8), dp(4), dp(8))
         }
         val thumbW = dp(132)
@@ -7508,12 +7596,61 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(watchBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
         card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
         clickable(card, onClick)
-        applyTvFocusScale(card, 1.015f)
+        applyTvFocusScale(card, 1.03f) // TV: the focused episode pops (grows, a little lighter), no ring or glow
         card.setOnLongClickListener { onToggleWatched(); true }
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
 
     private data class StreamBadge(val label: String, val color: Int)
+    private val STREAM_SIZE_TOKEN_REGEX = Regex("💾\\s*\\d+(?:[.,]\\d+)?\\s*(?:GB|MB|GiB|MiB)", RegexOption.IGNORE_CASE)
+    private val MULTI_SPACE_REGEX = Regex("\\s{2,}")
+
+    /**
+     * A source row whose card is built only when the row is first shown (the first [STREAM_PAGE] rows, then each
+     * "Show more" page), like the recycled lists of other TV apps: a title can have 200 sources of ~10 views each,
+     * and building them all at once froze a TV box's main thread. Until then it is one empty view that still carries
+     * the row's source (tag), resolution and languages, so the filters, counts and fallback order are unchanged.
+     */
+    private class LazyStreamRow(ctx: android.content.Context, private val build: () -> View) : FrameLayout(ctx) {
+        var card: View? = null
+            private set
+
+        init {
+            clipChildren = false // the focused card grows past this frame's edges
+            clipToPadding = false
+        }
+
+        fun ensureBuilt(): View {
+            card?.let { return it }
+            val c = build()
+            // The card's own size and margins (a full-width row with 10 dp below, or a fixed-width TV tile with 16 dp
+            // after it) carry over into this frame.
+            val src = c.layoutParams
+            val m = src as? ViewGroup.MarginLayoutParams
+            addView(c, LayoutParams(src?.width ?: LayoutParams.MATCH_PARENT, src?.height ?: LayoutParams.WRAP_CONTENT).apply {
+                if (m != null) setMargins(m.leftMargin, m.topMargin, m.rightMargin, m.bottomMargin)
+                if (m != null) { marginStart = m.marginStart; marginEnd = m.marginEnd }
+            })
+            card = c
+            return c
+        }
+    }
+
+    /** An add-on stream with everything the stream list needs, worked out off the main thread. */
+    private class PreparedStream(val st: AddonStream, val parsed: ParsedStream, val res: String, val langs: Set<String>)
+
+    /**
+     * Parsing stream rows runs regular expressions over every title (Torrentio alone sends up to 200): on a TV box's
+     * Cortex-A53 that kept the main thread busy long enough for an ANR. One thread, so batches stay in order.
+     */
+    private val streamParseExecutor = Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-stream-parse"))
+
+    private fun prepareStreams(batch: List<AddonStream>, fallbackTitle: String): List<PreparedStream> = batch.map { st ->
+        val parsed = parseAddonStream(st, fallbackTitle)
+        PreparedStream(st, parsed, streamResolutionOf(parsed.quality, st.name, st.title),
+            StreamLanguages.ofRow(parsed.provider, parsed.quality, st.name, st.title))
+    }
+
     private data class ParsedStream(
         val provider: String,
         val quality: String,
@@ -7586,13 +7723,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         for (line in titleLines.drop(1)) {
             val cleaned = line
                 .replace(STREAM_SEEDS_REGEX, "")
-                .replace(Regex("💾\\s*\\d+(?:[.,]\\d+)?\\s*(?:GB|MB|GiB|MiB)", RegexOption.IGNORE_CASE), "")
+                .replace(STREAM_SIZE_TOKEN_REGEX, "")
                 .replace(STREAM_SOURCE_REGEX, "")
                 .replace("👤", "")
                 .replace("💾", "")
                 .replace("⚙️", "")
                 .replace("⚙", "")
-                .replace(Regex("\\s{2,}"), " ")
+                .replace(MULTI_SPACE_REGEX, " ")
                 .trim(' ', '·', '|', '-', '/')
             if (cleaned.isNotEmpty()) restParts += cleaned
         }
@@ -7616,10 +7753,24 @@ class CosmiStreamActivity : AppCompatActivity() {
         onClick: () -> Unit
     ): View {
         val card = hbox().apply {
-            background = interactiveBg(surfaceColor(), 18)
+            background = if (isAndroidTv()) popBg(surfaceColor(), 18) else interactiveBg(surfaceColor(), 18)
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-        val left = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val tvRow = isAndroidTv()
+        if (tvRow) card.gravity = Gravity.CENTER_VERTICAL
+        val left = vbox().apply { gravity = if (tvRow) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL }
+        if (tvRow) {
+            // Like Stremio's source cards: the add-on, then the quality, as plain text on the left.
+            left.addView(text(provider, 13.5f, textColor(), tfBold).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }, lp(MATCH, WRAP))
+            left.addView(text(quality.ifBlank { "Stream" }, 13f, accentColor(), tfBlack).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(4), 0, 0)
+            }, lp(MATCH, WRAP))
+        }
         val qualPill = text(quality.ifBlank { "Stream" }, 12.5f, accentColor(), tfBlack).apply {
             gravity = Gravity.CENTER
             background = rounded(withAlpha(accentColor(), 36), 8)
@@ -7627,14 +7778,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        left.addView(qualPill, lp(WRAP, WRAP))
-        left.addView(text(provider, 11.5f, mutedColor(), tfBold).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(5), 0, 0)
-        }, lp(MATCH, WRAP))
-        card.addView(left, lp(dp(78), WRAP))
+        if (!tvRow) {
+            left.addView(qualPill, lp(WRAP, WRAP))
+            left.addView(text(provider, 11.5f, mutedColor(), tfBold).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(5), 0, 0)
+            }, lp(MATCH, WRAP))
+        }
+        card.addView(left, lp(dp(if (tvRow) 104 else 78), WRAP))
         card.addView(View(this).apply { setBackgroundColor(dividerColor()) }, lp(dp(1), dp(44)) { marginStart = dp(10); marginEnd = dp(12) })
         val right = vbox()
         right.addView(text(title, 14f, textColor(), tfMedium).apply {
@@ -7670,22 +7823,43 @@ class CosmiStreamActivity : AppCompatActivity() {
             })
         }
         card.addView(right, lp(0, WRAP) { weight = 1f })
-        card.addView(icon(R.drawable.ic_play, 22, accentColor()), lp(dp(22), dp(22)) { marginStart = dp(8) })
+        if (tvRow) {
+            // A large round play button on the right, as on Stremio's cards.
+            card.addView(FrameLayout(this).apply {
+                background = rounded(accentColor(), 999)
+                addView(icon(R.drawable.ic_play, 26, onAccentColor()), FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            }, lp(dp(56), dp(56)) { marginStart = dp(12); gravity = Gravity.CENTER_VERTICAL })
+        } else {
+            card.addView(icon(R.drawable.ic_play, 22, accentColor()), lp(dp(22), dp(22)) { marginStart = dp(8) })
+        }
         clickable(card, onClick)
-        applyTvFocusScale(card, 1.015f)
-        if (onDownload == null) return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+        // TV: the focused source pops (grows, a little lighter), with no ring or glow. A wide card grows less than a
+        // poster (1.17x) so it stays on screen.
+        applyTvFocusScale(card, 1.05f)
+        // TV: the sources run side by side in one row (like Stremio's), each about half the screen wide, so the next
+        // one peeks in; elsewhere they are full-width rows.
+        val rowTv = isAndroidTv()
+        if (onDownload == null) {
+            return card.apply {
+                if (rowTv) minimumHeight = dp(112)
+                layoutParams = if (rowTv) lp(dp(STREAM_ROW_CARD_DP), WRAP) { marginEnd = dp(16) } else lp(MATCH, WRAP) { bottomMargin = dp(10) }
+            }
+        }
+        if (rowTv) card.minimumHeight = dp(112)
         // Separate D-pad stop next to the card: right from the card reaches Download.
-        val wrap = hbox()
+        val wrap = hbox().apply { clipChildren = false; clipToPadding = false } // the grown card isn't cut off
         wrap.addView(card, lp(0, WRAP) { weight = 1f })
         val dl = FrameLayout(this).apply {
-            background = interactiveBg(surfaceColor(), 18)
+            background = if (rowTv) popBg(surfaceColor(), 18) else interactiveBg(surfaceColor(), 18)
             addView(icon(R.drawable.ic_download, 22, textColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = "Download"
         }
         clickable(dl, onDownload)
         applyTvFocusScale(dl, 1.04f)
         wrap.addView(dl, lp(dp(56), MATCH) { marginStart = dp(8) })
-        return wrap.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
+        return wrap.apply {
+            layoutParams = if (rowTv) lp(dp(STREAM_ROW_CARD_DP + 64), WRAP) { marginEnd = dp(16) } else lp(MATCH, WRAP) { bottomMargin = dp(10) }
+        }
     }
 
     /**
@@ -14173,7 +14347,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                        isCurrent: () -> Boolean, onUpdated: ((Boolean) -> Unit)? = null, onBack: () -> Unit) {
         if (!prefs.getBoolean(PREF_YT_EPISODES, true)) return
         if (item.isSample || !item.typeKnown || (item.isSeries && sel == null)) return
-        val box = vbox().apply { tag = "YouTube" }
+        val box = (if (isAndroidTv()) hbox() else vbox()).apply { tag = "YouTube" } // TV: part of the source row
         container.addView(box)
         box.addView(text("Looking for official uploads on YouTube…", 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
         val episodes = item.videos.map { it.season to it.episode }
@@ -18872,6 +19046,48 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
 
+        /**
+         * Remote left / right seeking: each press moves 10 s from the last target (not the playing position), held
+         * buttons speed up (30 s after 6 repeats, 60 s after 20), the bar and time show the target at once, and the
+         * player seeks once when the presses stop. Android's SeekBar would otherwise step by max / 20 (setMax resets
+         * keyProgressIncrement), which is 8 minutes on a film. Live streams (no duration) seek by 10 s as before.
+         */
+        fun remoteSeek(dir: Int, repeat: Int) {
+            val dur = player.durationMs
+            if (!player.fileLoaded || dur <= 0L) {
+                val target = (player.positionMs + dir * SEEK_STEP_MS).coerceAtLeast(0L)
+                player.seekBy(dir * SEEK_STEP_MS)
+                watchTogether?.notifyLocalAction(target, player.paused, true)
+                return
+            }
+            val base = if (pendingSeekMs >= 0L) pendingSeekMs else player.positionMs
+            val step = when {
+                repeat >= 20 -> 60_000L
+                repeat >= 6 -> 30_000L
+                else -> SEEK_STEP_MS
+            }
+            val target = (base + dir * step).coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L))
+            pendingSeekMs = target
+            seekBar.progress = target.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            posText.text = formatTime(target)
+            mainHandler.removeCallbacks(seekCommit)
+            mainHandler.postDelayed(seekCommit, 450L)
+        }
+        // The focused seek bar's own D-pad steps go through remoteSeek too (live streams keep the SeekBar's stepping).
+        seekBar.setOnKeyListener { _, code, ev ->
+            val dir = when (code) {
+                KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                else -> 0
+            }
+            if (dir == 0 || !player.fileLoaded || player.durationMs <= 0L) return@setOnKeyListener false
+            if (ev.action == KeyEvent.ACTION_DOWN) {
+                remoteSeek(dir, ev.repeatCount)
+                showControls(null)
+            }
+            true
+        }
+
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -18981,18 +19197,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                     true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    val target = (player.positionMs - SEEK_STEP_MS).coerceAtLeast(0L)
-                    player.seekBy(-SEEK_STEP_MS)
-                    watchTogether?.notifyLocalAction(target, player.paused, true)
-                    showControls(seekBar); true
-                }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    val target = (player.positionMs + SEEK_STEP_MS).coerceAtLeast(0L)
-                    player.seekBy(SEEK_STEP_MS)
-                    watchTogether?.notifyLocalAction(target, player.paused, true)
-                    showControls(seekBar); true
-                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { remoteSeek(-1, e.repeatCount); showControls(seekBar); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { remoteSeek(1, e.repeatCount); showControls(seekBar); true }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { showControls(playBtn); true }
                 else -> false
             }
@@ -22774,6 +22980,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val GRID_ROWS_PER_FRAME = 2
         /** Streams shown on a details page before "Show more streams". */
         private const val STREAM_PAGE = 30
+        /** Width of a source card in the TV source row (its Download button comes on top). */
+        private const val STREAM_ROW_CARD_DP = 520
         // TV Home grid view types (blocks get TV_VT_BLOCK + their position).
         private const val TV_VT_ROW = 1
         private const val TV_VT_POSTER = 2
