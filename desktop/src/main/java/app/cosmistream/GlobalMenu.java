@@ -209,7 +209,7 @@ final class GlobalMenu {
     DBus b = bus;
     if (b == null || !b.isOpen()) return;
     if (windowId == null) {
-      Long id = EmbeddedMpv.x11WindowId(frame);
+      Long id = EmbeddedMpv.x11TopLevelWindowId(frame); // the WM-managed window, not the content child
       if (id == null) return; // not an X11 window
       windowId = id;
     }

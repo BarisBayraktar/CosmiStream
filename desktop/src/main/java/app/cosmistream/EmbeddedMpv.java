@@ -97,6 +97,18 @@ final class EmbeddedMpv implements Closeable {
    * not X11 (or the JDK internals are not accessible; requires --add-exports/--add-opens for sun.awt*).
    */
   static Long x11WindowId(Component c) {
+    return windowId(c, new String[]{"getContentWindow", "getWindow", "getHWnd"});
+  }
+
+  /**
+   * The X11 top-level window of a frame (the one the window manager manages and reads properties from), not its
+   * content child window that {@link #x11WindowId} returns for embedding. Used for the global menu.
+   */
+  static Long x11TopLevelWindowId(Component c) {
+    return windowId(c, new String[]{"getWindow"});
+  }
+
+  private static Long windowId(Component c, String[] methods) {
     if (c == null || !c.isDisplayable()) return null;
     try {
       Class<?> accessor = Class.forName("sun.awt.AWTAccessor");
@@ -105,7 +117,7 @@ final class EmbeddedMpv implements Closeable {
       Object peer = caIface.getMethod("getPeer", Component.class).invoke(compAccessor, c);
       if (peer == null) return null;
       // X11: XComponentPeer.getContentWindow / getWindow; Windows: WComponentPeer.getHWnd (mpv --wid takes an HWND).
-      for (String name : new String[]{"getContentWindow", "getWindow", "getHWnd"}) {
+      for (String name : methods) {
         Method m = findMethod(peer.getClass(), name);
         if (m != null) {
           m.setAccessible(true);
