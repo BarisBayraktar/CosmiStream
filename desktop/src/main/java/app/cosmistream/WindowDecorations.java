@@ -194,7 +194,7 @@ final class WindowDecorations {
 
     /** Edge width for resizing (0 when maximized or fullscreen, where nothing is resizable). */
     int edge() {
-      return custom && !fullscreen() && !maximized() && frame.isResizable() ? Theme.s(5) : 0;
+      return custom && !fullscreen() && !maximized() && frame.isResizable() ? Theme.s(4) : 0;
     }
 
     void update() {
@@ -259,6 +259,7 @@ final class WindowDecorations {
       }
       Container cp = root.getContentPane();
       if (cp != null) cp.setBounds(0, y, w, Math.max(0, h - y));
+      bar.repaint(); // the rail under the bar may have changed (another screen, rail expanded / collapsed)
     }
 
     @Override public void addLayoutComponent(String name, Component comp) {}
@@ -269,7 +270,10 @@ final class WindowDecorations {
     @Override public void invalidateLayout(Container target) {}
   }
 
-  /** The resize edge: the window background with a 1 px outline, so the window has a visible border. */
+  /**
+   * The resize edge, painted in the colours of what it borders (the side rail on the left, the main area elsewhere)
+   * with a faint outline, so it reads as the window's edge rather than a frame around it.
+   */
   private static final class EdgeBorder implements Border {
     final int size;
 
@@ -279,12 +283,17 @@ final class WindowDecorations {
     @Override public boolean isBorderOpaque() { return true; }
 
     @Override public void paintBorder(Component c, Graphics g, int x, int y, int w, int h) {
-      g.setColor(barBackground());
+      JRootPane root = (JRootPane) c;
+      Color main = mainBackground();
+      boolean rail = railWidth(root) > 0;
+      g.setColor(main);
       g.fillRect(x, y, w, size);
       g.fillRect(x, y + h - size, w, size);
-      g.fillRect(x, y, size, h);
       g.fillRect(x + w - size, y, size, h);
-      g.setColor(Theme.BORDER_STRONG != null ? Theme.BORDER_STRONG : Color.GRAY);
+      g.setColor(rail ? railBackground() : main);
+      g.fillRect(x, y, size, h);
+      if (rail) g.fillRect(x, y, size + railWidth(root), size); // the rail's colour runs into the top edge too
+      g.setColor(Theme.alpha(Theme.TEXT != null ? Theme.TEXT : Color.WHITE, 26));
       g.drawRect(x, y, w - 1, h - 1);
     }
   }
@@ -372,8 +381,22 @@ final class WindowDecorations {
     }
   }
 
-  static Color barBackground() {
-    return Theme.SIDEBAR != null ? Theme.SIDEBAR : Theme.BG != null ? Theme.BG : Color.DARK_GRAY;
+  static Color mainBackground() {
+    return Theme.BG != null ? Theme.BG : Color.DARK_GRAY;
+  }
+
+  static Color railBackground() {
+    return Theme.SIDEBAR != null ? Theme.SIDEBAR : mainBackground();
+  }
+
+  /** Width of the shell's side rail (the content pane's BorderLayout.WEST), 0 when there's none showing. */
+  static int railWidth(JRootPane root) {
+    Container cp = root.getContentPane();
+    if (cp != null && cp.getLayout() instanceof java.awt.BorderLayout bl) {
+      Component west = bl.getLayoutComponent(cp, java.awt.BorderLayout.WEST);
+      if (west != null && west.isVisible()) return west.getWidth();
+    }
+    return 0;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -463,18 +486,18 @@ final class WindowDecorations {
       }
     }
 
-    private int buttonWidth() { return Theme.s(46); }
+    private int buttonWidth() { return Theme.s(40); }
 
     private int buttonAt(Point p) {
       if (!buttons) return -1;
-      int x0 = getWidth() - 3 * buttonWidth();
-      if (p.x < x0 || p.y < 0 || p.y >= getHeight()) return -1;
+      int x0 = getWidth() - 3 * buttonWidth() - Theme.s(6);
+      if (p.x < x0 || p.x >= x0 + 3 * buttonWidth() || p.y < 0 || p.y >= getHeight()) return -1;
       return Math.min(CLOSE, (p.x - x0) / buttonWidth());
     }
 
     @Override public Dimension getPreferredSize() {
       // macOS: at least the native title bar's height, so the traffic lights sit inside the bar.
-      int h = Platform.isMac() ? Math.max(28, Theme.s(30)) : Theme.s(34);
+      int h = Platform.isMac() ? Math.max(28, Theme.s(30)) : Theme.s(36);
       return new Dimension(Theme.s(200), h);
     }
 
@@ -484,29 +507,39 @@ final class WindowDecorations {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         int w = getWidth(), h = getHeight();
-        g.setColor(barBackground());
+        // Continue the window's content upwards: the rail's colour (and its hairline) above the rail, the main
+        // area's colour elsewhere. No separator: the bar is part of the window, not a strip on top of it.
+        int rail = railWidth(c.frame.getRootPane());
+        g.setColor(mainBackground());
         g.fillRect(0, 0, w, h);
-        g.setColor(Theme.BORDER != null ? Theme.BORDER : Color.GRAY);
-        g.fillRect(0, h - 1, w, 1);
+        if (rail > 0) {
+          g.setColor(railBackground());
+          g.fillRect(0, 0, rail, h);
+          g.setColor(Theme.alpha(Theme.TEXT != null ? Theme.TEXT : Color.WHITE, 16));
+          g.fillRect(rail - 1, 0, 1, h);
+        }
 
         boolean active = c.frame.isActive();
-        Color text = active ? Theme.TEXT : Theme.TEXT_MUTED;
+        Color text = active ? Theme.TEXT_MUTED : Theme.TEXT_DIM;
         if (text == null) text = Color.LIGHT_GRAY;
-        int right = buttons ? w - 3 * buttonWidth() : w;
-        Font font = Theme.font(Font.PLAIN, 13f);
-        g.setFont(font);
-        FontMetrics fm = g.getFontMetrics();
+        int right = buttons ? w - 3 * buttonWidth() - Theme.s(6) : w;
         String title = c.frame.getTitle() == null ? "" : c.frame.getTitle();
+        g.setFont(Theme.font(Font.BOLD, 12f));
+        FontMetrics fm = g.getFontMetrics();
+        int baseline = (h - fm.getHeight()) / 2 + fm.getAscent();
 
         if (Platform.isMac()) {
-          // Centred like a native title, clear of the traffic lights on the left.
-          int tw = fm.stringWidth(title);
-          int x = Math.max(Theme.s(80), (w - tw) / 2);
-          g.setColor(text);
-          g.drawString(title, x, (h - fm.getHeight()) / 2 + fm.getAscent());
-        } else {
-          int x = Theme.s(12);
+          // Centred like a native title, clear of the traffic lights; not over the rail's logo.
+          if (rail == 0) {
+            int tw = fm.stringWidth(title);
+            g.setColor(text);
+            g.drawString(title, Math.max(Theme.s(80), (w - tw) / 2), baseline);
+          }
+        } else if (rail == 0) {
+          // No rail (profile picker, editors): the app's icon and name. With the rail, its logo says it already.
+          int x = Theme.s(14);
           int icon = Theme.s(16);
           Image img = pickIcon(c.frame.getIconImages(), icon);
           if (img != null) {
@@ -514,34 +547,42 @@ final class WindowDecorations {
             x += icon + Theme.s(8);
           }
           g.setColor(text);
-          g.clipRect(0, 0, Math.max(0, right - Theme.s(8)), h);
-          g.drawString(title, x, (h - fm.getHeight()) / 2 + fm.getAscent());
+          g.clipRect(0, 0, Math.max(0, right), h);
+          g.drawString(title, x, baseline);
           g.setClip(null);
         }
 
-        if (buttons) paintButtons(g, right, h, text);
+        if (buttons) paintButtons(g, w, h, active);
       } finally {
         g.dispose();
       }
     }
 
-    private void paintButtons(Graphics2D g, int x0, int h, Color text) {
+    /** Minimize / maximize / close as the app's own rounded hover pills; close turns red. */
+    private void paintButtons(Graphics2D g, int w, int h, boolean active) {
       int bw = buttonWidth();
-      int glyph = Theme.s(10);
-      g.setStroke(new BasicStroke(Math.max(1f, Theme.s(1f)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      int x0 = w - 3 * bw - Theme.s(6);
+      int pillH = Math.min(h - Theme.s(8), Theme.s(26));
+      int pillW = bw - Theme.s(6);
+      int py = (h - pillH) / 2;
+      int arc = Theme.s(9);
+      int glyph = Theme.s(9);
+      Color base = Theme.TEXT != null ? Theme.TEXT : Color.WHITE;
+      Color idle = active ? Theme.alpha(base, 200) : Theme.alpha(base, 110);
+      g.setStroke(new BasicStroke(Math.max(1.2f, Theme.s(1.35f)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       for (int i = MIN; i <= CLOSE; i++) {
         int x = x0 + i * bw;
         boolean hot = hover == i || pressed == i;
-        Color fg = text;
+        Color fg = idle;
         if (hot) {
           if (i == CLOSE) {
-            g.setColor(Theme.DANGER);
+            g.setColor(pressed == i ? Theme.DANGER.darker() : Theme.DANGER);
             fg = Color.WHITE;
           } else {
-            Color t = Theme.TEXT != null ? Theme.TEXT : Color.WHITE;
-            g.setColor(new Color(t.getRed(), t.getGreen(), t.getBlue(), pressed == i ? 56 : 32));
+            g.setColor(Theme.alpha(base, pressed == i ? 46 : 26));
+            fg = base;
           }
-          g.fillRect(x, 0, bw, h - 1);
+          g.fillRoundRect(x + (bw - pillW) / 2, py, pillW, pillH, arc, arc);
         }
         g.setColor(fg);
         int cx = x + bw / 2, cy = h / 2;
@@ -549,9 +590,10 @@ final class WindowDecorations {
         switch (i) {
           case MIN -> g.drawLine(cx - a, cy, cx + a, cy);
           case MAX -> {
-            if (c.maximized()) { // restore: two overlapping squares
-              int o = Math.max(2, glyph / 5);
-              g.drawRect(cx - a, cy - a + o, glyph - o, glyph - o);
+            int r = Math.max(2, Theme.s(2));
+            if (c.maximized()) { // restore: a rounded square with a second one behind it
+              int o = Math.max(2, glyph / 4);
+              g.drawRoundRect(cx - a, cy - a + o, glyph - o, glyph - o, r, r);
               Path2D back = new Path2D.Float();
               back.moveTo(cx - a + o, cy - a + o);
               back.lineTo(cx - a + o, cy - a);
@@ -560,7 +602,7 @@ final class WindowDecorations {
               back.lineTo(cx + a - o, cy + a - o);
               g.draw(back);
             } else {
-              g.drawRect(cx - a, cy - a, glyph, glyph);
+              g.drawRoundRect(cx - a, cy - a, glyph, glyph, r, r);
             }
           }
           case CLOSE -> {
