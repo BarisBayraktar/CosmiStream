@@ -72,6 +72,24 @@ internal object Famelack {
         return out.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
 
+    /** "24 TV (1080p) [Geo-blocked]" / "24 TV" -> "24tv", to match channels across lists. */
+    fun nameKey(name: String): String =
+        name.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+    /**
+     * Famelack has no logos: borrow them from iptv-org's playlist of the same country, matching channels by name
+     * (about 70 % of a country's channels). Channels without a match keep no logo.
+     */
+    fun withLogos(channels: List<IptvChannel>, iptvOrg: List<IptvChannel>): List<IptvChannel> {
+        val logos = HashMap<String, String>()
+        for (c in iptvOrg) {
+            val logo = c.logo ?: continue
+            logos.putIfAbsent(nameKey(c.name), logo)
+        }
+        if (logos.isEmpty()) return channels
+        return channels.map { c -> if (c.logo != null) c else logos[nameKey(c.name)]?.let { c.copy(logo = it) } ?: c }
+    }
+
     private val languageNames = HashMap<String, String>()
 
     /** ISO 639-2 "tur" -> "Turkish". */

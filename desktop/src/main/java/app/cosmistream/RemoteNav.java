@@ -48,6 +48,8 @@ final class RemoteNav {
   private final java.util.function.Supplier<Component> sidebarRef;
   private Component target;
   private boolean ringVisible;
+  /** Where the ring is drawn now (layered-pane coordinates); it glides toward the target's bounds. */
+  private Rectangle shown;
   private final Ring ring = new Ring();
 
   private RemoteNav(JFrame frame, BooleanSupplier enabled, BooleanSupplier suspended,
@@ -71,8 +73,9 @@ final class RemoteNav {
     Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
       if (e.getID() == MouseEvent.MOUSE_MOVED && nav.ringVisible) nav.hideRing();
     }, AWTEvent.MOUSE_MOTION_EVENT_MASK);
-    // Follow scrolling and animations of the focused card.
-    new Timer(150, e -> { if (nav.ringVisible) nav.ring.repaint(); }).start();
+    // Follow scrolling and animations of the focused card at 60 fps, gliding from card to card (it used to catch up
+    // every 150 ms, so it stuttered behind the content while scrolling).
+    new Timer(16, e -> nav.followTarget()).start();
     return nav;
   }
 
@@ -218,7 +221,7 @@ final class RemoteNav {
 
   private void select(Component c) {
     target = c;
-    if (c instanceof JComponent jc) jc.scrollRectToVisible(new Rectangle(0, 0, jc.getWidth(), jc.getHeight()));
+    if (c instanceof JComponent jc) smoothScrollTo(jc);
     if (c instanceof JTextComponent) c.requestFocusInWindow();
     else if (KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() instanceof JTextComponent) {
       frame.getRootPane().requestFocusInWindow(); // leave the text field so the next keys navigate
@@ -278,7 +281,30 @@ final class RemoteNav {
     return false; // let the page (e.g. a player or a dialog) handle Escape itself
   }
 
+  // ---------- Smooth scrolling ----------
+
+  /** Scrolls [c] into view with the shared glide (Theme.smoothScrollRectToVisible). */
+  private void smoothScrollTo(JComponent c) {
+    Theme.smoothScrollRectToVisible(c, new Rectangle(0, 0, c.getWidth(), c.getHeight()));
+  }
+
   // ---------- Focus ring ----------
+
+  /** Moves the drawn ring toward the target's current bounds; repaints only when it moved. */
+  private void followTarget() {
+    if (!ringVisible || target == null || !target.isShowing()) return;
+    Rectangle want = bounds(target);
+    if (shown == null) { shown = want; ring.repaint(); return; }
+    if (shown.equals(want)) return;
+    double k = 0.38;
+    Rectangle next = new Rectangle(
+        (int) Math.round(shown.x + (want.x - shown.x) * k), (int) Math.round(shown.y + (want.y - shown.y) * k),
+        (int) Math.round(shown.width + (want.width - shown.width) * k), (int) Math.round(shown.height + (want.height - shown.height) * k));
+    if (Math.abs(next.x - want.x) <= 1 && Math.abs(next.y - want.y) <= 1
+        && Math.abs(next.width - want.width) <= 1 && Math.abs(next.height - want.height) <= 1) next = want;
+    shown = next;
+    ring.repaint();
+  }
 
   private void showRing() {
     ringVisible = true;
@@ -288,6 +314,7 @@ final class RemoteNav {
 
   private void hideRing() {
     ringVisible = false;
+    shown = null; // the next arrow key starts the ring on its card, not gliding in from the old one
     ring.repaint();
   }
 
@@ -299,7 +326,7 @@ final class RemoteNav {
 
     @Override protected void paintComponent(Graphics g) {
       if (!ringVisible || target == null || !target.isShowing()) return;
-      Rectangle r = RemoteNav.this.bounds(target);
+      Rectangle r = shown != null ? shown : RemoteNav.this.bounds(target);
       // Clip to the scroll viewport the card is in, so a half-hidden card's ring doesn't float over the header.
       Component vp = SwingUtilities.getAncestorOfClass(javax.swing.JViewport.class, target);
       Rectangle clip = vp == null ? null : SwingUtilities.convertRectangle(vp.getParent(), vp.getBounds(), frame.getLayeredPane());
@@ -310,12 +337,10 @@ final class RemoteNav {
         g2.clip(clip);
       }
       int arc = Math.min(Theme.s(18), Math.min(r.width, r.height));
-      g2.setStroke(new BasicStroke(Theme.s(3)));
+      // A thin ring in the theme's accent (maroon in Cosmic Epoch), no glow, as on the TV apps.
+      g2.setStroke(new BasicStroke(Theme.s(2)));
       g2.setColor(Theme.GOLD);
       g2.drawRoundRect(r.x - 3, r.y - 3, r.width + 5, r.height + 5, arc, arc);
-      g2.setStroke(new BasicStroke(1f));
-      g2.setColor(new Color(255, 255, 255, 120));
-      g2.drawRoundRect(r.x - 6, r.y - 6, r.width + 11, r.height + 11, arc + 4, arc + 4);
       g2.dispose();
     }
   }

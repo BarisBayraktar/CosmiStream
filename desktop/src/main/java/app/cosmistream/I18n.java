@@ -365,6 +365,8 @@ final class I18n {
         "Address to enter on the TV", "TV'ye girilecek adres",
         "Pairing PIN", "Eşleştirme PIN'i",
         "New PIN", "Yeni PIN",
+        "Type one of these into the TV app's Settings \u2192 Streaming", "Bunlardan birini TV uygulamasında Ayarlar \u2192 Yayın'a yazın",
+        "Enter it on the TV after the address", "Adresten sonra TV'de girin",
         "Audio & Subtitles", "Ses ve Altyazılar",
         "Audio and subtitle languages, and online subtitles from Stremio add-ons", "Ses ve altyazı dilleri, Stremio eklentilerinden çevrimiçi altyazılar",
         "Preferred Subtitle Languages", "Tercih edilen altyazı dilleri",

@@ -53,6 +53,16 @@ internal class ImageLoader(
 
     fun clearFailures() = failed.clear()
 
+    /** Releases cached bitmaps under memory pressure (important on low-RAM Android TV boxes). */
+    @Suppress("DEPRECATION")
+    fun trimMemory(level: Int) {
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> cache.evictAll()
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(cache.maxSize() / 2)
+        }
+    }
+
     /** Loads [url]; [onResult] gets the bitmap, or null on failure. May call back synchronously on a cache hit. */
     fun load(url: String, reqW: Int, reqH: Int, onResult: (Bitmap?) -> Unit) {
         val k = key(url, reqW)

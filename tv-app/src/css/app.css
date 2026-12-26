@@ -17,7 +17,7 @@
   --dim: #5E6A85;
   --danger: #EB5C6C;
   --ok: #38C98E;
-  --ring: 0 0 0 0.2rem var(--gold), 0 0 1.4rem rgba(212, 163, 83, 0.55);
+  --ring: 0 0 0 0.1rem var(--gold);
 }
 
 * { box-sizing: border-box; }
@@ -55,14 +55,14 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .brand { display: flex; align-items: center; margin-right: 2.5rem; }
 .brand-logo { width: 2.4rem; height: 2.4rem; margin-right: 0.7rem; }
 .brand-name { font-size: 1.3rem; font-weight: bold; letter-spacing: 0.04rem; color: var(--gold-bright); }
-.tabs { display: flex; }
+.tabs { display: flex; flex: 1 1 auto; align-items: center; }
 .tab {
   font-size: 1.05rem; color: var(--muted); padding: 0.45rem 1.2rem; margin-right: 0.5rem; border-radius: 2rem;
   transition: background-color 0.12s, color 0.12s;
 }
 .tab.active { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 .tab.focused { color: #10131C; background: var(--gold); }
-.server-status { margin-left: auto; font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; }
+.server-status { margin-left: 1.2rem; font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; }
 .server-status.on::before {
   content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--ok); margin-right: 0.5rem;
 }
@@ -303,7 +303,25 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 
 /* ---- settings ------------------------------------------------------------------------------------------- */
 
-.settings { position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 5.5rem 3rem 4rem; }
+/* Starts below the top bar (4.4rem), so scrolled content is cut there instead of sliding under the tabs. */
+/* Menu of pages on the left (like the Android and PC apps); the chosen page scrolls on the right. Both start below
+   the top bar (4.4rem), so scrolled content is cut there instead of sliding under the tabs. */
+.set-menu {
+  position: absolute; top: 4.4rem; left: 0; bottom: 0; width: 16rem; padding: 1.4rem 1.2rem 0 3rem;
+  border-right: 0.08rem solid rgba(255, 255, 255, 0.07);
+}
+.set-menu-item {
+  font-size: 1.1rem; color: var(--muted); padding: 0.7rem 1rem; margin-bottom: 0.3rem; border-radius: 0.5rem;
+  border: 0.1rem solid transparent; transition: background-color 0.12s, color 0.12s;
+}
+.set-menu-item.active { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.set-menu-item.focused { color: var(--text); border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
+body.theme-light .set-menu { border-right-color: rgba(14, 22, 41, 0.1); }
+body.theme-light .set-menu-item.active, body.theme-light .set-menu-item.focused { background: rgba(14, 22, 41, 0.06); }
+.settings {
+  position: absolute; top: 4.4rem; left: 16rem; right: 0; bottom: 0; padding: 1.4rem 3rem 4rem 2.6rem; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.1rem); mask-image: linear-gradient(to bottom, transparent 0, #000 1.1rem);
+}
 .set-section { margin-bottom: 2.2rem; max-width: 80rem; }
 .set-title { font-size: 1.4rem; color: var(--gold-bright); margin-bottom: 0.4rem; }
 .set-hint { font-size: 0.92rem; color: var(--muted); margin-bottom: 0.8rem; line-height: 1.4; max-width: 64rem; }
@@ -368,3 +386,151 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .pin-pad .osk-key.ok { background: var(--gold); color: #10131C; }
 .set-line .text-input.pin-input { width: 12rem; letter-spacing: 0.3rem; }
 .sources-status .spinner { display: inline-block; width: 1rem; height: 1rem; border-width: 0.18rem; vertical-align: middle; margin-right: 0.5rem; }
+
+/* ---- topbar profile pill ------------------------------------------------------------------------------- */
+
+/* The profile sits apart from the tabs, at the right of the bar, as a chip. */
+.tab.profile-pill {
+  display: flex; align-items: center; padding: 0.3rem 1.05rem 0.3rem 0.35rem; margin: 0 0 0 auto;
+  background: rgba(255, 255, 255, 0.06); border: 0.1rem solid rgba(255, 255, 255, 0.1); color: var(--text);
+}
+.tab.profile-pill.focused { border-color: transparent; }
+body.theme-light .tab.profile-pill { background: rgba(14, 22, 41, 0.06); border-color: rgba(14, 22, 41, 0.12); }
+.profile-pill-dot {
+  width: 1.6rem; height: 1.6rem; border-radius: 50%; margin-right: 0.55rem; font-size: 0.85rem; font-weight: bold;
+  background: var(--gold); color: #10131C; display: flex; align-items: center; justify-content: center;
+}
+.tab.profile-pill.focused .profile-pill-dot:not(.has-avatar) { background: #10131C; color: var(--gold); }
+.profile-pill-dot.has-avatar { overflow: hidden; }
+
+/* ---- profile / welcome screen -------------------------------------------------------------------------- */
+
+.profiles-screen { background: var(--bg); }
+.profile-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+.profile-ui {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 2;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 2.2rem 3.4rem 2.4rem;
+}
+.profile-top { display: flex; align-items: center; justify-content: space-between; }
+.profile-brand { display: flex; align-items: center; }
+.profile-top-actions { display: flex; align-items: center; }
+.profile-top-actions .btn { margin: 0 0 0 0.8rem; }
+.profile-center { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.profile-heading { font-size: 2.5rem; font-weight: bold; color: var(--text); margin-bottom: 0.5rem; }
+.profile-hint { font-size: 1.05rem; color: var(--muted); margin-bottom: 2.6rem; }
+.profile-row { display: flex; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+.profile-tile { display: flex; flex-direction: column; align-items: center; width: 9.2rem; margin: 0 1.2rem 1rem; }
+.profile-avatar {
+  position: relative; width: 7.4rem; height: 7.4rem; border-radius: 2.1rem;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0.7rem 2rem rgba(0, 0, 0, 0.38);
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+.profile-avatar.current { box-shadow: 0 0 0 0.16rem var(--gold), 0 0.7rem 2rem rgba(0, 0, 0, 0.38); }
+.profile-initial { font-size: 3rem; font-weight: bold; color: #FFFFFF; }
+.profile-edit-badge {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 2.1rem;
+  background: rgba(0, 0, 0, 0.52); color: #FFFFFF; font-size: 2rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.profile-avatar.add-avatar {
+  background: rgba(255, 255, 255, 0.08); border: 0.14rem dashed var(--muted); box-shadow: none;
+}
+body.theme-light .profile-avatar.add-avatar { background: rgba(14, 22, 41, 0.06); }
+.profile-plus { font-size: 2.8rem; color: var(--muted); line-height: 1; }
+.profile-name {
+  margin-top: 0.85rem; font-size: 1.05rem; color: var(--muted); max-width: 8.8rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.profile-tile.focused .profile-avatar { transform: scale(1.09); box-shadow: var(--ring); }
+.profile-tile.focused .profile-name { color: var(--text); font-weight: bold; }
+.profile-tile.focused .profile-plus { color: var(--text); }
+.profile-foot { text-align: center; font-size: 0.88rem; color: var(--dim); }
+.profile-modal .text-input { margin: 0.9rem 0 1.2rem; }
+.profile-modal-actions { display: flex; flex-wrap: wrap; }
+.btn.danger { background: rgba(235, 92, 108, 0.24); color: #FFB4BC; }
+.btn.danger.focused { background: var(--danger); color: #FFFFFF; }
+
+/* ---- settings profile background picker ---------------------------------------------------------------- */
+
+.bg-cat { margin-bottom: 1rem; }
+.bg-cat-title { font-size: 0.92rem; font-weight: bold; color: var(--muted); margin: 0.4rem 0 0.55rem; }
+.bg-grid { display: flex; flex-wrap: wrap; }
+.bg-tile {
+  box-sizing: border-box; width: 11.6rem; margin: 0 0.8rem 0.8rem 0; /* six to a row beside the menu */ padding: 0.45rem; border-radius: 0.6rem;
+  background: var(--surface); border: 0.14rem solid transparent;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+}
+.bg-tile.active { border-color: var(--gold); }
+.bg-tile.focused { transform: scale(1.04); box-shadow: var(--ring); border-color: var(--gold-bright); }
+.bg-thumb { display: block; width: 100%; height: 6rem; border-radius: 0.35rem; background: var(--bg); }
+.bg-tile-foot { display: flex; align-items: center; padding: 0.45rem 0.2rem 0.1rem; }
+.bg-tile-label { flex: 1 1 auto; font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bg-tile.active .bg-tile-label, .bg-tile.focused .bg-tile-label { color: var(--text); font-weight: bold; }
+.bg-tile-check { color: var(--gold-bright); font-size: 0.9rem; font-weight: bold; margin-left: 0.4rem; }
+
+/* ---- light theme topbar readability -------------------------------------------------------------------- */
+
+body.theme-light #topbar { background: linear-gradient(to bottom, rgba(250, 246, 236, 0.95), rgba(250, 246, 236, 0)); }
+body.theme-light .tab.active { background: rgba(14, 22, 41, 0.08); }
+body.theme-light .btn, body.theme-light .chip { background: rgba(14, 22, 41, 0.08); }
+
+/* ---- browse tabs: Live TV, empty Library ---------------------------------------------------------------- */
+
+.browse-empty { font-size: 1.15rem; color: var(--muted); padding: 2rem 3rem; max-width: 52rem; line-height: 1.5; }
+.livetv { position: absolute; top: 4.4rem; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; }
+.live-head { display: flex; align-items: center; padding: 1.2rem 3rem 0.6rem; }
+.live-head .btn { margin: 0 1.4rem 0 0; }
+.live-status { font-size: 0.95rem; color: var(--muted); }
+.live-scroll { flex: 1 1 auto; overflow: hidden; padding: 0.8rem 3rem 3rem; }
+.live-grid { display: flex; flex-wrap: wrap; }
+.live-tile {
+  box-sizing: border-box; width: 13rem; height: 10.5rem; margin: 0 1rem 1rem 0; padding: 0.9rem; border-radius: 0.6rem;
+  background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.live-tile.focused { transform: scale(1.06); box-shadow: var(--ring); }
+.live-logo {
+  width: 7rem; height: 4.6rem; display: flex; align-items: center; justify-content: center; margin-bottom: 0.6rem;
+  font-size: 2rem; font-weight: bold; color: var(--gold);
+}
+.live-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.live-name { font-size: 0.95rem; color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.live-group { font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Seven tabs and the profile chip fit a 1280 px wide TV too. */
+.tab { padding: 0.45rem 1rem; margin-right: 0.25rem; }
+.home.is-empty .hero { display: none; }
+.home.is-empty .home-rows { top: 4.4rem; }
+
+/* Wide (16:9) cards: Theater and the free documentary / cartoon sites. */
+.card.wide { width: 16rem; }
+.card.wide .poster { width: 16rem; height: 9rem; }
+.card.wide .card-title, .card.wide .card-sub { max-width: 16rem; }
+.web-note { font-size: 1.05rem; color: var(--muted); padding: 2rem 3rem; max-width: 56rem; line-height: 1.5; }
+.web-grid { display: flex; flex-wrap: wrap; }
+.web-grid .card { margin: 0 1.1rem 1.4rem 0; }
+.webfolder { position: absolute; top: 4.4rem; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; }
+.webfolder-title { font-size: 1.6rem; color: var(--text); padding: 1.2rem 3rem 0.6rem; }
+.webfolder-scroll { flex: 1 1 auto; overflow: hidden; padding: 0.6rem 3rem 3rem; }
+
+/* ---- profile avatars ------------------------------------------------------------------------------------ */
+
+.profile-face { display: block; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; }
+.avatar-label { font-size: 0.95rem; color: var(--muted); margin: 1rem 0 0.5rem; }
+.avatar-grid { display: flex; flex-wrap: wrap; max-width: 40rem; }
+.avatar-pick {
+  width: 4.2rem; height: 4.2rem; margin: 0 0.6rem 0.6rem 0; border-radius: 1rem; border: 0.14rem solid transparent;
+  padding: 0.18rem; box-sizing: border-box; transition: transform 0.12s;
+}
+.avatar-pick.selected { border-color: var(--gold); }
+.avatar-pick.focused { transform: scale(1.1); box-shadow: var(--ring); }
+.avatar-face {
+  width: 100%; height: 100%; border-radius: 0.8rem; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box;
+}
+.avatar-face.letter { background: rgba(255, 255, 255, 0.1); color: var(--text); font-size: 1.6rem; font-weight: bold; }
+
+/* Player: an on-screen Back (top bar, and under the spinner while a stream starts). */
+.pbtn.player-back { display: inline-block; font-size: 1rem; padding: 0.5rem 1.1rem; margin-bottom: 0.9rem; }
+.player-loading-actions { margin-top: 1.6rem; pointer-events: auto; }
+.player-loading-actions .btn { margin: 0; }

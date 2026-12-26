@@ -68,6 +68,14 @@
           function () { openSources(first); }, progress ? '' : 'primary'));
       }
 
+      var libMeta = { id: meta.id || params.id, type: type, name: meta.name, poster: meta.poster || params.poster,
+        background: meta.background, releaseInfo: meta.releaseInfo || meta.year, imdbRating: meta.imdbRating };
+      var libBtn = CS.ui.button(CS.t(CS.store.inLibrary(libMeta.id) ? 'In Library ✓' : 'Add to Library'), function () {
+        var on = CS.store.toggleLibrary(libMeta);
+        libBtn.textContent = CS.t(on ? 'In Library ✓' : 'Add to Library');
+      });
+      actions.appendChild(libBtn);
+
       var info = el('div.details-info', { 'data-scroll-anchor': '' }, [
         titleNode,
         el('div.details-facts', { text: facts.join('   ·   ') }),

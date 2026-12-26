@@ -3,10 +3,13 @@ package app.cosmistream.android.tv
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.core.content.res.ResourcesCompat
 import androidx.tvprovider.media.tv.PreviewChannel
 import androidx.tvprovider.media.tv.PreviewChannelHelper
 import androidx.tvprovider.media.tv.PreviewProgram
@@ -60,15 +63,26 @@ class HomeScreenPublisher(private val context: Context) {
             }
         }
 
-        val logo = runCatching { BitmapFactory.decodeResource(appContext.resources, R.mipmap.ic_launcher) }.getOrNull()
+        val logo = channelLogo()
+        if (logo == null) {
+            // PreviewChannelHelper.publishChannel rolls the channel back (IOException) when it has no logo.
+            Log.w(TAG, "No channel logo; launcher channels not published")
+            return
+        }
 
         for (spec in specs) {
+            // Nothing to show (an empty Library, no upcoming releases): the launcher would draw the channel as a big
+            // blank card with the app logo, so it isn't published, and a published one is removed until it has items.
+            if (spec.items.isEmpty()) {
+                byProvider[spec.providerId]?.let { runCatching { helper.deletePreviewChannel(it.id) } }
+                continue
+            }
             val channelBuilder = PreviewChannel.Builder()
                 .setDisplayName(spec.displayName)
                 .setDescription(spec.description)
                 .setAppLinkIntentUri(ownApp(Uri.parse(spec.appLinkUri)))
                 .setInternalProviderId(spec.providerId)
-            if (logo != null) channelBuilder.setLogo(logo)
+                .setLogo(logo)
             val channel = channelBuilder.build()
 
             val existing = byProvider[spec.providerId]
@@ -82,6 +96,8 @@ class HomeScreenPublisher(private val context: Context) {
                 val created = runCatching {
                     if (spec.isDefault) helper.publishDefaultChannel(channel)
                     else helper.publishChannel(channel)
+                }.onFailure { err ->
+                    Log.w(TAG, "Channel publish failed for ${spec.providerId}: ${err.message}")
                 }.getOrDefault(-1L)
                 if (created > 0L) {
                     runCatching { TvContractCompat.requestChannelBrowsable(appContext, created) }
@@ -123,6 +139,9 @@ class HomeScreenPublisher(private val context: Context) {
                         .setWeight(desired.size - idx)
                         .setIntentUri(resolveIntentUri(item))
                     item.description?.takeIf { it.isNotBlank() }?.let(builder::setDescription)
+                    // Live channels: the launcher plays the stream itself, muted, while the tile is focused.
+                    if (item.live) builder.setLive(true)
+                    safeHttpUri(item.previewVideo)?.let(builder::setPreviewVideoUri)
                     val posterUri = safeHttpUri(item.poster)
                     val wideUri = safeHttpUri(item.backdrop)
                     if (spec.preferWideArt) {
@@ -133,6 +152,12 @@ class HomeScreenPublisher(private val context: Context) {
                             }
                             posterUri != null -> {
                                 builder.setPosterArtUri(posterUri)
+                                builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
+                            }
+                            else -> {
+                                // No logo (the built-in test channel, many M3U entries): the app's TV banner, not a
+                                // blank grey tile.
+                                builder.setPosterArtUri(bannerUri())
                                 builder.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
                             }
                         }
@@ -155,6 +180,22 @@ class HomeScreenPublisher(private val context: Context) {
             }
         }
     }
+
+    /**
+     * The app icon as a bitmap for the channel logo. R.mipmap.ic_launcher is an <adaptive-icon> on API 26+, which
+     * BitmapFactory cannot decode (it returns null), so the drawable is drawn onto a bitmap instead.
+     */
+    private fun channelLogo(): Bitmap? = runCatching {
+        // The launcher icon the user picked (Settings → Themes → App icon), so channels match the app tile.
+        val icon = app.cosmistream.android.AppIcons.shownStyle(appContext).iconRes
+        BitmapFactory.decodeResource(appContext.resources, icon)
+            ?: ResourcesCompat.getDrawable(appContext.resources, icon, appContext.theme)?.let { d ->
+                Bitmap.createBitmap(LOGO_SIZE, LOGO_SIZE, Bitmap.Config.ARGB_8888).also { bmp ->
+                    d.setBounds(0, 0, LOGO_SIZE, LOGO_SIZE)
+                    d.draw(Canvas(bmp))
+                }
+            }
+    }.getOrNull()
 
     fun publishProgram(channelId: Long, item: TvHomeItem): Long {
         if (!isTvHomeSupported()) return -1L
@@ -302,6 +343,14 @@ class HomeScreenPublisher(private val context: Context) {
             .build()
     }
 
+    /** The app's TV banner as a resource URI the launcher can load (tile art when a program has none). */
+    private fun bannerUri(): Uri = Uri.Builder()
+        .scheme(android.content.ContentResolver.SCHEME_ANDROID_RESOURCE)
+        .authority(appContext.packageName)
+        .appendPath("drawable")
+        .appendPath(appContext.resources.getResourceEntryName(app.cosmistream.android.AppIcons.shownStyle(appContext).bannerRes))
+        .build()
+
     private fun safeHttpUri(raw: String?): Uri? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val uri = Uri.parse(trimmed)
@@ -314,6 +363,7 @@ class HomeScreenPublisher(private val context: Context) {
         private const val LEGACY_HOME_CHANNEL_ID = "cosmistream_home_channel"
         private const val MAX_WATCH_NEXT = 15
         private const val MAX_CHANNEL_PROGRAMS = 20
+        private const val LOGO_SIZE = 256
     }
 }
 
@@ -341,5 +391,8 @@ data class TvHomeItem(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val updatedMs: Long = 0L,
-    val intentUri: String? = null
+    val intentUri: String? = null,
+    /** A stream the launcher plays muted while the tile is focused (live channels). */
+    val previewVideo: String? = null,
+    val live: Boolean = false
 )

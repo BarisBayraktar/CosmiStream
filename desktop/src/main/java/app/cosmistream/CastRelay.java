@@ -110,6 +110,9 @@ final class CastRelay implements Closeable {
 
   /** The local interface address the OS would use to reach {@code host} (no packet is sent). */
   static InetAddress localAddressFor(String host) throws IOException {
+    // A client on this PC (the TV app opened in a browser here, for testing) reaches the relay over loopback.
+    InetAddress target = InetAddress.getByName(host);
+    if (target.isLoopbackAddress()) return InetAddress.getLoopbackAddress();
     try (DatagramSocket s = new DatagramSocket()) {
       s.connect(InetAddress.getByName(host), 9);
       InetAddress a = s.getLocalAddress();

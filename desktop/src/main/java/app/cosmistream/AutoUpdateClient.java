@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.6.8";
+  static final String CURRENT_VERSION = "0.6.9";
   static final String RELEASES_API_URL =
       // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
       // tag_name and asset URLs in the response all belong to that one release.
@@ -606,6 +606,34 @@ final class AutoUpdateClient {
     return ps.toString();
   }
 
+  /**
+   * Windows PowerShell by its full path: a bare "powershell.exe" fails (CreateProcess error=2) when the app was
+   * started with a PATH that lacks System32\\WindowsPowerShell, as some launchers and VMs do. PowerShell 7 (pwsh)
+   * is the fallback.
+   */
+  static String windowsPowerShell() throws IOException {
+    for (String var : new String[]{"SystemRoot", "windir"}) {
+      String root = System.getenv(var);
+      if (root == null || root.isBlank()) continue;
+      for (String sub : new String[]{"System32", "Sysnative"}) {
+        Path ps = Path.of(root, sub, "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (Files.isRegularFile(ps)) return ps.toString();
+      }
+    }
+    Path def = Path.of("C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    if (Files.isRegularFile(def)) return def.toString();
+    String onPath = Platform.which("powershell.exe");
+    if (onPath != null) return onPath;
+    for (String pf : new String[]{System.getenv("ProgramFiles"), "C:\\Program Files"}) {
+      if (pf == null) continue;
+      Path pwsh = Path.of(pf, "PowerShell", "7", "pwsh.exe");
+      if (Files.isRegularFile(pwsh)) return pwsh.toString();
+    }
+    String pwsh = Platform.which("pwsh.exe");
+    if (pwsh != null) return pwsh;
+    throw new IOException("PowerShell wasn't found on this PC; install the update by running the downloaded installer");
+  }
+
   private static void startWindowsInstaller(PackageMode mode, Path download) throws IOException {
     Path root = windowsAppRoot();
     if (root == null) throw new IOException("CosmiStream's install folder wasn't found");
@@ -618,7 +646,7 @@ final class AutoUpdateClient {
     System.arraycopy(bom, 0, all, 0, bom.length);
     System.arraycopy(body, 0, all, bom.length, body.length);
     Files.write(script, all);
-    new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+    new ProcessBuilder(windowsPowerShell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
         "-File", script.toString())
         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
         .redirectError(ProcessBuilder.Redirect.DISCARD)

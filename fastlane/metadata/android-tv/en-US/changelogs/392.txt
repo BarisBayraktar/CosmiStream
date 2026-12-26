@@ -1,0 +1,7 @@
+- New Home: leanback rows that draw only what's on screen; Back returns where you were
+- Faster on weak boxes: lighter player start, buffers sized to RAM, no software VP9/AV1
+- mpv works again on 32-bit ARM TVs
+- YouTube and trailers in the main player; Trending and OK.ru work again
+- Launcher channels show again; empty ones hidden
+- Remote fixes: search boxes, Settings, Live TV, side rail
+- Tidier Discover and Library filters

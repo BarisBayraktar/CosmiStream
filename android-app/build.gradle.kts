@@ -6,7 +6,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 38
+val baseVersionCode = 39
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -26,7 +26,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.6.8"
+        versionName = "0.6.9"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -211,3 +211,25 @@ dependencies {
     testImplementation("org.json:json:20240303")
     // Live-service checks (YouTube / iptv-org / Pluto TV) are skipped unless COSMISTREAM_LIVE_TESTS=1 is set.
 }
+
+// libc++_shared.so: libmpv and libvlc-all both ship one and only one is packaged per ABI (pickFirsts above). libVLC's
+// armeabi-v7a / x86 copies are older and lack std::to_chars(float), which libmpv needs, so libmpv failed to load
+// ("cannot locate symbol _ZNSt6__ndk18to_charsEPcS0_f") on 32-bit ARM TVs and x86 boxes and every file fell back
+// to libVLC. libmpv's copy has every libc++ symbol libVLC uses (checked for all four ABIs), so it is extracted from
+// the libmpv AAR into this module's own jniLibs, which are merged before the dependencies' and win pickFirsts.
+val mpvLibcxxDir = layout.buildDirectory.dir("generated/mpv-libcxx")
+val extractMpvLibcxx = tasks.register<Copy>("extractMpvLibcxx") {
+    // libmpv's unpacked jni folder, as resolved for the app itself (no extra download; works offline).
+    val jni = configurations.named("mobileReleaseRuntimeClasspath").map { cfg ->
+        cfg.incoming.artifactView {
+            attributes.attribute(Attribute.of("artifactType", String::class.java), "android-jni")
+            componentFilter { it is ModuleComponentIdentifier && it.group == "dev.jdtech.mpv" && it.module == "libmpv" }
+        }.files
+    }
+    from(jni) { include("*/libc++_shared.so") }
+    includeEmptyDirs = false
+    into(mpvLibcxxDir)
+}
+android { sourceSets["main"].jniLibs.srcDir(mpvLibcxxDir) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") || it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
+    .configureEach { dependsOn(extractMpvLibcxx) }

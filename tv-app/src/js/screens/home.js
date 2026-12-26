@@ -57,8 +57,9 @@
         var sub = p.type === 'series' && CS.has(p.season) ? CS.episodeCode(p.season, p.episode) + ' · ' + CS.formatTime(p.t)
           : CS.t('{time} left', { time: CS.formatTime(Math.max(0, p.d - p.t)) });
         return CS.ui.posterCard(meta, function () {
+          if (CS.webResume(p)) return;
           CS.app.push('details', { type: p.type, id: p.metaId, name: p.name, poster: p.poster, season: p.season, episode: p.episode });
-        }, showHero, { progress: p.d ? p.t / p.d : 0, subtitle: sub });
+        }, showHero, { progress: p.d ? p.t / p.d : 0, subtitle: sub, wide: p.type === 'web' });
       }));
     }
 

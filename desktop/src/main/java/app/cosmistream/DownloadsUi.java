@@ -311,7 +311,7 @@ final class DownloadsUi {
     row.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) {
         restyle.run();
-        row.scrollRectToVisible(new Rectangle(0, -8, row.getWidth(), row.getHeight() + 16));
+        Theme.smoothScrollRectToVisible(row, new Rectangle(0, -8, row.getWidth(), row.getHeight() + 16));
       }
       @Override public void focusLost(java.awt.event.FocusEvent e) { restyle.run(); }
     });
@@ -665,7 +665,7 @@ final class DownloadsUi {
     card.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) {
         card.repaint();
-        card.scrollRectToVisible(new Rectangle(0, 0, card.getWidth(), card.getHeight()));
+        Theme.smoothScrollRectToVisible(card, new Rectangle(0, 0, card.getWidth(), card.getHeight()));
       }
       @Override public void focusLost(java.awt.event.FocusEvent e) { card.repaint(); }
     });

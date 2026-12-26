@@ -12,15 +12,25 @@
     return /\.m3u8($|\?|#)/i.test(url || '') || /mpegurl/i.test(mime || '');
   }
 
+  function nativeHlsSupported() {
+    try { return !!document.createElement('video').canPlayType('application/vnd.apple.mpegurl'); } catch (e) { return false; }
+  }
+
   /** Turns a source descriptor into {url, mime, subtitles}. */
-  async function resolve(source) {
+  async function resolve(source, onStatus) {
     if (!source) throw new Error(CS.t('No source'));
     if (source.kind === 'url') {
+      // A live HLS channel where this player has no built-in HLS (a PC browser): hls.js needs CORS, which most
+      // channel servers don't send, so it goes through CosmiStream on the PC when that is connected.
+      if (source.live && isHls(source.url, source.mime) && !nativeHlsSupported() && CS.api.server.isConnected()) {
+        try { var rel = await CS.api.server.relay(source.url); rel.viaPc = true; return rel; } catch (e) { /* try directly */ }
+      }
       return { url: source.url, mime: source.mime || '', subtitles: (source.subtitles || []).map(function (s) { return { lang: s.lang || '', url: s.url }; }) };
     }
     if (!(await CS.api.server.ready())) throw new Error(CS.t('Needs CosmiStream on your network'));
-    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx);
-    if (source.kind === 'server') return CS.api.server.play(source.id);
+    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus);
+    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus);
+    if (source.kind === 'web') return CS.api.server.web.play(source.webKind, source.url);
     throw new Error(CS.t('No source'));
   }
 
@@ -32,7 +42,11 @@
       text: isTorrent ? CS.t('Starting torrent… (this can take a minute)')
         : params.source && params.source.kind !== 'url' ? CS.t('Starting the stream on your CosmiStream…') : CS.t('Loading…')
     });
-    var loading = el('div.player-loading', null, [el('div.spinner'), loadingText]);
+    // Back on screen too (a mouse / Magic Remote, or a browser without a Back key), also while a torrent starts.
+    function leave() { saveProgress(true); CS.app.back(); }
+    var loadingBack = CS.ui.button(CS.t('Back'), leave);
+    var loading = el('div.player-loading', null, [el('div.spinner'), loadingText, el('div.player-loading-actions', null, [loadingBack])]);
+    var topBack = CS.ui.focusable(el('div.pbtn.player-back', { text: '\u2190 ' + CS.t('Back') }), leave);
     var errorBox = el('div.player-error');
 
     var title = el('div.player-title', { text: params.name || '' });
@@ -50,7 +64,7 @@
     var audioBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Audio') }), pickAudio);
     var subBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Subtitles') }), pickSubtitles);
     var ui = el('div.player-ui', null, [
-      el('div.player-top', null, [title, subtitleLine ? el('div.player-sub', { text: subtitleLine }) : null,
+      el('div.player-top', { 'data-group': 'player-top' }, [topBack, title, subtitleLine ? el('div.player-sub', { text: subtitleLine }) : null,
         params.sourceLabel ? el('div.player-source', { text: params.sourceLabel }) : null]),
       el('div.player-bottom', null, [
         el('div.bar-row', null, [timeCur, bar, timeDur]),
@@ -138,6 +152,7 @@
     // ---- progress --------------------------------------------------------------------------------------------
 
     function saveProgress(force) {
+      if (params.live) return; // live channels have no resume position
       var now = Date.now();
       if (!started || (!force && now - lastSave < 10000)) return;
       var d = duration();
@@ -335,9 +350,18 @@
           capLevelToPlayerSize: false };
         if (hdrTv !== null) hlsConfig.videoPreference = { preferHDR: hdrTv };
         hls = new Hls(hlsConfig);
+        var netErrors = 0;
         hls.on(Hls.Events.ERROR, function (ev, data) {
           if (!data || !data.fatal) return;
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
+          // Retry a network error a few times, then stop: a channel server that blocks browsers (no CORS) fails
+          // the same way forever, and the player sat on its spinner.
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && ++netErrors <= 3) { setTimeout(function () { if (hls) hls.startLoad(); }, 1500); return; }
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            fail(params.live && !r.viaPc
+              ? CS.t('This channel\'s server doesn\'t let browsers play it. Connect CosmiStream on your PC (Settings \u2192 Streaming) and it plays through the PC.')
+              : CS.t('The stream could not be played') + ' (' + (data.details || 'network') + ')');
+            return;
+          }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
           fail(CS.t('The stream could not be played') + ' (' + (data.details || 'hls') + ')');
         });
@@ -367,6 +391,7 @@
     video.addEventListener('playing', function () {
       if (!started) {
         started = true;
+        if (CS.nav.current() === loadingBack) CS.nav.focus(playBtn);
         showUI();
         autoSubtitle();
       }
@@ -403,7 +428,7 @@
     function start() {
       errorBox.style.display = 'none';
       loading.style.display = '';
-      resolve(params.source).then(function (r) {
+      resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); }).then(function (r) {
         if (!alive) return;
         resolved = r;
         addExternal(r.subtitles || [], 'CosmiStream');
@@ -458,7 +483,7 @@
     return {
       el: node,
       nav: false,
-      initialFocus: function () { return playBtn; },
+      initialFocus: function () { return started ? playBtn : loadingBack; },
       onKey: onKey,
       onBack: function () {
         if (uiVisible() && started && !video.paused && errorBox.style.display !== 'block') { node.classList.remove('ui-on'); return true; }

@@ -98,7 +98,8 @@ final class WindowsTitleBar {
     Files.createDirectories(dir);
     Path ps1 = dir.resolve("titlebar.ps1");
     Files.writeString(ps1, SCRIPT, StandardCharsets.US_ASCII);
-    String shell = Platform.which("powershell.exe") != null ? "powershell.exe" : "pwsh.exe";
+    String shell;
+    try { shell = AutoUpdateClient.windowsPowerShell(); } catch (java.io.IOException e) { shell = "powershell.exe"; }
     Process p = new ProcessBuilder(List.of(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
         "-WindowStyle", "Hidden", "-File", ps1.toString()))
         .redirectErrorStream(true)

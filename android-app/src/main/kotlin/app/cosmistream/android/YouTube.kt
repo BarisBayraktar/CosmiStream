@@ -314,6 +314,9 @@ internal object YouTube {
         val list = service.kioskList
         if (page == null) {
             val extractor = list.getExtractorById(id, null)
+            // KioskInfo.getInfo(extractor) reads an already fetched page (NewPipe's own getInfo(service, url) fetches
+            // first); without this every kiosk failed with "responseData is null".
+            extractor.fetchPage()
             val info = KioskInfo.getInfo(extractor)
             YtPage(items(info.relatedItems), info.nextPage.takeIf { info.hasNextPage() })
         } else {
@@ -416,6 +419,32 @@ internal object YouTube {
      */
     @Volatile var preferHdr = false
 
+    /**
+     * Codec family ("avc", "hevc", "vp9", "av1") → max height the device decodes in hardware, or null when unknown
+     * (JVM tests). Set by the Android side from [VideoDecoders]. Formats without a hardware decoder are skipped when a
+     * hardware-decodable one exists, so a box without VP9 / AV1 decoders plays H.264 (≤ 1080p) instead of
+     * software-decoding 1440p / 4K VP9.
+     */
+    @Volatile var hardwareDecoders: Map<String, Int>? = null
+
+    private fun codecFamily(codec: String?): String? {
+        val c = codec.orEmpty().lowercase(Locale.ROOT)
+        return when {
+            c.startsWith("avc") -> "avc"
+            c.startsWith("vp9") || c.startsWith("vp09") -> "vp9"
+            c.startsWith("av01") -> "av1"
+            c.startsWith("hev") || c.startsWith("hvc") -> "hevc"
+            else -> null
+        }
+    }
+
+    /** [s] can be decoded in hardware at its height (true when the decoder list is unknown). */
+    private fun hardwareOk(s: VideoStream): Boolean {
+        val hw = hardwareDecoders?.takeIf { it.isNotEmpty() } ?: return true
+        val max = hw[codecFamily(s.codec) ?: return true] ?: return false
+        return s.height <= max
+    }
+
     private fun codecRank(codec: String?): Int {
         val c = codec.orEmpty().lowercase(Locale.ROOT)
         return when {
@@ -439,7 +468,9 @@ internal object YouTube {
             return out
         }
         val audio = bestAudio(info.audioStreams.orEmpty(), info.languageInfo)
-        val videoOnly = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height > 0 }
+        val allVideoOnly = info.videoOnlyStreams.orEmpty().filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.height > 0 }
+        // Only hardware-decodable formats, unless that leaves nothing (then software decoding is better than no video).
+        val videoOnly = allVideoOnly.filter(::hardwareOk).ifEmpty { allVideoOnly }
         if (audio != null) {
             for ((height, group) in videoOnly.groupBy { it.height }.toSortedMap(compareByDescending { it })) {
                 val hdrFirst = preferHdr

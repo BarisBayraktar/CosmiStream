@@ -31,6 +31,8 @@ class ArtView(context: Context) : View(context) {
     private var topScrim = false
     private var leftScrim = false
     private var cornerRadiusPx = 0f
+    private var fallbackShadersDirty = true
+    private var scrimShadersDirty = true
 
     private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaintA = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -46,6 +48,7 @@ class ArtView(context: Context) : View(context) {
 
     /** Shows [bitmap] centre-cropped over the generated art (null returns to the generated art). */
     fun setImage(bitmap: Bitmap?, fadeIn: Boolean = false): ArtView {
+        if (bitmap === image && (!fadeIn || imagePaint.alpha == 255)) return this
         imageAnimator?.cancel()
         imageAnimator = null
         image = bitmap
@@ -81,25 +84,30 @@ class ArtView(context: Context) : View(context) {
     }
 
     fun setArt(top: Int, bottom: Int, seed: Int): ArtView {
+        if (this.topColor == top && this.bottomColor == bottom && this.seed == seed) return this
         this.topColor = top
         this.bottomColor = bottom
         this.seed = seed
-        rebuildShaders()
+        fallbackShadersDirty = true
         invalidate()
         return this
     }
 
     fun setFade(color: Int?, start: Float = 0.45f, topScrim: Boolean = false, leftScrim: Boolean = false): ArtView {
+        if (this.fadeColor == color && this.fadeStart == start && this.topScrim == topScrim && this.leftScrim == leftScrim) {
+            return this
+        }
         this.fadeColor = color
         this.fadeStart = start
         this.topScrim = topScrim
         this.leftScrim = leftScrim
-        rebuildShaders()
+        scrimShadersDirty = true
         invalidate()
         return this
     }
 
     fun setCornerRadius(px: Float): ArtView {
+        if (cornerRadiusPx == px && (px <= 0f || clipToOutline)) return this
         cornerRadiusPx = px
         if (px > 0f) {
             outlineProvider = object : ViewOutlineProvider() {
@@ -117,11 +125,13 @@ class ArtView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        rebuildShaders()
+        fallbackShadersDirty = true
+        scrimShadersDirty = true
         rebuildImageMatrix()
     }
 
-    private fun rebuildShaders() {
+    private fun ensureFallbackShaders() {
+        if (!fallbackShadersDirty) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
@@ -147,6 +157,14 @@ class ArtView(context: Context) : View(context) {
             intArrayOf(Color.TRANSPARENT, Color.argb(22, 255, 255, 255), Color.TRANSPARENT),
             floatArrayOf(0.3f, 0.5f, 0.7f), Shader.TileMode.CLAMP
         )
+        fallbackShadersDirty = false
+    }
+
+    private fun ensureScrimShaders() {
+        if (!scrimShadersDirty) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
         fadePaint.shader = fadeColor?.let {
             LinearGradient(
                 0f, h * fadeStart, 0f, h,
@@ -165,20 +183,31 @@ class ArtView(context: Context) : View(context) {
                 floatArrayOf(0f, 0.36f, 0.64f, 1f), Shader.TileMode.CLAMP
             )
         } else null
+        scrimShadersDirty = false
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        if (basePaint.shader == null) rebuildShaders()
-        canvas.drawRect(0f, 0f, w, h, basePaint)
-        canvas.drawRect(0f, 0f, w, h, glowPaintA)
-        canvas.drawRect(0f, 0f, w, h, glowPaintB)
-        canvas.drawRect(0f, 0f, w, h, streakPaint)
-        image?.let { canvas.drawBitmap(it, imageMatrix, imagePaint) }
-        if (leftScrimPaint.shader != null) canvas.drawRect(0f, 0f, w * 0.82f, h, leftScrimPaint)
-        if (scrimPaint.shader != null) canvas.drawRect(0f, 0f, w, h * 0.22f, scrimPaint)
-        if (fadePaint.shader != null) canvas.drawRect(0f, h * fadeStart, w, h, fadePaint)
+        if (w <= 0f || h <= 0f) return
+        val bmp = image
+        val opaqueCover = bmp != null && !bmp.isRecycled && imagePaint.alpha == 255 && !bmp.hasAlpha()
+        if (!opaqueCover) {
+            ensureFallbackShaders()
+            canvas.drawRect(0f, 0f, w, h, basePaint)
+            canvas.drawRect(0f, 0f, w, h, glowPaintA)
+            canvas.drawRect(0f, 0f, w, h, glowPaintB)
+            canvas.drawRect(0f, 0f, w, h, streakPaint)
+        }
+        if (bmp != null && !bmp.isRecycled) {
+            canvas.drawBitmap(bmp, imageMatrix, imagePaint)
+        }
+        if (fadeColor != null || topScrim || leftScrim) {
+            ensureScrimShaders()
+            if (leftScrimPaint.shader != null) canvas.drawRect(0f, 0f, w * 0.82f, h, leftScrimPaint)
+            if (scrimPaint.shader != null) canvas.drawRect(0f, 0f, w, h * 0.22f, scrimPaint)
+            if (fadePaint.shader != null) canvas.drawRect(0f, h * fadeStart, w, h, fadePaint)
+        }
     }
 
     override fun onDetachedFromWindow() {

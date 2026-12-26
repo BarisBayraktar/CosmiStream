@@ -12,23 +12,36 @@ import android.content.pm.PackageManager
  * a light theme, Cosmic Dark otherwise. Icons are made by packaging/android-icons/generate.py.
  */
 object AppIcons {
-    data class Style(val id: String, val label: String, val alias: String?, val iconRes: Int)
+    data class Style(val id: String, val label: String, val alias: String?, val iconRes: Int, val bannerRes: Int = 0)
 
     const val PREF = "app_icon"
 
     val STYLES = listOf(
         Style("auto", "Auto", null, R.mipmap.ic_launcher_dark),
-        Style("dark", "Cosmic Dark", "LauncherDark", R.mipmap.ic_launcher_dark),
-        Style("light", "Cosmic Light", "LauncherLight", R.mipmap.ic_launcher_light),
-        Style("gold", "Solar Gold", "LauncherGold", R.mipmap.ic_launcher_gold),
-        Style("crimson", "Red Giant", "LauncherCrimson", R.mipmap.ic_launcher_crimson),
-        Style("emerald", "Aurora Mint", "LauncherEmerald", R.mipmap.ic_launcher_emerald),
-        Style("oled", "Midnight OLED", "LauncherOled", R.mipmap.ic_launcher_oled),
-        Style("sakura", "Nebula Rose", "LauncherSakura", R.mipmap.ic_launcher_sakura),
+        Style("dark", "Cosmic Dark", "LauncherDark", R.mipmap.ic_launcher_dark, R.drawable.tv_banner_dark),
+        Style("light", "Cosmic Light", "LauncherLight", R.mipmap.ic_launcher_light, R.drawable.tv_banner_light),
+        Style("gold", "Solar Gold", "LauncherGold", R.mipmap.ic_launcher_gold, R.drawable.tv_banner_gold),
+        Style("crimson", "Red Giant", "LauncherCrimson", R.mipmap.ic_launcher_crimson, R.drawable.tv_banner_crimson),
+        Style("emerald", "Aurora Mint", "LauncherEmerald", R.mipmap.ic_launcher_emerald, R.drawable.tv_banner_emerald),
+        Style("oled", "Midnight OLED", "LauncherOled", R.mipmap.ic_launcher_oled, R.drawable.tv_banner_oled),
+        Style("sakura", "Nebula Rose", "LauncherSakura", R.mipmap.ic_launcher_sakura, R.drawable.tv_banner_sakura),
     )
 
     /** The chosen style id; Cosmic Dark (the icon before this setting existed) when never chosen. */
     fun chosen(ctx: Context): String = prefsOf(ctx).getString(PREF, "dark") ?: "dark"
+
+    /** The style the launcher shows now (recorded when it is switched); Cosmic Dark before any switch. */
+    fun shownStyle(ctx: Context): Style {
+        // Icons switched before this was recorded: the enabled launcher alias tells.
+        val id = prefsOf(ctx).getString(PREF_SHOWN, null) ?: runCatching {
+            val pm = ctx.packageManager
+            STYLES.firstOrNull { it.alias != null && it.id != "dark" &&
+                pm.getComponentEnabledSetting(component(ctx, it.alias)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }?.id
+        }.getOrNull() ?: "dark"
+        return STYLES.firstOrNull { it.id == id && it.alias != null } ?: STYLES.first { it.id == "dark" }
+    }
+
+    private const val PREF_SHOWN = "app_icon_shown"
 
     /** The style the launcher shows for [id] ("auto" resolved with the app theme). */
     fun effective(id: String, lightTheme: Boolean): String =
@@ -48,6 +61,7 @@ object AppIcons {
     /** Enables the alias of style [effectiveId] and disables the others; no-op when it is already the one shown. */
     private fun apply(ctx: Context, effectiveId: String): Boolean {
         val target = STYLES.firstOrNull { it.id == effectiveId && it.alias != null } ?: return false
+        prefsOf(ctx).edit().putString(PREF_SHOWN, target.id).apply()
         val pm = ctx.packageManager
         val wanted = component(ctx, target.alias!!)
         if (isEnabled(ctx, pm, wanted, default = target.id == "dark") &&

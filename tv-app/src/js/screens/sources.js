@@ -11,6 +11,15 @@
   var SEEDS_P = /👤\s*(\d+)/; // 👤 12
 
   /** A Stremio add-on stream as a list row. */
+  /** HEVC (x265) in a file name, and whether this player can decode it (TVs can; Firefox on a PC can't). */
+  var HEVC_P = /\b(x265|h\.?265|hevc)\b/i;
+  var canHevc = (function () {
+    try {
+      var v = document.createElement('video');
+      return !!(v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') || v.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"'));
+    } catch (e) { return true; }
+  })();
+
   function fromAddon(addon, st, index) {
     var name = String(st.name || addon.manifest.name || '');
     var title = String(st.title || st.description || '');
@@ -126,12 +135,14 @@
         it.disabled = it.unsupported || (it.needsServer && !connected());
         // Dolby Vision-only file on a TV without Dolby Vision (every Samsung): still playable, but listed last.
         it.wrongColours = CS.display.dvOnlyUnsupported(it.picture);
+        // HEVC where this player has no HEVC decoder (testing in a PC browser): would load and never play.
+        it.noHevc = !canHevc && HEVC_P.test((it.title || '') + ' ' + (it.details || ''));
       });
       // Preferred audio language first, playable before greyed-out; otherwise keep the add-ons' order.
       var pref = settings.audioLanguage;
       return out.map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
         var pa = pref && a.it.languages.indexOf(pref) >= 0 ? 0 : 1, pb = pref && b.it.languages.indexOf(pref) >= 0 ? 0 : 1;
-        var da = a.it.disabled ? 2 : a.it.wrongColours ? 1 : 0, db = b.it.disabled ? 2 : b.it.wrongColours ? 1 : 0;
+        var da = a.it.disabled ? 2 : a.it.wrongColours || a.it.noHevc ? 1 : 0, db = b.it.disabled ? 2 : b.it.wrongColours || b.it.noHevc ? 1 : 0;
         return da - db || pa - pb || a.i - b.i;
       }).map(function (x) { return x.it; });
     }
@@ -202,6 +213,7 @@
     function pictureBadge(it) {
       var p = it.picture;
       if (!p) return null;
+      if (it.noHevc) return el('span.badge.warn', { text: CS.t('HEVC: can\'t play in this browser') });
       if (it.wrongColours) return el('span.badge.warn', { text: CS.t('Dolby Vision only') });
       // A TV without Dolby Vision shows the HDR10 / HDR10+ base of a DV + HDR file.
       var noDv = CS.display.caps().dolbyVision === false;

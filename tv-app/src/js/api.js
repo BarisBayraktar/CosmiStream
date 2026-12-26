@@ -18,9 +18,9 @@
   }
 
   var cinemeta = {
-    /** Catalog items; genre optional ("Documentary"). */
-    catalog: function (type, genre) {
-      var url = CINEMETA + '/catalog/' + type + '/top' + (genre ? '/genre=' + encodeURIComponent(genre) : '') + '.json';
+    /** Catalog items; genre optional ("Documentary"); list "top" (default), "imdbRating" or "year". */
+    catalog: function (type, genre, list) {
+      var url = CINEMETA + '/catalog/' + type + '/' + (list || 'top') + (genre ? '/genre=' + encodeURIComponent(genre) : '') + '.json';
       return cached(url, function () {
         return CS.fetchJson(url).then(function (j) { return (j && j.metas) || []; });
       });
@@ -283,18 +283,114 @@
   // A torrent's first play can take ~90 s (metadata and the first pieces).
   var PLAY_TIMEOUT = 150000;
 
-  async function serverPlay(sourceId) {
-    return checkPlay(await serverGet('/api/play/' + encodeURIComponent(sourceId), PLAY_TIMEOUT));
+  /**
+   * Starting a stream on the PC can take minutes (a torrent finding peers): the PC answers {pending, status} and
+   * this asks again every 2 s, passing the status to onStatus, until the stream is ready (or 5 minutes pass).
+   */
+  async function pollStart(path, onStatus) {
+    var until = Date.now() + 300000;
+    for (;;) {
+      var j = await serverGet(path, PLAY_TIMEOUT); // an older CosmiStream answers only when the stream is ready
+      if (!j || !j.pending) return checkPlay(j);
+      if (onStatus && j.status) { try { onStatus(j.status); } catch (e) { /* ignore */ } }
+      if (Date.now() > until) throw new Error(CS.t('Starting the stream took too long') + (j.status ? ' (' + j.status + ')' : ''));
+      await new Promise(function (r) { setTimeout(r, 2000); });
+    }
   }
 
-  async function serverTorrent(infoHash, fileIdx) {
+  /**
+   * The audio formats this player decodes, as ffmpeg names ("aac,ac3,eac3"): CosmiStream on the PC converts other
+   * audio (DTS, TrueHD; EAC3 in a PC browser) to AAC instead of the video playing silently.
+   */
+  var audioCodecs = (function () {
+    var out = ['aac', 'mp3'];
+    try {
+      var v = document.createElement('video');
+      var test = { ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"', dts: 'audio/mp4; codecs="dtsc"',
+        opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"', vorbis: 'audio/webm; codecs="vorbis"' };
+      Object.keys(test).forEach(function (k) { if (v.canPlayType(test[k])) out.push(k); });
+    } catch (e) { /* keep the safe list */ }
+    return out.join(',');
+  })();
+
+  async function serverPlay(sourceId, onStatus) {
+    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs), onStatus);
+  }
+
+  /** Theater and the free documentary / cartoon sites, scraped by CosmiStream on the PC (/api/web/...). */
+  function webQuery(kind, url, extra) {
+    return 'kind=' + encodeURIComponent(kind) + (url ? '&url=' + encodeURIComponent(url) : '') + (extra || '');
+  }
+  var serverWeb = {
+    sections: async function (kind) {
+      var j = await serverGet('/api/web/sections?' + webQuery(kind), 60000);
+      return (j && Array.isArray(j.sections)) ? j.sections : [];
+    },
+    list: async function (kind, url) {
+      var j = await serverGet('/api/web/list?' + webQuery(kind, url), 90000);
+      return { items: (j && Array.isArray(j.items)) ? j.items : [], next: (j && j.next) || '' };
+    },
+    search: async function (kind, q) {
+      var j = await serverGet('/api/web/search?' + webQuery(kind, '', '&q=' + encodeURIComponent(q)), 60000);
+      return { items: (j && Array.isArray(j.items)) ? j.items : [], next: '' };
+    },
+    play: async function (kind, url) {
+      return checkPlay(await serverGet('/api/web/play?' + webQuery(kind, url), PLAY_TIMEOUT));
+    }
+  };
+
+  /** A live channel through the PC's relay (CORS + rewritten playlists) for players without built-in HLS. */
+  async function serverRelay(url) {
+    return checkPlay(await serverGet('/api/relay?url=' + encodeURIComponent(url), 30000));
+  }
+
+  async function serverTorrent(infoHash, fileIdx, onStatus) {
     var q = 'infoHash=' + encodeURIComponent(infoHash);
     if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
-    return checkPlay(await serverGet('/api/torrent?' + q, PLAY_TIMEOUT));
+    q += '&audio=' + encodeURIComponent(audioCodecs);
+    return pollStart('/api/torrent?' + q, onStatus);
   }
+
+  // ---- iptv-org: free, publicly listed live channels by country ------------------------------------------------
+
+  var IPTV = 'https://iptv-org.github.io';
+
+  /** #EXTINF lines -> [{name, group, logo, url}]; channels marked [Geo-blocked] / [Not 24/7] keep their label off. */
+  function parseM3u(text) {
+    var out = [], cur = null;
+    text.split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (line.indexOf('#EXTINF') === 0) {
+        var attr = function (k) { var m = line.match(new RegExp(k + '="([^"]*)"')); return m ? m[1] : ''; };
+        var name = line.substring(line.lastIndexOf(',') + 1).replace(/\s*\[[^\]]*\]/g, '').replace(/\s*\(\d{3,4}[pi]\)/g, '').trim();
+        cur = { name: name || attr('tvg-name'), group: (attr('group-title') || '').split(';')[0], logo: attr('tvg-logo') };
+      } else if (cur && /^https?:\/\//.test(line)) {
+        cur.url = line;
+        out.push(cur);
+        cur = null;
+      }
+    });
+    return out;
+  }
+
+  var iptv = {
+    countries: function () {
+      return cached(IPTV + '/api/countries.json', function () {
+        return CS.fetchJson(IPTV + '/api/countries.json').then(function (list) {
+          return (list || []).map(function (c) { return { code: c.code, name: c.name, flag: c.flag || '' }; })
+            .sort(function (a, b) { return a.name.localeCompare(b.name); });
+        });
+      });
+    },
+    channels: function (code) {
+      var url = IPTV + '/iptv/countries/' + String(code).toLowerCase() + '.m3u';
+      return cached(url, function () { return CS.fetchText(url, 15000).then(parseM3u); });
+    }
+  };
 
   CS.api = {
     cinemeta: cinemeta,
+    iptv: iptv,
     addons: {
       installed: installedAddons,
       add: addAddon,
@@ -318,6 +414,8 @@
       sources: serverSources,
       play: serverPlay,
       torrent: serverTorrent,
+      web: serverWeb,
+      relay: serverRelay,
       setPin: setPin,
       pin: function () { return CS.store.settings().serverPin || ''; },
       /** True when the server wants a PIN and none is saved, or the saved one was refused. */

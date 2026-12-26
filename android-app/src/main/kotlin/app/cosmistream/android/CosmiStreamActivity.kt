@@ -528,6 +528,35 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Every title seen so far by id (samples, catalogs, search, meta, persisted cache) so bare ids still resolve. */
     private val knownItems = HashMap<String, ShowItem>()
     private val metaInFlight = HashMap<String, MutableList<(ShowItem?, String?) -> Unit>>()
+    /** Stored metas checked against IMDb this session (see [verifyStoredMeta]). */
+    private val metaVerified: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
+    /**
+     * Details already stored for [item] (knownItems / the library cache) are shown as they are; once per session they
+     * are checked in the background against a fresh Cinemeta meta, which Cinemeta.meta checks against IMDb. A copy
+     * saved from a mislinked entry (another title's data under this IMDb id: saved before that check, restored from a
+     * backup / sync, or merged from a search listing, whose name and year are right) is dropped and [onMislinked]
+     * fetches the corrected details.
+     */
+    private fun verifyStoredMeta(item: ShowItem, onMislinked: () -> Unit) {
+        if (!item.metaLoaded || !item.hasImdbId || !metaVerified.add(item.id)) return
+        val stored = item
+        runNet {
+            val fresh = runCatching { Cinemeta.meta(if (stored.isSeries) "series" else "movie", stored.id, USER_AGENT) }.getOrNull()
+            if (fresh == null) {
+                metaVerified.remove(stored.id) // unreachable: try again next time
+                return@runNet
+            }
+            if (!fresh.imdbCorrected) return@runNet
+            // Already the corrected copy (no other title's plot, rating or runtime left): nothing to do.
+            if (stored.synopsis.isBlank() && stored.rating.isBlank() && stored.duration.isBlank()) return@runNet
+            mainHandler.post {
+                if (isDestroyed) return@post
+                if (knownItems[stored.id]?.metaLoaded == true) knownItems.remove(stored.id)
+                onMislinked()
+            }
+        }
+    }
     private val searchCache = LinkedHashMap<String, List<ShowItem>>()
     private val searchErrors = HashMap<String, String>()
     private var searchRunnable: Runnable? = null
@@ -643,6 +672,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             insets
         }
 
+        prefs.registerOnSharedPreferenceChangeListener(shellPrefsListener)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val action = backAction
@@ -668,6 +698,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         detailsLink?.let { openDetailsLink(it) }
         external?.let { handleExternalIntent(it) }
         traktCallback?.let { traktHandleCallback(it); intent.data = null }
+        playYouTubeFromIntent(intent)
 
         if (prefs.getBoolean("update_auto", true)) {
             checkForUpdates(interactive = false)
@@ -680,6 +711,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (playYouTubeFromIntent(intent)) return
         // A release notification or Android TV launcher channel tapped while the app is open.
         parseTvTabDeepLink(intent.data)?.let { tab ->
             activeTab = tab
@@ -719,7 +751,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         val want = pendingLiveTune ?: return false
         val list = playlistChannels.ifEmpty { builtInChannels }
         val idx = list.indexOfFirst { it.url == want }
-        if (idx < 0) return false
+        if (idx < 0) {
+            // A starred channel's launcher tile: tune it, zapping through the starred channels.
+            val favs = iptvFavourites()
+            val fi = favs.indexOfFirst { it.url == want }
+            if (fi < 0) return false
+            pendingLiveTune = null
+            val favEntries = favs.map { c -> LiveChannelEntry(c.cleanName, c.group.ifBlank { "Live TV" }, c.url, StreamExtras.forIptv(c)) }
+            openPlayer(favEntries[fi].name, favEntries[fi].group, favs[fi].url, null, extras = favEntries[fi].extras,
+                liveChannels = favEntries, liveIndex = fi) { renderShell() }
+            return true
+        }
         pendingLiveTune = null
         val entries = list.map { c ->
             LiveChannelEntry(c.name, c.group.ifBlank { "Live TV" }, c.url,
@@ -811,8 +853,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // The kept shell holds a whole screen of views and posters: let it go when memory is short.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && screenTag != TAG_SHELL) shellCache = null
+        images.trimMemory(level)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        prefs.unregisterOnSharedPreferenceChangeListener(shellPrefsListener)
+        shellCache = null
         // The radio keeps playing (its service owns it); only this activity's mini-player listener goes.
         radioBarListener?.let { RadioPlayer.removeListener(it) }
         radioBarListener = null
@@ -1190,7 +1241,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         val libMovies = libItems.filter { !it.isSeries }.take(20).map { it.toTvItem() }
         val libSeries = libItems.filter { it.isSeries }.take(20).map { it.toTvItem() }
 
-        val liveSource = playlistChannels.ifEmpty { builtInChannels }.take(20)
+        // Starred channels (iptv-org, Famelack, Pluto TV…) first, then the M3U playlist; the test channel only
+        // when there is neither. It used to show the playlist alone, so without one it never changed.
+        // needsHeaders: the launcher's preview player can't send a User-Agent / Referer, so such channels get no
+        // hover preview (the poster stays).
+        data class LiveTile(val name: String, val group: String, val url: String, val logo: String?, val needsHeaders: Boolean)
+        val favs = iptvFavourites()
+        val liveSource = (favs.map { LiveTile(it.cleanName, it.group, it.url, it.logo, it.userAgent != null || it.referrer != null) } +
+            playlistChannels.ifEmpty { if (favs.isEmpty()) builtInChannels else emptyList() }
+                .map { LiveTile(it.name, it.group, it.url, it.logo, it.userAgent != null || it.referrer != null) })
+            .distinctBy { it.url }.take(20)
         val liveTvItems = liveSource.mapIndexed { idx, ch ->
             app.cosmistream.android.tv.TvHomeItem(
                 id = "livetv:${ch.url.hashCode()}:$idx",
@@ -1200,7 +1260,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 backdrop = ch.logo,
                 type = androidx.tvprovider.media.tv.TvContractCompat.PreviewPrograms.TYPE_CHANNEL,
                 // The channel's stream URL identifies it, so tapping the tile tunes that channel (see tryTunePendingLiveChannel).
-                intentUri = "cosmistream://livetv?url=" + Uri.encode(ch.url)
+                intentUri = "cosmistream://livetv?url=" + Uri.encode(ch.url),
+                previewVideo = ch.url.takeIf { !ch.needsHeaders },
+                live = true
             )
         }
 
@@ -1530,8 +1592,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Converts Cinemeta data to a [ShowItem], keeping anything [base] knows that the meta lacks. */
     private fun showItemFrom(m: CinemetaMeta, base: ShowItem?, full: Boolean): ShowItem {
-        val year = Regex("""\d{4}""").find(m.releaseInfo)?.value?.toIntOrNull() ?: base?.year ?: 0
-        val rating = m.imdbRating.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0.0 } ?: base?.rating.orEmpty()
+        // A corrected (mislinked) meta: what we stored earlier came from the other title, so none of it fills gaps.
+        val known = if (m.imdbCorrected) null else base
+        val year = Regex("""\d{4}""").find(m.releaseInfo)?.value?.toIntOrNull() ?: known?.year ?: 0
+        val rating = m.imdbRating.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0.0 } ?: known?.rating.orEmpty()
         val (top, bottom) = artPalette(m.id)
         return ShowItem(
             id = m.id,
@@ -1539,16 +1603,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             type = if (m.type == "series") "Series" else "Movie",
             year = year,
             rating = rating,
-            genre = m.genres.firstOrNull() ?: base?.genre.orEmpty(),
-            synopsis = m.description.ifBlank { base?.synopsis.orEmpty() },
-            duration = formatRuntime(m.runtime).ifBlank { base?.duration.orEmpty() },
+            genre = m.genres.firstOrNull() ?: known?.genre.orEmpty(),
+            synopsis = m.description.ifBlank { known?.synopsis.orEmpty() },
+            duration = formatRuntime(m.runtime).ifBlank { known?.duration.orEmpty() },
             quality = base?.quality.orEmpty(),
             language = base?.language.orEmpty(),
-            releaseInfo = m.releaseInfo.ifBlank { base?.releaseInfo.orEmpty() },
-            genres = m.genres.ifEmpty { base?.genres.orEmpty() },
+            releaseInfo = m.releaseInfo.ifBlank { known?.releaseInfo.orEmpty() },
+            genres = m.genres.ifEmpty { known?.genres.orEmpty() },
             cast = m.cast.ifEmpty { base?.cast.orEmpty() },
             poster = m.poster ?: base?.poster,
-            background = m.background ?: base?.background,
+            background = m.background ?: known?.background,
             videos = if (full) m.videos else base?.videos.orEmpty(),
             metaLoaded = full || base?.metaLoaded == true,
             typeKnown = true,
@@ -1558,8 +1622,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             artTopHex = base?.artTopHex ?: top,
             artBottomHex = base?.artBottomHex ?: bottom,
             streamUrl = base?.streamUrl,
-            released = m.released ?: base?.released,
-            trailers = m.trailers.ifEmpty { base?.trailers.orEmpty() }
+            released = m.released ?: known?.released,
+            trailers = m.trailers.ifEmpty { known?.trailers.orEmpty() }
         )
     }
 
@@ -1657,7 +1721,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         art.setImage(null)
         images.load(url, reqW, reqH) { bmp ->
-            if (bmp == null || isDestroyed || art.tag != url || !art.isAttachedToWindow) return@load
+            // A detached view may belong to the kept shell (ShellCache) and come back: still bind while it shows this url.
+            if (bmp == null || isDestroyed || art.tag != url) return@load
             art.setImage(bmp, fadeIn = true)
             onShown?.invoke()
         }
@@ -1738,7 +1803,31 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun tvRailWidthPx(): Int = if (isAndroidTv()) dp(84) else 0
 
+    private fun isTvHomeShell(): Boolean = isAndroidTv() && activeTab == Tab.HOME && screenTag == TAG_SHELL
+
     private fun contentWidthPx(): Int = (screenW() - tvRailWidthPx()).coerceAtLeast(dp(320))
+
+    /** Available width for multi-column poster/card grids on the current screen (accounts for TV rail and body overscan padding). */
+    private fun gridContentWidthPx(): Int {
+        if (!isAndroidTv()) return screenW().coerceAtLeast(dp(320))
+        return when {
+            screenTag != TAG_SHELL -> screenW().coerceAtLeast(dp(320))
+            activeTab != Tab.HOME -> (screenW() - tvRailWidthPx() - dp(28)).coerceAtLeast(dp(320))
+            else -> (screenW() - tvRailWidthPx()).coerceAtLeast(dp(320))
+        }
+    }
+
+    /** High-contrast focusable border for EditText search boxes (especially visible on Android TV D-pad). */
+    private fun tvSearchFieldBg(fill: Int, radiusDp: Int, strokeColor: Int?): Drawable {
+        val tv = isAndroidTv()
+        val focusedFill = if (tv) blend(if (Color.alpha(fill) < 40) surfaceColor() else fill, accentColor(), 0.14f) else fill
+        val focusedStroke = if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor()
+        val focusedStrokeDp = if (tv) 3 else 2
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), rounded(focusedFill, radiusDp, focusedStroke, focusedStrokeDp))
+            addState(intArrayOf(), rounded(fill, radiusDp, strokeColor, 1))
+        }
+    }
 
     /** Cinema-grade Stremio-style 10-foot scale + elevation lift + smooth scroll-into-view on D-pad focus. */
     /**
@@ -1746,15 +1835,19 @@ class CosmiStreamActivity : AppCompatActivity() {
      * card is drawn over its neighbours with translationZ: bringToFront() moved it to the end of its row (and
      * re-laid the row out) on every D-pad press. Lite mode: the ring alone.
      */
-    private fun applyTvFocusScale(v: View, scale: Float = 1.04f, onFocus: ((Boolean) -> Unit)? = null) {
+    /**
+     * TV focus: [target] (default [v]) grows to [scale], in lite mode too (a transform, nearly free).
+     */
+    private fun applyTvFocusScale(v: View, scale: Float = 1.04f, target: View? = null, onFocus: ((Boolean) -> Unit)? = null) {
         if (!isAndroidTv()) return
-        val lift = if (liteMode) 1f else scale.coerceAtMost(1.05f)
-        v.setOnFocusChangeListener { view, hasFocus ->
+        val lift = scale.coerceAtMost(1.12f)
+        v.setOnFocusChangeListener { focusedView, hasFocus ->
+            val view = target ?: focusedView
             view.animate().cancel()
             if (hasFocus) {
                 // Keep the focused card comfortably inside the viewport with room for the ring.
                 val pad = dp(28)
-                view.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, view.width + pad, view.height + pad), false)
+                focusedView.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, focusedView.width + pad, focusedView.height + pad), false)
             }
             view.translationZ = if (hasFocus) dpf(1f) else 0f
             if (lift != 1f) {
@@ -1817,20 +1910,19 @@ class CosmiStreamActivity : AppCompatActivity() {
      * crisp 4dp bright white outer ring + 2dp dark inner contrast outline + subtle surface sheen,
      * guaranteeing 100% visibility across both dark and snow-white artwork from 10 feet away.
      */
-    private fun focusRingForeground(radiusDp: Int): Drawable {
-        val focusedDrawable: Drawable = if (isAndroidTv()) {
-            val outer = rounded(Color.argb(26, 255, 255, 255), radiusDp, Color.WHITE, 4)
-            val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(220, 0, 0, 0), 2)
-            android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                val inset = dp(4)
-                setLayerInset(1, inset, inset, inset, inset)
-            }
+    private fun focusRingForeground(radiusDp: Int, idleStroke: Boolean = false): Drawable {
+        val tv = isAndroidTv()
+        val focusedDrawable: Drawable = if (tv) {
+            // A thin ring in the theme's accent (maroon in Cosmic Epoch), no glow; the same on every app.
+            rounded(Color.TRANSPARENT, radiusDp, accentColor(), 2)
         } else {
             rounded(Color.TRANSPARENT, radiusDp, accentColor(), 3)
         }
+        val idleDrawable = if (tv && idleStroke) rounded(Color.TRANSPARENT, radiusDp, withAlpha(textColor(), 24), 1)
+            else rounded(Color.TRANSPARENT, radiusDp)
         val states = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
-            addState(intArrayOf(), rounded(Color.TRANSPARENT, radiusDp))
+            addState(intArrayOf(), idleDrawable)
         }
         return RippleDrawable(ColorStateList.valueOf(withAlpha(Color.WHITE, 44)), states, rounded(Color.WHITE, radiusDp))
     }
@@ -1946,10 +2038,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     // region shell & navigation
 
     private fun resetTransientState() {
+        if (screenTag == TAG_SHELL) shellFocus = currentFocus?.let { java.lang.ref.WeakReference(it) }
         screenTag = ""
         downloadsRefresh = null
         jfHomeSection = null
         jfLibSection = null
+        settingsLeftScroll = null
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         searchRunnable = null
         jfSearchRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -1962,8 +2056,103 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var lastShellKey: String? = null
     private var activeShellScroll: ScrollView? = null
 
+    /**
+     * The last Home / Explore / Library screen, kept while a details page (or another screen) is open, so Back
+     * reattaches it as it was (scroll, row positions, focus, loaded posters) instead of rebuilding every row and card.
+     * Reused only when nothing it shows has changed: [shellGeneration] (any preference write: library, progress,
+     * watched state, theme, language, profile…) and [shellFingerprint] (in-memory catalogs, Jellyfin, playlists).
+     */
+    private class ShellCache(
+        val key: String,
+        val generation: Int,
+        val fingerprint: List<Any?>,
+        val root: View,
+        val scroll: ScrollView?,
+        val back: (() -> Unit)?,
+        val jfHome: LinearLayout?,
+        val jfLib: LinearLayout?,
+        val hero: HeroViews?,
+    )
+    private var shellCache: ShellCache? = null
+    private var shellGeneration = 0
+    private var shellFocus: java.lang.ref.WeakReference<View>? = null
+    /** The hero billboard of the shell being built (for restarting its rotation when the shell is reattached). */
+    private var lastHeroViews: HeroViews? = null
+    private val shellPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> shellGeneration++ }
+
+    /**
+     * This shell section when it is on screen. A section that exists but is detached (its shell kept in [ShellCache])
+     * misses this update, so the kept shell is marked stale and rebuilt on Back.
+     */
+    private fun <T : View> T?.liveSection(): T? {
+        if (this == null) return null
+        if (inCurrentHome(this)) return this
+        shellGeneration++
+        return null
+    }
+
+    private fun shellFingerprint(): List<Any?> = listOf(
+        catalogState, catalogError, topMovies.size, topMovies.firstOrNull()?.id, topSeries.size, topSeries.firstOrNull()?.id,
+        heroItems.size, heroItems.firstOrNull()?.id, libraryIds.size, libraryIds.hashCode(),
+        watchRecords.size, watchRecords.sumOf { it.id.hashCode() * 31 + (it.positionMs / 30_000L).toInt() },
+        playlistChannels.size, playlistStatus, jellyfin != null, jfHomeState, jfHomeStale, activeProfile, activeTheme.id,
+    )
+
+    /** Puts the kept shell back on screen; false when it can't be reused (then the shell is rebuilt). */
+    private fun reattachShell(shellKey: String): Boolean {
+        val c = shellCache ?: return false
+        if (c.key != shellKey || c.generation != shellGeneration || c.root.parent != null || c.fingerprint != shellFingerprint()) {
+            shellCache = null
+            return false
+        }
+        val focus = shellFocus?.get()
+        lastShellKey = shellKey
+        resetTransientState()
+        screenTag = TAG_SHELL
+        rerender = { renderShell() }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        activeShellScroll = c.scroll
+        jfHomeSection = c.jfHome
+        jfLibSection = c.jfLib
+        backAction = c.back
+        rootContainer.removeAllViews()
+        rootContainer.addView(c.root, FrameLayout.LayoutParams(MATCH, MATCH))
+        tvHeroViews = if (isAndroidTv() && activeTab == Tab.HOME) c.hero else null
+        c.hero?.let { scheduleHeroRotation(it) }
+        c.root.post {
+            if (screenTag != TAG_SHELL) return@post
+            if (focus != null && focus.isAttachedToWindow && isInside(focus, c.root)) focus.requestFocus()
+            else if (currentFocus == null) c.root.requestFocus()
+        }
+        return true
+    }
+
+    /** A control's identity across rebuilds: its content description, else its first text. */
+    private fun focusKeyOf(v: View): String? {
+        v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { return "d:$it" }
+        fun firstText(x: View): String? = when (x) {
+            is TextView -> x.text?.toString()?.takeIf { it.isNotBlank() }
+            is ViewGroup -> (0 until x.childCount).firstNotNullOfOrNull { firstText(x.getChildAt(it)) }
+            else -> null
+        }
+        return firstText(v)?.let { "t:$it" }
+    }
+
+    private fun findByFocusKey(root: View, key: String): View? {
+        if (root.isFocusable && root.visibility == View.VISIBLE && focusKeyOf(root) == key) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) findByFocusKey(root.getChildAt(i), key)?.let { return it }
+        return null
+    }
+
     private fun renderShell() {
         val shellKey = "$activeTab|${if (activeTab == Tab.SETTINGS) settingsPage.orEmpty() else ""}"
+        // Back from details: the kept shell, as it was. A render while the shell is showing (rerender) always rebuilds.
+        if (screenTag != TAG_SHELL && reattachShell(shellKey)) return
+        shellCache = null
+        lastHeroViews = null
+        // A rebuild of the shell that is showing (a Settings menu entry, a toggle, a filter): focus goes back to the
+        // same control afterwards (found by its label), not to the rail.
+        val refocusKey = if (screenTag == TAG_SHELL) currentFocus?.let { focusKeyOf(it) } else null
         val savedScrollY = if (screenTag == TAG_SHELL && shellKey == lastShellKey) activeShellScroll?.scrollY ?: 0 else 0
         lastShellKey = shellKey
         activeShellScroll = null
@@ -1976,6 +2165,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val wideSettings = activeTab == Tab.SETTINGS && isWideSettingsLayout()
         val contentView: View = if (wideSettings) {
             buildWideSettingsSplit()
+        } else if (tv && activeTab == Tab.HOME) {
+            buildTvHome()
         } else {
             val scroll = ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
@@ -2032,7 +2223,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addView(contentView, contentLp)
                 addView(rail, FrameLayout.LayoutParams(tvRailWidthPx(), MATCH, Gravity.START))
                 post {
-                    if (currentFocus == null) {
+                    val settingsTag = if (wideSettings) pendingSettingsNavFocus else null
+                    pendingSettingsNavFocus = null
+                    val settingsTarget = settingsTag?.let { contentView.findViewWithTag<View>("settings_nav_$it") }
+                    if (settingsTarget != null) {
+                        settingsTarget.requestFocus()
+                    } else if (currentFocus == null) {
                         if (activeTab == Tab.HOME) contentView.requestFocus() else activeNav.requestFocus()
                     }
                 }
@@ -2053,9 +2249,21 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer.removeAllViews()
         rootContainer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        refocusKey?.let { key -> findByFocusKey(root, key)?.requestFocus() }
+        if (!wideSettings && (activeTab == Tab.HOME || activeTab == Tab.EXPLORE || activeTab == Tab.LIBRARY)) {
+            shellCache = ShellCache(shellKey, shellGeneration, shellFingerprint(), root, activeShellScroll, backAction,
+                jfHomeSection, jfLibSection, lastHeroViews)
+        }
         if (savedScrollY > 0) {
             val sv = activeShellScroll
-            sv?.post { sv.scrollTo(0, savedScrollY) }
+            // Grids fill in over a few frames (addRowsProgressively): retry until the content reaches the position.
+            var tries = 0
+            fun restore() {
+                if (sv == null || !sv.isAttachedToWindow || sv !== activeShellScroll) return
+                sv.scrollTo(0, savedScrollY)
+                if (sv.scrollY < savedScrollY && ++tries < 30) sv.postOnAnimation { restore() }
+            }
+            sv?.post { restore() }
         }
     }
 
@@ -2079,16 +2287,27 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun buildTvRail(): Pair<View, View> {
         // Navigation rail uses the theme's sidebar colour (pure black stays black, e.g. Cosmic Epoch).
         val baseColor = sidebarColor()
-        val collapsedBg = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(withAlpha(baseColor, 225), withAlpha(baseColor, 150), Color.TRANSPARENT)
-        )
+        val lightRail = isLight(baseColor)
+        val railFg = if (lightRail) Color.parseColor("#111622") else Color.WHITE
+        val railMuted = if (lightRail) withAlpha(railFg, 165) else withAlpha(Color.WHITE, 170)
+        val railBg: Drawable = if (activeTab == Tab.HOME) {
+            GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(withAlpha(baseColor, 240), withAlpha(baseColor, 185), Color.TRANSPARENT)
+            )
+        } else {
+            val fill = GradientDrawable().apply { setColor(withAlpha(baseColor, 248)) }
+            val divider = GradientDrawable().apply { setColor(withAlpha(railFg, 22)) }
+            android.graphics.drawable.LayerDrawable(arrayOf(fill, divider)).apply {
+                setLayerGravity(1, Gravity.END)
+                setLayerWidth(1, dp(1))
+            }
+        }
         val collapsedW = tvRailWidthPx() // fixed (Stremio-style); widening re-laid the screen out on every focus change
 
         val focusChildren = mutableListOf<View>()
-        // Fixed D-pad rules inside the rail. Android's geometric search jumped: the rail widens when focused and on
-        // Home the full-bleed content runs underneath it, so Up / Down could land on a card behind the rail or skip
-        // rows. Up / Down now step one row and stop at the ends, Left stays, Right goes back where you came from.
+        // Fixed D-pad rules inside the rail. Up / Down step one row and stop at the ends,
+        // Left stays, Right goes back where you came from.
         val rail = object : LinearLayout(this) {
             override fun focusSearch(focused: View?, direction: Int): View? {
                 val i = if (focused == null) -1 else focusChildren.indexOf(focused)
@@ -2105,9 +2324,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            background = collapsedBg
+            background = railBg
             minimumWidth = collapsedW
-            setPadding(dp(4), topInset + dp(12), dp(4), dp(10) + bottomInset)
+            setPadding(dp(4), topInset + dp(12), dp(5), dp(10) + bottomInset)
             layoutParams = FrameLayout.LayoutParams(collapsedW, MATCH, Gravity.START)
         }
         // Sized for a 540 dp-tall TV screen (1080p and 4K TVs alike): padding 22 + brand 32 + 8 entries x 50 + profile
@@ -2116,20 +2335,26 @@ class CosmiStreamActivity : AppCompatActivity() {
         // screen the labels go and the icons stay (about 375 dp).
         val railLabels = resources.configuration.screenHeightDp.let { it <= 0 || it >= 503 }
 
+        /** Reusable focusable background for rail entries (allocated once, never reallocated on focus changes). */
+        fun railEntryBg(): Drawable {
+            val focusedFill = blend(baseColor, accentColor(), if (lightRail) 0.24f else 0.36f)
+            val focusStroke = if (lightRail) accentColor() else Color.WHITE
+            val focused = rounded(focusedFill, 14, focusStroke, 2)
+            val states = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), focused)
+                addState(intArrayOf(), rounded(Color.TRANSPARENT, 14))
+            }
+            return RippleDrawable(ColorStateList.valueOf(withAlpha(railFg, 40)), states, rounded(Color.WHITE, 14))
+        }
 
-        val brand = hbox().apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
+        val brand = FrameLayout(this).apply {
+            setPadding(0, dp(2), 0, dp(8))
             isFocusable = false // the logo isn't a stop on the D-pad
         }
-        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(24), dp(24)))
-        val brandTitle = text("CosmiStream", 16f, Color.WHITE, tfBlack).apply {
-            setPadding(dp(12), 0, 0, 0)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            visibility = View.GONE
-        }
-        brand.addView(brandTitle, lp(0, WRAP) { weight = 1f })
+        brand.addView(
+            ImageView(this).apply { setImageResource(if (lightRail) R.drawable.ic_logo_light else R.drawable.ic_logo_dark) },
+            FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
+        )
         rail.addView(brand, lp(MATCH, WRAP))
 
         // The main tabs plus the Documentaries / Cartoons / Theater screens (same order as the desktop sidebar);
@@ -2152,14 +2377,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             val iconRes = entry.iconRes
             val active = tab != null && tab == activeTab
             val displayLabel = AppI18n.t(label)
-            // Stremio-style entry: icon over a small label; the current page in an accent pill, the focused entry
-            // on a soft highlight. The rail keeps one width (it no longer widens on focus).
+            // Cinema TV rail entry: subtle leading accent bar for active tab + icon pill over crisp label.
             val pill = FrameLayout(this).apply {
-                background = rounded(if (active) withAlpha(accentColor(), 70) else Color.TRANSPARENT, 12)
+                background = rounded(if (active) withAlpha(accentColor(), if (lightRail) 56 else 76) else Color.TRANSPARENT, 12)
             }
-            val iconView = icon(iconRes, 22, if (active) Color.WHITE else withAlpha(Color.WHITE, 170))
+            val iconView = icon(iconRes, 22, if (active) (if (lightRail) accentColor() else Color.WHITE) else railMuted)
             pill.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            val tvLabel = text(displayLabel, 10f, if (active) Color.WHITE else withAlpha(Color.WHITE, 170), if (active) tfBold else tfMedium).apply {
+            val tvLabel = text(displayLabel, 10f, if (active) railFg else railMuted, if (active) tfBold else tfMedium).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -2168,45 +2392,52 @@ class CosmiStreamActivity : AppCompatActivity() {
                     setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 }
             }
-            val row = vbox().apply {
+            val innerCol = vbox().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                background = interactiveBg(Color.TRANSPARENT, 14)
                 setPadding(dp(2), dp(3), dp(2), dp(3))
+            }
+            innerCol.addView(pill, lp(dp(44), dp(26)))
+            if (railLabels) innerCol.addView(tvLabel, lp(MATCH, dp(16)) { topMargin = dp(1) })
+            val row = FrameLayout(this).apply {
+                background = railEntryBg()
                 contentDescription = displayLabel
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { entry.open() }
-                setOnFocusChangeListener { v, hasFocus ->
-                    v.background = interactiveBg(if (hasFocus) withAlpha(Color.WHITE, 40) else Color.TRANSPARENT, 14)
-                    iconView.imageTintList = ColorStateList.valueOf(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 170))
-                    tvLabel.setTextColor(if (hasFocus || active) Color.WHITE else withAlpha(Color.WHITE, 170))
+                setOnFocusChangeListener { _, hasFocus ->
+                    val fgNow = if (hasFocus) (if (lightRail) railFg else Color.WHITE) else if (active) (if (lightRail) accentColor() else Color.WHITE) else railMuted
+                    iconView.imageTintList = ColorStateList.valueOf(fgNow)
+                    tvLabel.setTextColor(if (hasFocus || active) railFg else railMuted)
                 }
             }
+            if (active) {
+                row.addView(View(this).apply { background = rounded(accentColor(), 999) },
+                    FrameLayout.LayoutParams(dp(3), dp(22), Gravity.START or Gravity.CENTER_VERTICAL))
+            }
+            row.addView(innerCol, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
             focusChildren += row
-            row.addView(pill, lp(dp(44), dp(26)))
-            if (railLabels) row.addView(tvLabel, lp(MATCH, dp(16)) { topMargin = dp(1) })
             rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(1) })
             if (active) activeView = row
         }
 
         rail.addView(View(this), lp(1, 0) { weight = 1f })
 
-        val profileRow = vbox().apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = interactiveBg(Color.TRANSPARENT, 14)
-            setPadding(dp(2), dp(3), dp(2), dp(3))
-            contentDescription = "Switch profile"
-            setOnFocusChangeListener { v, hasFocus ->
-                v.background = interactiveBg(if (hasFocus) withAlpha(Color.WHITE, 40) else Color.TRANSPARENT, 14)
-            }
-        }
-        focusChildren += profileRow
-        profileRow.addView(avatar(activeProfile, 26, ring = false), lp(dp(26), dp(26)))
-        val profName = text(activeProfile, 10f, withAlpha(Color.WHITE, 200), tfMedium).apply {
+        val profName = text(activeProfile, 10f, railMuted, tfMedium).apply {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
+        val profileRow = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = railEntryBg()
+            setPadding(dp(2), dp(4), dp(2), dp(4))
+            contentDescription = "Switch profile"
+            setOnFocusChangeListener { _, hasFocus ->
+                profName.setTextColor(if (hasFocus) railFg else railMuted)
+            }
+        }
+        focusChildren += profileRow
+        profileRow.addView(avatar(activeProfile, 26, ring = true), lp(dp(26), dp(26)))
         if (railLabels) profileRow.addView(profName, lp(MATCH, dp(16)) { topMargin = dp(1) })
         clickable(profileRow) { renderProfileGate(fromShell = true) }
         rail.addView(profileRow, lp(MATCH, WRAP))
@@ -2296,7 +2527,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun sectionTitle(title: String, action: String? = null, onAction: (() -> Unit)? = null): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
+        // The rail inset only on the Home shell itself (a details page opened from Home has no rail).
+        val startPad = dp(if (tv && activeTab == Tab.HOME && screenTag == TAG_SHELL) 104 else 20)
         val row = hbox().apply { setPadding(startPad, dp(if (tv) 28 else 26), dp(20), dp(12)) }
         row.addView(text(AppI18n.t(title), if (tv) 20f else 21f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
         if (action != null && onAction != null) {
@@ -2316,48 +2548,79 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region profile gate
 
+    private fun activeLoginBgId(): String =
+        LoginBackdropView.resolveId(prefs.getString(LoginBackdropView.PREF_KEY, LoginBackdropView.DEFAULT_ID))
+
     private fun renderProfileGate(fromShell: Boolean) {
         resetTransientState()
         rerender = { renderProfileGate(fromShell) }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        // Starfield backdrop in the theme's colours.
-        root.addView(ArtView(this).setArt(blend(bgColor(), accentColor(), 0.14f), bgColor(), "cosmistream".hashCode())
-            .setFade(bgColor(), 0.35f), FrameLayout.LayoutParams(MATCH, MATCH))
+        // Theme-aware minimalist geometric backdrop (Astro & Cinema, Sci-Fi, Comic).
+        root.addView(
+            LoginBackdropView(this).configure(
+                id = activeLoginBgId(),
+                bgColor = bgColor(),
+                accentColor = accentColor(),
+                secondaryColor = highlightColor(),
+                textColor = textColor(),
+                isLightTheme = isLight(bgColor())
+            ),
+            FrameLayout.LayoutParams(MATCH, MATCH)
+        )
 
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val tv = isAndroidTv()
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         val col = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), topInset + dp(88), dp(24), bottomInset + dp(32))
+            setPadding(dp(24), topInset + dp(if (tv) 34 else 88), dp(24), bottomInset + dp(32))
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
         col.addView(ImageView(this).apply {
             setImageResource(if (isLight(bgColor())) R.drawable.ic_logo_light else R.drawable.ic_logo_dark)
-        }, lp(dp(56), dp(56)))
-        col.addView(text(if (profileEditMode) "Edit profiles" else "Choose a profile", 28f, textColor(), tfBlack).apply {
+        }, lp(dp(if (tv) 50 else 56), dp(if (tv) 50 else 56)))
+        col.addView(text(if (profileEditMode) "Edit profiles" else "Choose a profile", if (tv) 30f else 28f, textColor(), tfBlack).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, dp(6))
+            setPadding(0, dp(if (tv) 14 else 20), 0, dp(6))
         })
-        col.addView(text(if (profileEditMode) "Tap a profile to change its photo, name or colour" else "Pick who's watching on this device",
-            14.5f, mutedColor(), tfRegular).apply {
+        col.addView(text(
+            if (profileEditMode) (if (tv) "Select a profile to change its photo, name or colour" else "Tap a profile to change its photo, name or colour")
+            else "Pick who's watching on this device",
+            if (tv) 15f else 14.5f, mutedColor(), tfRegular
+        ).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(36))
+            setPadding(0, 0, 0, dp(if (tv) 26 else 36))
         })
 
         val cols = if (screenW() / resources.displayMetrics.density > 600) 4 else 3
-        val tile = 92
-        val grid = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val tile = if (tv) 108 else 92
+        val grid = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         val entries: List<String?> = profiles + listOf(null)
+        var initialFocus: View? = null
         for (rowItems in entries.chunked(cols)) {
-            val row = hbox().apply { gravity = Gravity.CENTER }
+            val row = hbox().apply {
+                gravity = Gravity.CENTER
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
             for (name in rowItems) {
                 val cell = vbox().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(dp(8), dp(6), dp(8), dp(16))
+                    setPadding(dp(if (tv) 14 else 8), dp(6), dp(if (tv) 14 else 8), dp(16))
+                    if (tv) { clipChildren = false; clipToPadding = false }
                 }
-                val box = FrameLayout(this).apply { foreground = focusRingForeground((tile * 0.3f).toInt() + 2) }
+                val isCurrent = name != null && name == activeProfile && !profileEditMode
+                val box = FrameLayout(this).apply {
+                    foreground = focusRingForeground((tile * 0.3f).toInt() + 2)
+                }
                 if (name != null) {
-                    box.addView(avatar(name, tile, ring = false), FrameLayout.LayoutParams(dp(tile), dp(tile), Gravity.CENTER))
+                    box.addView(avatar(name, tile, ring = isCurrent), FrameLayout.LayoutParams(dp(tile), dp(tile), Gravity.CENTER))
                     if (profileEditMode) {
                         box.addView(FrameLayout(this).apply {
                             background = rounded(Color.argb(150, 0, 0, 0), (tile * 0.3f).toInt())
@@ -2365,11 +2628,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }, FrameLayout.LayoutParams(MATCH, MATCH))
                     }
                 } else {
-                    box.background = rounded(Color.TRANSPARENT, (tile * 0.3f).toInt(), blend(bgColor(), textColor(), 0.25f), 2)
+                    box.background = rounded(withAlpha(surfaceColor(), 170), (tile * 0.3f).toInt(), blend(bgColor(), textColor(), 0.28f), 2)
                     box.addView(icon(R.drawable.ic_add, 34, mutedColor()), FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
                 }
                 cell.addView(box, lp(dp(tile), dp(tile)))
-                cell.addView(text(name ?: "New", 15f, if (name != null) textColor() else mutedColor(), tfMedium).apply {
+                cell.addView(text(name ?: "New", if (tv) 16f else 15f, if (name != null) textColor() else mutedColor(), if (isCurrent) tfBold else tfMedium).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(10), 0, 0)
                     maxLines = 1
@@ -2388,6 +2651,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                     }
                 }
+                applyTvFocusScale(box, 1.07f)
+                if (isCurrent || (initialFocus == null && name != null)) initialFocus = box
                 row.addView(cell)
             }
             grid.addView(row)
@@ -2404,6 +2669,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 contentDescription = desc
             }
             clickable(b, onClick)
+            applyTvFocusScale(b, 1.06f)
             root.addView(b, FrameLayout.LayoutParams(dp(46), dp(46), gravity).apply {
                 setMargins(dp(18), topInset + dp(16), dp(18), 0)
             })
@@ -2425,6 +2691,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer.removeAllViews()
         rootContainer.addView(root)
+        if (tv) initialFocus?.let { f -> root.post { f.requestFocus() } }
     }
 
     // region profile editor
@@ -2452,39 +2719,33 @@ class CosmiStreamActivity : AppCompatActivity() {
         rerender = { renderProfileEditor() }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val isNew = editorOriginal == null
+        val tv = isAndroidTv()
+        val wide = tv || (screenW() / resources.displayMetrics.density) >= 700f
         fun rerenderFocusing(tag: String) {
             editorFocusTag = tag
             renderProfileEditor()
         }
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
-        pageHeader(body, if (isNew) "Create Profile" else "Edit profile", showBack = true) { editorReturn() }
-        body.addView(text(
-            if (isNew) "Personalize a local profile with its own library, watch history and avatar"
-            else "Customize your profile identity, avatar picture and accent colour",
-            13.5f, mutedColor()
-        ).apply {
-            setPadding(dp(24), 0, dp(24), dp(4))
-            setLineSpacing(0f, 1.1f)
-        })
 
         // Live preview: big avatar with an accent ring, the name in the accent colour and a mini header chip.
+        val avatarSize = if (wide) 112 else 128
+        val ringSize = avatarSize + 16
         val previewCard = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(surfaceColor(), 24)
-            setPadding(dp(16), dp(20), dp(16), dp(18))
+            background = rounded(surfaceColor(), 24, if (tv) outlineColor() else null, 1)
+            setPadding(dp(16), dp(if (wide) 18 else 20), dp(16), dp(16))
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
         val previewHolder = FrameLayout(this)
         val liveName = TextView(this).apply {
-            textSize = 22f
+            textSize = if (wide) 20f else 22f
             typeface = tfBold
             includeFontPadding = false
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(14), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         }
         val chipAvatar = FrameLayout(this)
         val chipName = TextView(this).apply {
@@ -2501,74 +2762,110 @@ class CosmiStreamActivity : AppCompatActivity() {
             previewHolder.removeAllViews()
             previewHolder.addView(View(this).apply {
                 background = GradientDrawable().apply {
-                    cornerRadius = dpf(128 * 0.3f + 8f)
+                    cornerRadius = dpf(avatarSize * 0.3f + 8f)
                     setColor(Color.TRANSPARENT)
                     setStroke(dp(3), editorColor)
                 }
-            }, FrameLayout.LayoutParams(dp(144), dp(144), Gravity.CENTER))
-            previewHolder.addView(avatarView(initial, editorColor, editorPhoto, 128, ring = false),
-                FrameLayout.LayoutParams(dp(128), dp(128), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(ringSize), dp(ringSize), Gravity.CENTER))
+            previewHolder.addView(avatarView(initial, editorColor, editorPhoto, avatarSize, ring = false),
+                FrameLayout.LayoutParams(dp(avatarSize), dp(avatarSize), Gravity.CENTER))
             previewHolder.addView(FrameLayout(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(accentColor())
                     setStroke(dp(3), surfaceColor())
                 }
-                addView(icon(R.drawable.ic_edit, 18, onAccentColor()), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
-            }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.END))
+                addView(icon(R.drawable.ic_edit, 16, onAccentColor()), FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.BOTTOM or Gravity.END))
             liveName.text = shown
             liveName.setTextColor(editorColor)
             chipAvatar.removeAllViews()
-            chipAvatar.addView(avatarView(initial, editorColor, editorPhoto, 26, ring = false),
-                FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            chipAvatar.addView(avatarView(initial, editorColor, editorPhoto, 24, ring = false),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             chipName.text = shown
         }
         refreshPreview()
         previewHolder.contentDescription = AppI18n.t("Upload Photo…")
         previewHolder.tag = "pe_preview"
-        previewHolder.foreground = focusRingForeground(40)
+        previewHolder.foreground = focusRingForeground((ringSize * 0.3f).toInt() + 2)
         clickable(previewHolder) { launchPhotoPicker() }
-        previewCard.addView(previewHolder, lp(dp(150), dp(150)))
+        applyTvFocusScale(previewHolder, 1.04f)
+        previewCard.addView(previewHolder, lp(dp(ringSize + 6), dp(ringSize + 6)))
         previewCard.addView(liveName, lp(MATCH, WRAP))
         val chip = hbox().apply {
             background = rounded(raisedColor(), 999, withAlpha(textColor(), 30))
-            setPadding(dp(5), dp(5), dp(16), dp(5))
+            setPadding(dp(5), dp(4), dp(14), dp(4))
         }
-        chip.addView(chipAvatar, lp(dp(26), dp(26)))
+        chip.addView(chipAvatar, lp(dp(24), dp(24)))
         chip.addView(chipName, lp(WRAP, WRAP) { marginStart = dp(8) })
-        previewCard.addView(chip, lp(WRAP, WRAP) { topMargin = dp(10) })
+        previewCard.addView(chip, lp(WRAP, WRAP) { topMargin = dp(8) })
 
-        val photoButtons = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) }
-        photoButtons.addView(pill("Upload Photo…", primary = true) { launchPhotoPicker() }.apply {
-            textSize = 14f
+        val uploadBtn = pill("Upload Photo…", primary = true) { launchPhotoPicker() }.apply {
+            textSize = 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            if (wide) setPadding(dp(12), dp(10), dp(12), dp(10))
             tag = "pe_upload"
-        })
-        photoButtons.addView(pill("Randomize", primary = false) {
+            applyTvFocusScale(this, 1.04f)
+        }
+        val randomBtn = pill("Randomize", primary = false) {
             val rnd = java.util.Random()
             editorPhoto = BuiltInAvatars.render(rnd.nextInt(BuiltInAvatars.NAMES.size))
             editorPhotoChanged = true
             editorColor = Color.parseColor(profileSwatches[rnd.nextInt(profileSwatches.size)])
             rerenderFocusing("pe_random")
         }.apply {
-            textSize = 14f
+            textSize = 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            if (wide) setPadding(dp(12), dp(10), dp(12), dp(10))
             tag = "pe_random"
-        }, lp(WRAP, WRAP) { marginStart = dp(8) })
-        if (editorPhoto != null) {
-            photoButtons.addView(pill("Remove Photo", primary = false) {
+            applyTvFocusScale(this, 1.04f)
+        }
+        val removeBtn = if (editorPhoto != null) {
+            pill("Remove Photo", primary = false) {
                 editorPhoto = null
                 editorPhotoChanged = true
                 rerenderFocusing("pe_upload")
-            }.apply { textSize = 14f }, lp(WRAP, WRAP) { marginStart = dp(8) })
+            }.apply {
+                textSize = 13.5f
+                applyTvFocusScale(this, 1.04f)
+            }
+        } else null
+        if (wide) {
+            val btnRow = hbox().apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, 0)
+                clipChildren = false
+                clipToPadding = false
+            }
+            btnRow.addView(uploadBtn, lp(0, WRAP) { weight = 1f })
+            btnRow.addView(randomBtn, lp(0, WRAP) { weight = 1f; marginStart = dp(8) })
+            previewCard.addView(btnRow, lp(MATCH, WRAP))
+            if (removeBtn != null) {
+                previewCard.addView(removeBtn, lp(MATCH, WRAP) { topMargin = dp(8) })
+            }
+        } else {
+            val photoButtons = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) }
+            photoButtons.addView(uploadBtn)
+            photoButtons.addView(randomBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+            if (removeBtn != null) photoButtons.addView(removeBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+            previewCard.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(photoButtons)
+            }, lp(WRAP, WRAP))
         }
-        previewCard.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(photoButtons)
-        }, lp(WRAP, WRAP))
-        body.addView(previewCard, lp(MATCH, WRAP) { setMargins(dp(16), dp(8), dp(16), dp(4)) })
 
-        // Profile name (Material outlined text field)
-        body.addView(groupLabel("Profile Name"))
+        // Right-pane / main-form controls
+        val formBody = vbox().apply {
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+
+        // Profile name (Material outlined text field with high-contrast TV focus ring)
+        formBody.addView(groupLabel("Profile Name").apply {
+            if (wide) setPadding(dp(20), dp(4), dp(20), dp(8))
+        })
         val nameField = EditText(this).apply {
             setText(editorName)
             setSelection(editorName.length)
@@ -2580,11 +2877,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             imeOptions = EditorInfo.IME_ACTION_DONE
             filters = arrayOf(android.text.InputFilter.LengthFilter(32))
-            background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 8, accentColor(), 2))
-                addState(intArrayOf(), rounded(Color.TRANSPARENT, 8, outlineColor(), 1))
-            }
+            background = tvSearchFieldBg(if (tv) surfaceColor() else Color.TRANSPARENT, 12, outlineColor())
             setPadding(dp(16), 0, dp(16), 0)
+            tag = "pe_name"
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -2594,11 +2889,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             })
         }
-        body.addView(nameField, lp(MATCH, dp(56)) { setMargins(dp(20), 0, dp(20), 0) })
+        formBody.addView(nameField, lp(MATCH, dp(52)) { setMargins(dp(20), 0, dp(20), 0) })
 
         // Built-in avatars with All / Cinema / Cosmic tabs (D-pad focusable)
-        body.addView(groupLabel("Built-in Avatars"))
-        val tabs = hbox().apply { setPadding(dp(20), 0, dp(20), dp(6)) }
+        formBody.addView(groupLabel("Built-in Avatars"))
+        val tabs = hbox().apply {
+            setPadding(dp(20), dp(2), dp(20), dp(8))
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         for (tab in listOf("All", "Cinema", "Cosmic")) {
             val sel = tab == editorAvatarTab
             tabs.addView(text(tab, 13.5f, if (sel) onAccentColor() else textColor(), tfBold).apply {
@@ -2610,22 +2908,27 @@ class CosmiStreamActivity : AppCompatActivity() {
                     editorAvatarTab = tab
                     rerenderFocusing("pe_tab_$tab")
                 }
+                applyTvFocusScale(this, 1.05f)
             }, lp(WRAP, WRAP) { marginEnd = dp(8) })
         }
-        body.addView(tabs, lp(MATCH, WRAP))
+        formBody.addView(tabs, lp(MATCH, WRAP))
         fun addBuiltInRow(indices: IntRange) {
             val scroller = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
+                if (tv) { clipChildren = false; clipToPadding = false }
             }
-            val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
+            val row = hbox().apply {
+                setPadding(dp(20), dp(6), dp(20), dp(10))
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
             for (idx in indices) {
                 val bmp = BuiltInAvatars.render(idx)
                 val selected = editorPhoto === bmp
                 val itemCol = vbox().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(dp(4), dp(4), dp(4), dp(4))
-                    foreground = focusRingForeground(18)
+                    setPadding(dp(5), dp(5), dp(5), dp(5))
+                    foreground = focusRingForeground(16)
                     contentDescription = BuiltInAvatars.NAMES[idx]
                     tag = "pe_avatar_$idx"
                 }
@@ -2647,7 +2950,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 thumbWrap.addView(iv, FrameLayout.LayoutParams(dp(58), dp(58)))
                 itemCol.addView(thumbWrap, lp(dp(64), dp(64)))
-                itemCol.addView(text(BuiltInAvatars.NAMES[idx], 11f, if (selected) editorColor else mutedColor(),
+                itemCol.addView(text(BuiltInAvatars.NAMES[idx], 11.5f, if (selected) editorColor else mutedColor(),
                     if (selected) tfBold else tfRegular).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -2659,10 +2962,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     editorPhotoChanged = true
                     rerenderFocusing("pe_avatar_$idx")
                 }
+                applyTvFocusScale(itemCol, 1.06f)
                 row.addView(itemCol, lp(WRAP, WRAP) { marginEnd = dp(6) })
             }
             scroller.addView(row)
-            body.addView(scroller, lp(MATCH, WRAP))
+            formBody.addView(scroller, lp(MATCH, WRAP))
         }
         val cinema = BuiltInAvatars.CINEMA_START until BuiltInAvatars.NAMES.size
         val cosmic = 0 until BuiltInAvatars.CINEMA_START
@@ -2681,15 +2985,28 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
 
-        // Accent colour: preset swatches + custom picker
-        val colorHead = hbox().apply { setPadding(dp(20), dp(18), dp(20), dp(8)) }
+        // Accent colour: true circular preset swatches + custom picker (never stretched ovals on wide TV screens)
+        val colorHead = hbox().apply { setPadding(dp(20), dp(14), dp(20), dp(6)) }
         colorHead.addView(text("Accent Colour", 16f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
         colorHead.addView(text(hexOf(editorColor), 13f, mutedColor(), Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)))
-        body.addView(colorHead, lp(MATCH, WRAP))
-        body.addView(text("Used for the avatar ring, your name and the initial when there's no photo", 13.5f, mutedColor(), tfRegular).apply {
-            setPadding(dp(24), 0, dp(24), dp(12))
+        formBody.addView(colorHead, lp(MATCH, WRAP))
+        formBody.addView(text("Used for the avatar ring, your name and the initial when there's no photo", 13.5f, mutedColor(), tfRegular).apply {
+            setPadding(dp(20), 0, dp(20), dp(12))
         })
-        val swatches = hbox().apply { setPadding(dp(20), 0, dp(20), 0) }
+        val swatchSize = dp(if (wide) 44 else 36)
+        val swatches = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(6), dp(20), dp(6))
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        fun addCircularSwatch(view: View) {
+            // Equal-width slot holding a fixed square circle so swatches stay 1:1 round on every screen width.
+            val slot = FrameLayout(this).apply {
+                if (tv) { clipChildren = false; clipToPadding = false }
+                addView(view, FrameLayout.LayoutParams(swatchSize, swatchSize, Gravity.CENTER))
+            }
+            swatches.addView(slot, lp(0, WRAP) { weight = 1f })
+        }
         val customSelected = profileSwatches.none { Color.parseColor(it) == editorColor }
         for (hex in profileSwatches) {
             val c = Color.parseColor(hex)
@@ -2703,13 +3020,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 foreground = focusRingForeground(999)
                 contentDescription = AppI18n.t("Colour") + " $hex"
                 tag = "pe_color_$hex"
-                if (selected) addView(icon(R.drawable.ic_check, 20, Color.WHITE), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                if (selected) addView(icon(R.drawable.ic_check, 20, if (isLight(c)) Color.parseColor("#111622") else Color.WHITE),
+                    FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             }
             clickable(sw) {
                 editorColor = c
                 rerenderFocusing("pe_color_$hex")
             }
-            swatches.addView(sw, lp(0, dp(40)) { weight = 1f; marginEnd = dp(8) })
+            applyTvFocusScale(sw, 1.12f)
+            addCircularSwatch(sw)
         }
         val customSw = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -2720,7 +3039,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             foreground = focusRingForeground(999)
             contentDescription = AppI18n.t("Pick any custom colour")
             tag = "pe_color_custom"
-            addView(icon(R.drawable.ic_add, 20, if (customSelected) Color.WHITE else textColor()),
+            addView(icon(R.drawable.ic_add, 20, if (customSelected) (if (isLight(editorColor)) Color.parseColor("#111622") else Color.WHITE) else textColor()),
                 FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         }
         clickable(customSw) {
@@ -2729,27 +3048,35 @@ class CosmiStreamActivity : AppCompatActivity() {
                 rerenderFocusing("pe_color_custom")
             }
         }
-        swatches.addView(customSw, lp(0, dp(40)) { weight = 1f })
-        body.addView(swatches)
-        body.addView(text("Pick any custom colour", 12.5f, mutedColor(), tfRegular).apply {
+        applyTvFocusScale(customSw, 1.12f)
+        addCircularSwatch(customSw)
+        formBody.addView(swatches, lp(MATCH, WRAP))
+        formBody.addView(text("Pick any custom colour", 12.5f, mutedColor(), tfRegular).apply {
             gravity = Gravity.END
-            setPadding(dp(20), dp(6), dp(20), 0)
+            setPadding(dp(20), dp(4), dp(24), dp(8))
         }, lp(MATCH, WRAP))
 
-        val save = text(if (isNew) "Create Profile" else "Save Changes", 16f, onAccentColor(), tfBold).apply {
+        // Action buttons (placed neatly under Preview on wide/TV, or at bottom of form on phones)
+        val actionsCol = vbox().apply {
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        val save = text(if (isNew) "Create Profile" else "Save Changes", 15.5f, onAccentColor(), tfBold).apply {
             gravity = Gravity.CENTER
             background = interactiveBg(accentColor(), 999)
+            tag = "pe_save"
             clickable(this) { saveProfileEditor() }
+            applyTvFocusScale(this, 1.03f)
         }
-        body.addView(save, lp(MATCH, dp(52)) { setMargins(dp(20), dp(28), dp(20), 0) })
-        body.addView(text("Cancel", 15f, textColor(), tfBold).apply {
+        actionsCol.addView(save, lp(MATCH, dp(48)) { topMargin = dp(if (wide) 14 else 24) })
+        actionsCol.addView(text("Cancel", 15f, textColor(), tfBold).apply {
             gravity = Gravity.CENTER
-            background = interactiveBg(Color.TRANSPARENT, 999)
+            background = interactiveBg(if (wide) surfaceColor() else Color.TRANSPARENT, 999, if (wide) outlineColor() else null)
             clickable(this) { editorReturn() }
-        }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(8), dp(20), 0) })
+            applyTvFocusScale(this, 1.03f)
+        }, lp(MATCH, dp(46)) { topMargin = dp(8) })
         if (!isNew) {
             val lastProfile = profiles.size <= 1
-            body.addView(text("Delete profile", 15f, if (lastProfile) mutedColor() else Color.parseColor("#EF5350"), tfBold).apply {
+            actionsCol.addView(text("Delete profile", 14.5f, if (lastProfile) mutedColor() else Color.parseColor("#EF5350"), tfBold).apply {
                 gravity = Gravity.CENTER
                 background = interactiveBg(Color.TRANSPARENT, 999)
                 clickable(this) {
@@ -2759,20 +3086,96 @@ class CosmiStreamActivity : AppCompatActivity() {
                         confirmDeleteProfile(editorOriginal!!)
                     }
                 }
-            }, lp(MATCH, dp(48)) { setMargins(dp(20), dp(4), dp(20), 0) })
-            if (lastProfile) body.addView(text("At least one profile must remain", 12.5f, mutedColor(), tfRegular).apply {
+                applyTvFocusScale(this, 1.03f)
+            }, lp(MATCH, dp(44)) { topMargin = dp(4) })
+            if (lastProfile) actionsCol.addView(text("At least one profile must remain", 12f, mutedColor(), tfRegular).apply {
                 gravity = Gravity.CENTER
             }, lp(MATCH, WRAP))
         }
 
-        scroll.addView(body)
-        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (wide) {
+            val outer = vbox().apply {
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            val headRow = hbox().apply {
+                setPadding(dp(if (tv) 20 else 8), topInset + dp(10), dp(24), dp(6))
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val backBtn = icon(R.drawable.ic_back, 24, textColor()).apply {
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = interactiveBg(Color.TRANSPARENT, 999)
+                contentDescription = "Back"
+                clickable(this) { editorReturn() }
+                applyTvFocusScale(this, 1.06f)
+            }
+            headRow.addView(backBtn, lp(dp(46), dp(46)) { marginEnd = dp(8) })
+            val titleCol = vbox()
+            titleCol.addView(text(AppI18n.t(if (isNew) "Create Profile" else "Edit profile"), 24f, textColor(), tfBlack))
+            titleCol.addView(text(
+                if (isNew) "Personalize a local profile with its own library, watch history and avatar"
+                else "Customize your profile identity, avatar picture and accent colour",
+                13f, mutedColor()
+            ).apply { setPadding(0, dp(2), 0, 0) })
+            headRow.addView(titleCol, lp(0, WRAP) { weight = 1f })
+            outer.addView(headRow, lp(MATCH, WRAP))
+
+            val split = hbox().apply {
+                gravity = Gravity.TOP
+                setPadding(dp(if (tv) 28 else 18), dp(6), dp(if (tv) 28 else 18), dp(12) + bottomInset)
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            val leftScroll = ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            val leftCol = vbox().apply {
+                setPadding(dp(4), dp(4), dp(4), dp(16))
+                if (tv) { clipChildren = false; clipToPadding = false }
+                addView(previewCard, lp(MATCH, WRAP))
+                addView(actionsCol, lp(MATCH, WRAP))
+            }
+            leftScroll.addView(leftCol)
+
+            val rightScroll = ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            formBody.setPadding(0, dp(2), 0, dp(16))
+            rightScroll.addView(formBody)
+
+            split.addView(leftScroll, lp(dp(328), MATCH))
+            split.addView(rightScroll, lp(0, MATCH) { weight = 1f; marginStart = dp(16) })
+            outer.addView(split, lp(MATCH, 0) { weight = 1f })
+            root.addView(outer, FrameLayout.LayoutParams(MATCH, MATCH))
+        } else {
+            val scroll = ScrollView(this).apply { isFillViewport = true }
+            val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
+            pageHeader(body, if (isNew) "Create Profile" else "Edit profile", showBack = true) { editorReturn() }
+            body.addView(text(
+                if (isNew) "Personalize a local profile with its own library, watch history and avatar"
+                else "Customize your profile identity, avatar picture and accent colour",
+                13.5f, mutedColor()
+            ).apply {
+                setPadding(dp(24), 0, dp(24), dp(4))
+                setLineSpacing(0f, 1.1f)
+            })
+            body.addView(previewCard, lp(MATCH, WRAP) { setMargins(dp(16), dp(8), dp(16), dp(4)) })
+            body.addView(formBody, lp(MATCH, WRAP))
+            actionsCol.setPadding(dp(20), 0, dp(20), 0)
+            body.addView(actionsCol, lp(MATCH, WRAP))
+            scroll.addView(body)
+            root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+
         backAction = { editorReturn() }
         rootContainer.removeAllViews()
         rootContainer.addView(root)
         val focusTag = editorFocusTag
         editorFocusTag = null
         if (focusTag != null) root.post { root.findViewWithTag<View>(focusTag)?.requestFocus() }
+        else if (tv) root.post { nameField.requestFocus() }
     }
 
     private fun saveProfileEditor() {
@@ -2887,7 +3290,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val title: TextView,
         val meta: TextView,
         val synopsis: TextView,
-        val heightPx: Int
+        val heightPx: Int,
+        val libIcon: ImageView? = null,
+        val libLabel: TextView? = null,
+        val libBtn: View? = null,
     )
 
     /** Hero items: popular titles with a backdrop, alternating movies and series (samples when offline). */
@@ -2915,7 +3321,451 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (item.streamUrl != null) openPlayerOverlay(item) else openDetailsView(item)
     }
 
-    private fun buildHome(body: LinearLayout) {
+    // region TV Home (leanback grids)
+
+    /**
+     * Blocks of the current TV Home that aren't card rows: the billboard, notices and the sections that load in the
+     * background and rebuild themselves (Trakt, Jellyfin, add-ons, free sites, theater). Kept while that Home is
+     * current, so their updates still land while they are scrolled out of the grid (recycled out = detached).
+     */
+    private val tvHomeBlocks: MutableSet<View> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+
+    /** [v] belongs to the Home being shown: on screen, or a TV Home block (or its direct child) out of view. */
+    private fun inCurrentHome(v: View): Boolean =
+        v.isAttachedToWindow || v in tvHomeBlocks || ((v.parent as? View)?.let { it in tvHomeBlocks } == true)
+
+    private enum class TvCardKind { POSTER, TOP10, CONTINUE }
+
+    private sealed class TvHomeRow(val key: String) {
+        /** [clip]: the billboard, whose slow zoom draws past its bounds. */
+        class Block(key: String, val view: View, val clip: Boolean = false) : TvHomeRow(key)
+        class Cards(
+            key: String, val title: String, val more: (() -> Unit)?, val kind: TvCardKind,
+            val items: List<ShowItem> = emptyList(), val records: List<WatchRecord> = emptyList(),
+        ) : TvHomeRow(key) {
+            val size: Int get() = if (kind == TvCardKind.CONTINUE) records.size else items.size
+        }
+    }
+
+    /** The selected card of each TV Home row, so a rebuilt Home (or a recycled row) comes back where it was. */
+    private val tvHomeRowPos = HashMap<String, Int>()
+
+    /**
+     * Android TV Home: one leanback VerticalGridView of rows (billboard, then sections), each card row a
+     * HorizontalGridView whose cards are built once per view type and rebound as they scroll (one shared pool for all
+     * rows). Only what is on screen exists; the D-pad keeps the focused row in place and every row remembers its
+     * card. Replaces the ScrollView that built every card of every row up front.
+     */
+    private fun buildTvHome(): View {
+        tvHomeBlocks.clear()
+        val rows = ArrayList<TvHomeRow>()
+        fun block(key: String, v: View, clip: Boolean = false) {
+            tvHomeBlocks += v
+            rows += TvHomeRow.Block(key, v, clip)
+        }
+        /** A section made by its own builder (it adds itself to the holder and refreshes in place). */
+        fun section(key: String, build: (LinearLayout) -> Unit) {
+            val holder = vbox().apply { clipChildren = false; clipToPadding = false }
+            tvHomeBlocks += holder
+            build(holder)
+            rows += TvHomeRow.Block(key, holder)
+        }
+
+        val (hero, heroHeight) = buildHomeHero()
+        hero.layoutParams = ViewGroup.LayoutParams(MATCH, heroHeight)
+        block("hero", hero, clip = true)
+
+        // Beside the rail, like the billboard text (the banners' own 18 dp margin started under the rail).
+        val notices = vbox().apply { setPadding(dp(86), 0, 0, 0) }
+        if (latestVersion != null) notices.addView(buildUpdateBanner())
+        deepLinkNotice?.let { mediaId ->
+            notices.addView(text("Opened from link: $mediaId", 13f, accentColor(), tfMedium).apply {
+                setPadding(dp(18), dp(12), dp(20), dp(4))
+                background = interactiveBg(Color.TRANSPARENT, 8)
+                clickable(this) { openDetailsView(itemForId(mediaId)) }
+            })
+        }
+        catalogNotice()?.let { notices.addView(it) }
+        if (notices.childCount > 0) block("notices", notices)
+
+        val continueItems = continueWatching()
+        if (continueItems.isNotEmpty()) {
+            rows += TvHomeRow.Cards("continue", "Continue watching", null, TvCardKind.CONTINUE, records = continueItems)
+        }
+        section("trakt") { buildTraktHome(it) }
+        if (jellyfin != null) section("jellyfin") { holder ->
+            val s = vbox()
+            jfHomeSection = s
+            if (jfHomeState == JfState.IDLE || (jfHomeStale && jfHomeState != JfState.LOADING)) loadJellyfinHome()
+            buildJellyfinHome(s)
+            holder.addView(s)
+        }
+        section("addons") { holder ->
+            val s = vbox()
+            addonHomeSection = s
+            buildAddonHomeSection(s)
+            holder.addView(s)
+        }
+        if (customAddonUrls.isNotEmpty() && addonHomeRows.isEmpty() && addonHomeGen == 0) loadAddonHomeCatalogs()
+        when (catalogState) {
+            CatalogState.LOADING -> block("loading", loadingBlock("Loading popular titles from Cinemeta…"))
+            CatalogState.FAILED -> rows += TvHomeRow.Cards("samples", "Sample films", { switchTab(Tab.EXPLORE) }, TvCardKind.POSTER, sampleCatalog)
+            CatalogState.READY -> {
+                val topRated = (topMovies + topSeries)
+                    .filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+                    .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+                    .take(10)
+                if (topRated.isNotEmpty()) rows += TvHomeRow.Cards("top10", "Top 10 Today", {
+                    discoverType = "All"; discoverSort = "Top rated"; switchTab(Tab.EXPLORE)
+                }, TvCardKind.TOP10, topRated)
+                if (topSeries.isNotEmpty()) rows += TvHomeRow.Cards("series", "Popular series", {
+                    discoverType = "Series"; discoverSort = "Popular"; switchTab(Tab.EXPLORE)
+                }, TvCardKind.POSTER, topSeries.take(HOME_ROW_SIZE))
+                if (topMovies.isNotEmpty()) rows += TvHomeRow.Cards("movies", "Popular movies", {
+                    discoverType = "Movies"; discoverSort = "Popular"; switchTab(Tab.EXPLORE)
+                }, TvCardKind.POSTER, topMovies.take(HOME_ROW_SIZE))
+            }
+        }
+        section("docs") { buildGenreHomeRow(it, docs = true) }
+        section("cartoons") { buildGenreHomeRow(it, docs = false) }
+        section("siteCartoons") { buildSiteCartoonHomeRow(it) }
+        section("theater") { buildTheaterHomeRow(it) }
+        return tvHomeGrid(rows)
+    }
+
+    private fun tvHomeGrid(rows: List<TvHomeRow>): View {
+        val pool = androidx.recyclerview.widget.RecyclerView.RecycledViewPool().apply {
+            setMaxRecycledViews(TV_VT_POSTER, 24)
+            setMaxRecycledViews(TV_VT_TOP10, 12)
+            setMaxRecycledViews(TV_VT_CONTINUE, 8)
+        }
+        // Left from a block (the billboard's buttons, a section's first card) goes on to the rail: leanback's grid
+        // otherwise keeps focus inside it.
+        val grid = object : androidx.leanback.widget.VerticalGridView(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? {
+                val found = super.focusSearch(focused, direction)
+                if (direction == View.FOCUS_LEFT && (found == null || found === focused)) {
+                    return (parent as? ViewGroup)?.focusSearch(focused, direction) ?: found
+                }
+                return found
+            }
+        }
+        grid.clipChildren = false
+        grid.clipToPadding = false
+        grid.setPadding(0, 0, 0, dp(48))
+        grid.setItemViewCacheSize(4)
+        // The billboard stays flush at the top; further down the focused row sits a fifth of the way down.
+        grid.windowAlignment = androidx.leanback.widget.BaseGridView.WINDOW_ALIGN_BOTH_EDGE
+        grid.windowAlignmentOffsetPercent = 20f
+        grid.itemAlignmentOffsetPercent = 0f
+        grid.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            override fun getItemCount() = rows.size
+            // Each block keeps its own view: a view type of its own, so no other row is ever bound into its holder.
+            override fun getItemViewType(position: Int) = if (rows[position] is TvHomeRow.Block) TV_VT_BLOCK + position else TV_VT_ROW
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder =
+                if (viewType == TV_VT_ROW) newTvRowHolder(pool) else object : androidx.recyclerview.widget.RecyclerView.ViewHolder(
+                    FrameLayout(parent.context).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH, WRAP)
+                    }) {}
+            override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
+                when (val row = rows[position]) {
+                    is TvHomeRow.Block -> {
+                        val frame = holder.itemView as FrameLayout
+                        frame.clipChildren = row.clip
+                        if (row.view.parent === frame) return
+                        (row.view.parent as? ViewGroup)?.removeView(row.view)
+                        frame.removeAllViews()
+                        frame.addView(row.view, FrameLayout.LayoutParams(MATCH, row.view.layoutParams?.height?.takeIf { it > 0 } ?: WRAP))
+                    }
+                    is TvHomeRow.Cards -> bindTvRow(holder as TvRowHolder, row)
+                }
+            }
+        }
+        return grid
+    }
+
+    private inner class TvRowHolder(
+        val root: LinearLayout, val titleHost: FrameLayout, val list: androidx.leanback.widget.HorizontalGridView,
+    ) : androidx.recyclerview.widget.RecyclerView.ViewHolder(root) {
+        var key = ""
+    }
+
+    private fun newTvRowHolder(pool: androidx.recyclerview.widget.RecyclerView.RecycledViewPool): TvRowHolder {
+        val root = vbox().apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+        val titleHost = FrameLayout(this)
+        root.addView(titleHost, lp(MATCH, WRAP))
+        // Leanback keeps focus in the row at its first card (focusOutFront is XML-only): Left there is passed up the
+        // hierarchy instead, so it reaches the rail as it did before. Right at the end stays on the last card.
+        val list = object : androidx.leanback.widget.HorizontalGridView(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? {
+                val found = super.focusSearch(focused, direction)
+                if (direction == View.FOCUS_LEFT && (found == null || found === focused)) {
+                    return (parent as? ViewGroup)?.focusSearch(focused, direction) ?: found
+                }
+                return found
+            }
+        }.apply {
+            clipChildren = false
+            // Cards that slid past the focused one are cut at the rail's edge instead of showing through it (a clip
+            // on the left only, set below: clipping to the padding would also cut the focused card's pop at the top).
+            clipToPadding = false
+            // Room above and below for the focused card's 1.17x pop.
+            setPadding(dp(96), dp(30), dp(28), dp(30))
+            setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
+            setRecycledViewPool(pool)
+            setItemViewCacheSize(2)
+            // The focused card stays where the first card starts (beside the rail) and the row slides under it;
+            // leanback's default kept it mid-screen, pushing the cards before it under the rail.
+            // High edge only: the first card also sits on the keyline (in line with the row title), the last stops at
+            // the right edge.
+            windowAlignment = androidx.leanback.widget.BaseGridView.WINDOW_ALIGN_HIGH_EDGE
+            // 116 dp: the grown focused card's left edge lands on the row title's 104 dp keyline.
+            windowAlignmentOffset = dp(116)
+            windowAlignmentOffsetPercent = androidx.leanback.widget.BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED
+            itemAlignmentOffsetPercent = 0f
+        }
+        root.addView(list, lp(MATCH, WRAP))
+        // Cards of different heights (Continue watching captions): the row keeps the tallest height it has had, so
+        // scrolling sideways never moves the rows below it.
+        list.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+            val hgt = bottom - top
+            if (hgt > v.minimumHeight) v.minimumHeight = hgt
+            v.clipBounds = android.graphics.Rect(dp(96), 0, right - left, hgt)
+        }
+        val holder = TvRowHolder(root, titleHost, list)
+        list.setOnChildSelectedListener { _, _, position, _ -> if (holder.key.isNotEmpty()) tvHomeRowPos[holder.key] = position }
+        return holder
+    }
+
+    private fun bindTvRow(h: TvRowHolder, row: TvHomeRow.Cards) {
+        if (h.key != row.key) h.list.minimumHeight = 0
+        h.key = ""
+        h.titleHost.removeAllViews()
+        // "See all" is the row's last card (Down lands on the cards, not on a MORE button in the title).
+        h.titleHost.addView(sectionTitle(row.title))
+        h.list.horizontalSpacing = dp(when (row.kind) { TvCardKind.TOP10 -> 20; else -> 18 })
+        h.list.adapter = TvCardAdapter(row)
+        h.list.selectedPosition = (tvHomeRowPos[row.key] ?: 0).coerceIn(0, maxOf(0, row.size - 1))
+        h.key = row.key
+    }
+
+    private inner class TvCardAdapter(val row: TvHomeRow.Cards) :
+        androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+        private val hasMore = row.more != null && row.kind != TvCardKind.CONTINUE && row.size > 0
+        override fun getItemCount() = row.size + if (hasMore) 1 else 0
+        override fun getItemViewType(position: Int) = if (position >= row.size) TV_VT_MORE else when (row.kind) {
+            TvCardKind.POSTER -> TV_VT_POSTER
+            TvCardKind.TOP10 -> TV_VT_TOP10
+            TvCardKind.CONTINUE -> TV_VT_CONTINUE
+        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder = when (viewType) {
+            TV_VT_CONTINUE -> object : androidx.recyclerview.widget.RecyclerView.ViewHolder(FrameLayout(parent.context).apply {
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(WRAP, WRAP)
+            }) {}
+            TV_VT_TOP10 -> newPosterHolder(dp(148), top10 = true)
+            TV_VT_MORE -> object : androidx.recyclerview.widget.RecyclerView.ViewHolder(seeAllCard(dp(152))) {}
+            else -> newPosterHolder(dp(152), top10 = false)
+        }
+        override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
+            if (position >= row.size) {
+                holder.itemView.setOnClickListener { row.more?.invoke() }
+                return
+            }
+            when (holder) {
+                is PosterCardHolder -> bindPosterHolder(holder, row.items[position], position + 1)
+                else -> {
+                    // Continue watching (at most 15 cards, with per-entry badges and menus): built per bind.
+                    val box = holder.itemView as FrameLayout
+                    box.removeAllViews()
+                    val w = dp(268)
+                    box.addView(continueCard(row.records[position], w, (w * 0.5625f).toInt(), 12, true), FrameLayout.LayoutParams(w, WRAP))
+                }
+            }
+        }
+        override fun onViewRecycled(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
+            if (holder is PosterCardHolder) {
+                holder.item = null
+                holder.col.animate().cancel()
+                holder.col.scaleX = 1f
+                holder.col.scaleY = 1f
+                holder.col.translationZ = 0f
+            }
+        }
+    }
+
+    /** A poster card ([posterCard]'s look) whose views are made once and rebound by [bindPosterHolder]. */
+    private inner class PosterCardHolder(
+        root: View, val col: LinearLayout, val art: ArtView, val wordmark: TextView, val libBadge: View,
+        val badges: FrameLayout, val progress: ProgressBar, val title: TextView, val meta: TextView,
+        val rank: TextView?, val w: Int,
+    ) : androidx.recyclerview.widget.RecyclerView.ViewHolder(root) {
+        var item: ShowItem? = null
+    }
+
+    /** The "See all" card at the end of a TV Home row: poster-sized, opens the row's full list. */
+    private fun seeAllCard(w: Int): View {
+        val fg = textColor()
+        val col = vbox().apply { clipChildren = false; clipToPadding = false }
+        val tile = vbox().apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(blend(surfaceColor(), fg, 0.06f), 12, withAlpha(fg, 44))
+            isDuplicateParentStateEnabled = true
+        }
+        tile.addView(FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(withAlpha(accentColor(), 54)) }
+            addView(icon(R.drawable.ic_chevron_right, 30, accentColor()), FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
+        }, lp(dp(56), dp(56)))
+        tile.addView(text("See all", 16f, fg, tfBold).apply { setPadding(0, dp(12), 0, 0) })
+        col.addView(tile, lp(w, (w * 1.5f).toInt()))
+        // Match PosterCardHolder's title (26 dp) + meta (20 dp) caption height so rows stay aligned.
+        col.addView(View(this), lp(w, dp(46)))
+        col.contentDescription = AppI18n.t("See all")
+        col.isFocusable = true
+        col.isClickable = true
+        applyTvFocusScale(col)
+        col.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(WRAP, WRAP)
+        return col
+    }
+
+    private fun newPosterHolder(w: Int, top10: Boolean): PosterCardHolder {
+        val radius = 12
+        val artH = (w * 1.5f).toInt()
+        val col = vbox().apply { clipChildren = false; clipToPadding = false }
+        val card = FrameLayout(this).apply {
+            foreground = focusRingForeground(radius, idleStroke = true)
+            isDuplicateParentStateEnabled = true
+        }
+        val art = ArtView(this).setCornerRadius(dpf(radius.toFloat()))
+        card.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        val scale = w / dpf(128f)
+        val wordmark = TextView(this).apply {
+            textSize = 17f * scale
+            setTextColor(Color.WHITE)
+            typeface = tfBlack
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            letterSpacing = 0.02f
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(dpf(6f), 0f, dpf(2f), Color.argb(160, 0, 0, 0))
+        }
+        card.addView(wordmark, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(8), 0, dp(8), (dp(18) * scale).toInt()) })
+        val libBadge = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accentColor()) }
+            addView(icon(R.drawable.ic_check, 14, onAccentColor()), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
+        }
+        card.addView(libBadge, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
+        val badges = FrameLayout(this)
+        card.addView(badges, FrameLayout.LayoutParams(MATCH, MATCH))
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(accentColor())
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
+        }
+        card.addView(progress, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(6)) })
+        col.addView(card, lp(w, artH))
+        val title = TextView(this).apply {
+            textSize = 14f
+            setTextColor(textColor())
+            typeface = tfBold
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(8), dp(2), 0)
+        }
+        // Fixed heights: every card of a row is the same size whatever its text, so the row never changes height
+        // (a row as tall as its tallest card on screen moved everything below it while scrolling sideways).
+        col.addView(title, lp(w, dp(26)))
+        val meta = TextView(this).apply {
+            textSize = 12f
+            setTextColor(mutedColor())
+            typeface = tfRegular
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        col.addView(meta, lp(w, dp(20)))
+        var rank: TextView? = null
+        val root: View = if (top10) {
+            FrameLayout(this).apply {
+                clipChildren = false
+                clipToPadding = false
+                val num = TextView(this@CosmiStreamActivity).apply {
+                    setTextColor(withAlpha(textColor(), 58))
+                    typeface = tfBlack
+                    letterSpacing = -0.06f
+                    includeFontPadding = false
+                }
+                rank = num
+                addView(num, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { bottomMargin = dp(-8) })
+                addView(col, FrameLayout.LayoutParams(w, WRAP, Gravity.TOP or Gravity.START))
+            }
+        } else col
+        root.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(WRAP, WRAP)
+        val holder = PosterCardHolder(root, col, art, wordmark, libBadge, badges, progress, title, meta, rank, w)
+        clickable(col) { holder.item?.let { openDetailsView(it) } }
+        // The poster pops 1.17x like the launcher's focused card; title and meta move down with it.
+        card.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dpf(radius.toFloat()))
+            }
+        }
+        applyTvFocusScale(col, 1.17f, target = card) { focused ->
+            val shift = if (focused) card.height * 0.085f else 0f
+            title.animate().translationY(shift).setDuration(110L).start()
+            meta.animate().translationY(shift).setDuration(110L).start()
+            if (focused && activeTab == Tab.HOME) holder.item?.let { scheduleTvHeroPreview(it) }
+        }
+        return holder
+    }
+
+    private fun bindPosterHolder(h: PosterCardHolder, item: ShowItem, rankNo: Int) {
+        h.item = item
+        h.col.contentDescription = item.title
+        h.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+            .setFade(Color.argb(200, 0, 0, 0), 0.55f)
+        h.wordmark.text = item.title.uppercase()
+        h.wordmark.visibility = View.VISIBLE
+        h.libBadge.visibility = if (item.id in libraryIds) View.VISIBLE else View.GONE
+        h.badges.removeAllViews()
+        traktPosterBadge(h.badges, item)
+        bindArt(h.art, item.poster, h.w, (h.w * 1.5f).toInt()) {
+            if (h.item === item) {
+                h.wordmark.visibility = View.GONE
+                h.art.setFade(Color.argb(90, 0, 0, 0), 0.8f)
+            }
+        }
+        val watched = progressFor(item)
+        h.progress.visibility = if (watched in 1..99) View.VISIBLE else View.GONE
+        if (watched in 1..99) h.progress.progress = watched
+        h.title.text = item.title
+        h.meta.text = cardMetaSpannable(item)
+        h.rank?.let { r ->
+            r.text = rankNo.toString()
+            r.textSize = if (rankNo >= 10) 74f else 90f
+            (h.col.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                val offset = dp(if (rankNo >= 10) 56 else 40)
+                if (lp.marginStart != offset) {
+                    lp.marginStart = offset
+                    h.col.layoutParams = lp
+                }
+            }
+        }
+    }
+
+    // endregion
+
+    /** The billboard at the top of Home (phone and TV) and its height; starts its rotation. */
+    private fun buildHomeHero(): Pair<View, Int> {
         val tv = isAndroidTv()
         val heroHeight = if (tv) (screenH() * 0.66f).toInt().coerceIn(dp(360), dp(540))
             else (screenH() * 0.66f).toInt().coerceIn(dp(440), dp(700))
@@ -2940,33 +3790,40 @@ class CosmiStreamActivity : AppCompatActivity() {
             hero.addView(appBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         }
 
-        val heroTextMaxW = if (tv) minOf((screenW() * 0.54f).toInt(), dp(580)) else MATCH
+        // Room for the three TV buttons (Play · More info · Library) beside the rail.
+        val heroTextMaxW = if (tv) minOf((screenW() * 0.64f).toInt(), dp(680)) else MATCH
         val content = vbox().apply {
-            setPadding(dp(if (tv) 104 else 22), 0, dp(22), dp(if (tv) 28 else 14))
+            setPadding(dp(if (tv) 104 else 22), 0, dp(22), dp(if (tv) 24 else 14))
             clipChildren = false
             clipToPadding = false
         }
-        val segments = hbox().apply { setPadding(0, 0, dp(if (tv) 120 else 40), dp(if (tv) 14 else 18)) }
-        val eyebrow = text("", if (tv) 12f else 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.16f }
-        val title = text("", if (tv) 44f else 40f, Color.WHITE, tfBlack).apply {
+        val segments = hbox().apply { setPadding(0, 0, dp(if (tv) 120 else 40), dp(if (tv) 12 else 18)) }
+        val eyebrow = text("", if (tv) 11.5f else 12.5f, highlightColor(), tfBold).apply {
+            letterSpacing = 0.16f
+            if (tv) {
+                background = rounded(Color.argb(135, 10, 12, 18), 999, withAlpha(highlightColor(), 90), 1)
+                setPadding(dp(11), dp(4), dp(11), dp(4))
+            }
+        }
+        val title = text("", if (tv) 40f else 40f, Color.WHITE, tfBlack).apply {
             letterSpacing = -0.02f
-            setLineSpacing(0f, 0.92f)
+            setLineSpacing(0f, 0.94f)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(8), 0, 0)
-            setShadowLayer(dpf(16f), 0f, dpf(3f), Color.argb(170, 0, 0, 0))
+            setPadding(0, dp(if (tv) 10 else 8), 0, 0)
+            setShadowLayer(dpf(16f), 0f, dpf(3f), Color.argb(180, 0, 0, 0))
         }
-        val meta = text("", if (tv) 15f else 14.5f, withAlpha(Color.WHITE, 235), tfMedium).apply { setPadding(0, dp(12), 0, 0) }
-        val synopsis = text("", if (tv) 15f else 14.5f, withAlpha(Color.WHITE, 205), tfRegular).apply {
-            maxLines = if (tv) 3 else 2
+        val meta = text("", if (tv) 15f else 14.5f, withAlpha(Color.WHITE, 238), tfMedium).apply { setPadding(0, dp(10), 0, 0) }
+        val synopsis = text("", if (tv) 14.5f else 14.5f, withAlpha(Color.WHITE, 205), tfRegular).apply {
+            maxLines = if (tv) 2 else 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.2f)
-            setPadding(0, dp(10), dp(24), 0)
+            setLineSpacing(0f, 1.22f)
+            setPadding(0, dp(8), dp(24), 0)
         }
         fun currentHeroItem(): ShowItem? = tvHeroPreviewItem ?: heroItems.getOrNull(heroIndex)
 
         val buttons = hbox().apply {
-            setPadding(0, dp(if (tv) 22 else 18), 0, 0)
+            setPadding(0, dp(if (tv) 18 else 18), 0, 0)
             clipChildren = false
             clipToPadding = false
         }
@@ -2984,8 +3841,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val info = hbox().apply {
             gravity = Gravity.CENTER
-            background = interactiveBg(Color.argb(if (tv) 56 else 70, 255, 255, 255), if (tv) 10 else 14,
-                if (tv) withAlpha(Color.WHITE, 70) else null)
+            background = interactiveBg(Color.argb(if (tv) 62 else 70, 255, 255, 255), if (tv) 10 else 14,
+                if (tv) withAlpha(Color.WHITE, 80) else null)
             setPadding(dp(if (tv) 22 else 18), 0, dp(if (tv) 24 else 20), 0)
         }
         info.addView(icon(R.drawable.ic_info, 22, Color.WHITE))
@@ -2993,20 +3850,30 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(info) { currentHeroItem()?.let { openDetailsView(it) } }
         applyTvFocusScale(info, 1.06f)
 
-        buttons.addView(play, lp(WRAP, dp(50)))
-        buttons.addView(info, lp(WRAP, dp(50)) { marginStart = dp(12) })
+        buttons.addView(play, lp(WRAP, dp(48)))
+        buttons.addView(info, lp(WRAP, dp(48)) { marginStart = dp(12) })
 
+        var heroLibIcon: ImageView? = null
+        var heroLibLabel: TextView? = null
+        var heroLibBtn: View? = null
+        lateinit var views: HeroViews
         if (tv) {
+            val libIc = icon(R.drawable.ic_add, 22, Color.WHITE)
+            val libTxt = text("Library", 15.5f, Color.WHITE, tfBold).apply { setPadding(dp(6), 0, 0, 0); maxLines = 1; setSingleLine() }
             val myListBtn = hbox().apply {
                 gravity = Gravity.CENTER
-                background = interactiveBg(Color.argb(56, 255, 255, 255), 10, withAlpha(Color.WHITE, 70))
+                background = interactiveBg(Color.argb(62, 255, 255, 255), 10, withAlpha(Color.WHITE, 80))
                 setPadding(dp(18), 0, dp(20), 0)
             }
-            myListBtn.addView(icon(R.drawable.ic_add, 22, Color.WHITE))
-            myListBtn.addView(text("Library", 15.5f, Color.WHITE, tfBold).apply { setPadding(dp(6), 0, 0, 0) })
+            myListBtn.addView(libIc)
+            myListBtn.addView(libTxt)
+            heroLibIcon = libIc
+            heroLibLabel = libTxt
+            heroLibBtn = myListBtn
             clickable(myListBtn) {
                 currentHeroItem()?.let { it ->
                     toggleLibrary(it)
+                    updateHeroLibraryButton(views, it)
                     Toast.makeText(
                         this,
                         if (it.id in libraryIds) "Added ${it.title} to Library" else "Removed ${it.title} from Library",
@@ -3015,20 +3882,20 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             applyTvFocusScale(myListBtn, 1.06f)
-            buttons.addView(myListBtn, lp(WRAP, dp(50)) { marginStart = dp(12) })
+            buttons.addView(myListBtn, lp(WRAP, dp(48)) { marginStart = dp(12) })
         }
 
         if (heroItems.isEmpty()) buttons.visibility = View.INVISIBLE
 
         content.addView(segments, lp(if (tv) dp(240) else MATCH, WRAP))
-        content.addView(eyebrow)
+        content.addView(eyebrow, lp(WRAP, WRAP))
         content.addView(title)
         content.addView(meta)
         content.addView(synopsis)
         content.addView(buttons)
         hero.addView(content, FrameLayout.LayoutParams(heroTextMaxW, WRAP, Gravity.BOTTOM or Gravity.START))
 
-        val views = HeroViews(art, content, segments, eyebrow, title, meta, synopsis, heroHeight)
+        views = HeroViews(art, content, segments, eyebrow, title, meta, synopsis, heroHeight, heroLibIcon, heroLibLabel, heroLibBtn)
         tvHeroViews = if (tv) views else null
         bindHero(views, animate = false)
 
@@ -3048,8 +3915,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         })
         hero.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
-        body.addView(hero, lp(MATCH, heroHeight))
         scheduleHeroRotation(views)
+        return hero to heroHeight
+    }
+
+    private fun buildHome(body: LinearLayout) {
+        val tv = isAndroidTv()
+        val (hero, heroHeight) = buildHomeHero()
+        body.addView(hero, lp(MATCH, heroHeight))
 
         if (latestVersion != null) body.addView(buildUpdateBanner())
         deepLinkNotice?.let { mediaId ->
@@ -3113,13 +3986,27 @@ class CosmiStreamActivity : AppCompatActivity() {
         buildTheaterHomeRow(body)
     }
 
+    private val heroVisibleRect = android.graphics.Rect()
+
+    private fun updateHeroLibraryButton(v: HeroViews, item: ShowItem?) {
+        val ic = v.libIcon ?: return
+        val lbl = v.libLabel ?: return
+        val inLib = item != null && item.id in libraryIds
+        ic.setImageResource(if (inLib) R.drawable.ic_check else R.drawable.ic_add)
+        ic.imageTintList = ColorStateList.valueOf(if (inLib) highlightColor() else Color.WHITE)
+        lbl.text = AppI18n.t(if (inLib) "In Library" else "Library")
+    }
+
     /** Smoothly updates the TV billboard hero when D-pad focus moves across poster/continue cards (Prime/Max style). */
     private fun scheduleTvHeroPreview(item: ShowItem) {
         if (!isAndroidTv()) return
         val views = tvHeroViews ?: return
+        // Skip downloading/binding a full-screen backdrop when the user has scrolled past the billboard.
+        if (!views.art.isAttachedToWindow || !views.art.getGlobalVisibleRect(heroVisibleRect)) return
         tvHeroPreviewRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = Runnable {
             if (isDestroyed || tvHeroViews !== views) return@Runnable
+            if (!views.art.isAttachedToWindow || !views.art.getGlobalVisibleRect(heroVisibleRect)) return@Runnable
             if (tvHeroPreviewItem?.id == item.id) return@Runnable
             stopHeroRotation()
             tvHeroPreviewItem = item
@@ -3139,6 +4026,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.title.text = item.title
             v.meta.text = metaLine(item)
             v.synopsis.text = item.synopsis
+            updateHeroLibraryButton(v, item)
             if (!showSegments) {
                 v.segments.visibility = View.INVISIBLE
             } else {
@@ -3159,7 +4047,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Persisted continue-watching entries (most recent first). */
-    private fun continueWatching(): List<WatchRecord> = watchRecords.filter { it.percent in 1..94 }
+    /**
+     * Titles to resume: every entry [recordProgress] kept (10 s or more watched), up to 94 %. The old "1 %" floor hid
+     * the first minutes of long films (60 s of a 2 h 45 min film is 0 %), although they were saved and resumed.
+     */
+    private fun continueWatching(): List<WatchRecord> =
+        watchRecords.filter { it.positionMs >= 10_000L && it.durationMs > 0L && it.percent <= 94 }
 
     /** "Stop watching" on a Continue watching card: forget the saved resume point and drop it from Home. */
     private fun stopWatching(rec: WatchRecord) {
@@ -3199,7 +4092,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             Trakt.hideFromProgress(this, u.ref.imdb)
         }
         toast("Stopped watching ${u.title}")
-        traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } }
+        traktHomeSection.liveSection()?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } }
     }
 
     private fun stopWatchingCircle(title: String, tv: Boolean, onStop: () -> Unit): View = FrameLayout(this).apply {
@@ -3241,7 +4134,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val urls = customAddonUrls.toList()
         if (urls.isEmpty()) {
             addonHomeRows = emptyList()
-            addonHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildAddonHomeSection(s) } }
+            addonHomeSection.liveSection()?.let { s -> rebuildKeepingFocus(s) { buildAddonHomeSection(s) } }
             return
         }
         runNet {
@@ -3276,7 +4169,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || gen != addonHomeGen) return@post
                 addonHomeRows = built
-                addonHomeSection?.takeIf { it.isAttachedToWindow }?.let { s ->
+                addonHomeSection.liveSection()?.let { s ->
                     rebuildKeepingFocus(s) { buildAddonHomeSection(s) }
                 }
             }
@@ -3304,6 +4197,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.title.text = item.title
             v.meta.text = metaLine(item)
             v.synopsis.text = item.synopsis
+            updateHeroLibraryButton(v, item)
             v.segments.removeAllViews()
             for (i in items.indices) {
                 val color = when {
@@ -3312,7 +4206,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     else -> withAlpha(Color.WHITE, 60)
                 }
                 v.segments.addView(View(this).apply { background = rounded(color, 999) },
-                    lp(0, dp(3)) { weight = 1f; if (i > 0) marginStart = dp(4) })
+                    lp(0, dp(if (i == idx) 4 else 3)) { weight = 1f; if (i > 0) marginStart = dp(4) })
             }
         }
         if (!animate) {
@@ -3330,6 +4224,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun scheduleHeroRotation(v: HeroViews) {
         stopHeroRotation()
+        lastHeroViews = v
         if (liteMode) return // Lite: the billboard stays put (no timed backdrop swaps and cross-fades)
         val r = object : Runnable {
             override fun run() {
@@ -3392,6 +4287,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         else if (parts.isEmpty() && !fallback.isNullOrBlank()) parts += fallback.trim()
         else if (parts.isEmpty() && item.typeKnown) parts += item.type
         return parts.joinToString("  •  ")
+    }
+
+    /** Same as [cardMetaLine], tinting the leading star in the theme's highlight colour. */
+    private fun cardMetaSpannable(item: ShowItem, fallback: String? = null): CharSequence {
+        val plain = cardMetaLine(item, fallback)
+        if (!plain.startsWith("★")) return plain
+        return android.text.SpannableString(plain).apply {
+            setSpan(android.text.style.ForegroundColorSpan(highlightColor()), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     /** Number of remaining regular episodes after (season, episode) when Cinemeta metadata is loaded, else 0. */
@@ -3476,7 +4380,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Keep-watching cards: 16:9 art with stacked gold "+N" badge, episode pill, progress edge, and Stremio side-by-side caption. */
     private fun continueRow(records: List<WatchRecord>): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
+        val startPad = dp(if (isTvHomeShell()) 104 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3491,80 +4395,81 @@ class CosmiStreamActivity : AppCompatActivity() {
         val w = if (tv) dp(268) else minOf((screenW() * 0.6f).toInt(), dp(320))
         val h = (w * 0.5625f).toInt()
         val radius = if (tv) 12 else 14
-        for (rec in records) {
-            val item = itemForId(rec.id, rec.type, rec.title, rec.poster, rec.background)
-                .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
-            val col = vbox().apply {
-                contentDescription = item.title
-                clipChildren = false
-                clipToPadding = false
-            }
-            val art = FrameLayout(this).apply {
-                foreground = focusRingForeground(radius)
-                isDuplicateParentStateEnabled = true
-            }
-            val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-                .setFade(Color.argb(180, 0, 0, 0), 0.55f)
-                .setCornerRadius(dpf(radius.toFloat()))
-            art.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
-            bindArt(artView, rec.background ?: item.background ?: rec.poster ?: item.poster, w, h)
-            art.addView(FrameLayout(this).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(145, 0, 0, 0)) }
-                addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
-            art.addView(stopWatchingCircle(item.title, tv) { stopWatching(rec) },
-                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
-                    setMargins(dp(10), dp(10), 0, 0)
-                })
-            val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
-            if (remEps > 0) {
-                art.addView(stackedCountBadge(remEps),
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-                        setMargins(0, dp(8), dp(10), 0)
-                    })
-            }
-            shortEp(rec.epCode)?.let { epPill ->
-                art.addView(text(epPill, 11.5f, Color.WHITE, tfBold).apply {
-                    background = rounded(Color.argb(175, 10, 12, 18), 8)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
-                    setMargins(dp(10), 0, 0, dp(16))
-                })
-            }
-            art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = rec.percent
-                progressTintList = ColorStateList.valueOf(accentColor())
-                progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
-            }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
-            col.addView(art, lp(w, h))
-            val fallbackMeta = listOfNotNull(shortEp(rec.epCode), "${rec.minutesLeft}m left").joinToString("  •  ")
-            col.addView(stremioLandscapeCaption(item, w, fallbackMeta, tv), lp(w, WRAP))
-            // Samples resume in the player; other titles open details on the saved episode to pick a stream.
-            clickable(col) { playOrDetails(item) }
-            if (tv) {
-                applyTvFocusScale(col, 1.08f) { focused -> if (focused) scheduleTvHeroPreview(item) }
-            } else {
-                col.background = interactiveBg(Color.TRANSPARENT, radius)
-            }
-            col.setOnLongClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle(item.title)
-                    .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
-                        if (which == 0) openDetailsView(item) else stopWatching(rec)
-                    }
-                    .show()
-                true
-            }
-            row.addView(col, lp(w, WRAP) { marginEnd = dp(if (tv) 18 else 14) })
+        return cardRow(hsv, row, records.size, dp(if (tv) 18 else 14), { w }) { i -> continueCard(records[i], w, h, radius, tv) }
+    }
+
+    /** One Continue watching card ([w] x [h] backdrop, play badge, progress, episode pill, caption). */
+    private fun continueCard(rec: WatchRecord, w: Int, h: Int, radius: Int, tv: Boolean): View {
+        val item = itemForId(rec.id, rec.type, rec.title, rec.poster, rec.background)
+            .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
+        val col = vbox().apply {
+            contentDescription = item.title
+            clipChildren = false
+            clipToPadding = false
         }
-        hsv.addView(row)
-        return hsv
+        val art = FrameLayout(this).apply {
+            foreground = focusRingForeground(radius, idleStroke = true)
+            isDuplicateParentStateEnabled = true
+        }
+        val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+            .setFade(Color.argb(180, 0, 0, 0), 0.55f)
+            .setCornerRadius(dpf(radius.toFloat()))
+        art.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
+        bindArt(artView, rec.background ?: item.background ?: rec.poster ?: item.poster, w, h)
+        art.addView(FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(145, 0, 0, 0)) }
+            addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+        art.addView(stopWatchingCircle(item.title, tv) { stopWatching(rec) },
+            FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
+                setMargins(dp(10), dp(10), 0, 0)
+            })
+        val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
+        if (remEps > 0) {
+            art.addView(stackedCountBadge(remEps),
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(8), dp(10), 0)
+                })
+        }
+        shortEp(rec.epCode)?.let { epPill ->
+            art.addView(text(epPill, 11.5f, Color.WHITE, tfBold).apply {
+                background = rounded(Color.argb(175, 10, 12, 18), 8)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(dp(10), 0, 0, dp(16))
+            })
+        }
+        art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = rec.percent.coerceAtLeast(1) // a sliver for a just-started long film (0 %)
+            progressTintList = ColorStateList.valueOf(accentColor())
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
+        }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
+        col.addView(art, lp(w, h))
+        val fallbackMeta = listOfNotNull(shortEp(rec.epCode), "${rec.minutesLeft}m left").joinToString("  •  ")
+        col.addView(stremioLandscapeCaption(item, w, fallbackMeta, tv), lp(w, WRAP))
+        // Samples resume in the player; other titles open details on the saved episode to pick a stream.
+        clickable(col) { playOrDetails(item) }
+        if (tv) {
+            applyTvFocusScale(col, 1.08f) { focused -> if (focused) scheduleTvHeroPreview(item) }
+        } else {
+            col.background = interactiveBg(Color.TRANSPARENT, radius)
+        }
+        col.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setTitle(item.title)
+                .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
+                    if (which == 0) openDetailsView(item) else stopWatching(rec)
+                }
+                .show()
+            true
+        }
+        return col
     }
 
     /** Netflix-style Top 10 row for Android TV: giant rank numeral beside each 2:3 cinema poster. */
     private fun top10Row(items: List<ShowItem>): View {
-        val startPad = dp(if (activeTab == Tab.HOME) 104 else 24)
+        val startPad = dp(if (isTvHomeShell()) 104 else 24)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3578,7 +4483,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val w = dp(148)
         val h = (w * 1.5f).toInt()
-        items.forEachIndexed { idx, item ->
+        return cardRow(hsv, row, items.size, dp(20), { i -> w + dp(if (i + 1 >= 10) 56 else 40) }) { idx ->
+            val item = items[idx]
             val rank = idx + 1
             val slot = FrameLayout(this).apply {
                 clipChildren = false
@@ -3596,15 +4502,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             slot.addView(card, FrameLayout.LayoutParams(w, WRAP, Gravity.TOP or Gravity.START).apply {
                 marginStart = leftOffset
             })
-            row.addView(slot, lp(w + leftOffset, WRAP) { marginEnd = dp(20) })
+            slot
         }
-        hsv.addView(row)
-        return hsv
     }
 
     private fun posterRow(items: List<ShowItem>): View {
         val tv = isAndroidTv()
-        val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else if (tv) 24 else 20)
+        val startPad = dp(if (isTvHomeShell()) 104 else if (tv) 24 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
@@ -3618,11 +4522,60 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val w = dp(if (tv) 152 else 128)
         val gap = dp(if (tv) 18 else 12)
-        for (item in items) {
-            row.addView(posterCard(item, w), lp(w, WRAP) { marginEnd = gap })
+        return cardRow(hsv, row, items.size, gap, { w }) { i -> posterCard(items[i], w) }
+    }
+
+    /**
+     * A horizontal row of [count] cards. Up to [LAZY_ROW_MIN] cards it is the classic [hsv] + [row]; longer rows are a
+     * horizontal RecyclerView with [hsv]'s padding and clipping, so only the cards on screen (plus a few ahead) are
+     * built and only their artwork loads. Building every card of every row up front (a home screen of ten 20-card rows
+     * was ~2,500 views and 200 image loads before the first frame) was the main cause of slow screens on weak TV boxes.
+     * [build] makes card [i]; it is called again when a card scrolls back into view.
+     */
+    /** [slot] unless it is WRAP and the card set its own width (castMemberCard, trailerCardView). */
+    private fun widthFor(card: View, slot: Int): Int =
+        if (slot == WRAP) card.layoutParams?.width?.takeIf { it > 0 } ?: WRAP else slot
+
+    private fun cardRow(
+        hsv: HorizontalScrollView, row: LinearLayout, count: Int, gap: Int,
+        slotW: (Int) -> Int, slotH: Int = WRAP, build: (Int) -> View
+    ): View {
+        if (count <= LAZY_ROW_MIN) {
+            for (i in 0 until count) {
+                val v = build(i)
+                row.addView(v, lp(widthFor(v, slotW(i)), slotH) { marginEnd = gap })
+            }
+            hsv.addView(row)
+            return hsv
         }
-        hsv.addView(row)
-        return hsv
+        val rv = androidx.recyclerview.widget.RecyclerView(this)
+        rv.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
+            this, androidx.recyclerview.widget.RecyclerView.HORIZONTAL, false
+        ).apply { initialPrefetchItemCount = 3 }
+        rv.isHorizontalScrollBarEnabled = false
+        rv.overScrollMode = View.OVER_SCROLL_NEVER
+        rv.clipToPadding = hsv.clipToPadding
+        rv.clipChildren = hsv.clipChildren
+        rv.itemAnimator = null
+        rv.setItemViewCacheSize(3)
+        rv.setPadding(hsv.paddingLeft, hsv.paddingTop, hsv.paddingRight, hsv.paddingBottom)
+        rv.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            override fun getItemCount() = count
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                object : androidx.recyclerview.widget.RecyclerView.ViewHolder(FrameLayout(parent.context).apply {
+                    clipChildren = false
+                    clipToPadding = false
+                    layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(WRAP, WRAP)
+                    setPaddingRelative(0, 0, gap, 0)
+                }) {}
+            override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
+                val box = holder.itemView as FrameLayout
+                box.removeAllViews()
+                val v = build(position)
+                box.addView(v, FrameLayout.LayoutParams(widthFor(v, slotW(position)), slotH))
+            }
+        }
+        return rv
     }
 
     /** 2:3 poster with Stremio-style 2-line title + "★ rating • year • genres" caption below. */
@@ -3636,7 +4589,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipToPadding = false
         }
         val card = FrameLayout(this).apply {
-            foreground = focusRingForeground(radius)
+            foreground = focusRingForeground(radius, idleStroke = true)
             isDuplicateParentStateEnabled = true
         }
         val art = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
@@ -3679,15 +4632,33 @@ class CosmiStreamActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2), dp(8), dp(2), 0)
         }, lp(widthPx, WRAP))
-        val metaText = cardMetaLine(item)
+        val metaText = cardMetaSpannable(item)
         if (metaText.isNotEmpty()) {
-            col.addView(text(metaText, if (tv) 12f else 11.5f, mutedColor(), tfRegular).apply {
+            col.addView(TextView(this).apply {
+                text = metaText
+                textSize = if (tv) 12f else 11.5f
+                setTextColor(mutedColor())
+                typeface = tfRegular
+                includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }, lp(widthPx, WRAP))
         }
-        applyTvFocusScale(col) { focused ->
+        // The poster itself pops (like the launcher's cards); the title under it stays in place.
+        card.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dpf(radius.toFloat()))
+            }
+        }
+        // 1.17x, as the Android TV launcher grows its focused card.
+        applyTvFocusScale(col, 1.17f, target = card) { focused ->
+            // The grown poster reaches 8.5 % lower: the title and meta lines move down with it instead of under it.
+            val shift = if (focused) card.height * 0.085f else 0f
+            for (i in 0 until col.childCount) {
+                val c = col.getChildAt(i)
+                if (c !== card) c.animate().translationY(shift).setDuration(110L).start()
+            }
             if (focused && activeTab == Tab.HOME) scheduleTvHeroPreview(item)
         }
         clickable(col) { openDetailsView(item) }
@@ -3698,7 +4669,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val sidePad = dp(20)
         val gap = dp(if (tv) 16 else 12)
-        val availW = contentWidthPx()
+        val availW = gridContentWidthPx()
         val widthDp = availW / resources.displayMetrics.density
         val cols = maxOf(3, (widthDp / (if (tv) 165f else 150f)).toInt())
         val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
@@ -3707,18 +4678,45 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(sidePad, dp(8), sidePad, dp(8))
         }
-        for (chunk in items.chunked(cols)) {
+        val chunks = items.chunked(cols)
+        addRowsProgressively(grid, chunks.size, gap) { r ->
             val row = hbox().apply {
                 gravity = Gravity.TOP
                 clipChildren = false
                 clipToPadding = false
             }
-            for ((i, item) in chunk.withIndex()) {
+            for ((i, item) in chunks[r].withIndex()) {
                 row.addView(posterCard(item, cellW), lp(cellW, WRAP) { if (i > 0) marginStart = gap })
             }
-            grid.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+            row
         }
         return grid
+    }
+
+    /**
+     * Adds [rowCount] grid rows to [container]: the first [GRID_ROWS_NOW] right away (what the screen shows first),
+     * the rest [GRID_ROWS_PER_FRAME] per frame once it is on screen, so a 200-title library opens at once instead of
+     * building every card (and starting every poster load) before the first frame. Stops when the screen is replaced.
+     */
+    private fun addRowsProgressively(container: LinearLayout, rowCount: Int, gap: Int, buildRow: (Int) -> View) {
+        fun add(r: Int) = container.addView(buildRow(r), lp(MATCH, WRAP) { bottomMargin = gap })
+        val now = minOf(rowCount, GRID_ROWS_NOW)
+        for (r in 0 until now) add(r)
+        if (now >= rowCount) return
+        var next = now
+        fun step() {
+            if (isDestroyed) return
+            if (!container.isAttachedToWindow) {
+                // Not on screen (yet, or kept in ShellCache): View.post runs when it is attached (again); a replaced
+                // screen is never attached again and is collected with its queued step.
+                container.post { step() }
+                return
+            }
+            val end = minOf(rowCount, next + GRID_ROWS_PER_FRAME)
+            while (next < end) add(next++)
+            if (next < rowCount) container.postOnAnimation { step() }
+        }
+        container.post { step() }
     }
 
     // endregion
@@ -3756,10 +4754,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(12), 0, dp(12), 0)
             }
             if (on) seg.addView(icon(R.drawable.ic_check, 18, textColor()), lp(dp(18), dp(18)) { marginEnd = dp(6) })
-            seg.addView(text(AppI18n.t(opt), 14f, textColor(), tfMedium))
+            // One line: an equal share of the width broke longer labels ("Watchli / st" next to "✓ All").
+            seg.addView(text(AppI18n.t(opt), 14f, textColor(), tfMedium).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
             clickable(seg) { onPick(opt) }
             if (i > 0) group.addView(View(this).apply { setBackgroundColor(outlineColor()) }, lp(dp(1), MATCH))
-            group.addView(seg, lp(0, MATCH) { weight = 1f })
+            // Natural width per label; spare width (a full-width group) is still shared out by weight.
+            group.addView(seg, lp(WRAP, MATCH) { weight = 1f })
         }
         return group
     }
@@ -3777,33 +4780,54 @@ class CosmiStreamActivity : AppCompatActivity() {
         return chip
     }
 
-    /** Assist chip with a sort icon that opens a popup of sort orders. */
+    /** Assist chip with a sort icon that opens a popup (or TV choice dialog) of sort orders. */
     private fun sortChip(current: String, options: List<String>, onPick: (String) -> Unit): View {
+        val tv = isAndroidTv()
         val chip = hbox().apply {
-            background = interactiveBg(Color.TRANSPARENT, 8, outlineColor())
-            setPadding(dp(10), 0, dp(10), 0)
+            background = interactiveBg(if (tv) surfaceColor() else Color.TRANSPARENT, 8, outlineColor())
+            setPadding(dp(12), 0, dp(10), 0)
             contentDescription = "Sort"
         }
         chip.addView(icon(R.drawable.ic_sort, 18, accentColor()), lp(dp(18), dp(18)) { marginEnd = dp(6) })
         chip.addView(text(current, 14f, textColor(), tfMedium))
         chip.addView(icon(R.drawable.ic_dropdown, 18, mutedColor()), lp(dp(18), dp(18)) { marginStart = dp(2) })
         clickable(chip) {
-            val menu = PopupMenu(this, chip)
-            options.forEachIndexed { i, o -> menu.menu.add(0, i, i, o) }
-            menu.setOnMenuItemClickListener { mi -> onPick(options[mi.itemId]); true }
-            menu.show()
+            if (tv) {
+                val labels = options.map { AppI18n.t(it) }.toTypedArray()
+                val curIdx = options.indexOf(current).coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle(AppI18n.t("Sort"))
+                    .setSingleChoiceItems(labels, curIdx) { d, which ->
+                        d.dismiss()
+                        onPick(options[which])
+                    }
+                    .show()
+            } else {
+                val menu = PopupMenu(this, chip)
+                options.forEachIndexed { i, o -> menu.menu.add(0, i, i, AppI18n.t(o)) }
+                menu.setOnMenuItemClickListener { mi -> onPick(options[mi.itemId]); true }
+                menu.show()
+            }
         }
+        applyTvFocusScale(chip, 1.04f)
         return chip
     }
 
     private fun chipRow(vararg chips: View): View {
+        val tv = isAndroidTv()
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(20), 0, dp(20), dp(16))
+            clipChildren = !tv
+            setPadding(dp(20), dp(if (tv) 4 else 0), dp(20), dp(16))
         }
-        val row = hbox()
-        chips.forEachIndexed { i, c -> row.addView(c, lp(WRAP, dp(32)) { if (i > 0) marginStart = dp(8) }) }
+        val row = hbox().apply {
+            if (tv) {
+                clipChildren = false
+                clipToPadding = false
+            }
+        }
+        chips.forEachIndexed { i, c -> row.addView(c, lp(WRAP, dp(if (tv) 36 else 32)) { if (i > 0) marginStart = dp(8) }) }
         hsv.addView(row)
         return hsv
     }
@@ -3843,6 +4867,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun searchKey(query: String) = discoverType + "|" + query.trim().lowercase()
 
     /** Debounced Cinemeta search for [query] in the current type filter; [onDone] runs on the main thread. */
+    /** A Discover extra-kind search (Documentaries / Cartoons / Theater / Videos) waiting for typing to pause. */
+    private var discoverExtraRunnable: Runnable? = null
+
     private fun scheduleSearch(query: String, onDone: () -> Unit) {
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         val key = searchKey(query)
@@ -3880,11 +4907,19 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun buildSearch(body: LinearLayout) {
         pageHeader(body, "Discover", showBack = false)
 
-        // Material search bar: full-radius container, leading search icon, trailing clear.
+        // Material search bar: full-radius container, leading search icon, trailing clear, crisp TV focus ring.
         val searchBg = if (activeTheme.id == "red-giant") Color.parseColor("#240B11") else blend(bgColor(), surfaceColor(), 0.95f)
-        val searchStroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else null
+        val searchStroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else outlineColor()
+        val tv = isAndroidTv()
+        val searchIdleBg = rounded(searchBg, 999, strokeColor = searchStroke, strokeDp = 1)
+        val searchFocusedBg = rounded(
+            if (tv) blend(searchBg, accentColor(), 0.14f) else searchBg,
+            999,
+            strokeColor = if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor(),
+            strokeDp = if (tv) 3 else 2
+        )
         val field = hbox().apply {
-            background = rounded(searchBg, 999, strokeColor = searchStroke, strokeDp = 1)
+            background = searchIdleBg
             setPadding(dp(16), 0, dp(6), 0)
         }
         field.addView(icon(R.drawable.ic_search, 24, textColor()))
@@ -3900,6 +4935,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(14), 0, dp(8), 0)
+            setOnFocusChangeListener { _, hasFocus ->
+                field.background = if (hasFocus) searchFocusedBg else searchIdleBg
+            }
+            setOnEditorActionListener { v, actionId, event ->
+                val go = actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                    (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                if (!go) return@setOnEditorActionListener false
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.hideSoftInputFromWindow(v.windowToken, 0)
+                true
+            }
         }
         field.addView(input, lp(0, MATCH) { weight = 1f })
         val clear = icon(R.drawable.ic_close, 22, mutedColor()).apply {
@@ -3911,83 +4957,105 @@ class CosmiStreamActivity : AppCompatActivity() {
         field.addView(clear, lp(dp(40), dp(40)))
         body.addView(field, lp(MATCH, dp(56)) { setMargins(dp(20), dp(4), dp(20), dp(16)) })
 
-        val liveEntry = hbox().apply {
-            background = interactiveBg(surfaceColor(), 16)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
-        }
-        liveEntry.addView(icon(R.drawable.ic_tv, 24, accentColor()))
-        val liveCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        liveCol.addView(text("Live TV", 16f, textColor(), tfBold))
-        liveCol.addView(text(if (playlistChannels.isNotEmpty()) "${playlistChannels.size + builtInChannels.size} channels" else "Test channel and your M3U playlist",
-            13f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
-        liveEntry.addView(liveCol, lp(0, WRAP) { weight = 1f })
-        liveEntry.addView(chevron())
-        clickable(liveEntry) { renderLiveTv { renderShell() } }
-        body.addView(liveEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
-        // region official sources: YouTube entry
-        val ytEntry = hbox().apply {
-            background = interactiveBg(surfaceColor(), 16)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
-        }
-        ytEntry.addView(icon(R.drawable.ic_play, 24, accentColor()))
-        val ytCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        ytCol.addView(text("YouTube", 16f, textColor(), tfBold))
-        ytCol.addView(text("Search, trending, subscriptions — no ads, SponsorBlock", 13f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
-        ytEntry.addView(ytCol, lp(0, WRAP) { weight = 1f })
-        ytEntry.addView(chevron())
-        clickable(ytEntry) { startActivity(Intent(this, YouTubeActivity::class.java)) }
-        body.addView(ytEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
-        // endregion
-        // Free sites: Documentaries (IHavenoTV) and Cartoons (SuperCartoons), scrapers in FreeSites.kt.
-        for ((docs, iconRes) in listOf(true to R.drawable.ic_globe, false to R.drawable.ic_palette)) {
-            val entry = hbox().apply {
-                background = interactiveBg(surfaceColor(), 16)
-                setPadding(dp(16), dp(12), dp(12), dp(12))
+        // Shortcuts to the other places to watch, as one row of small tiles, only for what the navigation (TV rail
+        // / wide-screen rail: Documentaries, Cartoons, Theater, Live TV; phone bar: Live TV) doesn't already have.
+        // Hidden while searching, so results start right under the search bar.
+        var shortcutsView: View? = null
+        run {
+            data class Shortcut(val title: String, val sub: String, val icon: Int, val open: () -> Unit)
+            val shortcuts = buildList {
+                add(Shortcut("YouTube", "No ads · SponsorBlock", R.drawable.ic_play) { startActivity(Intent(this@CosmiStreamActivity, YouTubeActivity::class.java)) })
+                if (!tv) {
+                    add(Shortcut("Documentaries", "Series and films", R.drawable.ic_globe) { openFreeSite(true) { renderShell() } })
+                    add(Shortcut("Cartoons", "Animated series and films", R.drawable.ic_palette) { openFreeSite(false) { renderShell() } })
+                    add(Shortcut("Theater", "Plays, opera & ballet", R.drawable.ic_theater) { renderTheater { renderShell() } })
+                }
             }
-            entry.addView(icon(iconRes, 24, accentColor()))
-            val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-            col.addView(text(if (docs) "Documentaries" else "Cartoons", 16f, textColor(), tfBold))
-            col.addView(text(if (docs) "Documentary series and films · every source, including IHavenoTV" else "Animated series and films · every source, including SuperCartoons",
-                13f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
-            entry.addView(col, lp(0, WRAP) { weight = 1f })
-            entry.addView(chevron())
-            clickable(entry) { openFreeSite(docs) { renderShell() } }
-            body.addView(entry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
+            val tileW = dp(if (tv) 260 else 200)
+            val row = hbox()
+            shortcuts.forEachIndexed { i, sc ->
+                val tile = hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = interactiveBg(surfaceColor(), 14)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    contentDescription = AppI18n.t(sc.title)
+                }
+                tile.addView(FrameLayout(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(withAlpha(accentColor(), 46)) }
+                    addView(icon(sc.icon, 20, accentColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                }, lp(dp(38), dp(38)))
+                val col = vbox().apply { setPadding(dp(12), 0, 0, 0) }
+                col.addView(text(sc.title, 15f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                col.addView(text(sc.sub, 12.5f, mutedColor(), tfRegular).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, dp(2), 0, 0)
+                })
+                tile.addView(col, lp(0, WRAP) { weight = 1f })
+                clickable(tile) { sc.open() }
+                applyTvFocusScale(tile, 1.04f)
+                row.addView(tile, lp(tileW, WRAP) { if (i > 0) marginStart = dp(10) })
+            }
+            val strip = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                clipChildren = false
+                setPadding(dp(20), 0, dp(20), dp(16))
+                addView(row)
+                visibility = if (searchQuery.isBlank()) View.VISIBLE else View.GONE
+            }
+            shortcutsView = strip
+            body.addView(strip, lp(MATCH, WRAP))
         }
-        // Theater (WebVideos.kt): full stage plays, musicals, opera & ballet.
-        val theaterEntry = hbox().apply {
-            background = interactiveBg(surfaceColor(), 16)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
-        }
-        theaterEntry.addView(icon(R.drawable.ic_theater, 24, accentColor()))
-        val theaterCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        theaterCol.addView(text("Theater", 16f, textColor(), tfBold))
-        theaterCol.addView(text("Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee", 13f, mutedColor(), tfRegular).apply {
-            setPadding(0, dp(2), 0, 0)
-        })
-        theaterEntry.addView(theaterCol, lp(0, WRAP) { weight = 1f })
-        theaterEntry.addView(chevron())
-        clickable(theaterEntry) { renderTheater { renderShell() } }
-        body.addView(theaterEntry, lp(MATCH, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
 
         catalogNotice()?.let { body.addView(it, lp(MATCH, WRAP) { setMargins(dp(18), 0, dp(18), dp(16)) }) }
 
-        body.addView(filterBar(
-            segmented(listOf("All", "Movies", "Series"), discoverType) { discoverType = it; discoverExtra = null; renderShell() },
-            sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; renderShell() }
-        ))
-        // Extra tabs: site search (Documentaries, Cartoons), Theater performances and video sites (WebVideos.kt).
-        body.addView(chipRow(*listOf("Documentaries", "Cartoons", "Theater", "Videos").map { k ->
-            filterChip(k, discoverExtra == k) { discoverExtra = if (discoverExtra == k) null else k; renderShell() }
-        }.toTypedArray()))
-        val genreCounts = HashMap<String, Int>()
-        for (item in discoverBase()) for (g in item.genres) genreCounts[g] = (genreCounts[g] ?: 0) + 1
-        val topGenres = genreCounts.entries.sortedByDescending { it.value }.take(14).map { it.key }.toMutableList()
-        if (discoverGenre != "All" && discoverGenre !in topGenres) topGenres += discoverGenre
-        val genres = listOf("All") + topGenres.sorted()
-        body.addView(chipRow(*genres.map { g ->
-            filterChip(if (g == "All") g else AppI18n.genre(g), g == discoverGenre) { discoverGenre = g; renderShell() }
-        }.toTypedArray()))
+        // One row says what to show: movies and series from Cinemeta (All / Movies / Series), or another kind of
+        // video (Documentaries, Cartoons, Theater, video sites). It replaces the type switch + the second chip row.
+        val shown = discoverExtra ?: discoverType
+        val kindChips = listOf("All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Videos").map { k ->
+            filterChip(k, k == shown) {
+                if (k == "All" || k == "Movies" || k == "Series") {
+                    discoverType = k
+                    discoverExtra = null
+                } else {
+                    discoverType = "All"
+                    discoverExtra = k
+                }
+                renderShell()
+            }.also { applyTvFocusScale(it, 1.05f) }
+        }
+        val kindsRow = hbox()
+        kindChips.forEachIndexed { i, c -> kindsRow.addView(c, lp(WRAP, dp(36)) { if (i > 0) marginStart = dp(8) }) }
+        val kindsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(kindsRow)
+        }
+        val filters = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), 0, dp(20), dp(12))
+        }
+        filters.addView(kindsScroll, lp(0, WRAP) { weight = 1f })
+        // Sorting and genres apply to the Cinemeta catalog only.
+        if (discoverExtra == null) {
+            filters.addView(sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; renderShell() },
+                lp(WRAP, dp(40)) { marginStart = dp(10) })
+        }
+        body.addView(filters, lp(MATCH, WRAP))
+        if (discoverExtra == null) {
+            val genreCounts = HashMap<String, Int>()
+            for (item in discoverBase()) for (g in item.genres) genreCounts[g] = (genreCounts[g] ?: 0) + 1
+            val topGenres = genreCounts.entries.sortedByDescending { it.value }.take(14).map { it.key }.toMutableList()
+            if (discoverGenre != "All" && discoverGenre !in topGenres) topGenres += discoverGenre
+            if (topGenres.isNotEmpty()) {
+                val genres = listOf("All") + topGenres.sorted()
+                body.addView(chipRow(*genres.map { g ->
+                    filterChip(if (g == "All") "All genres" else AppI18n.genre(g), g == discoverGenre) { discoverGenre = g; renderShell() }
+                        .also { applyTvFocusScale(it, 1.05f) }
+                }.toTypedArray()))
+            }
+        }
 
         val results = vbox()
         val jfSection = vbox()
@@ -4016,7 +5084,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                     q.isEmpty() && extra == "Videos" -> host.addView(text("Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.",
                         14f, mutedColor(), tfRegular).apply { setPadding(dp(22), dp(8), dp(22), dp(12)) })
-                    else -> buildDiscoverExtra(host, extra, q, strip = false, isCurrent = current)
+                    else -> {
+                        // After a pause in typing, not on every keystroke (each search hits several sites).
+                        host.addView(loadingBlock(AppI18n.t("Searching…")))
+                        discoverExtraRunnable?.let { mainHandler.removeCallbacks(it) }
+                        val r = Runnable {
+                            discoverExtraRunnable = null
+                            if (!current()) return@Runnable
+                            host.removeAllViews()
+                            buildDiscoverExtra(host, extra, q, strip = false, isCurrent = current)
+                        }
+                        discoverExtraRunnable = r
+                        mainHandler.postDelayed(r, 600L)
+                    }
                 }
                 return
             }
@@ -4075,7 +5155,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             // "All" with a query: compact strips of documentaries, cartoons, theater and videos (each hidden while empty).
-            if (discoverType == "All") {
+            // Only once the query has settled (the Cinemeta search ran for it): searching them on every keystroke
+            // started ~4 searches per letter, each over six video sites, and ran a 2 GB TV out of memory.
+            if (discoverType == "All" && (cached != null || error != null)) {
                 val current = { screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && discoverExtra == null && searchQuery.trim() == q }
                 for (kind in listOf("Documentaries", "Cartoons", "Theater", "Videos")) {
                     val stripHost = vbox()
@@ -4093,6 +5175,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (next == searchQuery) return
                 searchQuery = next
                 clear.visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
+                shortcutsView?.visibility = if (searchQuery.isBlank()) View.VISIBLE else View.GONE
                 refresh()
             }
         })
@@ -4162,26 +5245,32 @@ class CosmiStreamActivity : AppCompatActivity() {
             buildJellyfinLibrarySection(section)
             body.addView(section)
         }
+        // Two compact chip rows instead of two full-width segmented bars plus a third chip row: which list
+        // (All · History · Watchlist), then what kind with the sort at the end of the row.
+        body.addView(chipRow(*listOf("All", "History", "Watchlist").map { sc ->
+            filterChip(sc, sc == libraryScope) { libraryScope = sc; renderShell() }.also { applyTvFocusScale(it, 1.05f) }
+        }.toTypedArray()))
+        val kindRow = hbox()
+        listOf("All", "Movies", "Series", "Documentaries", "Cartoons", "Theater").forEachIndexed { i, k ->
+            kindRow.addView(filterChip(if (k == "All") "All types" else k, k == libraryFilter) {
+                libraryFilter = k
+                renderShell()
+            }.also { applyTvFocusScale(it, 1.05f) }, lp(WRAP, dp(36)) { if (i > 0) marginStart = dp(8) })
+        }
         body.addView(hbox().apply {
-            setPadding(dp(20), 0, dp(20), dp(10))
-            addView(segmented(listOf("All", "History", "Watchlist"), libraryScope) { libraryScope = it; renderShell() })
-        })
-        body.addView(filterBar(
-            segmented(listOf("All", "Movies", "Series"), libraryFilter) { libraryFilter = it; renderShell() },
-            sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() }
-        ))
-        // Documentaries / Cartoons (FreeSitesLibrary): filter chips; "All" lists them as rows below the titles.
-        body.addView(chipRow(
-            filterChip("Documentaries", libraryFilter == "Documentaries") {
-                libraryFilter = if (libraryFilter == "Documentaries") "All" else "Documentaries"; renderShell()
-            },
-            filterChip("Cartoons", libraryFilter == "Cartoons") {
-                libraryFilter = if (libraryFilter == "Cartoons") "All" else "Cartoons"; renderShell()
-            },
-            filterChip("Theater", libraryFilter == "Theater") {
-                libraryFilter = if (libraryFilter == "Theater") "All" else "Theater"; renderShell()
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), 0, dp(20), dp(14))
+            addView(HorizontalScrollView(this@CosmiStreamActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                addView(kindRow)
+            }, lp(0, WRAP) { weight = 1f })
+            // Sorting applies to the titles (Movies / Series), not the site and theater lists.
+            if (libraryFilter == "All" || libraryFilter == "Movies" || libraryFilter == "Series") {
+                addView(sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() },
+                    lp(WRAP, dp(40)) { marginStart = dp(10) })
             }
-        ))
+        }, lp(MATCH, WRAP))
         if (libraryFilter == "Theater") {
             // Filmed stage productions and films of plays (IMDb titles) saved or watched in any way, uploads that
             // turned out to be IMDb titles among them; then the other saved / played uploads.
@@ -4392,12 +5481,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val backdropH = if (tv) (screenH() * 0.62f).toInt().coerceIn(dp(360), dp(540))
             else (screenH() * 0.52f).toInt().coerceIn(dp(360), dp(560))
-        val backdrop = FrameLayout(this)
+        val backdrop = FrameLayout(this).apply {
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         val backdropArt = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(bgColor(), 0.35f, topScrim = true, leftScrim = tv)
         backdrop.addView(backdropArt, FrameLayout.LayoutParams(MATCH, MATCH))
         val titleBlock = vbox().apply {
             setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(if (tv) 20 else 4))
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
         val eyebrowView = text("", 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.14f }
         titleBlock.addView(eyebrowView)
@@ -4437,37 +5529,40 @@ class CosmiStreamActivity : AppCompatActivity() {
         val actions = hbox().apply {
             gravity = if (tv) Gravity.CENTER_VERTICAL else Gravity.CENTER
             setPadding(0, dp(if (tv) 16 else 18), 0, dp(4))
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
-        val actionLp = { if (tv) lp(WRAP, WRAP) { marginEnd = dp(10) } else lp(0, WRAP) { weight = 1f } }
-        if (tv) actions.addView(play, lp(WRAP, dp(50)) { marginEnd = dp(14) })
+        val actionLp = { if (tv) lp(WRAP, WRAP) { marginEnd = dp(12) } else lp(0, WRAP) { weight = 1f } }
+        if (tv) actions.addView(play, lp(WRAP, dp(50)) { marginEnd = dp(16) })
         val siteCard = if (item.id.startsWith(SITE_ID_PREFIX)) freeSiteFor[item.id] else null
         val theaterCard = if (item.id.startsWith(SITE_ID_PREFIX)) theaterFor[item.id] else null
         if (theaterCard != null) {
             // A Theater performance: its Library entry lives in the "THEATER" library.
             val savedTheater = FreeSitesLibrary.isSaved(prefs, freeSitesLibKey(), theaterCard.url)
-            actions.addView(roundAction(if (savedTheater) R.drawable.ic_check else R.drawable.ic_add, if (savedTheater) "In Library" else "Library", savedTheater) {
+            actions.addView(roundAction(if (savedTheater) R.drawable.ic_check else R.drawable.ic_add, if (savedTheater) "In Library" else "Library", savedTheater, onBackdrop = tv) {
                 FreeSitesLibrary.setSaved(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(theaterCard), !savedTheater)
                 openDetailsView(item, selected)
             }, actionLp())
         } else if (siteCard != null) {
             // A site title without an IMDb id: its Library entry lives in the Documentaries / Cartoons library.
             val savedOnSite = FreeSitesLibrary.isSaved(prefs, freeSitesLibKey(), siteCard.second.url)
-            actions.addView(roundAction(if (savedOnSite) R.drawable.ic_check else R.drawable.ic_add, if (savedOnSite) "In Library" else "Library", savedOnSite) {
+            actions.addView(roundAction(if (savedOnSite) R.drawable.ic_check else R.drawable.ic_add, if (savedOnSite) "In Library" else "Library", savedOnSite, onBackdrop = tv) {
                 FreeSitesLibrary.setSaved(prefs, freeSitesLibKey(), FreeSitesLibrary.kindOf(siteCard.first), siteCard.second, !savedOnSite)
                 openDetailsView(item, selected)
             }, actionLp())
         } else {
-            actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib) {
+            actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib, onBackdrop = tv) {
                 toggleLibrary(item)
                 openDetailsView(item, selected)
             }, actionLp())
         }
         // Release notifications: follow / unfollow (or mute, for library series). Rebuilt when the meta arrives.
-        val bellSlot = FrameLayout(this)
+        val bellSlot = FrameLayout(this).apply {
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         actions.addView(bellSlot, actionLp())
         val curProv = activeMetadataProviderFor(item)
-        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false) { showMetadataPicker(item) }, actionLp())
-        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false) {
+        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false, onBackdrop = tv) { showMetadataPicker(item) }, actionLp())
+        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false, onBackdrop = tv) {
             val yearPart = if (item.year > 0) " (${item.year})" else ""
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -4579,11 +5674,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         col.addView(streamsLabel)
         val streamCol = vbox().apply { setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), 0) }
         col.addView(streamCol)
+        // Only the first [streamLimit] streams that pass the filters are laid out and drawn; the rest wait behind
+        // "Show more" (a title can have 150+ streams, ~10 views each, re-laid out every time another source answers).
+        var streamLimit = STREAM_PAGE
+        lateinit var showMoreStreams: TextView
         val emptyFilterNote = text("", 13.5f, mutedColor(), tfRegular).apply {
             setPadding(dp(if (tv) 46 else 22), dp(4), dp(22), dp(8))
             visibility = View.GONE
         }
         col.addView(emptyFilterNote)
+        showMoreStreams = text("", 15f, textColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = interactiveBg(surfaceColor(), 999, withAlpha(textColor(), 36))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            visibility = View.GONE
+        }
+        applyTvFocusScale(showMoreStreams, 1.03f)
+        col.addView(showMoreStreams, lp(MATCH, WRAP) { setMargins(dp(if (tv) 44 else 20), dp(4), dp(if (tv) 44 else 20), dp(8)) })
         col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
 
         fun streamSourceOf(v: View): String? = when (val t = v.tag) {
@@ -4675,6 +5782,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             langDropdownLabel.text = if (activeLang == "All") AppI18n.t("All") else StreamLanguages.label(activeLang) + " (" + (langCounts[activeLang] ?: 0) + ")"
             langDropdown.visibility = if (showLang) View.VISIBLE else View.GONE
             var visibleAny = false
+            var shownStreams = 0
+            var hiddenByLimit = 0
             for (i in 0 until streamCol.childCount) {
                 val ch = streamCol.getChildAt(i)
                 val tagStr = streamSourceOf(ch)
@@ -4689,7 +5798,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val langs = streamLangOf[ch]
                 val langOk = activeLang == "All" || (langs != null &&
                     (if (activeLang == "Unspecified") langs.isEmpty() else activeLang in langs))
-                val show = sourceOk && resOk && langOk
+                var show = sourceOk && resOk && langOk
+                if (show && isCountedStreamView(ch) && !(tagStr == "YouTube" && ch is LinearLayout)) {
+                    if (shownStreams >= streamLimit) {
+                        show = false
+                        hiddenByLimit++
+                    } else {
+                        shownStreams++
+                    }
+                }
                 ch.visibility = if (show) View.VISIBLE else View.GONE
                 if (show) {
                     val hasContent = if (tagStr == "YouTube" && ch is LinearLayout) ch.childCount > 0 else true
@@ -4702,6 +5819,24 @@ class CosmiStreamActivity : AppCompatActivity() {
             val showEmpty = selectedStreamSource != "All" && !visibleAny
             if (showEmpty) emptyFilterNote.text = AppI18n.t("No streams from $selectedStreamSource for this title.")
             emptyFilterNote.visibility = if (showEmpty) View.VISIBLE else View.GONE
+            showMoreStreams.text = AppI18n.t("Show more streams") + " ($hiddenByLimit)"
+            showMoreStreams.visibility = if (hiddenByLimit > 0) View.VISIBLE else View.GONE
+        }
+
+        clickable(showMoreStreams) {
+            // The first newly shown stream takes focus, so the D-pad continues down the list.
+            val firstNew = streamLimit
+            streamLimit += STREAM_PAGE
+            applyStreamSourceFilter()
+            var n = 0
+            for (i in 0 until streamCol.childCount) {
+                val ch = streamCol.getChildAt(i)
+                if (ch.visibility != View.VISIBLE || !isCountedStreamView(ch) || (streamSourceOf(ch) == "YouTube" && ch is LinearLayout)) continue
+                if (n++ == firstNew) {
+                    if (ch.isFocusable) ch.requestFocus() else ch.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+                    break
+                }
+            }
         }
 
         fun registerStreamSource(name: String) {
@@ -4791,6 +5926,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun loadStreams(focusFirst: Boolean) {
             val token = ++streamToken
             cancelActivePluginSearches()
+            streamLimit = STREAM_PAGE
             streamCol.removeAllViews()
             streamResOf.clear()
             streamSources.clear()
@@ -5444,19 +6580,18 @@ class CosmiStreamActivity : AppCompatActivity() {
             castSection.removeAllViews()
             if (members.isEmpty()) return
             castSection.addView(sectionTitle("Cast"))
-            val row = hbox().apply {
-                setPadding(dp(20), dp(4), dp(20), dp(8))
-            }
             val returnToDetails = { openDetailsView(item, selected) }
-            for (cm in members) {
-                row.addView(castMemberCard(cm, tv) { openPersonView(cm, returnToDetails) })
-            }
             val hScroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
-                addView(row)
+                setPadding(dp(20), dp(4), dp(20), dp(8))
+                clipToPadding = false
             }
-            castSection.addView(hScroll, lp(MATCH, WRAP))
+            // Up to 36 portraits: only the ones on screen are built and load their photos.
+            castSection.addView(cardRow(hScroll, hbox(), members.size, dp(8), { WRAP }) { i ->
+                val cm = members[i]
+                castMemberCard(cm, tv) { openPersonView(cm, returnToDetails) }
+            }, lp(MATCH, WRAP))
         }
 
         fun renderTrailers(videos: List<DetailsExtras.TrailerItem>) {
@@ -5481,7 +6616,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else -> "All"
             }
 
-            val startPad = dp(if (tv && activeTab == Tab.HOME) 104 else 20)
+            val startPad = dp(20)
             val headRow = hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(startPad, dp(if (tv) 28 else 26), dp(20), dp(12))
@@ -5506,19 +6641,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             fun rebuildTrailerRow() {
                 catLabel.text = AppI18n.t(selectedCat)
                 val list = if (selectedCat == "All") videos else byType[selectedCat].orEmpty()
-                val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
-                for (v in list) {
-                    row.addView(trailerCardView(item, v, tv) {
-                        val intent = Intent(this, YouTubeActivity::class.java)
-                            .putExtra(YouTubeActivity.EXTRA_URL, "https://www.youtube.com/watch?v=${v.ytId}")
-                        startActivity(intent)
-                    })
-                }
-                rowHost.removeAllViews()
-                rowHost.addView(HorizontalScrollView(this).apply {
+                val hsv = HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
-                    addView(row)
+                    setPadding(dp(20), dp(4), dp(20), dp(8))
+                    clipToPadding = false
+                }
+                rowHost.removeAllViews()
+                rowHost.addView(cardRow(hsv, hbox(), list.size, dp(10), { WRAP }) { i ->
+                    val v = list[i]
+                    trailerCardView(item, v, tv) {
+                        // In the main player; Back returns to this title.
+                        val ret = selected
+                        playYouTubeInPlayer(YouTube.watchUrl(v.ytId), v.title.ifBlank { item.title }, item.title) { openDetailsView(item, ret) }
+                    }
                 }, FrameLayout.LayoutParams(MATCH, WRAP))
             }
 
@@ -5587,7 +6723,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val synKey = idSnap + "|" + curLang
                 if (!MultiLangTitles.normalizeLang(curLang).let { it.isEmpty() || it == "en" } && !localizedSynopsis.containsKey(synKey)) {
                     runNet {
-                        val local = DetailsExtras.localizedOverview(tmdbKey, idSnap, seriesSnap, curLang)
+                        val local = DetailsExtras.localizedOverview(tmdbKey, idSnap, seriesSnap, curLang, item.title, item.year)
                             ?: WikiSummaries.summary(idSnap, curLang)
                         if (local != null) {
                             localizedSynopsis[synKey] = local
@@ -5669,12 +6805,35 @@ class CosmiStreamActivity : AppCompatActivity() {
         loadDetailsExtras()
         loadStreams(focusFirst = false)
         if (!item.metaLoaded && item.hasImdbId) loadMeta()
+        else verifyStoredMeta(item) {
+            // The stored copy holds another title's details (saved before the Cinemeta check, or restored from a
+            // backup / sync): fetch the corrected ones.
+            if (screenTag == tag) {
+                item = item.copy(metaLoaded = false)
+                loadMeta()
+            }
+        }
 
         scroll.addView(col)
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        // Text scrolls under the floating Back button: a scrim fades in behind it past the backdrop, so the two
+        // never overlap (the button alone was a dark circle on a dark page, i.e. just an arrow over the text).
+        val scrimH = topInset + dp(66)
+        val topScrim = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(bgColor(), withAlpha(bgColor(), 235), withAlpha(bgColor(), 0)))
+            alpha = 0f
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(topScrim, FrameLayout.LayoutParams(MATCH, scrimH + dp(18), Gravity.TOP))
+        val scrimRange = dp(160).toFloat()
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> topScrim.alpha = (y / scrimRange).coerceIn(0f, 1f) }
+
         val back = FrameLayout(this).apply {
-            background = interactiveBg(Color.argb(120, 0, 0, 0), 999)
+            background = interactiveBg(withAlpha(blend(bgColor(), surfaceColor(), 0.9f), 235), 999)
+            elevation = dpf(3f)
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             contentDescription = "Back"
         }
@@ -5687,6 +6846,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer.removeAllViews()
         rootContainer.addView(root)
+        // On Android TV, land focus immediately on the primary Play CTA instead of the top-left Back button.
+        if (tv) play.post { if (screenTag == tag) play.requestFocus() }
     }
 
     /** Rotten Tomatoes badge (fresh red tomato / green splat for critics, popcorn bucket for audience). */
@@ -6213,19 +7374,38 @@ class CosmiStreamActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun roundAction(iconRes: Int, label: String, active: Boolean, onClick: () -> Unit): View {
-        val col = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        val circle = FrameLayout(this).apply {
-            background = interactiveBg(if (active) withAlpha(accentColor(), 60) else surfaceColor(), 999)
-            addView(icon(iconRes, 24, if (active) accentColor() else textColor()), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+    private fun roundAction(iconRes: Int, label: String, active: Boolean, onBackdrop: Boolean = false, onClick: () -> Unit): View {
+        val tv = isAndroidTv()
+        val col = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
-        col.addView(circle, lp(dp(52), dp(52)))
-        col.addView(text(label, 13f, mutedColor(), tfMedium).apply {
-            setPadding(0, dp(8), 0, 0)
+        val fill = when {
+            onBackdrop && active -> accentColor()
+            onBackdrop -> Color.argb(66, 255, 255, 255)
+            active -> withAlpha(accentColor(), 60)
+            else -> surfaceColor()
+        }
+        val stroke = if (onBackdrop && !active) withAlpha(Color.WHITE, 82) else null
+        val iconTint = when {
+            onBackdrop && active -> onAccentColor()
+            onBackdrop -> Color.WHITE
+            active -> accentColor()
+            else -> textColor()
+        }
+        val labelColor = if (onBackdrop) withAlpha(Color.WHITE, 225) else mutedColor()
+        val circle = FrameLayout(this).apply {
+            background = interactiveBg(fill, 999, stroke)
+            addView(icon(iconRes, 24, iconTint), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }
+        col.addView(circle, lp(dp(50), dp(50)))
+        col.addView(text(label, 12.5f, labelColor, tfMedium).apply {
+            setPadding(0, dp(7), 0, 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
         clickable(circle, onClick)
+        if (tv) applyTvFocusScale(circle, 1.08f)
         return col
     }
 
@@ -6313,6 +7493,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(watchBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
         card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
         clickable(card, onClick)
+        applyTvFocusScale(card, 1.015f)
         card.setOnLongClickListener { onToggleWatched(); true }
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(4) } }
     }
@@ -6476,6 +7657,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(right, lp(0, WRAP) { weight = 1f })
         card.addView(icon(R.drawable.ic_play, 22, accentColor()), lp(dp(22), dp(22)) { marginStart = dp(8) })
         clickable(card, onClick)
+        applyTvFocusScale(card, 1.015f)
         if (onDownload == null) return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
         // Separate D-pad stop next to the card: right from the card reaches Download.
         val wrap = hbox()
@@ -6486,6 +7668,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             contentDescription = "Download"
         }
         clickable(dl, onDownload)
+        applyTvFocusScale(dl, 1.04f)
         wrap.addView(dl, lp(dp(56), MATCH) { marginStart = dp(8) })
         return wrap.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
     }
@@ -6787,8 +7970,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Rebuilds the Jellyfin sections of Home / Library in place (no full re-render, so focus elsewhere survives). */
     private fun onJellyfinHomeChanged() {
         if (screenTag != TAG_SHELL) return
-        jfHomeSection?.takeIf { it.isAttachedToWindow && activeTab == Tab.HOME }?.let { rebuildKeepingFocus(it) { buildJellyfinHome(it) } }
-        jfLibSection?.takeIf { it.isAttachedToWindow && activeTab == Tab.LIBRARY }?.let { rebuildKeepingFocus(it) { buildJellyfinLibrarySection(it) } }
+        jfHomeSection.liveSection()?.takeIf { activeTab == Tab.HOME }?.let { rebuildKeepingFocus(it) { buildJellyfinHome(it) } }
+        jfLibSection.liveSection()?.takeIf { activeTab == Tab.LIBRARY }?.let { rebuildKeepingFocus(it) { buildJellyfinLibrarySection(it) } }
     }
 
     private fun rebuildKeepingFocus(container: LinearLayout, build: () -> Unit) {
@@ -6950,22 +8133,36 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun jfWideRow(c: JellyfinClient, items: List<JfItem>, showProgress: Boolean, onLongPress: ((JfItem) -> Unit)? = null, onClick: (JfItem) -> Unit): View {
+        val tv = isAndroidTv()
+        val startPad = dp(if (isTvHomeShell()) 104 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(20), 0, dp(8), 0)
+            clipChildren = false
+            setPadding(startPad, dp(if (tv) 10 else 0), dp(if (tv) 28 else 8), dp(if (tv) 14 else 0))
         }
-        val row = hbox().apply { gravity = Gravity.TOP }
-        val w = minOf((screenW() * 0.6f).toInt(), dp(320))
+        val row = hbox().apply {
+            gravity = Gravity.TOP
+            clipChildren = false
+            clipToPadding = false
+        }
+        val w = if (tv) dp(268) else minOf((screenW() * 0.6f).toInt(), dp(320))
         val h = (w * 0.5625f).toInt()
-        for (item in items) {
+        val radius = if (tv) 12 else 14
+        return cardRow(hsv, row, items.size, dp(if (tv) 18 else 14), { w }) { i ->
+            val item = items[i]
             val col = vbox().apply {
-                background = interactiveBg(Color.TRANSPARENT, 14)
+                if (!tv) background = interactiveBg(Color.TRANSPARENT, radius)
                 contentDescription = listOf(jfDisplayTitle(item), jfEpLabel(item)).filter { it.isNotBlank() }.joinToString(", ")
+                clipChildren = false
+                clipToPadding = false
             }
             val (top, bottom) = artPalette(item.id)
-            val frame = FrameLayout(this)
-            val art = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), item.id.hashCode()).setCornerRadius(dpf(14f))
+            val frame = FrameLayout(this).apply {
+                foreground = focusRingForeground(radius, idleStroke = true)
+                isDuplicateParentStateEnabled = true
+            }
+            val art = ArtView(this).setArt(Color.parseColor(top), Color.parseColor(bottom), item.id.hashCode()).setCornerRadius(dpf(radius.toFloat()))
             frame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
             bindArt(art, c.wideUrl(item, 800) ?: c.posterUrl(item, 800), w, h)
             frame.addView(FrameLayout(this).apply {
@@ -6982,7 +8179,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
             }
             col.addView(frame, lp(w, h))
-            col.addView(text(jfDisplayTitle(item), 15.5f, textColor(), tfBold).apply {
+            col.addView(text(jfDisplayTitle(item), if (tv) 14.5f else 15.5f, textColor(), tfBold).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(10), dp(2), 0)
@@ -6991,40 +8188,45 @@ class CosmiStreamActivity : AppCompatActivity() {
                 "${((item.runtimeMs - item.userData.positionMs) / 60_000L).coerceAtLeast(1)}m left"
             } else ""
             val sub = listOf(jfEpLabel(item), if (item.isEpisode) item.name else "", left).filter { it.isNotBlank() }.joinToString(" · ")
-            col.addView(text(sub.ifEmpty { if (item.year > 0) item.year.toString() else " " }, 13f, mutedColor(), tfMedium).apply {
+            col.addView(text(sub.ifEmpty { if (item.year > 0) item.year.toString() else " " }, if (tv) 12.5f else 13f, mutedColor(), tfMedium).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(4), dp(2), dp(4))
             }, lp(w, WRAP))
             clickable(col) { onClick(item) }
+            if (tv) applyTvFocusScale(col, 1.05f)
             if (onLongPress != null && item.canMarkPlayed) col.setOnLongClickListener { onLongPress(item); true }
-            row.addView(col, lp(w, WRAP) { marginEnd = dp(14) })
+            col
         }
-        hsv.addView(row)
-        return hsv
     }
 
     private fun jfPosterRow(c: JellyfinClient, items: List<JfItem>, onLongPress: ((JfItem) -> Unit)? = null, onClick: (JfItem) -> Unit): View {
+        val tv = isAndroidTv()
+        val startPad = dp(if (isTvHomeShell()) 104 else if (tv) 24 else 20)
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(20), 0, dp(8), 0)
+            clipChildren = false
+            setPadding(startPad, dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
         }
-        val row = hbox()
-        val w = dp(128)
-        for (item in items) {
+        val row = hbox().apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val w = dp(if (tv) 152 else 128)
+        return cardRow(hsv, row, items.size, dp(if (tv) 18 else 12), { w }, (w * 1.5f).toInt()) { i ->
+            val item = items[i]
             val card = jfPosterCard(c, item, w) { onClick(item) }
+            if (tv) applyTvFocusScale(card)
             if (onLongPress != null && item.canMarkPlayed) card.setOnLongClickListener { onLongPress(item); true }
-            row.addView(card, lp(w, (w * 1.5f).toInt()) { marginEnd = dp(12) })
+            card
         }
-        hsv.addView(row)
-        return hsv
     }
 
     /** 2:3 poster like [posterCard], with watched / unwatched-count badges and resume progress from Jellyfin UserData. */
     private fun jfPosterCard(c: JellyfinClient, item: JfItem, widthPx: Int, onClick: () -> Unit): View {
         val card = FrameLayout(this).apply {
-            foreground = focusRingForeground(16)
+            foreground = focusRingForeground(16, idleStroke = true)
             contentDescription = jfDisplayTitle(item)
         }
         val (top, bottom) = artPalette(item.id)
@@ -8974,7 +10176,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             following -> R.drawable.ic_notifications_active
             else -> R.drawable.ic_notifications
         }
-        val view = roundAction(iconRes, label, following) {
+        val view = roundAction(iconRes, label, following, onBackdrop = isAndroidTv()) {
             when {
                 libSeries -> {
                     ReleaseNotifications.setMuted(this, item.id, !muted)
@@ -9619,7 +10821,16 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun isWideSettingsLayout(): Boolean =
         isAndroidTv() || (contentWidthPx() / resources.displayMetrics.density) >= 640f
 
+    /** Keeps TV D-pad focus and scroll position in the Settings left nav pane across page switches. */
+    private var pendingSettingsNavFocus: String? = null
+    private var settingsNavScrollY = 0
+    private var settingsLeftScroll: ScrollView? = null
+
     private fun openSettings(page: String) {
+        if (isWideSettingsLayout()) {
+            pendingSettingsNavFocus = page
+            settingsNavScrollY = settingsLeftScroll?.scrollY ?: settingsNavScrollY
+        }
         settingsPage = page
         renderShell()
     }
@@ -9638,11 +10849,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
+        settingsLeftScroll = leftScroll
         val leftBody = vbox().apply {
             setPadding(0, 0, dp(12), dp(28) + bottomInset)
         }
         populateSettingsNavPane(leftBody, activePage = activePage, twoPane = true)
         leftScroll.addView(leftBody)
+        if (settingsNavScrollY > 0) {
+            val savedLeftY = settingsNavScrollY
+            leftScroll.post { leftScroll.scrollTo(0, savedLeftY) }
+        }
 
         val rightScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -9746,8 +10962,16 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // Search settings pill (filters sections and keywords live without losing focus)
         val navList = vbox()
+        val tv = isAndroidTv()
+        val pillIdleBg = rounded(surfaceColor(), 999, if (tv) outlineColor() else null, 1)
+        val pillFocusedBg = rounded(
+            if (tv) blend(surfaceColor(), accentColor(), 0.14f) else surfaceColor(),
+            999,
+            if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor(),
+            if (tv) 3 else 2
+        )
         val searchPill = hbox().apply {
-            background = rounded(surfaceColor(), 999)
+            background = pillIdleBg
             setPadding(dp(14), 0, dp(10), 0)
         }
         searchPill.addView(icon(R.drawable.ic_search, 18, mutedColor()), lp(dp(18), dp(18)) { marginEnd = dp(10) })
@@ -9762,6 +10986,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = null
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             inputType = InputType.TYPE_CLASS_TEXT
+            setOnFocusChangeListener { _, hasFocus ->
+                searchPill.background = if (hasFocus) pillFocusedBg else pillIdleBg
+            }
         }
         searchPill.addView(searchInput, lp(0, dp(44)) { weight = 1f })
         val clearSearchBtn = icon(R.drawable.ic_close, 18, mutedColor()).apply {
@@ -9797,7 +11024,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                     for (item in shown) {
                         val selected = item.page == activePage
                         val navRow = hbox().apply {
-                            background = interactiveBg(if (selected) surfaceColor() else Color.TRANSPARENT, 999)
+                            tag = "settings_nav_${item.page}"
+                            background = interactiveBg(
+                                if (selected) withAlpha(accentColor(), if (isLight(bgColor())) 34 else 48) else Color.TRANSPARENT,
+                                999,
+                                if (selected) withAlpha(accentColor(), 95) else null
+                            )
                             setPadding(dp(14), dp(10), dp(14), dp(10))
                         }
                         navRow.addView(
@@ -9811,7 +11043,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             lp(0, WRAP) { weight = 1f }
                         )
                         clickable(navRow) { openSettings(item.page) }
-                        navList.addView(navRow, lp(MATCH, WRAP) { setMargins(dp(4), dp(1), dp(4), dp(1)) })
+                        navList.addView(navRow, lp(MATCH, WRAP) { setMargins(dp(4), dp(2), dp(4), dp(2)) })
                     }
                 } else {
                     val rows = shown.map { item ->
@@ -9978,6 +11210,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         body.addView(grid)
         buildAppIconPicker(body, cols, sidePad, gap)
+        buildLoginBgPicker(body, cols, sidePad, gap)
         body.addView(groupLabel("Custom"))
         body.addView(group(listOf(
             row("Create custom theme", "Theme Studio: live preview, starter palettes, contrast check & JSON import",
@@ -10035,7 +11268,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 clickable(tile) {
                     if (style.id == chosen) return@clickable
                     val changed = AppIcons.choose(this, style.id, isLight(bgColor()))
-                    if (changed) toast(AppI18n.t("Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears."))
+                    // Launcher channels carry the app icon as their logo: redraw them with the new one.
+                    if (changed) syncTvHomeChannels()
+                    // Android TV's launcher keeps the old app tile cached until it restarts (apps can't restart it).
+                    if (changed) toast(AppI18n.t(if (isAndroidTv())
+                        "App icon changed. The TV's home screen shows the new tile after the TV restarts."
+                        else "Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears."))
                     renderShell()
                 }
                 r.addView(tile, lp(0, WRAP) { weight = 1f; if (i > 0) marginStart = gap })
@@ -10045,6 +11283,84 @@ class CosmiStreamActivity : AppCompatActivity() {
             grid.addView(r, lp(MATCH, WRAP) { bottomMargin = gap })
         }
         body.addView(grid)
+    }
+
+    /**
+     * Settings -> Themes -> Profile screen background: theme-aware minimalist geometric backdrops
+     * grouped across Astro & Cinema, Sci-Fi, and Comic categories with live 16:9 previews.
+     */
+    private fun buildLoginBgPicker(body: LinearLayout, cols: Int, sidePad: Int, gap: Int) {
+        body.addView(groupLabel("Profile screen background"))
+        var chosen = activeLoginBgId()
+        val bgCols = cols.coerceIn(2, 4)
+        val previewH = dp(if (isAndroidTv()) 76 else 72)
+        val tileRefs = mutableListOf<Triple<String, View, Pair<TextView, View>>>()
+
+        fun refreshTileSelection() {
+            for ((id, tileView, pair) in tileRefs) {
+                val sel = id == chosen
+                val (lbl, chk) = pair
+                tileView.background = interactiveBg(surfaceColor(), 18, if (sel) accentColor() else null)
+                lbl.setTextColor(if (sel) accentColor() else textColor())
+                lbl.typeface = if (sel) tfBold else tfMedium
+                chk.visibility = if (sel) View.VISIBLE else View.GONE
+            }
+        }
+
+        for (cat in LoginBackdropView.CATEGORIES) {
+            body.addView(text(AppI18n.t(cat), 12.5f, mutedColor(), tfBold).apply {
+                setPadding(sidePad + dp(4), dp(8), sidePad, dp(6))
+            })
+            val items = LoginBackdropView.OPTIONS.filter { it.category == cat }
+            val grid = vbox().apply { setPadding(sidePad, 0, sidePad, dp(4)) }
+            for (chunk in items.chunked(bgCols)) {
+                val r = hbox().apply { gravity = Gravity.TOP }
+                for ((i, opt) in chunk.withIndex()) {
+                    val selected = opt.id == chosen
+                    val tile = vbox().apply {
+                        background = interactiveBg(surfaceColor(), 18, if (selected) accentColor() else null)
+                        setPadding(dp(8), dp(8), dp(8), dp(10))
+                        contentDescription = AppI18n.t(opt.label)
+                    }
+                    val preview = LoginBackdropView(this).configure(
+                        id = opt.id,
+                        bgColor = bgColor(),
+                        accentColor = accentColor(),
+                        secondaryColor = highlightColor(),
+                        textColor = textColor(),
+                        isLightTheme = isLight(bgColor())
+                    ).setCornerRadius(dpf(12f))
+                    tile.addView(preview, lp(MATCH, previewH))
+
+                    val labelRow = hbox().apply { setPadding(dp(4), dp(8), dp(2), 0) }
+                    val lblView = text(opt.label, 13f, if (selected) accentColor() else textColor(), if (selected) tfBold else tfMedium).apply {
+                        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                    }
+                    val chkView = icon(R.drawable.ic_check, 16, accentColor()).apply {
+                        visibility = if (selected) View.VISIBLE else View.GONE
+                    }
+                    labelRow.addView(lblView, lp(0, WRAP) { weight = 1f })
+                    labelRow.addView(chkView)
+                    tile.addView(labelRow, lp(MATCH, WRAP))
+                    tileRefs += Triple(opt.id, tile, lblView to chkView)
+
+                    clickable(tile) {
+                        if (opt.id == chosen) return@clickable
+                        chosen = opt.id
+                        prefs.edit().putString(LoginBackdropView.PREF_KEY, opt.id).apply()
+                        refreshTileSelection()
+                    }
+                    r.addView(tile, lp(0, WRAP) { weight = 1f; if (i > 0) marginStart = gap })
+                }
+                for (k in chunk.size until bgCols) r.addView(View(this), lp(0, 1) { weight = 1f; marginStart = gap })
+                grid.addView(r, lp(MATCH, WRAP) { bottomMargin = gap })
+            }
+            body.addView(grid)
+        }
+        body.addView(group(listOf(
+            row("Preview profile screen", "View \"Choose a profile\" with the selected background",
+                R.drawable.ic_person, trailing = chevron()) { renderProfileGate(fromShell = true) }
+        ), hasIcons = true))
     }
 
     private fun themeCard(theme: AppTheme): View {
@@ -12875,11 +14191,105 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Resolves [v]'s streams (DASH video ≤ the preferred height + audio, captions) and plays them in the embedded player. */
+    /**
+     * A video picked on the YouTube page (TV): played in this main player (YouTubeActivity sends it here with
+     * [ACTION_PLAY_YOUTUBE] and stays underneath), resuming where it stopped and recording progress in the YouTube
+     * library; closing the player brings the YouTube page back as it was. True when [intent] was such a request.
+     */
+    private fun playYouTubeFromIntent(intent: Intent?): Boolean {
+        if (intent?.action != ACTION_PLAY_YOUTUBE) return false
+        val url = intent.getStringExtra(EXTRA_YT_URL) ?: return false
+        intent.action = null // once (not again on a configuration change / recreate)
+        val title = intent.getStringExtra(EXTRA_YT_TITLE).orEmpty().ifBlank { "YouTube" }
+        val uploader = intent.getStringExtra(EXTRA_YT_UPLOADER).orEmpty()
+        val thumb = intent.getStringExtra(EXTRA_YT_THUMB)
+        playYouTubeInPlayer(url, title, uploader, thumb) {
+            renderShell()
+            startActivity(Intent(this, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }
+        return true
+    }
+
+    /**
+     * A YouTube video (trailers, YouTube live channels, site titles hosted on YouTube, the YouTube page on TV) in this
+     * main player: resumes where it stopped and records progress in the YouTube library; SponsorBlock "Skip"
+     * categories are skipped. [onBack] runs when the player closes (or the video can't be opened).
+     */
+    private fun playYouTubeInPlayer(url: String, title: String, uploader: String = "", thumb: String? = null, onBack: () -> Unit) {
+        val yt = YtItem(YtItem.Kind.VIDEO, url, title, uploader, thumbnail = thumb)
+        val lib = YtLibrary.get(this)
+        // Not a catalog title: "site:" keeps it out of Continue watching / Play Next (the YouTube library has it).
+        val playItem = itemForId(SITE_ID_PREFIX + "yt:" + (YouTube.videoIdOf(url) ?: url), "movie", title, thumb, thumb)
+        val backToYouTube = onBack
+        Toast.makeText(this, AppI18n.t("Opening…"), Toast.LENGTH_SHORT).show()
+        YouTube.preferHdr = Hdr.passthrough(this)
+        runOfficial {
+            YouTube.hardwareDecoders = VideoDecoders.hardware
+            val result = runCatching { YouTube.video(url) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                result.onSuccess { info ->
+                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
+                    if (q == null) {
+                        Toast.makeText(this, "No playable stream", Toast.LENGTH_LONG).show()
+                        backToYouTube()
+                        return@onSuccess
+                    }
+                    val langs = listOf(java.util.Locale.getDefault().language, "en").distinct()
+                    if (q.hdr) pendingStreamText = listOfNotNull(pendingStreamText, "HDR").joinToString(" ")
+                    openPlayer(title, uploader.ifBlank { null }, q.url, playItem,
+                        startPositionMs = if (info.isLive) 0L else lib.resumeMs(url),
+                        onProgress = { pos, dur -> lib.recordWatch(yt, pos, dur) },
+                        extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { backToYouTube() }
+                    if (!info.isLive) YouTube.videoIdOf(url)?.let { startSponsorSkip(it) }
+                }.onFailure {
+                    Toast.makeText(this, "YouTube: " + YouTube.friendly(it.cause ?: it), Toast.LENGTH_LONG).show()
+                    backToYouTube()
+                }
+            }
+        }
+    }
+
+    /**
+     * SponsorBlock in the main player (YouTube videos): segments of the categories set to "Skip" on the YouTube page
+     * (same preferences) are skipped as playback reaches them, once each.
+     */
+    private fun startSponsorSkip(videoId: String) {
+        val sp = getSharedPreferences("cosmistream_prefs", MODE_PRIVATE)
+        if (!sp.getBoolean("yt_sponsorblock", true)) return
+        fun mode(c: String) = sp.getString("yt_sb_mode_$c", null)?.let { runCatching { SponsorBlock.Mode.valueOf(it) }.getOrNull() }
+            ?: SponsorBlock.defaultMode(c)
+        val cats = SponsorBlock.CATEGORIES.map { it.first }.filter { mode(it) == SponsorBlock.Mode.SKIP }
+        val player = mpvPlayer ?: return
+        if (cats.isEmpty()) return
+        runNet {
+            val segs = runCatching { SponsorBlock.segments(videoId, cats, USER_AGENT) }.getOrDefault(emptyList())
+            if (segs.isEmpty()) return@runNet
+            mainHandler.post {
+                val handled = HashSet<String>()
+                val check = object : Runnable {
+                    override fun run() {
+                        if (isDestroyed || mpvPlayer !== player) return
+                        val seg = SponsorBlock.segmentAt(segs, player.positionMs)
+                        if (seg != null && handled.add(seg.uuid)) {
+                            player.seekTo(seg.endMs)
+                            Toast.makeText(this@CosmiStreamActivity,
+                                AppI18n.t("Skipped") + " " + AppI18n.t(SponsorBlock.label(seg.category)).lowercase(), Toast.LENGTH_SHORT).show()
+                        }
+                        mainHandler.postDelayed(this, 500L)
+                    }
+                }
+                mainHandler.post(check)
+            }
+        }
+    }
+
     private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit) {
         Toast.makeText(this, "Opening ${v.uploader} on YouTube…", Toast.LENGTH_SHORT).show()
         val serial = detailsSerial
         YouTube.preferHdr = Hdr.passthrough(this)
         runOfficial {
+            YouTube.hardwareDecoders = VideoDecoders.hardware
             val result = runCatching { YouTube.video(v.url) }
             mainHandler.post {
                 if (isDestroyed || serial != detailsSerial) return@post
@@ -12956,7 +14366,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         imeOptions = EditorInfo.IME_ACTION_DONE
         val fill = if (activeTheme.id == "red-giant") Color.parseColor("#240B11") else Color.TRANSPARENT
         val stroke = if (activeTheme.id == "red-giant") withAlpha(accentColor(), 110) else outlineColor()
-        background = rounded(fill, 8, stroke, 1)
+        background = tvSearchFieldBg(fill, 10, stroke)
         setPadding(dp(14), 0, dp(14), 0)
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -13051,12 +14461,29 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }.getOrDefault(emptyList())
 
-    private fun setIptvFavourite(ch: IptvChannel, on: Boolean) {
-        val list = iptvFavourites().filterNot { it.key == ch.key } + (if (on) listOf(ch) else emptyList())
+    /** Starred channels saved before their list had logos (Famelack) pick them up when that list loads again. */
+    private fun backfillFavouriteLogos(loaded: List<IptvChannel>) {
+        val favs = iptvFavourites()
+        if (favs.none { it.logo == null }) return
+        val byKey = loaded.associateBy { it.key }
+        var changed = false
+        val updated = favs.map { f ->
+            val logo = if (f.logo == null) byKey[f.key]?.logo else null
+            if (logo != null) { changed = true; f.copy(logo = logo) } else f
+        }
+        if (changed) saveIptvFavourites(updated)
+    }
+
+    private fun setIptvFavourite(ch: IptvChannel, on: Boolean) =
+        saveIptvFavourites(iptvFavourites().filterNot { it.key == ch.key } + (if (on) listOf(ch) else emptyList()))
+
+    private fun saveIptvFavourites(list: List<IptvChannel>) {
         val arr = org.json.JSONArray()
         for (c in list) arr.put(JSONObject().put("name", c.name).put("group", c.group).put("url", c.url).put("logo", c.logo ?: "")
             .put("tvgId", c.tvgId ?: "").put("ua", c.userAgent ?: "").put("ref", c.referrer ?: ""))
         prefs.edit().putString(PREF_IPTV_FAVOURITES, arr.toString()).apply()
+        // The launcher's Live TV channel shows the starred channels.
+        syncTvHomeChannels()
     }
 
     /** Channel row with logo, resolution / group line and a favourite star (separate D-pad stop on the right). */
@@ -13132,7 +14559,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
                         if (Famelack.isYouTube(ch.url)) {
                             // A Famelack favourite that is a YouTube live video.
-                            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, ch.url))
+                            val back = rerender
+                            playYouTubeInPlayer(ch.url, ch.cleanName, ch.group, ch.logo) { back() }
                         } else {
                             openPlayer(ch.cleanName, ch.group.ifBlank { title }, ch.url, null,
                                 extras = StreamExtras.forIptv(ch), liveChannels = liveEntries, liveIndex = idx) {
@@ -13424,7 +14852,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             typeface = tfRegular
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            background = tvSearchFieldBg(Color.TRANSPARENT, 10, outlineColor())
             setPadding(dp(14), 0, dp(14), 0)
         }
         search.setOnEditorActionListener { v, actionId, event ->
@@ -13653,17 +15081,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             val kind = prefs.getString(PREF_FAMELACK_KIND, "tv")?.takeIf { it in Famelack.KINDS } ?: "tv"
             val code = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
             val country = iptvCountries.firstOrNull { it.code.equals(code, true) }
-            body.addView(chipRow(*Famelack.KINDS.map { k ->
+            val countryRow = row("Country", country?.let { "${it.flag} ${it.name}" } ?: code.uppercase(Locale.ROOT), R.drawable.ic_globe, trailing = chevron()) {
+                renderIptvCountries(onBack, onPick = { renderFamelack(onBack) }, exitTo = { renderFamelack(onBack) })
+            }.apply { id = View.generateViewId() }
+            val kindChips = Famelack.KINDS.map { k ->
                 filterChip(Famelack.kindLabel(k), k == kind) {
                     prefs.edit().putString(PREF_FAMELACK_KIND, k).apply()
                     renderFamelack(onBack)
-                }
-            }.toTypedArray()))
-            body.addView(group(listOf(
-                row("Country", country?.let { "${it.flag} ${it.name}" } ?: code.uppercase(Locale.ROOT), R.drawable.ic_globe, trailing = chevron()) {
-                    renderIptvCountries(onBack, onPick = { renderFamelack(onBack) }, exitTo = { renderFamelack(onBack) })
-                }
-            ), hasIcons = true))
+                }.apply { nextFocusDownId = countryRow.id }
+            }
+            body.addView(chipRow(*kindChips.toTypedArray()))
+            body.addView(group(listOf(countryRow), hasIcons = true))
             if (iptvCountries.isEmpty()) loadIptvIndex { if (screenTag == tag) renderFamelack(onBack, tagFilter) }
             var query = ""
             val chips = vbox()
@@ -13686,7 +15114,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (ch.geoBlocked) "Geo-blocked" else null).joinToString(" · ")
                     list.addView(channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
                         if (yt) {
-                            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, ch.url))
+                            val back = rerender
+                            playYouTubeInPlayer(ch.url, ch.cleanName, "", ch.logo) { back() }
                         } else if (kind == "radio") {
                             // Famelack radio plays in the radio player (background audio, mini player).
                             val stations = direct.map { c ->
@@ -13708,7 +15137,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     langs.map { l -> filterChip(l, tagFilter == l) { renderFamelack(onBack, l) } }
                 chips.addView(chipRow(*views.toTypedArray()))
             }
-            body.addView(searchField("Search channels") { query = it; fill() }, lp(MATCH, dp(52)) { setMargins(dp(20), dp(8), dp(20), dp(12)) })
+            // D-pad order made explicit: kind chips → Country → search (the focus search skipped the Country row).
+            val search = searchField("Search channels") { query = it; fill() }.apply { id = View.generateViewId(); nextFocusUpId = countryRow.id }
+            countryRow.nextFocusDownId = search.id
+            body.addView(search, lp(MATCH, dp(52)) { setMargins(dp(20), dp(8), dp(20), dp(12)) })
             body.addView(chips)
             body.addView(status)
             body.addView(list)
@@ -13724,12 +15156,18 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             status.text = "Loading channels…"
             runOfficial {
-                val r = runCatching { Famelack.parse(httpGet(url, 16 * 1024 * 1024), kind) }
+                val r = runCatching {
+                    val parsed = Famelack.parse(httpGet(url, 16 * 1024 * 1024), kind)
+                    if (kind != "tv" || parsed.isEmpty()) parsed
+                    else runCatching { Famelack.withLogos(parsed, IptvOrg.parseM3u(httpGet(IptvOrg.countryPlaylist(code), 16 * 1024 * 1024))) }
+                        .getOrDefault(parsed)
+                }
                 mainHandler.post {
                     if (isDestroyed || screenTag != tag) return@post
                     r.onSuccess {
                         famelackCache[url] = System.currentTimeMillis() to it
                         all = it
+                        backfillFavouriteLogos(it)
                         status.text = if (it.isEmpty()) "Famelack has no ${Famelack.kindLabel(kind).lowercase(Locale.ROOT)} for this country." else ""
                         fillChips(); fill()
                     }.onFailure { status.text = "Couldn't load Famelack: ${friendlyError(it)}" }
@@ -14112,7 +15550,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (isDestroyed) return@post
                 r.onSuccess { items ->
                     siteCartoonHome = System.currentTimeMillis() to items
-                    if (screenTag == TAG_SHELL && activeTab == Tab.HOME && section.isAttachedToWindow) fill(items)
+                    if (screenTag == TAG_SHELL && activeTab == Tab.HOME && inCurrentHome(section)) fill(items)
                 }
             }
         }
@@ -14139,7 +15577,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         loadGenreCatalog(docs, "series") { items ->
-            if (items != null && section.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
+            if (items != null && inCurrentHome(section) && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
         }
     }
 
@@ -14543,8 +15981,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val sub = listOfNotNull(site, item.subtitle?.takeIf { s -> s.isNotBlank() }).joinToString("  ·  ")
                     val ytId = p.youTubeId
                     if (ytId != null) {
-                        startActivity(Intent(this, YouTubeActivity::class.java)
-                            .putExtra(YouTubeActivity.EXTRA_URL, "https://www.youtube.com/watch?v=$ytId"))
+                        playYouTubeInPlayer(YouTube.watchUrl(ytId), item.title, site, null, onExit)
                     } else {
                         openPlayer(item.title, sub, p.url, null, extras = p.extras, onExit = onExit)
                     }
@@ -14787,7 +16224,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val sidePad = dp(20)
         val gap = dp(12)
-        val availW = contentWidthPx()
+        val availW = gridContentWidthPx()
         val widthDp = availW / resources.displayMetrics.density
         val cols = maxOf(2, (widthDp / (if (docs) 240f else 190f)).toInt())
         val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
@@ -14829,7 +16266,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                              onFailed: () -> Unit = {}, onExit: () -> Unit) {
         val yt = if (WebVideos.siteOf(pageUrl) == "YouTube") YouTube.videoIdOf(pageUrl) else null
         if (yt != null) {
-            startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_URL, YouTube.watchUrl(yt)))
+            playYouTubeInPlayer(YouTube.watchUrl(yt), title, subtitle, item?.poster, onExit)
             return
         }
         toast(AppI18n.t("Preparing") + " “" + title + "”…")
@@ -14935,7 +16372,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val sidePad = dp(20)
         val gap = dp(12)
-        val availW = contentWidthPx()
+        val availW = gridContentWidthPx()
         val cols = maxOf(2, (availW / resources.displayMetrics.density / minCardDp).toInt())
         val cellW = (availW - sidePad * 2 - gap * (cols - 1)) / cols
         val inner = vbox().apply {
@@ -14945,7 +16382,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 clipToPadding = false
             }
         }
-        for (start in 0 until n step cols) {
+        addRowsProgressively(inner, (n + cols - 1) / cols, gap) { r ->
+            val start = r * cols
             val row = hbox().apply {
                 gravity = Gravity.TOP
                 if (tv) {
@@ -14954,19 +16392,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             for (i in start until minOf(n, start + cols)) row.addView(build(i, cellW), lp(cellW, WRAP) { if (i > start) marginStart = gap })
-            inner.addView(row, lp(MATCH, WRAP) { bottomMargin = gap })
+            row
         }
         return inner
     }
 
-    /** A horizontal row of [cards] [widthPx] wide ([homeInset]: the TV Home's 88dp start inset). */
+    /** A horizontal row of [cards] [widthPx] wide ([homeInset]: the TV Home's start inset). */
     private fun cardStrip(cards: List<View>, widthPx: Int, homeInset: Boolean): View {
         val tv = isAndroidTv()
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(if (tv && homeInset) 104 else 20), dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
+            setPadding(dp(if (homeInset && isTvHomeShell()) 104 else 20), dp(if (tv) 12 else 0), dp(if (tv) 28 else 8), dp(if (tv) 16 else 0))
         }
         val row = hbox().apply {
             gravity = Gravity.TOP
@@ -15054,7 +16492,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             typeface = tfRegular
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            background = tvSearchFieldBg(Color.TRANSPARENT, 10, outlineColor())
             setPadding(dp(14), 0, dp(14), 0)
         }
         search.setOnEditorActionListener { v, actionId, event ->
@@ -15187,7 +16625,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         loadStageItems(WebVideos.ALL_BRANDS, null) { items ->
-            if (!isDestroyed && section.isAttachedToWindow && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
+            if (!isDestroyed && inCurrentHome(section) && screenTag == TAG_SHELL && activeTab == Tab.HOME) fill(items)
         }
     }
 
@@ -15586,12 +17024,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         pageHeader(body, "Live TV", showBack = showBack) { onExit() }
 
         // Compact horizontal broadcast source cards (Countries, Categories, Pluto TV, Favourites)
+        val tv = isAndroidTv()
         val favCount = iptvFavourites().size
         fun sourceCard(title: String, sub: String, iconRes: Int, onClick: () -> Unit): LinearLayout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(surfaceColor(), 14, outlineColor(), 1)
+                background = interactiveBg(surfaceColor(), 14, outlineColor())
                 setPadding(dp(12), dp(10), dp(14), dp(10))
                 addView(ImageView(context).apply {
                     setImageResource(iconRes)
@@ -15604,10 +17043,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                     addView(text(sub, 11.5f, mutedColor(), tfRegular))
                 })
                 clickable(this, onClick)
+                applyTvFocusScale(this, 1.04f)
             }
 
-        val sourcesScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val sourcesRow = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(8)) }
+        val sourcesScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipChildren = !tv
+            clipToPadding = false
+        }
+        val sourcesRow = hbox().apply {
+            setPadding(dp(20), dp(if (tv) 8 else 4), dp(20), dp(if (tv) 12 else 8))
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
         val countryCode = prefs.getString(PREF_IPTV_COUNTRY, null) ?: deviceCountry()
         val countrySub = iptvCountries.firstOrNull { it.code == countryCode }?.let { "${it.flag} ${it.name}" } ?: "iptv-org"
         sourcesRow.addView(sourceCard("Countries", countrySub, R.drawable.ic_globe) { renderIptvCountries(refresh) }, lp(WRAP, WRAP) { marginEnd = dp(10) })
@@ -15631,8 +17078,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val modeChipsHost = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(20), dp(6), dp(20), dp(6))
+            if (tv) { clipChildren = false; clipToPadding = false }
         }
-        val listHost = vbox()
+        val listHost = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
         val allChannels = (playlistChannels.ifEmpty { builtInChannels }).take(M3U_MAX_CHANNELS)
         val groupCounts = LinkedHashMap<String, Int>()
         for (ch in allChannels) {
@@ -15642,26 +17090,32 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (liveGroupFilter != "All" && !groupCounts.containsKey(liveGroupFilter)) liveGroupFilter = "All"
 
         lateinit var renderList: () -> Unit
-        val groupChipsHost = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(6)) }
+        val groupChipsHost = hbox().apply {
+            setPadding(dp(20), dp(4), dp(20), dp(6))
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
 
+        val chipH = dp(if (tv) 36 else 32)
         fun rebuildModeChips() {
             modeChipsHost.removeAllViews()
             modeChipsHost.addView(filterChip("Channels (${allChannels.size})", !liveViewGuide) {
                 liveViewGuide = false
                 rebuildModeChips()
                 renderList()
-            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip("TV Guide (EPG)", liveViewGuide) {
                 liveViewGuide = true
                 rebuildModeChips()
                 renderList()
-            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip(epgLabel, !liveEpgGuide.isEmpty) {
                 openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
-            }, lp(WRAP, WRAP))
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
         }
         val modeScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            clipChildren = !tv
+            clipToPadding = false
             addView(modeChipsHost)
         }
         body.addView(modeScroll)
@@ -15696,18 +17150,20 @@ class CosmiStreamActivity : AppCompatActivity() {
                 liveGroupFilter = "All"
                 rebuildGroupChips()
                 renderList()
-            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             for ((g, cnt) in groupCounts.entries.sortedBy { it.key.lowercase(Locale.ROOT) }) {
                 groupChipsHost.addView(filterChip("$g ($cnt)", liveGroupFilter == g) {
                     liveGroupFilter = g
                     rebuildGroupChips()
                     renderList()
-                }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+                }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             }
         }
         if (groupCounts.size > 1) {
             val groupScroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
+                clipChildren = !tv
+                clipToPadding = false
                 addView(groupChipsHost)
             }
             body.addView(groupScroll)
@@ -15785,9 +17241,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                         addView(text(ch.group.ifBlank { "Live TV" }, 11.5f, mutedColor(), tfRegular))
                     }, lp(0, WRAP) { weight = 1f })
                     header.addView(text("WATCH", 11f, onAccentColor(), tfBold).apply {
-                        background = rounded(accentColor(), 8)
-                        setPadding(dp(10), dp(5), dp(10), dp(5))
+                        background = interactiveBg(accentColor(), 8)
+                        setPadding(dp(12), dp(6), dp(12), dp(6))
                         clickable(this) { playLiveChannel(idx) }
+                        applyTvFocusScale(this, 1.05f)
                     }, lp(WRAP, WRAP) { marginStart = dp(8) })
                     card.addView(header)
 
@@ -15796,16 +17253,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                             setPadding(0, dp(8), 0, 0)
                         })
                     } else {
-                        val stripScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-                        val strip = hbox().apply { setPadding(0, dp(10), 0, 0) }
+                        val stripScroll = HorizontalScrollView(this).apply {
+                            isHorizontalScrollBarEnabled = false
+                            clipChildren = !tv
+                            clipToPadding = false
+                        }
+                        val strip = hbox().apply { setPadding(0, dp(10), 0, dp(2)) }
                         for (p in progs) {
                             val airing = p.isAiringAt(nowMs)
                             val slot = vbox().apply {
-                                background = rounded(
+                                background = interactiveBg(
                                     if (airing) withAlpha(accentColor(), 36) else withAlpha(textColor(), 14),
                                     10,
-                                    if (airing) accentColor() else outlineColor(),
-                                    1
+                                    if (airing) accentColor() else outlineColor()
                                 )
                                 setPadding(dp(10), dp(8), dp(10), dp(8))
                                 addView(text(
@@ -15833,15 +17293,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                     })
                 }
             } else {
-                // Redesigned broadcast channel cards with logos, LIVE badge, Now/Next + progress bar
-                for ((idx, ch) in filtered.take(300).withIndex()) {
+                // Redesigned broadcast channel cards with logos, LIVE badge, Now/Next + progress bar (2-column grid on TV).
+                val shown = filtered.take(300)
+                fun buildChannelCard(idx: Int): View {
+                    val ch = shown[idx]
                     val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(ch.tvgId, ch.tvgName, ch.name, nowMs)
                     val logoUrl = ch.logo ?: nn?.channelIcon
                     val card = hbox().apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        background = rounded(surfaceColor(), 14, outlineColor(), 1)
+                        background = interactiveBg(surfaceColor(), 14, outlineColor())
                         setPadding(dp(12), dp(12), dp(12), dp(12))
                         clickable(this) { playLiveChannel(idx) }
+                        applyTvFocusScale(this, 1.02f)
                     }
                     card.addView(buildChannelLogoView(logoUrl, 48), lp(dp(48), dp(48)) { marginEnd = dp(12) })
 
@@ -15880,16 +17343,46 @@ class CosmiStreamActivity : AppCompatActivity() {
 
                     if (!liveEpgGuide.isEmpty) {
                         val epgBtn = text("EPG", 11f, textColor(), tfBold).apply {
-                            background = rounded(withAlpha(textColor(), 20), 8, outlineColor(), 1)
+                            background = interactiveBg(withAlpha(textColor(), 20), 8, outlineColor())
                             setPadding(dp(8), dp(6), dp(8), dp(6))
                             clickable(this) { openChannelEpgDialog(ch, nowMs) { playLiveChannel(idx) } }
                         }
                         card.addView(epgBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
                     }
+                    return card
+                }
 
-                    listHost.addView(card, lp(MATCH, WRAP) {
-                        marginStart = dp(20); marginEnd = dp(20); bottomMargin = dp(8)
-                    })
+                if (tv && shown.size > 1 && gridContentWidthPx() >= dp(640)) {
+                    val gap = dp(12)
+                    val grid = vbox().apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        setPadding(dp(20), dp(4), dp(20), dp(4))
+                    }
+                    val rowCount = (shown.size + 1) / 2
+                    addRowsProgressively(grid, rowCount, dp(10)) { r ->
+                        val row = hbox().apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            clipChildren = false
+                            clipToPadding = false
+                        }
+                        val leftIdx = r * 2
+                        row.addView(buildChannelCard(leftIdx), lp(0, WRAP) { weight = 1f })
+                        val rightIdx = leftIdx + 1
+                        if (rightIdx < shown.size) {
+                            row.addView(buildChannelCard(rightIdx), lp(0, WRAP) { weight = 1f; marginStart = gap })
+                        } else {
+                            row.addView(View(this), lp(0, 1) { weight = 1f; marginStart = gap })
+                        }
+                        row
+                    }
+                    listHost.addView(grid)
+                } else {
+                    for (idx in shown.indices) {
+                        listHost.addView(buildChannelCard(idx), lp(MATCH, WRAP) {
+                            marginStart = dp(20); marginEnd = dp(20); bottomMargin = dp(8)
+                        })
+                    }
                 }
             }
 
@@ -16669,17 +18162,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         stage.addView(spinner, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
 
         // region top bar
-        val tvPlayerPad = dp(if (isAndroidTv()) 32 else 20)
+        val tvPlayer = isAndroidTv()
+        val tvPlayerPad = dp(if (tvPlayer) 34 else 20)
         val topBar = hbox().apply {
-            setPadding(tvPlayerPad, dp(if (isAndroidTv()) 22 else 16), tvPlayerPad, dp(34))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
+            setPadding(tvPlayerPad, dp(if (tvPlayer) 24 else 16), tvPlayerPad, dp(38))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(220, 0, 0, 0), Color.argb(120, 0, 0, 0), Color.TRANSPARENT)
+            )
+            if (tvPlayer) { clipChildren = false; clipToPadding = false }
         }
         val back = FrameLayout(this).apply {
-            background = interactiveBg(dimBg, 999)
+            background = interactiveBg(dimBg, 999, if (tvPlayer) withAlpha(white, 36) else null)
             addView(icon(R.drawable.ic_back, 22, white), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = "Back"
         }
         clickable(back) { onExit() }
+        applyTvFocusScale(back, 1.08f)
         topBar.addView(back, lp(dp(44), dp(44)))
         val titleCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
         titleCol.addView(text(title, 18.5f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
@@ -16728,24 +18227,28 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region center hero transport
         fun roundButton(res: Int, sizeDp: Int, iconDp: Int, desc: String, mirror: Boolean = false, primary: Boolean = false): FrameLayout =
             FrameLayout(this).apply {
-                background = interactiveBg(if (primary) accentColor() else dimBg, 999)
+                background = interactiveBg(if (primary) accentColor() else dimBg, 999, if (!primary) withAlpha(white, 40) else null)
                 addView(
                     icon(res, iconDp, if (primary) onAccentColor() else white).apply { if (mirror) scaleX = -1f },
                     FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER)
                 )
                 contentDescription = desc
                 layoutParams = lp(dp(sizeDp), dp(sizeDp))
+                applyTvFocusScale(this, 1.08f)
             }
 
         val centerTransport = hbox().apply {
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        val rewindBtn = roundButton(R.drawable.ic_replay10, 54, 26, "Back 10 seconds")
-        val playBtn = roundButton(R.drawable.ic_pause, 72, 36, "Play / pause", primary = true)
+        val rewindBtn = roundButton(R.drawable.ic_replay10, 56, 26, "Back 10 seconds")
+        val playBtn = roundButton(R.drawable.ic_pause, 74, 36, "Play / pause", primary = true)
         val playIcon = playBtn.getChildAt(0) as ImageView
-        val forwardBtn = roundButton(R.drawable.ic_replay10, 54, 26, "Forward 10 seconds", mirror = true)
+        val forwardBtn = roundButton(R.drawable.ic_replay10, 56, 26, "Forward 10 seconds", mirror = true)
         centerTransport.addView(rewindBtn)
-        centerTransport.addView(playBtn, lp(dp(72), dp(72)) { marginStart = dp(28); marginEnd = dp(28) })
+        centerTransport.addView(playBtn, lp(dp(74), dp(74)) { marginStart = dp(28); marginEnd = dp(28) })
         centerTransport.addView(forwardBtn)
         stage.addView(centerTransport, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         // endregion
@@ -16753,15 +18256,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region bottom controls
         var showRemainingTime = true
         val controls = vbox().apply {
-            setPadding(tvPlayerPad, dp(42), tvPlayerPad, dp(if (isAndroidTv()) 24 else 16))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(215, 0, 0, 0), Color.TRANSPARENT))
+            setPadding(tvPlayerPad, dp(46), tvPlayerPad, dp(if (tvPlayer) 26 else 16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(Color.argb(232, 0, 0, 0), Color.argb(135, 0, 0, 0), Color.TRANSPARENT)
+            )
+            clipChildren = false
+            clipToPadding = false
         }
-        val posText = text("0:00", 13f, white, tfBold)
-        val durText = text("--:--", 13f, dim, tfBold).apply {
+        val posText = text("0:00", 13.5f, white, tfBold)
+        val durText = text("--:--", 13.5f, dim, tfBold).apply {
             gravity = Gravity.END
             isClickable = true
             setOnClickListener { showRemainingTime = !showRemainingTime }
         }
+        val seekRowIdleBg = rounded(Color.TRANSPARENT, 12)
+        val seekRowFocusedBg = rounded(Color.argb(110, 255, 255, 255), 12, Color.WHITE, 2)
+        lateinit var seekRow: LinearLayout
         val seekBar = SeekBar(this).apply {
             max = 1
             keyProgressIncrement = SEEK_STEP_MS.toInt()
@@ -16771,12 +18282,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 56))
             isFocusable = true
             contentDescription = "Seek"
+            if (tvPlayer) {
+                setOnFocusChangeListener { _, hasFocus ->
+                    seekRow.background = if (hasFocus) seekRowFocusedBg else seekRowIdleBg
+                }
+            }
         }
-        val seekRow = hbox().apply { setPadding(dp(2), 0, dp(2), dp(10)) }
+        seekRow = hbox().apply {
+            background = seekRowIdleBg
+            setPadding(dp(8), dp(if (tvPlayer) 6 else 2), dp(8), dp(if (tvPlayer) 6 else 2))
+        }
         seekRow.addView(posText, lp(dp(58), WRAP))
-        seekRow.addView(seekBar, lp(0, WRAP) { weight = 1f })
+        seekRow.addView(seekBar, lp(0, if (tvPlayer) dp(32) else WRAP) { weight = 1f })
         seekRow.addView(durText, lp(dp(64), WRAP))
-        controls.addView(seekRow, lp(MATCH, WRAP))
+        controls.addView(seekRow, lp(MATCH, WRAP) { bottomMargin = dp(10) })
 
         fun chip(label: String): LinearLayout = hbox().apply {
             background = interactiveBg(Color.argb(145, 6, 7, 10), 999)
@@ -16785,17 +18304,25 @@ class CosmiStreamActivity : AppCompatActivity() {
             isFocusable = true
             isClickable = true
             contentDescription = label
+            applyTvFocusScale(this, 1.04f)
         }
 
         val actionDock = FrameLayout(this).apply {
-            background = rounded(Color.argb(165, 6, 7, 10), 999)
+            background = rounded(Color.argb(180, 10, 12, 18), 999, withAlpha(Color.WHITE, 34), 1)
             setPadding(dp(6), dp(5), dp(6), dp(5))
+            clipChildren = false
+            clipToPadding = false
         }
         val chipScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipChildren = false
+            clipToPadding = false
         }
-        val chipRow = hbox()
+        val chipRow = hbox().apply {
+            clipChildren = false
+            clipToPadding = false
+        }
         chipScroll.addView(chipRow)
         actionDock.addView(chipScroll, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL))
         val audioChip = chip("Audio")
@@ -16883,7 +18410,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var healthPinned = false
         var lastTorrentStatus: TorrentStreamer.Status? = null
         val health = vbox().apply {
-            background = rounded(Color.argb(215, 6, 7, 10), 20)
+            background = rounded(Color.argb(225, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             visibility = View.GONE
         }
@@ -16944,13 +18471,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region error overlay
         val errorBox = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(Color.argb(220, 6, 7, 10), 20)
+            background = rounded(Color.argb(232, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
             setPadding(dp(24), dp(20), dp(24), dp(20))
             visibility = View.GONE
         }
-        val errorText = text("", 15f, white, tfMedium).apply { gravity = Gravity.CENTER }
-        errorBox.addView(text("Can't play this stream", 18f, white, tfBold).apply { setPadding(0, 0, 0, dp(8)) })
-        errorBox.addView(errorText)
+        val errorText = text("", 15f, white, tfMedium).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.15f)
+        }
+        // Full-width title and message inside a card of a real width (below): as MATCH children of a WRAP card they
+        // were squeezed to the Retry pill's width ("Can't" / one word per line).
+        errorBox.addView(text("Can't play this stream", 18f, white, tfBold).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }, lp(MATCH, WRAP))
+        errorBox.addView(errorText, lp(MATCH, WRAP))
         // Re-runs the whole torrent attempt (metadata, engine, local server); set below for torrent streams.
         var startTorrent: (() -> Unit)? = null
         val retryPill = pill("Retry", primary = true) {
@@ -16970,7 +18505,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // region side sheet (tracks, speed, fit, sync)
         val sheet = vbox().apply {
-            background = rounded(Color.argb(232, 6, 7, 10), 20)
+            background = rounded(Color.argb(238, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
             setPadding(dp(10), dp(16), dp(10), dp(12))
             visibility = View.GONE
             isClickable = true // don't let taps fall through to the touch layer
@@ -17731,7 +19266,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             openingOverlay.reset(openStage)
         }
         // Above the torrent card so Retry stays tappable.
-        stage.addView(errorBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER).apply { setMargins(dp(24), 0, dp(24), 0) })
+        val errorBoxW = minOf(screenW() - dp(48), dp(560))
+        stage.addView(errorBox, FrameLayout.LayoutParams(errorBoxW, WRAP, Gravity.CENTER).apply { setMargins(dp(24), 0, dp(24), 0) })
 
         // region skip intro / next episode
         var skipCtrl: SkipController? = null
@@ -17793,6 +19329,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 visibility = View.GONE
                 isFocusable = true
                 isClickable = true
+                applyTvFocusScale(this, 1.05f)
             }
             val sl = text("Skip Intro", 16f, onAccentColor(), tfBold)
             sp.addView(sl)
@@ -17802,20 +19339,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             skipLabel = sl
 
             val card = vbox().apply {
-                background = rounded(withAlpha(surfaceColor(), 240), 22)
+                background = rounded(withAlpha(surfaceColor(), 242), 22, withAlpha(textColor(), 36), 1)
                 setPadding(dp(18), dp(16), dp(18), dp(16))
                 visibility = View.GONE
             }
             val ut = text("", 16f, textColor(), tfBold)
             val us = text("", 13.5f, accentColor(), tfMedium).apply { setPadding(0, dp(4), 0, dp(12)) }
-            val btns = hbox()
-            btns.addView(pill("Cancel", primary = false) { nc.cancel(); card.visibility = View.GONE })
+            val btns = hbox().apply { if (tvPlayer) { clipChildren = false; clipToPadding = false } }
+            btns.addView(pill("Cancel", primary = false) { nc.cancel(); card.visibility = View.GONE }.also { applyTvFocusScale(it, 1.05f) })
             val playNext = pill("Play next", primary = true) {
                 jfPlayNext?.let { start -> start(); return@pill }
                 nc.cancel()
                 card.visibility = View.GONE
                 streamPlayNext?.invoke()
-            }
+            }.also { applyTvFocusScale(it, 1.05f) }
             btns.addView(playNext, lp(WRAP, WRAP) { marginStart = dp(10) })
             playNextPill = playNext
             card.addView(text(if (jellyfin != null) "UP NEXT" else "NEXT EPISODE", 12f, mutedColor(), tfBold).apply { letterSpacing = 0.1f; setPadding(0, 0, 0, dp(4)) })
@@ -18082,7 +19619,26 @@ class CosmiStreamActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val handler = playerKeyHandler
         if (handler != null && handler(event)) return true
+        if (leaveTextFieldOnDpad(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * TV remote: Up / Down in a single-line text field (search boxes) move focus to the control above / below. The
+     * field could keep them (cursor movement, or the keyboard app holding the D-pad after it was opened once), so
+     * the rest of a screen (a Famelack country row, the countries list under its search) was unreachable.
+     */
+    private fun leaveTextFieldOnDpad(event: KeyEvent): Boolean {
+        if (!isAndroidTv() || event.action != KeyEvent.ACTION_DOWN) return false
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            else -> return false
+        }
+        val field = currentFocus as? EditText ?: return false
+        if ((field.inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) return false
+        val next = field.focusSearch(dir)?.takeIf { it !== field } ?: return false
+        return next.requestFocus(dir)
     }
 
     /** "1:02:03" / "4:05". */
@@ -19434,7 +20990,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var traktSection: LinearLayout? = null
     private var traktHomeSection: LinearLayout? = null
     private var traktSyncing = false
-    private val traktHomeRefresh = Runnable { traktHomeSection?.takeIf { it.isAttachedToWindow }?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } } }
+    private val traktHomeRefresh = Runnable { traktHomeSection.liveSection()?.let { s -> rebuildKeepingFocus(s) { buildTraktHomeContent(s) } } }
 
     private val traktSyncMinMs = 10 * 60_000L
 
@@ -20110,7 +21666,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(if (tv && activeTab == Tab.HOME) 104 else 20), dp(if (tv) 10 else 0), dp(24), dp(if (tv) 14 else 0))
+            setPadding(dp(if (isTvHomeShell()) 104 else 20), dp(if (tv) 10 else 0), dp(24), dp(if (tv) 14 else 0))
         }
         val row = hbox().apply {
             gravity = Gravity.TOP
@@ -20132,7 +21688,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 clipToPadding = false
             }
             val art = FrameLayout(this).apply {
-                foreground = focusRingForeground(14)
+                foreground = focusRingForeground(14, idleStroke = true)
                 isDuplicateParentStateEnabled = true
             }
             val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
@@ -20217,8 +21773,11 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Details watched action slot (works locally and mirrors to Trakt when signed in). */
     private fun traktDetailsSlot(actions: LinearLayout): FrameLayout? {
-        val slot = FrameLayout(this)
-        actions.addView(slot, lp(0, WRAP) { weight = 1f })
+        val tv = isAndroidTv()
+        val slot = FrameLayout(this).apply {
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        actions.addView(slot, if (tv) lp(WRAP, WRAP) { marginEnd = dp(12) } else lp(0, WRAP) { weight = 1f })
         return slot
     }
 
@@ -20238,7 +21797,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             item.isSeries -> if (watched) "Ep. watched" else "Mark ep."
             else -> if (watched) "Watched" else "Mark watched"
         }
-        val view = roundAction(R.drawable.ic_check, label, watched) {
+        val view = roundAction(R.drawable.ic_check, label, watched, onBackdrop = isAndroidTv()) {
             setWatchedState(item, season, episode, !watched)
             val msg = if (traktSignedIn()) {
                 if (watched) "Marked unwatched (synced to Trakt)" else "Marked watched (synced to Trakt)"
@@ -21149,6 +22708,20 @@ class CosmiStreamActivity : AppCompatActivity() {
     // endregion
 
     companion object {
+        /** Rows with more cards than this are built lazily (see cardRow). */
+        private const val LAZY_ROW_MIN = 8
+        /** Grid rows built before the first frame; the rest follow per frame (see addRowsProgressively). */
+        private const val GRID_ROWS_NOW = 4
+        private const val GRID_ROWS_PER_FRAME = 2
+        /** Streams shown on a details page before "Show more streams". */
+        private const val STREAM_PAGE = 30
+        // TV Home grid view types (blocks get TV_VT_BLOCK + their position).
+        private const val TV_VT_ROW = 1
+        private const val TV_VT_POSTER = 2
+        private const val TV_VT_TOP10 = 3
+        private const val TV_VT_CONTINUE = 4
+        private const val TV_VT_MORE = 5
+        private const val TV_VT_BLOCK = 1000
         /** Broadcast from the PiP window's play / pause action (package-scoped, receiver not exported). */
         private const val ACTION_PIP_TOGGLE = "app.cosmistream.android.action.PIP_TOGGLE"
         /** One-time acknowledgements of security notices. */
@@ -21164,6 +22737,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PREF_WEB_VIDEO_SOURCES = "streaming_web_video_sources"
         /** Id prefix of details cards built from a Documentaries / Cartoons page ("site:<page url>"). */
         private const val SITE_ID_PREFIX = "site:"
+        /** YouTubeActivity → main player (see playYouTubeFromIntent). */
+        const val ACTION_PLAY_YOUTUBE = "app.cosmistream.action.PLAY_YOUTUBE"
+        const val EXTRA_YT_URL = "yt_play_url"
+        const val EXTRA_YT_TITLE = "yt_play_title"
+        const val EXTRA_YT_UPLOADER = "yt_play_uploader"
+        const val EXTRA_YT_THUMB = "yt_play_thumb"
         /** Fetch a torrent row's metadata when it is focused / hovered (on by default). */
         private const val PREF_TORRENT_PREFETCH = "streaming_torrent_prefetch"
         private const val TORRENT_PREFETCH_DELAY_MS = 350L

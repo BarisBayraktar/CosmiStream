@@ -1436,6 +1436,62 @@ final class Theme {
     @Override public boolean getScrollableTracksViewportHeight() { return false; }
   }
 
+  // ---- smooth scrolling -------------------------------------------------------------------------------
+
+  /**
+   * Glides [vp] to [to] (clamped to the view) instead of jumping: each 15 ms frame covers a quarter of the
+   * remaining distance, so a new target mid-way (another wheel notch, the next card) just extends the glide.
+   */
+  static void animateViewport(JViewport vp, Point to) {
+    Component view = vp.getView();
+    if (view == null) return;
+    int maxX = Math.max(0, view.getWidth() - vp.getWidth());
+    int maxY = Math.max(0, view.getHeight() - vp.getHeight());
+    double[] target = {Math.max(0, Math.min(maxX, to.x)), Math.max(0, Math.min(maxY, to.y))};
+    vp.putClientProperty("cs.scrollTarget", target);
+    if (vp.getClientProperty("cs.scrollTimer") instanceof javax.swing.Timer running && running.isRunning()) return;
+    javax.swing.Timer t = new javax.swing.Timer(15, null);
+    t.addActionListener(e -> {
+      double[] tg = (double[]) vp.getClientProperty("cs.scrollTarget");
+      Point p = vp.getViewPosition();
+      double dx = tg[0] - p.x, dy = tg[1] - p.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 || !vp.isShowing()) {
+        vp.setViewPosition(new Point((int) tg[0], (int) tg[1]));
+        t.stop();
+        return;
+      }
+      int sx = (int) Math.round(dx * 0.25), sy = (int) Math.round(dy * 0.25);
+      if (sx == 0 && dx != 0) sx = dx > 0 ? 1 : -1;
+      if (sy == 0 && dy != 0) sy = dy > 0 ? 1 : -1;
+      vp.setViewPosition(new Point(p.x + sx, p.y + sy));
+    });
+    vp.putClientProperty("cs.scrollTimer", t);
+    t.start();
+  }
+
+  /** Where [vp] is heading (its glide target), or where it is. */
+  static Point scrollTarget(JViewport vp) {
+    if (vp.getClientProperty("cs.scrollTimer") instanceof javax.swing.Timer t && t.isRunning()
+        && vp.getClientProperty("cs.scrollTarget") instanceof double[] tg) return new Point((int) tg[0], (int) tg[1]);
+    return vp.getViewPosition();
+  }
+
+  /** scrollRectToVisible that glides: every scrolling ancestor (a row inside the page) moves together. */
+  static void smoothScrollRectToVisible(JComponent c, Rectangle r) {
+    java.util.List<JViewport> vps = new java.util.ArrayList<>();
+    for (Component p = c.getParent(); p != null; p = p.getParent()) if (p instanceof JViewport v) vps.add(v);
+    java.util.List<Point> from = new java.util.ArrayList<>();
+    for (JViewport v : vps) from.add(v.getViewPosition());
+    c.scrollRectToVisible(r);
+    for (int i = 0; i < vps.size(); i++) {
+      JViewport v = vps.get(i);
+      Point to = v.getViewPosition();
+      if (to.equals(from.get(i))) continue;
+      v.setViewPosition(from.get(i));
+      animateViewport(v, to);
+    }
+  }
+
   static JScrollPane modernScroll(Component view, boolean horizontal) {
     JScrollPane sp = new JScrollPane(view);
     sp.setBorder(BorderFactory.createEmptyBorder());
@@ -1446,6 +1502,16 @@ final class Theme {
     sp.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
     sp.getVerticalScrollBar().setUnitIncrement(28);
     sp.getHorizontalScrollBar().setUnitIncrement(32);
+    // Smooth wheel: glide ~110 px per notch (touchpads scroll by their exact amount) instead of 84 px jumps.
+    sp.setWheelScrollingEnabled(false);
+    sp.addMouseWheelListener(e -> {
+      JViewport vp = sp.getViewport();
+      double amt = e.getPreciseWheelRotation() * s(110);
+      Point base = scrollTarget(vp);
+      boolean sideways = horizontal || e.isShiftDown();
+      animateViewport(vp, sideways ? new Point((int) (base.x + amt), base.y) : new Point(base.x, (int) (base.y + amt)));
+      e.consume();
+    });
     if (horizontal) {
       sp.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
       sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);

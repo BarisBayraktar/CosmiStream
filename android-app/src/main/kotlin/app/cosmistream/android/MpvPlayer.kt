@@ -71,17 +71,12 @@ class MpvPlayer(
         val sampleRate: Int?,
         val fps: Double?
     ) {
-        /** "English" / "Commentary" / "Track 2". */
-        fun label(): String {
-            val language = lang?.let { displayLanguage(it) }
-            val t = title?.trim()?.takeIf { it.isNotEmpty() }
-            return when {
-                language != null && t != null && !t.equals(language, ignoreCase = true) -> "$language · $t"
-                language != null -> language
-                t != null -> t
-                else -> "Track $id"
-            }
-        }
+        /**
+         * "English" / "English · SDH" / "Commentary" / "Track 2". Release groups often title tracks "en full",
+         * "cz forced", "en SDH": a leading language code in the title is read as the language, and when it
+         * contradicts the track's language tag both are shown ("English · Full (tagged Czech)").
+         */
+        fun label(): String = trackLabel(id, lang, title, forced)
 
         /** "HEVC · 1920×1080 · 23.976 fps" / "EAC3 · 5.1 · 48 kHz" / "SUBRIP · Forced". */
         fun detail(): String {
@@ -140,6 +135,8 @@ class MpvPlayer(
     var usingExo = false; private set
     /** ExoPlayer failed once in this player: later files go to mpv / libVLC. */
     private var exoFailed = false
+    /** ExoPlayer plays and libmpv hasn't been created yet; [ensureDeferredMpv] creates it on the first fallback. */
+    private var mpvDeferred = false
     /** Name of the currently active playback engine ("mpv", "libvlc" or "exoplayer"). */
     val activeBackend: String get() = when {
         usingExo -> "exoplayer"
@@ -434,6 +431,7 @@ class MpvPlayer(
         exo = null
         fileLoaded = false
         tracks = emptyList()
+        ensureDeferredMpv()
         if (mpv != null && surfaceAttached && !audioOnly) attachMpvSurface()
     }
 
@@ -523,115 +521,142 @@ class MpvPlayer(
                 throw vlcErr
             }
         } else {
-            val createdMpv = runCatching {
-                val m = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
-                try {
-                    val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
-                    val hwdecOn = sp.getBoolean("player_hwdec", true)
-                    val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
-                    val surround = sp.getBoolean("player_surround_sound", true)
-                    val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
-                    val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
-                    if (audioOnly) {
-                        m.setOptionString("vo", "null")
-                        m.setOptionString("vid", "no")
-                    } else {
-                        m.setOptionString("vo", VO)
-                        m.setOptionString("gpu-context", "android")
-                        m.setOptionString("opengl-es", "yes")
-                        val hw = when {
-                            !hwdecOn || transcode.equals("Software (CPU)", ignoreCase = true) -> "no"
-                            transcode.equals("Hardware (MediaCodec)", ignoreCase = true) -> "mediacodec-copy"
-                            else -> "mediacodec,mediacodec-copy"
-                        }
-                        m.setOptionString("hwdec", hw)
-                        m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
-                        if (hdrPolicy.equals("FORCE_SDR", ignoreCase = true) || hdrPolicy.equals("TONE_MAP", ignoreCase = true)) {
-                            runCatching { m.setOptionString("tone-mapping", "bt.2446a") }
-                        }
-                        MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
-                    }
-                    m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
-                    m.setOptionString("ao", "audiotrack,opensles")
-                    // Never disable certificate checks. Without a CA bundle https loads are handed to libVLC (see loadNow).
-                    val caFile = caBundle(ctx)
-                    m.setOptionString("tls-verify", "yes")
-                    if (caFile != null) {
-                        m.setOptionString("tls-ca-file", caFile.path)
-                    } else {
-                        mpvCaReady = false
-                    }
-                    m.setOptionString("user-agent", USER_AGENT)
-                    m.setOptionString("network-timeout", "120")
-                    m.setOptionString("cache", "yes")
-                    val demuxBytes = when {
-                        cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
-                        cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
-                        else -> 96L * 1024 * 1024
-                    }
-                    m.setOptionString("demuxer-max-bytes", "$demuxBytes")
-                    m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
-                    m.setOptionString("demuxer-readahead-secs", "30")
-                    m.setOptionString("force-seekable", "yes")
-                    m.setOptionString("force-window", "no")
-                    m.setOptionString("idle", "yes")
-                    m.setOptionString("keep-open", "yes")
-                    m.setOptionString("osd-level", "0")
-                    m.setOptionString("input-default-bindings", "no")
-                    m.setOptionString("input-vo-keyboard", "no")
-                    m.setOptionString("ytdl", "no")
-                    m.setOptionString("save-position-on-quit", "no")
-                    val language = Locale.getDefault().isO3LanguageOrNull()
-                    val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
-                    // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
-                    val audio = AudioLanguages.withTwoLetter(AudioLanguages.preferred(ctx))
-                    m.setOptionString("alang", if (audio.isNotEmpty()) audio.joinToString(",") else prefs)
-                    m.setOptionString("slang", prefs)
-                    subtitleFont(ctx)?.let { (dir, family) ->
-                        m.setOptionString("sub-fonts-dir", dir.path)
-                        m.setOptionString("sub-font", family)
-                    }
-                    m.init()
-                    m.addObserver(observer)
-                    m.addLogObserver(logObserver)
-                    m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-                    m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
-                    m.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
-                    m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
-                    m
-                } catch (t: Throwable) {
-                    runCatching { m.destroy() }
-                    throw t
-                }
-            }
-            if (createdMpv.isSuccess) {
-                mpv = createdMpv.getOrThrow()
+            // ExoPlayer first when it is preferred: mpv is only created if a file has to fall back to it, so opening
+            // and leaving the player on a TV box doesn't pay for an idle libmpv every time.
+            val exoStarted = preferExo && !audioOnly && runCatching { ensureExo() }
+                .onFailure { t ->
+                    Log.w(TAG, "ExoPlayer initialization failed; using mpv / libVLC: ${LogRedact.err(t)}")
+                    exo = null
+                    exoFailed = true
+                }.isSuccess
+            if (exoStarted) {
+                usingExo = true
+                mpvDeferred = true
             } else {
-                val mpvErr = createdMpv.exceptionOrNull()
-                Log.w(TAG, "libmpv initialization failed; falling back to libVLC: ${LogRedact.err(mpvErr)}")
-                try {
-                    ensureVlc()
-                    usingVlc = true
-                } catch (vlcErr: Throwable) {
-                    released = true
-                    if (mpvErr != null) vlcErr.addSuppressed(mpvErr)
-                    throw vlcErr
-                }
+                val createdMpv = runCatching { createMpv() }
+                if (createdMpv.isSuccess) mpv = createdMpv.getOrThrow() else mpvFailed(createdMpv.exceptionOrNull())
             }
         }
-        if (preferExo && !audioOnly) {
-            // mpv / libVLC above stay ready (unattached) as the fallback.
+        if (preferExo && !audioOnly && usingVlc && !exoFailed) {
+            // libVLC preferred in settings: it stays ready (unattached) as the fallback.
             try {
                 ensureExo()
                 usingExo = true
                 usingVlc = false
             } catch (t: Throwable) {
-                Log.w(TAG, "ExoPlayer initialization failed; using ${if (mpv != null) "mpv" else "libVLC"}: ${LogRedact.err(t)}")
+                Log.w(TAG, "ExoPlayer initialization failed; using libVLC: ${LogRedact.err(t)}")
                 exo = null
                 exoFailed = true
             }
         }
         if (!audioOnly) view.holder.addCallback(this)
+    }
+
+    /** Creates and configures libmpv (heavy: native threads, CA bundle, shaders, fonts). Throws when it can't. */
+    private fun createMpv(): MPVLib {
+        val ctx = appContext
+        val m = MPVLib.create(ctx) ?: throw IllegalStateException("libmpv couldn't be created")
+        try {
+            val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+            val hwdecOn = sp.getBoolean("player_hwdec", true)
+            val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
+            val surround = sp.getBoolean("player_surround_sound", true)
+            val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
+            val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
+            if (audioOnly) {
+                m.setOptionString("vo", "null")
+                m.setOptionString("vid", "no")
+            } else {
+                m.setOptionString("vo", VO)
+                m.setOptionString("gpu-context", "android")
+                m.setOptionString("opengl-es", "yes")
+                val hw = when {
+                    !hwdecOn || transcode.equals("Software (CPU)", ignoreCase = true) -> "no"
+                    transcode.equals("Hardware (MediaCodec)", ignoreCase = true) -> "mediacodec-copy"
+                    else -> "mediacodec,mediacodec-copy"
+                }
+                m.setOptionString("hwdec", hw)
+                m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+                if (hdrPolicy.equals("FORCE_SDR", ignoreCase = true) || hdrPolicy.equals("TONE_MAP", ignoreCase = true)) {
+                    runCatching { m.setOptionString("tone-mapping", "bt.2446a") }
+                }
+                MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
+            }
+            m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
+            m.setOptionString("ao", "audiotrack,opensles")
+            // Never disable certificate checks. Without a CA bundle https loads are handed to libVLC (see loadNow).
+            val caFile = caBundle(ctx)
+            m.setOptionString("tls-verify", "yes")
+            if (caFile != null) {
+                m.setOptionString("tls-ca-file", caFile.path)
+            } else {
+                mpvCaReady = false
+            }
+            m.setOptionString("user-agent", USER_AGENT)
+            m.setOptionString("network-timeout", "120")
+            m.setOptionString("cache", "yes")
+            val demuxBytes = when {
+                cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
+                cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
+                else -> 96L * 1024 * 1024
+            }
+            m.setOptionString("demuxer-max-bytes", "$demuxBytes")
+            m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
+            m.setOptionString("demuxer-readahead-secs", "30")
+            m.setOptionString("force-seekable", "yes")
+            m.setOptionString("force-window", "no")
+            m.setOptionString("idle", "yes")
+            m.setOptionString("keep-open", "yes")
+            m.setOptionString("osd-level", "0")
+            m.setOptionString("input-default-bindings", "no")
+            m.setOptionString("input-vo-keyboard", "no")
+            m.setOptionString("ytdl", "no")
+            m.setOptionString("save-position-on-quit", "no")
+            val language = Locale.getDefault().isO3LanguageOrNull()
+            val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
+            // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
+            val audio = AudioLanguages.withTwoLetter(AudioLanguages.preferred(ctx))
+            m.setOptionString("alang", if (audio.isNotEmpty()) audio.joinToString(",") else prefs)
+            m.setOptionString("slang", prefs)
+            subtitleFont(ctx)?.let { (dir, family) ->
+                m.setOptionString("sub-fonts-dir", dir.path)
+                m.setOptionString("sub-font", family)
+            }
+            m.init()
+            m.addObserver(observer)
+            m.addLogObserver(logObserver)
+            m.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+            m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+            m.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+            m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+            return m
+        } catch (t: Throwable) {
+            runCatching { m.destroy() }
+            throw t
+        }
+    }
+
+    /** Falls back from libmpv to libVLC for good (libmpv couldn't initialize). */
+    private fun mpvFailed(mpvErr: Throwable?) {
+        Log.w(TAG, "libmpv initialization failed; falling back to libVLC: ${LogRedact.err(mpvErr)}")
+        try {
+            ensureVlc()
+            usingVlc = true
+        } catch (vlcErr: Throwable) {
+            released = true
+            if (mpvErr != null) vlcErr.addSuppressed(mpvErr)
+            throw vlcErr
+        }
+    }
+
+    /**
+     * mpv wasn't created because ExoPlayer plays (CosmiStream TV): create it now that a file has to fall back to it.
+     * When libmpv can't start, later loads go to libVLC (loadNow's `mpv == null` branch).
+     */
+    private fun ensureDeferredMpv() {
+        if (!mpvDeferred || mpv != null || released) return
+        mpvDeferred = false
+        mpv = runCatching { createMpv() }.onFailure { Log.w(TAG, "libmpv fallback failed to start: ${LogRedact.err(it)}") }.getOrNull()
     }
 
     // region control
@@ -1112,7 +1137,10 @@ class MpvPlayer(
 
     // endregion
 
-    /** Destroys the active player backends (blocks until native threads are gone). Idempotent. */
+    /**
+     * Destroys the active player backends. Idempotent. The surface is detached right away; mpv's own (blocking)
+     * teardown runs on [reaper], so leaving the player or the app doesn't freeze the UI.
+     */
     fun release() {
         if (released) return
         released = true
@@ -1131,7 +1159,9 @@ class MpvPlayer(
                     m.detachSurface()
                 }
             }
-            runCatching { m.destroy() }
+            // mpv_terminate_destroy waits for the demuxer / network / decoder threads (seconds on a slow box with a
+            // stalled HTTP read): the surface is already detached, so let it finish off the main thread.
+            destroyMpvAsync(m)
         }
         mpv = null
         surfaceAttached = false
@@ -1143,6 +1173,19 @@ class MpvPlayer(
 
     companion object {
         private const val TAG = "CosmiStreamMpv"
+
+        /** One thread, so instances are torn down in order and never pile up native threads in parallel. */
+        private val reaper = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "cosmistream-mpv-reaper").apply { isDaemon = true }
+        }
+
+        private fun destroyMpvAsync(m: MPVLib) {
+            try {
+                reaper.execute { runCatching { m.destroy() } }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                runCatching { m.destroy() }
+            }
+        }
         private const val VO = "gpu"
         private val USER_AGENT: String get() = "CosmiStream-Android/" + BuildConfig.VERSION_NAME
         private const val CA_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
@@ -1157,6 +1200,58 @@ class MpvPlayer(
         }
 
         private fun Locale.isO3LanguageOrNull(): String? = runCatching { isO3Language }.getOrNull()?.takeIf { it.isNotBlank() }
+
+        /** Country codes release groups use for languages. */
+        private val TITLE_LANG_ALIASES = mapOf("cz" to "cs", "gr" to "el", "jp" to "ja", "kr" to "ko", "cn" to "zh",
+            "dk" to "da", "se" to "sv", "br" to "pt", "ua" to "uk", "il" to "he")
+        private val iso3Languages: Set<String> by lazy {
+            Locale.getAvailableLocales().mapNotNull { runCatching { it.isO3Language }.getOrNull()?.takeIf { l -> l.isNotEmpty() } }.toSet()
+        }
+
+        /** A title's leading language code ("en", "cz", "eng") as an ISO code, or null. */
+        internal fun titleLanguage(token: String): String? {
+            val t = token.lowercase(Locale.ROOT)
+            if (!t.all { it in 'a'..'z' }) return null
+            val code = TITLE_LANG_ALIASES[t] ?: t
+            if (code.length == 2) {
+                @Suppress("DEPRECATION")
+                val name = runCatching { Locale(code).getDisplayLanguage(Locale.ENGLISH) }.getOrNull()
+                return code.takeIf { !name.isNullOrBlank() && !name.equals(code, ignoreCase = true) }
+            }
+            return code.takeIf { it.length == 3 && it in iso3Languages }
+        }
+
+        /** ISO 639-2 bibliographic codes (MKV tags) -> terminology codes (Locale.isO3Language). */
+        private val BIBLIOGRAPHIC = mapOf("cze" to "ces", "ger" to "deu", "fre" to "fra", "dut" to "nld", "chi" to "zho",
+            "gre" to "ell", "rum" to "ron", "slo" to "slk", "per" to "fas", "arm" to "hye", "baq" to "eus", "ice" to "isl",
+            "mac" to "mkd", "may" to "msa", "wel" to "cym", "alb" to "sqi", "bur" to "mya", "geo" to "kat", "tib" to "bod")
+
+        private fun iso3(code: String): String {
+            val c = code.lowercase(Locale.ROOT)
+            BIBLIOGRAPHIC[c]?.let { return it }
+            @Suppress("DEPRECATION")
+            return if (c.length == 2) runCatching { Locale(c).isO3Language }.getOrDefault(c) else c
+        }
+
+        internal fun trackLabel(id: Int, lang: String?, title: String?, forced: Boolean): String {
+            val tag = lang?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }
+            val t = title?.trim()?.takeIf { it.isNotEmpty() }
+            val tokens = t?.split(Regex("[\\s._\\-]+"))?.filter { it.isNotEmpty() }.orEmpty()
+            val fromTitle = tokens.firstOrNull()?.let { titleLanguage(it) }
+            if (fromTitle == null) {
+                val language = tag?.let { displayLanguage(it) }
+                return when {
+                    language != null && t != null && !t.equals(language, ignoreCase = true) -> "$language · $t"
+                    language != null -> language
+                    t != null -> t
+                    else -> "Track $id"
+                }
+            }
+            val rest = tokens.drop(1).filterNot { forced && it.equals("forced", ignoreCase = true) }
+                .joinToString(" ") { w -> if (w.any { it.isUpperCase() }) w else w.replaceFirstChar { it.titlecase(Locale.ROOT) } }
+            val base = displayLanguage(fromTitle) + (if (rest.isNotEmpty()) " · $rest" else "")
+            return if (tag != null && iso3(tag) != iso3(fromTitle)) "$base (tagged ${displayLanguage(tag)})" else base
+        }
 
         fun displayLanguage(code: String): String {
             val c = code.trim()

@@ -5,7 +5,10 @@
 (function () {
   var el = function () { return CS.el.apply(null, arguments); };
 
+  var savedPage = 'interface';
+
   CS.screens.settings = function () {
+    var lastPage = null;
     var content = el('div.settings.vscroll', { 'data-pad': '120' });
     var node = el('div.settings-screen', null, [content]);
     var alive = true;
@@ -140,11 +143,83 @@
       return c.el;
     }
 
-    content.appendChild(section(CS.t('Interface language'), null, [uiChips.el]));
-    content.appendChild(section(CS.t('CosmiStream on your network'),
+    // ---- theme & profile screen background -----------------------------------------------------------------
+    var bgTiles = [];
+    function repaintBgPreviews() {
+      var s = CS.store.settings();
+      var chosen = CS.backdrops.resolveId(s.loginBg);
+      bgTiles.forEach(function (it) {
+        it.node.classList.toggle('active', it.id === chosen);
+        it.check.textContent = it.id === chosen ? '✓' : '';
+        CS.backdrops.paint(it.canvas, it.id, s.theme);
+      });
+    }
+
+    var themeChips = CS.ui.chips(function (id) {
+      CS.store.setSetting('theme', id);
+      CS.backdrops.applyTheme(id);
+      drawThemeChips();
+      repaintBgPreviews();
+    }, 'theme');
+    function drawThemeChips() {
+      var active = CS.store.settings().theme || 'cosmic-gold';
+      var cur = CS.nav.current();
+      var refocus = cur && themeChips.el.contains(cur);
+      var activeNode = themeChips.set(CS.backdrops.THEMES.map(function (t) {
+        return { key: t.id, label: t.name };
+      }), active);
+      if (refocus && activeNode) CS.nav.focus(activeNode);
+    }
+    drawThemeChips();
+
+    var bgGroups = [];
+    CS.backdrops.CATEGORIES.forEach(function (cat, catIdx) {
+      var track = el('div.bg-grid', { 'data-group': 'login-bg-' + catIdx });
+      CS.backdrops.OPTIONS.forEach(function (opt) {
+        if (opt.category !== cat) return;
+        var cvs = el('canvas.bg-thumb', { width: '240', height: '135' });
+        var chk = el('span.bg-tile-check');
+        var tile = CS.ui.focusable(el('div.bg-tile', null, [
+          cvs,
+          el('div.bg-tile-foot', null, [
+            el('span.bg-tile-label', { text: CS.t(opt.label) }),
+            chk
+          ])
+        ]), function () {
+          CS.store.setSetting('loginBg', opt.id);
+          repaintBgPreviews();
+        });
+        bgTiles.push({ id: opt.id, node: tile, canvas: cvs, check: chk });
+        track.appendChild(tile);
+      });
+      bgGroups.push(el('div.bg-cat', null, [
+        el('div.bg-cat-title', { text: CS.t(cat) }),
+        track
+      ]));
+    });
+    repaintBgPreviews();
+    var previewProfilesBtn = CS.ui.button(CS.t('Preview profile screen'), function () {
+      CS.app.resetTo('profiles', { fromShell: true });
+    });
+
+    // ---- pages: a menu on the left (like the Android and PC apps), the chosen page's sections on the right ----
+    var PAGES = [];
+    function page(key, label) { PAGES.push({ key: key, label: label, sections: [] }); }
+    function add(sec) { PAGES[PAGES.length - 1].sections.push(sec); }
+
+    page('interface', 'Interface');
+    add(section(CS.t('Interface language'), null, [uiChips.el]));
+    page('themes', 'Themes');
+    add(section(CS.t('Theme'), CS.t('Changes the palette across the app and the profile screen background.'), [themeChips.el]));
+    add(section(CS.t('Profile screen background'),
+      CS.t('Shown behind "Choose a profile", automatically adapted to your active theme.'),
+      bgGroups.concat([el('div.set-line', null, [previewProfilesBtn])])));
+    page('streaming', 'Streaming');
+    add(section(CS.t('CosmiStream on your network'),
       CS.t('Torrents, CloudStream, Kodi and other sources play through CosmiStream on your PC. Enter its address, for example 192.168.1.20:11475, and the PIN it shows under Settings \u2192 Streaming \u2192 TV app.'),
       [el('div.set-line', { 'data-group': 'server' }, [serverField, pinField, connectBtn, forgetBtn]), serverStatus]));
-    content.appendChild(section(CS.t('Add-ons'),
+    page('addons', 'Add-ons');
+    add(section(CS.t('Add-ons'),
       CS.t('Stremio add-on manifest URLs. Streams with a direct link play on the TV; torrents need CosmiStream on your network.'),
       [addonList, el('div.set-line', { 'data-group': 'addon-add' }, [addonField, CS.ui.button(CS.t('Add'), addAddon, 'primary'),
         CS.ui.button(CS.t('Reset to defaults'), function () {
@@ -152,16 +227,17 @@
           drawAddons();
           CS.api.addons.installed().then(function () { if (alive) drawAddons(); });
         })]), addonStatus]));
-    content.appendChild(section(CS.t('Preferred audio language'),
+    page('playback', 'Playback');
+    add(section(CS.t('Preferred audio language'),
       CS.t('Sources in this language are listed first, and this audio track is picked when a video has several.'),
       [langChips('audioLanguage', CS.t('Video default'), 'audio-lang')]));
-    content.appendChild(section(CS.t('Preferred subtitle language'),
+    add(section(CS.t('Preferred subtitle language'),
       CS.t('Subtitles in this language are turned on automatically.'),
       [langChips('subtitleLanguage', CS.t('Off'), 'sub-lang')]));
     // ---- picture: the TV's own player and processor do the work; say what this screen can show ----------------
     var caps = CS.display.caps();
     function yesNo(v) { return v === true ? CS.t('Yes') : v === false ? CS.t('No') : CS.t('Not reported'); }
-    content.appendChild(section(CS.t('Picture'),
+    add(section(CS.t('Picture'),
       CS.t('Videos play in this TV\'s own player, so its picture processor handles upscaling, motion, frame rate and HDR. Adjust them in the TV\'s picture settings.'),
       [
         el('p.set-about', { text: 'HDR: ' + yesNo(caps.hdr) + ' \u00B7 Dolby Vision: ' + yesNo(caps.dolbyVision) +
@@ -170,7 +246,8 @@
           ? el('p.set-about', { text: CS.t('This TV can\'t show Dolby Vision: Dolby Vision + HDR10 files play in HDR10, and a Dolby Vision-only source plays an HDR10 copy of the title instead.') })
           : null
       ]));
-    content.appendChild(section(CS.t('About'), null, [
+    page('about', 'About');
+    add(section(CS.t('About'), null, [
       el('p.set-about', { text: 'CosmiStream TV ' + CS.VERSION + ' · ' + CS.platform.name }),
       (CS.update && CS.update.available())
         ? el('p.set-about', { text: CS.t('CosmiStream {0} is available.').replace('{0}', CS.update.available()) + ' ' + CS.update.howTo() })
@@ -179,10 +256,38 @@
       el('p.set-about', { text: CS.t('Metadata from Cinemeta. CosmiStream hosts no content.') })
     ]));
 
+
+    // Playback before Streaming in the menu, as in the other apps.
+    var ORDER = ['interface', 'themes', 'playback', 'streaming', 'addons', 'about'];
+    PAGES.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
+    var menu = el('nav.set-menu', { 'data-group': 'set-menu' });
+    var menuItems = {};
+    function showPage(key) {
+      if (lastPage === key && content.firstChild) return;
+      lastPage = key;
+      CS.clear(content);
+      content.scrollTop = 0;
+      PAGES.filter(function (pg) { return pg.key === key; })[0].sections.forEach(function (sec) { content.appendChild(sec); });
+      Object.keys(menuItems).forEach(function (k) { menuItems[k].classList.toggle('active', k === key); });
+    }
+    PAGES.forEach(function (pg) {
+      // Focusing an entry shows its page; Enter (or Right) moves into it.
+      var item = CS.ui.focusable(el('div.set-menu-item', { text: CS.t(pg.label) }), function () {
+        showPage(pg.key);
+        CS.nav.focusFirst(content.querySelector('.focusable'));
+      }, function () { showPage(pg.key); });
+      menuItems[pg.key] = item;
+      menu.appendChild(item);
+    });
+    node.insertBefore(menu, content);
+    var startPage = PAGES.some(function (pg) { return pg.key === savedPage; }) ? savedPage : 'interface';
+    lastPage = null;
+    showPage(startPage);
+
     return {
       el: node,
-      initialFocus: function () { return uiChips.el.querySelector('.active') || uiChips.el.querySelector('.focusable'); },
-      destroy: function () { alive = false; CS.api.server.offChange(onServer); }
+      initialFocus: function () { return menuItems[lastPage] || menu.querySelector('.focusable'); },
+      destroy: function () { alive = false; savedPage = lastPage || savedPage; CS.api.server.offChange(onServer); }
     };
   };
 })();

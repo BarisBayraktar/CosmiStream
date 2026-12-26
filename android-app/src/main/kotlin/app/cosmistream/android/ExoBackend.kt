@@ -23,6 +23,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -189,6 +190,7 @@ internal class ExoBackend(
         params.setPreferredTextLanguages(*langs)
         trackSelector.setParameters(params)
         player = ExoPlayer.Builder(appContext, renderers)
+            .setLoadControl(loadControl(appContext))
             .setTrackSelector(trackSelector)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLooper(Looper.getMainLooper())
@@ -684,4 +686,25 @@ internal class ExoBackend(
             return listOfNotNull(loc.language.takeIf { it.isNotBlank() }, iso3, "en", "eng").distinct().toTypedArray()
         }
     }
+}
+
+/**
+ * Buffer sized to the device's RAM. Media3's default lets video alone fill ~128 MB; on a 2 GB TV (Sony XH81, Allwinner
+ * boxes) that pushes the launcher and other apps out of memory, so leaving the player or the app is slow. Like
+ * SmartTube: 30 s ahead, playback starts after 2.5 s, and the byte budget is RAM / 18 (RAM / 24 up to 3 GB), 32–128 MB.
+ */
+private fun loadControl(ctx: android.content.Context): DefaultLoadControl {
+    val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+    val totalRam = runCatching {
+        android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }.totalMem
+    }.getOrDefault(0L)
+    // RAM / 18 like SmartTube, but RAM / 24 on 3 GB and less: a 2 GB TV (Sony XH81: MT5893, 2 GB) keeps ~75 MB, so the
+    // launcher and the TV's own services stay in memory and going back stays quick.
+    val divisor = if (totalRam in 1L..(3L shl 30)) 24 else 18
+    val budget = if (totalRam > 0L) (totalRam / divisor).coerceIn(32L shl 20, 128L shl 20).toInt() else 64 shl 20
+    return DefaultLoadControl.Builder()
+        .setBufferDurationsMs(15_000, 30_000, 2_500, 5_000)
+        .setTargetBufferBytes(budget)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
 }

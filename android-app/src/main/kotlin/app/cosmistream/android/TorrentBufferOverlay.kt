@@ -368,9 +368,21 @@ internal class TorrentBufferOverlay(
             strokeCap = Paint.Cap.ROUND
         }
         private val headGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val headGlowRadius = (if (compact) 7f else 10f) * d
+        private val headGlowShader = RadialGradient(
+            0f, 0f, headGlowRadius,
+            intArrayOf(Color.WHITE, Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        private val headGlowMatrix = android.graphics.Matrix()
         private val playPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val innerRect = RectF()
         private val playPath = Path()
+
+        init {
+            headGlowPaint.shader = headGlowShader
+        }
 
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
@@ -408,14 +420,9 @@ internal class TorrentBufferOverlay(
             val headRad = Math.toRadians(headDeg.toDouble())
             val hx = (cx + innerR * cos(headRad)).toFloat()
             val hy = (cy + innerR * sin(headRad)).toFloat()
-            val hr = (if (compact) 7f else 10f) * d
-            headGlowPaint.shader = RadialGradient(
-                hx, hy, hr,
-                intArrayOf(Color.WHITE, Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(hx, hy, hr, headGlowPaint)
+            headGlowMatrix.setTranslate(hx, hy)
+            headGlowShader.setLocalMatrix(headGlowMatrix)
+            canvas.drawCircle(hx, hy, headGlowRadius, headGlowPaint)
 
             // Pulsing cinema play aperture mark when no percentage is displayed
             if (progress <= 0) {
@@ -440,7 +447,24 @@ internal class TorrentBufferOverlay(
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(48, 255, 255, 255) }
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         private val shimmerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shimmerMatrix = android.graphics.Matrix()
+        private var shimmerShader: LinearGradient? = null
+        private var shimmerBandW = 0f
         private val rect = RectF()
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (w > 0) {
+                shimmerBandW = w * 0.38f
+                shimmerShader = LinearGradient(
+                    0f, 0f, shimmerBandW, 0f,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(205, 255, 255, 255), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                shimmerPaint.shader = shimmerShader
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
@@ -456,14 +480,10 @@ internal class TorrentBufferOverlay(
                 canvas.drawRoundRect(rect, r, r, fillPaint)
             }
 
-            val bandW = w * 0.38f
-            val x = -bandW + (w + bandW * 2f) * ((phase * 1.5f) % 1f)
-            shimmerPaint.shader = LinearGradient(
-                x, 0f, x + bandW, 0f,
-                intArrayOf(Color.TRANSPARENT, Color.argb(205, 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
+            val shader = shimmerShader ?: return
+            val x = -shimmerBandW + (w + shimmerBandW * 2f) * ((phase * 1.5f) % 1f)
+            shimmerMatrix.setTranslate(x, 0f)
+            shader.setLocalMatrix(shimmerMatrix)
             rect.set(0f, 0f, w, h)
             canvas.drawRoundRect(rect, r, r, shimmerPaint)
         }

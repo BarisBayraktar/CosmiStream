@@ -54,6 +54,29 @@ internal object ImdbPosters {
         return known.replace(V1, "._V1_QL75_UY${h}_.jpg")
     }
 
+    /** IMDb's own name, year and image for a title id (suggestion API). */
+    data class Basics(val name: String, val year: Int, val image: String?)
+
+    private val basicsMemory = ConcurrentHashMap<String, Basics>()
+
+    /** [Basics] for [id], kept in memory; null when IMDb has none or can't be reached (then it is asked again). */
+    fun basics(id: String, userAgent: String): Basics? {
+        basicsMemory[id]?.let { return it }
+        return try {
+            val d = JSONObject(get("https://v3.sg.media-imdb.com/suggestion/x/$id.json", userAgent)).optJSONArray("d") ?: return null
+            for (i in 0 until d.length()) {
+                val e = d.optJSONObject(i) ?: continue
+                if (e.optString("id") != id) continue
+                val name = e.optString("l").trim().takeIf { it.isNotEmpty() } ?: return null
+                val image = e.optJSONObject("i")?.optString("imageUrl")?.takeIf { it.startsWith("https://") }
+                return Basics(name, e.optInt("y", 0), image).also { basicsMemory[id] = it }
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun get(url: String, userAgent: String): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000

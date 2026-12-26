@@ -38,8 +38,34 @@
     subtitleLanguage: '',   // '' = off, else a language name
     server: '',             // "192.168.1.20:11475"
     serverPin: '',          // 6-digit PIN shown by the desktop app (Settings -> Streaming -> TV app)
-    lastServerHost: ''      // host of the last server that answered /api/info
+    lastServerHost: '',     // host of the last server that answered /api/info
+    theme: 'cosmic-gold',   // theme palette id (see backdrops.js)
+    loginBg: 'astrolabe',   // profile screen background id (see backdrops.js)
+    liveCountry: ''         // Live TV country code ("TR"); '' = from the TV's language
   };
+
+  function profileList() {
+    var list = read('profiles', null);
+    if (!Array.isArray(list) || !list.length) {
+      list = ['Default'];
+      write('profiles', list);
+    }
+    return list;
+  }
+
+  function activeProfileName() {
+    var list = profileList();
+    var active = read('activeProfile', list[0]);
+    if (list.indexOf(active) < 0) active = list[0];
+    return active;
+  }
+
+  function progressKeyFor(name) {
+    var list = profileList();
+    // First profile keeps the legacy 'progress' key so existing Continue watching history stays intact.
+    if (!name || name === list[0]) return 'progress';
+    return 'progress.' + String(name).toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+  }
 
   CS.store = {
     read: read,
@@ -73,6 +99,113 @@
 
     saveAddons: function (list) { write('addons', list); },
 
+    // ---- Library (saved titles, per profile) ---------------------------------------------------------------
+
+    library: function () {
+      var l = read('library.' + activeProfileName(), []);
+      return Array.isArray(l) ? l : [];
+    },
+    inLibrary: function (id) { return CS.store.library().some(function (m) { return m.id === id; }); },
+    /** Adds or removes [meta] ({id, type, name, poster, background}); returns true when it is now saved. */
+    toggleLibrary: function (meta) {
+      var l = CS.store.library();
+      var on = !l.some(function (m) { return m.id === meta.id; });
+      l = l.filter(function (m) { return m.id !== meta.id; });
+      if (on) l.unshift({ id: meta.id, imdb_id: meta.id, type: meta.type, name: meta.name || '', poster: meta.poster || '',
+        background: meta.background || '', releaseInfo: meta.releaseInfo || '', imdbRating: meta.imdbRating || '' });
+      write('library.' + activeProfileName(), l.slice(0, 300));
+      return on;
+    },
+
+    // ---- local profiles -------------------------------------------------------------------------------------
+
+    /** The profile's built-in avatar id (avatars.js), or '' for its letter. */
+    profileAvatar: function (name) {
+      var m = read('avatars', {});
+      return (m && typeof m === 'object' && m[name]) || '';
+    },
+    setProfileAvatar: function (name, id) {
+      var m = read('avatars', {});
+      if (!m || typeof m !== 'object') m = {};
+      if (id) m[name] = id; else delete m[name];
+      write('avatars', m);
+    },
+
+    profiles: profileList,
+
+    activeProfile: activeProfileName,
+
+    setActiveProfile: function (name) {
+      var list = profileList();
+      if (list.indexOf(name) >= 0) write('activeProfile', name);
+    },
+
+    addProfile: function (raw) {
+      var name = String(raw || '').trim();
+      if (!name) return { ok: false, error: 'Please enter a name.' };
+      if (name.length > 24) name = name.slice(0, 24);
+      var list = profileList();
+      var lower = name.toLowerCase();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].toLowerCase() === lower) return { ok: false, error: 'A profile with that name already exists.' };
+      }
+      list.push(name);
+      write('profiles', list);
+      return { ok: true, name: name };
+    },
+
+    renameProfile: function (oldName, rawNew) {
+      var name = String(rawNew || '').trim();
+      if (!name) return { ok: false, error: 'Please enter a name.' };
+      if (name.length > 24) name = name.slice(0, 24);
+      var list = profileList();
+      var idx = list.indexOf(oldName);
+      if (idx < 0) return { ok: false, error: 'Profile not found.' };
+      var lower = name.toLowerCase();
+      for (var i = 0; i < list.length; i++) {
+        if (i !== idx && list[i].toLowerCase() === lower) return { ok: false, error: 'A profile with that name already exists.' };
+      }
+      var oldKey = progressKeyFor(oldName);
+      list[idx] = name;
+      write('profiles', list);
+      var newKey = progressKeyFor(name);
+      if (oldKey !== newKey) {
+        var moved = read(oldKey, null);
+        if (moved) { write(newKey, moved); remove(oldKey); }
+      }
+      if (activeProfileName() === oldName) write('activeProfile', name);
+      // The avatar and the saved Library follow the new name.
+      var av = CS.store.profileAvatar(oldName);
+      CS.store.setProfileAvatar(oldName, '');
+      if (av) CS.store.setProfileAvatar(name, av);
+      var lib = read('library.' + oldName, null);
+      if (lib) { write('library.' + name, lib); remove('library.' + oldName); }
+      return { ok: true, name: name };
+    },
+
+    removeProfile: function (name) {
+      var list = profileList();
+      if (list.length <= 1) return false;
+      CS.store.setProfileAvatar(name, '');
+      remove('library.' + name);
+      var idx = list.indexOf(name);
+      if (idx < 0) return false;
+      var wasFirst = idx === 0;
+      var removedKey = progressKeyFor(name);
+      if (!wasFirst) remove(removedKey);
+      list.splice(idx, 1);
+      if (wasFirst) {
+        // Promote new first profile's history into the primary 'progress' slot.
+        var nextKey = 'progress.' + String(list[0]).toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+        var nextProg = read(nextKey, null);
+        if (nextProg) { write('progress', nextProg); remove(nextKey); }
+        else remove('progress');
+      }
+      write('profiles', list);
+      if (read('activeProfile', '') === name) write('activeProfile', list[0]);
+      return true;
+    },
+
     // ---- resume positions / Continue watching --------------------------------------------------------------
 
     /**
@@ -80,7 +213,7 @@
      * {metaId, type, videoId, season, episode, name, episodeName, poster, background, t, d, updated, source}
      */
     progressAll: function () {
-      var p = read('progress', {});
+      var p = read(progressKeyFor(activeProfileName()), {});
       return p && typeof p === 'object' ? p : {};
     },
 
@@ -95,19 +228,21 @@
     },
 
     saveProgress: function (entry) {
+      var key = progressKeyFor(activeProfileName());
       var all = CS.store.progressAll();
       entry.updated = Date.now();
       all[entry.metaId] = entry;
       // Keep the 60 most recent.
       var keys = Object.keys(all).sort(function (a, b) { return all[b].updated - all[a].updated; });
       keys.slice(60).forEach(function (k) { delete all[k]; });
-      write('progress', all);
+      write(key, all);
     },
 
     removeProgress: function (metaId) {
+      var key = progressKeyFor(activeProfileName());
       var all = CS.store.progressAll();
       delete all[metaId];
-      write('progress', all);
+      write(key, all);
     },
 
     /** Unfinished entries, newest first. */

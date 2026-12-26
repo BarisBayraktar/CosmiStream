@@ -1571,10 +1571,8 @@ public final class CosmiStream {
     sp.setWheelScrollingEnabled(false);
     JViewport vp = sp.getViewport();
     java.util.function.IntConsumer scrollBy = dx -> {
-      int maxX = Math.max(0, row.getPreferredSize().width - vp.getWidth());
-      Point p = vp.getViewPosition();
-      p.x = Math.max(0, Math.min(maxX, p.x + dx));
-      vp.setViewPosition(p);
+      Point p = Theme.scrollTarget(vp);
+      Theme.animateViewport(vp, new Point(p.x + dx, p.y));
     };
     sp.addMouseWheelListener(e -> {
       if (e.isShiftDown()) {
@@ -1636,37 +1634,24 @@ public final class CosmiStream {
   // 1. PROFILE GATE ("Choose a profile")
   // =========================================================================
 
+  private String activeLoginBgId() {
+    return LoginBackdrops.resolveId(prefs.getProperty("ui.loginBg", LoginBackdrops.DEFAULT_ID));
+  }
+
   private void chooseProfile() {
     if (activePlayer != null) {
       activePlayer.stop();
       activePlayer = null;
     }
     List<String> currentProfiles = profiles();
+    String bgId = activeLoginBgId();
 
-    // Starfield background with a soft accent glow
+    // Theme-aware minimalist geometric profile screen background (Astro & Cinema, Sci-Fi, Comic)
     JPanel root = new JPanel(new BorderLayout()) {
       @Override
       protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        Theme.enableAA(g2);
-        int w = getWidth();
-        int h = getHeight();
-        g2.setColor(Theme.BG);
-        g2.fillRect(0, 0, w, h);
-        Color glow = Theme.isLight()
-            ? Theme.blend(Theme.BG, Theme.GOLD, 0.10f)
-            : Theme.blend(Theme.BG, Theme.INDIGO, 0.12f);
-        radialGlow(g2, w * 0.5, h * 0.45, Math.max(w, h) * 0.6, glow, w, h);
-        radialGlow(g2, w * 0.5, h * 1.1, Math.max(w, h) * 0.5, Theme.alpha(Theme.GOLD, Theme.isLight() ? 30 : 40), w, h);
-        java.util.Random rnd = new java.util.Random(7);
-        Color star = Theme.isLight() ? Theme.alpha(Theme.TEXT, 60) : Color.WHITE;
-        for (int i = 0; i < 180; i++) {
-          double sx = rnd.nextDouble() * w;
-          double sy = rnd.nextDouble() * h;
-          double sz = 0.6 + rnd.nextDouble() * 1.8;
-          g2.setColor(Theme.alpha(star, 25 + rnd.nextInt(Theme.isLight() ? 60 : 150)));
-          g2.fill(new Ellipse2D.Double(sx, sy, sz, sz));
-        }
+        LoginBackdrops.paint(g2, bgId, getWidth(), getHeight());
         g2.dispose();
       }
     };
@@ -4769,7 +4754,7 @@ public final class CosmiStream {
     p.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) {
         active[0] = true;
-        p.scrollRectToVisible(new Rectangle(-24, -24, p.getWidth() + 48, p.getHeight() + 48));
+        Theme.smoothScrollRectToVisible(p, new Rectangle(-24, -24, p.getWidth() + 48, p.getHeight() + 48));
         p.repaint();
         if (onHover != null) onHover.accept(card);
       }
@@ -5798,7 +5783,7 @@ public final class CosmiStream {
       });
     }
     card.addFocusListener(new java.awt.event.FocusAdapter() {
-      @Override public void focusGained(java.awt.event.FocusEvent e) { card.repaint(); card.scrollRectToVisible(new Rectangle(0, 0, card.getWidth(), card.getHeight())); }
+      @Override public void focusGained(java.awt.event.FocusEvent e) { card.repaint(); Theme.smoothScrollRectToVisible(card, new Rectangle(0, 0, card.getWidth(), card.getHeight())); }
       @Override public void focusLost(java.awt.event.FocusEvent e) { card.repaint(); }
     });
     card.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
@@ -8841,7 +8826,7 @@ public final class CosmiStream {
     row.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) {
         restyle.run();
-        row.scrollRectToVisible(new Rectangle(0, -8, row.getWidth(), row.getHeight() + 16));
+        Theme.smoothScrollRectToVisible(row, new Rectangle(0, -8, row.getWidth(), row.getHeight() + 16));
       }
       @Override public void focusLost(java.awt.event.FocusEvent e) { restyle.run(); }
     });
@@ -11311,12 +11296,48 @@ public final class CosmiStream {
     if (t != null) t.stop();
   }
 
+  /** A value the user can select and copy (a read-only, borderless field), with a Copy button when [copy]. */
+  private JComponent copyableValue(String value, boolean copy) {
+    JTextField f = new JTextField(value);
+    f.setEditable(false);
+    f.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+    f.setOpaque(false);
+    f.setForeground(Theme.TEXT);
+    f.setCaretColor(Theme.TEXT);
+    f.setSelectionColor(Theme.alpha(Theme.GOLD, 110));
+    f.setSelectedTextColor(Theme.TEXT);
+    f.setFont(new Font(Font.MONOSPACED, Font.BOLD, Math.round(Theme.s(15))));
+    f.setColumns(Math.max(6, value.length()));
+    f.setMaximumSize(f.getPreferredSize());
+    f.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) { f.selectAll(); }
+    });
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+    row.setOpaque(false);
+    row.add(f);
+    if (copy) {
+      Theme.PillButton c = new Theme.PillButton("Copy", Theme.PillButton.Style.OUTLINE).compact();
+      c.addActionListener(e -> {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(value), null);
+        toast(I18n.t("Copied") + " " + value, null, null);
+      });
+      row.add(c);
+    }
+    row.setAlignmentX(Component.RIGHT_ALIGNMENT);
+    return row;
+  }
+
   /** "192.168.1.20:11475" for each IPv4 home-network address of this PC. */
   static List<String> lanAddresses() {
     List<String> out = new ArrayList<>();
     try {
       for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
         if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+        // Docker / VM / container bridges (docker0's 172.17.0.1 …) are not reachable from the TV.
+        String n = ni.getName().toLowerCase(java.util.Locale.ROOT);
+        if (n.startsWith("docker") || n.startsWith("br-") || n.startsWith("veth") || n.startsWith("virbr")
+            || n.startsWith("vmnet") || n.startsWith("vboxnet") || n.startsWith("lxc") || n.startsWith("cni")
+            || n.startsWith("flannel") || n.startsWith("podman")) continue;
         for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
           if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) out.add(a.getHostAddress() + ":" + TvServer.PORT);
         }
@@ -11467,6 +11488,107 @@ public final class CosmiStream {
     iconBody.add(iconNote);
     iconBody.add(iconActions);
     addRow(iconCard, iconBody);
+
+    // ---- Profile Screen background picker ----
+    Theme.RoundedPanel gateCard = settingsCard(pane, "Profile Screen Background");
+    JPanel gateBody = new JPanel();
+    gateBody.setOpaque(false);
+    gateBody.setLayout(new BoxLayout(gateBody, BoxLayout.Y_AXIS));
+    gateBody.setBorder(Theme.pad(14, 18, 16, 18));
+
+    JLabel gateNote = new JLabel("Shown behind \"Choose a profile\", automatically adapted to your active theme.");
+    gateNote.setFont(Theme.font(Font.PLAIN, 12.5f));
+    gateNote.setForeground(Theme.TEXT_MUTED);
+    gateNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+    gateNote.setBorder(Theme.pad(0, 0, 12, 0));
+    gateBody.add(gateNote);
+
+    for (String cat : LoginBackdrops.CATEGORIES) {
+      JLabel catLbl = new JLabel(I18n.t(cat));
+      catLbl.setFont(Theme.font(Font.BOLD, 12.5f));
+      catLbl.setForeground(Theme.TEXT_MUTED);
+      catLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+      catLbl.setBorder(Theme.pad(6, 2, 8, 0));
+      gateBody.add(catLbl);
+
+      JPanel bgGrid = new JPanel(new GridLayout(0, 4, 12, 12));
+      bgGrid.setOpaque(false);
+      bgGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+      for (LoginBackdrops.Option opt : LoginBackdrops.OPTIONS) {
+        if (cat.equals(opt.category())) {
+          bgGrid.add(loginBgTile(opt.id(), opt.label(), gateBody));
+        }
+      }
+      gateBody.add(bgGrid);
+      gateBody.add(Box.createVerticalStrut(10));
+    }
+
+    JPanel gateActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    gateActions.setOpaque(false);
+    gateActions.setAlignmentX(Component.LEFT_ALIGNMENT);
+    Theme.PillButton previewGateBtn = new Theme.PillButton("Preview Profile Screen", Theme.PillButton.Style.GLASS).compact();
+    previewGateBtn.addActionListener(e -> chooseProfile());
+    gateActions.add(previewGateBtn);
+    gateBody.add(gateActions);
+    addRow(gateCard, gateBody);
+  }
+
+  private JComponent loginBgTile(String id, String label, JComponent groupContainer) {
+    BufferedImage thumb = new BufferedImage(224, 126, BufferedImage.TYPE_INT_RGB);
+    Graphics2D tg = thumb.createGraphics();
+    LoginBackdrops.paint(tg, id, thumb.getWidth(), thumb.getHeight());
+    tg.dispose();
+
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        boolean selected = id.equals(activeLoginBgId());
+        int w = getWidth();
+        int pad = 4;
+        int pw = w - pad * 2;
+        int ph = Math.max(60, (int) Math.round(pw * 9.0 / 16.0));
+        Shape clip = new RoundRectangle2D.Float(pad, pad, pw, ph, 14, 14);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(clip);
+        a.drawImage(thumb, pad, pad, pw, ph, null);
+        a.dispose();
+        if (selected) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.4f));
+          g2.draw(new RoundRectangle2D.Float(pad - 1.5f, pad - 1.5f, pw + 3f, ph + 3f, 16, 16));
+          g2.fillOval(pad + pw - 22, pad + 8, 16, 16);
+          Theme.drawIcon(g2, Theme.Icon.CHECK, pad + pw - 19, pad + 11, 10, Theme.NAVY_TEXT);
+        } else {
+          g2.setColor(hov[0] ? Theme.BORDER_STRONG : Theme.BORDER);
+          g2.setStroke(new BasicStroke(1.2f));
+          g2.draw(new RoundRectangle2D.Float(pad, pad, pw, ph, 14, 14));
+        }
+        g2.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 12f));
+        g2.setColor(selected ? Theme.GOLD : Theme.TEXT_MUTED);
+        FontMetrics fm = g2.getFontMetrics();
+        String t = I18n.t(label);
+        g2.drawString(t, (w - fm.stringWidth(t)) / 2f, pad + ph + fm.getAscent() + 7);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() {
+        return new Dimension(Theme.s(190), Theme.s(134));
+      }
+    };
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        prefs.setProperty("ui.loginBg", id);
+        savePrefs();
+        groupContainer.repaint();
+      }
+    });
+    return c;
   }
 
   private JComponent appIconTile(String id, String label, boolean selected) {
@@ -13393,7 +13515,12 @@ public final class CosmiStream {
     addRow(tvCard, settingsRow("Serve the CosmiStream TV app",
         "Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC", tvToggle));
     if (tvOn) {
-      addRow(tvCard, settingsRow("Address to enter on the TV", String.join("   ", lanAddresses()), new JLabel()));
+      // Selectable, with a Copy button each, so they can be pasted (into a phone's TV remote app, a chat, …).
+      JPanel addrs = new JPanel();
+      addrs.setOpaque(false);
+      addrs.setLayout(new BoxLayout(addrs, BoxLayout.Y_AXIS));
+      for (String a : lanAddresses()) addrs.add(copyableValue(a, !a.startsWith("(")));
+      addRow(tvCard, settingsRow("Address to enter on the TV", "Type one of these into the TV app's Settings \u2192 Streaming", addrs));
       Theme.PillButton newPin = new Theme.PillButton("New PIN", Theme.PillButton.Style.OUTLINE).compact();
       newPin.addActionListener(e -> {
         prefs.setProperty(TvServer.PREF_PIN, TvServer.newPin());
@@ -13402,7 +13529,11 @@ public final class CosmiStream {
         startTvServer(true);
         putPage(buildSettingsPage(), "Settings");
       });
-      addRow(tvCard, settingsRow("Pairing PIN", prefs.getProperty(TvServer.PREF_PIN, ""), newPin));
+      JPanel pinRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+      pinRow.setOpaque(false);
+      pinRow.add(copyableValue(prefs.getProperty(TvServer.PREF_PIN, ""), true));
+      pinRow.add(newPin);
+      addRow(tvCard, settingsRow("Pairing PIN", "Enter it on the TV after the address", pinRow));
     }
 
     // Torrents stream through CosmiStream's built-in engine; these Stremio-style servers are only status-checked.

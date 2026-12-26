@@ -168,9 +168,10 @@ internal object WebVideos {
      * in a `video-search-result` element's (HTML-escaped) data-props: name, movie id, thumbnail and duration (ms).
      */
     private fun okru(q: String): List<Hit> {
-        // OK.ru answers 302: a desktop browser lands on /video/search?st.cmd=anonymVideo… (which has the JSON), a mobile
-        // one on /video/search/<q> (which doesn't). Follow it by hand with the same desktop identity and cookies.
-        val html = desktopGet("https://ok.ru/dk?st.cmd=anonymGlobalSearch&st.mode=Movie&st.query=" + enc(q))
+        // OK.ru's video search page (/video/search/<q>) carries the JSON for a desktop browser; the old
+        // anonymGlobalSearch link now redirects to the general /search page, which has no video results (Dec 2026).
+        // Fetched by hand with the same desktop identity and cookies across redirects.
+        val html = desktopGet("https://ok.ru/video/search/" + enc(q).replace("+", "%20"))
         val m = OKRU_PROPS.find(html) ?: return emptyList()
         val props = JSONObject(FreeSites.unescape(m.groupValues[1]))
         val list = props.optJSONObject("videos")?.optJSONArray("list") ?: return emptyList()

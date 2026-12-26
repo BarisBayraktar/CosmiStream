@@ -46,7 +46,9 @@ internal data class CinemetaMeta(
     val videos: List<CinemetaVideo>,
     /** ISO-8601 release timestamp (full meta only; for movies the premiere / release date), if known. */
     val released: String? = null,
-    val trailers: List<CinemetaTrailer> = emptyList()
+    val trailers: List<CinemetaTrailer> = emptyList(),
+    /** Cinemeta had another title's data under this id; name, year and poster are IMDb's (see Cinemeta.meta). */
+    val imdbCorrected: Boolean = false
 )
 
 /**
@@ -117,8 +119,71 @@ internal object Cinemeta {
         val safeId = URLEncoder.encode(id, "UTF-8")
         val json = JSONObject(get("$BASE_URL/meta/$type/$safeId.json", userAgent))
         val o = json.optJSONObject("meta") ?: return null
-        return parseMeta(o, type)
+        val m = parseMeta(o, type) ?: return null
+        return checkedAgainstImdb(m, userAgent)
     }
+
+    /**
+     * Cinemeta sometimes files another title's data under an IMDb id (tt0079499, the 1979 McKellen / Dench Macbeth,
+     * carries the 2010 short "Salesman Pete and the Amazing Stone from Outer Space!": its plot, genres, rating and
+     * runtime, while the poster, cast and streams, looked up by the id, are Macbeth's). Port of Desktop's
+     * Cinemeta.isMislinked: when IMDb's own name and year for the id disagree clearly, IMDb's title, year and poster
+     * are used and the other title's plot, genres, rating, runtime, backdrop and trailers are dropped.
+     */
+    private fun checkedAgainstImdb(m: CinemetaMeta, userAgent: String): CinemetaMeta {
+        if (!m.id.matches(Regex("""tt\d+"""))) return m
+        val imdb = ImdbPosters.basics(m.id, userAgent) ?: return if (isKnownMislinked(m.id)) stripped(m, null) else m
+        if (!isMislinked(m.name, yearOf(m.releaseInfo), imdb.name, imdb.year)) return m
+        rememberMislinked(m.id)
+        return stripped(m, imdb)
+    }
+
+    /**
+     * Ids whose Cinemeta data belongs to another title, remembered (in [ImdbPosters.store]) once a full meta was
+     * caught: Cinemeta's search and catalog entries for them carry the right name and year but the other title's
+     * plot, genres, rating and runtime, which no name check can see, so [parseMeta] strips those too.
+     */
+    private val mislinked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    fun isKnownMislinked(id: String): Boolean =
+        id in mislinked || (ImdbPosters.store?.getBoolean(MISLINKED_KEY + id, false) == true).also { if (it) mislinked += id }
+
+    private fun rememberMislinked(id: String) {
+        if (mislinked.add(id)) ImdbPosters.store?.edit()?.putBoolean(MISLINKED_KEY + id, true)?.apply()
+    }
+
+    private const val MISLINKED_KEY = "mislinked."
+
+    /** [m] without the other title's data; name, year and poster from [imdb] when known. */
+    private fun stripped(m: CinemetaMeta, imdb: ImdbPosters.Basics?): CinemetaMeta =
+        m.copy(
+            name = imdb?.name ?: m.name,
+            releaseInfo = imdb?.let { if (it.year > 0) it.year.toString() else "" } ?: m.releaseInfo,
+            poster = imdb?.image ?: m.poster,
+            background = null,
+            logo = null,
+            description = "",
+            imdbRating = "",
+            runtime = "",
+            genres = emptyList(),
+            released = null,
+            trailers = emptyList(),
+            imdbCorrected = true,
+        )
+
+    private fun yearOf(releaseInfo: String): Int = Regex("""(\d{4})""").find(releaseInfo)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    /** True when the names share nothing (neither contains the other) and the years are more than a year apart. */
+    fun isMislinked(name: String, year: Int, imdbName: String, imdbYear: Int): Boolean {
+        val a = normTitle(name)
+        val b = normTitle(imdbName)
+        if (a.isEmpty() || b.isEmpty() || a.contains(b) || b.contains(a)) return false
+        return year > 0 && imdbYear > 0 && kotlin.math.abs(year - imdbYear) > 1
+    }
+
+    private fun normTitle(s: String): String =
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD).replace(Regex("""\p{M}"""), "")
+            .lowercase(java.util.Locale.ROOT).replace(Regex("""[^\p{L}\p{N}]+"""), "")
 
     private fun parseMetas(json: JSONObject, fallbackType: String): List<CinemetaMeta> {
         val arr = json.optJSONArray("metas") ?: return emptyList()
@@ -126,7 +191,8 @@ internal object Cinemeta {
         val seen = HashSet<String>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val m = parseMeta(o, fallbackType) ?: continue
+            val parsed = parseMeta(o, fallbackType) ?: continue
+            val m = if (isKnownMislinked(parsed.id)) stripped(parsed, null) else parsed
             if (seen.add(m.id)) out += m
         }
         return out

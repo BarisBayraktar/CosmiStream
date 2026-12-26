@@ -664,15 +664,26 @@ internal object DetailsExtras {
         }
     }
 
-    /** A title's TMDB plot in [lang] ("tr-TR"), by IMDb id; null without a key, a match or a translation. */
-    fun localizedOverview(apiKey: String, imdbId: String, series: Boolean, lang: String): String? {
+    /**
+     * A title's TMDB plot in [lang] ("tr-TR"), by IMDb id; null without a key, a match or a translation. TMDB too
+     * files some titles under another film's IMDb id (movie 47864, a 2010 short, under tt0079499, the 1979 Macbeth):
+     * a result whose title and year clearly differ from [expectTitle] / [expectYear] is not used.
+     */
+    fun localizedOverview(apiKey: String, imdbId: String, series: Boolean, lang: String,
+                          expectTitle: String = "", expectYear: Int = 0): String? {
         if (apiKey.isBlank() || !imdbId.matches(Regex("""tt\d+"""))) return null
         val nLang = normLang(lang)
         if (nLang.startsWith("en", true)) return null
         val found = tmdbGet(apiKey, "/find/${enc(imdbId)}", "external_source=imdb_id&language=${enc(nLang)}") ?: return null
         val arr = found.optJSONArray(if (series) "tv_results" else "movie_results")
             ?: found.optJSONArray(if (series) "movie_results" else "tv_results")
-        return arr?.optJSONObject(0)?.let { optStr(it, "overview") }?.takeIf { it.isNotBlank() }
+        val hit = arr?.optJSONObject(0) ?: return null
+        if (expectTitle.isNotBlank() && expectYear > 0) {
+            val year = optStr(hit, if (series) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+            val names = listOf(optStr(hit, if (series) "name" else "title"), optStr(hit, if (series) "original_name" else "original_title"))
+            if (names.all { Cinemeta.isMislinked(expectTitle, expectYear, it, year) }) return null
+        }
+        return optStr(hit, "overview").takeIf { it.isNotBlank() }
     }
 
     private fun tmdbGet(apiKey: String, path: String, query: String): JSONObject? {

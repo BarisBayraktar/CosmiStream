@@ -119,7 +119,7 @@
     var t = top();
     if (t && t.screen.onBack && t.screen.onBack()) return;
     if (pop()) return;
-    if (t && t.name !== 'home') { resetTo('home'); return; }
+    if (t && t.name !== 'home' && t.name !== 'profiles') { resetTo('home'); return; }
     var now = Date.now();
     if (now - lastBackAt < 2500) { CS.platform.exitApp(); return; }
     lastBackAt = now;
@@ -130,6 +130,12 @@
     var code = e.keyCode || e.which;
     var target = e.target;
     var editing = CS.platform.isEditing(target);
+
+    // Ctrl / Cmd + V on a field that isn't being edited: make it editable first, so the browser's paste lands in it.
+    if (!editing && (e.ctrlKey || e.metaKey) && (code === 86 || e.key === 'v' || e.key === 'V') && target && target.__field) {
+      target.__field.start();
+      return;
+    }
 
     // Tizen IME: Done (65376) / Cancel (65385).
     if (editing && (code === 65376 || code === 65385)) {
@@ -173,15 +179,25 @@
     }
   }
 
+  var TABS = [['home', 'Home'], ['search', 'Search'], ['documentaries', 'Documentaries'], ['cartoons', 'Cartoons'],
+    ['theater', 'Theater'], ['livetv', 'Live TV'], ['library', 'Library'], ['settings', 'Settings']];
+
   function buildTopbar() {
     CS.clear(topbarEl);
     tabs = {};
     var nav = el('nav.tabs', { 'data-group': 'tabs' });
-    [['home', 'Home'], ['search', 'Search'], ['settings', 'Settings']].forEach(function (p) {
+    // The same sections as the Android TV rail. Theater and the free sites come through CosmiStream on the PC.
+    TABS.forEach(function (p) {
       var b = CS.ui.focusable(el('div.tab', { text: CS.t(p[1]) }), function () { resetTo(p[0]); });
       tabs[p[0]] = b;
       nav.appendChild(b);
     });
+    var activeName = CS.store.activeProfile();
+    var profileBtn = CS.ui.focusable(el('div.tab.profile-pill', null, [
+      (function () { var d = el('span.profile-pill-dot'); CS.avatars.paint(d, activeName, null); return d; })(),
+      el('span', { text: activeName })
+    ]), function () { resetTo('profiles', { fromShell: true }); });
+    nav.appendChild(profileBtn);
     serverDot = el('div.server-status');
     topbarEl.appendChild(el('div.brand', null, [el('img.brand-logo', { src: 'img/logo.png', alt: '' }), el('span.brand-name', { text: 'CosmiStream' })]));
     topbarEl.appendChild(nav);
@@ -204,6 +220,7 @@
     modalEl = document.getElementById('modal-layer');
     CS.platform.init();
     CS.i18n.init();
+    if (CS.backdrops) CS.backdrops.applyTheme(CS.store.settings().theme);
     document.documentElement.lang = CS.i18n.current();
     document.body.classList.add('platform-' + CS.platform.name);
     // 1080p layout; scale rem with the viewport (Tizen / webOS apps run at 1280x720 or 1920x1080).
@@ -217,7 +234,11 @@
     buildTopbar();
     CS.api.server.connect();
     var start = (location.hash || '').replace('#', '');
-    resetTo(CS.screens[start] && (start === 'settings' || start === 'search') ? start : 'home');
+    if (CS.screens[start] && TABS.some(function (t) { return t[0] === start; })) {
+      resetTo(start);
+    } else {
+      resetTo('profiles', { fromShell: false });
+    }
     if (CS.update) CS.update.init();
   }
 

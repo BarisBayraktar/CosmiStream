@@ -30,7 +30,7 @@
     var children = [img, el('div.poster-fallback', { text: meta.name || '' })];
     if (opts.progress) children.push(el('div.poster-progress', null, el('div', { style: { width: Math.round(opts.progress * 100) + '%' } })));
     if (opts.badge) children.push(el('div.poster-badge', { text: opts.badge }));
-    var card = el('div.card', null, [
+    var card = el('div.card' + (opts.wide ? '.wide' : ''), null, [
       el('div.poster', null, children),
       el('div.card-title', { text: opts.title || meta.name || '' }),
       opts.subtitle ? el('div.card-sub', { text: opts.subtitle }) : null
@@ -93,6 +93,18 @@
       }
     };
     input.addEventListener('blur', function () { input.__field.stop(false); });
+    // Mouse / LG Magic Remote click: edit right away.
+    input.addEventListener('click', function () { if (input.readOnly) input.__field.start(); });
+    // Paste into a field that isn't being edited yet (read-only fields refuse it): edit and insert the text.
+    input.addEventListener('paste', function (e) {
+      if (!input.readOnly) return;
+      var text = (e.clipboardData || window.clipboardData) ? (e.clipboardData || window.clipboardData).getData('text') : '';
+      if (!text) return;
+      e.preventDefault();
+      input.__field.start();
+      input.value = text.trim();
+      input.dispatchEvent(new Event('input'));
+    });
     if (opts.onInput) input.addEventListener('input', function () { opts.onInput(input.value); });
     return input;
   }
