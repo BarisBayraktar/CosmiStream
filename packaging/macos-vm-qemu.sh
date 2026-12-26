@@ -11,13 +11,16 @@
 # (osrecovery.apple.com, via OpenCore's macrecovery.py), and OpenCore.qcow2 + OVMF firmware from
 # kholia/OSX-KVM at a pinned commit. Shares the recovery image with packaging/macos-vm.sh.
 # Needs: qemu-system-x86_64, qemu-img, python3, curl, /dev/kvm (Intel VT-x), ~40 GB free.
-# Settings: CPUS (default 4), RAM_MB (8192), DISK_GB (128), VM_DIR, PCORES_ONLY (1: P-cores only on hybrid CPUs).
+# Settings: CPUS (default 4), RAM_MB (8192), DISK_GB (128), VM_DIR, PCORES_ONLY (1: P-cores only on hybrid CPUs),
+# CPU_MODEL (Skylake-Client; try Haswell-noTSX if macOS panics).
 # SSH: guest port 22 is forwarded to localhost:2222 (enable Remote Login in macOS, then scp the .dmg in).
 # Apple's licence allows macOS VMs only on Apple hardware: this is for testing, at your own discretion.
 set -euo pipefail
 
 CPUS="${CPUS:-4}"
 RAM_MB="${RAM_MB:-8192}"
+# Skylake-Client (OSX-KVM's choice for recent macOS); Haswell-noTSX is the usual alternative when Ventura panics.
+CPU_MODEL="${CPU_MODEL:-Skylake-Client}"
 DISK_GB="${DISK_GB:-128}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/cosmistream-macos-vm"
 VM_DIR="${VM_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/cosmistream-macos-qemu}"
@@ -93,7 +96,7 @@ VARS="$VM_DIR/OVMF_VARS.fd" # writable copy: holds the VM's NVRAM
 args=(
   -name "CosmiStream macOS"
   -enable-kvm -m "$RAM_MB"
-  -cpu Skylake-Client,-hle,-rtm,kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on,+ssse3,+sse4.2,+popcnt,+avx,+aes,+xsave,+xsaveopt,check
+  -cpu "$CPU_MODEL",-hle,-rtm,kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on,+ssse3,+sse4.2,+popcnt,+avx,+aes,+xsave,+xsaveopt,check
   -machine q35
   -smp "$CPUS",cores="$CPUS",sockets=1
   -device qemu-xhci,id=xhci
