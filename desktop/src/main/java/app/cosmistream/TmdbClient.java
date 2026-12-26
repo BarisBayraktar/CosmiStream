@@ -270,6 +270,23 @@ final class TmdbClient {
     }
   }
 
+  /** Season number → poster URL for a series ({@code /tv/{id}}'s seasons); empty when TMDB has none. */
+  static Map<Integer, String> seasonPosters(String apiKey, String lang, String imdbId) throws IOException {
+    Map<Integer, String> out = new java.util.HashMap<>();
+    long id = resolveTmdbId(apiKey, imdbId, true);
+    if (id <= 0) return out;
+    Map<String, Object> root = getJson(apiKey, "/tv/" + id, langParam(lang));
+    List<Object> seasons = root == null ? null : Json.arr(root.get("seasons"));
+    if (seasons == null) return out;
+    for (Object o : seasons) {
+      Map<String, Object> sm = Json.obj(o);
+      Long n = Json.num(sm, "season_number");
+      String path = Json.str(sm, "poster_path");
+      if (n != null && path != null && !path.isBlank()) out.put(n.intValue(), IMG_POSTER + path);
+    }
+    return out;
+  }
+
   private static long resolveTmdbId(String apiKey, String imdbId, boolean show) throws IOException {
     String ck = (show ? "tv:" : "movie:") + imdbId;
     Long hit = IMDB_TO_TMDB.get(ck);

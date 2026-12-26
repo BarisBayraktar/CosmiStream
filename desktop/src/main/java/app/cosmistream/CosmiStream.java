@@ -6116,6 +6116,10 @@ public final class CosmiStream {
         col.add(detailsHeading("Seasons"));
         JPanel row = flushRow(16);
         for (int s : seasons) row.add(seasonCard(item, s, s == season));
+        if (seasonPostersEnabled()) { // real season posters replace the cropped episode stills once they arrive
+          SeasonPosters.ensure(item.id(), tmdbKeyIfEnabled(),
+              prefs.getProperty("meta.language", I18n.defaultMetadataLanguage()), row::repaint);
+        }
         col.add(fullWidth(horizontalScroller(row, 286)));
       } else {
         col.add(Box.createVerticalStrut(44));
@@ -6630,8 +6634,17 @@ public final class CosmiStream {
     return true;
   }
 
-  /** Season tile: the season's first-episode still cropped to a poster, "Season N" underneath, plus watched badge. */
+  /** Settings → Metadata → Season Posters (TMDB with a key, else TVmaze). */
+  private boolean seasonPostersEnabled() {
+    return Boolean.parseBoolean(prefs.getProperty("meta.seasonPosters", "true"));
+  }
+
+  /**
+   * Season tile: the season's poster (TMDB / TVmaze, see {@link SeasonPosters}), else its first-episode still cropped
+   * to a poster, else the series' art; "Season N" underneath, plus watched badge.
+   */
   private JComponent seasonCard(MediaCatalog.MediaCard item, int season, boolean selected) {
+    boolean posters = seasonPostersEnabled();
     String still = thumbnailOf(item, season, 1);
     List<MediaCatalog.EpisodeItem> seasonEps = MediaCatalog.episodesFor(item, season);
     int totalEps = seasonEps.size();
@@ -6651,7 +6664,10 @@ public final class CosmiStream {
         Shape art = new RoundRectangle2D.Double(2, 2, w - 4, ph - 4, 18, 18);
         Graphics2D a = (Graphics2D) g2.create();
         a.clip(art);
-        if (!paintCover(a, still, 2, 2, w - 4, ph - 4)) paintArt(a, item, 2, 2, w - 4, ph - 4, false);
+        String poster = posters ? SeasonPosters.cached(item.id(), season) : null;
+        if (!paintCover(a, poster, 2, 2, w - 4, ph - 4) && !paintCover(a, still, 2, 2, w - 4, ph - 4)) {
+          paintArt(a, item, 2, 2, w - 4, ph - 4, false);
+        }
         a.setPaint(new GradientPaint(0, ph * 0.55f, new Color(0, 0, 0, 0), 0, ph, new Color(0, 0, 0, 170)));
         a.fill(art);
         if (total > 0 && done >= total) {
@@ -11748,6 +11764,9 @@ public final class CosmiStream {
         prefToggle("meta.mdblistRatings", "true")));
     addRow(ratings, settingsRow("Per-Episode Ratings", "Display individual episode ratings inside season episode lists",
         prefToggle("meta.episodeRatings", "true")));
+    addRow(ratings, settingsRow("Season Posters",
+        "Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)",
+        prefToggle("meta.seasonPosters", "true")));
 
     Theme.RoundedPanel enrich = settingsCard(pane, "Enrichment");
     addRow(enrich, settingsRow("TMDB Enrichment", "Enrich add-on catalogs with TMDB translations, cast & ratings",

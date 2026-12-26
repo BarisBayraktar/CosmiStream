@@ -615,7 +615,8 @@ device transfer, and tokens are stripped from log messages.
 
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
-TMDB / MDBList when you add their keys, IntroDB / AniSkip / ani.zip / TheIntroDB for skip timestamps, Bitsearch / BT4G
+TMDB / MDBList when you add their keys, TVmaze for season posters without a TMDB key (Settings → Metadata →
+*Season Posters*), IntroDB / AniSkip / ani.zip / TheIntroDB for skip timestamps, Bitsearch / BT4G
 when torrent-index search is on, Trakt (ratings, comments and related titles; your account only
 if you sign in), any alternative watch trackers you connect (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd
 RSS, Simkl, MDBList or custom webhooks), YouTube (via yt-dlp / NewPipeExtractor), SponsorBlock, subtitle add-ons,
