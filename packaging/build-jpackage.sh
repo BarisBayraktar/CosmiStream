@@ -143,6 +143,17 @@ else
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string stremio" "$plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$plist"
+  # The launcher and the Java runtime must be for the CPU the .dmg is named after (an Intel JDK on an Apple
+  # Silicon builder would give an "arm64" app that only runs under Rosetta).
+  for bin in "$APP/Contents/MacOS/CosmiStream" "$APP/Contents/runtime/Contents/Home/lib/server/libjvm.dylib"; do
+    kind="$(file -b "$bin")"
+    echo "$bin: $kind"
+    case "$kind" in
+      *universal*) ;;
+      *"$MAC_ARCH"*) ;;
+      *) echo "$bin isn't $MAC_ARCH code: $kind" >&2; exit 1 ;;
+    esac
+  done
   # Ad-hoc signature so Apple Silicon runs the edited bundle; harmless on Intel (users still right-click → Open the first time).
   codesign --force --deep --sign - "$APP"
   jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$PKG_VERSION"
