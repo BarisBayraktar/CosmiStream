@@ -37,19 +37,27 @@ if [ ! -d "$ANDROID_HOME/system-images/android-31/android-tv/x86" ] || ! command
   yes | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 fi
 
-if ! emulator -list-avds | grep -qx "$AVD"; then
+# Where avdmanager keeps AVDs: ANDROID_AVD_HOME, else ANDROID_USER_HOME/avd (.tools/env.sh sets that), else ~/.android.
+AVD_HOME="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-${ANDROID_SDK_HOME:-$HOME}/.android}/avd}"
+[ -n "${ANDROID_USER_HOME:-}" ] && [ -z "${ANDROID_AVD_HOME:-}" ] && AVD_HOME="$ANDROID_USER_HOME/avd"
+cfg="$AVD_HOME/$AVD.avd/config.ini"
+if [ ! -f "$cfg" ]; then
+  avdmanager delete avd -n "$AVD" >/dev/null 2>&1 || true # a half-made one from an earlier run
   echo no | avdmanager create avd -n "$AVD" -k "$IMAGE" -d tv_1080p >/dev/null
-  cfg="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$AVD.avd/config.ini"
-  set_cfg() { if grep -q "^$1=" "$cfg"; then sed -i "s|^$1=.*|$1=$2|" "$cfg"; else echo "$1=$2" >> "$cfg"; fi; }
-  set_cfg hw.cpu.ncore "$CORES"
-  set_cfg hw.ramSize "$RAM_MB"
-  set_cfg vm.heapSize "$HEAP_MB"
-  set_cfg hw.keyboard yes
-  set_cfg hw.gpu.enabled yes
-  set_cfg hw.gpu.mode auto
-  set_cfg disk.dataPartition.size 8G
-  echo "Created $AVD: Android TV 12 x86, $CORES cores, $RAM_MB MB RAM, $HEAP_MB MB Java heap."
+  [ -f "$cfg" ] || cfg="$(find "$AVD_HOME" "$HOME/.android/avd" -path "*/$AVD.avd/config.ini" 2>/dev/null | head -n 1)"
+  [ -f "$cfg" ] || die "avdmanager created $AVD, but its config.ini isn't in $AVD_HOME"
+  echo "Created $AVD in $(dirname "$cfg")."
 fi
+# The box's shape, applied on every start (so changed HEAP_MB / RAM_MB / CORES take effect).
+set_cfg() { if grep -q "^$1=" "$cfg"; then sed -i "s|^$1=.*|$1=$2|" "$cfg"; else echo "$1=$2" >> "$cfg"; fi; }
+set_cfg hw.cpu.ncore "$CORES"
+set_cfg hw.ramSize "$RAM_MB"
+set_cfg vm.heapSize "$HEAP_MB"
+set_cfg hw.keyboard yes
+set_cfg hw.gpu.enabled yes
+set_cfg hw.gpu.mode auto
+set_cfg disk.dataPartition.size 8G
+echo "$AVD: Android TV 12 x86, $CORES cores, $RAM_MB MB RAM, $HEAP_MB MB Java heap."
 
 pin=()
 if [ "${SLOW_CORES:-0}" = 1 ] && [ -r /sys/devices/cpu_atom/cpus ] && command -v taskset >/dev/null; then
