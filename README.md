@@ -97,7 +97,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - `CosmiStream-x86_64.AppImage` for GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, a Flatpak bundle,
   - `CosmiStream-<version>-windows-x86_64.msi` (installer) and `…-windows-x86_64.zip` (portable) for Windows 10/11,
-  - `CosmiStream-<version>-macos-arm64.dmg` for macOS on Apple Silicon,
+  - `CosmiStream-<version>-macos-arm64.dmg` for macOS on Apple Silicon and `…-macos-x86_64.dmg` for Intel Macs
+    (macOS 11 or later),
   - `CosmiStream-<version>-unix-portable.tar.gz` for FreeBSD, OpenBSD, NetBSD, DragonFly BSD and GNU/Hurd,
   - `CosmiStream-Libre-<version>-portable.tar.gz`, the [FSDG libre edition](#cosmistream-libre-fsdg) for
     GNU/Linux-libre and GNU/Hurd,

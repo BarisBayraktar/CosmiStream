@@ -1,4 +1,4 @@
-# libtorrent4j natives for FreeBSD and GNU/Hurd
+# libtorrent4j natives for FreeBSD, GNU/Hurd and Intel macOS
 
 The desktop app streams torrents through [libtorrent4j](https://github.com/aldenml/libtorrent4j)
 2.1.0-35. Upstream ships `libtorrent4j.so` only for Linux, Windows and macOS. Here we build the
@@ -115,6 +115,25 @@ same `.so` always gives the same jar.
     to build for Hurd without this file.
   - `webtorrent=OFF`. libdatachannel's usrsctp has no GNU/Hurd support. The JNI layer has no
     WebRTC entry points, so the JNI ABI check still passes.
+
+### Intel macOS (`macos-x86_64`)
+
+Upstream's `libtorrent4j-macos` jar holds only `lib/arm64/libtorrent4j.dylib`. The Intel
+native is built in `build.yml` itself (the `macos` job's `x86_64` leg on `macos-15-intel`), not
+in `natives.yml`, because every Intel `.dmg` needs it. It is cached by the hash of this
+script and the smoke tests, so it only compiles again when they change.
+
+- OpenSSL 3.5.10 is built from source (SHA-256 checked) as static libraries, with
+  `-mmacosx-version-min=11.0`. Homebrew's OpenSSL targets the runner's macOS version.
+- `MACOSX_DEPLOYMENT_TARGET=11.0`, so the library runs on Big Sur and later. Boost comes from
+  Homebrew, headers only.
+- `otool -L` must list only `/usr/lib` and `/System/Library` libraries. The script fails
+  otherwise.
+- `make-jar.py libtorrent4j.dylib x86_64 …` gives `libtorrent4j-macos-x86_64-2.1.0-35.jar`
+  with `lib/x86_64/libtorrent4j.dylib`, the layout upstream uses for macOS
+  (`TorrentStreamer.nativeResource` looks for `lib/<arch>/` on macOS).
+- The JNI export check, the native smoke test and the Java smoke test all run, as on the
+  other platforms.
 
 ## Local dry run (Linux)
 

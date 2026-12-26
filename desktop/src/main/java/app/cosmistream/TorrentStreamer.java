@@ -147,7 +147,8 @@ final class TorrentStreamer {
 
   /**
    * The libtorrent4j native for this OS and CPU. Upstream jars use lib/&lt;arch&gt;/ (one OS per jar: GNU/Linux x86_64
-   * and arm, Windows x86_64, macOS arm64); CosmiStream's own FreeBSD / GNU/Hurd builds use lib/&lt;os&gt;-&lt;arch&gt;/.
+   * and arm, Windows x86_64, macOS arm64), as does CosmiStream's own Intel macOS build (lib/x86_64/, in its own jar);
+   * CosmiStream's FreeBSD / GNU/Hurd builds use lib/&lt;os&gt;-&lt;arch&gt;/.
    */
   static String nativeResource() {
     String arch = Platform.arch();

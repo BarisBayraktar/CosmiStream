@@ -99,9 +99,10 @@ final class AutoUpdateClient {
       }
     }
     if (Platform.isMac()) {
-      // Only an Apple Silicon build exists; the bundle's folder (e.g. /Applications) must be writable to replace it.
+      // Apple Silicon and Intel builds exist; the bundle's folder (e.g. /Applications) must be writable to replace it.
       Path bundle = macAppBundle();
-      if (bundle != null && "arm64".equals(Platform.arch()) && bundle.getParent() != null
+      String arch = Platform.arch();
+      if (bundle != null && ("arm64".equals(arch) || "x86_64".equals(arch)) && bundle.getParent() != null
           && Files.isWritable(bundle.getParent())) return PackageMode.MAC_APP;
     }
     if (Platform.isUnixDesktop() && !Libre.ENABLED) {
@@ -184,7 +185,7 @@ final class AutoUpdateClient {
         case APPIMAGE -> ".AppImage";
         case WINDOWS_MSI -> "-windows-x86_64.msi";
         case WINDOWS_PORTABLE -> "-windows-x86_64.zip";
-        case MAC_APP -> "-macos-arm64.dmg";
+        case MAC_APP -> "x86_64".equals(Platform.arch()) ? "-macos-x86_64.dmg" : "-macos-arm64.dmg"; // same CPU as this build
         case UNIX_PORTABLE -> "-unix-portable.tar.gz"; // not the Libre tarball ("-Libre-…-portable.tar.gz")
         case STANDALONE -> null; // no in-place update for this build: offer the release page
       };

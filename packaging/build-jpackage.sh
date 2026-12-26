@@ -50,7 +50,10 @@ case "$OS" in
     PEER_OPENS="--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
     ;;
   macos)
-    # Upstream ships an Apple Silicon (arm64) native only: Intel Macs run without torrent streaming.
+    # The .dmg is for the build machine's CPU (jlink bundles that JDK): arm64 on Apple Silicon, x86_64 on Intel.
+    case "$(uname -m)" in x86_64) MAC_ARCH=x86_64 ;; *) MAC_ARCH=arm64 ;; esac
+    # Upstream's native jar is Apple Silicon (arm64) only. The Intel native is built from source in CI
+    # (build.yml, packaging/natives/) and arrives as dist/desktop-jars/libtorrent4j-macos-x86_64-2.1.0-35.jar.
     fetch "$LT4J/libtorrent4j-macos/2.1.0-35/libtorrent4j-macos-2.1.0-35.jar" \
       466648ec0d445b145ca82213e5f8ce06f00fded055e7a7a16b364a31d3d925bf "$INPUT/libtorrent4j-macos-2.1.0-35.jar"
     fetch "$YTDLP_BASE/yt-dlp_macos" 1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619 "$INPUT/bin/yt-dlp"
@@ -129,6 +132,9 @@ else
   cfg="$APP/Contents/app/CosmiStream.cfg"
   grep -q 'cosmistream-desktop.jar' "$cfg"
   test -f "$APP/Contents/app/libtorrent4j-macos-2.1.0-35.jar"
+  if [ "$MAC_ARCH" = x86_64 ] && [ ! -f "$APP/Contents/app/libtorrent4j-macos-x86_64-2.1.0-35.jar" ]; then
+    echo "missing libtorrent4j-macos-x86_64-2.1.0-35.jar: Intel builds need it for torrent streaming" >&2; exit 1
+  fi
   # stremio:// links open CosmiStream (delivered as an Apple event; see CosmiStream.installOpenUriHandler).
   plist="$APP/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" \
@@ -137,9 +143,9 @@ else
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string stremio" "$plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$plist"
-  # Ad-hoc signature so Apple Silicon runs the edited bundle (users still right-click → Open the first time).
+  # Ad-hoc signature so Apple Silicon runs the edited bundle; harmless on Intel (users still right-click → Open the first time).
   codesign --force --deep --sign - "$APP"
   jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$PKG_VERSION"
-  mv "$OUT/CosmiStream-$PKG_VERSION.dmg" "$OUT/CosmiStream-$VERSION-macos-arm64.dmg"
+  mv "$OUT/CosmiStream-$PKG_VERSION.dmg" "$OUT/CosmiStream-$VERSION-macos-$MAC_ARCH.dmg"
 fi
 ls -la "$OUT"

@@ -334,7 +334,15 @@ jobs:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     needs: [linux]
-    runs-on: macos-latest # Apple Silicon (arm64); pinned labels like macos-14 are retired over time
+    strategy:
+      fail-fast: false # an Intel failure never holds back the Apple Silicon .dmg (and vice versa)
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest # Apple Silicon; pinned labels like macos-14 are retired over time
+          - arch: x86_64
+            runner: macos-15-intel # GitHub's last Intel image (available until August 2027)
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
@@ -345,8 +353,58 @@ jobs:
         with:
           name: CosmiStream-desktop-jars
           path: dist/desktop-jars
-      - name: Build the macOS disk image (Apple Silicon)
-        run: packaging/build-jpackage.sh macos
+      # Torrent streaming on Intel: upstream libtorrent4j ships an Apple Silicon macOS native only, so build the same
+      # JNI library (tag v2.1.0-35, checked by packaging/natives/build-libtorrent4j.sh) for x86_64. Static OpenSSL
+      # from source and a macOS 11 deployment target, so it needs nothing beyond the system and runs on Big Sur and
+      # later. Cached: the build only runs again when the script or the pinned versions change.
+      - name: Restore the Intel libtorrent4j native
+        if: matrix.arch == 'x86_64'
+        id: lt4j-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: natives-out/macos-x86_64/libtorrent4j.dylib
+          key: lt4j-2.1.0-35-macos-x86_64-openssl-3.5.10-${{ hashFiles('packaging/natives/build-libtorrent4j.sh', 'packaging/natives/smoke/**') }}
+      - name: Build the Intel libtorrent4j native
+        if: matrix.arch == 'x86_64' && steps.lt4j-cache.outputs.cache-hit != 'true'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+          OPENSSL_VERSION: 3.5.10
+          OPENSSL_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+        run: |
+          set -eu
+          brew install ninja boost >/dev/null
+          command -v cmake >/dev/null || brew install cmake >/dev/null
+          w="$RUNNER_TEMP/openssl-src"; mkdir -p "$w"
+          curl -fsSL --retry 3 -o "$w/openssl.tgz" \
+            "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"
+          echo "$OPENSSL_SHA256  $w/openssl.tgz" | shasum -a 256 -c -
+          tar -xzf "$w/openssl.tgz" -C "$w"
+          (cd "$w/openssl-$OPENSSL_VERSION" \
+            && ./Configure darwin64-x86_64-cc no-shared no-tests no-docs no-zlib "-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+              --prefix="$RUNNER_TEMP/openssl" --libdir=lib \
+            && make -j"$(sysctl -n hw.ncpu)" >/dev/null && make install_sw >/dev/null)
+          OPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl" OPENSSL_STATIC=ON \
+            WORK="$RUNNER_TEMP/natives-work" OUT="$PWD/natives-out/macos-x86_64" \
+            API_JAR="$PWD/desktop/lib/libtorrent4j-2.1.0-35.jar" JAVA=java \
+            sh packaging/natives/build-libtorrent4j.sh macos-x86_64
+      - name: Add the Intel libtorrent4j native to the app
+        if: matrix.arch == 'x86_64'
+        run: |
+          python3 -I packaging/natives/make-jar.py natives-out/macos-x86_64/libtorrent4j.dylib x86_64 \
+            dist/desktop-jars/libtorrent4j-macos-x86_64-2.1.0-35.jar
+          shasum -a 256 dist/desktop-jars/libtorrent4j-macos-x86_64-2.1.0-35.jar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.arch == 'x86_64'
+        with:
+          name: libtorrent4j-macos-x86_64-logs
+          path: |
+            natives-out/macos-x86_64/*.txt
+            natives-out/macos-x86_64/*.log
+          if-no-files-found: ignore
+      - name: Build the macOS disk image (${{ matrix.arch }})
+        run: |
+          packaging/build-jpackage.sh macos
+          test -f dist/*-macos-${{ matrix.arch }}.dmg
       # Start-up check of the .dmg users download: mount it, start the app, keep it running for 45 s, take a
       # screenshot. Fails when the app exits early or leaves a crash report (then the .dmg isn't released).
       - name: Check that the app starts
@@ -354,7 +412,7 @@ jobs:
           set -u
           brew install mpv >/dev/null 2>&1 || echo "::warning::mpv couldn't be installed; starting without it"
           mkdir -p smoke
-          hdiutil attach dist/*-macos-arm64.dmg -nobrowse -readonly -mountpoint /tmp/cs-dmg
+          hdiutil attach dist/*-macos-${{ matrix.arch }}.dmg -nobrowse -readonly -mountpoint /tmp/cs-dmg
           cp -R /tmp/cs-dmg/CosmiStream.app "$RUNNER_TEMP/"
           hdiutil detach /tmp/cs-dmg
           APP="$RUNNER_TEMP/CosmiStream.app"
@@ -374,16 +432,36 @@ jobs:
             echo "::error::CosmiStream left a crash report"; exit 1
           fi
           echo "CosmiStream started and kept running for 45 s"
+      # Torrent streaming from the packaged app's own jars: TorrentStreamer's self-test prints available=true when
+      # this CPU's libtorrent4j native is on the bundle's class path, then loads it and starts a libtorrent session
+      # for a magnet (fetching it isn't awaited). A native that is missing or doesn't load fails the job.
+      - name: Check torrent streaming in the app
+        run: |
+          set -u
+          APP="$RUNNER_TEMP/CosmiStream.app"
+          java -cp "$APP/Contents/app/*" app.cosmistream.TorrentStreamer \
+            'magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny' > torrent.log 2>&1 &
+          pid=$!
+          for _ in $(seq 30); do grep -q '^available=' torrent.log && break; sleep 1; done
+          sleep 15
+          alive=yes; kill -0 "$pid" 2>/dev/null || alive=no
+          kill "$pid" 2>/dev/null || true
+          head -n 30 torrent.log
+          grep -q '^available=true' torrent.log || { echo "::error::no libtorrent4j native for $(uname -m) in the app"; exit 1; }
+          if grep -Eq 'UnsatisfiedLinkError|Exception in thread|isn.t available' torrent.log || [ "$alive" = no ]; then
+            echo "::error::the libtorrent4j native didn't load (see above)"; exit 1
+          fi
+          echo "libtorrent4j loaded and the session ran for 15 s on $(uname -m)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: CosmiStream-macOS-startup-check
+          name: CosmiStream-macOS-${{ matrix.arch }}-startup-check
           path: smoke/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: CosmiStream-macOS
-          path: dist/*-macos-arm64.dmg
+          name: CosmiStream-macOS-${{ matrix.arch }}
+          path: dist/*-macos-${{ matrix.arch }}.dmg
 
   release:
     # Android, GNU/Linux and the notifier are required. The newer Windows, macOS and TV packages are attached when
@@ -420,7 +498,7 @@ jobs:
           # makes ls fail); the optional platform packages are included when their jobs built them.
           ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar > "$RUNNER_TEMP/required.txt"
           shopt -s nullglob
-          optional=(*-windows-x86_64.zip *-windows-x86_64.msi *-macos-arm64.dmg *portable.tar.gz *.wgt *.ipk \
+          optional=(*-windows-x86_64.zip *-windows-x86_64.msi *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
             libtorrent4j-freebsd-*.jar libtorrent4j-hurd-*.jar)
           shopt -u nullglob
           { cat "$RUNNER_TEMP/required.txt"; printf '%s\n' "${optional[@]}"; } | grep -v '^$' | LC_ALL=C sort \
@@ -462,6 +540,7 @@ jobs:
             artifacts/*-windows-x86_64.zip
             artifacts/*-windows-x86_64.msi
             artifacts/*-macos-arm64.dmg
+            artifacts/*-macos-x86_64.dmg
             artifacts/*portable.tar.gz
             artifacts/*.wgt
             artifacts/*.ipk
@@ -518,6 +597,7 @@ jobs:
             artifacts/*-windows-x86_64.zip \
             artifacts/*-windows-x86_64.msi \
             artifacts/*-macos-arm64.dmg \
+            artifacts/*-macos-x86_64.dmg \
             artifacts/*portable.tar.gz \
             artifacts/*.wgt \
             artifacts/*.ipk \
@@ -527,5 +607,5 @@ jobs:
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
           # EXTERNAL_ASSET_REGEX converts even the kept releases: never the ARM APKs (phone or CosmiStream TV), which
           # Obtainium and the F-Droid repo download from CodeFloe; the x86 TV APKs match "x86" and stay links.
-          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-arm64\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-(arm64|x86_64)\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3

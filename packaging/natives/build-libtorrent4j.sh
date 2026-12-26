@@ -1,11 +1,11 @@
 #!/bin/sh
-# Build libtorrent4j.so (the JNI library behind org.libtorrent4j 2.1.0-35) from the
+# Build libtorrent4j.so / .dylib (the JNI library behind org.libtorrent4j 2.1.0-35) from the
 # upstream tag, strip it, show its dynamic dependencies and smoke-test it.
 #
-#   build-libtorrent4j.sh <platform-dir>      e.g. freebsd-x86_64, hurd-x86_64, linux-x86_64
+#   build-libtorrent4j.sh <platform-dir>      e.g. freebsd-x86_64, hurd-x86_64, macos-x86_64, linux-x86_64
 #
-# POSIX sh on purpose: it runs unchanged inside the FreeBSD VM, the Debian GNU/Hurd VM
-# and on a Linux box (handy for a local dry run). Environment knobs (all optional):
+# POSIX sh on purpose: it runs unchanged inside the FreeBSD VM, the Debian GNU/Hurd VM,
+# on an Intel macOS runner and on a Linux box (handy for a local dry run). Environment knobs (all optional):
 #   WORK        work directory (source + build tree)          default: ./natives-work
 #   SRC / BUILD libtorrent4j checkout / CMake build dir        default: $WORK/libtorrent4j, $WORK/build-<platform-dir>
 #               (an existing checkout is reused; its commits are still verified)
@@ -34,6 +34,10 @@ OUT=${OUT:-$PWD/natives-out/$PLATFORM}
 WEBTORRENT=${WEBTORRENT:-ON}
 OPENSSL_STATIC=${OPENSSL_STATIC:-auto}
 SRC=${SRC:-$WORK/libtorrent4j}
+case $PLATFORM in
+macos-*) MACOS=1 LIBFILE=libtorrent4j.dylib ;;
+*) MACOS="" LIBFILE=libtorrent4j.so ;;
+esac
 BUILD=${BUILD:-$WORK/build-$PLATFORM}
 
 ncpu() {
@@ -177,15 +181,29 @@ rm -f "$OUT/.build-ok"
 log "build took $(($(date +%s) - start)) s (OpenSSL static: $OPENSSL_STATIC)"
 
 # ---- strip + inspect ------------------------------------------------------------------------
-lib=$(find "$BUILD" -maxdepth 1 -name 'libtorrent4j.so' | head -n 1)
-[ -n "$lib" ] || { echo "libtorrent4j.so not found in $BUILD" >&2; exit 1; }
-cp "$lib" "$OUT/libtorrent4j.so"
-strip --strip-unneeded "$OUT/libtorrent4j.so" 2>/dev/null || strip "$OUT/libtorrent4j.so"
-chmod 0755 "$OUT/libtorrent4j.so"
-
-log "readelf -d (dynamic section)"
-readelf -d "$OUT/libtorrent4j.so" | tee "$OUT/readelf-d.txt"
-grep NEEDED "$OUT/readelf-d.txt" | sed 's/.*\[\(.*\)\].*/\1/' > "$OUT/needed.txt"
+lib=$(find "$BUILD" -maxdepth 1 -name "$LIBFILE" | head -n 1)
+[ -n "$lib" ] || { echo "$LIBFILE not found in $BUILD" >&2; exit 1; }
+LIB=$OUT/$LIBFILE
+cp "$lib" "$LIB"
+chmod 0755 "$LIB"
+if [ -n "$MACOS" ]; then
+	# Same as upstream's macos.yml: drop debug and local symbols, keep the exported JNI ones.
+	strip -S -x "$LIB"
+	log "otool -L (linked libraries) and minimum macOS version"
+	otool -L "$LIB" | tee "$OUT/otool-L.txt"
+	otool -l "$LIB" | grep -A3 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX' | tee "$OUT/min-macos.txt"
+	# Only system libraries may be linked: Homebrew / local paths don't exist on users' Macs.
+	tail -n +2 "$OUT/otool-L.txt" | awk '{ print $1 }' > "$OUT/needed.txt"
+	if grep -Ev '^(/usr/lib/|/System/Library/|@rpath/libtorrent4j)' "$OUT/needed.txt"; then
+		echo "libtorrent4j.dylib links a non-system library (above)" >&2
+		exit 1
+	fi
+else
+	strip --strip-unneeded "$LIB" 2>/dev/null || strip "$LIB"
+	log "readelf -d (dynamic section)"
+	readelf -d "$LIB" | tee "$OUT/readelf-d.txt"
+	grep NEEDED "$OUT/readelf-d.txt" | sed 's/.*\[\(.*\)\].*/\1/' > "$OUT/needed.txt"
+fi
 log "NEEDED: $(tr '\n' ' ' < "$OUT/needed.txt")"
 if grep -Eq 'libssl|libcrypto' "$OUT/needed.txt"; then
 	echo "NOTE: OpenSSL is linked dynamically; the target system needs the matching libssl/libcrypto" | tee -a "$OUT/notes.txt"
@@ -198,20 +216,27 @@ fi
 # (3619 functions; sha256 of the C-locale-sorted name list, one per line).
 JNI_EXPORTS_COUNT=3619
 JNI_EXPORTS_SHA256=6f3e7c6b374f3dfbfa28687e462ff942982daa31e0b817b16956cc3a6c609f0d
-nm -D --defined-only "$OUT/libtorrent4j.so" | awk '$2 == "T" && $3 ~ /^Java_/ { print $3 }' |
-	LC_ALL=C sort > "$OUT/jni-exports.txt"
+if [ -n "$MACOS" ]; then
+	# Mach-O symbol names carry a leading underscore.
+	nm -gU "$LIB" | awk '$2 == "T" && $3 ~ /^_Java_/ { print substr($3, 2) }' | LC_ALL=C sort > "$OUT/jni-exports.txt"
+else
+	nm -D --defined-only "$LIB" | awk '$2 == "T" && $3 ~ /^Java_/ { print $3 }' |
+		LC_ALL=C sort > "$OUT/jni-exports.txt"
+fi
 jni_count=$(wc -l < "$OUT/jni-exports.txt" | tr -d ' ')
 if command -v sha256sum >/dev/null 2>&1; then
 	jni_sha=$(sha256sum < "$OUT/jni-exports.txt" | cut -d ' ' -f 1)
-else
+elif command -v sha256 >/dev/null 2>&1; then
 	jni_sha=$(sha256 -q < "$OUT/jni-exports.txt") # FreeBSD
+else
+	jni_sha=$(shasum -a 256 < "$OUT/jni-exports.txt" | cut -d ' ' -f 1) # macOS
 fi
 log "exported JNI functions: $jni_count (sha256 $jni_sha)"
 if [ "$jni_count" != "$JNI_EXPORTS_COUNT" ] || [ "$jni_sha" != "$JNI_EXPORTS_SHA256" ]; then
 	echo "JNI exports differ from upstream 2.1.0-35 (expected $JNI_EXPORTS_COUNT / $JNI_EXPORTS_SHA256)" >&2
 	exit 1
 fi
-ls -l "$OUT/libtorrent4j.so"
+ls -l "$LIB"
 
 # ---- native smoke test ----------------------------------------------------------------------
 # Start a real libtorrent session (the same code the JNI library wraps), wait for a listen
@@ -220,7 +245,7 @@ ls -l "$OUT/libtorrent4j.so"
 log "native smoke test (libtorrent session start/stop)"
 ninja_var() { # $1 = variable name in the torrent4j blocks of build.ninja
 	awk -v want="$1" '
-		/^build / { inblk = ($0 ~ /torrent4j\.dir\/libtorrent_jni\.cpp\.o:/ || $0 ~ /libtorrent4j\.so:/) }
+		/^build / { inblk = ($0 ~ /torrent4j\.dir\/libtorrent_jni\.cpp\.o:/ || $0 ~ /libtorrent4j\.(so|dylib):/) }
 		inblk && $1 == want && $2 == "=" { sub(/^[ \t]*[A-Z_]+ = /, ""); print; exit }
 	' "$BUILD/build.ninja"
 }
@@ -238,7 +263,7 @@ cxx=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$BUILD/CMakeCache.txt")
 java_bin=${JAVA:-java}
 if [ -n "${API_JAR:-}" ] && command -v "$java_bin" >/dev/null 2>&1; then
 	log "Java smoke test with $($java_bin -version 2>&1 | head -n 1)"
-	"$java_bin" -Dlibtorrent4j.jni.path="$OUT/libtorrent4j.so" -cp "$API_JAR" \
+	"$java_bin" -Dlibtorrent4j.jni.path="$LIB" -cp "$API_JAR" \
 		"$HERE/smoke/SmokeTest.java" 2>&1 | tee "$OUT/java-smoke.txt"
 	grep -q '^SMOKE OK' "$OUT/java-smoke.txt"
 else
@@ -246,4 +271,4 @@ else
 	echo "java smoke test skipped" > "$OUT/java-smoke.txt"
 fi
 
-log "done: $OUT/libtorrent4j.so"
+log "done: $LIB"
