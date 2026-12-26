@@ -4576,9 +4576,21 @@ final class PlayerOverlay extends JPanel {
         area.add(new java.awt.geom.Area(new RoundRectangle2D.Float(c.getX(), c.getY(), c.getWidth(), c.getHeight(),
             CARD_RADIUS, CARD_RADIUS)));
       }
-      boolean canShow = !area.isEmpty() && !stopped && !chromeSuspended && PlayerOverlay.this.isShowing();
-      if (!canShow) {
+      boolean live = !stopped && !chromeSuspended && PlayerOverlay.this.isShowing();
+      if (!live) {
         if (win.isVisible()) win.setVisible(false);
+        return;
+      }
+      if (area.isEmpty()) {
+        // The controls faded out: keep the window mapped with an empty shape (invisible, clicks go through) rather
+        // than hiding it, or the window manager plays its open / close animation every time the controls fade.
+        if (win.isVisible()) {
+          try {
+            win.setShape(area);
+          } catch (RuntimeException ex) {
+            win.setVisible(false);
+          }
+        }
         return;
       }
       try {
