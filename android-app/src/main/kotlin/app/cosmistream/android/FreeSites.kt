@@ -86,7 +86,7 @@ internal object FreeSites {
         out += Section("Recommended", "$DOCS_BASE/recommended", null, null)
         val slugs = ArrayList<String>()
         try {
-            for (m in DOC_TOPIC.findAll(get("$DOCS_BASE/topics", "$DOCS_BASE/"))) {
+            for (m in DOC_TOPIC.scan(get("$DOCS_BASE/topics", "$DOCS_BASE/"))) {
                 val s = m.groupValues[1]
                 if (s !in slugs) slugs += s
             }
@@ -107,7 +107,7 @@ internal object FreeSites {
         // On a series page the cards don't name their series: take it from the page.
         val pageSeriesUrl = SERIES_PAGE.find(url)?.groupValues?.get(1)
         val pageSeriesName = if (pageSeriesUrl != null) og(html)["title"]?.let { unescape(it) } else null
-        for (m in DOC_CARD.findAll(html)) {
+        for (m in DOC_CARD.scan(html)) {
             val a = attrs(m.groupValues[1])
             val slug = a["data-slug"]
             if (slug.isNullOrBlank()) continue
@@ -186,7 +186,7 @@ internal object FreeSites {
             val og = og(html)
             thumb = og["image"]
             synopsis = og["description"]
-            val eps = DOC_CARD.findAll(html).count()
+            val eps = DOC_CARD.scan(html).count()
             if (eps > 0) note = "$eps " + (if (eps == 1) "episode" else "episodes") + (if (nextUrl(html, DOCS_BASE) != null) "+" else "")
         } catch (_: IOException) {
         }
@@ -239,7 +239,7 @@ internal object FreeSites {
         val html = get(embedUrl, referer)
         var robot: String? = null
         var other: String? = null
-        for (m in STREAMTAPE_ASSIGN.findAll(html)) {
+        for (m in STREAMTAPE_ASSIGN.scan(html)) {
             var right = m.groupValues[5]
             var ok = true
             for (s in STREAMTAPE_SUBSTRING.findAll(m.groupValues[6])) {
@@ -285,7 +285,7 @@ internal object FreeSites {
         seriesCache?.let { return it }
         val html = get("$CARTOONS_BASE/serie/series/", "$CARTOONS_BASE/")
         val out = ArrayList<Section>()
-        for (m in SC_SERIES.findAll(html)) {
+        for (m in SC_SERIES.scan(html)) {
             val inner = m.groupValues[2]
             val img = group(SC_IMG, inner)
             val texts = texts(inner)
@@ -302,7 +302,7 @@ internal object FreeSites {
         val html = get("$CARTOONS_BASE/character/", "$CARTOONS_BASE/")
         val out = ArrayList<Section>()
         val seen = HashSet<String>()
-        for (m in SC_CHAR.findAll(html)) {
+        for (m in SC_CHAR.scan(html)) {
             if (!seen.add(m.groupValues[1])) continue
             val texts = texts(m.groupValues[2])
             val name = texts.firstOrNull() ?: titleCase(m.groupValues[1])
@@ -316,7 +316,7 @@ internal object FreeSites {
     fun cartoons(url: String): Page {
         val html = get(url, "$CARTOONS_BASE/")
         val items = ArrayList<Item>()
-        for (m in SC_CARD.findAll(html)) {
+        for (m in SC_CARD.scan(html)) {
             val inner = m.groupValues[2]
             var title: String? = null
             var series: String? = null
@@ -340,7 +340,7 @@ internal object FreeSites {
         var all = sitemap
         if (all == null) {
             val xml = get("$CARTOONS_BASE/video-sitemap.xml", "$CARTOONS_BASE/")
-            val list = SC_SITEMAP.findAll(xml).map { it.groupValues[1] to it.groupValues[2] }.toList()
+            val list = SC_SITEMAP.scan(xml).map { it.groupValues[1] to it.groupValues[2] }.toList()
             if (list.isEmpty()) throw IOException("SuperCartoons' title list is empty.")
             sitemap = list
             all = list
@@ -979,12 +979,12 @@ internal object FreeSites {
 
     fun og(html: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        for (m in OG.findAll(html)) if (m.groupValues[1] !in out) out[m.groupValues[1]] = unescape(m.groupValues[2])
+        for (m in OG.scan(html)) if (m.groupValues[1] !in out) out[m.groupValues[1]] = unescape(m.groupValues[2])
         return out
     }
 
     private fun nextUrl(html: String, base: String): String? {
-        for (m in NEXT_LINK.findAll(html)) {
+        for (m in NEXT_LINK.scan(html)) {
             val href = group(HREF, m.value)
             if (href != null) return absolute(unescape(href), base)
         }

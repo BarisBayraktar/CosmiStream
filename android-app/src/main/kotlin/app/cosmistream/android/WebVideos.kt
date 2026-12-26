@@ -145,7 +145,7 @@ internal object WebVideos {
         val html = text("https://my.mail.ru/video/search?q=" + enc(q), null)
         val out = ArrayList<Hit>()
         val seen = HashSet<String>()
-        for (m in MAILRU_ITEM.findAll(html)) {
+        for (m in MAILRU_ITEM.scan(html)) {
             if (out.size >= PER_SITE) break
             val path = m.groupValues[1]
             if (!seen.add(path)) continue

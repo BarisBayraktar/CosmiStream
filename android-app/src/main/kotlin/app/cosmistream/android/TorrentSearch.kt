@@ -54,7 +54,7 @@ internal object TorrentSearch {
         val html = fetch(BITSEARCH + URLEncoder.encode(query, "UTF-8"), MAX_BYTES)
         val out = ArrayList<Result>()
         var prevEnd = 0
-        for (m in BS_LINK.findAll(html)) {
+        for (m in BS_LINK.scan(html)) {
             if (out.size >= MAX_PER_PROVIDER) break
             val block = html.substring(prevEnd, m.range.first)
             prevEnd = m.range.last + 1
@@ -76,7 +76,7 @@ internal object TorrentSearch {
     fun bt4g(query: String, fetch: (String, Int) -> String): List<Result> {
         val xml = fetch(BT4G_RSS + URLEncoder.encode(query, "UTF-8"), MAX_BYTES)
         val out = ArrayList<Result>()
-        for (item in RSS_ITEM.findAll(xml)) {
+        for (item in RSS_ITEM.scan(xml)) {
             if (out.size >= MAX_PER_PROVIDER) break
             val body = item.groupValues[1]
             val link = RSS_LINK.find(body) ?: continue

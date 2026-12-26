@@ -240,7 +240,7 @@ object AddonMarketplace {
         if (xml.isBlank()) return emptyList()
         val base = if (mirrorBase.endsWith("/")) mirrorBase else "$mirrorBase/"
         val out = ArrayList<Entry>()
-        for (m in KODI_ADDON_RE.findAll(xml)) {
+        for (m in KODI_ADDON_RE.scan(xml)) {
             val attrs = LinkedHashMap<String, String>()
             for (am in XML_ATTR_RE.findAll(m.groupValues[1])) {
                 attrs[am.groupValues[1]] = unescapeXml(am.groupValues[2])

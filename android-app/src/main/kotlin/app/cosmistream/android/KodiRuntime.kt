@@ -173,7 +173,7 @@ internal object KodiRuntime {
                     val xml = readAddonXmlFromZip(zp)
                     if (!xml.isNullOrBlank()) {
                         var bestRank = -1
-                        for (dm in DIR_BLOCK_RE.findAll(xml)) {
+                        for (dm in DIR_BLOCK_RE.scan(xml)) {
                             val dAttrs = parseAttrs(dm.groupValues[1])
                             val rank = parseMinVersionRank(dAttrs["minversion"])
                             val info = firstGroup(dm.groupValues[2], INFO_RE)
@@ -207,14 +207,19 @@ internal object KodiRuntime {
         if (xml.isNullOrBlank()) return emptyList()
         val base = if (datadirBase.endsWith("/")) datadirBase else "$datadirBase/"
         val out = ArrayList<RepoAddon>()
-        for (m in ADDON_BLOCK_RE.findAll(xml)) {
-            val attrs = parseAttrs(m.groupValues[1])
+        // One Matcher over the whole catalog, not Regex.findAll: on Android, findAll's matcher.find(from) resets the
+        // ICU matcher, which copies the entire input to native memory for every <addon> block. The official Kodi
+        // addons.xml has thousands of them (several MB), so that was tens of GB of native churn per parse, enough to
+        // get the app killed on TV boxes.
+        val m = ADDON_BLOCK_RE.toPattern().matcher(xml)
+        while (m.find()) {
+            val attrs = parseAttrs(m.group(1))
             val id = clean(attrs["id"])
             if (id.isEmpty()) continue
             val name = stripKodiTags(clean(attrs["name"])).ifEmpty { id }
             val ver = clean(attrs["version"])
             val prov = clean(attrs["provider-name"])
-            val body = m.groupValues[2]
+            val body = m.group(2) ?: ""
             val desc = stripKodiTags(firstGroup(body, DESC_EN_RE, SUMMARY_EN_RE, DESC_ANY_RE, SUMMARY_ANY_RE))
             val iconRel = firstGroup(body, ICON_RE)
             val iconUrl = if (iconRel.isEmpty()) "" else "$base$id/${iconRel.trimStart('/')}"
@@ -258,6 +263,13 @@ internal object KodiRuntime {
         return installed
     }
 
+    /** Add-ons whose dependencies were resolved in this process (every details screen used to redo it). */
+    private val depsResolved = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** The official Kodi catalog + installed repositories, parsed once per process for dependency lookups. */
+    @Volatile private var officialDepsCache: Pair<Long, List<RepoAddon>>? = null
+    private const val OFFICIAL_DEPS_TTL_MS = 6 * 60 * 60 * 1000L
+
     fun ensureExtracted(ctx: Context, addon: KodiZipAddon, onStatus: ((String) -> Unit)? = null): File = synchronized(extractLock) {
         if (!KodiZipAddons.isValidAddonId(addon.id)) throw IOException("Invalid addon id: ${addon.id}")
         var addonDir = File(addonsDir(ctx), addon.id)
@@ -268,8 +280,13 @@ internal object KodiRuntime {
             }
             onStatus?.invoke("Preparing ${addon.name}…")
             addonDir = extractZipToRuntime(ctx, zp, addon.id)
+            depsResolved.remove(addon.id.lowercase(Locale.ROOT)) // freshly extracted: check its dependencies again
         }
-        resolveDependencies(ctx, addonDir, emptyList(), mutableSetOf(addon.id.lowercase(Locale.ROOT)), onStatus)
+        // Once per add-on and process: a dependency that can't be found was otherwise looked up (downloading and
+        // parsing the whole official catalog) on every details screen.
+        if (depsResolved.add(addon.id.lowercase(Locale.ROOT))) {
+            resolveDependencies(ctx, addonDir, emptyList(), mutableSetOf(addon.id.lowercase(Locale.ROOT)), onStatus)
+        }
         return@synchronized addonDir
     }
 
@@ -806,6 +823,7 @@ internal object KodiRuntime {
     }
 
     private fun loadOfficialKodiDeps(ctx: Context): List<RepoAddon> {
+        officialDepsCache?.let { (at, list) -> if (System.currentTimeMillis() - at < OFFICIAL_DEPS_TTL_MS) return list }
         val out = ArrayList<RepoAddon>()
         for (kz in KodiZipAddons.loadInstalled(ctx)) {
             if (kz.enabled && kz.isRepository) {
@@ -817,6 +835,7 @@ internal object KodiRuntime {
             val xml = if (cache.isFile) cache.readText(Charsets.UTF_8) else fetchXmlMaybeGzip(AddonMarketplace.KODI_REPO_URL)
             out += parseAddonsXml(xml, AddonMarketplace.KODI_MIRROR_BASE)
         }
+        officialDepsCache = System.currentTimeMillis() to out
         return out
     }
 

@@ -295,7 +295,7 @@ internal object TrackersCore {
     fun parseLetterboxdRss(xml: String?): List<LetterboxdRssEntry> {
         if (xml.isNullOrBlank()) return emptyList()
         val out = ArrayList<LetterboxdRssEntry>()
-        for (m in XML_ITEM_RE.findAll(xml)) {
+        for (m in XML_ITEM_RE.scan(xml)) {
             val block = m.groupValues[1]
             val rawTitle = LB_TITLE_RE.find(block)?.groupValues?.get(1) ?: continue
             val title = rawTitle.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")

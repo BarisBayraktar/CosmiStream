@@ -555,7 +555,7 @@ internal object DetailsExtras {
         var bestRank = -1
         val wantKind = if (isSeries) "/tv/" else "/m/"
         val normWant = normCompare(title)
-        for (m in searchRowRe.findAll(html)) {
+        for (m in searchRowRe.scan(html)) {
             val attrs = m.groupValues[1]
             val inner = m.groupValues[2]
             val href = attrHrefRe.find(inner)?.groupValues?.getOrNull(1) ?: continue
