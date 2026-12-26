@@ -3716,6 +3716,8 @@ final class PlayerOverlay extends JPanel {
     Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
     videoCanvas.setCursor(c);
     setCursor(c);
+    // The pointer usually rests on the embedded mpv window here, where AWT doesn't apply cursor changes itself.
+    if (embedded) EmbeddedMpv.applyCursorNow(videoCanvas, c);
     if (embedded && mpv != null && !mpv.isVlc()) {
       mpv.setPropertyString("cursor-autohide", show ? "no" : "always");
     }

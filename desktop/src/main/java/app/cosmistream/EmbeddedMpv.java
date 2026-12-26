@@ -108,6 +108,33 @@ final class EmbeddedMpv implements Closeable {
     return windowId(c, new String[]{"getWindow"});
   }
 
+  /**
+   * Applies {@code cursor} to {@code c}'s X11 window right away. AWT only sends a cursor change to X while it thinks
+   * the pointer is in one of its own windows; over the embedded mpv (a foreign child window of the canvas) it isn't,
+   * so a cursor set while the mouse rests on the video never took effect, and mpv's window kept showing the
+   * pointer it inherits from the canvas. X11 only (XComponentPeer.pSetCursor); a no-op elsewhere.
+   */
+  static void applyCursorNow(Component c, java.awt.Cursor cursor) {
+    if (c == null || !c.isDisplayable() || !Platform.isUnixDesktop()) return;
+    try {
+      Class<?> accessor = Class.forName("sun.awt.AWTAccessor");
+      Object compAccessor = accessor.getMethod("getComponentAccessor").invoke(null);
+      Class<?> caIface = Class.forName("sun.awt.AWTAccessor$ComponentAccessor");
+      Object peer = caIface.getMethod("getPeer", Component.class).invoke(compAccessor, c);
+      if (peer == null) return;
+      for (Class<?> k = peer.getClass(); k != null; k = k.getSuperclass()) {
+        try {
+          Method m = k.getDeclaredMethod("pSetCursor", java.awt.Cursor.class, boolean.class);
+          m.setAccessible(true);
+          m.invoke(peer, cursor, true);
+          return;
+        } catch (NoSuchMethodException ignored) {}
+      }
+    } catch (Throwable ignored) {
+      // not XAWT, or module access not granted: the cursor still changes on the next mouse event
+    }
+  }
+
   private static Long windowId(Component c, String[] methods) {
     if (c == null || !c.isDisplayable()) return null;
     try {
