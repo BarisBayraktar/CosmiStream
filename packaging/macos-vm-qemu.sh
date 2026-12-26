@@ -122,7 +122,20 @@ Booting the installer. In the OpenCore menu pick "macOS Base System" (Enter). Th
   2. Reinstall macOS Ventura → "Macintosh HD" (downloads ~12 GB from Apple; it restarts a few times: in the
      OpenCore menu pick "macOS Installer" until it's gone, then "Macintosh HD").
   3. Afterwards boot with: $0 --no-installer
-Release the mouse from the window with Ctrl+Alt+G.
+Release the mouse from the window with Ctrl+Alt+G (QEMU's GTK window).
 EOF
+fi
+# A window when QEMU has a GUI backend (Arch splits them out: qemu-ui-gtk / qemu-ui-sdl), else VNC on localhost.
+backends="$(qemu-system-x86_64 -display help 2>/dev/null || true)"
+if grep -qx gtk <<<"$backends"; then
+  args+=(-display gtk,zoom-to-fit=on)
+elif grep -qx sdl <<<"$backends"; then
+  args+=(-display sdl)
+else
+  args+=(-display none -vnc 127.0.0.1:0)
+  echo
+  echo "This QEMU has no window backend (install qemu-ui-gtk for one). The screen is on VNC instead:"
+  echo "  connect a VNC viewer (KRDC, Remmina, vncviewer) to localhost:5900. Type 'quit' here to stop the VM."
+  args+=(-monitor stdio)
 fi
 exec qemu-system-x86_64 "${args[@]}"
