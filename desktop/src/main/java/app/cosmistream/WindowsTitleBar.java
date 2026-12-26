@@ -40,6 +40,8 @@ final class WindowsTitleBar {
       "    $h = [IntPtr][long]$p[1]",
       "    $s = [long][CosmiStream.Dwm]::GetWindowLongPtr($h, -16) -bor 0x000B0000",
       "    [void][CosmiStream.Dwm]::SetWindowLongPtr($h, -16, [IntPtr]$s)",
+      // 33 = DWMWA_WINDOW_CORNER_PREFERENCE, 2 = round (Windows 11; ignored before)
+      "    $r = 2; [void][CosmiStream.Dwm]::DwmSetWindowAttribute($h, 33, [ref]$r, 4)",
       "    [void][CosmiStream.Dwm]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x37)",
       "    continue",
       "  }",
@@ -88,7 +90,8 @@ final class WindowsTitleBar {
 
   /**
    * An undecorated window (CosmiStream's own title bar, {@link WindowDecorations}) has no minimize box, so Windows
-   * wouldn't minimize it from its taskbar button: give it the minimize / maximize boxes and the system menu.
+   * wouldn't minimize it from its taskbar button: give it the minimize / maximize boxes and the system menu, and on
+   * Windows 11 rounded corners.
    */
   static void allowTaskbarMinimize(Window w) {
     if (!Platform.isWindows()) return;

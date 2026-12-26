@@ -197,6 +197,28 @@ final class WindowDecorations {
       return custom && !fullscreen() && !maximized() && frame.isResizable() ? Theme.s(4) : 0;
     }
 
+    private boolean shaped;
+
+    /**
+     * Rounded corners like Breeze / COSMIC (GNU/Linux, BSD, Hurd: an X shape on the window; Windows 11 rounds the
+     * window itself, see {@link WindowsTitleBar#allowTaskbarMinimize}). Square when maximized or fullscreen.
+     */
+    void updateShape() {
+      if (Platform.isWindows()) return;
+      GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+      boolean can = gc != null
+          && gc.getDevice().isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
+      boolean round = can && !fullscreen() && !maximized();
+      if (round) {
+        double r = Theme.s(10);
+        frame.setShape(new java.awt.geom.RoundRectangle2D.Double(0, 0, frame.getWidth(), frame.getHeight(), r, r));
+        shaped = true;
+      } else if (shaped) {
+        frame.setShape(null);
+        shaped = false;
+      }
+    }
+
     void update() {
       if (bar == null) return;
       boolean show = !fullscreen();
@@ -208,6 +230,7 @@ final class WindowDecorations {
         Border have = root.getBorder();
         if (!(want == null ? have == null : have instanceof EdgeBorder eb && eb.size == e)) root.setBorder(want);
         if (Platform.isWindows() && !maximized()) frame.setMaximizedBounds(usableBounds()); // also for Win+↑
+        updateShape();
       }
       root.revalidate();
       bar.repaint();
@@ -271,8 +294,8 @@ final class WindowDecorations {
   }
 
   /**
-   * The resize edge, painted in the colours of what it borders (the side rail on the left, the main area elsewhere)
-   * with a faint outline, so it reads as the window's edge rather than a frame around it.
+   * The resize edge, in the colours of what it borders: the header colour beside the title bar, the side rail's on
+   * the left and the main area's elsewhere, with a faint outline. It reads as the window's edge, not a frame.
    */
   private static final class EdgeBorder implements Border {
     final int size;
@@ -284,17 +307,21 @@ final class WindowDecorations {
 
     @Override public void paintBorder(Component c, Graphics g, int x, int y, int w, int h) {
       JRootPane root = (JRootPane) c;
-      Color main = mainBackground();
+      int bar = 0;
+      for (Component k : root.getLayeredPane().getComponents()) {
+        if (k instanceof TitleBar t && t.isVisible()) bar = t.getHeight();
+      }
       boolean rail = railWidth(root) > 0;
-      g.setColor(main);
-      g.fillRect(x, y, w, size);
-      g.fillRect(x, y + h - size, w, size);
-      g.fillRect(x + w - size, y, size, h);
-      g.setColor(rail ? railBackground() : main);
+      g.setColor(mainBackground());
+      g.fillRect(x, y, w, h); // the inside is covered by the content; only the edge strip shows
+      g.setColor(rail ? headerBackground() : mainBackground());
       g.fillRect(x, y, size, h);
-      if (rail) g.fillRect(x, y, size + railWidth(root), size); // the rail's colour runs into the top edge too
-      g.setColor(Theme.alpha(Theme.TEXT != null ? Theme.TEXT : Color.WHITE, 26));
-      g.drawRect(x, y, w - 1, h - 1);
+      g.setColor(headerBackground());
+      g.fillRect(x, y, w, size + bar);
+      g.setColor(Theme.alpha(Theme.TEXT != null ? Theme.TEXT : Color.WHITE, 22));
+      int r = Theme.s(10);
+      ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      g.drawRoundRect(x, y, w - 1, h - 1, r, r);
     }
   }
 
@@ -385,8 +412,14 @@ final class WindowDecorations {
     return Theme.BG != null ? Theme.BG : Color.DARK_GRAY;
   }
 
-  static Color railBackground() {
+  /** The title bar's colour: the theme's header / side-rail colour, so the rail and the bar meet as one. */
+  static Color headerBackground() {
     return Theme.SIDEBAR != null ? Theme.SIDEBAR : mainBackground();
+  }
+
+  /** Title and button glyphs: the theme's accent (gold in Cosmic Gold), as Breeze uses the colour scheme's. */
+  static Color accent() {
+    return Theme.GOLD != null ? Theme.GOLD : Theme.TEXT != null ? Theme.TEXT : Color.WHITE;
   }
 
   /** Width of the shell's side rail (the content pane's BorderLayout.WEST), 0 when there's none showing. */
@@ -486,18 +519,18 @@ final class WindowDecorations {
       }
     }
 
-    private int buttonWidth() { return Theme.s(40); }
+    private int buttonWidth() { return Theme.s(30); }
 
     private int buttonAt(Point p) {
       if (!buttons) return -1;
-      int x0 = getWidth() - 3 * buttonWidth() - Theme.s(6);
+      int x0 = getWidth() - buttonsWidth();
       if (p.x < x0 || p.x >= x0 + 3 * buttonWidth() || p.y < 0 || p.y >= getHeight()) return -1;
       return Math.min(CLOSE, (p.x - x0) / buttonWidth());
     }
 
     @Override public Dimension getPreferredSize() {
       // macOS: at least the native title bar's height, so the traffic lights sit inside the bar.
-      int h = Platform.isMac() ? Math.max(28, Theme.s(30)) : Theme.s(36);
+      int h = Platform.isMac() ? Math.max(28, Theme.s(30)) : Theme.s(32);
       return new Dimension(Theme.s(200), h);
     }
 
@@ -509,108 +542,98 @@ final class WindowDecorations {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         int w = getWidth(), h = getHeight();
-        // Continue the window's content upwards: the rail's colour (and its hairline) above the rail, the main
-        // area's colour elsewhere. No separator: the bar is part of the window, not a strip on top of it.
-        int rail = railWidth(c.frame.getRootPane());
-        g.setColor(mainBackground());
+        g.setColor(headerBackground());
         g.fillRect(0, 0, w, h);
-        if (rail > 0) {
-          g.setColor(railBackground());
-          g.fillRect(0, 0, rail, h);
-          g.setColor(Theme.alpha(Theme.TEXT != null ? Theme.TEXT : Color.WHITE, 16));
-          g.fillRect(rail - 1, 0, 1, h);
-        }
 
         boolean active = c.frame.isActive();
-        Color text = active ? Theme.TEXT_MUTED : Theme.TEXT_DIM;
-        if (text == null) text = Color.LIGHT_GRAY;
-        int right = buttons ? w - 3 * buttonWidth() - Theme.s(6) : w;
+        Color accent = accent();
+        Color text = active ? accent : Theme.alpha(accent, 130);
         String title = c.frame.getTitle() == null ? "" : c.frame.getTitle();
-        g.setFont(Theme.font(Font.BOLD, 12f));
+        g.setFont(Theme.font(Font.PLAIN, 13f));
         FontMetrics fm = g.getFontMetrics();
         int baseline = (h - fm.getHeight()) / 2 + fm.getAscent();
 
-        if (Platform.isMac()) {
-          // Centred like a native title, clear of the traffic lights; not over the rail's logo.
-          if (rail == 0) {
-            int tw = fm.stringWidth(title);
-            g.setColor(text);
-            g.drawString(title, Math.max(Theme.s(80), (w - tw) / 2), baseline);
-          }
-        } else if (rail == 0) {
-          // No rail (profile picker, editors): the app's icon and name. With the rail, its logo says it already.
-          int x = Theme.s(14);
+        // Left: the app icon (Breeze's window-menu icon); on macOS the traffic lights are there instead.
+        int left = Platform.isMac() ? Theme.s(80) : Theme.s(12);
+        if (!Platform.isMac()) {
           int icon = Theme.s(16);
           Image img = pickIcon(c.frame.getIconImages(), icon);
           if (img != null) {
-            g.drawImage(img, x, (h - icon) / 2, icon, icon, null);
-            x += icon + Theme.s(8);
+            g.drawImage(img, left, (h - icon) / 2, icon, icon, null);
+            left += icon + Theme.s(10);
           }
-          g.setColor(text);
-          g.clipRect(0, 0, Math.max(0, right), h);
-          g.drawString(title, x, baseline);
-          g.setClip(null);
         }
+        int right = buttons ? w - buttonsWidth() : w - Theme.s(12);
+        // Title centred on the window, kept clear of the icon and the buttons.
+        int tw = fm.stringWidth(title);
+        int tx = Math.max(left, Math.min((w - tw) / 2, right - tw));
+        g.setColor(text);
+        g.clipRect(left, 0, Math.max(0, right - left), h);
+        g.drawString(title, tx, baseline);
+        g.setClip(null);
 
-        if (buttons) paintButtons(g, w, h, active);
+        if (buttons) paintButtons(g, w, h, active, accent);
       } finally {
         g.dispose();
       }
     }
 
-    /** Minimize / maximize / close as the app's own rounded hover pills; close turns red. */
-    private void paintButtons(Graphics2D g, int w, int h, boolean active) {
+    private int buttonsWidth() { return 3 * buttonWidth() + Theme.s(8); }
+
+    /**
+     * Breeze-style buttons: ∨ minimize, ∧ maximize (◇ restore) and close as a filled circle with an ×, in the
+     * accent colour. Hovered: a soft circle behind ∨ / ∧, a red close circle.
+     */
+    private void paintButtons(Graphics2D g, int w, int h, boolean active, Color accent) {
       int bw = buttonWidth();
-      int x0 = w - 3 * bw - Theme.s(6);
-      int pillH = Math.min(h - Theme.s(8), Theme.s(26));
-      int pillW = bw - Theme.s(6);
-      int py = (h - pillH) / 2;
-      int arc = Theme.s(9);
-      int glyph = Theme.s(9);
-      Color base = Theme.TEXT != null ? Theme.TEXT : Color.WHITE;
-      Color idle = active ? Theme.alpha(base, 200) : Theme.alpha(base, 110);
-      g.setStroke(new BasicStroke(Math.max(1.2f, Theme.s(1.35f)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      int x0 = w - buttonsWidth();
+      int d = Theme.s(20);              // hover circle / close circle
+      int a = Theme.s(4);               // half a glyph
+      Color fg = active ? accent : Theme.alpha(accent, 130);
+      g.setStroke(new BasicStroke(Math.max(1.5f, Theme.s(1.6f)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       for (int i = MIN; i <= CLOSE; i++) {
-        int x = x0 + i * bw;
+        int cx = x0 + i * bw + bw / 2, cy = h / 2;
         boolean hot = hover == i || pressed == i;
-        Color fg = idle;
-        if (hot) {
-          if (i == CLOSE) {
-            g.setColor(pressed == i ? Theme.DANGER.darker() : Theme.DANGER);
-            fg = Color.WHITE;
-          } else {
-            g.setColor(Theme.alpha(base, pressed == i ? 46 : 26));
-            fg = base;
-          }
-          g.fillRoundRect(x + (bw - pillW) / 2, py, pillW, pillH, arc, arc);
+        Color glyph = fg;
+        if (i == CLOSE) {
+          g.setColor(hot ? (pressed == i ? Theme.DANGER.darker() : Theme.DANGER) : fg);
+          g.fillOval(cx - d / 2, cy - d / 2, d, d);
+          glyph = hot ? Color.WHITE : headerBackground();
+        } else if (hot) {
+          g.setColor(Theme.alpha(accent, pressed == i ? 70 : 42));
+          g.fillOval(cx - d / 2, cy - d / 2, d, d);
         }
-        g.setColor(fg);
-        int cx = x + bw / 2, cy = h / 2;
-        int a = glyph / 2;
+        g.setColor(glyph);
+        Path2D p = new Path2D.Float();
         switch (i) {
-          case MIN -> g.drawLine(cx - a, cy, cx + a, cy);
+          case MIN -> { // ∨
+            p.moveTo(cx - a, cy - a / 2f);
+            p.lineTo(cx, cy + a / 2f);
+            p.lineTo(cx + a, cy - a / 2f);
+          }
           case MAX -> {
-            int r = Math.max(2, Theme.s(2));
-            if (c.maximized()) { // restore: a rounded square with a second one behind it
-              int o = Math.max(2, glyph / 4);
-              g.drawRoundRect(cx - a, cy - a + o, glyph - o, glyph - o, r, r);
-              Path2D back = new Path2D.Float();
-              back.moveTo(cx - a + o, cy - a + o);
-              back.lineTo(cx - a + o, cy - a);
-              back.lineTo(cx + a, cy - a);
-              back.lineTo(cx + a, cy + a - o);
-              back.lineTo(cx + a - o, cy + a - o);
-              g.draw(back);
-            } else {
-              g.drawRoundRect(cx - a, cy - a, glyph, glyph, r, r);
+            if (c.maximized()) { // ◇ restore
+              p.moveTo(cx, cy - a);
+              p.lineTo(cx + a, cy);
+              p.lineTo(cx, cy + a);
+              p.lineTo(cx - a, cy);
+              p.closePath();
+            } else { // ∧
+              p.moveTo(cx - a, cy + a / 2f);
+              p.lineTo(cx, cy - a / 2f);
+              p.lineTo(cx + a, cy + a / 2f);
             }
           }
-          case CLOSE -> {
-            g.drawLine(cx - a, cy - a, cx + a, cy + a);
-            g.drawLine(cx - a, cy + a, cx + a, cy - a);
+          case CLOSE -> { // ×
+            float k = a * 0.85f;
+            p.moveTo(cx - k, cy - k);
+            p.lineTo(cx + k, cy + k);
+            p.moveTo(cx - k, cy + k);
+            p.lineTo(cx + k, cy - k);
           }
           default -> { }
         }
+        g.draw(p);
       }
     }
 
