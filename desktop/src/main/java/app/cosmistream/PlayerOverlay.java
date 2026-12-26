@@ -4582,11 +4582,12 @@ final class PlayerOverlay extends JPanel {
         return;
       }
       if (area.isEmpty()) {
-        // The controls faded out: keep the window mapped with an empty shape (invisible, clicks go through) rather
-        // than hiding it, or the window manager plays its open / close animation every time the controls fade.
+        // The controls faded out: keep the window mapped rather than hiding it, or the window manager plays its open
+        // / close animation every time the controls fade. Not with an empty shape: AWT takes an empty region as "no
+        // shape", i.e. the whole (black) window, which covered the video. One pixel in the corner stays instead.
         if (win.isVisible()) {
           try {
-            win.setShape(area);
+            win.setShape(new Rectangle(0, 0, 1, 1));
           } catch (RuntimeException ex) {
             win.setVisible(false);
           }
