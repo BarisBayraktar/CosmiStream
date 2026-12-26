@@ -39,6 +39,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - [Building from source](#building-from-source)
 - [Self-hosted notifier](#self-hosted-notifier-new-episodes--releases)
 - [Automated builds and releases](#automated-builds-and-releases)
+- [Testing status](#testing-status)
 - [Project layout and further docs](#project-layout-and-further-docs)
 - [AI Disclosure](#ai-disclosure)
 - [License](#license)
@@ -76,6 +77,10 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   backgrounds (astro & cinema, sci-fi, comic) tinted to your theme, 10 themes plus custom JSON themes,
   a custom theme-aware file picker on desktop and as an automatic fallback on Android / Android TV devices
   without a system file picker, interface zoom and text size, backup and restore.
+- **At home on the desktop:** a title bar drawn in the app's theme (Breeze-style: centred title, ∨ ∧ and a close
+  circle, rounded corners) on Windows, and optionally on GNU/Linux, BSD and GNU/Hurd; on macOS a themed title bar
+  with the native traffic lights. Menus (**File**, **Go**, **View**, **Help**) in the desktop's global menu: Plasma's
+  panel on X11 and Wayland, Unity-style panels, and the macOS menu bar.
 - **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
   On GNU/Linux, CloudStream and Kodi add-ons run in a sandbox without access to your home folder, and desktop
   updates are only installed when their release signature verifies (see [Security](#security)).
@@ -139,12 +144,13 @@ socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
 
 ### macOS (experimental)
 
-The `.dmg` is built for Apple Silicon and includes Java and yt-dlp. Install mpv with Homebrew
+There are two `.dmg`s: `…-macos-arm64.dmg` for Apple Silicon and `…-macos-x86_64.dmg` for Intel Macs, both for
+macOS 11 or later, both with Java and yt-dlp included and with torrent streaming (upstream libtorrent4j ships an
+Apple Silicon library only; the Intel one is built from the same source in CI). Install mpv with Homebrew
 (`brew install mpv`) or MacPorts. mpv plays in its own window, with the CosmiStream controls working as a remote.
 Drag CosmiStream into *Applications*. The app is ad-hoc signed, not notarized: the first time, right-click it in
-Finder and choose *Open*. Torrent
-streaming needs Apple Silicon (libtorrent4j has no Intel macOS build). Settings live in
-`~/Library/Application Support/CosmiStream`.
+Finder and choose *Open*. CosmiStream's menus are in the menu bar at the top of the screen. Updates download the
+`.dmg` for your Mac's CPU. Settings live in `~/Library/Application Support/CosmiStream`.
 
 ### BSD and GNU/Hurd (experimental)
 
@@ -461,7 +467,7 @@ Settings has a profile header, a **Search settings** box (Enter opens the first 
 
 | Group | Section | What it holds |
 | --- | --- | --- |
-| Preferences | **Interface** | App language (auto-detected from device across 14 languages), UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), privacy |
+| Preferences | **Interface** | App language (auto-detected from device across 14 languages), UI Mode (Desktop / TV 10-foot), interface zoom, text size, navigation layout (side rail / top bar), CosmiStream title bar (GNU/Linux, BSD, GNU/Hurd; after a restart), privacy |
 | | **Player** | Video player choice and window (X11/XWayland embedded, Native Wayland HDR/VRR, or separate window), Playback toggles (surround sound, hardware decoding, pause on minimize), Desktop app options, skip segments (intro/recap/credits), Up Next countdown, HDR policy, controls style, GLSL upscaling shaders and VapourSynth (`.vpy`) |
 | | **Streaming** | Cache size, libtorrent peer profile (Default / Soft / Fast / Ultra Fast / Custom), router port mapping, transcode profile and a status check for Stremio streaming servers |
 | | **Subtitles** | Preferred languages, auto-load, subtitle sources |
@@ -725,6 +731,45 @@ Tags with a `-suffix` (for example `v0.2.0-beta.1`) become pre-releases. Everyth
 only, and the jobs skip themselves if CodeFloe's Actions pick up the workflow. The mirror step needs a
 `CODEFLOE_TOKEN` secret (CodeFloe access token with repository write scope) and refuses to publish when the
 release-signing secrets are missing, so debug-signed APKs never reach CodeFloe.
+
+## Testing status
+
+What is checked, and how, as of the changes after 0.6.9 (not yet released). "Experimental" in
+[Installation](#installation) means a platform is built and checked by CI but has had little use on real devices.
+
+**Checked by CI on every push** (GitHub Actions, [`build.yml`](.github/workflows/build.yml)):
+
+| Package | Automatic checks |
+|---|---|
+| Android and Android TV APKs | core unit tests (`:core:jvmTest`), release build with R8 |
+| GNU/Linux AppImage and Flatpak | core unit tests, build |
+| Windows `.msi` and `.zip` | build only (no start-up check yet) |
+| macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report; the bundled libtorrent4j library loads and a torrent session runs for 15 s |
+| Intel macOS libtorrent4j library | built from libtorrent4j's v2.1.0-35 source; exported JNI functions compared with upstream's, native and Java smoke tests, linked against system libraries only |
+| Samsung Tizen / LG webOS app | JavaScript check |
+| Self-hosted notifier | unit tests |
+| FreeBSD / GNU/Hurd torrent libraries (release tags) | built in VMs; native smoke test, Java smoke test on FreeBSD |
+| Releases | `SHA256SUMS` signed and the signature verified against the apps' update key |
+
+**Tried by hand:**
+
+- GNU/Linux, KDE Plasma on X11: the desktop app, including the app's own title bar and the global menu in Plasma's
+  panel (December 2026).
+
+**Not tested yet:**
+
+- The Intel macOS `.dmg` on a Mac (its first CI build is the next one; see the VM below).
+- The global menu on Wayland and in the macOS menu bar.
+- The app's title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners) and the themed
+  title bar on macOS.
+
+**Testing the Intel macOS app without a Mac.** `packaging/macos-vm-qemu.sh` runs macOS Ventura in QEMU/KVM with
+OpenCore (the [OSX-KVM](https://github.com/kholia/OSX-KVM) setup, pinned): it downloads Ventura's recovery image
+from Apple, creates the disk and boots the installer (`--no-installer` afterwards, `--delete` to remove it). It
+needs an Intel CPU with VT-x, KVM with `ignore_msrs=1` (the script prints the command) and, for a window, QEMU's GTK
+or SDL backend (on Arch `qemu-ui-gtk`; without one the screen is on VNC at `localhost:5900`).
+`packaging/macos-vm.sh` does the same in VirtualBox, but Ventura's recovery doesn't see VirtualBox's keyboard on
+every host. Apple's licence allows macOS VMs only on Apple hardware.
 
 ## Project layout and further docs
 
