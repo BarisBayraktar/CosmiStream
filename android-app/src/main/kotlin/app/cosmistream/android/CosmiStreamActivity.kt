@@ -239,6 +239,14 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private enum class Tab { HOME, EXPLORE, LIVE_TV, LIBRARY, SETTINGS }
 
+    /**
+     * A 32-bit process (armeabi-v7a, as on many Allwinner / Amlogic TV boxes even with a 64-bit CPU) or a small Java
+     * heap: source searches run fewer add-ons and plugins at once there, since every CloudStream plugin's code and
+     * each search's parsing share that one small address space and heap. Decided before any context exists.
+     */
+    private val lowMemoryProcess: Boolean =
+        !android.os.Process.is64Bit() || Runtime.getRuntime().maxMemory() < 320L * 1024 * 1024
+
     private val executor = Executors.newSingleThreadExecutor()
     /**
      * Serialises torrent engine start/shutdown (so an old stream's cleanup can't delete the next stream's
@@ -250,12 +258,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Bounded pool for Kodi stream resolution dialogs (never starves [netExecutor]). */
     private val kodiResolveExecutor = Executors.newFixedThreadPool(2)
     /** Bounded pool for Details CloudStream & Kodi background searches (cancellable on episode switch/exit). */
-    private val pluginSearchExecutor = Executors.newFixedThreadPool(6)
+    private val pluginSearchExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 2 else 6)
     /**
      * Stremio add-on stream lookups: one request per add-on, all at once (network wait, not CPU). They used to queue
      * one by one on the single-threaded [executor], so every extra add-on added its whole response time.
      */
-    private val addonStreamExecutor = Executors.newFixedThreadPool(12) { r -> Thread(r, "cosmistream-addon-streams").apply { isDaemon = true } }
+    private val addonStreamExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 4 else 12) { r ->
+        Thread(r, "cosmistream-addon-streams").apply { isDaemon = true }
+    }
     private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(3)
