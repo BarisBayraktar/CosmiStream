@@ -64,10 +64,19 @@ if [ "${SLOW_CORES:-0}" = 1 ] && [ -r /sys/devices/cpu_atom/cpus ] && command -v
   pin=(taskset -c "$(cat /sys/devices/cpu_atom/cpus)")
   echo "Running on the E-cores $(cat /sys/devices/cpu_atom/cpus) (slower, closer to a Cortex-A53)."
 fi
-"${pin[@]}" emulator -avd "$AVD" -no-snapshot-save -no-boot-anim >/dev/null 2>&1 &
-echo "Starting the emulator…"
-adb wait-for-device
-until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+LOG="${TMPDIR:-/tmp}/cosmistream-h618-emulator.log"
+"${pin[@]}" emulator -avd "$AVD" -no-snapshot-save -no-boot-anim >"$LOG" 2>&1 &
+EMU=$!
+echo "Starting the emulator (first boot takes a few minutes; its output: $LOG)…"
+# Wait for the boot, but stop with the emulator's own error if it exits instead.
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  if ! kill -0 "$EMU" 2>/dev/null; then
+    echo "The emulator exited. Its last lines:" >&2
+    tail -n 25 "$LOG" >&2
+    exit 1
+  fi
+  sleep 3
+done
 echo "Booted: heap $(adb shell getprop dalvik.vm.heapsize | tr -d '\r'), ABIs $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')."
 
 PKG=app.cosmistream.android.tv
