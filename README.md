@@ -753,15 +753,17 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 
 **Tried by hand:**
 
-- GNU/Linux, KDE Plasma on X11: the desktop app, including the app's own title bar and the global menu in Plasma's
-  panel (December 2026).
+- GNU/Linux (KDE Plasma on X11): the AppImage and the Flatpak, including the app's own title bar and the global
+  menu in Plasma's panel.
+- Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
+- Windows: in a virtual machine.
 
 **Not tested yet:**
 
 - The Intel macOS `.dmg` on a Mac (its first CI build is the next one; see the VM below).
 - The global menu on Wayland and in the macOS menu bar.
-- The app's title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners) and the themed
-  title bar on macOS.
+- The app's new title bar on Windows (taskbar minimize, Win+arrow keys, Windows 11's rounded corners) and the
+  themed title bar on macOS.
 
 **Testing the Intel macOS app without a Mac.** `packaging/macos-vm-qemu.sh` runs macOS Ventura in QEMU/KVM with
 OpenCore (the [OSX-KVM](https://github.com/kholia/OSX-KVM) setup, pinned): it downloads Ventura's recovery image
