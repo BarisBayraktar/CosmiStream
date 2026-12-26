@@ -62,14 +62,18 @@ adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 echo "Booted: heap $(adb shell getprop dalvik.vm.heapsize | tr -d '\r'), ABIs $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')."
 
+PKG=app.cosmistream.android.tv
 if [ -n "$APK" ]; then
   adb install -r "$APK"
-  adb shell monkey -p app.cosmistream.android.tv -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1 || true
+  # Debug builds are app.cosmistream.android.tv.debug: read the package from the APK.
+  aapt="$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -n 1)"
+  [ -n "$aapt" ] && PKG="$("$aapt" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+  adb shell monkey -p "$PKG" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1 || true
 fi
 cat <<EOF
 
 The emulator is running. The TV remote is the keyboard: arrows, Enter, Esc (back).
 Crash details:   adb logcat -b crash -d
-Memory of the app: adb shell dumpsys meminfo app.cosmistream.android.tv | head -30
+Memory of the app: adb shell dumpsys meminfo $PKG | head -30
 The app also shows its own crash report on the next start (Share / Copy).
 EOF
