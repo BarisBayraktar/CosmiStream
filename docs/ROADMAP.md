@@ -1,8 +1,8 @@
 # Roadmap
 
-Status as of 0.6.9 (December 2026). The [README](../README.md) describes everything in detail.
+Status as of 0.7 (December 2026). The [README](../README.md) describes everything in detail.
 
-## Shipped (0.1 – 0.6.9)
+## Shipped (0.1 – 0.7)
 - **Apps:** desktop (GNU/Linux, Windows, macOS, BSD, GNU/Hurd; CosmiStream Libre), Android, CosmiStream TV
   (Android TV), and a Samsung Tizen / LG webOS app.
 - **Sources:** Stremio-compatible add-ons with an add-on Marketplace and Home catalog rows, CloudStream `.cs3`

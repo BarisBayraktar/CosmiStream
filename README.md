@@ -154,7 +154,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **Sync & Trackers:** unified **Settings → Trackers** combining Trakt (scrobbling, full watch history right
   in Library, two-way watchlist and Up next) with FOSS self-hosted trackers (**MediaTracker**, **Ryot**,
   **Yamtrack**, **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**,
-  **MDBList**), **AniList / MyAnimeList** anime list progress (desktop); per-title watched badges and a release
+  **MDBList**), **AniList / MyAnimeList** anime list progress; per-title watched badges and a release
   Calendar for followed series.
 - **10-foot Cinema TV UI (Android TV, Samsung / LG & PC):** cinema layout with a left icon rail on Android TV and
   a top bar on Samsung / LG (**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**,
@@ -424,6 +424,10 @@ which picks the APK of the app and processor it runs on; Samsung / LG TV updates
 A title page shows the logo, year, runtime, age rating, IMDb rating, genres, synopsis and cast, plus seasons and
 episodes for series (with watched and progress badges). The stream panel lists what your add-ons, torrents and
 Jellyfin return for the title or episode; press **D** on a focused stream (or the download button) to download it.
+A title's streams are kept for half an hour, also on disk, and CloudStream plugin results for 15 minutes, so
+reopening a title (or coming back from the player) shows them at once instead of asking every source again.
+Add-on entries that are lists of titles (such as Based On's *Books* or *Comics*) open as a poster grid of those
+titles, each opening its own page.
 If you have uploaded Kodi add-on or repository ZIPs, they appear at the top of the Sources panel under
 **Kodi Add-ons** and open right inside CosmiStream (browse repositories, install plugins & Python dependencies,
 navigate folders, and play resolved streams directly in CosmiStream's built-in mpv player).
@@ -495,10 +499,14 @@ can be hidden. In the player, live streams support timeshift (*GO LIVE* / **L**)
   `catchup-source` / `catchup-days` attributes (default, append, shift and Flussonic modes) and for Xtream Codes
   channels the provider archives.
 - **Recording** (desktop and Android phones / tablets):
-  - **Record** on the programme on now and on upcoming ones in a channel's schedule (scheduled ones start and stop
-    by themselves while the app runs), plus **Record** in the desktop live player.
+  - **Record** in the desktop live player and in each channel's schedule (**Record…** on phones) offers: the
+    programme on now (until it ends), the next one, 30 minutes, 1 or 2 hours, until you stop it (at most 6 hours),
+    or **Schedule…** a start time and length of your own. Scheduled recordings start and stop by themselves while the
+    app runs.
   - **Save** downloads a catch-up programme from the archive.
-  - **Recordings** lists them with Stop and Play.
+  - **Recordings** (in the Live TV header on desktop, a tile among the sources on phones) lists the running, the
+    scheduled and the saved ones, also from earlier sessions, with Stop, Play and (desktop) Delete. While something
+    records, the desktop button shows a red **● REC** count.
   - Plain streams are copied as they come; HLS is followed from its best quality, with AES-128 decrypted.
   - Files go to `Videos/CosmiStream/Recordings` on desktop and `Movies/CosmiStream` on Android 10+.
   - The Android TV app has no recording: in testing on an H618-class box it made scrolling stutter. TV keeps
@@ -581,7 +589,7 @@ history merges straight into Library and playback scrobbles to every connected t
 - **Cloud Trackers:** **Letterboxd** (public diary RSS sync by username + CSV import for `watched.csv`,
   `diary.csv` and `watchlist.csv` on desktop), **Simkl** (PIN OAuth / token, movies, TV & anime history,
   watchlist & scrobbling) and **MDBList** (personal API key, watched history & watchlist sync).
-- **Anime: AniList and MyAnimeList** (desktop): sign in from **Settings → Trackers → Anime**. The browser
+- **Anime: AniList and MyAnimeList:** sign in from **Settings → Trackers → Anime**. The browser
   comes back to CosmiStream, or you paste the address it shows. When you've watched 80 % of an anime episode
   or film, its progress on your list goes up (never down), and the last episode marks it completed. CosmiStream
   finds the right entry by looking up the title's IMDb id in the open [ARM](https://arm.haglund.dev) mapping.
@@ -707,8 +715,8 @@ updater only ever installs the TV APK for the box's own processor. What it does 
 - **Light on weak boxes:** a leanback Home whose rows build only the cards on screen, 16-bit artwork, no banner
   animations or timed backdrop swaps, playback buffers sized to the box's RAM, mpv started only when a video needs it
   and shut down off the UI thread (no freeze when leaving a video or the app), and YouTube formats limited to what
-  the box decodes in hardware (H.264 on boxes without VP9 / AV1). Downloads work as in the phone app: yt-dlp with
-  FFmpeg, so YouTube gets its full qualities.
+  the box decodes in hardware (H.264 on boxes without VP9 / AV1). The TV app has no downloads and no Live TV
+  recording (both are phone / tablet features); catch-up watching works.
 - **YouTube in the main player:** YouTube videos, trailers and YouTube live channels open in CosmiStream's own
   player, with resume and SponsorBlock.
 - **Launcher channels that keep up:** Popular / Upcoming / Library channels, and a **Live TV** channel of your starred
@@ -864,7 +872,7 @@ release-signing secrets are missing, so debug-signed APKs never reach CodeFloe.
 
 ## Testing status
 
-What is checked, and how, as of the changes after 0.6.9 (not yet released). "Experimental" in
+What is checked, and how, as of 0.7. "Experimental" in
 [Installation](#installation) means a platform is built and checked by CI but has had little use on real devices.
 
 **Checked by CI on every push** (GitHub Actions, [`build.yml`](.github/workflows/build.yml)):
@@ -885,7 +893,8 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 
 - GNU/Linux (KDE Plasma on X11 and Wayland): the AppImage and the Flatpak, including the app's own title bar and
   the global menu in Plasma's panel.
-- Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
+- Android: the APKs on a phone, a tablet, an Android TV box (Allwinner H618: works well, at times a little slow) and
+  in a virtual machine.
 - Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet), including the app's own title
   bar.
 - Samsung Tizen / LG webOS app: as a web page in a desktop browser.
@@ -898,8 +907,8 @@ and [open an issue](https://codefloe.com/BarisBayraktar/CosmiStream/issues) with
 - macOS by hand: the Apple Silicon `.dmg` and the Intel `.dmg` beyond CI's start-up check (the macOS VM below
   never got through Ventura's install, so it is set aside for now).
 - Windows: the portable `.zip` (CI only builds it; there is no start-up check yet).
-- CosmiStream TV on more boxes and TVs: how smooth it is on an Allwinner H618 box and on a Sony Android TV (send the
-  `CosmiFrames` lines from Settings → About → App log; they say which rendering profile the device got).
+- CosmiStream TV on more boxes and TVs, such as a Sony Android TV (send the `CosmiFrames` lines from Settings →
+  About → App log; they say which rendering profile the device got).
 
 **Testing CosmiStream TV like a low-end TV box.** `packaging/android-tv-emulator.sh [app.apk]` creates and starts an
 Android TV 12 emulator shaped like an Allwinner H618 box (4 cores, 4 GB RAM, a 384 MB Java heap, a 32-bit-only
