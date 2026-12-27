@@ -203,6 +203,23 @@ final class LiveTv {
     headRight.add(Box.createHorizontalStrut(4));
     headRight.add(radioBtn);
     headRight.add(xtreamHeadBtn);
+    // Recordings, on every source: while something records (or waits for its time) "● REC 1" in red.
+    Theme.PillButton recordingsBtn = new Theme.PillButton("Recordings", Theme.PillButton.Style.OUTLINE).compact()
+        .withIcon(Theme.Icon.FILE_VIDEO);
+    recordingsBtn.setToolTipText("Recordings: running, scheduled and saved");
+    recordingsBtn.addActionListener(e -> openRecordingsDialog());
+    javax.swing.Timer recTick = new javax.swing.Timer(2000, e -> {
+      long rec = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.RECORDING).count();
+      long waiting = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.WAITING).count();
+      String label = rec > 0 ? "\u25CF REC " + rec : waiting > 0 ? "Recordings \u00B7 " + waiting + " scheduled" : "Recordings";
+      if (!label.equals(recordingsBtn.getText())) {
+        recordingsBtn.setText(label);
+        recordingsBtn.setForeground(rec > 0 ? new Color(0xE5, 0x39, 0x35) : Theme.TEXT);
+        recordingsBtn.revalidate();
+      }
+    });
+    recTick.start();
+    headRight.add(recordingsBtn);
     headRight.add(epgSetupBtn);
     headRight.add(addBtn);
 
@@ -690,22 +707,6 @@ final class LiveTv {
     stalkerBtn.addActionListener(e -> openStalkerDialog(m3uField));
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(stalkerBtn);
-    Theme.PillButton recordingsBtn = new Theme.PillButton("Recordings", Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.FILE_VIDEO);
-    recordingsBtn.addActionListener(e -> openRecordingsDialog());
-    contextBar.add(Box.createHorizontalStrut(10));
-    contextBar.add(recordingsBtn);
-    // While something records (or waits for its time): "● REC 1" in red on the button.
-    javax.swing.Timer recTick = new javax.swing.Timer(2000, e -> {
-      long rec = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.RECORDING).count();
-      long waiting = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.WAITING).count();
-      String label = rec > 0 ? "\u25CF REC " + rec : waiting > 0 ? "Recordings \u00B7 " + waiting + " scheduled" : "Recordings";
-      if (!label.equals(recordingsBtn.getText())) {
-        recordingsBtn.setText(label);
-        recordingsBtn.setForeground(rec > 0 ? new Color(0xE5, 0x39, 0x35) : Theme.TEXT);
-        recordingsBtn.revalidate();
-      }
-    });
-    recTick.start();
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
   }
@@ -806,46 +807,90 @@ final class LiveTv {
    * (at most 6 h), or a time and length of one's own (Schedule…).
    */
   private void showRecordMenu(Channel c, Component anchor, Consumer<Recorder.Job> started) {
-    JPopupMenu menu = new JPopupMenu();
+    List<Object[]> items = new ArrayList<>(); // {label, action}; null = divider
     long now = System.currentTimeMillis();
     XmltvEpg.NowNext nn = epgGuide.isEmpty() ? null : epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now);
     if (nn != null && nn.now() != null) {
       XmltvEpg.Programme p = nn.now();
-      JMenuItem prog = new JMenuItem("This programme: " + p.title() + "  (until " + hm(p.stopMs()) + ")");
-      prog.addActionListener(e -> started.accept(record(c, c.name() + " - " + p.title(), System.currentTimeMillis(),
-          p.stopMs() + 120_000, null)));
-      menu.add(prog);
+      items.add(new Object[]{I18n.display("This programme: " + p.title() + "  (until " + hm(p.stopMs()) + ")"),
+          (Runnable) () -> started.accept(record(c, c.name() + " - " + p.title(), System.currentTimeMillis(), p.stopMs() + 120_000, null))});
       if (nn.next() != null) {
         XmltvEpg.Programme n = nn.next();
-        JMenuItem next = new JMenuItem("Next: " + n.title() + "  (" + hm(n.startMs()) + "\u2013" + hm(n.stopMs()) + ")");
-        next.addActionListener(e -> started.accept(record(c, c.name() + " - " + n.title(),
-            Math.max(System.currentTimeMillis(), n.startMs() - 60_000), n.stopMs() + 120_000, null)));
-        menu.add(next);
+        items.add(new Object[]{I18n.display("Next: " + n.title() + "  (" + hm(n.startMs()) + "\u2013" + hm(n.stopMs()) + ")"),
+            (Runnable) () -> started.accept(record(c, c.name() + " - " + n.title(),
+                Math.max(System.currentTimeMillis(), n.startMs() - 60_000), n.stopMs() + 120_000, null))});
       }
-      menu.addSeparator();
+      items.add(null);
     }
     for (int minutes : new int[]{30, 60, 120}) {
-      JMenuItem it = new JMenuItem(minutes < 60 ? minutes + " minutes" : (minutes / 60) + (minutes == 60 ? " hour" : " hours"));
-      it.addActionListener(e -> {
+      String label = minutes < 60 ? minutes + " minutes" : (minutes / 60) + (minutes == 60 ? " hour" : " hours");
+      items.add(new Object[]{I18n.display(label), (Runnable) () -> {
         long t = System.currentTimeMillis();
         started.accept(record(c, c.name() + " " + hm(t), t, t + minutes * 60_000L, null));
-      });
-      menu.add(it);
+      }});
     }
-    JMenuItem open = new JMenuItem("Until I stop it (at most 6 hours)");
-    open.addActionListener(e -> {
+    items.add(new Object[]{I18n.display("Until I stop it (at most 6 hours)"), (Runnable) () -> {
       long t = System.currentTimeMillis();
       started.accept(record(c, c.name() + " " + hm(t), t, t + 6 * 3_600_000L, null));
-    });
-    menu.add(open);
-    menu.addSeparator();
-    JMenuItem sched = new JMenuItem("Schedule\u2026");
-    sched.addActionListener(e -> openScheduleRecordingDialog(c, anchor, started));
-    menu.add(sched);
-    JMenuItem list = new JMenuItem("Recordings\u2026");
-    list.addActionListener(e -> openRecordingsDialog());
-    menu.add(list);
-    menu.show(anchor, 0, anchor.getHeight());
+    }});
+    items.add(null);
+    items.add(new Object[]{I18n.display("Schedule\u2026"), (Runnable) () -> openScheduleRecordingDialog(c, anchor, started)});
+    items.add(new Object[]{I18n.display("Recordings\u2026"), (Runnable) this::openRecordingsDialog});
+    styledMenu(I18n.display("Record"), items).show(anchor, 0, anchor.getHeight() + Theme.s(4));
+  }
+
+  /** A popup in the app's style (a rounded card, rows that light up under the pointer) instead of Swing's default. */
+  private static JPopupMenu styledMenu(String heading, List<Object[]> items) {
+    JPopupMenu popup = new JPopupMenu();
+    popup.setBorder(BorderFactory.createEmptyBorder());
+    popup.setBackground(Theme.SURFACE);
+    Theme.RoundedPanel card = new Theme.RoundedPanel(16, Theme.SURFACE);
+    card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+    card.setBorder(Theme.pad(8, 8, 8, 8));
+    JLabel head = new JLabel(heading.toUpperCase(java.util.Locale.ROOT));
+    head.setFont(Theme.tracked(Font.BOLD, 11f, 0.12f));
+    head.setForeground(Theme.TEXT_MUTED);
+    head.setBorder(Theme.pad(4, 10, 6, 0));
+    head.setAlignmentX(Component.LEFT_ALIGNMENT);
+    card.add(head);
+    for (Object[] it : items) {
+      if (it == null) {
+        JPanel line = new JPanel() {
+          @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, Theme.s(9)); }
+          @Override public Dimension getPreferredSize() { return new Dimension(Theme.s(10), Theme.s(9)); }
+          @Override protected void paintComponent(Graphics g) {
+            g.setColor(Theme.alpha(Theme.TEXT, 28));
+            g.fillRect(Theme.s(10), getHeight() / 2, getWidth() - Theme.s(20), 1);
+          }
+        };
+        line.setOpaque(false);
+        line.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.add(line);
+        continue;
+      }
+      Theme.RoundedPanel row = new Theme.RoundedPanel(10, new Color(0, 0, 0, 0));
+      row.setLayout(new BorderLayout());
+      row.setBorder(Theme.pad(8, 10, 8, 14));
+      row.setAlignmentX(Component.LEFT_ALIGNMENT);
+      row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
+      JLabel l = new JLabel((String) it[0]);
+      l.setFont(Theme.font(Font.BOLD, 13.5f));
+      l.setForeground(Theme.TEXT);
+      row.add(l, BorderLayout.CENTER);
+      row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      Runnable action = (Runnable) it[1];
+      row.addMouseListener(new java.awt.event.MouseAdapter() {
+        @Override public void mouseEntered(java.awt.event.MouseEvent e) { row.setColors(Theme.SURFACE_ALT, Theme.SURFACE_ALT, null); row.repaint(); }
+        @Override public void mouseExited(java.awt.event.MouseEvent e) { row.setColors(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), null); row.repaint(); }
+        @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+          popup.setVisible(false);
+          SwingUtilities.invokeLater(action);
+        }
+      });
+      card.add(row);
+    }
+    popup.add(card);
+    return popup;
   }
 
   /** A timer of one's own: start date and time, and length. */
@@ -977,7 +1022,7 @@ final class LiveTv {
           java.nio.file.Path f = j.file;
           play.addActionListener(e -> {
             dlg.dispose();
-            app.playInApp(j.title, "Recording", new PlayerOverlay.Source(f.toUri().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+            app.playInApp(j.title, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
           });
           row.add(play, BorderLayout.EAST);
         }
@@ -1016,7 +1061,7 @@ final class LiveTv {
         Theme.PillButton play = new Theme.PillButton("Play", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLAY);
         play.addActionListener(e -> {
           dlg.dispose();
-          app.playInApp(name, "Recording", new PlayerOverlay.Source(f.toUri().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+          app.playInApp(name, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
         });
         Theme.PillButton del = new Theme.PillButton("Delete", Theme.PillButton.Style.SUBTLE).compact().withIcon(Theme.Icon.TRASH);
         del.addActionListener(e -> {

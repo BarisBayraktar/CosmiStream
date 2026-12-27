@@ -9349,7 +9349,9 @@ public final class CosmiStream {
       playTorrent(title, magnet, ctx);
       return;
     }
-    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/"))) {
+    // A local file (a recording, a download) by its path: also C:\\… on Windows.
+    boolean localFile = url != null && !url.isBlank() && !url.contains("://") && new java.io.File(url).isFile();
+    if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/") || localFile)) {
       if (torrent != null) torrent.close();
       JOptionPane.showMessageDialog(frame, "There is no playable stream URL for \"" + title + "\".",
           "CosmiStream", JOptionPane.WARNING_MESSAGE);
