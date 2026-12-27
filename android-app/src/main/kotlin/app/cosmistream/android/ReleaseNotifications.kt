@@ -388,7 +388,10 @@ internal object ReleaseNotifications {
             }.onFailure { Log.w(TAG, "UnifiedPush re-register failed: ${LogRedact.err(it)}") }
         }
         if (isPushConfigured(app) && p.getString(KEY_ENDPOINT, null) != null) scheduleSync(app, SYNC_DEBOUNCE_MS)
-        applyMode(app)
+        // Do not initialize WorkManager on an ordinary app launch when release notifications have never been
+        // configured. Setting/follow changes still call applyMode() directly, so disabling the feature cancels an
+        // existing periodic job at the time it is disabled.
+        if (isEnabled(app) || isPushConfigured(app) || endpoint(app) != null) applyMode(app)
     }
 
     /**
