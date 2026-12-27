@@ -676,6 +676,12 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer = FrameLayout(this)
         setContentView(rootContainer)
+        // Every screen paints its own opaque background: the window's black under it was one more full-screen layer
+        // per frame (2x overdraw everywhere), which a TV box's GPU feels. Back to black for see-through screens.
+        rootContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) = updateWindowBackground()
+            override fun onChildViewRemoved(parent: View?, child: View?) = updateWindowBackground()
+        })
         setUpRadioBar()
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -1866,6 +1872,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val pad = dp(28)
                 focusedView.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, focusedView.width + pad, focusedView.height + pad), false)
             }
+            // Lifted above its neighbours, but without a shadow: the GPU would draw one under the whole card on
+            // every frame of the pop (the look is pop-only, and a box's Mali GPU pays for each layer).
+            if (Build.VERSION.SDK_INT >= 28 && view.outlineSpotShadowColor != Color.TRANSPARENT) {
+                view.outlineSpotShadowColor = Color.TRANSPARENT
+                view.outlineAmbientShadowColor = Color.TRANSPARENT
+            }
             view.translationZ = if (hasFocus) dpf(1f) else 0f
             if (lift != 1f) {
                 view.animate()
@@ -1913,6 +1925,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         return false
     }
 
+    private var windowBgCovered: Boolean? = null
+
+    private fun updateWindowBackground() {
+        val covered = (0 until rootContainer.childCount).any { i ->
+            val c = rootContainer.getChildAt(i)
+            val bg = c.background
+            c.visibility == View.VISIBLE && bg is android.graphics.drawable.ColorDrawable && Color.alpha(bg.color) == 255 &&
+                c.layoutParams?.width == ViewGroup.LayoutParams.MATCH_PARENT && c.layoutParams?.height == ViewGroup.LayoutParams.MATCH_PARENT
+        }
+        if (covered == windowBgCovered) return
+        windowBgCovered = covered
+        window.setBackgroundDrawable(if (covered) null else android.graphics.drawable.ColorDrawable(Color.BLACK))
+    }
+
     private fun rounded(fill: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Int = 1): GradientDrawable =
         GradientDrawable().apply {
             setColor(fill)
@@ -1953,6 +1979,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
             addState(intArrayOf(), rounded(fill, radiusDp, strokeColor))
         }
+        if (tv) return states // no touch ripple (and its focus layer) on TV
         return RippleDrawable(ColorStateList.valueOf(withAlpha(textColor(), 42)), states, rounded(Color.WHITE, radiusDp))
     }
 
@@ -1975,6 +2002,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
             addState(intArrayOf(), idleDrawable)
         }
+        // TV (no touch): no ripple. Focused, a masked RippleDrawable drew its focus highlight over the whole card
+        // through an offscreen layer on every frame, a full extra layer per focused poster for a box's GPU.
+        if (tv) return states
         return RippleDrawable(ColorStateList.valueOf(withAlpha(Color.WHITE, 44)), states, rounded(Color.WHITE, radiusDp))
     }
 
@@ -2395,7 +2425,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addState(intArrayOf(android.R.attr.state_focused), focused)
                 addState(intArrayOf(), rounded(Color.TRANSPARENT, 14))
             }
-            return RippleDrawable(ColorStateList.valueOf(withAlpha(railFg, 40)), states, rounded(Color.WHITE, 14))
+            return if (isAndroidTv()) states else RippleDrawable(ColorStateList.valueOf(withAlpha(railFg, 40)), states, rounded(Color.WHITE, 14))
         }
 
         val brand = FrameLayout(this).apply {
@@ -3828,6 +3858,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipToPadding = false
         }
         val art = ArtView(this).setFade(bgColor(), if (tv) 0.36f else 0.38f, topScrim = true, leftScrim = tv)
+        art.flatten = liteMode // one layer instead of the image + three screen-sized scrims (box GPUs)
         hero.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
 
         if (!tv) {
@@ -5537,6 +5568,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val backdropArt = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(bgColor(), 0.35f, topScrim = true, leftScrim = tv)
+        backdropArt.flatten = liteMode
         backdrop.addView(backdropArt, FrameLayout.LayoutParams(MATCH, MATCH))
         val titleBlock = vbox().apply {
             setPadding(dp(if (tv) 44 else 20), 0, dp(if (tv) 44 else 20), dp(if (tv) 20 else 4))
@@ -6566,6 +6598,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun markSelectedEpisode() {
             for ((v, card) in episodeCards) {
                 val on = selected == (v.season to v.episode)
+                if (tv) {
+                    // TV episode cards (like Desktop's): the selected one has a ring; focus only pops.
+                    card.foreground = if (on) rounded(Color.TRANSPARENT, 14, accentColor(), 3) else null
+                    continue
+                }
                 val fill = if (on) withAlpha(accentColor(), 40) else Color.TRANSPARENT
                 card.background = if (isAndroidTv()) popBg(fill, 16) else interactiveBg(fill, 16)
             }
@@ -6619,8 +6656,58 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             episodesSection.addView(chipRow(*chips.toTypedArray()))
-            val list = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
             val resume = parseEp(item.epCode)
+            if (tv) {
+                // Like Desktop: one row of landscape cards (the still full-bleed, the text over its lower part), built
+                // only as they come on screen. A vertical list of every episode was slow to lay out and to scroll on
+                // a box, and the D-pad had to walk down past all of them to reach the sources.
+                val eps = vids.filter { it.season == season }
+                val hsv = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    setPadding(dp(20), dp(12), dp(20), dp(14)) // room for the focused card's pop
+                    clipToPadding = false
+                    clipChildren = false
+                }
+                val cardW = dp(TV_EPISODE_CARD_W)
+                fun build(i: Int): View {
+                    val v = eps[i]
+                    val card = tvEpisodeCard(item, v, isResume = resume == (v.season to v.episode),
+                        onToggleWatched = {
+                            val nowWatched = !isWatchedLocallyOrTrakt(item, v.season, v.episode)
+                            setWatchedState(item, v.season, v.episode, nowWatched)
+                            Toast.makeText(this, "S${v.season} E${v.episode} marked ${if (nowWatched) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                            refreshHeader()
+                            renderEpisodes(false)
+                        }) {
+                        selected = v.season to v.episode
+                        markSelectedEpisode()
+                        refreshHeader()
+                        loadStreams(focusFirst = true)
+                        scrollToStreams()
+                    }
+                    // A rebound card replaces the one it was built for.
+                    episodeCards.removeAll { it.first.season == v.season && it.first.episode == v.episode }
+                    episodeCards += v to card
+                    markSelectedEpisode()
+                    return card
+                }
+                // The cards' own 16:9 height (wrapping the text cut the still down to a strip behind it).
+                val row = cardRow(hsv, hbox(), eps.size, dp(16), { cardW }, slotH = cardW * 9 / 16) { i -> build(i) }
+                episodesSection.addView(row, lp(MATCH, WRAP))
+                // Start the row at the selected (or resume) episode.
+                val at = eps.indexOfFirst { selected == (it.season to it.episode) }.coerceAtLeast(0)
+                if (at > 0) {
+                    when (row) {
+                        is androidx.recyclerview.widget.RecyclerView -> row.scrollToPosition(at)
+                        is HorizontalScrollView -> row.post { row.scrollTo(at * (cardW + dp(16)), 0) }
+                    }
+                }
+                markSelectedEpisode()
+                if (focusSeasonChip) focusChip?.requestFocus()
+                return@render
+            }
+            val list = vbox().apply { setPadding(dp(20), 0, dp(20), 0) }
             for (v in vids.filter { it.season == season }) {
                 val card = episodeCard(
                     item, v,
@@ -7510,6 +7597,99 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(circle, onClick)
         if (tv) applyTvFocusScale(circle, 1.08f)
         return col
+    }
+
+    /**
+     * TV episode card, like Desktop's: the episode's still full-bleed (16:9), darkened towards the bottom, with the
+     * "S1 E1" chip, title, synopsis, runtime and air date over it, a Watched / resume pill at the top right and the
+     * progress along the bottom. Focus pops it (no ring); the selected episode has a ring; hold OK to mark it watched.
+     */
+    private fun tvEpisodeCard(
+        item: ShowItem,
+        ep: CinemetaVideo,
+        isResume: Boolean,
+        onToggleWatched: () -> Unit,
+        onClick: () -> Unit
+    ): View {
+        val watched = isWatchedLocallyOrTrakt(item, ep.season, ep.episode)
+        val epPct = if (watched) 0 else episodeProgressFor(item, ep.season, ep.episode)
+        val w = dp(TV_EPISODE_CARD_W)
+        val h = (w * 9) / 16
+        val card = FrameLayout(this).apply {
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dpf(14f))
+                }
+            }
+            clipToOutline = true
+        }
+        val art = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex),
+            item.seed + (ep.season * 1000 + ep.episode) * 7919)
+            // Watched episodes are dimmed by a stronger, earlier fade (no extra layer over the card).
+            .setFade(Color.BLACK, if (watched) 0.0f else 0.22f)
+        card.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        bindArt(art, ep.thumbnail, w, h)
+
+        val content = vbox().apply { setPadding(dp(12), 0, dp(12), dp(if (epPct in 1..99) 12 else 9)) }
+        val code = if (ep.season == 0) "SP ${ep.episode}" else "S${ep.season} E${ep.episode}"
+        content.addView(text(code, 10.5f, Color.WHITE, tfBold).apply {
+            background = rounded(Color.argb(60, 255, 255, 255), 999)
+            setPadding(dp(7), dp(1), dp(7), dp(2))
+        }, lp(WRAP, WRAP))
+        content.addView(text(ep.title.ifBlank { "Episode ${ep.episode}" }, 15f,
+            if (watched) Color.argb(225, 255, 255, 255) else Color.WHITE, tfBold).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(4), 0, 0)
+        })
+        if (ep.overview.isNotBlank()) {
+            content.addView(text(ep.overview, 11.5f, Color.argb(225, 255, 255, 255), tfRegular).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setLineSpacing(0f, 1.1f)
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
+        val runtime = AppI18n.runtime(item.duration)
+        val aired = formatAirDate(ep.released)
+        if (runtime.isNotBlank() || aired.isNotBlank()) {
+            val footer = hbox().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, 0) }
+            footer.addView(text(runtime, 11.5f, Color.WHITE, tfMedium), lp(0, WRAP) { weight = 1f })
+            if (aired.isNotBlank()) footer.addView(text(aired, 11.5f, Color.argb(220, 255, 255, 255), tfRegular))
+            content.addView(footer)
+        }
+        card.addView(content, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+
+        val pill: String? = when {
+            watched -> AppI18n.t("WATCHED")
+            epPct in 1..99 -> "$epPct% · " + AppI18n.t("RESUME")
+            isResume -> AppI18n.t("RESUME")
+            else -> null
+        }
+        if (pill != null) {
+            card.addView(hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (watched) rounded(Color.argb(235, 34, 197, 94), 999)
+                    else rounded(Color.argb(200, 0, 0, 0), 999, withAlpha(accentColor(), 210), 1)
+                setPadding(dp(if (watched) 8 else 10), dp(4), dp(10), dp(4))
+                if (watched) addView(icon(R.drawable.ic_check, 13, Color.WHITE), lp(dp(13), dp(13)) { marginEnd = dp(5) })
+                addView(text(pill, 10.5f, Color.WHITE, tfBold).apply { letterSpacing = 0.04f })
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) })
+        }
+        if (epPct in 1..99) {
+            card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = epPct
+                progressTintList = ColorStateList.valueOf(accentColor())
+                progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
+            }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM))
+        }
+        card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
+        clickable(card, onClick)
+        applyTvFocusScale(card, 1.06f) // pops, no ring or glow
+        card.setOnLongClickListener { onToggleWatched(); true }
+        card.layoutParams = lp(w, h)
+        return card
     }
 
     private fun episodeCard(
@@ -14899,8 +15079,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         RadioPlayer.addListener(l)
         // Every screen change (rootContainer's child replaced) re-places the bar.
         rootContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-            override fun onChildViewAdded(parent: View?, child: View?) { mainHandler.post { updateRadioBar() } }
-            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                updateWindowBackground()
+                mainHandler.post { updateRadioBar() }
+            }
+            override fun onChildViewRemoved(parent: View?, child: View?) = updateWindowBackground()
         })
     }
 
@@ -20539,11 +20722,16 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun showTextReport(title: String, report: String, subject: String) {
         // Share / Copy go through Binder (about 1 MB per transaction): the newest part of a long log only.
         val portable = if (report.length > 150_000) "…\n" + report.takeLast(150_000) else report
+        // On screen only the newest ~24 000 characters, as plain text: a selectable TextView of the whole log (about
+        // 100 000 characters) was laid out on the main thread for over 10 s on a TV box (an ANR). Share and Copy
+        // still send the long version.
+        val shown = if (report.length > 24_000) "…\n" + report.takeLast(24_000).substringAfter('\n') else report
         val body = TextView(this).apply {
-            text = report
+            text = shown
             typeface = android.graphics.Typeface.MONOSPACE
             textSize = 11f
-            setTextIsSelectable(true)
+            // Selectable text (Spannable + DynamicLayout) only where there is a touch screen to select it with.
+            if (!isAndroidTv()) setTextIsSelectable(true)
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
         val scroll = android.widget.ScrollView(this).apply { addView(body) }
@@ -22975,6 +23163,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     companion object {
         /** Rows with more cards than this are built lazily (see cardRow). */
         private const val LAZY_ROW_MIN = 8
+        /** Width of a TV episode card (16:9), in dp. */
+        private const val TV_EPISODE_CARD_W = 296
         /** Grid rows built before the first frame; the rest follow per frame (see addRowsProgressively). */
         private const val GRID_ROWS_NOW = 4
         private const val GRID_ROWS_PER_FRAME = 2

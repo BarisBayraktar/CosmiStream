@@ -59,14 +59,19 @@ internal class VlcBackend(
     private val mediaPlayer: MediaPlayer
 
     init {
+        val constrained = DeviceProfile.constrainedTv(context)
         val opts = arrayListOf(
-            "--no-drop-late-frames",
-            "--no-skip-frames",
-            "--network-caching=2500",
+            "--network-caching=" + if (constrained) "1800" else "2500",
             "--file-caching=1000",
             "--http-reconnect",
             "--avcodec-fast",
         )
+        // Weak TV boxes should prefer A/V sync and smoothness over rendering every late frame.
+        // Stronger devices retain the previous quality-first behavior.
+        if (!constrained) {
+            opts += "--no-drop-late-frames"
+            opts += "--no-skip-frames"
+        }
         if (audioOnly) opts += "--no-video"
         // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
         val audioLangs = AudioLanguages.withTwoLetter(AudioLanguages.preferred(context).ifEmpty {

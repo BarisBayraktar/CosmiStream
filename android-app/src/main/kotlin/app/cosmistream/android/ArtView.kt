@@ -46,11 +46,36 @@ class ArtView(context: Context) : View(context) {
     private var image: Bitmap? = null
     private var imageAnimator: ValueAnimator? = null
 
+    /**
+     * Flatten (slow TV GPUs): once the image is fully shown, the image and its scrims are drawn once, off the main
+     * thread, into one bitmap at the image's own resolution, and each frame then draws only that. A billboard was the
+     * image plus three screen-sized gradients over the page (4x overdraw on two thirds of the screen), which a Mali-G31
+     * at 1080p can't fill in a frame. For large artwork only (one extra bitmap per view).
+     */
+    var flatten = false
+        set(value) {
+            if (field == value) return
+            field = value
+            dropFlat()
+        }
+    private var flat: Bitmap? = null
+    private var flatGen = 0
+    private var flatPending = false
+    private val flatPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val flatDst = android.graphics.RectF()
+
+    private fun dropFlat() {
+        flatGen++
+        flat = null
+        flatPending = false
+    }
+
     /** Shows [bitmap] centre-cropped over the generated art (null returns to the generated art). */
     fun setImage(bitmap: Bitmap?, fadeIn: Boolean = false): ArtView {
         if (bitmap === image && (!fadeIn || imagePaint.alpha == 255)) return this
         imageAnimator?.cancel()
         imageAnimator = null
+        dropFlat()
         image = bitmap
         rebuildImageMatrix()
         if (bitmap != null && fadeIn) {
@@ -61,6 +86,14 @@ class ArtView(context: Context) : View(context) {
                     imagePaint.alpha = it.animatedValue as Int
                     invalidate()
                 }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (imageAnimator === animation) {
+                            imageAnimator = null
+                            invalidate() // flatten (if on) once the fade-in is done
+                        }
+                    }
+                })
                 start()
             }
         } else {
@@ -102,6 +135,7 @@ class ArtView(context: Context) : View(context) {
         this.topScrim = topScrim
         this.leftScrim = leftScrim
         scrimShadersDirty = true
+        dropFlat()
         invalidate()
         return this
     }
@@ -125,6 +159,7 @@ class ArtView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        dropFlat()
         fallbackShadersDirty = true
         scrimShadersDirty = true
         rebuildImageMatrix()
@@ -192,6 +227,13 @@ class ArtView(context: Context) : View(context) {
         if (w <= 0f || h <= 0f) return
         val bmp = image
         val opaqueCover = bmp != null && !bmp.isRecycled && imagePaint.alpha == 255 && !bmp.hasAlpha()
+        val f = flat
+        if (flatten && f != null && opaqueCover) {
+            flatDst.set(0f, 0f, w, h)
+            canvas.drawBitmap(f, null, flatDst, flatPaint)
+            return
+        }
+        if (flatten && opaqueCover && imageAnimator == null && !flatPending) requestFlat(bmp!!)
         if (!opaqueCover) {
             ensureFallbackShaders()
             canvas.drawRect(0f, 0f, w, h, basePaint)
@@ -210,6 +252,49 @@ class ArtView(context: Context) : View(context) {
         }
     }
 
+    /** Draws the image and its scrims into [flat] on [flattenExecutor]; shown from the next frame. */
+    private fun requestFlat(bmp: Bitmap) {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        ensureScrimShaders()
+        // The image's own resolution is all the detail there is; the scrims are smooth gradients.
+        val s = minOf(1f, max(bmp.width.toFloat() / w, bmp.height.toFloat() / h))
+        val cw = (w * s).toInt().coerceAtLeast(1)
+        val ch = (h * s).toInt().coerceAtLeast(1)
+        val m = Matrix(imageMatrix)
+        val left = leftScrimPaint.shader
+        val top = scrimPaint.shader
+        val fade = fadePaint.shader
+        val fs = fadeStart
+        val gen = flatGen
+        flatPending = true
+        val job = Runnable {
+            val out = runCatching {
+                Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888).also { o ->
+                    val c = Canvas(o)
+                    c.scale(cw.toFloat() / w, ch.toFloat() / h)
+                    c.drawBitmap(bmp, m, Paint(Paint.FILTER_BITMAP_FLAG))
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                    if (left != null) { p.shader = left; c.drawRect(0f, 0f, w * 0.82f, h.toFloat(), p) }
+                    if (top != null) { p.shader = top; c.drawRect(0f, 0f, w.toFloat(), h * 0.22f, p) }
+                    if (fade != null) { p.shader = fade; c.drawRect(0f, h * fs, w.toFloat(), h.toFloat(), p) }
+                }
+            }.getOrNull()
+            post {
+                if (gen != flatGen || image !== bmp || width != w || height != h) return@post
+                flatPending = false
+                if (out != null) {
+                    // Uploaded to the GPU now, not in the frame that first draws it.
+                    out.prepareToDraw()
+                    flat = out
+                    invalidate()
+                }
+            }
+        }
+        runCatching { flattenExecutor.execute(job) }.onFailure { flatPending = false }
+    }
+
     override fun onDetachedFromWindow() {
         imageAnimator?.cancel()
         imageAnimator = null
@@ -218,6 +303,8 @@ class ArtView(context: Context) : View(context) {
     }
 
     companion object {
+        private val flattenExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(BgThreads.factory("art-flatten"))
+
         fun withAlpha(color: Int, alpha: Int): Int =
             Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 

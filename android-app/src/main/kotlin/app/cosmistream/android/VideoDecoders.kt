@@ -7,8 +7,8 @@ import java.util.Locale
 
 /**
  * The video codecs this device decodes in hardware, and the largest frame height each one handles. Weak TV boxes
- * (Allwinner H618 / H313, Amlogic S905W…) have no VP9 or AV1 decoder: those formats then fall back to FFmpeg on a few
- * Cortex-A53 cores and stutter, so YouTube format selection skips them (see [YouTube.hardwareDecoders]).
+ * may expose incomplete or misleading MediaCodec capabilities. Probe the codecs Android actually exposes instead of
+ * hard-coding SoC families: H618 firmware, in particular, varies between vendors and Android builds.
  */
 internal object VideoDecoders {
     /** Codec family ("avc", "hevc", "vp9", "av1") → max decodable height. Probed once. */
@@ -28,7 +28,11 @@ internal object VideoDecoders {
             for (type in info.supportedTypes) {
                 val family = MIMES[type.lowercase(Locale.ROOT)] ?: continue
                 val maxH = runCatching {
-                    info.getCapabilitiesForType(type).videoCapabilities?.supportedHeights?.upper
+                    val caps = info.getCapabilitiesForType(type)
+                    val vc = caps.videoCapabilities
+                    // Some vendor codecs report absurd/unbounded ranges. Cap the value used for stream selection
+                    // to 8K; actual playback still gets MediaCodec/ExoPlayer fallback if the firmware lies.
+                    vc?.supportedHeights?.upper?.coerceIn(240, 4320)
                 }.getOrNull() ?: 1080
                 out[family] = maxOf(out[family] ?: 0, maxH)
             }

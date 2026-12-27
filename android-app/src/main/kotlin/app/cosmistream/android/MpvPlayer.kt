@@ -563,6 +563,7 @@ class MpvPlayer(
             val surround = sp.getBoolean("player_surround_sound", true)
             val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
             val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
+            val constrainedTv = DeviceProfile.constrainedTv(ctx)
             if (audioOnly) {
                 m.setOptionString("vo", "null")
                 m.setOptionString("vid", "no")
@@ -596,13 +597,15 @@ class MpvPlayer(
             m.setOptionString("network-timeout", "120")
             m.setOptionString("cache", "yes")
             val demuxBytes = when {
+                constrainedTv && cacheLbl.contains("No cach", ignoreCase = true) -> 16L * 1024 * 1024
+                constrainedTv -> 48L * 1024 * 1024
                 cacheLbl.contains("No cach", ignoreCase = true) -> 32L * 1024 * 1024
                 cacheLbl.startsWith("20") || cacheLbl.contains("Unlimited", ignoreCase = true) -> 160L * 1024 * 1024
                 else -> 96L * 1024 * 1024
             }
             m.setOptionString("demuxer-max-bytes", "$demuxBytes")
             m.setOptionString("demuxer-max-back-bytes", "$demuxBytes")
-            m.setOptionString("demuxer-readahead-secs", "30")
+            m.setOptionString("demuxer-readahead-secs", if (constrainedTv) "15" else "30")
             m.setOptionString("force-seekable", "yes")
             m.setOptionString("force-window", "no")
             m.setOptionString("idle", "yes")
