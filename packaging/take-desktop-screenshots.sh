@@ -16,6 +16,9 @@ mkdir -p "$OUT"
 
 DEMO="$(mktemp -d)"
 trap 'kill "$PID" 2>/dev/null || true; rm -rf "$DEMO"' EXIT
+# CosmiStream's own title bar (Settings → Interface → CosmiStream Title Bar), set before the first start.
+mkdir -p "$DEMO/.config/cosmistream"
+printf 'ui.appTitleBar=true\n' > "$DEMO/.config/cosmistream/playback.properties"
 HOME="$DEMO" XDG_CONFIG_HOME="$DEMO/.config" XDG_DATA_HOME="$DEMO/.local/share" XDG_CACHE_HOME="$DEMO/.cache" \
   "$APP" >/dev/null 2>&1 &
 PID=$!
