@@ -245,7 +245,10 @@
       var c = CS.store.settings().liveCountry;
       if (c) return c;
       var lang = (navigator.language || 'en-US').split('-');
-      return (lang[1] || (lang[0] === 'tr' ? 'TR' : 'US')).toUpperCase();
+      // A language without a region ("de") picks its main country's channels.
+      var byLang = { tr: 'TR', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', nl: 'NL', pl: 'PL', pt: 'BR', ru: 'RU', ja: 'JP',
+        ko: 'KR', zh: 'CN', ar: 'SA' };
+      return (lang[1] || byLang[lang[0]] || 'US').toUpperCase();
     }
 
     function countryLabel(code) {

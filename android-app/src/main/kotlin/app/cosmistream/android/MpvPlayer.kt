@@ -625,6 +625,8 @@ class MpvPlayer(
                 m.setOptionString("sub-fonts-dir", dir.path)
                 m.setOptionString("sub-font", family)
             }
+            // Settings → Audio & Subtitles → Appearance (size, colour, outline / box, position, bold).
+            for ((k, v) in SubtitleStyle.mpvOptions(ctx)) m.setOptionString(k, v)
             m.init()
             m.addObserver(observer)
             m.addLogObserver(logObserver)

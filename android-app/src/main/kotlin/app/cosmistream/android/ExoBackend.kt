@@ -196,8 +196,34 @@ internal class ExoBackend(
             .setLooper(Looper.getMainLooper())
             .build()
         player.addListener(listener)
-        subtitleView.setUserDefaultStyle()
-        subtitleView.setUserDefaultTextSize()
+        applySubtitleStyle()
+    }
+
+    /**
+     * Settings → Audio & Subtitles → Appearance, like mpv's look; untouched settings keep the system caption style
+     * (Accessibility → Captions).
+     */
+    private fun applySubtitleStyle() {
+        val p = SplitPrefs.open(appContext)
+        if (SubtitleStyle.isDefault(p)) {
+            subtitleView.setUserDefaultStyle()
+            subtitleView.setUserDefaultTextSize()
+            return
+        }
+        val box = SubtitleStyle.box(p)
+        subtitleView.setStyle(androidx.media3.ui.CaptionStyleCompat(
+            SubtitleStyle.color(p),
+            if (box) android.graphics.Color.argb(0xA0, 0, 0, 0) else android.graphics.Color.TRANSPARENT,
+            android.graphics.Color.TRANSPARENT,
+            if (box) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            android.graphics.Color.BLACK,
+            if (SubtitleStyle.bold(p)) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT,
+        ))
+        subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleStyle.scale(p))
+        subtitleView.setBottomPaddingFraction(if (SubtitleStyle.raised(p)) 0.15f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        // Styled cues (ASS / WebVTT classes) would otherwise override the chosen colour and size.
+        subtitleView.setApplyEmbeddedStyles(false)
+        subtitleView.setApplyEmbeddedFontSizes(false)
     }
 
     /**

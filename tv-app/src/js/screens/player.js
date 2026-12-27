@@ -37,6 +37,7 @@
   CS.screens.player = function (params) {
     var settings = CS.store.settings();
     var video = el('video.player-video', { preload: 'auto', autoplay: true, playsinline: true });
+    CS.subtitles.applyStyle(); // Settings → Playback → Subtitle appearance
     var isTorrent = !!(params.source && (params.source.kind === 'torrent' || params.sourceKind === 'torrent'));
     var loadingText = el('div.player-loading-text', {
       text: isTorrent ? CS.t('Starting torrent… (this can take a minute)')
@@ -237,7 +238,7 @@
           var sel = t.mode === 'showing';
           any = any || sel;
           out.push({ label: t.label || CS.t(CS.languages.nameOf(t.language)) || CS.t('Subtitles'), sub: CS.t('In the stream'), lang: t.language || '',
-            selected: sel, apply: function () { disableAllText(); t.mode = 'showing'; } });
+            selected: sel, apply: function () { disableAllText(); t.mode = 'showing'; CS.subtitles.placeTrack(t); } });
         });
       }
       externalSubs.forEach(function (s) {
@@ -279,6 +280,7 @@
       }
       disableAllText();
       s.track.mode = 'showing';
+      CS.subtitles.placeTrack(s.track);
     }
 
     function addExternal(list, source) {

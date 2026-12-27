@@ -24,5 +24,90 @@
     return URL.createObjectURL(blob);
   }
 
-  CS.subtitles = { srtToVtt: srtToVtt, vttBlobUrl: vttBlobUrl };
+  // ---- appearance (Settings → Playback → Subtitle appearance), as in the desktop and Android apps --------------
+  var SIZES = { 'Small': 0.8, 'Normal': 1, 'Large': 1.25, 'Extra large': 1.55 };
+  var COLORS = { 'White': '#FFFFFF', 'Yellow': '#FFE14D', 'Cyan': '#7FE8FF', 'Green': '#8CFF8C' };
+
+  function style() {
+    var s = CS.store.settings();
+    return {
+      size: SIZES[s.subSize] ? s.subSize : 'Normal',
+      color: COLORS[s.subColor] ? s.subColor : 'White',
+      background: s.subBackground === 'Shadow box' ? 'Shadow box' : 'Outline',
+      position: s.subPosition === 'Raised' ? 'Raised' : 'Bottom',
+      bold: !!s.subBold
+    };
+  }
+
+  /** The CSS of the chosen look: an outline (text shadows all round) or a dark box, colour, size and weight. */
+  function cueCss(st) {
+    var outline = '0 0 0.12em #000, 0.06em 0.06em 0.08em #000, -0.06em -0.06em 0.08em #000, 0.06em -0.06em 0.08em #000, ' +
+      '-0.06em 0.06em 0.08em #000, 0.1em 0.1em 0.2em rgba(0, 0, 0, 0.6)';
+    return 'font-size: ' + (1.7 * SIZES[st.size]).toFixed(2) + 'rem; line-height: 1.3; color: ' + COLORS[st.color] + '; ' +
+      'font-weight: ' + (st.bold ? 'bold' : 'normal') + '; ' +
+      (st.background === 'Shadow box' ? 'background: rgba(0, 0, 0, 0.63); text-shadow: none;'
+        : 'background: transparent; text-shadow: ' + outline + ';');
+  }
+
+  /** Applies the chosen look to the player's subtitles (a stylesheet for ::cue). */
+  function applyStyle() {
+    var tag = document.getElementById('cs-cue-style');
+    if (!tag) {
+      tag = document.createElement('style');
+      tag.id = 'cs-cue-style';
+      document.head.appendChild(tag);
+    }
+    tag.textContent = '.player-video::cue { ' + cueCss(style()) + ' }';
+  }
+
+  /** "Raised": the track's cues sit a few lines up (above burned-in text and the controls), as they load. */
+  function placeTrack(track) {
+    if (!track || track.csPlaced) return;
+    track.csPlaced = true;
+    function place() {
+      var raised = style().position === 'Raised';
+      var cues = track.cues;
+      if (!cues) return;
+      for (var i = 0; i < cues.length; i++) {
+        try { cues[i].line = raised ? -4 : 'auto'; } catch (e) { /* a cue type without line */ }
+      }
+    }
+    track.addEventListener('cuechange', place);
+    place();
+  }
+
+  /** A 16:9 film frame with a two-line sample subtitle in the chosen look; update() redraws it. */
+  function preview() {
+    var box = document.createElement('div');
+    box.className = 'sub-preview';
+    var text = document.createElement('div');
+    text.className = 'sub-preview-text';
+    ['The night is darkest', 'just before the dawn.'].forEach(function (l) {
+      var line = document.createElement('div');
+      var span = document.createElement('span');
+      span.textContent = l;
+      line.appendChild(span);
+      text.appendChild(line);
+    });
+    box.appendChild(text);
+    function update() {
+      var st = style();
+      text.style.bottom = st.position === 'Raised' ? '10%' : '3%';
+      // The preview is a small copy of the screen: the text shrinks with it.
+      var ratio = box.offsetWidth && window.innerWidth ? box.offsetWidth / window.innerWidth : 0.36;
+      Array.prototype.forEach.call(text.querySelectorAll('span'), function (s) {
+        s.style.cssText = cueCss(st);
+        s.style.fontSize = (1.7 * SIZES[st.size] * ratio * 2.2).toFixed(3) + 'rem';
+      });
+    }
+    update();
+    setTimeout(update, 0); // once laid out, with its real width
+    return { el: box, update: update };
+  }
+
+  CS.subtitles = {
+    srtToVtt: srtToVtt, vttBlobUrl: vttBlobUrl,
+    SIZES: Object.keys(SIZES), COLORS: Object.keys(COLORS), BACKGROUNDS: ['Outline', 'Shadow box'], POSITIONS: ['Bottom', 'Raised'],
+    style: style, applyStyle: applyStyle, placeTrack: placeTrack, preview: preview
+  };
 })();

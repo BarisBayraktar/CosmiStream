@@ -22823,6 +22823,34 @@ class CosmiStreamActivity : AppCompatActivity() {
             toggleRow("OpenSubtitles v3", "Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide " +
                 "subtitles are asked too.", OnlineSubtitles.KEY_BUILTIN, true)
         ), hasIcons = false))
+
+        // Appearance: a live sample over a film frame, redrawn on every change (mpv and the Dolby Vision engine).
+        body.addView(groupLabel("Subtitle appearance"))
+        val preview = SubtitleStyle.Preview(this, prefs)
+        body.addView(FrameLayout(this).apply {
+            setPadding(dp(if (isAndroidTv()) 24 else 18), dp(4), dp(if (isAndroidTv()) 24 else 18), dp(12))
+            addView(preview, FrameLayout.LayoutParams(minOf(contentWidthPx() - dp(48), dp(560)), WRAP, Gravity.CENTER_HORIZONTAL))
+        }, lp(MATCH, WRAP))
+        fun styleRow(title: String, sub: String, key: String, options: List<String>, current: String): View {
+            val value = valueText(AppI18n.t(current)) as TextView
+            return row(title, sub, trailing = value) {
+                choose(title, options, prefs.getString(key, current) ?: current) { i ->
+                    prefs.edit().putString(key, options[i]).apply()
+                    value.text = AppI18n.t(options[i])
+                    preview.invalidate()
+                }
+            }
+        }
+        body.addView(group(listOf(
+            styleRow("Size", "Subtitle text size", SubtitleStyle.KEY_SIZE, SubtitleStyle.SIZES, SubtitleStyle.size(prefs)),
+            styleRow("Color", "Text color of plain subtitles (SRT, VTT)", SubtitleStyle.KEY_COLOR, SubtitleStyle.COLORS,
+                SubtitleStyle.colorName(prefs)),
+            styleRow("Background", "Outline around the letters, or a dark box behind them", SubtitleStyle.KEY_BACKGROUND,
+                SubtitleStyle.BACKGROUNDS, SubtitleStyle.background(prefs)),
+            styleRow("Position", "Raise subtitles above burned-in text or the player controls", SubtitleStyle.KEY_POSITION,
+                SubtitleStyle.POSITIONS, SubtitleStyle.position(prefs)),
+            toggleRow("Bold", "Bold subtitle text", SubtitleStyle.KEY_BOLD, false) { preview.invalidate() },
+        ), hasIcons = false))
     }
 
     /** Ordered preferred subtitle languages: tap one to move it up or remove it; add more from a list. */

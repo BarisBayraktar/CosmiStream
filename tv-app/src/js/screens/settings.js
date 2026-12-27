@@ -234,6 +234,38 @@
     add(section(CS.t('Preferred subtitle language'),
       CS.t('Subtitles in this language are turned on automatically.'),
       [langChips('subtitleLanguage', CS.t('Off'), 'sub-lang')]));
+    // Subtitle appearance, with a live preview (as in the desktop and Android apps).
+    var subPreview = CS.subtitles.preview();
+    function subChips(key, options, group, toValue, fromValue) {
+      var c = CS.ui.chips(function (k) {
+        CS.store.setSetting(key, toValue ? toValue(k) : k);
+        draw();
+        subPreview.update();
+      }, group);
+      function draw() {
+        var cur = CS.nav.current();
+        var refocus = cur && c.el.contains(cur);
+        var v = CS.store.settings()[key];
+        var activeNode = c.set(options.map(function (o) { return { key: o, label: CS.t(o) }; }),
+          fromValue ? fromValue(v) : (v || options[0]));
+        if (refocus && activeNode) CS.nav.focus(activeNode);
+      }
+      draw();
+      return c.el;
+    }
+    add(section(CS.t('Subtitle appearance'), CS.t('Size, color and background of subtitles in the player.'), [
+      subPreview.el,
+      el('p.set-hint', { text: CS.t('Size') }),
+      subChips('subSize', CS.subtitles.SIZES, 'sub-size', null, function (v) { return v || 'Normal'; }),
+      el('p.set-hint', { text: CS.t('Color') }),
+      subChips('subColor', CS.subtitles.COLORS, 'sub-color'),
+      el('p.set-hint', { text: CS.t('Background') }),
+      subChips('subBackground', CS.subtitles.BACKGROUNDS, 'sub-bg'),
+      el('p.set-hint', { text: CS.t('Position') }),
+      subChips('subPosition', CS.subtitles.POSITIONS, 'sub-pos'),
+      el('p.set-hint', { text: CS.t('Bold') }),
+      subChips('subBold', ['Off', 'On'], 'sub-bold', function (k) { return k === 'On'; }, function (v) { return v ? 'On' : 'Off'; })
+    ]));
     // ---- picture: the TV's own player and processor do the work; say what this screen can show ----------------
     var caps = CS.display.caps();
     function yesNo(v) { return v === true ? CS.t('Yes') : v === false ? CS.t('No') : CS.t('Not reported'); }
