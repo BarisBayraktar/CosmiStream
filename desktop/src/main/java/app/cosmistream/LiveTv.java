@@ -690,6 +690,10 @@ final class LiveTv {
     stalkerBtn.addActionListener(e -> openStalkerDialog(m3uField));
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(stalkerBtn);
+    Theme.PillButton recordingsBtn = new Theme.PillButton("Recordings", Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.FILE_VIDEO);
+    recordingsBtn.addActionListener(e -> openRecordingsDialog());
+    contextBar.add(Box.createHorizontalStrut(10));
+    contextBar.add(recordingsBtn);
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
   }
@@ -769,6 +773,127 @@ final class LiveTv {
     body.add(mid, BorderLayout.CENTER);
     body.add(footer, BorderLayout.SOUTH);
     dlg.setContentPane(body);
+    dlg.setVisible(true);
+  }
+
+  // =========================================================================================================
+  // Recording
+  // =========================================================================================================
+
+  private java.nio.file.Path recordingsFolder() { return app.downloadFolder().resolve("Recordings"); }
+
+  /** Records channel {@code c} (or {@code fixedUrl}, a catch-up address) from {@code startAt} to {@code stopAt}. */
+  private void record(Channel c, String title, long startAt, long stopAt, String fixedUrl) {
+    Map<String, String> headers = new HashMap<>();
+    if (c.userAgent() != null && !c.userAgent().isBlank()) headers.put("User-Agent", c.userAgent());
+    if (c.referrer() != null && !c.referrer().isBlank()) headers.put("Referer", c.referrer());
+    Recorder.Source source = () -> {
+      if (fixedUrl != null) return fixedUrl;
+      if (Stalker.isPlaceholder(c.url())) return Stalker.resolve(c.url());
+      if (c.plutoId() != null) return pluto.streamUrl(c.plutoId());
+      return c.url();
+    };
+    Recorder.start(title, source, headers, recordingsFolder(), startAt, stopAt, job -> SwingUtilities.invokeLater(() -> {
+      if (job.state == Recorder.State.DONE) setStatus("Recorded \u201C" + job.title + "\u201D", false);
+      else if (job.state == Recorder.State.FAILED) setStatus("Recording \u201C" + job.title + "\u201D failed: " + job.error, true);
+    }));
+    long wait = startAt - System.currentTimeMillis();
+    setStatus(wait > 60_000
+        ? "Will record \u201C" + title + "\u201D at " + java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            .format(java.time.Instant.ofEpochMilli(startAt).atZone(java.time.ZoneId.systemDefault()))
+            + " (keep CosmiStream open)"
+        : "Recording \u201C" + title + "\u201D to " + recordingsFolder(), false);
+  }
+
+  /** The recordings of this session: their state, Stop, and the folder they go to. */
+  private void openRecordingsDialog() {
+    JDialog dlg = new JDialog(app.frame, "Recordings", true);
+    Theme.fitDialog(dlg, 620, 460);
+    dlg.setLocationRelativeTo(app.frame);
+    JPanel body = new JPanel(new BorderLayout(0, 12));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(20, 22, 18, 22));
+    JLabel h = new JLabel("Recordings");
+    h.setFont(Theme.font(Font.BOLD, 19f));
+    h.setForeground(Theme.TEXT);
+    body.add(h, BorderLayout.NORTH);
+    JPanel col = new Theme.ScrollColumn();
+    Runnable[] fill = new Runnable[1];
+    fill[0] = () -> {
+      col.removeAll();
+      if (Recorder.JOBS.isEmpty()) {
+        JLabel none = new JLabel("<html>Nothing recorded yet. In a channel's schedule, use Record on the programme on now "
+            + "or one coming up, or Save on a catch-up programme.</html>");
+        none.setFont(Theme.font(Font.PLAIN, 13.5f));
+        none.setForeground(Theme.TEXT_MUTED);
+        none.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(none);
+      }
+      java.time.format.DateTimeFormatter hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+      java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+      for (int i = Recorder.JOBS.size() - 1; i >= 0; i--) {
+        Recorder.Job j = Recorder.JOBS.get(i);
+        JPanel row = new JPanel(new BorderLayout(12, 0)) {
+          @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setBorder(Theme.pad(6, 2, 6, 2));
+        String state = switch (j.state) {
+          case WAITING -> "Starts at " + hm.format(java.time.Instant.ofEpochMilli(j.startAtMs).atZone(zone));
+          case RECORDING -> "Recording · " + (j.bytes / (1024 * 1024)) + " MB · until " + hm.format(java.time.Instant.ofEpochMilli(j.stopAtMs).atZone(zone));
+          case DONE -> "Done · " + (j.bytes / (1024 * 1024)) + " MB";
+          case FAILED -> "Failed" + (j.error == null ? "" : ": " + j.error);
+          case CANCELLED -> "Stopped";
+        };
+        JLabel l = new JLabel("<html><b>" + escapeHtml(j.title) + "</b><br>" + escapeHtml(state) + "</html>");
+        l.setFont(Theme.font(Font.PLAIN, 13f));
+        l.setForeground(j.state == Recorder.State.FAILED ? Theme.DANGER : Theme.TEXT);
+        row.add(l, BorderLayout.CENTER);
+        if (j.active()) {
+          Theme.PillButton stop = new Theme.PillButton(j.state == Recorder.State.WAITING ? "Cancel" : "Stop",
+              Theme.PillButton.Style.OUTLINE).compact();
+          stop.addActionListener(e -> { j.cancel(); SwingUtilities.invokeLater(fill[0]); });
+          row.add(stop, BorderLayout.EAST);
+        } else if (j.file != null) {
+          Theme.PillButton play = new Theme.PillButton("Play", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLAY);
+          java.nio.file.Path f = j.file;
+          play.addActionListener(e -> {
+            dlg.dispose();
+            app.playInApp(j.title, "Recording", new PlayerOverlay.Source(f.toUri().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+          });
+          row.add(play, BorderLayout.EAST);
+        }
+        col.add(row);
+      }
+      col.revalidate();
+      col.repaint();
+    };
+    fill[0].run();
+    javax.swing.Timer tick = new javax.swing.Timer(2000, e -> fill[0].run());
+    tick.start();
+    dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowClosed(java.awt.event.WindowEvent e) { tick.stop(); }
+    });
+    body.add(Theme.modernScroll(col, false), BorderLayout.CENTER);
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    footer.setOpaque(false);
+    Theme.PillButton folder = new Theme.PillButton("Open folder", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.FOLDER);
+    folder.addActionListener(e -> {
+      try {
+        java.nio.file.Files.createDirectories(recordingsFolder());
+        java.awt.Desktop.getDesktop().open(recordingsFolder().toFile());
+      } catch (IOException | RuntimeException ex) {
+        app.showError("Couldn't open " + recordingsFolder());
+      }
+    });
+    Theme.PillButton close = new Theme.PillButton("Close", Theme.PillButton.Style.OUTLINE).compact();
+    close.addActionListener(e -> dlg.dispose());
+    footer.add(folder);
+    footer.add(close);
+    body.add(footer, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
     dlg.setVisible(true);
   }
 
@@ -1228,7 +1353,23 @@ final class LiveTv {
                 c.userAgent(), c.referrer(), false, false, c.quality(), null, null, c.tvgId(), c.tvgName());
             playFromList(List.of(archived), 0);
           });
-          row.add(w, BorderLayout.EAST);
+          JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+          btns.setOpaque(false);
+          if (!p.isAiringAt(now)) {
+            Theme.PillButton save = new Theme.PillButton("Save", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.DOWNLOAD);
+            save.setToolTipText("Save this programme from the archive to a file");
+            save.addActionListener(e -> {
+              String u = Catchup.url(c.url(), catchup, p.startMs(), p.stopMs(), System.currentTimeMillis());
+              if (u == null) return;
+              long dur = Math.max(60_000, p.stopMs() - p.startMs());
+              record(c, c.name() + " - " + p.title(), System.currentTimeMillis(), System.currentTimeMillis() + dur * 2 + 300_000, u);
+              save.setText("Saving");
+              save.setEnabled(false);
+            });
+            btns.add(save);
+          }
+          btns.add(w);
+          row.add(btns, BorderLayout.EAST);
           col.add(row);
         }
         JLabel next = new JLabel("Coming up");
@@ -1275,6 +1416,22 @@ final class LiveTv {
         if (!p.desc().isBlank()) {
           card.add(Box.createVerticalStrut(5));
           card.add(new RichLines(p.desc(), Theme.font(Font.PLAIN, 12.5f), Theme.TEXT_MUTED));
+        }
+        if (p.stopMs() > now) {
+          // Recording: the programme on now from this moment, an upcoming one from its start (a minute either side).
+          JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+          actions.setOpaque(false);
+          actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+          actions.setBorder(Theme.pad(8, 0, 0, 0));
+          Theme.PillButton rec = new Theme.PillButton(airing ? "Record" : "Record when it starts",
+              Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.DOWNLOAD);
+          rec.addActionListener(e -> {
+            record(c, c.name() + " - " + p.title(), Math.max(System.currentTimeMillis(), p.startMs() - 60_000), p.stopMs() + 120_000, null);
+            rec.setText(airing ? "Recording" : "Scheduled");
+            rec.setEnabled(false);
+          });
+          actions.add(rec);
+          card.add(actions);
         }
         col.add(card);
         col.add(Box.createVerticalStrut(8));
