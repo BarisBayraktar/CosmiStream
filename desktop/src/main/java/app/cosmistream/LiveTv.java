@@ -685,6 +685,11 @@ final class LiveTv {
     xtreamBtn.addActionListener(e -> openXtreamDialog(m3uField));
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(xtreamBtn);
+    Theme.PillButton stalkerBtn = new Theme.PillButton("Stalker portal", Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.LINK);
+    stalkerBtn.setToolTipText("Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address");
+    stalkerBtn.addActionListener(e -> openStalkerDialog(m3uField));
+    contextBar.add(Box.createHorizontalStrut(10));
+    contextBar.add(stalkerBtn);
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
   }
@@ -760,6 +765,76 @@ final class LiveTv {
     footer.add(cancel);
     footer.add(ok);
 
+    body.add(top, BorderLayout.NORTH);
+    body.add(mid, BorderLayout.CENTER);
+    body.add(footer, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
+  }
+
+  /** A Stalker / Ministra portal: its address and the MAC address the provider registered, saved as the playlist. */
+  private void openStalkerDialog(JTextField urlField) {
+    Stalker.Portal cur = Stalker.parse(app.prefs.getProperty("iptv.m3u", ""));
+    JDialog dlg = new JDialog(app.frame, "Stalker portal", true);
+    Theme.fitDialog(dlg, 520, 330);
+    dlg.setLocationRelativeTo(app.frame);
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(22, 24, 20, 24));
+    JPanel top = new JPanel();
+    top.setOpaque(false);
+    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+    JLabel h = new JLabel("Stalker portal");
+    h.setFont(Theme.font(Font.BOLD, 19f));
+    h.setForeground(Theme.TEXT);
+    JLabel sub = new JLabel("The portal address and the MAC address your provider registered (00:1A:79:…).");
+    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    top.add(h);
+    top.add(Box.createVerticalStrut(4));
+    top.add(sub);
+    JPanel mid = new JPanel();
+    mid.setOpaque(false);
+    mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
+    JTextField portal = xtreamField(cur == null ? "" : cur.url(), "http://portal.example:8080/c/");
+    JTextField mac = xtreamField(cur == null ? "" : cur.mac(), "00:1A:79:00:00:00");
+    for (Object[] row : new Object[][]{{"Portal address", portal}, {"MAC address", mac}}) {
+      JLabel l = new JLabel((String) row[0]);
+      l.setFont(Theme.font(Font.BOLD, 12.5f));
+      l.setForeground(Theme.TEXT);
+      l.setAlignmentX(Component.LEFT_ALIGNMENT);
+      mid.add(l);
+      mid.add(Box.createVerticalStrut(5));
+      mid.add((JComponent) row[1]);
+      mid.add(Box.createVerticalStrut(10));
+    }
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    footer.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> dlg.dispose());
+    Theme.PillButton ok = new Theme.PillButton("Sign in", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    Runnable submit = () -> {
+      Stalker.Portal p = Stalker.portal(portal.getText(), mac.getText());
+      if (p == null) {
+        app.showError("Enter the portal address and a MAC address like 00:1A:79:12:34:56.");
+        return;
+      }
+      dlg.dispose();
+      String url = p.pref();
+      if (urlField != null) urlField.setText(url);
+      if (src != Src.PLAYLIST) {
+        app.prefs.setProperty("iptv.m3u", url);
+        app.savePrefs();
+        playlist = null;
+        selectSource(Src.PLAYLIST);
+      } else {
+        loadCustomPlaylist(url);
+      }
+    };
+    ok.addActionListener(e -> submit.run());
+    mac.addActionListener(e -> submit.run());
+    footer.add(cancel);
+    footer.add(ok);
     body.add(top, BorderLayout.NORTH);
     body.add(mid, BorderLayout.CENTER);
     body.add(footer, BorderLayout.SOUTH);
@@ -1400,7 +1475,7 @@ final class LiveTv {
       showPlaylist();
       return;
     }
-    if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+    if (!(url.startsWith("https://") || url.startsWith("http://") || Stalker.parse(url) != null)) {
       setStatus("Playlist URL must start with https:// or http://", true);
       return;
     }
@@ -1563,6 +1638,8 @@ final class LiveTv {
    * API (live channels only); when the panel has no API, its M3U link is read as usual.
    */
   private static String fetchPlaylist(String url) throws IOException {
+    Stalker.Portal portal = Stalker.parse(url);
+    if (portal != null) return Stalker.liveM3u(portal);
     Xtream.Login x = Xtream.parse(url);
     if (x != null) {
       try {
@@ -2325,6 +2402,22 @@ final class LiveTv {
       @Override public void onStop(double positionSec, double durationSec, boolean ended) {}
       @Override public PlayerOverlay.ChannelGuide channelGuide() { return guide; }
     };
+    if (Stalker.isPlaceholder(c.url())) {
+      // Stalker portal: the channel's address is made when it starts (it is short-lived).
+      Thread t = new Thread(() -> {
+        try {
+          String url = Stalker.resolve(c.url());
+          SwingUtilities.invokeLater(() -> app.playInApp(c.name(), c.group() + "  \u00B7  Live",
+              new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Stalker portal"), null, liveCtx));
+        } catch (IOException | RuntimeException ex) {
+          String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+          SwingUtilities.invokeLater(() -> app.showError("Couldn't start the channel:\n" + msg));
+        }
+      }, "cosmistream-stalker-play");
+      t.setDaemon(true);
+      t.start();
+      return;
+    }
     if (c.plutoId() != null) {
       Thread t = new Thread(() -> {
         try {
