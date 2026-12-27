@@ -5834,7 +5834,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         actions.addView(bellSlot, actionLp())
         val curProv = activeMetadataProviderFor(item)
-        if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_movie, curProv.name, false, onBackdrop = tv) { showMetadataPicker(item) }, actionLp())
+        val metaPickerBtn = if (siteCard == null && theaterCard == null) {
+            roundAction(R.drawable.ic_movie, curProv.name, false, onBackdrop = tv) { showMetadataPicker(item) }.also { actions.addView(it, actionLp()) }
+        } else null
         if (siteCard == null && theaterCard == null) actions.addView(roundAction(R.drawable.ic_open_in_new, "Share", false, onBackdrop = tv) {
             val yearPart = if (item.year > 0) " (${item.year})" else ""
             val share = Intent(Intent.ACTION_SEND).apply {
@@ -6003,6 +6005,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (streamsAt >= 0) for (i in streamsAt until col.childCount - 1) col.getChildAt(i).visibility = View.GONE
                     play.visibility = View.GONE
                     metadataLine?.visibility = View.GONE
+                    // TMDB / metadata picker and Mark watched mean nothing for a list.
+                    metaPickerBtn?.visibility = View.GONE
+                    traktSlot?.visibility = View.GONE
                     // A list has no streams of its own: stop the plugin searches started for it.
                     cancelActivePluginSearches()
                     val section = vbox().apply { setPadding(dp(if (tv) 44 else 20), dp(8), dp(if (tv) 44 else 20), dp(8)) }
