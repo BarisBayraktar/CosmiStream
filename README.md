@@ -15,8 +15,50 @@ It brings your add-on streams, torrents, your own Jellyfin / Emby / Silo server,
 content together in one player — with Trakt, FOSS & cloud watch trackers, a release calendar, 10-foot TV UI on
 both Android TV and PC, and Watch Together, without ads, analytics, accounts or Google services.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/home.jpg" alt="Home on Android TV and on a phone" />
+      <h3>Home</h3>
+      A billboard of what's popular, Top 10 Today, and rows from Cinemeta, your add-ons, Jellyfin and Trakt.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/details.jpg" alt="The page of a series on Android TV and on a phone" />
+      <h3>Title pages</h3>
+      Ratings, cast, seasons and every stream from your add-ons, torrents, plugins and Jellyfin in one list.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/episodes.jpg" alt="The episodes and cast of a series on Android TV" />
+      <h3>Episodes</h3>
+      Seasons and episodes with their artwork, and the cast below.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/discover.jpg" alt="Cartoons on Android TV and Discover on a phone" />
+      <h3>Discover, documentaries and cartoons</h3>
+      Browse by type and genre, plus free documentaries, cartoons and theater from their own sites.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/live-tv.jpg" alt="A list of Live TV channels on Android TV" />
+      <h3>Live TV</h3>
+      Free channels by country and category, Pluto TV, your own M3U playlists and Xtream Codes logins, with TV guides.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/subtitles.jpg" alt="Subtitle appearance settings with a live preview on Android TV" />
+      <h3>Subtitles</h3>
+      Online subtitles in your languages, and their size, colour and background with a live preview.
+    </td>
+  </tr>
+</table>
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Highlights](#highlights)
 - [Installation](#installation)
 - [Getting started](#getting-started)
