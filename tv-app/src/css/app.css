@@ -544,3 +544,11 @@ body.theme-light .btn, body.theme-light .chip { background: rgba(14, 22, 41, 0.0
 .pbtn.player-back { display: inline-block; font-size: 1rem; padding: 0.5rem 1.1rem; margin-bottom: 0.9rem; }
 .player-loading-actions { margin-top: 1.6rem; pointer-events: auto; }
 .player-loading-actions .btn { margin: 0; }
+
+/* ---- right-to-left (Arabic) ----------------------------------------------------------------------------------
+ * <html dir="rtl"> mirrors rows, the top bar and text. The player's seek bar and buttons stay left-to-right (time runs
+ * left to right, as in most players); its title and texts follow the language. Positions set with left/right stay as
+ * they are: they are overlays (badges, the hero's gradient) that read the same either way. */
+[dir="rtl"] .player-bottom { direction: ltr; }
+[dir="rtl"] .text-input { text-align: right; }
+[dir="rtl"] .set-line .text-input { margin-right: 0; margin-left: 1rem; }

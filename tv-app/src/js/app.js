@@ -221,7 +221,7 @@
     CS.platform.init();
     CS.i18n.init();
     if (CS.backdrops) CS.backdrops.applyTheme(CS.store.settings().theme);
-    document.documentElement.lang = CS.i18n.current();
+    CS.i18n.applyToDocument();
     document.body.classList.add('platform-' + CS.platform.name);
     // 1080p layout; scale rem with the viewport (Tizen / webOS apps run at 1280x720 or 1920x1080).
     function scale() { document.documentElement.style.fontSize = (window.innerHeight / 1080 * 20) + 'px'; }
@@ -252,7 +252,7 @@
     openModal: openModal,
     closeModal: closeModal,
     modalOpen: function () { return !!modal; },
-    rebuildChrome: function () { document.documentElement.lang = CS.i18n.current(); buildTopbar(); }
+    rebuildChrome: function () { CS.i18n.applyToDocument(); buildTopbar(); }
   };
 
   document.addEventListener('DOMContentLoaded', init);

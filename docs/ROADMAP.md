@@ -17,7 +17,8 @@ Status as of 0.6.9 (December 2026). The [README](../README.md) describes everyth
   Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList, webhooks).
 - **TV:** the 10-foot UI, Android TV Home channels and Play Next, the Smooth / Quality rendering profiles for weak
   boxes, a baseline profile, frame-time reports (`CosmiFrames`).
-- **Also:** Watch Together (Syncplay), profiles, 10 themes and custom themes, 14 languages, backup and restore,
+- **Also:** Watch Together (Syncplay), profiles, 10 themes and custom themes, 14 languages (right-to-left for
+  Arabic in the Samsung / LG app), backup and restore,
   signed desktop updates, a sandbox for CloudStream and Kodi add-ons on GNU/Linux, a self-hosted release notifier.
 
 ## Changed from the first plan
@@ -40,8 +41,7 @@ Status as of 0.6.9 (December 2026). The [README](../README.md) describes everyth
 - **More than one Jellyfin / Emby / Silo server.**
 - **Offline metadata cache:** title details that stay available without a network.
 - **Optional, user-controlled sync** of profiles, library and settings between devices (nothing is uploaded today).
-- **Smaller gaps:** Plex; "New on Netflix / Disney+ / Prime" rows from TMDB's watch providers; right-to-left layout
-  for Arabic in the Samsung / LG app.
+- **Plex** as a library source.
 
 ## Later: Compose + Material 3 for TV (CosmiStream TV)
 Move the Android TV interface from Views to Jetpack Compose with Material 3 for TV (`androidx.tv:tv-material`),

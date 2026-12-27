@@ -3135,7 +3135,14 @@
       var pref = CS.store.settings().uiLanguage;
       current = pref && pref !== 'auto' && LANGUAGES.some(function (l) { return l.code === pref; }) ? pref : detect();
     },
-    current: function () { return current; }
+    current: function () { return current; },
+    /** Right-to-left UI language (Arabic). */
+    isRtl: function () { return current === 'ar'; },
+    /** Sets <html lang> and dir for the current language. */
+    applyToDocument: function () {
+      document.documentElement.lang = current;
+      document.documentElement.dir = current === 'ar' ? 'rtl' : 'ltr';
+    }
   };
 
   /** Translates key and fills {placeholders}. */
