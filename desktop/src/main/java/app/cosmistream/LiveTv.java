@@ -1112,6 +1112,58 @@ final class LiveTv {
     body.add(head, BorderLayout.NORTH);
 
     JPanel col = new Theme.ScrollColumn();
+    // Catch-up: programmes that already aired, on a channel whose provider keeps an archive (newest first).
+    Catchup.Info catchup = Catchup.of(c.url());
+    if (catchup != null) {
+      List<XmltvEpg.Programme> past = new ArrayList<>(epgGuide.window(c.tvgId(), c.tvgName(), c.name(),
+          now - catchup.days() * 86_400_000L, now));
+      past.removeIf(p -> !Catchup.available(catchup, p.startMs(), now));
+      Collections.reverse(past);
+      if (!past.isEmpty()) {
+        JLabel h = new JLabel("Catch-up · the last " + catchup.days() + " day" + (catchup.days() == 1 ? "" : "s"));
+        h.setFont(Theme.font(Font.BOLD, 14f));
+        h.setForeground(Theme.TEXT);
+        h.setBorder(Theme.pad(4, 4, 8, 0));
+        h.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(h);
+        int shown = 0;
+        for (XmltvEpg.Programme p : past) {
+          if (shown++ >= 60) break;
+          JPanel row = new JPanel(new BorderLayout(12, 0)) {
+            @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+          };
+          row.setOpaque(false);
+          row.setAlignmentX(Component.LEFT_ALIGNMENT);
+          row.setBorder(Theme.pad(4, 4, 4, 4));
+          JLabel when = new JLabel("<html><b>" + XmltvEpg.formatTimeRange(p) + "</b>&nbsp;&nbsp;"
+              + escapeHtml(p.title()) + (p.subTitle().isBlank() ? "" : " — " + escapeHtml(p.subTitle())) + "</html>");
+          when.setFont(Theme.font(Font.PLAIN, 13f));
+          when.setForeground(p.isAiringAt(now) ? Theme.GOLD : Theme.TEXT);
+          row.add(when, BorderLayout.CENTER);
+          Theme.PillButton w = new Theme.PillButton(p.isAiringAt(now) ? "From the start" : "Watch",
+              Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLAY);
+          w.addActionListener(e -> {
+            String u = Catchup.url(c.url(), catchup, p.startMs(), p.stopMs(), System.currentTimeMillis());
+            if (u == null) {
+              app.showError("This channel's catch-up address couldn't be made.");
+              return;
+            }
+            dlg.dispose();
+            Channel archived = new Channel("catchup:" + u, c.name() + " · " + p.title(), c.group(), c.groups(), c.logo(), u,
+                c.userAgent(), c.referrer(), false, false, c.quality(), null, null, c.tvgId(), c.tvgName());
+            playFromList(List.of(archived), 0);
+          });
+          row.add(w, BorderLayout.EAST);
+          col.add(row);
+        }
+        JLabel next = new JLabel("Coming up");
+        next.setFont(Theme.font(Font.BOLD, 14f));
+        next.setForeground(Theme.TEXT);
+        next.setBorder(Theme.pad(14, 4, 8, 0));
+        next.setAlignmentX(Component.LEFT_ALIGNMENT);
+        col.add(next);
+      }
+    }
     if (progs.isEmpty()) {
       JLabel empty = new JLabel("No XMLTV schedule entries matched this channel.");
       empty.setFont(Theme.font(Font.PLAIN, 14f));
@@ -1169,6 +1221,10 @@ final class LiveTv {
   // =========================================================================================================
   // Loading
   // =========================================================================================================
+
+  private static String escapeHtml(String t) {
+    return t == null ? "" : t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  }
 
   private interface Work<T> { T run() throws IOException; }
 
@@ -2403,6 +2459,8 @@ final class LiveTv {
 
   static List<Channel> parseM3u(String text, int max) {
     List<Channel> out = new ArrayList<>();
+    // Catch-up attributes on the #EXTM3U line apply to every channel that has none of its own.
+    Map<String, String> header = new HashMap<>();
     Map<String, String> attrs = null;
     String name = null;
     String ua = null;
@@ -2410,6 +2468,14 @@ final class LiveTv {
     for (String raw : text.split("\\r?\\n")) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
+      if (line.startsWith("#EXTM3U")) {
+        Matcher hm = ATTR.matcher(line);
+        while (hm.find()) {
+          String k = hm.group(1).toLowerCase(Locale.ROOT);
+          if (k.startsWith("catchup") || k.equals("timeshift")) header.put(k, hm.group(2));
+        }
+        continue;
+      }
       if (line.startsWith("#EXTINF")) {
         attrs = new HashMap<>();
         int comma = extinfNameComma(line);
@@ -2425,7 +2491,14 @@ final class LiveTv {
         else if (opt.startsWith("http-referrer=")) ref = opt.substring("http-referrer=".length()).trim();
       } else if (!line.startsWith("#")) {
         if (line.startsWith("http://") || line.startsWith("https://")) {
-          out.add(channelFrom(line, name, attrs == null ? Map.of() : attrs, ua, ref, out.size() + 1));
+          Map<String, String> a = attrs == null ? Map.of() : attrs;
+          if (!header.isEmpty() && !a.containsKey("catchup") && !a.containsKey("catchup-type")) {
+            Map<String, String> merged = new HashMap<>(header);
+            merged.putAll(a);
+            a = merged;
+          }
+          Catchup.register(line, a);
+          out.add(channelFrom(line, name, a, ua, ref, out.size() + 1));
           if (out.size() >= max) break;
         }
         attrs = null;

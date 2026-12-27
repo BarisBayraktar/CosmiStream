@@ -107,6 +107,9 @@ final class Xtream {
     String status = user.get("status") == null ? "" : String.valueOf(user.get("status"));
     if (!status.isEmpty() && !status.equalsIgnoreCase("Active")) throw new LoginFailed("Account " + status.toLowerCase(Locale.ROOT));
 
+    // Catch-up: the server's time zone, for its timeshift addresses.
+    Map<String, Object> server = info == null ? null : Json.obj(info.get("server_info"));
+    String tz = server == null ? "" : str(server, "timezone");
     Map<String, String> groups = new HashMap<>();
     List<Object> cats = Json.arr(json(http.get(l.api("get_live_categories"))));
     if (cats != null) {
@@ -126,11 +129,21 @@ final class Xtream {
       sb.append("#EXTINF:-1 tvg-id=\"").append(attr(str(s, "epg_channel_id")))
           .append("\" tvg-name=\"").append(attr(name))
           .append("\" tvg-logo=\"").append(attr(str(s, "stream_icon")))
-          .append("\" group-title=\"").append(attr(groups.getOrDefault(idOf(s.get("category_id")), ""))).append("\",")
+          .append("\" group-title=\"").append(attr(groups.getOrDefault(idOf(s.get("category_id")), ""))).append("\"")
+          .append(archive(s, tz)).append(",")
           .append(name).append('\n')
           .append(l.streamUrl(idOf(s.get("stream_id")))).append('\n');
     }
     return sb.toString();
+  }
+
+  /** Catch-up attributes of an archived channel (tv_archive = 1): Xtream timeshift, its days and time zone. */
+  private static String archive(Map<String, Object> s, String tz) {
+    String on = idOf(s.get("tv_archive"));
+    if (!on.equals("1")) return "";
+    String days = idOf(s.get("tv_archive_duration"));
+    return " catchup=\"xc\" catchup-days=\"" + (days.isEmpty() ? "3" : attr(days)) + "\""
+        + (tz.isBlank() ? "" : " catchup-tz=\"" + attr(tz) + "\"");
   }
 
   private static Object json(String text) throws IOException {
