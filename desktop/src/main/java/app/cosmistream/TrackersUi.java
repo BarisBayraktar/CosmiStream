@@ -139,6 +139,32 @@ final class TrackersUi {
         () -> runDisconnect(trackers::disconnectWebhook));
 
     // =================================================================================================
+    // Anime
+    // =================================================================================================
+    Theme.RoundedPanel animeCard = app.settingsCard(pane, "Anime");
+    AnimeTracking anime = app.anime;
+    populateProviderRow(animeCard,
+        "AniList",
+        anime.anilistConnected()
+            ? "Connected" + (anime.get("anilist.user").isEmpty() ? "" : " as " + anime.get("anilist.user"))
+                + "  \u00B7  episodes you finish update your list"
+            : "Anime you watch (80 % or more of an episode) moves your AniList progress on",
+        anime.anilistConnected(),
+        null,
+        () -> showAnimeSignIn("AniList", AnimeTracking.anilistSignInUrl()),
+        () -> { anime.disconnectAnilist(); app.trackersChanged(); });
+    populateProviderRow(animeCard,
+        "MyAnimeList",
+        anime.malConnected()
+            ? "Connected" + (anime.get("mal.user").isEmpty() ? "" : " as " + anime.get("mal.user"))
+                + "  \u00B7  episodes you finish update your list"
+            : "Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on",
+        anime.malConnected(),
+        null,
+        () -> showAnimeSignIn("MyAnimeList", anime.malSignInUrl()),
+        () -> { anime.disconnectMal(); app.trackersChanged(); });
+
+    // =================================================================================================
     // Cloud Trackers
     // =================================================================================================
     Theme.RoundedPanel cloud = app.settingsCard(pane, "Cloud Trackers");
@@ -178,6 +204,22 @@ final class TrackersUi {
         Trackers.MDBLIST_PREFS_URL,
         this::showMdblistDialog,
         () -> runDisconnect(trackers::disconnectMdblist));
+  }
+
+  /** Opens the service's sign-in page; the browser comes back with a cosmistream:// link, or it can be pasted. */
+  private void showAnimeSignIn(String service, String url) {
+    AutoUpdateClient.openUrl(url);
+    JTextField paste = new JTextField();
+    Object[] msg = {
+        "<html><body style='width:380px'>Approve CosmiStream on the " + service + " page that opened in your browser. "
+            + "When the browser asks to open CosmiStream, allow it and you're done.<br><br>"
+            + "If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) "
+            + "and paste it here:</body></html>",
+        paste
+    };
+    int r = JOptionPane.showConfirmDialog(app.frame, msg, service + " sign-in", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+    String link = paste.getText().trim();
+    if (r == JOptionPane.OK_OPTION && AnimeTracking.isCallback(link)) app.finishAnimeSignIn(link);
   }
 
   private void populateProviderRow(Theme.RoundedPanel card, String title, String subtitle, boolean connected,

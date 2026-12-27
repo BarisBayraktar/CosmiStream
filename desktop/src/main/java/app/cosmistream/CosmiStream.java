@@ -311,6 +311,8 @@ public final class CosmiStream {
     };
   }
   final TrackersUi trackersUi = new TrackersUi(this, trackers);
+  /** AniList / MyAnimeList list progress (AnimeTracking.java). */
+  final AnimeTracking anime = new AnimeTracking(CONFIG_DIR);
   private boolean trackersSyncing;
   private final List<MediaCatalog.AddonItem> addons = new ArrayList<>(MediaCatalog.DEFAULT_ADDONS);
   /** Real Stremio add-ons installed from manifest URLs (persisted in addons.txt + cached manifests). */
@@ -4001,6 +4003,9 @@ public final class CosmiStream {
         }
         if (trackers.anyConnected()) {
           Trackers.IO.execute(() -> trackers.scrobbleAll(action, media, progress));
+        }
+        if ("stop".equals(action) && anime.anyConnected()) {
+          Trackers.IO.execute(() -> anime.onStop(media, progress));
         }
       }
 
@@ -16598,6 +16603,32 @@ public final class CosmiStream {
   }
 
   /** Files and folders named on the command line (local paths or file:// URIs; links go through the paste handler). */
+  /** cosmistream://anilist#access_token=… or cosmistream://mal?code=… from the browser (or pasted). */
+  void finishAnimeSignIn(String link) {
+    Trackers.IO.execute(() -> {
+      String msg;
+      boolean ok;
+      try {
+        msg = anime.handleCallback(link);
+        ok = true;
+      } catch (IOException e) {
+        msg = e.getMessage();
+        ok = false;
+      }
+      String m = msg;
+      boolean good = ok;
+      SwingUtilities.invokeLater(() -> {
+        trackersChanged();
+        if (good) {
+          if (frame != null) { frame.toFront(); frame.requestFocus(); }
+          JOptionPane.showMessageDialog(frame, m, "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+          showError(m);
+        }
+      });
+    });
+  }
+
   private void handleLaunchArgs() {
     handleLaunchArgs(launchArgs);
   }
@@ -16607,6 +16638,10 @@ public final class CosmiStream {
     List<String> links = new ArrayList<>();
     for (String a : args) {
       if (a == null || a.isBlank() || a.startsWith("-")) continue;
+      if (AnimeTracking.isCallback(a)) {
+        finishAnimeSignIn(a);
+        continue;
+      }
       String l = a.toLowerCase(Locale.ROOT);
       if (l.startsWith("magnet:?") || l.startsWith("http://") || l.startsWith("https://") || l.startsWith("stremio://")) {
         links.add(a);

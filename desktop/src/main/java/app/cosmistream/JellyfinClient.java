@@ -1279,7 +1279,7 @@ final class JellyfinClient {
   }
 
   /** Stores {@code p} with rw------- permissions (temp file + atomic move, so no world-readable window). */
-  private static void storePrivate(Path file, Properties p, String comment) throws IOException {
+  static void storePrivate(Path file, Properties p, String comment) throws IOException {
     Path dir = file.toAbsolutePath().getParent();
     Files.createDirectories(dir);
     Path tmp;

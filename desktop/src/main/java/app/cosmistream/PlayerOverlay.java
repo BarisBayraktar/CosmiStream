@@ -125,7 +125,18 @@ final class PlayerOverlay extends JPanel {
 
   /** Live TV channel item and in-player channel switcher callback. */
   record ChannelItem(String name, String subtitle) {}
-  record ChannelGuide(List<ChannelItem> channels, int currentIndex, java.util.function.IntConsumer onSwitch) {}
+  record ChannelGuide(List<ChannelItem> channels, int currentIndex, java.util.function.IntConsumer onSwitch, Recording recording) {
+    ChannelGuide(List<ChannelItem> channels, int currentIndex, java.util.function.IntConsumer onSwitch) {
+      this(channels, currentIndex, onSwitch, null);
+    }
+  }
+
+  /** Live TV recording of the channel playing (the Record button); null when it can't be recorded. */
+  interface Recording {
+    boolean active();
+    /** Starts recording, or stops the one running. */
+    void toggle();
+  }
 
   /**
    * Optional playback context (e.g. a Jellyfin session): progress reporting, load-failure fallbacks, quality
@@ -2513,6 +2524,19 @@ final class PlayerOverlay extends JPanel {
       channelsBtn.setToolTipText("Browse & switch Live TV channels (G)");
       channelsBtn.addActionListener(e -> openChannelGuideDialog());
       streamActions.add(nf(channelsBtn));
+      Recording rec = ctx.channelGuide().recording();
+      if (rec != null) {
+        Theme.PillButton recBtn = new Theme.PillButton(rec.active() ? "\u25CF  Recording" : "Record", Theme.PillButton.Style.GLASS)
+            .compact();
+        if (!rec.active()) recBtn.withIcon(Theme.Icon.DOWNLOAD);
+        recBtn.setToolTipText("Record this channel until the programme on now ends (Videos/CosmiStream/Recordings)");
+        recBtn.addActionListener(e -> {
+          rec.toggle();
+          recBtn.setText(rec.active() ? "\u25CF  Recording" : "Record");
+          recBtn.setToolTipText(rec.active() ? "Stop recording" : "Record this channel until the programme on now ends");
+        });
+        streamActions.add(nf(recBtn));
+      }
     }
 
     if (ctx != null && !ctx.qualities().isEmpty()) {

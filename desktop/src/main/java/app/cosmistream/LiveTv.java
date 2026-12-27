@@ -783,7 +783,10 @@ final class LiveTv {
   private java.nio.file.Path recordingsFolder() { return app.downloadFolder().resolve("Recordings"); }
 
   /** Records channel {@code c} (or {@code fixedUrl}, a catch-up address) from {@code startAt} to {@code stopAt}. */
-  private void record(Channel c, String title, long startAt, long stopAt, String fixedUrl) {
+  /** Recordings started from the player's Record button, by channel key (so the button can stop them). */
+  private final Map<String, Recorder.Job> liveRecordings = new java.util.concurrent.ConcurrentHashMap<>();
+
+  private Recorder.Job record(Channel c, String title, long startAt, long stopAt, String fixedUrl) {
     Map<String, String> headers = new HashMap<>();
     if (c.userAgent() != null && !c.userAgent().isBlank()) headers.put("User-Agent", c.userAgent());
     if (c.referrer() != null && !c.referrer().isBlank()) headers.put("Referer", c.referrer());
@@ -793,7 +796,7 @@ final class LiveTv {
       if (c.plutoId() != null) return pluto.streamUrl(c.plutoId());
       return c.url();
     };
-    Recorder.start(title, source, headers, recordingsFolder(), startAt, stopAt, job -> SwingUtilities.invokeLater(() -> {
+    Recorder.Job job0 = Recorder.start(title, source, headers, recordingsFolder(), startAt, stopAt, job -> SwingUtilities.invokeLater(() -> {
       if (job.state == Recorder.State.DONE) setStatus("Recorded \u201C" + job.title + "\u201D", false);
       else if (job.state == Recorder.State.FAILED) setStatus("Recording \u201C" + job.title + "\u201D failed: " + job.error, true);
     }));
@@ -803,6 +806,7 @@ final class LiveTv {
             .format(java.time.Instant.ofEpochMilli(startAt).atZone(java.time.ZoneId.systemDefault()))
             + " (keep CosmiStream open)"
         : "Recording \u201C" + title + "\u201D to " + recordingsFolder(), false);
+    return job0;
   }
 
   /** The recordings of this session: their state, Stop, and the folder they go to. */
@@ -2542,8 +2546,27 @@ final class LiveTv {
           : (ch.info() != null && !ch.info().isBlank() ? ch.info() : ch.group());
       guideItems.add(new PlayerOverlay.ChannelItem(ch.name(), sub == null ? "" : sub));
     }
+    PlayerOverlay.Recording recording = new PlayerOverlay.Recording() {
+      @Override public boolean active() {
+        Recorder.Job j = liveRecordings.get(c.key());
+        return j != null && j.active();
+      }
+      @Override public void toggle() {
+        Recorder.Job j = liveRecordings.get(c.key());
+        if (j != null && j.active()) {
+          j.cancel();
+          setStatus("Stopped recording \u201C" + j.title + "\u201D", false);
+          return;
+        }
+        long now2 = System.currentTimeMillis();
+        XmltvEpg.NowNext nn = epgGuide.isEmpty() ? null : epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now2);
+        long stop = nn != null && nn.now() != null ? nn.now().stopMs() + 120_000 : now2 + 2 * 3_600_000L;
+        String title = c.name() + (nn != null && nn.now() != null ? " - " + nn.now().title() : "");
+        liveRecordings.put(c.key(), record(c, title, now2, stop, null));
+      }
+    };
     PlayerOverlay.ChannelGuide guide = new PlayerOverlay.ChannelGuide(guideItems, index,
-        nextIdx -> playFromList(channels, nextIdx));
+        nextIdx -> playFromList(channels, nextIdx), recording);
     PlayerOverlay.Context liveCtx = new PlayerOverlay.Context() {
       @Override public void onLoaded(PlayerOverlay.Source src) {}
       @Override public void onProgress(double positionSec, boolean paused, String event) {}
