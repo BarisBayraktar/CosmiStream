@@ -491,9 +491,9 @@ class YouTubeActivity : AppCompatActivity() {
 
     private fun count(n: Long, unit: String): String = when {
         n < 0 -> ""
-        n >= 1_000_000_000 -> String.format(Locale.US, "%.1fB %s", n / 1e9, unit)
-        n >= 1_000_000 -> String.format(Locale.US, "%.1fM %s", n / 1e6, unit)
-        n >= 1_000 -> String.format(Locale.US, "%.1fK %s", n / 1e3, unit)
+        n >= 1_000_000_000 -> AppI18n.num(n / 1e9, 1) + "B " + unit
+        n >= 1_000_000 -> AppI18n.num(n / 1e6, 1) + "M " + unit
+        n >= 1_000 -> AppI18n.num(n / 1e3, 1) + "K " + unit
         else -> "$n $unit"
     }.replace(".0", "")
 

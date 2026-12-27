@@ -593,6 +593,45 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val libraryRefresh = Runnable { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() }
     /** Add-on stream results by "type|videoId|manifests" with the time they were fetched. */
     private val streamCache = HashMap<String, Triple<Long, List<AddonStream>, List<String>>>()
+
+    /** A plugin's links for one title / episode (memory only), so reopening a title skips its searches. */
+    private class PluginHit(
+        val at: Long,
+        val links: List<app.cosmistream.android.cs.CsEngine.Link>,
+        val torrents: Map<app.cosmistream.android.cs.CsEngine.Link, AddonStream>,
+        val subLangs: Map<app.cosmistream.android.cs.CsEngine.Link, List<String>>
+    )
+    private val pluginCache = java.util.concurrent.ConcurrentHashMap<String, PluginHit>()
+
+    private fun addonStreamsToJson(list: List<AddonStream>): String {
+        val arr = org.json.JSONArray()
+        for (s in list) arr.put(JSONObject().put("a", s.addon).put("n", s.name).put("t", s.title).put("u", s.url ?: JSONObject.NULL)
+            .put("h", s.infoHash ?: JSONObject.NULL).put("f", s.fileIdx ?: -1).put("tr", org.json.JSONArray(s.trackers)))
+        return JSONObject().put("v", 1).put("streams", arr).toString()
+    }
+
+    private fun addonStreamsFromJson(text: String): List<AddonStream>? = runCatching {
+        val arr = JSONObject(text).getJSONArray("streams")
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val tr = o.optJSONArray("tr")
+            AddonStream(o.getString("a"), o.getString("n"), o.getString("t"),
+                o.optString("u").takeIf { !o.isNull("u") && it.isNotEmpty() }, o.optString("h").takeIf { !o.isNull("h") && it.isNotEmpty() },
+                o.optInt("f", -1).takeIf { it >= 0 }, (0 until (tr?.length() ?: 0)).map { tr!!.getString(it) })
+        }
+    }.getOrNull()
+
+    /** Keeps a title's add-on streams in memory and on disk (off the main thread). */
+    private fun rememberStreams(cacheKey: String, results: List<AddonStream>, errors: List<String>) {
+        streamCache[cacheKey] = Triple(System.currentTimeMillis(), results, errors)
+        if (results.isNotEmpty()) {
+            val json = addonStreamsToJson(results)
+            Thread {
+                runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                StreamDiskCache.put(cacheKey, json)
+            }.apply { isDaemon = true }.start()
+        }
+    }
     private var watchRecords = mutableListOf<WatchRecord>()
     /** Saves the open player's position into [watchRecords]; invoked once when the player is released. */
     private var progressRecorder: (() -> Unit)? = null
@@ -670,6 +709,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // Offline metadata (Cinemeta answers kept on disk; not in backups, rebuilt as titles are opened).
         MetaDiskCache.dir = java.io.File(noBackupFilesDir, "metadata-cache")
+        StreamDiskCache.dir = java.io.File(cacheDir, "stream-cache")
         loadSavedState()
         AppI18n.init(this, prefs)
         if (BuildConfig.TV_BUILD) android.util.Log.i("CosmiFrames", TvUiPerformance.diagnostic(this,
@@ -4350,7 +4390,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun metaLine(item: ShowItem, extra: List<String> = emptyList()): CharSequence {
         val parts = ArrayList<String>()
-        if (item.rating.isNotBlank()) parts += "★ ${item.rating}"
+        if (item.rating.isNotBlank()) parts += "★ ${AppI18n.decimal(item.rating)}"
         if (item.genre.isNotBlank()) parts += AppI18n.genre(item.genre)
         if (item.typeKnown) parts += AppI18n.t(item.type)
         val year = item.releaseInfo.ifBlank { if (item.year > 0) item.year.toString() else "" }
@@ -4544,7 +4584,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Stremio-style single-line card metadata: "★ 7.5  •  2022  •  Drama, Mystery, Sci-Fi" (never trailing bullets). */
     private fun cardMetaLine(item: ShowItem, fallback: String? = null): String {
         val parts = ArrayList<String>()
-        if (item.rating.isNotBlank()) parts += "★ ${item.rating.trim()}"
+        if (item.rating.isNotBlank()) parts += "★ ${AppI18n.decimal(item.rating)}"
         val yearStr = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(4).takeIf { it.all(Char::isDigit) }.orEmpty()
         if (yearStr.isNotBlank()) parts += yearStr
         if (item.genre.isNotBlank()) parts += AppI18n.genre(item.genre.trim())
@@ -4612,7 +4652,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setLineSpacing(0f, 1.08f)
         }
         val topMetaParts = ArrayList<String>()
-        if (item.rating.isNotBlank()) topMetaParts += "★ ${item.rating.trim()}"
+        if (item.rating.isNotBlank()) topMetaParts += "★ ${AppI18n.decimal(item.rating)}"
         val yearStr = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(5)
         if (yearStr.isNotBlank()) topMetaParts += yearStr
         val topMeta = topMetaParts.joinToString("  •  ")
@@ -6377,7 +6417,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     item.videos.isEmpty() -> "Cinemeta lists no episodes for this series yet."
                     else -> "Pick an episode to see its streams."
                 })
-                customAddonUrls.isEmpty() -> note("Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.")
+                // No add-ons: nothing to say here (other sources still list their streams below).
+                customAddonUrls.isEmpty() -> Unit
                 else -> {
                     val loading = text("Loading streams from ${customAddonUrls.size} add-on(s)…", 13.5f, mutedColor(), tfRegular).apply {
                         setPadding(dp(2), dp(4), 0, dp(8))
@@ -6647,25 +6688,38 @@ class CosmiStreamActivity : AppCompatActivity() {
                         this.tag = plugin.name
                     }
                     streamCol.addView(pending)
+                    val hitKey = listOf(plugin.internalName, plugin.version, item.id, item.title, item.year, item.isSeries,
+                        sel?.first, sel?.second).joinToString("|")
+                    val cachedHit = pluginCache[hitKey]?.takeIf { System.currentTimeMillis() - it.at < PLUGIN_CACHE_MS }
                     val csFuture = runCatching {
                         pluginSearchExecutor.submit {
                             val titles = listOf(item.title)
                             val year = if (item.year > 0) item.year.toString() else ""
-                            val res = runCatching {
+                            // Searched in the last 15 minutes (e.g. back from the player): its links, no new search.
+                            val res = if (cachedHit != null) Result.success(cachedHit.links) else runCatching {
                                 app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year, item.isSeries,
                                     sel?.first, sel?.second)
                             }
                             // Torrent links need their info hash (a .torrent file is downloaded for it).
                             val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
-                            for (l in res.getOrNull().orEmpty()) {
+                            if (cachedHit != null) torrents.putAll(cachedHit.torrents)
+                            else for (l in res.getOrNull().orEmpty()) {
                                 if (!l.isTorrent) continue
                                 val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
                                 torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
                             }
                             // Subtitle languages by name, worked out here rather than on the main thread.
                             val subLangsOf = HashMap<app.cosmistream.android.cs.CsEngine.Link, List<String>>()
-                            for (l in res.getOrNull().orEmpty()) {
+                            if (cachedHit != null) subLangsOf.putAll(cachedHit.subLangs)
+                            else for (l in res.getOrNull().orEmpty()) {
                                 subLangsOf[l] = l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
+                            }
+                            if (cachedHit == null) res.getOrNull()?.let { links ->
+                                val now = System.currentTimeMillis()
+                                // Bounded: expired entries go, and never more than 100 titles / episodes.
+                                pluginCache.entries.removeIf { now - it.value.at > PLUGIN_CACHE_MS }
+                                if (pluginCache.size >= 100) pluginCache.entries.minByOrNull { it.value.at }?.let { pluginCache.remove(it.key) }
+                                pluginCache[hitKey] = PluginHit(now, links, torrents.toMap(), subLangsOf.toMap())
                             }
                             mainHandler.post {
                                 if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
@@ -8800,7 +8854,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun jfMetaLine(item: JfItem): CharSequence {
         val parts = ArrayList<String>()
-        if (item.communityRating > 0.0) parts += "★ " + String.format(java.util.Locale.US, "%.1f", item.communityRating)
+        if (item.communityRating > 0.0) parts += "★ " + AppI18n.num(item.communityRating, 1)
         if (item.officialRating.isNotBlank()) parts += item.officialRating
         if (item.year > 0) parts += item.year.toString()
         jfRuntime(item.runtimeMs).takeIf { it.isNotEmpty() }?.let { parts += it }
@@ -17839,6 +17893,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         sourcesRow.addView(sourceCard("Favourites", if (favCount > 0) "$favCount saved" else "Starred", R.drawable.ic_star) {
             renderIptvChannelList("Favourite channels", null, refresh)
         }, lp(WRAP, WRAP))
+        // Recordings on every source, not only with one's own playlist (phones / tablets: the TV app doesn't record).
+        if (recordingAvailable()) {
+            val running = Recorder.jobs.count { it.state == Recorder.State.RECORDING }
+            val waiting = Recorder.jobs.count { it.state == Recorder.State.WAITING }
+            sourcesRow.addView(sourceCard("Recordings", when {
+                running > 0 -> "● ${AppI18n.t("Recording")} · $running"
+                waiting > 0 -> "$waiting ${AppI18n.t("Scheduled")}"
+                else -> AppI18n.t("Running, scheduled, saved")
+            }, R.drawable.ic_record) { openRecordingsDialog() }.also { card ->
+                // The record icon keeps its own colours (a red dot), not the accent tint.
+                (card.getChildAt(0) as? ImageView)?.imageTintList = null
+            }, lp(WRAP, WRAP) { marginStart = dp(10) })
+        }
         sourcesScroll.addView(sourcesRow)
         body.addView(sourcesScroll)
 
@@ -17890,11 +17957,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip("Stalker portal", Stalker.parse(savedUrl) != null) {
                 openStalkerDialog(savedUrl, refresh, refreshIfLive)
-            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
-            if (recordingAvailable()) {
-                modeChipsHost.addView(filterChip("Recordings", Recorder.hasActive()) { openRecordingsDialog() }
-                    .also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
-            }
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
+            // (Recordings: a tile among the sources above, so it is there on every source.)
         }
         val modeScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -19044,6 +19108,37 @@ class CosmiStreamActivity : AppCompatActivity() {
                 return
             }
         }
+        // Opened in the last half hour, also before the app was closed: the saved list, read off the main thread
+        // (slow flash on cheap boxes); the add-ons are asked only when there is none.
+        if (manifests.isNotEmpty() && StreamDiskCache.dir != null) {
+            val started = runCatching {
+                addonStreamExecutor.execute {
+                    val saved = StreamDiskCache.get(cacheKey, STREAM_CACHE_MS)?.let(::addonStreamsFromJson)?.takeIf { it.isNotEmpty() }
+                    mainHandler.post {
+                        if (isDestroyed) return@post
+                        if (saved != null) {
+                            streamCache[cacheKey] = Triple(System.currentTimeMillis(), saved, emptyList())
+                            onAddonBatch(saved)
+                            onDone(saved, emptyList())
+                        } else {
+                            fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, onAddonBatch, onDone)
+                        }
+                    }
+                }
+            }.isSuccess
+            if (started) return
+        }
+        fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, onAddonBatch, onDone)
+    }
+
+    private fun fetchAddonStreamsFromAddons(
+        type: String,
+        id: String,
+        manifests: List<String>,
+        cacheKey: String,
+        onAddonBatch: (List<AddonStream>) -> Unit,
+        onDone: (List<AddonStream>, List<String>) -> Unit
+    ) {
         if (manifests.isEmpty()) {
             onDone(emptyList(), emptyList())
             return
@@ -19071,7 +19166,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 if (isDestroyed) return@post
                                 val snapRes = synchronized(allResults) { allResults.toList() }
                                 val snapErr = synchronized(allErrors) { allErrors.toList() }
-                                if (snapErr.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), snapRes, snapErr)
+                                if (snapRes.isNotEmpty()) rememberStreams(cacheKey, snapRes, snapErr)  // also when one add-on failed
                                 onDone(snapRes, snapErr)
                             }
                         }
@@ -19125,7 +19220,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (doneNow) {
                             val snapRes = synchronized(allResults) { allResults.toList() }
                             val snapErr = synchronized(allErrors) { allErrors.toList() }
-                            if (snapErr.isEmpty()) streamCache[cacheKey] = Triple(System.currentTimeMillis(), snapRes, snapErr)
+                            if (snapRes.isNotEmpty()) rememberStreams(cacheKey, snapRes, snapErr)  // also when one add-on failed
                             onDone(snapRes, snapErr)
                         }
                     }
@@ -19712,7 +19807,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 lines += "Downloaded ${st.progressPercent}% (${formatBytes(st.downloadedBytes)} of ${formatBytes(st.totalBytes)})"
             }
             if (st.availability >= 0f) {
-                lines += "Availability " + String.format(java.util.Locale.US, "%.2f", st.availability) +
+                lines += "Availability " + AppI18n.num(st.availability.toDouble(), 2) +
                     if (st.availability < 1f) " (incomplete swarm)" else ""
             }
             if (player.fileLoaded && player.bufferedToMs > player.positionMs) {
@@ -19868,7 +19963,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             return rows
         }
 
-        fun signed(ms: Long) = (if (ms > 0) "+" else if (ms < 0) "−" else "") + String.format(java.util.Locale.US, "%.2f s", kotlin.math.abs(ms) / 1000.0)
+        fun signed(ms: Long) = (if (ms > 0) "+" else if (ms < 0) "−" else "") + AppI18n.num(kotlin.math.abs(ms) / 1000.0, 2) + " s"
 
         clickable(audioChip) { openSheet("Audio track", audioChip) { trackRows("audio", allowOff = false) } }
         // Online subtitles + Trakt scrobbling for this player (android-integrations).
@@ -20420,7 +20515,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val detail = when {
                         b != null -> "Transcoded by the server"
                         jfDirectFailed -> "Transcoded at full quality (direct play failed)"
-                        jf.source.bitrate > 0L -> "Direct play · ${String.format(java.util.Locale.US, "%.1f", jf.source.bitrate / 1_000_000.0)} Mbps file"
+                        jf.source.bitrate > 0L -> "Direct play · ${AppI18n.num(jf.source.bitrate / 1_000_000.0, 1)} Mbps file"
                         else -> "Direct play"
                     }
                     SheetRow(if (b == null) "Auto (original)" else jfQualityLabel(b), detail, selected = b == current) {
@@ -20938,14 +21033,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun formatBytes(bytes: Long): String = when {
-        bytes >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1_000_000_000.0)
-        bytes >= 1_000_000L -> String.format(java.util.Locale.US, "%.0f MB", bytes / 1_000_000.0)
+        bytes >= 1_000_000_000L -> AppI18n.num(bytes / 1_000_000_000.0, 2) + " GB"
+        bytes >= 1_000_000L -> AppI18n.num(bytes / 1_000_000.0, 0) + " MB"
         bytes >= 1_000L -> "${bytes / 1_000} KB"
         else -> "$bytes B"
     }
 
     private fun formatRate(bytesPerSec: Int): String = when {
-        bytesPerSec >= 1_000_000 -> "%.1f MB/s".format(bytesPerSec / 1_000_000f)
+        bytesPerSec >= 1_000_000 -> AppI18n.num(bytesPerSec / 1_000_000.0, 1) + " MB/s"
         bytesPerSec >= 1_000 -> "${bytesPerSec / 1_000} KB/s"
         else -> "$bytesPerSec B/s"
     }
@@ -23846,19 +23941,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         val pct = ((c * 100L) / total).toInt().coerceIn(0, 100)
                                         progress.isIndeterminate = false
                                         progress.progress = pct
-                                        detailTxt.text = String.format(
-                                            java.util.Locale.US,
-                                            "%.1f / %.1f MB · %d%%",
-                                            c / (1024.0 * 1024.0),
-                                            total / (1024.0 * 1024.0),
-                                            pct
-                                        )
+                                        detailTxt.text = AppI18n.num(c / (1024.0 * 1024.0), 1) + " / " +
+                                            AppI18n.num(total / (1024.0 * 1024.0), 1) + " MB · " + pct + "%"
                                     } else {
-                                        detailTxt.text = String.format(
-                                            java.util.Locale.US,
-                                            "%.1f MB downloaded",
-                                            c / (1024.0 * 1024.0)
-                                        )
+                                        detailTxt.text = AppI18n.t("{0} MB downloaded").let { tpl ->
+                                            val n = AppI18n.num(c / (1024.0 * 1024.0), 1)
+                                            if ("{0}" in tpl) tpl.replace("{0}", n) else "$n MB downloaded"
+                                        }
                                     }
                                 }
                             }
@@ -24186,7 +24275,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val TAG_SHELL = "shell"
         private const val HOME_ROW_SIZE = 25
         private const val SEARCH_DEBOUNCE_MS = 400L
-        private const val STREAM_CACHE_MS = 5 * 60_000L
+        /** Add-on stream lists of a title: kept this long in memory and on disk (StreamDiskCache). */
+        private const val STREAM_CACHE_MS = 30 * 60_000L
+        /** CloudStream plugin results of a title: shorter, their links carry tokens that run out. */
+        private const val PLUGIN_CACHE_MS = 15 * 60_000L
         private const val SEEK_STEP_MS = 10_000L
         private const val LONG_SEEK_MS = 30_000L
         private const val CONTROLS_HIDE_MS = 4_000L

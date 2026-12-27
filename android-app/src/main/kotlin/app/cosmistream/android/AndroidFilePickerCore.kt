@@ -112,8 +112,8 @@ internal object AndroidFilePickerCore {
     fun formatSize(bytes: Long): String {
         if (bytes < 0) return ""
         if (bytes < 1024) return "$bytes B"
-        if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        if (bytes < 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
-        return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+        if (bytes < 1024 * 1024) return AppI18n.num(bytes / 1024.0, 1) + " KB"
+        if (bytes < 1024L * 1024 * 1024) return AppI18n.num(bytes / (1024.0 * 1024.0), 1) + " MB"
+        return AppI18n.num(bytes / (1024.0 * 1024.0 * 1024.0), 2) + " GB"
     }
 }

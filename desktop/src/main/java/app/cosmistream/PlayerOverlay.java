@@ -3439,10 +3439,10 @@ final class PlayerOverlay extends JPanel {
             + (s.swarmPeers() >= 0 ? s.swarmPeers() + " leechers" : "? leechers")});
         rows.add(new String[]{"Download", rate(s.downloadRate())});
         rows.add(new String[]{"Upload", rate(s.uploadRate())});
-        rows.add(new String[]{"Downloaded", String.format(Locale.ROOT, "%.1f%% of %s", s.progress() * 100, size(torrent.fileSize()))});
+        rows.add(new String[]{"Downloaded", I18n.num(s.progress() * 100, 1) + "% of " + size(torrent.fileSize())});
         rows.add(new String[]{"Start buffer", s.bufferedPercent() + "%"});
         rows.add(new String[]{"Availability", s.availability() >= 0
-            ? String.format(Locale.ROOT, "%.2f copies", s.availability()) : "unknown"});
+            ? I18n.num(s.availability(), 2) + " copies" : "unknown"});
         rows.add(new String[]{"State", prettyState(s.state())});
       }
       rows.add(new String[]{"File", torrent.fileName()});
@@ -4529,18 +4529,18 @@ final class PlayerOverlay extends JPanel {
   }
 
   static String rate(long bytesPerSec) {
-    if (bytesPerSec >= 1024 * 1024) return String.format(Locale.ROOT, "%.1f MB/s", bytesPerSec / (1024.0 * 1024));
+    if (bytesPerSec >= 1024 * 1024) return I18n.num(bytesPerSec / (1024.0 * 1024), 1) + " MB/s";
     if (bytesPerSec >= 1024) return (bytesPerSec / 1024) + " KB/s";
     return bytesPerSec + " B/s";
   }
 
   private static String size(long bytes) {
-    if (bytes >= 1L << 30) return String.format(Locale.ROOT, "%.2f GB", bytes / (double) (1L << 30));
+    if (bytes >= 1L << 30) return I18n.num(bytes / (double) (1L << 30), 2) + " GB";
     return String.format(Locale.ROOT, "%.0f MB", bytes / (double) (1L << 20));
   }
 
   private static String speedText(double s) {
-    return (s == Math.rint(s) ? String.format(Locale.ROOT, "%.0f", s) : String.format(Locale.ROOT, "%.2f", s).replaceAll("0$", "")) + "\u00D7";
+    return (s == Math.rint(s) ? String.format(Locale.ROOT, "%.0f", s) : I18n.num(s, 2).replaceAll("0$", "")) + "\u00D7";
   }
 
   private static String delayText(double d) {

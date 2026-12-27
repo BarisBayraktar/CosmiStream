@@ -205,7 +205,7 @@ final class LiveTv {
     headRight.add(xtreamHeadBtn);
     // Recordings, on every source: while something records (or waits for its time) "● REC 1" in red.
     Theme.PillButton recordingsBtn = new Theme.PillButton("Recordings", Theme.PillButton.Style.OUTLINE).compact()
-        .withIcon(Theme.Icon.FILE_VIDEO);
+        .withIcon(Theme.Icon.RECORD);
     recordingsBtn.setToolTipText("Recordings: running, scheduled and saved");
     recordingsBtn.addActionListener(e -> openRecordingsDialog());
     javax.swing.Timer recTick = new javax.swing.Timer(2000, e -> {

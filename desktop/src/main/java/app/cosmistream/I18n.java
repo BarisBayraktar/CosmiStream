@@ -53,6 +53,22 @@ final class I18n {
     UiTranslator.applyDefaults();
   }
 
+  /** Languages that write decimals with a comma (23,4); the others keep the dot. Digits stay Latin everywhere. */
+  private static final java.util.Set<String> COMMA_DECIMALS = java.util.Set.of("tr", "de", "es", "fr", "it", "pt", "ru", "nl", "pl");
+
+  /** {@code v} with {@code decimals} digits after the app language's separator: 23,4 in Turkish, 23.4 in English. */
+  static String num(double v, int decimals) {
+    String s = String.format(Locale.US, "%." + decimals + "f", v);
+    return COMMA_DECIMALS.contains(currentCode) ? s.replace('.', ',') : s;
+  }
+
+  /** A decimal from a source ("7.5", an IMDb rating) with the app language's separator. */
+  static String decimal(String s) {
+    if (s == null) return null;
+    String t = s.trim();
+    return COMMA_DECIMALS.contains(currentCode) && t.matches("\\d+\\.\\d+") ? t.replace('.', ',') : s;
+  }
+
   static boolean isEnglish() { return "en".equals(currentCode) || !TABLES.containsKey(currentCode); }
 
   static String currentCode() { return currentCode; }

@@ -6411,7 +6411,7 @@ public final class CosmiStream {
         g2.setFont(Theme.font(Font.BOLD, size));
         FontMetrics rf = g2.getFontMetrics();
         g2.setColor(IMDB_YELLOW);
-        g2.drawString(rating, mw + 7, (getHeight() + rf.getAscent() - rf.getDescent()) / 2f);
+        g2.drawString(I18n.decimal(rating), mw + 7, (getHeight() + rf.getAscent() - rf.getDescent()) / 2f);
         g2.dispose();
       }
     };

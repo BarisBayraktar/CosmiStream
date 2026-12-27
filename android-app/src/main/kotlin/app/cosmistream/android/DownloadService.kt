@@ -193,7 +193,7 @@ class DownloadService : Service() {
         }
 
         fun rateText(bytesPerSec: Long): String = when {
-            bytesPerSec >= 1_000_000 -> String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSec / 1_000_000.0)
+            bytesPerSec >= 1_000_000 -> AppI18n.num(bytesPerSec / 1_000_000.0, 1) + " MB/s"
             bytesPerSec >= 1_000 -> "${bytesPerSec / 1_000} KB/s"
             else -> "$bytesPerSec B/s"
         }

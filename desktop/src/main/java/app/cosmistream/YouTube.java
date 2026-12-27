@@ -668,9 +668,9 @@ final class YouTube {
 
   static String count(long n) {
     if (n < 0) return "";
-    if (n >= 1_000_000_000) return String.format(Locale.ROOT, "%.1fB", n / 1e9).replace(".0B", "B");
-    if (n >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", n / 1e6).replace(".0M", "M");
-    if (n >= 1_000) return String.format(Locale.ROOT, "%.1fK", n / 1e3).replace(".0K", "K");
+    if (n >= 1_000_000_000) return I18n.num(n / 1e9, 1).replaceAll("[.,]0$", "") + "B";
+    if (n >= 1_000_000) return I18n.num(n / 1e6, 1).replaceAll("[.,]0$", "") + "M";
+    if (n >= 1_000) return I18n.num(n / 1e3, 1).replaceAll("[.,]0$", "") + "K";
     return String.valueOf(n);
   }
 

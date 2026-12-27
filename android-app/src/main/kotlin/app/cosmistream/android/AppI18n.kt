@@ -46,6 +46,21 @@ internal object AppI18n {
     var currentCode: String = "en"
         private set
 
+    /** Languages that write decimals with a comma (23,4); the others keep the dot. Digits stay Latin everywhere. */
+    private val COMMA_DECIMALS = setOf("tr", "de", "es", "fr", "it", "pt", "ru", "nl", "pl")
+
+    /** [v] with [decimals] digits after the separator of the app's language: 23,4 in Turkish, 23.4 in English. */
+    fun num(v: Double, decimals: Int): String {
+        val s = String.format(java.util.Locale.US, "%." + decimals + "f", v)
+        return if (currentCode in COMMA_DECIMALS) s.replace('.', ',') else s
+    }
+
+    /** A decimal from a source ("7.5", an IMDb rating) with the app language's separator. */
+    fun decimal(s: String): String {
+        val t = s.trim()
+        return if (currentCode in COMMA_DECIMALS && Regex("""\d+\.\d+""").matches(t)) t.replace('.', ',') else s
+    }
+
     @Volatile
     var prefCode: String = AUTO
         private set
@@ -374,6 +389,7 @@ internal object AppI18n {
             "Get Just Player" to "Just Player'ı edin",
             "Dolby Vision & HDR10+ player" to "Dolby Vision ve HDR10+ oynatıcısı",
             "search failed" to "arama başarısız",
+            "Running, scheduled, saved" to "Süren, planlanan, kaydedilen",
             "Record…" to "Kaydet…",
             "This programme" to "Bu program",
             "until" to "bitiş",

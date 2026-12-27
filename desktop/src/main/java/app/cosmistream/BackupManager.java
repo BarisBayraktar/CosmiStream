@@ -246,7 +246,7 @@ final class BackupManager {
               long mod = Files.getLastModifiedTime(p).toMillis();
               long sz = Files.size(p);
               String when = LocalDateTime.ofInstant(Instant.ofEpochMilli(mod), ZoneId.systemDefault()).format(DISPLAY_TS);
-              String kb = sz >= 1024 ? String.format(Locale.US, "%.1f KB", sz / 1024.0) : (sz + " B");
+              String kb = sz >= 1024 ? I18n.num(sz / 1024.0, 1) + " KB" : (sz + " B");
               out.add(new AutoBackupEntry(p, when + "  (" + kb + ")", sz, mod));
             } catch (IOException ignored) {}
           });

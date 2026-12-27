@@ -470,7 +470,7 @@ object BackupManager {
             ?.sortedByDescending { it.lastModified() }
             ?.map { f ->
                 val sz = f.length()
-                val kb = if (sz >= 1024) String.format(Locale.US, "%.1f KB", sz / 1024.0) else "$sz B"
+                val kb = if (sz >= 1024) AppI18n.num(sz / 1024.0, 1) + " KB" else "$sz B"
                 val tag = if (f.name.startsWith("auto-")) "Auto · " else ""
                 AutoBackupEntry(f, "$tag${fmt.format(Date(f.lastModified()))} ($kb)", f.lastModified())
             }

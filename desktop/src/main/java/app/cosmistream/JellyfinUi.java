@@ -1016,7 +1016,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       metaLine.add(Box.createHorizontalStrut(22));
     }
     if (item.communityRating > 0) {
-      JLabel r = new JLabel(String.format(Locale.ROOT, "%.1f", item.communityRating));
+      JLabel r = new JLabel(I18n.num(item.communityRating, 1));
       r.setFont(Theme.font(Font.BOLD, 16f));
       r.setForeground(Theme.TEXT);
       r.setIcon(Theme.icon(Theme.Icon.STAR, 15, Theme.INDIGO));
