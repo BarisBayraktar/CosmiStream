@@ -17835,6 +17835,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             // Xtream Codes login in plain sight (it was only inside the playlist dialog).
             modeChipsHost.addView(filterChip("Xtream Codes", Xtream.parse(savedUrl) != null) {
                 openXtreamDialog(savedUrl, refresh, refreshIfLive)
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
+            modeChipsHost.addView(filterChip("Stalker portal", Stalker.parse(savedUrl) != null) {
+                openStalkerDialog(savedUrl, refresh, refreshIfLive)
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
         }
         val modeScroll = HorizontalScrollView(this).apply {
@@ -18510,6 +18513,7 @@ class CosmiStreamActivity : AppCompatActivity() {
      * panel's API (live channels only); when the panel has no API, its M3U link is read as usual.
      */
     private fun fetchPlaylistText(url: String): String {
+        Stalker.parse(url)?.let { return Stalker.liveM3u(it) }
         Xtream.parse(url)?.let { x ->
             try {
                 return Xtream.liveM3u(x) { httpGet(it, Xtream.MAX_JSON_BYTES) }
@@ -18520,6 +18524,47 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         return httpGet(url, 12 * 1024 * 1024)
+    }
+
+    /** A Stalker / Ministra portal: its address and the MAC address the provider registered, saved as the playlist. */
+    private fun openStalkerDialog(savedUrl: String, refresh: () -> Unit, refreshIfLive: () -> Unit) {
+        val cur = Stalker.parse(savedUrl)
+        val container = vbox().apply { setPadding(dp(20), dp(14), dp(20), dp(8)) }
+        container.addView(text("The portal address and the MAC address your provider registered (00:1A:79:…).",
+            13f, mutedColor(), tfRegular), lp(MATCH, WRAP) { bottomMargin = dp(12) })
+        fun field(label: String, value: String, hintText: String): EditText {
+            container.addView(text(label, 13.5f, textColor(), tfBold))
+            val f = EditText(this).apply {
+                hint = hintText
+                setText(value)
+                setTextColor(textColor())
+                setHintTextColor(mutedColor())
+                textSize = 14.5f
+                setSingleLine()
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            container.addView(f, lp(MATCH, WRAP) { topMargin = dp(6); bottomMargin = dp(12) })
+            return f
+        }
+        val portal = field("Portal address", cur?.url.orEmpty(), "http://portal.example:8080/c/")
+        val mac = field("MAC address", cur?.mac.orEmpty(), "00:1A:79:00:00:00")
+        AlertDialog.Builder(this)
+            .setTitle("Stalker portal")
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign in") { _, _ ->
+                val p = Stalker.portal(portal.text.toString(), mac.text.toString())
+                if (p == null) {
+                    Toast.makeText(this, AppI18n.t("Enter the portal address and a MAC address like 00:1A:79:12:34:56"), Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                prefs.edit().putString("iptv_playlist_url", p.pref).apply()
+                loadPlaylist(p.pref, refreshIfLive)
+                refresh()
+            }
+            .show()
     }
 
     /** Server + username + password of an Xtream Codes provider, saved as its playlist link (the guide comes with it). */
@@ -18865,6 +18910,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         dvEngine: String? = null,
         onExit: () -> Unit
     ) {
+        // A Stalker portal channel (also when zapping): its short-lived address is made first, off the main thread.
+        if (url != null && Stalker.isPlaceholder(url)) {
+            executor.execute {
+                val r = runCatching { Stalker.resolve(url) }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    r.onSuccess { real ->
+                        openPlayer(title, subtitle, real, item, torrent, startPositionMs, jellyfin, onProgress, extras,
+                            liveChannels, liveIndex, dvEngine, onExit)
+                    }.onFailure { e -> toast(AppI18n.t("Couldn't start the channel") + ": " + (e.message ?: e.javaClass.simpleName)) }
+                }
+            }
+            return
+        }
         // Dolby Vision / HDR10+ streams (by name): pick the engine before anything loads (torrents haven't started).
         val streamText = listOfNotNull(pendingStreamText, title, subtitle, torrent?.name, torrent?.title, url).joinToString(" ")
         val isDvStream = liveChannels == null && isDolbyVisionOrHdr10Plus(streamText)
