@@ -47,3 +47,6 @@ desktop/src/main/resources/cloudstream/cloudstream-bridge.jar
 
 # Local build toolchain (Android SDK, Gradle, caches): see .tools/README
 /.tools/
+
+# Raw captures from packaging/take-desktop-screenshots.sh (the README uses the JPGs made from them)
+docs/screenshots/desktop-raw/

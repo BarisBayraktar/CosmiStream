@@ -17,6 +17,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 
 ## Screenshots
 
+### TV and phone
+
 <table>
   <tr>
     <td width="50%" valign="top">
@@ -52,6 +54,54 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
       <img src="docs/screenshots/subtitles.jpg" alt="Subtitle appearance settings with a live preview on Android TV" />
       <h3>Subtitles</h3>
       Online subtitles in your languages, and their size, colour and background with a live preview.
+    </td>
+  </tr>
+</table>
+
+### On the desktop
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/desktop-home.jpg" alt="Home in the desktop app on GNU/Linux" />
+      <h3>Home</h3>
+      The same library on GNU/Linux, Windows, macOS and the BSDs, in a window with CosmiStream's own title bar.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/desktop-details.jpg" alt="The page of a series with its seasons and episodes in the desktop app" />
+      <h3>Title pages</h3>
+      Seasons, episodes, ratings and every source, with a remembered place to resume from.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/desktop-player.jpg" alt="The desktop player with its controls" />
+      <h3>Player</h3>
+      mpv inside the window (natively on Wayland), with subtitles, streams, casting and Watch Together.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/desktop-live-tv.jpg" alt="Live TV channels with their programme guide in the desktop app" />
+      <h3>Live TV</h3>
+      Channels by country and category with what's on now and next, plus Xtream Codes and your own playlists.
+    </td>
+  </tr>
+</table>
+
+### Settings
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/desktop-settings-interface.jpg" alt="Interface settings" />
+      <b>Interface</b><br />Zoom, text size, language, TV mode, title bar and navigation layout.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/desktop-settings-subtitles.jpg" alt="Subtitle appearance settings with a live preview" />
+      <b>Audio &amp; Subtitles</b><br />Languages, online subtitles, and their look with a live preview.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/screenshots/desktop-settings-player.jpg" alt="Player settings" />
+      <b>Player</b><br />Player engine, Dolby Vision, hardware decoding, surround sound and skip segments.
     </td>
   </tr>
 </table>
