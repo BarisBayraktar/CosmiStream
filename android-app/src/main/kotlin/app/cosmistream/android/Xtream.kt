@@ -76,6 +76,8 @@ internal object Xtream {
         val status = user.optString("status", "")
         if (status.isNotEmpty() && !status.equals("Active", ignoreCase = true)) throw LoginFailed("Account ${status.lowercase()}")
 
+        // Catch-up: the server's time zone, for its timeshift addresses.
+        val tz = info.optJSONObject("server_info")?.optString("timezone", "").orEmpty()
         val groups = HashMap<String, String>()
         runCatching { org.json.JSONArray(get(l.api("get_live_categories"))) }.getOrNull()?.let { cats ->
             for (i in 0 until cats.length()) {
@@ -93,11 +95,19 @@ internal object Xtream {
             sb.append("#EXTINF:-1 tvg-id=\"").append(attr(s.optString("epg_channel_id", "").takeUnless { it == "null" }.orEmpty()))
                 .append("\" tvg-name=\"").append(attr(name))
                 .append("\" tvg-logo=\"").append(attr(s.optString("stream_icon", "").takeUnless { it == "null" }.orEmpty()))
-                .append("\" group-title=\"").append(attr(groups[idOf(s.opt("category_id"))].orEmpty())).append("\",")
+                .append("\" group-title=\"").append(attr(groups[idOf(s.opt("category_id"))].orEmpty())).append("\"")
+                .append(archive(s, tz)).append(",")
                 .append(name).append('\n')
                 .append(l.streamUrl(idOf(s.opt("stream_id")))).append('\n')
         }
         return sb.toString()
+    }
+
+    /** Catch-up attributes of an archived channel (tv_archive = 1): Xtream timeshift, its days and time zone. */
+    private fun archive(s: org.json.JSONObject, tz: String): String {
+        if (idOf(s.opt("tv_archive")) != "1") return ""
+        val days = idOf(s.opt("tv_archive_duration")).ifEmpty { "3" }
+        return " catchup=\"xc\" catchup-days=\"${attr(days)}\"" + if (tz.isBlank()) "" else " catchup-tz=\"${attr(tz)}\""
     }
 
     /** Ids come as numbers or strings ("42", 42, 42.0). */

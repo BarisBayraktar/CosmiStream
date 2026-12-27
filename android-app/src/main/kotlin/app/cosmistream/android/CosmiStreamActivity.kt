@@ -17910,6 +17910,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     nn?.next?.title?.lowercase(Locale.ROOT)?.contains(q) == true
             }
 
+            /** A catch-up programme: the archive address, with the channel's request headers. */
+            fun playCatchup(ch: Channel, url: String, title: String) {
+                openPlayer(title, ch.name, url, null, extras = StreamExtras(userAgent = ch.userAgent ?: USER_AGENT, referrer = ch.referrer)) { refresh() }
+            }
+
             fun playLiveChannel(idx: Int) {
                 val liveEntries = filtered.map { c ->
                     val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(c.tvgId, c.tvgName, c.name, nowMs)
@@ -18006,7 +18011,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 if (airing) {
                                     addView(buildEpgProgressBar(p.progressPercent(nowMs)), lp(MATCH, dp(4)) { topMargin = dp(6) })
                                 }
-                                clickable(this) { openChannelEpgDialog(ch, nowMs) { playLiveChannel(idx) } }
+                                clickable(this) { openChannelEpgDialog(ch, nowMs, { u, t -> playCatchup(ch, u, t) }) { playLiveChannel(idx) } }
                             }
                             strip.addView(slot, lp(dp(186), WRAP) { marginEnd = dp(8) })
                         }
@@ -18070,7 +18075,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val epgBtn = text("EPG", 11f, textColor(), tfBold).apply {
                             background = interactiveBg(withAlpha(textColor(), 20), 8, outlineColor())
                             setPadding(dp(8), dp(6), dp(8), dp(6))
-                            clickable(this) { openChannelEpgDialog(ch, nowMs) { playLiveChannel(idx) } }
+                            clickable(this) { openChannelEpgDialog(ch, nowMs, { u, t -> playCatchup(ch, u, t) }) { playLiveChannel(idx) } }
                         }
                         card.addView(epgBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
                     }
@@ -18304,9 +18309,45 @@ class CosmiStreamActivity : AppCompatActivity() {
         dlg.show()
     }
 
-    private fun openChannelEpgDialog(ch: Channel, nowMs: Long, onWatch: () -> Unit) {
+    private fun openChannelEpgDialog(ch: Channel, nowMs: Long, onCatchup: ((String, String) -> Unit)? = null, onWatch: () -> Unit) {
         val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 20)
         val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
+        var dialog: AlertDialog? = null
+        // Catch-up: programmes that already aired, when the provider keeps an archive (newest first).
+        val catchup = Catchup.of(ch.url)
+        if (catchup != null && onCatchup != null) {
+            val past = liveEpgGuide.between(ch.tvgId, ch.tvgName, ch.name, nowMs - catchup.days * 86_400_000L, nowMs)
+                .filter { Catchup.available(catchup, it.startMs, nowMs) }.reversed().take(60)
+            if (past.isNotEmpty()) {
+                col.addView(text("${AppI18n.t("Catch-up")} · ${catchup.days} ${AppI18n.t(if (catchup.days == 1) "day" else "days")}",
+                    14.5f, textColor(), tfBold).apply { setPadding(0, 0, 0, dp(8)) })
+                for (p in past) {
+                    val airing = p.isAiringAt(nowMs)
+                    val row = hbox().apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = interactiveBg(surfaceColor(), 12, outlineColor())
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                        addView(vbox().apply {
+                            addView(text(XmltvEpg.formatTimeRange(p), 11.5f, if (airing) accentColor() else mutedColor(), tfBold))
+                            addView(text(if (p.subTitle.isNotBlank()) "${p.title} — ${p.subTitle}" else p.title, 14f, textColor(), tfBold).apply {
+                                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            })
+                        }, lp(0, WRAP) { weight = 1f })
+                        addView(text(AppI18n.t(if (airing) "From the start" else "Watch"), 13.5f, accentColor(), tfBold).apply {
+                            setPadding(dp(10), 0, 0, 0)
+                        })
+                    }
+                    clickable(row) {
+                        val u = Catchup.url(ch.url, catchup, p.startMs, p.stopMs, System.currentTimeMillis())
+                        if (u == null) toast(AppI18n.t("This channel's catch-up address couldn't be made."))
+                        else { dialog?.dismiss(); onCatchup(u, "${ch.name} · ${p.title}") }
+                    }
+                    applyTvFocusScale(row, 1.02f)
+                    col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
+                }
+                col.addView(text(AppI18n.t("Coming up"), 14.5f, textColor(), tfBold).apply { setPadding(0, dp(12), 0, dp(8)) })
+            }
+        }
         if (progs.isEmpty()) {
             col.addView(text("No XMLTV schedule entries matched ${ch.name}.", 14f, mutedColor(), tfRegular))
         } else {
@@ -18328,7 +18369,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(8) })
             }
         }
-        AlertDialog.Builder(this)
+        dialog = AlertDialog.Builder(this)
             .setTitle("${ch.name} — Schedule")
             .setView(ScrollView(this).apply { addView(col) })
             .setNegativeButton("Close", null)
@@ -18374,9 +18415,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         var pendingLogo: String? = null
         var pendingUa: String? = null
         var pendingRef: String? = null
+        // Catch-up attributes: the channel's own, else those on the #EXTM3U line.
+        val headerCatchup = HashMap<String, String>()
+        var pendingAttrs: Map<String, String> = emptyMap()
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             when {
+                line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                    for (m in attrRe.findAll(line)) {
+                        val k = m.groupValues[1].lowercase(Locale.ROOT)
+                        if (k.startsWith("catchup") || k == "timeshift") headerCatchup[k] = m.groupValues[2]
+                    }
+                }
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     val attrs = HashMap<String, String>()
                     var quoted = false
@@ -18397,6 +18447,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     pendingLogo = attrs["tvg-logo"]?.trim()?.takeIf { it.startsWith("https://") }
                     pendingUa = attrs["http-user-agent"]?.trim()?.ifEmpty { null }
                     pendingRef = attrs["http-referrer"]?.trim()?.ifEmpty { null }
+                    pendingAttrs = attrs
                 }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
                     val opt = line.substring("#EXTVLCOPT:".length)
@@ -18407,6 +18458,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 line.isEmpty() || line.startsWith("#") -> Unit
                 line.startsWith("http://") || line.startsWith("https://") -> {
+                    Catchup.register(line, if (headerCatchup.isNotEmpty() && "catchup" !in pendingAttrs && "catchup-type" !in pendingAttrs)
+                        headerCatchup + pendingAttrs else pendingAttrs)
+                    pendingAttrs = emptyMap()
                     out += Channel(
                         name = pendingName ?: line.substringAfterLast('/'),
                         group = pendingGroup,

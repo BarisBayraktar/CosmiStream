@@ -147,6 +147,19 @@ object XmltvEpg {
             return out
         }
 
+        /** Programmes that started in [fromMs, toMs) (catch-up), oldest first. */
+        fun between(tvgId: String?, tvgName: String?, channelName: String?, fromMs: Long, toMs: Long): List<Programme> {
+            val id = resolveChannelId(tvgId, tvgName, channelName) ?: return emptyList()
+            val list = programmesByChannel[id] ?: return emptyList()
+            val out = ArrayList<Programme>()
+            for (i in maxOf(0, binarySearchStart(list, fromMs) - 1) until list.size) {
+                val p = list[i]
+                if (p.startMs >= toMs) break
+                if (p.startMs >= fromMs) out += p
+            }
+            return out
+        }
+
         private fun binarySearchStart(list: List<Programme>, targetMs: Long): Int {
             var lo = 0
             var hi = list.size - 1
