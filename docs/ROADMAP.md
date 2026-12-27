@@ -21,27 +21,12 @@ Status as of 0.6.9 (December 2026). The [README](../README.md) describes everyth
   Arabic in the Samsung / LG app), backup and restore,
   signed desktop updates, a sandbox for CloudStream and Kodi add-ons on GNU/Linux, a self-hosted release notifier.
 
-## Changed from the first plan
-- **No Compose Multiplatform shell:** the desktop app is Swing and the Android apps are Views, chosen for speed on
-  weak hardware. Compose returns for the TV app only, screen by screen (below).
-- **No SQLDelight:** settings, library and history are kept in local files and preferences.
-- **Jellyfin:** CosmiStream's own client (Jellyfin, Emby and Silo) instead of the Jellyfin Kotlin SDK.
-- **Kodi:** Kodi add-ons run inside CosmiStream instead of controlling a Kodi install over JSON-RPC.
-- **Add-on isolation:** an operating-system sandbox for plugins on GNU/Linux instead of a WASM sandbox.
-
 ## Next
-- **Real-device checks:** the Samsung `.wgt` and LG `.ipk` on real TVs; CosmiStream TV's `CosmiFrames` on an
-  H618 box and a Sony Android TV; macOS by hand; a start-up check for the Windows `.zip` in CI.
-  **Testers welcome:** the maintainer can't test these. If you have one of these devices, please try the latest
-  release and [open an issue](https://codefloe.com/BarisBayraktar/CosmiStream/issues) with what worked and what
-  didn't (Settings → About → Report an Issue fills in the details; on CosmiStream TV, add the `CosmiFrames` lines from
-  Settings → About → App log).
-- **Add-on trust:** signed add-on manifests and a permission prompt (the permission model exists in the core
-  library; nothing asks the user yet).
-- **More than one Jellyfin / Emby / Silo server.**
-- **Offline metadata cache:** title details that stay available without a network.
-- **Optional, user-controlled sync** of profiles, library and settings between devices (nothing is uploaded today).
-- **Plex** as a library source.
+**Testers welcome.** Some platforms CosmiStream is built for are ones I can't test myself; the
+[Testing status](../README.md#testing-status) lists them. If you use one of them, please try the latest release and
+[open an issue](https://codefloe.com/BarisBayraktar/CosmiStream/issues) with what worked and what didn't
+(Settings → About → Report an Issue fills in the details; on CosmiStream TV, add the `CosmiFrames` lines from
+Settings → About → App log).
 
 ## Later: Compose + Material 3 for TV (CosmiStream TV)
 Move the Android TV interface from Views to Jetpack Compose with Material 3 for TV (`androidx.tv:tv-material`),
@@ -55,8 +40,3 @@ Gates:
   no glow, blur, elevation or timed animations; artwork keeps the RGB565 / 800 px limits.
 - The baseline profile grows to cover each Compose screen as it lands.
 - Playback stays on its own SurfaceViews (Media3, mpv, VLC); the player UI moves last, if at all.
-
-Order: Settings and dialogs, then Details, Search, Live TV, and Home last.
-
-References: NuvioTV (TV Material 3 + Media3 + mpv, baseline profile), JellyPlay (Compose TV with Media3 + mpv +
-LibVLC), YallTV (Compose TV IPTV / Xtream / EPG screens). Read for ideas; check each licence before reusing code.
