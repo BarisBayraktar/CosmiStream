@@ -6008,6 +6008,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     // TMDB / metadata picker and Mark watched mean nothing for a list.
                     metaPickerBtn?.visibility = View.GONE
                     traktSlot?.visibility = View.GONE
+                    // Nor its "MOVIE" / "Movie" type labels: it isn't one.
+                    eyebrowView.visibility = View.GONE
+                    metaView.visibility = View.GONE
                     // A list has no streams of its own: stop the plugin searches started for it.
                     cancelActivePluginSearches()
                     val section = vbox().apply { setPadding(dp(if (tv) 44 else 20), dp(8), dp(if (tv) 44 else 20), dp(8)) }
