@@ -5873,10 +5873,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         val defaultMetaLang = AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
         val curLang = prefs.getString("meta_language", defaultMetaLang) ?: defaultMetaLang
         // Titles from SuperCartoons / IHaveNoTV ("site:") have no Cinemeta / TMDB details: no metadata line for them.
+        var metadataLine: View? = null
         if (!item.id.startsWith(SITE_ID_PREFIX)) {
-            content.addView(text("Metadata: ${curProv.displayName} · $curLang · details from Cinemeta", 13.5f, mutedColor(), tfMedium).apply {
+            metadataLine = text("Metadata: ${curProv.displayName} · $curLang · details from Cinemeta", 13.5f, mutedColor(), tfMedium).apply {
                 setPadding(0, dp(10), 0, 0)
-            })
+            }
+            content.addView(metadataLine)
         }
         col.addView(content)
 
@@ -5985,6 +5987,46 @@ class CosmiStreamActivity : AppCompatActivity() {
         applyTvFocusScale(showMoreStreams, 1.03f)
         col.addView(showMoreStreams, lp(MATCH, WRAP) { setMargins(dp(if (tv) 44 else 20), dp(4), dp(if (tv) 44 else 20), dp(8)) })
         col.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+
+        // An add-on entry that is a list of titles (Based On's "Books", "Comics"…): the add-on's own details are a
+        // poster grid of those titles instead of a film with streams. Each poster opens its title's page.
+        if (!item.hasImdbId && !item.id.startsWith(SITE_ID_PREFIX) && customAddonUrls.isNotEmpty()) {
+            val urls = customAddonUrls.toList()
+            val addonType = item.stremioType
+            val listId = item.id
+            // Its own thread: on the shared network queue it waited behind every stream add-on (~15 s on a TV box).
+            Thread {
+                val list = runCatching { AddonMarketplace.fetchAddonList(urls, addonType, listId) }.getOrNull()
+                mainHandler.post {
+                    if (list == null || isDestroyed || screenTag != tag) return@post
+                    val streamsAt = col.indexOfChild(streamsHeader)
+                    if (streamsAt >= 0) for (i in streamsAt until col.childCount - 1) col.getChildAt(i).visibility = View.GONE
+                    play.visibility = View.GONE
+                    metadataLine?.visibility = View.GONE
+                    // A list has no streams of its own: stop the plugin searches started for it.
+                    cancelActivePluginSearches()
+                    val section = vbox().apply { setPadding(dp(if (tv) 44 else 20), dp(8), dp(if (tv) 44 else 20), dp(8)) }
+                    section.addView(sectionTitle("${AppI18n.t("Titles")} · ${list.entries.size}").apply { setPadding(0, 0, 0, dp(8)) })
+                    if (list.description.isNotBlank()) {
+                        section.addView(text(list.description, 14f, mutedColor(), tfRegular).apply { setPadding(0, 0, 0, dp(12)) })
+                    }
+                    val cols = if (tv) 6 else 3
+                    val gap = dp(if (tv) 16 else 10)
+                    val avail = screenW() - dp(if (tv) 88 + 120 else 40)
+                    val w = ((avail - gap * (cols - 1)) / cols).coerceAtLeast(dp(90))
+                    for (chunk in list.entries.chunked(cols)) {
+                        val rowBox = hbox().apply { clipChildren = false; clipToPadding = false }
+                        for (e in chunk) {
+                            val si = knownItems[e.id] ?: ShowItem(e.id, e.title, if (e.type == "series") "Series" else "Movie",
+                                e.year, "", "", "", poster = e.poster)
+                            rowBox.addView(posterCard(si, w), lp(w, WRAP) { marginEnd = gap })
+                        }
+                        section.addView(rowBox, lp(MATCH, WRAP) { bottomMargin = gap })
+                    }
+                    col.addView(section, streamsAt.coerceAtLeast(0))
+                }
+            }.apply { isDaemon = true; name = "cosmistream-addon-list" }.start()
+        }
 
         fun streamSourceOf(v: View): String? = when (val t = v.tag) {
             is String -> t

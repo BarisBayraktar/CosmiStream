@@ -374,6 +374,7 @@ internal object AppI18n {
             "Get Just Player" to "Just Player'ı edin",
             "Dolby Vision & HDR10+ player" to "Dolby Vision ve HDR10+ oynatıcısı",
             "search failed" to "arama başarısız",
+            "Titles" to "Yapımlar",
             "Recordings" to "Kayıtlar",
             "Record" to "Kaydet",
             "Record when it starts" to "Başlayınca kaydet",
