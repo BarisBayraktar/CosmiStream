@@ -124,6 +124,12 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   - **Native Wayland window (Settings → Player → Video Window, or automatic fallback on pure Wayland without XWayland):**
     launches mpv natively on Wayland with `--wayland-app-id`, fractional scaling, VRR, Wayland HDR
     (`--target-colorspace-hint=yes`), and full CosmiStream remote controls & fullscreen sync over JSON IPC.
+    On **KDE Plasma**, **Hyprland** and **Sway** (and other compositors with Sway's IPC) it plays *inside the player*:
+    Wayland can't put one app's window inside another's, so the compositor places mpv's borderless window over the
+    player's video area (KWin through a small KWin script, the others through `hyprctl` / `swaymsg`) and keeps it
+    there as the window moves, resizes or goes fullscreen, with CosmiStream's controls on top. Clicks, the wheel
+    and the player's keys on the video go to CosmiStream. GNOME offers no way to place another app's window (it
+    would take a Shell extension), so there and elsewhere mpv keeps its own window.
 
 ```sh
 chmod +x CosmiStream-x86_64.AppImage && ./CosmiStream-x86_64.AppImage
@@ -335,6 +341,11 @@ scaling, VRR and Wayland HDR) — in both modes CosmiStream controls playback ov
 show the title on top, and in the bottom bar the seek bar, transport, speed, volume, **Stream** (stream details
 and torrent peers), **Watch Together**, **Channels** (Live TV), subtitles / audio tracks, screenshot and
 fullscreen. The controls hide after three seconds without mouse movement and come back when you move the mouse.
+They are solid cards by default. **Settings → Player → Controls Style → Translucent** makes them see-through: on
+Windows and macOS each card is drawn see-through; on GNU/Linux and the BSDs (X11 and Wayland) they are frosted glass
+like KDE Plasma's panel, the whole controls window a little see-through and what is behind the cards blurred by
+KWin (other compositors without the blur). A per-pixel see-through window, the Windows way, isn't shown over the
+video by KWin, which is why Linux does it differently.
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
@@ -754,8 +765,8 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 
 **Tried by hand:**
 
-- GNU/Linux (KDE Plasma on X11): the AppImage and the Flatpak, including the app's own title bar and the global
-  menu in Plasma's panel.
+- GNU/Linux (KDE Plasma on X11 and Wayland): the AppImage and the Flatpak, including the app's own title bar and
+  the global menu in Plasma's panel.
 - Android: the APKs on a phone, a tablet, an Android TV box and in a virtual machine.
 - Windows: the `.msi` installer in a virtual machine (the portable `.zip` not yet), including the app's own title
   bar.
@@ -764,9 +775,8 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
 **Not tested yet:**
 
 - The Samsung `.wgt` and LG `.ipk` on a real TV (only the browser version has been tried).
-- macOS by hand: the Apple Silicon `.dmg` beyond CI's start-up check, and the Intel `.dmg` (its first CI build is
-  the next one) in the VM below.
-- The global menu on Wayland.
+- macOS by hand: the Apple Silicon `.dmg` and the Intel `.dmg` beyond CI's start-up check (the macOS VM below
+  never got through Ventura's install, so it is set aside for now).
 
 **Testing CosmiStream TV like a low-end TV box.** `packaging/android-tv-emulator.sh [app.apk]` creates and starts an
 Android TV 12 emulator shaped like an Allwinner H618 box (4 cores, 4 GB RAM, a 384 MB Java heap, a 32-bit-only
@@ -776,11 +786,13 @@ needs KVM and a display; crashes show with `adb logcat -b crash -d` and in the a
 
 **Testing the Intel macOS app without a Mac.** `packaging/macos-vm-qemu.sh` runs macOS Ventura in QEMU/KVM with
 OpenCore (the [OSX-KVM](https://github.com/kholia/OSX-KVM) setup, pinned): it downloads Ventura's recovery image
-from Apple, creates the disk and boots the installer (`--no-installer` afterwards, `--delete` to remove it). It
+from Apple, creates the disk and boots the installer (`--no-installer` afterwards, `--delete` to remove the VM;
+the downloads stay in `~/.cache/cosmistream-macos-vm` until you delete that folder). It
 needs an Intel CPU with VT-x, KVM with `ignore_msrs=1` (the script prints the command) and, for a window, QEMU's GTK
 or SDL backend (on Arch `qemu-ui-gtk`; without one the screen is on VNC at `localhost:5900`).
 `packaging/macos-vm.sh` does the same in VirtualBox, but Ventura's recovery doesn't see VirtualBox's keyboard on
-every host. Apple's licence allows macOS VMs only on Apple hardware.
+every host. Apple's licence allows macOS VMs only on Apple hardware. Status: on the one PC tried so far, Ventura's
+install didn't get through (kernel panics); the scripts stay for whoever wants to take it further.
 
 ## Project layout and further docs
 

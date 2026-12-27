@@ -42,7 +42,7 @@ INSTALLER=yes
 case "${1:-}" in
   --delete)
     rm -rf -- "$VM_DIR"
-    echo "Deleted $VM_DIR (downloads stay in $CACHE)"
+    echo "Deleted $VM_DIR. The downloads stay in $CACHE (rm -rf \"$CACHE\" removes them too)."
     exit 0 ;;
   --no-installer) INSTALLER=no ;;
   "") ;;

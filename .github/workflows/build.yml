@@ -270,12 +270,18 @@ jobs:
         with:
           name: CosmiStream-desktop-jars
           path: dist/desktop-jars
+      # Only when the natives job ran (release tags): elsewhere there is no such artifact, and the failed download
+      # showed up as an error on every run.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.natives.result != 'skipped'
         continue-on-error: true
         with:
           name: libtorrent4j-freebsd-jar
           path: desktop/lib
+      # Only when the natives job ran (release tags): elsewhere there is no such artifact, and the failed download
+      # showed up as an error on every run.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.natives.result != 'skipped'
         continue-on-error: true
         with:
           name: libtorrent4j-hurd-jar
