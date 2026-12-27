@@ -147,9 +147,22 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
                      width: Math.round(AREA.w * sx), height: Math.round(AREA.h * sy)};
           if (mpv.frameGeometry !== undefined) mpv.frameGeometry = r; else mpv.geometry = r;
         }
-        // mpv right above CosmiStream's window, CosmiStream's controls (and dialogs) above mpv.
+        // mpv right above CosmiStream's window, CosmiStream's controls (and dialogs) above mpv. KWin 6 keeps such
+        // an order itself once told (workspace.constrain), through every raise and activation; KWin 5 only raises.
+        const constrained = [];
+        function keepAbove(below, above) {
+          if (!workspace.constrain || constrained.indexOf(above) >= 0) return;
+          workspace.constrain(below, above);
+          constrained.push(above);
+        }
         function restack() {
-          if (!mpv || !app || !workspace.raiseWindow) return;
+          if (!mpv || !app) return;
+          if (workspace.constrain) {
+            keepAbove(app, mpv);
+            for (const w of all()) if (ours(w) && w !== app) keepAbove(mpv, w);
+            return;
+          }
+          if (!workspace.raiseWindow) return;
           workspace.raiseWindow(mpv);
           for (const w of stack()) if (ours(w) && w !== app) workspace.raiseWindow(w);
         }

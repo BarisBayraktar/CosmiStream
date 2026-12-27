@@ -590,7 +590,11 @@ final class FreeSitesUi {
   }
 
   /** Plays the title with the site's own player (the Details page's "Play on <site>" row). */
-  void playOnSite(FreeSites.Item it) {
+  void playOnSite(FreeSites.Item it) { playOnSite(it, null); }
+
+  /** As above, with the Details page's playback context (Continue watching, resume); null makes one for the title. */
+  void playOnSite(FreeSites.Item it, PlayerOverlay.Context context) {
+    PlayerOverlay.Context ctx = context != null ? context : app.freeSiteContext(this, docs(), it);
     String site = docs() ? "IHavenoTV" : "SuperCartoons";
     java.nio.file.Path libFile = app.freeSitesLibraryFile();
     io.execute(() -> FreeSitesLibrary.recordPlay(libFile, kind, it));
@@ -604,7 +608,7 @@ final class FreeSitesUi {
             app.youtube.play(new YouTube.VideoItem(p.youTubeId(), it.title(), site, null, null, -1, -1, null, false),
                 List.of(), -1, false, null);
           } else {
-            app.playInApp(it.title(), sub, p.source(), null, null);
+            app.playInApp(it.title(), sub, p.source(), null, ctx);
           }
         });
       } catch (IOException | RuntimeException ex) {

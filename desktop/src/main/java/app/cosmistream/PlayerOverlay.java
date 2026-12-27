@@ -596,6 +596,10 @@ final class PlayerOverlay extends JPanel {
         // mpv's window sits inside the player: no border, and its mouse and keys go to CosmiStream (over IPC), as
         // if the video were the player's own (it may have the keyboard focus on compositors that don't hand it back).
         extra.add("--no-border");
+        // The window takes exactly the player's video area (mpv letterboxes inside it), and stays where it is put.
+        extra.add("--no-keepaspect-window");
+        extra.add("--auto-window-resize=no");
+        extra.add("--no-window-dragging");
         extra.add("--no-input-default-bindings");
         extra.add("--cursor-autohide=1000");
         Path conf = waylandInputConf();
@@ -1118,15 +1122,10 @@ final class PlayerOverlay extends JPanel {
 
   private void pickQuality(Component anchor) {
     if (ctx == null) return;
-    JPopupMenu menu = new Theme.ContextMenu();
-    menu.setBackground(Theme.SURFACE_ALT);
+    List<Object[]> items = new ArrayList<>();
     String cur = ctx.currentQuality();
     for (String q : ctx.qualities()) {
-      JMenuItem mi = new Theme.MenuItem((q.equals(cur) ? "\u2022  " : "     ") + q);
-      mi.setFont(Theme.font(q.equals(cur) ? Font.BOLD : Font.PLAIN, 13f));
-      mi.setForeground(q.equals(cur) ? Theme.GOLD : Theme.TEXT);
-      mi.setBackground(Theme.SURFACE_ALT);
-      mi.addActionListener(e -> {
+      items.add(new Object[]{q, q.equals(cur) ? "\u2713" : "", (Runnable) () -> {
         if (q.equals(ctx.currentQuality())) return;
         double at = Double.isNaN(pos) ? 0 : pos;
         setStatus("Switching to " + q + "\u2026");
@@ -1136,10 +1135,9 @@ final class PlayerOverlay extends JPanel {
           if (next != null) loadSource(next);
           qualityBtn.setText("Quality: " + ctx.currentQuality());
         });
-      });
-      menu.add(mi);
+      }});
     }
-    menu.show(anchor, 0, -menu.getPreferredSize().height - 4); // the button sits in the bottom bar
+    showGlassMenu(items, null, anchor); // above the button in the bottom bar
   }
 
   // ---------------------------------------------------------------- share & cast
@@ -1171,16 +1169,8 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void showShareCastMenu(Component anchor) {
-    JPopupMenu menu = new Theme.ContextMenu();
-    menu.setBackground(Theme.SURFACE_ALT);
-    java.util.function.BiConsumer<String, Runnable> item = (label, action) -> {
-      JMenuItem mi = new Theme.MenuItem(I18n.t(label));
-      mi.setFont(Theme.font(Font.PLAIN, 13f));
-      mi.setForeground(Theme.TEXT);
-      mi.setBackground(Theme.SURFACE_ALT);
-      mi.addActionListener(e -> action.run());
-      menu.add(mi);
-    };
+    List<Object[]> items = new ArrayList<>();
+    java.util.function.BiConsumer<String, Runnable> item = (label, action) -> items.add(new Object[]{label, "", action});
     String share = shareableUrl();
     boolean needsHeaders = !streamHeaders().isEmpty();
     if (torrent != null) item.accept("Copy magnet link", () -> copyToClipboard(torrent.magnetUri(), "Magnet link copied"));
@@ -1190,7 +1180,7 @@ final class PlayerOverlay extends JPanel {
     }
     if (torrent != null) item.accept("Download with torrent client", () -> openExternally(torrent.magnetUri()));
     else if (share != null && !needsHeaders) item.accept("Download in browser", () -> openExternally(share));
-    if (menu.getComponentCount() > 0) menu.addSeparator();
+    if (!items.isEmpty()) items.add(null);
     if (castSession != null) {
       item.accept("Cast controls…", () -> showCastControls(null));
       item.accept("Stop casting", this::endCast);
@@ -1199,9 +1189,9 @@ final class PlayerOverlay extends JPanel {
       item.accept("Cast to FCast…", () -> pickCastDevice(CastDiscovery.Kind.FCAST));
     }
     item.accept("Screen mirroring (Miracast)…", this::openScreenMirroring);
-    menu.addSeparator();
+    items.add(null);
     item.accept("Open in external player", this::handOffToExternalPlayer);
-    menu.show(anchor, 0, -menu.getPreferredSize().height - 4); // the button sits in the bottom bar
+    showGlassMenu(items, null, anchor); // above the button in the bottom bar
   }
 
   private void copyToClipboard(String text, String done) {
@@ -1878,6 +1868,7 @@ final class PlayerOverlay extends JPanel {
       frame.removeWindowStateListener(minimizeListener);
       minimizeListener = null;
     }
+    closePlayerMenu();
     stopWaylandPlacer();
     detachChrome();
     spinner.setRunning(false);
@@ -1933,6 +1924,9 @@ final class PlayerOverlay extends JPanel {
   private final class Listener implements EmbeddedMpv.Listener {
     @Override public void onProperty(String name, Object value) {
       if ("mouse-pos".equals(name)) { // the pointer over the native Wayland video (Java doesn't see it there)
+        if (value instanceof Map<?, ?> m && m.get("x") instanceof Number x && m.get("y") instanceof Number y) {
+          lastMpvMouse = new Point(x.intValue(), y.intValue());
+        }
         SwingUtilities.invokeLater(() -> { if (!stopped) activity(); });
         return;
       }
@@ -2552,6 +2546,8 @@ final class PlayerOverlay extends JPanel {
         requestFocusInWindow();
       }
       @Override public void mouseWheelMoved(MouseWheelEvent e) { changeVolume(-e.getWheelRotation() * 5); }
+      @Override public void mousePressed(MouseEvent e) { if (e.isPopupTrigger()) showPlayerMenu(e.getLocationOnScreen()); }
+      @Override public void mouseReleased(MouseEvent e) { if (e.isPopupTrigger()) showPlayerMenu(e.getLocationOnScreen()); }
     };
     videoCanvas.addMouseListener(ma);
     videoCanvas.addMouseMotionListener(ma);
@@ -3626,6 +3622,7 @@ final class PlayerOverlay extends JPanel {
     StringBuilder sb = new StringBuilder("# CosmiStream: the video window inside the player\n");
     sb.append("MBTN_LEFT script-message cosmistream-click\n");
     sb.append("MBTN_LEFT_DBL script-message cosmistream-dblclick\n");
+    sb.append("MBTN_RIGHT script-message cosmistream-menu\n");
     sb.append("WHEEL_UP script-message cosmistream-wheel 1\n");
     sb.append("WHEEL_DOWN script-message cosmistream-wheel -1\n");
     for (String[] k : keys) sb.append(k[0]).append(" script-message cosmistream-key \"").append(k[1]).append("\"\n");
@@ -3642,7 +3639,8 @@ final class PlayerOverlay extends JPanel {
   /** A click, wheel turn or key on the native Wayland video window (see {@link #waylandInputConf}). */
   private void onMpvInput(List<String> a) {
     switch (a.get(0)) {
-      case "cosmistream-click" -> activity();
+      case "cosmistream-click" -> { activity(); closePlayerMenu(); }
+      case "cosmistream-menu" -> showPlayerMenu(waylandPointerOnScreen());
       case "cosmistream-dblclick" -> { activity(); setFullscreen(!fullscreen); }
       case "cosmistream-wheel" -> changeVolume(a.size() > 1 && a.get(1).startsWith("-") ? -5 : 5);
       case "cosmistream-key" -> {
@@ -3734,6 +3732,341 @@ final class PlayerOverlay extends JPanel {
       t.setDaemon(true);
       t.start();
     }
+  }
+
+  // ---------------------------------------------------------------- right-click menu
+
+  /** The pointer over mpv's native Wayland window (mpv's mouse-pos, in that window's pixels). */
+  private volatile Point lastMpvMouse;
+  private JWindow playerMenu;
+  private java.awt.event.AWTEventListener playerMenuCloser;
+
+  /**
+   * The translucent cards' fill on Linux. On KDE Plasma: the colour scheme's toolbar / header background with its own
+   * translucency (Colors:Header BackgroundNormal, e.g. 29,29,39 at 204), exactly what Konsole's toolbar is drawn in
+   * over KWin's blur. Elsewhere the app theme's background, darkened. {@code alpha} is the fallback opacity.
+   */
+  private static Color glassFill(Color base, int alpha) {
+    Color kde = plasmaHeaderColor();
+    if (kde != null) return kde;
+    return Theme.alpha(Theme.blend(base, Color.BLACK, 0.45f), alpha);
+  }
+
+  private static volatile Color plasmaHeader;
+  private static volatile boolean plasmaHeaderRead;
+
+  /**
+   * The KDE glass colour (read once), or null off KDE: the terminal background of the default Konsole profile when
+   * its colour scheme is see-through (exactly how Konsole draws over KWin's blur), else Plasma's Colors:Header
+   * BackgroundNormal through the XDG desktop portal.
+   */
+  private static Color plasmaHeaderColor() {
+    if (plasmaHeaderRead) return plasmaHeader;
+    plasmaHeaderRead = true;
+    String desktop = System.getenv("XDG_CURRENT_DESKTOP");
+    if (!Platform.isUnixDesktop() || desktop == null || !desktop.toUpperCase(Locale.ROOT).contains("KDE")) return null;
+    try {
+      plasmaHeader = konsoleBackground();
+    } catch (RuntimeException e) {
+      plasmaHeader = null;
+    }
+    if (plasmaHeader != null) return plasmaHeader;
+    try (DBus b = DBus.session()) {
+      DBus.Message r = b.call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+          "org.freedesktop.portal.Settings", "ReadOne", "ss", "org.kde.kdeglobals.Colors:Header", "BackgroundNormal")
+          .get(2, java.util.concurrent.TimeUnit.SECONDS);
+      Object v = r.arg(0);
+      while (v instanceof DBus.Variant dv) v = dv.value();
+      String[] p = String.valueOf(v).trim().split("\\s*,\\s*");
+      if (p.length >= 3) {
+        int a = p.length >= 4 ? Integer.parseInt(p[3]) : 255;
+        // An opaque header colour (a scheme without translucency) still gets a little of the blur through.
+        plasmaHeader = new Color(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Math.min(a, 235));
+      }
+    } catch (Exception e) {
+      plasmaHeader = null;
+    }
+    return plasmaHeader;
+  }
+
+  /**
+   * The default Konsole profile's terminal background with its colour scheme's opacity ([Background] Color and
+   * [General] Opacity), when that scheme is see-through; else null. Reads the files Konsole itself reads: konsolerc's
+   * DefaultProfile, the profile's ColorScheme, then the scheme (the user's own, else the system's).
+   */
+  static Color konsoleBackground() {
+    String home = System.getProperty("user.home");
+    String cfg = System.getenv("XDG_CONFIG_HOME");
+    java.nio.file.Path config = cfg != null && !cfg.isBlank() ? java.nio.file.Path.of(cfg) : java.nio.file.Path.of(home, ".config");
+    String data = System.getenv("XDG_DATA_HOME");
+    List<java.nio.file.Path> dirs = new ArrayList<>();
+    dirs.add((data != null && !data.isBlank() ? java.nio.file.Path.of(data) : java.nio.file.Path.of(home, ".local", "share")).resolve("konsole"));
+    String sys = System.getenv("XDG_DATA_DIRS");
+    for (String d : (sys == null || sys.isBlank() ? "/usr/local/share:/usr/share" : sys).split(":")) {
+      if (!d.isBlank()) dirs.add(java.nio.file.Path.of(d, "konsole"));
+    }
+    String profile = iniValue(config.resolve("konsolerc"), "Desktop Entry", "DefaultProfile");
+    String scheme = null;
+    if (profile != null && !profile.isBlank()) {
+      for (java.nio.file.Path d : dirs) {
+        java.nio.file.Path pf = d.resolve(profile);
+        if (java.nio.file.Files.isRegularFile(pf)) {
+          scheme = iniValue(pf, "Appearance", "ColorScheme");
+          break;
+        }
+      }
+    }
+    if (scheme == null || scheme.isBlank()) scheme = "Breeze"; // Konsole's built-in default
+    for (java.nio.file.Path d : dirs) {
+      java.nio.file.Path cs = d.resolve(scheme + ".colorscheme");
+      if (!java.nio.file.Files.isRegularFile(cs)) continue;
+      String color = iniValue(cs, "Background", "Color");
+      String opacity = iniValue(cs, "General", "Opacity");
+      if (color == null || opacity == null) return null;
+      double op = Double.parseDouble(opacity.trim());
+      if (!(op > 0 && op < 0.995)) return null; // an opaque terminal: nothing see-through to match
+      String[] p = color.trim().split("\\s*,\\s*");
+      if (p.length < 3) return null;
+      return new Color(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), (int) Math.round(op * 255));
+    }
+    return null;
+  }
+
+  /** {@code key} in {@code [section]} of a KDE ini file, or null. */
+  private static String iniValue(java.nio.file.Path file, String section, String key) {
+    List<String> lines;
+    try {
+      lines = java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8);
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
+    boolean in = false;
+    for (String raw : lines) {
+      String l = raw.trim();
+      if (l.startsWith("[")) {
+        in = l.equals("[" + section + "]");
+      } else if (in) {
+        int eq = l.indexOf('=');
+        if (eq > 0 && l.substring(0, eq).trim().equals(key)) return l.substring(eq + 1).trim();
+      }
+    }
+    return null;
+  }
+
+  /** Where the pointer is on screen while it is over the native Wayland video (Java's own pointer position is stale). */
+  private Point waylandPointerOnScreen() {
+    Point m = lastMpvMouse;
+    if (!videoCanvas.isShowing()) return MouseInfo.getPointerInfo() != null ? MouseInfo.getPointerInfo().getLocation() : new Point();
+    Point o = videoCanvas.getLocationOnScreen();
+    if (m == null) return new Point(o.x + videoCanvas.getWidth() / 2, o.y + videoCanvas.getHeight() / 2);
+    // mpv reports its window's pixels; the canvas is the same area in Java's.
+    return new Point(o.x + m.x, o.y + m.y);
+  }
+
+  /**
+   * The player's right-click menu: playback, fullscreen, picture-in-picture, tracks, speed, screenshot, stream info.
+   * Its own window over the video (a Swing popup can't be see-through once made), drawn like the controls: with
+   * Translucent controls on Linux dark and see-through with KWin's blur behind it, otherwise the solid cards' look.
+   */
+  private void showPlayerMenu(Point at) {
+    List<Object[]> items = new ArrayList<>();
+    items.add(new Object[]{paused || eof ? "Play" : "Pause", "Space", (Runnable) this::togglePause});
+    items.add(new Object[]{"Back 10 s", "\u2190", (Runnable) () -> seekRelative(-10)});
+    items.add(new Object[]{"Forward 10 s", "\u2192", (Runnable) () -> seekRelative(10)});
+    items.add(null);
+    items.add(new Object[]{fullscreen ? "Exit fullscreen" : "Fullscreen", "F", (Runnable) () -> setFullscreen(!fullscreen)});
+    items.add(new Object[]{pipMode ? "Exit picture-in-picture" : "Picture-in-picture", "P", (Runnable) () -> setPip(!pipMode)});
+    items.add(null);
+    items.add(new Object[]{"Subtitles & audio\u2026", "T", (Runnable) () -> toggleSide("tracks")});
+    items.add(new Object[]{"Slower", "[", (Runnable) () -> stepSpeed(-1)});
+    items.add(new Object[]{"Faster", "]", (Runnable) () -> stepSpeed(1)});
+    items.add(new Object[]{"Screenshot", "S", (Runnable) this::takeScreenshot});
+    items.add(new Object[]{"Stream info", "", (Runnable) () -> toggleSide("stream")});
+    items.add(null);
+    items.add(new Object[]{"Back", "Esc", (Runnable) this::goBack});
+    showGlassMenu(items, at, null);
+  }
+
+  /**
+   * A player menu in the controls' look (see {@link #showPlayerMenu}): {@code items} are {label, key hint, action}
+   * ({@code null} for a separator), shown at {@code at} or, with {@code above}, just above that control.
+   */
+  private void showGlassMenu(List<Object[]> items, Point at, Component above) {
+    closePlayerMenu();
+    activity();
+    boolean see = argbUnshaped;
+    JWindow w = new JWindow(frame);
+    w.setType(Window.Type.POPUP);
+    w.setFocusableWindowState(false);
+    w.setAutoRequestFocus(false);
+    if (see) {
+      try {
+        w.setBackground(new Color(0, 0, 0, 0));
+      } catch (RuntimeException | Error ex) {
+        see = false;
+      }
+    }
+    final boolean seeThrough = see;
+    JPanel card = new JPanel() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        RoundRectangle2D r = new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), CARD_RADIUS, CARD_RADIUS);
+        if (seeThrough) {
+          g2.setComposite(AlphaComposite.Clear);
+          g2.fillRect(0, 0, getWidth(), getHeight());
+          g2.setComposite(AlphaComposite.Src);
+          g2.setColor(glassFill(Theme.BG, 236));
+        } else {
+          g2.setColor(Theme.BG);
+        }
+        g2.fill(r);
+        g2.setComposite(AlphaComposite.SrcOver);
+        if (!(seeThrough && plasmaHeaderColor() != null)) { // Plasma: the scheme colour alone, like its own menus
+          g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.TEXT, 48), 0, 36, Theme.alpha(Theme.TEXT, 16)));
+          g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, CARD_RADIUS, CARD_RADIUS));
+        }
+        g2.dispose();
+      }
+    };
+    card.setOpaque(false);
+    card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+    card.setBorder(Theme.pad(8, 6, 8, 6));
+    for (Object[] it : items) {
+      if (it == null) menuSeparator(card);
+      else menuItem(card, (String) it[0], (String) it[1], (Runnable) it[2]);
+    }
+    JPanel root = new JPanel(new BorderLayout());
+    root.setOpaque(false);
+    root.add(card);
+    w.setContentPane(root);
+    if (seeThrough) {
+      w.getRootPane().setOpaque(false);
+      w.getLayeredPane().setOpaque(false);
+    }
+    w.pack();
+    Rectangle screen = frame.getGraphicsConfiguration() != null ? frame.getGraphicsConfiguration().getBounds()
+        : new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+    if (above != null && above.isShowing()) {
+      Point a = above.getLocationOnScreen();
+      at = new Point(a.x, a.y - w.getHeight() - 6);
+    } else if (at == null) {
+      PointerInfo pi = MouseInfo.getPointerInfo();
+      at = pi != null ? pi.getLocation() : new Point(screen.x + screen.width / 2, screen.y + screen.height / 2);
+    }
+    int x = Math.max(screen.x, Math.min(at.x, screen.x + screen.width - w.getWidth()));
+    int y = Math.max(screen.y, Math.min(at.y, screen.y + screen.height - w.getHeight()));
+    w.setLocation(x, y);
+    w.setVisible(true);
+    playerMenu = w;
+    if (seeThrough) setKwinBlur(w, card);
+    // A click anywhere else (or a key) closes it.
+    playerMenuCloser = ev -> {
+      if (ev instanceof MouseEvent me && me.getID() == MouseEvent.MOUSE_PRESSED) {
+        Window src = me.getComponent() == null ? null : SwingUtilities.getWindowAncestor(me.getComponent());
+        if (src != playerMenu) SwingUtilities.invokeLater(this::closePlayerMenu);
+      } else if (ev instanceof KeyEvent ke && ke.getID() == KeyEvent.KEY_PRESSED) {
+        SwingUtilities.invokeLater(this::closePlayerMenu);
+      }
+    };
+    Toolkit.getDefaultToolkit().addAWTEventListener(playerMenuCloser, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+  }
+
+  private void closePlayerMenu() {
+    if (playerMenuCloser != null) {
+      Toolkit.getDefaultToolkit().removeAWTEventListener(playerMenuCloser);
+      playerMenuCloser = null;
+    }
+    JWindow m = playerMenu;
+    playerMenu = null;
+    if (m != null) {
+      m.setVisible(false);
+      m.dispose();
+    }
+  }
+
+  private void menuItem(JPanel card, String label, String key, Runnable action) {
+    boolean[] hover = {false};
+    final Theme.Icon shownIcon = Theme.menuIconFor(label.replace("\u2022", "").trim());
+    JComponent item = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        if (hover[0]) {
+          g2.setColor(Theme.alpha(Theme.TEXT, 30));
+          g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+        }
+        g2.setFont(Theme.font(Font.PLAIN, 14f));
+        FontMetrics fm = g2.getFontMetrics();
+        int base = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
+        int tx = 14;
+        if (shownIcon != null) {
+          Theme.drawIcon(g2, shownIcon, 14, (getHeight() - 16) / 2.0, 16, Theme.TEXT_MUTED);
+          tx = 40;
+        }
+        g2.setColor(Theme.TEXT);
+        g2.drawString(I18n.display(label), tx, base);
+        if (!key.isEmpty()) {
+          g2.setFont(Theme.font(Font.PLAIN, 12.5f));
+          g2.setColor(Theme.TEXT_MUTED);
+          g2.drawString(key, getWidth() - 14 - g2.getFontMetrics().stringWidth(key), base);
+        }
+        g2.dispose();
+      }
+    };
+    FontMetrics fm = item.getFontMetrics(Theme.font(Font.PLAIN, 14f));
+    int w = Math.max(Theme.s(230), fm.stringWidth(I18n.display(label)) + Theme.s(shownIcon != null ? 116 : 90));
+    item.setPreferredSize(new Dimension(w, Theme.s(34)));
+    item.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(34)));
+    item.setAlignmentX(Component.LEFT_ALIGNMENT);
+    item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    item.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hover[0] = true; item.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hover[0] = false; item.repaint(); }
+      @Override public void mouseReleased(MouseEvent e) {
+        if (!item.contains(e.getPoint())) return;
+        closePlayerMenu();
+        activity();
+        action.run();
+      }
+    });
+    card.add(item);
+  }
+
+  private static void menuSeparator(JPanel card) {
+    JComponent sep = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        g.setColor(Theme.alpha(Theme.TEXT, 26));
+        g.fillRect(12, getHeight() / 2, Math.max(0, getWidth() - 24), 1);
+      }
+    };
+    sep.setPreferredSize(new Dimension(1, 11));
+    sep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 11));
+    sep.setAlignmentX(Component.LEFT_ALIGNMENT);
+    card.add(sep);
+  }
+
+  /** KWin blur behind {@code card} (in {@code w}), as a cross of two rectangles so the corners stay round. */
+  private static void setKwinBlur(JWindow w, JComponent card) {
+    Long id = EmbeddedMpv.x11TopLevelWindowId(w);
+    if (id == null) return;
+    Rectangle b = SwingUtilities.convertRectangle(card.getParent(), card.getBounds(), w.getRootPane());
+    int r = CARD_RADIUS / 2;
+    String region = (b.x + r) + "," + b.y + "," + (b.width - 2 * r) + "," + b.height + ","
+        + b.x + "," + (b.y + r) + "," + b.width + "," + (b.height - 2 * r);
+    GLASS_XPROP.execute(() -> {
+      try {
+        Process p = new ProcessBuilder("xprop", "-id", "0x" + Long.toHexString(id), "-f", "_KDE_NET_WM_BLUR_BEHIND_REGION",
+            "32c", "-set", "_KDE_NET_WM_BLUR_BEHIND_REGION", region).redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (IOException e) {
+        // no xprop: see-through without blur
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
   }
 
   private void installKeys() {
@@ -3963,7 +4296,39 @@ final class PlayerOverlay extends JPanel {
   /** Creates the chrome window over the video and keeps it in place. EDT; floating mode only. */
   private void attachChrome() {
     if (!floating || chromeWindow != null) return;
-    JWindow w = new JWindow(frame);
+    JWindow w = new JWindow(frame) {
+      /**
+       * A see-through window's AWT paint first fills the whole window with its (transparent) background, in Src mode,
+       * then paints the controls over it. When AWT paints the window on its own, the empty first step could reach the
+       * screen: the translucent controls flickered empty on X11 / XWayland. Here the controls are painted into a fresh
+       * transparent buffer and copied over the window in one step: old pixels (a closed loading screen) are still
+       * replaced, but no empty frame is ever shown.
+       */
+      @Override public void paint(Graphics g) {
+        JRootPane rp = getRootPane();
+        if (!translucent || rp == null || getWidth() <= 0 || getHeight() <= 0) {
+          super.paint(g);
+          return;
+        }
+        Rectangle clip = g.getClipBounds();
+        if (clip == null) clip = new Rectangle(0, 0, getWidth(), getHeight());
+        clip = clip.intersection(new Rectangle(0, 0, getWidth(), getHeight()));
+        if (clip.isEmpty()) return;
+        java.awt.image.BufferedImage buf = new java.awt.image.BufferedImage(clip.width, clip.height,
+            java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D bg = buf.createGraphics();
+        bg.translate(-clip.x, -clip.y);
+        bg.setClip(clip);
+        rp.paint(bg);
+        bg.dispose();
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.Src);
+        g2.drawImage(buf, clip.x, clip.y, null);
+        g2.dispose();
+      }
+
+      @Override public void update(Graphics g) { paint(g); }
+    };
     w.setType(Window.Type.UTILITY);        // stays with (and above) the app window, no taskbar entry
     w.setFocusableWindowState(false);      // clicks never take keyboard focus from the player
     w.setAutoRequestFocus(false);
@@ -4714,7 +5079,7 @@ final class PlayerOverlay extends JPanel {
           g2.setComposite(AlphaComposite.Src);
           // Linux (KWin blur behind): dark like Konsole's toolbar, the blurred video showing through.
           // Linux: the theme's own background, a little more see-through than elsewhere (the blur keeps it readable).
-          g2.setColor(argbUnshaped ? Theme.alpha(base, this == sidePanel ? 240 : 214) : Theme.alpha(base, alpha));
+          g2.setColor(argbUnshaped ? glassFill(base, this == sidePanel ? 244 : 232) : Theme.alpha(base, alpha));
           g2.fill(shape);
           g2.setComposite(AlphaComposite.SrcOver);
         } else {
@@ -4722,7 +5087,9 @@ final class PlayerOverlay extends JPanel {
           g2.setColor(base);
           g2.fill(shape);
         }
-        if (glass || argbUnshaped) {
+        if (argbUnshaped && plasmaHeaderColor() != null) {
+          // KDE Plasma: nothing over the scheme's header colour, exactly as Konsole's toolbar is drawn.
+        } else if (glass || argbUnshaped) {
           // Frosted glass (Plasma / Konsole): a very faint light sheen, stronger at the top, and a soft brighter edge.
           g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.TEXT, 16), 0, h, Theme.alpha(Theme.TEXT, 4)));
           g2.fill(shape);

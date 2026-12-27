@@ -791,12 +791,15 @@ final class TheaterUi {
   }
 
   /** Plays a hit: YouTube through the YouTube page's player, the other sites resolved by {@link WebVideos}. */
-  static void play(CosmiStream app, WebVideos.Hit h) {
+  static void play(CosmiStream app, WebVideos.Hit h) { play(app, h, null); }
+
+  /** As above, with the Details page's playback context (Continue watching, resume) for the non-YouTube sites. */
+  static void play(CosmiStream app, WebVideos.Hit h, PlayerOverlay.Context ctx) {
     String yt = YouTube.videoIdOf(h.url());
     if (yt != null) {
       app.youtube.play(new YouTube.VideoItem(yt, h.title(), h.channel(), null, null, -1, -1, null, false), List.of(), -1, false, null);
     } else {
-      app.playWebVideo(h.title(), h.url(), null);
+      app.playWebVideo(h.title(), h.url(), ctx);
     }
   }
 

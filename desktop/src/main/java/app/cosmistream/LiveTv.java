@@ -674,8 +674,103 @@ final class LiveTv {
     contextBar.add(loadBtn);
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(uploadBtn);
+    Theme.PillButton xtreamBtn = new Theme.PillButton("Xtream Codes", Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.LINK);
+    xtreamBtn.setToolTipText("Log in to an IPTV provider with server, username and password");
+    xtreamBtn.addActionListener(e -> openXtreamDialog(m3uField));
+    contextBar.add(Box.createHorizontalStrut(10));
+    contextBar.add(xtreamBtn);
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
+  }
+
+  /** Server + username + password of an Xtream Codes provider, saved as its playlist link (the guide comes with it). */
+  private void openXtreamDialog(JTextField urlField) {
+    Xtream.Login cur = Xtream.parse(app.prefs.getProperty("iptv.m3u", ""));
+    JDialog dlg = new JDialog(app.frame, "Xtream Codes login", true);
+    Theme.fitDialog(dlg, 520, 380);
+    dlg.setLocationRelativeTo(app.frame);
+
+    JPanel body = new JPanel(new BorderLayout(0, 14));
+    body.setBackground(Theme.SURFACE);
+    body.setBorder(Theme.pad(22, 24, 20, 24));
+
+    JPanel top = new JPanel();
+    top.setOpaque(false);
+    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+    JLabel h = new JLabel("Xtream Codes login");
+    h.setFont(Theme.font(Font.BOLD, 19f));
+    h.setForeground(Theme.TEXT);
+    JLabel sub = new JLabel("The details your IPTV provider gave you. Live channels and the TV guide load from them.");
+    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    top.add(h);
+    top.add(Box.createVerticalStrut(4));
+    top.add(sub);
+
+    JPanel mid = new JPanel();
+    mid.setOpaque(false);
+    mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
+    JTextField server = xtreamField(cur == null ? "" : cur.base(), "http://provider.example:8080");
+    JTextField user = xtreamField(cur == null ? "" : cur.user(), "Username");
+    JPasswordField pass = new JPasswordField(cur == null ? "" : cur.pass());
+    styleXtreamField(pass, "Password");
+    for (Object[] row : new Object[][]{{"Server", server}, {"Username", user}, {"Password", pass}}) {
+      JLabel l = new JLabel((String) row[0]);
+      l.setFont(Theme.font(Font.BOLD, 12.5f));
+      l.setForeground(Theme.TEXT);
+      l.setAlignmentX(Component.LEFT_ALIGNMENT);
+      mid.add(l);
+      mid.add(Box.createVerticalStrut(5));
+      mid.add((JComponent) row[1]);
+      mid.add(Box.createVerticalStrut(10));
+    }
+
+    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    footer.setOpaque(false);
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    cancel.addActionListener(e -> dlg.dispose());
+    Theme.PillButton ok = new Theme.PillButton("Log in", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    Runnable submit = () -> {
+      Xtream.Login l = Xtream.login(server.getText(), user.getText(), new String(pass.getPassword()));
+      if (l == null) {
+        app.showError("Enter the server address, username and password.");
+        return;
+      }
+      dlg.dispose();
+      String url = l.playlistUrl();
+      urlField.setText(url);
+      loadCustomPlaylist(url);
+    };
+    ok.addActionListener(e -> submit.run());
+    pass.addActionListener(e -> submit.run());
+    footer.add(cancel);
+    footer.add(ok);
+
+    body.add(top, BorderLayout.NORTH);
+    body.add(mid, BorderLayout.CENTER);
+    body.add(footer, BorderLayout.SOUTH);
+    dlg.setContentPane(body);
+    dlg.setVisible(true);
+  }
+
+  private static JTextField xtreamField(String value, String placeholder) {
+    JTextField f = CosmiStream.placeholderField(value);
+    styleXtreamField(f, placeholder);
+    return f;
+  }
+
+  private static void styleXtreamField(JTextField f, String placeholder) {
+    f.setBackground(Theme.SURFACE_ALT);
+    f.setForeground(Theme.TEXT);
+    f.setCaretColor(Theme.GOLD);
+    f.setFont(Theme.font(Font.PLAIN, 13.5f));
+    f.putClientProperty("placeholder", placeholder);
+    f.setBorder(BorderFactory.createCompoundBorder(
+        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
+        Theme.pad(9, 12, 9, 12)
+    ));
+    f.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+    f.setAlignmentX(Component.LEFT_ALIGNMENT);
   }
 
   private void uploadM3uFile(JTextField urlField) {
@@ -1240,7 +1335,7 @@ final class LiveTv {
       return;
     }
     async("Loading playlist\u2026", () -> {
-      String text = fetch(url);
+      String text = fetchPlaylist(url);
       return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
@@ -1391,6 +1486,25 @@ final class LiveTv {
     String name = (c.number() > 0 ? c.number() + "  " : "") + c.name();
     return new Channel("pluto:" + c.id(), name, groups.isEmpty() ? "Pluto TV" : groups.get(0), groups, c.logo(), null,
         null, null, false, false, "", c.id(), info, null, c.name());
+  }
+
+  /**
+   * A playlist URL's M3U text. An Xtream Codes link (get.php with username and password) is read through the panel's
+   * API (live channels only); when the panel has no API, its M3U link is read as usual.
+   */
+  private static String fetchPlaylist(String url) throws IOException {
+    Xtream.Login x = Xtream.parse(url);
+    if (x != null) {
+      try {
+        return Xtream.liveM3u(x, u -> new String(StremioAddons.fetchBytes(u, "application/json,*/*", Xtream.MAX_JSON_CHARS),
+            StandardCharsets.UTF_8));
+      } catch (Xtream.LoginFailed e) {
+        throw e;
+      } catch (IOException e) {
+        System.err.println("Xtream API: " + e.getClass().getSimpleName() + "; reading the M3U link"); // messages may hold the login
+      }
+    }
+    return fetch(url);
   }
 
   private static String fetch(String url) throws IOException {

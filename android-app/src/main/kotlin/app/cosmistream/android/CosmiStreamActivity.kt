@@ -17861,10 +17861,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
+        m3uBtns.addView(pill("Xtream Codes", primary = false) {
+            dlg.dismiss()
+            openXtreamDialog(savedUrl, refresh, refreshIfLive)
+        }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
         m3uBtns.addView(pill("iptv-org Science", primary = false) {
             m3uField.setText(PRESET_PLAYLIST)
         }, lp(WRAP, dp(40)))
-        container.addView(m3uBtns, lp(MATCH, WRAP) { bottomMargin = dp(16) })
+        // Three buttons: scrolls sideways on a narrow phone instead of cutting the last one off.
+        container.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(m3uBtns)
+        }, lp(MATCH, WRAP) { bottomMargin = dp(16) })
 
         container.addView(text("XMLTV EPG Guide URL (.xml / .xml.gz)", 13.5f, textColor(), tfBold))
         val epgField = EditText(this).apply {
@@ -18100,11 +18108,72 @@ class CosmiStreamActivity : AppCompatActivity() {
         syncTvHomeChannels()
     }
 
+    /**
+     * A playlist URL's M3U text. An Xtream Codes link (get.php with username and password) is read through the
+     * panel's API (live channels only); when the panel has no API, its M3U link is read as usual.
+     */
+    private fun fetchPlaylistText(url: String): String {
+        Xtream.parse(url)?.let { x ->
+            try {
+                return Xtream.liveM3u(x) { httpGet(it, Xtream.MAX_JSON_BYTES) }
+            } catch (e: Xtream.LoginFailed) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("CosmiStream", "Xtream API: ${LogRedact.text(e.message)}; reading the M3U link")
+            }
+        }
+        return httpGet(url, 12 * 1024 * 1024)
+    }
+
+    /** Server + username + password of an Xtream Codes provider, saved as its playlist link (the guide comes with it). */
+    private fun openXtreamDialog(savedUrl: String, refresh: () -> Unit, refreshIfLive: () -> Unit) {
+        val cur = Xtream.parse(savedUrl)
+        val container = vbox().apply { setPadding(dp(20), dp(14), dp(20), dp(8)) }
+        container.addView(text("The details your IPTV provider gave you. Live channels and the TV guide load from them.",
+            13f, mutedColor(), tfRegular), lp(MATCH, WRAP) { bottomMargin = dp(12) })
+        fun field(label: String, value: String, hintText: String, type: Int): EditText {
+            container.addView(text(label, 13.5f, textColor(), tfBold))
+            val f = EditText(this).apply {
+                hint = hintText
+                setText(value)
+                setTextColor(textColor())
+                setHintTextColor(mutedColor())
+                textSize = 14.5f
+                setSingleLine()
+                inputType = type
+                background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            container.addView(f, lp(MATCH, WRAP) { topMargin = dp(6); bottomMargin = dp(12) })
+            return f
+        }
+        val server = field("Server", cur?.base.orEmpty(), "http://provider.example:8080",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val user = field("Username", cur?.user.orEmpty(), "Username", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val pass = field("Password", cur?.pass.orEmpty(), "Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        AlertDialog.Builder(this)
+            .setTitle("Xtream Codes login")
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Log in") { _, _ ->
+                val l = Xtream.login(server.text.toString(), user.text.toString(), pass.text.toString())
+                if (l == null) {
+                    Toast.makeText(this, "Enter the server address, username and password", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val url = l.playlistUrl
+                prefs.edit().putString("iptv_playlist_url", url).apply()
+                loadPlaylist(url, refreshIfLive)
+                refresh()
+            }
+            .show()
+    }
+
     private fun loadPlaylist(url: String, onDone: () -> Unit) {
         playlistStatus = "Loading playlist…"
         executor.execute {
             val result = runCatching {
-                val text = httpGet(url, 12 * 1024 * 1024)
+                val text = fetchPlaylistText(url)
                 text to parseM3u(text)
             }
             mainHandler.post {

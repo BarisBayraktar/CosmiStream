@@ -4223,6 +4223,7 @@ public final class CosmiStream {
     // Continue watching: titles played from add-on streams (per profile), plus offline samples with progress.
     final int[] cwWidth = {460};
     List<JComponent> cwCards = new ArrayList<>();
+    restoreSiteCards();
     for (ContinueEntry ce : continueEntries()) {
       MediaCatalog.MediaCard card = MediaCatalog.byId(ce.id());
       Cinemeta.Meta meta = MediaCatalog.META.get(ce.id());
@@ -4416,6 +4417,7 @@ public final class CosmiStream {
     // Continue watching (16:9 cinema cards with generous height so nothing ever clips)
     final int[] cwWidth = {420};
     List<JComponent> cwCards = new ArrayList<>();
+    restoreSiteCards();
     for (ContinueEntry ce : continueEntries()) {
       MediaCatalog.MediaCard card = MediaCatalog.byId(ce.id());
       Cinemeta.Meta meta = MediaCatalog.META.get(ce.id());
@@ -6375,6 +6377,23 @@ public final class CosmiStream {
     return c;
   }
 
+  /** Splits {@code text} at spaces into lines no wider than {@code width} (a single long word stays on its line). */
+  private static List<String> wrapWords(String text, FontMetrics fm, int width) {
+    List<String> out = new ArrayList<>();
+    StringBuilder line = new StringBuilder();
+    for (String w : text.trim().split("\\s+")) {
+      String next = line.length() == 0 ? w : line + " " + w;
+      if (line.length() > 0 && fm.stringWidth(next) > width) {
+        out.add(line.toString());
+        line = new StringBuilder(w);
+      } else {
+        line = new StringBuilder(next);
+      }
+    }
+    if (line.length() > 0) out.add(line.toString());
+    return out;
+  }
+
   /** The title logo when the metadata has one (scaled to fit), else the title in large type. */
   private JComponent detailsTitle(MediaCatalog.MediaCard item) {
     String logoUrl = MediaCatalog.LOGOS.get(item.id());
@@ -6391,11 +6410,24 @@ public final class CosmiStream {
           g2.drawImage(logo, 0, getHeight() - h, w, h, null);
         } else {
           g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-          float size = item.title().length() > 22 ? 46f : 60f;
-          g2.setFont(Theme.tracked(Font.BOLD, size, -0.01f));
+          // Large type on one line; a long title ("Great Performances — Macbeth (2010)") gets smaller type and two
+          // lines before anything is cut off.
           g2.setColor(Theme.TEXT);
-          FontMetrics fm = g2.getFontMetrics();
-          g2.drawString(ellipsize(item.title(), fm, getWidth()), 0, getHeight() - fm.getDescent());
+          String title = item.title();
+          List<String> lines = null;
+          FontMetrics fm = null;
+          for (float size : new float[]{title.length() > 22 ? 46f : 60f, 40f, 34f}) {
+            g2.setFont(Theme.tracked(Font.BOLD, size, -0.01f));
+            fm = g2.getFontMetrics();
+            lines = wrapWords(title, fm, getWidth());
+            if (lines.size() == 1 || (lines.size() == 2 && fm.getHeight() * 2 <= getHeight())) break;
+          }
+          if (lines.size() > 2) lines = List.of(lines.get(0), ellipsize(String.join(" ", lines.subList(1, lines.size())), fm, getWidth()));
+          int y = getHeight() - fm.getDescent() - (lines.size() - 1) * fm.getHeight();
+          for (String l : lines) {
+            g2.drawString(lines.size() == 1 ? ellipsize(l, fm, getWidth()) : l, 0, y);
+            y += fm.getHeight();
+          }
         }
         g2.dispose();
       }
@@ -8825,11 +8857,11 @@ public final class CosmiStream {
       Object[] site = raw == null && src.url() != null ? freeSiteItems.get(src.url()) : null;
       if (site != null) {
         if (site[0] instanceof FreeSitesUi fu) {
-          fu.playOnSite((FreeSites.Item) site[1]);
+          fu.playOnSite((FreeSites.Item) site[1], ctx);
         } else {
           WebVideos.Hit h = TheaterUi.toHit((FreeSites.Item) site[1]);
           TheaterUi.recordTheaterPlay(this, h);
-          TheaterUi.play(this, h);
+          TheaterUi.play(this, h, ctx);
         }
         return;
       }
@@ -15954,6 +15986,11 @@ public final class CosmiStream {
    * is the first source, then the other sources searched by a cleaned-up title ("Macbeth | Full Play" → "Macbeth").
    */
   void openTheaterDetails(TheaterUi ui, WebVideos.Hit h) {
+    showDetailsPage(theaterCard(ui, h), 1, null);
+  }
+
+  /** The card of a Theater performance ({@code site:<url>}), registered for its Details page and Continue watching. */
+  private MediaCatalog.MediaCard theaterCard(TheaterUi ui, WebVideos.Hit h) {
     FreeSites.Item it = TheaterUi.toItem(h);
     freeSiteItems.put(it.url(), new Object[]{ui, it});
     String id = "site:" + it.url();
@@ -15971,7 +16008,7 @@ public final class CosmiStream {
     MediaCatalog.KNOWN.put(id, card);
     metaFailed.add(id);
     freeSiteFor.put(id, it.url());
-    showDetailsPage(card, 1, null);
+    return card;
   }
 
   void openFreeSiteDetails(FreeSitesUi ui, boolean docs, FreeSites.Item it, FreeSites.ImdbMatch match, Cinemeta.Meta meta) {
@@ -15993,6 +16030,15 @@ public final class CosmiStream {
       }
       return;
     }
+    showDetailsPage(siteCard(ui, docs, it), 1, null);
+  }
+
+  /**
+   * The card of a documentary / cartoon that isn't on IMDb ({@code site:<url>}), registered so its Details page,
+   * Continue watching and its "Play on <site>" source find it.
+   */
+  MediaCatalog.MediaCard siteCard(FreeSitesUi ui, boolean docs, FreeSites.Item it) {
+    freeSiteItems.put(it.url(), new Object[]{ui, it});
     String id = "site:" + it.url();
     Integer year = null;
     java.util.regex.Matcher ym = java.util.regex.Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b")
@@ -16010,7 +16056,36 @@ public final class CosmiStream {
     MediaCatalog.KNOWN.put(id, card);
     metaFailed.add(id); // nothing to fetch from Cinemeta
     freeSiteFor.put(id, it.url());
-    showDetailsPage(card, 1, null);
+    return card;
+  }
+
+  /** Playback context for "Play on <site>" outside a Details page: saves Continue watching like any source. */
+  PlayerOverlay.Context freeSiteContext(FreeSitesUi ui, boolean docs, FreeSites.Item it) {
+    return continueContext(siteCard(ui, docs, it), null);
+  }
+
+  /**
+   * Continue watching after a restart: the cards of documentaries / cartoons that aren't on IMDb ({@code site:})
+   * come back from the free-site library, which keeps every played title.
+   */
+  private void restoreSiteCards() {
+    List<FreeSitesLibrary.Entry> lib = null;
+    for (ContinueEntry ce : continueEntries()) {
+      if (!ce.id().startsWith("site:") || MediaCatalog.byId(ce.id()) != null) continue;
+      if (lib == null) lib = FreeSitesLibrary.load(freeSitesLibraryFile());
+      String url = ce.id().substring(5);
+      for (FreeSitesLibrary.Entry e : lib) {
+        if (!url.equals(e.item().url())) continue;
+        if (TheaterUi.LIBRARY_KIND.equals(e.kind())) {
+          theaterCard(theater, TheaterUi.toHit(e.item()));
+        } else if (FreeSitesUi.Kind.DOCUMENTARIES.name().equals(e.kind())) {
+          siteCard(documentaries, true, e.item());
+        } else if (FreeSitesUi.Kind.CARTOONS.name().equals(e.kind())) {
+          siteCard(cartoons, false, e.item());
+        }
+        break;
+      }
+    }
   }
 
   private void playTorrent(String title, StremioAddons.Stream st, PlayerOverlay.Context ctx) {

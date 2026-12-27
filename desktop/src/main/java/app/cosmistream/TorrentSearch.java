@@ -36,16 +36,27 @@ final class TorrentSearch {
   static List<StremioAddons.Stream> search(String query) {
     Map<String, StremioAddons.Stream> out = new LinkedHashMap<>();
     try {
-      for (StremioAddons.Stream s : bitsearch(query)) out.putIfAbsent(s.infoHash(), s);
+      for (StremioAddons.Stream s : bitsearch(query)) if (!isProgramBait(s)) out.putIfAbsent(s.infoHash(), s);
     } catch (IOException | RuntimeException ex) {
       System.err.println("Bitsearch: " + ex.getMessage());
     }
     try {
-      for (StremioAddons.Stream s : bt4g(query)) out.putIfAbsent(s.infoHash(), s);
+      for (StremioAddons.Stream s : bt4g(query)) if (!isProgramBait(s)) out.putIfAbsent(s.infoHash(), s);
     } catch (IOException | RuntimeException ex) {
       System.err.println("BT4G: " + ex.getMessage());
     }
     return new ArrayList<>(out.values());
+  }
+
+  /** A program or installer posing as a film ("…720p-webrip-yts-mx - Downloader.exe", 780 KB): malware bait. */
+  private static final Pattern PROGRAM_BAIT = Pattern.compile(
+      "\\.(?:exe|scr|msi|bat|cmd|lnk|vbs|ps1|apk|jar|dmg|pkg|appimage)(?:\\s|$|[)\\]\"'])|\\bdownloader\\.",
+      Pattern.CASE_INSENSITIVE);
+
+  /** Torrent-search results that are programs, not videos, are dropped (BT4G and Bitsearch index such bait). */
+  static boolean isProgramBait(StremioAddons.Stream s) {
+    String text = (s.name() == null ? "" : s.name()) + "\n" + (s.title() == null ? "" : s.title());
+    return PROGRAM_BAIT.matcher(text).find();
   }
 
   private static final Pattern BS_LINK = Pattern.compile("href=\"/download/torrent/([0-9A-Fa-f]{40})\\?title=([^\"]*)\"");
