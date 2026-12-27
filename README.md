@@ -772,11 +772,16 @@ What is checked, and how, as of the changes after 0.6.9 (not yet released). "Exp
   bar.
 - Samsung Tizen / LG webOS app: as a web page in a desktop browser.
 
-**Not tested yet:**
+**Not tested yet. Testers welcome:** the maintainer can't test these. If you can, please try the latest release
+and [open an issue](https://codefloe.com/BarisBayraktar/CosmiStream/issues) with what worked and what didn't
+(Settings → About → Report an Issue fills in your system details).
 
 - The Samsung `.wgt` and LG `.ipk` on a real TV (only the browser version has been tried).
 - macOS by hand: the Apple Silicon `.dmg` and the Intel `.dmg` beyond CI's start-up check (the macOS VM below
   never got through Ventura's install, so it is set aside for now).
+- Windows: the portable `.zip` (CI only builds it; there is no start-up check yet).
+- CosmiStream TV on more boxes and TVs: how smooth it is on an Allwinner H618 box and on a Sony Android TV (send the
+  `CosmiFrames` lines from Settings → About → App log; they say which rendering profile the device got).
 
 **Testing CosmiStream TV like a low-end TV box.** `packaging/android-tv-emulator.sh [app.apk]` creates and starts an
 Android TV 12 emulator shaped like an Allwinner H618 box (4 cores, 4 GB RAM, a 384 MB Java heap, a 32-bit-only

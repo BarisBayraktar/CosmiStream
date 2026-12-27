@@ -31,6 +31,10 @@ Status as of 0.6.9 (December 2026). The [README](../README.md) describes everyth
 ## Next
 - **Real-device checks:** the Samsung `.wgt` and LG `.ipk` on real TVs; CosmiStream TV's `CosmiFrames` on an
   H618 box and a Sony Android TV; macOS by hand; a start-up check for the Windows `.zip` in CI.
+  **Testers welcome:** the maintainer can't test these. If you have one of these devices, please try the latest
+  release and [open an issue](https://codefloe.com/BarisBayraktar/CosmiStream/issues) with what worked and what
+  didn't (Settings → About → Report an Issue fills in the details; on CosmiStream TV, add the `CosmiFrames` lines from
+  Settings → About → App log).
 - **Add-on trust:** signed add-on manifests and a permission prompt (the permission model exists in the core
   library; nothing asks the user yet).
 - **More than one Jellyfin / Emby / Silo server.**
