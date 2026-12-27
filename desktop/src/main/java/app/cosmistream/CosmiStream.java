@@ -426,6 +426,10 @@ public final class CosmiStream {
     Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
     System.setProperty("awt.useSystemAAFontSettings", "on");
     System.setProperty("swing.aatext", "true");
+    // X11 / XWayland: AWT clears a window's background before each repaint. For the translucent (ARGB) player
+    // controls that is a fully transparent frame, which KWin shows between the clear and Swing's paint: the bar
+    // flickered empty several times a second. Swing paints every pixel itself, so the clear isn't needed.
+    if (Platform.isUnixDesktop()) System.setProperty("sun.awt.noerasebackground", "true");
     GlobalMenu.prepareMac(); // macOS: menus in the screen menu bar (before any Swing class loads)
     configureDesktopAppId();
     I18n.init(startPrefs); // so the first windows come up translated
@@ -11820,7 +11824,7 @@ public final class CosmiStream {
       String curLabel = "window".equalsIgnoreCase(curMode) || windows.length == 1 ? "Separate window"
           : "wayland".equalsIgnoreCase(curMode) && windows.length == 3 ? windows[1] : windows[0];
       String windowHint = Platform.isUnixDesktop()
-          ? "Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls"
+          ? "Inside CosmiStream (X11 / XWayland), or native Wayland mpv with HDR / VRR: inside the player on KDE Plasma, Hyprland and Sway, its own window elsewhere"
           : Platform.isWindows()
               ? "Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)"
               : "On macOS mpv plays in its own window; the CosmiStream controls work as a remote";
@@ -13338,10 +13342,10 @@ public final class CosmiStream {
         Theme.badge("Active", Theme.alpha(Theme.EMERALD, 40), Theme.EMERALD, Theme.Icon.CHECK)));
 
     Theme.RoundedPanel hudCard = settingsCard(pane, "Player controls");
-    String[] styles = {"Solid", "Translucent (experimental)"};
+    String[] styles = {"Solid", "Translucent"};
     String cur = "translucent".equalsIgnoreCase(prefs.getProperty("player.overlay.style", "")) ? styles[1] : styles[0];
     addRow(hudCard, settingsRow("Controls Style",
-        "Translucent cards may not show on some X11 compositors; applies to the next playback",
+        "Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback",
         choiceValue(styles, cur, v -> {
           if (v.equals(styles[1])) prefs.setProperty("player.overlay.style", "translucent");
           else prefs.remove("player.overlay.style");

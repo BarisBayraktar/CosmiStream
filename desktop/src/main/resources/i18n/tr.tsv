@@ -513,7 +513,7 @@ Edit Profile	Profili Düzenle
 Edit profiles	Profilleri düzenle
 Edit this profile	Bu profili düzenle
 Embed chapters	Bölümleri göm
-Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	CosmiStream içine göm (X11 / XWayland) veya mpv'yi tam IPC denetimiyle Wayland'de yerel olarak çalıştır
+Inside CosmiStream (X11 / XWayland), or native Wayland mpv with HDR / VRR: inside the player on KDE Plasma, Hyprland and Sway, its own window elsewhere	CosmiStream içinde (X11 / XWayland) ya da HDR / VRR destekli yerel Wayland mpv: KDE Plasma, Hyprland ve Sway'de oynatıcının içinde, diğerlerinde kendi penceresinde
 Embed subtitles	Altyazıları göm
 Embed thumbnail	Küçük resmi göm
 Embedded (mpv --wid)	Gömülü (mpv --wid)
@@ -1437,7 +1437,7 @@ Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList
 Transcode profile	Dönüştürme profili
 Transcode · %d Mbps	Dönüştürme · %d Mbps
 Transcode · original quality	Dönüştürme · orijinal kalite
-Translucent (experimental)	Yarı saydam (deneysel)
+Translucent	Yarı saydam
 Trapped between two worlds, every choice carries an irreversible cost.	İki dünya arasında sıkışıp kalınca her seçimin geri dönüşü olmayan bir bedeli olur.
 Try again	Tekrar dene
 Try Again	Tekrar Dene

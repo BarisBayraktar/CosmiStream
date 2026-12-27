@@ -359,6 +359,65 @@ final class PlayerOverlay extends JPanel {
   private final boolean floating;
   /** Cards are drawn see-through (needs per-pixel translucency, i.e. a compositor); otherwise solid. */
   private final boolean translucent;
+  /**
+   * "Translucent" on GNU/Linux, BSD and Hurd (X11 and Wayland, Java runs on X11 / XWayland): frosted glass like
+   * Plasma's panel. The cards stay solid, the whole controls window gets a uniform opacity (_NET_WM_WINDOW_OPACITY,
+   * which the compositor applies) and KWin blurs what is behind the cards (_KDE_NET_WM_BLUR_BEHIND_REGION). A
+   * per-pixel translucent (ARGB) window, the Windows / macOS way, isn't shown over mpv by KWin on X11 or Wayland.
+   */
+  private final boolean glass;
+  /**
+   * "Translucent" on GNU/Linux, BSD and Hurd, the Konsole way: a per-pixel translucent (ARGB) window, see-through card
+   * backgrounds with solid text, and KWin's blur behind the cards. Unshaped: an ARGB window that is also XShape'd
+   * (the cards' outline) was never shown by KWin over the video, on X11 or Wayland. Covering the whole video, it
+   * hands the clicks, moves and wheel that land beside the cards on to the video ([videoMouse]).
+   * {@code -Dcosmistream.hud=glass} picks [glass] instead.
+   */
+  private final boolean argbUnshaped;
+  /** The video's mouse handling (activity, double-click fullscreen, wheel volume), shared with [argbUnshaped]. */
+  private MouseAdapter videoMouse;
+  /**
+   * Native Wayland mpv inside the player ({@link WaylandVideoPlacer}): the compositor that places mpv's window over
+   * the video area ("kwin", "hyprland", "sway"), or null when mpv has its own window (or is embedded on X11).
+   */
+  private String waylandPlacerBackend;
+  private WaylandVideoPlacer waylandPlacer;
+  private java.awt.event.ComponentListener waylandAreaFollower;
+  private final Timer waylandAreaTimer = new Timer(120, e -> updateWaylandPlacer());
+
+  /** The RepaintManager before [FullLayerRepaints] was installed for [argbUnshaped]; restored on detach. */
+  private RepaintManager previousRepaintManager;
+
+  /**
+   * [argbUnshaped], opt-in ({@code -Dcosmistream.hud.fullrepaint=true}) while it is being tried: every repaint inside
+   * the controls window repaints the whole controls layer. Under XWayland a small repaint of a per-pixel translucent
+   * window (the clock, the seek bar) left the rest of it transparent: the bottom bar flickered empty. Repainting from
+   * the window's root pane instead turned the whole window black, so the layer (as the 1 Hz repaint does) it is.
+   */
+  private static final class FullLayerRepaints extends RepaintManager {
+    final JWindow window;
+    final JComponent layer;
+
+    FullLayerRepaints(JWindow window, JComponent layer) { this.window = window; this.layer = layer; }
+
+    @Override public void addDirtyRegion(JComponent c, int x, int y, int w, int h) {
+      if (c != null && c != layer && layer.getWidth() > 0 && SwingUtilities.isDescendingFrom(c, layer)) {
+        super.addDirtyRegion(layer, 0, 0, layer.getWidth(), layer.getHeight());
+        return;
+      }
+      super.addDirtyRegion(c, x, y, w, h);
+    }
+  }
+  private static final float GLASS_OPACITY = 0.82f;
+  /** The blur region last set on the controls window ("" for none), so xprop only runs when it changes. */
+  private String glassBlurRegion = "";
+  private Long glassWindowId;
+  private static final java.util.concurrent.ExecutorService GLASS_XPROP =
+      java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "player-glass-xprop");
+        t.setDaemon(true);
+        return t;
+      });
   private JWindow chromeWindow;
   private final ChromeLayer chromeLayer = new ChromeLayer();
   private final Card topLeft = new Card(new BorderLayout(12, 0));
@@ -410,8 +469,14 @@ final class PlayerOverlay extends JPanel {
         && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
     // Solid cards by default: the per-pixel translucent (ARGB) chrome window painted fine on the Java side but was not
     // shown on screen under X11/KWin with embedded mpv, so the HUD looked missing. Translucency stays an opt-in.
-    this.translucent = floating && "translucent".equalsIgnoreCase(prefs.getProperty("player.overlay.style", ""))
-        && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
+    boolean wantTranslucent = floating && "translucent".equalsIgnoreCase(prefs.getProperty("player.overlay.style", ""));
+    boolean x11 = Platform.isUnixDesktop();
+    boolean perPixel = gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSLUCENT);
+    boolean preferGlass = "glass".equalsIgnoreCase(System.getProperty("cosmistream.hud", ""));
+    this.translucent = wantTranslucent && perPixel && !(x11 && preferGlass);
+    this.argbUnshaped = translucent && x11;
+    this.glass = wantTranslucent && !translucent && x11
+        && gd.isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
     // Lightweight popups/tooltips would be hidden behind the native video window.
     JPopupMenu.setDefaultLightWeightPopupEnabled(false);
     ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
@@ -501,7 +566,9 @@ final class PlayerOverlay extends JPanel {
       boolean forceSdr = hdrPolicy.equals("FORCE_SDR") || hdrPolicy.equals("SDR_TONEMAP");
       boolean waylandHdr = !forceSdr;
       embedded = wid != null;
-      if (!embedded) showRemotePanel();
+      // Native Wayland mpv (HDR / VRR) inside the player where the compositor can place its window over the video.
+      waylandPlacerBackend = preferWayland && wid == null && floating ? WaylandVideoPlacer.backend() : null;
+      if (!embedded && waylandPlacerBackend == null) showRemotePanel();
       Listener listener = new Listener();
       Source first = source;
       Map<String, String> props = propsFor(first);
@@ -524,6 +591,15 @@ final class PlayerOverlay extends JPanel {
       if (ctx != null) {
         extra.add("--idle=yes");
         extra.add("--ytdl=no");
+      }
+      if (waylandPlacerBackend != null) {
+        // mpv's window sits inside the player: no border, and its mouse and keys go to CosmiStream (over IPC), as
+        // if the video were the player's own (it may have the keyboard focus on compositors that don't hand it back).
+        extra.add("--no-border");
+        extra.add("--no-input-default-bindings");
+        extra.add("--cursor-autohide=1000");
+        Path conf = waylandInputConf();
+        if (conf != null) extra.add("--input-conf=" + conf);
       }
       switch (hdrPolicy) {
         case "FORCE_SDR", "SDR_TONEMAP" -> {
@@ -660,6 +736,7 @@ final class PlayerOverlay extends JPanel {
               embedded = false;
               showRemotePanel();
             }
+            if (waylandPlacerBackend != null && !started.isVlc()) startWaylandPlacer(started);
             applyInitialSettings();
           });
         } catch (IOException | RuntimeException mpvEx) {
@@ -1801,6 +1878,7 @@ final class PlayerOverlay extends JPanel {
       frame.removeWindowStateListener(minimizeListener);
       minimizeListener = null;
     }
+    stopWaylandPlacer();
     detachChrome();
     spinner.setRunning(false);
     if (openingStage != null) openingStage.stopImmediately();
@@ -1854,11 +1932,24 @@ final class PlayerOverlay extends JPanel {
   /** mpv \u2192 EDT bridge: queue every update and drain them in one EDT task (time-pos changes per frame). */
   private final class Listener implements EmbeddedMpv.Listener {
     @Override public void onProperty(String name, Object value) {
+      if ("mouse-pos".equals(name)) { // the pointer over the native Wayland video (Java doesn't see it there)
+        SwingUtilities.invokeLater(() -> { if (!stopped) activity(); });
+        return;
+      }
       inbox.add(new Object[]{name, value});
       scheduleDrain();
     }
 
     @Override public void onEvent(String event, Map<String, Object> message) {
+      if ("client-message".equals(event)) {
+        List<Object> args = Json.arr(message.get("args"));
+        if (args != null && !args.isEmpty()) {
+          List<String> a = new ArrayList<>();
+          for (Object o : args) a.add(String.valueOf(o));
+          SwingUtilities.invokeLater(() -> { if (!stopped) onMpvInput(a); });
+        }
+        return;
+      }
       if ("end-file".equals(event) && "error".equals(Json.str(message, "reason"))) {
         String err = Json.str(message, "file_error");
         loadError = err != null ? err : "loading failed";
@@ -2452,7 +2543,7 @@ final class PlayerOverlay extends JPanel {
     videoCanvas.setBackground(Color.BLACK);
     videoCanvas.setFocusable(false);
     videoCanvas.setMinimumSize(Theme.dim(160, 90));
-    MouseAdapter ma = new MouseAdapter() {
+    MouseAdapter ma = videoMouse = new MouseAdapter() {
       @Override public void mouseMoved(MouseEvent e) { activity(); }
       @Override public void mouseDragged(MouseEvent e) { activity(); }
       @Override public void mouseClicked(MouseEvent e) {
@@ -3356,7 +3447,9 @@ final class PlayerOverlay extends JPanel {
       String d = a.details();
       rows.add(new String[]{"Audio", lang == null ? (d.isEmpty() ? a.label() : d) : lang + (d.isEmpty() ? "" : " \u00B7 " + d)});
     }
-    rows.add(new String[]{"Output", (embedded ? "Embedded (" + engine + " --wid)" : "Separate " + engine + " window")
+    rows.add(new String[]{"Output", (embedded ? "Embedded (" + engine + " --wid)"
+        : waylandPlacer != null ? "Native Wayland " + engine + " in the player (" + waylandPlacerBackend + ")"
+        : "Separate " + engine + " window")
         + (dolbyVisionMode ? "  \u00B7  Dolby Vision mode (gpu-next)" : "")});
 
     statsGrid.removeAll();
@@ -3516,6 +3609,133 @@ final class PlayerOverlay extends JPanel {
   // Keyboard, fullscreen, auto-hide
   // =====================================================================================
 
+  // ---------------------------------------------------------------- native Wayland mpv inside the player
+
+  /**
+   * mpv's input.conf for the native Wayland window inside the player: clicks, the wheel and the player's keys go to
+   * CosmiStream as script messages ({@link #onMpvInput}); mpv's own bindings are off.
+   */
+  private static Path waylandInputConf() {
+    String[][] keys = {
+        {"SPACE", "SPACE"}, {"ENTER", "ENTER"}, {"k", "K"}, {"LEFT", "LEFT"}, {"RIGHT", "RIGHT"},
+        {"Shift+LEFT", "shift LEFT"}, {"Shift+RIGHT", "shift RIGHT"}, {"HOME", "HOME"}, {"UP", "UP"},
+        {"DOWN", "DOWN"}, {"f", "F"}, {"p", "P"}, {"m", "M"}, {"c", "C"}, {"a", "A"}, {"z", "Z"}, {"x", "X"},
+        {"[", "OPEN_BRACKET"}, {"]", "CLOSE_BRACKET"}, {"s", "S"}, {"i", "I"}, {"l", "L"}, {"g", "G"}, {"n", "N"},
+        {"PGUP", "PAGE_UP"}, {"PGDWN", "PAGE_DOWN"}, {"t", "T"}, {"ESC", "ESCAPE"}, {"BS", "BACK_SPACE"},
+        {"Alt+LEFT", "alt LEFT"}};
+    StringBuilder sb = new StringBuilder("# CosmiStream: the video window inside the player\n");
+    sb.append("MBTN_LEFT script-message cosmistream-click\n");
+    sb.append("MBTN_LEFT_DBL script-message cosmistream-dblclick\n");
+    sb.append("WHEEL_UP script-message cosmistream-wheel 1\n");
+    sb.append("WHEEL_DOWN script-message cosmistream-wheel -1\n");
+    for (String[] k : keys) sb.append(k[0]).append(" script-message cosmistream-key \"").append(k[1]).append("\"\n");
+    try {
+      Path f = Files.createTempFile("cosmistream-mpv-input", ".conf");
+      f.toFile().deleteOnExit();
+      Files.writeString(f, sb.toString());
+      return f;
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  /** A click, wheel turn or key on the native Wayland video window (see {@link #waylandInputConf}). */
+  private void onMpvInput(List<String> a) {
+    switch (a.get(0)) {
+      case "cosmistream-click" -> activity();
+      case "cosmistream-dblclick" -> { activity(); setFullscreen(!fullscreen); }
+      case "cosmistream-wheel" -> changeVolume(a.size() > 1 && a.get(1).startsWith("-") ? -5 : 5);
+      case "cosmistream-key" -> {
+        if (a.size() < 2) return;
+        KeyStroke ks = KeyStroke.getKeyStroke(a.get(1));
+        Object name = ks == null ? null : getInputMap(WHEN_IN_FOCUSED_WINDOW).get(ks);
+        Action act = name == null ? null : getActionMap().get(name);
+        if (act != null) act.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, a.get(1)));
+      }
+      default -> { }
+    }
+  }
+
+  /** The video area in the window's root pane coordinates, and the root pane's size. */
+  private Rectangle waylandVideoArea() {
+    JRootPane rp = frame.getRootPane();
+    if (rp == null || !videoCanvas.isShowing()) return null;
+    return SwingUtilities.convertRectangle(videoCanvas.getParent(), videoCanvas.getBounds(), rp);
+  }
+
+  private void startWaylandPlacer(EmbeddedMpv m) {
+    long pid = m.pid();
+    Rectangle area = waylandVideoArea();
+    String backend = waylandPlacerBackend;
+    if (pid <= 0 || area == null) {
+      waylandPlacerBackend = null;
+      showRemotePanel();
+      return;
+    }
+    Dimension win = frame.getRootPane().getSize();
+    m.command("observe_property", 900, "mouse-pos");
+    waylandAreaFollower = new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) { waylandAreaTimer.restart(); }
+      @Override public void componentMoved(java.awt.event.ComponentEvent e) { waylandAreaTimer.restart(); }
+    };
+    waylandAreaTimer.setRepeats(false);
+    videoCanvas.addComponentListener(waylandAreaFollower);
+    frame.addComponentListener(waylandAreaFollower);
+    Thread t = new Thread(() -> {
+      try {
+        WaylandVideoPlacer placer = WaylandVideoPlacer.start(backend, pid, area, win);
+        SwingUtilities.invokeLater(() -> {
+          if (stopped) {
+            placer.stop();
+            return;
+          }
+          waylandPlacer = placer;
+          // Mapped again so the controls stack above mpv's window on compositors that put new windows on top.
+          if (!"kwin".equals(backend) && chromeWindow != null && chromeWindow.isVisible()) {
+            chromeWindow.setVisible(false);
+            syncChrome();
+          }
+        });
+      } catch (IOException | RuntimeException e) {
+        System.err.println("CosmiStream: mpv's Wayland window can't be placed in the player (" + e.getMessage()
+            + "); it plays in its own window");
+        SwingUtilities.invokeLater(() -> {
+          if (stopped) return;
+          waylandPlacerBackend = null;
+          showRemotePanel();
+        });
+      }
+    }, "cosmistream-wayland-placer-start");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void updateWaylandPlacer() {
+    WaylandVideoPlacer p = waylandPlacer;
+    Rectangle area = waylandVideoArea();
+    if (p == null || area == null || stopped) return;
+    Dimension win = frame.getRootPane().getSize();
+    Thread t = new Thread(() -> p.update(area, win), "cosmistream-wayland-placer-update");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void stopWaylandPlacer() {
+    waylandAreaTimer.stop();
+    if (waylandAreaFollower != null) {
+      videoCanvas.removeComponentListener(waylandAreaFollower);
+      frame.removeComponentListener(waylandAreaFollower);
+      waylandAreaFollower = null;
+    }
+    WaylandVideoPlacer p = waylandPlacer;
+    waylandPlacer = null;
+    if (p != null) {
+      Thread t = new Thread(p::stop, "cosmistream-wayland-placer-stop");
+      t.setDaemon(true);
+      t.start();
+    }
+  }
+
   private void installKeys() {
     InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
     ActionMap am = getActionMap();
@@ -3585,7 +3805,7 @@ final class PlayerOverlay extends JPanel {
     if (on && pipMode) setPip(false);
     fullscreen = on;
     // In native Wayland / separate mpv window mode, toggle fullscreen on mpv's video window directly over IPC.
-    if (!embedded && mpv != null && !mpv.isVlc()) {
+    if (!embedded && waylandPlacer == null && mpv != null && !mpv.isVlc()) {
       mpv.setProperty("fullscreen", on);
       fullscreenBtn.setActive(on);
       fullscreenBtn.setToolTipText(on ? "Exit video fullscreen (F / Esc)" : "Fullscreen video (F)");
@@ -3621,7 +3841,7 @@ final class PlayerOverlay extends JPanel {
     if (on && sidePanel.isVisible()) toggleSide(sideView);
 
     // Native Wayland / separate mpv window mode: toggle ontop + compact floating window via IPC.
-    if (!embedded && mpv != null && !mpv.isVlc()) {
+    if (!embedded && waylandPlacer == null && mpv != null && !mpv.isVlc()) {
       mpv.setProperty("ontop", on);
       mpv.setProperty("border", !on);
       if (on) mpv.setProperty("window-scale", 0.35);
@@ -3696,7 +3916,7 @@ final class PlayerOverlay extends JPanel {
     if (!chromeShown) return;
     if (!floating && !fullscreen) return;
     boolean idle = System.currentTimeMillis() - lastActivity > 3000;
-    boolean keep = paused || eof || !fileLoaded || seekBar.dragging || sidePanel.isVisible() || !embedded
+    boolean keep = paused || eof || !fileLoaded || seekBar.dragging || sidePanel.isVisible() || (!embedded && waylandPlacer == null)
         || upNextShown || pointerOverChrome();
     if (idle && !keep) showChrome(false);
   }
@@ -3716,6 +3936,7 @@ final class PlayerOverlay extends JPanel {
     Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
     videoCanvas.setCursor(c);
     setCursor(c);
+    if (argbUnshaped) chromeLayer.setCursor(c); // the unshaped controls window lies over the whole video
     // The pointer usually rests on the embedded mpv window here, where AWT doesn't apply cursor changes itself.
     if (embedded) EmbeddedMpv.applyCursorNow(videoCanvas, c);
     if (embedded && mpv != null && !mpv.isVlc()) {
@@ -3763,6 +3984,23 @@ final class PlayerOverlay extends JPanel {
     }
     chromeLayer.setOpaque(false);
     w.setContentPane(chromeLayer);
+    if (argbUnshaped && Boolean.getBoolean("cosmistream.hud.fullrepaint")) {
+      previousRepaintManager = RepaintManager.currentManager(w);
+      RepaintManager.setCurrentManager(new FullLayerRepaints(w, chromeLayer));
+    }
+    if (argbUnshaped && videoMouse != null) {
+      // The window covers the video: what lands beside the cards is the video's.
+      chromeLayer.addMouseListener(videoMouse);
+      chromeLayer.addMouseMotionListener(videoMouse);
+      chromeLayer.addMouseWheelListener(videoMouse);
+    }
+    if (glass) {
+      try {
+        w.setOpacity(GLASS_OPACITY);
+      } catch (RuntimeException ex) {
+        System.err.println("Player controls: no window opacity (" + ex + "); solid cards");
+      }
+    }
     chromeWindow = w;
 
     chromeFollower = new java.awt.event.ComponentAdapter() {
@@ -3814,7 +4052,13 @@ final class PlayerOverlay extends JPanel {
     Toolkit.getDefaultToolkit().removeAWTEventListener(activityHook);
     chromeWindow.setVisible(false);
     chromeWindow.dispose();
+    if (previousRepaintManager != null) {
+      RepaintManager.setCurrentManager(previousRepaintManager);
+      previousRepaintManager = null;
+    }
     chromeWindow = null;
+    glassWindowId = null;
+    glassBlurRegion = "";
   }
 
   private boolean isIconified() {
@@ -4468,15 +4712,26 @@ final class PlayerOverlay extends JPanel {
         RoundRectangle2D shape = new RoundRectangle2D.Float(0, 0, w, h, CARD_RADIUS, CARD_RADIUS);
         if (seeThrough) {
           g2.setComposite(AlphaComposite.Src);
-          g2.setColor(Theme.alpha(base, alpha));
+          // Linux (KWin blur behind): dark like Konsole's toolbar, the blurred video showing through.
+          // Linux: the theme's own background, a little more see-through than elsewhere (the blur keeps it readable).
+          g2.setColor(argbUnshaped ? Theme.alpha(base, this == sidePanel ? 240 : 214) : Theme.alpha(base, alpha));
           g2.fill(shape);
           g2.setComposite(AlphaComposite.SrcOver);
         } else {
+          // Glass: dark like Konsole's blurred toolbar; the blurred video tints it through the window's opacity.
           g2.setColor(base);
           g2.fill(shape);
         }
-        g2.setColor(Theme.alpha(Theme.TEXT, 30));
-        g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, CARD_RADIUS, CARD_RADIUS));
+        if (glass || argbUnshaped) {
+          // Frosted glass (Plasma / Konsole): a very faint light sheen, stronger at the top, and a soft brighter edge.
+          g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.TEXT, 16), 0, h, Theme.alpha(Theme.TEXT, 4)));
+          g2.fill(shape);
+          g2.setPaint(new GradientPaint(0, 0, Theme.alpha(Theme.TEXT, 48), 0, Math.min(h, 36), Theme.alpha(Theme.TEXT, 16)));
+          g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, CARD_RADIUS, CARD_RADIUS));
+        } else {
+          g2.setColor(Theme.alpha(Theme.TEXT, 30));
+          g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, CARD_RADIUS, CARD_RADIUS));
+        }
       }
       g2.dispose();
     }
@@ -4581,6 +4836,12 @@ final class PlayerOverlay extends JPanel {
         if (win.isVisible()) win.setVisible(false);
         return;
       }
+      if (argbUnshaped) {
+        // No shape: the see-through window stays over the whole video; only the blur follows the cards.
+        if (!win.isVisible()) win.setVisible(true);
+        updateGlassBlur(win);
+        return;
+      }
       if (area.isEmpty()) {
         // The controls faded out: keep the window mapped rather than hiding it, or the window manager plays its open
         // / close animation every time the controls fade. Not with an empty shape: AWT takes an empty region as "no
@@ -4591,6 +4852,7 @@ final class PlayerOverlay extends JPanel {
           } catch (RuntimeException ex) {
             win.setVisible(false);
           }
+          if (glass) updateGlassBlur(win); // no cards: no blur patches left over the video
         }
         return;
       }
@@ -4600,6 +4862,47 @@ final class PlayerOverlay extends JPanel {
         return; // shaping refused at runtime: keep the window hidden rather than covering the video
       }
       if (!win.isVisible()) win.setVisible(true);
+      if (glass) updateGlassBlur(win);
+    }
+
+    /**
+     * Glass: asks KWin to blur what is behind each visible card. Each card is two rectangles (a cross: full width
+     * minus the corners' height, full height minus the corners' width), so the square blur never shows outside the
+     * card's rounded corners. Other compositors ignore the property; the cards are then just see-through.
+     */
+    private void updateGlassBlur(JWindow win) {
+      StringBuilder region = new StringBuilder();
+      int r = CARD_RADIUS / 2;
+      for (Component c : getComponents()) {
+        if (!c.isVisible() || c.getWidth() <= 2 * r || c.getHeight() <= 2 * r) continue;
+        if (c == openingStage) continue; // the full-stage opening animation covers the video anyway
+        int x = c.getX(), y = c.getY(), cw = c.getWidth(), ch = c.getHeight();
+        for (int[] rect : new int[][]{{x + r, y, cw - 2 * r, ch}, {x, y + r, cw, ch - 2 * r}}) {
+          for (int v : rect) region.append(region.length() == 0 ? "" : ",").append(v);
+        }
+      }
+      String value = region.toString();
+      if (value.equals(glassBlurRegion)) return;
+      glassBlurRegion = value;
+      if (glassWindowId == null) glassWindowId = EmbeddedMpv.x11TopLevelWindowId(win);
+      Long id = glassWindowId;
+      if (id == null) return;
+      GLASS_XPROP.execute(() -> {
+        // An empty region would mean "blur the whole window": no cards shown removes the property instead.
+        List<String> cmd = value.isEmpty()
+            ? List.of("xprop", "-id", "0x" + Long.toHexString(id), "-remove", "_KDE_NET_WM_BLUR_BEHIND_REGION")
+            : List.of("xprop", "-id", "0x" + Long.toHexString(id), "-f", "_KDE_NET_WM_BLUR_BEHIND_REGION", "32c",
+                "-set", "_KDE_NET_WM_BLUR_BEHIND_REGION", value);
+        try {
+          Process p = new ProcessBuilder(cmd).redirectErrorStream(true)
+              .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+          p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (IOException e) {
+          // no xprop: see-through without blur
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      });
     }
   }
 

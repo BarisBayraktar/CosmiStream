@@ -539,7 +539,7 @@ Edit Profile	Profil bearbeiten
 Edit profiles	Profile bearbeiten
 Edit this profile	Dieses Profil bearbeiten
 Embed chapters	Kapitel einbetten
-Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	In CosmiStream einbetten (X11 / XWayland) oder mpv nativ unter Wayland mit voller IPC-Steuerung ausführen
+Inside CosmiStream (X11 / XWayland), or native Wayland mpv with HDR / VRR: inside the player on KDE Plasma, Hyprland and Sway, its own window elsewhere	In CosmiStream (X11 / XWayland) oder natives Wayland-mpv mit HDR / VRR: im Player unter KDE Plasma, Hyprland und Sway, sonst in einem eigenen Fenster
 Embed subtitles	Untertitel einbetten
 Embed thumbnail	Vorschaubild einbetten
 Embedded (mpv --wid)	Eingebettet (mpv --wid)
@@ -1484,7 +1484,7 @@ Trakt, FOSS self-hosted & cloud watch history, watchlists, Letterboxd and scrobb
 Transcode profile	Transcoding-Profil
 Transcode · %d Mbps	Transcoding · %d Mbit/s
 Transcode · original quality	Transcoding · Originalqualität
-Translucent (experimental)	Durchscheinend (experimentell)
+Translucent	Durchscheinend
 Trapped between two worlds, every choice carries an irreversible cost.	Gefangen zwischen zwei Welten hat jede Entscheidung einen unumkehrbaren Preis.
 Trending Movies	Angesagte Filme
 Trending Series	Angesagte Serien

@@ -554,7 +554,7 @@ Edit Profile	تحرير الملف الشخصي
 Edit profiles	تحرير الملفات الشخصية
 Edit this profile	تحرير هذا الملف الشخصي
 Embed chapters	تضمين الفصول
-Embed inside CosmiStream (X11 / XWayland), or run mpv natively on Wayland with full IPC controls	التضمين داخل CosmiStream ‏(X11 / XWayland)، أو تشغيل mpv أصليًا على Wayland مع عناصر تحكم IPC كاملة
+Inside CosmiStream (X11 / XWayland), or native Wayland mpv with HDR / VRR: inside the player on KDE Plasma, Hyprland and Sway, its own window elsewhere	داخل CosmiStream (X11 / XWayland)، أو mpv أصلي على Wayland مع HDR / VRR: داخل المشغّل في KDE Plasma وHyprland وSway، وفي نافذته الخاصة في غيرها
 Embed subtitles	تضمين الترجمة
 Embed thumbnail	تضمين الصورة المصغرة
 Embedded (mpv --wid)	مضمّن (mpv --wid)
@@ -1541,7 +1541,7 @@ Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList
 Transcode profile	ملف تحويل الترميز
 Transcode · %d Mbps	تحويل الترميز · %d Mbps
 Transcode · original quality	تحويل الترميز · الجودة الأصلية
-Translucent (experimental)	شفاف (تجريبي)
+Translucent	شفاف
 Trapped between two worlds, every choice carries an irreversible cost.	محاصرًا بين عالمين، كل خيار يحمل ثمنًا لا رجعة فيه.
 Trending Movies	الأفلام الرائجة
 Trending Series	المسلسلات الرائجة

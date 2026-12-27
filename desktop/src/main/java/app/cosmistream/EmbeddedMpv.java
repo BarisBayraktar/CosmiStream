@@ -58,6 +58,15 @@ final class EmbeddedMpv implements Closeable {
   private volatile boolean closing;
   private volatile boolean startFailed;
 
+  /** mpv's process id (its native Wayland window is found by it), or -1. */
+  long pid() {
+    try {
+      return process == null ? -1 : process.pid();
+    } catch (UnsupportedOperationException e) {
+      return -1;
+    }
+  }
+
   private EmbeddedMpv(Process process, Path socketDir) {
     this.process = process;
     this.socketDir = socketDir;
