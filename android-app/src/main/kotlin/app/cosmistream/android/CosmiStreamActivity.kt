@@ -268,18 +268,40 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-images"))
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val images by lazy {
-        // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
-        ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
-        ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode)
-    }
+    private var imagesValue: ImageLoader? = null
+    /** Made on first use for the current TV rendering profile; a profile change makes a new one ([applyTvRenderProfile]). */
+    private val images: ImageLoader
+        get() = imagesValue ?: run {
+            // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
+            ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
+            ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode).also { imagesValue = it }
+        }
+
+    private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
 
     /**
-     * CosmiStream TV (the "tv" build) runs light for TV boxes: 16-bit images at most 800 px wide, no billboard
-     * cross-fades or rotation, the billboard following the D-pad only once it settles, ring-only focus.
+     * Smooth TV UI profile for weak box GPUs. Auto is deliberately conservative: known H618/H616/Mali-G31-class
+     * SoCs use the cheap path; stronger/unknown TVs keep full-quality artwork and motion unless overridden.
+     * Video is unaffected because every playback engine renders into its own SurfaceView.
      */
-    private val liteMode: Boolean get() = BuildConfig.TV_BUILD
-    private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
+    private var liteModeValue: Boolean? = null
+    /** Worked out once (not on every focus change or image load); [applyTvRenderProfile] works it out again. */
+    private val liteMode: Boolean
+        get() = liteModeValue ?: (BuildConfig.TV_BUILD && TvUiPerformance.useSmoothProfile(this,
+            prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO))).also { liteModeValue = it }
+
+    /**
+     * Settings → Interface → TV rendering changed: the new profile and a new image loader (bitmap format and cache
+     * size) take over in place, and the page redraws, instead of restarting the Activity (which returned to the
+     * profile picker). Images on screen reload in the new profile as views are rebuilt.
+     */
+    private fun applyTvRenderProfile() {
+        liteModeValue = null
+        imagesValue = null
+        android.util.Log.i("CosmiFrames", TvUiPerformance.diagnostic(this,
+            prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO)))
+        renderShell()
+    }
 
     private var activeTab = Tab.HOME
     private var settingsPage: String? = null
@@ -646,6 +668,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         loadSavedState()
         AppI18n.init(this, prefs)
+        if (BuildConfig.TV_BUILD) android.util.Log.i("CosmiFrames", TvUiPerformance.diagnostic(this,
+            prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO)))
         applyTorrentProfileFromPrefs()
         TorrentStreamer.initWifiLock(this)
         syncTvWatchNext()
@@ -1878,7 +1902,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 view.outlineSpotShadowColor = Color.TRANSPARENT
                 view.outlineAmbientShadowColor = Color.TRANSPARENT
             }
-            view.translationZ = if (hasFocus) dpf(1f) else 0f
+            view.translationZ = if (!liteMode && hasFocus) dpf(1f) else 0f
             if (lift != 1f) {
                 view.animate()
                     .scaleX(if (hasFocus) lift else 1f)
@@ -11644,6 +11668,35 @@ class CosmiStreamActivity : AppCompatActivity() {
         // CosmiStream TV is always the TV layout.
         if (!BuildConfig.TV_BUILD) body.addView(modeCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(8)) })
 
+        if (BuildConfig.TV_BUILD) {
+            val renderPref = prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO) ?: TvUiPerformance.AUTO
+            val renderOptions = listOf("Auto", "Smooth", "Quality")
+            val renderLabel = when (renderPref) {
+                TvUiPerformance.SMOOTH -> "Smooth"
+                TvUiPerformance.QUALITY -> "Quality"
+                else -> "Auto"
+            }
+            val perfCard = vbox().apply {
+                background = rounded(surfaceColor(), 20)
+                setPadding(dp(18), dp(14), dp(18), dp(16))
+            }
+            perfCard.addView(text("TV rendering", 15.5f, textColor(), tfBold))
+            perfCard.addView(text(
+                AppI18n.t(TvUiPerformance.label(this, renderPref)) + " · " +
+                    AppI18n.t("Smooth reduces artwork bandwidth and billboard effects; video stays native resolution"),
+                12.5f, mutedColor(), tfRegular
+            ).apply { setPadding(0, dp(3), 0, dp(12)) })
+            perfCard.addView(segmented(renderOptions, renderLabel) { picked ->
+                val v = when (picked) {
+                    "Smooth" -> TvUiPerformance.SMOOTH
+                    "Quality" -> TvUiPerformance.QUALITY
+                    else -> TvUiPerformance.AUTO
+                }
+                prefs.edit().putString(TvUiPerformance.PREF_PROFILE, v).apply()
+                applyTvRenderProfile()
+            })
+            body.addView(perfCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(8)) })
+        }
 
         body.addView(groupLabel("Language"))
         val deviceLocale = AppI18n.deviceLocale(this)
