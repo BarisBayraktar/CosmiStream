@@ -32,9 +32,9 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/episodes.jpg" alt="The episodes and cast of a series on Android TV" />
-      <h3>Episodes</h3>
-      Seasons and episodes with their artwork, and the cast below.
+      <img src="docs/screenshots/episodes.jpg" alt="The cast and trailers of a film on Android TV" />
+      <h3>Cast, episodes and trailers</h3>
+      Seasons and episodes with their artwork, the cast, and trailers that play in the app.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/discover.jpg" alt="Cartoons on Android TV and Discover on a phone" />

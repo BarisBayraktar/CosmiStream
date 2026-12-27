@@ -2395,28 +2395,17 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildTvRail(): Pair<View, View> {
-        // Navigation rail uses the theme's sidebar colour (pure black stays black, e.g. Cosmic Epoch).
+        // A floating rail (Streamlah-style): a rounded capsule of round icon buttons, vertically centred, over a
+        // transparent strip. The active tab is a filled accent circle; the focused one gets a white ring and its
+        // name in a small tag beside the capsule. Cheap on box GPUs: no shadow, glow or animation.
         val baseColor = sidebarColor()
         val lightRail = isLight(baseColor)
         val railFg = if (lightRail) Color.parseColor("#111622") else Color.WHITE
         val railMuted = if (lightRail) withAlpha(railFg, 165) else withAlpha(Color.WHITE, 170)
-        val railBg: Drawable = if (activeTab == Tab.HOME) {
-            GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(withAlpha(baseColor, 240), withAlpha(baseColor, 185), Color.TRANSPARENT)
-            )
-        } else {
-            val fill = GradientDrawable().apply { setColor(withAlpha(baseColor, 248)) }
-            val divider = GradientDrawable().apply { setColor(withAlpha(railFg, 22)) }
-            android.graphics.drawable.LayerDrawable(arrayOf(fill, divider)).apply {
-                setLayerGravity(1, Gravity.END)
-                setLayerWidth(1, dp(1))
-            }
-        }
-        val collapsedW = tvRailWidthPx() // fixed (Stremio-style); widening re-laid the screen out on every focus change
+        val railW = tvRailWidthPx()
 
         val focusChildren = mutableListOf<View>()
-        // Fixed D-pad rules inside the rail. Up / Down step one row and stop at the ends,
+        // Fixed D-pad rules inside the rail. Up / Down step one entry and stop at the ends,
         // Left stays, Right goes back where you came from.
         val rail = object : LinearLayout(this) {
             override fun focusSearch(focused: View?, direction: Int): View? {
@@ -2434,38 +2423,41 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            background = railBg
-            minimumWidth = collapsedW
-            setPadding(dp(4), topInset + dp(12), dp(5), dp(10) + bottomInset)
-            layoutParams = FrameLayout.LayoutParams(collapsedW, MATCH, Gravity.START)
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, topInset + dp(18), 0, dp(14) + bottomInset)
         }
-        // Sized for a 540 dp-tall TV screen (1080p and 4K TVs alike): padding 22 + brand 32 + 8 entries x 50 + profile
-        // 49 = 503 dp (labels have a fixed 16 dp height and shrink to fit, so a larger font scale doesn't grow it).
-        // A ScrollView would take the D-pad over (its arrowScroll skips the focus rules above), so on a shorter
-        // screen the labels go and the icons stay (about 375 dp).
-        val railLabels = resources.configuration.screenHeightDp.let { it <= 0 || it >= 503 }
+        val railRoot = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = FrameLayout.LayoutParams(railW, MATCH, Gravity.START)
+        }
+        railRoot.addView(rail, FrameLayout.LayoutParams(railW, MATCH))
 
-        /** Reusable focusable background for rail entries (allocated once, never reallocated on focus changes). */
-        fun railEntryBg(): Drawable {
-            val focusedFill = blend(baseColor, accentColor(), if (lightRail) 0.24f else 0.36f)
-            val focusStroke = if (lightRail) accentColor() else Color.WHITE
-            val focused = rounded(focusedFill, 14, focusStroke, 2)
-            val states = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), focused)
-                addState(intArrayOf(), rounded(Color.TRANSPARENT, 14))
-            }
-            return if (isAndroidTv()) states else RippleDrawable(ColorStateList.valueOf(withAlpha(railFg, 40)), states, rounded(Color.WHITE, 14))
+        // The focused entry's name, beside the capsule (moved, not re-created, as focus moves).
+        val focusTag = text("", 13f, railFg, tfBold).apply {
+            background = rounded(withAlpha(baseColor, 238), 999, withAlpha(railFg, 40), 1)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            maxLines = 1
+            visibility = View.INVISIBLE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
-        val brand = FrameLayout(this).apply {
-            setPadding(0, dp(2), 0, dp(8))
+        val brand = ImageView(this).apply {
+            setImageResource(if (lightRail) R.drawable.ic_logo_light else R.drawable.ic_logo_dark)
             isFocusable = false // the logo isn't a stop on the D-pad
         }
-        brand.addView(
-            ImageView(this).apply { setImageResource(if (lightRail) R.drawable.ic_logo_light else R.drawable.ic_logo_dark) },
-            FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
-        )
-        rail.addView(brand, lp(MATCH, WRAP))
+        rail.addView(brand, lp(dp(30), dp(30)))
+        rail.addView(View(this), lp(1, 0) { weight = 1f })
+
+        val capsule = vbox().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = rounded(withAlpha(baseColor, 230), 999, withAlpha(railFg, 26), 1)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            clipChildren = false
+            clipToPadding = false
+        }
 
         // The main tabs plus the Documentaries / Cartoons / Theater screens (same order as the desktop sidebar);
         // those three open their screen and come back to the current tab. Radio opens from Live TV.
@@ -2480,79 +2472,70 @@ class CosmiStreamActivity : AppCompatActivity() {
             RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
             RailEntry("Settings", R.drawable.ic_settings, Tab.SETTINGS) { switchTab(Tab.SETTINGS) }
         )
+        val ring = if (lightRail) accentColor() else Color.WHITE
+        fun circleBg(active: Boolean): Drawable {
+            val fill = if (active) accentColor() else Color.TRANSPARENT
+            val focusedFill = if (active) accentColor() else withAlpha(railFg, 34)
+            val circle = { c: Int, stroke: Int?, w: Int -> GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(c); if (stroke != null) setStroke(dp(w), stroke) } }
+            return StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), circle(focusedFill, ring, 2))
+                addState(intArrayOf(), circle(fill, null, 0))
+            }
+        }
+        fun showTag(entry: View, label: String) {
+            focusTag.text = label
+            focusTag.visibility = View.VISIBLE
+            entry.post {
+                if (!entry.isAttachedToWindow) return@post
+                val loc = IntArray(2); val rootLoc = IntArray(2)
+                entry.getLocationInWindow(loc); railRoot.getLocationInWindow(rootLoc)
+                focusTag.translationX = (loc[0] - rootLoc[0] + entry.width + dp(10)).toFloat()
+                focusTag.translationY = (loc[1] - rootLoc[1] + (entry.height - focusTag.height) / 2).toFloat()
+            }
+        }
         var activeView: View? = null
         for (entry in items) {
-            val tab = entry.tab
-            val label = entry.label
-            val iconRes = entry.iconRes
-            val active = tab != null && tab == activeTab
-            val displayLabel = AppI18n.t(label)
-            // Cinema TV rail entry: subtle leading accent bar for active tab + icon pill over crisp label.
-            val pill = FrameLayout(this).apply {
-                background = rounded(if (active) withAlpha(accentColor(), if (lightRail) 56 else 76) else Color.TRANSPARENT, 12)
-            }
-            val iconView = icon(iconRes, 22, if (active) (if (lightRail) accentColor() else Color.WHITE) else railMuted)
-            pill.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            val tvLabel = text(displayLabel, 10f, if (active) railFg else railMuted, if (active) tfBold else tfMedium).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                // Long names ("Documentaries", "Dokumentationen") shrink to fit the 84 dp rail instead of "Docume…".
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    setAutoSizeTextTypeUniformWithConfiguration(7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                }
-            }
-            val innerCol = vbox().apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(3), dp(2), dp(3))
-            }
-            innerCol.addView(pill, lp(dp(44), dp(26)))
-            if (railLabels) innerCol.addView(tvLabel, lp(MATCH, dp(16)) { topMargin = dp(1) })
-            val row = FrameLayout(this).apply {
-                background = railEntryBg()
-                contentDescription = displayLabel
+            val active = entry.tab != null && entry.tab == activeTab
+            val label = AppI18n.t(entry.label)
+            val iconView = icon(entry.iconRes, 22, if (active) onAccentColor() else railMuted)
+            val btn = FrameLayout(this).apply {
+                background = circleBg(active)
+                contentDescription = label
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { entry.open() }
-                setOnFocusChangeListener { _, hasFocus ->
-                    val fgNow = if (hasFocus) (if (lightRail) railFg else Color.WHITE) else if (active) (if (lightRail) accentColor() else Color.WHITE) else railMuted
-                    iconView.imageTintList = ColorStateList.valueOf(fgNow)
-                    tvLabel.setTextColor(if (hasFocus || active) railFg else railMuted)
+                setOnFocusChangeListener { v, hasFocus ->
+                    iconView.imageTintList = ColorStateList.valueOf(
+                        if (active) onAccentColor() else if (hasFocus) railFg else railMuted)
+                    if (hasFocus) showTag(v, label) else if (focusChildren.none { it.isFocused }) focusTag.visibility = View.INVISIBLE
                 }
             }
-            if (active) {
-                row.addView(View(this).apply { background = rounded(accentColor(), 999) },
-                    FrameLayout.LayoutParams(dp(3), dp(22), Gravity.START or Gravity.CENTER_VERTICAL))
-            }
-            row.addView(innerCol, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
-            focusChildren += row
-            rail.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(1) })
-            if (active) activeView = row
+            btn.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            focusChildren += btn
+            capsule.addView(btn, lp(dp(46), dp(46)) { topMargin = if (capsule.childCount > 0) dp(4) else 0 })
+            if (active) activeView = btn
         }
-
+        rail.addView(capsule, lp(WRAP, WRAP))
         rail.addView(View(this), lp(1, 0) { weight = 1f })
 
-        val profName = text(activeProfile, 10f, railMuted, tfMedium).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val profileRow = vbox().apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = railEntryBg()
-            setPadding(dp(2), dp(4), dp(2), dp(4))
-            contentDescription = "Switch profile"
-            setOnFocusChangeListener { _, hasFocus ->
-                profName.setTextColor(if (hasFocus) railFg else railMuted)
+        // The profile: its avatar at the foot of the rail.
+        val profileRow = FrameLayout(this).apply {
+            background = circleBg(false)
+            contentDescription = AppI18n.t("Switch profile")
+            isFocusable = true
+            isClickable = true
+            setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus) showTag(v, activeProfile) else if (focusChildren.none { it.isFocused }) focusTag.visibility = View.INVISIBLE
             }
         }
+        profileRow.addView(avatar(activeProfile, 34, ring = false), FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
         focusChildren += profileRow
-        profileRow.addView(avatar(activeProfile, 26, ring = true), lp(dp(26), dp(26)))
-        if (railLabels) profileRow.addView(profName, lp(MATCH, dp(16)) { topMargin = dp(1) })
         clickable(profileRow) { renderProfileGate(fromShell = true) }
-        rail.addView(profileRow, lp(MATCH, WRAP))
+        rail.addView(profileRow, lp(dp(46), dp(46)))
 
-        return rail to (activeView ?: rail)
+        railRoot.addView(focusTag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        return railRoot to (activeView ?: rail)
     }
 
     private fun switchTab(tab: Tab) {
@@ -2570,14 +2553,20 @@ class CosmiStreamActivity : AppCompatActivity() {
      * behind the active icon, labels underneath.
      */
     private fun buildBottomNav(): View {
-        // Themes that pick a pure-black navigation colour (Cosmic Epoch / red-giant) get a black bar; others keep the tinted one.
+        // A floating navigation capsule (Streamlah-style): round icon buttons in a rounded bar above the bottom
+        // edge; the current tab is a filled accent circle. Themes with a pure-black navigation colour keep it black.
         val container = if (Color.parseColor(activeTheme.sidebarHex) == Color.BLACK) Color.BLACK
             else blend(bgColor(), surfaceColor(), 0.85f)
+        val wrap = FrameLayout(this).apply {
+            setPadding(dp(16), 0, dp(16), dp(14) + bottomInset)
+            clipChildren = false
+            clipToPadding = false
+        }
         val bar = hbox().apply {
-            gravity = Gravity.TOP
-            setBackgroundColor(container)
-            setPadding(dp(4), dp(12), dp(4), dp(16) + bottomInset)
-            elevation = dpf(3f)
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(withAlpha(container, 245), 999, withAlpha(textColor(), 26), 1)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            elevation = dpf(6f)
         }
         val items = listOf(
             Triple(Tab.HOME, "Home", R.drawable.ic_home),
@@ -2589,32 +2578,26 @@ class CosmiStreamActivity : AppCompatActivity() {
         for ((tab, label, iconRes) in items) {
             val active = tab == activeTab
             val displayLabel = AppI18n.t(label)
-            val cell = vbox().apply {
-                gravity = Gravity.CENTER_HORIZONTAL
+            val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (active) accentColor() else Color.TRANSPARENT) }
+            val cell = FrameLayout(this).apply {
                 contentDescription = displayLabel
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { switchTab(tab) }
-            }
-            val indicator = FrameLayout(this).apply {
-                // Pill indicator for the active destination; ripple + focus ring on the pill for all.
-                val pill = rounded(if (active) withAlpha(accentColor(), 64) else Color.TRANSPARENT, 16)
-                background = RippleDrawable(ColorStateList.valueOf(withAlpha(textColor(), 40)), pill, rounded(Color.WHITE, 16))
+                background = RippleDrawable(ColorStateList.valueOf(withAlpha(textColor(), 40)), circle,
+                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
                 foreground = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 16, accentColor(), 2))
+                    addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), textColor()) })
                 }
-                isDuplicateParentStateEnabled = true
-                addView(icon(iconRes, 24, if (active) accentColor() else blend(mutedColor(), textColor(), 0.3f)),
+                addView(icon(iconRes, 24, if (active) onAccentColor() else blend(mutedColor(), textColor(), 0.3f)),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }
-            cell.addView(indicator, lp(dp(64), dp(32)))
-            cell.addView(text(displayLabel, 12f, if (active) textColor() else mutedColor(), if (active) tfBold else tfMedium).apply {
-                setPadding(0, dp(4), 0, 0)
-            })
-            bar.addView(cell, lp(0, WRAP) { weight = 1f })
+            bar.addView(cell, lp(dp(52), dp(52)) { if (bar.childCount > 0) marginStart = dp(6) })
         }
-        lastBottomNav = bar
-        return bar.apply { layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM) }
+        wrap.addView(bar, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
+        lastBottomNav = wrap
+        return wrap.apply { layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM) }
     }
 
     private fun pageHeader(body: LinearLayout, title: String, showBack: Boolean, onBack: () -> Unit = {}) {
@@ -3991,12 +3974,34 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         if (!tv) {
             // Mobile top app bar: brand on the left, profile tile on the right (TV has these on the left rail).
-            val appBar = hbox().apply { setPadding(dp(20), topInset + dp(12), dp(16), 0) }
-            appBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_logo_dark) }, lp(dp(30), dp(30)))
-            appBar.addView(text("CosmiStream", 18f, Color.WHITE, tfBold).apply { setPadding(dp(10), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
-            val profileTile = avatar(activeProfile, 36, ring = false).apply { contentDescription = "Switch profile" }
+            // Streamlah-style: a round logo button on the left, a capsule with Search and the profile on the right.
+            val appBar = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), topInset + dp(10), dp(16), 0)
+            }
+            val glass = Color.argb(120, 12, 14, 20)
+            appBar.addView(FrameLayout(this).apply {
+                background = rounded(glass, 999, withAlpha(Color.WHITE, 50), 1)
+                addView(ImageView(this@CosmiStreamActivity).apply { setImageResource(R.drawable.ic_logo_dark) },
+                    FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            }, lp(dp(46), dp(46)))
+            appBar.addView(View(this), lp(0, 1) { weight = 1f })
+            val pillBar = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(glass, 999, withAlpha(Color.WHITE, 50), 1)
+                setPadding(dp(6), dp(4), dp(4), dp(4))
+            }
+            val search = FrameLayout(this).apply {
+                background = interactiveBg(Color.TRANSPARENT, 999)
+                contentDescription = AppI18n.t("Search")
+                addView(icon(R.drawable.ic_search, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            }
+            clickable(search) { switchTab(Tab.EXPLORE) }
+            pillBar.addView(search, lp(dp(40), dp(40)))
+            val profileTile = avatar(activeProfile, 36, ring = false).apply { contentDescription = AppI18n.t("Switch profile") }
             clickable(profileTile) { renderProfileGate(fromShell = true) }
-            appBar.addView(profileTile)
+            pillBar.addView(profileTile, lp(dp(36), dp(36)) { marginStart = dp(6) })
+            appBar.addView(pillBar)
             hero.addView(appBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         }
 
@@ -4008,14 +4013,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipToPadding = false
         }
         val segments = hbox().apply { setPadding(0, 0, dp(if (tv) 120 else 40), dp(if (tv) 12 else 18)) }
-        val eyebrow = text("", if (tv) 11.5f else 12.5f, highlightColor(), tfBold).apply {
-            letterSpacing = 0.16f
-            if (tv) {
-                background = rounded(Color.argb(135, 10, 12, 18), 999, withAlpha(highlightColor(), 90), 1)
-                setPadding(dp(11), dp(4), dp(11), dp(4))
-            }
-        }
-        val title = text("", if (tv) 40f else 40f, Color.WHITE, tfBlack).apply {
+        val eyebrow = text("", if (tv) 12f else 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.16f }
+        // TV: a large title over the billboard (Streamlah-style), two lines at most.
+        val title = text("", if (tv) 52f else 40f, Color.WHITE, tfBlack).apply {
             letterSpacing = -0.02f
             setLineSpacing(0f, 0.94f)
             maxLines = 2
@@ -4037,12 +4037,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipChildren = false
             clipToPadding = false
         }
-        val playBg = if (tv) Color.WHITE else accentColor()
-        val playFg = if (tv) Color.BLACK else onAccentColor()
+        // TV: one bright, filled accent pill; the other actions are round icon buttons beside it.
+        val playBg = accentColor()
+        val playFg = onAccentColor()
         val play = hbox().apply {
             gravity = Gravity.CENTER
-            background = interactiveBg(playBg, if (tv) 10 else 14)
-            setPadding(dp(if (tv) 28 else 22), 0, dp(if (tv) 30 else 24), 0)
+            background = interactiveBg(playBg, 999)
+            setPadding(dp(if (tv) 28 else 22), 0, dp(if (tv) 32 else 24), 0)
         }
         play.addView(icon(R.drawable.ic_play, 24, playFg))
         play.addView(text("Play", 16f, playFg, tfBold).apply { setPadding(dp(8), 0, 0, 0) })
@@ -4051,17 +4052,16 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val info = hbox().apply {
             gravity = Gravity.CENTER
-            background = interactiveBg(Color.argb(if (tv) 62 else 70, 255, 255, 255), if (tv) 10 else 14,
-                if (tv) withAlpha(Color.WHITE, 80) else null)
-            setPadding(dp(if (tv) 22 else 18), 0, dp(if (tv) 24 else 20), 0)
+            background = interactiveBg(Color.argb(if (tv) 62 else 70, 255, 255, 255), 999, withAlpha(Color.WHITE, 80))
+            contentDescription = AppI18n.t("More info")
         }
         info.addView(icon(R.drawable.ic_info, 22, Color.WHITE))
-        info.addView(text("More info", 16f, Color.WHITE, tfBold).apply { setPadding(dp(8), 0, 0, 0) })
         clickable(info) { currentHeroItem()?.let { openDetailsView(it) } }
         applyTvFocusScale(info, 1.06f)
 
+        buttons.gravity = Gravity.CENTER_VERTICAL
         buttons.addView(play, lp(WRAP, dp(48)))
-        buttons.addView(info, lp(WRAP, dp(48)) { marginStart = dp(12) })
+        buttons.addView(info, lp(dp(48), dp(48)) { marginStart = dp(12) })
 
         var heroLibIcon: ImageView? = null
         var heroLibLabel: TextView? = null
@@ -4069,11 +4069,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         lateinit var views: HeroViews
         if (tv) {
             val libIc = icon(R.drawable.ic_add, 22, Color.WHITE)
-            val libTxt = text("Library", 15.5f, Color.WHITE, tfBold).apply { setPadding(dp(6), 0, 0, 0); maxLines = 1; setSingleLine() }
+            // Kept for updateHeroLibraryButton (it sets the text: the button's accessibility name); not shown.
+            val libTxt = text("Library", 15.5f, Color.WHITE, tfBold).apply { visibility = View.GONE }
             val myListBtn = hbox().apply {
                 gravity = Gravity.CENTER
-                background = interactiveBg(Color.argb(62, 255, 255, 255), 10, withAlpha(Color.WHITE, 80))
-                setPadding(dp(18), 0, dp(20), 0)
+                background = interactiveBg(Color.argb(62, 255, 255, 255), 999, withAlpha(Color.WHITE, 80))
+                contentDescription = AppI18n.t("Library")
             }
             myListBtn.addView(libIc)
             myListBtn.addView(libTxt)
@@ -4092,18 +4093,42 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             applyTvFocusScale(myListBtn, 1.06f)
-            buttons.addView(myListBtn, lp(WRAP, dp(48)) { marginStart = dp(12) })
+            buttons.addView(myListBtn, lp(dp(48), dp(48)) { marginStart = dp(12) })
         }
 
         if (heroItems.isEmpty()) buttons.visibility = View.INVISIBLE
 
-        content.addView(segments, lp(if (tv) dp(240) else MATCH, WRAP))
         content.addView(eyebrow, lp(WRAP, WRAP))
         content.addView(title)
         content.addView(meta)
         content.addView(synopsis)
         content.addView(buttons)
+        // The page dots beside the buttons (Streamlah-style), not above the title.
+        segments.setPadding(0, 0, 0, 0)
+        buttons.addView(segments, lp(if (tv) dp(160) else 0, WRAP) { marginStart = dp(if (tv) 22 else 16); if (!tv) weight = 1f })
         hero.addView(content, FrameLayout.LayoutParams(heroTextMaxW, WRAP, Gravity.BOTTOM or Gravity.START))
+
+        if (tv) {
+            // Top bar: round Search and Profile buttons at the top left, beside the rail's logo.
+            val topBar = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(104), topInset + dp(16), 0, 0)
+                clipChildren = false
+                clipToPadding = false
+            }
+            fun roundButton(desc: String, content: View, onClick: () -> Unit): View = FrameLayout(this).apply {
+                background = interactiveBg(Color.argb(110, 12, 14, 20), 999, withAlpha(Color.WHITE, 60))
+                contentDescription = AppI18n.t(desc)
+                addView(content, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+                clickable(this, onClick)
+                applyTvFocusScale(this, 1.08f)
+            }
+            topBar.addView(roundButton("Search", icon(R.drawable.ic_search, 22, Color.WHITE)) { switchTab(Tab.EXPLORE) },
+                lp(dp(46), dp(46)))
+            topBar.addView(roundButton("Switch profile", avatar(activeProfile, 34, ring = false)) { renderProfileGate(fromShell = true) },
+                lp(dp(46), dp(46)) { marginStart = dp(12) })
+            hero.addView(topBar, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        }
 
         views = HeroViews(art, content, segments, eyebrow, title, meta, synopsis, heroHeight, heroLibIcon, heroLibLabel, heroLibBtn)
         tvHeroViews = if (tv) views else null
@@ -5746,7 +5771,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val metaRow = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, 0)
-            addView(metaView, lp(WRAP, WRAP))
+            // Phone: the text takes what the score badges leave (they were squeezed and wrapped on narrow screens).
+            addView(metaView, if (isAndroidTv()) lp(WRAP, WRAP) else lp(0, WRAP) { weight = 1f })
             addView(rtSlot, lp(WRAP, WRAP) { marginStart = dp(10) })
         }
         titleBlock.addView(metaRow)
@@ -7279,7 +7305,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             fresh -> Color.rgb(250, 204, 21)
             else -> Color.rgb(145, 198, 120)
         }
-        row.addView(text(pct, 13f, textCol, tfBold))
+        // One line always: in a long info line the badge was squeezed and wrapped "96%" onto two lines.
+        row.addView(text(pct, 13f, textCol, tfBold).apply { maxLines = 1; setSingleLine() })
+        row.minimumWidth = 0
         if (!url.isNullOrBlank()) {
             clickable(row) { openUrl(url) }
             applyTvFocusScale(row, 1.05f)
