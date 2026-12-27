@@ -17838,7 +17838,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip("Stalker portal", Stalker.parse(savedUrl) != null) {
                 openStalkerDialog(savedUrl, refresh, refreshIfLive)
-            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
+            modeChipsHost.addView(filterChip("Recordings", Recorder.hasActive()) { openRecordingsDialog() }
+                .also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
         }
         val modeScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -18339,6 +18341,21 @@ class CosmiStreamActivity : AppCompatActivity() {
                         addView(text(AppI18n.t(if (airing) "From the start" else "Watch"), 13.5f, accentColor(), tfBold).apply {
                             setPadding(dp(10), 0, 0, 0)
                         })
+                        if (!airing) {
+                            val save = text(AppI18n.t("Save"), 13.5f, textColor(), tfBold).apply {
+                                setPadding(dp(12), dp(6), dp(12), dp(6))
+                                background = interactiveBg(Color.TRANSPARENT, 10, outlineColor())
+                            }
+                            clickable(save) {
+                                val u = Catchup.url(ch.url, catchup, p.startMs, p.stopMs, System.currentTimeMillis()) ?: return@clickable
+                                val dur = maxOf(60_000L, p.stopMs - p.startMs)
+                                recordChannel(ch, "${ch.name} - ${p.title}", System.currentTimeMillis(),
+                                    System.currentTimeMillis() + dur * 2 + 300_000, u)
+                                save.text = AppI18n.t("Saving")
+                                save.isEnabled = false
+                            }
+                            addView(save, lp(WRAP, WRAP) { marginStart = dp(8) })
+                        }
                     }
                     clickable(row) {
                         val u = Catchup.url(ch.url, catchup, p.startMs, p.stopMs, System.currentTimeMillis())
@@ -18367,6 +18384,20 @@ class CosmiStreamActivity : AppCompatActivity() {
                     addView(text(fullTitle, 14.5f, textColor(), tfBold).apply { setPadding(0, dp(2), 0, 0) })
                     if (p.desc.isNotBlank()) {
                         addView(text(p.desc, 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, 0) })
+                    }
+                    if (p.stopMs > nowMs) {
+                        val rec = text(AppI18n.t(if (airing) "Record" else "Record when it starts"), 13f, accentColor(), tfBold).apply {
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            background = interactiveBg(Color.TRANSPARENT, 10, outlineColor())
+                        }
+                        clickable(rec) {
+                            recordChannel(ch, "${ch.name} - ${p.title}", maxOf(System.currentTimeMillis(), p.startMs - 60_000),
+                                p.stopMs + 120_000, null)
+                            rec.text = AppI18n.t(if (airing) "Recording" else "Scheduled")
+                            rec.isEnabled = false
+                        }
+                        applyTvFocusScale(rec, 1.04f)
+                        addView(rec, lp(WRAP, WRAP) { topMargin = dp(8) })
                     }
                 }
                 col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(8) })
@@ -18524,6 +18555,98 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         return httpGet(url, 12 * 1024 * 1024)
+    }
+
+    private fun recordingsFolder() = File(Downloads.baseDir(this), "Recordings")
+
+    /** Records channel [ch] (or [fixedUrl], a catch-up address) from [startAt] to [stopAt], in the background. */
+    private fun recordChannel(ch: Channel, title: String, startAt: Long, stopAt: Long, fixedUrl: String?) {
+        val headers = HashMap<String, String>()
+        headers["User-Agent"] = ch.userAgent ?: USER_AGENT
+        ch.referrer?.let { headers["Referer"] = it }
+        Recorder.start(title, {
+            fixedUrl ?: if (Stalker.isPlaceholder(ch.url)) Stalker.resolve(ch.url) else ch.url
+        }, headers, recordingsFolder(), startAt, stopAt) { job ->
+            mainHandler.post {
+                if (isDestroyed) return@post
+                when (job.state) {
+                    Recorder.State.DONE -> toast(AppI18n.t("Recorded") + ": " + job.title)
+                    Recorder.State.FAILED -> toast(AppI18n.t("Recording failed") + ": " + (job.error ?: ""))
+                    else -> Unit
+                }
+            }
+        }
+        RecordingService.ensure(this)
+        val wait = startAt - System.currentTimeMillis()
+        toast(if (wait > 60_000) AppI18n.t("Will record at") + " " + android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(startAt))
+            else AppI18n.t("Recording") + ": " + title)
+    }
+
+    /** This session's recordings: state, Stop / Cancel, Play when done. */
+    private fun openRecordingsDialog() {
+        val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
+        var dialog: AlertDialog? = null
+        val timeFmt = android.text.format.DateFormat.getTimeFormat(this)
+        fun fill() {
+            col.removeAllViews()
+            if (Recorder.jobs.isEmpty()) {
+                col.addView(text(AppI18n.t("Nothing recorded yet. In a channel's schedule, use Record on the programme on now or one coming up, or Save on a catch-up programme."),
+                    14f, mutedColor(), tfRegular))
+            }
+            for (j in Recorder.jobs.reversed()) {
+                val mb = j.bytes / (1024 * 1024)
+                val state = when (j.state) {
+                    Recorder.State.WAITING -> AppI18n.t("Starts at") + " " + timeFmt.format(java.util.Date(j.startAtMs))
+                    Recorder.State.RECORDING -> AppI18n.t("Recording") + " · $mb MB"
+                    Recorder.State.DONE -> AppI18n.t("Done") + " · $mb MB"
+                    Recorder.State.FAILED -> AppI18n.t("Failed") + (j.error?.let { ": $it" } ?: "")
+                    Recorder.State.CANCELLED -> AppI18n.t("Stopped")
+                }
+                val action = when {
+                    j.active -> if (j.state == Recorder.State.WAITING) "Cancel" else "Stop"
+                    j.file != null -> "Play"
+                    else -> ""
+                }
+                val row = hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = interactiveBg(surfaceColor(), 12, outlineColor())
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    addView(vbox().apply {
+                        addView(text(j.title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                        addView(text(state, 12.5f, if (j.state == Recorder.State.FAILED) Color.rgb(0xE5, 0x48, 0x4D) else mutedColor(), tfRegular))
+                    }, lp(0, WRAP) { weight = 1f })
+                    if (action.isNotEmpty()) addView(text(AppI18n.t(action), 13.5f, accentColor(), tfBold).apply { setPadding(dp(10), 0, 0, 0) })
+                }
+                clickable(row) {
+                    val f = j.file
+                    when {
+                        j.active -> { j.cancel(); fill() }
+                        f != null && f.exists() -> {
+                            dialog?.dismiss()
+                            openPlayer(j.title, AppI18n.t("Recording"), android.net.Uri.fromFile(f).toString(), null) { renderShell() }
+                        }
+                    }
+                }
+                applyTvFocusScale(row, 1.02f)
+                col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
+            }
+            col.addView(text(AppI18n.t("Saved to") + " " + recordingsFolder().absolutePath, 11.5f, mutedColor(), tfRegular)
+                .apply { setPadding(0, dp(8), 0, 0) })
+        }
+        fill()
+        val refresher = object : Runnable {
+            override fun run() {
+                if (dialog?.isShowing != true) return
+                if (col.findFocus() == null) fill()
+                mainHandler.postDelayed(this, 3000)
+            }
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Recordings"))
+            .setView(ScrollView(this).apply { addView(col) })
+            .setNegativeButton("Close", null)
+            .show()
+        mainHandler.postDelayed(refresher, 3000)
     }
 
     /** A Stalker / Ministra portal: its address and the MAC address the provider registered, saved as the playlist. */

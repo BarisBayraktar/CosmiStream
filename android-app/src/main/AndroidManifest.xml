@@ -269,6 +269,11 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- Live TV recordings while the app is in the background. -->
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Downloads (HTTP + torrent) while the app is in the background. -->
         <service
             android:name=".DownloadService"
