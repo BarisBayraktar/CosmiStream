@@ -1,27 +1,43 @@
 # Roadmap
 
-## 0.1 foundation
-- Compose Multiplatform shell
-- SQLDelight local DB
-- Trakt PKCE + encrypted token storage
-- Trakt calendar/watchlist/history/scrobble
-- Jellyfin Kotlin SDK provider
-- Kodi JSON-RPC provider
-- Media3 player on Android; libVLC/MPV backend on GNU/Linux
-- libtorrent-backed torrent engine
-- signed add-on manifests and permission UI
+Status as of 0.6.9 (December 2026). The [README](../README.md) describes everything in detail.
 
-## 0.2 TV + add-ons
-- Android TV 10-foot UI and Trakt device flow
-- WASM add-on sandbox
-- subtitle providers
-- add-on repository format
+## Shipped (0.1 – 0.6.9)
+- **Apps:** desktop (GNU/Linux, Windows, macOS, BSD, GNU/Hurd; CosmiStream Libre), Android, CosmiStream TV
+  (Android TV), and a Samsung Tizen / LG webOS app.
+- **Sources:** Stremio-compatible add-ons with an add-on Marketplace and Home catalog rows, CloudStream `.cs3`
+  plugins, Kodi add-on and repository ZIPs, torrents streamed while they download (libtorrent), Jellyfin / Emby /
+  Silo, local files and downloads, YouTube channels, free documentary / cartoon / theater sites.
+- **Live TV:** iptv-org channels, Pluto TV, M3U playlists, Xtream Codes logins, XMLTV guides.
+- **Players:** mpv (embedded, or native on Wayland) and VLC on desktop; Media3, mpv and VLC on Android, with HDR /
+  Dolby Vision through Media3; GLSL upscaling presets; Up Next, skip segments, SponsorBlock.
+- **Subtitles:** OpenSubtitles v3 and add-on subtitles, preferred languages, appearance settings with a live preview
+  on every platform.
+- **Tracking:** Trakt (sign-in with PKCE, scrobbling, history, watchlist, calendar) and other trackers (MediaTracker,
+  Ryot, Yamtrack, Watcharr, Letterboxd, Simkl, MDBList, webhooks).
+- **TV:** the 10-foot UI, Android TV Home channels and Play Next, the Smooth / Quality rendering profiles for weak
+  boxes, a baseline profile, frame-time reports (`CosmiFrames`).
+- **Also:** Watch Together (Syncplay), profiles, 10 themes and custom themes, 14 languages, backup and restore,
+  signed desktop updates, a sandbox for CloudStream and Kodi add-ons on GNU/Linux, a self-hosted release notifier.
 
-## 0.3 polish
-- offline metadata cache
-- multiple Jellyfin/Kodi instances
-- import/export settings
-- optional user-controlled sync
+## Changed from the first plan
+- **No Compose Multiplatform shell:** the desktop app is Swing and the Android apps are Views, chosen for speed on
+  weak hardware. Compose returns for the TV app only, screen by screen (below).
+- **No SQLDelight:** settings, library and history are kept in local files and preferences.
+- **Jellyfin:** CosmiStream's own client (Jellyfin, Emby and Silo) instead of the Jellyfin Kotlin SDK.
+- **Kodi:** Kodi add-ons run inside CosmiStream instead of controlling a Kodi install over JSON-RPC.
+- **Add-on isolation:** an operating-system sandbox for plugins on GNU/Linux instead of a WASM sandbox.
+
+## Next
+- **Real-device checks:** the Samsung `.wgt` and LG `.ipk` on real TVs; CosmiStream TV's `CosmiFrames` on an
+  H618 box and a Sony Android TV; macOS by hand; a start-up check for the Windows `.zip` in CI.
+- **Add-on trust:** signed add-on manifests and a permission prompt (the permission model exists in the core
+  library; nothing asks the user yet).
+- **More than one Jellyfin / Emby / Silo server.**
+- **Offline metadata cache:** title details that stay available without a network.
+- **Optional, user-controlled sync** of profiles, library and settings between devices (nothing is uploaded today).
+- **Smaller gaps:** Plex; "New on Netflix / Disney+ / Prime" rows from TMDB's watch providers; right-to-left layout
+  for Arabic in the Samsung / LG app.
 
 ## Later: Compose + Material 3 for TV (CosmiStream TV)
 Move the Android TV interface from Views to Jetpack Compose with Material 3 for TV (`androidx.tv:tv-material`),
