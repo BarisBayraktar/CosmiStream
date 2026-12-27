@@ -13217,15 +13217,38 @@ public final class CosmiStream {
         prefToggle(OnlineSubtitles.PREF_AUTOLOAD, "true")));
 
     Theme.RoundedPanel look = settingsCard(pane, "Appearance");
-    addRow(look, settingsRow("Size", "Subtitle text size (applies from the next video)",
-        prefChoice(new String[]{"Small", "Normal", "Large", "Extra large"}, "subs.size", "Normal")));
+    // A live preview: every change redraws the sample, and restyles a video that is playing right away.
+    SubtitlePreview preview = new SubtitlePreview(prefs);
+    JPanel previewRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+    previewRow.setOpaque(false);
+    previewRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    previewRow.setBorder(Theme.pad(16, 20, 14, 20));
+    previewRow.add(preview);
+    addRow(look, previewRow);
+    Runnable restyle = () -> {
+      preview.repaint();
+      if (activePlayer != null) activePlayer.restyleSubtitles();
+    };
+    java.util.function.BiFunction<String[], String[], JComponent> subChoice = (opts, keyDef) ->
+        choiceValue(opts, prefs.getProperty(keyDef[0], keyDef[1]), v -> {
+          prefs.setProperty(keyDef[0], v);
+          savePrefs();
+          restyle.run();
+        });
+    addRow(look, settingsRow("Size", "Subtitle text size",
+        subChoice.apply(new String[]{"Small", "Normal", "Large", "Extra large"}, new String[]{"subs.size", "Normal"})));
     addRow(look, settingsRow("Color", "Text color of plain subtitles (SRT, VTT)",
-        prefChoice(new String[]{"White", "Yellow", "Cyan", "Green"}, "subs.color", "White")));
+        subChoice.apply(new String[]{"White", "Yellow", "Cyan", "Green"}, new String[]{"subs.color", "White"})));
     addRow(look, settingsRow("Background", "Outline around the letters, or a dark box behind them",
-        prefChoice(new String[]{"Outline", "Shadow box"}, "subs.background", "Outline")));
+        subChoice.apply(new String[]{"Outline", "Shadow box"}, new String[]{"subs.background", "Outline"})));
     addRow(look, settingsRow("Position", "Raise subtitles above burned-in text or the player controls",
-        prefChoice(new String[]{"Bottom", "Raised"}, "subs.position", "Bottom")));
-    addRow(look, settingsRow("Bold", "Bold subtitle text", prefToggle("subs.bold", "false")));
+        subChoice.apply(new String[]{"Bottom", "Raised"}, new String[]{"subs.position", "Bottom"})));
+    addRow(look, settingsRow("Bold", "Bold subtitle text", new Theme.ToggleSwitch(
+        Boolean.parseBoolean(prefs.getProperty("subs.bold", "false")), on -> {
+          prefs.setProperty("subs.bold", Boolean.toString(on));
+          savePrefs();
+          restyle.run();
+        })));
 
     Theme.RoundedPanel sources = settingsCard(pane, "Sources");
     addRow(sources, settingsRow("OpenSubtitles v3", "Official Stremio add-on (opensubtitles-v3.strem.io), no account or key needed",
@@ -13838,8 +13861,50 @@ public final class CosmiStream {
     }
   }
 
+  /**
+   * Report an Issue: the full redacted log goes to a file shown in the file manager (a link can't carry an
+   * attachment; drag it into the issue's "Drop files" box), then the prefilled issue opens.
+   */
+  private void reportIssue() {
+    Path logFile = null;
+    try {
+      String stamp = java.time.LocalDateTime.now().withNano(0).toString().replace(':', '-');
+      Path home = Paths.get(System.getProperty("user.home"));
+      Path dir = Files.isDirectory(home.resolve("Downloads")) ? home.resolve("Downloads") : downloadFolder();
+      Files.createDirectories(dir);
+      logFile = dir.resolve("cosmistream-log-" + stamp + ".txt");
+      String full = DebugLog.recent(400, 400_000);
+      Files.writeString(logFile, "CosmiStream v" + AutoUpdateClient.CURRENT_VERSION + " (" + AutoUpdateClient.detectMode() + ")  "
+          + Platform.displayName() + "  " + System.getProperty("os.version") + "  Java " + System.getProperty("java.version") + "\n"
+          + "Secrets, addresses, info hashes and your home folder are masked. Check before posting.\n\n"
+          + (full.isEmpty() ? "(The app hasn't logged anything since it started.)" : full) + "\n");
+      showInFileManager(logFile);
+    } catch (IOException | RuntimeException ex) {
+      logFile = null;
+    }
+    AutoUpdateClient.openUrl(bugReportUrl(logFile == null ? null : logFile.getFileName().toString()));
+  }
+
+  /** Opens the file manager with {@code file} selected (freedesktop FileManager1), else its folder. */
+  private static void showInFileManager(Path file) {
+    Thread t = new Thread(() -> {
+      if (Platform.isUnixDesktop()) {
+        try (DBus b = DBus.session()) {
+          b.call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
+              "ShowItems", "ass", List.of(file.toUri().toString()), "").get(3, java.util.concurrent.TimeUnit.SECONDS);
+          return;
+        } catch (Exception ignored) {
+          // no FileManager1 service: open the folder below
+        }
+      }
+      DownloadsUi.openFolder(file.getParent());
+    }, "cosmistream-show-log");
+    t.setDaemon(true);
+    t.start();
+  }
+
   /** New CodeFloe issue prefilled with a template and non-personal diagnostics (no accounts, add-ons or history). */
-  private String bugReportUrl() {
+  private String bugReportUrl(String logFileName) {
     String player = prefs.getProperty("player.engine", "mpv");
     String info = "- CosmiStream: v" + AutoUpdateClient.CURRENT_VERSION + " (" + AutoUpdateClient.detectMode() + ")\n"
         + "- OS: " + Platform.displayName() + " (" + System.getProperty("os.name") + " " + System.getProperty("os.version") + ")" + " " + System.getProperty("os.arch") + "\n"
@@ -13851,7 +13916,8 @@ public final class CosmiStream {
     String log = DebugLog.recent(60, 3500);
     String body = "**What happened?**\n\n\n**What did you expect?**\n\n\n**Steps to reproduce**\n1. \n\n**Environment**\n" + info
         + (log.isEmpty() ? "" : "\n\n<details><summary>Debug log (last lines, secrets removed; check before posting)</summary>\n\n```\n"
-            + log + "\n```\n</details>");
+            + log + "\n```\n</details>")
+        + (logFileName == null ? "" : "\n\n**Full log:** drag `" + logFileName + "` (in the folder that just opened) into the box below.");
     java.util.function.Function<String, String> enc =
         v -> java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
     return PROJECT_URL + "/issues/new?title=" + enc.apply("[Desktop] ") + "&body=" + enc.apply(body);
@@ -13868,7 +13934,7 @@ public final class CosmiStream {
     addRow(project, settingsRow("Source Code", "Libre software (GPLv3+), developed on CodeFloe", srcBtn));
     Theme.PillButton issueBtn = new Theme.PillButton("Report an Issue", Theme.PillButton.Style.OUTLINE).compact()
         .withIcon(Theme.Icon.EXTERNAL);
-    issueBtn.addActionListener(e -> AutoUpdateClient.openUrl(bugReportUrl()));
+    issueBtn.addActionListener(e -> reportIssue());
     addRow(project, settingsRow("Feedback", "Bugs, ideas and questions", issueBtn));
 
     Theme.RoundedPanel updateCard = settingsCard(pane, "Application");

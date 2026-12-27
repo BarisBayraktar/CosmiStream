@@ -72,6 +72,12 @@ object AddonMarketplace {
         val background: String?
     )
 
+    private fun httpsArt(url: String): String? = when {
+        url.startsWith("https://", true) -> url
+        url.startsWith("http://", true) -> "https://" + url.substring(7)
+        else -> null
+    }
+
     data class AddonCatalogRow(
         val title: String,
         val addonName: String,
@@ -318,8 +324,9 @@ object AddonMarketplace {
                 val rating = mo.optString("imdbRating").takeUnless { it.isBlank() || it == "0" || it == "0.0" || it == "null" }.orEmpty()
                 val genre = mo.optJSONArray("genres")?.optString(0)?.takeIf { it.isNotBlank() }
                     ?: mo.optJSONArray("genre")?.optString(0).orEmpty()
-                val poster = mo.optString("poster").takeIf { it.startsWith("https://", true) }
-                val bg = mo.optString("background").takeIf { it.startsWith("https://", true) }
+                // http:// artwork (Mubi's catalog) is tried over https: cleartext loads are off, so it showed no poster.
+                val poster = httpsArt(mo.optString("poster"))
+                val bg = httpsArt(mo.optString("background"))
                 items += AddonCatalogMeta(imdb, name, if (mType.equals("series", true)) "Series" else "Movie",
                     year, rating, genre, clean(mo.optString("description")), poster, bg)
             }

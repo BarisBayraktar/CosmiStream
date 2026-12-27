@@ -1763,7 +1763,7 @@ Public torrent-index search	Поиск по публичным торрент-и
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Также искать торренты фильма на Bitsearch и BT4G (показываются как отдельные источники). По умолчанию выключено.
 Appearance	Внешний вид
 Size	Размер
-Subtitle text size (applies from the next video)	Размер текста субтитров (применяется со следующего видео)
+Subtitle text size	Размер текста субтитров
 Color	Цвет
 Text color of plain subtitles (SRT, VTT)	Цвет текста обычных субтитров (SRT, VTT)
 Outline around the letters, or a dark box behind them	Обводка вокруг букв или тёмная плашка за ними

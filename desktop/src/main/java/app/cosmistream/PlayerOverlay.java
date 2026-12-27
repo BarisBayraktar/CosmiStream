@@ -1828,6 +1828,11 @@ final class PlayerOverlay extends JPanel {
    * Settings → Subtitles → Appearance, over IPC (an option an older mpv lacks is just ignored there, while on the
    * command line it would stop mpv from starting). Styles plain subtitles; ASS keeps its own look but is scaled.
    */
+  /** Settings changed the subtitle look while this video plays: apply it now. */
+  void restyleSubtitles() {
+    if (!stopped && mpv != null && !mpv.isVlc()) applySubtitleStyle();
+  }
+
   private void applySubtitleStyle() {
     String size = prefs.getProperty("subs.size", "Normal");
     mpv.setPropertyString("sub-scale", switch (size) {

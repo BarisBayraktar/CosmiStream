@@ -1657,7 +1657,7 @@ Public torrent-index search	Herkese açık torrent dizini araması
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Başlık için Bitsearch ve BT4G'de de torrent ara (kendi kaynakları olarak gösterilir). Varsayılan olarak kapalı.
 Appearance	Görünüm
 Size	Boyut
-Subtitle text size (applies from the next video)	Altyazı metin boyutu (sonraki videodan itibaren geçerli)
+Subtitle text size	Altyazı metin boyutu
 Color	Renk
 Text color of plain subtitles (SRT, VTT)	Düz altyazıların metin rengi (SRT, VTT)
 Outline around the letters, or a dark box behind them	Harflerin çevresinde kontur veya arkalarında koyu bir kutu
@@ -1720,3 +1720,4 @@ Not set — pick a .vpy script	Ayarlanmadı — bir .vpy betiği seçin
 Installing ffmpeg…	ffmpeg yükleniyor…
 Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	Tam kaliteli indirmeler için yt-dlp'nin ffmpeg derlemesi yükleniyor (yaklaşık 200 MB, sağlama toplamı doğrulanır)
 Odysee's servers are refusing this video right now	Odysee sunucuları bu videoyu şu an vermiyor
+How subtitles will look	Altyazıların görünümü

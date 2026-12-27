@@ -1729,7 +1729,7 @@ Public torrent-index search	Recherche dans les index torrent publics
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Chercher aussi les torrents du titre sur Bitsearch et BT4G (affichés comme sources distinctes). Désactivé par défaut.
 Appearance	Apparence
 Size	Taille
-Subtitle text size (applies from the next video)	Taille du texte des sous-titres (s'applique à partir de la prochaine vidéo)
+Subtitle text size	Taille du texte des sous-titres
 Color	Couleur
 Text color of plain subtitles (SRT, VTT)	Couleur du texte des sous-titres simples (SRT, VTT)
 Outline around the letters, or a dark box behind them	Contour autour des lettres, ou encadré sombre derrière elles

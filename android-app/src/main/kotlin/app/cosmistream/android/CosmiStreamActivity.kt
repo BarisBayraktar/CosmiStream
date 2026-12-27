@@ -2226,6 +2226,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun renderShell() {
+        // Back from a Details page: its stream searches (CloudStream / Kodi plugins crawling sites, web-video and
+        // torrent searches) stop, instead of competing with Home's scrolling for a TV box's four cores.
+        if (screenTag != TAG_SHELL) cancelActivePluginSearches()
         val shellKey = "$activeTab|${if (activeTab == Tab.SETTINGS) settingsPage.orEmpty() else ""}"
         // Back from details: the kept shell, as it was. A render while the shell is showing (rerender) always rebuilds.
         if (screenTag != TAG_SHELL && reattachShell(shellKey)) return
@@ -3430,6 +3433,42 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** The selected card of each TV Home row, so a rebuilt Home (or a recycled row) comes back where it was. */
     private val tvHomeRowPos = HashMap<String, Int>()
+    /** The selected TV Home row, so Home rebuilt under the user (add-on rows arriving late) stays on it. */
+    private var tvHomeRowKey: String? = null
+    /** The rows and adapter of the TV Home grid on screen, for inserting late add-on rows in place. */
+    private var tvHomeLiveRows: MutableList<TvHomeRow>? = null
+    private var tvHomeLiveAdapter: androidx.recyclerview.widget.RecyclerView.Adapter<*>? = null
+    private var tvHomeLiveGrid: View? = null
+
+    /** TV Home's add-on catalog rows (each its own grid row). */
+    private fun tvAddonRows(): List<TvHomeRow> = addonHomeRows.withIndex().mapNotNull { (i, r) ->
+        val (title, items) = r
+        if (items.isEmpty()) null else TvHomeRow.Cards("addon:$i:$title", title, null, TvCardKind.POSTER, items)
+    }
+
+    /**
+     * Late add-on rows go into the TV Home grid on screen as a narrow change (old add-on rows out, new ones in where
+     * they belong, before the catalog rows), instead of rebuilding all of Home. False when there is no live grid.
+     */
+    private fun insertTvAddonRows(): Boolean {
+        val rows = tvHomeLiveRows ?: return false
+        val adapter = tvHomeLiveAdapter ?: return false
+        val grid = tvHomeLiveGrid ?: return false
+        if (!grid.isAttachedToWindow || !isTvHomeShell()) return false
+        val firstOld = rows.indexOfFirst { it.key.startsWith("addon:") }
+        val oldCount = rows.count { it.key.startsWith("addon:") }
+        val at = if (firstOld >= 0) firstOld else rows.indexOfFirst { it.key in TV_HOME_AFTER_ADDONS }.let { if (it < 0) rows.size else it }
+        if (oldCount > 0) {
+            rows.removeAll { it.key.startsWith("addon:") }
+            adapter.notifyItemRangeRemoved(at, oldCount)
+        }
+        val fresh = tvAddonRows()
+        if (fresh.isNotEmpty()) {
+            rows.addAll(at, fresh)
+            adapter.notifyItemRangeInserted(at, fresh.size)
+        }
+        return true
+    }
 
     /**
      * Android TV Home: one leanback VerticalGridView of rows (billboard, then sections), each card row a
@@ -3481,12 +3520,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             buildJellyfinHome(s)
             holder.addView(s)
         }
-        section("addons") { holder ->
-            val s = vbox()
-            addonHomeSection = s
-            buildAddonHomeSection(s)
-            holder.addView(s)
-        }
+        // Each add-on catalog is a row of its own in the grid. In one tall block, the grid scrolled only to the
+        // block's top: focus went down into rows below the screen that never came into view.
+        addonHomeSection = null
+        rows += tvAddonRows()
         if (customAddonUrls.isNotEmpty() && addonHomeRows.isEmpty() && addonHomeGen == 0) loadAddonHomeCatalogs()
         when (catalogState) {
             CatalogState.LOADING -> block("loading", loadingBlock("Loading popular titles from Cinemeta…"))
@@ -3514,7 +3551,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         return tvHomeGrid(rows)
     }
 
-    private fun tvHomeGrid(rows: List<TvHomeRow>): View {
+    private fun tvHomeGrid(initialRows: List<TvHomeRow>): View {
+        val rows = ArrayList(initialRows)
+        // Each block's own view type, by key: rows inserted later (add-on catalogs) don't change the others' types.
+        val blockTypes = HashMap<String, Int>()
         val pool = androidx.recyclerview.widget.RecyclerView.RecycledViewPool().apply {
             setMaxRecycledViews(TV_VT_POSTER, 24)
             setMaxRecycledViews(TV_VT_TOP10, 12)
@@ -3539,10 +3579,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         grid.windowAlignment = androidx.leanback.widget.BaseGridView.WINDOW_ALIGN_BOTH_EDGE
         grid.windowAlignmentOffsetPercent = 20f
         grid.itemAlignmentOffsetPercent = 0f
+        grid.setOnChildSelectedListener { _, _, position, _ -> rows.getOrNull(position)?.let { tvHomeRowKey = it.key } }
         grid.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
             override fun getItemCount() = rows.size
             // Each block keeps its own view: a view type of its own, so no other row is ever bound into its holder.
-            override fun getItemViewType(position: Int) = if (rows[position] is TvHomeRow.Block) TV_VT_BLOCK + position else TV_VT_ROW
+            override fun getItemViewType(position: Int) = rows[position].let { r ->
+                if (r is TvHomeRow.Block) blockTypes.getOrPut(r.key) { TV_VT_BLOCK + blockTypes.size } else TV_VT_ROW
+            }
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder =
                 if (viewType == TV_VT_ROW) newTvRowHolder(pool) else object : androidx.recyclerview.widget.RecyclerView.ViewHolder(
                     FrameLayout(parent.context).apply {
@@ -3564,6 +3607,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }
+        rows.indexOfFirst { it.key == tvHomeRowKey }.takeIf { it > 0 }?.let { grid.selectedPosition = it }
+        tvHomeLiveRows = rows
+        tvHomeLiveAdapter = grid.adapter
+        tvHomeLiveGrid = grid
         return grid
     }
 
@@ -3625,7 +3672,24 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun bindTvRow(h: TvRowHolder, row: TvHomeRow.Cards) {
-        if (h.key != row.key) h.list.minimumHeight = 0
+        if (h.key != row.key) {
+            h.list.minimumHeight = 0
+            // A recycled row bound to another section was measured before its new cards existed (only its padding
+            // tall): the cards spilled over and the next row was drawn on top of them while scrolling. Poster and
+            // Top 10 cards have fixed sizes (newPosterHolder), so those rows get their exact height up front.
+            val cardH = when (row.kind) {
+                TvCardKind.POSTER -> (dp(152) * 1.5f).toInt() + dp(46)
+                TvCardKind.TOP10 -> (dp(148) * 1.5f).toInt() + dp(46)
+                TvCardKind.CONTINUE -> 0
+            }
+            val lp = h.list.layoutParams
+            val want = if (cardH > 0) cardH + h.list.paddingTop + h.list.paddingBottom else WRAP
+            if (lp != null && lp.height != want) {
+                lp.height = want
+                h.list.layoutParams = lp
+            }
+            h.list.clipBounds = null // the left-edge clip is set again for the new height on its next layout
+        }
         h.key = ""
         h.titleHost.removeAllViews()
         // "See all" is the row's last card (Down lands on the cards, not on a MORE button in the title).
@@ -3809,12 +3873,50 @@ class CosmiStreamActivity : AppCompatActivity() {
         return holder
     }
 
+    /**
+     * The placeholder title over generated art at [maxSp], or smaller until its longest word fits on one line
+     * ([availPx] wide): long words ("METROPOLITAN") were split mid-word ("METR / OPOLITAN").
+     */
+    private fun fitWordmark(tv: TextView, text: String, maxSp: Float, availPx: Int) {
+        tv.text = text
+        val paint = android.text.TextPaint(tv.paint)
+        val longest = text.split(' ', '\n').maxByOrNull { it.length }.orEmpty()
+        var sp = maxSp
+        val minSp = maxSp * 0.55f
+        while (sp > minSp) {
+            paint.textSize = sp * resources.displayMetrics.scaledDensity
+            if (paint.measureText(longest) <= availPx) break
+            sp -= 0.5f
+        }
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+        // The estimate above can miss (the view's real width, letter spacing): after layout, a line that still ends
+        // inside a word shrinks the text a step and lays it out again, down to the minimum.
+        val minPx = minSp * resources.displayMetrics.scaledDensity
+        tv.setTag(R.id.wordmark_min_px, minPx)
+        if (tv.getTag(R.id.wordmark_fit) == null) {
+            tv.setTag(R.id.wordmark_fit, true)
+            tv.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val t = v as TextView
+                val l = t.layout ?: return@addOnLayoutChangeListener
+                val str = t.text
+                val floor = (t.getTag(R.id.wordmark_min_px) as? Float) ?: return@addOnLayoutChangeListener
+                for (i in 0 until l.lineCount - 1) {
+                    val end = l.getLineEnd(i)
+                    if (end in 1 until str.length && !str[end - 1].isWhitespace() && !str[end].isWhitespace()) {
+                        if (t.textSize - dpf(1f) >= floor) t.post { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.textSize - dpf(1f)) }
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     private fun bindPosterHolder(h: PosterCardHolder, item: ShowItem, rankNo: Int) {
         h.item = item
         h.col.contentDescription = item.title
         h.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(Color.argb(200, 0, 0, 0), 0.55f)
-        h.wordmark.text = item.title.uppercase()
+        fitWordmark(h.wordmark, item.title.uppercase(), 17f * (h.w / dpf(128f)), h.w - dp(16))
         h.wordmark.visibility = View.VISIBLE
         h.libBadge.visibility = if (item.id in libraryIds) View.VISIBLE else View.GONE
         h.badges.removeAllViews()
@@ -4211,6 +4313,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * An add-on's description as plain text. Some catalogs (Mubi) send HTML ("<p><b>Original title: </b>…"), at
+     * times with its first "<" cut off; that showed as tags in the billboard and on the Details page.
+     */
+    private fun plainDescription(raw: String?): String {
+        val t = raw.orEmpty()
+        if ('<' !in t && '>' !in t && '&' !in t) return t
+        @Suppress("DEPRECATION")
+        val plain = if (Build.VERSION.SDK_INT >= 24) android.text.Html.fromHtml(t, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+            else android.text.Html.fromHtml(t).toString()
+        return plain.replace(Regex("^\\s*[a-zA-Z]{1,6}>"), "").replace(Regex("\\s*\\n\\s*"), " ").trim()
+    }
+
     private fun loadAddonHomeCatalogs() {
         val gen = ++addonHomeGen
         val urls = customAddonUrls.toList()
@@ -4234,7 +4349,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             year = m.year,
                             rating = m.rating,
                             genre = m.genre,
-                            synopsis = m.description,
+                            synopsis = plainDescription(m.description),
                             poster = m.poster,
                             background = m.background,
                             typeKnown = true
@@ -4243,7 +4358,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         si
                     }
                     if (items.isNotEmpty()) {
-                        val heading = if (r.title.equals(r.addonName, true)) r.title else "${r.title} · ${r.addonName}"
+                        var heading = if (r.title.equals(r.addonName, true)) r.title else "${r.title} · ${r.addonName}"
+                        // Two catalogs of an add-on with one name (its films and its series): say which is which.
+                        if (built.any { it.first == heading } || rows.count { it.title == r.title } > 1) {
+                            heading += " · " + AppI18n.t(if (r.type.equals("series", true)) "Series" else "Movies")
+                        }
                         built += heading to items
                     }
                 }
@@ -4251,7 +4370,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || gen != addonHomeGen) return@post
                 addonHomeRows = built
-                addonHomeSection.liveSection()?.let { s ->
+                // TV Home: the rows are grid rows (buildTvHome), so Home is rebuilt, as when the catalogs arrive.
+                if (isTvHomeShell()) {
+                    if (!insertTvAddonRows()) renderShell()
+                } else addonHomeSection.liveSection()?.let { s ->
                     rebuildKeepingFocus(s) { buildAddonHomeSection(s) }
                 }
             }
@@ -4604,7 +4726,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val w = dp(if (tv) 152 else 128)
         val gap = dp(if (tv) 18 else 12)
-        return cardRow(hsv, row, items.size, gap, { w }) { i -> posterCard(items[i], w) }
+        return cardRow(hsv, row, items.size, gap, { w }) { i -> posterCard(items[i], w) }.also { clipAtTvRail(it) }
     }
 
     /**
@@ -4641,6 +4763,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         rv.itemAnimator = null
         rv.setItemViewCacheSize(3)
         rv.setPadding(hsv.paddingLeft, hsv.paddingTop, hsv.paddingRight, hsv.paddingBottom)
+        // The row keeps the tallest height it has had: measured at a moment without its cards (re-attached in TV
+        // Home's grid), a wrap-content list shrank to its padding and the next row was drawn over its cards.
+        rv.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val hgt = bottom - top
+            if (hgt > v.minimumHeight && rv.childCount > 0) v.minimumHeight = hgt
+        }
         rv.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
             override fun getItemCount() = count
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -4681,6 +4809,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val scale = widthPx / dpf(128f)
         // Title wordmark over the generated art; hidden once the real poster (which carries its own title) shows.
         val wordmark = text(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack)
+        fitWordmark(wordmark, item.title.uppercase(), 17f * scale, widthPx - dp(16))
         card.addView(wordmark.apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.02f
@@ -5682,9 +5811,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val defaultMetaLang = AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
         val curLang = prefs.getString("meta_language", defaultMetaLang) ?: defaultMetaLang
-        content.addView(text("Metadata: ${curProv.displayName} · $curLang · details from Cinemeta", 13.5f, mutedColor(), tfMedium).apply {
-            setPadding(0, dp(10), 0, 0)
-        })
+        // Titles from SuperCartoons / IHaveNoTV ("site:") have no Cinemeta / TMDB details: no metadata line for them.
+        if (!item.id.startsWith(SITE_ID_PREFIX)) {
+            content.addView(text("Metadata: ${curProv.displayName} · $curLang · details from Cinemeta", 13.5f, mutedColor(), tfMedium).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
         col.addView(content)
 
         val episodesSection = vbox().apply { if (tv) setPadding(dp(24), 0, dp(24), 0) }
@@ -6430,7 +6562,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 streamCol.removeView(pending)
                                 val links = res.getOrNull()
                                 if (links == null) {
-                                    streamCol.addView(text("${plugin.name}: ${res.exceptionOrNull()?.message ?: "failed"}", 13.5f, mutedColor(), tfRegular).apply {
+                                    // A short line, not the plugin's own message (a site's raw error text in its language,
+                                    // often repeating the plugin's name); the full error goes to the App log.
+                                    val ex = res.exceptionOrNull()
+                                    Log.w("CosmiStream", "${plugin.name} search: ${LogRedact.text(ex?.message)}")
+                                    val why = when (ex) {
+                                        is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException,
+                                        is org.json.JSONException -> friendlyError(ex)
+                                        else -> AppI18n.t("search failed")
+                                    }
+                                    streamCol.addView(text("${plugin.name}: ${AppI18n.t(why)}", 13.5f, mutedColor(), tfRegular).apply {
+                                        maxLines = 1
+                                        ellipsize = TextUtils.TruncateAt.END
                                         setPadding(dp(2), dp(4), 0, dp(8))
                                         this.tag = plugin.name
                                     }, at)
@@ -7033,6 +7176,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(back) { detailsBack() }
         root.addView(back, FrameLayout.LayoutParams(dp(46), dp(46)).apply { setMargins(dp(16), topInset + dp(10), 0, 0) })
         backAction = detailsBack
+        if (tv) {
+            // TV: the remote's Back key does this; the floating button fades out as the page scrolls, instead of
+            // sitting on top of the Play button and the other actions that scroll up under it.
+            val backRange = dp(80).toFloat()
+            scroll.setOnScrollChangeListener { _, _, y, _, _ ->
+                topScrim.alpha = (y / scrimRange).coerceIn(0f, 1f)
+                val a = 1f - (y / backRange).coerceIn(0f, 1f)
+                back.alpha = a
+                back.visibility = if (a <= 0.01f) View.INVISIBLE else View.VISIBLE
+            }
+        }
 
         rootContainer.removeAllViews()
         rootContainer.addView(root)
@@ -8605,6 +8759,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
         val scale = widthPx / dpf(128f)
         val wordmark = text(jfDisplayTitle(item).uppercase(), 17f * scale, Color.WHITE, tfBlack)
+        fitWordmark(wordmark, jfDisplayTitle(item).uppercase(), 17f * scale, widthPx - dp(16))
         card.addView(wordmark.apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.02f
@@ -16779,6 +16934,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         return inner
     }
 
+    /**
+     * TV Home: cards that slid past the first one are cut at the rail's edge instead of showing through the rail (as
+     * the grid's own rows do in newTvRowHolder). The clip is in the row's own coordinates, so it stays put as it scrolls.
+     */
+    private fun clipAtTvRail(v: View) {
+        if (!isTvHomeShell()) return
+        v.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
+            view.clipBounds = android.graphics.Rect(dp(96), -dp(40), right - left, bottom - top + dp(40))
+        }
+    }
+
     /** A horizontal row of [cards] [widthPx] wide ([homeInset]: the TV Home's start inset). */
     private fun cardStrip(cards: List<View>, widthPx: Int, homeInset: Boolean): View {
         val tv = isAndroidTv()
@@ -16796,6 +16962,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val gap = dp(if (tv) 18 else 12)
         for (c in cards) row.addView(c, lp(widthPx, WRAP) { marginEnd = gap })
         hsv.addView(row)
+        if (homeInset) clipAtTvRail(hsv)
         return hsv
     }
 
@@ -17492,6 +17659,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip(epgLabel, !liveEpgGuide.isEmpty) {
                 openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
+            }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
+            // Xtream Codes login in plain sight (it was only inside the playlist dialog).
+            modeChipsHost.addView(filterChip("Xtream Codes", Xtream.parse(savedUrl) != null) {
+                openXtreamDialog(savedUrl, refresh, refreshIfLive)
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
         }
         val modeScroll = HorizontalScrollView(this).apply {
@@ -23241,13 +23412,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val STREAM_PAGE = 30
         /** Width of a source card in the TV source row (its Download button comes on top). */
         private const val STREAM_ROW_CARD_DP = 520
-        // TV Home grid view types (blocks get TV_VT_BLOCK + their position).
+        // TV Home grid view types (each block gets a TV_VT_BLOCK + n type of its own, by key).
         private const val TV_VT_ROW = 1
         private const val TV_VT_POSTER = 2
         private const val TV_VT_TOP10 = 3
         private const val TV_VT_CONTINUE = 4
         private const val TV_VT_MORE = 5
         private const val TV_VT_BLOCK = 1000
+        /** TV Home rows that come after the add-on catalogs (insertTvAddonRows puts them before the first of these). */
+        private val TV_HOME_AFTER_ADDONS = setOf("loading", "samples", "top10", "series", "movies", "docs", "cartoons",
+            "siteCartoons", "theater")
         /** Broadcast from the PiP window's play / pause action (package-scoped, receiver not exported). */
         private const val ACTION_PIP_TOGGLE = "app.cosmistream.android.action.PIP_TOGGLE"
         /** One-time acknowledgements of security notices. */
@@ -23315,7 +23489,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val SAMPLE_BIPBOP = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
         private const val SAMPLE_LIVE = "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
         private const val PRESET_PLAYLIST = "https://iptv-org.github.io/iptv/categories/science.m3u"
-        private val CURRENT_VERSION: String get() = BuildConfig.VERSION_NAME
+        /** The release this build is (debug builds' "-debug" suffix isn't a pre-release: 0.6.9-debug is 0.6.9). */
+        private val CURRENT_VERSION: String get() = BuildConfig.VERSION_NAME.removeSuffix("-debug")
         private val STREAM_RES_REGEX = Regex("\\b(2160p|4k|1440p|1080p|720p|480p)\\b", RegexOption.IGNORE_CASE)
         /** Resolution tabs of the stream picker, best first ("Other" = no resolution in the text; "HDR" alone isn't one). */
         private val STREAM_RES_BUCKETS = listOf("4K", "1440p", "1080p", "720p", "SD", "Other")

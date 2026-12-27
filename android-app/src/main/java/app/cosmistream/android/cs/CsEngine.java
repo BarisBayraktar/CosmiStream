@@ -243,6 +243,10 @@ public final class CsEngine {
     } catch (TimeoutException te) {
       job.cancel(true);
       if (out.isEmpty()) throw new IOException(p.name + " took too long to answer");
+    } catch (InterruptedException ie) {
+      // The Details page was left (or its streams reloaded): the plugin's own search stops too.
+      job.cancel(true);
+      throw ie;
     }
     if (out.isEmpty() && failure[0] != null) throw new IOException(failure[0]);
     List<Link> sorted = new ArrayList<>(out);

@@ -162,6 +162,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.2.0")
+    // Installs the baseline profile (src/main/baseline-prof.txt) on sideloaded installs too: Home, the leanback rows
+    // and image loading are compiled ahead of time instead of running interpreted on a slow TV box's first days.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
     // Release notifications: UnifiedPush (push from the self-hosted notifier) + WorkManager (local fallback checks).
     implementation("org.unifiedpush.android:connector:3.3.6")

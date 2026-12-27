@@ -189,6 +189,11 @@ final class LiveTv {
     radioBtn.setToolTipText("Live radio stations worldwide (Radio Browser)");
     radioBtn.addActionListener(e -> app.navigateTo("Radio"));
 
+    // Xtream Codes login, from any source (it opens My playlist with the provider's channels).
+    Theme.PillButton xtreamHeadBtn = new Theme.PillButton("Xtream Codes", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.LINK);
+    xtreamHeadBtn.setToolTipText("Log in to an IPTV provider with server, username and password");
+    xtreamHeadBtn.addActionListener(e -> openXtreamDialog(null));
+
     Theme.PillButton addBtn = new Theme.PillButton("Stream URL", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
     addBtn.setToolTipText("Play a direct HLS/MP4 live stream URL");
     addBtn.addActionListener(e -> addStreamUrl());
@@ -197,6 +202,7 @@ final class LiveTv {
     headRight.add(guideViewChip);
     headRight.add(Box.createHorizontalStrut(4));
     headRight.add(radioBtn);
+    headRight.add(xtreamHeadBtn);
     headRight.add(epgSetupBtn);
     headRight.add(addBtn);
 
@@ -738,8 +744,16 @@ final class LiveTv {
       }
       dlg.dispose();
       String url = l.playlistUrl();
-      urlField.setText(url);
-      loadCustomPlaylist(url);
+      if (urlField != null) urlField.setText(url);
+      if (src != Src.PLAYLIST) {
+        // Opened from the header on another source: My playlist loads the saved link.
+        app.prefs.setProperty("iptv.m3u", url);
+        app.savePrefs();
+        playlist = null;
+        selectSource(Src.PLAYLIST);
+      } else {
+        loadCustomPlaylist(url);
+      }
     };
     ok.addActionListener(e -> submit.run());
     pass.addActionListener(e -> submit.run());

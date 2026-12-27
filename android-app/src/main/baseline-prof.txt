@@ -1,0 +1,13 @@
+# Baseline profile (human-readable ART profile rules). Release builds compile it into the APK
+# (assets/dexopt/baseline.prof); androidx.profileinstaller hands it to ART on first launch, so the code
+# below is compiled ahead of time even when the APK is sideloaded (no Play Store cloud profile).
+#
+# The app itself: startup, Home, Details, the player screens, image loading.
+HSPLapp/cosmistream/android/**->**(**)**
+# Home's grid and rows (leanback VerticalGridView / HorizontalGridView over RecyclerView).
+HSPLandroidx/leanback/widget/**->**(**)**
+HSPLandroidx/recyclerview/widget/**->**(**)**
+# Views, layout and drawables used on every screen.
+HSPLandroidx/core/view/**->**(**)**
+HSPLandroidx/core/graphics/**->**(**)**
+HSPLandroidx/appcompat/widget/**->**(**)**

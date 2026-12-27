@@ -1768,7 +1768,7 @@ Public torrent-index search	공개 토렌트 인덱스 검색
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch와 BT4G에서도 해당 작품의 토렌트를 검색합니다(별도 소스로 표시). 기본값은 꺼짐입니다.
 Appearance	모양
 Size	크기
-Subtitle text size (applies from the next video)	자막 글자 크기 (다음 동영상부터 적용)
+Subtitle text size	자막 글자 크기
 Color	색상
 Text color of plain subtitles (SRT, VTT)	일반 자막(SRT, VTT)의 글자 색상
 Outline around the letters, or a dark box behind them	글자 주위의 외곽선 또는 뒤쪽의 어두운 상자

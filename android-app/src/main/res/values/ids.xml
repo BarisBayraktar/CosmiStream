@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tags of placeholder titles (CosmiStreamActivity.fitWordmark). -->
+    <item name="wordmark_fit" type="id" />
+    <item name="wordmark_min_px" type="id" />
+</resources>

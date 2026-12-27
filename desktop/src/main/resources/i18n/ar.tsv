@@ -1767,7 +1767,7 @@ Public torrent-index search	البحث في فهارس التورنت العام
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	ابحث أيضًا عن تورنت العنوان في Bitsearch وBT4G (تظهر كمصادر مستقلة). معطّل افتراضيًا.
 Appearance	المظهر
 Size	الحجم
-Subtitle text size (applies from the next video)	حجم نص الترجمة (يُطبَّق بدءًا من الفيديو التالي)
+Subtitle text size	حجم نص الترجمة
 Color	اللون
 Text color of plain subtitles (SRT, VTT)	لون نص الترجمات العادية (SRT، VTT)
 Outline around the letters, or a dark box behind them	حدّ حول الحروف، أو مربع داكن خلفها

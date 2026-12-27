@@ -1762,7 +1762,7 @@ Public torrent-index search	公開トレントインデックス検索
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	タイトルのトレントを Bitsearch と BT4G でも検索します（個別のソースとして表示）。既定ではオフ。
 Appearance	外観
 Size	サイズ
-Subtitle text size (applies from the next video)	字幕の文字サイズ（次の動画から適用）
+Subtitle text size	字幕の文字サイズ
 Color	色
 Text color of plain subtitles (SRT, VTT)	通常の字幕（SRT、VTT）の文字色
 Outline around the letters, or a dark box behind them	文字の周りの縁取り、または背後の暗いボックス

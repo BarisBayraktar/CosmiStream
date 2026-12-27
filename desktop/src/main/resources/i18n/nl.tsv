@@ -1685,7 +1685,7 @@ Public torrent-index search	Zoeken in openbare torrent-indexen
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Zoek ook op Bitsearch en BT4G naar torrents van de titel (getoond als eigen bronnen). Standaard uit.
 Appearance	Weergave
 Size	Grootte
-Subtitle text size (applies from the next video)	Tekstgrootte van ondertiteling (geldt vanaf de volgende video)
+Subtitle text size	Tekstgrootte van ondertiteling
 Color	Kleur
 Text color of plain subtitles (SRT, VTT)	Tekstkleur van gewone ondertiteling (SRT, VTT)
 Outline around the letters, or a dark box behind them	Omlijning rond de letters, of een donker vak erachter
