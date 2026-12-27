@@ -668,6 +668,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         CrashRecorder.takeReport(this)?.let { report ->
             mainHandler.postDelayed({ if (!isDestroyed && !isFinishing) showCrashReport(report) }, 1200)
         }
+        // Offline metadata (Cinemeta answers kept on disk; not in backups, rebuilt as titles are opened).
+        MetaDiskCache.dir = java.io.File(noBackupFilesDir, "metadata-cache")
         loadSavedState()
         AppI18n.init(this, prefs)
         if (BuildConfig.TV_BUILD) android.util.Log.i("CosmiFrames", TvUiPerformance.diagnostic(this,
@@ -2435,8 +2437,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         railRoot.addView(rail, FrameLayout.LayoutParams(railW, MATCH))
 
-        // The focused entry's name, beside the capsule (moved, not re-created, as focus moves).
-        val focusTag = text("", 13f, railFg, tfBold).apply {
+        // Each entry's name in a tag beside the capsule, made once and placed once after layout; focus only shows /
+        // hides it (VISIBLE <-> INVISIBLE redraws a small area, no layout pass: a changing text would re-lay out the
+        // whole window, Home's grid included, on every Up / Down in the rail).
+        val tags = HashMap<View, TextView>()
+        fun makeTag(label: String) = text(label, 13f, railFg, tfBold).apply {
             background = rounded(withAlpha(baseColor, 238), 999, withAlpha(railFg, 40), 1)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             maxLines = 1
@@ -2483,15 +2488,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addState(intArrayOf(), circle(fill, null, 0))
             }
         }
-        fun showTag(entry: View, label: String) {
-            focusTag.text = label
-            focusTag.visibility = View.VISIBLE
-            entry.post {
-                if (!entry.isAttachedToWindow) return@post
-                val loc = IntArray(2); val rootLoc = IntArray(2)
-                entry.getLocationInWindow(loc); railRoot.getLocationInWindow(rootLoc)
-                focusTag.translationX = (loc[0] - rootLoc[0] + entry.width + dp(10)).toFloat()
-                focusTag.translationY = (loc[1] - rootLoc[1] + (entry.height - focusTag.height) / 2).toFloat()
+        fun showTag(entry: View, show: Boolean) {
+            tags[entry]?.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        }
+        /** Puts every tag level with its entry (after a layout of the rail; the rail doesn't move otherwise). */
+        fun placeTags() {
+            val rootLoc = IntArray(2); val loc = IntArray(2)
+            railRoot.getLocationInWindow(rootLoc)
+            for ((entry, tag) in tags) {
+                entry.getLocationInWindow(loc)
+                tag.translationX = (loc[0] - rootLoc[0] + entry.width + dp(10)).toFloat()
+                tag.translationY = (loc[1] - rootLoc[1] + (entry.height - tag.height) / 2).toFloat()
             }
         }
         var activeView: View? = null
@@ -2508,9 +2515,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setOnFocusChangeListener { v, hasFocus ->
                     iconView.imageTintList = ColorStateList.valueOf(
                         if (active) onAccentColor() else if (hasFocus) railFg else railMuted)
-                    if (hasFocus) showTag(v, label) else if (focusChildren.none { it.isFocused }) focusTag.visibility = View.INVISIBLE
+                    showTag(v, hasFocus)
                 }
             }
+            tags[btn] = makeTag(label)
             btn.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             focusChildren += btn
             capsule.addView(btn, lp(dp(46), dp(46)) { topMargin = if (capsule.childCount > 0) dp(4) else 0 })
@@ -2525,16 +2533,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             contentDescription = AppI18n.t("Switch profile")
             isFocusable = true
             isClickable = true
-            setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus) showTag(v, activeProfile) else if (focusChildren.none { it.isFocused }) focusTag.visibility = View.INVISIBLE
-            }
+            setOnFocusChangeListener { v, hasFocus -> showTag(v, hasFocus) }
         }
+        tags[profileRow] = makeTag(activeProfile)
         profileRow.addView(avatar(activeProfile, 34, ring = false), FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
         focusChildren += profileRow
         clickable(profileRow) { renderProfileGate(fromShell = true) }
         rail.addView(profileRow, lp(dp(46), dp(46)))
 
-        railRoot.addView(focusTag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        for (tag in tags.values) railRoot.addView(tag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        // Posted: the tags are laid out after the rail (their height is known then). Translation needs no layout.
+        rail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> railRoot.post { placeTags() } }
         return railRoot to (activeView ?: rail)
     }
 

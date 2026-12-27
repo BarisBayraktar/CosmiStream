@@ -316,7 +316,18 @@ internal object Cinemeta {
         return out
     }
 
+    /** The answer from the network (also kept for offline use), else the kept one ([MetaDiskCache]). */
     private fun get(url: String, userAgent: String, maxBytes: Int = 8 * 1024 * 1024): String {
+        // Searches aren't kept: nothing needs them offline, and typing would write each query to a box's flash.
+        if ("/search=" in url) return getNetwork(url, userAgent, maxBytes)
+        return try {
+            getNetwork(url, userAgent, maxBytes).also { MetaDiskCache.put(url, it) }
+        } catch (e: Exception) {
+            MetaDiskCache.get(url) ?: throw e
+        }
+    }
+
+    private fun getNetwork(url: String, userAgent: String, maxBytes: Int): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 20_000

@@ -51,7 +51,7 @@ final class Cinemeta {
   static List<MediaCatalog.MediaCard> genreCatalog(String type, String genre) throws IOException {
     String url = BASE + "/catalog/" + type + "/top/genre="
         + URLEncoder.encode(genre, StandardCharsets.UTF_8).replace("+", "%20") + ".json";
-    Map<String, Object> root = parse(StremioAddons.fetchText(url));
+    Map<String, Object> root = parse(MetaDiskCache.fetch(url, StremioAddons::fetchText));
     List<MediaCatalog.MediaCard> out = new ArrayList<>();
     List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
     if (metas == null) return out;
@@ -67,7 +67,7 @@ final class Cinemeta {
     String url = BASE + "/catalog/" + type + "/top"
         + (query == null || query.isBlank() ? "" : "/search=" + URLEncoder.encode(query.trim(), StandardCharsets.UTF_8).replace("+", "%20"))
         + ".json";
-    Map<String, Object> root = parse(StremioAddons.fetchText(url));
+    Map<String, Object> root = parse(MetaDiskCache.fetch(url, StremioAddons::fetchText));
     List<MediaCatalog.MediaCard> out = new ArrayList<>();
     List<Object> metas = root == null ? null : Json.arr(root.get("metas"));
     if (metas == null) return out;
@@ -80,7 +80,7 @@ final class Cinemeta {
 
   /** Fetches {@code /meta/<type>/<id>.json}. */
   static Meta meta(String type, String id) throws IOException {
-    Map<String, Object> root = parse(StremioAddons.fetchText(BASE + "/meta/" + type + "/" + id + ".json"));
+    Map<String, Object> root = parse(MetaDiskCache.fetch(BASE + "/meta/" + type + "/" + id + ".json", StremioAddons::fetchText));
     Map<String, Object> m = root == null ? null : Json.obj(root.get("meta"));
     if (m != null) m = correctMislinked(id, m);
     MediaCatalog.MediaCard card = toCard(m, type);
