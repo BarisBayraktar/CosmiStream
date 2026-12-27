@@ -48,7 +48,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
     <td width="50%" valign="top">
       <img src="docs/screenshots/live-tv.jpg" alt="A list of Live TV channels on Android TV" />
       <h3>Live TV</h3>
-      Free channels by country and category, Pluto TV, your own M3U playlists and Xtream Codes logins, with TV guides.
+      Free channels by country and category, Pluto TV, your own M3U playlists, Xtream Codes and Stalker portals, with
+      TV guides and catch-up.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/subtitles.jpg" alt="Subtitle appearance settings with a live preview on Android TV" />
@@ -82,7 +83,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
     <td width="50%" valign="top">
       <img src="docs/screenshots/desktop-live-tv.jpg" alt="Live TV channels with their programme guide in the desktop app" />
       <h3>Live TV</h3>
-      Channels by country and category with what's on now and next, plus Xtream Codes and your own playlists.
+      Channels by country and category with what's on now and next, plus Xtream Codes, Stalker portals, your own
+      playlists, catch-up and recording.
     </td>
   </tr>
 </table>
@@ -152,7 +154,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **Sync & Trackers:** unified **Settings → Trackers** combining Trakt (scrobbling, full watch history right
   in Library, two-way watchlist and Up next) with FOSS self-hosted trackers (**MediaTracker**, **Ryot**,
   **Yamtrack**, **Watcharr**, custom Jellyfin/JSON webhooks) and cloud trackers (**Letterboxd**, **Simkl**,
-  **MDBList**); per-title watched badges and a release Calendar for followed series.
+  **MDBList**), **AniList / MyAnimeList** anime list progress (desktop); per-title watched badges and a release
+  Calendar for followed series.
 - **10-foot Cinema TV UI (Android TV, Samsung / LG & PC):** cinema layout with a left icon rail on Android TV and
   a top bar on Samsung / LG (**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**,
   **Library**, **Settings**), a thin focus ring in the theme's accent colour with the focused poster popping like
@@ -483,6 +486,24 @@ several hundred MB work). *Add stream URL* plays any live stream. Geo-blocked an
 can be hidden. In the player, live streams support timeshift (*GO LIVE* / **L**), channel surfing (**N / P**,
 **PgUp / PgDn**) and the channel guide (**G**). CosmiStream does not bundle channel lists or provider credentials.
 
+- **Xtream Codes:** sign in with your provider's server, username and password. The live channels and the
+  provider's own TV guide load from its API.
+- **Stalker / Ministra portals** (MAG set-top box middleware): sign in with the portal address and the MAC address
+  your provider registered. Channels come with their genres, guide ids and logos.
+- **Catch-up:** when the provider keeps an archive, a channel's schedule lists the programmes that already aired
+  with **Watch**, and the one on now with **From the start**. This works for M3U playlists with the `catchup` /
+  `catchup-source` / `catchup-days` attributes (default, append, shift and Flussonic modes) and for Xtream Codes
+  channels the provider archives.
+- **Recording** (desktop and Android phones / tablets):
+  - **Record** on the programme on now and on upcoming ones in a channel's schedule (scheduled ones start and stop
+    by themselves while the app runs), plus **Record** in the desktop live player.
+  - **Save** downloads a catch-up programme from the archive.
+  - **Recordings** lists them with Stop and Play.
+  - Plain streams are copied as they come; HLS is followed from its best quality, with AES-128 decrypted.
+  - Files go to `Videos/CosmiStream/Recordings` on desktop and `Movies/CosmiStream` on Android 10+.
+  - The Android TV app has no recording: in testing on an H618-class box it made scrolling stutter. TV keeps
+    catch-up watching.
+
 ### YouTube
 
 A LibreTube-style YouTube page without a Google account: **Subscriptions** (each channel's public RSS feed, stored
@@ -560,9 +581,14 @@ history merges straight into Library and playback scrobbles to every connected t
 - **Cloud Trackers:** **Letterboxd** (public diary RSS sync by username + CSV import for `watched.csv`,
   `diary.csv` and `watchlist.csv` on desktop), **Simkl** (PIN OAuth / token, movies, TV & anime history,
   watchlist & scrobbling) and **MDBList** (personal API key, watched history & watchlist sync).
+- **Anime: AniList and MyAnimeList** (desktop): sign in from **Settings → Trackers → Anime**. The browser
+  comes back to CosmiStream, or you paste the address it shows. When you've watched 80 % of an anime episode
+  or film, its progress on your list goes up (never down), and the last episode marks it completed. CosmiStream
+  finds the right entry by looking up the title's IMDb id in the open [ARM](https://arm.haglund.dev) mapping.
+  Titles that aren't anime have no entry there, so nothing is sent for them.
 
-Credentials are stored privately (`trakt.properties` / `trackers.properties`, mode 600 on desktop; excluded from
-Android backups).
+Credentials are stored privately (`trakt.properties` / `trackers.properties` / `anime-tracking.properties`, mode 600
+on desktop; excluded from Android backups).
 
 ### Settings reference
 
