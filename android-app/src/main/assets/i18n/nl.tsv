@@ -1,0 +1,1684 @@
+# English<TAB>nl — loaded by AppI18n.loadAssetTables (\n, \t escapes)
+Home	Home
+Cast	Cast
+Trailers	Trailers
+Trailer	Trailer
+Teaser	Teaser
+Clip	Clip
+Featurette	Featurette
+Behind the Scenes	Achter de schermen
+Opening Credits	Openingstitels
+Bloopers	Bloopers
+Recap	Samenvatting
+Filmography	Filmografie
+Biography	Biografie
+Born	Geboren
+Died	Overleden
+Website	Website
+Show More	Meer tonen
+Show Less	Minder tonen
+No biography available.	Geen biografie beschikbaar.
+Loading biography and filmography…	Biografie en filmografie laden…
+TMDB API Key (Optional)	TMDB API-sleutel (optioneel)
+Enrich cast, portraits, trailers & localized bios with TMDB	Verrijk cast, portretten, trailers en gelokaliseerde biografieën met TMDB
+Use your MDBList key for Rotten Tomatoes scores (falls back to public lookup)	Gebruik je MDBList-sleutel voor Rotten Tomatoes-scores (anders openbare opzoeking)
+Discover	Ontdekken
+Live TV	Live TV
+YouTube	YouTube
+Library	Bibliotheek
+In Library	In bibliotheek
+Settings	Instellingen
+Search	Zoeken
+Downloads	Downloads
+Add-ons	Add-ons
+Watch Together	Samen kijken
+Share & Cast	Delen en casten
+Open in Just Player	Openen in Just Player
+In-app Dolby Vision engine (ExoPlayer)	Ingebouwde Dolby Vision-engine (ExoPlayer)
+Get Just Player	Just Player installeren
+Dolby Vision & HDR10+ player	Dolby Vision- en HDR10+-speler
+search failed	zoeken mislukt
+Running, scheduled, saved	Bezig, gepland, opgeslagen
+Record…	Opnemen…
+This programme	Dit programma
+until	tot
+Next	Volgende
+minutes	minuten
+hour	uur
+hours	uur
+Until I stop it (at most 6 hours)	Tot ik stop (maximaal 6 uur)
+Schedule…	Plannen…
+Length	Duur
+Saved recordings	Opgeslagen opnames
+Play	Afspelen
+Nothing recorded yet. In a channel's schedule, use Record… (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	Nog niets opgenomen. Gebruik in de programmagids van een zender Opnemen… (het huidige programma, een duur of Plannen…), of Opslaan bij een terugkijkprogramma.
+Titles	Titels
+Recordings	Opnames
+Record	Opnemen
+Record when it starts	Opnemen zodra het begint
+Recording	Bezig met opnemen
+Scheduled	Gepland
+Save	Opslaan
+Saving	Bezig met opslaan
+Recorded	Opgenomen
+Recording failed	Opname mislukt
+Will record at	Neemt op om
+Starts at	Begint om
+Stopped	Gestopt
+Saved to	Opgeslagen in
+Done	Klaar
+Failed	Mislukt
+Nothing recorded yet. In a channel's schedule, use Record on the programme on now or one coming up, or Save on a catch-up programme.	Nog niets opgenomen. Gebruik in de programmagids van een zender Opnemen bij het huidige of een komend programma, of Opslaan bij een terugkijkprogramma.
+Stalker portal	Stalker-portaal
+Portal address	Portaaladres
+MAC address	MAC-adres
+Couldn't start the channel	Kan de zender niet starten
+Enter the portal address and a MAC address like 00:1A:79:12:34:56	Voer het portaaladres en een MAC-adres in, zoals 00:1A:79:12:34:56
+The portal address and the MAC address your provider registered (00:1A:79:…).	Het portaaladres en het MAC-adres dat je provider heeft geregistreerd (00:1A:79:…).
+Catch-up	Terugkijken
+day	dag
+days	dagen
+From the start	Vanaf het begin
+Coming up	Binnenkort
+This channel's catch-up address couldn't be made.	Het terugkijkadres van deze zender kon niet worden gemaakt.
+Other servers	Andere servers
+Switch to this server	Naar deze server wisselen
+Remove from this device	Van dit apparaat verwijderen
+Switched to	Gewisseld naar
+Add another server	Nog een server toevoegen
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Meld je aan bij nog een Jellyfin-, Emby- of Silo-server; wissel hier tussen servers
+TV rendering	TV-weergave
+Auto (Smooth)	Auto (vloeiend)
+Auto (Quality)	Auto (kwaliteit)
+Smooth	Vloeiend
+Quality	Kwaliteit
+Smooth reduces artwork bandwidth and billboard effects; video stays native resolution	Vloeiend beperkt de bandbreedte voor artwork en billboard-effecten; video blijft op de oorspronkelijke resolutie
+Subtitle appearance	Weergave van ondertitels
+Size	Grootte
+Color	Kleur
+Position	Positie
+Bold	Vet
+Subtitle text size	Tekstgrootte van ondertitels
+Text color of plain subtitles (SRT, VTT)	Tekstkleur van gewone ondertitels (SRT, VTT)
+Outline around the letters, or a dark box behind them	Rand om de letters, of een donker vlak erachter
+Raise subtitles above burned-in text or the player controls	Ondertitels boven ingebrande tekst of de spelerbediening plaatsen
+Bold subtitle text	Vetgedrukte ondertitels
+Small	Klein
+Normal	Normaal
+Large	Groot
+Extra large	Extra groot
+White	Wit
+Yellow	Geel
+Cyan	Cyaan
+Green	Groen
+Outline	Omlijning
+Shadow box	Schaduwvlak
+Bottom	Onder
+Raised	Verhoogd
+No internet connection	Geen internetverbinding
+The request timed out	Er is een time-out opgetreden
+Couldn't connect	Kan geen verbinding maken
+Unexpected response	Onverwacht antwoord
+Built-in player	Ingebouwde speler
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in Just Player (Dolby Vision on compatible devices), or keep the engine above	Voor streams met DV / Dolby Vision / HDR10+ in de naam: vragen, altijd openen in Just Player (Dolby Vision op compatibele apparaten), of de engine hierboven gebruiken
+Ask each time	Elke keer vragen
+Remember my choice	Mijn keuze onthouden
+This is a Dolby Vision / HDR10+ stream	Dit is een Dolby Vision / HDR10+-stream
+Just Player can play Dolby Vision on compatible devices. Open this stream there?	Just Player kan Dolby Vision afspelen op compatibele apparaten. Deze stream daar openen?
+Play here	Hier afspelen
+Dolby Vision on compatible devices · resumes where you stop	Dolby Vision op compatibele apparaten · gaat verder waar je stopt
+Just Player isn't installed — opening its page	Just Player is niet geïnstalleerd — de pagina wordt geopend
+Just Player (external)	Just Player (extern)
+In-app Dolby Vision engine	Ingebouwde Dolby Vision-engine
+For streams named DV / Dolby Vision / HDR10+: ask, play them here with the Dolby Vision engine (ExoPlayer, this device's Dolby Vision / HDR decoders), keep the engine above, or open them in Just Player	Voor streams met DV / Dolby Vision / HDR10+ in de naam: vragen, hier afspelen met de Dolby Vision-engine (ExoPlayer, de Dolby Vision- / HDR-decoders van dit apparaat), de engine hierboven gebruiken, of openen in Just Player
+Play with Dolby Vision engine	Afspelen met Dolby Vision-engine
+Play with mpv	Afspelen met mpv
+The Dolby Vision engine plays it here with this device's Dolby Vision / HDR decoders (HDR10 when the device has no Dolby Vision decoder). mpv plays it as usual.	De Dolby Vision-engine speelt het hier af met de Dolby Vision- / HDR-decoders van dit apparaat (HDR10 als het apparaat geen Dolby Vision-decoder heeft). mpv speelt het zoals gewoonlijk af.
+libmpv (with automatic VLC fallback), libVLC, or Just Player: good for Dolby Vision on compatible devices (Profile 7 plays as 8.1 without the enhancement layer; depends on the device)	libmpv (met automatische terugval op VLC), libVLC of Just Player: goed voor Dolby Vision op compatibele apparaten (Profile 7 speelt als 8.1 zonder de enhancement layer; afhankelijk van het apparaat)
+Share, cast or open in another app	Delen, casten of openen in een andere app
+PiP	PiP
+Picture-in-Picture	Beeld-in-beeld
+Keep watching in a floating window	Verder kijken in een zwevend venster
+Picture-in-Picture isn't available	Beeld-in-beeld is niet beschikbaar
+Picture-in-Picture on Home	Beeld-in-beeld bij Home
+Keep playing in a floating window when you leave the app during playback	Blijf afspelen in een zwevend venster als je de app verlaat tijdens het afspelen
+Cast remote	Cast-afstandsbediening
+Casting to	Casten naar
+Copy magnet link	Magnetlink kopiëren
+Paste into a torrent app to download	Plak in een torrent-app om te downloaden
+Magnet link copied	Magnetlink gekopieerd
+Copy stream link	Streamlink kopiëren
+Includes your server access key — share carefully	Bevat je servertoegangssleutel — deel voorzichtig
+Direct link for downloaders or other apps	Directe link voor downloaders of andere apps
+Link copied	Link gekopieerd
+Cast to Chromecast…	Casten naar Chromecast…
+Google Cast devices and TVs on this Wi‑Fi	Google Cast-apparaten en tv's op deze Wi-Fi
+Cast to FCast…	Casten naar FCast…
+FCast receivers on this Wi‑Fi	FCast-ontvangers op deze Wi-Fi
+Open in external player	Openen in externe speler
+VLC, MX Player, Just Player…	VLC, MX Player, Just Player…
+Screen mirroring (Miracast)	Scherm spiegelen (Miracast)
+Mirror this screen with the system cast menu	Dit scherm spiegelen via het castmenu van het systeem
+Screen mirroring isn't available on this device	Scherm spiegelen is niet beschikbaar op dit apparaat
+Enter IP address…	IP-adres invoeren…
+Searching for devices…	Zoeken naar apparaten…
+No devices found	Geen apparaten gevonden
+Connect	Verbinden
+Connecting to	Verbinden met
+Starting playback on the receiver…	Afspelen starten op de ontvanger…
+Couldn't start casting	Kan casten niet starten
+Casting finished	Casten beëindigd
+Stop casting	Casten stoppen
+Paused	Gepauzeerd
+Playing	Speelt af
+Pause	Pauzeren
+Close	Sluiten
+Cancel	Annuleren
+Connect to Wi‑Fi to cast	Maak verbinding met Wi-Fi om te casten
+Couldn't open this file for casting	Kan dit bestand niet openen om te casten
+Chromecast may not play MKV files; pick an MP4 source if it fails	Chromecast speelt mogelijk geen MKV-bestanden af; kies een MP4-bron als het mislukt
+This file can't be shared with other apps	Dit bestand kan niet met andere apps worden gedeeld
+Open with	Openen met
+No app can open this stream	Geen app kan deze stream openen
+Preferences	Voorkeuren
+Integrations	Integraties
+This device	Dit apparaat
+Account	Account
+Interface	Interface
+Player	Speler
+Streaming	Streaming
+Subtitles	Ondertiteling
+Metadata	Metadata
+Sync & Ratings	Synchronisatie en beoordelingen
+Sources & Add-ons	Bronnen en add-ons
+Jellyfin	Jellyfin
+Jellyfin / Emby / Silo	Jellyfin / Emby / Silo
+Browse and play media from your own Jellyfin, Emby or Silo server	Blader door en speel media af van je eigen Jellyfin-, Emby- of Silo-server
+Media server	Mediaserver
+Media server user	Mediaservergebruiker
+Server address (http://192.168.1.10:8096 or https://host/emby)	Serveradres (http://192.168.1.10:8096 of https://host/emby)
+Enter your username.	Voer je gebruikersnaam in.
+Trackers	Trackers
+Notifications	Meldingen
+About	Over
+Manage Profiles	Profielen beheren
+Themes	Thema's
+Marketplace	Marktplaats
+CloudStream	CloudStream
+Layout and startup preferences saved on this device	Indeling- en opstartvoorkeuren, opgeslagen op dit apparaat
+Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders	Afspelen, segmenten overslaan, Volgende, HDR-pijplijn en GLSL-upscalingshaders
+Local streaming server, torrent cache, peer profile and transcode options	Lokale streamingserver, torrentcache, peerprofiel en transcodeeropties
+Preferred languages and online subtitle add-ons	Voorkeurstalen en online ondertitel-add-ons
+Metadata providers, language and artwork sources	Metadataproviders, taal en artworkbronnen
+External ratings and catalog enrichment	Externe beoordelingen en catalogusverrijking
+Stremio add-ons, web sources and Live TV	Stremio-add-ons, webbronnen en Live TV
+Browse and play media from your own Jellyfin server	Blader door en speel media af van je eigen Jellyfin-server
+Trakt, FOSS self-hosted & cloud watch trackers, Letterboxd and webhooks	Trakt, FOSS zelfgehoste en cloud-kijktrackers, Letterboxd en webhooks
+Verified channel episodes, quality and YouTube page	Geverifieerde kanaalafleveringen, kwaliteit en YouTube-pagina
+Synchronized playback over the Syncplay protocol	Gesynchroniseerd afspelen via het Syncplay-protocol
+Offline downloads, Wi-Fi policy and local files	Offline downloads, Wi-Fi-beleid en lokale bestanden
+Release alerts and self-hosted UnifiedPush notifier	Releasemeldingen en zelfgehoste UnifiedPush-notifier
+App version, updates, backups and local data	Appversie, updates, back-ups en lokale gegevens
+Profiles on this device	Profielen op dit apparaat
+Built-in dark, OLED and light themes plus custom palettes	Ingebouwde donkere, OLED- en lichte thema's plus eigen paletten
+Community add-ons from stremio-addons.net and Stremio's official collection	Community-add-ons van stremio-addons.net en de officiële collectie van Stremio
+CloudStream repositories and .cs3 plugins, run on this device	CloudStream-repository's en .cs3-plugins, uitgevoerd op dit apparaat
+Layout	Indeling
+Language	Taal
+App language	Apptaal
+System default	Systeemstandaard
+Automatically follows your device's language	Volgt automatisch de taal van je apparaat
+Interface layout	Interface-indeling
+Auto	Auto
+TV	TV
+Mobile	Mobiel
+Startup	Opstarten
+Remember last profile	Laatste profiel onthouden
+Open straight into the last selected profile	Direct openen in het laatst gekozen profiel
+Privacy	Privacy
+Clear search history	Zoekgeschiedenis wissen
+Remove local search queries from this session	Lokale zoekopdrachten uit deze sessie verwijderen
+Search settings	Zoekinstellingen
+Search settings…	Zoekinstellingen…
+Resume	Hervatten
+Watch	Kijken
+More info	Meer info
+Info	Info
+Continue Watching	Verder kijken
+Continue watching	Verder kijken
+Continue watching (Jellyfin)	Verder kijken (Jellyfin)
+Trending Movies	Populaire films nu
+Trending Series	Populaire series nu
+Popular Movies	Populaire films
+Popular movies	Populaire films
+Popular Series	Populaire series
+Popular series	Populaire series
+Upcoming	Binnenkort
+TV picture processing	Beeldverwerking tv
+Match frame rate	Framerate aanpassen
+On	Aan
+Upcoming Movies	Binnenkort: films
+Upcoming Series	Binnenkort: series
+Top 10 Today	Top 10 vandaag
+Sample films	Voorbeeldfilms
+Saved on this device	Opgeslagen op dit apparaat
+Next up	Hierna
+From your Jellyfin	Van je Jellyfin
+Jellyfin libraries	Jellyfin-bibliotheken
+Up next on Trakt	Hierna op Trakt
+Streams	Streams
+Sources	Bronnen
+Source	Bron
+Filter streams by source	Streams filteren op bron
+All sources	Alle bronnen
+Direct	Direct
+Episodes	Afleveringen
+Specials	Specials
+All	Alles
+Other	Overig
+Movies	Films
+Movie	Film
+MOVIE	FILM
+Series	Serie
+SERIES	SERIE
+FEATURED	UITGELICHT
+Calendar	Kalender
+History	Geschiedenis
+Watchlist	Kijklijst
+Recent	Recent
+Popular	Populair
+Top Rated	Best beoordeeld
+Year	Jaar
+Title	Titel
+Share	Delen
+Follow	Volgen
+Following	Gevolgd
+Muted	Gedempt
+Watched	Bekeken
+Unwatched	Niet bekeken
+Update available	Update beschikbaar
+Update	Bijwerken
+Updating CosmiStream	CosmiStream bijwerken
+Connecting to CodeFloe Releases…	Verbinden met CodeFloe Releases…
+Selecting matching ABI package	Passend ABI-pakket kiezen
+Dismiss	Sluiten
+Back	Terug
+Sort	Sorteren
+See all	Alles bekijken
+View all	Alles bekijken
+Install	Installeren
++ Install	+ Installeren
+Installed	Geïnstalleerd
+Uninstall	Verwijderen
+Configure	Configureren
+Configure & Install	Configureren en installeren
+Refresh	Vernieuwen
+Retry	Opnieuw
+Try again	Opnieuw proberen
+Upload ZIP	ZIP uploaden
+Loading…	Laden…
+Loading details…	Details laden…
+Loading episodes…	Afleveringen laden…
+Loading add-on catalog…	Add-oncatalogus laden…
+Nothing to show	Niets om te tonen
+Fetching popular movies and series.	Populaire films en series ophalen.
+No description available.	Geen beschrijving beschikbaar.
+Pick an episode to see its streams.	Kies een aflevering om de streams te zien.
+Your add-ons returned no streams for this title.	Je add-ons gaven geen streams voor deze titel.
+Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.	Installeer een add-on met het Stremio-protocol via Instellingen → Bronnen en add-ons om hier meer streams te zien.
+Add-on streams need an IMDb id, and this title doesn't have one.	Add-on-streams hebben een IMDb-id nodig, en deze titel heeft er geen.
+Preset	Voorinstelling
+Search add-ons…	Add-ons zoeken…
+Stream	Stream
+Catalog	Catalogus
+Official	Officieel
+Community	Community
+Protected	Beveiligd
+Check now	Nu controleren
+Backup now	Nu back-up maken
+Restore from file	Herstellen uit bestand
+Auto-backup schedule	Schema automatische back-up
+Backup & Restore	Back-up en herstel
+Feedback	Feedback
+Project	Project
+Bugs, ideas and questions	Bugs, ideeën en vragen
+Copy device info	Apparaatinfo kopiëren
+App version, Android version, device and player, to paste into a report	Appversie, Android-versie, apparaat en speler, om in een melding te plakken
+Device info copied	Apparaatinfo gekopieerd
+Source Code	Broncode
+Open on CodeFloe	Openen op CodeFloe
+Report an Issue	Probleem melden
+Libre software (GPLv3+), developed on CodeFloe	Vrije software (GPLv3+), ontwikkeld op CodeFloe
+Local Data	Lokale gegevens
+Cache size	Cachegrootte
+Clear library	Bibliotheek wissen
+Storage used	Gebruikte opslag
+Storage	Opslag
+Network	Netwerk
+Delete finished downloads	Voltooide downloads verwijderen
+Downloads at the same time	Gelijktijdige downloads
+Open downloads	Downloads openen
+Browse Marketplace	Marktplaats bekijken
+Uploaded Kodi ZIP Add-ons	Geüploade Kodi-ZIP-add-ons
+Web sources	Webbronnen
+Add web source	Webbron toevoegen
+CloudStream plugins	CloudStream-plugins
+Repositories	Repository's
+Plugins	Plugins
+Mode	Modus
+Latest	Nieuwste
+Streaming server	Streamingserver
+Streaming HTTPS endpoint	HTTPS-endpoint voor streaming
+Torrent profile	Torrentprofiel
+Transcode profile	Transcodeerprofiel
+Custom max connections	Aangepast max. aantal verbindingen
+Public torrent-index search	Zoeken in openbare torrentindex
+Prepare torrents on hover / focus	Torrents voorbereiden bij hover / focus
+Video & HDR Pipeline	Video- en HDR-pijplijn
+HDR Negotiation Policy	HDR-onderhandelingsbeleid
+Android Backend	Android-backend
+UPSCALING & GLSL SHADERS	UPSCALING EN GLSL-SHADERS
+Official free sources	Officiële gratis bronnen
+Favourite channels	Favoriete zenders
+Channels by country	Zenders per land
+Channels by category	Zenders per categorie
+YouTube quality	YouTube-kwaliteit
+YouTube page & SponsorBlock	YouTube-pagina en SponsorBlock
+Connect to your server	Verbinden met je server
+Server options	Serveropties
+Connected	Verbonden
+Reconnect	Opnieuw verbinden
+Test connection	Verbinding testen
+Scrobble while watching	Scrobbelen tijdens het kijken
+Sync Trakt now	Trakt nu synchroniseren
+Watchlist ↔ Library	Kijklijst ↔ Bibliotheek
+Up next on Home	Hierna op Home
+Trakt isn't set up	Trakt is niet ingesteld
+Signed in	Aangemeld
+Signed in as	Aangemeld als
+Sign in on another device	Aanmelden op een ander apparaat
+Use your own Trakt API app	Je eigen Trakt API-app gebruiken
+Release alerts	Releasemeldingen
+Release notifications	Releasemeldingen
+Push notifier (UnifiedPush)	Pushmelder (UnifiedPush)
+Notifier	Melder
+Distributor	Distributor
+UnifiedPush endpoint	UnifiedPush-endpoint
+Send test notification	Testmelding versturen
+Notifications are blocked	Meldingen zijn geblokkeerd
+Reset metadata overrides	Metadata-aanpassingen resetten
+Results per language	Resultaten per taal
+Delete custom theme	Eigen thema verwijderen
+Cloud sync	Cloudsynchronisatie
+Profile	Profiel
+Name	Naam
+Colour	Kleur
+CosmiStream for Android	CosmiStream voor Android
+Profiles, library and settings stay on this device. Nothing is uploaded.	Profielen, bibliotheek en instellingen blijven op dit apparaat. Er wordt niets geüpload.
+Pick background, surface and accent colors	Kies achtergrond-, vlak- en accentkleuren
+Install Stremio & Kodi add-ons from official & community catalogs	Installeer Stremio- en Kodi-add-ons uit officiële en community-catalogi
+Channels and M3U playlist	Zenders en M3U-afspeellijst
+Any https:// site you trust	Elke https://-site die je vertrouwt
+Photo, name and colour	Foto, naam en kleur
+Pick another profile on this device	Kies een ander profiel op dit apparaat
+Open categories & streams inside CosmiStream	Categorieën en streams openen in CosmiStream
+Open file	Bestand openen
+Open video file	Videobestand openen
+Recent files	Recente bestanden
+Nothing here yet	Hier is nog niets
+No results	Geen resultaten
+Clear	Wissen
+Reset	Resetten
+Delete	Verwijderen
+Remove	Verwijderen
+Add	Toevoegen
+Edit	Bewerken
+Create	Aanmaken
+Browse	Bladeren
+Disconnect	Verbinding verbreken
+Sign in	Aanmelden
+Sign out	Afmelden
+Sync now	Nu synchroniseren
+Sync all now	Alles nu synchroniseren
+Sync Status	Synchronisatiestatus
+FOSS & Self-Hosted Trackers	FOSS- en zelfgehoste trackers
+Cloud Trackers	Cloudtrackers
+Who's watching?	Wie kijkt er?
+Add profile	Profiel toevoegen
+Edit profile	Profiel bewerken
+Switch profile	Profiel wisselen
+Manage profiles	Profielen beheren
+Choose photo	Foto kiezen
+Add photo	Foto toevoegen
+Change photo	Foto wijzigen
+Built-in pictures	Ingebouwde afbeeldingen
+Playback	Afspelen
+Player engine	Spelerengine
+Surround sound	Surround sound
+Hardware-accelerated decoding	Hardwareversnelde decodering
+Pause playback when minimized	Afspelen pauzeren bij minimaliseren
+Skip Segments	Segmenten overslaan
+Skip Intro	Intro overslaan
+Skip Recap	Samenvatting overslaan
+Skip Credits	Aftiteling overslaan
+Next Episode	Volgende aflevering
+Auto-play Next Episode	Volgende aflevering automatisch afspelen
+Up Next Countdown	Aftellen naar volgende
+Audio track	Audiospoor
+Video track	Videospoor
+Playback speed	Afspeelsnelheid
+Picture	Beeld
+Off	Uit
+Add subtitle file…	Ondertitelbestand toevoegen…
+Add subtitle file	Ondertitelbestand toevoegen
+Preferred languages	Voorkeurstalen
+Providers	Providers
+Presentation	Presentatie
+Artwork	Artwork
+Sync	Synchronisatie
+Ratings	Beoordelingen
+Version & Updates	Versie en updates
+Check for Updates	Controleren op updates
+Theme presets	Themavoorinstellingen
+Custom	Aangepast
+Create custom theme	Eigen thema maken
+Upload Kodi ZIP add-on	Kodi-ZIP-add-on uploaden
+Upload M3U	M3U uploaden
+Upload XMLTV	XMLTV uploaden
+Export Backup	Back-up exporteren
+Import subscriptions	Abonnementen importeren
+Export subscriptions	Abonnementen exporteren
+Up	Omhoog
+Folder	Map
+New folder	Nieuwe map
+New folder name	Naam nieuwe map
+Filter files…	Bestanden filteren…
+Filtered	Gefilterd
+All files	Alle bestanden
+File name	Bestandsnaam
+No files found	Geen bestanden gevonden
+No matching files found here	Hier zijn geen passende bestanden gevonden
+Device Videos	Video's op apparaat
+Device Photos	Foto's op apparaat
+Device Downloads	Downloads op apparaat
+App Files	App-bestanden
+Backups	Back-ups
+Pictures	Afbeeldingen
+Internal Storage	Interne opslag
+USB / SD	USB / SD
+App Private	Privé voor app
+Can't go higher	Hoger kan niet
+Couldn't create folder	Kan map niet aanmaken
+Choose a folder first	Kies eerst een map
+This folder is read-only. Pick App Files or Downloads.	Deze map is alleen-lezen. Kies App-bestanden of Downloads.
+Cannot read this folder on this Android version. Try App Files, USB storage, or Device Media.	Kan deze map niet lezen op deze Android-versie. Probeer App-bestanden, USB-opslag of Apparaatmedia.
+That source didn't play — trying another…	Die bron speelde niet af — een andere proberen…
+Theme Studio	Theme Studio
+Craft a custom CosmiStream palette with live preview and contrast verification	Stel een eigen CosmiStream-palet samen met live voorbeeld en contrastcontrole
+Theme Studio: live preview, starter palettes, contrast check & JSON import	Theme Studio: live voorbeeld, startpaletten, contrastcontrole en JSON-import
+Edit custom theme	Eigen thema bewerken
+Open a custom theme in the Theme Studio	Een eigen thema openen in de Theme Studio
+Background	Achtergrond
+Sidebar	Zijbalk
+Card Surface	Kaartvlak
+Text Color	Tekstkleur
+Muted text	Gedempte tekst
+Primary Accent	Primair accent
+Secondary Accent	Secundair accent
+Main app canvas backdrop	Achtergrond van het hoofdscherm
+Navigation rail & side drawers	Navigatiebalk en zijpanelen
+Cards, settings rows & popups	Kaarten, instellingsrijen en pop-ups
+Primary headings & body typography	Koppen en hoofdtekst
+Captions, metadata & secondary labels	Bijschriften, metadata en secundaire labels
+Primary buttons, active badges & glow	Primaire knoppen, actieve badges en gloed
+Secondary tags, gradients & highlights	Secundaire tags, verlopen en markeringen
+My Cosmic Theme	Mijn kosmische thema
+Theme name (e.g. Sunset Gold)	Themanaam (bijv. Zonsondergang goud)
+Theme Name	Themanaam
+Colours	Kleuren
+Live Preview	Live voorbeeld
+Contrast %.1f:1 · %s	Contrast %.1f:1 · %s
+Low	Laag
+Auto-Fix Text Contrast	Tekstcontrast automatisch herstellen
+Randomize	Willekeurig
+Starter Palettes	Startpaletten
+Import JSON	JSON importeren
+Export JSON	JSON exporteren
+Reset to Active	Terug naar actief
+Save & Apply Theme	Thema opslaan en toepassen
+▶  Play	▶  Afspelen
++ Library	+ Bibliotheek
+Please enter a theme name.	Voer een themanaam in.
+Invalid hex color	Ongeldige hexkleur
+Invalid theme JSON	Ongeldige thema-JSON
+JSON must include name, backgroundHex, surfaceHex, and accentHex.	JSON moet name, backgroundHex, surfaceHex en accentHex bevatten.
+Paste JSON	JSON plakken
+Choose JSON file	JSON-bestand kiezen
+Could not read file	Kan bestand niet lezen
+Theme imported — review and save	Thema geïmporteerd — controleer en sla op
+Paste theme JSON here	Plak hier de thema-JSON
+Paste Theme JSON to Import	Plak thema-JSON om te importeren
+Import	Importeren
+No app can share this	Geen app kan dit delen
+Copy	Kopiëren
+Copied	Gekopieerd
+Apply	Toepassen
+Hue	Tint
+Saturation	Verzadiging
+Brightness	Helderheid
+Hex colour	Hexkleur
+Quick picks	Snelkeuzes
+Create Profile	Profiel aanmaken
+Personalize a local profile with its own library, watch history and avatar	Personaliseer een lokaal profiel met een eigen bibliotheek, kijkgeschiedenis en avatar
+Customize your profile identity, avatar picture and accent colour	Pas je profielidentiteit, avatarafbeelding en accentkleur aan
+New Profile	Nieuw profiel
+Upload Photo…	Foto uploaden…
+Remove Photo	Foto verwijderen
+Profile Name	Profielnaam
+Profile name	Profielnaam
+Built-in Avatars	Ingebouwde avatars
+Cinema	Bioscoop
+Cosmic	Kosmisch
+Accent Colour	Accentkleur
+Used for the avatar ring, your name and the initial when there's no photo	Gebruikt voor de avatarring, je naam en de initiaal als er geen foto is
+Pick any custom colour	Kies een eigen kleur
+Pick Profile Colour	Profielkleur kiezen
+Save Changes	Wijzigingen opslaan
+Delete profile	Profiel verwijderen
+At least one profile must remain	Er moet minstens één profiel overblijven
+Language, TMDB key and overrides	Taal, TMDB-sleutel en aanpassingen
+Metadata language, TMDB key and per-title overrides	Metadatataal, TMDB-sleutel en aanpassingen per titel
+Documentaries	Documentaires
+Cartoons	Tekenfilms
+Free documentaries from IHavenoTV · plays in CosmiStream	Gratis documentaires van IHavenoTV · speelt af in CosmiStream
+Classic cartoons from SuperCartoons · plays in CosmiStream	Klassieke tekenfilms van SuperCartoons · speelt af in CosmiStream
+Free documentaries from IHavenoTV: science, nature, history…	Gratis documentaires van IHavenoTV: wetenschap, natuur, geschiedenis…
+Classic cartoons from SuperCartoons: Looney Tunes, Popeye, Tom and Jerry…	Klassieke tekenfilms van SuperCartoons: Looney Tunes, Popeye, Tom en Jerry…
+Search documentaries	Documentaires zoeken
+Search cartoons	Tekenfilms zoeken
+Recommended	Aanbevolen
+Newest	Nieuwste
+Characters	Personages
+Preparing	Voorbereiden
+Couldn't play	Kan niet afspelen
+Load more	Meer laden
+Show more streams	Meer streams tonen
+App icon changed. The TV's home screen shows the new tile after the TV restarts.	App-pictogram gewijzigd. Het startscherm van de tv toont de nieuwe tegel na een herstart van de tv.
+Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears.	Launcherpictogram bijgewerkt. Dit kan enkele seconden duren; voeg een snelkoppeling op het startscherm opnieuw toe als die verdwijnt.
+All genres	Alle genres
+All types	Alle typen
+Opening…	Openen…
+Skipped	Overgeslagen
+Series and films	Series en films
+Animated series and films	Animatieseries en -films
+Plays, opera & ballet	Toneel, opera en ballet
+No ads · SponsorBlock	Geen advertenties · SponsorBlock
+Loading more…	Meer laden…
+Couldn't load more:	Kan niet meer laden:
+Couldn't load this page:	Kan deze pagina niet laden:
+Nothing here yet.	Hier is nog niets.
+Nothing found	Niets gevonden
+Try other words.	Probeer andere woorden.
+1 title	1 titel
+Astronomy	Sterrenkunde
+Brain	Brein
+Creativity	Creativiteit
+Design	Design
+Economics	Economie
+Environment	Milieu
+Health	Gezondheid
+Lifehack	Lifehack
+Math	Wiskunde
+Music	Muziek
+Nature	Natuur
+People	Mensen
+Physics	Natuurkunde
+Science	Wetenschap
+Technology	Technologie
+Travel	Reizen
+Add to Library	Toevoegen aan bibliotheek
+Remove from Library	Verwijderen uit bibliotheek
+Added to Library	Toegevoegd aan bibliotheek
+Removed from Library	Verwijderd uit bibliotheek
+Remove from history	Verwijderen uit geschiedenis
+Open series	Serie openen
+Saved	Opgeslagen
+More	Meer
+Details & sources	Details en bronnen
+Pick another source from Details & sources.	Kies een andere bron via Details en bronnen.
+Site	Site
+Play on	Afspelen op
+Theater	Theater
+Original	Origineel
+Stage productions	Toneelproducties
+Plays on film	Toneelstukken op film
+Radio	Radio
+Live radio stations worldwide · keeps playing in the background	Liveradiozenders wereldwijd · blijft op de achtergrond spelen
+Search stations	Zenders zoeken
+Recently played	Onlangs afgespeeld
+Top	Top
+Country	Land
+LIVE	LIVE
+PAUSED	GEPAUZEERD
+Connecting…	Verbinden…
+Sleep	Slaaptimer
+Sleep: off	Slaaptimer: uit
+Volume	Volume
+Add to favourites	Toevoegen aan favorieten
+Remove from favourites	Verwijderen uit favorieten
+Added to favourites	Toegevoegd aan favorieten
+Removed from favourites	Verwijderd uit favorieten
+Couldn't reach Radio Browser:	Kan Radio Browser niet bereiken:
+No stations found.	Geen zenders gevonden.
+Stations you play show up here.	Zenders die je afspeelt verschijnen hier.
+Long-press a station (or tap ★ in the player) to keep it here.	Houd een zender lang ingedrukt (of tik op ★ in de speler) om hem hier te bewaren.
+The station stopped streaming.	De zender is gestopt met uitzenden.
+Couldn't play this station: 	Kan deze zender niet afspelen: 
+Talk	Praat
+Jazz	Jazz
+Classical	Klassiek
+Dance	Dance
+Hits	Hits
+Electronic	Elektronisch
+Folk	Folk
+Oldies	Oldies
+Sports	Sport
+Kids	Kinderen
+Religious	Religieus
+Films of plays by Shakespeare, Chekhov, Ibsen, Miller…	Verfilmde toneelstukken van Shakespeare, Tsjechov, Ibsen, Miller…
+Saved stage productions	Opgeslagen toneelproducties
+Full-length uploads	Volledige uploads
+Shakespeare on stage	Shakespeare op het toneel
+Royal Opera & Ballet	Royal Opera & Ballet
+Filmed stage productions, plus full plays, musicals, opera & ballet uploads · YouTube, Dailymotion, Odysee	Gefilmde toneelproducties, plus volledige toneelstukken, musicals, opera- en balletuploads · YouTube, Dailymotion, Odysee
+Popular films	Populaire films
+Animated series	Animatieseries
+Animated films	Animatiefilms
+Popular documentary series	Populaire documentaireseries
+Popular animated series	Populaire animatieseries
+Free	Gratis
+Documentary series and films · every source, including IHavenoTV	Documentaireseries en -films · alle bronnen, inclusief IHavenoTV
+Animated series and films · every source, including SuperCartoons	Animatieseries en -films · alle bronnen, inclusief SuperCartoons
+Checking your Library & history for genres…	Je bibliotheek en geschiedenis doorzoeken op genres…
+No documentaries yet. Watch one (any source) or long-press → Add to Library on the Documentaries screen.	Nog geen documentaires. Bekijk er een (welke bron dan ook) of houd lang ingedrukt → Toevoegen aan bibliotheek op het scherm Documentaires.
+No cartoons yet. Watch one (any source) or long-press → Add to Library on the Cartoons screen.	Nog geen tekenfilms. Bekijk er een (welke bron dan ook) of houd lang ingedrukt → Toevoegen aan bibliotheek op het scherm Tekenfilms.
+Videos	Video's
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	Volledige toneelstukken, musicals, opera en ballet · YouTube, Dailymotion, Odysee
+Search plays & performances	Toneelstukken en voorstellingen zoeken
+Searching…	Zoeken…
+No full-length performances found for	Geen volledige voorstellingen gevonden voor
+No videos found for	Geen video's gevonden voor
+Stage plays	Toneelstukken
+Musicals	Musicals
+Opera	Opera
+Ballet	Ballet
+Comedy	Komedie
+Kids' theater	Kindertheater
+Video-site sources	Bronnen van videosites
+Also search Dailymotion, Odysee, Bilibili and Mail.ru for full uploads of the title (shown as their own sources).	Zoek ook op Dailymotion, Odysee, Bilibili en Mail.ru naar volledige uploads van de titel (getoond als eigen bronnen).
+Type a search, or browse the whole catalog.	Typ een zoekopdracht of blader door de hele catalogus.
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	Typ een zoekopdracht om video's te vinden op YouTube, Dailymotion, Odysee, Bilibili en Mail.ru.
+Plays you play or add with a long press show up here.	Toneelstukken die je afspeelt of met lang indrukken toevoegt, verschijnen hier.
+Documentaries you play or add with a long press show up here.	Documentaires die je afspeelt of met lang indrukken toevoegt, verschijnen hier.
+Cartoons you play or add with a long press show up here.	Tekenfilms die je afspeelt of met lang indrukken toevoegt, verschijnen hier.
+(F-Droid or Play Store), then come back here.	(F-Droid of Play Store) en kom dan hier terug.
+A download finished or failed	Een download is voltooid of mislukt
+A new episode is out	Er is een nieuwe aflevering uit
+A newer release is available	Er is een nieuwere release beschikbaar
+AMD CAS Sharpen (Balanced)	AMD CAS-verscherping (gebalanceerd)
+AMD CAS Sharpen (Strong)	AMD CAS-verscherping (sterk)
+API app changed: sign in again.	API-app gewijzigd: meld je opnieuw aan.
+API key is required	API-sleutel is vereist
+APK exceeded size limit	APK overschreed de groottelimiet
+Accept	Accepteren
+Access Token (or leave blank to use PIN)	Toegangstoken (of leeg laten om een pincode te gebruiken)
+Access denied by the Jellyfin server	Toegang geweigerd door de Jellyfin-server
+Access token	Toegangstoken
+Acting	Acteren
+Action	Actie
+Active	Actief
+Add CloudStream repositories and install .cs3 plugins; their streams play on Details	Voeg CloudStream-repository's toe en installeer .cs3-plugins; hun streams spelen af in Details
+Add a CloudStream repository above to see its plugins. Installed plugins 	Voeg hierboven een CloudStream-repository toe om de plugins te zien. Geïnstalleerde plugins
+Add language	Taal toevoegen
+Add repositories & install .cs3 plugins	Repository's toevoegen en .cs3-plugins installeren
+Add streaming server URL	URL van streamingserver toevoegen
+Add-on	Add-on
+Add-ons run code	Add-ons voeren code uit
+Add-ons run code inside CosmiStream and can access your accounts. 	Add-ons voeren code uit binnen CosmiStream en hebben toegang tot je accounts. 
+Add-ons, web sources and Live TV	Add-ons, webbronnen en Live TV
+Added to Downloads	Toegevoegd aan Downloads
+Adding CloudStream repository…	CloudStream-repository toevoegen…
+Albums	Albums
+Alien	Alien
+All files access	Toegang tot alle bestanden
+Allow App Installs	App-installaties toestaan
+Allow notifications first (Android settings → Apps → CosmiStream → Notifications).	Sta eerst meldingen toe (Android-instellingen → Apps → CosmiStream → Meldingen).
+Allow notifications for CosmiStream in Android settings	Sta meldingen voor CosmiStream toe in de Android-instellingen
+Already in Downloads	Staat al in Downloads
+Already in Movies	Staat al in Films
+Animation	Animatie
+Anime4K Mode A (Fast)	Anime4K modus A (snel)
+Anime4K Mode A (HQ)	Anime4K modus A (HQ)
+Anime4K Mode B (Fast)	Anime4K modus B (snel)
+Anime4K Mode B (HQ)	Anime4K modus B (HQ)
+Anime4K Mode C (Fast)	Anime4K modus C (snel)
+Anime4K Mode C (HQ)	Anime4K modus C (HQ)
+Any network	Elk netwerk
+Application Token	Applicatietoken
+Application Token is required	Applicatietoken is vereist
+Approve CosmiStream in the browser; you'll come back here automatically.	Keur CosmiStream goed in de browser; je komt hier automatisch terug.
+Apr	apr
+Arc Reactor	Arc Reactor
+Arm Auto-Join	Automatisch deelnemen inschakelen
+Art	Kunst
+ArtCNN C4F32 DS neural upscaler with built-in compression cleanup and detail recovery.	ArtCNN C4F32 DS neurale upscaler met ingebouwde compressie-opschoning en detailherstel.
+ArtCNN Denoise + Sharpen (HQ)	ArtCNN ruisonderdrukking + verscherping (HQ)
+ArtCNN Neural (Fast)	ArtCNN neuraal (snel)
+Artists	Artiesten
+Astronaut	Astronaut
+Audio	Audio
+Audio only	Alleen audio
+Audio · M4A (AAC)	Audio · M4A (AAC)
+Audio · MP3	Audio · MP3
+Audio · Opus	Audio · Opus
+Aug	aug
+Auto (original)	Auto (origineel)
+Auto layout	Automatische indeling
+Auto · 	Auto · 
+Auto-backup	Automatische back-up
+Auto-load online subtitles	Online ondertitels automatisch laden
+Automatically pause video when CosmiStream goes to the background	Video automatisch pauzeren als CosmiStream naar de achtergrond gaat
+Autoplay	Automatisch afspelen
+Autoplay: 	Automatisch afspelen: 
+Back 10 seconds	10 seconden terug
+Back to CosmiStream	Terug naar CosmiStream
+Back to Live	Terug naar live
+Background playback	Afspelen op de achtergrond
+Backup exported successfully	Back-up succesvol geëxporteerd
+Backup restored	Back-up hersteld
+Bad	Slecht
+Behavior when end credits begin	Gedrag bij het begin van de aftiteling
+Behavior when entering a previously-on recap	Gedrag bij het begin van een samenvatting van eerdere afleveringen
+Behavior when entering an episode intro	Gedrag bij het begin van de intro van een aflevering
+Best video	Beste video
+Black hole	Zwart gat
+Blocked by OS Exploit Protection (Dynamic Code Loading via storage). 	Geblokkeerd door de exploitbeveiliging van het besturingssysteem (dynamisch code laden vanuit opslag). 
+Brazil · 	Brazilië · 
+Browse & install community add-ons	Community-add-ons bekijken en installeren
+Browse and switch channels	Zenders bekijken en wisselen
+Built-in (VLC)	Ingebouwd (VLC)
+Built-in (mpv)	Ingebouwd (mpv)
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide 	Ingebouwde Stremio-ondertitel-add-on (geen account nodig). Geïnstalleerde add-ons die ondertitels leveren 
+Bypass	Omzeilen
+Camera	Camera
+Can't play this stream	Kan deze stream niet afspelen
+Can't reach Cinemeta	Kan Cinemeta niet bereiken
+Can't reach Jellyfin	Kan Jellyfin niet bereiken
+Cancel download	Download annuleren
+Cancel download?	Download annuleren?
+Cancelled	Geannuleerd
+Cancelling…	Annuleren…
+Captions	Ondertitels
+Cartoon	Tekenfilm
+Casting to …	Casten naar …
+Catalog partly loaded	Catalogus deels geladen
+Categories	Categorieën
+Category	Categorie
+Channel	Zender
+Channels	Zenders
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. 	Zenders zijn openbaar beschikbare streams, geïndexeerd door iptv-org; ze spelen rechtstreeks af van de omroep. 
+Channels iptv-org marks as region-locked or not always on air	Zenders die iptv-org markeert als regiogebonden of niet altijd in de lucht
+Chapters	Hoofdstukken
+Check on startup	Controleren bij opstarten
+Check that the server is reachable and the sign-in still works	Controleer of de server bereikbaar is en het aanmelden nog werkt
+Checked against CodeFloe releases	Gecontroleerd tegen CodeFloe-releases
+Checking files…	Bestanden controleren…
+Checking followed titles…	Gevolgde titels controleren…
+Chinese (Traditional)	Chinees (traditioneel)
+Chinese (bilingual)	Chinees (tweetalig)
+Choose	Kiezen
+Choose a profile	Kies een profiel
+Choose option	Optie kiezen
+Choose quality / server	Kies kwaliteit / server
+Cinemeta has no details for this title	Cinemeta heeft geen details voor deze titel
+Cinemeta lists no episodes for this series yet.	Cinemeta vermeldt nog geen afleveringen voor deze serie.
+Cinemeta only knows titles by IMDb id	Cinemeta kent titels alleen via hun IMDb-id
+Cinemeta returned an empty catalog	Cinemeta gaf een lege catalogus terug
+Clear EPG	EPG wissen
+Clear library?	Bibliotheek wissen?
+Clear recent files?	Recente bestanden wissen?
+Clear search	Zoekopdracht wissen
+Clear watch history	Kijkgeschiedenis wissen
+Cleared	Gewist
+Client ID and Access Token are required	Client-ID en toegangstoken zijn verplicht
+Closed	Gesloten
+CloudStream plugins (downloaded again)	CloudStream-plugins (opnieuw gedownload)
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside 	CloudStream-plugins en Kodi-add-ons zijn programma's van derden. Ze draaien binnen 
+Code from Trakt	Code van Trakt
+Comet	Comet
+Commentary	Commentaar
+Compact mobile navigation bar (Auto switches to TV rail on Android TV)	Compacte navigatiebalk voor mobiel (Auto schakelt op Android TV naar de tv-zijbalk)
+Compressed repository XML exceeds size limit	Gecomprimeerde repository-XML overschrijdt de maximale grootte
+Configured	Ingesteld
+Connect / Get PIN	Verbinden / PIN ophalen
+Connect a tracker below first	Koppel eerst hieronder een tracker
+Connect anyway	Toch verbinden
+Connecting to Pluto TV…	Verbinden met Pluto TV…
+Connection closed by server	Verbinding verbroken door server
+Connection failed	Verbinding mislukt
+Contacting the notifier…	Contact opnemen met de notifier…
+Continue	Doorgaan
+Continue anyway	Toch doorgaan
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Contrastadaptieve verscherping die op 1:1 native 1080p/4K werkt zonder halo's.
+Converting…	Converteren…
+Copied UnifiedPush endpoint	UnifiedPush-endpoint gekopieerd
+Copy Invite	Uitnodiging kopiëren
+CosmiStream device info	CosmiStream-apparaatinfo
+CosmiStream stops scrobbling and syncing, and forgets the synced watch history on this device.	CosmiStream stopt met scrobbelen en synchroniseren en vergeet de gesynchroniseerde kijkgeschiedenis op dit apparaat.
+CosmiStream test notification	CosmiStream-testmelding
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream gebruikt Trakt, maar wordt niet door Trakt onderschreven of gecertificeerd.
+Costume & Make-Up	Kostuum & make-up
+Could not finalize downloaded APK	Kan de gedownloade APK niet afronden
+Could not open Android package installer.	Kan het Android-installatieprogramma niet openen.
+Could not open destination file	Kan doelbestand niet openen
+Couldn't connect to the notifier	Kan geen verbinding maken met de notifier
+Couldn't connect. Is the server running and reachable from this device?	Kan geen verbinding maken. Draait de server en is hij bereikbaar vanaf dit apparaat?
+Couldn't create the file in Movies	Kan het bestand niet aanmaken in Movies
+Couldn't find that server	Kan die server niet vinden
+Couldn't load that subtitle file	Kan dat ondertitelbestand niet laden
+Couldn't load your Jellyfin library	Kan je Jellyfin-bibliotheek niet laden
+Couldn't move the file	Kan het bestand niet verplaatsen
+Couldn't open the selected file	Kan het geselecteerde bestand niet openen
+Couldn't open the stream	Kan de stream niet openen
+Couldn't reach Cinemeta	Kan Cinemeta niet bereiken
+Couldn't reach the server. Is this device on the same network?	Kan de server niet bereiken. Zit dit apparaat op hetzelfde netwerk?
+Couldn't reach: 	Niet bereikbaar: 
+Couldn't read that M3U file	Kan dat M3U-bestand niet lezen
+Couldn't read that image	Kan die afbeelding niet lezen
+Couldn't read the video from Streamtape (removed, or the page changed).	Kan de video van Streamtape niet lezen (verwijderd, of de pagina is gewijzigd).
+Couldn't save the book on this device	Kan het boek niet opslaan op dit apparaat
+Couldn't save the file	Kan het bestand niet opslaan
+Couldn't save the file on this device	Kan het bestand niet opslaan op dit apparaat
+Couldn't save the subtitle	Kan de ondertitel niet opslaan
+Couldn't share the file with a reader app	Kan het bestand niet delen met een lezer-app
+Couldn't start the download service	Kan de downloadservice niet starten
+Couldn't start the foreground service	Kan de voorgrondservice niet starten
+Couldn't start the torrent	Kan de torrent niet starten
+Countries	Landen
+Creator	Maker
+Crew	Crew
+Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent.	Door de community aangeleverde segmenten van sponsor.ajay.app. Alleen een hashvoorvoegsel van 4 tekens van de video-id wordt verstuurd.
+Custom HTTPS source	Eigen HTTPS-bron
+Custom Scrobble Webhook	Eigen scrobble-webhook
+Custom Scrobble Webhook · FOSS / Self-Hosted	Eigen scrobble-webhook · FOSS / zelf gehost
+Custom add-on	Eigen add-on
+Daily	Dagelijks
+Data-only catalog, metadata, stream & subtitle bridge.	Brug voor alleen data: catalogus, metadata, streams en ondertitels.
+Dec	dec
+Decode / hardware pipeline override for incompatible or high-bitrate streams	Decodeer-/hardwarepipeline overschrijven voor incompatibele of streams met hoge bitrate
+Default	Standaard
+Default quality	Standaardkwaliteit
+Delete download?	Download verwijderen?
+Delete finished downloads?	Voltooide downloads verwijderen?
+Digital Rain	Digitale regen
+Direct play	Direct afspelen
+Directing	Regie
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL-upscaleshaders uitschakelen en standaard MPV-schaling gebruiken.
+Disabled	Uitgeschakeld
+Disconnect Trakt?	Trakt ontkoppelen?
+Disconnect from Jellyfin?	Verbinding met Jellyfin verbreken?
+Disconnect the notifier?	Notifier ontkoppelen?
+Disconnected	Ontkoppeld
+Disconnected from Jellyfin	Verbinding met Jellyfin verbroken
+Display Name	Weergavenaam
+Display name	Weergavenaam
+Distributor connected · registering with the notifier…	Distributor verbonden · registreren bij de notifier…
+Distributor found	Distributor gevonden
+Documentary	Documentaire
+Don't put a username in the server address	Zet geen gebruikersnaam in het serveradres
+Don't show again	Niet meer tonen
+Done editing	Klaar met bewerken
+Download	Downloaden
+Download error	Downloadfout
+Download failed	Download mislukt
+Download not found	Download niet gevonden
+Download with yt-dlp	Downloaden met yt-dlp
+Downloaded	Gedownload
+Downloaded update does not match the release SHA-256 checksum; it was discarded.	De gedownloade update komt niet overeen met de SHA-256-controlesom van de release; hij is verwijderd.
+Downloading	Downloaden
+Downloading from your Jellyfin server…	Downloaden van je Jellyfin-server…
+Downloads (yt-dlp)	Downloads (yt-dlp)
+Downloads are kept in the app's own folder; uninstalling the app deletes them. 	Downloads worden in de eigen map van de app bewaard; bij het verwijderen van de app worden ze gewist. 
+Downloads the matching APK for this device over HTTPS and launches Android's installer automatically.	Downloadt de passende APK voor dit apparaat via HTTPS en start automatisch het Android-installatieprogramma.
+Download…	Downloaden…
+EPG download exceeds 512 MB	EPG-download is groter dan 512 MB
+Edit profiles	Profielen bewerken
+Editing	Montage
+Embed chapters	Hoofdstukken insluiten
+Embed subtitles	Ondertitels insluiten
+Embed thumbnail	Miniatuur insluiten
+Embedding…	Insluiten…
+Endcards / credits	Eindschermen / aftiteling
+English	Engels
+Enter a Simkl Client ID first	Voer eerst een Simkl Client-ID in
+Enter a room name	Voer een kamernaam in
+Enter a valid Letterboxd username	Voer een geldige Letterboxd-gebruikersnaam in
+Enter a valid Watcharr URL	Voer een geldige Watcharr-URL in
+Enter a valid Yamtrack Jellyfin webhook URL	Voer een geldige Yamtrack Jellyfin-webhook-URL in
+Enter a valid server URL	Voer een geldige server-URL in
+Enter a valid webhook URL	Voer een geldige webhook-URL in
+Enter the IMDb id (from the title's imdb.com address). For an episode add season and episode numbers.	Voer de IMDb-id in (uit het imdb.com-adres van de titel). Voeg voor een aflevering seizoens- en afleveringsnummer toe.
+Enter the notifier's access token	Voer het toegangstoken van de notifier in
+Enter username + password, or a JWT token	Voer gebruikersnaam + wachtwoord in, of een JWT-token
+Enter your Simkl Client ID (from simkl.com/settings/developer/new) to sign in with a PIN, or paste an Access Token.	Voer je Simkl Client-ID in (via simkl.com/settings/developer/new) om met een PIN aan te melden, of plak een toegangstoken.
+Enter your notifier's address and access token, then CosmiStream registers with the distributor above. 	Voer het adres en toegangstoken van je notifier in; daarna registreert CosmiStream zich bij de distributor hierboven. 
+Ep. watched	Afl. bekeken
+Excellent	Uitstekend
+Export	Exporteren
+Export failed	Exporteren mislukt
+Export profiles, library, themes, add-ons and settings to JSON	Profielen, bibliotheek, thema's, add-ons en instellingen exporteren naar JSON
+External	Extern
+FSRCNNX x2 (Fast)	FSRCNNX x2 (snel)
+FSRCNNX x2 + CAS Sharpen	FSRCNNX x2 + CAS-verscherping
+Failed to load repository	Repository laden mislukt
+Fair	Redelijk
+Fantasy	Fantasy
+Fast	Snel
+Favourite	Favoriet
+Favourites	Favorieten
+Feb	feb
+Fetch the newest yt-dlp release (YouTube changes often)	Haal de nieuwste yt-dlp-release op (YouTube verandert vaak)
+Fetch the server key again and re-register this device	Serversleutel opnieuw ophalen en dit apparaat opnieuw registreren
+Files already moved to Movies stay there.	Bestanden die al naar Movies zijn verplaatst, blijven daar.
+Filler tangent	Opvulling / zijpad
+Filter add-ons…	Add-ons filteren…
+Find online subtitles	Online ondertitels zoeken
+Find where to stream your favourite movies and shows.	Ontdek waar je je favoriete films en series kunt streamen.
+Find your personal API key at mdblist.com/preferences.	Je persoonlijke API-sleutel vind je op mdblist.com/preferences.
+Finding peers…	Peers zoeken…
+Finished downloads	Voltooide downloads
+First check within the hour	Eerste controle binnen het uur
+Fit	Passend
+Followed movies coming out or out now	Gevolgde films die binnenkort of nu uitkomen
+Forced	Geforceerd
+Forward 10 seconds	10 seconden vooruit
+Free channels	Gratis kanalen
+Free, ad-supported channels where Pluto TV is available	Gratis kanalen met reclame waar Pluto TV beschikbaar is
+From Library · new episodes	Uit bibliotheek · nieuwe afleveringen
+Full episodes / films the rights holder uploads to a verified channel	Volledige afleveringen / films die de rechthebbende op een geverifieerd kanaal uploadt
+Galaxy	Melkweg
+Gaming	Gaming
+Geo-blocked	Geoblokkeerd
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites	Omzeilt blokkering op hostnaam (SNI) door de provider, die verbindingen met sommige streamingsites verbreekt
+Go to channel	Naar kanaal
+Good	Goed
+Grant access	Toegang verlenen
+Great	Geweldig
+Hardware (MediaCodec)	Hardware (MediaCodec)
+Hide geo-blocked & not 24/7	Geoblokkeerd & niet 24/7 verbergen
+Hide what I'm watching	Verbergen wat ik kijk
+High-quality Mode A restoration and upscaling for flagship GPUs.	Hoogwaardige Mode A-restauratie en upscaling voor topklasse-GPU's.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1).	Hoogwaardige neurale 2x-luma-upscaler (FSRCNNX 16-0-4-1).
+High-quality soft restoration for clean anime sources.	Hoogwaardige zachte restauratie voor schone animebronnen.
+High-quality upscale + denoise chain for noisy anime sources.	Hoogwaardige upscale- + ruisonderdrukkingsketen voor ruisige animebronnen.
+Highest resolution to play	Hoogste resolutie om af te spelen
+How often automatic local backups run	Hoe vaak automatische lokale back-ups worden gemaakt
+I approved it	Ik heb het goedgekeurd
+I understand	Ik begrijp het
+IHavenoTV has no player for this title.	IHavenoTV heeft geen speler voor deze titel.
+Import a backup from Android, Android TV or Desktop	Een back-up van Android, Android TV of desktop importeren
+Import a local Kodi add-on or Kodi repository .zip file	Een lokale Kodi-add-on of Kodi-repository (.zip) importeren
+In progress	Bezig
+Input	Invoer
+Install Now	Nu installeren
+Install Stremio Add-on	Stremio-add-on installeren
+Install a Stremio add-on in Settings → Sources & add-ons to get streams	Installeer een Stremio-add-on via Instellingen → Bronnen & add-ons om streams te krijgen
+Installer Failed	Installatie mislukt
+Installing…	Installeren…
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, 	Directe meldingen hebben twee onderdelen nodig: een UnifiedPush-distributor-app op dit apparaat (Sunup, ntfy, 
+Interaction reminder (subscribe)	Interactieherinnering (abonneren)
+Intermission / intro	Pauze / intro
+Intro, recap & credits timestamps with chapter fallback.	Tijdstempels voor intro, samenvatting en aftiteling, met hoofdstukken als terugval.
+Invalid Server URL	Ongeldige server-URL
+Invalid Sink Webhook URL	Ongeldige sink-webhook-URL
+Invalid Stremio add-on link	Ongeldige Stremio-add-onlink
+Invalid addon.xml: unsafe or missing addon id	Ongeldige addon.xml: onveilige of ontbrekende add-on-id
+Invalid info hash	Ongeldige infohash
+Invalid server address	Ongeldig serveradres
+Invalid torrent	Ongeldige torrent
+Jan	jan
+Jellyfin error	Jellyfin-fout
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin weigerde de aanmelding (sessie verlopen?). Meld je opnieuw aan via Instellingen → Jellyfin.
+Jellyfin sign-in needed	Aanmelden bij Jellyfin vereist
+Join Room	Kamer betreden
+Jul	jul
+Jump to live	Naar live
+Jun	jun
+Keep	Behouden
+Keep downloading	Doorgaan met downloaden
+Keep playing audio with a media notification when you leave the app	Audio blijven afspelen met een mediamelding wanneer je de app verlaat
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; 	Voltooide torrents blijven delen terwijl downloads lopen. Gebruikt uploadbandbreedte; 
+Keep this backup private	Houd deze back-up privé
+Keep watching	Verder kijken
+Keep your Trakt watchlist and the Library in step, both ways	Houd je Trakt-kijklijst en de bibliotheek in beide richtingen gelijk
+Kodi Repository	Kodi-repository
+Kodi add-ons (ZIPs inside the backup)	Kodi-add-ons (ZIP's in de back-up)
+Kodi plugin failed to run.	Kodi-plugin kon niet worden uitgevoerd.
+Latest in …	Nieuwste in …
+Launching installer…	Installatieprogramma starten…
+Left Watch Together room	Kamer voor Samen kijken verlaten
+Let torrents ask your router to forward a port (UPnP / NAT-PMP). Can find more peers, but exposes this device to incoming connections	Laat torrents je router vragen een poort door te sturen (UPnP / NAT-PMP). Kan meer peers vinden, maar stelt dit apparaat bloot aan inkomende verbindingen
+Letterboxd connected	Letterboxd gekoppeld
+Letterboxd username (public profile)	Letterboxd-gebruikersnaam (openbaar profiel)
+Library - Movies	Bibliotheek - Films
+Library - Series	Bibliotheek - Series
+Lighting	Belichting
+Lightsabers	Lichtzwaarden
+Lightweight ArtCNN C4F16 neural upscaler tuned for mobile & TV GPUs.	Lichte ArtCNN C4F16 neurale upscaler, afgestemd op GPU's van mobiel & tv.
+Link	Link
+Live	Live
+Live (auto)	Live (auto)
+Live HLS Test	Live HLS-test
+Live TV channels on CosmiStream	Live tv-kanalen op CosmiStream
+Loading	Laden
+Loading EPG…	EPG laden…
+Loading add-on manifest…	Add-onmanifest laden…
+Loading catalog from Cinemeta…	Catalogus laden van Cinemeta…
+Loading categories…	Categorieën laden…
+Loading channels…	Kanalen laden…
+Loading channel…	Kanaal laden…
+Loading countries…	Landen laden…
+Loading libraries…	Bibliotheken laden…
+Loading playlist…	Afspeellijst laden…
+Loading plugins from your repositories…	Plugins laden uit je repositories…
+Loading popular titles from Cinemeta…	Populaire titels laden van Cinemeta…
+Loading seasons…	Seizoenen laden…
+Loading subtitle…	Ondertitel laden…
+Loading tracks…	Sporen laden…
+Loading video…	Video laden…
+Loading your Jellyfin library…	Je Jellyfin-bibliotheek laden…
+Local	Lokaal
+Local file	Lokaal bestand
+Long-press a video (or use the button on its page) to save it for later.	Houd een video lang ingedrukt (of gebruik de knop op de pagina) om hem voor later te bewaren.
+Look for new episodes and releases right away	Meteen zoeken naar nieuwe afleveringen en releases
+Look for new releases when the app launches	Zoeken naar nieuwe releases bij het starten van de app
+Looking for official uploads on YouTube…	Zoeken naar officiële uploads op YouTube…
+M3U Playlist URL	M3U-afspeellijst-URL
+MDBList and ratings	MDBList en beoordelingen
+MDBList connected	MDBList gekoppeld
+MDBList ratings	MDBList-beoordelingen
+Magnet link	Magnetlink
+Mark as watched	Markeren als bekeken
+Mark ep.	Afl. markeren
+Mark season watched	Seizoen als bekeken markeren
+Mark watched	Markeren als bekeken
+Marked unwatched	Gemarkeerd als niet bekeken
+Marked unwatched (synced to Trakt)	Gemarkeerd als niet bekeken (gesynchroniseerd met Trakt)
+Marked watched	Gemarkeerd als bekeken
+Marked watched (synced to Trakt)	Gemarkeerd als bekeken (gesynchroniseerd met Trakt)
+Maximum Sony XR-style detail: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos & deband.	Maximaal detail in Sony XR-stijl: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos & deband.
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	Maximale schijfruimte voor de torrent-streamingcache en de mpv-leesbuffer
+Maximum simultaneous peer connections for Custom torrent profile	Maximaal aantal gelijktijdige peerverbindingen voor het aangepaste torrentprofiel
+Media Server	Mediaserver
+MediaTracker connected	MediaTracker gekoppeld
+Meh	Matig
+Metadata language	Taal van metadata
+Metadata overrides cleared	Metadata-aanpassingen gewist
+Missing video URL	Video-URL ontbreekt
+Mobile layout	Mobiele indeling
+Modern CNN neural luma upscaler (ArtCNN C4F32); sharper and cleaner than FSRCNNX.	Moderne CNN neurale luma-upscaler (ArtCNN C4F32); scherper en schoner dan FSRCNNX.
+Monolith	Monoliet
+Montenegrin	Montenegrijns
+Moon	Maan
+Move to Movies	Naar Movies verplaatsen
+Move up	Omhoog
+Moved to Movies/CosmiStream	Verplaatst naar Movies/CosmiStream
+Movie releases	Filmreleases
+Movie · release	Film · release
+Movies & shows	Films & series
+Movies, TV shows & anime tracker with PIN sign-in, history & scrobbling	Tracker voor films, series & anime met PIN-aanmelding, geschiedenis & scrobbelen
+Moving to Movies needs Android 10 or newer	Verplaatsen naar Movies vereist Android 10 of nieuwer
+Multi-language subtitles for movies and TV shows.	Meertalige ondertitels voor films en series.
+Music: non-music section	Muziek: niet-muziekgedeelte
+N episodes	N afleveringen
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl).	NVIDIA's officiële ruimtelijke upscaler & richtingsgevoelige verscherper (NVScaler.glsl).
+Name can't be empty	Naam mag niet leeg zijn
+Name contains characters that aren't allowed	Naam bevat niet-toegestane tekens
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	Native HDR10/DV/HLG-uitvoer, HDR10 als terugval, of SDR-tonemapping
+Network error	Netwerkfout
+Neural Upscaler (ArtCNN HQ)	Neurale upscaler (ArtCNN HQ)
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for live-action; light GPU load.	Neurale 2x-luma-upscaler (FSRCNNX 8-0-4-1) voor live-action; lichte GPU-belasting.
+Never	Nooit
+New	Nieuw
+New episodes	Nieuwe afleveringen
+New episodes of followed series, and followed movies when they come out	Nieuwe afleveringen van gevolgde series, en gevolgde films zodra ze uitkomen
+New episodes of series you follow	Nieuwe afleveringen van series die je volgt
+News	Nieuws
+News, Sports…	Nieuws, sport…
+News, movies, kids, music, sports…	Nieuws, films, kinderen, muziek, sport…
+Next CH ›	Volgend kan. ›
+Next channel	Volgend kanaal
+Next photo	Volgende foto
+Next track	Volgend nummer
+Next: 	Volgende: 
+NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. 	NextPush…) bezorgt de pushberichten, en de CosmiStream-notifier, een kleine server die je zelf host, verstuurt ze. 
+No Trakt API app is configured	Er is geen Trakt API-app ingesteld
+No Trakt API app is configured.	Er is geen Trakt API-app ingesteld.
+No URL	Geen URL
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush 	Geen UnifiedPush-distributor gevonden. Installeer er een, zoals Sunup, ntfy of NextPush 
+No YouTube channels found in that file	Geen YouTube-kanalen gevonden in dat bestand
+No backup snapshots yet — tap Backup now to create one.	Nog geen back-upsnapshots — tik op Nu back-up maken om er een te maken.
+No caching	Geen caching
+No channels listed here.	Hier staan geen kanalen.
+No episode list available for this series.	Geen afleveringenlijst beschikbaar voor deze serie.
+No episodes in this season.	Geen afleveringen in dit seizoen.
+No libraries on this server.	Geen bibliotheken op deze server.
+No limit	Geen limiet
+No local backup snapshots yet	Nog geen lokale back-upsnapshots
+No matching EPG entries for this channel	Geen overeenkomende EPG-items voor dit kanaal
+No notifier connected:	Geen notifier verbonden:
+No peers	Geen peers
+No playable stream was found for this video	Er is geen afspeelbare stream gevonden voor deze video
+No recent uploads.	Geen recente uploads.
+No results.	Geen resultaten.
+No subscriptions yet. Subscribe on a channel page, or import them from NewPipe, LibreTube or Google Takeout (Library → Import).	Nog geen abonnementen. Abonneer je op een kanaalpagina, of importeer ze uit NewPipe, LibreTube of Google Takeout (Bibliotheek → Importeren).
+No subtitle add-ons enabled (Settings → Player)	Geen ondertitel-add-ons ingeschakeld (Instellingen → Speler)
+No watch history yet. Connect a tracker in Settings → Trackers, or mark titles watched.	Nog geen kijkgeschiedenis. Koppel een tracker via Instellingen → Trackers, of markeer titels als bekeken.
+None	Geen
+None found	Niets gevonden
+Northern Sami	Noord-Samisch
+Not a Trakt sign-in link	Geen Trakt-aanmeldlink
+Not approved yet — try again	Nog niet goedgekeurd — probeer opnieuw
+Not found on the Jellyfin server (HTTP 404)	Niet gevonden op de Jellyfin-server (HTTP 404)
+Not set	Niet ingesteld
+Not signed in to Jellyfin	Niet aangemeld bij Jellyfin
+Not signed in to Trakt	Niet aangemeld bij Trakt
+Nothing here	Niets te zien
+Nothing here.	Niets te zien.
+Nothing to choose here.	Hier valt niets te kiezen.
+Nothing to delete	Niets om te verwijderen
+Nothing to play yet	Nog niets om af te spelen
+Nothing trending in your region right now.	Momenteel niets populair in jouw regio.
+Notification permission revoked	Toestemming voor meldingen ingetrokken
+Notifications are blocked. Allow them in Android settings to get release alerts.	Meldingen zijn geblokkeerd. Sta ze toe in de Android-instellingen om releasemeldingen te krijgen.
+Notifier error	Notifier-fout
+Notify me	Laat het me weten
+Nov	nov
+Now: 	Nu: 
+Oct	okt
+Off (Default)	Uit (standaard)
+On GrapheneOS: open App info → CosmiStream → Exploit protection → enable 	Op GrapheneOS: open App-info → CosmiStream → Exploit-bescherming → schakel in: 
+On startup	Bij opstarten
+On · checked on this device	Aan · gecontroleerd op dit apparaat
+Ongoing downloads	Lopende downloads
+Online subtitles	Online ondertitels
+Online subtitles listed per language in the player	Online ondertitels per taal in de speler
+Only add playlists of channels you're allowed to watch. Streams play directly from their source.	Voeg alleen afspeellijsten toe met kanalen die je mag bekijken. Streams spelen rechtstreeks vanaf hun bron.
+Only add repositories and add-ons from sources you trust.	Voeg alleen repositories en add-ons toe uit bronnen die je vertrouwt.
+Only continue if you trust this source. The server will see your IP address.	Ga alleen door als je deze bron vertrouwt. De server ziet je IP-adres.
+Only download videos you're allowed to keep (your own uploads, or what the channel permits).	Download alleen video's die je mag bewaren (je eigen uploads, of wat het kanaal toestaat).
+Only restore backups you made yourself or fully trust.	Zet alleen back-ups terug die je zelf hebt gemaakt of volledig vertrouwt.
+Open	Openen
+Open Releases	Releases openen
+Open Settings	Instellingen openen
+Open Web	Web openen
+Open a video file	Een videobestand openen
+Open details	Details openen
+Open here	Hier openen
+Open router ports	Routerpoorten openen
+Open simkl.com/pin	simkl.com/pin openen
+Open trakt.tv	trakt.tv openen
+Open your distributor app and finish its setup (e.g. sign in), then connect again	Open je distributor-app en rond de installatie af (bijv. aanmelden), en verbind dan opnieuw
+Opening stream…	Stream openen…
+Opens trakt.tv in your browser and comes back here.	Opent trakt.tv in je browser en keert daarna hier terug.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Geoptimaliseerd voor de meeste 1080p-anime met compressieartefacten; lichte GPU-belasting.
+Optional API Token	Optioneel API-token
+Optional Bearer Token	Optioneel bearer-token
+Optional Server URL (for GraphQL history)	Optionele server-URL (voor GraphQL-geschiedenis)
+Or existing JWT token	Of bestaand JWT-token
+Others wait in the queue	Anderen wachten in de wachtrij
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Meerkanaalsaudio (5.1 / 7.1) doorgeven in plaats van naar stereo te downmixen
+Password	Wachtwoord
+Password (exchanged for token, never stored)	Wachtwoord (ingewisseld voor een token, nooit opgeslagen)
+Paste a CloudStream repository link first	Plak eerst een CloudStream-repositorylink
+Pause all	Alles pauzeren
+Pause downloads on mobile data and metered networks	Downloads pauzeren op mobiele data en netwerken met datalimiet
+Peers	Peers
+Personal MDBList API Key	Persoonlijke MDBList API-sleutel
+Pick an episode	Kies een aflevering
+Pick who's watching on this device	Kies wie er kijkt op dit apparaat
+Planet	Planeet
+Play / pause	Afspelen / pauzeren
+Play Next	Hierna afspelen
+Play all	Alles afspelen
+Play next	Hierna afspelen
+Play now	Nu afspelen
+Play the next video in the queue or the first related one	De volgende video in de wachtrij of de eerste gerelateerde afspelen
+Play this link?	Deze link afspelen?
+Playback stopped unexpectedly	Afspelen onverwacht gestopt
+Playlist	Afspeellijst
+Playlist & TV Guide (EPG)	Afspeellijst & tv-gids (EPG)
+Playlists	Afspeellijsten
+Pluto TV didn't start a session	Pluto TV heeft geen sessie gestart
+Pluto TV has no channels for your region	Pluto TV heeft geen kanalen voor jouw regio
+Pluto TV is free and ad-supported; its channel line-up depends on the country you're in.	Pluto TV is gratis en met reclame; het kanaalaanbod hangt af van het land waarin je bent.
+Podcasts	Podcasts
+Poor	Slecht
+Popular movies on CosmiStream	Populaire films op CosmiStream
+Popular series on CosmiStream	Populaire series op CosmiStream
+Portuguese (Brazil)	Portugees (Brazilië)
+Posted by this device	Geplaatst door dit apparaat
+Posting failed	Plaatsen mislukt
+Preferred subtitle languages	Voorkeurstalen voor ondertitels
+Preparing playback…	Afspelen voorbereiden…
+Preparing…	Voorbereiden…
+Preview / recap	Voorproefje / samenvatting
+Previous channel	Vorig kanaal
+Previous photo	Vorige foto
+Previous track	Vorig nummer
+Production	Productie
+Provide a Ryot Sink Webhook URL, or Server URL + API Token	Geef een Ryot sink-webhook-URL op, of server-URL + API-token
+Provides: 	Levert: 
+Push distributor	Push-distributor
+Push isn't working yet, so	Push werkt nog niet, dus
+Push via your notifier	Push via je notifier
+QR code of the Trakt sign-in link	QR-code van de Trakt-aanmeldlink
+Queued	In wachtrij
+Random	Willekeurig
+Rate 	Beoordeel 
+Rating	Beoordeling
+Re-checked streaming server status	Status van de streamingserver opnieuw gecontroleerd
+Ready	Klaar
+Ready to Install	Klaar om te installeren
+Redirect without Location	Omleiding zonder Location
+Redirected to an unsupported address	Omgeleid naar een niet-ondersteund adres
+Refreshing…	Vernieuwen…
+Refuse servers that can't encrypt the connection. syncplay.pl supports TLS; older self-hosted servers may not	Servers weigeren die de verbinding niet kunnen versleutelen. syncplay.pl ondersteunt TLS; oudere zelf gehoste servers mogelijk niet
+Region-locked channels only work inside their country.	Regiogebonden kanalen werken alleen binnen hun land.
+Release notifications are working.	Releasemeldingen werken.
+Reload	Opnieuw laden
+Remember watched videos and resume positions on this device	Bekeken video's en hervatposities op dit apparaat onthouden
+Remove CosmiStream from your UnifiedPush distributor	CosmiStream verwijderen uit je UnifiedPush-distributor
+Remove from Downloads?	Verwijderen uit Downloads?
+Remove from Watch later	Verwijderen uit Later kijken
+Remove rating	Beoordeling verwijderen
+Remove this device from the notifier and use local checks	Dit apparaat uit de notifier verwijderen en lokale controles gebruiken
+Removed from Watch later	Verwijderd uit Later kijken
+Removes downloaded files from this device	Verwijdert gedownloade bestanden van dit apparaat
+Replicates Sony XR Clear Image: ArtCNN C4F16 + Adaptive-Sharpen (no halos) + deband.	Bootst Sony XR Clear Image na: ArtCNN C4F16 + Adaptive-Sharpen (geen halo's) + deband.
+Require encryption (TLS)	Versleuteling vereisen (TLS)
+Reset to default	Standaard herstellen
+Response exceeded size limit	Antwoord overschreed de maximale grootte
+Response exceeds size limit	Antwoord overschrijdt de maximale grootte
+Response too large	Antwoord te groot
+Restore auto-backup	Automatische back-up terugzetten
+Restore snapshot	Snapshot terugzetten
+Resume points and next episodes from Trakt	Hervatpunten en volgende afleveringen van Trakt
+Retrying…	Opnieuw proberen…
+Rocket	Raket
+Room Name	Kamernaam
+Room name	Kamernaam
+Ryot rejected the API token	Ryot weigerde het API-token
+Ryot returned no data	Ryot gaf geen gegevens terug
+Ryot saved	Ryot opgeslagen
+SRT, ASS or VTT from this device	SRT, ASS of VTT van dit apparaat
+Sample	Voorbeeld
+Satellite	Satelliet
+Save & Load	Opslaan & laden
+Saved to Watch later	Opgeslagen in Later kijken
+Saving downloads failed	Downloads opslaan mislukt
+Scan a QR code with your phone, approve, and type the code Trakt shows.	Scan een QR-code met je telefoon, keur goed en typ de code die Trakt toont.
+Scan with your phone, or open this link on any device, and approve CosmiStream. 	Scan met je telefoon, of open deze link op een willekeurig apparaat, en keur CosmiStream goed. 
+Sci-Fi	Sciencefiction
+Scrobbling, watched history, watchlist and Up next. 	Scrobbelen, kijkgeschiedenis, kijklijst en Hierna. 
+Search YouTube	YouTube doorzoeken
+Search channels	Kanalen zoeken
+Search failed	Zoeken mislukt
+Search history cleared	Zoekgeschiedenis gewist
+Search movies and series	Films en series zoeken
+Search movies, series and your Jellyfin	Films, series en je Jellyfin doorzoeken
+Search unavailable	Zoeken niet beschikbaar
+Search, trending, subscriptions — no ads, SponsorBlock	Zoeken, trending, abonnementen — geen reclame, SponsorBlock
+Searching Cinemeta…	Cinemeta doorzoeken…
+Searching subtitle add-ons…	Ondertitel-add-ons doorzoeken…
+Searching your Jellyfin…	Je Jellyfin doorzoeken…
+Season	Seizoen
+Seconds before automatically playing the next episode	Seconden voordat de volgende aflevering automatisch start
+Seed after download	Seeden na download
+Seeding	Seeden
+Seek	Spoelen
+Selected ZIP file is empty	Geselecteerd ZIP-bestand is leeg
+Send a generic name instead of the movie or episode title to the server and room	Een algemene naam in plaats van de film- of afleveringstitel naar de server en kamer sturen
+Sending…	Verzenden…
+Sent by your notifier through UnifiedPush	Verstuurd door je notifier via UnifiedPush
+Sep	sep
+Series · new episodes	Series · nieuwe afleveringen
+Server (syncplay.pl:8999)	Server (syncplay.pl:8999)
+Server Password (optional)	Serverwachtwoord (optioneel)
+Server not found. Check the address.	Server niet gevonden. Controleer het adres.
+Server password (optional)	Serverwachtwoord (optioneel)
+Server refused to resume (HTTP 416)	Server weigerde te hervatten (HTTP 416)
+Server sent a partial response without a valid Content-Range	Server stuurde een gedeeltelijk antwoord zonder geldige Content-Range
+Set up XMLTV EPG	XMLTV-EPG instellen
+Shader exceeds size limit	Shader overschrijdt de maximale grootte
+Show a link and QR code, then type the code Trakt gives you	Toon een link en QR-code en typ daarna de code die Trakt je geeft
+Show a skip button	Een overslaanknop tonen
+Show button	Knop tonen
+Show estimated dislikes (returnyoutubedislike.com)	Geschatte dislikes tonen (returnyoutubedislike.com)
+Show less	Minder tonen
+Show more	Meer tonen
+Show the Up Next countdown when credits start	Het aftellen voor Hierna tonen wanneer de aftiteling begint
+Shuffle	Shuffle
+Sign in with Trakt	Aanmelden met Trakt
+Sign out and forget this server on this device	Afmelden en deze server op dit apparaat vergeten
+Sign out and revoke CosmiStream's access	Afmelden en de toegang van CosmiStream intrekken
+Sign-in was declined on Trakt.	Aanmelden is geweigerd op Trakt.
+Signing in…	Aanmelden…
+Simkl App Client ID	Simkl-app Client-ID
+Simkl connected	Simkl gekoppeld
+Simkl error	Simkl-fout
+Simkl rejected the token	Simkl weigerde het token
+Simkl returned no PIN	Simkl gaf geen PIN terug
+Site · channel	Site · kanaal
+Skip automatically	Automatisch overslaan
+Skip sponsors and other segments	Sponsors en andere segmenten overslaan
+Soft	Zacht
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Zachtere restauratie voor schone/zachte anime (720p/1080p) met minimale ringing.
+Software (CPU)	Software (CPU)
+Sony Reality Creation (Balanced)	Sony Reality Creation (gebalanceerd)
+Sony Reality Creation (Cinema HQ)	Sony Reality Creation (Cinema HQ)
+Sound	Geluid
+Source name	Bronnaam
+Spanish (Latin America)	Spaans (Latijns-Amerika)
+Speed	Snelheid
+Split TLS hello for CloudStream sites	TLS-hello splitsen voor CloudStream-sites
+Star Shield	Sterrenschild
+Star channels to keep them here	Geef kanalen een ster om ze hier te bewaren
+Starred	Met ster
+Stars	Sterren
+Starship	Ruimteschip
+Starting yt-dlp…	yt-dlp starten…
+Starting…	Starten…
+Status	Status
+Still no distributor found	Nog steeds geen distributor gevonden
+Stop	Stoppen
+Stop seeding	Stoppen met seeden
+Stop watching	Stoppen met kijken
+Storage permission is needed to see files in Downloads & USB storage.	Opslagtoestemming is nodig om bestanden in Downloads & USB-opslag te zien.
+Store it somewhere private and don't share it.	Bewaar hem op een privéplek en deel hem niet.
+Stream link	Streamlink
+Streaming quality	Streamingkwaliteit
+Stretch	Uitrekken
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Sterkere contrastadaptieve verscherping op 1:1 native resolutie voor scherp detail.
+Subscribe	Abonneren
+Subscribed	Geabonneerd
+Subscriptions	Abonnementen
+Subscriptions exported (NewPipe format)	Abonnementen geëxporteerd (NewPipe-indeling)
+Subscriptions, SponsorBlock, Return YouTube Dislike and yt-dlp downloads	Abonnementen, SponsorBlock, Return YouTube Dislike en yt-dlp-downloads
+Subtitle	Ondertitel
+Subtitles earlier (−100 ms)	Ondertitels eerder (−100 ms)
+Sun	Zon
+SuperCartoons has no video for this cartoon.	SuperCartoons heeft geen video voor deze tekenfilm.
+Switching to original quality…	Overschakelen naar originele kwaliteit…
+Sync play, pause and seek with friends on PC or Android/TV.	Synchroniseer afspelen, pauzeren en spoelen met vrienden op pc of Android/tv.
+Sync your public Letterboxd diary RSS feed by username into Library	Je openbare Letterboxd-dagboek-RSS-feed via gebruikersnaam synchroniseren met de bibliotheek
+Syncing trackers…	Trackers synchroniseren…
+Syncing with Trakt…	Synchroniseren met Trakt…
+Syncplay Server	Syncplay-server
+Syncplay rooms across PC, Android & TV	Syncplay-kamers op pc, Android & tv
+Syncplay server (syncplay.pl:8999)	Syncplay-server (syncplay.pl:8999)
+Syncs your public Letterboxd diary RSS feed into Library.	Synchroniseert je openbare Letterboxd-dagboek-RSS-feed met de bibliotheek.
+TMDB API Key	TMDB API-sleutel
+TMDB API Key or Read Access Token	TMDB API-sleutel of Read Access Token
+TV Guide (XMLTV EPG)	Tv-gids (XMLTV EPG)
+TV layout	Tv-indeling
+Tap a profile to change its photo, name or colour	Tik op een profiel om de foto, naam of kleur te wijzigen
+Tell Trakt what you're watching (movies and episodes with an IMDb id)	Laat Trakt weten wat je kijkt (films en afleveringen met een IMDb-id)
+Terrible	Vreselijk
+Test channel and your M3U playlist	Testkanaal en je M3U-afspeellijst
+Test notifications from Settings	Meldingen testen via Instellingen
+Test sent. It should appear in a few seconds.	Test verstuurd. Hij zou binnen een paar seconden moeten verschijnen.
+Test stream	Teststream
+Testing…	Testen…
+Text too long for a QR code	Tekst te lang voor een QR-code
+That add-on is already installed.	Die add-on is al geïnstalleerd.
+That address doesn't look like a CosmiStream notifier	Dat adres lijkt geen CosmiStream-notifier te zijn
+That address doesn't look like a Jellyfin server	Dat adres lijkt geen Jellyfin-server te zijn
+That isn't an IMDb id (tt…)	Dat is geen IMDb-id (tt…)
+That server address isn't valid	Dat serveradres is ongeldig
+The Abyss player returned no MP4 sources.	De Abyss-speler gaf geen MP4-bronnen terug.
+The Abyss player returned no playable source.	De Abyss-speler gaf geen afspeelbare bron terug.
+The Chromecast couldn't play this stream	De Chromecast kon deze stream niet afspelen
+The Chromecast couldn't play this stream (format or codec not supported)	De Chromecast kon deze stream niet afspelen (indeling of codec niet ondersteund)
+The Chromecast couldn't start its media player	De Chromecast kon zijn mediaspeler niet starten
+The Chromecast didn't answer	De Chromecast reageerde niet
+The Chromecast didn't start its media player	De Chromecast startte zijn mediaspeler niet
+The Chromecast didn't start playback	De Chromecast startte het afspelen niet
+The distributor couldn't reach its push server; it retries when online	De distributor kon zijn pushserver niet bereiken; hij probeert het opnieuw zodra hij online is
+The distributor needs a VAPID key; tap Register again	De distributor heeft een VAPID-sleutel nodig; tik opnieuw op Registreren
+The download isn't finished	De download is nog niet klaar
+The download was cut short; try again	De download is afgebroken; probeer opnieuw
+The downloaded file is missing	Het gedownloade bestand ontbreekt
+The file is missing	Het bestand ontbreekt
+The file is too large to open on this device	Het bestand is te groot om op dit apparaat te openen
+The file isn't available on the server (HTTP 404)	Het bestand is niet beschikbaar op de server (HTTP 404)
+The file stays in your Movies folder.	Het bestand blijft in je map Movies.
+The files themselves aren't touched.	De bestanden zelf blijven onaangeroerd.
+The notifier didn't answer in time	De notifier reageerde niet op tijd
+The notifier rejected the access token	De notifier weigerde het toegangstoken
+The notifier reported an error	De notifier meldde een fout
+The notifier sent no VAPID key	De notifier stuurde geen VAPID-sleutel
+The notifier's response is too large	Het antwoord van de notifier is te groot
+The official add-on for movie and series catalogs.	De officiële add-on voor film- en seriecatalogi.
+The receiver couldn't play this stream	De ontvanger kon deze stream niet afspelen
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	De releasehandtekening (SHA256SUMS.sig) is ongeldig; deze update wordt niet geïnstalleerd.
+The server didn't offer a transcoded stream (is transcoding allowed for this user?)	De server bood geen getranscodeerde stream aan (is transcoderen toegestaan voor deze gebruiker?)
+The server didn't respond in time	De server reageerde niet op tijd
+The server rejected the saved sign-in (password changed or session revoked). Disconnect, then sign in again.	De server weigerde de opgeslagen aanmelding (wachtwoord gewijzigd of sessie ingetrokken). Verbreek de verbinding en meld je opnieuw aan.
+The token stays on this device and isn't backed up.	Het token blijft op dit apparaat en wordt niet meegenomen in back-ups.
+The torrent stopped unexpectedly	De torrent is onverwacht gestopt
+These repositories list no plugins.	Deze repositories bevatten geen plugins.
+This ZIP does not contain a Kodi addon.xml file	Deze ZIP bevat geen Kodi-addon.xml-bestand
+This album has no tracks.	Dit album heeft geen nummers.
+This file is not a valid CosmiStream backup.	Dit bestand is geen geldige CosmiStream-back-up.
+This item has no playable media on the server.	Dit item heeft geen afspeelbare media op de server.
+This library has no movies or series.	Deze bibliotheek bevat geen films of series.
+This playlist is empty.	Deze afspeellijst is leeg.
+This release has no SHA256SUMS.sig; refusing to install it automatically.	Deze release heeft geen SHA256SUMS.sig; hij wordt niet automatisch geïnstalleerd.
+This release has no SHA256SUMS; refusing to install it automatically. Download it from the releases page.	Deze release heeft geen SHA256SUMS; hij wordt niet automatisch geïnstalleerd. Download hem via de releasepagina.
+This removes every saved title. It can't be undone.	Hiermee worden alle opgeslagen titels verwijderd. Dit kan niet ongedaan worden gemaakt.
+This replaces your current local library, profiles, themes, add-ons and settings.	Dit vervangt je huidige lokale bibliotheek, profielen, thema's, add-ons en instellingen.
+This server doesn't offer encryption (TLS), which you required in Watch Together settings	Deze server biedt geen versleuteling (TLS), terwijl je die vereist in de instellingen van Samen kijken
+This sign-in has expired. Start signing in again.	Deze aanmelding is verlopen. Begin opnieuw met aanmelden.
+This sign-in link doesn't match the sign-in started here. Start again.	Deze aanmeldlink hoort niet bij de aanmelding die hier is gestart. Begin opnieuw.
+This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, 	Deze stream komt van een torrent. Tijdens het afspelen (of downloaden) downloadt je apparaat van en uploadt het naar andere peers, 
+This stream is a live / adaptive playlist and can't be saved as a file	Deze stream is een live / adaptieve afspeellijst en kan niet als bestand worden opgeslagen
+This title is on Google Drive, which CosmiStream for Android can't play yet.	Deze titel staat op Google Drive, wat CosmiStream voor Android nog niet kan afspelen.
+This user isn't allowed to download from the server	Deze gebruiker mag niet downloaden van de server
+This user isn't allowed to sign in	Deze gebruiker mag zich niet aanmelden
+This video is age-restricted and can't be played without signing in	Deze video heeft een leeftijdsgrens en kan niet worden afgespeeld zonder aan te melden
+This video is for paying members only	Deze video is alleen voor betalende leden
+This video isn't available	Deze video is niet beschikbaar
+This video isn't available in your country	Deze video is niet beschikbaar in jouw land
+Time Machine	Tijdmachine
+Titles, synopses and artwork	Titels, samenvattingen en artwork
+Too many redirects	Te veel omleidingen
+Top rated	Best beoordeeld
+Torrent failed	Torrent mislukt
+Torrent health	Torrentgezondheid
+Torrent streaming	Torrentstreaming
+Track 2	Spoor 2
+Trakt account connected	Trakt-account gekoppeld
+Trakt asks to slow down; trying again later	Trakt vraagt om het rustiger aan te doen; later opnieuw proberen
+Trakt can't be reached (offline?)	Trakt is niet bereikbaar (offline?)
+Trakt connected	Trakt gekoppeld
+Trakt didn't accept that code (it may be used or expired). Start again.	Trakt accepteerde die code niet (mogelijk al gebruikt of verlopen). Begin opnieuw.
+Trakt didn't send a sign-in code.	Trakt stuurde geen aanmeldcode.
+Trakt sent an unexpected answer. Try again.	Trakt gaf een onverwacht antwoord. Probeer opnieuw.
+Trakt sent an unexpected token answer	Trakt gaf een onverwacht tokenantwoord
+Trakt then shows a code: type it below.	Trakt toont dan een code: typ die hieronder.
+Transcode	Transcoderen
+Transcoded at full quality (direct play failed)	Getranscodeerd op volle kwaliteit (direct afspelen mislukt)
+Transcoded by the server	Getranscodeerd door de server
+Trending	Trending
+Try a different type or clear the filters.	Probeer een ander type of wis de filters.
+Turn on captions in your language when the channel provides them	Ondertiteling in jouw taal aanzetten als het kanaal die aanbiedt
+Turn on release notifications to get alerts.	Zet releasemeldingen aan om meldingen te krijgen.
+Twin Suns	Dubbele zonnen
+Type the code Trakt shows after you approve CosmiStream.	Typ de code die Trakt toont nadat je CosmiStream hebt goedgekeurd.
+Ultra Fast	Ultrasnel
+Uncompressed XMLTV guide exceeds 2 GB	Ongecomprimeerde XMLTV-gids is groter dan 2 GB
+Uncompressed ZIP exceeds limit	Ongecomprimeerde ZIP overschrijdt de limiet
+Unencrypted connection	Onversleutelde verbinding
+Unencrypted notifier address	Onversleuteld notifier-adres
+Unexpected Kodi addons.xml	Onverwachte Kodi-addons.xml
+Unexpected catalog format	Onverwachte catalogusindeling
+Unexpected response from the Jellyfin server	Onverwacht antwoord van de Jellyfin-server
+Unfollow	Ontvolgen
+Unknown	Onbekend
+Unlimited	Onbeperkt
+Unpaid / self promotion	Onbetaalde / zelfpromotie
+Unsubscribe	Abonnement opzeggen
+Unsubscribe?	Abonnement opzeggen?
+Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	Tot er een notifier is verbonden, controleert CosmiStream om de paar uur op dit apparaat op nieuwe releases.
+Untitled	Naamloos
+Up next	Hierna
+Up to date	Bijgewerkt
+Upcoming episodes of followed & popular series	Komende afleveringen van gevolgde & populaire series
+Upcoming movie releases on CosmiStream	Komende filmreleases op CosmiStream
+Update Failed	Bijwerken mislukt
+Update Room	Kamer bijwerken
+Update yt-dlp	yt-dlp bijwerken
+Updating your feed…	Je feed bijwerken…
+Updating…	Bijwerken…
+Uploaded M3U	Geüploade M3U
+Uploaded XMLTV	Geüploade XMLTV
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Upscale- + ruisonderdrukkingsketen voor ruisige anime of anime met lage bitrate; snelle preset.
+Use GPU video decoding (MediaCodec) via libmpv or libVLC	GPU-videodecodering (MediaCodec) gebruiken via libmpv of libVLC
+Use the default provider for every title	De standaardprovider voor elke titel gebruiken
+Use the download button next to an add-on stream or on a Jellyfin movie or episode. Downloads continue in the background.	Gebruik de downloadknop naast een add-onstream of bij een Jellyfin-film of -aflevering. Downloads gaan door op de achtergrond.
+User-added HTTPS web source	Door gebruiker toegevoegde HTTPS-webbron
+Username	Gebruikersnaam
+Username is required	Gebruikersnaam is verplicht
+Verifying release checksums…	Releasecontrolesommen verifiëren…
+Video container	Videocontainer
+Videos you watch show up here.	Video's die je kijkt, verschijnen hier.
+Visual Effects	Visuele effecten
+Waiting for Wi-Fi	Wachten op wifi
+Waiting for a connection	Wachten op verbinding
+Watch Live	Live kijken
+Watch Together (Syncplay)	Samen kijken (Syncplay)
+Watch Together auto-join disarmed	Automatisch deelnemen aan Samen kijken uitgeschakeld
+Watch Together server reply too long	Antwoord van de Samen kijken-server te lang
+Watch Together: this server doesn't support encryption; room traffic is not encrypted	Samen kijken: deze server ondersteunt geen versleuteling; het kamerverkeer is niet versleuteld
+Watch history	Kijkgeschiedenis
+Watch history is paused (Settings).	Kijkgeschiedenis is gepauzeerd (Instellingen).
+Watch later	Later kijken
+Watcharr connected	Watcharr gekoppeld
+Watcharr didn't return the new entry	Watcharr gaf het nieuwe item niet terug
+Watcharr returned no token	Watcharr gaf geen token terug
+Watched. Mark as unwatched	Bekeken. Markeren als niet bekeken
+Weak	Zwak
+Weak sauce :(	Zwakjes :(
+Web Media	Webmedia
+Webhook URL	Webhook-URL
+Webhook saved	Webhook opgeslagen
+Weekly	Wekelijks
+What has been downloaded so far is deleted.	Wat tot nu toe is gedownload, wordt verwijderd.
+When a video has no subtitles in a preferred language, add the best online match	Als een video geen ondertitels in een voorkeurstaal heeft, de beste online match toevoegen
+Wi-Fi only	Alleen wifi
+Writing	Scenario
+Wrong username or password	Verkeerde gebruikersnaam of wachtwoord
+XMLTV EPG Guide URL (.xml / .xml.gz)	URL van XMLTV EPG-gids (.xml / .xml.gz)
+XMLTV file exceeds 512 MB	XMLTV-bestand is groter dan 512 MB
+Yamtrack webhook saved	Yamtrack-webhook opgeslagen
+You can also download directly from CodeFloe Releases.	Je kunt ook rechtstreeks downloaden via CodeFloe Releases.
+You don't have an app that can do this	Je hebt geen app die dit kan
+You're responsible for making sure you're allowed to watch it.	Je bent er zelf verantwoordelijk voor dat je het mag bekijken.
+YouTube asked for a captcha (too many requests)	YouTube vroeg om een captcha (te veel verzoeken)
+YouTube closed the connection early	YouTube sloot de verbinding voortijdig
+YouTube didn't return any trending videos	YouTube gaf geen trending video's terug
+YouTube episodes on Details	YouTube-afleveringen bij Details
+YouTube error	YouTube-fout
+YouTube is rate-limiting requests from this network; try again later	YouTube beperkt verzoeken vanaf dit netwerk; probeer het later opnieuw
+Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.	Je Trakt-aanmelding is verlopen. Meld je opnieuw aan via Instellingen → Synchronisatie & beoordelingen.
+Your own Trakt API app	Je eigen Trakt API-app
+Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Je wachtwoord gaat alleen naar je server en wordt niet opgeslagen; CosmiStream bewaart het toegangstoken op dit apparaat.
+Your saved movies in CosmiStream Library	Je opgeslagen films in de CosmiStream-bibliotheek
+Your saved series in CosmiStream Library	Je opgeslagen series in de CosmiStream-bibliotheek
+ZIP file exceeds 64 MB limit	ZIP-bestand overschrijdt de limiet van 64 MB
+Zoom / crop	Zoomen / bijsnijden
+acting	acteren
+art	art direction
+camera	camera
+crew	crew
+directing	regie
+editing	montage
+production	productie
+sound	geluid
+writing	scenario
+Filter streams by audio / subtitle language	Streams filteren op audio-/ondertiteltaal
+dubbed	nagesynchroniseerd
+subtitles	ondertitels
+Multi audio	Meerdere audio
+Unspecified	Niet opgegeven
+Turkish	Turks
+Italian	Italiaans
+Spanish	Spaans
+French	Frans
+German	Duits
+Russian	Russisch
+Ukrainian	Oekraïens
+Portuguese	Portugees
+Hindi	Hindi
+Japanese	Japans
+Korean	Koreaans
+Chinese	Chinees
+Arabic	Arabisch
+Polish	Pools
+Dutch	Nederlands
+Hungarian	Hongaars
+Czech	Tsjechisch
+Greek	Grieks
+Hebrew	Hebreeuws
+Persian	Perzisch
+Swedish	Zweeds
+Vietnamese	Vietnamees
+Thai	Thai
+Indonesian	Indonesisch
+Norwegian	Noors
+Danish	Deens
+Finnish	Fins
+Romanian	Roemeens
+Bulgarian	Bulgaars
+Serbian	Servisch
+Croatian	Kroatisch
+Slovak	Slowaaks
+Lithuanian	Litouws
+Latvian	Lets
+Estonian	Estisch
+Malay	Maleis
+Filipino	Filipijns
+Preferred Audio Languages	Voorkeurstalen voor audio
+Audio languages	Audiotalen
+Preferred audio languages, first is chosen when a video has several	Voorkeurstalen voor audio; de eerste wordt gekozen als een video er meerdere heeft
+None: each video starts in its default track (usually the original)	Geen: elke video start met het standaardspoor (meestal het origineel)
+Use each video's default	Standaard van elke video gebruiken
+In order:	Op volgorde:
+Move down	Omlaag
++ Add language	+ Taal toevoegen
+Device language, then English (default)	Apparaattaal, dan Engels (standaard)
+Use device language, then English	Apparaattaal gebruiken, dan Engels
+Audio & Subtitles	Audio & ondertitels
+Audio and subtitle languages, and online subtitles from Stremio add-ons	Audio- en ondertiteltalen, en online ondertitels van Stremio-add-ons
+Preferred Subtitle Languages	Voorkeurstalen voor ondertitels
+Stations worldwide	Zenders wereldwijd
+App icon	App-pictogram
+Cosmic Dark	Cosmic Dark
+Cosmic Light	Cosmic Light
+Solar Gold	Solar Gold
+Red Giant	Red Giant
+Aurora Mint	Aurora Mint
+Midnight OLED	Midnight OLED
+Nebula Rose	Nebula Rose
+Follows the theme	Volgt het thema

@@ -1,0 +1,286 @@
+# English template<TAB>ja template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	{0} に対応した電子書籍・ドキュメントリーダー（EPUB なら EPUB リーダー、PDF なら PDF ビューアー）をインストールしてから、もう一度お試しください。
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream はこのデバイスを {0} から削除し、自分でリリースを確認する方式に戻ります。
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	{0} の内蔵検索には VIP が必要です — 「閲覧」をタップして無料カテゴリから選んでください。
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	{0} 秒以内にトレントのメタデータを取得できませんでした。ピアがいない可能性があります。
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	{0} 秒以内にトレントのメタデータを取得できませんでした。ピアがいない可能性があります。
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream は {0} からサインアウトし、このデバイスのサインイン情報を消去します。
+Playlist has more than {0} channels; only the first {1} were loaded.	プレイリストのチャンネルが {0} を超えているため、最初の {1} 件のみ読み込みました。
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS に {0} のエントリーがないため、このアップデートのインストールを中止します。
+Titles you add from a details page show up in {0}'s watchlist.	詳細ページから追加したタイトルは {0} のウォッチリストに表示されます。
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream は約 6 時間ごとに自分で Cinemeta を確認します。{1}。
+This title plays from {0}, which CosmiStream can't play yet.	このタイトルは {0} から再生されますが、CosmiStream ではまだ再生できません。
+Add-on files not found for {0}. Try reinstalling the ZIP.	{0} のアドオンファイルが見つかりません。ZIP を再インストールしてみてください。
+Backup restored · reinstalling {0} CloudStream plugin(s)…	バックアップを復元しました · CloudStream プラグイン {0} 件を再インストール中…
+Armed Watch Together for {0} — start playing to connect	{0} の Watch Together を待機中 — 再生を始めると接続します
+{0} did not return a playable stream URL for this item.	{0} はこの項目の再生可能なストリーム URL を返しませんでした。
+{0}, then paste its client ID here (no secret needed). 	{0}、その後クライアント ID をここに貼り付けてください（シークレットは不要）。 
+No matching files ({0} other file(s) hidden by filter)	一致するファイルがありません（フィルターにより他の {0} 件のファイルを非表示）
+Register CosmiStream in {0} right away via UnifiedPush	UnifiedPush 経由で今すぐ CosmiStream を {0} に登録
+Add-on exited without returning any items (exit {0}).	アドオンが項目を返さずに終了しました（終了コード {0}）。
+Watch Together server certificate does not match {0}	Watch Together サーバーの証明書が {0} と一致しません
+(redirect URI {0}), then enter its client ID below.	（リダイレクト URI {0}）、その後下にクライアント ID を入力してください。
+The distributor couldn't register CosmiStream ({0})	ディストリビューターが CosmiStream を登録できませんでした（{0}）
+{0} found only torrent links without an info hash.	{0} では info hash のないトレントリンクしか見つかりませんでした。
+The distributor rejected the registration ({0})	ディストリビューターが登録を拒否しました（{0}）
+{0}. Showing the built-in sample films instead.	{0}。代わりに内蔵のサンプル映画を表示しています。
+Keep last {0} snapshots automatically · Last: {1}	最新 {0} 件のスナップショットを自動保持 · 最終：{1}
+Deletes this {0} archive ({1}) from CosmiStream.	この {0} アーカイブ（{1}）を CosmiStream から削除します。
+{0} custom add-on(s), web sources and Live TV	カスタムアドオン {0} 件、Web ソース、ライブ TV
+{0}p (lower automatically when not available)	{0}p（利用できない場合は自動で下げる）
+You'll be notified about new episodes of {0}	{0} の新しいエピソードについて通知します
+Couldn't renew the Trakt sign-in (HTTP {0})	Trakt のサインインを更新できませんでした（HTTP {0}）
+No decoder on this device for the {0} track	このデバイスには {0} トラック用のデコーダーがありません
+Not enough free storage (needs {0} MB more)	空き容量が不足しています（あと {0} MB 必要）
+Remove all {0} saved titles for this device	このデバイスに保存した {0} 件のタイトルをすべて削除
+{0} didn't answer a range request (HTTP {1}).	{0} が範囲リクエストに応答しませんでした（HTTP {1}）。
+ExoPlayer: no decoder for this {0} format	ExoPlayer：この {0} 形式のデコーダーがありません
+{0}. Check your connection and try again.	{0}。接続を確認して、もう一度お試しください。
+Metadata: {0} · {1} · details from Cinemeta	メタデータ：{0} · {1} · 詳細は Cinemeta から
+{0} snapshot(s) available on this device	このデバイスで {0} 件のスナップショットが利用可能
+Couldn't decode the Abyss player ({0}).	Abyss プレーヤーをデコードできませんでした（{0}）。
+MDBList rejected the API key (HTTP {0})	MDBList が API キーを拒否しました（HTTP {0}）
+yt-dlp found no playable stream on {0}.	yt-dlp で {0} に再生可能なストリームが見つかりませんでした。
+ (playlist truncated to the first {0})	 （プレイリストを最初の {0} 件に切り詰めました）
+No XMLTV schedule entries matched {0}.	{0} に一致する XMLTV 番組表のエントリーがありません。
+Ryot rejected the API token (HTTP {0})	Ryot が API トークンを拒否しました（HTTP {0}）
+Server resumed at byte {0} instead of {1}	サーバーが {1} ではなく {0} バイト目から再開しました
+Watcharr rejected the token (HTTP {0})	Watcharr がトークンを拒否しました（HTTP {0}）
+Couldn't read Kodi plugin output: {0}	Kodi プラグインの出力を読み取れませんでした：{0}
+Registered with {0} · endpoint active	{0} に登録済み · エンドポイント有効
+Repository {0} has no addons.xml URL.	リポジトリ {0} に addons.xml の URL がありません。
+You'll be notified when {0} comes out	{0} が公開されたら通知します
+CosmiStream v{0} is ready to install	CosmiStream v{0} をインストールする準備ができました
+Couldn't start the next episode: {0}	次のエピソードを開始できませんでした：{0}
+Muted {0}. It stays in your Library.	{0} をミュートしました。ライブラリには残ります。
+reconnect {0} (credentials rejected)	{0} に再接続（認証情報が拒否されました）
+Couldn't load the country list: {0}	国の一覧を読み込めませんでした：{0}
+Couldn't load the episode list: {0}	エピソード一覧を読み込めませんでした：{0}
+Loading streams from {0} add-on(s)…	{0} 個のアドオンからストリームを読み込み中…
+No streams from {0} for this title.	このタイトルの {0} からのストリームはありません。
+Watched. Mark episode {0} unwatched	視聴済み。エピソード {0} を未視聴にする
+A profile named {0} already exists	{0} という名前のプロファイルはすでに存在します
+Some rows couldn't be loaded ({0})	一部の行を読み込めませんでした（{0}）
+Watcharr sign-in failed (HTTP {0})	Watcharr へのサインインに失敗しました（HTTP {0}）
+Couldn't update the notifier: {0}	通知サービスを更新できませんでした：{0}
+Engine: {0} · skip segments & HDR	エンジン：{0} · セグメントのスキップと HDR
+Kodi add-on timed out after {0}s.	Kodi アドオンが {0} 秒後にタイムアウトしました。
+No ZIP download URL found for {0}	{0} の ZIP ダウンロード URL が見つかりません
+v{0} available · Backup & Restore	v{0} が利用可能 · バックアップと復元
+Jellyfin server error (HTTP {0})	Jellyfin サーバーのエラー（HTTP {0}）
+MediaTracker has no item for {0}	MediaTracker に {0} の項目がありません
+No albums by {0} on this server.	このサーバーに {0} のアルバムはありません。
+Trakt sign-in failed (HTTP {0}).	Trakt へのサインインに失敗しました（HTTP {0}）。
+Uploaded ZIP for {0} is missing.	{0} のアップロード済み ZIP が見つかりません。
+{0}. Long-press to rate on Trakt	{0}。長押しで Trakt で評価
+{0}p · episodes and SponsorBlock	{0}p · エピソードと SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} は最新です。
+Couldn't switch the stream: {0}	ストリームを切り替えられませんでした：{0}
+Next episode lookup failed: {0}	次のエピソードの検索に失敗しました：{0}
+Using your app (client ID {0}…)	自分のアプリを使用中（クライアント ID {0}…）
+Couldn't load Marketplace: {0}	マーケットプレイスを読み込めませんでした：{0}
+MediaTracker returned HTTP {0}	MediaTracker が HTTP {0} を返しました
+The notifier answered HTTP {0}	通知サービスが HTTP {0} を返しました
+Unexpected response (HTTP {0})	予期しない応答（HTTP {0}）
+Connected: {0} peers · {1} seeds	接続済み：{0} ピア · {1} シード
+Couldn't import Kodi ZIP: {0}	Kodi ZIP をインポートできませんでした：{0}
+Couldn't load categories: {0}	カテゴリを読み込めませんでした：{0}
+Couldn't load repository: {0}	リポジトリを読み込めませんでした：{0}
+Couldn't load the tracks: {0}	トラックを読み込めませんでした：{0}
+Couldn't load this title: {0}	このタイトルを読み込めませんでした：{0}
+Downloading CosmiStream v{0}…	CosmiStream v{0} をダウンロード中…
+Imported {0} new of {1} channels	{1} チャンネル中 {0} 件を新たにインポートしました
+Preparing {0} & dependencies…	{0} と依存関係を準備中…
+{0} profile(s) on this device	このデバイスのプロファイル：{0} 件
+Couldn't add repository: {0}	リポジトリを追加できませんでした：{0}
+Couldn't reach Pluto TV: {0}	Pluto TV に接続できませんでした：{0}
+Letterboxd returned HTTP {0}	Letterboxd が HTTP {0} を返しました
+Remove {0} from recent files	最近のファイルから {0} を削除
+Swarm: {0} seeds · {1} leechers	スウォーム：{0} シード · {1} リーチャー
+Watcharr: no TMDB id for {0}	Watcharr：{0} の TMDB ID がありません
+{0} · openly licensed sample	{0} · オープンライセンスのサンプル
+Couldn't copy the file: {0}	ファイルをコピーできませんでした：{0}
+Couldn't load channels: {0}	チャンネルを読み込めませんでした：{0}
+Couldn't load episodes: {0}	エピソードを読み込めませんでした：{0}
+Couldn't load playlist: {0}	プレイリストを読み込めませんでした：{0}
+Couldn't read the file: {0}	ファイルを読み取れませんでした：{0}
+Couldn't update yt-dlp: {0}	yt-dlp を更新できませんでした：{0}
+Jellyfin search failed: {0}	Jellyfin の検索に失敗しました：{0}
+No updates found (HTTP {0})	アップデートが見つかりません（HTTP {0}）
+Stop notifications for {0}?	{0} の通知を停止しますか？
+Trakt sign-in failed ({0}).	Trakt へのサインインに失敗しました（{0}）。
+Could not read backup: {0}	バックアップを読み込めませんでした：{0}
+Couldn't load details: {0}	詳細を読み込めませんでした：{0}
+Couldn't load plugins: {0}	プラグインを読み込めませんでした：{0}
+Couldn't load seasons: {0}	シーズンを読み込めませんでした：{0}
+Download failed (HTTP {0})	ダウンロードに失敗しました（HTTP {0}）
+Downloaded & activated {0}	{0} をダウンロードして有効化しました
+Installing dependency {0}…	依存関係 {0} をインストール中…
+Joined Watch Together: {0}	Watch Together に参加しました：{0}
+Resolving stream from {0}…	{0} からストリームを解決中…
+yt-dlp is up to date ({0})	yt-dlp は最新です（{0}）
+ · {0} couldn't be loaded	 · {0} を読み込めませんでした
+File not found (HTTP {0})	ファイルが見つかりません（HTTP {0}）
+Load more ({0} remaining)	さらに読み込む（残り {0} 件）
+No app can open {0} files	{0} ファイルを開けるアプリがありません
+No channels found in {0}.	{0} にチャンネルが見つかりません。
+Trakt sign-in failed: {0}	Trakt へのサインインに失敗しました：{0}
+Access denied (HTTP {0})	アクセスが拒否されました（HTTP {0}）
+Added to Downloads · {0}	ダウンロードに追加しました · {0}
+Copied room invite ({0})	ルームの招待をコピーしました（{0}）
+Couldn't save photo: {0}	写真を保存できませんでした：{0}
+Invalid backup JSON: {0}	無効なバックアップ JSON：{0}
+Mark episode {0} watched	エピソード {0} を視聴済みにする
+Removed {0} from Library	ライブラリから {0} を削除しました
+Update check failed: {0}	アップデートの確認に失敗しました：{0}
+{0} is already installed	{0} はすでにインストールされています
+{0} unwatched episode(s)	未視聴のエピソード {0} 件
+{0}: too many redirects.	{0}：リダイレクトが多すぎます。
+Opening {0} on YouTube…	YouTube で {0} を開いています…
+Player unavailable: {0}	プレーヤーを利用できません：{0}
+Server error (HTTP {0})	サーバーエラー（HTTP {0}）
+Simkl returned HTTP {0}	Simkl が HTTP {0} を返しました
+v{0} · Updates & Backup	v{0} · アップデートとバックアップ
+{0} found in {1} languages	{1} 言語で {0} 件見つかりました
+{0} plugin(s) installed	{0} 個のプラグインをインストール済み
+Checked {0} of {1} titles	{1} タイトル中 {0} 件を確認しました
+Connection to {0} lost	{0} との接続が切れました
+Downloaded {0}% ({1} of {2})	{0}% ダウンロード済み（{2} 中 {1}）
+Live TV Channels ({0})	ライブ TV チャンネル（{0}）
+Peer strength 0 of {0}	ピアの強さ 0/{0}
+Ryot returned HTTP {0}	Ryot が HTTP {0} を返しました
+Trakt error (HTTP {0})	Trakt エラー（HTTP {0}）
+Trakt sync failed: {0}	Trakt の同期に失敗しました：{0}
+Auto-join armed · {0}	自動参加を待機中 · {0}
+Downloading {0} files	{0} 個のファイルをダウンロード中
+Followed titles ({0})	フォロー中のタイトル（{0}）
+Opened from link: {0}	リンクから開きました：{0}
+Peer strength {0} of {1}	ピアの強さ {0}/{1}
+yt-dlp updated to {0}	yt-dlp を {0} に更新しました
+{0} peers ({1} seeds) · {2}	{0} ピア（{1} シード）· {2}
+{0} titles in library	ライブラリに {0} タイトル
+Added {0} to Library	{0} をライブラリに追加しました
+Download failed: {0}	ダウンロードに失敗しました：{0}
+No programmes in {0}	{0} に番組がありません
+Resume at {0} · {1}% · {2}	{0} から再開 · {1}% · {2}
+Stopped watching {0}	{0} の視聴をやめました
+Watch Together · {0}	Watch Together · {0}
+{0} is not connected	{0} は接続されていません
+Buffered ahead {0}s	先読みバッファ {0} 秒
+Choose source ({0})	ソースを選択（{0}）
+Couldn't read {0}: {1}	{0} を読み取れませんでした：{1}
+Playback error: {0}	再生エラー：{0}
+Restore failed: {0}	復元に失敗しました：{0}
+Subscriptions ({0})	登録チャンネル（{0}）
+Subtitle added: {0}	字幕を追加しました：{0}
+Unregister from {0}	{0} から登録解除
+Watch Together: {0}	Watch Together：{0}
+{0} answered HTTP {1}.	{0} が HTTP {1} を返しました。
+{0} channels loaded	{0} チャンネルを読み込みました
+{0} custom theme(s)	カスタムテーマ {0} 件
+Backup failed: {0}	バックアップに失敗しました：{0}
+Can't play “{0}”: {1}	「{0}」を再生できません：{1}
+Connecting to {0}…	{0} に接続中…
+In progress · {0}%	進行中 · {0}%
+Network error: {0}	ネットワークエラー：{0}
+Shader preset: {0}	シェーダープリセット：{0}
+Skipped {0} · Undo	{0} をスキップしました · 元に戻す
+Subtitle delay {0}	字幕の遅延 {0}
+Torrent error: {0}	トレントエラー：{0}
+{0} answered HTTP {1}	{0} が HTTP {1} を返しました
+{0} channels from {1}	{1} の {0} チャンネル
+{0} new episodes: {1}	新しいエピソード {0} 件：{1}
+{0} on this device	このデバイスに {0}
+{0} peers ({1} seeds)	{0} ピア（{1} シード）
+ · {0} downloaded	 · {0} ダウンロード済み
+All history ({0})	すべての履歴（{0}）
+Register with {0}	{0} に登録
+Stop watching {0}	{0} の視聴をやめる
+Switching to {0}…	{0} に切り替え中…
+Coming soon: {0}	近日公開：{0}
+Couldn't run {0}	{0} を実行できませんでした
+Downloading {0}…	{0} をダウンロード中…
+New episode: {0}	新しいエピソード：{0}
+Not found ({0}).	見つかりません（{0}）。
+Test failed: {0}	テストに失敗しました：{0}
+{0} of {1} channels	{1} チャンネル中 {0}
+{0} performances	{0} 件の公演
+Audio delay {0}	音声の遅延 {0}
+Downloads · {0}	ダウンロード · {0}
+EPG failed: {0}	EPG の取得に失敗しました：{0}
+Extracting {0}…	{0} を展開中…
+Installing {0}…	{0} をインストール中…
+Max {0} at once	同時に最大 {0} 件
+Playing in {0}s	{0} 秒後に再生
+Resume from {0}	{0} から再開
+{0} in progress	{0} 件が進行中
+Can't open {0}	{0} を開けません
+Channels ({0})	チャンネル（{0}）
+Chapters ({0})	チャプター（{0}）
+Download · {0}	ダウンロード · {0}
+Metadata · {0}	メタデータ · {0}
+Out today: {0}	本日公開：{0}
+Preparing {0}…	{0} を準備中…
+Searching {0}…	{0} を検索中…
+Simkl PIN: {0}	Simkl PIN：{0}
+Unfollowed {0}	{0} のフォローを解除しました
+Upcoming · {0}	今後の予定 · {0}
+{0} characters	{0} 文字
+{0} downloaded	{0} ダウンロード済み
+{0} of {1} titles	{1} タイトル中 {0}
+{0} · {1} sources	{0} · {1} 件のソース
+{0} — Schedule	{0} — 番組表
+Episode {0}, {1}	エピソード {0}、{1}
+Following {0}	{0} をフォロー中
+Installed {0}	{0} をインストールしました
+Latest in {0}	{0} の最新
+seeked to {0}	{0} にシーク
+{0} available	{0} 件利用可能
+Coming {0}: {1}	{0} 公開予定：{1}
+Install v{0}	v{0} をインストール
+Loading {0}…	{0} を読み込み中…
+Out now: {0}	公開中：{0}
+Released {0}	{0} 公開
+Releases {0}	{0} 公開予定
+Subtitle {0}	字幕 {0}
+{0} cartoons	{0} 本のカートゥーン
+{0} channels	{0} チャンネル
+{0}% watched	{0}% 視聴済み
+ · from {0}	 · {0} から
+Delete {0}?	{0} を削除しますか？
+Episode {0}	エピソード {0}
+Play S{0} E{1}	S{0} E{1} を再生
+Remove {0}?	{0} を削除しますか？
+Removed {0}	{0} を削除しました
+{0} joined {1}	{0} が {1} に参加しました
+{0} min ago	{0} 分前
+{0} waiting	{0} 件待機中
+ · {0} new	 · {0} 件の新着
+Browse {0}	{0} を閲覧
+Season {0}	シーズン {0}
+Skip {0} ›	{0} をスキップ ›
+Sync · {0}	同期 · {0}
+{0} mo ago	{0} か月前
+{0} titles	{0} タイトル
+{0} videos	{0} 本の動画
+{0} d ago	{0} 日前
+{0} h ago	{0} 時間前
+{0} y ago	{0} 年前
+Documentaries in your Library & history · {0}	ライブラリと履歴のドキュメンタリー · {0}
+Animation in your Library & history · {0}	ライブラリと履歴のアニメーション · {0}
+Animated series & films · {0}	アニメシリーズと映画 · {0}
+Full-length uploads · {0}	全編アップロード · {0}
+Filmed stage productions · {0}	舞台の映像作品 · {0}
+Stage productions in your Library & history · {0}	ライブラリと履歴の舞台作品 · {0}
+{0} stage productions	{0} 件の舞台作品
+FEATURED  ·  {0} / {1}	注目  ·  {0} / {1}
+Season {0} · {1} watched	シーズン {0} · {1} 視聴済み
+All ({0})	すべて（{0}）
+Cast: {0}	キャスト：{0}
+Metadata: {0} · details from Cinemeta	メタデータ：{0} · 詳細は Cinemeta
+{0} add-on(s)	アドオン {0} 個
+{0} add-on(s) · Refreshing…	アドオン {0} 個 · 更新中…
+{0}m left	残り {0} 分
+Next: {0}	次：{0}
+Popular This Week · {0}	今週の人気 · {0}
+{0} stations	{0} 局

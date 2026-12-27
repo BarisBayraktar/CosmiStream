@@ -1811,3 +1811,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Прос�
 Prepare torrents on hover	Готовить торренты при наведении
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	Загружает данные торрента (несколько КБ от пиров) при наведении или выборе, чтобы воспроизведение начиналось сразу. Пиры при этом видят ваш IP.
 Opening	Открывается
+Anime	Аниме
+Anime you watch (80 % or more of an episode) moves your AniList progress on	Аниме, которое вы смотрите (80 % эпизода или больше), продвигает ваш прогресс в AniList
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	Аниме, которое вы смотрите (80 % эпизода или больше), продвигает ваш прогресс в MyAnimeList
+AniList connected	AniList подключён
+MyAnimeList connected	MyAnimeList подключён
+AniList connected as %s	AniList подключён как %s
+MyAnimeList connected as %s	MyAnimeList подключён как %s
+Connected  ·  episodes you finish update your list	Подключено  ·  досмотренные эпизоды обновляют ваш список
+Connected as %s  ·  episodes you finish update your list	Подключено как %s  ·  досмотренные эпизоды обновляют ваш список
+Add Server	Добавить сервер
+Add another server	Добавить сервер
+Other servers	Другие серверы
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Войдите ещё на один сервер Jellyfin, Emby или Silo и переключайтесь между ними здесь
+Username	Имя пользователя
+Xtream Codes login	Вход Xtream Codes
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	Данные от вашего IPTV-провайдера. Из них загружаются каналы и телепрограмма.
+Log in to an IPTV provider with server, username and password	Войти к IPTV-провайдеру по серверу, имени пользователя и паролю
+Enter the server address, username and password.	Введите адрес сервера, имя пользователя и пароль.
+Wrong username or password	Неверное имя пользователя или пароль
+Stalker portal	Портал Stalker
+Portal address	Адрес портала
+MAC address	MAC-адрес
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	Войти на портал Stalker / Ministra (MAG) по его адресу и вашему MAC-адресу
+The portal address and the MAC address your provider registered (00:1A:79:…).	Адрес портала и MAC-адрес, зарегистрированный у провайдера (00:1A:79:…).
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	Введите адрес портала и MAC-адрес вида 00:1A:79:12:34:56.
+The portal refused this MAC address	Портал отклонил этот MAC-адрес
+The portal has blocked this MAC address	Портал заблокировал этот MAC-адрес
+Catch-up · the last %s day	Архив · за последние дни: %s
+Catch-up · the last %s days	Архив · за последние дни: %s
+Coming up	Далее в эфире
+From the start	С начала
+This channel's catch-up address couldn't be made.	Не удалось сформировать адрес архива этого канала.
+Save this programme from the archive to a file	Сохранить эту передачу из архива в файл
+Saving	Сохранение
+Record	Записать
+Recording	Идёт запись
+Record when it starts	Записать, когда начнётся
+Scheduled	Запланировано
+Record…	Записать…
+Record this channel: the programme on now, a length, or a time of your own	Записать этот канал: текущую передачу, заданную длительность или своё время
+Record this channel (Videos/CosmiStream/Recordings)	Записать этот канал (Videos/CosmiStream/Recordings)
+Stop recording	Остановить запись
+Recordings	Записи
+Recordings…	Записи…
+Recordings: running, scheduled and saved	Записи: идущие, запланированные и сохранённые
+Recordings · %s scheduled	Записи · запланировано: %s
+Saved recordings	Сохранённые записи
+Delete recording	Удалить запись
+Delete “%s”?	Удалить «%s»?
+Schedule…	Запланировать…
+Schedule a recording	Запланировать запись
+Starts	Начало
+Starts at %s	Начало в %s
+Length (minutes)	Длительность (минуты)
+CosmiStream has to be running at that time.	В это время CosmiStream должен быть запущен.
+That time has already passed.	Это время уже прошло.
+30 minutes	30 минут
+1 hour	1 час
+2 hours	2 часа
+Until I stop it (at most 6 hours)	Пока я не остановлю (не более 6 часов)
+This programme: %s  (until %s)	Эта передача: %s  (до %s)
+Next: %s  (%s–%s)	Далее: %s  (%s–%s)
+Stopped	Остановлено
+Nothing was received	Ничего не получено
+Recording · %s MB · until %s	Запись · %s МБ · до %s
+Done · %s MB	Готово · %s МБ
+Recorded “%s”	Записано «%s»
+Recording “%s” failed: %s	Запись «%s» не удалась: %s
+Recording “%s” to %s	Запись «%s» в %s
+Will record “%s” at %s (keep CosmiStream open)	«%s» будет записано в %s (не закрывайте CosmiStream)
+Stopped recording “%s”	Запись «%s» остановлена
+Couldn't start the channel:\n%s	Не удалось запустить канал:\n%s
+Couldn't open %s	Не удалось открыть %s
+Couldn't delete %s	Не удалось удалить %s
+This channel's stream is DRM-protected (%s) and can't be recorded	Поток этого канала защищён DRM (%s), его нельзя записать
+Titles  ·  %s	Названия  ·  %s
+Back 10 s	Назад 10 с
+Forward 10 s	Вперёд 10 с
+Faster	Быстрее
+Slower	Медленнее
+Picture-in-picture	Картинка в картинке
+Exit picture-in-picture	Выйти из режима «картинка в картинке»
+Stream info	Сведения о потоке
+Subtitles & audio…	Субтитры и аудио…
+How subtitles will look	Как будут выглядеть субтитры
+Opacity	Непрозрачность
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	Полупрозрачный: матовое стекло в Linux (размытие в KDE Plasma, X11 и Wayland), просвечивание в Windows; применяется со следующего воспроизведения
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	Записей пока нет. Используйте «Записать» в плеере эфира или в программе канала (текущая передача, длительность или «Запланировать…») или «Сохранить» у передачи из архива.
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Подтвердите CosmiStream на странице %s, открывшейся в браузере. Когда браузер спросит, открыть ли CosmiStream, разрешите — и всё готово.
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Если ничего не происходит, скопируйте адрес, который браузер пытался открыть (начинается с cosmistream://), и вставьте его сюда:
+%s sign-in	Вход в %s

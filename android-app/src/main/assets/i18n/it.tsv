@@ -1,0 +1,1684 @@
+# English<TAB>it — loaded by AppI18n.loadAssetTables (\n, \t escapes)
+Home	Home
+Cast	Cast
+Trailers	Trailer
+Trailer	Trailer
+Teaser	Teaser
+Clip	Clip
+Featurette	Featurette
+Behind the Scenes	Dietro le quinte
+Opening Credits	Titoli di testa
+Bloopers	Papere
+Recap	Riassunto
+Filmography	Filmografia
+Biography	Biografia
+Born	Nascita
+Died	Morte
+Website	Sito web
+Show More	Mostra di più
+Show Less	Mostra meno
+No biography available.	Nessuna biografia disponibile.
+Loading biography and filmography…	Caricamento di biografia e filmografia…
+TMDB API Key (Optional)	Chiave API TMDB (facoltativa)
+Enrich cast, portraits, trailers & localized bios with TMDB	Arricchisci cast, ritratti, trailer e biografie localizzate con TMDB
+Use your MDBList key for Rotten Tomatoes scores (falls back to public lookup)	Usa la tua chiave MDBList per i punteggi di Rotten Tomatoes (altrimenti ricerca pubblica)
+Discover	Scopri
+Live TV	TV in diretta
+YouTube	YouTube
+Library	Libreria
+In Library	In libreria
+Settings	Impostazioni
+Search	Cerca
+Downloads	Download
+Add-ons	Componenti aggiuntivi
+Watch Together	Guarda insieme
+Share & Cast	Condividi e trasmetti
+Open in Just Player	Apri in Just Player
+In-app Dolby Vision engine (ExoPlayer)	Motore Dolby Vision integrato (ExoPlayer)
+Get Just Player	Scarica Just Player
+Dolby Vision & HDR10+ player	Lettore Dolby Vision e HDR10+
+search failed	ricerca non riuscita
+Running, scheduled, saved	In corso, programmate, salvate
+Record…	Registra…
+This programme	Questo programma
+until	fino a
+Next	Successivo
+minutes	minuti
+hour	ora
+hours	ore
+Until I stop it (at most 6 hours)	Finché non la interrompo (massimo 6 ore)
+Schedule…	Programma…
+Length	Durata
+Saved recordings	Registrazioni salvate
+Play	Riproduci
+Nothing recorded yet. In a channel's schedule, use Record… (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	Ancora nessuna registrazione. Nella guida di un canale usa Registra… (il programma in onda, una durata o Programma…), oppure Salva su un programma in catch-up.
+Titles	Titoli
+Recordings	Registrazioni
+Record	Registra
+Record when it starts	Registra quando inizia
+Recording	Registrazione
+Scheduled	Programmata
+Save	Salva
+Saving	Salvataggio
+Recorded	Registrato
+Recording failed	Registrazione non riuscita
+Will record at	Registrerà alle
+Starts at	Inizia alle
+Stopped	Interrotta
+Saved to	Salvato in
+Done	Fatto
+Failed	Non riuscito
+Nothing recorded yet. In a channel's schedule, use Record on the programme on now or one coming up, or Save on a catch-up programme.	Ancora nessuna registrazione. Nella guida di un canale usa Registra sul programma in onda o su uno in arrivo, oppure Salva su un programma in catch-up.
+Stalker portal	Portale Stalker
+Portal address	Indirizzo del portale
+MAC address	Indirizzo MAC
+Couldn't start the channel	Impossibile avviare il canale
+Enter the portal address and a MAC address like 00:1A:79:12:34:56	Inserisci l'indirizzo del portale e un indirizzo MAC come 00:1A:79:12:34:56
+The portal address and the MAC address your provider registered (00:1A:79:…).	L'indirizzo del portale e l'indirizzo MAC registrato dal tuo provider (00:1A:79:…).
+Catch-up	Catch-up
+day	giorno
+days	giorni
+From the start	Dall'inizio
+Coming up	In arrivo
+This channel's catch-up address couldn't be made.	Impossibile creare l'indirizzo catch-up di questo canale.
+Other servers	Altri server
+Switch to this server	Passa a questo server
+Remove from this device	Rimuovi da questo dispositivo
+Switched to	Passato a
+Add another server	Aggiungi un altro server
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Accedi a un altro server Jellyfin, Emby o Silo; passa dall'uno all'altro qui
+TV rendering	Rendering TV
+Auto (Smooth)	Auto (fluido)
+Auto (Quality)	Auto (qualità)
+Smooth	Fluido
+Quality	Qualità
+Smooth reduces artwork bandwidth and billboard effects; video stays native resolution	Fluido riduce la banda delle immagini e gli effetti del billboard; il video resta alla risoluzione nativa
+Subtitle appearance	Aspetto dei sottotitoli
+Size	Dimensione
+Color	Colore
+Position	Posizione
+Bold	Grassetto
+Subtitle text size	Dimensione del testo dei sottotitoli
+Text color of plain subtitles (SRT, VTT)	Colore del testo dei sottotitoli semplici (SRT, VTT)
+Outline around the letters, or a dark box behind them	Contorno attorno alle lettere o riquadro scuro dietro di esse
+Raise subtitles above burned-in text or the player controls	Alza i sottotitoli sopra il testo impresso o i controlli del lettore
+Bold subtitle text	Sottotitoli in grassetto
+Small	Piccola
+Normal	Normale
+Large	Grande
+Extra large	Molto grande
+White	Bianco
+Yellow	Giallo
+Cyan	Ciano
+Green	Verde
+Outline	Contorno
+Shadow box	Riquadro ombreggiato
+Bottom	In basso
+Raised	Rialzata
+No internet connection	Nessuna connessione a Internet
+The request timed out	Richiesta scaduta
+Couldn't connect	Impossibile connettersi
+Unexpected response	Risposta inattesa
+Built-in player	Lettore integrato
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in Just Player (Dolby Vision on compatible devices), or keep the engine above	Per gli stream chiamati DV / Dolby Vision / HDR10+: chiedi, aprili sempre in Just Player (Dolby Vision sui dispositivi compatibili) o mantieni il motore sopra
+Ask each time	Chiedi ogni volta
+Remember my choice	Ricorda la mia scelta
+This is a Dolby Vision / HDR10+ stream	Questo è uno stream Dolby Vision / HDR10+
+Just Player can play Dolby Vision on compatible devices. Open this stream there?	Just Player può riprodurre Dolby Vision sui dispositivi compatibili. Aprire lo stream lì?
+Play here	Riproduci qui
+Dolby Vision on compatible devices · resumes where you stop	Dolby Vision sui dispositivi compatibili · riprende da dove ti fermi
+Just Player isn't installed — opening its page	Just Player non è installato: apertura della sua pagina
+Just Player (external)	Just Player (esterno)
+In-app Dolby Vision engine	Motore Dolby Vision integrato
+For streams named DV / Dolby Vision / HDR10+: ask, play them here with the Dolby Vision engine (ExoPlayer, this device's Dolby Vision / HDR decoders), keep the engine above, or open them in Just Player	Per gli stream chiamati DV / Dolby Vision / HDR10+: chiedi, riproducili qui con il motore Dolby Vision (ExoPlayer, i decoder Dolby Vision / HDR di questo dispositivo), mantieni il motore sopra o aprili in Just Player
+Play with Dolby Vision engine	Riproduci con il motore Dolby Vision
+Play with mpv	Riproduci con mpv
+The Dolby Vision engine plays it here with this device's Dolby Vision / HDR decoders (HDR10 when the device has no Dolby Vision decoder). mpv plays it as usual.	Il motore Dolby Vision lo riproduce qui con i decoder Dolby Vision / HDR di questo dispositivo (HDR10 se il dispositivo non ha un decoder Dolby Vision). mpv lo riproduce come al solito.
+libmpv (with automatic VLC fallback), libVLC, or Just Player: good for Dolby Vision on compatible devices (Profile 7 plays as 8.1 without the enhancement layer; depends on the device)	libmpv (con ripiego automatico su VLC), libVLC o Just Player: ottimo per Dolby Vision sui dispositivi compatibili (il Profilo 7 viene riprodotto come 8.1 senza il livello di miglioramento; dipende dal dispositivo)
+Share, cast or open in another app	Condividi, trasmetti o apri in un'altra app
+PiP	PiP
+Picture-in-Picture	Picture-in-Picture
+Keep watching in a floating window	Continua a guardare in una finestra mobile
+Picture-in-Picture isn't available	Picture-in-Picture non disponibile
+Picture-in-Picture on Home	Picture-in-Picture su Home
+Keep playing in a floating window when you leave the app during playback	Continua la riproduzione in una finestra mobile quando esci dall'app
+Cast remote	Telecomando trasmissione
+Casting to	Trasmissione su
+Copy magnet link	Copia link magnet
+Paste into a torrent app to download	Incolla in un'app torrent per scaricare
+Magnet link copied	Link magnet copiato
+Copy stream link	Copia link dello stream
+Includes your server access key — share carefully	Include la chiave di accesso al tuo server: condividilo con cautela
+Direct link for downloaders or other apps	Link diretto per downloader o altre app
+Link copied	Link copiato
+Cast to Chromecast…	Trasmetti su Chromecast…
+Google Cast devices and TVs on this Wi‑Fi	Dispositivi Google Cast e TV su questa rete Wi‑Fi
+Cast to FCast…	Trasmetti su FCast…
+FCast receivers on this Wi‑Fi	Ricevitori FCast su questa rete Wi‑Fi
+Open in external player	Apri in un lettore esterno
+VLC, MX Player, Just Player…	VLC, MX Player, Just Player…
+Screen mirroring (Miracast)	Duplicazione schermo (Miracast)
+Mirror this screen with the system cast menu	Duplica questo schermo con il menu di trasmissione di sistema
+Screen mirroring isn't available on this device	Duplicazione schermo non disponibile su questo dispositivo
+Enter IP address…	Inserisci indirizzo IP…
+Searching for devices…	Ricerca dispositivi…
+No devices found	Nessun dispositivo trovato
+Connect	Connetti
+Connecting to	Connessione a
+Starting playback on the receiver…	Avvio della riproduzione sul ricevitore…
+Couldn't start casting	Impossibile avviare la trasmissione
+Casting finished	Trasmissione terminata
+Stop casting	Interrompi trasmissione
+Paused	In pausa
+Playing	In riproduzione
+Pause	Pausa
+Close	Chiudi
+Cancel	Annulla
+Connect to Wi‑Fi to cast	Connettiti al Wi‑Fi per trasmettere
+Couldn't open this file for casting	Impossibile aprire questo file per la trasmissione
+Chromecast may not play MKV files; pick an MP4 source if it fails	Chromecast potrebbe non riprodurre i file MKV; scegli una sorgente MP4 se non funziona
+This file can't be shared with other apps	Questo file non può essere condiviso con altre app
+Open with	Apri con
+No app can open this stream	Nessuna app può aprire questo stream
+Preferences	Preferenze
+Integrations	Integrazioni
+This device	Questo dispositivo
+Account	Account
+Interface	Interfaccia
+Player	Lettore
+Streaming	Streaming
+Subtitles	Sottotitoli
+Metadata	Metadati
+Sync & Ratings	Sincronizzazione e valutazioni
+Sources & Add-ons	Sorgenti e componenti aggiuntivi
+Jellyfin	Jellyfin
+Jellyfin / Emby / Silo	Jellyfin / Emby / Silo
+Browse and play media from your own Jellyfin, Emby or Silo server	Sfoglia e riproduci contenuti dal tuo server Jellyfin, Emby o Silo
+Media server	Server multimediale
+Media server user	Utente del server multimediale
+Server address (http://192.168.1.10:8096 or https://host/emby)	Indirizzo del server (http://192.168.1.10:8096 o https://host/emby)
+Enter your username.	Inserisci il tuo nome utente.
+Trackers	Tracker
+Notifications	Notifiche
+About	Informazioni
+Manage Profiles	Gestisci profili
+Themes	Temi
+Marketplace	Marketplace
+CloudStream	CloudStream
+Layout and startup preferences saved on this device	Preferenze di layout e avvio salvate su questo dispositivo
+Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders	Riproduzione, salto dei segmenti, Prossimi, pipeline HDR e shader di upscaling GLSL
+Local streaming server, torrent cache, peer profile and transcode options	Server di streaming locale, cache torrent, profilo dei peer e opzioni di transcodifica
+Preferred languages and online subtitle add-ons	Lingue preferite e componenti aggiuntivi per sottotitoli online
+Metadata providers, language and artwork sources	Provider di metadati, lingua e fonti delle immagini
+External ratings and catalog enrichment	Valutazioni esterne e arricchimento del catalogo
+Stremio add-ons, web sources and Live TV	Componenti aggiuntivi Stremio, sorgenti web e TV in diretta
+Browse and play media from your own Jellyfin server	Sfoglia e riproduci contenuti dal tuo server Jellyfin
+Trakt, FOSS self-hosted & cloud watch trackers, Letterboxd and webhooks	Trakt, tracker FOSS self-hosted e cloud, Letterboxd e webhook
+Verified channel episodes, quality and YouTube page	Episodi dei canali verificati, qualità e pagina YouTube
+Synchronized playback over the Syncplay protocol	Riproduzione sincronizzata tramite il protocollo Syncplay
+Offline downloads, Wi-Fi policy and local files	Download offline, regole Wi-Fi e file locali
+Release alerts and self-hosted UnifiedPush notifier	Avvisi di uscita e notificatore UnifiedPush self-hosted
+App version, updates, backups and local data	Versione dell'app, aggiornamenti, backup e dati locali
+Profiles on this device	Profili su questo dispositivo
+Built-in dark, OLED and light themes plus custom palettes	Temi integrati scuro, OLED e chiaro più palette personalizzate
+Community add-ons from stremio-addons.net and Stremio's official collection	Componenti aggiuntivi della community da stremio-addons.net e dalla raccolta ufficiale di Stremio
+CloudStream repositories and .cs3 plugins, run on this device	Repository CloudStream e plugin .cs3, eseguiti su questo dispositivo
+Layout	Layout
+Language	Lingua
+App language	Lingua dell'app
+System default	Predefinita di sistema
+Automatically follows your device's language	Segue automaticamente la lingua del dispositivo
+Interface layout	Layout dell'interfaccia
+Auto	Auto
+TV	TV
+Mobile	Mobile
+Startup	Avvio
+Remember last profile	Ricorda l'ultimo profilo
+Open straight into the last selected profile	Apri direttamente l'ultimo profilo selezionato
+Privacy	Privacy
+Clear search history	Cancella cronologia ricerche
+Remove local search queries from this session	Rimuovi le ricerche locali di questa sessione
+Search settings	Impostazioni di ricerca
+Search settings…	Impostazioni di ricerca…
+Resume	Riprendi
+Watch	Guarda
+More info	Altre info
+Info	Info
+Continue Watching	Continua a guardare
+Continue watching	Continua a guardare
+Continue watching (Jellyfin)	Continua a guardare (Jellyfin)
+Trending Movies	Film di tendenza
+Trending Series	Serie di tendenza
+Popular Movies	Film popolari
+Popular movies	Film popolari
+Popular Series	Serie popolari
+Popular series	Serie popolari
+Upcoming	In arrivo
+TV picture processing	Elaborazione immagine TV
+Match frame rate	Adatta frequenza fotogrammi
+On	Attivo
+Upcoming Movies	Film in arrivo
+Upcoming Series	Serie in arrivo
+Top 10 Today	Top 10 di oggi
+Sample films	Film di esempio
+Saved on this device	Salvato su questo dispositivo
+Next up	Prossimi
+From your Jellyfin	Dal tuo Jellyfin
+Jellyfin libraries	Librerie Jellyfin
+Up next on Trakt	Prossimi su Trakt
+Streams	Stream
+Sources	Sorgenti
+Source	Sorgente
+Filter streams by source	Filtra gli stream per sorgente
+All sources	Tutte le sorgenti
+Direct	Diretto
+Episodes	Episodi
+Specials	Speciali
+All	Tutti
+Other	Altro
+Movies	Film
+Movie	Film
+MOVIE	FILM
+Series	Serie
+SERIES	SERIE
+FEATURED	IN EVIDENZA
+Calendar	Calendario
+History	Cronologia
+Watchlist	Da guardare
+Recent	Recenti
+Popular	Popolari
+Top Rated	Più votati
+Year	Anno
+Title	Titolo
+Share	Condividi
+Follow	Segui
+Following	Seguito
+Muted	Silenziato
+Watched	Visto
+Unwatched	Non visto
+Update available	Aggiornamento disponibile
+Update	Aggiorna
+Updating CosmiStream	Aggiornamento di CosmiStream
+Connecting to CodeFloe Releases…	Connessione a CodeFloe Releases…
+Selecting matching ABI package	Selezione del pacchetto ABI corrispondente
+Dismiss	Ignora
+Back	Indietro
+Sort	Ordina
+See all	Vedi tutto
+View all	Mostra tutto
+Install	Installa
++ Install	+ Installa
+Installed	Installato
+Uninstall	Disinstalla
+Configure	Configura
+Configure & Install	Configura e installa
+Refresh	Aggiorna
+Retry	Riprova
+Try again	Riprova
+Upload ZIP	Carica ZIP
+Loading…	Caricamento…
+Loading details…	Caricamento dettagli…
+Loading episodes…	Caricamento episodi…
+Loading add-on catalog…	Caricamento del catalogo dei componenti aggiuntivi…
+Nothing to show	Niente da mostrare
+Fetching popular movies and series.	Recupero di film e serie popolari.
+No description available.	Nessuna descrizione disponibile.
+Pick an episode to see its streams.	Scegli un episodio per vederne gli stream.
+Your add-ons returned no streams for this title.	I tuoi componenti aggiuntivi non hanno restituito stream per questo titolo.
+Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.	Installa un componente aggiuntivo con protocollo Stremio in Impostazioni → Sorgenti e componenti aggiuntivi per vedere altri stream qui.
+Add-on streams need an IMDb id, and this title doesn't have one.	Gli stream dei componenti aggiuntivi richiedono un id IMDb e questo titolo non ne ha uno.
+Preset	Preset
+Search add-ons…	Cerca componenti aggiuntivi…
+Stream	Stream
+Catalog	Catalogo
+Official	Ufficiale
+Community	Community
+Protected	Protetto
+Check now	Controlla ora
+Backup now	Backup ora
+Restore from file	Ripristina da file
+Auto-backup schedule	Pianificazione backup automatico
+Backup & Restore	Backup e ripristino
+Feedback	Feedback
+Project	Progetto
+Bugs, ideas and questions	Bug, idee e domande
+Copy device info	Copia info dispositivo
+App version, Android version, device and player, to paste into a report	Versione dell'app, versione di Android, dispositivo e lettore, da incollare in una segnalazione
+Device info copied	Info dispositivo copiate
+Source Code	Codice sorgente
+Open on CodeFloe	Apri su CodeFloe
+Report an Issue	Segnala un problema
+Libre software (GPLv3+), developed on CodeFloe	Software libero (GPLv3+), sviluppato su CodeFloe
+Local Data	Dati locali
+Cache size	Dimensione cache
+Clear library	Svuota libreria
+Storage used	Spazio usato
+Storage	Archiviazione
+Network	Rete
+Delete finished downloads	Elimina download completati
+Downloads at the same time	Download simultanei
+Open downloads	Apri download
+Browse Marketplace	Sfoglia il Marketplace
+Uploaded Kodi ZIP Add-ons	Componenti aggiuntivi Kodi ZIP caricati
+Web sources	Sorgenti web
+Add web source	Aggiungi sorgente web
+CloudStream plugins	Plugin CloudStream
+Repositories	Repository
+Plugins	Plugin
+Mode	Modalità
+Latest	Più recenti
+Streaming server	Server di streaming
+Streaming HTTPS endpoint	Endpoint HTTPS di streaming
+Torrent profile	Profilo torrent
+Transcode profile	Profilo di transcodifica
+Custom max connections	Connessioni massime personalizzate
+Public torrent-index search	Ricerca negli indici torrent pubblici
+Prepare torrents on hover / focus	Prepara i torrent al passaggio / focus
+Video & HDR Pipeline	Pipeline video e HDR
+HDR Negotiation Policy	Criterio di negoziazione HDR
+Android Backend	Backend Android
+UPSCALING & GLSL SHADERS	UPSCALING E SHADER GLSL
+Official free sources	Sorgenti gratuite ufficiali
+Favourite channels	Canali preferiti
+Channels by country	Canali per paese
+Channels by category	Canali per categoria
+YouTube quality	Qualità YouTube
+YouTube page & SponsorBlock	Pagina YouTube e SponsorBlock
+Connect to your server	Connettiti al tuo server
+Server options	Opzioni del server
+Connected	Connesso
+Reconnect	Riconnetti
+Test connection	Prova connessione
+Scrobble while watching	Scrobbling durante la visione
+Sync Trakt now	Sincronizza Trakt ora
+Watchlist ↔ Library	Da guardare ↔ Libreria
+Up next on Home	Prossimi nella Home
+Trakt isn't set up	Trakt non è configurato
+Signed in	Accesso effettuato
+Signed in as	Accesso effettuato come
+Sign in on another device	Accedi su un altro dispositivo
+Use your own Trakt API app	Usa la tua app API Trakt
+Release alerts	Avvisi di uscita
+Release notifications	Notifiche di uscita
+Push notifier (UnifiedPush)	Notificatore push (UnifiedPush)
+Notifier	Notificatore
+Distributor	Distributore
+UnifiedPush endpoint	Endpoint UnifiedPush
+Send test notification	Invia notifica di prova
+Notifications are blocked	Le notifiche sono bloccate
+Reset metadata overrides	Reimposta le modifiche ai metadati
+Results per language	Risultati per lingua
+Delete custom theme	Elimina tema personalizzato
+Cloud sync	Sincronizzazione cloud
+Profile	Profilo
+Name	Nome
+Colour	Colore
+CosmiStream for Android	CosmiStream per Android
+Profiles, library and settings stay on this device. Nothing is uploaded.	Profili, libreria e impostazioni restano su questo dispositivo. Non viene caricato nulla.
+Pick background, surface and accent colors	Scegli i colori di sfondo, superficie e accento
+Install Stremio & Kodi add-ons from official & community catalogs	Installa componenti aggiuntivi Stremio e Kodi dai cataloghi ufficiali e della community
+Channels and M3U playlist	Canali e playlist M3U
+Any https:// site you trust	Qualsiasi sito https:// di cui ti fidi
+Photo, name and colour	Foto, nome e colore
+Pick another profile on this device	Scegli un altro profilo su questo dispositivo
+Open categories & streams inside CosmiStream	Apri categorie e stream dentro CosmiStream
+Open file	Apri file
+Open video file	Apri file video
+Recent files	File recenti
+Nothing here yet	Ancora niente qui
+No results	Nessun risultato
+Clear	Cancella
+Reset	Reimposta
+Delete	Elimina
+Remove	Rimuovi
+Add	Aggiungi
+Edit	Modifica
+Create	Crea
+Browse	Sfoglia
+Disconnect	Disconnetti
+Sign in	Accedi
+Sign out	Esci
+Sync now	Sincronizza ora
+Sync all now	Sincronizza tutto ora
+Sync Status	Stato sincronizzazione
+FOSS & Self-Hosted Trackers	Tracker FOSS e self-hosted
+Cloud Trackers	Tracker cloud
+Who's watching?	Chi guarda?
+Add profile	Aggiungi profilo
+Edit profile	Modifica profilo
+Switch profile	Cambia profilo
+Manage profiles	Gestisci profili
+Choose photo	Scegli foto
+Add photo	Aggiungi foto
+Change photo	Cambia foto
+Built-in pictures	Immagini integrate
+Playback	Riproduzione
+Player engine	Motore del lettore
+Surround sound	Audio surround
+Hardware-accelerated decoding	Decodifica con accelerazione hardware
+Pause playback when minimized	Metti in pausa quando ridotto a icona
+Skip Segments	Salta segmenti
+Skip Intro	Salta intro
+Skip Recap	Salta riassunto
+Skip Credits	Salta titoli di coda
+Next Episode	Episodio successivo
+Auto-play Next Episode	Riproduci automaticamente l'episodio successivo
+Up Next Countdown	Conto alla rovescia Prossimi
+Audio track	Traccia audio
+Video track	Traccia video
+Playback speed	Velocità di riproduzione
+Picture	Immagine
+Off	Disattivato
+Add subtitle file…	Aggiungi file di sottotitoli…
+Add subtitle file	Aggiungi file di sottotitoli
+Preferred languages	Lingue preferite
+Providers	Provider
+Presentation	Presentazione
+Artwork	Immagini
+Sync	Sincronizzazione
+Ratings	Valutazioni
+Version & Updates	Versione e aggiornamenti
+Check for Updates	Controlla aggiornamenti
+Theme presets	Temi predefiniti
+Custom	Personalizzato
+Create custom theme	Crea tema personalizzato
+Upload Kodi ZIP add-on	Carica componente aggiuntivo Kodi ZIP
+Upload M3U	Carica M3U
+Upload XMLTV	Carica XMLTV
+Export Backup	Esporta backup
+Import subscriptions	Importa iscrizioni
+Export subscriptions	Esporta iscrizioni
+Up	Su
+Folder	Cartella
+New folder	Nuova cartella
+New folder name	Nome della nuova cartella
+Filter files…	Filtra file…
+Filtered	Filtrato
+All files	Tutti i file
+File name	Nome file
+No files found	Nessun file trovato
+No matching files found here	Nessun file corrispondente qui
+Device Videos	Video del dispositivo
+Device Photos	Foto del dispositivo
+Device Downloads	Download del dispositivo
+App Files	File dell'app
+Backups	Backup
+Pictures	Immagini
+Internal Storage	Memoria interna
+USB / SD	USB / SD
+App Private	Privata dell'app
+Can't go higher	Impossibile salire oltre
+Couldn't create folder	Impossibile creare la cartella
+Choose a folder first	Scegli prima una cartella
+This folder is read-only. Pick App Files or Downloads.	Questa cartella è di sola lettura. Scegli File dell'app o Download.
+Cannot read this folder on this Android version. Try App Files, USB storage, or Device Media.	Impossibile leggere questa cartella su questa versione di Android. Prova File dell'app, la memoria USB o i contenuti multimediali del dispositivo.
+That source didn't play — trying another…	Quella sorgente non è partita: ne provo un'altra…
+Theme Studio	Theme Studio
+Craft a custom CosmiStream palette with live preview and contrast verification	Crea una palette CosmiStream personalizzata con anteprima dal vivo e verifica del contrasto
+Theme Studio: live preview, starter palettes, contrast check & JSON import	Theme Studio: anteprima dal vivo, palette iniziali, controllo del contrasto e importazione JSON
+Edit custom theme	Modifica tema personalizzato
+Open a custom theme in the Theme Studio	Apri un tema personalizzato nel Theme Studio
+Background	Sfondo
+Sidebar	Barra laterale
+Card Surface	Superficie schede
+Text Color	Colore del testo
+Muted text	Testo attenuato
+Primary Accent	Accento primario
+Secondary Accent	Accento secondario
+Main app canvas backdrop	Sfondo principale dell'app
+Navigation rail & side drawers	Barra di navigazione e pannelli laterali
+Cards, settings rows & popups	Schede, righe delle impostazioni e popup
+Primary headings & body typography	Titoli principali e testo del corpo
+Captions, metadata & secondary labels	Didascalie, metadati ed etichette secondarie
+Primary buttons, active badges & glow	Pulsanti principali, badge attivi e bagliore
+Secondary tags, gradients & highlights	Tag secondari, sfumature ed evidenziazioni
+My Cosmic Theme	Il mio tema cosmico
+Theme name (e.g. Sunset Gold)	Nome del tema (es. Oro al tramonto)
+Theme Name	Nome del tema
+Colours	Colori
+Live Preview	Anteprima dal vivo
+Contrast %.1f:1 · %s	Contrasto %.1f:1 · %s
+Low	Basso
+Auto-Fix Text Contrast	Correggi contrasto del testo
+Randomize	Casuale
+Starter Palettes	Palette iniziali
+Import JSON	Importa JSON
+Export JSON	Esporta JSON
+Reset to Active	Ripristina attivo
+Save & Apply Theme	Salva e applica tema
+▶  Play	▶  Riproduci
++ Library	+ Libreria
+Please enter a theme name.	Inserisci un nome per il tema.
+Invalid hex color	Colore esadecimale non valido
+Invalid theme JSON	JSON del tema non valido
+JSON must include name, backgroundHex, surfaceHex, and accentHex.	Il JSON deve includere name, backgroundHex, surfaceHex e accentHex.
+Paste JSON	Incolla JSON
+Choose JSON file	Scegli file JSON
+Could not read file	Impossibile leggere il file
+Theme imported — review and save	Tema importato: controlla e salva
+Paste theme JSON here	Incolla qui il JSON del tema
+Paste Theme JSON to Import	Incolla il JSON del tema da importare
+Import	Importa
+No app can share this	Nessuna app può condividere questo contenuto
+Copy	Copia
+Copied	Copiato
+Apply	Applica
+Hue	Tonalità
+Saturation	Saturazione
+Brightness	Luminosità
+Hex colour	Colore esadecimale
+Quick picks	Scelte rapide
+Create Profile	Crea profilo
+Personalize a local profile with its own library, watch history and avatar	Personalizza un profilo locale con libreria, cronologia di visione e avatar propri
+Customize your profile identity, avatar picture and accent colour	Personalizza l'identità del profilo, l'immagine avatar e il colore di accento
+New Profile	Nuovo profilo
+Upload Photo…	Carica foto…
+Remove Photo	Rimuovi foto
+Profile Name	Nome del profilo
+Profile name	Nome del profilo
+Built-in Avatars	Avatar integrati
+Cinema	Cinema
+Cosmic	Cosmico
+Accent Colour	Colore di accento
+Used for the avatar ring, your name and the initial when there's no photo	Usato per l'anello dell'avatar, il tuo nome e l'iniziale quando non c'è una foto
+Pick any custom colour	Scegli un colore personalizzato
+Pick Profile Colour	Scegli il colore del profilo
+Save Changes	Salva modifiche
+Delete profile	Elimina profilo
+At least one profile must remain	Deve restare almeno un profilo
+Language, TMDB key and overrides	Lingua, chiave TMDB e modifiche
+Metadata language, TMDB key and per-title overrides	Lingua dei metadati, chiave TMDB e modifiche per titolo
+Documentaries	Documentari
+Cartoons	Cartoni animati
+Free documentaries from IHavenoTV · plays in CosmiStream	Documentari gratuiti da IHavenoTV · si riproducono in CosmiStream
+Classic cartoons from SuperCartoons · plays in CosmiStream	Cartoni animati classici da SuperCartoons · si riproducono in CosmiStream
+Free documentaries from IHavenoTV: science, nature, history…	Documentari gratuiti da IHavenoTV: scienza, natura, storia…
+Classic cartoons from SuperCartoons: Looney Tunes, Popeye, Tom and Jerry…	Cartoni animati classici da SuperCartoons: Looney Tunes, Braccio di Ferro, Tom e Jerry…
+Search documentaries	Cerca documentari
+Search cartoons	Cerca cartoni animati
+Recommended	Consigliati
+Newest	Più recenti
+Characters	Personaggi
+Preparing	Preparazione
+Couldn't play	Impossibile riprodurre
+Load more	Carica altro
+Show more streams	Mostra altri stream
+App icon changed. The TV's home screen shows the new tile after the TV restarts.	Icona dell'app cambiata. La schermata Home della TV mostra il nuovo riquadro dopo il riavvio della TV.
+Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears.	Icona del launcher aggiornata. Può richiedere qualche secondo; aggiungi di nuovo la scorciatoia nella schermata Home se scompare.
+All genres	Tutti i generi
+All types	Tutti i tipi
+Opening…	Apertura…
+Skipped	Saltato
+Series and films	Serie e film
+Animated series and films	Serie e film d'animazione
+Plays, opera & ballet	Teatro, opera e balletto
+No ads · SponsorBlock	Senza pubblicità · SponsorBlock
+Loading more…	Caricamento di altri…
+Couldn't load more:	Impossibile caricare altro:
+Couldn't load this page:	Impossibile caricare questa pagina:
+Nothing here yet.	Ancora niente qui.
+Nothing found	Nessun risultato
+Try other words.	Prova altre parole.
+1 title	1 titolo
+Astronomy	Astronomia
+Brain	Cervello
+Creativity	Creatività
+Design	Design
+Economics	Economia
+Environment	Ambiente
+Health	Salute
+Lifehack	Lifehack
+Math	Matematica
+Music	Musica
+Nature	Natura
+People	Persone
+Physics	Fisica
+Science	Scienza
+Technology	Tecnologia
+Travel	Viaggi
+Add to Library	Aggiungi alla libreria
+Remove from Library	Rimuovi dalla libreria
+Added to Library	Aggiunto alla libreria
+Removed from Library	Rimosso dalla libreria
+Remove from history	Rimuovi dalla cronologia
+Open series	Apri serie
+Saved	Salvato
+More	Altro
+Details & sources	Dettagli e sorgenti
+Pick another source from Details & sources.	Scegli un'altra sorgente da Dettagli e sorgenti.
+Site	Sito
+Play on	Riproduci su
+Theater	Teatro
+Original	Originale
+Stage productions	Produzioni teatrali
+Plays on film	Spettacoli filmati
+Radio	Radio
+Live radio stations worldwide · keeps playing in the background	Stazioni radio in diretta da tutto il mondo · continua a suonare in background
+Search stations	Cerca stazioni
+Recently played	Ascoltate di recente
+Top	Top
+Country	Paese
+LIVE	LIVE
+PAUSED	IN PAUSA
+Connecting…	Connessione…
+Sleep	Timer
+Sleep: off	Timer: disattivato
+Volume	Volume
+Add to favourites	Aggiungi ai preferiti
+Remove from favourites	Rimuovi dai preferiti
+Added to favourites	Aggiunto ai preferiti
+Removed from favourites	Rimosso dai preferiti
+Couldn't reach Radio Browser:	Impossibile raggiungere Radio Browser:
+No stations found.	Nessuna stazione trovata.
+Stations you play show up here.	Le stazioni che ascolti compaiono qui.
+Long-press a station (or tap ★ in the player) to keep it here.	Tieni premuta una stazione (o tocca ★ nel lettore) per tenerla qui.
+The station stopped streaming.	La stazione ha interrotto la trasmissione.
+Couldn't play this station: 	Impossibile riprodurre questa stazione: 
+Talk	Parlato
+Jazz	Jazz
+Classical	Classica
+Dance	Dance
+Hits	Hit
+Electronic	Elettronica
+Folk	Folk
+Oldies	Oldies
+Sports	Sport
+Kids	Bambini
+Religious	Religione
+Films of plays by Shakespeare, Chekhov, Ibsen, Miller…	Film di opere di Shakespeare, Čechov, Ibsen, Miller…
+Saved stage productions	Produzioni teatrali salvate
+Full-length uploads	Video integrali
+Shakespeare on stage	Shakespeare in scena
+Royal Opera & Ballet	Royal Opera e Ballet
+Filmed stage productions, plus full plays, musicals, opera & ballet uploads · YouTube, Dailymotion, Odysee	Produzioni teatrali filmate, più spettacoli completi, musical, opera e balletto · YouTube, Dailymotion, Odysee
+Popular films	Film popolari
+Animated series	Serie d'animazione
+Animated films	Film d'animazione
+Popular documentary series	Serie documentarie popolari
+Popular animated series	Serie d'animazione popolari
+Free	Gratis
+Documentary series and films · every source, including IHavenoTV	Serie e film documentari · tutte le sorgenti, incluso IHavenoTV
+Animated series and films · every source, including SuperCartoons	Serie e film d'animazione · tutte le sorgenti, incluso SuperCartoons
+Checking your Library & history for genres…	Controllo dei generi nella libreria e nella cronologia…
+No documentaries yet. Watch one (any source) or long-press → Add to Library on the Documentaries screen.	Ancora nessun documentario. Guardane uno (qualsiasi sorgente) o tieni premuto → Aggiungi alla libreria nella schermata Documentari.
+No cartoons yet. Watch one (any source) or long-press → Add to Library on the Cartoons screen.	Ancora nessun cartone animato. Guardane uno (qualsiasi sorgente) o tieni premuto → Aggiungi alla libreria nella schermata Cartoni animati.
+Videos	Video
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	Spettacoli teatrali completi, musical, opera e balletto · YouTube, Dailymotion, Odysee
+Search plays & performances	Cerca spettacoli e rappresentazioni
+Searching…	Ricerca…
+No full-length performances found for	Nessuna rappresentazione integrale trovata per
+No videos found for	Nessun video trovato per
+Stage plays	Spettacoli teatrali
+Musicals	Musical
+Opera	Opera
+Ballet	Balletto
+Comedy	Commedia
+Kids' theater	Teatro per bambini
+Video-site sources	Sorgenti da siti video
+Also search Dailymotion, Odysee, Bilibili and Mail.ru for full uploads of the title (shown as their own sources).	Cerca anche su Dailymotion, Odysee, Bilibili e Mail.ru caricamenti integrali del titolo (mostrati come sorgenti a parte).
+Type a search, or browse the whole catalog.	Digita una ricerca o sfoglia l'intero catalogo.
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	Digita una ricerca per trovare video su YouTube, Dailymotion, Odysee, Bilibili e Mail.ru.
+Plays you play or add with a long press show up here.	Gli spettacoli che riproduci o aggiungi tenendo premuto compaiono qui.
+Documentaries you play or add with a long press show up here.	I documentari che riproduci o aggiungi tenendo premuto compaiono qui.
+Cartoons you play or add with a long press show up here.	I cartoni che riproduci o aggiungi tenendo premuto compaiono qui.
+(F-Droid or Play Store), then come back here.	(F-Droid o Play Store), poi torna qui.
+A download finished or failed	Un download è terminato o non è riuscito
+A new episode is out	È uscito un nuovo episodio
+A newer release is available	È disponibile una versione più recente
+AMD CAS Sharpen (Balanced)	AMD CAS Sharpen (bilanciato)
+AMD CAS Sharpen (Strong)	AMD CAS Sharpen (forte)
+API app changed: sign in again.	App API cambiata: accedi di nuovo.
+API key is required	La chiave API è obbligatoria
+APK exceeded size limit	L'APK ha superato il limite di dimensione
+Accept	Accetta
+Access Token (or leave blank to use PIN)	Token di accesso (o lascia vuoto per usare il PIN)
+Access denied by the Jellyfin server	Accesso negato dal server Jellyfin
+Access token	Token di accesso
+Acting	Recitazione
+Action	Azione
+Active	Attivo
+Add CloudStream repositories and install .cs3 plugins; their streams play on Details	Aggiungi repository CloudStream e installa plugin .cs3; i loro stream si riproducono in Dettagli
+Add a CloudStream repository above to see its plugins. Installed plugins 	Aggiungi un repository CloudStream qui sopra per vederne i plugin. Plugin installati 
+Add language	Aggiungi lingua
+Add repositories & install .cs3 plugins	Aggiungi repository e installa plugin .cs3
+Add streaming server URL	Aggiungi URL del server di streaming
+Add-on	Componente
+Add-ons run code	I componenti aggiuntivi eseguono codice
+Add-ons run code inside CosmiStream and can access your accounts. 	I componenti aggiuntivi eseguono codice dentro CosmiStream e possono accedere ai tuoi account. 
+Add-ons, web sources and Live TV	Componenti aggiuntivi, sorgenti web e TV in diretta
+Added to Downloads	Aggiunto ai download
+Adding CloudStream repository…	Aggiunta del repository CloudStream…
+Albums	Album
+Alien	Alieno
+All files access	Accesso a tutti i file
+Allow App Installs	Consenti installazione app
+Allow notifications first (Android settings → Apps → CosmiStream → Notifications).	Consenti prima le notifiche (Impostazioni Android → App → CosmiStream → Notifiche).
+Allow notifications for CosmiStream in Android settings	Consenti le notifiche per CosmiStream nelle impostazioni di Android
+Already in Downloads	Già nei download
+Already in Movies	Già in Movies
+Animation	Animazione
+Anime4K Mode A (Fast)	Anime4K Mode A (veloce)
+Anime4K Mode A (HQ)	Anime4K Mode A (HQ)
+Anime4K Mode B (Fast)	Anime4K Mode B (veloce)
+Anime4K Mode B (HQ)	Anime4K Mode B (HQ)
+Anime4K Mode C (Fast)	Anime4K Mode C (veloce)
+Anime4K Mode C (HQ)	Anime4K Mode C (HQ)
+Any network	Qualsiasi rete
+Application Token	Token applicazione
+Application Token is required	Il token applicazione è obbligatorio
+Approve CosmiStream in the browser; you'll come back here automatically.	Approva CosmiStream nel browser; tornerai qui automaticamente.
+Apr	apr
+Arc Reactor	Reattore ARC
+Arm Auto-Join	Attiva auto-ingresso
+Art	Arte
+ArtCNN C4F32 DS neural upscaler with built-in compression cleanup and detail recovery.	Upscaler neurale ArtCNN C4F32 DS con pulizia della compressione e recupero dei dettagli integrati.
+ArtCNN Denoise + Sharpen (HQ)	ArtCNN Denoise + Sharpen (HQ)
+ArtCNN Neural (Fast)	ArtCNN Neural (veloce)
+Artists	Artisti
+Astronaut	Astronauta
+Audio	Audio
+Audio only	Solo audio
+Audio · M4A (AAC)	Audio · M4A (AAC)
+Audio · MP3	Audio · MP3
+Audio · Opus	Audio · Opus
+Aug	ago
+Auto (original)	Auto (originale)
+Auto layout	Layout automatico
+Auto · 	Auto · 
+Auto-backup	Backup automatico
+Auto-load online subtitles	Carica automaticamente i sottotitoli online
+Automatically pause video when CosmiStream goes to the background	Metti automaticamente in pausa il video quando CosmiStream va in background
+Autoplay	Riproduzione automatica
+Autoplay: 	Riproduzione automatica: 
+Back 10 seconds	Indietro di 10 secondi
+Back to CosmiStream	Torna a CosmiStream
+Back to Live	Torna alla diretta
+Background playback	Riproduzione in background
+Backup exported successfully	Backup esportato correttamente
+Backup restored	Backup ripristinato
+Bad	Brutto
+Behavior when end credits begin	Comportamento all'inizio dei titoli di coda
+Behavior when entering a previously-on recap	Comportamento all'inizio di un riassunto
+Behavior when entering an episode intro	Comportamento all'inizio della sigla di un episodio
+Best video	Video migliore
+Black hole	Buco nero
+Blocked by OS Exploit Protection (Dynamic Code Loading via storage). 	Bloccato dalla protezione exploit del sistema (caricamento dinamico del codice dalla memoria). 
+Brazil · 	Brasile · 
+Browse & install community add-ons	Sfoglia e installa componenti aggiuntivi della community
+Browse and switch channels	Sfoglia e cambia canale
+Built-in (VLC)	Integrato (VLC)
+Built-in (mpv)	Integrato (mpv)
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide 	Componente aggiuntivo Stremio integrato per i sottotitoli (nessun account richiesto). I componenti aggiuntivi installati che forniscono 
+Bypass	Bypass
+Camera	Fotografia
+Can't play this stream	Impossibile riprodurre questo stream
+Can't reach Cinemeta	Impossibile raggiungere Cinemeta
+Can't reach Jellyfin	Impossibile raggiungere Jellyfin
+Cancel download	Annulla download
+Cancel download?	Annullare il download?
+Cancelled	Annullato
+Cancelling…	Annullamento…
+Captions	Didascalie
+Cartoon	Cartone animato
+Casting to …	Trasmissione su …
+Catalog partly loaded	Catalogo caricato in parte
+Categories	Categorie
+Category	Categoria
+Channel	Canale
+Channels	Canali
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. 	I canali sono stream pubblici indicizzati da iptv-org; vengono riprodotti direttamente dall'emittente. 
+Channels iptv-org marks as region-locked or not always on air	Canali che iptv-org segna come bloccati per regione o non sempre in onda
+Chapters	Capitoli
+Check on startup	Controlla all'avvio
+Check that the server is reachable and the sign-in still works	Verifica che il server sia raggiungibile e che l'accesso funzioni ancora
+Checked against CodeFloe releases	Confrontato con le release su CodeFloe
+Checking files…	Controllo dei file…
+Checking followed titles…	Controllo dei titoli seguiti…
+Chinese (Traditional)	Cinese (tradizionale)
+Chinese (bilingual)	Cinese (bilingue)
+Choose	Scegli
+Choose a profile	Scegli un profilo
+Choose option	Scegli opzione
+Choose quality / server	Scegli qualità / server
+Cinemeta has no details for this title	Cinemeta non ha dettagli per questo titolo
+Cinemeta lists no episodes for this series yet.	Cinemeta non elenca ancora episodi per questa serie.
+Cinemeta only knows titles by IMDb id	Cinemeta conosce i titoli solo per id IMDb
+Cinemeta returned an empty catalog	Cinemeta ha restituito un catalogo vuoto
+Clear EPG	Cancella EPG
+Clear library?	Svuotare la libreria?
+Clear recent files?	Cancellare i file recenti?
+Clear search	Cancella ricerca
+Clear watch history	Cancella cronologia di visione
+Cleared	Cancellato
+Client ID and Access Token are required	Client ID e token di accesso sono obbligatori
+Closed	Chiuso
+CloudStream plugins (downloaded again)	Plugin CloudStream (scaricati di nuovo)
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside 	I plugin CloudStream e i componenti aggiuntivi Kodi sono programmi scritti da terzi. Vengono eseguiti dentro 
+Code from Trakt	Codice da Trakt
+Comet	Cometa
+Commentary	Commento
+Compact mobile navigation bar (Auto switches to TV rail on Android TV)	Barra di navigazione mobile compatta (Auto passa alla barra TV su Android TV)
+Compressed repository XML exceeds size limit	L'XML compresso del repository supera il limite di dimensione
+Configured	Configurato
+Connect / Get PIN	Connetti / Ottieni PIN
+Connect a tracker below first	Prima connetti un tracker qui sotto
+Connect anyway	Connetti comunque
+Connecting to Pluto TV…	Connessione a Pluto TV…
+Connection closed by server	Connessione chiusa dal server
+Connection failed	Connessione non riuscita
+Contacting the notifier…	Contatto con il notificatore…
+Continue	Continua
+Continue anyway	Continua comunque
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Nitidezza adattiva al contrasto che funziona a 1:1 in 1080p/4K nativo senza aloni.
+Converting…	Conversione…
+Copied UnifiedPush endpoint	Endpoint UnifiedPush copiato
+Copy Invite	Copia invito
+CosmiStream device info	Info dispositivo CosmiStream
+CosmiStream stops scrobbling and syncing, and forgets the synced watch history on this device.	CosmiStream smette di fare scrobbling e sincronizzare e dimentica la cronologia di visione sincronizzata su questo dispositivo.
+CosmiStream test notification	Notifica di prova CosmiStream
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream usa Trakt ma non è approvato né certificato da Trakt.
+Costume & Make-Up	Costumi e trucco
+Could not finalize downloaded APK	Impossibile completare l'APK scaricato
+Could not open Android package installer.	Impossibile aprire il programma di installazione dei pacchetti Android.
+Could not open destination file	Impossibile aprire il file di destinazione
+Couldn't connect to the notifier	Impossibile connettersi al notificatore
+Couldn't connect. Is the server running and reachable from this device?	Impossibile connettersi. Il server è in esecuzione e raggiungibile da questo dispositivo?
+Couldn't create the file in Movies	Impossibile creare il file in Movies
+Couldn't find that server	Server non trovato
+Couldn't load that subtitle file	Impossibile caricare il file di sottotitoli
+Couldn't load your Jellyfin library	Impossibile caricare la libreria Jellyfin
+Couldn't move the file	Impossibile spostare il file
+Couldn't open the selected file	Impossibile aprire il file selezionato
+Couldn't open the stream	Impossibile aprire lo stream
+Couldn't reach Cinemeta	Impossibile raggiungere Cinemeta
+Couldn't reach the server. Is this device on the same network?	Impossibile raggiungere il server. Questo dispositivo è sulla stessa rete?
+Couldn't reach: 	Impossibile raggiungere: 
+Couldn't read that M3U file	Impossibile leggere il file M3U
+Couldn't read that image	Impossibile leggere l'immagine
+Couldn't read the video from Streamtape (removed, or the page changed).	Impossibile leggere il video da Streamtape (rimosso o pagina cambiata).
+Couldn't save the book on this device	Impossibile salvare il libro su questo dispositivo
+Couldn't save the file	Impossibile salvare il file
+Couldn't save the file on this device	Impossibile salvare il file su questo dispositivo
+Couldn't save the subtitle	Impossibile salvare i sottotitoli
+Couldn't share the file with a reader app	Impossibile condividere il file con un'app di lettura
+Couldn't start the download service	Impossibile avviare il servizio di download
+Couldn't start the foreground service	Impossibile avviare il servizio in primo piano
+Couldn't start the torrent	Impossibile avviare il torrent
+Countries	Paesi
+Creator	Ideatore
+Crew	Troupe
+Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent.	Segmenti segnalati dalla community da sponsor.ajay.app. Viene inviato solo un prefisso hash di 4 caratteri dell'id del video.
+Custom HTTPS source	Sorgente HTTPS personalizzata
+Custom Scrobble Webhook	Webhook di scrobbling personalizzato
+Custom Scrobble Webhook · FOSS / Self-Hosted	Webhook di scrobbling personalizzato · FOSS / self-hosted
+Custom add-on	Componente aggiuntivo personalizzato
+Daily	Ogni giorno
+Data-only catalog, metadata, stream & subtitle bridge.	Ponte solo dati per catalogo, metadati, stream e sottotitoli.
+Dec	dic
+Decode / hardware pipeline override for incompatible or high-bitrate streams	Forza la pipeline di decodifica / hardware per stream incompatibili o ad alto bitrate
+Default	Predefinito
+Default quality	Qualità predefinita
+Delete download?	Eliminare il download?
+Delete finished downloads?	Eliminare i download completati?
+Digital Rain	Pioggia digitale
+Direct play	Riproduzione diretta
+Directing	Regia
+Disable GLSL upscaling shaders and use standard MPV scaling.	Disattiva gli shader di upscaling GLSL e usa lo scaling standard di MPV.
+Disabled	Disattivato
+Disconnect Trakt?	Disconnettere Trakt?
+Disconnect from Jellyfin?	Disconnettersi da Jellyfin?
+Disconnect the notifier?	Disconnettere il notificatore?
+Disconnected	Disconnesso
+Disconnected from Jellyfin	Disconnesso da Jellyfin
+Display Name	Nome visualizzato
+Display name	Nome visualizzato
+Distributor connected · registering with the notifier…	Distributore connesso · registrazione presso il notificatore…
+Distributor found	Distributore trovato
+Documentary	Documentario
+Don't put a username in the server address	Non inserire un nome utente nell'indirizzo del server
+Don't show again	Non mostrare più
+Done editing	Fine modifica
+Download	Scarica
+Download error	Errore di download
+Download failed	Download non riuscito
+Download not found	Download non trovato
+Download with yt-dlp	Scarica con yt-dlp
+Downloaded	Scaricato
+Downloaded update does not match the release SHA-256 checksum; it was discarded.	L'aggiornamento scaricato non corrisponde al checksum SHA-256 della release ed è stato scartato.
+Downloading	Download in corso
+Downloading from your Jellyfin server…	Download dal tuo server Jellyfin…
+Downloads (yt-dlp)	Download (yt-dlp)
+Downloads are kept in the app's own folder; uninstalling the app deletes them. 	I download sono conservati nella cartella dell'app; disinstallando l'app vengono eliminati. 
+Downloads the matching APK for this device over HTTPS and launches Android's installer automatically.	Scarica via HTTPS l'APK adatto a questo dispositivo e avvia automaticamente il programma di installazione di Android.
+Download…	Scarica…
+EPG download exceeds 512 MB	Il download dell'EPG supera i 512 MB
+Edit profiles	Modifica profili
+Editing	Montaggio
+Embed chapters	Incorpora capitoli
+Embed subtitles	Incorpora sottotitoli
+Embed thumbnail	Incorpora miniatura
+Embedding…	Incorporamento…
+Endcards / credits	Schermate finali / titoli di coda
+English	Inglese
+Enter a Simkl Client ID first	Inserisci prima un Client ID Simkl
+Enter a room name	Inserisci un nome per la stanza
+Enter a valid Letterboxd username	Inserisci un nome utente Letterboxd valido
+Enter a valid Watcharr URL	Inserisci un URL Watcharr valido
+Enter a valid Yamtrack Jellyfin webhook URL	Inserisci un URL webhook Jellyfin di Yamtrack valido
+Enter a valid server URL	Inserisci un URL del server valido
+Enter a valid webhook URL	Inserisci un URL webhook valido
+Enter the IMDb id (from the title's imdb.com address). For an episode add season and episode numbers.	Inserisci l'id IMDb (dall'indirizzo imdb.com del titolo). Per un episodio aggiungi i numeri di stagione ed episodio.
+Enter the notifier's access token	Inserisci il token di accesso del notificatore
+Enter username + password, or a JWT token	Inserisci nome utente e password, o un token JWT
+Enter your Simkl Client ID (from simkl.com/settings/developer/new) to sign in with a PIN, or paste an Access Token.	Inserisci il tuo Client ID Simkl (da simkl.com/settings/developer/new) per accedere con un PIN, oppure incolla un token di accesso.
+Enter your notifier's address and access token, then CosmiStream registers with the distributor above. 	Inserisci l'indirizzo e il token di accesso del notificatore, poi CosmiStream si registra presso il distributore qui sopra. 
+Ep. watched	Ep. visto
+Excellent	Eccellente
+Export	Esporta
+Export failed	Esportazione non riuscita
+Export profiles, library, themes, add-ons and settings to JSON	Esporta profili, libreria, temi, componenti aggiuntivi e impostazioni in JSON
+External	Esterno
+FSRCNNX x2 (Fast)	FSRCNNX x2 (veloce)
+FSRCNNX x2 + CAS Sharpen	FSRCNNX x2 + CAS Sharpen
+Failed to load repository	Impossibile caricare il repository
+Fair	Discreto
+Fantasy	Fantasy
+Fast	Veloce
+Favourite	Preferito
+Favourites	Preferiti
+Feb	feb
+Fetch the newest yt-dlp release (YouTube changes often)	Scarica l'ultima release di yt-dlp (YouTube cambia spesso)
+Fetch the server key again and re-register this device	Recupera di nuovo la chiave del server e registra di nuovo questo dispositivo
+Files already moved to Movies stay there.	I file già spostati in Movies restano lì.
+Filler tangent	Digressione filler
+Filter add-ons…	Filtra componenti aggiuntivi…
+Find online subtitles	Trova sottotitoli online
+Find where to stream your favourite movies and shows.	Scopri dove guardare in streaming i tuoi film e le tue serie preferite.
+Find your personal API key at mdblist.com/preferences.	Trova la tua chiave API personale su mdblist.com/preferences.
+Finding peers…	Ricerca di peer…
+Finished downloads	Download completati
+First check within the hour	Primo controllo entro un'ora
+Fit	Adatta
+Followed movies coming out or out now	Film seguiti in uscita o già usciti
+Forced	Forzati
+Forward 10 seconds	Avanti di 10 secondi
+Free channels	Canali gratuiti
+Free, ad-supported channels where Pluto TV is available	Canali gratuiti con pubblicità dove Pluto TV è disponibile
+From Library · new episodes	Dalla libreria · nuovi episodi
+Full episodes / films the rights holder uploads to a verified channel	Episodi / film completi che il titolare dei diritti carica su un canale verificato
+Galaxy	Galassia
+Gaming	Gaming
+Geo-blocked	Bloccato per area geografica
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites	Aggira il blocco del nome host (SNI) da parte dell'ISP che resetta le connessioni ad alcuni siti di streaming
+Go to channel	Vai al canale
+Good	Buono
+Grant access	Concedi accesso
+Great	Ottimo
+Hardware (MediaCodec)	Hardware (MediaCodec)
+Hide geo-blocked & not 24/7	Nascondi geobloccati e non 24/7
+Hide what I'm watching	Nascondi ciò che sto guardando
+High-quality Mode A restoration and upscaling for flagship GPUs.	Ripristino e upscaling Mode A di alta qualità per GPU di fascia alta.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1).	Upscaler luma 2x a rete neurale di alta qualità (FSRCNNX 16-0-4-1).
+High-quality soft restoration for clean anime sources.	Ripristino morbido di alta qualità per sorgenti anime pulite.
+High-quality upscale + denoise chain for noisy anime sources.	Catena di upscaling + riduzione rumore di alta qualità per sorgenti anime rumorose.
+Highest resolution to play	Risoluzione massima da riprodurre
+How often automatic local backups run	Frequenza dei backup locali automatici
+I approved it	L'ho approvato
+I understand	Ho capito
+IHavenoTV has no player for this title.	IHavenoTV non ha un lettore per questo titolo.
+Import a backup from Android, Android TV or Desktop	Importa un backup da Android, Android TV o desktop
+Import a local Kodi add-on or Kodi repository .zip file	Importa un componente aggiuntivo o un repository Kodi locale in formato .zip
+In progress	In corso
+Input	Ingresso
+Install Now	Installa ora
+Install Stremio Add-on	Installa componente aggiuntivo Stremio
+Install a Stremio add-on in Settings → Sources & add-ons to get streams	Installa un componente aggiuntivo Stremio in Impostazioni → Sorgenti e componenti aggiuntivi per ottenere stream
+Installer Failed	Installazione non riuscita
+Installing…	Installazione…
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, 	Gli avvisi istantanei richiedono due parti: un'app distributore UnifiedPush su questo dispositivo (Sunup, ntfy, 
+Interaction reminder (subscribe)	Promemoria di interazione (iscriviti)
+Intermission / intro	Intervallo / intro
+Intro, recap & credits timestamps with chapter fallback.	Tempi di intro, riassunto e titoli di coda con ripiego sui capitoli.
+Invalid Server URL	URL del server non valido
+Invalid Sink Webhook URL	URL del Sink Webhook non valido
+Invalid Stremio add-on link	Link del componente aggiuntivo Stremio non valido
+Invalid addon.xml: unsafe or missing addon id	addon.xml non valido: id dell'addon non sicuro o mancante
+Invalid info hash	Info hash non valido
+Invalid server address	Indirizzo del server non valido
+Invalid torrent	Torrent non valido
+Jan	gen
+Jellyfin error	Errore Jellyfin
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin ha rifiutato l'accesso (sessione scaduta?). Accedi di nuovo in Impostazioni → Jellyfin.
+Jellyfin sign-in needed	Accesso a Jellyfin necessario
+Join Room	Entra nella stanza
+Jul	lug
+Jump to live	Vai alla diretta
+Jun	giu
+Keep	Mantieni
+Keep downloading	Continua il download
+Keep playing audio with a media notification when you leave the app	Continua a riprodurre l'audio con una notifica multimediale quando esci dall'app
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; 	Continua a condividere i torrent completati mentre i download sono in corso. Usa banda in upload; 
+Keep this backup private	Tieni privato questo backup
+Keep watching	Continua a guardare
+Keep your Trakt watchlist and the Library in step, both ways	Mantieni allineati la lista Da guardare di Trakt e la libreria, in entrambe le direzioni
+Kodi Repository	Repository Kodi
+Kodi add-ons (ZIPs inside the backup)	Componenti aggiuntivi Kodi (ZIP dentro il backup)
+Kodi plugin failed to run.	Esecuzione del plugin Kodi non riuscita.
+Latest in …	Novità in …
+Launching installer…	Avvio del programma di installazione…
+Left Watch Together room	Hai lasciato la stanza di Guarda insieme
+Let torrents ask your router to forward a port (UPnP / NAT-PMP). Can find more peers, but exposes this device to incoming connections	Consenti ai torrent di chiedere al router di inoltrare una porta (UPnP / NAT-PMP). Può trovare più peer, ma espone questo dispositivo a connessioni in entrata
+Letterboxd connected	Letterboxd connesso
+Letterboxd username (public profile)	Nome utente Letterboxd (profilo pubblico)
+Library - Movies	Libreria - Film
+Library - Series	Libreria - Serie
+Lighting	Luci
+Lightsabers	Spade laser
+Lightweight ArtCNN C4F16 neural upscaler tuned for mobile & TV GPUs.	Upscaler neurale leggero ArtCNN C4F16 ottimizzato per GPU di dispositivi mobili e TV.
+Link	Link
+Live	Live
+Live (auto)	Live (auto)
+Live HLS Test	Test HLS live
+Live TV channels on CosmiStream	Canali TV in diretta su CosmiStream
+Loading	Caricamento
+Loading EPG…	Caricamento EPG…
+Loading add-on manifest…	Caricamento del manifest del componente aggiuntivo…
+Loading catalog from Cinemeta…	Caricamento del catalogo da Cinemeta…
+Loading categories…	Caricamento categorie…
+Loading channels…	Caricamento canali…
+Loading channel…	Caricamento canale…
+Loading countries…	Caricamento paesi…
+Loading libraries…	Caricamento librerie…
+Loading playlist…	Caricamento playlist…
+Loading plugins from your repositories…	Caricamento dei plugin dai tuoi repository…
+Loading popular titles from Cinemeta…	Caricamento dei titoli popolari da Cinemeta…
+Loading seasons…	Caricamento stagioni…
+Loading subtitle…	Caricamento sottotitoli…
+Loading tracks…	Caricamento tracce…
+Loading video…	Caricamento video…
+Loading your Jellyfin library…	Caricamento della tua libreria Jellyfin…
+Local	Locale
+Local file	File locale
+Long-press a video (or use the button on its page) to save it for later.	Tieni premuto un video (o usa il pulsante nella sua pagina) per salvarlo per dopo.
+Look for new episodes and releases right away	Cerca subito nuovi episodi e uscite
+Look for new releases when the app launches	Cerca nuove versioni all'avvio dell'app
+Looking for official uploads on YouTube…	Ricerca di caricamenti ufficiali su YouTube…
+M3U Playlist URL	URL della playlist M3U
+MDBList and ratings	MDBList e valutazioni
+MDBList connected	MDBList connesso
+MDBList ratings	Valutazioni MDBList
+Magnet link	Link magnet
+Mark as watched	Segna come visto
+Mark ep.	Segna ep.
+Mark season watched	Segna stagione come vista
+Mark watched	Segna come visto
+Marked unwatched	Segnato come non visto
+Marked unwatched (synced to Trakt)	Segnato come non visto (sincronizzato con Trakt)
+Marked watched	Segnato come visto
+Marked watched (synced to Trakt)	Segnato come visto (sincronizzato con Trakt)
+Maximum Sony XR-style detail: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos & deband.	Massimo dettaglio in stile Sony XR: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos e deband.
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	Spazio massimo su disco per la cache dello streaming torrent e il buffer di lettura anticipata di mpv
+Maximum simultaneous peer connections for Custom torrent profile	Connessioni simultanee massime ai peer per il profilo torrent personalizzato
+Media Server	Server multimediale
+MediaTracker connected	MediaTracker connesso
+Meh	Così così
+Metadata language	Lingua dei metadati
+Metadata overrides cleared	Modifiche ai metadati cancellate
+Missing video URL	URL del video mancante
+Mobile layout	Layout mobile
+Modern CNN neural luma upscaler (ArtCNN C4F32); sharper and cleaner than FSRCNNX.	Upscaler luma neurale CNN moderno (ArtCNN C4F32); più nitido e pulito di FSRCNNX.
+Monolith	Monolite
+Montenegrin	Montenegrino
+Moon	Luna
+Move to Movies	Sposta in Movies
+Move up	Sposta su
+Moved to Movies/CosmiStream	Spostato in Movies/CosmiStream
+Movie releases	Uscite di film
+Movie · release	Film · uscita
+Movies & shows	Film e serie
+Movies, TV shows & anime tracker with PIN sign-in, history & scrobbling	Tracker di film, serie TV e anime con accesso tramite PIN, cronologia e scrobbling
+Moving to Movies needs Android 10 or newer	Lo spostamento in Movies richiede Android 10 o superiore
+Multi-language subtitles for movies and TV shows.	Sottotitoli multilingue per film e serie TV.
+Music: non-music section	Musica: sezione non musicale
+N episodes	N episodi
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl).	Upscaler spaziale e sharpener direzionale ufficiale di NVIDIA (NVScaler.glsl).
+Name can't be empty	Il nome non può essere vuoto
+Name contains characters that aren't allowed	Il nome contiene caratteri non consentiti
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	Uscita nativa HDR10/DV/HLG, ripiego su HDR10 o tone mapping SDR
+Network error	Errore di rete
+Neural Upscaler (ArtCNN HQ)	Upscaler neurale (ArtCNN HQ)
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for live-action; light GPU load.	Upscaler luma 2x a rete neurale (FSRCNNX 8-0-4-1) per live action; carico GPU leggero.
+Never	Mai
+New	Nuovo
+New episodes	Nuovi episodi
+New episodes of followed series, and followed movies when they come out	Nuovi episodi delle serie seguite e film seguiti quando escono
+New episodes of series you follow	Nuovi episodi delle serie che segui
+News	Notizie
+News, Sports…	Notizie, sport…
+News, movies, kids, music, sports…	Notizie, film, bambini, musica, sport…
+Next CH ›	CH succ. ›
+Next channel	Canale successivo
+Next photo	Foto successiva
+Next track	Traccia successiva
+Next: 	Prossimo: 
+NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. 	NextPush…) consegna le notifiche push e il notificatore CosmiStream, un piccolo server che ospiti tu stesso, le invia. 
+No Trakt API app is configured	Nessuna app API Trakt configurata
+No Trakt API app is configured.	Nessuna app API Trakt configurata.
+No URL	Nessun URL
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush 	Nessun distributore UnifiedPush trovato. Installane uno, come Sunup, ntfy o NextPush 
+No YouTube channels found in that file	Nessun canale YouTube trovato in quel file
+No backup snapshots yet — tap Backup now to create one.	Ancora nessuno snapshot di backup: tocca Backup ora per crearne uno.
+No caching	Nessuna cache
+No channels listed here.	Nessun canale elencato qui.
+No episode list available for this series.	Nessun elenco episodi disponibile per questa serie.
+No episodes in this season.	Nessun episodio in questa stagione.
+No libraries on this server.	Nessuna libreria su questo server.
+No limit	Nessun limite
+No local backup snapshots yet	Ancora nessuno snapshot di backup locale
+No matching EPG entries for this channel	Nessuna voce EPG corrispondente per questo canale
+No notifier connected:	Nessun notificatore connesso:
+No peers	Nessun peer
+No playable stream was found for this video	Non è stato trovato uno stream riproducibile per questo video
+No recent uploads.	Nessun caricamento recente.
+No results.	Nessun risultato.
+No subscriptions yet. Subscribe on a channel page, or import them from NewPipe, LibreTube or Google Takeout (Library → Import).	Ancora nessuna iscrizione. Iscriviti dalla pagina di un canale o importale da NewPipe, LibreTube o Google Takeout (Libreria → Importa).
+No subtitle add-ons enabled (Settings → Player)	Nessun componente aggiuntivo per sottotitoli attivo (Impostazioni → Lettore)
+No watch history yet. Connect a tracker in Settings → Trackers, or mark titles watched.	Ancora nessuna cronologia di visione. Connetti un tracker in Impostazioni → Tracker o segna dei titoli come visti.
+None	Nessuno
+None found	Nessuno trovato
+Northern Sami	Sami settentrionale
+Not a Trakt sign-in link	Non è un link di accesso Trakt
+Not approved yet — try again	Non ancora approvato: riprova
+Not found on the Jellyfin server (HTTP 404)	Non trovato sul server Jellyfin (HTTP 404)
+Not set	Non impostato
+Not signed in to Jellyfin	Accesso a Jellyfin non effettuato
+Not signed in to Trakt	Accesso a Trakt non effettuato
+Nothing here	Niente qui
+Nothing here.	Niente qui.
+Nothing to choose here.	Niente da scegliere qui.
+Nothing to delete	Niente da eliminare
+Nothing to play yet	Ancora niente da riprodurre
+Nothing trending in your region right now.	Al momento non c'è niente di tendenza nella tua zona.
+Notification permission revoked	Permesso di notifica revocato
+Notifications are blocked. Allow them in Android settings to get release alerts.	Le notifiche sono bloccate. Consentile nelle impostazioni di Android per ricevere gli avvisi di uscita.
+Notifier error	Errore del notificatore
+Notify me	Avvisami
+Nov	nov
+Now: 	Ora: 
+Oct	ott
+Off (Default)	Disattivato (predefinito)
+On GrapheneOS: open App info → CosmiStream → Exploit protection → enable 	Su GrapheneOS: apri Info app → CosmiStream → Protezione exploit → attiva 
+On startup	All'avvio
+On · checked on this device	Attivo · controllato su questo dispositivo
+Ongoing downloads	Download in corso
+Online subtitles	Sottotitoli online
+Online subtitles listed per language in the player	Sottotitoli online elencati per lingua nel lettore
+Only add playlists of channels you're allowed to watch. Streams play directly from their source.	Aggiungi solo playlist di canali che hai il diritto di guardare. Gli stream vengono riprodotti direttamente dalla loro sorgente.
+Only add repositories and add-ons from sources you trust.	Aggiungi solo repository e componenti aggiuntivi da fonti di cui ti fidi.
+Only continue if you trust this source. The server will see your IP address.	Continua solo se ti fidi di questa sorgente. Il server vedrà il tuo indirizzo IP.
+Only download videos you're allowed to keep (your own uploads, or what the channel permits).	Scarica solo video che hai il diritto di conservare (i tuoi caricamenti o ciò che il canale consente).
+Only restore backups you made yourself or fully trust.	Ripristina solo backup creati da te o di cui ti fidi completamente.
+Open	Apri
+Open Releases	Apri le release
+Open Settings	Apri impostazioni
+Open Web	Apri il web
+Open a video file	Apri un file video
+Open details	Apri dettagli
+Open here	Apri qui
+Open router ports	Apri le porte del router
+Open simkl.com/pin	Apri simkl.com/pin
+Open trakt.tv	Apri trakt.tv
+Open your distributor app and finish its setup (e.g. sign in), then connect again	Apri l'app distributore e completa la configurazione (ad es. l'accesso), poi connetti di nuovo
+Opening stream…	Apertura dello stream…
+Opens trakt.tv in your browser and comes back here.	Apre trakt.tv nel browser e torna qui.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Ottimizzato per la maggior parte degli anime 1080p con artefatti di compressione; carico GPU leggero.
+Optional API Token	Token API facoltativo
+Optional Bearer Token	Bearer token facoltativo
+Optional Server URL (for GraphQL history)	URL del server facoltativo (per la cronologia GraphQL)
+Or existing JWT token	O token JWT esistente
+Others wait in the queue	Gli altri attendono in coda
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Trasmetti l'audio multicanale (5.1 / 7.1) invece del downmix in stereo
+Password	Password
+Password (exchanged for token, never stored)	Password (scambiata con un token, mai memorizzata)
+Paste a CloudStream repository link first	Incolla prima un link di repository CloudStream
+Pause all	Metti tutto in pausa
+Pause downloads on mobile data and metered networks	Sospendi i download su dati mobili e reti a consumo
+Peers	Peer
+Personal MDBList API Key	Chiave API MDBList personale
+Pick an episode	Scegli un episodio
+Pick who's watching on this device	Scegli chi guarda su questo dispositivo
+Planet	Pianeta
+Play / pause	Riproduci / pausa
+Play Next	Riproduci successivo
+Play all	Riproduci tutto
+Play next	Riproduci dopo
+Play now	Riproduci ora
+Play the next video in the queue or the first related one	Riproduci il video successivo in coda o il primo correlato
+Play this link?	Riprodurre questo link?
+Playback stopped unexpectedly	La riproduzione si è interrotta inaspettatamente
+Playlist	Playlist
+Playlist & TV Guide (EPG)	Playlist e guida TV (EPG)
+Playlists	Playlist
+Pluto TV didn't start a session	Pluto TV non ha avviato una sessione
+Pluto TV has no channels for your region	Pluto TV non ha canali per la tua zona
+Pluto TV is free and ad-supported; its channel line-up depends on the country you're in.	Pluto TV è gratuito e con pubblicità; l'offerta di canali dipende dal paese in cui ti trovi.
+Podcasts	Podcast
+Poor	Scarso
+Popular movies on CosmiStream	Film popolari su CosmiStream
+Popular series on CosmiStream	Serie popolari su CosmiStream
+Portuguese (Brazil)	Portoghese (Brasile)
+Posted by this device	Pubblicato da questo dispositivo
+Posting failed	Pubblicazione non riuscita
+Preferred subtitle languages	Lingue preferite dei sottotitoli
+Preparing playback…	Preparazione della riproduzione…
+Preparing…	Preparazione…
+Preview / recap	Anteprima / riassunto
+Previous channel	Canale precedente
+Previous photo	Foto precedente
+Previous track	Traccia precedente
+Production	Produzione
+Provide a Ryot Sink Webhook URL, or Server URL + API Token	Fornisci un URL Sink Webhook di Ryot, oppure URL del server + token API
+Provides: 	Fornisce: 
+Push distributor	Distributore push
+Push isn't working yet, so	Le notifiche push non funzionano ancora, quindi
+Push via your notifier	Push tramite il tuo notificatore
+QR code of the Trakt sign-in link	Codice QR del link di accesso Trakt
+Queued	In coda
+Random	Casuale
+Rate 	Valuta 
+Rating	Valutazione
+Re-checked streaming server status	Stato del server di streaming ricontrollato
+Ready	Pronto
+Ready to Install	Pronto per l'installazione
+Redirect without Location	Reindirizzamento senza Location
+Redirected to an unsupported address	Reindirizzato a un indirizzo non supportato
+Refreshing…	Aggiornamento…
+Refuse servers that can't encrypt the connection. syncplay.pl supports TLS; older self-hosted servers may not	Rifiuta i server che non possono cifrare la connessione. syncplay.pl supporta TLS; i server self-hosted più vecchi potrebbero non farlo
+Region-locked channels only work inside their country.	I canali bloccati per regione funzionano solo nel loro paese.
+Release notifications are working.	Le notifiche di uscita funzionano.
+Reload	Ricarica
+Remember watched videos and resume positions on this device	Ricorda i video visti e le posizioni di ripresa su questo dispositivo
+Remove CosmiStream from your UnifiedPush distributor	Rimuovi CosmiStream dal tuo distributore UnifiedPush
+Remove from Downloads?	Rimuovere dai download?
+Remove from Watch later	Rimuovi da Guarda più tardi
+Remove rating	Rimuovi valutazione
+Remove this device from the notifier and use local checks	Rimuovi questo dispositivo dal notificatore e usa i controlli locali
+Removed from Watch later	Rimosso da Guarda più tardi
+Removes downloaded files from this device	Rimuove i file scaricati da questo dispositivo
+Replicates Sony XR Clear Image: ArtCNN C4F16 + Adaptive-Sharpen (no halos) + deband.	Replica Sony XR Clear Image: ArtCNN C4F16 + Adaptive-Sharpen (senza aloni) + deband.
+Require encryption (TLS)	Richiedi cifratura (TLS)
+Reset to default	Ripristina predefinito
+Response exceeded size limit	La risposta ha superato il limite di dimensione
+Response exceeds size limit	La risposta supera il limite di dimensione
+Response too large	Risposta troppo grande
+Restore auto-backup	Ripristina backup automatico
+Restore snapshot	Ripristina snapshot
+Resume points and next episodes from Trakt	Punti di ripresa ed episodi successivi da Trakt
+Retrying…	Nuovo tentativo…
+Rocket	Razzo
+Room Name	Nome della stanza
+Room name	Nome della stanza
+Ryot rejected the API token	Ryot ha rifiutato il token API
+Ryot returned no data	Ryot non ha restituito dati
+Ryot saved	Ryot salvato
+SRT, ASS or VTT from this device	SRT, ASS o VTT da questo dispositivo
+Sample	Esempio
+Satellite	Satellite
+Save & Load	Salva e carica
+Saved to Watch later	Salvato in Guarda più tardi
+Saving downloads failed	Salvataggio dei download non riuscito
+Scan a QR code with your phone, approve, and type the code Trakt shows.	Scansiona un codice QR con il telefono, approva e digita il codice mostrato da Trakt.
+Scan with your phone, or open this link on any device, and approve CosmiStream. 	Scansiona con il telefono o apri questo link su qualsiasi dispositivo e approva CosmiStream. 
+Sci-Fi	Fantascienza
+Scrobbling, watched history, watchlist and Up next. 	Scrobbling, cronologia di visione, lista Da guardare e Prossimi. 
+Search YouTube	Cerca su YouTube
+Search channels	Cerca canali
+Search failed	Ricerca non riuscita
+Search history cleared	Cronologia ricerche cancellata
+Search movies and series	Cerca film e serie
+Search movies, series and your Jellyfin	Cerca film, serie e nel tuo Jellyfin
+Search unavailable	Ricerca non disponibile
+Search, trending, subscriptions — no ads, SponsorBlock	Ricerca, tendenze, iscrizioni: senza pubblicità, SponsorBlock
+Searching Cinemeta…	Ricerca su Cinemeta…
+Searching subtitle add-ons…	Ricerca nei componenti aggiuntivi per sottotitoli…
+Searching your Jellyfin…	Ricerca nel tuo Jellyfin…
+Season	Stagione
+Seconds before automatically playing the next episode	Secondi prima della riproduzione automatica dell'episodio successivo
+Seed after download	Seed dopo il download
+Seeding	In seed
+Seek	Cerca
+Selected ZIP file is empty	Il file ZIP selezionato è vuoto
+Send a generic name instead of the movie or episode title to the server and room	Invia al server e alla stanza un nome generico al posto del titolo del film o dell'episodio
+Sending…	Invio…
+Sent by your notifier through UnifiedPush	Inviata dal tuo notificatore tramite UnifiedPush
+Sep	set
+Series · new episodes	Serie · nuovi episodi
+Server (syncplay.pl:8999)	Server (syncplay.pl:8999)
+Server Password (optional)	Password del server (facoltativa)
+Server not found. Check the address.	Server non trovato. Controlla l'indirizzo.
+Server password (optional)	Password del server (facoltativa)
+Server refused to resume (HTTP 416)	Il server ha rifiutato di riprendere (HTTP 416)
+Server sent a partial response without a valid Content-Range	Il server ha inviato una risposta parziale senza un Content-Range valido
+Set up XMLTV EPG	Configura EPG XMLTV
+Shader exceeds size limit	Lo shader supera il limite di dimensione
+Show a link and QR code, then type the code Trakt gives you	Mostra un link e un codice QR, poi digita il codice fornito da Trakt
+Show a skip button	Mostra un pulsante per saltare
+Show button	Mostra pulsante
+Show estimated dislikes (returnyoutubedislike.com)	Mostra i Non mi piace stimati (returnyoutubedislike.com)
+Show less	Mostra meno
+Show more	Mostra di più
+Show the Up Next countdown when credits start	Mostra il conto alla rovescia Prossimi all'inizio dei titoli di coda
+Shuffle	Riproduzione casuale
+Sign in with Trakt	Accedi con Trakt
+Sign out and forget this server on this device	Esci e dimentica questo server su questo dispositivo
+Sign out and revoke CosmiStream's access	Esci e revoca l'accesso di CosmiStream
+Sign-in was declined on Trakt.	L'accesso è stato rifiutato su Trakt.
+Signing in…	Accesso in corso…
+Simkl App Client ID	Client ID dell'app Simkl
+Simkl connected	Simkl connesso
+Simkl error	Errore Simkl
+Simkl rejected the token	Simkl ha rifiutato il token
+Simkl returned no PIN	Simkl non ha restituito un PIN
+Site · channel	Sito · canale
+Skip automatically	Salta automaticamente
+Skip sponsors and other segments	Salta sponsor e altri segmenti
+Soft	Morbido
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Ripristino più morbido per anime puliti/morbidi (720p/1080p) con ringing minimo.
+Software (CPU)	Software (CPU)
+Sony Reality Creation (Balanced)	Sony Reality Creation (bilanciato)
+Sony Reality Creation (Cinema HQ)	Sony Reality Creation (Cinema HQ)
+Sound	Suono
+Source name	Nome della sorgente
+Spanish (Latin America)	Spagnolo (America Latina)
+Speed	Velocità
+Split TLS hello for CloudStream sites	Dividi il TLS hello per i siti CloudStream
+Star Shield	Scudo stellare
+Star channels to keep them here	Aggiungi una stella ai canali per tenerli qui
+Starred	Con stella
+Stars	Stelle
+Starship	Astronave
+Starting yt-dlp…	Avvio di yt-dlp…
+Starting…	Avvio…
+Status	Stato
+Still no distributor found	Ancora nessun distributore trovato
+Stop	Interrompi
+Stop seeding	Interrompi seed
+Stop watching	Smetti di guardare
+Storage permission is needed to see files in Downloads & USB storage.	Serve il permesso di archiviazione per vedere i file in Download e nella memoria USB.
+Store it somewhere private and don't share it.	Conservalo in un luogo privato e non condividerlo.
+Stream link	Link dello stream
+Streaming quality	Qualità dello streaming
+Stretch	Allunga
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Nitidezza adattiva al contrasto più forte a risoluzione nativa 1:1 per dettagli nitidi.
+Subscribe	Iscriviti
+Subscribed	Iscritto
+Subscriptions	Iscrizioni
+Subscriptions exported (NewPipe format)	Iscrizioni esportate (formato NewPipe)
+Subscriptions, SponsorBlock, Return YouTube Dislike and yt-dlp downloads	Iscrizioni, SponsorBlock, Return YouTube Dislike e download yt-dlp
+Subtitle	Sottotitolo
+Subtitles earlier (−100 ms)	Sottotitoli prima (−100 ms)
+Sun	Sole
+SuperCartoons has no video for this cartoon.	SuperCartoons non ha un video per questo cartone.
+Switching to original quality…	Passaggio alla qualità originale…
+Sync play, pause and seek with friends on PC or Android/TV.	Sincronizza play, pausa e posizione con gli amici su PC o Android/TV.
+Sync your public Letterboxd diary RSS feed by username into Library	Sincronizza nella libreria il feed RSS pubblico del tuo diario Letterboxd tramite nome utente
+Syncing trackers…	Sincronizzazione dei tracker…
+Syncing with Trakt…	Sincronizzazione con Trakt…
+Syncplay Server	Server Syncplay
+Syncplay rooms across PC, Android & TV	Stanze Syncplay tra PC, Android e TV
+Syncplay server (syncplay.pl:8999)	Server Syncplay (syncplay.pl:8999)
+Syncs your public Letterboxd diary RSS feed into Library.	Sincronizza nella libreria il feed RSS pubblico del tuo diario Letterboxd.
+TMDB API Key	Chiave API TMDB
+TMDB API Key or Read Access Token	Chiave API TMDB o token di accesso in lettura
+TV Guide (XMLTV EPG)	Guida TV (EPG XMLTV)
+TV layout	Layout TV
+Tap a profile to change its photo, name or colour	Tocca un profilo per cambiarne foto, nome o colore
+Tell Trakt what you're watching (movies and episodes with an IMDb id)	Comunica a Trakt cosa stai guardando (film ed episodi con id IMDb)
+Terrible	Pessimo
+Test channel and your M3U playlist	Canale di prova e la tua playlist M3U
+Test notifications from Settings	Prova le notifiche dalle Impostazioni
+Test sent. It should appear in a few seconds.	Prova inviata. Dovrebbe comparire tra pochi secondi.
+Test stream	Stream di prova
+Testing…	Test in corso…
+Text too long for a QR code	Testo troppo lungo per un codice QR
+That add-on is already installed.	Quel componente aggiuntivo è già installato.
+That address doesn't look like a CosmiStream notifier	Quell'indirizzo non sembra un notificatore CosmiStream
+That address doesn't look like a Jellyfin server	Quell'indirizzo non sembra un server Jellyfin
+That isn't an IMDb id (tt…)	Non è un id IMDb (tt…)
+That server address isn't valid	Quell'indirizzo del server non è valido
+The Abyss player returned no MP4 sources.	Il lettore Abyss non ha restituito sorgenti MP4.
+The Abyss player returned no playable source.	Il lettore Abyss non ha restituito sorgenti riproducibili.
+The Chromecast couldn't play this stream	Il Chromecast non è riuscito a riprodurre questo stream
+The Chromecast couldn't play this stream (format or codec not supported)	Il Chromecast non è riuscito a riprodurre questo stream (formato o codec non supportato)
+The Chromecast couldn't start its media player	Il Chromecast non è riuscito ad avviare il lettore multimediale
+The Chromecast didn't answer	Il Chromecast non ha risposto
+The Chromecast didn't start its media player	Il Chromecast non ha avviato il lettore multimediale
+The Chromecast didn't start playback	Il Chromecast non ha avviato la riproduzione
+The distributor couldn't reach its push server; it retries when online	Il distributore non riesce a raggiungere il suo server push; riproverà quando sarà online
+The distributor needs a VAPID key; tap Register again	Il distributore richiede una chiave VAPID; tocca di nuovo Registra
+The download isn't finished	Il download non è terminato
+The download was cut short; try again	Il download si è interrotto; riprova
+The downloaded file is missing	Il file scaricato non c'è
+The file is missing	Il file non c'è
+The file is too large to open on this device	Il file è troppo grande per essere aperto su questo dispositivo
+The file isn't available on the server (HTTP 404)	Il file non è disponibile sul server (HTTP 404)
+The file stays in your Movies folder.	Il file resta nella tua cartella Movies.
+The files themselves aren't touched.	I file stessi non vengono toccati.
+The notifier didn't answer in time	Il notificatore non ha risposto in tempo
+The notifier rejected the access token	Il notificatore ha rifiutato il token di accesso
+The notifier reported an error	Il notificatore ha segnalato un errore
+The notifier sent no VAPID key	Il notificatore non ha inviato una chiave VAPID
+The notifier's response is too large	La risposta del notificatore è troppo grande
+The official add-on for movie and series catalogs.	Il componente aggiuntivo ufficiale per i cataloghi di film e serie.
+The receiver couldn't play this stream	Il ricevitore non è riuscito a riprodurre questo stream
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	La firma della release (SHA256SUMS.sig) non è valida; installazione dell'aggiornamento rifiutata.
+The server didn't offer a transcoded stream (is transcoding allowed for this user?)	Il server non ha offerto uno stream transcodificato (la transcodifica è consentita per questo utente?)
+The server didn't respond in time	Il server non ha risposto in tempo
+The server rejected the saved sign-in (password changed or session revoked). Disconnect, then sign in again.	Il server ha rifiutato l'accesso salvato (password cambiata o sessione revocata). Disconnetti, poi accedi di nuovo.
+The token stays on this device and isn't backed up.	Il token resta su questo dispositivo e non viene incluso nel backup.
+The torrent stopped unexpectedly	Il torrent si è interrotto inaspettatamente
+These repositories list no plugins.	Questi repository non elencano plugin.
+This ZIP does not contain a Kodi addon.xml file	Questo ZIP non contiene un file addon.xml di Kodi
+This album has no tracks.	Questo album non ha tracce.
+This file is not a valid CosmiStream backup.	Questo file non è un backup CosmiStream valido.
+This item has no playable media on the server.	Questo elemento non ha contenuti riproducibili sul server.
+This library has no movies or series.	Questa libreria non ha film né serie.
+This playlist is empty.	Questa playlist è vuota.
+This release has no SHA256SUMS.sig; refusing to install it automatically.	Questa release non ha SHA256SUMS.sig; installazione automatica rifiutata.
+This release has no SHA256SUMS; refusing to install it automatically. Download it from the releases page.	Questa release non ha SHA256SUMS; installazione automatica rifiutata. Scaricala dalla pagina delle release.
+This removes every saved title. It can't be undone.	Rimuove ogni titolo salvato. Non si può annullare.
+This replaces your current local library, profiles, themes, add-ons and settings.	Sostituisce la libreria locale, i profili, i temi, i componenti aggiuntivi e le impostazioni attuali.
+This server doesn't offer encryption (TLS), which you required in Watch Together settings	Questo server non offre la cifratura (TLS), che hai richiesto nelle impostazioni di Guarda insieme
+This sign-in has expired. Start signing in again.	Questo accesso è scaduto. Ricomincia l'accesso.
+This sign-in link doesn't match the sign-in started here. Start again.	Questo link di accesso non corrisponde all'accesso avviato qui. Ricomincia.
+This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, 	Questo stream proviene da un torrent. Durante la riproduzione (o il download), il tuo dispositivo scarica da altri peer e carica verso di essi, 
+This stream is a live / adaptive playlist and can't be saved as a file	Questo stream è una playlist live / adattiva e non può essere salvato come file
+This title is on Google Drive, which CosmiStream for Android can't play yet.	Questo titolo è su Google Drive, che CosmiStream per Android non può ancora riprodurre.
+This user isn't allowed to download from the server	Questo utente non è autorizzato a scaricare dal server
+This user isn't allowed to sign in	Questo utente non è autorizzato ad accedere
+This video is age-restricted and can't be played without signing in	Questo video ha limiti di età e non può essere riprodotto senza accedere
+This video is for paying members only	Questo video è riservato ai membri paganti
+This video isn't available	Questo video non è disponibile
+This video isn't available in your country	Questo video non è disponibile nel tuo paese
+Time Machine	Macchina del tempo
+Titles, synopses and artwork	Titoli, trame e immagini
+Too many redirects	Troppi reindirizzamenti
+Top rated	Più votati
+Torrent failed	Torrent non riuscito
+Torrent health	Salute del torrent
+Torrent streaming	Streaming torrent
+Track 2	Traccia 2
+Trakt account connected	Account Trakt connesso
+Trakt asks to slow down; trying again later	Trakt chiede di rallentare; nuovo tentativo più tardi
+Trakt can't be reached (offline?)	Trakt non è raggiungibile (offline?)
+Trakt connected	Trakt connesso
+Trakt didn't accept that code (it may be used or expired). Start again.	Trakt non ha accettato quel codice (potrebbe essere già usato o scaduto). Ricomincia.
+Trakt didn't send a sign-in code.	Trakt non ha inviato un codice di accesso.
+Trakt sent an unexpected answer. Try again.	Trakt ha inviato una risposta inattesa. Riprova.
+Trakt sent an unexpected token answer	Trakt ha inviato una risposta inattesa per il token
+Trakt then shows a code: type it below.	Trakt mostra quindi un codice: digitalo qui sotto.
+Transcode	Transcodifica
+Transcoded at full quality (direct play failed)	Transcodificato alla massima qualità (riproduzione diretta non riuscita)
+Transcoded by the server	Transcodificato dal server
+Trending	Tendenze
+Try a different type or clear the filters.	Prova un altro tipo o cancella i filtri.
+Turn on captions in your language when the channel provides them	Attiva i sottotitoli nella tua lingua quando il canale li fornisce
+Turn on release notifications to get alerts.	Attiva le notifiche di uscita per ricevere avvisi.
+Twin Suns	Soli gemelli
+Type the code Trakt shows after you approve CosmiStream.	Digita il codice mostrato da Trakt dopo aver approvato CosmiStream.
+Ultra Fast	Ultra veloce
+Uncompressed XMLTV guide exceeds 2 GB	La guida XMLTV non compressa supera i 2 GB
+Uncompressed ZIP exceeds limit	Lo ZIP non compresso supera il limite
+Unencrypted connection	Connessione non cifrata
+Unencrypted notifier address	Indirizzo del notificatore non cifrato
+Unexpected Kodi addons.xml	addons.xml di Kodi inatteso
+Unexpected catalog format	Formato del catalogo inatteso
+Unexpected response from the Jellyfin server	Risposta inattesa dal server Jellyfin
+Unfollow	Non seguire più
+Unknown	Sconosciuto
+Unlimited	Illimitato
+Unpaid / self promotion	Non pagato / autopromozione
+Unsubscribe	Annulla iscrizione
+Unsubscribe?	Annullare l'iscrizione?
+Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	Finché non è connesso un notificatore, CosmiStream cerca nuove uscite su questo dispositivo ogni poche ore.
+Untitled	Senza titolo
+Up next	Prossimi
+Up to date	Aggiornato
+Upcoming episodes of followed & popular series	Prossimi episodi delle serie seguite e popolari
+Upcoming movie releases on CosmiStream	Prossime uscite di film su CosmiStream
+Update Failed	Aggiornamento non riuscito
+Update Room	Aggiorna stanza
+Update yt-dlp	Aggiorna yt-dlp
+Updating your feed…	Aggiornamento del feed…
+Updating…	Aggiornamento…
+Uploaded M3U	M3U caricato
+Uploaded XMLTV	XMLTV caricato
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Catena di upscaling + riduzione rumore per anime rumorosi/a basso bitrate; preset veloce.
+Use GPU video decoding (MediaCodec) via libmpv or libVLC	Usa la decodifica video GPU (MediaCodec) tramite libmpv o libVLC
+Use the default provider for every title	Usa il provider predefinito per ogni titolo
+Use the download button next to an add-on stream or on a Jellyfin movie or episode. Downloads continue in the background.	Usa il pulsante di download accanto a uno stream di un componente aggiuntivo o su un film o episodio Jellyfin. I download continuano in background.
+User-added HTTPS web source	Sorgente web HTTPS aggiunta dall'utente
+Username	Nome utente
+Username is required	Il nome utente è obbligatorio
+Verifying release checksums…	Verifica dei checksum della release…
+Video container	Contenitore video
+Videos you watch show up here.	I video che guardi compaiono qui.
+Visual Effects	Effetti visivi
+Waiting for Wi-Fi	In attesa del Wi-Fi
+Waiting for a connection	In attesa di connessione
+Watch Live	Guarda in diretta
+Watch Together (Syncplay)	Guarda insieme (Syncplay)
+Watch Together auto-join disarmed	Auto-ingresso di Guarda insieme disattivato
+Watch Together server reply too long	Risposta del server di Guarda insieme troppo lunga
+Watch Together: this server doesn't support encryption; room traffic is not encrypted	Guarda insieme: questo server non supporta la cifratura; il traffico della stanza non è cifrato
+Watch history	Cronologia di visione
+Watch history is paused (Settings).	La cronologia di visione è in pausa (Impostazioni).
+Watch later	Guarda più tardi
+Watcharr connected	Watcharr connesso
+Watcharr didn't return the new entry	Watcharr non ha restituito la nuova voce
+Watcharr returned no token	Watcharr non ha restituito un token
+Watched. Mark as unwatched	Visto. Segna come non visto
+Weak	Debole
+Weak sauce :(	Che delusione :(
+Web Media	Media web
+Webhook URL	URL del webhook
+Webhook saved	Webhook salvato
+Weekly	Ogni settimana
+What has been downloaded so far is deleted.	Quanto scaricato finora viene eliminato.
+When a video has no subtitles in a preferred language, add the best online match	Se un video non ha sottotitoli in una lingua preferita, aggiungi la migliore corrispondenza online
+Wi-Fi only	Solo Wi-Fi
+Writing	Sceneggiatura
+Wrong username or password	Nome utente o password errati
+XMLTV EPG Guide URL (.xml / .xml.gz)	URL della guida EPG XMLTV (.xml / .xml.gz)
+XMLTV file exceeds 512 MB	Il file XMLTV supera i 512 MB
+Yamtrack webhook saved	Webhook Yamtrack salvato
+You can also download directly from CodeFloe Releases.	Puoi anche scaricarlo direttamente da CodeFloe Releases.
+You don't have an app that can do this	Non hai un'app in grado di farlo
+You're responsible for making sure you're allowed to watch it.	Sei responsabile di verificare di avere il diritto di guardarlo.
+YouTube asked for a captcha (too many requests)	YouTube ha chiesto un captcha (troppe richieste)
+YouTube closed the connection early	YouTube ha chiuso la connessione in anticipo
+YouTube didn't return any trending videos	YouTube non ha restituito video di tendenza
+YouTube episodes on Details	Episodi YouTube in Dettagli
+YouTube error	Errore YouTube
+YouTube is rate-limiting requests from this network; try again later	YouTube sta limitando le richieste da questa rete; riprova più tardi
+Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.	L'accesso a Trakt è scaduto. Accedi di nuovo in Impostazioni → Sincronizzazione e valutazioni.
+Your own Trakt API app	La tua app API Trakt
+Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	La password viene inviata solo al tuo server e non viene memorizzata; CosmiStream conserva il token di accesso su questo dispositivo.
+Your saved movies in CosmiStream Library	I tuoi film salvati nella libreria di CosmiStream
+Your saved series in CosmiStream Library	Le tue serie salvate nella libreria di CosmiStream
+ZIP file exceeds 64 MB limit	Il file ZIP supera il limite di 64 MB
+Zoom / crop	Zoom / ritaglio
+acting	recitazione
+art	arte
+camera	fotografia
+crew	troupe
+directing	regia
+editing	montaggio
+production	produzione
+sound	suono
+writing	sceneggiatura
+Filter streams by audio / subtitle language	Filtra gli stream per lingua audio / sottotitoli
+dubbed	doppiato
+subtitles	sottotitoli
+Multi audio	Multi audio
+Unspecified	Non specificato
+Turkish	Turco
+Italian	Italiano
+Spanish	Spagnolo
+French	Francese
+German	Tedesco
+Russian	Russo
+Ukrainian	Ucraino
+Portuguese	Portoghese
+Hindi	Hindi
+Japanese	Giapponese
+Korean	Coreano
+Chinese	Cinese
+Arabic	Arabo
+Polish	Polacco
+Dutch	Olandese
+Hungarian	Ungherese
+Czech	Ceco
+Greek	Greco
+Hebrew	Ebraico
+Persian	Persiano
+Swedish	Svedese
+Vietnamese	Vietnamita
+Thai	Thailandese
+Indonesian	Indonesiano
+Norwegian	Norvegese
+Danish	Danese
+Finnish	Finlandese
+Romanian	Rumeno
+Bulgarian	Bulgaro
+Serbian	Serbo
+Croatian	Croato
+Slovak	Slovacco
+Lithuanian	Lituano
+Latvian	Lettone
+Estonian	Estone
+Malay	Malese
+Filipino	Filippino
+Preferred Audio Languages	Lingue audio preferite
+Audio languages	Lingue audio
+Preferred audio languages, first is chosen when a video has several	Lingue audio preferite: si sceglie la prima quando un video ne ha diverse
+None: each video starts in its default track (usually the original)	Nessuna: ogni video parte con la sua traccia predefinita (di solito l'originale)
+Use each video's default	Usa la traccia predefinita di ogni video
+In order:	In ordine:
+Move down	Sposta giù
++ Add language	+ Aggiungi lingua
+Device language, then English (default)	Lingua del dispositivo, poi inglese (predefinito)
+Use device language, then English	Usa la lingua del dispositivo, poi l'inglese
+Audio & Subtitles	Audio e sottotitoli
+Audio and subtitle languages, and online subtitles from Stremio add-ons	Lingue di audio e sottotitoli e sottotitoli online dai componenti aggiuntivi Stremio
+Preferred Subtitle Languages	Lingue preferite dei sottotitoli
+Stations worldwide	Stazioni da tutto il mondo
+App icon	Icona dell'app
+Cosmic Dark	Cosmic Dark
+Cosmic Light	Cosmic Light
+Solar Gold	Solar Gold
+Red Giant	Red Giant
+Aurora Mint	Aurora Mint
+Midnight OLED	Midnight OLED
+Nebula Rose	Nebula Rose
+Follows the theme	Segue il tema

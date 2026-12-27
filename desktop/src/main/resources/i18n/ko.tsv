@@ -1816,3 +1816,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	내 Jelly
 Prepare torrents on hover	마우스를 올리면 토렌트 준비
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	마우스를 올리거나 선택하면 토렌트 정보(피어에서 몇 KB)를 미리 받아 재생이 바로 시작됩니다. 이때 피어에게 IP가 보입니다.
 Opening	여는 중
+Anime	애니메이션
+Anime you watch (80 % or more of an episode) moves your AniList progress on	시청한 애니메이션(에피소드의 80 % 이상)이 AniList 진행 상황을 업데이트합니다
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	시청한 애니메이션(에피소드의 80 % 이상)이 MyAnimeList 진행 상황을 업데이트합니다
+AniList connected	AniList 연결됨
+MyAnimeList connected	MyAnimeList 연결됨
+AniList connected as %s	%s(으)로 AniList 연결됨
+MyAnimeList connected as %s	%s(으)로 MyAnimeList 연결됨
+Connected  ·  episodes you finish update your list	연결됨  ·  다 본 에피소드가 목록에 반영됩니다
+Connected as %s  ·  episodes you finish update your list	%s(으)로 연결됨  ·  다 본 에피소드가 목록에 반영됩니다
+Add Server	서버 추가
+Add another server	다른 서버 추가
+Other servers	다른 서버
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Jellyfin, Emby 또는 Silo 서버에 하나 더 로그인하고 여기서 전환하세요
+Username	사용자 이름
+Xtream Codes login	Xtream Codes 로그인
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV 제공업체에서 받은 정보입니다. 라이브 채널과 TV 편성표를 여기서 불러옵니다.
+Log in to an IPTV provider with server, username and password	서버, 사용자 이름, 비밀번호로 IPTV 제공업체에 로그인
+Enter the server address, username and password.	서버 주소, 사용자 이름, 비밀번호를 입력하세요.
+Wrong username or password	사용자 이름 또는 비밀번호가 잘못되었습니다
+Stalker portal	Stalker 포털
+Portal address	포털 주소
+MAC address	MAC 주소
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	포털 주소와 MAC 주소로 Stalker / Ministra (MAG) 포털에 로그인
+The portal address and the MAC address your provider registered (00:1A:79:…).	제공업체에 등록된 포털 주소와 MAC 주소 (00:1A:79:…).
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	포털 주소와 00:1A:79:12:34:56 형식의 MAC 주소를 입력하세요.
+The portal refused this MAC address	포털이 이 MAC 주소를 거부했습니다
+The portal has blocked this MAC address	포털이 이 MAC 주소를 차단했습니다
+Catch-up · the last %s day	다시보기 · 최근 %s일
+Catch-up · the last %s days	다시보기 · 최근 %s일
+Coming up	방송 예정
+From the start	처음부터
+This channel's catch-up address couldn't be made.	이 채널의 다시보기 주소를 만들 수 없습니다.
+Save this programme from the archive to a file	보관된 이 프로그램을 파일로 저장
+Saving	저장 중
+Record	녹화
+Recording	녹화 중
+Record when it starts	시작되면 녹화
+Scheduled	예약됨
+Record…	녹화…
+Record this channel: the programme on now, a length, or a time of your own	이 채널 녹화: 지금 방송 중인 프로그램, 길이 지정 또는 원하는 시간
+Record this channel (Videos/CosmiStream/Recordings)	이 채널 녹화 (Videos/CosmiStream/Recordings)
+Stop recording	녹화 중지
+Recordings	녹화
+Recordings…	녹화…
+Recordings: running, scheduled and saved	녹화: 진행 중, 예약됨, 저장됨
+Recordings · %s scheduled	녹화 · %s개 예약됨
+Saved recordings	저장된 녹화
+Delete recording	녹화 삭제
+Delete “%s”?	“%s”을(를) 삭제할까요?
+Schedule…	예약…
+Schedule a recording	녹화 예약
+Starts	시작
+Starts at %s	%s 시작
+Length (minutes)	길이 (분)
+CosmiStream has to be running at that time.	해당 시간에 CosmiStream이 실행 중이어야 합니다.
+That time has already passed.	이미 지난 시간입니다.
+30 minutes	30분
+1 hour	1시간
+2 hours	2시간
+Until I stop it (at most 6 hours)	직접 멈출 때까지 (최대 6시간)
+This programme: %s  (until %s)	이 프로그램: %s  (%s까지)
+Next: %s  (%s–%s)	다음: %s  (%s–%s)
+Stopped	중지됨
+Nothing was received	받은 데이터가 없습니다
+Recording · %s MB · until %s	녹화 중 · %s MB · %s까지
+Done · %s MB	완료 · %s MB
+Recorded “%s”	“%s” 녹화됨
+Recording “%s” failed: %s	“%s” 녹화 실패: %s
+Recording “%s” to %s	“%s”을(를) %s에 녹화 중
+Will record “%s” at %s (keep CosmiStream open)	“%s”을(를) %s에 녹화합니다 (CosmiStream을 열어 두세요)
+Stopped recording “%s”	“%s” 녹화를 중지했습니다
+Couldn't start the channel:\n%s	채널을 시작할 수 없습니다:\n%s
+Couldn't open %s	%s을(를) 열 수 없습니다
+Couldn't delete %s	%s을(를) 삭제할 수 없습니다
+This channel's stream is DRM-protected (%s) and can't be recorded	이 채널의 스트림은 DRM으로 보호되어(%s) 녹화할 수 없습니다
+Titles  ·  %s	타이틀  ·  %s
+Back 10 s	10초 뒤로
+Forward 10 s	10초 앞으로
+Faster	빠르게
+Slower	느리게
+Picture-in-picture	PIP 모드
+Exit picture-in-picture	PIP 모드 종료
+Stream info	스트림 정보
+Subtitles & audio…	자막 및 오디오…
+How subtitles will look	자막 미리보기
+Opacity	불투명도
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	반투명: Linux에서는 젖빛 유리 효과(KDE Plasma, X11, Wayland에서 흐림), Windows에서는 투명하게 표시됩니다. 다음 재생부터 적용됩니다
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	아직 녹화된 항목이 없습니다. 라이브 플레이어나 채널 편성표에서 녹화(지금 방송 중인 프로그램, 길이 지정 또는 예약…)를 사용하거나 다시보기 프로그램에서 저장을 누르세요.
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	브라우저에서 열린 %s 페이지에서 CosmiStream을 승인하세요. 브라우저가 CosmiStream을 열지 묻으면 허용하면 완료됩니다.
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	아무 일도 일어나지 않으면 브라우저가 열려고 한 주소(cosmistream://으로 시작)를 복사해 여기에 붙여넣으세요:
+%s sign-in	%s 로그인

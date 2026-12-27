@@ -1,0 +1,286 @@
+# English template<TAB>nl template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	Installeer een e-book- of documentlezer die {0} ondersteunt (voor EPUB bijv. een EPUB-lezer; voor PDF een PDF-viewer) en probeer het opnieuw.
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream verwijdert dit apparaat uit {0} en controleert weer zelf op releases.
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	De ingebouwde zoekfunctie van {0} vereist VIP — tik op Bladeren om uit gratis categorieën te kiezen.
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	Kan de torrentmetadata niet binnen {0}s ophalen. De torrent heeft mogelijk geen peers.
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	Kan de metadata van de torrent niet binnen {0}s ophalen. Er zijn mogelijk geen peers.
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream meldt zich af bij {0} en vergeet de aanmelding op dit apparaat.
+Playlist has more than {0} channels; only the first {1} were loaded.	Afspeellijst heeft meer dan {0} kanalen; alleen de eerste {1} zijn geladen.
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS bevat geen vermelding voor {0}; deze update wordt niet geïnstalleerd.
+Titles you add from a details page show up in {0}'s watchlist.	Titels die je toevoegt vanaf een detailpagina verschijnen in de kijklijst van {0}.
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream controleert Cinemeta zelf ongeveer elke 6 uur. {1}.
+This title plays from {0}, which CosmiStream can't play yet.	Deze titel speelt af via {0}, wat CosmiStream nog niet kan afspelen.
+Add-on files not found for {0}. Try reinstalling the ZIP.	Add-onbestanden niet gevonden voor {0}. Probeer de ZIP opnieuw te installeren.
+Backup restored · reinstalling {0} CloudStream plugin(s)…	Back-up teruggezet · {0} CloudStream-plugin(s) opnieuw installeren…
+Armed Watch Together for {0} — start playing to connect	Samen kijken ingesteld voor {0} — start het afspelen om te verbinden
+{0} did not return a playable stream URL for this item.	{0} gaf geen afspeelbare stream-URL terug voor dit item.
+{0}, then paste its client ID here (no secret needed). 	{0}, en plak daarna de client-ID hier (geen secret nodig). 
+No matching files ({0} other file(s) hidden by filter)	Geen overeenkomende bestanden ({0} ander(e) bestand(en) verborgen door filter)
+Register CosmiStream in {0} right away via UnifiedPush	CosmiStream meteen registreren in {0} via UnifiedPush
+Add-on exited without returning any items (exit {0}).	Add-on is afgesloten zonder items terug te geven (exit {0}).
+Watch Together server certificate does not match {0}	Certificaat van de Samen kijken-server komt niet overeen met {0}
+(redirect URI {0}), then enter its client ID below.	(redirect-URI {0}), en voer daarna hieronder de client-ID in.
+The distributor couldn't register CosmiStream ({0})	De distributor kon CosmiStream niet registreren ({0})
+{0} found only torrent links without an info hash.	{0} vond alleen torrentlinks zonder infohash.
+The distributor rejected the registration ({0})	De distributor weigerde de registratie ({0})
+{0}. Showing the built-in sample films instead.	{0}. In plaats daarvan worden de ingebouwde voorbeeldfilms getoond.
+Keep last {0} snapshots automatically · Last: {1}	Laatste {0} snapshots automatisch bewaren · Laatste: {1}
+Deletes this {0} archive ({1}) from CosmiStream.	Verwijdert dit {0}-archief ({1}) uit CosmiStream.
+{0} custom add-on(s), web sources and Live TV	{0} eigen add-on(s), webbronnen en live tv
+{0}p (lower automatically when not available)	{0}p (automatisch lager als niet beschikbaar)
+You'll be notified about new episodes of {0}	Je krijgt een melding bij nieuwe afleveringen van {0}
+Couldn't renew the Trakt sign-in (HTTP {0})	Kan de Trakt-aanmelding niet vernieuwen (HTTP {0})
+No decoder on this device for the {0} track	Geen decoder op dit apparaat voor het {0}-spoor
+Not enough free storage (needs {0} MB more)	Niet genoeg vrije opslag (nog {0} MB nodig)
+Remove all {0} saved titles for this device	Alle {0} opgeslagen titels voor dit apparaat verwijderen
+{0} didn't answer a range request (HTTP {1}).	{0} reageerde niet op een range-verzoek (HTTP {1}).
+ExoPlayer: no decoder for this {0} format	ExoPlayer: geen decoder voor deze {0}-indeling
+{0}. Check your connection and try again.	{0}. Controleer je verbinding en probeer opnieuw.
+Metadata: {0} · {1} · details from Cinemeta	Metadata: {0} · {1} · details van Cinemeta
+{0} snapshot(s) available on this device	{0} snapshot(s) beschikbaar op dit apparaat
+Couldn't decode the Abyss player ({0}).	Kan de Abyss-speler niet decoderen ({0}).
+MDBList rejected the API key (HTTP {0})	MDBList weigerde de API-sleutel (HTTP {0})
+yt-dlp found no playable stream on {0}.	yt-dlp vond geen afspeelbare stream op {0}.
+ (playlist truncated to the first {0})	 (afspeellijst ingekort tot de eerste {0})
+No XMLTV schedule entries matched {0}.	Geen XMLTV-programma-items kwamen overeen met {0}.
+Ryot rejected the API token (HTTP {0})	Ryot weigerde het API-token (HTTP {0})
+Server resumed at byte {0} instead of {1}	Server hervatte bij byte {0} in plaats van {1}
+Watcharr rejected the token (HTTP {0})	Watcharr weigerde het token (HTTP {0})
+Couldn't read Kodi plugin output: {0}	Kan de uitvoer van de Kodi-plugin niet lezen: {0}
+Registered with {0} · endpoint active	Geregistreerd bij {0} · endpoint actief
+Repository {0} has no addons.xml URL.	Repository {0} heeft geen addons.xml-URL.
+You'll be notified when {0} comes out	Je krijgt een melding wanneer {0} uitkomt
+CosmiStream v{0} is ready to install	CosmiStream v{0} is klaar om te installeren
+Couldn't start the next episode: {0}	Kan de volgende aflevering niet starten: {0}
+Muted {0}. It stays in your Library.	{0} gedempt. Hij blijft in je bibliotheek.
+reconnect {0} (credentials rejected)	{0} opnieuw koppelen (inloggegevens geweigerd)
+Couldn't load the country list: {0}	Kan de landenlijst niet laden: {0}
+Couldn't load the episode list: {0}	Kan de afleveringenlijst niet laden: {0}
+Loading streams from {0} add-on(s)…	Streams laden van {0} add-on(s)…
+No streams from {0} for this title.	Geen streams van {0} voor deze titel.
+Watched. Mark episode {0} unwatched	Bekeken. Aflevering {0} als niet bekeken markeren
+A profile named {0} already exists	Er bestaat al een profiel met de naam {0}
+Some rows couldn't be loaded ({0})	Sommige rijen konden niet worden geladen ({0})
+Watcharr sign-in failed (HTTP {0})	Aanmelden bij Watcharr mislukt (HTTP {0})
+Couldn't update the notifier: {0}	Kan de notifier niet bijwerken: {0}
+Engine: {0} · skip segments & HDR	Engine: {0} · segmenten overslaan & HDR
+Kodi add-on timed out after {0}s.	Kodi-add-on time-out na {0}s.
+No ZIP download URL found for {0}	Geen ZIP-download-URL gevonden voor {0}
+v{0} available · Backup & Restore	v{0} beschikbaar · Back-up & herstel
+Jellyfin server error (HTTP {0})	Jellyfin-serverfout (HTTP {0})
+MediaTracker has no item for {0}	MediaTracker heeft geen item voor {0}
+No albums by {0} on this server.	Geen albums van {0} op deze server.
+Trakt sign-in failed (HTTP {0}).	Aanmelden bij Trakt mislukt (HTTP {0}).
+Uploaded ZIP for {0} is missing.	Geüploade ZIP voor {0} ontbreekt.
+{0}. Long-press to rate on Trakt	{0}. Lang indrukken om te beoordelen op Trakt
+{0}p · episodes and SponsorBlock	{0}p · afleveringen en SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} is bijgewerkt.
+Couldn't switch the stream: {0}	Kan niet van stream wisselen: {0}
+Next episode lookup failed: {0}	Volgende aflevering opzoeken mislukt: {0}
+Using your app (client ID {0}…)	Je eigen app wordt gebruikt (client-ID {0}…)
+Couldn't load Marketplace: {0}	Kan Marktplaats niet laden: {0}
+MediaTracker returned HTTP {0}	MediaTracker gaf HTTP {0} terug
+The notifier answered HTTP {0}	De notifier antwoordde met HTTP {0}
+Unexpected response (HTTP {0})	Onverwacht antwoord (HTTP {0})
+Connected: {0} peers · {1} seeds	Verbonden: {0} peers · {1} seeds
+Couldn't import Kodi ZIP: {0}	Kan Kodi-ZIP niet importeren: {0}
+Couldn't load categories: {0}	Kan categorieën niet laden: {0}
+Couldn't load repository: {0}	Kan repository niet laden: {0}
+Couldn't load the tracks: {0}	Kan de nummers niet laden: {0}
+Couldn't load this title: {0}	Kan deze titel niet laden: {0}
+Downloading CosmiStream v{0}…	CosmiStream v{0} downloaden…
+Imported {0} new of {1} channels	{0} nieuwe van {1} kanalen geïmporteerd
+Preparing {0} & dependencies…	{0} & afhankelijkheden voorbereiden…
+{0} profile(s) on this device	{0} profiel(en) op dit apparaat
+Couldn't add repository: {0}	Kan repository niet toevoegen: {0}
+Couldn't reach Pluto TV: {0}	Kan Pluto TV niet bereiken: {0}
+Letterboxd returned HTTP {0}	Letterboxd gaf HTTP {0} terug
+Remove {0} from recent files	{0} uit recente bestanden verwijderen
+Swarm: {0} seeds · {1} leechers	Swarm: {0} seeds · {1} leechers
+Watcharr: no TMDB id for {0}	Watcharr: geen TMDB-id voor {0}
+{0} · openly licensed sample	{0} · voorbeeld met open licentie
+Couldn't copy the file: {0}	Kan het bestand niet kopiëren: {0}
+Couldn't load channels: {0}	Kan kanalen niet laden: {0}
+Couldn't load episodes: {0}	Kan afleveringen niet laden: {0}
+Couldn't load playlist: {0}	Kan afspeellijst niet laden: {0}
+Couldn't read the file: {0}	Kan het bestand niet lezen: {0}
+Couldn't update yt-dlp: {0}	Kan yt-dlp niet bijwerken: {0}
+Jellyfin search failed: {0}	Zoeken in Jellyfin mislukt: {0}
+No updates found (HTTP {0})	Geen updates gevonden (HTTP {0})
+Stop notifications for {0}?	Meldingen voor {0} stoppen?
+Trakt sign-in failed ({0}).	Aanmelden bij Trakt mislukt ({0}).
+Could not read backup: {0}	Kan back-up niet lezen: {0}
+Couldn't load details: {0}	Kan details niet laden: {0}
+Couldn't load plugins: {0}	Kan plugins niet laden: {0}
+Couldn't load seasons: {0}	Kan seizoenen niet laden: {0}
+Download failed (HTTP {0})	Download mislukt (HTTP {0})
+Downloaded & activated {0}	{0} gedownload & geactiveerd
+Installing dependency {0}…	Afhankelijkheid {0} installeren…
+Joined Watch Together: {0}	Deelgenomen aan Samen kijken: {0}
+Resolving stream from {0}…	Stream ophalen van {0}…
+yt-dlp is up to date ({0})	yt-dlp is bijgewerkt ({0})
+ · {0} couldn't be loaded	 · {0} kon niet worden geladen
+File not found (HTTP {0})	Bestand niet gevonden (HTTP {0})
+Load more ({0} remaining)	Meer laden (nog {0})
+No app can open {0} files	Geen app kan {0}-bestanden openen
+No channels found in {0}.	Geen kanalen gevonden in {0}.
+Trakt sign-in failed: {0}	Aanmelden bij Trakt mislukt: {0}
+Access denied (HTTP {0})	Toegang geweigerd (HTTP {0})
+Added to Downloads · {0}	Toegevoegd aan Downloads · {0}
+Copied room invite ({0})	Kameruitnodiging gekopieerd ({0})
+Couldn't save photo: {0}	Kan foto niet opslaan: {0}
+Invalid backup JSON: {0}	Ongeldige back-up-JSON: {0}
+Mark episode {0} watched	Aflevering {0} als bekeken markeren
+Removed {0} from Library	{0} verwijderd uit bibliotheek
+Update check failed: {0}	Controleren op updates mislukt: {0}
+{0} is already installed	{0} is al geïnstalleerd
+{0} unwatched episode(s)	{0} onbekeken aflevering(en)
+{0}: too many redirects.	{0}: te veel omleidingen.
+Opening {0} on YouTube…	{0} openen op YouTube…
+Player unavailable: {0}	Speler niet beschikbaar: {0}
+Server error (HTTP {0})	Serverfout (HTTP {0})
+Simkl returned HTTP {0}	Simkl gaf HTTP {0} terug
+v{0} · Updates & Backup	v{0} · Updates & back-up
+{0} found in {1} languages	{0} gevonden in {1} talen
+{0} plugin(s) installed	{0} plugin(s) geïnstalleerd
+Checked {0} of {1} titles	{0} van {1} titels gecontroleerd
+Connection to {0} lost	Verbinding met {0} verbroken
+Downloaded {0}% ({1} of {2})	{0}% gedownload ({1} van {2})
+Live TV Channels ({0})	Live tv-kanalen ({0})
+Peer strength 0 of {0}	Peersterkte 0 van {0}
+Ryot returned HTTP {0}	Ryot gaf HTTP {0} terug
+Trakt error (HTTP {0})	Trakt-fout (HTTP {0})
+Trakt sync failed: {0}	Trakt-synchronisatie mislukt: {0}
+Auto-join armed · {0}	Automatisch deelnemen ingesteld · {0}
+Downloading {0} files	{0} bestanden downloaden
+Followed titles ({0})	Gevolgde titels ({0})
+Opened from link: {0}	Geopend via link: {0}
+Peer strength {0} of {1}	Peersterkte {0} van {1}
+yt-dlp updated to {0}	yt-dlp bijgewerkt naar {0}
+{0} peers ({1} seeds) · {2}	{0} peers ({1} seeds) · {2}
+{0} titles in library	{0} titels in bibliotheek
+Added {0} to Library	{0} toegevoegd aan bibliotheek
+Download failed: {0}	Download mislukt: {0}
+No programmes in {0}	Geen programma's in {0}
+Resume at {0} · {1}% · {2}	Hervatten bij {0} · {1}% · {2}
+Stopped watching {0}	Gestopt met kijken naar {0}
+Watch Together · {0}	Samen kijken · {0}
+{0} is not connected	{0} is niet verbonden
+Buffered ahead {0}s	{0}s vooruit gebufferd
+Choose source ({0})	Bron kiezen ({0})
+Couldn't read {0}: {1}	Kan {0} niet lezen: {1}
+Playback error: {0}	Afspeelfout: {0}
+Restore failed: {0}	Terugzetten mislukt: {0}
+Subscriptions ({0})	Abonnementen ({0})
+Subtitle added: {0}	Ondertitel toegevoegd: {0}
+Unregister from {0}	Afmelden bij {0}
+Watch Together: {0}	Samen kijken: {0}
+{0} answered HTTP {1}.	{0} antwoordde met HTTP {1}.
+{0} channels loaded	{0} kanalen geladen
+{0} custom theme(s)	{0} eigen thema('s)
+Backup failed: {0}	Back-up mislukt: {0}
+Can't play “{0}”: {1}	Kan “{0}” niet afspelen: {1}
+Connecting to {0}…	Verbinden met {0}…
+In progress · {0}%	Bezig · {0}%
+Network error: {0}	Netwerkfout: {0}
+Shader preset: {0}	Shaderpreset: {0}
+Skipped {0} · Undo	{0} overgeslagen · Ongedaan maken
+Subtitle delay {0}	Ondertitelvertraging {0}
+Torrent error: {0}	Torrentfout: {0}
+{0} answered HTTP {1}	{0} antwoordde met HTTP {1}
+{0} channels from {1}	{0} kanalen van {1}
+{0} new episodes: {1}	{0} nieuwe afleveringen: {1}
+{0} on this device	{0} op dit apparaat
+{0} peers ({1} seeds)	{0} peers ({1} seeds)
+ · {0} downloaded	 · {0} gedownload
+All history ({0})	Alle geschiedenis ({0})
+Register with {0}	Registreren bij {0}
+Stop watching {0}	Stoppen met kijken naar {0}
+Switching to {0}…	Overschakelen naar {0}…
+Coming soon: {0}	Binnenkort: {0}
+Couldn't run {0}	Kan {0} niet uitvoeren
+Downloading {0}…	{0} downloaden…
+New episode: {0}	Nieuwe aflevering: {0}
+Not found ({0}).	Niet gevonden ({0}).
+Test failed: {0}	Test mislukt: {0}
+{0} of {1} channels	{0} van {1} kanalen
+{0} performances	{0} rollen
+Audio delay {0}	Audiovertraging {0}
+Downloads · {0}	Downloads · {0}
+EPG failed: {0}	EPG mislukt: {0}
+Extracting {0}…	{0} uitpakken…
+Installing {0}…	{0} installeren…
+Max {0} at once	Max. {0} tegelijk
+Playing in {0}s	Speelt over {0}s
+Resume from {0}	Hervatten vanaf {0}
+{0} in progress	{0} bezig
+Can't open {0}	Kan {0} niet openen
+Channels ({0})	Kanalen ({0})
+Chapters ({0})	Hoofdstukken ({0})
+Download · {0}	Downloaden · {0}
+Metadata · {0}	Metadata · {0}
+Out today: {0}	Vandaag uit: {0}
+Preparing {0}…	{0} voorbereiden…
+Searching {0}…	{0} doorzoeken…
+Simkl PIN: {0}	Simkl-PIN: {0}
+Unfollowed {0}	{0} ontvolgd
+Upcoming · {0}	Binnenkort · {0}
+{0} characters	{0} tekens
+{0} downloaded	{0} gedownload
+{0} of {1} titles	{0} van {1} titels
+{0} · {1} sources	{0} · {1} bronnen
+{0} — Schedule	{0} — Programma
+Episode {0}, {1}	Aflevering {0}, {1}
+Following {0}	{0} wordt gevolgd
+Installed {0}	{0} geïnstalleerd
+Latest in {0}	Nieuwste in {0}
+seeked to {0}	spoelde naar {0}
+{0} available	{0} beschikbaar
+Coming {0}: {1}	Verwacht {0}: {1}
+Install v{0}	v{0} installeren
+Loading {0}…	{0} laden…
+Out now: {0}	Nu uit: {0}
+Released {0}	Uitgebracht {0}
+Releases {0}	Verschijnt {0}
+Subtitle {0}	Ondertitel {0}
+{0} cartoons	{0} tekenfilms
+{0} channels	{0} kanalen
+{0}% watched	{0}% bekeken
+ · from {0}	 · van {0}
+Delete {0}?	{0} verwijderen?
+Episode {0}	Aflevering {0}
+Play S{0} E{1}	S{0} A{1} afspelen
+Remove {0}?	{0} verwijderen?
+Removed {0}	{0} verwijderd
+{0} joined {1}	{0} is {1} binnengekomen
+{0} min ago	{0} min geleden
+{0} waiting	{0} wachtend
+ · {0} new	 · {0} nieuw
+Browse {0}	{0} bladeren
+Season {0}	Seizoen {0}
+Skip {0} ›	{0} overslaan ›
+Sync · {0}	Synchronisatie · {0}
+{0} mo ago	{0} mnd geleden
+{0} titles	{0} titels
+{0} videos	{0} video's
+{0} d ago	{0} d geleden
+{0} h ago	{0} u geleden
+{0} y ago	{0} j geleden
+Documentaries in your Library & history · {0}	Documentaires in je bibliotheek & geschiedenis · {0}
+Animation in your Library & history · {0}	Animatie in je bibliotheek & geschiedenis · {0}
+Animated series & films · {0}	Animatieseries & -films · {0}
+Full-length uploads · {0}	Volledige uploads · {0}
+Filmed stage productions · {0}	Gefilmde toneelproducties · {0}
+Stage productions in your Library & history · {0}	Toneelproducties in je bibliotheek & geschiedenis · {0}
+{0} stage productions	{0} toneelproducties
+FEATURED  ·  {0} / {1}	UITGELICHT  ·  {0} / {1}
+Season {0} · {1} watched	Seizoen {0} · {1} bekeken
+All ({0})	Alle ({0})
+Cast: {0}	Cast: {0}
+Metadata: {0} · details from Cinemeta	Metadata: {0} · details van Cinemeta
+{0} add-on(s)	{0} add-on(s)
+{0} add-on(s) · Refreshing…	{0} add-on(s) · Vernieuwen…
+{0}m left	nog {0} min
+Next: {0}	Volgende: {0}
+Popular This Week · {0}	Populair deze week · {0}
+{0} stations	{0} zenders

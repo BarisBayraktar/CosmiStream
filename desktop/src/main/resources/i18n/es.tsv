@@ -1796,3 +1796,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	Explora y
 Prepare torrents on hover	Preparar torrents al pasar el cursor
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	Obtiene la información del torrent (unos KB de sus pares) al pasar el cursor o enfocarlo, para que la reproducción empiece al instante. Los pares ven tu IP entonces.
 Opening	Abriendo
+Anime	Anime
+Anime you watch (80 % or more of an episode) moves your AniList progress on	El anime que ves (80 % o más de un episodio) avanza tu progreso en AniList
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	El anime que ves (80 % o más de un episodio) avanza tu progreso en MyAnimeList
+AniList connected	AniList conectado
+MyAnimeList connected	MyAnimeList conectado
+AniList connected as %s	AniList conectado como %s
+MyAnimeList connected as %s	MyAnimeList conectado como %s
+Connected  ·  episodes you finish update your list	Conectado  ·  los episodios que terminas actualizan tu lista
+Connected as %s  ·  episodes you finish update your list	Conectado como %s  ·  los episodios que terminas actualizan tu lista
+Add Server	Añadir servidor
+Add another server	Añadir otro servidor
+Other servers	Otros servidores
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Inicia sesión en otro servidor de Jellyfin, Emby o Silo; cambia entre ellos aquí
+Username	Usuario
+Xtream Codes login	Inicio de sesión Xtream Codes
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	Los datos que te dio tu proveedor de IPTV. Los canales en vivo y la guía de TV se cargan desde ellos.
+Log in to an IPTV provider with server, username and password	Inicia sesión en un proveedor de IPTV con servidor, usuario y contraseña
+Enter the server address, username and password.	Introduce la dirección del servidor, el usuario y la contraseña.
+Wrong username or password	Usuario o contraseña incorrectos
+Stalker portal	Portal Stalker
+Portal address	Dirección del portal
+MAC address	Dirección MAC
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	Inicia sesión en un portal Stalker / Ministra (MAG) con su dirección y tu dirección MAC
+The portal address and the MAC address your provider registered (00:1A:79:…).	La dirección del portal y la dirección MAC que registró tu proveedor (00:1A:79:…).
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	Introduce la dirección del portal y una dirección MAC como 00:1A:79:12:34:56.
+The portal refused this MAC address	El portal rechazó esta dirección MAC
+The portal has blocked this MAC address	El portal ha bloqueado esta dirección MAC
+Catch-up · the last %s day	Catch-up · el último %s día
+Catch-up · the last %s days	Catch-up · los últimos %s días
+Coming up	A continuación
+From the start	Desde el principio
+This channel's catch-up address couldn't be made.	No se pudo crear la dirección de catch-up de este canal.
+Save this programme from the archive to a file	Guardar este programa del archivo en un fichero
+Saving	Guardando
+Record	Grabar
+Recording	Grabando
+Record when it starts	Grabar cuando empiece
+Scheduled	Programada
+Record…	Grabar…
+Record this channel: the programme on now, a length, or a time of your own	Grabar este canal: el programa actual, una duración o una hora que elijas
+Record this channel (Videos/CosmiStream/Recordings)	Grabar este canal (Videos/CosmiStream/Recordings)
+Stop recording	Detener grabación
+Recordings	Grabaciones
+Recordings…	Grabaciones…
+Recordings: running, scheduled and saved	Grabaciones: en curso, programadas y guardadas
+Recordings · %s scheduled	Grabaciones · %s programadas
+Saved recordings	Grabaciones guardadas
+Delete recording	Eliminar grabación
+Delete “%s”?	¿Eliminar “%s”?
+Schedule…	Programar…
+Schedule a recording	Programar una grabación
+Starts	Inicio
+Starts at %s	Empieza a las %s
+Length (minutes)	Duración (minutos)
+CosmiStream has to be running at that time.	CosmiStream tiene que estar abierto a esa hora.
+That time has already passed.	Esa hora ya ha pasado.
+30 minutes	30 minutos
+1 hour	1 hora
+2 hours	2 horas
+Until I stop it (at most 6 hours)	Hasta que la detenga (máximo 6 horas)
+This programme: %s  (until %s)	Este programa: %s  (hasta las %s)
+Next: %s  (%s–%s)	Siguiente: %s  (%s–%s)
+Stopped	Detenida
+Nothing was received	No se recibió nada
+Recording · %s MB · until %s	Grabando · %s MB · hasta las %s
+Done · %s MB	Listo · %s MB
+Recorded “%s”	Grabado “%s”
+Recording “%s” failed: %s	Falló la grabación de “%s”: %s
+Recording “%s” to %s	Grabando “%s” en %s
+Will record “%s” at %s (keep CosmiStream open)	Se grabará “%s” a las %s (mantén CosmiStream abierto)
+Stopped recording “%s”	Grabación de “%s” detenida
+Couldn't start the channel:\n%s	No se pudo iniciar el canal:\n%s
+Couldn't open %s	No se pudo abrir %s
+Couldn't delete %s	No se pudo eliminar %s
+This channel's stream is DRM-protected (%s) and can't be recorded	La fuente de este canal está protegida con DRM (%s) y no se puede grabar
+Titles  ·  %s	Títulos  ·  %s
+Back 10 s	Atrás 10 s
+Forward 10 s	Adelante 10 s
+Faster	Más rápido
+Slower	Más lento
+Picture-in-picture	Imagen en imagen
+Exit picture-in-picture	Salir de imagen en imagen
+Stream info	Info de la fuente
+Subtitles & audio…	Subtítulos y audio…
+How subtitles will look	Así se verán los subtítulos
+Opacity	Opacidad
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	Translúcido: vidrio esmerilado en Linux (difuminado en KDE Plasma, X11 y Wayland), transparente en Windows; se aplica en la próxima reproducción
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	Aún no hay nada grabado. Usa Grabar en el reproductor en vivo o en la programación de un canal (el programa actual, una duración o Programar…), o Guardar en un programa de catch-up.
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Aprueba CosmiStream en la página de %s que se abrió en tu navegador. Cuando el navegador pida abrir CosmiStream, permítelo y listo.
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Si no pasa nada, copia la dirección que el navegador intentó abrir (empieza por cosmistream://) y pégala aquí:
+%s sign-in	Inicio de sesión de %s

@@ -1,0 +1,286 @@
+# English template<TAB>it template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	Installa un lettore di e-book o documenti che supporti {0} (per EPUB, ad es. un lettore EPUB; per PDF, un visualizzatore PDF), poi riprova.
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream rimuove questo dispositivo da {0} e torna a cercare le nuove versioni da solo.
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	La ricerca integrata di {0} richiede il VIP: tocca Sfoglia per scegliere tra le categorie gratuite.
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	Impossibile ottenere i metadati del torrent entro {0} s. Il torrent potrebbe non avere peer.
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	Impossibile ottenere i metadati del torrent entro {0} s. Potrebbe non avere peer.
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream esce da {0} e dimentica l'accesso su questo dispositivo.
+Playlist has more than {0} channels; only the first {1} were loaded.	La playlist ha più di {0} canali; sono stati caricati solo i primi {1}.
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS non ha una voce per {0}; installazione dell'aggiornamento rifiutata.
+Titles you add from a details page show up in {0}'s watchlist.	I titoli che aggiungi da una pagina di dettagli compaiono nella lista Da guardare di {0}.
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream controlla Cinemeta da solo circa ogni 6 ore. {1}.
+This title plays from {0}, which CosmiStream can't play yet.	Questo titolo viene riprodotto da {0}, che CosmiStream non può ancora riprodurre.
+Add-on files not found for {0}. Try reinstalling the ZIP.	File del componente aggiuntivo non trovati per {0}. Prova a reinstallare lo ZIP.
+Backup restored · reinstalling {0} CloudStream plugin(s)…	Backup ripristinato · reinstallazione di {0} plugin CloudStream…
+Armed Watch Together for {0} — start playing to connect	Guarda insieme attivato per {0}: avvia la riproduzione per connetterti
+{0} did not return a playable stream URL for this item.	{0} non ha restituito un URL di stream riproducibile per questo elemento.
+{0}, then paste its client ID here (no secret needed). 	{0}, poi incolla qui il suo client ID (non serve il secret). 
+No matching files ({0} other file(s) hidden by filter)	Nessun file corrispondente ({0} altri file nascosti dal filtro)
+Register CosmiStream in {0} right away via UnifiedPush	Registra subito CosmiStream in {0} tramite UnifiedPush
+Add-on exited without returning any items (exit {0}).	Il componente aggiuntivo è terminato senza restituire elementi (uscita {0}).
+Watch Together server certificate does not match {0}	Il certificato del server di Guarda insieme non corrisponde a {0}
+(redirect URI {0}), then enter its client ID below.	(URI di reindirizzamento {0}), poi inserisci qui sotto il suo client ID.
+The distributor couldn't register CosmiStream ({0})	Il distributore non è riuscito a registrare CosmiStream ({0})
+{0} found only torrent links without an info hash.	{0} ha trovato solo link torrent senza info hash.
+The distributor rejected the registration ({0})	Il distributore ha rifiutato la registrazione ({0})
+{0}. Showing the built-in sample films instead.	{0}. Vengono mostrati invece i film di esempio integrati.
+Keep last {0} snapshots automatically · Last: {1}	Conserva automaticamente gli ultimi {0} snapshot · Ultimo: {1}
+Deletes this {0} archive ({1}) from CosmiStream.	Elimina questo archivio {0} ({1}) da CosmiStream.
+{0} custom add-on(s), web sources and Live TV	{0} componenti aggiuntivi personalizzati, sorgenti web e TV in diretta
+{0}p (lower automatically when not available)	{0}p (più bassa automaticamente se non disponibile)
+You'll be notified about new episodes of {0}	Riceverai notifiche sui nuovi episodi di {0}
+Couldn't renew the Trakt sign-in (HTTP {0})	Impossibile rinnovare l'accesso a Trakt (HTTP {0})
+No decoder on this device for the {0} track	Nessun decoder su questo dispositivo per la traccia {0}
+Not enough free storage (needs {0} MB more)	Spazio libero insufficiente (servono altri {0} MB)
+Remove all {0} saved titles for this device	Rimuovi tutti i {0} titoli salvati per questo dispositivo
+{0} didn't answer a range request (HTTP {1}).	{0} non ha risposto a una richiesta di intervallo (HTTP {1}).
+ExoPlayer: no decoder for this {0} format	ExoPlayer: nessun decoder per questo formato {0}
+{0}. Check your connection and try again.	{0}. Controlla la connessione e riprova.
+Metadata: {0} · {1} · details from Cinemeta	Metadati: {0} · {1} · dettagli da Cinemeta
+{0} snapshot(s) available on this device	{0} snapshot disponibili su questo dispositivo
+Couldn't decode the Abyss player ({0}).	Impossibile decodificare il lettore Abyss ({0}).
+MDBList rejected the API key (HTTP {0})	MDBList ha rifiutato la chiave API (HTTP {0})
+yt-dlp found no playable stream on {0}.	yt-dlp non ha trovato stream riproducibili su {0}.
+ (playlist truncated to the first {0})	 (playlist troncata ai primi {0})
+No XMLTV schedule entries matched {0}.	Nessuna voce della guida XMLTV corrisponde a {0}.
+Ryot rejected the API token (HTTP {0})	Ryot ha rifiutato il token API (HTTP {0})
+Server resumed at byte {0} instead of {1}	Il server ha ripreso dal byte {0} invece che da {1}
+Watcharr rejected the token (HTTP {0})	Watcharr ha rifiutato il token (HTTP {0})
+Couldn't read Kodi plugin output: {0}	Impossibile leggere l'output del plugin Kodi: {0}
+Registered with {0} · endpoint active	Registrato presso {0} · endpoint attivo
+Repository {0} has no addons.xml URL.	Il repository {0} non ha un URL addons.xml.
+You'll be notified when {0} comes out	Riceverai una notifica quando uscirà {0}
+CosmiStream v{0} is ready to install	CosmiStream v{0} è pronto per l'installazione
+Couldn't start the next episode: {0}	Impossibile avviare l'episodio successivo: {0}
+Muted {0}. It stays in your Library.	{0} silenziato. Resta nella tua libreria.
+reconnect {0} (credentials rejected)	riconnetti {0} (credenziali rifiutate)
+Couldn't load the country list: {0}	Impossibile caricare l'elenco dei paesi: {0}
+Couldn't load the episode list: {0}	Impossibile caricare l'elenco degli episodi: {0}
+Loading streams from {0} add-on(s)…	Caricamento degli stream da {0} componenti aggiuntivi…
+No streams from {0} for this title.	Nessuno stream da {0} per questo titolo.
+Watched. Mark episode {0} unwatched	Visto. Segna l'episodio {0} come non visto
+A profile named {0} already exists	Esiste già un profilo chiamato {0}
+Some rows couldn't be loaded ({0})	Impossibile caricare alcune righe ({0})
+Watcharr sign-in failed (HTTP {0})	Accesso a Watcharr non riuscito (HTTP {0})
+Couldn't update the notifier: {0}	Impossibile aggiornare il notificatore: {0}
+Engine: {0} · skip segments & HDR	Motore: {0} · salto segmenti e HDR
+Kodi add-on timed out after {0}s.	Tempo scaduto per il componente aggiuntivo Kodi dopo {0} s.
+No ZIP download URL found for {0}	Nessun URL di download ZIP trovato per {0}
+v{0} available · Backup & Restore	v{0} disponibile · Backup e ripristino
+Jellyfin server error (HTTP {0})	Errore del server Jellyfin (HTTP {0})
+MediaTracker has no item for {0}	MediaTracker non ha elementi per {0}
+No albums by {0} on this server.	Nessun album di {0} su questo server.
+Trakt sign-in failed (HTTP {0}).	Accesso a Trakt non riuscito (HTTP {0}).
+Uploaded ZIP for {0} is missing.	Manca lo ZIP caricato per {0}.
+{0}. Long-press to rate on Trakt	{0}. Tieni premuto per valutare su Trakt
+{0}p · episodes and SponsorBlock	{0}p · episodi e SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} è aggiornato.
+Couldn't switch the stream: {0}	Impossibile cambiare stream: {0}
+Next episode lookup failed: {0}	Ricerca dell'episodio successivo non riuscita: {0}
+Using your app (client ID {0}…)	Uso della tua app (client ID {0}…)
+Couldn't load Marketplace: {0}	Impossibile caricare il Marketplace: {0}
+MediaTracker returned HTTP {0}	MediaTracker ha restituito HTTP {0}
+The notifier answered HTTP {0}	Il notificatore ha risposto HTTP {0}
+Unexpected response (HTTP {0})	Risposta inattesa (HTTP {0})
+Connected: {0} peers · {1} seeds	Connesso: {0} peer · {1} seed
+Couldn't import Kodi ZIP: {0}	Impossibile importare lo ZIP Kodi: {0}
+Couldn't load categories: {0}	Impossibile caricare le categorie: {0}
+Couldn't load repository: {0}	Impossibile caricare il repository: {0}
+Couldn't load the tracks: {0}	Impossibile caricare le tracce: {0}
+Couldn't load this title: {0}	Impossibile caricare questo titolo: {0}
+Downloading CosmiStream v{0}…	Download di CosmiStream v{0}…
+Imported {0} new of {1} channels	Importati {0} nuovi canali su {1}
+Preparing {0} & dependencies…	Preparazione di {0} e delle dipendenze…
+{0} profile(s) on this device	{0} profili su questo dispositivo
+Couldn't add repository: {0}	Impossibile aggiungere il repository: {0}
+Couldn't reach Pluto TV: {0}	Impossibile raggiungere Pluto TV: {0}
+Letterboxd returned HTTP {0}	Letterboxd ha restituito HTTP {0}
+Remove {0} from recent files	Rimuovi {0} dai file recenti
+Swarm: {0} seeds · {1} leechers	Swarm: {0} seed · {1} leecher
+Watcharr: no TMDB id for {0}	Watcharr: nessun id TMDB per {0}
+{0} · openly licensed sample	{0} · esempio con licenza aperta
+Couldn't copy the file: {0}	Impossibile copiare il file: {0}
+Couldn't load channels: {0}	Impossibile caricare i canali: {0}
+Couldn't load episodes: {0}	Impossibile caricare gli episodi: {0}
+Couldn't load playlist: {0}	Impossibile caricare la playlist: {0}
+Couldn't read the file: {0}	Impossibile leggere il file: {0}
+Couldn't update yt-dlp: {0}	Impossibile aggiornare yt-dlp: {0}
+Jellyfin search failed: {0}	Ricerca Jellyfin non riuscita: {0}
+No updates found (HTTP {0})	Nessun aggiornamento trovato (HTTP {0})
+Stop notifications for {0}?	Interrompere le notifiche per {0}?
+Trakt sign-in failed ({0}).	Accesso a Trakt non riuscito ({0}).
+Could not read backup: {0}	Impossibile leggere il backup: {0}
+Couldn't load details: {0}	Impossibile caricare i dettagli: {0}
+Couldn't load plugins: {0}	Impossibile caricare i plugin: {0}
+Couldn't load seasons: {0}	Impossibile caricare le stagioni: {0}
+Download failed (HTTP {0})	Download non riuscito (HTTP {0})
+Downloaded & activated {0}	{0} scaricato e attivato
+Installing dependency {0}…	Installazione della dipendenza {0}…
+Joined Watch Together: {0}	Entrato in Guarda insieme: {0}
+Resolving stream from {0}…	Risoluzione dello stream da {0}…
+yt-dlp is up to date ({0})	yt-dlp è aggiornato ({0})
+ · {0} couldn't be loaded	 · impossibile caricare {0}
+File not found (HTTP {0})	File non trovato (HTTP {0})
+Load more ({0} remaining)	Carica altro ({0} rimanenti)
+No app can open {0} files	Nessuna app può aprire i file {0}
+No channels found in {0}.	Nessun canale trovato in {0}.
+Trakt sign-in failed: {0}	Accesso a Trakt non riuscito: {0}
+Access denied (HTTP {0})	Accesso negato (HTTP {0})
+Added to Downloads · {0}	Aggiunto ai download · {0}
+Copied room invite ({0})	Invito alla stanza copiato ({0})
+Couldn't save photo: {0}	Impossibile salvare la foto: {0}
+Invalid backup JSON: {0}	JSON del backup non valido: {0}
+Mark episode {0} watched	Segna l'episodio {0} come visto
+Removed {0} from Library	{0} rimosso dalla libreria
+Update check failed: {0}	Controllo aggiornamenti non riuscito: {0}
+{0} is already installed	{0} è già installato
+{0} unwatched episode(s)	{0} episodi non visti
+{0}: too many redirects.	{0}: troppi reindirizzamenti.
+Opening {0} on YouTube…	Apertura di {0} su YouTube…
+Player unavailable: {0}	Lettore non disponibile: {0}
+Server error (HTTP {0})	Errore del server (HTTP {0})
+Simkl returned HTTP {0}	Simkl ha restituito HTTP {0}
+v{0} · Updates & Backup	v{0} · Aggiornamenti e backup
+{0} found in {1} languages	{0} trovati in {1} lingue
+{0} plugin(s) installed	{0} plugin installati
+Checked {0} of {1} titles	Controllati {0} titoli su {1}
+Connection to {0} lost	Connessione a {0} persa
+Downloaded {0}% ({1} of {2})	Scaricato {0}% ({1} di {2})
+Live TV Channels ({0})	Canali TV in diretta ({0})
+Peer strength 0 of {0}	Forza dei peer 0 su {0}
+Ryot returned HTTP {0}	Ryot ha restituito HTTP {0}
+Trakt error (HTTP {0})	Errore Trakt (HTTP {0})
+Trakt sync failed: {0}	Sincronizzazione Trakt non riuscita: {0}
+Auto-join armed · {0}	Auto-ingresso attivo · {0}
+Downloading {0} files	Download di {0} file
+Followed titles ({0})	Titoli seguiti ({0})
+Opened from link: {0}	Aperto dal link: {0}
+Peer strength {0} of {1}	Forza dei peer {0} su {1}
+yt-dlp updated to {0}	yt-dlp aggiornato a {0}
+{0} peers ({1} seeds) · {2}	{0} peer ({1} seed) · {2}
+{0} titles in library	{0} titoli in libreria
+Added {0} to Library	{0} aggiunto alla libreria
+Download failed: {0}	Download non riuscito: {0}
+No programmes in {0}	Nessun programma in {0}
+Resume at {0} · {1}% · {2}	Riprendi da {0} · {1}% · {2}
+Stopped watching {0}	Hai smesso di guardare {0}
+Watch Together · {0}	Guarda insieme · {0}
+{0} is not connected	{0} non è connesso
+Buffered ahead {0}s	Buffer in avanti {0} s
+Choose source ({0})	Scegli sorgente ({0})
+Couldn't read {0}: {1}	Impossibile leggere {0}: {1}
+Playback error: {0}	Errore di riproduzione: {0}
+Restore failed: {0}	Ripristino non riuscito: {0}
+Subscriptions ({0})	Iscrizioni ({0})
+Subtitle added: {0}	Sottotitoli aggiunti: {0}
+Unregister from {0}	Annulla registrazione da {0}
+Watch Together: {0}	Guarda insieme: {0}
+{0} answered HTTP {1}.	{0} ha risposto HTTP {1}.
+{0} channels loaded	{0} canali caricati
+{0} custom theme(s)	{0} temi personalizzati
+Backup failed: {0}	Backup non riuscito: {0}
+Can't play “{0}”: {1}	Impossibile riprodurre “{0}”: {1}
+Connecting to {0}…	Connessione a {0}…
+In progress · {0}%	In corso · {0}%
+Network error: {0}	Errore di rete: {0}
+Shader preset: {0}	Preset shader: {0}
+Skipped {0} · Undo	Saltato {0} · Annulla
+Subtitle delay {0}	Ritardo sottotitoli {0}
+Torrent error: {0}	Errore torrent: {0}
+{0} answered HTTP {1}	{0} ha risposto HTTP {1}
+{0} channels from {1}	{0} canali da {1}
+{0} new episodes: {1}	{0} nuovi episodi: {1}
+{0} on this device	{0} su questo dispositivo
+{0} peers ({1} seeds)	{0} peer ({1} seed)
+ · {0} downloaded	 · {0} scaricati
+All history ({0})	Tutta la cronologia ({0})
+Register with {0}	Registrati presso {0}
+Stop watching {0}	Smetti di guardare {0}
+Switching to {0}…	Passaggio a {0}…
+Coming soon: {0}	Prossimamente: {0}
+Couldn't run {0}	Impossibile eseguire {0}
+Downloading {0}…	Download di {0}…
+New episode: {0}	Nuovo episodio: {0}
+Not found ({0}).	Non trovato ({0}).
+Test failed: {0}	Test non riuscito: {0}
+{0} of {1} channels	{0} canali su {1}
+{0} performances	{0} rappresentazioni
+Audio delay {0}	Ritardo audio {0}
+Downloads · {0}	Download · {0}
+EPG failed: {0}	EPG non riuscito: {0}
+Extracting {0}…	Estrazione di {0}…
+Installing {0}…	Installazione di {0}…
+Max {0} at once	Max {0} alla volta
+Playing in {0}s	Riproduzione tra {0} s
+Resume from {0}	Riprendi da {0}
+{0} in progress	{0} in corso
+Can't open {0}	Impossibile aprire {0}
+Channels ({0})	Canali ({0})
+Chapters ({0})	Capitoli ({0})
+Download · {0}	Download · {0}
+Metadata · {0}	Metadati · {0}
+Out today: {0}	Esce oggi: {0}
+Preparing {0}…	Preparazione di {0}…
+Searching {0}…	Ricerca su {0}…
+Simkl PIN: {0}	PIN Simkl: {0}
+Unfollowed {0}	Non segui più {0}
+Upcoming · {0}	In arrivo · {0}
+{0} characters	{0} personaggi
+{0} downloaded	{0} scaricati
+{0} of {1} titles	{0} titoli su {1}
+{0} · {1} sources	{0} · {1} sorgenti
+{0} — Schedule	{0} — Programmazione
+Episode {0}, {1}	Episodio {0}, {1}
+Following {0}	Segui {0}
+Installed {0}	{0} installato
+Latest in {0}	Novità in {0}
+seeked to {0}	spostato a {0}
+{0} available	{0} disponibili
+Coming {0}: {1}	In arrivo {0}: {1}
+Install v{0}	Installa v{0}
+Loading {0}…	Caricamento di {0}…
+Out now: {0}	Uscito ora: {0}
+Released {0}	Uscito il {0}
+Releases {0}	Esce il {0}
+Subtitle {0}	Sottotitoli {0}
+{0} cartoons	{0} cartoni animati
+{0} channels	{0} canali
+{0}% watched	{0}% visto
+ · from {0}	 · da {0}
+Delete {0}?	Eliminare {0}?
+Episode {0}	Episodio {0}
+Play S{0} E{1}	Riproduci S{0} E{1}
+Remove {0}?	Rimuovere {0}?
+Removed {0}	{0} rimosso
+{0} joined {1}	{0} è entrato in {1}
+{0} min ago	{0} min fa
+{0} waiting	{0} in attesa
+ · {0} new	 · {0} nuovi
+Browse {0}	Sfoglia {0}
+Season {0}	Stagione {0}
+Skip {0} ›	Salta {0} ›
+Sync · {0}	Sincronizzazione · {0}
+{0} mo ago	{0} mesi fa
+{0} titles	{0} titoli
+{0} videos	{0} video
+{0} d ago	{0} g fa
+{0} h ago	{0} h fa
+{0} y ago	{0} anni fa
+Documentaries in your Library & history · {0}	Documentari nella libreria e nella cronologia · {0}
+Animation in your Library & history · {0}	Animazione nella libreria e nella cronologia · {0}
+Animated series & films · {0}	Serie e film d'animazione · {0}
+Full-length uploads · {0}	Video integrali · {0}
+Filmed stage productions · {0}	Produzioni teatrali filmate · {0}
+Stage productions in your Library & history · {0}	Produzioni teatrali nella libreria e nella cronologia · {0}
+{0} stage productions	{0} produzioni teatrali
+FEATURED  ·  {0} / {1}	IN EVIDENZA  ·  {0} / {1}
+Season {0} · {1} watched	Stagione {0} · {1} visti
+All ({0})	Tutti ({0})
+Cast: {0}	Cast: {0}
+Metadata: {0} · details from Cinemeta	Metadati: {0} · dettagli da Cinemeta
+{0} add-on(s)	{0} componenti
+{0} add-on(s) · Refreshing…	{0} componenti · Aggiornamento…
+{0}m left	{0} min rimanenti
+Next: {0}	Successivo: {0}
+Popular This Week · {0}	Popolari questa settimana · {0}
+{0} stations	{0} stazioni

@@ -1721,3 +1721,95 @@ Installing ffmpeg…	ffmpeg yükleniyor…
 Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	Tam kaliteli indirmeler için yt-dlp'nin ffmpeg derlemesi yükleniyor (yaklaşık 200 MB, sağlama toplamı doğrulanır)
 Odysee's servers are refusing this video right now	Odysee sunucuları bu videoyu şu an vermiyor
 How subtitles will look	Altyazıların görünümü
+Anime	Anime
+Anime you watch (80 % or more of an episode) moves your AniList progress on	İzlediğiniz animeler (bir bölümün %80'i veya fazlası) AniList ilerlemenizi günceller
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	İzlediğiniz animeler (bir bölümün %80'i veya fazlası) MyAnimeList ilerlemenizi günceller
+AniList connected	AniList bağlandı
+MyAnimeList connected	MyAnimeList bağlandı
+AniList connected as %s	AniList %s olarak bağlandı
+MyAnimeList connected as %s	MyAnimeList %s olarak bağlandı
+Connected  ·  episodes you finish update your list	Bağlı  ·  bitirdiğiniz bölümler listenizi günceller
+Connected as %s  ·  episodes you finish update your list	%s olarak bağlı  ·  bitirdiğiniz bölümler listenizi günceller
+Add Server	Sunucu ekle
+Add another server	Başka bir sunucu ekle
+Other servers	Diğer sunucular
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Bir Jellyfin, Emby veya Silo sunucusunda daha oturum açın; aralarında buradan geçiş yapın
+Username	Kullanıcı adı
+Xtream Codes login	Xtream Codes girişi
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV sağlayıcınızın verdiği bilgiler. Canlı kanallar ve yayın akışı bunlardan yüklenir.
+Log in to an IPTV provider with server, username and password	Sunucu, kullanıcı adı ve parolayla bir IPTV sağlayıcısına giriş yapın
+Enter the server address, username and password.	Sunucu adresini, kullanıcı adını ve parolayı girin.
+Wrong username or password	Kullanıcı adı veya parola hatalı
+Stalker portal	Stalker portalı
+Portal address	Portal adresi
+MAC address	MAC adresi
+Sign in	Giriş yap
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	Bir Stalker / Ministra (MAG) portalına adresi ve MAC adresinizle giriş yapın
+The portal address and the MAC address your provider registered (00:1A:79:…).	Portal adresi ve sağlayıcınızın kaydettiği MAC adresi (00:1A:79:…).
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	Portal adresini ve 00:1A:79:12:34:56 gibi bir MAC adresi girin.
+The portal refused this MAC address	Portal bu MAC adresini reddetti
+The portal has blocked this MAC address	Portal bu MAC adresini engelledi
+Catch-up · the last %s day	Geriye dönük izleme · son %s gün
+Catch-up · the last %s days	Geriye dönük izleme · son %s gün
+Coming up	Sıradakiler
+From the start	Baştan izle
+This channel's catch-up address couldn't be made.	Bu kanalın geriye dönük izleme adresi oluşturulamadı.
+Save this programme from the archive to a file	Bu programı arşivden bir dosyaya kaydet
+Saving	Kaydediliyor
+Record	Kaydet
+Recording	Kaydediliyor
+Record when it starts	Başlayınca kaydet
+Scheduled	Planlandı
+Record…	Kaydet…
+Record this channel: the programme on now, a length, or a time of your own	Bu kanalı kaydet: şu anki program, bir süre ya da kendi seçtiğiniz bir saat
+Record this channel (Videos/CosmiStream/Recordings)	Bu kanalı kaydet (Videos/CosmiStream/Recordings)
+Stop recording	Kaydı durdur
+Recordings	Kayıtlar
+Recordings…	Kayıtlar…
+Recordings: running, scheduled and saved	Kayıtlar: süren, planlanan ve kaydedilen
+Recordings · %s scheduled	Kayıtlar · %s planlandı
+Saved recordings	Kaydedilenler
+Delete recording	Kaydı sil
+Delete “%s”?	“%s” silinsin mi?
+Schedule…	Zamanla…
+Schedule a recording	Kayıt zamanla
+Starts	Başlangıç
+Starts at %s	Başlangıç: %s
+Length (minutes)	Süre (dakika)
+CosmiStream has to be running at that time.	CosmiStream o saatte açık olmalıdır.
+That time has already passed.	Bu saat çoktan geçti.
+30 minutes	30 dakika
+1 hour	1 saat
+2 hours	2 saat
+Until I stop it (at most 6 hours)	Ben durdurana kadar (en fazla 6 saat)
+This programme: %s  (until %s)	Bu program: %s  (%s saatine kadar)
+Next: %s  (%s–%s)	Sıradaki: %s  (%s–%s)
+Stopped	Durduruldu
+Nothing was received	Hiçbir şey alınmadı
+Recording · %s MB · until %s	Kaydediliyor · %s MB · %s saatine kadar
+Done · %s MB	Bitti · %s MB
+Recorded “%s”	“%s” kaydedildi
+Recording “%s” failed: %s	“%s” kaydı başarısız: %s
+Recording “%s” to %s	“%s” şuraya kaydediliyor: %s
+Will record “%s” at %s (keep CosmiStream open)	“%s” saat %s itibarıyla kaydedilecek (CosmiStream'i açık tutun)
+Stopped recording “%s”	“%s” kaydı durduruldu
+Couldn't start the channel:\n%s	Kanal başlatılamadı:\n%s
+Couldn't open %s	%s açılamadı
+Couldn't delete %s	%s silinemedi
+This channel's stream is DRM-protected (%s) and can't be recorded	Bu kanalın yayını DRM korumalı (%s) ve kaydedilemez
+Titles  ·  %s	Başlıklar  ·  %s
+Back 10 s	10 sn geri
+Forward 10 s	10 sn ileri
+Faster	Daha hızlı
+Slower	Daha yavaş
+Pause	Duraklat
+Picture-in-picture	Resim içinde Resim
+Exit picture-in-picture	Resim içinde Resim'den çık
+Stream info	Yayın bilgisi
+Subtitles & audio…	Altyazı ve ses…
+Opacity	Opaklık
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	Yarı saydam: Linux'ta buzlu cam (KDE Plasma, X11 ve Wayland'de bulanık), Windows'ta saydam; bir sonraki oynatmada uygulanır
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	Henüz kayıt yok. Canlı oynatıcıda veya bir kanalın yayın akışında Kaydet'i (şu anki program, bir süre ya da Zamanla…) veya geriye dönük bir programda Kaydet'i kullanın.
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Tarayıcınızda açılan %s sayfasında CosmiStream'i onaylayın. Tarayıcı CosmiStream'i açmak isteyip istemediğinizi sorduğunda izin verin, hepsi bu.
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Hiçbir şey olmazsa, tarayıcının açmaya çalıştığı adresi (cosmistream:// ile başlar) kopyalayıp buraya yapıştırın:
+%s sign-in	%s girişi

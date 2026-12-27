@@ -1,0 +1,286 @@
+# English template<TAB>ko template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	{0}을(를) 지원하는 전자책 또는 문서 리더(EPUB은 EPUB 리더, PDF는 PDF 뷰어)를 설치한 다음 다시 시도하세요.
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream이 {0}에서 이 기기를 제거하고 다시 직접 릴리스를 확인합니다.
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	{0}의 내장 검색은 VIP가 필요합니다 — 둘러보기를 눌러 무료 카테고리에서 선택하세요.
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	{0}초 안에 토렌트 메타데이터를 가져올 수 없습니다. 토렌트에 피어가 없을 수 있습니다.
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	{0}초 안에 토렌트의 메타데이터를 가져올 수 없습니다. 피어가 없을 수 있습니다.
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream이 {0}에서 로그아웃하고 이 기기의 로그인 정보를 삭제합니다.
+Playlist has more than {0} channels; only the first {1} were loaded.	재생목록에 채널이 {0}개보다 많아 처음 {1}개만 불러왔습니다.
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS에 {0} 항목이 없어 이 업데이트를 설치하지 않습니다.
+Titles you add from a details page show up in {0}'s watchlist.	세부 정보 페이지에서 추가한 타이틀이 {0}의 워치리스트에 표시됩니다.
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream이 약 6시간마다 직접 Cinemeta를 확인합니다. {1}.
+This title plays from {0}, which CosmiStream can't play yet.	이 타이틀은 {0}에서 재생되는데, CosmiStream은 아직 이를 재생할 수 없습니다.
+Add-on files not found for {0}. Try reinstalling the ZIP.	{0}의 애드온 파일을 찾을 수 없습니다. ZIP을 다시 설치해 보세요.
+Backup restored · reinstalling {0} CloudStream plugin(s)…	백업 복원됨 · CloudStream 플러그인 {0}개 다시 설치 중…
+Armed Watch Together for {0} — start playing to connect	{0}에 대한 같이 보기 준비됨 — 재생을 시작하면 연결됩니다
+{0} did not return a playable stream URL for this item.	{0}이(가) 이 항목에 대해 재생 가능한 스트림 URL을 반환하지 않았습니다.
+{0}, then paste its client ID here (no secret needed). 	{0} 그런 다음 클라이언트 ID를 여기에 붙여넣으세요(시크릿 불필요). 
+No matching files ({0} other file(s) hidden by filter)	일치하는 파일 없음 (다른 파일 {0}개가 필터로 숨겨짐)
+Register CosmiStream in {0} right away via UnifiedPush	UnifiedPush를 통해 {0}에 CosmiStream을 바로 등록
+Add-on exited without returning any items (exit {0}).	애드온이 항목을 반환하지 않고 종료되었습니다 (종료 코드 {0}).
+Watch Together server certificate does not match {0}	같이 보기 서버 인증서가 {0}과(와) 일치하지 않습니다
+(redirect URI {0}), then enter its client ID below.	(리디렉션 URI {0}) 그런 다음 아래에 클라이언트 ID를 입력하세요.
+The distributor couldn't register CosmiStream ({0})	배포자가 CosmiStream을 등록할 수 없습니다 ({0})
+{0} found only torrent links without an info hash.	{0}에서 info hash가 없는 토렌트 링크만 찾았습니다.
+The distributor rejected the registration ({0})	배포자가 등록을 거부했습니다 ({0})
+{0}. Showing the built-in sample films instead.	{0}. 대신 기본 제공 샘플 영화를 표시합니다.
+Keep last {0} snapshots automatically · Last: {1}	최근 스냅샷 {0}개 자동 보관 · 마지막: {1}
+Deletes this {0} archive ({1}) from CosmiStream.	CosmiStream에서 이 {0} 아카이브({1})를 삭제합니다.
+{0} custom add-on(s), web sources and Live TV	사용자 지정 애드온 {0}개, 웹 소스 및 라이브 TV
+{0}p (lower automatically when not available)	{0}p (없으면 자동으로 낮춤)
+You'll be notified about new episodes of {0}	{0}의 새 에피소드가 나오면 알려 드립니다
+Couldn't renew the Trakt sign-in (HTTP {0})	Trakt 로그인을 갱신할 수 없습니다 (HTTP {0})
+No decoder on this device for the {0} track	이 기기에 {0} 트랙용 디코더가 없습니다
+Not enough free storage (needs {0} MB more)	저장 공간이 부족합니다 ({0} MB 더 필요)
+Remove all {0} saved titles for this device	이 기기에 저장된 타이틀 {0}개 모두 삭제
+{0} didn't answer a range request (HTTP {1}).	{0}이(가) 범위 요청에 응답하지 않았습니다 (HTTP {1}).
+ExoPlayer: no decoder for this {0} format	ExoPlayer: 이 {0} 형식용 디코더가 없습니다
+{0}. Check your connection and try again.	{0}. 연결을 확인하고 다시 시도하세요.
+Metadata: {0} · {1} · details from Cinemeta	메타데이터: {0} · {1} · Cinemeta의 세부 정보
+{0} snapshot(s) available on this device	이 기기에 스냅샷 {0}개 있음
+Couldn't decode the Abyss player ({0}).	Abyss 플레이어를 디코딩할 수 없습니다 ({0}).
+MDBList rejected the API key (HTTP {0})	MDBList가 API 키를 거부했습니다 (HTTP {0})
+yt-dlp found no playable stream on {0}.	yt-dlp가 {0}에서 재생 가능한 스트림을 찾지 못했습니다.
+ (playlist truncated to the first {0})	 (재생목록을 처음 {0}개로 줄임)
+No XMLTV schedule entries matched {0}.	{0}과(와) 일치하는 XMLTV 편성 항목이 없습니다.
+Ryot rejected the API token (HTTP {0})	Ryot가 API 토큰을 거부했습니다 (HTTP {0})
+Server resumed at byte {0} instead of {1}	서버가 {1} 대신 {0} 바이트에서 이어받기를 시작했습니다
+Watcharr rejected the token (HTTP {0})	Watcharr가 토큰을 거부했습니다 (HTTP {0})
+Couldn't read Kodi plugin output: {0}	Kodi 플러그인 출력을 읽을 수 없습니다: {0}
+Registered with {0} · endpoint active	{0}에 등록됨 · 엔드포인트 활성
+Repository {0} has no addons.xml URL.	저장소 {0}에 addons.xml URL이 없습니다.
+You'll be notified when {0} comes out	{0}이(가) 나오면 알려 드립니다
+CosmiStream v{0} is ready to install	CosmiStream v{0} 설치 준비 완료
+Couldn't start the next episode: {0}	다음 에피소드를 시작할 수 없습니다: {0}
+Muted {0}. It stays in your Library.	{0} 알림을 껐습니다. 라이브러리에는 그대로 남아 있습니다.
+reconnect {0} (credentials rejected)	{0} 다시 연결 (자격 증명 거부됨)
+Couldn't load the country list: {0}	국가 목록을 불러올 수 없습니다: {0}
+Couldn't load the episode list: {0}	에피소드 목록을 불러올 수 없습니다: {0}
+Loading streams from {0} add-on(s)…	애드온 {0}개에서 스트림 불러오는 중…
+No streams from {0} for this title.	이 타이틀에 대한 {0}의 스트림이 없습니다.
+Watched. Mark episode {0} unwatched	시청함. 에피소드 {0}을(를) 안 봄으로 표시
+A profile named {0} already exists	{0}(이)라는 프로필이 이미 있습니다
+Some rows couldn't be loaded ({0})	일부 행을 불러올 수 없습니다 ({0})
+Watcharr sign-in failed (HTTP {0})	Watcharr 로그인 실패 (HTTP {0})
+Couldn't update the notifier: {0}	알림 서비스를 업데이트할 수 없습니다: {0}
+Engine: {0} · skip segments & HDR	엔진: {0} · 구간 건너뛰기 및 HDR
+Kodi add-on timed out after {0}s.	Kodi 애드온이 {0}초 후 시간 초과되었습니다.
+No ZIP download URL found for {0}	{0}의 ZIP 다운로드 URL을 찾을 수 없습니다
+v{0} available · Backup & Restore	v{0} 사용 가능 · 백업 및 복원
+Jellyfin server error (HTTP {0})	Jellyfin 서버 오류 (HTTP {0})
+MediaTracker has no item for {0}	MediaTracker에 {0} 항목이 없습니다
+No albums by {0} on this server.	이 서버에 {0}의 앨범이 없습니다.
+Trakt sign-in failed (HTTP {0}).	Trakt 로그인 실패 (HTTP {0}).
+Uploaded ZIP for {0} is missing.	{0}의 업로드된 ZIP이 없습니다.
+{0}. Long-press to rate on Trakt	{0}. 길게 눌러 Trakt에서 평가
+{0}p · episodes and SponsorBlock	{0}p · 에피소드 및 SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0}은(는) 최신 버전입니다.
+Couldn't switch the stream: {0}	스트림을 전환할 수 없습니다: {0}
+Next episode lookup failed: {0}	다음 에피소드 조회 실패: {0}
+Using your app (client ID {0}…)	내 앱 사용 중 (클라이언트 ID {0}…)
+Couldn't load Marketplace: {0}	마켓플레이스를 불러올 수 없습니다: {0}
+MediaTracker returned HTTP {0}	MediaTracker가 HTTP {0}을(를) 반환했습니다
+The notifier answered HTTP {0}	알림 서비스 응답: HTTP {0}
+Unexpected response (HTTP {0})	예상치 못한 응답 (HTTP {0})
+Connected: {0} peers · {1} seeds	연결됨: 피어 {0}개 · 시드 {1}개
+Couldn't import Kodi ZIP: {0}	Kodi ZIP을 가져올 수 없습니다: {0}
+Couldn't load categories: {0}	카테고리를 불러올 수 없습니다: {0}
+Couldn't load repository: {0}	저장소를 불러올 수 없습니다: {0}
+Couldn't load the tracks: {0}	트랙을 불러올 수 없습니다: {0}
+Couldn't load this title: {0}	이 타이틀을 불러올 수 없습니다: {0}
+Downloading CosmiStream v{0}…	CosmiStream v{0} 다운로드 중…
+Imported {0} new of {1} channels	채널 {1}개 중 {0}개를 새로 가져왔습니다
+Preparing {0} & dependencies…	{0} 및 종속 항목 준비 중…
+{0} profile(s) on this device	이 기기의 프로필 {0}개
+Couldn't add repository: {0}	저장소를 추가할 수 없습니다: {0}
+Couldn't reach Pluto TV: {0}	Pluto TV에 연결할 수 없습니다: {0}
+Letterboxd returned HTTP {0}	Letterboxd가 HTTP {0}을(를) 반환했습니다
+Remove {0} from recent files	최근 파일에서 {0} 제거
+Swarm: {0} seeds · {1} leechers	스웜: 시드 {0}개 · 리처 {1}개
+Watcharr: no TMDB id for {0}	Watcharr: {0}의 TMDB ID가 없습니다
+{0} · openly licensed sample	{0} · 공개 라이선스 샘플
+Couldn't copy the file: {0}	파일을 복사할 수 없습니다: {0}
+Couldn't load channels: {0}	채널을 불러올 수 없습니다: {0}
+Couldn't load episodes: {0}	에피소드를 불러올 수 없습니다: {0}
+Couldn't load playlist: {0}	재생목록을 불러올 수 없습니다: {0}
+Couldn't read the file: {0}	파일을 읽을 수 없습니다: {0}
+Couldn't update yt-dlp: {0}	yt-dlp를 업데이트할 수 없습니다: {0}
+Jellyfin search failed: {0}	Jellyfin 검색 실패: {0}
+No updates found (HTTP {0})	업데이트를 찾을 수 없습니다 (HTTP {0})
+Stop notifications for {0}?	{0} 알림을 끌까요?
+Trakt sign-in failed ({0}).	Trakt 로그인 실패 ({0}).
+Could not read backup: {0}	백업을 읽을 수 없습니다: {0}
+Couldn't load details: {0}	세부 정보를 불러올 수 없습니다: {0}
+Couldn't load plugins: {0}	플러그인을 불러올 수 없습니다: {0}
+Couldn't load seasons: {0}	시즌을 불러올 수 없습니다: {0}
+Download failed (HTTP {0})	다운로드 실패 (HTTP {0})
+Downloaded & activated {0}	{0} 다운로드 및 활성화됨
+Installing dependency {0}…	종속 항목 {0} 설치 중…
+Joined Watch Together: {0}	같이 보기 참가: {0}
+Resolving stream from {0}…	{0}에서 스트림 확인 중…
+yt-dlp is up to date ({0})	yt-dlp가 최신 버전입니다 ({0})
+ · {0} couldn't be loaded	 · {0}을(를) 불러올 수 없습니다
+File not found (HTTP {0})	파일을 찾을 수 없습니다 (HTTP {0})
+Load more ({0} remaining)	더 불러오기 ({0}개 남음)
+No app can open {0} files	{0} 파일을 열 수 있는 앱이 없습니다
+No channels found in {0}.	{0}에서 채널을 찾을 수 없습니다.
+Trakt sign-in failed: {0}	Trakt 로그인 실패: {0}
+Access denied (HTTP {0})	액세스 거부됨 (HTTP {0})
+Added to Downloads · {0}	다운로드에 추가됨 · {0}
+Copied room invite ({0})	방 초대 링크 복사됨 ({0})
+Couldn't save photo: {0}	사진을 저장할 수 없습니다: {0}
+Invalid backup JSON: {0}	잘못된 백업 JSON: {0}
+Mark episode {0} watched	에피소드 {0} 시청함으로 표시
+Removed {0} from Library	라이브러리에서 {0} 제거됨
+Update check failed: {0}	업데이트 확인 실패: {0}
+{0} is already installed	{0}은(는) 이미 설치되어 있습니다
+{0} unwatched episode(s)	안 본 에피소드 {0}개
+{0}: too many redirects.	{0}: 리디렉션이 너무 많습니다.
+Opening {0} on YouTube…	YouTube에서 {0} 여는 중…
+Player unavailable: {0}	플레이어를 사용할 수 없습니다: {0}
+Server error (HTTP {0})	서버 오류 (HTTP {0})
+Simkl returned HTTP {0}	Simkl이 HTTP {0}을(를) 반환했습니다
+v{0} · Updates & Backup	v{0} · 업데이트 및 백업
+{0} found in {1} languages	{1}개 언어에서 {0}개 찾음
+{0} plugin(s) installed	플러그인 {0}개 설치됨
+Checked {0} of {1} titles	타이틀 {1}개 중 {0}개 확인함
+Connection to {0} lost	{0} 연결이 끊어졌습니다
+Downloaded {0}% ({1} of {2})	{0}% 다운로드됨 ({2} 중 {1})
+Live TV Channels ({0})	라이브 TV 채널 ({0})
+Peer strength 0 of {0}	피어 강도 {0} 중 0
+Ryot returned HTTP {0}	Ryot가 HTTP {0}을(를) 반환했습니다
+Trakt error (HTTP {0})	Trakt 오류 (HTTP {0})
+Trakt sync failed: {0}	Trakt 동기화 실패: {0}
+Auto-join armed · {0}	자동 참가 대기 중 · {0}
+Downloading {0} files	파일 {0}개 다운로드 중
+Followed titles ({0})	팔로우한 타이틀 ({0})
+Opened from link: {0}	링크에서 열림: {0}
+Peer strength {0} of {1}	피어 강도 {1} 중 {0}
+yt-dlp updated to {0}	yt-dlp를 {0}(으)로 업데이트했습니다
+{0} peers ({1} seeds) · {2}	피어 {0}개 (시드 {1}개) · {2}
+{0} titles in library	라이브러리의 타이틀 {0}개
+Added {0} to Library	라이브러리에 {0} 추가됨
+Download failed: {0}	다운로드 실패: {0}
+No programmes in {0}	{0}에 프로그램이 없습니다
+Resume at {0} · {1}% · {2}	{0}부터 이어서 재생 · {1}% · {2}
+Stopped watching {0}	{0} 시청을 중지했습니다
+Watch Together · {0}	같이 보기 · {0}
+{0} is not connected	{0}이(가) 연결되어 있지 않습니다
+Buffered ahead {0}s	{0}초 앞까지 버퍼링됨
+Choose source ({0})	소스 선택 ({0})
+Couldn't read {0}: {1}	{0}을(를) 읽을 수 없습니다: {1}
+Playback error: {0}	재생 오류: {0}
+Restore failed: {0}	복원 실패: {0}
+Subscriptions ({0})	구독 ({0})
+Subtitle added: {0}	자막 추가됨: {0}
+Unregister from {0}	{0}에서 등록 해제
+Watch Together: {0}	같이 보기: {0}
+{0} answered HTTP {1}.	{0} 응답: HTTP {1}.
+{0} channels loaded	채널 {0}개 불러옴
+{0} custom theme(s)	사용자 지정 테마 {0}개
+Backup failed: {0}	백업 실패: {0}
+Can't play “{0}”: {1}	“{0}”을(를) 재생할 수 없습니다: {1}
+Connecting to {0}…	{0}에 연결 중…
+In progress · {0}%	진행 중 · {0}%
+Network error: {0}	네트워크 오류: {0}
+Shader preset: {0}	셰이더 프리셋: {0}
+Skipped {0} · Undo	{0} 건너뜀 · 실행 취소
+Subtitle delay {0}	자막 지연 {0}
+Torrent error: {0}	토렌트 오류: {0}
+{0} answered HTTP {1}	{0} 응답: HTTP {1}
+{0} channels from {1}	{1}의 채널 {0}개
+{0} new episodes: {1}	새 에피소드 {0}개: {1}
+{0} on this device	이 기기의 {0}
+{0} peers ({1} seeds)	피어 {0}개 (시드 {1}개)
+ · {0} downloaded	 · {0} 다운로드됨
+All history ({0})	전체 기록 ({0})
+Register with {0}	{0}에 등록
+Stop watching {0}	{0} 시청 중지
+Switching to {0}…	{0}(으)로 전환 중…
+Coming soon: {0}	곧 공개: {0}
+Couldn't run {0}	{0}을(를) 실행할 수 없습니다
+Downloading {0}…	{0} 다운로드 중…
+New episode: {0}	새 에피소드: {0}
+Not found ({0}).	찾을 수 없음 ({0}).
+Test failed: {0}	테스트 실패: {0}
+{0} of {1} channels	채널 {1}개 중 {0}개
+{0} performances	공연 {0}개
+Audio delay {0}	오디오 지연 {0}
+Downloads · {0}	다운로드 · {0}
+EPG failed: {0}	EPG 실패: {0}
+Extracting {0}…	{0} 압축 해제 중…
+Installing {0}…	{0} 설치 중…
+Max {0} at once	최대 {0}개 동시
+Playing in {0}s	{0}초 후 재생
+Resume from {0}	{0}부터 이어서 재생
+{0} in progress	{0}개 진행 중
+Can't open {0}	{0}을(를) 열 수 없습니다
+Channels ({0})	채널 ({0})
+Chapters ({0})	챕터 ({0})
+Download · {0}	다운로드 · {0}
+Metadata · {0}	메타데이터 · {0}
+Out today: {0}	오늘 공개: {0}
+Preparing {0}…	{0} 준비 중…
+Searching {0}…	{0} 검색 중…
+Simkl PIN: {0}	Simkl PIN: {0}
+Unfollowed {0}	{0} 팔로우 취소함
+Upcoming · {0}	방영 예정 · {0}
+{0} characters	캐릭터 {0}개
+{0} downloaded	{0} 다운로드됨
+{0} of {1} titles	타이틀 {1}개 중 {0}개
+{0} · {1} sources	{0} · 소스 {1}개
+{0} — Schedule	{0} — 편성표
+Episode {0}, {1}	에피소드 {0}, {1}
+Following {0}	{0} 팔로우 중
+Installed {0}	{0} 설치됨
+Latest in {0}	{0} 최신
+seeked to {0}	{0}(으)로 탐색함
+{0} available	{0}개 사용 가능
+Coming {0}: {1}	{0} 공개 예정: {1}
+Install v{0}	v{0} 설치
+Loading {0}…	{0} 불러오는 중…
+Out now: {0}	지금 공개: {0}
+Released {0}	{0} 공개
+Releases {0}	{0} 공개 예정
+Subtitle {0}	자막 {0}
+{0} cartoons	만화 {0}편
+{0} channels	채널 {0}개
+{0}% watched	{0}% 시청함
+ · from {0}	 · {0}에서
+Delete {0}?	{0}을(를) 삭제할까요?
+Episode {0}	에피소드 {0}
+Play S{0} E{1}	S{0} E{1} 재생
+Remove {0}?	{0}을(를) 제거할까요?
+Removed {0}	{0} 제거됨
+{0} joined {1}	{0}님이 {1}에 참가했습니다
+{0} min ago	{0}분 전
+{0} waiting	{0}개 대기 중
+ · {0} new	 · 새 항목 {0}개
+Browse {0}	{0} 둘러보기
+Season {0}	시즌 {0}
+Skip {0} ›	{0} 건너뛰기 ›
+Sync · {0}	동기화 · {0}
+{0} mo ago	{0}개월 전
+{0} titles	타이틀 {0}개
+{0} videos	동영상 {0}개
+{0} d ago	{0}일 전
+{0} h ago	{0}시간 전
+{0} y ago	{0}년 전
+Documentaries in your Library & history · {0}	라이브러리 및 기록의 다큐멘터리 · {0}
+Animation in your Library & history · {0}	라이브러리 및 기록의 애니메이션 · {0}
+Animated series & films · {0}	애니메이션 시리즈 및 영화 · {0}
+Full-length uploads · {0}	전체 길이 업로드 · {0}
+Filmed stage productions · {0}	무대 공연 영상 · {0}
+Stage productions in your Library & history · {0}	라이브러리 및 기록의 무대 공연 · {0}
+{0} stage productions	무대 공연 {0}편
+FEATURED  ·  {0} / {1}	추천  ·  {0} / {1}
+Season {0} · {1} watched	시즌 {0} · {1} 시청함
+All ({0})	전체 ({0})
+Cast: {0}	출연: {0}
+Metadata: {0} · details from Cinemeta	메타데이터: {0} · 세부 정보는 Cinemeta
+{0} add-on(s)	애드온 {0}개
+{0} add-on(s) · Refreshing…	애드온 {0}개 · 새로 고치는 중…
+{0}m left	{0}분 남음
+Next: {0}	다음: {0}
+Popular This Week · {0}	이번 주 인기 · {0}
+{0} stations	방송국 {0}개

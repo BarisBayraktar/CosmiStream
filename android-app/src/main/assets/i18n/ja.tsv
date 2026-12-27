@@ -1,0 +1,1684 @@
+# English<TAB>ja — loaded by AppI18n.loadAssetTables (\n, \t escapes)
+Home	ホーム
+Cast	キャスト
+Trailers	予告編
+Trailer	予告編
+Teaser	ティーザー
+Clip	クリップ
+Featurette	特典映像
+Behind the Scenes	メイキング
+Opening Credits	オープニング
+Bloopers	NG集
+Recap	前回のあらすじ
+Filmography	出演作品
+Biography	経歴
+Born	生年月日
+Died	没年月日
+Website	ウェブサイト
+Show More	さらに表示
+Show Less	表示を減らす
+No biography available.	経歴情報はありません。
+Loading biography and filmography…	経歴と出演作品を読み込み中…
+TMDB API Key (Optional)	TMDB API キー（任意）
+Enrich cast, portraits, trailers & localized bios with TMDB	TMDB でキャスト、写真、予告編、ローカライズされた経歴を補完
+Use your MDBList key for Rotten Tomatoes scores (falls back to public lookup)	MDBList キーで Rotten Tomatoes のスコアを取得（未設定時は公開検索を使用）
+Discover	発見
+Live TV	ライブ TV
+YouTube	YouTube
+Library	ライブラリ
+In Library	ライブラリに追加済み
+Settings	設定
+Search	検索
+Downloads	ダウンロード
+Add-ons	アドオン
+Watch Together	Watch Together
+Share & Cast	共有とキャスト
+Open in Just Player	Just Player で開く
+In-app Dolby Vision engine (ExoPlayer)	アプリ内 Dolby Vision エンジン（ExoPlayer）
+Get Just Player	Just Player を入手
+Dolby Vision & HDR10+ player	Dolby Vision / HDR10+ 用プレーヤー
+search failed	検索に失敗しました
+Running, scheduled, saved	録画中、予約済み、保存済み
+Record…	録画…
+This programme	この番組
+until	終了
+Next	次へ
+minutes	分
+hour	時間
+hours	時間
+Until I stop it (at most 6 hours)	停止するまで（最大 6 時間）
+Schedule…	予約…
+Length	長さ
+Saved recordings	保存済みの録画
+Play	再生
+Nothing recorded yet. In a channel's schedule, use Record… (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	まだ録画がありません。チャンネルの番組表で「録画…」（放送中の番組、長さ指定、または「予約…」）を使うか、キャッチアップ番組で「保存」を使ってください。
+Titles	タイトル
+Recordings	録画
+Record	録画
+Record when it starts	開始時に録画
+Recording	録画中
+Scheduled	予約済み
+Save	保存
+Saving	保存中
+Recorded	録画済み
+Recording failed	録画に失敗しました
+Will record at	録画予定：
+Starts at	開始：
+Stopped	停止
+Saved to	保存先：
+Done	完了
+Failed	失敗
+Nothing recorded yet. In a channel's schedule, use Record on the programme on now or one coming up, or Save on a catch-up programme.	まだ録画がありません。チャンネルの番組表で放送中または今後の番組の「録画」を使うか、キャッチアップ番組で「保存」を使ってください。
+Stalker portal	Stalker ポータル
+Portal address	ポータルのアドレス
+MAC address	MAC アドレス
+Couldn't start the channel	チャンネルを開始できませんでした
+Enter the portal address and a MAC address like 00:1A:79:12:34:56	ポータルのアドレスと、00:1A:79:12:34:56 のような MAC アドレスを入力してください
+The portal address and the MAC address your provider registered (00:1A:79:…).	ポータルのアドレスと、プロバイダーに登録した MAC アドレス（00:1A:79:…）。
+Catch-up	キャッチアップ
+day	日
+days	日
+From the start	最初から
+Coming up	この後の番組
+This channel's catch-up address couldn't be made.	このチャンネルのキャッチアップアドレスを作成できませんでした。
+Other servers	他のサーバー
+Switch to this server	このサーバーに切り替え
+Remove from this device	このデバイスから削除
+Switched to	切り替え先：
+Add another server	サーバーを追加
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Jellyfin、Emby、Silo サーバーにもう 1 つサインインし、ここで切り替えます
+TV rendering	TV レンダリング
+Auto (Smooth)	自動（スムーズ）
+Auto (Quality)	自動（画質）
+Smooth	スムーズ
+Quality	画質
+Smooth reduces artwork bandwidth and billboard effects; video stays native resolution	スムーズはアートワークの帯域とビルボード効果を抑えます。動画はネイティブ解像度のままです
+Subtitle appearance	字幕の外観
+Size	サイズ
+Color	色
+Position	位置
+Bold	太字
+Subtitle text size	字幕の文字サイズ
+Text color of plain subtitles (SRT, VTT)	通常の字幕（SRT、VTT）の文字色
+Outline around the letters, or a dark box behind them	文字の周りの縁取り、または背後の暗いボックス
+Raise subtitles above burned-in text or the player controls	焼き付けられた文字やプレーヤーのコントロールより上に字幕を表示
+Bold subtitle text	字幕を太字にする
+Small	小
+Normal	標準
+Large	大
+Extra large	特大
+White	白
+Yellow	黄
+Cyan	シアン
+Green	緑
+Outline	縁取り
+Shadow box	影付きボックス
+Bottom	下
+Raised	上寄せ
+No internet connection	インターネットに接続されていません
+The request timed out	リクエストがタイムアウトしました
+Couldn't connect	接続できませんでした
+Unexpected response	予期しない応答
+Built-in player	内蔵プレーヤー
+For streams named DV / Dolby Vision / HDR10+: ask, always open them in Just Player (Dolby Vision on compatible devices), or keep the engine above	DV / Dolby Vision / HDR10+ という名前のストリーム：確認する、常に Just Player で開く（対応デバイスで Dolby Vision）、または上のエンジンを使う
+Ask each time	毎回確認
+Remember my choice	選択を記憶する
+This is a Dolby Vision / HDR10+ stream	これは Dolby Vision / HDR10+ のストリームです
+Just Player can play Dolby Vision on compatible devices. Open this stream there?	Just Player は対応デバイスで Dolby Vision を再生できます。このストリームを Just Player で開きますか？
+Play here	ここで再生
+Dolby Vision on compatible devices · resumes where you stop	対応デバイスで Dolby Vision · 停止した位置から再開
+Just Player isn't installed — opening its page	Just Player がインストールされていません — ストアページを開きます
+Just Player (external)	Just Player（外部）
+In-app Dolby Vision engine	アプリ内 Dolby Vision エンジン
+For streams named DV / Dolby Vision / HDR10+: ask, play them here with the Dolby Vision engine (ExoPlayer, this device's Dolby Vision / HDR decoders), keep the engine above, or open them in Just Player	DV / Dolby Vision / HDR10+ という名前のストリーム：確認する、Dolby Vision エンジン（ExoPlayer、このデバイスの Dolby Vision / HDR デコーダー）でここで再生する、上のエンジンを使う、または Just Player で開く
+Play with Dolby Vision engine	Dolby Vision エンジンで再生
+Play with mpv	mpv で再生
+The Dolby Vision engine plays it here with this device's Dolby Vision / HDR decoders (HDR10 when the device has no Dolby Vision decoder). mpv plays it as usual.	Dolby Vision エンジンは、このデバイスの Dolby Vision / HDR デコーダーを使ってここで再生します（Dolby Vision デコーダーがない場合は HDR10）。mpv では通常どおり再生されます。
+libmpv (with automatic VLC fallback), libVLC, or Just Player: good for Dolby Vision on compatible devices (Profile 7 plays as 8.1 without the enhancement layer; depends on the device)	libmpv（VLC への自動フォールバックあり）、libVLC、または Just Player：対応デバイスでの Dolby Vision に最適（Profile 7 はエンハンスメントレイヤーなしで 8.1 として再生、デバイスによります）
+Share, cast or open in another app	共有、キャスト、または他のアプリで開く
+PiP	PiP
+Picture-in-Picture	ピクチャーインピクチャー
+Keep watching in a floating window	フローティングウィンドウで視聴を続ける
+Picture-in-Picture isn't available	ピクチャー・イン・ピクチャーは利用できません
+Picture-in-Picture on Home	ホームでピクチャー・イン・ピクチャー
+Keep playing in a floating window when you leave the app during playback	再生中にアプリを離れたとき、フローティングウィンドウで再生を続けます
+Cast remote	キャストリモコン
+Casting to	キャスト先
+Copy magnet link	マグネットリンクをコピー
+Paste into a torrent app to download	トレントアプリに貼り付けてダウンロード
+Magnet link copied	マグネットリンクをコピーしました
+Copy stream link	ストリームのリンクをコピー
+Includes your server access key — share carefully	サーバーのアクセスキーを含みます — 共有には注意してください
+Direct link for downloaders or other apps	ダウンローダーや他のアプリ用の直接リンク
+Link copied	リンクをコピーしました
+Cast to Chromecast…	Chromecast にキャスト…
+Google Cast devices and TVs on this Wi‑Fi	この Wi‑Fi 上の Google Cast デバイスとテレビ
+Cast to FCast…	FCast にキャスト…
+FCast receivers on this Wi‑Fi	この Wi‑Fi 上の FCast レシーバー
+Open in external player	外部プレーヤーで開く
+VLC, MX Player, Just Player…	VLC、MX Player、Just Player…
+Screen mirroring (Miracast)	画面ミラーリング（Miracast）
+Mirror this screen with the system cast menu	システムのキャストメニューでこの画面をミラーリング
+Screen mirroring isn't available on this device	このデバイスでは画面ミラーリングを利用できません
+Enter IP address…	IP アドレスを入力…
+Searching for devices…	デバイスを検索中…
+No devices found	デバイスが見つかりません
+Connect	接続
+Connecting to	接続先：
+Starting playback on the receiver…	レシーバーで再生を開始しています…
+Couldn't start casting	キャストを開始できませんでした
+Casting finished	キャストが完了しました
+Stop casting	キャストを停止
+Paused	一時停止中
+Playing	再生中
+Pause	一時停止
+Close	閉じる
+Cancel	キャンセル
+Connect to Wi‑Fi to cast	キャストするには Wi‑Fi に接続してください
+Couldn't open this file for casting	このファイルをキャスト用に開けませんでした
+Chromecast may not play MKV files; pick an MP4 source if it fails	Chromecast では MKV ファイルを再生できない場合があります。失敗したら MP4 のソースを選んでください
+This file can't be shared with other apps	このファイルは他のアプリと共有できません
+Open with	プログラムから開く
+No app can open this stream	このストリームを開けるアプリがありません
+Preferences	環境設定
+Integrations	連携
+This device	このデバイス
+Account	アカウント
+Interface	インターフェース
+Player	プレーヤー
+Streaming	ストリーミング
+Subtitles	字幕
+Metadata	メタデータ
+Sync & Ratings	同期と評価
+Sources & Add-ons	ソースとアドオン
+Jellyfin	Jellyfin
+Jellyfin / Emby / Silo	Jellyfin / Emby / Silo
+Browse and play media from your own Jellyfin, Emby or Silo server	自分の Jellyfin、Emby、Silo サーバーのメディアを閲覧・再生
+Media server	メディアサーバー
+Media server user	メディアサーバーのユーザー
+Server address (http://192.168.1.10:8096 or https://host/emby)	サーバーのアドレス（http://192.168.1.10:8096 または https://host/emby）
+Enter your username.	ユーザー名を入力してください。
+Trackers	トラッカー
+Notifications	通知
+About	情報
+Manage Profiles	プロファイルを管理
+Themes	テーマ
+Marketplace	マーケットプレイス
+CloudStream	CloudStream
+Layout and startup preferences saved on this device	このデバイスに保存されるレイアウトと起動時の設定
+Playback, skip segments, Up Next, HDR pipeline and GLSL upscaling shaders	再生、セグメントのスキップ、次に見る、HDR パイプライン、GLSL アップスケーリングシェーダー
+Local streaming server, torrent cache, peer profile and transcode options	ローカルストリーミングサーバー、トレントキャッシュ、ピアプロファイル、トランスコードのオプション
+Preferred languages and online subtitle add-ons	優先言語とオンライン字幕アドオン
+Metadata providers, language and artwork sources	メタデータプロバイダー、言語、アートワークのソース
+External ratings and catalog enrichment	外部評価とカタログの補完
+Stremio add-ons, web sources and Live TV	Stremio アドオン、Web ソース、ライブ TV
+Browse and play media from your own Jellyfin server	自分の Jellyfin サーバーのメディアを閲覧・再生
+Trakt, FOSS self-hosted & cloud watch trackers, Letterboxd and webhooks	Trakt、FOSS のセルフホスト／クラウド視聴トラッカー、Letterboxd、Webhook
+Verified channel episodes, quality and YouTube page	認証済みチャンネルのエピソード、画質、YouTube ページ
+Synchronized playback over the Syncplay protocol	Syncplay プロトコルによる同期再生
+Offline downloads, Wi-Fi policy and local files	オフラインダウンロード、Wi-Fi ポリシー、ローカルファイル
+Release alerts and self-hosted UnifiedPush notifier	リリース通知とセルフホストの UnifiedPush 通知
+App version, updates, backups and local data	アプリのバージョン、アップデート、バックアップ、ローカルデータ
+Profiles on this device	このデバイスのプロファイル
+Built-in dark, OLED and light themes plus custom palettes	内蔵のダーク、OLED、ライトテーマとカスタムパレット
+Community add-ons from stremio-addons.net and Stremio's official collection	stremio-addons.net のコミュニティアドオンと Stremio 公式コレクション
+CloudStream repositories and .cs3 plugins, run on this device	CloudStream リポジトリと .cs3 プラグイン（このデバイスで実行）
+Layout	レイアウト
+Language	言語
+App language	アプリの言語
+System default	システムのデフォルト
+Automatically follows your device's language	デバイスの言語に自動で合わせます
+Interface layout	インターフェースのレイアウト
+Auto	自動
+TV	TV
+Mobile	モバイル
+Startup	起動
+Remember last profile	最後のプロファイルを記憶
+Open straight into the last selected profile	最後に選択したプロファイルで直接開く
+Privacy	プライバシー
+Clear search history	検索履歴を消去
+Remove local search queries from this session	このセッションのローカル検索クエリを削除
+Search settings	設定を検索
+Search settings…	設定を検索…
+Resume	再開
+Watch	視聴
+More info	詳細情報
+Info	情報
+Continue Watching	視聴を続ける
+Continue watching	視聴を続ける
+Continue watching (Jellyfin)	視聴を続ける（Jellyfin）
+Trending Movies	話題の映画
+Trending Series	話題のシリーズ
+Popular Movies	人気の映画
+Popular movies	人気の映画
+Popular Series	人気のシリーズ
+Popular series	人気のシリーズ
+Upcoming	近日公開
+TV picture processing	TV の映像処理
+Match frame rate	フレームレートを合わせる
+On	オン
+Upcoming Movies	近日公開の映画
+Upcoming Series	近日配信のシリーズ
+Top 10 Today	今日のトップ 10
+Sample films	サンプル映画
+Saved on this device	このデバイスに保存済み
+Next up	次に見る
+From your Jellyfin	あなたの Jellyfin から
+Jellyfin libraries	Jellyfin ライブラリ
+Up next on Trakt	Trakt の次に見る
+Streams	ストリーム
+Sources	ソース
+Source	ソース
+Filter streams by source	ソースでストリームを絞り込む
+All sources	すべてのソース
+Direct	ダイレクト
+Episodes	エピソード
+Specials	スペシャル
+All	すべて
+Other	その他
+Movies	映画
+Movie	映画
+MOVIE	映画
+Series	シリーズ
+SERIES	シリーズ
+FEATURED	注目
+Calendar	カレンダー
+History	履歴
+Watchlist	ウォッチリスト
+Recent	最近
+Popular	人気
+Top Rated	高評価
+Year	年
+Title	タイトル
+Share	共有
+Follow	フォロー
+Following	フォロー中
+Muted	ミュート中
+Watched	視聴済み
+Unwatched	未視聴
+Update available	更新があります
+Update	更新
+Updating CosmiStream	CosmiStream を更新中
+Connecting to CodeFloe Releases…	CodeFloe Releases に接続中…
+Selecting matching ABI package	一致する ABI パッケージを選択中
+Dismiss	閉じる
+Back	戻る
+Sort	並べ替え
+See all	すべて表示
+View all	すべて表示
+Install	インストール
++ Install	+ インストール
+Installed	インストール済み
+Uninstall	アンインストール
+Configure	設定
+Configure & Install	設定してインストール
+Refresh	更新
+Retry	再試行
+Try again	再試行
+Upload ZIP	ZIP をアップロード
+Loading…	読み込み中…
+Loading details…	詳細を読み込み中…
+Loading episodes…	エピソードを読み込み中…
+Loading add-on catalog…	アドオンカタログを読み込み中…
+Nothing to show	表示するものがありません
+Fetching popular movies and series.	人気の映画とシリーズを取得しています。
+No description available.	説明はありません。
+Pick an episode to see its streams.	エピソードを選ぶとストリームが表示されます。
+Your add-ons returned no streams for this title.	このタイトルのストリームはアドオンから返されませんでした。
+Install a Stremio-protocol add-on in Settings → Sources & add-ons to see more streams here.	ここにさらにストリームを表示するには、設定 → ソースとアドオン で Stremio プロトコルのアドオンをインストールしてください。
+Add-on streams need an IMDb id, and this title doesn't have one.	アドオンのストリームには IMDb ID が必要ですが、このタイトルにはありません。
+Preset	プリセット
+Search add-ons…	アドオンを検索…
+Stream	ストリーム
+Catalog	カタログ
+Official	公式
+Community	コミュニティ
+Protected	保護
+Check now	今すぐ確認
+Backup now	今すぐバックアップ
+Restore from file	ファイルから復元
+Auto-backup schedule	自動バックアップのスケジュール
+Backup & Restore	バックアップと復元
+Feedback	フィードバック
+Project	プロジェクト
+Bugs, ideas and questions	バグ報告、アイデア、質問
+Copy device info	デバイス情報をコピー
+App version, Android version, device and player, to paste into a report	アプリのバージョン、Android のバージョン、デバイス、プレーヤー（レポートに貼り付け用）
+Device info copied	デバイス情報をコピーしました
+Source Code	ソースコード
+Open on CodeFloe	CodeFloe で開く
+Report an Issue	問題を報告
+Libre software (GPLv3+), developed on CodeFloe	自由ソフトウェア（GPLv3+）、CodeFloe で開発
+Local Data	ローカルデータ
+Cache size	キャッシュサイズ
+Clear library	ライブラリを消去
+Storage used	使用容量
+Storage	ストレージ
+Network	ネットワーク
+Delete finished downloads	完了したダウンロードを削除
+Downloads at the same time	同時ダウンロード数
+Open downloads	ダウンロードを開く
+Browse Marketplace	マーケットプレイスを閲覧
+Uploaded Kodi ZIP Add-ons	アップロードした Kodi ZIP アドオン
+Web sources	Web ソース
+Add web source	Web ソースを追加
+CloudStream plugins	CloudStream プラグイン
+Repositories	リポジトリ
+Plugins	プラグイン
+Mode	モード
+Latest	最新
+Streaming server	ストリーミングサーバー
+Streaming HTTPS endpoint	ストリーミング HTTPS エンドポイント
+Torrent profile	トレントプロファイル
+Transcode profile	トランスコードプロファイル
+Custom max connections	カスタム最大接続数
+Public torrent-index search	公開トレントインデックス検索
+Prepare torrents on hover / focus	ホバー／フォーカス時にトレントを準備
+Video & HDR Pipeline	映像と HDR のパイプライン
+HDR Negotiation Policy	HDR ネゴシエーションポリシー
+Android Backend	Android バックエンド
+UPSCALING & GLSL SHADERS	アップスケーリングと GLSL シェーダー
+Official free sources	公式の無料ソース
+Favourite channels	お気に入りのチャンネル
+Channels by country	国別チャンネル
+Channels by category	カテゴリ別チャンネル
+YouTube quality	YouTube の画質
+YouTube page & SponsorBlock	YouTube ページと SponsorBlock
+Connect to your server	サーバーに接続
+Server options	サーバーのオプション
+Connected	接続済み
+Reconnect	再接続
+Test connection	接続をテスト
+Scrobble while watching	視聴中にスクロブル
+Sync Trakt now	今すぐ Trakt を同期
+Watchlist ↔ Library	ウォッチリスト ↔ ライブラリ
+Up next on Home	ホームの次に見る
+Trakt isn't set up	Trakt が設定されていません
+Signed in	サインイン済み
+Signed in as	サインイン中のユーザー
+Sign in on another device	別のデバイスでサインイン
+Use your own Trakt API app	独自の Trakt API アプリを使用
+Release alerts	リリース通知
+Release notifications	リリース通知
+Push notifier (UnifiedPush)	プッシュ通知（UnifiedPush）
+Notifier	通知サービス
+Distributor	ディストリビューター
+UnifiedPush endpoint	UnifiedPush エンドポイント
+Send test notification	テスト通知を送信
+Notifications are blocked	通知がブロックされています
+Reset metadata overrides	メタデータの上書きをリセット
+Results per language	言語ごとの結果数
+Delete custom theme	カスタムテーマを削除
+Cloud sync	クラウド同期
+Profile	プロファイル
+Name	名前
+Colour	カラー
+CosmiStream for Android	CosmiStream for Android
+Profiles, library and settings stay on this device. Nothing is uploaded.	プロファイル、ライブラリ、設定はこのデバイスに保存されます。何もアップロードされません。
+Pick background, surface and accent colors	背景、サーフェス、アクセントの色を選択
+Install Stremio & Kodi add-ons from official & community catalogs	公式・コミュニティカタログから Stremio と Kodi のアドオンをインストール
+Channels and M3U playlist	チャンネルと M3U プレイリスト
+Any https:// site you trust	信頼できる任意の https:// サイト
+Photo, name and colour	写真、名前、カラー
+Pick another profile on this device	このデバイスの別のプロファイルを選択
+Open categories & streams inside CosmiStream	カテゴリとストリームを CosmiStream 内で開く
+Open file	ファイルを開く
+Open video file	動画ファイルを開く
+Recent files	最近のファイル
+Nothing here yet	まだ何もありません
+No results	結果がありません
+Clear	クリア
+Reset	リセット
+Delete	削除
+Remove	削除
+Add	追加
+Edit	編集
+Create	作成
+Browse	参照
+Disconnect	切断
+Sign in	サインイン
+Sign out	サインアウト
+Sync now	今すぐ同期
+Sync all now	今すぐすべて同期
+Sync Status	同期状況
+FOSS & Self-Hosted Trackers	FOSS とセルフホストのトラッカー
+Cloud Trackers	クラウドトラッカー
+Who's watching?	誰が視聴しますか？
+Add profile	プロファイルを追加
+Edit profile	プロファイルを編集
+Switch profile	プロファイルを切り替え
+Manage profiles	プロファイルを管理
+Choose photo	写真を選択
+Add photo	写真を追加
+Change photo	写真を変更
+Built-in pictures	内蔵の画像
+Playback	再生
+Player engine	プレーヤーエンジン
+Surround sound	サラウンドサウンド
+Hardware-accelerated decoding	ハードウェアアクセラレーションによるデコード
+Pause playback when minimized	最小化時に再生を一時停止
+Skip Segments	スキップする区間
+Skip Intro	イントロをスキップ
+Skip Recap	あらすじをスキップ
+Skip Credits	クレジットをスキップ
+Next Episode	次のエピソード
+Auto-play Next Episode	次のエピソードを自動再生
+Up Next Countdown	次に見るのカウントダウン
+Audio track	音声トラック
+Video track	映像トラック
+Playback speed	再生速度
+Picture	映像
+Off	オフ
+Add subtitle file…	字幕ファイルを追加…
+Add subtitle file	字幕ファイルを追加
+Preferred languages	優先言語
+Providers	プロバイダー
+Presentation	表示
+Artwork	アートワーク
+Sync	同期
+Ratings	評価
+Version & Updates	バージョンとアップデート
+Check for Updates	アップデートを確認
+Theme presets	テーマのプリセット
+Custom	カスタム
+Create custom theme	カスタムテーマを作成
+Upload Kodi ZIP add-on	Kodi ZIP アドオンをアップロード
+Upload M3U	M3U をアップロード
+Upload XMLTV	XMLTV をアップロード
+Export Backup	バックアップをエクスポート
+Import subscriptions	登録チャンネルをインポート
+Export subscriptions	登録チャンネルをエクスポート
+Up	上
+Folder	フォルダー
+New folder	新しいフォルダー
+New folder name	新しいフォルダーの名前
+Filter files…	ファイルを絞り込み…
+Filtered	絞り込み中
+All files	すべてのファイル
+File name	ファイル名
+No files found	ファイルが見つかりません
+No matching files found here	一致するファイルが見つかりません
+Device Videos	デバイスの動画
+Device Photos	デバイスの写真
+Device Downloads	デバイスのダウンロード
+App Files	アプリのファイル
+Backups	バックアップ
+Pictures	ピクチャ
+Internal Storage	内部ストレージ
+USB / SD	USB / SD
+App Private	アプリ専用
+Can't go higher	これより上には移動できません
+Couldn't create folder	フォルダーを作成できませんでした
+Choose a folder first	先にフォルダーを選択してください
+This folder is read-only. Pick App Files or Downloads.	このフォルダーは読み取り専用です。アプリのファイルかダウンロードを選んでください。
+Cannot read this folder on this Android version. Try App Files, USB storage, or Device Media.	この Android バージョンではこのフォルダーを読み取れません。アプリのファイル、USB ストレージ、またはデバイスのメディアを試してください。
+That source didn't play — trying another…	そのソースは再生できませんでした — 別のソースを試しています…
+Theme Studio	テーマスタジオ
+Craft a custom CosmiStream palette with live preview and contrast verification	ライブプレビューとコントラスト検証付きで CosmiStream のカスタムパレットを作成
+Theme Studio: live preview, starter palettes, contrast check & JSON import	テーマスタジオ：ライブプレビュー、スターターパレット、コントラストチェック、JSON インポート
+Edit custom theme	カスタムテーマを編集
+Open a custom theme in the Theme Studio	カスタムテーマをテーマスタジオで開く
+Background	背景
+Sidebar	サイドバー
+Card Surface	カードの表面
+Text Color	テキストの色
+Muted text	控えめなテキスト
+Primary Accent	メインアクセント
+Secondary Accent	サブアクセント
+Main app canvas backdrop	アプリのメイン背景
+Navigation rail & side drawers	ナビゲーションレールとサイドドロワー
+Cards, settings rows & popups	カード、設定項目、ポップアップ
+Primary headings & body typography	見出しと本文のタイポグラフィ
+Captions, metadata & secondary labels	字幕、メタデータ、補助ラベル
+Primary buttons, active badges & glow	メインボタン、アクティブなバッジ、グロー
+Secondary tags, gradients & highlights	サブタグ、グラデーション、ハイライト
+My Cosmic Theme	マイ・コズミックテーマ
+Theme name (e.g. Sunset Gold)	テーマ名（例：Sunset Gold）
+Theme Name	テーマ名
+Colours	カラー
+Live Preview	ライブプレビュー
+Contrast %.1f:1 · %s	コントラスト %.1f:1 · %s
+Low	低
+Auto-Fix Text Contrast	テキストのコントラストを自動修正
+Randomize	ランダムにする
+Starter Palettes	スターターパレット
+Import JSON	JSON をインポート
+Export JSON	JSON をエクスポート
+Reset to Active	使用中の設定にリセット
+Save & Apply Theme	テーマを保存して適用
+▶  Play	▶  再生
++ Library	+ ライブラリ
+Please enter a theme name.	テーマ名を入力してください。
+Invalid hex color	無効な 16 進カラーです
+Invalid theme JSON	無効なテーマ JSON です
+JSON must include name, backgroundHex, surfaceHex, and accentHex.	JSON には name、backgroundHex、surfaceHex、accentHex が必要です。
+Paste JSON	JSON を貼り付け
+Choose JSON file	JSON ファイルを選択
+Could not read file	ファイルを読み込めませんでした
+Theme imported — review and save	テーマをインポートしました — 確認して保存してください
+Paste theme JSON here	ここにテーマ JSON を貼り付け
+Paste Theme JSON to Import	インポートするテーマ JSON を貼り付け
+Import	インポート
+No app can share this	共有できるアプリがありません
+Copy	コピー
+Copied	コピーしました
+Apply	適用
+Hue	色相
+Saturation	彩度
+Brightness	明るさ
+Hex colour	16 進カラー
+Quick picks	クイック選択
+Create Profile	プロファイルを作成
+Personalize a local profile with its own library, watch history and avatar	独自のライブラリ、視聴履歴、アバターを持つローカルプロファイルをカスタマイズ
+Customize your profile identity, avatar picture and accent colour	プロフィールの名前、アバター画像、アクセントカラーをカスタマイズ
+New Profile	新しいプロファイル
+Upload Photo…	写真をアップロード…
+Remove Photo	写真を削除
+Profile Name	プロファイル名
+Profile name	プロファイル名
+Built-in Avatars	内蔵アバター
+Cinema	映画館
+Cosmic	コズミック
+Accent Colour	アクセントカラー
+Used for the avatar ring, your name and the initial when there's no photo	アバターのリング、名前、写真がないときの頭文字に使われます
+Pick any custom colour	任意のカスタムカラーを選択
+Pick Profile Colour	プロファイルのカラーを選択
+Save Changes	変更を保存
+Delete profile	プロファイルを削除
+At least one profile must remain	プロファイルは少なくとも 1 つ必要です
+Language, TMDB key and overrides	言語、TMDB キー、上書き
+Metadata language, TMDB key and per-title overrides	メタデータの言語、TMDB キー、タイトルごとの上書き
+Documentaries	ドキュメンタリー
+Cartoons	カートゥーン
+Free documentaries from IHavenoTV · plays in CosmiStream	IHavenoTV の無料ドキュメンタリー · CosmiStream で再生
+Classic cartoons from SuperCartoons · plays in CosmiStream	SuperCartoons のクラシックカートゥーン · CosmiStream で再生
+Free documentaries from IHavenoTV: science, nature, history…	IHavenoTV の無料ドキュメンタリー：科学、自然、歴史…
+Classic cartoons from SuperCartoons: Looney Tunes, Popeye, Tom and Jerry…	SuperCartoons のクラシックカートゥーン：ルーニー・テューンズ、ポパイ、トムとジェリー…
+Search documentaries	ドキュメンタリーを検索
+Search cartoons	カートゥーンを検索
+Recommended	おすすめ
+Newest	新着
+Characters	キャラクター
+Preparing	準備中
+Couldn't play	再生できませんでした
+Load more	さらに読み込む
+Show more streams	ストリームをさらに表示
+App icon changed. The TV's home screen shows the new tile after the TV restarts.	アプリアイコンを変更しました。TV のホーム画面には、TV の再起動後に新しいタイルが表示されます。
+Launcher icon updated. It can take a few seconds; re-add a home-screen shortcut if it disappears.	ランチャーアイコンを更新しました。数秒かかることがあります。ホーム画面のショートカットが消えたら追加し直してください。
+All genres	すべてのジャンル
+All types	すべての種類
+Opening…	開いています…
+Skipped	スキップ済み
+Series and films	シリーズと映画
+Animated series and films	アニメシリーズと映画
+Plays, opera & ballet	演劇、オペラ、バレエ
+No ads · SponsorBlock	広告なし · SponsorBlock
+Loading more…	さらに読み込み中…
+Couldn't load more:	これ以上読み込めませんでした：
+Couldn't load this page:	このページを読み込めませんでした：
+Nothing here yet.	まだ何もありません。
+Nothing found	見つかりませんでした
+Try other words.	別の言葉で試してください。
+1 title	1 タイトル
+Astronomy	天文学
+Brain	脳
+Creativity	創造性
+Design	デザイン
+Economics	経済
+Environment	環境
+Health	健康
+Lifehack	ライフハック
+Math	数学
+Music	音楽
+Nature	自然
+People	人物
+Physics	物理学
+Science	科学
+Technology	テクノロジー
+Travel	旅行
+Add to Library	ライブラリに追加
+Remove from Library	ライブラリから削除
+Added to Library	ライブラリに追加しました
+Removed from Library	ライブラリから削除しました
+Remove from history	履歴から削除
+Open series	シリーズを開く
+Saved	保存しました
+More	その他
+Details & sources	詳細とソース
+Pick another source from Details & sources.	「詳細とソース」から別のソースを選んでください。
+Site	サイト
+Play on	再生先：
+Theater	劇場
+Original	オリジナル
+Stage productions	舞台作品
+Plays on film	映像化された演劇
+Radio	ラジオ
+Live radio stations worldwide · keeps playing in the background	世界中のライブラジオ局 · バックグラウンドで再生を継続
+Search stations	放送局を検索
+Recently played	最近再生した局
+Top	トップ
+Country	国
+LIVE	ライブ
+PAUSED	一時停止中
+Connecting…	接続中…
+Sleep	スリープ
+Sleep: off	スリープ：オフ
+Volume	音量
+Add to favourites	お気に入りに追加
+Remove from favourites	お気に入りから削除
+Added to favourites	お気に入りに追加しました
+Removed from favourites	お気に入りから削除しました
+Couldn't reach Radio Browser:	Radio Browser に接続できませんでした：
+No stations found.	放送局が見つかりません。
+Stations you play show up here.	再生した放送局がここに表示されます。
+Long-press a station (or tap ★ in the player) to keep it here.	放送局を長押し（またはプレーヤーで ★ をタップ）すると、ここに保存されます。
+The station stopped streaming.	放送局のストリーミングが停止しました。
+Couldn't play this station: 	この放送局を再生できませんでした： 
+Talk	トーク
+Jazz	ジャズ
+Classical	クラシック
+Dance	ダンス
+Hits	ヒット
+Electronic	エレクトロニック
+Folk	フォーク
+Oldies	オールディーズ
+Sports	スポーツ
+Kids	キッズ
+Religious	宗教
+Films of plays by Shakespeare, Chekhov, Ibsen, Miller…	シェイクスピア、チェーホフ、イプセン、ミラーなどの舞台映像
+Saved stage productions	保存した舞台作品
+Full-length uploads	全編アップロード
+Shakespeare on stage	舞台のシェイクスピア
+Royal Opera & Ballet	ロイヤル・オペラ＆バレエ
+Filmed stage productions, plus full plays, musicals, opera & ballet uploads · YouTube, Dailymotion, Odysee	舞台の映像作品と、演劇・ミュージカル・オペラ・バレエの全編アップロード · YouTube、Dailymotion、Odysee
+Popular films	人気の映画
+Animated series	アニメシリーズ
+Animated films	アニメ映画
+Popular documentary series	人気のドキュメンタリーシリーズ
+Popular animated series	人気のアニメシリーズ
+Free	無料
+Documentary series and films · every source, including IHavenoTV	ドキュメンタリーシリーズと映画 · IHavenoTV を含むすべてのソース
+Animated series and films · every source, including SuperCartoons	アニメシリーズと映画 · SuperCartoons を含むすべてのソース
+Checking your Library & history for genres…	ライブラリと履歴からジャンルを確認中…
+No documentaries yet. Watch one (any source) or long-press → Add to Library on the Documentaries screen.	まだドキュメンタリーがありません。（どのソースでも）視聴するか、ドキュメンタリー画面で長押し → ライブラリに追加 を使ってください。
+No cartoons yet. Watch one (any source) or long-press → Add to Library on the Cartoons screen.	まだカートゥーンがありません。（どのソースでも）視聴するか、カートゥーン画面で長押し → ライブラリに追加 を使ってください。
+Videos	動画
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	演劇、ミュージカル、オペラ、バレエの全編 · YouTube、Dailymotion、Odysee
+Search plays & performances	演劇と公演を検索
+Searching…	検索中…
+No full-length performances found for	全編の公演が見つかりません：
+No videos found for	動画が見つかりません：
+Stage plays	演劇
+Musicals	ミュージカル
+Opera	オペラ
+Ballet	バレエ
+Comedy	コメディ
+Kids' theater	子ども向け演劇
+Video-site sources	動画サイトのソース
+Also search Dailymotion, Odysee, Bilibili and Mail.ru for full uploads of the title (shown as their own sources).	Dailymotion、Odysee、Bilibili、Mail.ru でもタイトルの全編アップロードを検索します（それぞれ独立したソースとして表示）。
+Type a search, or browse the whole catalog.	検索するか、カタログ全体を閲覧してください。
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	検索して YouTube、Dailymotion、Odysee、Bilibili、Mail.ru の動画を探します。
+Plays you play or add with a long press show up here.	再生した演劇や長押しで追加した演劇がここに表示されます。
+Documentaries you play or add with a long press show up here.	再生したドキュメンタリーや長押しで追加したドキュメンタリーがここに表示されます。
+Cartoons you play or add with a long press show up here.	再生したカートゥーンや長押しで追加したカートゥーンがここに表示されます。
+(F-Droid or Play Store), then come back here.	（F-Droid または Play Store）、その後ここに戻ってください。
+A download finished or failed	ダウンロードが完了または失敗しました
+A new episode is out	新しいエピソードが公開されました
+A newer release is available	新しいリリースがあります
+AMD CAS Sharpen (Balanced)	AMD CAS シャープ（バランス）
+AMD CAS Sharpen (Strong)	AMD CAS シャープ（強）
+API app changed: sign in again.	API アプリが変更されました。もう一度サインインしてください。
+API key is required	API キーが必要です
+APK exceeded size limit	APK がサイズ上限を超えました
+Accept	承認
+Access Token (or leave blank to use PIN)	アクセストークン（PIN を使う場合は空欄）
+Access denied by the Jellyfin server	Jellyfin サーバーによりアクセスが拒否されました
+Access token	アクセストークン
+Acting	出演
+Action	アクション
+Active	有効
+Add CloudStream repositories and install .cs3 plugins; their streams play on Details	CloudStream リポジトリを追加して .cs3 プラグインをインストールします。そのストリームは詳細画面で再生されます
+Add a CloudStream repository above to see its plugins. Installed plugins 	上で CloudStream リポジトリを追加するとプラグインが表示されます。インストール済みのプラグインは 
+Add language	言語を追加
+Add repositories & install .cs3 plugins	リポジトリを追加して .cs3 プラグインをインストール
+Add streaming server URL	ストリーミングサーバーの URL を追加
+Add-on	アドオン
+Add-ons run code	アドオンはコードを実行します
+Add-ons run code inside CosmiStream and can access your accounts. 	アドオンは CosmiStream 内でコードを実行し、あなたのアカウントにアクセスできます。 
+Add-ons, web sources and Live TV	アドオン、Web ソース、ライブ TV
+Added to Downloads	ダウンロードに追加しました
+Adding CloudStream repository…	CloudStream リポジトリを追加中…
+Albums	アルバム
+Alien	エイリアン
+All files access	すべてのファイルへのアクセス
+Allow App Installs	アプリのインストールを許可
+Allow notifications first (Android settings → Apps → CosmiStream → Notifications).	先に通知を許可してください（Android の設定 → アプリ → CosmiStream → 通知）。
+Allow notifications for CosmiStream in Android settings	Android の設定で CosmiStream の通知を許可してください
+Already in Downloads	すでにダウンロードにあります
+Already in Movies	すでに映画にあります
+Animation	アニメーション
+Anime4K Mode A (Fast)	Anime4K Mode A（高速）
+Anime4K Mode A (HQ)	Anime4K Mode A（高画質）
+Anime4K Mode B (Fast)	Anime4K Mode B（高速）
+Anime4K Mode B (HQ)	Anime4K Mode B（高画質）
+Anime4K Mode C (Fast)	Anime4K Mode C（高速）
+Anime4K Mode C (HQ)	Anime4K Mode C（高画質）
+Any network	すべてのネットワーク
+Application Token	アプリケーショントークン
+Application Token is required	アプリケーショントークンが必要です
+Approve CosmiStream in the browser; you'll come back here automatically.	ブラウザーで CosmiStream を承認してください。自動的にここに戻ります。
+Apr	4月
+Arc Reactor	アークリアクター
+Arm Auto-Join	自動参加を待機
+Art	アート
+ArtCNN C4F32 DS neural upscaler with built-in compression cleanup and detail recovery.	ArtCNN C4F32 DS ニューラルアップスケーラー（圧縮ノイズ除去とディテール復元を内蔵）。
+ArtCNN Denoise + Sharpen (HQ)	ArtCNN ノイズ除去 + シャープ（高画質）
+ArtCNN Neural (Fast)	ArtCNN ニューラル（高速）
+Artists	アーティスト
+Astronaut	宇宙飛行士
+Audio	音声
+Audio only	音声のみ
+Audio · M4A (AAC)	音声 · M4A（AAC）
+Audio · MP3	音声 · MP3
+Audio · Opus	音声 · Opus
+Aug	8月
+Auto (original)	自動（オリジナル）
+Auto layout	自動レイアウト
+Auto · 	自動 · 
+Auto-backup	自動バックアップ
+Auto-load online subtitles	オンライン字幕を自動読み込み
+Automatically pause video when CosmiStream goes to the background	CosmiStream がバックグラウンドに移ったら動画を自動で一時停止
+Autoplay	自動再生
+Autoplay: 	自動再生： 
+Back 10 seconds	10 秒戻る
+Back to CosmiStream	CosmiStream に戻る
+Back to Live	ライブに戻る
+Background playback	バックグラウンド再生
+Backup exported successfully	バックアップをエクスポートしました
+Backup restored	バックアップを復元しました
+Bad	悪い
+Behavior when end credits begin	エンドクレジット開始時の動作
+Behavior when entering a previously-on recap	「前回までのあらすじ」に入ったときの動作
+Behavior when entering an episode intro	エピソードのイントロに入ったときの動作
+Best video	最高画質の映像
+Black hole	ブラックホール
+Blocked by OS Exploit Protection (Dynamic Code Loading via storage). 	OS のエクスプロイト保護（ストレージ経由の動的コード読み込み）によりブロックされました。 
+Brazil · 	ブラジル · 
+Browse & install community add-ons	コミュニティアドオンを閲覧・インストール
+Browse and switch channels	チャンネルを閲覧・切り替え
+Built-in (VLC)	内蔵（VLC）
+Built-in (mpv)	内蔵（mpv）
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide 	内蔵の Stremio 字幕アドオン（アカウント不要）。字幕を提供するインストール済みアドオン 
+Bypass	バイパス
+Camera	カメラ
+Can't play this stream	このストリームを再生できません
+Can't reach Cinemeta	Cinemeta に接続できません
+Can't reach Jellyfin	Jellyfin に接続できません
+Cancel download	ダウンロードをキャンセル
+Cancel download?	ダウンロードをキャンセルしますか？
+Cancelled	キャンセルしました
+Cancelling…	キャンセル中…
+Captions	キャプション
+Cartoon	カートゥーン
+Casting to …	キャスト先：…
+Catalog partly loaded	カタログの一部のみ読み込まれました
+Categories	カテゴリ
+Category	カテゴリ
+Channel	チャンネル
+Channels	チャンネル
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. 	チャンネルは iptv-org がインデックスした公開ストリームで、放送局から直接再生されます。 
+Channels iptv-org marks as region-locked or not always on air	iptv-org が地域制限または常時放送ではないとしているチャンネル
+Chapters	チャプター
+Check on startup	起動時に確認
+Check that the server is reachable and the sign-in still works	サーバーに接続でき、サインインが有効か確認してください
+Checked against CodeFloe releases	CodeFloe のリリースと照合
+Checking files…	ファイルを確認中…
+Checking followed titles…	フォロー中のタイトルを確認中…
+Chinese (Traditional)	中国語（繁体字）
+Chinese (bilingual)	中国語（2 か国語）
+Choose	選択
+Choose a profile	プロファイルを選択
+Choose option	オプションを選択
+Choose quality / server	画質 / サーバーを選択
+Cinemeta has no details for this title	Cinemeta にこのタイトルの詳細がありません
+Cinemeta lists no episodes for this series yet.	Cinemeta にはこのシリーズのエピソードがまだありません。
+Cinemeta only knows titles by IMDb id	Cinemeta は IMDb ID でのみタイトルを識別します
+Cinemeta returned an empty catalog	Cinemeta から空のカタログが返されました
+Clear EPG	EPG をクリア
+Clear library?	ライブラリを消去しますか？
+Clear recent files?	最近のファイルを消去しますか？
+Clear search	検索をクリア
+Clear watch history	視聴履歴を消去
+Cleared	消去しました
+Client ID and Access Token are required	クライアント ID とアクセストークンが必要です
+Closed	終了
+CloudStream plugins (downloaded again)	CloudStream プラグイン（再ダウンロード）
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside 	CloudStream プラグインと Kodi アドオンはサードパーティが作成したプログラムです。これらは次の中で実行されます： 
+Code from Trakt	Trakt のコード
+Comet	彗星
+Commentary	コメンタリー
+Compact mobile navigation bar (Auto switches to TV rail on Android TV)	コンパクトなモバイルナビゲーションバー（自動では Android TV で TV レールに切り替え）
+Compressed repository XML exceeds size limit	圧縮されたリポジトリ XML がサイズ上限を超えています
+Configured	設定済み
+Connect / Get PIN	接続 / PIN を取得
+Connect a tracker below first	先に下でトラッカーを接続してください
+Connect anyway	それでも接続
+Connecting to Pluto TV…	Pluto TV に接続中…
+Connection closed by server	サーバーにより接続が閉じられました
+Connection failed	接続に失敗しました
+Contacting the notifier…	通知サービスに接続中…
+Continue	続ける
+Continue anyway	それでも続ける
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	ハローなしでネイティブ 1080p/4K の等倍で動作するコントラスト適応シャープ。
+Converting…	変換中…
+Copied UnifiedPush endpoint	UnifiedPush エンドポイントをコピーしました
+Copy Invite	招待をコピー
+CosmiStream device info	CosmiStream デバイス情報
+CosmiStream stops scrobbling and syncing, and forgets the synced watch history on this device.	CosmiStream はスクロブルと同期を停止し、このデバイス上の同期済み視聴履歴を消去します。
+CosmiStream test notification	CosmiStream テスト通知
+CosmiStream uses Trakt but is not endorsed or certified by Trakt.	CosmiStream は Trakt を利用していますが、Trakt による推奨や認定を受けたものではありません。
+Costume & Make-Up	衣装・メイク
+Could not finalize downloaded APK	ダウンロードした APK を確定できませんでした
+Could not open Android package installer.	Android のパッケージインストーラーを開けませんでした。
+Could not open destination file	保存先のファイルを開けませんでした
+Couldn't connect to the notifier	通知サービスに接続できませんでした
+Couldn't connect. Is the server running and reachable from this device?	接続できませんでした。サーバーが起動していて、このデバイスから接続できますか？
+Couldn't create the file in Movies	Movies にファイルを作成できませんでした
+Couldn't find that server	そのサーバーが見つかりませんでした
+Couldn't load that subtitle file	その字幕ファイルを読み込めませんでした
+Couldn't load your Jellyfin library	Jellyfin ライブラリを読み込めませんでした
+Couldn't move the file	ファイルを移動できませんでした
+Couldn't open the selected file	選択したファイルを開けませんでした
+Couldn't open the stream	ストリームを開けませんでした
+Couldn't reach Cinemeta	Cinemeta に接続できませんでした
+Couldn't reach the server. Is this device on the same network?	サーバーに接続できませんでした。このデバイスは同じネットワーク上にありますか？
+Couldn't reach: 	接続できません： 
+Couldn't read that M3U file	その M3U ファイルを読み込めませんでした
+Couldn't read that image	その画像を読み込めませんでした
+Couldn't read the video from Streamtape (removed, or the page changed).	Streamtape から動画を読み込めませんでした（削除されたか、ページが変更されました）。
+Couldn't save the book on this device	このデバイスに書籍を保存できませんでした
+Couldn't save the file	ファイルを保存できませんでした
+Couldn't save the file on this device	このデバイスにファイルを保存できませんでした
+Couldn't save the subtitle	字幕を保存できませんでした
+Couldn't share the file with a reader app	リーダーアプリとファイルを共有できませんでした
+Couldn't start the download service	ダウンロードサービスを開始できませんでした
+Couldn't start the foreground service	フォアグラウンドサービスを開始できませんでした
+Couldn't start the torrent	トレントを開始できませんでした
+Countries	国
+Creator	クリエイター
+Crew	スタッフ
+Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent.	sponsor.ajay.app のクラウドソースのセグメント。送信されるのは動画 ID のハッシュ先頭 4 文字のみです。
+Custom HTTPS source	カスタム HTTPS ソース
+Custom Scrobble Webhook	カスタムスクロブル Webhook
+Custom Scrobble Webhook · FOSS / Self-Hosted	カスタムスクロブル Webhook · FOSS / セルフホスト
+Custom add-on	カスタムアドオン
+Daily	毎日
+Data-only catalog, metadata, stream & subtitle bridge.	データのみのカタログ、メタデータ、ストリーム、字幕のブリッジ。
+Dec	12月
+Decode / hardware pipeline override for incompatible or high-bitrate streams	互換性のないストリームや高ビットレートのストリーム向けにデコード / ハードウェアパイプラインを上書き
+Default	既定
+Default quality	既定の画質
+Delete download?	ダウンロードを削除しますか？
+Delete finished downloads?	完了したダウンロードを削除しますか？
+Digital Rain	デジタルレイン
+Direct play	ダイレクト再生
+Directing	監督
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL アップスケーリングシェーダーを無効にし、標準の MPV スケーリングを使用します。
+Disabled	無効
+Disconnect Trakt?	Trakt との接続を解除しますか？
+Disconnect from Jellyfin?	Jellyfin との接続を解除しますか？
+Disconnect the notifier?	通知サービスとの接続を解除しますか？
+Disconnected	切断済み
+Disconnected from Jellyfin	Jellyfin との接続を解除しました
+Display Name	表示名
+Display name	表示名
+Distributor connected · registering with the notifier…	ディストリビューター接続済み · 通知サービスに登録中…
+Distributor found	ディストリビューターが見つかりました
+Documentary	ドキュメンタリー
+Don't put a username in the server address	サーバーのアドレスにユーザー名を入れないでください
+Don't show again	今後表示しない
+Done editing	編集を完了
+Download	ダウンロード
+Download error	ダウンロードエラー
+Download failed	ダウンロードに失敗しました
+Download not found	ダウンロードが見つかりません
+Download with yt-dlp	yt-dlp でダウンロード
+Downloaded	ダウンロード済み
+Downloaded update does not match the release SHA-256 checksum; it was discarded.	ダウンロードしたアップデートがリリースの SHA-256 チェックサムと一致しないため、破棄しました。
+Downloading	ダウンロード中
+Downloading from your Jellyfin server…	Jellyfin サーバーからダウンロード中…
+Downloads (yt-dlp)	ダウンロード（yt-dlp）
+Downloads are kept in the app's own folder; uninstalling the app deletes them. 	ダウンロードはアプリ専用フォルダーに保存され、アプリをアンインストールすると削除されます。 
+Downloads the matching APK for this device over HTTPS and launches Android's installer automatically.	このデバイスに合った APK を HTTPS でダウンロードし、Android のインストーラーを自動で起動します。
+Download…	ダウンロード…
+EPG download exceeds 512 MB	EPG のダウンロードが 512 MB を超えています
+Edit profiles	プロファイルを編集
+Editing	編集
+Embed chapters	チャプターを埋め込む
+Embed subtitles	字幕を埋め込む
+Embed thumbnail	サムネイルを埋め込む
+Embedding…	埋め込み中…
+Endcards / credits	エンドカード / クレジット
+English	英語
+Enter a Simkl Client ID first	先に Simkl のクライアント ID を入力してください
+Enter a room name	ルーム名を入力してください
+Enter a valid Letterboxd username	有効な Letterboxd ユーザー名を入力してください
+Enter a valid Watcharr URL	有効な Watcharr の URL を入力してください
+Enter a valid Yamtrack Jellyfin webhook URL	有効な Yamtrack Jellyfin Webhook の URL を入力してください
+Enter a valid server URL	有効なサーバー URL を入力してください
+Enter a valid webhook URL	有効な Webhook の URL を入力してください
+Enter the IMDb id (from the title's imdb.com address). For an episode add season and episode numbers.	IMDb ID（タイトルの imdb.com アドレスにあるもの）を入力してください。エピソードの場合はシーズン番号とエピソード番号も入力します。
+Enter the notifier's access token	通知サービスのアクセストークンを入力してください
+Enter username + password, or a JWT token	ユーザー名とパスワード、または JWT トークンを入力してください
+Enter your Simkl Client ID (from simkl.com/settings/developer/new) to sign in with a PIN, or paste an Access Token.	PIN でサインインするには Simkl のクライアント ID（simkl.com/settings/developer/new で取得）を入力するか、アクセストークンを貼り付けてください。
+Enter your notifier's address and access token, then CosmiStream registers with the distributor above. 	通知サービスのアドレスとアクセストークンを入力すると、CosmiStream が上のディストリビューターに登録します。 
+Ep. watched	視聴済み話数
+Excellent	非常に良い
+Export	エクスポート
+Export failed	エクスポートに失敗しました
+Export profiles, library, themes, add-ons and settings to JSON	プロファイル、ライブラリ、テーマ、アドオン、設定を JSON にエクスポート
+External	外部
+FSRCNNX x2 (Fast)	FSRCNNX x2（高速）
+FSRCNNX x2 + CAS Sharpen	FSRCNNX x2 + CAS シャープ
+Failed to load repository	リポジトリを読み込めませんでした
+Fair	普通
+Fantasy	ファンタジー
+Fast	高速
+Favourite	お気に入り
+Favourites	お気に入り
+Feb	2月
+Fetch the newest yt-dlp release (YouTube changes often)	最新の yt-dlp リリースを取得（YouTube は頻繁に変わります）
+Fetch the server key again and re-register this device	サーバーキーを再取得してこのデバイスを再登録
+Files already moved to Movies stay there.	すでに Movies に移動したファイルはそのまま残ります。
+Filler tangent	フィラー（本筋外）
+Filter add-ons…	アドオンを絞り込む…
+Find online subtitles	オンライン字幕を探す
+Find where to stream your favourite movies and shows.	お気に入りの映画や番組の配信先を探しましょう。
+Find your personal API key at mdblist.com/preferences.	個人用 API キーは mdblist.com/preferences で確認できます。
+Finding peers…	ピアを検索中…
+Finished downloads	完了したダウンロード
+First check within the hour	1 時間以内に最初の確認
+Fit	フィット
+Followed movies coming out or out now	フォロー中の映画（公開予定・公開中）
+Forced	強制
+Forward 10 seconds	10 秒進む
+Free channels	無料チャンネル
+Free, ad-supported channels where Pluto TV is available	Pluto TV が利用できる地域の無料・広告付きチャンネル
+From Library · new episodes	ライブラリから · 新しいエピソード
+Full episodes / films the rights holder uploads to a verified channel	権利者が認証済みチャンネルにアップロードした全話／全編
+Galaxy	銀河
+Gaming	ゲーム
+Geo-blocked	地域制限
+Gets past ISP hostname (SNI) blocking that resets connections to some streaming sites	一部のストリーミングサイトへの接続をリセットする ISP のホスト名（SNI）ブロックを回避
+Go to channel	チャンネルへ移動
+Good	良い
+Grant access	アクセスを許可
+Great	最高
+Hardware (MediaCodec)	ハードウェア（MediaCodec）
+Hide geo-blocked & not 24/7	地域制限と 24 時間放送でないものを隠す
+Hide what I'm watching	視聴中の作品を隠す
+High-quality Mode A restoration and upscaling for flagship GPUs.	ハイエンド GPU 向けの高画質 Mode A 復元・アップスケーリング。
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1).	高画質ニューラルネットワーク 2 倍輝度アップスケーラー（FSRCNNX 16-0-4-1）。
+High-quality soft restoration for clean anime sources.	きれいなアニメソース向けの高画質ソフト復元。
+High-quality upscale + denoise chain for noisy anime sources.	ノイズの多いアニメソース向けの高画質アップスケール + ノイズ除去チェーン。
+Highest resolution to play	再生する最高解像度
+How often automatic local backups run	自動ローカルバックアップの実行間隔
+I approved it	承認しました
+I understand	理解しました
+IHavenoTV has no player for this title.	IHavenoTV にはこのタイトルのプレーヤーがありません。
+Import a backup from Android, Android TV or Desktop	Android、Android TV、デスクトップのバックアップをインポート
+Import a local Kodi add-on or Kodi repository .zip file	ローカルの Kodi アドオンまたは Kodi リポジトリの .zip ファイルをインポート
+In progress	進行中
+Input	入力
+Install Now	今すぐインストール
+Install Stremio Add-on	Stremio アドオンをインストール
+Install a Stremio add-on in Settings → Sources & add-ons to get streams	ストリームを取得するには、設定 → ソースとアドオン で Stremio アドオンをインストールしてください
+Installer Failed	インストールに失敗しました
+Installing…	インストール中…
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, 	即時通知には 2 つが必要です：このデバイスの UnifiedPush ディストリビューターアプリ（Sunup、ntfy、 
+Interaction reminder (subscribe)	チャンネル登録の呼びかけ
+Intermission / intro	休憩／イントロ
+Intro, recap & credits timestamps with chapter fallback.	イントロ、あらすじ、クレジットのタイムスタンプ（チャプターで代替）。
+Invalid Server URL	無効なサーバー URL
+Invalid Sink Webhook URL	無効な Sink Webhook URL
+Invalid Stremio add-on link	無効な Stremio アドオンのリンク
+Invalid addon.xml: unsafe or missing addon id	無効な addon.xml：アドオン ID が安全でないか見つかりません
+Invalid info hash	無効な info hash
+Invalid server address	無効なサーバーアドレス
+Invalid torrent	無効なトレント
+Jan	1月
+Jellyfin error	Jellyfin エラー
+Jellyfin rejected the sign-in (session expired?). Sign in again in Settings → Jellyfin.	Jellyfin がサインインを拒否しました（セッションの期限切れ？）。設定 → Jellyfin で再度サインインしてください。
+Jellyfin sign-in needed	Jellyfin へのサインインが必要です
+Join Room	ルームに参加
+Jul	7月
+Jump to live	ライブへ移動
+Jun	6月
+Keep	残す
+Keep downloading	ダウンロードを続ける
+Keep playing audio with a media notification when you leave the app	アプリを離れても、メディア通知付きで音声の再生を続けます
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; 	ダウンロード中は完了したトレントの共有を続けます。アップロード帯域を使用します。 
+Keep this backup private	このバックアップは非公開にしてください
+Keep watching	視聴を続ける
+Keep your Trakt watchlist and the Library in step, both ways	Trakt のウォッチリストとライブラリを双方向で同期
+Kodi Repository	Kodi リポジトリ
+Kodi add-ons (ZIPs inside the backup)	Kodi アドオン（バックアップ内の ZIP）
+Kodi plugin failed to run.	Kodi プラグインの実行に失敗しました。
+Latest in …	最新：…
+Launching installer…	インストーラーを起動中…
+Left Watch Together room	Watch Together のルームから退出しました
+Let torrents ask your router to forward a port (UPnP / NAT-PMP). Can find more peers, but exposes this device to incoming connections	トレントがルーターにポート転送を要求できるようにします（UPnP / NAT-PMP）。より多くのピアが見つかる可能性がありますが、このデバイスが外部からの接続にさらされます
+Letterboxd connected	Letterboxd に接続しました
+Letterboxd username (public profile)	Letterboxd のユーザー名（公開プロフィール）
+Library - Movies	ライブラリ - 映画
+Library - Series	ライブラリ - シリーズ
+Lighting	照明
+Lightsabers	ライトセーバー
+Lightweight ArtCNN C4F16 neural upscaler tuned for mobile & TV GPUs.	モバイル・TV の GPU 向けに調整した軽量の ArtCNN C4F16 ニューラルアップスケーラー。
+Link	リンク
+Live	ライブ
+Live (auto)	ライブ（自動）
+Live HLS Test	ライブ HLS テスト
+Live TV channels on CosmiStream	CosmiStream のライブ TV チャンネル
+Loading	読み込み中
+Loading EPG…	EPG を読み込み中…
+Loading add-on manifest…	アドオンのマニフェストを読み込み中…
+Loading catalog from Cinemeta…	Cinemeta からカタログを読み込み中…
+Loading categories…	カテゴリを読み込み中…
+Loading channels…	チャンネルを読み込み中…
+Loading channel…	チャンネルを読み込み中…
+Loading countries…	国を読み込み中…
+Loading libraries…	ライブラリを読み込み中…
+Loading playlist…	プレイリストを読み込み中…
+Loading plugins from your repositories…	リポジトリからプラグインを読み込み中…
+Loading popular titles from Cinemeta…	Cinemeta から人気タイトルを読み込み中…
+Loading seasons…	シーズンを読み込み中…
+Loading subtitle…	字幕を読み込み中…
+Loading tracks…	トラックを読み込み中…
+Loading video…	動画を読み込み中…
+Loading your Jellyfin library…	Jellyfin ライブラリを読み込み中…
+Local	ローカル
+Local file	ローカルファイル
+Long-press a video (or use the button on its page) to save it for later.	動画を長押し（またはそのページのボタンを使用）すると、後で見るために保存できます。
+Look for new episodes and releases right away	新しいエピソードとリリースを今すぐ確認
+Look for new releases when the app launches	アプリ起動時に新しいリリースを確認
+Looking for official uploads on YouTube…	YouTube で公式アップロードを探しています…
+M3U Playlist URL	M3U プレイリストの URL
+MDBList and ratings	MDBList と評価
+MDBList connected	MDBList に接続しました
+MDBList ratings	MDBList の評価
+Magnet link	マグネットリンク
+Mark as watched	視聴済みにする
+Mark ep.	話を視聴済み
+Mark season watched	シーズンを視聴済みにする
+Mark watched	視聴済みにする
+Marked unwatched	未視聴にしました
+Marked unwatched (synced to Trakt)	未視聴にしました（Trakt に同期済み）
+Marked watched	視聴済みにしました
+Marked watched (synced to Trakt)	視聴済みにしました（Trakt に同期済み）
+Maximum Sony XR-style detail: FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos & deband.	Sony XR 風の最高ディテール：FSRCNNX x2 HQ + Adaptive-Sharpen + EWA Lanczos とデバンド。
+Maximum disk budget for torrent streaming cache and mpv read-ahead buffer	トレントストリーミングのキャッシュと mpv の先読みバッファに使うディスク容量の上限
+Maximum simultaneous peer connections for Custom torrent profile	カスタムトレントプロファイルでの最大同時ピア接続数
+Media Server	メディアサーバー
+MediaTracker connected	MediaTracker に接続しました
+Meh	いまいち
+Metadata language	メタデータの言語
+Metadata overrides cleared	メタデータの上書きを消去しました
+Missing video URL	動画の URL がありません
+Mobile layout	モバイルレイアウト
+Modern CNN neural luma upscaler (ArtCNN C4F32); sharper and cleaner than FSRCNNX.	最新の CNN ニューラル輝度アップスケーラー（ArtCNN C4F32）。FSRCNNX よりシャープでクリーン。
+Monolith	モノリス
+Montenegrin	モンテネグロ語
+Moon	月
+Move to Movies	Movies に移動
+Move up	上へ移動
+Moved to Movies/CosmiStream	Movies/CosmiStream に移動しました
+Movie releases	映画の公開
+Movie · release	映画 · 公開
+Movies & shows	映画と番組
+Movies, TV shows & anime tracker with PIN sign-in, history & scrobbling	PIN サインイン、履歴、スクロブルに対応した映画・TV 番組・アニメのトラッカー
+Moving to Movies needs Android 10 or newer	Movies への移動には Android 10 以降が必要です
+Multi-language subtitles for movies and TV shows.	映画と TV 番組の多言語字幕。
+Music: non-music section	音楽：音楽以外の部分
+N episodes	N 話
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl).	NVIDIA 公式の空間アップスケーラー＆方向性シャープナー（NVScaler.glsl）。
+Name can't be empty	名前を空にはできません
+Name contains characters that aren't allowed	名前に使用できない文字が含まれています
+Native HDR10/DV/HLG output, HDR10 fallback, or SDR tone mapping	ネイティブ HDR10/DV/HLG 出力、HDR10 へのフォールバック、または SDR トーンマッピング
+Network error	ネットワークエラー
+Neural Upscaler (ArtCNN HQ)	ニューラルアップスケーラー（ArtCNN HQ）
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for live-action; light GPU load.	実写向けのニューラルネットワーク 2 倍輝度アップスケーラー（FSRCNNX 8-0-4-1）。GPU 負荷は軽め。
+Never	しない
+New	新規
+New episodes	新しいエピソード
+New episodes of followed series, and followed movies when they come out	フォロー中のシリーズの新しいエピソードと、フォロー中の映画の公開
+New episodes of series you follow	フォロー中のシリーズの新しいエピソード
+News	ニュース
+News, Sports…	ニュース、スポーツ…
+News, movies, kids, music, sports…	ニュース、映画、キッズ、音楽、スポーツ…
+Next CH ›	次の CH ›
+Next channel	次のチャンネル
+Next photo	次の写真
+Next track	次のトラック
+Next: 	次： 
+NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. 	NextPush…）がプッシュを配信し、あなた自身がホストする小さなサーバーである CosmiStream 通知サービスがそれを送信します。 
+No Trakt API app is configured	Trakt API アプリが設定されていません
+No Trakt API app is configured.	Trakt API アプリが設定されていません。
+No URL	URL がありません
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush 	UnifiedPush ディストリビューターが見つかりません。Sunup、ntfy、NextPush などをインストールしてください 
+No YouTube channels found in that file	そのファイルに YouTube チャンネルが見つかりません
+No backup snapshots yet — tap Backup now to create one.	バックアップのスナップショットはまだありません — 「今すぐバックアップ」をタップして作成してください。
+No caching	キャッシュなし
+No channels listed here.	ここに表示されるチャンネルはありません。
+No episode list available for this series.	このシリーズのエピソード一覧はありません。
+No episodes in this season.	このシーズンにエピソードはありません。
+No libraries on this server.	このサーバーにライブラリがありません。
+No limit	無制限
+No local backup snapshots yet	ローカルバックアップのスナップショットはまだありません
+No matching EPG entries for this channel	このチャンネルに一致する EPG エントリーがありません
+No notifier connected:	通知サービスが接続されていません：
+No peers	ピアなし
+No playable stream was found for this video	この動画の再生可能なストリームが見つかりませんでした
+No recent uploads.	最近のアップロードはありません。
+No results.	結果がありません。
+No subscriptions yet. Subscribe on a channel page, or import them from NewPipe, LibreTube or Google Takeout (Library → Import).	登録チャンネルはまだありません。チャンネルページで登録するか、NewPipe、LibreTube、Google Takeout からインポートしてください（ライブラリ → インポート）。
+No subtitle add-ons enabled (Settings → Player)	字幕アドオンが有効になっていません（設定 → プレーヤー）
+No watch history yet. Connect a tracker in Settings → Trackers, or mark titles watched.	視聴履歴はまだありません。設定 → トラッカー でトラッカーを接続するか、タイトルを視聴済みにしてください。
+None	なし
+None found	見つかりません
+Northern Sami	北サーミ語
+Not a Trakt sign-in link	Trakt のサインインリンクではありません
+Not approved yet — try again	まだ承認されていません — もう一度お試しください
+Not found on the Jellyfin server (HTTP 404)	Jellyfin サーバーに見つかりません（HTTP 404）
+Not set	未設定
+Not signed in to Jellyfin	Jellyfin にサインインしていません
+Not signed in to Trakt	Trakt にサインインしていません
+Nothing here	何もありません
+Nothing here.	何もありません。
+Nothing to choose here.	選択できるものがありません。
+Nothing to delete	削除するものがありません
+Nothing to play yet	まだ再生するものがありません
+Nothing trending in your region right now.	現在、お住まいの地域でトレンドはありません。
+Notification permission revoked	通知の許可が取り消されました
+Notifications are blocked. Allow them in Android settings to get release alerts.	通知がブロックされています。リリース通知を受け取るには Android の設定で許可してください。
+Notifier error	通知サービスのエラー
+Notify me	通知する
+Nov	11月
+Now: 	放送中： 
+Oct	10月
+Off (Default)	オフ（デフォルト）
+On GrapheneOS: open App info → CosmiStream → Exploit protection → enable 	GrapheneOS の場合：アプリ情報 → CosmiStream → エクスプロイト保護 → 次を有効化 
+On startup	起動時
+On · checked on this device	オン · このデバイスで確認
+Ongoing downloads	進行中のダウンロード
+Online subtitles	オンライン字幕
+Online subtitles listed per language in the player	プレーヤーで言語ごとに表示されるオンライン字幕
+Only add playlists of channels you're allowed to watch. Streams play directly from their source.	視聴が許可されているチャンネルのプレイリストのみ追加してください。ストリームはソースから直接再生されます。
+Only add repositories and add-ons from sources you trust.	リポジトリとアドオンは信頼できるソースからのみ追加してください。
+Only continue if you trust this source. The server will see your IP address.	このソースを信頼できる場合のみ続行してください。サーバーにはあなたの IP アドレスが見えます。
+Only download videos you're allowed to keep (your own uploads, or what the channel permits).	保存が許可されている動画（自分のアップロード、またはチャンネルが許可しているもの）のみダウンロードしてください。
+Only restore backups you made yourself or fully trust.	自分で作成したか、完全に信頼できるバックアップのみ復元してください。
+Open	開く
+Open Releases	リリースを開く
+Open Settings	設定を開く
+Open Web	Web を開く
+Open a video file	動画ファイルを開く
+Open details	詳細を開く
+Open here	ここで開く
+Open router ports	ルーターのポートを開く
+Open simkl.com/pin	simkl.com/pin を開く
+Open trakt.tv	trakt.tv を開く
+Open your distributor app and finish its setup (e.g. sign in), then connect again	ディストリビューターアプリを開いてセットアップ（サインインなど）を完了してから、もう一度接続してください
+Opening stream…	ストリームを開いています…
+Opens trakt.tv in your browser and comes back here.	ブラウザーで trakt.tv を開き、ここに戻ります。
+Optimized for most 1080p anime with compression artifacts; light GPU load.	圧縮ノイズのある一般的な 1080p アニメ向けに最適化。GPU 負荷は軽め。
+Optional API Token	API トークン（任意）
+Optional Bearer Token	Bearer トークン（任意）
+Optional Server URL (for GraphQL history)	サーバー URL（任意、GraphQL の履歴用）
+Or existing JWT token	または既存の JWT トークン
+Others wait in the queue	その他はキューで待機
+Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	ステレオにダウンミックスせず、マルチチャンネル音声（5.1 / 7.1）をパススルー
+Password	パスワード
+Password (exchanged for token, never stored)	パスワード（トークンと交換され、保存されません）
+Paste a CloudStream repository link first	先に CloudStream リポジトリのリンクを貼り付けてください
+Pause all	すべて一時停止
+Pause downloads on mobile data and metered networks	モバイルデータと従量制ネットワークではダウンロードを一時停止
+Peers	ピア
+Personal MDBList API Key	個人用 MDBList API キー
+Pick an episode	エピソードを選択
+Pick who's watching on this device	このデバイスで視聴する人を選択
+Planet	惑星
+Play / pause	再生 / 一時停止
+Play Next	次に再生
+Play all	すべて再生
+Play next	次に再生
+Play now	今すぐ再生
+Play the next video in the queue or the first related one	キューの次の動画、または最初の関連動画を再生
+Play this link?	このリンクを再生しますか？
+Playback stopped unexpectedly	再生が予期せず停止しました
+Playlist	プレイリスト
+Playlist & TV Guide (EPG)	プレイリストと番組表（EPG）
+Playlists	プレイリスト
+Pluto TV didn't start a session	Pluto TV のセッションを開始できませんでした
+Pluto TV has no channels for your region	お住まいの地域には Pluto TV のチャンネルがありません
+Pluto TV is free and ad-supported; its channel line-up depends on the country you're in.	Pluto TV は無料の広告付きサービスです。チャンネルのラインナップは国によって異なります。
+Podcasts	ポッドキャスト
+Poor	ひどい
+Popular movies on CosmiStream	CosmiStream の人気映画
+Popular series on CosmiStream	CosmiStream の人気シリーズ
+Portuguese (Brazil)	ポルトガル語（ブラジル）
+Posted by this device	このデバイスから投稿
+Posting failed	投稿に失敗しました
+Preferred subtitle languages	優先する字幕の言語
+Preparing playback…	再生を準備中…
+Preparing…	準備中…
+Preview / recap	プレビュー / あらすじ
+Previous channel	前のチャンネル
+Previous photo	前の写真
+Previous track	前のトラック
+Production	制作
+Provide a Ryot Sink Webhook URL, or Server URL + API Token	Ryot Sink Webhook の URL、またはサーバー URL と API トークンを入力してください
+Provides: 	提供： 
+Push distributor	プッシュディストリビューター
+Push isn't working yet, so	プッシュはまだ動作していないため、
+Push via your notifier	通知サービス経由でプッシュ
+QR code of the Trakt sign-in link	Trakt サインインリンクの QR コード
+Queued	待機中
+Random	ランダム
+Rate 	評価 
+Rating	評価
+Re-checked streaming server status	ストリーミングサーバーの状態を再確認しました
+Ready	準備完了
+Ready to Install	インストールの準備完了
+Redirect without Location	Location のないリダイレクト
+Redirected to an unsupported address	サポートされていないアドレスにリダイレクトされました
+Refreshing…	更新中…
+Refuse servers that can't encrypt the connection. syncplay.pl supports TLS; older self-hosted servers may not	接続を暗号化できないサーバーを拒否します。syncplay.pl は TLS に対応していますが、古いセルフホストサーバーは非対応の場合があります
+Region-locked channels only work inside their country.	地域制限のあるチャンネルはその国の中でのみ視聴できます。
+Release notifications are working.	リリース通知は正常に動作しています。
+Reload	再読み込み
+Remember watched videos and resume positions on this device	視聴済みの動画と再生位置をこのデバイスに記憶
+Remove CosmiStream from your UnifiedPush distributor	UnifiedPush ディストリビューターから CosmiStream を削除
+Remove from Downloads?	ダウンロードから削除しますか？
+Remove from Watch later	後で見るから削除
+Remove rating	評価を削除
+Remove this device from the notifier and use local checks	通知サービスからこのデバイスを削除し、ローカルで確認
+Removed from Watch later	後で見るから削除しました
+Removes downloaded files from this device	ダウンロードしたファイルをこのデバイスから削除
+Replicates Sony XR Clear Image: ArtCNN C4F16 + Adaptive-Sharpen (no halos) + deband.	Sony XR Clear Image を再現：ArtCNN C4F16 + Adaptive-Sharpen（ハローなし）+ デバンド。
+Require encryption (TLS)	暗号化を必須にする（TLS）
+Reset to default	デフォルトに戻す
+Response exceeded size limit	応答がサイズ上限を超えました
+Response exceeds size limit	応答がサイズ上限を超えています
+Response too large	応答が大きすぎます
+Restore auto-backup	自動バックアップを復元
+Restore snapshot	スナップショットを復元
+Resume points and next episodes from Trakt	Trakt からの再生位置と次のエピソード
+Retrying…	再試行中…
+Rocket	ロケット
+Room Name	ルーム名
+Room name	ルーム名
+Ryot rejected the API token	Ryot が API トークンを拒否しました
+Ryot returned no data	Ryot からデータが返されませんでした
+Ryot saved	Ryot を保存しました
+SRT, ASS or VTT from this device	このデバイスの SRT、ASS、VTT
+Sample	サンプル
+Satellite	衛星
+Save & Load	保存と読み込み
+Saved to Watch later	後で見るに保存しました
+Saving downloads failed	ダウンロードの保存に失敗しました
+Scan a QR code with your phone, approve, and type the code Trakt shows.	スマートフォンで QR コードを読み取って承認し、Trakt に表示されたコードを入力してください。
+Scan with your phone, or open this link on any device, and approve CosmiStream. 	スマートフォンで読み取るか、任意のデバイスでこのリンクを開いて CosmiStream を承認してください。 
+Sci-Fi	SF
+Scrobbling, watched history, watchlist and Up next. 	スクロブル、視聴履歴、ウォッチリスト、次に見る。 
+Search YouTube	YouTube を検索
+Search channels	チャンネルを検索
+Search failed	検索に失敗しました
+Search history cleared	検索履歴を消去しました
+Search movies and series	映画とシリーズを検索
+Search movies, series and your Jellyfin	映画、シリーズ、Jellyfin を検索
+Search unavailable	検索を利用できません
+Search, trending, subscriptions — no ads, SponsorBlock	検索、トレンド、登録チャンネル — 広告なし、SponsorBlock
+Searching Cinemeta…	Cinemeta を検索中…
+Searching subtitle add-ons…	字幕アドオンを検索中…
+Searching your Jellyfin…	Jellyfin を検索中…
+Season	シーズン
+Seconds before automatically playing the next episode	次のエピソードを自動再生するまでの秒数
+Seed after download	ダウンロード後にシード
+Seeding	シード中
+Seek	シーク
+Selected ZIP file is empty	選択した ZIP ファイルは空です
+Send a generic name instead of the movie or episode title to the server and room	映画やエピソードのタイトルの代わりに一般的な名前をサーバーとルームに送信
+Sending…	送信中…
+Sent by your notifier through UnifiedPush	通知サービスから UnifiedPush 経由で送信
+Sep	9月
+Series · new episodes	シリーズ · 新しいエピソード
+Server (syncplay.pl:8999)	サーバー（syncplay.pl:8999）
+Server Password (optional)	サーバーのパスワード（任意）
+Server not found. Check the address.	サーバーが見つかりません。アドレスを確認してください。
+Server password (optional)	サーバーのパスワード（任意）
+Server refused to resume (HTTP 416)	サーバーが再開を拒否しました（HTTP 416）
+Server sent a partial response without a valid Content-Range	サーバーが有効な Content-Range なしで部分的な応答を返しました
+Set up XMLTV EPG	XMLTV EPG を設定
+Shader exceeds size limit	シェーダーがサイズ上限を超えています
+Show a link and QR code, then type the code Trakt gives you	リンクと QR コードを表示し、Trakt から表示されたコードを入力
+Show a skip button	スキップボタンを表示
+Show button	ボタンを表示
+Show estimated dislikes (returnyoutubedislike.com)	推定低評価数を表示（returnyoutubedislike.com）
+Show less	表示を減らす
+Show more	さらに表示
+Show the Up Next countdown when credits start	エンドクレジット開始時に「次に見る」のカウントダウンを表示
+Shuffle	シャッフル
+Sign in with Trakt	Trakt でサインイン
+Sign out and forget this server on this device	サインアウトして、このデバイスからこのサーバーを削除
+Sign out and revoke CosmiStream's access	サインアウトして CosmiStream のアクセス権を取り消す
+Sign-in was declined on Trakt.	Trakt でサインインが拒否されました。
+Signing in…	サインイン中…
+Simkl App Client ID	Simkl アプリのクライアント ID
+Simkl connected	Simkl に接続しました
+Simkl error	Simkl エラー
+Simkl rejected the token	Simkl がトークンを拒否しました
+Simkl returned no PIN	Simkl から PIN が返されませんでした
+Site · channel	サイト · チャンネル
+Skip automatically	自動的にスキップ
+Skip sponsors and other segments	スポンサーやその他のセグメントをスキップ
+Soft	ソフト
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	きれいな／柔らかいアニメ（720p/1080p）向けの、リンギングを最小限に抑えたソフトな復元。
+Software (CPU)	ソフトウェア（CPU）
+Sony Reality Creation (Balanced)	Sony Reality Creation（バランス）
+Sony Reality Creation (Cinema HQ)	Sony Reality Creation（シネマ HQ）
+Sound	サウンド
+Source name	ソース名
+Spanish (Latin America)	スペイン語（ラテンアメリカ）
+Speed	速度
+Split TLS hello for CloudStream sites	CloudStream サイト向けに TLS hello を分割
+Star Shield	スターシールド
+Star channels to keep them here	チャンネルに星を付けるとここに保存されます
+Starred	スター付き
+Stars	星
+Starship	宇宙船
+Starting yt-dlp…	yt-dlp を起動中…
+Starting…	開始中…
+Status	ステータス
+Still no distributor found	まだディストリビューターが見つかりません
+Stop	停止
+Stop seeding	シードを停止
+Stop watching	視聴をやめる
+Storage permission is needed to see files in Downloads & USB storage.	ダウンロードと USB ストレージのファイルを表示するには、ストレージの権限が必要です。
+Store it somewhere private and don't share it.	安全な場所に保管し、共有しないでください。
+Stream link	ストリームのリンク
+Streaming quality	ストリーミング画質
+Stretch	引き伸ばし
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	等倍のネイティブ解像度で、より強いコントラスト適応シャープを行い、くっきりしたディテールに。
+Subscribe	登録
+Subscribed	登録済み
+Subscriptions	登録チャンネル
+Subscriptions exported (NewPipe format)	登録チャンネルをエクスポートしました（NewPipe 形式）
+Subscriptions, SponsorBlock, Return YouTube Dislike and yt-dlp downloads	登録チャンネル、SponsorBlock、Return YouTube Dislike、yt-dlp ダウンロード
+Subtitle	字幕
+Subtitles earlier (−100 ms)	字幕を早める（−100 ms）
+Sun	太陽
+SuperCartoons has no video for this cartoon.	SuperCartoons にはこのカートゥーンの動画がありません。
+Switching to original quality…	オリジナル画質に切り替え中…
+Sync play, pause and seek with friends on PC or Android/TV.	PC や Android/TV の友だちと再生・一時停止・シークを同期します。
+Sync your public Letterboxd diary RSS feed by username into Library	ユーザー名で公開 Letterboxd ダイアリーの RSS フィードをライブラリに同期
+Syncing trackers…	トラッカーを同期中…
+Syncing with Trakt…	Trakt と同期中…
+Syncplay Server	Syncplay サーバー
+Syncplay rooms across PC, Android & TV	PC、Android、TV をまたぐ Syncplay ルーム
+Syncplay server (syncplay.pl:8999)	Syncplay サーバー（syncplay.pl:8999）
+Syncs your public Letterboxd diary RSS feed into Library.	公開 Letterboxd ダイアリーの RSS フィードをライブラリに同期します。
+TMDB API Key	TMDB API キー
+TMDB API Key or Read Access Token	TMDB API キーまたは読み取りアクセストークン
+TV Guide (XMLTV EPG)	番組表（XMLTV EPG）
+TV layout	TV レイアウト
+Tap a profile to change its photo, name or colour	プロファイルをタップすると、写真、名前、カラーを変更できます
+Tell Trakt what you're watching (movies and episodes with an IMDb id)	視聴中の作品を Trakt に送信（IMDb ID のある映画とエピソード）
+Terrible	最悪
+Test channel and your M3U playlist	テストチャンネルと M3U プレイリスト
+Test notifications from Settings	設定からテスト通知を送信
+Test sent. It should appear in a few seconds.	テストを送信しました。数秒で表示されるはずです。
+Test stream	テストストリーム
+Testing…	テスト中…
+Text too long for a QR code	QR コードにするにはテキストが長すぎます
+That add-on is already installed.	そのアドオンはすでにインストールされています。
+That address doesn't look like a CosmiStream notifier	そのアドレスは CosmiStream 通知サービスではないようです
+That address doesn't look like a Jellyfin server	そのアドレスは Jellyfin サーバーではないようです
+That isn't an IMDb id (tt…)	IMDb ID（tt…）ではありません
+That server address isn't valid	そのサーバーアドレスは無効です
+The Abyss player returned no MP4 sources.	Abyss プレーヤーから MP4 ソースが返されませんでした。
+The Abyss player returned no playable source.	Abyss プレーヤーから再生可能なソースが返されませんでした。
+The Chromecast couldn't play this stream	Chromecast でこのストリームを再生できませんでした
+The Chromecast couldn't play this stream (format or codec not supported)	Chromecast でこのストリームを再生できませんでした（形式またはコーデックが非対応）
+The Chromecast couldn't start its media player	Chromecast のメディアプレーヤーを起動できませんでした
+The Chromecast didn't answer	Chromecast が応答しませんでした
+The Chromecast didn't start its media player	Chromecast がメディアプレーヤーを起動しませんでした
+The Chromecast didn't start playback	Chromecast が再生を開始しませんでした
+The distributor couldn't reach its push server; it retries when online	ディストリビューターがプッシュサーバーに接続できませんでした。オンラインになると再試行します
+The distributor needs a VAPID key; tap Register again	ディストリビューターに VAPID キーが必要です。もう一度「登録」をタップしてください
+The download isn't finished	ダウンロードが完了していません
+The download was cut short; try again	ダウンロードが途中で切れました。もう一度お試しください
+The downloaded file is missing	ダウンロードしたファイルが見つかりません
+The file is missing	ファイルが見つかりません
+The file is too large to open on this device	ファイルが大きすぎてこのデバイスでは開けません
+The file isn't available on the server (HTTP 404)	ファイルがサーバー上にありません（HTTP 404）
+The file stays in your Movies folder.	ファイルは Movies フォルダーに残ります。
+The files themselves aren't touched.	ファイル自体は変更されません。
+The notifier didn't answer in time	通知サービスが時間内に応答しませんでした
+The notifier rejected the access token	通知サービスがアクセストークンを拒否しました
+The notifier reported an error	通知サービスがエラーを報告しました
+The notifier sent no VAPID key	通知サービスから VAPID キーが送信されませんでした
+The notifier's response is too large	通知サービスの応答が大きすぎます
+The official add-on for movie and series catalogs.	映画・シリーズのカタログ用の公式アドオン。
+The receiver couldn't play this stream	レシーバーでこのストリームを再生できませんでした
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	リリース署名（SHA256SUMS.sig）が無効です。このアップデートのインストールを中止します。
+The server didn't offer a transcoded stream (is transcoding allowed for this user?)	サーバーがトランスコードされたストリームを提供しませんでした（このユーザーにトランスコードが許可されていますか？）
+The server didn't respond in time	サーバーが時間内に応答しませんでした
+The server rejected the saved sign-in (password changed or session revoked). Disconnect, then sign in again.	サーバーが保存済みのサインインを拒否しました（パスワード変更またはセッション取り消し）。接続を解除してから、もう一度サインインしてください。
+The token stays on this device and isn't backed up.	トークンはこのデバイスに保存され、バックアップされません。
+The torrent stopped unexpectedly	トレントが予期せず停止しました
+These repositories list no plugins.	これらのリポジトリにはプラグインがありません。
+This ZIP does not contain a Kodi addon.xml file	この ZIP には Kodi の addon.xml ファイルが含まれていません
+This album has no tracks.	このアルバムにトラックはありません。
+This file is not a valid CosmiStream backup.	このファイルは有効な CosmiStream バックアップではありません。
+This item has no playable media on the server.	この項目にはサーバー上に再生可能なメディアがありません。
+This library has no movies or series.	このライブラリには映画もシリーズもありません。
+This playlist is empty.	このプレイリストは空です。
+This release has no SHA256SUMS.sig; refusing to install it automatically.	このリリースには SHA256SUMS.sig がないため、自動インストールを中止します。
+This release has no SHA256SUMS; refusing to install it automatically. Download it from the releases page.	このリリースには SHA256SUMS がないため、自動インストールを中止します。リリースページからダウンロードしてください。
+This removes every saved title. It can't be undone.	保存したタイトルがすべて削除されます。元に戻すことはできません。
+This replaces your current local library, profiles, themes, add-ons and settings.	現在のローカルのライブラリ、プロファイル、テーマ、アドオン、設定が置き換えられます。
+This server doesn't offer encryption (TLS), which you required in Watch Together settings	このサーバーは暗号化（TLS）に対応していませんが、Watch Together の設定で必須にしています
+This sign-in has expired. Start signing in again.	このサインインは期限切れです。もう一度サインインを開始してください。
+This sign-in link doesn't match the sign-in started here. Start again.	このサインインリンクは、ここで開始したサインインと一致しません。もう一度開始してください。
+This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, 	このストリームはトレントから配信されます。再生中（またはダウンロード中）、デバイスは他のピアとの間でダウンロードとアップロードを行います。 
+This stream is a live / adaptive playlist and can't be saved as a file	このストリームはライブ／アダプティブプレイリストのため、ファイルとして保存できません
+This title is on Google Drive, which CosmiStream for Android can't play yet.	このタイトルは Google Drive 上にあり、CosmiStream for Android ではまだ再生できません。
+This user isn't allowed to download from the server	このユーザーにはサーバーからのダウンロードが許可されていません
+This user isn't allowed to sign in	このユーザーにはサインインが許可されていません
+This video is age-restricted and can't be played without signing in	この動画は年齢制限があり、サインインしないと再生できません
+This video is for paying members only	この動画は有料メンバー限定です
+This video isn't available	この動画は利用できません
+This video isn't available in your country	この動画はお住まいの国では利用できません
+Time Machine	タイムマシン
+Titles, synopses and artwork	タイトル、あらすじ、アートワーク
+Too many redirects	リダイレクトが多すぎます
+Top rated	高評価
+Torrent failed	トレントに失敗しました
+Torrent health	トレントの健全性
+Torrent streaming	トレントストリーミング
+Track 2	トラック 2
+Trakt account connected	Trakt アカウントを接続しました
+Trakt asks to slow down; trying again later	Trakt から速度を落とすよう求められました。後で再試行します
+Trakt can't be reached (offline?)	Trakt に接続できません（オフラインですか？）
+Trakt connected	Trakt に接続しました
+Trakt didn't accept that code (it may be used or expired). Start again.	Trakt がそのコードを受け付けませんでした（使用済みか期限切れの可能性があります）。もう一度開始してください。
+Trakt didn't send a sign-in code.	Trakt からサインインコードが送信されませんでした。
+Trakt sent an unexpected answer. Try again.	Trakt から予期しない応答がありました。もう一度お試しください。
+Trakt sent an unexpected token answer	Trakt から予期しないトークン応答がありました
+Trakt then shows a code: type it below.	Trakt にコードが表示されたら、下に入力してください。
+Transcode	トランスコード
+Transcoded at full quality (direct play failed)	最高画質でトランスコード（ダイレクト再生に失敗）
+Transcoded by the server	サーバーでトランスコード済み
+Trending	トレンド
+Try a different type or clear the filters.	別の種類を試すか、フィルターをクリアしてください。
+Turn on captions in your language when the channel provides them	チャンネルが提供している場合、自分の言語の字幕をオンにする
+Turn on release notifications to get alerts.	通知を受け取るには、リリース通知をオンにしてください。
+Twin Suns	ツインサンズ
+Type the code Trakt shows after you approve CosmiStream.	CosmiStream を承認した後に Trakt に表示されるコードを入力してください。
+Ultra Fast	超高速
+Uncompressed XMLTV guide exceeds 2 GB	展開後の XMLTV 番組表が 2 GB を超えています
+Uncompressed ZIP exceeds limit	展開後の ZIP が上限を超えています
+Unencrypted connection	暗号化されていない接続
+Unencrypted notifier address	暗号化されていない通知サービスのアドレス
+Unexpected Kodi addons.xml	予期しない Kodi addons.xml
+Unexpected catalog format	予期しないカタログ形式
+Unexpected response from the Jellyfin server	Jellyfin サーバーから予期しない応答がありました
+Unfollow	フォロー解除
+Unknown	不明
+Unlimited	無制限
+Unpaid / self promotion	無償／自己宣伝
+Unsubscribe	登録解除
+Unsubscribe?	登録を解除しますか？
+Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	通知サービスが接続されるまで、CosmiStream はこのデバイスで数時間ごとに新しいリリースを確認します。
+Untitled	無題
+Up next	次に見る
+Up to date	最新の状態です
+Upcoming episodes of followed & popular series	フォロー中・人気シリーズの今後のエピソード
+Upcoming movie releases on CosmiStream	CosmiStream で公開予定の映画
+Update Failed	更新に失敗しました
+Update Room	ルームを更新
+Update yt-dlp	yt-dlp を更新
+Updating your feed…	フィードを更新中…
+Updating…	更新中…
+Uploaded M3U	アップロードした M3U
+Uploaded XMLTV	アップロードした XMLTV
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	ノイズの多い／低ビットレートのアニメ向けアップスケール + ノイズ除去チェーン（高速プリセット）。
+Use GPU video decoding (MediaCodec) via libmpv or libVLC	libmpv または libVLC で GPU 動画デコード（MediaCodec）を使用
+Use the default provider for every title	すべてのタイトルでデフォルトのプロバイダーを使用
+Use the download button next to an add-on stream or on a Jellyfin movie or episode. Downloads continue in the background.	アドオンのストリームの横、または Jellyfin の映画やエピソードにあるダウンロードボタンを使ってください。ダウンロードはバックグラウンドで続行されます。
+User-added HTTPS web source	ユーザーが追加した HTTPS Web ソース
+Username	ユーザー名
+Username is required	ユーザー名が必要です
+Verifying release checksums…	リリースのチェックサムを検証中…
+Video container	動画コンテナ
+Videos you watch show up here.	視聴した動画がここに表示されます。
+Visual Effects	視覚効果
+Waiting for Wi-Fi	Wi-Fi を待機中
+Waiting for a connection	接続を待機中
+Watch Live	ライブで視聴
+Watch Together (Syncplay)	Watch Together（Syncplay）
+Watch Together auto-join disarmed	Watch Together の自動参加を解除しました
+Watch Together server reply too long	Watch Together サーバーの応答が長すぎます
+Watch Together: this server doesn't support encryption; room traffic is not encrypted	Watch Together：このサーバーは暗号化に対応していないため、ルームの通信は暗号化されません
+Watch history	視聴履歴
+Watch history is paused (Settings).	視聴履歴は一時停止中です（設定）。
+Watch later	後で見る
+Watcharr connected	Watcharr に接続しました
+Watcharr didn't return the new entry	Watcharr から新しいエントリーが返されませんでした
+Watcharr returned no token	Watcharr からトークンが返されませんでした
+Watched. Mark as unwatched	視聴済み。未視聴にする
+Weak	弱い
+Weak sauce :(	イマイチ :(
+Web Media	Web メディア
+Webhook URL	Webhook URL
+Webhook saved	Webhook を保存しました
+Weekly	毎週
+What has been downloaded so far is deleted.	これまでにダウンロードした分は削除されます。
+When a video has no subtitles in a preferred language, add the best online match	優先言語の字幕がない動画には、最適なオンライン字幕を追加
+Wi-Fi only	Wi-Fi のみ
+Writing	脚本
+Wrong username or password	ユーザー名またはパスワードが違います
+XMLTV EPG Guide URL (.xml / .xml.gz)	XMLTV EPG 番組表の URL（.xml / .xml.gz）
+XMLTV file exceeds 512 MB	XMLTV ファイルが 512 MB を超えています
+Yamtrack webhook saved	Yamtrack Webhook を保存しました
+You can also download directly from CodeFloe Releases.	CodeFloe Releases から直接ダウンロードすることもできます。
+You don't have an app that can do this	この操作ができるアプリがありません
+You're responsible for making sure you're allowed to watch it.	視聴が許可されているかどうかの確認はご自身の責任です。
+YouTube asked for a captcha (too many requests)	YouTube から CAPTCHA を求められました（リクエストが多すぎます）
+YouTube closed the connection early	YouTube が接続を途中で切断しました
+YouTube didn't return any trending videos	YouTube からトレンド動画が返されませんでした
+YouTube episodes on Details	詳細画面の YouTube エピソード
+YouTube error	YouTube エラー
+YouTube is rate-limiting requests from this network; try again later	YouTube がこのネットワークからのリクエストを制限しています。後でもう一度お試しください
+Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.	Trakt のサインインが期限切れです。設定 → 同期と評価 でもう一度サインインしてください。
+Your own Trakt API app	自分の Trakt API アプリ
+Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	パスワードはあなたのサーバーにのみ送信され、保存されません。CosmiStream はアクセストークンをこのデバイスに保存します。
+Your saved movies in CosmiStream Library	CosmiStream ライブラリに保存した映画
+Your saved series in CosmiStream Library	CosmiStream ライブラリに保存したシリーズ
+ZIP file exceeds 64 MB limit	ZIP ファイルが 64 MB の上限を超えています
+Zoom / crop	ズーム／切り抜き
+acting	出演
+art	美術
+camera	撮影
+crew	スタッフ
+directing	監督
+editing	編集
+production	制作
+sound	音響
+writing	脚本
+Filter streams by audio / subtitle language	音声／字幕の言語でストリームを絞り込む
+dubbed	吹き替え
+subtitles	字幕
+Multi audio	多言語音声
+Unspecified	指定なし
+Turkish	トルコ語
+Italian	イタリア語
+Spanish	スペイン語
+French	フランス語
+German	ドイツ語
+Russian	ロシア語
+Ukrainian	ウクライナ語
+Portuguese	ポルトガル語
+Hindi	ヒンディー語
+Japanese	日本語
+Korean	韓国語
+Chinese	中国語
+Arabic	アラビア語
+Polish	ポーランド語
+Dutch	オランダ語
+Hungarian	ハンガリー語
+Czech	チェコ語
+Greek	ギリシャ語
+Hebrew	ヘブライ語
+Persian	ペルシア語
+Swedish	スウェーデン語
+Vietnamese	ベトナム語
+Thai	タイ語
+Indonesian	インドネシア語
+Norwegian	ノルウェー語
+Danish	デンマーク語
+Finnish	フィンランド語
+Romanian	ルーマニア語
+Bulgarian	ブルガリア語
+Serbian	セルビア語
+Croatian	クロアチア語
+Slovak	スロバキア語
+Lithuanian	リトアニア語
+Latvian	ラトビア語
+Estonian	エストニア語
+Malay	マレー語
+Filipino	フィリピン語
+Preferred Audio Languages	優先する音声の言語
+Audio languages	音声の言語
+Preferred audio languages, first is chosen when a video has several	優先する音声の言語。動画に複数ある場合は先頭のものが選ばれます
+None: each video starts in its default track (usually the original)	なし：各動画はデフォルトのトラック（通常はオリジナル）で開始します
+Use each video's default	各動画のデフォルトを使用
+In order:	優先順：
+Move down	下へ移動
++ Add language	+ 言語を追加
+Device language, then English (default)	デバイスの言語、次に英語（デフォルト）
+Use device language, then English	デバイスの言語、次に英語を使用
+Audio & Subtitles	音声と字幕
+Audio and subtitle languages, and online subtitles from Stremio add-ons	音声と字幕の言語、Stremio アドオンからのオンライン字幕
+Preferred Subtitle Languages	優先する字幕の言語
+Stations worldwide	世界の放送局
+App icon	アプリアイコン
+Cosmic Dark	コズミックダーク
+Cosmic Light	コズミックライト
+Solar Gold	ソーラーゴールド
+Red Giant	レッドジャイアント
+Aurora Mint	オーロラミント
+Midnight OLED	ミッドナイト OLED
+Nebula Rose	ネビュラローズ
+Follows the theme	テーマに従う

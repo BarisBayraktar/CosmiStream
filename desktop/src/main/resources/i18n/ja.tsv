@@ -1810,3 +1810,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	自分の
 Prepare torrents on hover	ホバー時にトレントを準備
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	ホバーまたはフォーカスしたときにトレント情報（ピアから数 KB）を取得し、再生をすぐ始められるようにします。その際ピアにはあなたの IP が見えます。
 Opening	開いています
+Anime	アニメ
+Anime you watch (80 % or more of an episode) moves your AniList progress on	視聴したアニメ（エピソードの 80 % 以上）に応じて AniList の進捗が進みます
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	視聴したアニメ（エピソードの 80 % 以上）に応じて MyAnimeList の進捗が進みます
+AniList connected	AniList に接続しました
+MyAnimeList connected	MyAnimeList に接続しました
+AniList connected as %s	%s として AniList に接続済み
+MyAnimeList connected as %s	%s として MyAnimeList に接続済み
+Connected  ·  episodes you finish update your list	接続済み  ·  見終えたエピソードがリストに反映されます
+Connected as %s  ·  episodes you finish update your list	%s として接続済み  ·  見終えたエピソードがリストに反映されます
+Add Server	サーバーを追加
+Add another server	サーバーを追加
+Other servers	他のサーバー
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	Jellyfin、Emby、Silo サーバーにもう 1 つサインインし、ここで切り替えます
+Username	ユーザー名
+Xtream Codes login	Xtream Codes ログイン
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV プロバイダーから提供された情報です。ライブチャンネルと番組表はここから読み込まれます。
+Log in to an IPTV provider with server, username and password	サーバー、ユーザー名、パスワードで IPTV プロバイダーにログイン
+Enter the server address, username and password.	サーバーのアドレス、ユーザー名、パスワードを入力してください。
+Wrong username or password	ユーザー名またはパスワードが違います
+Stalker portal	Stalker ポータル
+Portal address	ポータルのアドレス
+MAC address	MAC アドレス
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	アドレスと MAC アドレスで Stalker / Ministra（MAG）ポータルにサインイン
+The portal address and the MAC address your provider registered (00:1A:79:…).	ポータルのアドレスと、プロバイダーに登録した MAC アドレス（00:1A:79:…）。
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	ポータルのアドレスと、00:1A:79:12:34:56 のような MAC アドレスを入力してください。
+The portal refused this MAC address	ポータルがこの MAC アドレスを拒否しました
+The portal has blocked this MAC address	ポータルがこの MAC アドレスをブロックしています
+Catch-up · the last %s day	キャッチアップ · 過去 %s 日
+Catch-up · the last %s days	キャッチアップ · 過去 %s 日
+Coming up	この後の番組
+From the start	最初から
+This channel's catch-up address couldn't be made.	このチャンネルのキャッチアップアドレスを作成できませんでした。
+Save this programme from the archive to a file	この番組をアーカイブからファイルに保存
+Saving	保存中
+Record	録画
+Recording	録画中
+Record when it starts	開始時に録画
+Scheduled	予約済み
+Record…	録画…
+Record this channel: the programme on now, a length, or a time of your own	このチャンネルを録画：放送中の番組、長さ指定、または任意の時刻
+Record this channel (Videos/CosmiStream/Recordings)	このチャンネルを録画（Videos/CosmiStream/Recordings）
+Stop recording	録画を停止
+Recordings	録画
+Recordings…	録画…
+Recordings: running, scheduled and saved	録画：録画中、予約済み、保存済み
+Recordings · %s scheduled	録画 · %s 件予約済み
+Saved recordings	保存済みの録画
+Delete recording	録画を削除
+Delete “%s”?	「%s」を削除しますか？
+Schedule…	予約…
+Schedule a recording	録画を予約
+Starts	開始
+Starts at %s	開始：%s
+Length (minutes)	長さ（分）
+CosmiStream has to be running at that time.	その時刻に CosmiStream が起動している必要があります。
+That time has already passed.	その時刻はすでに過ぎています。
+30 minutes	30 分
+1 hour	1 時間
+2 hours	2 時間
+Until I stop it (at most 6 hours)	停止するまで（最大 6 時間）
+This programme: %s  (until %s)	この番組：%s  （終了 %s）
+Next: %s  (%s–%s)	次：%s  （%s–%s）
+Stopped	停止
+Nothing was received	何も受信しませんでした
+Recording · %s MB · until %s	録画中 · %s MB · 終了 %s
+Done · %s MB	完了 · %s MB
+Recorded “%s”	「%s」を録画しました
+Recording “%s” failed: %s	「%s」の録画に失敗しました：%s
+Recording “%s” to %s	「%s」を %s に録画中
+Will record “%s” at %s (keep CosmiStream open)	「%s」を %s に録画します（CosmiStream を開いたままにしてください）
+Stopped recording “%s”	「%s」の録画を停止しました
+Couldn't start the channel:\n%s	チャンネルを開始できませんでした：\n%s
+Couldn't open %s	%s を開けませんでした
+Couldn't delete %s	%s を削除できませんでした
+This channel's stream is DRM-protected (%s) and can't be recorded	このチャンネルのストリームは DRM で保護されている（%s）ため録画できません
+Titles  ·  %s	タイトル  ·  %s
+Back 10 s	10 秒戻る
+Forward 10 s	10 秒進む
+Faster	速く
+Slower	遅く
+Picture-in-picture	ピクチャー・イン・ピクチャー
+Exit picture-in-picture	ピクチャー・イン・ピクチャーを終了
+Stream info	ストリーム情報
+Subtitles & audio…	字幕と音声…
+How subtitles will look	字幕の表示プレビュー
+Opacity	不透明度
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	半透明：Linux ではすりガラス（KDE Plasma、X11、Wayland でぼかし）、Windows では透過。次の再生から適用されます
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	まだ録画がありません。ライブプレーヤーまたはチャンネルの番組表で「録画」（放送中の番組、長さ指定、または「予約…」）を使うか、キャッチアップ番組で「保存」を使ってください。
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	ブラウザーで開いた %s のページで CosmiStream を承認してください。ブラウザーが CosmiStream を開くか尋ねてきたら許可すれば完了です。
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	何も起こらない場合は、ブラウザーが開こうとしたアドレス（cosmistream:// で始まるもの）をコピーしてここに貼り付けてください：
+%s sign-in	%s サインイン

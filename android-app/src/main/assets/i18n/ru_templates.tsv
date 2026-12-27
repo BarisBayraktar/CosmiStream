@@ -1,0 +1,286 @@
+# English template<TAB>ru template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	Установите приложение для чтения книг или документов, поддерживающее {0} (для EPUB — EPUB-читалку, для PDF — просмотрщик PDF), и попробуйте снова.
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream удалит это устройство из {0} и снова будет сам проверять выпуски.
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	Встроенный поиск {0} требует VIP — нажмите «Обзор», чтобы выбрать из бесплатных категорий.
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	Не удалось получить метаданные торрента за {0} с. Возможно, у торрента нет пиров.
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	Не удалось получить метаданные торрента за {0} с. Возможно, у него нет пиров.
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream выйдет из {0} и забудет вход на этом устройстве.
+Playlist has more than {0} channels; only the first {1} were loaded.	В плейлисте больше {0} каналов; загружены только первые {1}.
+SHA256SUMS has no entry for {0}; refusing to install this update.	В SHA256SUMS нет записи для {0}; установка обновления отменена.
+Titles you add from a details page show up in {0}'s watchlist.	Названия, добавленные со страницы подробностей, появятся в списке просмотра {0}.
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream сам проверяет Cinemeta примерно каждые 6 часов. {1}.
+This title plays from {0}, which CosmiStream can't play yet.	Это название воспроизводится с {0}, а CosmiStream пока не умеет его воспроизводить.
+Add-on files not found for {0}. Try reinstalling the ZIP.	Файлы дополнения {0} не найдены. Попробуйте переустановить ZIP.
+Backup restored · reinstalling {0} CloudStream plugin(s)…	Резервная копия восстановлена · переустановка плагинов CloudStream: {0}…
+Armed Watch Together for {0} — start playing to connect	Совместный просмотр включён для {0} — начните воспроизведение, чтобы подключиться
+{0} did not return a playable stream URL for this item.	{0} не вернул воспроизводимый адрес потока для этого элемента.
+{0}, then paste its client ID here (no secret needed). 	{0}, затем вставьте сюда его client ID (секрет не нужен). 
+No matching files ({0} other file(s) hidden by filter)	Нет подходящих файлов (скрыто фильтром других файлов: {0})
+Register CosmiStream in {0} right away via UnifiedPush	Сразу зарегистрировать CosmiStream в {0} через UnifiedPush
+Add-on exited without returning any items (exit {0}).	Дополнение завершилось, не вернув элементов (код выхода {0}).
+Watch Together server certificate does not match {0}	Сертификат сервера совместного просмотра не соответствует {0}
+(redirect URI {0}), then enter its client ID below.	(redirect URI {0}), затем введите его client ID ниже.
+The distributor couldn't register CosmiStream ({0})	Дистрибьютор не смог зарегистрировать CosmiStream ({0})
+{0} found only torrent links without an info hash.	{0} нашёл только торрент-ссылки без инфо-хеша.
+The distributor rejected the registration ({0})	Дистрибьютор отклонил регистрацию ({0})
+{0}. Showing the built-in sample films instead.	{0}. Вместо этого показаны встроенные примеры фильмов.
+Keep last {0} snapshots automatically · Last: {1}	Автоматически хранить последние снимки: {0} · Последний: {1}
+Deletes this {0} archive ({1}) from CosmiStream.	Удаляет этот архив {0} ({1}) из CosmiStream.
+{0} custom add-on(s), web sources and Live TV	Свои дополнения: {0}, веб-источники и ТВ онлайн
+{0}p (lower automatically when not available)	{0}p (ниже автоматически, если недоступно)
+You'll be notified about new episodes of {0}	Вы получите уведомления о новых эпизодах {0}
+Couldn't renew the Trakt sign-in (HTTP {0})	Не удалось обновить вход в Trakt (HTTP {0})
+No decoder on this device for the {0} track	На этом устройстве нет декодера для дорожки {0}
+Not enough free storage (needs {0} MB more)	Недостаточно свободного места (нужно ещё {0} МБ)
+Remove all {0} saved titles for this device	Удалить все сохранённые названия на этом устройстве ({0})
+{0} didn't answer a range request (HTTP {1}).	{0} не ответил на запрос диапазона (HTTP {1}).
+ExoPlayer: no decoder for this {0} format	ExoPlayer: нет декодера для формата {0}
+{0}. Check your connection and try again.	{0}. Проверьте подключение и попробуйте снова.
+Metadata: {0} · {1} · details from Cinemeta	Метаданные: {0} · {1} · подробности из Cinemeta
+{0} snapshot(s) available on this device	Снимков на этом устройстве: {0}
+Couldn't decode the Abyss player ({0}).	Не удалось декодировать плеер Abyss ({0}).
+MDBList rejected the API key (HTTP {0})	MDBList отклонил ключ API (HTTP {0})
+yt-dlp found no playable stream on {0}.	yt-dlp не нашёл воспроизводимого потока на {0}.
+ (playlist truncated to the first {0})	 (плейлист обрезан до первых {0})
+No XMLTV schedule entries matched {0}.	Нет записей расписания XMLTV для {0}.
+Ryot rejected the API token (HTTP {0})	Ryot отклонил токен API (HTTP {0})
+Server resumed at byte {0} instead of {1}	Сервер продолжил с байта {0} вместо {1}
+Watcharr rejected the token (HTTP {0})	Watcharr отклонил токен (HTTP {0})
+Couldn't read Kodi plugin output: {0}	Не удалось прочитать вывод плагина Kodi: {0}
+Registered with {0} · endpoint active	Зарегистрировано в {0} · адрес активен
+Repository {0} has no addons.xml URL.	У репозитория {0} нет адреса addons.xml.
+You'll be notified when {0} comes out	Вы получите уведомление, когда выйдет {0}
+CosmiStream v{0} is ready to install	CosmiStream v{0} готов к установке
+Couldn't start the next episode: {0}	Не удалось запустить следующий эпизод: {0}
+Muted {0}. It stays in your Library.	{0}: уведомления отключены. Название остаётся в библиотеке.
+reconnect {0} (credentials rejected)	переподключите {0} (данные входа отклонены)
+Couldn't load the country list: {0}	Не удалось загрузить список стран: {0}
+Couldn't load the episode list: {0}	Не удалось загрузить список эпизодов: {0}
+Loading streams from {0} add-on(s)…	Загрузка потоков из дополнений ({0})…
+No streams from {0} for this title.	Нет потоков от {0} для этого названия.
+Watched. Mark episode {0} unwatched	Просмотрено. Отметить эпизод {0} непросмотренным
+A profile named {0} already exists	Профиль с именем {0} уже существует
+Some rows couldn't be loaded ({0})	Некоторые строки не загрузились ({0})
+Watcharr sign-in failed (HTTP {0})	Ошибка входа в Watcharr (HTTP {0})
+Couldn't update the notifier: {0}	Не удалось обновить уведомитель: {0}
+Engine: {0} · skip segments & HDR	Движок: {0} · пропуск фрагментов и HDR
+Kodi add-on timed out after {0}s.	Время ожидания дополнения Kodi истекло через {0} с.
+No ZIP download URL found for {0}	Не найден адрес загрузки ZIP для {0}
+v{0} available · Backup & Restore	Доступна v{0} · Резервное копирование
+Jellyfin server error (HTTP {0})	Ошибка сервера Jellyfin (HTTP {0})
+MediaTracker has no item for {0}	В MediaTracker нет элемента для {0}
+No albums by {0} on this server.	На этом сервере нет альбомов {0}.
+Trakt sign-in failed (HTTP {0}).	Ошибка входа в Trakt (HTTP {0}).
+Uploaded ZIP for {0} is missing.	Загруженный ZIP для {0} отсутствует.
+{0}. Long-press to rate on Trakt	{0}. Удерживайте, чтобы оценить в Trakt
+{0}p · episodes and SponsorBlock	{0}p · эпизоды и SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} — последняя версия.
+Couldn't switch the stream: {0}	Не удалось переключить поток: {0}
+Next episode lookup failed: {0}	Не удалось найти следующий эпизод: {0}
+Using your app (client ID {0}…)	Используется ваше приложение (client ID {0}…)
+Couldn't load Marketplace: {0}	Не удалось загрузить каталог дополнений: {0}
+MediaTracker returned HTTP {0}	MediaTracker вернул HTTP {0}
+The notifier answered HTTP {0}	Уведомитель ответил HTTP {0}
+Unexpected response (HTTP {0})	Неожиданный ответ (HTTP {0})
+Connected: {0} peers · {1} seeds	Подключено: пиров {0} · сидов {1}
+Couldn't import Kodi ZIP: {0}	Не удалось импортировать ZIP Kodi: {0}
+Couldn't load categories: {0}	Не удалось загрузить категории: {0}
+Couldn't load repository: {0}	Не удалось загрузить репозиторий: {0}
+Couldn't load the tracks: {0}	Не удалось загрузить треки: {0}
+Couldn't load this title: {0}	Не удалось загрузить это название: {0}
+Downloading CosmiStream v{0}…	Загрузка CosmiStream v{0}…
+Imported {0} new of {1} channels	Импортировано новых: {0} из {1} каналов
+Preparing {0} & dependencies…	Подготовка {0} и зависимостей…
+{0} profile(s) on this device	Профилей на этом устройстве: {0}
+Couldn't add repository: {0}	Не удалось добавить репозиторий: {0}
+Couldn't reach Pluto TV: {0}	Нет связи с Pluto TV: {0}
+Letterboxd returned HTTP {0}	Letterboxd вернул HTTP {0}
+Remove {0} from recent files	Убрать {0} из недавних файлов
+Swarm: {0} seeds · {1} leechers	Рой: сидов {0} · личеров {1}
+Watcharr: no TMDB id for {0}	Watcharr: нет TMDB id для {0}
+{0} · openly licensed sample	{0} · пример под открытой лицензией
+Couldn't copy the file: {0}	Не удалось скопировать файл: {0}
+Couldn't load channels: {0}	Не удалось загрузить каналы: {0}
+Couldn't load episodes: {0}	Не удалось загрузить эпизоды: {0}
+Couldn't load playlist: {0}	Не удалось загрузить плейлист: {0}
+Couldn't read the file: {0}	Не удалось прочитать файл: {0}
+Couldn't update yt-dlp: {0}	Не удалось обновить yt-dlp: {0}
+Jellyfin search failed: {0}	Ошибка поиска в Jellyfin: {0}
+No updates found (HTTP {0})	Обновлений не найдено (HTTP {0})
+Stop notifications for {0}?	Отключить уведомления для {0}?
+Trakt sign-in failed ({0}).	Ошибка входа в Trakt ({0}).
+Could not read backup: {0}	Не удалось прочитать резервную копию: {0}
+Couldn't load details: {0}	Не удалось загрузить подробности: {0}
+Couldn't load plugins: {0}	Не удалось загрузить плагины: {0}
+Couldn't load seasons: {0}	Не удалось загрузить сезоны: {0}
+Download failed (HTTP {0})	Ошибка загрузки (HTTP {0})
+Downloaded & activated {0}	Загружено и активировано: {0}
+Installing dependency {0}…	Установка зависимости {0}…
+Joined Watch Together: {0}	Вы подключились к совместному просмотру: {0}
+Resolving stream from {0}…	Получение потока из {0}…
+yt-dlp is up to date ({0})	yt-dlp актуален ({0})
+ · {0} couldn't be loaded	 · не удалось загрузить {0}
+File not found (HTTP {0})	Файл не найден (HTTP {0})
+Load more ({0} remaining)	Загрузить ещё (осталось {0})
+No app can open {0} files	Нет приложения для открытия файлов {0}
+No channels found in {0}.	В {0} не найдено каналов.
+Trakt sign-in failed: {0}	Ошибка входа в Trakt: {0}
+Access denied (HTTP {0})	Доступ запрещён (HTTP {0})
+Added to Downloads · {0}	Добавлено в загрузки · {0}
+Copied room invite ({0})	Приглашение в комнату скопировано ({0})
+Couldn't save photo: {0}	Не удалось сохранить фото: {0}
+Invalid backup JSON: {0}	Неверный JSON резервной копии: {0}
+Mark episode {0} watched	Отметить эпизод {0} просмотренным
+Removed {0} from Library	{0} убрано из библиотеки
+Update check failed: {0}	Ошибка проверки обновлений: {0}
+{0} is already installed	{0} уже установлено
+{0} unwatched episode(s)	Непросмотренных эпизодов: {0}
+{0}: too many redirects.	{0}: слишком много перенаправлений.
+Opening {0} on YouTube…	Открытие {0} на YouTube…
+Player unavailable: {0}	Плеер недоступен: {0}
+Server error (HTTP {0})	Ошибка сервера (HTTP {0})
+Simkl returned HTTP {0}	Simkl вернул HTTP {0}
+v{0} · Updates & Backup	v{0} · Обновления и резервные копии
+{0} found in {1} languages	Найдено {0} на {1} языках
+{0} plugin(s) installed	Установлено плагинов: {0}
+Checked {0} of {1} titles	Проверено {0} из {1} названий
+Connection to {0} lost	Соединение с {0} потеряно
+Downloaded {0}% ({1} of {2})	Загружено {0}% ({1} из {2})
+Live TV Channels ({0})	Каналы ТВ онлайн ({0})
+Peer strength 0 of {0}	Сила пиров 0 из {0}
+Ryot returned HTTP {0}	Ryot вернул HTTP {0}
+Trakt error (HTTP {0})	Ошибка Trakt (HTTP {0})
+Trakt sync failed: {0}	Ошибка синхронизации Trakt: {0}
+Auto-join armed · {0}	Автоподключение включено · {0}
+Downloading {0} files	Загрузка файлов: {0}
+Followed titles ({0})	Отслеживаемые названия ({0})
+Opened from link: {0}	Открыто по ссылке: {0}
+Peer strength {0} of {1}	Сила пиров {0} из {1}
+yt-dlp updated to {0}	yt-dlp обновлён до {0}
+{0} peers ({1} seeds) · {2}	Пиров: {0} (сидов: {1}) · {2}
+{0} titles in library	Названий в библиотеке: {0}
+Added {0} to Library	{0} добавлено в библиотеку
+Download failed: {0}	Ошибка загрузки: {0}
+No programmes in {0}	Нет передач на {0}
+Resume at {0} · {1}% · {2}	Продолжить с {0} · {1}% · {2}
+Stopped watching {0}	Вы перестали смотреть {0}
+Watch Together · {0}	Совместный просмотр · {0}
+{0} is not connected	{0} не подключён
+Buffered ahead {0}s	Буфер вперёд {0} с
+Choose source ({0})	Выбрать источник ({0})
+Couldn't read {0}: {1}	Не удалось прочитать {0}: {1}
+Playback error: {0}	Ошибка воспроизведения: {0}
+Restore failed: {0}	Ошибка восстановления: {0}
+Subscriptions ({0})	Подписки ({0})
+Subtitle added: {0}	Субтитры добавлены: {0}
+Unregister from {0}	Отменить регистрацию в {0}
+Watch Together: {0}	Совместный просмотр: {0}
+{0} answered HTTP {1}.	{0} ответил HTTP {1}.
+{0} channels loaded	Загружено каналов: {0}
+{0} custom theme(s)	Своих тем: {0}
+Backup failed: {0}	Ошибка резервного копирования: {0}
+Can't play “{0}”: {1}	Не удаётся воспроизвести «{0}»: {1}
+Connecting to {0}…	Подключение к {0}…
+In progress · {0}%	В процессе · {0}%
+Network error: {0}	Ошибка сети: {0}
+Shader preset: {0}	Пресет шейдеров: {0}
+Skipped {0} · Undo	Пропущено: {0} · Отменить
+Subtitle delay {0}	Задержка субтитров {0}
+Torrent error: {0}	Ошибка торрента: {0}
+{0} answered HTTP {1}	{0} ответил HTTP {1}
+{0} channels from {1}	Каналов: {0} из {1}
+{0} new episodes: {1}	Новых эпизодов: {0}: {1}
+{0} on this device	{0} на этом устройстве
+{0} peers ({1} seeds)	Пиров: {0} (сидов: {1})
+ · {0} downloaded	 · загружено {0}
+All history ({0})	Вся история ({0})
+Register with {0}	Зарегистрироваться в {0}
+Stop watching {0}	Перестать смотреть {0}
+Switching to {0}…	Переключение на {0}…
+Coming soon: {0}	Скоро: {0}
+Couldn't run {0}	Не удалось запустить {0}
+Downloading {0}…	Загрузка {0}…
+New episode: {0}	Новый эпизод: {0}
+Not found ({0}).	Не найдено ({0}).
+Test failed: {0}	Ошибка теста: {0}
+{0} of {1} channels	{0} из {1} каналов
+{0} performances	Выступлений: {0}
+Audio delay {0}	Задержка аудио {0}
+Downloads · {0}	Загрузки · {0}
+EPG failed: {0}	Ошибка EPG: {0}
+Extracting {0}…	Распаковка {0}…
+Installing {0}…	Установка {0}…
+Max {0} at once	Не более {0} одновременно
+Playing in {0}s	Воспроизведение через {0} с
+Resume from {0}	Продолжить с {0}
+{0} in progress	В процессе: {0}
+Can't open {0}	Не удаётся открыть {0}
+Channels ({0})	Каналы ({0})
+Chapters ({0})	Главы ({0})
+Download · {0}	Загрузка · {0}
+Metadata · {0}	Метаданные · {0}
+Out today: {0}	Выходит сегодня: {0}
+Preparing {0}…	Подготовка {0}…
+Searching {0}…	Поиск в {0}…
+Simkl PIN: {0}	PIN-код Simkl: {0}
+Unfollowed {0}	Вы отписались от {0}
+Upcoming · {0}	Скоро · {0}
+{0} characters	Персонажей: {0}
+{0} downloaded	Загружено: {0}
+{0} of {1} titles	{0} из {1} названий
+{0} · {1} sources	{0} · источников: {1}
+{0} — Schedule	{0} — Программа
+Episode {0}, {1}	Эпизод {0}, {1}
+Following {0}	Вы отслеживаете {0}
+Installed {0}	Установлено: {0}
+Latest in {0}	Новое в {0}
+seeked to {0}	перемотка на {0}
+{0} available	Доступно: {0}
+Coming {0}: {1}	Выйдет {0}: {1}
+Install v{0}	Установить v{0}
+Loading {0}…	Загрузка {0}…
+Out now: {0}	Уже вышло: {0}
+Released {0}	Вышло {0}
+Releases {0}	Выходит {0}
+Subtitle {0}	Субтитры {0}
+{0} cartoons	Мультфильмов: {0}
+{0} channels	Каналов: {0}
+{0}% watched	Просмотрено {0}%
+ · from {0}	 · из {0}
+Delete {0}?	Удалить {0}?
+Episode {0}	Эпизод {0}
+Play S{0} E{1}	Смотреть S{0} E{1}
+Remove {0}?	Удалить {0}?
+Removed {0}	Удалено: {0}
+{0} joined {1}	{0} присоединился к {1}
+{0} min ago	{0} мин назад
+{0} waiting	Ожидают: {0}
+ · {0} new	 · новых: {0}
+Browse {0}	Обзор: {0}
+Season {0}	Сезон {0}
+Skip {0} ›	Пропустить {0} ›
+Sync · {0}	Синхронизация · {0}
+{0} mo ago	{0} мес. назад
+{0} titles	Названий: {0}
+{0} videos	Видео: {0}
+{0} d ago	{0} дн. назад
+{0} h ago	{0} ч назад
+{0} y ago	{0} г. назад
+Documentaries in your Library & history · {0}	Документальные из вашей библиотеки и истории · {0}
+Animation in your Library & history · {0}	Анимация из вашей библиотеки и истории · {0}
+Animated series & films · {0}	Мультсериалы и мультфильмы · {0}
+Full-length uploads · {0}	Полные записи · {0}
+Filmed stage productions · {0}	Снятые на видео спектакли · {0}
+Stage productions in your Library & history · {0}	Спектакли из вашей библиотеки и истории · {0}
+{0} stage productions	Спектаклей: {0}
+FEATURED  ·  {0} / {1}	РЕКОМЕНДУЕМ  ·  {0} / {1}
+Season {0} · {1} watched	Сезон {0} · просмотрено {1}
+All ({0})	Все ({0})
+Cast: {0}	В ролях: {0}
+Metadata: {0} · details from Cinemeta	Метаданные: {0} · подробности из Cinemeta
+{0} add-on(s)	Дополнений: {0}
+{0} add-on(s) · Refreshing…	Дополнений: {0} · Обновление…
+{0}m left	осталось {0} мин
+Next: {0}	Далее: {0}
+Popular This Week · {0}	Популярное за неделю · {0}
+{0} stations	Станций: {0}

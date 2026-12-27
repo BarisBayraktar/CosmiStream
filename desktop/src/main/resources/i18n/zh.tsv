@@ -1814,3 +1814,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	浏览并
 Prepare torrents on hover	悬停时预备种子
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	悬停或选中时获取种子信息（从节点获取几 KB），让播放立即开始。此时节点可以看到你的 IP。
 Opening	正在打开
+Anime	动漫
+Anime you watch (80 % or more of an episode) moves your AniList progress on	你观看的动漫（一集看完 80% 或以上）会推进你的 AniList 进度
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	你观看的动漫（一集看完 80% 或以上）会推进你的 MyAnimeList 进度
+AniList connected	已连接 AniList
+MyAnimeList connected	已连接 MyAnimeList
+AniList connected as %s	已以 %s 身份连接 AniList
+MyAnimeList connected as %s	已以 %s 身份连接 MyAnimeList
+Connected  ·  episodes you finish update your list	已连接  ·  看完的剧集会更新你的列表
+Connected as %s  ·  episodes you finish update your list	已以 %s 身份连接  ·  看完的剧集会更新你的列表
+Add Server	添加服务器
+Add another server	再添加一个服务器
+Other servers	其他服务器
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	再登录一个 Jellyfin、Emby 或 Silo 服务器，并在此切换
+Username	用户名
+Xtream Codes login	Xtream Codes 登录
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV 提供商给你的信息。直播频道和电视节目指南从这里加载。
+Log in to an IPTV provider with server, username and password	使用服务器、用户名和密码登录 IPTV 提供商
+Enter the server address, username and password.	请输入服务器地址、用户名和密码。
+Wrong username or password	用户名或密码错误
+Stalker portal	Stalker 门户
+Portal address	门户地址
+MAC address	MAC 地址
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	使用门户地址和你的 MAC 地址登录 Stalker / Ministra (MAG) 门户
+The portal address and the MAC address your provider registered (00:1A:79:…).	门户地址以及提供商登记的 MAC 地址（00:1A:79:…）。
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	请输入门户地址和形如 00:1A:79:12:34:56 的 MAC 地址。
+The portal refused this MAC address	门户拒绝了此 MAC 地址
+The portal has blocked this MAC address	门户已封禁此 MAC 地址
+Catch-up · the last %s day	回看 · 最近 %s 天
+Catch-up · the last %s days	回看 · 最近 %s 天
+Coming up	即将播出
+From the start	从头播放
+This channel's catch-up address couldn't be made.	无法生成此频道的回看地址。
+Save this programme from the archive to a file	将此节目从存档保存为文件
+Saving	正在保存
+Record	录制
+Recording	正在录制
+Record when it starts	开始时录制
+Scheduled	已计划
+Record…	录制…
+Record this channel: the programme on now, a length, or a time of your own	录制此频道：当前节目、指定时长或自定时间
+Record this channel (Videos/CosmiStream/Recordings)	录制此频道（Videos/CosmiStream/Recordings）
+Stop recording	停止录制
+Recordings	录像
+Recordings…	录像…
+Recordings: running, scheduled and saved	录像：进行中、已计划和已保存
+Recordings · %s scheduled	录像 · %s 个已计划
+Saved recordings	已保存的录像
+Delete recording	删除录像
+Delete “%s”?	删除“%s”？
+Schedule…	计划…
+Schedule a recording	计划录制
+Starts	开始时间
+Starts at %s	%s 开始
+Length (minutes)	时长（分钟）
+CosmiStream has to be running at that time.	届时 CosmiStream 必须正在运行。
+That time has already passed.	该时间已经过去。
+30 minutes	30 分钟
+1 hour	1 小时
+2 hours	2 小时
+Until I stop it (at most 6 hours)	直到我停止（最长 6 小时）
+This programme: %s  (until %s)	当前节目：%s（至 %s）
+Next: %s  (%s–%s)	下一个：%s（%s–%s）
+Stopped	已停止
+Nothing was received	未接收到任何内容
+Recording · %s MB · until %s	正在录制 · %s MB · 至 %s
+Done · %s MB	完成 · %s MB
+Recorded “%s”	已录制“%s”
+Recording “%s” failed: %s	录制“%s”失败：%s
+Recording “%s” to %s	正在将“%s”录制到 %s
+Will record “%s” at %s (keep CosmiStream open)	“%s”将于 %s 开始录制（请保持 CosmiStream 打开）
+Stopped recording “%s”	已停止录制“%s”
+Couldn't start the channel:\n%s	无法启动频道：\n%s
+Couldn't open %s	无法打开 %s
+Couldn't delete %s	无法删除 %s
+This channel's stream is DRM-protected (%s) and can't be recorded	此频道的流受 DRM 保护（%s），无法录制
+Titles  ·  %s	作品  ·  %s
+Back 10 s	后退 10 秒
+Forward 10 s	前进 10 秒
+Faster	加快
+Slower	减慢
+Picture-in-picture	画中画
+Exit picture-in-picture	退出画中画
+Stream info	流信息
+Subtitles & audio…	字幕和音频…
+How subtitles will look	字幕外观预览
+Opacity	不透明度
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	半透明：在 Linux 上为磨砂玻璃效果（在 KDE Plasma、X11 和 Wayland 上模糊），在 Windows 上为透视效果；下次播放时生效
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	尚无录像。请在直播播放器或频道节目表中使用“录制”（当前节目、指定时长或“计划…”），或在回看节目上使用“保存”。
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	请在浏览器中打开的 %s 页面上批准 CosmiStream。当浏览器询问是否打开 CosmiStream 时，选择允许即可完成。
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	如果没有反应，请复制浏览器尝试打开的地址（以 cosmistream:// 开头）并粘贴到这里：
+%s sign-in	%s 登录

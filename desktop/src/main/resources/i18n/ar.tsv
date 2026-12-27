@@ -1815,3 +1815,94 @@ Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)	تصفّ�
 Prepare torrents on hover	تجهيز التورنت عند التمرير
 Fetch a torrent's info (a few KB from its peers) when you hover or focus it, so playback starts at once. Peers see your IP then.	يجلب معلومات التورنت (بضعة كيلوبايت من الأقران) عند التمرير فوقه أو تحديده، ليبدأ التشغيل فورًا. يرى الأقران عنوان IP الخاص بك عندها.
 Opening	جارٍ الفتح
+Anime	أنمي
+Anime you watch (80 % or more of an episode) moves your AniList progress on	الأنمي الذي تشاهده (80% أو أكثر من الحلقة) يحدّث تقدّمك على AniList
+Anime you watch (80 % or more of an episode) moves your MyAnimeList progress on	الأنمي الذي تشاهده (80% أو أكثر من الحلقة) يحدّث تقدّمك على MyAnimeList
+AniList connected	تم ربط AniList
+MyAnimeList connected	تم ربط MyAnimeList
+AniList connected as %s	تم ربط AniList باسم %s
+MyAnimeList connected as %s	تم ربط MyAnimeList باسم %s
+Connected  ·  episodes you finish update your list	متصل  ·  الحلقات التي تُنهيها تُحدِّث قائمتك
+Connected as %s  ·  episodes you finish update your list	متصل باسم %s  ·  الحلقات التي تُنهيها تُحدِّث قائمتك
+Add Server	إضافة خادم
+Add another server	إضافة خادم آخر
+Other servers	خوادم أخرى
+Sign in to one more Jellyfin, Emby or Silo server; switch between them here	سجّل الدخول إلى خادم Jellyfin أو Emby أو Silo آخر، وبدّل بينها هنا
+Username	اسم المستخدم
+Xtream Codes login	تسجيل دخول Xtream Codes
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	البيانات التي أعطاك إياها مزوّد IPTV. تُحمَّل منها القنوات المباشرة ودليل البرامج.
+Log in to an IPTV provider with server, username and password	تسجيل الدخول إلى مزوّد IPTV بالخادم واسم المستخدم وكلمة المرور
+Enter the server address, username and password.	أدخل عنوان الخادم واسم المستخدم وكلمة المرور.
+Wrong username or password	اسم المستخدم أو كلمة المرور غير صحيحة
+Stalker portal	بوابة Stalker
+Portal address	عنوان البوابة
+MAC address	عنوان MAC
+Sign in to a Stalker / Ministra (MAG) portal with its address and your MAC address	سجّل الدخول إلى بوابة Stalker / Ministra (MAG) بعنوانها وعنوان MAC الخاص بك
+The portal address and the MAC address your provider registered (00:1A:79:…).	عنوان البوابة وعنوان MAC الذي سجّله مزوّدك (00:1A:79:…).
+Enter the portal address and a MAC address like 00:1A:79:12:34:56.	أدخل عنوان البوابة وعنوان MAC مثل 00:1A:79:12:34:56.
+The portal refused this MAC address	رفضت البوابة عنوان MAC هذا
+The portal has blocked this MAC address	حظرت البوابة عنوان MAC هذا
+Catch-up · the last %s day	إعادة المشاهدة · آخر %s يوم
+Catch-up · the last %s days	إعادة المشاهدة · آخر %s أيام
+Coming up	قريبًا
+From the start	من البداية
+This channel's catch-up address couldn't be made.	تعذّر إنشاء عنوان إعادة المشاهدة لهذه القناة.
+Save this programme from the archive to a file	حفظ هذا البرنامج من الأرشيف إلى ملف
+Saving	جارٍ الحفظ
+Record	تسجيل
+Recording	جارٍ التسجيل
+Record when it starts	التسجيل عند البدء
+Scheduled	مجدول
+Record…	تسجيل…
+Record this channel: the programme on now, a length, or a time of your own	تسجيل هذه القناة: البرنامج الحالي، أو مدة محددة، أو وقت تختاره
+Record this channel (Videos/CosmiStream/Recordings)	تسجيل هذه القناة (Videos/CosmiStream/Recordings)
+Stop recording	إيقاف التسجيل
+Recordings	التسجيلات
+Recordings…	التسجيلات…
+Recordings: running, scheduled and saved	التسجيلات: الجارية والمجدولة والمحفوظة
+Recordings · %s scheduled	التسجيلات · %s مجدول
+Saved recordings	التسجيلات المحفوظة
+Delete recording	حذف التسجيل
+Delete “%s”?	حذف “%s”؟
+Schedule…	جدولة…
+Schedule a recording	جدولة تسجيل
+Starts	يبدأ
+Starts at %s	يبدأ في %s
+Length (minutes)	المدة (بالدقائق)
+CosmiStream has to be running at that time.	يجب أن يكون CosmiStream قيد التشغيل في ذلك الوقت.
+That time has already passed.	لقد مضى ذلك الوقت بالفعل.
+30 minutes	30 دقيقة
+1 hour	ساعة واحدة
+2 hours	ساعتان
+Until I stop it (at most 6 hours)	حتى أوقفه (6 ساعات كحد أقصى)
+This programme: %s  (until %s)	هذا البرنامج: %s  (حتى %s)
+Next: %s  (%s–%s)	التالي: %s  (%s–%s)
+Stopped	متوقف
+Nothing was received	لم يُستقبَل أي شيء
+Recording · %s MB · until %s	جارٍ التسجيل · %s MB · حتى %s
+Done · %s MB	تم · %s MB
+Recorded “%s”	تم تسجيل “%s”
+Recording “%s” failed: %s	فشل تسجيل “%s”: %s
+Recording “%s” to %s	جارٍ تسجيل “%s” إلى %s
+Will record “%s” at %s (keep CosmiStream open)	سيتم تسجيل “%s” في %s (أبقِ CosmiStream مفتوحًا)
+Stopped recording “%s”	تم إيقاف تسجيل “%s”
+Couldn't start the channel:\n%s	تعذّر تشغيل القناة:\n%s
+Couldn't open %s	تعذّر فتح %s
+Couldn't delete %s	تعذّر حذف %s
+This channel's stream is DRM-protected (%s) and can't be recorded	بث هذه القناة محمي بـ DRM (%s) ولا يمكن تسجيله
+Titles  ·  %s	العناوين  ·  %s
+Back 10 s	رجوع 10 ث
+Forward 10 s	تقدّم 10 ث
+Faster	أسرع
+Slower	أبطأ
+Picture-in-picture	صورة داخل صورة
+Exit picture-in-picture	الخروج من صورة داخل صورة
+Stream info	معلومات البث
+Subtitles & audio…	الترجمات والصوت…
+How subtitles will look	كيف ستبدو الترجمات
+Opacity	العتامة
+Translucent: frosted glass on Linux (blurred on KDE Plasma, X11 and Wayland), see-through on Windows; applies to the next playback	شفاف: زجاج مصنفر على Linux (ضبابي على KDE Plasma وX11 وWayland)، وشفاف تمامًا على Windows؛ يُطبَّق على التشغيل التالي
+Nothing recorded yet. Use Record in the live player or in a channel's schedule (the programme on now, a length, or Schedule…), or Save on a catch-up programme.	لا توجد تسجيلات بعد. استخدم «تسجيل» في المشغل المباشر أو في جدول القناة (البرنامج الحالي، أو مدة محددة، أو «جدولة…»)، أو «حفظ» على برنامج إعادة مشاهدة.
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	وافق على CosmiStream في صفحة %s التي فُتحت في متصفحك. عندما يطلب المتصفح فتح CosmiStream، اسمح بذلك وانتهى الأمر.
+If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	إذا لم يحدث شيء، فانسخ العنوان الذي حاول المتصفح فتحه (يبدأ بـ cosmistream://) والصقه هنا:
+%s sign-in	تسجيل الدخول إلى %s

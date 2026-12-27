@@ -1,0 +1,286 @@
+# English template<TAB>zh template — {0}, {1}… are the values filled in at runtime
+Install an e-book or document reader that supports {0} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	请安装支持 {0} 的电子书或文档阅读器（EPUB 可用 EPUB 阅读器，PDF 可用 PDF 查看器），然后重试。
+CosmiStream removes this device from {0} and goes back to checking for releases itself.	CosmiStream 会将此设备从 {0} 中移除，并恢复自行检查新版本。
+{0}'s built-in search requires VIP — tap Browse to pick from free categories.	{0} 的内置搜索需要 VIP — 点按“浏览”从免费分类中选择。
+Couldn't get torrent metadata within {0}s. The torrent may have no peers.	无法在 {0} 秒内获取种子元数据。该种子可能没有节点。
+Couldn't get the torrent's metadata within {0}s. It may have no peers.	无法在 {0} 秒内获取该种子的元数据。它可能没有节点。
+CosmiStream signs out of {0} and forgets the sign-in on this device.	CosmiStream 将退出 {0} 并在此设备上清除登录信息。
+Playlist has more than {0} channels; only the first {1} were loaded.	播放列表包含超过 {0} 个频道；仅加载了前 {1} 个。
+SHA256SUMS has no entry for {0}; refusing to install this update.	SHA256SUMS 中没有 {0} 的条目；拒绝安装此更新。
+Titles you add from a details page show up in {0}'s watchlist.	从详情页添加的作品会显示在 {0} 的待看列表中。
+{0} CosmiStream checks Cinemeta itself about every 6 hours. {1}.	{0} CosmiStream 大约每 6 小时自行检查一次 Cinemeta。{1}。
+This title plays from {0}, which CosmiStream can't play yet.	此作品通过 {0} 播放，CosmiStream 暂不支持播放。
+Add-on files not found for {0}. Try reinstalling the ZIP.	未找到 {0} 的附加组件文件。请尝试重新安装 ZIP。
+Backup restored · reinstalling {0} CloudStream plugin(s)…	备份已恢复 · 正在重新安装 {0} 个 CloudStream 插件…
+Armed Watch Together for {0} — start playing to connect	已为 {0} 准备好一起看 — 开始播放即可连接
+{0} did not return a playable stream URL for this item.	{0} 没有为此项目返回可播放的流 URL。
+{0}, then paste its client ID here (no secret needed). 	{0}，然后在此粘贴其客户端 ID（无需密钥）。
+No matching files ({0} other file(s) hidden by filter)	没有匹配的文件（{0} 个其他文件被筛选器隐藏）
+Register CosmiStream in {0} right away via UnifiedPush	立即通过 UnifiedPush 在 {0} 中注册 CosmiStream
+Add-on exited without returning any items (exit {0}).	附加组件已退出，未返回任何项目（退出码 {0}）。
+Watch Together server certificate does not match {0}	一起看服务器证书与 {0} 不匹配
+(redirect URI {0}), then enter its client ID below.	（重定向 URI {0}），然后在下方输入其客户端 ID。
+The distributor couldn't register CosmiStream ({0})	分发器无法注册 CosmiStream（{0}）
+{0} found only torrent links without an info hash.	{0} 只找到了没有信息哈希的种子链接。
+The distributor rejected the registration ({0})	分发器拒绝了注册（{0}）
+{0}. Showing the built-in sample films instead.	{0}。改为显示内置示例影片。
+Keep last {0} snapshots automatically · Last: {1}	自动保留最近 {0} 个快照 · 上次：{1}
+Deletes this {0} archive ({1}) from CosmiStream.	从 CosmiStream 中删除此 {0} 存档（{1}）。
+{0} custom add-on(s), web sources and Live TV	{0} 个自定义附加组件、网络来源和直播电视
+{0}p (lower automatically when not available)	{0}p（不可用时自动降低）
+You'll be notified about new episodes of {0}	{0} 有新剧集时你会收到通知
+Couldn't renew the Trakt sign-in (HTTP {0})	无法续订 Trakt 登录（HTTP {0}）
+No decoder on this device for the {0} track	此设备上没有适用于 {0} 轨道的解码器
+Not enough free storage (needs {0} MB more)	可用存储空间不足（还需 {0} MB）
+Remove all {0} saved titles for this device	移除此设备上全部 {0} 个已保存的作品
+{0} didn't answer a range request (HTTP {1}).	{0} 未响应范围请求（HTTP {1}）。
+ExoPlayer: no decoder for this {0} format	ExoPlayer：没有适用于此 {0} 格式的解码器
+{0}. Check your connection and try again.	{0}。请检查网络连接后重试。
+Metadata: {0} · {1} · details from Cinemeta	元数据：{0} · {1} · 详情来自 Cinemeta
+{0} snapshot(s) available on this device	此设备上有 {0} 个可用快照
+Couldn't decode the Abyss player ({0}).	无法解码 Abyss 播放器（{0}）。
+MDBList rejected the API key (HTTP {0})	MDBList 拒绝了 API 密钥（HTTP {0}）
+yt-dlp found no playable stream on {0}.	yt-dlp 在 {0} 上未找到可播放的流。
+ (playlist truncated to the first {0})	 （播放列表已截断为前 {0} 项）
+No XMLTV schedule entries matched {0}.	没有与 {0} 匹配的 XMLTV 节目表条目。
+Ryot rejected the API token (HTTP {0})	Ryot 拒绝了 API 令牌（HTTP {0}）
+Server resumed at byte {0} instead of {1}	服务器从第 {0} 字节而非第 {1} 字节续传
+Watcharr rejected the token (HTTP {0})	Watcharr 拒绝了令牌（HTTP {0}）
+Couldn't read Kodi plugin output: {0}	无法读取 Kodi 插件输出：{0}
+Registered with {0} · endpoint active	已在 {0} 注册 · 端点已激活
+Repository {0} has no addons.xml URL.	存储库 {0} 没有 addons.xml URL。
+You'll be notified when {0} comes out	{0} 上线时你会收到通知
+CosmiStream v{0} is ready to install	CosmiStream v{0} 已可安装
+Couldn't start the next episode: {0}	无法开始播放下一集：{0}
+Muted {0}. It stays in your Library.	已静音 {0}。它仍保留在你的媒体库中。
+reconnect {0} (credentials rejected)	重新连接 {0}（凭据被拒绝）
+Couldn't load the country list: {0}	无法加载国家/地区列表：{0}
+Couldn't load the episode list: {0}	无法加载剧集列表：{0}
+Loading streams from {0} add-on(s)…	正在从 {0} 个附加组件加载流…
+No streams from {0} for this title.	{0} 没有此作品的流。
+Watched. Mark episode {0} unwatched	已看过。将第 {0} 集标为未看
+A profile named {0} already exists	名为 {0} 的用户档案已存在
+Some rows couldn't be loaded ({0})	部分行无法加载（{0}）
+Watcharr sign-in failed (HTTP {0})	Watcharr 登录失败（HTTP {0}）
+Couldn't update the notifier: {0}	无法更新通知服务：{0}
+Engine: {0} · skip segments & HDR	引擎：{0} · 跳过片段和 HDR
+Kodi add-on timed out after {0}s.	Kodi 附加组件在 {0} 秒后超时。
+No ZIP download URL found for {0}	未找到 {0} 的 ZIP 下载 URL
+v{0} available · Backup & Restore	v{0} 可用 · 备份与恢复
+Jellyfin server error (HTTP {0})	Jellyfin 服务器错误（HTTP {0}）
+MediaTracker has no item for {0}	MediaTracker 中没有 {0} 的条目
+No albums by {0} on this server.	此服务器上没有 {0} 的专辑。
+Trakt sign-in failed (HTTP {0}).	Trakt 登录失败（HTTP {0}）。
+Uploaded ZIP for {0} is missing.	{0} 上传的 ZIP 已丢失。
+{0}. Long-press to rate on Trakt	{0}。长按可在 Trakt 上评分
+{0}p · episodes and SponsorBlock	{0}p · 剧集和 SponsorBlock
+CosmiStream v{0} is up to date.	CosmiStream v{0} 已是最新版本。
+Couldn't switch the stream: {0}	无法切换流：{0}
+Next episode lookup failed: {0}	查找下一集失败：{0}
+Using your app (client ID {0}…)	正在使用你的应用（客户端 ID {0}…）
+Couldn't load Marketplace: {0}	无法加载市场：{0}
+MediaTracker returned HTTP {0}	MediaTracker 返回了 HTTP {0}
+The notifier answered HTTP {0}	通知服务返回了 HTTP {0}
+Unexpected response (HTTP {0})	意外的响应（HTTP {0}）
+Connected: {0} peers · {1} seeds	已连接：{0} 个节点 · {1} 个做种
+Couldn't import Kodi ZIP: {0}	无法导入 Kodi ZIP：{0}
+Couldn't load categories: {0}	无法加载分类：{0}
+Couldn't load repository: {0}	无法加载存储库：{0}
+Couldn't load the tracks: {0}	无法加载曲目：{0}
+Couldn't load this title: {0}	无法加载此作品：{0}
+Downloading CosmiStream v{0}…	正在下载 CosmiStream v{0}…
+Imported {0} new of {1} channels	已导入 {1} 个频道中的 {0} 个新频道
+Preparing {0} & dependencies…	正在准备 {0} 及依赖项…
+{0} profile(s) on this device	此设备上有 {0} 个用户档案
+Couldn't add repository: {0}	无法添加存储库：{0}
+Couldn't reach Pluto TV: {0}	无法连接 Pluto TV：{0}
+Letterboxd returned HTTP {0}	Letterboxd 返回了 HTTP {0}
+Remove {0} from recent files	从最近文件中移除 {0}
+Swarm: {0} seeds · {1} leechers	种群：{0} 个做种 · {1} 个下载者
+Watcharr: no TMDB id for {0}	Watcharr：{0} 没有 TMDB ID
+{0} · openly licensed sample	{0} · 开放许可的示例
+Couldn't copy the file: {0}	无法复制文件：{0}
+Couldn't load channels: {0}	无法加载频道：{0}
+Couldn't load episodes: {0}	无法加载剧集：{0}
+Couldn't load playlist: {0}	无法加载播放列表：{0}
+Couldn't read the file: {0}	无法读取文件：{0}
+Couldn't update yt-dlp: {0}	无法更新 yt-dlp：{0}
+Jellyfin search failed: {0}	Jellyfin 搜索失败：{0}
+No updates found (HTTP {0})	未找到更新（HTTP {0}）
+Stop notifications for {0}?	停止 {0} 的通知？
+Trakt sign-in failed ({0}).	Trakt 登录失败（{0}）。
+Could not read backup: {0}	无法读取备份：{0}
+Couldn't load details: {0}	无法加载详情：{0}
+Couldn't load plugins: {0}	无法加载插件：{0}
+Couldn't load seasons: {0}	无法加载季：{0}
+Download failed (HTTP {0})	下载失败（HTTP {0}）
+Downloaded & activated {0}	已下载并激活 {0}
+Installing dependency {0}…	正在安装依赖项 {0}…
+Joined Watch Together: {0}	已加入一起看：{0}
+Resolving stream from {0}…	正在从 {0} 解析流…
+yt-dlp is up to date ({0})	yt-dlp 已是最新版本（{0}）
+ · {0} couldn't be loaded	 · {0} 无法加载
+File not found (HTTP {0})	未找到文件（HTTP {0}）
+Load more ({0} remaining)	加载更多（剩余 {0} 个）
+No app can open {0} files	没有可打开 {0} 文件的应用
+No channels found in {0}.	在 {0} 中未找到频道。
+Trakt sign-in failed: {0}	Trakt 登录失败：{0}
+Access denied (HTTP {0})	访问被拒绝（HTTP {0}）
+Added to Downloads · {0}	已添加到下载 · {0}
+Copied room invite ({0})	已复制房间邀请（{0}）
+Couldn't save photo: {0}	无法保存照片：{0}
+Invalid backup JSON: {0}	备份 JSON 无效：{0}
+Mark episode {0} watched	将第 {0} 集标为已看
+Removed {0} from Library	已从媒体库中移除 {0}
+Update check failed: {0}	检查更新失败：{0}
+{0} is already installed	{0} 已安装
+{0} unwatched episode(s)	{0} 集未看
+{0}: too many redirects.	{0}：重定向次数过多。
+Opening {0} on YouTube…	正在 YouTube 上打开 {0}…
+Player unavailable: {0}	播放器不可用：{0}
+Server error (HTTP {0})	服务器错误（HTTP {0}）
+Simkl returned HTTP {0}	Simkl 返回了 HTTP {0}
+v{0} · Updates & Backup	v{0} · 更新与备份
+{0} found in {1} languages	在 {1} 种语言中找到 {0} 个
+{0} plugin(s) installed	已安装 {0} 个插件
+Checked {0} of {1} titles	已检查 {1} 个作品中的 {0} 个
+Connection to {0} lost	与 {0} 的连接已断开
+Downloaded {0}% ({1} of {2})	已下载 {0}%（{2} 中的 {1}）
+Live TV Channels ({0})	直播电视频道（{0}）
+Peer strength 0 of {0}	节点强度 0/{0}
+Ryot returned HTTP {0}	Ryot 返回了 HTTP {0}
+Trakt error (HTTP {0})	Trakt 错误（HTTP {0}）
+Trakt sync failed: {0}	Trakt 同步失败：{0}
+Auto-join armed · {0}	自动加入已就绪 · {0}
+Downloading {0} files	正在下载 {0} 个文件
+Followed titles ({0})	已关注的作品（{0}）
+Opened from link: {0}	从链接打开：{0}
+Peer strength {0} of {1}	节点强度 {0}/{1}
+yt-dlp updated to {0}	yt-dlp 已更新到 {0}
+{0} peers ({1} seeds) · {2}	{0} 个节点（{1} 个做种）· {2}
+{0} titles in library	媒体库中有 {0} 个作品
+Added {0} to Library	已将 {0} 添加到媒体库
+Download failed: {0}	下载失败：{0}
+No programmes in {0}	{0} 中没有节目
+Resume at {0} · {1}% · {2}	从 {0} 继续 · {1}% · {2}
+Stopped watching {0}	已停止观看 {0}
+Watch Together · {0}	一起看 · {0}
+{0} is not connected	{0} 未连接
+Buffered ahead {0}s	已提前缓冲 {0} 秒
+Choose source ({0})	选择来源（{0}）
+Couldn't read {0}: {1}	无法读取 {0}：{1}
+Playback error: {0}	播放错误：{0}
+Restore failed: {0}	恢复失败：{0}
+Subscriptions ({0})	订阅（{0}）
+Subtitle added: {0}	已添加字幕：{0}
+Unregister from {0}	从 {0} 取消注册
+Watch Together: {0}	一起看：{0}
+{0} answered HTTP {1}.	{0} 返回了 HTTP {1}。
+{0} channels loaded	已加载 {0} 个频道
+{0} custom theme(s)	{0} 个自定义主题
+Backup failed: {0}	备份失败：{0}
+Can't play “{0}”: {1}	无法播放“{0}”：{1}
+Connecting to {0}…	正在连接 {0}…
+In progress · {0}%	进行中 · {0}%
+Network error: {0}	网络错误：{0}
+Shader preset: {0}	着色器预设：{0}
+Skipped {0} · Undo	已跳过 {0} · 撤销
+Subtitle delay {0}	字幕延迟 {0}
+Torrent error: {0}	种子错误：{0}
+{0} answered HTTP {1}	{0} 返回了 HTTP {1}
+{0} channels from {1}	来自 {1} 的 {0} 个频道
+{0} new episodes: {1}	{0} 个新剧集：{1}
+{0} on this device	此设备上的 {0}
+{0} peers ({1} seeds)	{0} 个节点（{1} 个做种）
+ · {0} downloaded	 · 已下载 {0}
+All history ({0})	全部历史记录（{0}）
+Register with {0}	向 {0} 注册
+Stop watching {0}	停止观看 {0}
+Switching to {0}…	正在切换到 {0}…
+Coming soon: {0}	即将推出：{0}
+Couldn't run {0}	无法运行 {0}
+Downloading {0}…	正在下载 {0}…
+New episode: {0}	新剧集：{0}
+Not found ({0}).	未找到（{0}）。
+Test failed: {0}	测试失败：{0}
+{0} of {1} channels	{1} 个频道中的 {0} 个
+{0} performances	{0} 部作品
+Audio delay {0}	音频延迟 {0}
+Downloads · {0}	下载 · {0}
+EPG failed: {0}	EPG 失败：{0}
+Extracting {0}…	正在解压 {0}…
+Installing {0}…	正在安装 {0}…
+Max {0} at once	最多同时 {0} 个
+Playing in {0}s	{0} 秒后播放
+Resume from {0}	从 {0} 继续
+{0} in progress	{0} 个进行中
+Can't open {0}	无法打开 {0}
+Channels ({0})	频道（{0}）
+Chapters ({0})	章节（{0}）
+Download · {0}	下载 · {0}
+Metadata · {0}	元数据 · {0}
+Out today: {0}	今日上线：{0}
+Preparing {0}…	正在准备 {0}…
+Searching {0}…	正在搜索 {0}…
+Simkl PIN: {0}	Simkl PIN：{0}
+Unfollowed {0}	已取消关注 {0}
+Upcoming · {0}	即将播出 · {0}
+{0} characters	{0} 个字符
+{0} downloaded	已下载 {0}
+{0} of {1} titles	{1} 个作品中的 {0} 个
+{0} · {1} sources	{0} · {1} 个来源
+{0} — Schedule	{0} — 节目表
+Episode {0}, {1}	第 {0} 集，{1}
+Following {0}	正在关注 {0}
+Installed {0}	已安装 {0}
+Latest in {0}	{0} 最新内容
+seeked to {0}	已跳转到 {0}
+{0} available	{0} 个可用
+Coming {0}: {1}	{0}上线：{1}
+Install v{0}	安装 v{0}
+Loading {0}…	正在加载 {0}…
+Out now: {0}	现已上线：{0}
+Released {0}	已于 {0} 上线
+Releases {0}	将于 {0} 上线
+Subtitle {0}	字幕 {0}
+{0} cartoons	{0} 部动画
+{0} channels	{0} 个频道
+{0}% watched	已看 {0}%
+ · from {0}	 · 来自 {0}
+Delete {0}?	删除 {0}？
+Episode {0}	第 {0} 集
+Play S{0} E{1}	播放 S{0} E{1}
+Remove {0}?	移除 {0}？
+Removed {0}	已移除 {0}
+{0} joined {1}	{0} 加入了 {1}
+{0} min ago	{0} 分钟前
+{0} waiting	{0} 个等待中
+ · {0} new	 · {0} 个新
+Browse {0}	浏览 {0}
+Season {0}	第 {0} 季
+Skip {0} ›	跳过{0} ›
+Sync · {0}	同步 · {0}
+{0} mo ago	{0} 个月前
+{0} titles	{0} 个作品
+{0} videos	{0} 个视频
+{0} d ago	{0} 天前
+{0} h ago	{0} 小时前
+{0} y ago	{0} 年前
+Documentaries in your Library & history · {0}	媒体库和历史记录中的纪录片 · {0}
+Animation in your Library & history · {0}	媒体库和历史记录中的动画 · {0}
+Animated series & films · {0}	动画剧集和电影 · {0}
+Full-length uploads · {0}	完整版上传 · {0}
+Filmed stage productions · {0}	舞台剧录像 · {0}
+Stage productions in your Library & history · {0}	媒体库和历史记录中的舞台剧 · {0}
+{0} stage productions	{0} 部舞台剧
+FEATURED  ·  {0} / {1}	精选  ·  {0} / {1}
+Season {0} · {1} watched	第 {0} 季 · 已看 {1}
+All ({0})	全部 ({0})
+Cast: {0}	演员：{0}
+Metadata: {0} · details from Cinemeta	元数据：{0} · 详情来自 Cinemeta
+{0} add-on(s)	{0} 个插件
+{0} add-on(s) · Refreshing…	{0} 个插件 · 正在刷新…
+{0}m left	剩余 {0} 分钟
+Next: {0}	下一集：{0}
+Popular This Week · {0}	本周热门 · {0}
+{0} stations	{0} 个电台
