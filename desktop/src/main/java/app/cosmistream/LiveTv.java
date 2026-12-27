@@ -694,6 +694,18 @@ final class LiveTv {
     recordingsBtn.addActionListener(e -> openRecordingsDialog());
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(recordingsBtn);
+    // While something records (or waits for its time): "● REC 1" in red on the button.
+    javax.swing.Timer recTick = new javax.swing.Timer(2000, e -> {
+      long rec = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.RECORDING).count();
+      long waiting = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.WAITING).count();
+      String label = rec > 0 ? "\u25CF REC " + rec : waiting > 0 ? "Recordings \u00B7 " + waiting + " scheduled" : "Recordings";
+      if (!label.equals(recordingsBtn.getText())) {
+        recordingsBtn.setText(label);
+        recordingsBtn.setForeground(rec > 0 ? new Color(0xE5, 0x39, 0x35) : Theme.TEXT);
+        recordingsBtn.revalidate();
+      }
+    });
+    recTick.start();
     contextBar.add(Box.createHorizontalStrut(10));
     contextBar.add(preset);
   }
@@ -783,6 +795,103 @@ final class LiveTv {
   private java.nio.file.Path recordingsFolder() { return app.downloadFolder().resolve("Recordings"); }
 
   /** Records channel {@code c} (or {@code fixedUrl}, a catch-up address) from {@code startAt} to {@code stopAt}. */
+  private static final java.time.format.DateTimeFormatter HM = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+
+  private static String hm(long ms) {
+    return HM.format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()));
+  }
+
+  /**
+   * How long to record channel {@code c}: the programme on now (with a guide), 30 min / 1 h / 2 h, until stopped
+   * (at most 6 h), or a time and length of one's own (Schedule…).
+   */
+  private void showRecordMenu(Channel c, Component anchor, Consumer<Recorder.Job> started) {
+    JPopupMenu menu = new JPopupMenu();
+    long now = System.currentTimeMillis();
+    XmltvEpg.NowNext nn = epgGuide.isEmpty() ? null : epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now);
+    if (nn != null && nn.now() != null) {
+      XmltvEpg.Programme p = nn.now();
+      JMenuItem prog = new JMenuItem("This programme: " + p.title() + "  (until " + hm(p.stopMs()) + ")");
+      prog.addActionListener(e -> started.accept(record(c, c.name() + " - " + p.title(), System.currentTimeMillis(),
+          p.stopMs() + 120_000, null)));
+      menu.add(prog);
+      if (nn.next() != null) {
+        XmltvEpg.Programme n = nn.next();
+        JMenuItem next = new JMenuItem("Next: " + n.title() + "  (" + hm(n.startMs()) + "\u2013" + hm(n.stopMs()) + ")");
+        next.addActionListener(e -> started.accept(record(c, c.name() + " - " + n.title(),
+            Math.max(System.currentTimeMillis(), n.startMs() - 60_000), n.stopMs() + 120_000, null)));
+        menu.add(next);
+      }
+      menu.addSeparator();
+    }
+    for (int minutes : new int[]{30, 60, 120}) {
+      JMenuItem it = new JMenuItem(minutes < 60 ? minutes + " minutes" : (minutes / 60) + (minutes == 60 ? " hour" : " hours"));
+      it.addActionListener(e -> {
+        long t = System.currentTimeMillis();
+        started.accept(record(c, c.name() + " " + hm(t), t, t + minutes * 60_000L, null));
+      });
+      menu.add(it);
+    }
+    JMenuItem open = new JMenuItem("Until I stop it (at most 6 hours)");
+    open.addActionListener(e -> {
+      long t = System.currentTimeMillis();
+      started.accept(record(c, c.name() + " " + hm(t), t, t + 6 * 3_600_000L, null));
+    });
+    menu.add(open);
+    menu.addSeparator();
+    JMenuItem sched = new JMenuItem("Schedule\u2026");
+    sched.addActionListener(e -> openScheduleRecordingDialog(c, anchor, started));
+    menu.add(sched);
+    JMenuItem list = new JMenuItem("Recordings\u2026");
+    list.addActionListener(e -> openRecordingsDialog());
+    menu.add(list);
+    menu.show(anchor, 0, anchor.getHeight());
+  }
+
+  /** A timer of one's own: start date and time, and length. */
+  private void openScheduleRecordingDialog(Channel c, Component anchor, Consumer<Recorder.Job> started) {
+    java.util.Calendar cal = java.util.Calendar.getInstance();
+    cal.add(java.util.Calendar.MINUTE, 30 - cal.get(java.util.Calendar.MINUTE) % 30);
+    cal.set(java.util.Calendar.SECOND, 0);
+    cal.set(java.util.Calendar.MILLISECOND, 0);
+    JSpinner start = new JSpinner(new SpinnerDateModel(cal.getTime(), null, null, java.util.Calendar.MINUTE));
+    start.setEditor(new JSpinner.DateEditor(start, "EEE d MMM  HH:mm"));
+    JSpinner length = new JSpinner(new SpinnerNumberModel(60, 5, 720, 5));
+    JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
+    form.add(new JLabel("Channel"));
+    form.add(new JLabel(c.name()));
+    form.add(new JLabel("Starts"));
+    form.add(start);
+    form.add(new JLabel("Length (minutes)"));
+    form.add(length);
+    JLabel note = new JLabel("<html><small>CosmiStream has to be running at that time.</small></html>");
+    Object[] msg = {form, note};
+    // Over the window the menu came from (the player's, in full screen), not behind it.
+    Component parent = SwingUtilities.getWindowAncestor(anchor);
+    int r = JOptionPane.showConfirmDialog(parent != null ? parent : app.frame, msg, "Schedule a recording",
+        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+    if (r != JOptionPane.OK_OPTION) return;
+    long at = ((java.util.Date) start.getValue()).getTime();
+    long len = ((Number) length.getValue()).longValue() * 60_000L;
+    if (at + len <= System.currentTimeMillis()) {
+      app.showError("That time has already passed.");
+      return;
+    }
+    started.accept(record(c, c.name() + " " + hm(at), Math.max(at, System.currentTimeMillis()), at + len, null));
+  }
+
+  /** Finished recordings in the folder (.ts / .mp4), newest first. */
+  private List<java.nio.file.Path> savedRecordings() {
+    List<java.nio.file.Path> out = new ArrayList<>();
+    try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(recordingsFolder())) {
+      s.filter(p -> p.getFileName().toString().matches("(?i).+\\.(ts|mp4)$")).forEach(out::add);
+    } catch (IOException e) {
+      return out;
+    }
+    out.sort((a, b) -> Long.compare(b.toFile().lastModified(), a.toFile().lastModified()));
+    return out;
+  }
+
   /** Recordings started from the player's Record button, by channel key (so the button can stop them). */
   private final Map<String, Recorder.Job> liveRecordings = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -811,9 +920,12 @@ final class LiveTv {
 
   /** The recordings of this session: their state, Stop, and the folder they go to. */
   private void openRecordingsDialog() {
-    JDialog dlg = new JDialog(app.frame, "Recordings", true);
-    Theme.fitDialog(dlg, 620, 460);
-    dlg.setLocationRelativeTo(app.frame);
+    // Over the window it is opened from (the player's, in full screen), not behind it.
+    Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    Window owner = active != null ? active : app.frame;
+    JDialog dlg = new JDialog(owner, "Recordings", Dialog.ModalityType.APPLICATION_MODAL);
+    Theme.fitDialog(dlg, 660, 520);
+    dlg.setLocationRelativeTo(owner);
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(20, 22, 18, 22));
@@ -825,9 +937,10 @@ final class LiveTv {
     Runnable[] fill = new Runnable[1];
     fill[0] = () -> {
       col.removeAll();
-      if (Recorder.JOBS.isEmpty()) {
-        JLabel none = new JLabel("<html>Nothing recorded yet. In a channel's schedule, use Record on the programme on now "
-            + "or one coming up, or Save on a catch-up programme.</html>");
+      List<java.nio.file.Path> saved = savedRecordings();
+      if (Recorder.JOBS.isEmpty() && saved.isEmpty()) {
+        JLabel none = new JLabel("<html>Nothing recorded yet. Use Record in the live player or in a channel's schedule "
+            + "(the programme on now, a length, or Schedule\u2026), or Save on a catch-up programme.</html>");
         none.setFont(Theme.font(Font.PLAIN, 13.5f));
         none.setForeground(Theme.TEXT_MUTED);
         none.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -870,11 +983,59 @@ final class LiveTv {
         }
         col.add(row);
       }
+      // Recordings from earlier sessions: the files in the folder.
+      java.util.Set<java.nio.file.Path> inJobs = new java.util.HashSet<>();
+      for (Recorder.Job j : Recorder.JOBS) if (j.file != null) inJobs.add(j.file.toAbsolutePath());
+      boolean header = false;
+      for (java.nio.file.Path f : saved) {
+        if (inJobs.contains(f.toAbsolutePath())) continue;
+        if (!header) {
+          JLabel h2 = new JLabel("Saved recordings");
+          h2.setFont(Theme.font(Font.BOLD, 14.5f));
+          h2.setForeground(Theme.TEXT);
+          h2.setBorder(Theme.pad(14, 2, 6, 0));
+          h2.setAlignmentX(Component.LEFT_ALIGNMENT);
+          col.add(h2);
+          header = true;
+        }
+        JPanel row = new JPanel(new BorderLayout(12, 0)) {
+          @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setBorder(Theme.pad(6, 2, 6, 2));
+        String name = f.getFileName().toString().replaceFirst("\\.(ts|mp4)$", "");
+        long size;
+        try { size = java.nio.file.Files.size(f); } catch (IOException ex) { size = 0; }
+        JLabel l = new JLabel("<html><b>" + escapeHtml(name) + "</b><br>" + (size / (1024 * 1024)) + " MB</html>");
+        l.setFont(Theme.font(Font.PLAIN, 13f));
+        l.setForeground(Theme.TEXT);
+        row.add(l, BorderLayout.CENTER);
+        JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        btns.setOpaque(false);
+        Theme.PillButton play = new Theme.PillButton("Play", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLAY);
+        play.addActionListener(e -> {
+          dlg.dispose();
+          app.playInApp(name, "Recording", new PlayerOverlay.Source(f.toUri().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+        });
+        Theme.PillButton del = new Theme.PillButton("Delete", Theme.PillButton.Style.SUBTLE).compact().withIcon(Theme.Icon.TRASH);
+        del.addActionListener(e -> {
+          int ok = JOptionPane.showConfirmDialog(dlg, "Delete \u201C" + name + "\u201D?", "Delete recording",
+              JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+          if (ok != JOptionPane.OK_OPTION) return;
+          try { java.nio.file.Files.deleteIfExists(f); } catch (IOException ex) { app.showError("Couldn't delete " + f); }
+          fill[0].run();
+        });
+        btns.add(play);
+        btns.add(del);
+        row.add(btns, BorderLayout.EAST);
+        col.add(row);
+      }
       col.revalidate();
       col.repaint();
     };
     fill[0].run();
-    javax.swing.Timer tick = new javax.swing.Timer(2000, e -> fill[0].run());
+    javax.swing.Timer tick = new javax.swing.Timer(2000, e -> { if (Recorder.JOBS.stream().anyMatch(Recorder.Job::active)) fill[0].run(); });
     tick.start();
     dlg.addWindowListener(new java.awt.event.WindowAdapter() {
       @Override public void windowClosed(java.awt.event.WindowEvent e) { tick.stop(); }
@@ -1312,7 +1473,15 @@ final class LiveTv {
     Theme.PillButton watchBtn = new Theme.PillButton("Watch Live", Theme.PillButton.Style.PRIMARY_GOLD)
         .compact().withIcon(Theme.Icon.PLAY);
     watchBtn.addActionListener(e -> { dlg.dispose(); play(c); });
-    head.add(watchBtn, BorderLayout.EAST);
+    JPanel headBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+    headBtns.setOpaque(false);
+    Theme.PillButton recMenuBtn = new Theme.PillButton("Record\u2026", Theme.PillButton.Style.OUTLINE)
+        .compact().withIcon(Theme.Icon.RECORD);
+    recMenuBtn.setToolTipText("Record this channel: the programme on now, a length, or a time of your own");
+    recMenuBtn.addActionListener(e -> showRecordMenu(c, recMenuBtn, job -> {}));
+    headBtns.add(recMenuBtn);
+    headBtns.add(watchBtn);
+    head.add(headBtns, BorderLayout.EAST);
     body.add(head, BorderLayout.NORTH);
 
     JPanel col = new Theme.ScrollColumn();
@@ -2551,18 +2720,18 @@ final class LiveTv {
         Recorder.Job j = liveRecordings.get(c.key());
         return j != null && j.active();
       }
-      @Override public void toggle() {
+      @Override public void toggle(Component anchor, Runnable changed) {
         Recorder.Job j = liveRecordings.get(c.key());
         if (j != null && j.active()) {
           j.cancel();
           setStatus("Stopped recording \u201C" + j.title + "\u201D", false);
+          changed.run();
           return;
         }
-        long now2 = System.currentTimeMillis();
-        XmltvEpg.NowNext nn = epgGuide.isEmpty() ? null : epgGuide.nowNext(c.tvgId(), c.tvgName(), c.name(), now2);
-        long stop = nn != null && nn.now() != null ? nn.now().stopMs() + 120_000 : now2 + 2 * 3_600_000L;
-        String title = c.name() + (nn != null && nn.now() != null ? " - " + nn.now().title() : "");
-        liveRecordings.put(c.key(), record(c, title, now2, stop, null));
+        showRecordMenu(c, anchor, job -> {
+          if (job.startAtMs <= System.currentTimeMillis() + 60_000) liveRecordings.put(c.key(), job);
+          changed.run();
+        });
       }
     };
     PlayerOverlay.ChannelGuide guide = new PlayerOverlay.ChannelGuide(guideItems, index,

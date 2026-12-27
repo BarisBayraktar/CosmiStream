@@ -134,8 +134,8 @@ final class PlayerOverlay extends JPanel {
   /** Live TV recording of the channel playing (the Record button); null when it can't be recorded. */
   interface Recording {
     boolean active();
-    /** Starts recording, or stops the one running. */
-    void toggle();
+    /** Stops the recording running, or offers how long to record (a menu at {@code anchor}); then {@code changed}. */
+    void toggle(java.awt.Component anchor, Runnable changed);
   }
 
   /**
@@ -2528,12 +2528,11 @@ final class PlayerOverlay extends JPanel {
       if (rec != null) {
         Theme.PillButton recBtn = new Theme.PillButton(rec.active() ? "Recording" : "Record", Theme.PillButton.Style.GLASS)
             .compact().withIcon(Theme.Icon.RECORD);
-        recBtn.setToolTipText("Record this channel until the programme on now ends (Videos/CosmiStream/Recordings)");
-        recBtn.addActionListener(e -> {
-          rec.toggle();
+        recBtn.setToolTipText(rec.active() ? "Stop recording" : "Record this channel (Videos/CosmiStream/Recordings)");
+        recBtn.addActionListener(e -> rec.toggle(recBtn, () -> {
           recBtn.setText(rec.active() ? "Recording" : "Record");
-          recBtn.setToolTipText(rec.active() ? "Stop recording" : "Record this channel until the programme on now ends");
-        });
+          recBtn.setToolTipText(rec.active() ? "Stop recording" : "Record this channel (Videos/CosmiStream/Recordings)");
+        }));
         streamActions.add(nf(recBtn));
       }
     }

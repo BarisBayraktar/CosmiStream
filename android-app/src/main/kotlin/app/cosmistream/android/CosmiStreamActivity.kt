@@ -18370,6 +18370,27 @@ class CosmiStreamActivity : AppCompatActivity() {
         val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 20)
         val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
         var dialog: AlertDialog? = null
+        // Recording options (phones / tablets): the programme on now, a length, a time of one's own, the list.
+        if (recordingAvailable()) {
+            val recRow = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = interactiveBg(surfaceColor(), 12, outlineColor())
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                addView(View(this@CosmiStreamActivity).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(Color.rgb(0xE5, 0x39, 0x35))
+                    }
+                }, lp(dp(14), dp(14)) { marginEnd = dp(10) })
+                addView(text(AppI18n.t("Record…"), 15f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
+                addView(text(AppI18n.t("Recordings"), 13.5f, accentColor(), tfBold).apply {
+                    setPadding(dp(12), dp(4), 0, dp(4))
+                    clickable(this) { dialog?.dismiss(); openRecordingsDialog() }
+                })
+            }
+            clickable(recRow) { showRecordOptions(ch) }
+            col.addView(recRow, lp(MATCH, WRAP) { bottomMargin = dp(12) })
+        }
         // Catch-up: programmes that already aired, when the provider keeps an archive (newest first).
         val catchup = Catchup.of(ch.url)
         if (catchup != null && onCatchup != null) {
@@ -18666,6 +18687,91 @@ class CosmiStreamActivity : AppCompatActivity() {
             else AppI18n.t("Recording") + ": " + title)
     }
 
+    /**
+     * How long to record [ch]: the programme on now and the next one (with a guide), 30 min / 1 h / 2 h, until
+     * stopped (at most 6 h), or a time and length of one's own (Schedule…).
+     */
+    private fun showRecordOptions(ch: Channel) {
+        val now = System.currentTimeMillis()
+        val nn = if (liveEpgGuide.isEmpty) null else liveEpgGuide.nowNext(ch.tvgId, ch.tvgName, ch.name, now)
+        val fmt = android.text.format.DateFormat.getTimeFormat(this)
+        fun hm(ms: Long) = fmt.format(java.util.Date(ms))
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        nn?.now?.let { p ->
+            labels += "${AppI18n.t("This programme")}: ${p.title} (${AppI18n.t("until")} ${hm(p.stopMs)})"
+            actions += { recordChannel(ch, "${ch.name} - ${p.title}", System.currentTimeMillis(), p.stopMs + 120_000, null) }
+        }
+        nn?.next?.let { p ->
+            labels += "${AppI18n.t("Next")}: ${p.title} (${hm(p.startMs)}–${hm(p.stopMs)})"
+            actions += { recordChannel(ch, "${ch.name} - ${p.title}", maxOf(System.currentTimeMillis(), p.startMs - 60_000), p.stopMs + 120_000, null) }
+        }
+        for (min in listOf(30, 60, 120)) {
+            labels += if (min < 60) "$min ${AppI18n.t("minutes")}" else "${min / 60} ${AppI18n.t(if (min == 60) "hour" else "hours")}"
+            actions += { val t = System.currentTimeMillis(); recordChannel(ch, "${ch.name} ${hm(t)}", t, t + min * 60_000L, null) }
+        }
+        labels += AppI18n.t("Until I stop it (at most 6 hours)")
+        actions += { val t = System.currentTimeMillis(); recordChannel(ch, "${ch.name} ${hm(t)}", t, t + 6 * 3_600_000L, null) }
+        labels += AppI18n.t("Schedule…")
+        actions += { scheduleRecording(ch) }
+        labels += AppI18n.t("Recordings")
+        actions += { openRecordingsDialog() }
+        AlertDialog.Builder(this)
+            .setTitle("${AppI18n.t("Record")} · ${ch.name}")
+            .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** A timer of one's own: a start time (today, or tomorrow when it has passed), then a length. */
+    private fun scheduleRecording(ch: Channel) {
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MINUTE, 30 - get(java.util.Calendar.MINUTE) % 30) }
+        android.app.TimePickerDialog(this, { _, hour, minute ->
+            val start = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                if (timeInMillis < System.currentTimeMillis() - 60_000) add(java.util.Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis
+            val lengths = listOf(30, 60, 90, 120, 180, 240)
+            AlertDialog.Builder(this)
+                .setTitle(AppI18n.t("Length"))
+                .setItems(lengths.map { if (it < 60) "$it ${AppI18n.t("minutes")}" else if (it % 60 == 0) "${it / 60} ${AppI18n.t(if (it == 60) "hour" else "hours")}" else "${it / 60} h ${it % 60} min" }.toTypedArray()) { _, which ->
+                    val fmt = android.text.format.DateFormat.getTimeFormat(this)
+                    recordChannel(ch, "${ch.name} ${fmt.format(java.util.Date(start))}", maxOf(start, System.currentTimeMillis()),
+                        start + lengths[which] * 60_000L, null)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
+            android.text.format.DateFormat.is24HourFormat(this)).show()
+    }
+
+    /** A recording finished in an earlier session: its name, size and where it plays from. */
+    private data class SavedRecording(val name: String, val bytes: Long, val uri: String, val modified: Long)
+
+    /** Recordings saved earlier: Movies/CosmiStream (Android 10+) and the app's own folder; newest first. */
+    private fun savedRecordings(): List<SavedRecording> {
+        val out = ArrayList<SavedRecording>()
+        val pattern = Regex(""".+ \d{4}-\d{2}-\d{2} \d{2}-\d{2}( \(\d+\))?\.(ts|mp4)$""", RegexOption.IGNORE_CASE)
+        recordingsFolder().listFiles()?.filter { it.isFile && pattern.matches(it.name) }?.forEach {
+            out += SavedRecording(it.name, it.length(), android.net.Uri.fromFile(it).toString(), it.lastModified())
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching {
+            val col = android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            contentResolver.query(col, arrayOf(android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                android.provider.MediaStore.MediaColumns.SIZE, android.provider.MediaStore.MediaColumns.DATE_MODIFIED),
+                "${android.provider.MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf(android.os.Environment.DIRECTORY_MOVIES + "/CosmiStream%"),
+                null)?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(1) ?: continue
+                    if (!pattern.matches(name)) continue
+                    out += SavedRecording(name, c.getLong(2), android.content.ContentUris.withAppendedId(col, c.getLong(0)).toString(), c.getLong(3) * 1000)
+                }
+            }
+        }
+        return out.sortedByDescending { it.modified }
+    }
+
     /** This session's recordings: state, Stop / Cancel, Play when done. */
     private fun openRecordingsDialog() {
         val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
@@ -18673,8 +18779,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val timeFmt = android.text.format.DateFormat.getTimeFormat(this)
         fun fill() {
             col.removeAllViews()
-            if (Recorder.jobs.isEmpty()) {
-                col.addView(text(AppI18n.t("Nothing recorded yet. In a channel's schedule, use Record on the programme on now or one coming up, or Save on a catch-up programme."),
+            val saved = savedRecordings()
+            if (Recorder.jobs.isEmpty() && saved.isEmpty()) {
+                col.addView(text(AppI18n.t("Nothing recorded yet. In a channel's schedule, use Record… (the programme on now, a length, or Schedule…), or Save on a catch-up programme."),
                     14f, mutedColor(), tfRegular))
             }
             for (j in Recorder.jobs.reversed()) {
@@ -18717,6 +18824,28 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
                 applyTvFocusScale(row, 1.02f)
+                col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
+            }
+            // Recordings from earlier sessions.
+            val inJobs = Recorder.jobs.mapNotNull { j -> j.uri ?: j.file?.let { android.net.Uri.fromFile(it).toString() } }.toSet()
+            val older = saved.filter { it.uri !in inJobs }
+            if (older.isNotEmpty()) col.addView(text(AppI18n.t("Saved recordings"), 14.5f, textColor(), tfBold).apply { setPadding(0, dp(12), 0, dp(8)) })
+            for (r in older) {
+                val title = r.name.replace(Regex("""\.(ts|mp4)$""", RegexOption.IGNORE_CASE), "")
+                val row = hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = interactiveBg(surfaceColor(), 12, outlineColor())
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    addView(vbox().apply {
+                        addView(text(title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                        addView(text("${r.bytes / (1024 * 1024)} MB", 12.5f, mutedColor(), tfRegular))
+                    }, lp(0, WRAP) { weight = 1f })
+                    addView(text(AppI18n.t("Play"), 13.5f, accentColor(), tfBold).apply { setPadding(dp(10), 0, 0, 0) })
+                }
+                clickable(row) {
+                    dialog?.dismiss()
+                    openPlayer(title, AppI18n.t("Recording"), r.uri, null) { renderShell() }
+                }
                 col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
             }
             col.addView(text(AppI18n.t("Saved to") + " " + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Movies/CosmiStream"
