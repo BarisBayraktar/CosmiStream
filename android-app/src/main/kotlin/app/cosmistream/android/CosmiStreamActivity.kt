@@ -730,6 +730,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         deepLinkNotice = parseMediaDeepLink(intent?.data)
         val detailsLink = DetailsLink.parse(intent?.data?.toString())
         val traktCallback = intent?.data?.toString()?.takeIf { savedInstanceState == null && TraktPkce.isCallback(it) }
+        val animeCallback = intent?.data?.toString()?.takeIf { savedInstanceState == null && AnimeTracking.isCallback(it) }
         ReleaseNotifications.onAppStart(this)
         traktOnAppStart()
         notifierPrefs.registerOnSharedPreferenceChangeListener(notifierPrefsListener)
@@ -787,6 +788,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         detailsLink?.let { openDetailsLink(it) }
         external?.let { handleExternalIntent(it) }
         traktCallback?.let { traktHandleCallback(it); intent.data = null }
+        animeCallback?.let { animeHandleCallback(it); intent.data = null }
         playYouTubeFromIntent(intent)
 
         if (prefs.getBoolean("update_auto", true)) {
@@ -811,6 +813,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         DetailsLink.parse(intent.data?.toString())?.let { openDetailsLink(it) }
         if (traktHandleCallback(intent.data?.toString())) intent.data = null
+        if (animeHandleCallback(intent.data?.toString())) intent.data = null
         if (isExternalIntent(intent)) handleExternalIntent(intent)
     }
 
@@ -22744,6 +22747,29 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else "Watched history & watchlist sync using your personal MDBList API key",
                 R.drawable.ic_star, trailing = chevron()) { showMdblistDialog() }
         ), hasIcons = true))
+        // Anime: AniList and MyAnimeList list progress (AnimeTracking.kt).
+        body.addView(groupLabel("Anime"))
+        fun animeRow(service: String, connected: Boolean, user: String, signIn: () -> String, disconnect: () -> Unit) =
+            row(service,
+                if (connected) (if (user.isNotEmpty()) "Connected as $user  ·  episodes you finish update your list"
+                    else "Connected  ·  episodes you finish update your list")
+                else "Anime you watch (80 % or more of an episode) moves your $service progress on",
+                R.drawable.ic_sync, trailing = chevron()) {
+                if (connected) {
+                    AlertDialog.Builder(this)
+                        .setTitle(service)
+                        .setMessage(AppI18n.t("Disconnect") + "?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Disconnect") { _, _ -> disconnect(); renderShell() }
+                        .show()
+                } else showAnimeSignIn(service, signIn())
+            }
+        body.addView(group(listOf(
+            animeRow("AniList", AnimeTracking.anilistConnected(ctx), AnimeTracking.get(ctx, "anilist.user"),
+                { AnimeTracking.anilistSignInUrl() }) { AnimeTracking.disconnectAnilist(ctx) },
+            animeRow("MyAnimeList", AnimeTracking.malConnected(ctx), AnimeTracking.get(ctx, "mal.user"),
+                { AnimeTracking.malSignInUrl(ctx) }) { AnimeTracking.disconnectMal(ctx) }
+        ), hasIcons = true))
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -22995,6 +23021,62 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** cosmistream://trakt/callback?code=…&state=… from the browser. Returns true when it was one. */
+    /** cosmistream://anilist#access_token=… / cosmistream://mal?code=… from the browser (or pasted). True when it was one. */
+    private fun animeHandleCallback(uri: String?): Boolean {
+        if (!AnimeTracking.isCallback(uri)) return false
+        val app = applicationContext
+        runNet {
+            val r = runCatching { AnimeTracking.handleCallback(app, uri!!) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                Toast.makeText(this, r.getOrNull()?.let { AppI18n.t(it) } ?: (r.exceptionOrNull()?.message ?: "Sign-in failed"),
+                    Toast.LENGTH_LONG).show()
+                activeTab = Tab.SETTINGS
+                settingsPage = PAGE_TRACKERS
+                renderShell()
+            }
+        }
+        return true
+    }
+
+    /**
+     * AniList / MyAnimeList sign-in: the service's page in this device's browser, which comes back with a
+     * cosmistream:// link. A TV without a browser gets a QR code of the page and a field for the address the browser
+     * tried to open.
+     */
+    private fun showAnimeSignIn(service: String, url: String) {
+        val hasBrowser = traktHasBrowser()
+        if (hasBrowser) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        val col = vbox().apply { setPadding(dp(20), dp(12), dp(20), dp(6)) }
+        col.addView(text(if (hasBrowser)
+            "Approve CosmiStream on the $service page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done."
+        else "This device has no web browser. Install one (for example from the Play Store), or open this page on another device:",
+            14f, textColor(), tfRegular).apply { setLineSpacing(0f, 1.15f) })
+        if (!hasBrowser) traktQrBitmap(url)?.let { bmp ->
+            col.addView(ImageView(this).apply { setImageBitmap(bmp) }, lp(dp(220), dp(220)) { topMargin = dp(12); gravity = Gravity.CENTER_HORIZONTAL })
+        }
+        col.addView(text("If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:",
+            12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val field = EditText(this).apply {
+            setSingleLine()
+            hint = "cosmistream://…"
+            setTextColor(textColor())
+            setHintTextColor(mutedColor())
+            background = rounded(Color.TRANSPARENT, 8, outlineColor(), 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        col.addView(field, lp(MATCH, WRAP))
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("$service sign-in"))
+            .setView(ScrollView(this).apply { addView(col) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Done") { _, _ ->
+                val link = field.text.toString().trim()
+                if (AnimeTracking.isCallback(link)) animeHandleCallback(link)
+            }
+            .show()
+    }
+
     private fun traktHandleCallback(uri: String?): Boolean {
         if (!TraktPkce.isCallback(uri)) return false
         activeTab = Tab.SETTINGS
@@ -23516,6 +23598,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             scrobbling = false
             Trakt.scrobble(this@CosmiStreamActivity, "stop", r, progress())
             Trackers.scrobbleAll(this@CosmiStreamActivity, "stop", r, progress())
+            // AniList / MyAnimeList: an anime episode watched to 80 % moves the list's progress on.
+            if (AnimeTracking.anyConnected(this@CosmiStreamActivity)) {
+                val app = applicationContext
+                val pct = progress()
+                Thread { runCatching { AnimeTracking.onStop(app, r, pct) } }.apply { isDaemon = true }.start()
+            }
         }
     }
 
