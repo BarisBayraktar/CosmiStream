@@ -641,6 +641,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var jfFormUser = ""
     private var jfFormPassword = ""
     private var jfFormBusy = false
+    /** Settings → Jellyfin shows the sign-in form while connected, for another server. */
+    private var jfAddingServer = false
     private var jfFormRequest = 0
 
     private var topInset = 0
@@ -8406,9 +8408,58 @@ class CosmiStreamActivity : AppCompatActivity() {
             jfBaseClient().withSession(JellyfinSession(server, userId, token,
                 jfPrefs.getString("user_name", null).orEmpty(), jfPrefs.getString("server_name", null).orEmpty()))
         } else null
+        // Sign-ins from before the server list: the current one becomes its first entry.
+        jellyfin?.session?.let { cur -> if (jfSavedSessions().isEmpty()) jfRemember(cur) }
+    }
+
+    // ---- several servers: every sign-in is kept; one is the current server --------------------------------------
+
+    private fun jfKey(s: JellyfinSession) = s.server.trimEnd('/').lowercase() + "|" + s.userId
+
+    /** Every server signed in to on this device (the current one included). */
+    private fun jfSavedSessions(): List<JellyfinSession> {
+        val arr = runCatching { org.json.JSONArray(jfPrefs.getString("saved", "[]")) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val server = o.optString("server"); val userId = o.optString("user_id"); val token = o.optString("token")
+            if (server.isBlank() || userId.isBlank() || token.isBlank()) null
+            else JellyfinSession(server, userId, token, o.optString("user_name"), o.optString("server_name"))
+        }
+    }
+
+    private fun jfWriteSaved(list: List<JellyfinSession>) {
+        val arr = org.json.JSONArray()
+        for (s in list) arr.put(org.json.JSONObject().put("server", s.server).put("user_id", s.userId).put("token", s.token)
+            .put("user_name", s.userName).put("server_name", s.serverName))
+        jfPrefs.edit().putString("saved", arr.toString()).apply()
+    }
+
+    private fun jfRemember(s: JellyfinSession) {
+        jfWriteSaved(listOf(s) + jfSavedSessions().filter { jfKey(it) != jfKey(s) })
+    }
+
+    private fun jfForget(s: JellyfinSession) {
+        jfWriteSaved(jfSavedSessions().filter { jfKey(it) != jfKey(s) })
+    }
+
+    /** Drops what was loaded from the previous server (rows, libraries, searches). */
+    private fun jfClearCaches() {
+        jfResetHome()
+        jfLibCache = null
+        jfGridCaches.clear()
+        jfSearchCache.clear()
+        jfSearchErrors.clear()
+    }
+
+    /** Makes a saved server the current one (its saved sign-in; no password needed). */
+    private fun jfSwitchTo(s: JellyfinSession) {
+        jfAuthExpired = false
+        jfClearCaches()
+        jfSaveSession(s)
     }
 
     private fun jfSaveSession(s: JellyfinSession) {
+        jfRemember(s)
         jfPrefs.edit()
             .putString("server", s.server)
             .putString("user_id", s.userId)
@@ -8425,11 +8476,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val old = jellyfin
         jellyfin = null
         jfPrefs.edit().remove("server").remove("user_id").remove("token").remove("user_name").remove("server_name").apply()
-        jfResetHome()
-        jfLibCache = null
-        jfGridCaches.clear()
-        jfSearchCache.clear()
-        jfSearchErrors.clear()
+        old?.session?.let { jfForget(it) }
+        jfClearCaches()
         // Revoke the token on the server too; failures don't matter (it's forgotten locally either way).
         if (old != null) jfReport { old.logout() }
     }
@@ -10547,7 +10595,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             status.visibility = if (msg.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
 
-        if (c != null && s != null) {
+        if (c != null && s != null && !jfAddingServer) {
             body.addView(groupLabel("Connected"))
             val testRow = row("Test connection", "Check that the server is reachable and the sign-in still works", R.drawable.ic_sync) {}
             body.addView(group(listOf(
@@ -10583,6 +10631,34 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
             }
+            // Other servers signed in to on this device: switch without a password, or remove.
+            val others = jfSavedSessions().filter { jfKey(it) != jfKey(s) }
+            body.addView(groupLabel("Other servers"))
+            val otherRows = others.map { o ->
+                row(o.serverName.ifBlank { o.server }, "${o.userName.ifBlank { AppI18n.t("Media server user") }} · ${o.server}",
+                    R.drawable.ic_globe, trailing = chevron()) {
+                    val name = o.serverName.ifBlank { o.server }
+                    AlertDialog.Builder(this)
+                        .setTitle(name)
+                        .setItems(arrayOf(AppI18n.t("Switch to this server"), AppI18n.t("Remove from this device"))) { _, which ->
+                            if (which == 0) {
+                                jfSwitchTo(o)
+                                Toast.makeText(this, AppI18n.t("Switched to") + " " + name, Toast.LENGTH_SHORT).show()
+                            } else {
+                                jfForget(o)
+                                jfReport { runCatching { jfBaseClient().withSession(o).logout() } }
+                            }
+                            renderShell()
+                        }
+                        .show()
+                }
+            }
+            body.addView(group(otherRows + row("Add another server", "Sign in to one more Jellyfin, Emby or Silo server; switch between them here",
+                R.drawable.ic_add) {
+                jfAddingServer = true
+                jfFormUrl = ""; jfFormUser = ""; jfFormPassword = ""
+                renderShell()
+            }, hasIcons = true))
             body.addView(text("Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.",
                 14f, mutedColor(), tfRegular).apply {
                 setPadding(dp(24), dp(16), dp(24), 0)
@@ -10591,7 +10667,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
 
-        body.addView(groupLabel("Connect to your server"))
+        body.addView(groupLabel(if (jfAddingServer && c != null) "Add another server" else "Connect to your server"))
         val form = vbox().apply { setPadding(dp(18), dp(4), dp(18), 0) }
         val urlField = jfField("Server address (http://192.168.1.10:8096 or https://host/emby)", jfFormUrl,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_NEXT) { jfFormUrl = it }
@@ -10609,6 +10685,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val testPill = pill("Test connection", primary = false) {}
         buttons.addView(connectPill)
         buttons.addView(testPill, lp(WRAP, WRAP) { marginStart = dp(10) })
+        if (jfAddingServer && c != null) {
+            buttons.addView(pill("Cancel", primary = false) { jfAddingServer = false; renderShell() }, lp(WRAP, WRAP) { marginStart = dp(10) })
+        }
         body.addView(buttons)
         body.addView(status)
         body.addView(text("Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. " +
@@ -10678,6 +10757,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     jfFormBusy = false
                     r.onSuccess { session ->
                         jfFormPassword = ""
+                        jfAddingServer = false
+                        jfAuthExpired = false
+                        jfClearCaches()
                         jfSaveSession(session)
                         Toast.makeText(this, "Connected to ${session.serverName.ifBlank { "Jellyfin" }} as ${session.userName}", Toast.LENGTH_SHORT).show()
                         if (onJellyfinPage()) renderShell()
