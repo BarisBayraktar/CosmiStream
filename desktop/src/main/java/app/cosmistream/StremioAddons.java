@@ -234,6 +234,109 @@ final class StremioAddons {
     return new Addon(url, id, name, version, desc == null ? "" : desc, types, resources, streamTypes, idPrefixes, catalogs, body);
   }
 
+  /** A title an add-on's list entry points at (an IMDb id). */
+  record ListEntry(String id, String type, String title, int year, String poster) {}
+
+  /** An add-on's own details for one of its entries that is a list of titles (e.g. Based On's "Books"). */
+  record AddonList(String name, String description, List<ListEntry> entries) {}
+
+  private static final java.util.regex.Pattern LIST_TARGET = java.util.regex.Pattern.compile("stremio:///detail/(movie|series)/(tt\\d+)");
+  private static final java.util.regex.Pattern ID_TARGET = java.util.regex.Pattern.compile("(movie|series)[:/](tt\\d+)");
+  private static final java.util.regex.Pattern ANY_IMDB = java.util.regex.Pattern.compile("tt\\d{5,}");
+  private static final java.util.regex.Pattern TITLE_YEAR = java.util.regex.Pattern.compile("\\s*\\((\\d{4})\\)\\s*$");
+
+  /**
+   * Asks the installed add-ons whose manifest names {@code id}'s prefix for the {@code meta} resource for their
+   * details, and returns them when they are a list of titles: {@code videos} whose entries open another title (an
+   * inline stream's {@code stremio:///detail/<type>/<tt…>} link, or an IMDb id inside the entry id). Null otherwise.
+   */
+  static AddonList fetchAddonList(List<Addon> addons, String type, String id) {
+    for (Addon a : addons) {
+      if (!servesMeta(a, type, id)) continue;
+      String url = a.baseUrl() + "/meta/" + URLEncoder.encode(type, StandardCharsets.UTF_8) + "/"
+          + URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20") + ".json";
+      try {
+        Map<String, Object> root = Json.obj(Json.parse(fetchText(url), MAX_BYTES));
+        AddonList list = root == null ? null : parseAddonList(Json.obj(root.get("meta")));
+        if (list != null) return list;
+      } catch (IOException | Json.ParseException ignored) {
+        // Try the next add-on.
+      }
+    }
+    return null;
+  }
+
+  private static boolean servesMeta(Addon a, String type, String id) {
+    Map<String, Object> m;
+    try {
+      m = Json.obj(Json.parse(a.rawJson(), MAX_BYTES));
+    } catch (Json.ParseException e) {
+      return false;
+    }
+    List<Object> res = m == null ? null : Json.arr(m.get("resources"));
+    if (res == null) return false;
+    for (Object r : res) {
+      if ("meta".equals(r)) return prefixesMatch(Json.arr(m.get("idPrefixes")), id);
+      Map<String, Object> ro = Json.obj(r);
+      if (ro == null || !"meta".equals(Json.str(ro, "name"))) continue;
+      List<Object> types = Json.arr(ro.get("types"));
+      if (types != null && !types.contains(type)) continue;
+      List<Object> pre = Json.arr(ro.get("idPrefixes"));
+      if (prefixesMatch(pre != null ? pre : Json.arr(m.get("idPrefixes")), id)) return true;
+    }
+    return false;
+  }
+
+  /** Only an add-on that names the id's prefix owns it (one without prefixes would be asked about every id). */
+  private static boolean prefixesMatch(List<Object> prefixes, String id) {
+    if (prefixes == null) return false;
+    for (Object p : prefixes) if (p instanceof String s && !s.isEmpty() && id.startsWith(s)) return true;
+    return false;
+  }
+
+  static AddonList parseAddonList(Map<String, Object> meta) {
+    if (meta == null) return null;
+    List<Object> videos = Json.arr(meta.get("videos"));
+    if (videos == null) return null;
+    List<ListEntry> out = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (Object o : videos) {
+      Map<String, Object> v = Json.obj(o);
+      if (v == null) continue;
+      String type = null, imdb = null;
+      List<Object> ss = Json.arr(v.get("streams"));
+      if (ss != null) for (Object so : ss) {
+        Map<String, Object> s = Json.obj(so);
+        String ext = s == null ? null : Json.str(s, "externalUrl");
+        java.util.regex.Matcher mt = ext == null ? null : LIST_TARGET.matcher(ext);
+        if (mt != null && mt.find()) { type = mt.group(1); imdb = mt.group(2); break; }
+      }
+      String vid = nz(Json.str(v, "id"));
+      if (imdb == null) {
+        java.util.regex.Matcher mt = ID_TARGET.matcher(vid);
+        if (mt.find()) { type = mt.group(1); imdb = mt.group(2); }
+      }
+      if (imdb == null) {
+        java.util.regex.Matcher mt = ANY_IMDB.matcher(vid);
+        if (mt.find()) { type = "movie"; imdb = mt.group(); }
+      }
+      if (imdb == null || !seen.add(imdb)) continue;
+      String title = nz(Json.str(v, "title"));
+      if (title.isBlank()) title = nz(Json.str(v, "name"));
+      int year = 0;
+      java.util.regex.Matcher ym = TITLE_YEAR.matcher(title);
+      if (ym.find()) {
+        year = Integer.parseInt(ym.group(1));
+        title = title.substring(0, ym.start());
+      }
+      String thumb = Json.str(v, "thumbnail");
+      out.add(new ListEntry(imdb, type, title.isBlank() ? imdb : title.trim(), year,
+          thumb != null && thumb.startsWith("https://") ? thumb : null));
+    }
+    if (out.isEmpty()) return null;
+    return new AddonList(nz(Json.str(meta, "name")), nz(Json.str(meta, "description")), out);
+  }
+
   /** Fetches a catalog page from an add-on ({@code /catalog/<type>/<id>.json}) and converts metas to cards. */
   static List<MediaCatalog.MediaCard> fetchCatalog(Addon addon, CatalogDef cat) throws IOException {
     String url = addon.baseUrl() + "/catalog/" + URLEncoder.encode(cat.type(), StandardCharsets.UTF_8).replace("+", "%20")

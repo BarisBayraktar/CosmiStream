@@ -6117,7 +6117,46 @@ public final class CosmiStream {
       col.add(syn);
     }
     col.add(Box.createVerticalStrut(28));
-    col.add(detailsActions(item, season, selectedEpisode, isSeries, playFirstStream));
+    JComponent actions = detailsActions(item, season, selectedEpisode, isSeries, playFirstStream);
+    col.add(actions);
+
+    // ---- an add-on entry that is a list of titles (Based On's "Books"…): its own meta, as a poster grid
+    JPanel listBlock = asyncBlock();
+    col.add(listBlock);
+    if (!item.id().startsWith("tt") && !item.id().startsWith("site:") && !stremioAddons.isEmpty()) {
+      List<StremioAddons.Addon> addons = new ArrayList<>(stremioAddons);
+      String listType = isSeries ? "series" : "movie";
+      Thread t = new Thread(() -> {
+        StremioAddons.AddonList list = StremioAddons.fetchAddonList(addons, listType, item.id());
+        if (list == null) return;
+        SwingUtilities.invokeLater(() -> {
+          if (gen != detailsGen) return;
+          actions.setVisible(false);
+          listBlock.add(Box.createVerticalStrut(36));
+          listBlock.add(detailsHeading("Titles  \u00B7  " + list.entries().size()));
+          JPanel grid = new JPanel(new GridLayout(0, 6, Theme.s(16), Theme.s(18)));
+          grid.setOpaque(false);
+          grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+          for (StremioAddons.ListEntry e : list.entries()) {
+            MediaCatalog.MediaCard card = MediaCatalog.KNOWN.get(e.id());
+            if (card == null) {
+              if (e.poster() != null) MediaCatalog.POSTERS.putIfAbsent(e.id(), e.poster());
+              int h = e.id().hashCode();
+              card = new MediaCatalog.MediaCard(e.id(), e.title(), "series".equals(e.type()) ? "Series" : "Movie", e.year(),
+                  "", "HD", "", "", "", null, null, null, 0.0,
+                  java.awt.Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f),
+                  java.awt.Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f), null);
+            }
+            grid.add(posterCard(card));
+          }
+          listBlock.add(grid);
+          listBlock.revalidate();
+          listBlock.repaint();
+        });
+      }, "cosmistream-addon-list");
+      t.setDaemon(true);
+      t.start();
+    }
 
     // ---- seasons + episodes
     if (isSeries) {
