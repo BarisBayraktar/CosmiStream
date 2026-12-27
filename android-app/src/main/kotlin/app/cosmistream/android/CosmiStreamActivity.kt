@@ -17839,8 +17839,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             modeChipsHost.addView(filterChip("Stalker portal", Stalker.parse(savedUrl) != null) {
                 openStalkerDialog(savedUrl, refresh, refreshIfLive)
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
-            modeChipsHost.addView(filterChip("Recordings", Recorder.hasActive()) { openRecordingsDialog() }
-                .also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
+            if (recordingAvailable()) {
+                modeChipsHost.addView(filterChip("Recordings", Recorder.hasActive()) { openRecordingsDialog() }
+                    .also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH))
+            }
         }
         val modeScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -18341,7 +18343,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         addView(text(AppI18n.t(if (airing) "From the start" else "Watch"), 13.5f, accentColor(), tfBold).apply {
                             setPadding(dp(10), 0, 0, 0)
                         })
-                        if (!airing) {
+                        if (!airing && recordingAvailable()) {
                             val save = text(AppI18n.t("Save"), 13.5f, textColor(), tfBold).apply {
                                 setPadding(dp(12), dp(6), dp(12), dp(6))
                                 background = interactiveBg(Color.TRANSPARENT, 10, outlineColor())
@@ -18379,14 +18381,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val hdr = XmltvEpg.formatTimeRange(p) +
                         (if (airing) " · ON NOW (${p.progressPercent(nowMs)}%)" else "") +
                         (if (p.category.isNotBlank()) " · ${p.category}" else "")
-                    addView(text(hdr, 11.5f, if (airing) accentColor() else mutedColor(), tfBold))
+                    addView(text(hdr, 11.5f, if (airing) textColor() else mutedColor(), tfBold))
                     val fullTitle = if (p.subTitle.isNotBlank()) "${p.title} — ${p.subTitle}" else p.title
                     addView(text(fullTitle, 14.5f, textColor(), tfBold).apply { setPadding(0, dp(2), 0, 0) })
                     if (p.desc.isNotBlank()) {
                         addView(text(p.desc, 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, 0) })
                     }
-                    if (p.stopMs > nowMs) {
-                        val rec = text(AppI18n.t(if (airing) "Record" else "Record when it starts"), 13f, accentColor(), tfBold).apply {
+                    if (p.stopMs > nowMs && recordingAvailable()) {
+                        val rec = text(AppI18n.t(if (airing) "Record" else "Record when it starts"), 13f,
+                            if (airing) textColor() else accentColor(), tfBold).apply {
                             setPadding(dp(12), dp(6), dp(12), dp(6))
                             background = interactiveBg(Color.TRANSPARENT, 10, outlineColor())
                         }
@@ -18559,6 +18562,36 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun recordingsFolder() = File(Downloads.baseDir(this), "Recordings")
 
+    /**
+     * Live TV recording is phone / tablet only: on TV boxes it made scrolling stutter (H618-class emulator, 8 Mbit/s
+     * HLS: 16 % janky frames and 57 ms at the 95th percentile, against 7-8 % and 22-27 ms without).
+     */
+    private fun recordingAvailable(): Boolean = !isAndroidTv()
+
+    /** A finished recording goes to the shared Movies/CosmiStream folder (Android 10+), where gallery apps see it. */
+    private fun publishRecording(job: Recorder.Job) {
+        val f = job.file ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !f.exists()) return
+        val cr = contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (f.name.endsWith(".mp4")) "video/mp4" else "video/mp2t")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/CosmiStream")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            cr.insert(android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+        }.getOrNull() ?: return
+        try {
+            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out, 256 * 1024) } } ?: throw java.io.IOException("no output")
+            cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            f.delete()
+            job.uri = uri.toString()
+        } catch (e: Exception) {
+            runCatching { cr.delete(uri, null, null) }
+        }
+    }
+
     /** Records channel [ch] (or [fixedUrl], a catch-up address) from [startAt] to [stopAt], in the background. */
     private fun recordChannel(ch: Channel, title: String, startAt: Long, stopAt: Long, fixedUrl: String?) {
         val headers = HashMap<String, String>()
@@ -18567,6 +18600,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         Recorder.start(title, {
             fixedUrl ?: if (Stalker.isPlaceholder(ch.url)) Stalker.resolve(ch.url) else ch.url
         }, headers, recordingsFolder(), startAt, stopAt) { job ->
+            if (job.state == Recorder.State.DONE || job.state == Recorder.State.CANCELLED) publishRecording(job)
             mainHandler.post {
                 if (isDestroyed) return@post
                 when (job.state) {
@@ -18604,7 +18638,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 val action = when {
                     j.active -> if (j.state == Recorder.State.WAITING) "Cancel" else "Stop"
-                    j.file != null -> "Play"
+                    j.uri != null || j.file != null -> "Play"
                     else -> ""
                 }
                 val row = hbox().apply {
@@ -18619,8 +18653,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 clickable(row) {
                     val f = j.file
+                    val u = j.uri
                     when {
                         j.active -> { j.cancel(); fill() }
+                        u != null -> {
+                            dialog?.dismiss()
+                            openPlayer(j.title, AppI18n.t("Recording"), u, null) { renderShell() }
+                        }
                         f != null && f.exists() -> {
                             dialog?.dismiss()
                             openPlayer(j.title, AppI18n.t("Recording"), android.net.Uri.fromFile(f).toString(), null) { renderShell() }
@@ -18630,7 +18669,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 applyTvFocusScale(row, 1.02f)
                 col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
             }
-            col.addView(text(AppI18n.t("Saved to") + " " + recordingsFolder().absolutePath, 11.5f, mutedColor(), tfRegular)
+            col.addView(text(AppI18n.t("Saved to") + " " + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Movies/CosmiStream"
+                else recordingsFolder().absolutePath, 11.5f, mutedColor(), tfRegular)
                 .apply { setPadding(0, dp(8), 0, 0) })
         }
         fill()

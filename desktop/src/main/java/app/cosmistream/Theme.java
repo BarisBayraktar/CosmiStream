@@ -458,7 +458,7 @@ final class Theme {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
     LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
-    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO
+    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -626,6 +626,12 @@ final class Theme {
         g.draw(new Arc2D.Double(2, 13.6, 13.2, 11.4, 0, 180, Arc2D.OPEN));
         g.draw(new Ellipse2D.Double(13.4, 5.2, 5.6, 5.6));
         g.draw(new Arc2D.Double(13.2, 14.2, 8.8, 9.6, 0, 145, Arc2D.OPEN));
+      }
+      case RECORD -> {
+        // Record: a ring with a red dot, whatever the button's text colour.
+        g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+        g.setColor(new Color(0xE5, 0x39, 0x35));
+        g.fill(new Ellipse2D.Double(7.2, 7.2, 9.6, 9.6));
       }
       case RADIO -> {
         // A portable radio: body, speaker grille, tuning dial and antenna.

@@ -1428,7 +1428,7 @@ final class LiveTv {
           actions.setAlignmentX(Component.LEFT_ALIGNMENT);
           actions.setBorder(Theme.pad(8, 0, 0, 0));
           Theme.PillButton rec = new Theme.PillButton(airing ? "Record" : "Record when it starts",
-              Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.DOWNLOAD);
+              Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.RECORD);
           rec.addActionListener(e -> {
             record(c, c.name() + " - " + p.title(), Math.max(System.currentTimeMillis(), p.startMs() - 60_000), p.stopMs() + 120_000, null);
             rec.setText(airing ? "Recording" : "Scheduled");

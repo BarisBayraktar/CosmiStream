@@ -31,6 +31,8 @@ internal object Recorder {
         @Volatile var file: File? = null
         @Volatile var error: String? = null
         @Volatile var mp4 = false
+        /** Where the finished file was moved (a content:// address in Movies/CosmiStream), else null. */
+        @Volatile var uri: String? = null
         @Volatile internal var thread: Thread? = null
         val active get() = state == State.WAITING || state == State.RECORDING
         fun cancel() {

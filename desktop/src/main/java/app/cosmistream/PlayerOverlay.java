@@ -2526,13 +2526,12 @@ final class PlayerOverlay extends JPanel {
       streamActions.add(nf(channelsBtn));
       Recording rec = ctx.channelGuide().recording();
       if (rec != null) {
-        Theme.PillButton recBtn = new Theme.PillButton(rec.active() ? "\u25CF  Recording" : "Record", Theme.PillButton.Style.GLASS)
-            .compact();
-        if (!rec.active()) recBtn.withIcon(Theme.Icon.DOWNLOAD);
+        Theme.PillButton recBtn = new Theme.PillButton(rec.active() ? "Recording" : "Record", Theme.PillButton.Style.GLASS)
+            .compact().withIcon(Theme.Icon.RECORD);
         recBtn.setToolTipText("Record this channel until the programme on now ends (Videos/CosmiStream/Recordings)");
         recBtn.addActionListener(e -> {
           rec.toggle();
-          recBtn.setText(rec.active() ? "\u25CF  Recording" : "Record");
+          recBtn.setText(rec.active() ? "Recording" : "Record");
           recBtn.setToolTipText(rec.active() ? "Stop recording" : "Record this channel until the programme on now ends");
         });
         streamActions.add(nf(recBtn));
