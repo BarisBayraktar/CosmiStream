@@ -1224,6 +1224,45 @@ final class JellyfinClient {
     return new Stored(deviceId, s);
   }
 
+  /** Every server signed in to on this device (the current one included), from {@link #saveServers}. */
+  static List<Session> loadServers(Path file) {
+    Properties p = new Properties();
+    List<Session> out = new ArrayList<>();
+    if (!Files.isRegularFile(file)) return out;
+    try (InputStream in = Files.newInputStream(file)) {
+      p.load(in);
+    } catch (IOException | IllegalArgumentException e) {
+      System.err.println("Jellyfin: couldn't read the saved servers (" + e.getClass().getSimpleName() + ")");
+      return out;
+    }
+    for (int i = 0; ; i++) {
+      String server = p.getProperty(i + ".server");
+      if (server == null) break;
+      String userId = p.getProperty(i + ".userId", "");
+      String token = p.getProperty(i + ".token", "");
+      if (server.isBlank() || userId.isBlank() || token.isBlank()) continue;
+      try {
+        out.add(new Session(normalizeServer(server), userId, token, p.getProperty(i + ".userName", ""), p.getProperty(i + ".serverName", "")));
+      } catch (JellyfinException ignored) {
+        // a malformed entry is skipped
+      }
+    }
+    return out;
+  }
+
+  static void saveServers(Path file, List<Session> list) throws IOException {
+    Properties p = new Properties();
+    for (int i = 0; i < list.size(); i++) {
+      Session s = list.get(i);
+      p.setProperty(i + ".server", s.server());
+      p.setProperty(i + ".userId", s.userId());
+      p.setProperty(i + ".token", s.token());
+      p.setProperty(i + ".userName", s.userName() == null ? "" : s.userName());
+      p.setProperty(i + ".serverName", s.serverName() == null ? "" : s.serverName());
+    }
+    storePrivate(file, p, "CosmiStream Jellyfin / Emby / Silo servers (contain access tokens; keep private)");
+  }
+
   /** Writes the state with rw------- permissions (temp file + atomic move, so no world-readable window). */
   static void save(Path file, Stored st) throws IOException {
     Properties p = new Properties();
@@ -1236,6 +1275,11 @@ final class JellyfinClient {
       p.setProperty("userName", s.userName() == null ? "" : s.userName());
       p.setProperty("serverName", s.serverName() == null ? "" : s.serverName());
     }
+    storePrivate(file, p, "CosmiStream Jellyfin account (contains an access token; keep private)");
+  }
+
+  /** Stores {@code p} with rw------- permissions (temp file + atomic move, so no world-readable window). */
+  private static void storePrivate(Path file, Properties p, String comment) throws IOException {
     Path dir = file.toAbsolutePath().getParent();
     Files.createDirectories(dir);
     Path tmp;
@@ -1247,7 +1291,7 @@ final class JellyfinClient {
     }
     try {
       try (OutputStream out = Files.newOutputStream(tmp)) {
-        p.store(out, "CosmiStream Jellyfin account (contains an access token; keep private)");
+        p.store(out, comment);
       }
       Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
       try {

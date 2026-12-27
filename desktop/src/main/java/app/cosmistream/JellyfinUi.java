@@ -38,6 +38,10 @@ final class JellyfinUi implements JellyfinPlayback.Host {
 
   private final CosmiStream app;
   private final Path configFile;
+  /** Every server signed in to on this device (jellyfin-servers.properties, owner-only); one is the current one. */
+  private final Path serversFile;
+  /** Settings shows the sign-in form while connected, for another server. */
+  private boolean addingServer;
   private final String deviceId;
   private volatile JellyfinClient client;
   private final ExecutorService io = Executors.newFixedThreadPool(4, r -> {
@@ -71,6 +75,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   JellyfinUi(CosmiStream app, Path configDir) {
     this.app = app;
     this.configFile = configDir.resolve("jellyfin.properties");
+    this.serversFile = configDir.resolve("jellyfin-servers.properties");
     JellyfinClient.Stored st = JellyfinClient.load(configFile);
     this.deviceId = st.deviceId();
     this.client = new JellyfinClient("CosmiStream", JellyfinClient.hostName(), deviceId, AutoUpdateClient.CURRENT_VERSION,
@@ -79,6 +84,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       persist(); // keep the generated device id stable
     }
     trustImages(st.session());
+    // Sign-ins from before the server list: the current one becomes its first entry.
+    if (st.session() != null && JellyfinClient.loadServers(serversFile).isEmpty()) remember(st.session());
     this.music = new JellyfinMusic(() -> client, io, null);
   }
 
@@ -100,6 +107,43 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     } catch (IOException e) {
       System.err.println("Jellyfin: couldn't save the account (" + e.getClass().getSimpleName() + ")");
     }
+  }
+
+  // ---- several servers -------------------------------------------------------------------------------------
+
+  private static String key(JellyfinClient.Session s) {
+    return s.server().replaceAll("/+$", "").toLowerCase(java.util.Locale.ROOT) + "|" + s.userId();
+  }
+
+  private List<JellyfinClient.Session> savedServers() { return JellyfinClient.loadServers(serversFile); }
+
+  private void writeServers(List<JellyfinClient.Session> list) {
+    try {
+      JellyfinClient.saveServers(serversFile, list);
+    } catch (IOException e) {
+      System.err.println("Jellyfin: couldn't save the server list (" + e.getClass().getSimpleName() + ")");
+    }
+  }
+
+  private void remember(JellyfinClient.Session s) {
+    List<JellyfinClient.Session> list = new ArrayList<>();
+    list.add(s);
+    for (JellyfinClient.Session o : savedServers()) if (!key(o).equals(key(s))) list.add(o);
+    writeServers(list);
+  }
+
+  private void forget(JellyfinClient.Session s) {
+    List<JellyfinClient.Session> list = new ArrayList<>();
+    for (JellyfinClient.Session o : savedServers()) if (!key(o).equals(key(s))) list.add(o);
+    writeServers(list);
+  }
+
+  /** Makes a saved server the current one (its saved sign-in; no password needed). */
+  private void switchTo(JellyfinClient.Session s) {
+    music.stop();
+    searchResults = List.of();
+    searchFor = "";
+    signedIn(s);
   }
 
   private static void trustImages(JellyfinClient.Session s) {
@@ -1712,7 +1756,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   void populateSettings(JPanel pane) {
     app.settingsPageHeader(pane, "Jellyfin / Emby / Silo", "Browse and play your own Jellyfin, Emby or Silo server (LAN or remote)");
     JellyfinClient.Session s = client.session();
-    if (s != null) {
+    if (s != null && !addingServer) {
       Theme.RoundedPanel card = app.settingsCard(pane, "Account");
       app.addRow(card, app.settingsRow("Server", serverLabel() + "  ·  " + s.server(),
           Theme.badge("Connected", Theme.alpha(Theme.EMERALD, 40), Theme.EMERALD, Theme.Icon.CHECK)));
@@ -1734,6 +1778,34 @@ final class JellyfinUi implements JellyfinPlayback.Host {
           libs.setForeground(Theme.DANGER);
         }
       });
+      // Other servers signed in to on this device: switch without a password, or remove.
+      Theme.RoundedPanel others = app.settingsCard(pane, "Other servers");
+      for (JellyfinClient.Session o : savedServers()) {
+        if (key(o).equals(key(s))) continue;
+        Theme.PillButton sw = new Theme.PillButton("Switch", Theme.PillButton.Style.OUTLINE).compact();
+        sw.addActionListener(e -> switchTo(o));
+        Theme.PillButton rm = new Theme.PillButton("Remove", Theme.PillButton.Style.DANGER).compact();
+        rm.addActionListener(e -> {
+          forget(o);
+          JellyfinClient gone = client.withSession(o);
+          io.execute(() -> {
+            try { gone.logout(); } catch (JellyfinClient.JellyfinException ignored) { /* forgotten locally either way */ }
+          });
+          app.jellyfinChanged();
+        });
+        JPanel bs = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        bs.setOpaque(false);
+        bs.add(sw);
+        bs.add(rm);
+        String name = o.serverName() == null || o.serverName().isBlank() ? o.server() : o.serverName();
+        app.addRow(others, app.settingsRow(name, (o.userName() == null || o.userName().isBlank() ? "" : o.userName() + "  ·  ") + o.server(), bs));
+      }
+      Theme.PillButton add = new Theme.PillButton("Add Server", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLUS);
+      add.addActionListener(e -> {
+        addingServer = true;
+        app.jellyfinChanged();
+      });
+      app.addRow(others, app.settingsRow("Add another server", "Sign in to one more Jellyfin, Emby or Silo server; switch between them here", add));
       Theme.RoundedPanel about = app.settingsCard(pane, "Privacy");
       app.addRow(about, app.settingsRow("Stored credentials",
           "Only the access token is saved (owner-only file in " + configFile.getParent() + "); the password is never stored",
@@ -1741,7 +1813,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       return;
     }
 
-    Theme.RoundedPanel card = app.settingsCard(pane, "Connect to a server");
+    Theme.RoundedPanel card = app.settingsCard(pane, addingServer && s != null ? "Add another server" : "Connect to a server");
     JTextField server = styledField(CosmiStream.placeholderField(""), "http://192.168.1.10:8096");
     JTextField user = styledField(CosmiStream.placeholderField(""), "Username");
     JPasswordField pw = new JPasswordField();
@@ -1758,6 +1830,14 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     buttons.setOpaque(false);
     buttons.add(test);
     buttons.add(signIn);
+    if (addingServer && s != null) {
+      Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+      cancel.addActionListener(e -> {
+        addingServer = false;
+        app.jellyfinChanged();
+      });
+      buttons.add(cancel);
+    }
     app.addRow(card, app.settingsRow("Status", status, buttons));
 
     test.addActionListener(e -> {
@@ -1816,6 +1896,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   }
 
   private void signedIn(JellyfinClient.Session s) {
+    addingServer = false;
+    remember(s);
     client = client.withSession(s);
     trustImages(s);
     persist();
@@ -1836,6 +1918,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         System.err.println("Jellyfin: sign-out on the server failed (" + e.getMessage() + "); forgetting the token anyway");
       }
     });
+    if (c.session() != null) forget(c.session());
     client = client.withSession(null);
     trustImages(null);
     persist();
