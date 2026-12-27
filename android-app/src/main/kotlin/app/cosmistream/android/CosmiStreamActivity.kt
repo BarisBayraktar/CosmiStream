@@ -6417,7 +6417,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     title = parsed.headline,
                                     sub = parsed.details,
                                     badges = parsed.badges,
-                                    onDownload = onDownload
+                                    onDownload0 = onDownload
                                 ) { startRow() }.apply { this.tag = parsed.provider }.also { c ->
                                     if (isTorrent) prefetchTorrentOnFocus(c, st)
                                 }
@@ -6488,7 +6488,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                         title = parsed.headline,
                                         sub = parsed.details,
                                         badges = parsed.badges,
-                                        onDownload = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
+                                        onDownload0 = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
                                     ) { startRow() }.apply { this.tag = parsed.provider }.also { c -> prefetchTorrentOnFocus(c, st) }
                                 }.apply { this.tag = parsed.provider }
                                 startRow = fallbackRow(st.infoHash ?: st.title, parsed.provider, card) { _ ->
@@ -6725,7 +6725,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                             quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
                                             title = l.name,
                                             sub = sub,
-                                            onDownload = if (!canDownload) null else { ->
+                                            onDownload0 = if (!canDownload) null else { ->
                                                 if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
                                                 else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
                                             }
@@ -8196,9 +8196,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         title: String,
         sub: String,
         badges: List<StreamBadge> = emptyList(),
-        onDownload: (() -> Unit)? = null,
+        onDownload0: (() -> Unit)? = null,
         onClick: () -> Unit
     ): View {
+        // No Download button on TV (downloads are phone / tablet only).
+        val onDownload = if (downloadsAvailable()) onDownload0 else null
         val card = hbox().apply {
             background = if (isAndroidTv()) popBg(surfaceColor(), 18) else interactiveBg(surfaceColor(), 18)
             setPadding(dp(14), dp(14), dp(14), dp(14))
@@ -9520,7 +9522,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (focus) circle.requestFocus()
             }
             // Original file of the movie / the episode the main button plays (GET /Items/{id}/Download).
-            val dlTarget = playTarget()?.takeIf { x -> x.isPlayable && x.mediaType != "Audio" }
+            val dlTarget = playTarget()?.takeIf { x -> x.isPlayable && x.mediaType != "Audio" && downloadsAvailable() }
             if (dlTarget != null) {
                 actionsRow.addView(roundAction(R.drawable.ic_download, "Download", false) {
                     val label = listOf(jfEpLabel(dlTarget), if (dlTarget.isEpisode) dlTarget.name else "").filter { x -> x.isNotBlank() }.joinToString(" · ")
@@ -11483,10 +11485,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 watchTogetherSummary()
             }
         ),
-        "This device" to listOf(
-            SettingsNavItem(PAGE_DOWNLOADS, R.drawable.ic_download, "folder torrents seeding wifi local files") {
-                downloadsSummary()
-            },
+        "This device" to listOfNotNull(
+            // On TV only while older downloads are still on the box (to play or delete them).
+            if (downloadsAvailable() || Downloads.list().isNotEmpty()) SettingsNavItem(PAGE_DOWNLOADS, R.drawable.ic_download,
+                "folder torrents seeding wifi local files") { downloadsSummary() } else null,
             SettingsNavItem(PAGE_NOTIFY, R.drawable.ic_notifications, "alerts release notifier unifiedpush push") {
                 notifySummary()
             },
@@ -14928,7 +14930,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val v = m.item
                         val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
                         box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", v.title,
-                            onDownload = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
+                            onDownload0 = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
                             playOfficialYouTube(v, item.title, subtitle, playItem, onBack)
                         })
                     }
@@ -18639,6 +18641,9 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private fun recordingAvailable(): Boolean = !isAndroidTv()
 
+    /** Downloads (streams, torrents, Jellyfin, YouTube) are phone / tablet only: the TV app has none. */
+    private fun downloadsAvailable(): Boolean = !isAndroidTv()
+
     /** A finished recording goes to the shared Movies/CosmiStream folder (Android 10+), where gallery apps see it. */
     private fun publishRecording(job: Recorder.Job) {
         val f = job.file ?: return
@@ -21971,7 +21976,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val actions = hbox().apply { setPadding(dp(20), dp(2), dp(20), dp(6)) }
         actions.addView(pill("Open file", primary = false) { pickVideoFile() }.apply { contentDescription = "Open a video file" })
         val active = Downloads.list().count { it.state.isActive }
-        actions.addView(pill(if (active > 0) "Downloads · $active" else "Downloads", primary = false) {
+        if (downloadsAvailable()) actions.addView(pill(if (active > 0) "Downloads · $active" else "Downloads", primary = false) {
             renderDownloads { renderShell() }
         }, lp(WRAP, WRAP) { marginStart = dp(10) })
         body.addView(HorizontalScrollView(this).apply {

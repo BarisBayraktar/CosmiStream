@@ -674,7 +674,8 @@ class YouTubeActivity : AppCompatActivity() {
         actions += (if (lib.isWatchLater(item.url)) "Remove from Watch later" else "Watch later") to {
             Toast.makeText(this, if (lib.toggleWatchLater(item)) "Saved to Watch later" else "Removed from Watch later", Toast.LENGTH_SHORT).show()
         }
-        actions += "Download…" to { YtDownloadDialog.show(this, item.title, item.uploader, "YouTube", item.url) }
+        // No downloads on TV (phone / tablet only).
+        if (!isTv()) actions += "Download…" to { YtDownloadDialog.show(this, item.title, item.uploader, "YouTube", item.url) }
         item.uploaderUrl?.let { u -> actions += "Go to channel" to { go { renderChannel(u, item.uploader) } } }
         actions += "Share" to { share(item.title, item.url) }
         if (isTv()) {
@@ -1355,11 +1356,9 @@ class YouTubeActivity : AppCompatActivity() {
             val on = lib.toggleWatchLater(item)
             ((later as TextView)).text = if (on) "✓ Watch later" else "Watch later"
         }
-        val actions = mutableListOf(
-            later,
-            chip("Download", false) { YtDownloadDialog.show(this, v.title, v.uploader, "YouTube", v.url) },
-            chip("Share", false) { share(v.title, v.url) }
-        )
+        val actions = mutableListOf(later)
+        if (!isTv()) actions += chip("Download", false) { YtDownloadDialog.show(this, v.title, v.uploader, "YouTube", v.url) }
+        actions += chip("Share", false) { share(v.title, v.url) }
         if (v.chapters.isNotEmpty()) actions += chip("Chapters (${v.chapters.size})", false) { showChapters(v) }
         details.addView(chipRow(actions))
         // Description with clickable timestamps.
