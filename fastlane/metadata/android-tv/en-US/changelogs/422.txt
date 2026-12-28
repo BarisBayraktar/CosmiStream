@@ -1,0 +1,3 @@
+- Desktop only: video shows again in the native Wayland player on KDE Plasma (Flatpak and AppImage)
+- Desktop only: the process is listed as CosmiStream in task managers
+- Android and Android TV: no changes
