@@ -2,7 +2,7 @@ CosmiStream TV is the Android TV edition of CosmiStream, a GPLv3+ privacy-first 
 
 <b>Made for the TV</b>
 <ul>
-<li>Always the 10-foot layout: left rail (Home, Discover, Live TV, Library, Documentaries, Cartoons, Theater, Settings), D-pad focus rings, two-pane Settings, Android TV Home Screen channel &amp; Play Next</li>
+<li>Always the 10-foot layout: left rail (Home, Discover, Documentaries, Theater, Cartoons, Franchises, Live TV, Library, Settings), D-pad focus rings, two-pane Settings, Android TV Home Screen channel &amp; Play Next</li>
 <li>Light on weak boxes: 16-bit artwork, no banner animations, a larger memory budget; full-quality YouTube downloads (yt-dlp with FFmpeg)</li>
 <li>Native HDR: HDR10, HLG, Dolby Vision and HDR10+ play through the device's own decoders and switch the TV into HDR mode, including YouTube HDR videos</li>
 <li>Faster torrents on TV: a larger peer profile by default and Wi-Fi kept at full performance while a torrent streams</li>
@@ -12,8 +12,9 @@ CosmiStream TV is the Android TV edition of CosmiStream, a GPLv3+ privacy-first 
 <ul>
 <li>Stremio-compatible add-ons, CloudStream repositories &amp; <code>.cs3</code> plugins, Kodi add-ons, torrents streamed while downloading, your Jellyfin / Emby servers, local files and downloads</li>
 <li>Official full episodes and movies from verified YouTube channels, Odysee and OK.ru videos, plus a YouTube page without a Google account</li>
+<li><b>Franchises</b>: Star Trek, Star Wars, MCU, DC and more with their series, films, documentaries, featurettes and fan productions</li>
 <li>Live TV, Pluto TV, M3U playlists, Xtream Codes and Stalker / MAG portals, XMLTV guides and catch-up; internet radio</li>
-<li>Embedded mpv player with libVLC fallback, audio &amp; subtitle language preferences, online subtitles, skip intro/credits, Up Next, SponsorBlock, GLSL upscaling shaders and Watch Together</li>
+<li>Embedded mpv player with libVLC fallback, audio &amp; subtitle language preferences, online subtitles matched to the playing release and kept above the controls, skip intro/credits, Up Next, SponsorBlock, GLSL upscaling shaders and Watch Together</li>
 <li>Trakt, AniList, MyAnimeList and self-hosted trackers, 14 UI languages</li>
 </ul>
 
@@ -22,4 +23,4 @@ No ads, no analytics, no Google services. TLS verification enforced, UPnP off by
 
 CosmiStream does not bundle or curate any copyrighted media; what it plays comes from the sources you add.
 
-Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Marketplace catalogs, Trakt, AniList and MyAnimeList (only if you sign in), YouTube (via NewPipeExtractor), Odysee, OK.ru, subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.
+Network services used: Cinemeta / metahub (titles and artwork), Wikidata (franchises), the add-ons you install, Marketplace catalogs, Trakt, AniList and MyAnimeList (only if you sign in), YouTube (via NewPipeExtractor), Odysee, OK.ru, subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.

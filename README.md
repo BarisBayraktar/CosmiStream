@@ -116,6 +116,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - [Getting started](#getting-started)
 - [Desktop guide](#desktop-guide)
   - [Home, Discover, Library and Calendar](#home-discover-library-and-calendar)
+  - [Franchises (Evrenler)](#franchises-evrenler)
   - [Title pages and streams](#title-pages-and-streams)
   - [The player](#the-player)
   - [Live TV and IPTV](#live-tv-and-iptv)
@@ -145,9 +146,14 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   & repository ZIPs (with an in-app Kodi browser & Python runtime on desktop), torrents streamed while they
   download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV, Pluto TV and
   official full episodes from verified YouTube channels.
+- **Franchises (Evrenler):** Star Trek, Star Wars, the MCU, DC, the MonsterVerse, Middle-earth, Doctor Who and
+  more, each with its series, films, documentaries, **featurettes** and **fan productions** (Axanar, the
+  Roddenberry Archive and other fan films played straight from where their makers publish them), from Wikidata,
+  hand-checked lists and YouTube.
 - **A real player with GPU upscaling:** mpv embedded in the window on X11/XWayland or running natively on Wayland
   with fractional scaling, VRR and Wayland HDR (VLC as fallback, or any external player you choose), with track
-  selection, online subtitles, skip intro / recap / credits, Up Next, SponsorBlock, HDR handling, torrent peer
+  selection, online subtitles matched to the playing release (and lifted above the controls while they show),
+  skip intro / recap / credits, Up Next, SponsorBlock, HDR handling, torrent peer
   health, **18 GLSL upscaling & sharpening presets** (NVIDIA NIS, ArtCNN neural upscaling, Sony Reality Creation
   XR-style, AMD CAS, Anime4K v4, FSRCNNX) on both Desktop and Android, and an optional **VapourSynth / NVIDIA
   RTX VSR (`.vpy`)** filter hook on GNU/Linux.
@@ -157,8 +163,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   **MDBList**), **AniList / MyAnimeList** anime list progress; per-title watched badges and a release
   Calendar for followed series.
 - **10-foot Cinema TV UI (Android TV, Samsung / LG & PC):** cinema layout with a left icon rail on Android TV and
-  a top bar on Samsung / LG (**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**,
-  **Library**, **Settings**), a thin focus ring in the theme's accent colour with the focused poster popping like
+  a top bar on Samsung / LG (**Home**, **Discover**, **Documentaries**, **Theater**, **Cartoons**, **Franchises**
+  on Android TV, **Live TV**, **Library**, **Settings**), a thin focus ring in the theme's accent colour with the focused poster popping like
   the Android TV launcher's cards, full-bleed hero with live focus preview, Top 10 Today numbered row, clean 2-line
   card captions, animated torrent buffering, **Android TV Home Screen channels & Play Next sync** (a Live TV channel
   of your starred channels that plays live when focused), smooth remote / keyboard navigation on PC, and an instant
@@ -172,8 +178,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   backgrounds (astro & cinema, sci-fi, comic) tinted to your theme, 10 themes plus custom JSON themes,
   a custom theme-aware file picker on desktop and as an automatic fallback on Android / Android TV devices
   without a system file picker, interface zoom and text size, backup and restore.
-- **At home on the desktop:** a title bar drawn in the app's theme (Breeze-style: centred title, ∨ ∧ and a close
-  circle, rounded corners) on Windows, and optionally on GNU/Linux, BSD and GNU/Hurd; on macOS a themed title bar
+- **At home on the desktop:** a title bar drawn in the app's theme (Breeze-style: the app icon, ∨ ∧ and a close
+  circle, rounded corners; dialogs show their title centred) on Windows, and optionally on GNU/Linux, BSD and GNU/Hurd; on macOS a themed title bar
   with the native traffic lights. Menus (**File**, **Go**, **View**, **Help**) in the desktop's global menu: Plasma's
   panel on X11 and Wayland, Unity-style panels, and the macOS menu bar.
 - **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
@@ -419,6 +425,17 @@ which picks the APK of the app and processor it runs on; Samsung / LG TV updates
   It follows the series in your Library, your Continue watching titles and every series you have watched an
   episode of (for example through Trakt history).
 
+### Franchises (Evrenler)
+
+**Evrenler** in the side bar shows a card per franchise (its logo and art, with its counts of series and films).
+A franchise page has its summary, a link to its fan wiki (Memory Alpha, Wookieepedia, …) and rows of its
+**Series**, **Movies**, **Documentaries**, **Fan productions** and **Featurettes**, each with *See All*; Back
+from a title returns to the franchise page or the grid you came from. Titles come from Wikidata plus hand-checked
+lists (fan films, documentaries, the MonsterVerse films Wikidata files under their series, the Battlestar
+Galactica miniseries and webisodes). Productions without an IMDb page get rows of their own and play from where
+their makers publish them: **Axanar** (Internet Archive), the **Roddenberry Archive** and *Inside the Roddenberry
+Archive* (YouTube).
+
 ### Title pages and streams
 
 A title page shows the logo, year, runtime, age rating, IMDb rating, genres, synopsis and cast, plus seasons and
@@ -432,6 +449,14 @@ If you have uploaded Kodi add-on or repository ZIPs, they appear at the top of t
 **Kodi Add-ons** and open right inside CosmiStream (browse repositories, install plugins & Python dependencies,
 navigate folders, and play resolved streams directly in CosmiStream's built-in mpv player).
 **Mark watched**, the ⋯ menu and right-click give watched / unwatched, library and per-title metadata overrides.
+
+Below the trailers, **Featurettes** (*Özel videolar* in Turkish) collects the title's behind-the-scenes pieces,
+deleted scenes and bloopers in one row: TMDB's, a YouTube search, the extras files your stream add-ons return and,
+with torrent-index search on, the torrent indexes' extras releases (first in the row, on the title's backdrop). The
+matching is strict: the title's name must stand on its own in the video's name ("Star Trek: The Next Generation"
+is not "Star Trek"), a film's extras must name its year, and music loops, ads, trivia lists, clickbait, comics
+and releases under 10 MB are left out. Video-site sources follow the same care: when other films share a title
+(*Macbeth*, *Dune*), an upload has to name the year to count.
 
 ### The player
 
@@ -461,7 +486,13 @@ video by KWin, which is why Linux does it differently.
 - **Tracks:** subtitles (including Off), audio and video tracks with language, codec, channels and resolution;
   subtitle and audio delay; speed.
 - **Online subtitles:** from OpenSubtitles v3 and installed subtitle add-ons, in your preferred languages
-  (Settings → Subtitles), loaded automatically when the stream has none in your language.
+  (Settings → Subtitles), loaded automatically when the stream has none in your language. The search is told
+  which file plays (a torrent's file name and size, or the file name in a stream URL) and the subtitles made for
+  that release (its source, resolution, codec and group) come first; a downloaded file is also matched by its hash.
+  The file's own subtitle track in a preferred language is picked by itself.
+- **Subtitles above the controls:** while the player's controls cover the bottom of the picture, subtitles move up
+  above them, and back down when the controls hide (desktop and Android with mpv or ExoPlayer, and the TV app).
+- **Subtitle delay** (Z / X) is remembered for each title and file, and set again the next time it plays.
 - **Skip intro / recap / credits:** community timestamps from IntroDB, AniSkip (anime) and TheIntroDB, with an
   embedded-chapter fallback; each segment type can prompt, auto-skip or be off (Settings → Player).
 - **Up Next:** a countdown card for the next episode with *Play now* / *Cancel*.
@@ -478,7 +509,8 @@ video by KWin, which is why Linux does it differently.
 - **Which player:** Settings → Player → *Video player* chooses **Built-in (mpv)** (default, VLC fallback),
   **Built-in (VLC)** or an **External player** (mpv, [UMedia](https://umediaplayer.com/), VLC, Celluloid, Haruna or a custom command with `{url}` and
   `{title}`). The built-in players keep the controls, Trakt scrobbling, resume and Up Next; external players only
-  get the stream (mpv also receives the title, resume position, subtitles and auth headers). In the Flatpak the
+  get the stream (mpv also receives the title, resume position, subtitles, your subtitle look and languages, and
+  auth headers; VLC your subtitle languages). In the Flatpak the
   external player runs on the host.
 
 ### Live TV and IPTV
@@ -677,7 +709,7 @@ Watcharr, Custom Webhook, Letterboxd, Simkl, MDBList), Watch Together, automatic
 14 languages, a built-in Android file picker fallback on devices without a local system picker, profiles with
 built-in pictures, backups and **Sources** (Web Sources). Settings matches Desktop with search, grouped cards and
 a two-pane split on tablets and TV. Android TV uses a dedicated **cinema TV UI** (left rail with icons and labels for
-**Home**, **Discover**, **Documentaries**, **Cartoons**, **Theater**, **Live TV**, **Library** and **Settings**,
+**Home**, **Discover**, **Documentaries**, **Theater**, **Cartoons**, **Franchises**, **Live TV**, **Library** and **Settings**,
 Stremio-style double-contrast focus rings,
 full-bleed hero with live focus preview, Top 10 Today row, 16:9 Continue Watching cards with clean 2-line
 captions), publishes a **CosmiStream Home Screen channel** and **Play Next** ("Sıradakine geç") Continue Watching
@@ -752,7 +784,9 @@ device transfer, and tokens are stripped from log messages.
 
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
-TMDB / MDBList when you add their keys, TVmaze for season posters without a TMDB key (Settings → Metadata →
+TMDB / MDBList when you add their keys, Wikidata and Wikipedia (franchises, summaries), Wikimedia Commons (franchise
+logos), the Internet Archive, Odysee, PeerTube, BitChute and other video sites for video-site sources and fan
+productions, TVmaze for season posters without a TMDB key (Settings → Metadata →
 *Season Posters*), IntroDB / AniSkip / ani.zip / TheIntroDB for skip timestamps, Bitsearch / BT4G
 when torrent-index search is on, Trakt (ratings, comments and related titles; your account only
 if you sign in), any alternative watch trackers you connect (MediaTracker, Ryot, Yamtrack, Watcharr, Letterboxd

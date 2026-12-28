@@ -7,9 +7,10 @@ CosmiStream is a GPLv3+ privacy-first media center for Android 7.0+ and Android 
 <li>Play streams from Stremio-compatible add-ons (built-in Marketplace &amp; native <code>stremio://</code> links), <b>CloudStream repositories &amp; <code>.cs3</code> plugins</b> (natively with WebView Cloudflare solving and SNI bypass), torrents (streamed while downloading with animated buffering, configurable peer profiles &amp; cache limits), your own Jellyfin / Emby servers, local files and downloads</li>
 <li>Browse Stremio &amp; Kodi official add-ons in the Marketplace and upload local Kodi add-on or repository ZIP archives</li>
 <li>Official full episodes and movies from verified YouTube channels, plus a LibreTube-style YouTube page (no Google account)</li>
+<li><b>Franchises</b>: Star Trek, Star Wars, MCU, DC and more with their series, films, documentaries, featurettes and fan productions</li>
 <li>Live TV channels, Pluto TV, M3U/M3U8 playlists, <b>Xtream Codes</b> and <b>Stalker / MAG portals</b>, and streaming XMLTV EPG guides (URL or local file upload), with catch-up for programmes that already aired</li>
 <li><b>Recording</b>: the programme on now, the next one, a fixed duration or a schedule of your own; save catch-up programmes; a Recordings list</li>
-<li>Embedded mpv player (with automatic libVLC fallback, and bundled libVLC on Android 7.0/7.1) featuring audio &amp; subtitle tracks, online subtitles, skip intro/recap/credits, Up Next countdown, SponsorBlock, HDR policy, <b>18 GLSL upscaling shaders</b> (NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD CAS, Anime4K, FSRCNNX) and Watch Together (Syncplay)</li>
+<li>Embedded mpv player (with automatic libVLC fallback, and bundled libVLC on Android 7.0/7.1) featuring audio &amp; subtitle tracks, online subtitles matched to the playing release, skip intro/recap/credits, Up Next countdown, SponsorBlock, HDR policy, <b>18 GLSL upscaling shaders</b> (NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD CAS, Anime4K, FSRCNNX) and Watch Together (Syncplay)</li>
 </ul>
 
 <b>Trackers, Language &amp; Convenience</b>
@@ -25,4 +26,4 @@ No ads, no analytics, no Google services. Profiles, themes and portable backups 
 
 CosmiStream does not bundle or curate any copyrighted media; what it plays comes from the sources you add.
 
-Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Marketplace catalogs (stremio-addons.net, api.strem.io, mirrors.kodi.tv), Trakt (ratings, comments, related titles; your account only if you sign in), AniList and MyAnimeList (only if you sign in), any alternative trackers you configure, YouTube (via NewPipeExtractor), subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.
+Network services used: Cinemeta / metahub (titles and artwork), Wikidata (franchises), the add-ons you install, Marketplace catalogs (stremio-addons.net, api.strem.io, mirrors.kodi.tv), Trakt (ratings, comments, related titles; your account only if you sign in), AniList and MyAnimeList (only if you sign in), any alternative trackers you configure, YouTube (via NewPipeExtractor), subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.

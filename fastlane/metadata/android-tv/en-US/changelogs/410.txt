@@ -1,0 +1,6 @@
+- Franchises: Star Trek, Star Wars, MCU, DC, MonsterVerse and more, with series, films, documentaries and fan productions
+- Featurettes on every title: TMDB, YouTube, add-on and torrent extras, strictly matched
+- Subtitles move above the player controls; matched to the playing release; delay remembered
+- Video-site sources: shared titles must name the year; audiobooks and games dropped
+- Theater follows Documentaries in the menus
+- TV boxes: featurettes load as you scroll; no background stalls
