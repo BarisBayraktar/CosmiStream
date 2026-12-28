@@ -339,8 +339,10 @@ jobs:
             dist/*-windows-x86_64.msi
 
   macos:
-    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
-    if: github.server_url == 'https://github.com'
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow. A line
+    # "[skip macos]" in the commit message leaves the macOS builds out of that commit's runs (the release goes out
+    # without .dmg files; the line itself is kept out of the release notes).
+    if: github.server_url == 'https://github.com' && !contains(github.event.head_commit.message, '[skip macos]')
     needs: [linux]
     strategy:
       fail-fast: false # an Intel failure never holds back the Apple Silicon .dmg (and vice versa)
@@ -551,7 +553,7 @@ jobs:
           path: src
       - name: Write the release notes
         run: |
-          git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
+          git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):|^\[skip macos\]$' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
           cat release-notes.md
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
