@@ -439,6 +439,7 @@ public final class CosmiStream {
     SwingUtilities.invokeLater(() -> {
       Theme.applyGlobalDefaults();
       UiTranslator.install();
+      TextMenu.install(); // right-click Cut / Copy / Paste on every text field
       CosmiStream app = new CosmiStream();
       instance = app;
       app.start();
@@ -4634,7 +4635,7 @@ public final class CosmiStream {
       eyebrow.setText(previewOverride[0] != null ? "PREVIEW  \u00B7  " + shown.type().toUpperCase(Locale.ROOT)
           : "FEATURED  \u00B7  " + (heroIdx[0] + 1) + " / " + count);
       List<String> parts = new ArrayList<>();
-      if (shown.rating() != null && !shown.rating().isBlank()) parts.add("\u2605 " + shown.rating());
+      if (shown.rating() != null && !shown.rating().isBlank()) parts.add("\u2605 " + I18n.decimal(shown.rating().trim()));
       String g = genresOf(shown);
       if (!g.isBlank()) parts.add(g);
       parts.add(shown.type());
@@ -4909,14 +4910,14 @@ public final class CosmiStream {
   /** All genres known for a title ("Action, Adventure, Drama"). */
   private static String genresOf(MediaCatalog.MediaCard item) {
     List<String> g = MediaCatalog.GENRES.get(item.id());
-    if (g != null && !g.isEmpty()) return String.join(", ", g);
-    return item.genre() == null ? "" : item.genre();
+    if (g != null && !g.isEmpty()) return String.join(", ", I18n.genres(g));
+    return item.genre() == null ? "" : I18n.genreList(item.genre(), ", ");
   }
 
   /** Runtime as "155 min" (series: per episode). */
   private static String runtimeLabel(MediaCatalog.MediaCard item) {
     int m = durationMinutes(item.duration());
-    return m > 0 ? m + " min" : (item.duration() == null ? "" : item.duration());
+    return m > 0 ? I18n.runtime(m) : (item.duration() == null ? "" : item.duration());
   }
 
   private static final Map<BufferedImage, BufferedImage> SILHOUETTES = new java.util.WeakHashMap<>();
@@ -5207,7 +5208,7 @@ public final class CosmiStream {
     part.accept(item.year() > 0 ? String.valueOf(item.year()) : null, Theme.font(Font.BOLD, 19f));
     part.accept(runtimeLabel(item), Theme.font(Font.BOLD, 19f));
     if (item.rating() != null && !item.rating().isBlank()) {
-      part.accept(item.rating(), Theme.font(Font.BOLD, 16.5f));
+      part.accept(I18n.decimal(item.rating().trim()), Theme.font(Font.BOLD, 16.5f));
       meta.add(Box.createHorizontalStrut(10));
       meta.add(imdbBadge(11.5f));
     }
@@ -5246,6 +5247,11 @@ public final class CosmiStream {
     if (!item.synopsis().isBlank()) {
       left.add(syn);
       left.add(Box.createVerticalStrut(30));
+      // Same three lines, in the metadata / interface language once found (the hero may have moved on by then).
+      localizedPlot(item, "series".equalsIgnoreCase(item.type()), text -> {
+        if (!syn.isDisplayable() || syn.getParent() != left) return;
+        syn.setText(text);
+      });
     }
 
     JPanel actions = new JPanel();
@@ -5603,7 +5609,7 @@ public final class CosmiStream {
   /** Clean Stremio-style card metadata text: "7.5  •  2022  •  Drama, Mystery, Sci-Fi" (never trailing dots). */
   private String cardMetaText(MediaCatalog.MediaCard item, boolean rated) {
     List<String> parts = new ArrayList<>();
-    if (rated) parts.add(item.rating().trim());
+    if (rated) parts.add(I18n.decimal(item.rating().trim()));
     if (item.year() > 0) parts.add(String.valueOf(item.year()));
     String genres = genresOf(item);
     if (genres != null && !genres.isBlank()) parts.add(genres.trim());
@@ -5712,8 +5718,8 @@ public final class CosmiStream {
         int star = rated ? 16 : 0;
         String genresText = genresOf(item);
         String topMeta;
-        if (rated && item.year() > 0) topMeta = item.rating().trim() + "  \u2022  " + item.year();
-        else if (rated) topMeta = item.rating().trim();
+        if (rated && item.year() > 0) topMeta = I18n.decimal(item.rating().trim()) + "  \u2022  " + item.year();
+        else if (rated) topMeta = I18n.decimal(item.rating().trim());
         else if (item.year() > 0) topMeta = String.valueOf(item.year());
         else topMeta = "";
 
@@ -5916,7 +5922,8 @@ public final class CosmiStream {
           a2.setFont(Theme.font(Font.BOLD, 11f));
           FontMetrics fm = a2.getFontMetrics();
           int rh = Theme.s(22);
-          int rw = fm.stringWidth(item.rating()) + Theme.s(30);
+          String shownRating = I18n.decimal(item.rating().trim()); // 7,5 in Turkish
+          int rw = fm.stringWidth(shownRating) + Theme.s(30);
           int rx = (int) (ax + aw - rw - Theme.s(8));
           int ry = (int) (ay + Theme.s(8));
           a2.setColor(new Color(0, 0, 0, 160));
@@ -5924,7 +5931,7 @@ public final class CosmiStream {
           int is = Theme.s(12);
           Theme.drawIcon(a2, Theme.Icon.STAR, rx + Theme.s(7), ry + (rh - is) / 2.0, is, new Color(245, 197, 24));
           a2.setColor(Color.WHITE);
-          a2.drawString(item.rating(), rx + Theme.s(23), ry + (rh + fm.getAscent() - fm.getDescent()) / 2);
+          a2.drawString(shownRating, rx + Theme.s(23), ry + (rh + fm.getAscent() - fm.getDescent()) / 2);
         }
         if (watched) {
           a2.setColor(new Color(34, 197, 94, 240));
@@ -6080,7 +6087,7 @@ public final class CosmiStream {
       real.removeIf(s -> s == 0);
       if (!real.isEmpty()) meta.add(metaText(real.size() + (real.size() == 1 ? " Season" : " Seasons"), 18));
     } else if (item.duration() != null && !item.duration().isBlank()) {
-      meta.add(metaText(item.duration(), 18));
+      meta.add(metaText(I18n.runtime(item.duration()), 18));
     }
     JLabel cert = new JLabel();
     cert.setFont(Theme.font(Font.BOLD, 13.5f));
@@ -6105,15 +6112,17 @@ public final class CosmiStream {
         item.genre() == null || item.genre().isBlank() ? List.of() : List.of(item.genre()));
     if (!genres.isEmpty()) {
       col.add(Box.createVerticalStrut(12));
-      JLabel g = new JLabel(String.join("  •  ", genres));
+      JLabel g = new JLabel(String.join("  •  ", genres.size() == 1 ? List.of(I18n.genreList(genres.get(0), "  •  "))
+          : I18n.genres(genres)));
       g.setFont(Theme.font(Font.BOLD, 15f));
       g.setForeground(Theme.TEXT_MUTED);
       g.setAlignmentX(Component.LEFT_ALIGNMENT);
       col.add(g);
     }
+    JTextArea syn = null;
     if (item.synopsis() != null && !item.synopsis().isBlank()) {
       col.add(Box.createVerticalStrut(18));
-      JTextArea syn = new JTextArea(item.synopsis());
+      syn = new JTextArea(item.synopsis());
       syn.setEditable(false);
       syn.setFocusable(false);
       syn.setOpaque(false);
@@ -6245,6 +6254,16 @@ public final class CosmiStream {
 
     // A Documentaries / Cartoons title with no IMDb match ("site:" card): nothing to look up on Trakt, TMDB or RT.
     if (item.id().startsWith("site:")) return col;
+    // The catalog's plot summary is English: the metadata language's from TMDB (with a key), else the opening of the
+    // Wikipedia article in that language (as on Android).
+    JTextArea synopsisArea = syn;
+    if (synopsisArea != null) {
+      localizedPlot(item, show, text -> {
+        if (gen != detailsGen) return;
+        synopsisArea.setText(text);
+        synopsisArea.revalidate();
+      });
+    }
     Trakt.META_IO.execute(() -> {
       String c = trakt.certification(item.id(), show);
       SwingUtilities.invokeLater(() -> {
@@ -6827,7 +6846,8 @@ public final class CosmiStream {
     String still = thumbnailOf(item, ep.season(), ep.episode());
     String epKey = item.id() + ":" + ep.season() + ":" + ep.episode();
     // Settings → Metadata → Per-Episode Ratings.
-    String rating = Boolean.parseBoolean(prefs.getProperty("meta.episodeRatings", "true")) ? Cinemeta.EPISODE_RATING.get(epKey) : null;
+    String rawRating = Boolean.parseBoolean(prefs.getProperty("meta.episodeRatings", "true")) ? Cinemeta.EPISODE_RATING.get(epKey) : null;
+    String rating = rawRating == null ? null : I18n.decimal(rawRating.trim()); // 7,5 in Turkish
     boolean watched = ep.watched() || watchedIds.contains(epKey);
     double progress = watched ? 0.0 : episodeProgressFor(item.id(), ep.season(), ep.episode());
     boolean[] hov = {false};
@@ -7022,6 +7042,38 @@ public final class CosmiStream {
     c.addMouseListener(ma);
     c.addMouseMotionListener(ma);
     return c;
+  }
+
+  /**
+   * The plot in the metadata language (TMDB with a key, else the opening of the Wikipedia article), handed to
+   * {@code onLocal} on the EDT; nothing when there is none or the language is English. The catalog's plot is
+   * English. The metadata language is saved from the computer's language on first start, so with an English system
+   * and, say, a Turkish interface it stays "en-US": the plot then follows the interface language.
+   */
+  private void localizedPlot(MediaCatalog.MediaCard item, boolean series, java.util.function.Consumer<String> onLocal) {
+    if (item == null || item.id() == null || !item.id().startsWith("tt")) return;
+    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
+    String lang = MultiLangTitles.normalizeLang(metaLang).equals("en") && !I18n.isEnglish()
+        ? I18n.languageByCode(I18n.currentCode()).metadataTag() : metaLang;
+    String code = MultiLangTitles.normalizeLang(lang);
+    if (code.isEmpty() || code.equals("en")) return;
+    String key = tmdbKeyIfEnabled();
+    Trakt.META_IO.execute(() -> {
+      String local = TmdbClient.overview(key, lang, item.id(), series);
+      if (local == null) local = WikiSummaries.summary(item.id(), lang);
+      // Settings → Sync & Ratings → Translate Biographies & Plots (off by default): the English plot, translated.
+      if (local == null && translateOn() && WikiSummaries.looksEnglish(item.synopsis())) {
+        local = Translator.translate(item.synopsis(), code);
+      }
+      if (local == null) return;
+      String text = local;
+      SwingUtilities.invokeLater(() -> onLocal.accept(text));
+    });
+  }
+
+  /** Settings → Sync & Ratings → Translate Biographies & Plots (Google Translate; off by default). */
+  private boolean translateOn() {
+    return Boolean.parseBoolean(prefs.getProperty(Translator.PREF, "false"));
   }
 
   private String tmdbKeyIfEnabled() {
@@ -7567,8 +7619,10 @@ public final class CosmiStream {
 
     // Hero block (re-rendered once PersonInfo arrives)
     JPanel heroSlot = asyncBlock();
+    JPanel extrasSlot = asyncBlock(); // Known for + Personal details
     JPanel creditsSlot = asyncBlock();
     body.add(heroSlot);
+    body.add(extrasSlot);
     body.add(creditsSlot);
 
     Runnable renderInitial = () -> {
@@ -7605,6 +7659,24 @@ public final class CosmiStream {
       if (info == null) {
         info = trakt.personInfo(member);
       }
+      // Trakt's biography is English, and TMDB's is often English too (or none) in another language: the opening
+      // of the person's Wikipedia article in the metadata / interface language instead, when there is one.
+      String bioLang = MultiLangTitles.normalizeLang(metaLang).equals("en") && !I18n.isEnglish()
+          ? I18n.currentCode() : MultiLangTitles.normalizeLang(metaLang);
+      if (info != null && !bioLang.isEmpty() && !bioLang.equals("en")
+          && (info.biography() == null || info.biography().isBlank() || WikiSummaries.looksEnglish(info.biography()))) {
+        String local = WikiSummaries.summary(info.imdbId() != null && !info.imdbId().isBlank() ? info.imdbId() : member.imdbId(), bioLang);
+        // With translation on, a much fuller English biography is translated instead of a one-line article.
+        String english = info.biography() == null ? "" : info.biography().trim();
+        if (translateOn() && WikiSummaries.looksEnglish(english) && (local == null || english.length() > local.length() * 2)) {
+          String translated = Translator.translate(english, bioLang);
+          if (translated != null) local = translated;
+        }
+        if (local != null) {
+          info = new MediaCatalog.PersonInfo(info.name(), local, info.birthday(), info.deathday(), info.birthplace(),
+              info.knownFor(), info.photoUrl(), info.imdbId(), info.tmdbId(), info.traktSlug(), info.homepage(), info.credits());
+        }
+      }
       MediaCatalog.PersonInfo resolved = info;
       SwingUtilities.invokeLater(() -> {
         if (gen != personGen) return;
@@ -7616,9 +7688,164 @@ public final class CosmiStream {
           return;
         }
         populatePersonHero(heroSlot, linksWrap, resolved, false);
-        populatePersonCredits(creditsSlot, resolved, tmdbKey, () -> showPersonPage(member, back));
+        Runnable toPerson = () -> showPersonPage(member, back);
+        populatePersonCredits(creditsSlot, resolved, tmdbKey, toPerson);
+        loadPersonExtras(extrasSlot, linksWrap, resolved, tmdbKey, metaLang, () -> gen == personGen, toPerson);
       });
     });
+  }
+
+  /**
+   * Known for (the most-voted titles: TMDB with a key, else Trakt) and Personal details plus social links (Wikidata,
+   * labels in the metadata / interface language), loaded in the background under the hero.
+   */
+  private void loadPersonExtras(JPanel slot, JPanel linksWrap, MediaCatalog.PersonInfo info, String tmdbKey,
+                                String metaLang, java.util.function.BooleanSupplier current, Runnable toPerson) {
+    String lang = MultiLangTitles.normalizeLang(metaLang).equals("en") && !I18n.isEnglish()
+        ? I18n.currentCode() : MultiLangTitles.normalizeLang(metaLang);
+    Trakt.META_IO.execute(() -> {
+      List<MediaCatalog.PersonCredit> known = TmdbClient.usable(tmdbKey) && info.tmdbId() > 0
+          ? TmdbClient.knownFor(tmdbKey, metaLang, info.tmdbId(), 10) : List.of();
+      if (known.isEmpty()) {
+        String id = info.traktSlug() != null && !info.traktSlug().isBlank() ? info.traktSlug() : info.imdbId();
+        known = trakt.knownFor(id, 10);
+      }
+      PersonFacts.Facts facts = PersonFacts.lookup(info.imdbId(), lang);
+      List<MediaCatalog.PersonCredit> knownFor = known;
+      SwingUtilities.invokeLater(() -> {
+        if (!current.getAsBoolean()) return;
+        populatePersonExtras(slot, linksWrap, knownFor, facts, tmdbKey, toPerson);
+      });
+    });
+  }
+
+  private void populatePersonExtras(JPanel slot, JPanel linksWrap, List<MediaCatalog.PersonCredit> knownFor,
+                                    PersonFacts.Facts facts, String tmdbKey, Runnable toPerson) {
+    slot.removeAll();
+    if (!knownFor.isEmpty()) {
+      personReturn = toPerson;
+      slot.add(Box.createVerticalStrut(36));
+      JLabel heading = new JLabel(I18n.t("Known for"));
+      heading.setFont(Theme.font(Font.BOLD, 26f));
+      heading.setForeground(Theme.TEXT);
+      heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+      heading.setBorder(Theme.pad(0, 0, 14, 0));
+      slot.add(heading);
+      JPanel row = flushRow(14);
+      for (MediaCatalog.PersonCredit cr : knownFor) row.add(personCreditCard(cr, tmdbKey));
+      JPanel holder = new JPanel(new BorderLayout());
+      holder.setOpaque(false);
+      holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+      holder.add(fullWidth(horizontalScroller(row, 336)), BorderLayout.CENTER);
+      holder.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(342)));
+      slot.add(holder);
+    }
+    if (facts != null && !facts.isEmpty()) {
+      // Social profiles go next to the IMDb button.
+      for (Map.Entry<String, String> s : facts.socials().entrySet()) {
+        Theme.PillButton b = new Theme.PillButton(s.getKey(), Theme.PillButton.Style.GLASS).compact();
+        b.withIcon(Theme.Icon.EXTERNAL);
+        String url = s.getValue();
+        b.addActionListener(e -> AutoUpdateClient.openUrl(url));
+        linksWrap.add(b);
+      }
+      linksWrap.revalidate();
+      linksWrap.repaint();
+
+      List<String[]> rows = new ArrayList<>();
+      if (!facts.occupations().isEmpty()) rows.add(new String[]{"Occupation", String.join(", ", facts.occupations())});
+      if (!facts.birthName().isEmpty()) rows.add(new String[]{"Birth name", facts.birthName()});
+      if (!facts.citizenships().isEmpty()) rows.add(new String[]{"Citizenship", String.join(", ", facts.citizenships())});
+      if (!facts.height().isEmpty()) rows.add(new String[]{"Height", facts.height()});
+      if (!facts.spouses().isEmpty()) rows.add(new String[]{"Spouse", String.join(", ", facts.spouses())});
+      if (facts.awardCount() > 0 || facts.nominationCount() > 0) {
+        String count = facts.awardCount() + " " + I18n.t(facts.awardCount() == 1 ? "award" : "awards")
+            + (facts.nominationCount() > 0 ? " \u00B7 " + facts.nominationCount() + " "
+                + I18n.t(facts.nominationCount() == 1 ? "nomination" : "nominations") : "");
+        rows.add(new String[]{"Awards", count});
+      }
+      if (!rows.isEmpty()) {
+        slot.add(Box.createVerticalStrut(36));
+        JLabel heading = new JLabel(I18n.t("Personal details"));
+        heading.setFont(Theme.font(Font.BOLD, 26f));
+        heading.setForeground(Theme.TEXT);
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        heading.setBorder(Theme.pad(0, 0, 14, 0));
+        slot.add(heading);
+        JPanel grid = new JPanel(new GridBagLayout());
+        grid.setOpaque(false);
+        grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.anchor = GridBagConstraints.FIRST_LINE_START;
+        gc.insets = new Insets(0, 0, Theme.s(12), Theme.s(28));
+        for (int i = 0; i < rows.size(); i++) {
+          gc.gridy = i;
+          gc.gridx = 0;
+          gc.weightx = 0;
+          gc.fill = GridBagConstraints.NONE;
+          JLabel k = new JLabel(I18n.t(rows.get(i)[0]));
+          k.setFont(Theme.font(Font.BOLD, 14.5f));
+          k.setForeground(Theme.TEXT_MUTED);
+          grid.add(k, gc);
+          gc.gridx = 1;
+          gc.weightx = 1;
+          gc.fill = GridBagConstraints.HORIZONTAL;
+          boolean awardsRow = "Awards".equals(rows.get(i)[0]);
+          JTextArea v = new JTextArea(rows.get(i)[1]);
+          v.setEditable(false);
+          v.setFocusable(false); // no text cursor in read-only facts
+          v.setOpaque(false);
+          v.setLineWrap(true);
+          v.setWrapStyleWord(true);
+          v.setFont(Theme.font(Font.PLAIN, 14.5f));
+          v.setForeground(Theme.TEXT);
+          v.setBorder(null);
+          v.putClientProperty(UiTranslator.SKIP, true); // names and labels from Wikidata, already in the language
+          if (awardsRow && !facts.awards().isEmpty()) {
+            // The count, then the awards (the big ones first): all of them up to 10, else 8 and Show more.
+            List<String> aw = facts.awards();
+            boolean longList = aw.size() > 10;
+            boolean[] open = {!longList};
+            Runnable fill = () -> v.setText(facts.awardCount() + " " + I18n.t(facts.awardCount() == 1 ? "award" : "awards")
+                    + (facts.nominationCount() > 0 ? " \u00B7 " + facts.nominationCount() + " "
+                        + I18n.t(facts.nominationCount() == 1 ? "nomination" : "nominations") : "")
+                    + "\n" + String.join("\n", open[0] ? aw : aw.subList(0, 8)));
+            fill.run();
+            JPanel cell = new JPanel();
+            cell.setOpaque(false);
+            cell.setLayout(new BoxLayout(cell, BoxLayout.Y_AXIS));
+            v.setAlignmentX(Component.LEFT_ALIGNMENT);
+            cell.add(v);
+            if (longList) {
+              JButton more = new JButton(I18n.t("Show More"));
+              more.setFont(Theme.font(Font.BOLD, 13.5f));
+              more.setForeground(Theme.GOLD);
+              more.setContentAreaFilled(false);
+              more.setBorderPainted(false);
+              more.setFocusPainted(false);
+              more.setBorder(Theme.pad(6, 0, 2, 0));
+              more.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+              more.setAlignmentX(Component.LEFT_ALIGNMENT);
+              more.addActionListener(e -> {
+                open[0] = !open[0];
+                fill.run();
+                more.setText(I18n.t(open[0] ? "Show Less" : "Show More"));
+                slot.revalidate();
+                slot.repaint();
+              });
+              cell.add(more);
+            }
+            grid.add(cell, gc);
+            continue;
+          }
+          grid.add(v, gc);
+        }
+        grid.setMaximumSize(new Dimension(Theme.s(900), Integer.MAX_VALUE));
+        slot.add(grid);
+      }
+    }
+    slot.revalidate();
+    slot.repaint();
   }
 
   private void populatePersonHero(JPanel heroSlot, JPanel linksWrap, MediaCatalog.PersonInfo info, boolean loading) {
@@ -7688,13 +7915,14 @@ public final class CosmiStream {
 
     // Metadata chips: Known For, Born (+ age), Died, Birthplace
     List<String> facts = new ArrayList<>();
-    if (info.knownFor() != null && !info.knownFor().isBlank()) facts.add(info.knownFor());
+    // TMDB departments ("acting", "directing") are in genres.tsv too: "Oyunculuk" in Turkish.
+    if (info.knownFor() != null && !info.knownFor().isBlank()) facts.add(I18n.genre(info.knownFor()));
     if (info.birthday() != null && !info.birthday().isBlank()) {
       String ageStr = formatBirthFact(info.birthday(), info.deathday());
-      facts.add("Born " + ageStr);
+      facts.add(I18n.t("Born") + " " + ageStr);
     }
     if (info.deathday() != null && !info.deathday().isBlank()) {
-      facts.add("Died " + formatIsoDate(info.deathday()));
+      facts.add(I18n.t("Died") + " " + formatIsoDate(info.deathday()));
     }
     if (info.birthplace() != null && !info.birthplace().isBlank()) {
       facts.add(info.birthplace());
@@ -7766,7 +7994,13 @@ public final class CosmiStream {
                                      String tmdbKey, Runnable returnToPerson) {
     personReturn = returnToPerson;
     creditsSlot.removeAll();
-    List<MediaCatalog.PersonCredit> all = info.credits();
+    // Appearances as themselves and archive footage (documentaries, talk shows) after the real roles.
+    List<MediaCatalog.PersonCredit> all = info.credits() == null ? null : new ArrayList<>(info.credits());
+    if (all != null) {
+      java.util.regex.Pattern self = java.util.regex.Pattern.compile(
+          "(?i)\\b(self|himself|herself|themselves|archive footage|host|narrator)\\b");
+      all.sort(java.util.Comparator.comparing(c -> c.role() != null && self.matcher(c.role()).find()));
+    }
     if (all == null || all.isEmpty()) {
       creditsSlot.revalidate();
       creditsSlot.repaint();
@@ -7959,8 +8193,13 @@ public final class CosmiStream {
     if (iso == null || iso.length() < 10) return iso == null ? "" : iso;
     try {
       java.time.LocalDate d = java.time.LocalDate.parse(iso.substring(0, 10));
-      return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
-          + " " + d.getDayOfMonth() + ", " + d.getYear();
+      if (I18n.isEnglish()) {
+        return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
+            + " " + d.getDayOfMonth() + ", " + d.getYear();
+      }
+      // The app language's own short date: "13 Haz 1981" in Turkish, "13.06.1981" style where that's the norm.
+      return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+          .withLocale(Locale.forLanguageTag(I18n.languageByCode(I18n.currentCode()).metadataTag())).format(d);
     } catch (Exception ex) {
       return iso;
     }
@@ -8358,7 +8597,8 @@ public final class CosmiStream {
           synchronized (kodiSearching) { namesSnapshot = new ArrayList<>(kodiSearching.values()); }
           JLabel searching = new JLabel(!csSetup.isBlank() && !installedCloudStream.isEmpty()
               ? csSetup
-              : "Searching " + String.join(", ", namesSnapshot) + "\u2026");
+              // The word first: in Turkish "%s aranıyor…" put it after the names, where a long list cut it off.
+              : I18n.t("Searching:") + " " + String.join(", ", namesSnapshot) + "\u2026");
           searching.setFont(Theme.font(Font.PLAIN, 12.5f));
           searching.setForeground(Theme.GOLD);
           searching.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -8847,7 +9087,8 @@ public final class CosmiStream {
     name.setAlignmentX(Component.LEFT_ALIGNMENT);
     if (ytVerified) YouTubeUi.verified(name, true, 15); // official channel (drawn: fonts often lack U+2713)
     info.add(name);
-    RichLines desc = new RichLines(description, Theme.font(Font.PLAIN, 14f), Theme.blend(Theme.TEXT, Theme.BG, 0.30f));
+    // The add-on's own text ("💾 47.05 GB"): sizes with the app language's separator.
+    RichLines desc = new RichLines(I18n.sizesIn(description), Theme.font(Font.PLAIN, 14f), Theme.blend(Theme.TEXT, Theme.BG, 0.30f));
     if (!desc.isEmpty()) {
       info.add(Box.createVerticalStrut(7));
       info.add(desc);
@@ -11861,6 +12102,10 @@ public final class CosmiStream {
         prefToggle("meta.seasonPosters", "true")));
 
     Theme.RoundedPanel enrich = settingsCard(pane, "Enrichment");
+    addRow(enrich, settingsRow("Translate Biographies & Plots",
+        "Machine-translate English biographies and plot summaries into your language with Google Translate when no "
+            + "translated version exists. Off: nothing is sent to Google",
+        prefToggle(Translator.PREF, "false")));
     addRow(enrich, settingsRow("TMDB Enrichment", "Enrich add-on catalogs with TMDB translations, cast & ratings",
         prefToggle("meta.tmdbEnrich", "true")));
     Theme.PillButton trackersBtn = new Theme.PillButton("Open", Theme.PillButton.Style.OUTLINE).compact();
@@ -15985,7 +16230,7 @@ public final class CosmiStream {
     if (m.find()) {
       try { seeds = Integer.parseInt(m.group(1)); } catch (NumberFormatException ignored) {}
     }
-    String details = rest.length() > 0 ? rest.toString() : (st.isTorrent() ? "BitTorrent" : "Direct HTTP");
+    String details = rest.length() > 0 ? I18n.sizesIn(rest.toString()) : (st.isTorrent() ? "BitTorrent" : "Direct HTTP");
     return new MediaCatalog.StreamSource(st.addonName(), quality, headline, details, size, seeds,
         st.isTorrent() ? null : st.url());
   }

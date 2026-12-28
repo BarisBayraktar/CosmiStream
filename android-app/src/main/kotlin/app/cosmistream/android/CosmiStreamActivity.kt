@@ -4305,6 +4305,34 @@ class CosmiStreamActivity : AppCompatActivity() {
         mainHandler.postDelayed(r, if (liteMode) 700L else 200L)
     }
 
+    /**
+     * The hero's plot: the catalog's (English) at once, then the metadata language's (TMDB with a key, else the
+     * Wikipedia article's opening), as on the details page, which shares the cache.
+     */
+    /** Settings → Metadata → Translate biographies & plots (Google Translate; off by default): English text, translated. */
+    private fun translatedIfOn(text: String?, lang: String): String? =
+        if (prefs.getBoolean(Translator.PREF, false) && WikiSummaries.looksEnglish(text)) Translator.translate(text, lang) else null
+
+    private fun bindHeroSynopsis(v: HeroViews, item: ShowItem) {
+        val defaultMetaLang = AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
+        val lang = prefs.getString("meta_language", defaultMetaLang) ?: defaultMetaLang
+        val key = item.id + "|" + lang
+        v.synopsis.text = localizedSynopsis[key] ?: item.synopsis
+        if (item.synopsis.isBlank() || localizedSynopsis.containsKey(key) || !item.id.startsWith("tt")) return
+        if (MultiLangTitles.normalizeLang(lang).let { it.isEmpty() || it == "en" }) return
+        val tmdbKey = prefs.getString("meta_tmdb_api_key", "").orEmpty().trim()
+        val title = item.title
+        runNet {
+            val local = DetailsExtras.localizedOverview(tmdbKey, item.id, item.isSeries, lang, item.title, item.year)
+                ?: WikiSummaries.summary(item.id, lang)
+                ?: translatedIfOn(item.synopsis, lang)
+                ?: return@runNet
+            localizedSynopsis[key] = local
+            // The hero may have moved on to another title meanwhile.
+            runOnUiThread { if (v.title.text?.toString() == title) v.synopsis.text = local }
+        }
+    }
+
     private fun bindHeroItem(v: HeroViews, item: ShowItem, eyebrowText: String, showSegments: Boolean, animate: Boolean) {
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
@@ -4312,7 +4340,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.eyebrow.text = AppI18n.t(eyebrowText)
             v.title.text = item.title
             v.meta.text = metaLine(item)
-            v.synopsis.text = item.synopsis
+            bindHeroSynopsis(v, item)
             updateHeroLibraryButton(v, item)
             if (!showSegments) {
                 v.segments.visibility = View.INVISIBLE
@@ -4503,7 +4531,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.eyebrow.text = AppI18n.t("FEATURED  ·  ${idx + 1} / ${items.size}")
             v.title.text = item.title
             v.meta.text = metaLine(item)
-            v.synopsis.text = item.synopsis
+            bindHeroSynopsis(v, item)
             updateHeroLibraryButton(v, item)
             v.segments.removeAllViews()
             for (i in items.indices) {
@@ -7223,6 +7251,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     runNet {
                         val local = DetailsExtras.localizedOverview(tmdbKey, idSnap, seriesSnap, curLang, item.title, item.year)
                             ?: WikiSummaries.summary(idSnap, curLang)
+                            ?: translatedIfOn(item.synopsis, curLang)
                         if (local != null) {
                             localizedSynopsis[synKey] = local
                             runOnUiThread {
@@ -7567,8 +7596,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(0, topInset + dp(68), 0, dp(40) + bottomInset)
         }
         val heroHost = vbox()
+        val extrasHost = vbox() // Known for + Personal details
         val creditsHost = vbox()
         col.addView(heroHost)
+        col.addView(extrasHost)
         col.addView(creditsHost)
 
         val tmdbKey = prefs.getString("meta_tmdb_api_key", "").orEmpty().trim()
@@ -7676,9 +7707,152 @@ class CosmiStreamActivity : AppCompatActivity() {
             heroHost.addView(hero)
         }
 
+        /** A filmography / Known for poster card: poster, Movie / Series tag, title, year · role; opens the title. */
+        fun creditCard(cr: DetailsExtras.PersonCredit, cardW: Int, posterH: Int): View {
+                val card = vbox().apply {
+                    setPadding(dp(4), dp(4), dp(4), dp(6))
+                    background = interactiveBg(Color.TRANSPARENT, 14)
+                }
+                val (topHex, botHex) = artPalette(cr.imdbId ?: "tmdb:${cr.tmdbId}")
+                val posterFrame = FrameLayout(this).apply {
+                    clipToOutline = true
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, v.width, v.height, dpf(14f))
+                        }
+                    }
+                }
+                val art = ArtView(this).setArt(Color.parseColor(topHex), Color.parseColor(botHex), cr.title.hashCode())
+                bindArt(art, cr.posterUrl, cardW, posterH)
+                posterFrame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+                val typeTag = text(AppI18n.t(if (cr.series) "SERIES" else "MOVIE"), 9.5f, Color.WHITE, tfBold).apply {
+                    background = rounded(Color.argb(175, 0, 0, 0), 999)
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
+                }
+                posterFrame.addView(typeTag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(7), dp(7), 0, 0)
+                })
+                card.addView(posterFrame, lp(MATCH, posterH))
+                card.addView(text(cr.title, 13f, textColor(), tfBold).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(2), dp(7), dp(2), 0)
+                }, lp(MATCH, WRAP))
+                val sub = buildList {
+                    if (cr.year > 0) add(cr.year.toString())
+                    if (cr.role.isNotBlank()) add(cr.role)
+                }.joinToString(" · ")
+                if (sub.isNotBlank()) {
+                    card.addView(text(sub, 11.5f, mutedColor(), tfRegular).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(dp(2), dp(2), dp(2), 0)
+                    }, lp(MATCH, WRAP))
+                }
+                clickable(card) {
+                    val openWithId: (String) -> Unit = { imdb ->
+                        val existing = knownItems[imdb]
+                        val target = existing ?: ShowItem(
+                            id = imdb,
+                            title = cr.title,
+                            type = if (cr.series) "Series" else "Movie",
+                            year = cr.year,
+                            rating = "",
+                            genre = "",
+                            synopsis = "",
+                            poster = cr.posterUrl,
+                            background = "https://images.metahub.space/background/medium/$imdb/img",
+                            artTopHex = topHex,
+                            artBottomHex = botHex
+                        )
+                        openDetailsView(target)
+                    }
+                    if (cr.imdbId != null && cr.imdbId.startsWith("tt")) {
+                        openWithId(cr.imdbId)
+                    } else if (cr.tmdbId > 0L && tmdbKey.isNotBlank()) {
+                        runNet {
+                            val resolved = DetailsExtras.resolveImdbId(tmdbKey, cr.tmdbId, cr.series)
+                            if (resolved != null) runOnUiThread { if (screenTag == tag) openWithId(resolved) }
+                        }
+                    }
+                }
+                applyTvFocusScale(card, 1.05f)
+                return card
+        }
+
+        /** Known for (most-voted titles) and Personal details + social profiles (Wikidata, in the app language). */
+        fun renderExtras(knownFor: List<DetailsExtras.PersonCredit>, facts: PersonFacts.Facts?) {
+            extrasHost.removeAllViews()
+            if (knownFor.isNotEmpty()) {
+                extrasHost.addView(sectionTitle("Known for"))
+                val cardW = dp(if (tv) 134 else 118)
+                val posterH = (cardW * 1.5f).toInt()
+                val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
+                for (cr in knownFor) row.addView(creditCard(cr, cardW, posterH), lp(cardW, WRAP) { marginEnd = dp(8) })
+                extrasHost.addView(HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    addView(row)
+                }, lp(MATCH, WRAP))
+            }
+            if (facts == null || facts.isEmpty) return
+            val rows = buildList {
+                if (facts.occupations.isNotEmpty()) add("Occupation" to facts.occupations.joinToString(", "))
+                if (facts.birthName.isNotEmpty()) add("Birth name" to facts.birthName)
+                if (facts.citizenships.isNotEmpty()) add("Citizenship" to facts.citizenships.joinToString(", "))
+                if (facts.height.isNotEmpty()) add("Height" to facts.height)
+                if (facts.spouses.isNotEmpty()) add("Spouse" to facts.spouses.joinToString(", "))
+            }
+            val awardsHead = if (facts.awardCount > 0 || facts.nominationCount > 0) {
+                "${facts.awardCount} ${AppI18n.t(if (facts.awardCount == 1) "award" else "awards")}" +
+                    if (facts.nominationCount > 0) " · ${facts.nominationCount} ${AppI18n.t(if (facts.nominationCount == 1) "nomination" else "nominations")}" else ""
+            } else ""
+            if (rows.isEmpty() && awardsHead.isEmpty() && facts.socials.isEmpty()) return
+            extrasHost.addView(sectionTitle("Personal details"))
+            val padH = dp(if (tv) 44 else 20)
+            val box = vbox().apply { setPadding(padH, 0, padH, dp(6)) }
+            fun factRow(label: String, value: View) {
+                box.addView(text(AppI18n.t(label), 12.5f, mutedColor(), tfBold).apply { setPadding(0, dp(8), 0, dp(2)) })
+                box.addView(value)
+            }
+            for ((label, value) in rows) factRow(label, text(value, 14.5f, textColor(), tfRegular))
+            if (awardsHead.isNotEmpty()) {
+                // The count, then the awards (the big ones first): all up to 10, else 8 and Show more.
+                val aw = facts.awards
+                val long = aw.size > 10
+                var open = !long
+                val list = text("", 14.5f, textColor(), tfRegular)
+                fun fill() { list.text = (listOf(awardsHead) + if (open) aw else aw.take(8)).joinToString("\n") }
+                fill()
+                val cell = vbox().apply { addView(list) }
+                if (long) {
+                    val more = text(AppI18n.t("Show More"), 13.5f, highlightColor(), tfBold).apply { setPadding(0, dp(6), 0, dp(2)) }
+                    clickable(more) {
+                        open = !open
+                        fill()
+                        more.text = AppI18n.t(if (open) "Show Less" else "Show More")
+                    }
+                    cell.addView(more)
+                }
+                factRow("Awards", cell)
+            }
+            if (facts.socials.isNotEmpty()) {
+                val links = hbox().apply { setPadding(0, dp(12), 0, 0) }
+                for ((name, url) in facts.socials) {
+                    links.addView(pill(name, primary = false) { openUrl(url) }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+                }
+                box.addView(HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(links)
+                }, lp(MATCH, WRAP))
+            }
+            extrasHost.addView(box, lp(MATCH, WRAP))
+        }
+
         fun renderCredits(info: DetailsExtras.PersonInfo) {
             creditsHost.removeAllViews()
-            val all = info.credits
+            // Appearances as themselves and archive footage after the real roles.
+            val all = info.credits.sortedBy { DetailsExtras.isSelfRole(it.role) }
             if (all.isEmpty()) return
             val moviesCount = all.count { !it.series }
             val seriesCount = all.count { it.series }
@@ -7717,77 +7891,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
                 val cardW = dp(if (tv) 134 else 118)
                 val posterH = (cardW * 1.5f).toInt()
-                for (cr in filtered) {
-                    val card = vbox().apply {
-                        setPadding(dp(4), dp(4), dp(4), dp(6))
-                        background = interactiveBg(Color.TRANSPARENT, 14)
-                    }
-                    val (topHex, botHex) = artPalette(cr.imdbId ?: "tmdb:${cr.tmdbId}")
-                    val posterFrame = FrameLayout(this).apply {
-                        clipToOutline = true
-                        outlineProvider = object : android.view.ViewOutlineProvider() {
-                            override fun getOutline(v: View, outline: android.graphics.Outline) {
-                                outline.setRoundRect(0, 0, v.width, v.height, dpf(14f))
-                            }
-                        }
-                    }
-                    val art = ArtView(this).setArt(Color.parseColor(topHex), Color.parseColor(botHex), cr.title.hashCode())
-                    bindArt(art, cr.posterUrl, cardW, posterH)
-                    posterFrame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
-                    val typeTag = text(AppI18n.t(if (cr.series) "SERIES" else "MOVIE"), 9.5f, Color.WHITE, tfBold).apply {
-                        background = rounded(Color.argb(175, 0, 0, 0), 999)
-                        setPadding(dp(7), dp(2), dp(7), dp(2))
-                    }
-                    posterFrame.addView(typeTag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
-                        setMargins(dp(7), dp(7), 0, 0)
-                    })
-                    card.addView(posterFrame, lp(MATCH, posterH))
-                    card.addView(text(cr.title, 13f, textColor(), tfBold).apply {
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(dp(2), dp(7), dp(2), 0)
-                    }, lp(MATCH, WRAP))
-                    val sub = buildList {
-                        if (cr.year > 0) add(cr.year.toString())
-                        if (cr.role.isNotBlank()) add(cr.role)
-                    }.joinToString(" · ")
-                    if (sub.isNotBlank()) {
-                        card.addView(text(sub, 11.5f, mutedColor(), tfRegular).apply {
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            setPadding(dp(2), dp(2), dp(2), 0)
-                        }, lp(MATCH, WRAP))
-                    }
-                    clickable(card) {
-                        val openWithId: (String) -> Unit = { imdb ->
-                            val existing = knownItems[imdb]
-                            val target = existing ?: ShowItem(
-                                id = imdb,
-                                title = cr.title,
-                                type = if (cr.series) "Series" else "Movie",
-                                year = cr.year,
-                                rating = "",
-                                genre = "",
-                                synopsis = "",
-                                poster = cr.posterUrl,
-                                background = "https://images.metahub.space/background/medium/$imdb/img",
-                                artTopHex = topHex,
-                                artBottomHex = botHex
-                            )
-                            openDetailsView(target)
-                        }
-                        if (cr.imdbId != null && cr.imdbId.startsWith("tt")) {
-                            openWithId(cr.imdbId)
-                        } else if (cr.tmdbId > 0L && tmdbKey.isNotBlank()) {
-                            runNet {
-                                val resolved = DetailsExtras.resolveImdbId(tmdbKey, cr.tmdbId, cr.series)
-                                if (resolved != null) runOnUiThread { if (screenTag == tag) openWithId(resolved) }
-                            }
-                        }
-                    }
-                    applyTvFocusScale(card, 1.05f)
-                    row.addView(card, lp(cardW, WRAP) { marginEnd = dp(8) })
-                }
+                for (cr in filtered) row.addView(creditCard(cr, cardW, posterH), lp(cardW, WRAP) { marginEnd = dp(8) })
                 rowHost.removeAllViews()
                 rowHost.addView(HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
@@ -7823,7 +7927,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         rootContainer.addView(root)
 
         runNet {
-            val info = DetailsExtras.fetchPersonInfo(this, member, tmdbKey, curLang)
+            val info = DetailsExtras.fetchPersonInfo(this, member, tmdbKey, curLang, prefs.getBoolean(Translator.PREF, false))
             runOnUiThread {
                 if (screenTag != tag) return@runOnUiThread
                 if (info == null) {
@@ -7831,6 +7935,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 } else {
                     renderHero(info, loading = false)
                     renderCredits(info)
+                    runNet {
+                        val known = DetailsExtras.knownFor(this, info, tmdbKey)
+                        val facts = PersonFacts.lookup(info.imdbId, curLang)
+                        runOnUiThread { if (screenTag == tag) renderExtras(known, facts) }
+                    }
                 }
             }
         }
@@ -8239,7 +8348,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (cleaned.isNotEmpty()) restParts += cleaned
         }
         val details = when {
-            restParts.isNotEmpty() -> restParts.joinToString(" · ")
+            restParts.isNotEmpty() -> AppI18n.sizesIn(restParts.joinToString(" · "))
             badges.isNotEmpty() -> ""
             isTorrent -> "BitTorrent"
             else -> runCatching { Uri.parse(st.url).host }.getOrNull() ?: "Direct HTTP"
@@ -8841,12 +8950,12 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun jfRuntime(ms: Long): String {
         val total = (ms / 60_000L).toInt()
-        return when {
-            total <= 0 -> ""
+        return AppI18n.runtime(when {
+            total <= 0 -> return ""
             total < 60 -> "${total}m"
             total % 60 == 0 -> "${total / 60}h"
             else -> "${total / 60}h ${total % 60}m"
-        }
+        })
     }
 
     private fun jfPercent(item: JfItem): Int {
@@ -14130,6 +14239,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             toggleRow("MDBList ratings", "Use your MDBList key for Rotten Tomatoes scores (falls back to public lookup)", "meta_mdblist", true)
         ), hasIcons = false))
+        body.addView(groupLabel("Translation"))
+        body.addView(group(listOf(
+            toggleRow("Translate biographies & plots",
+                "Machine-translate English biographies and plot summaries into your language with Google Translate when no translated version exists. Off: nothing is sent to Google",
+                Translator.PREF, false)
+        ), hasIcons = false))
     }
 
     private fun buildAboutPage(body: LinearLayout) {
@@ -14976,7 +15091,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val orig = if (item.hasImdbId) runCatching { OfficialTitles.lookup(item.id, USER_AGENT) }.getOrNull() else null
                 val titles = listOfNotNull(orig?.title, item.title).distinctBy { YouTubeEpisodes.normalize(it) }
                 val abs = sel?.let { YouTubeEpisodes.absoluteNumber(episodes, it.first, it.second) }
-                YouTubeEpisodes.find(YouTubeEpisodes.Query(titles, !item.isSeries, sel?.first, sel?.second, abs, item.year, orig?.isTurkish))
+                YouTubeEpisodes.find(YouTubeEpisodes.Query(titles, !item.isSeries, sel?.first, sel?.second, abs, item.year, orig?.isTurkish,
+                    if (item.isSeries) 0L else WebVideos.seconds(item.duration)))
             }
             mainHandler.post {
                 if (isDestroyed || !isCurrent()) return@post

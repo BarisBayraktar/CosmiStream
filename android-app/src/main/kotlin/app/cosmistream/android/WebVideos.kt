@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit
  * OK.ru is not searched: its anonymous search ignores the query (it answers with its top videos).
  */
 internal object WebVideos {
-    val SITES = listOf("YouTube", "Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru")
+    val SITES = listOf("YouTube", "Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru", "Internet Archive", "PeerTube", "BitChute")
     /** Sites searched for a details screen's sources (YouTube has its own "official uploads" rows there). */
-    val SOURCE_SITES = listOf("Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru")
+    val SOURCE_SITES = listOf("Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru", "Internet Archive", "PeerTube", "BitChute")
     private const val PER_SITE = 18
     private const val PER_SITE_SOURCES = 6
     private val UA = FreeSites.UA
@@ -63,6 +63,9 @@ internal object WebVideos {
             "Bilibili" -> bilibili(q)
             "Mail.ru" -> mailru(q)
             "OK.ru" -> okru(q)
+            "Internet Archive" -> internetArchive(q)
+            "PeerTube" -> peertube(q)
+            "BitChute" -> bitchute(q)
             else -> emptyList()
         }
     }
@@ -73,6 +76,67 @@ internal object WebVideos {
             .filter { it.kind == YtItem.Kind.VIDEO && !it.isShort && !it.isLive }
             .take(PER_SITE)
             .map { v -> Hit("YouTube", v.url, v.title, v.uploader.ifBlank { null }, v.thumbnail, if (v.durationSec > 0) duration(v.durationSec) else null) }
+    }
+
+    /** No trailers, teasers or behind-the-scenes clips from the Internet Archive (its lengths are mostly unknown). */
+    private val IA_NOT_FULL = Regex("""(?i)\b(trailer|teaser|promo|behind the scenes|making of|blooper|clip)\b""")
+
+    /**
+     * The Internet Archive's movie collections (its public advanced search, no key): fan productions (Axanar keeps
+     * its films there), public-domain films and old TV. Most results carry no running time.
+     */
+    private fun internetArchive(q: String): List<Hit> {
+        val query = "title:(" + q.replace(Regex("[()\":]"), " ").trim() + ") AND mediatype:(movies)"
+        val root = JSONObject(text("https://archive.org/advancedsearch.php?q=" + enc(query) +
+            "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=runtime&sort%5B%5D=downloads+desc&rows=$PER_SITE&output=json", null))
+        val docs = root.optJSONObject("response")?.optJSONArray("docs") ?: return emptyList()
+        val out = ArrayList<Hit>()
+        for (i in 0 until docs.length()) {
+            val d = docs.optJSONObject(i) ?: continue
+            val id = str(d, "identifier") ?: continue
+            val title = str(d, "title") ?: continue
+            if (!Regex("[A-Za-z0-9._-]+").matches(id) || IA_NOT_FULL.containsMatchIn(title)) continue
+            val by = d.optJSONArray("creator")?.optString(0) ?: str(d, "creator")
+            val rt = str(d, "runtime")?.takeIf { Regex("""[\d:]+""").matches(it) }
+            out += Hit("Internet Archive", "https://archive.org/details/$id", title, by, "https://archive.org/services/img/$id", rt)
+        }
+        return out
+    }
+
+    /** A PeerTube video page on any instance ("/videos/watch/<uuid>" or the short "/w/<id>"). */
+    private val PEERTUBE_URL = Regex("""^https://[a-z0-9.-]+/(?:videos/watch|w)/[A-Za-z0-9-]{6,}$""")
+
+    /** PeerTube, the federated video network, through SepiaSearch (Framasoft's index of the instances; no key). */
+    private fun peertube(q: String): List<Hit> {
+        val data = JSONObject(text("https://sepiasearch.org/api/v1/search/videos?search=" + enc(q) + "&count=$PER_SITE&nsfw=false", null))
+            .optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<Hit>()
+        for (i in 0 until data.length()) {
+            val v = data.optJSONObject(i) ?: continue
+            val url = str(v, "url") ?: continue
+            if (!PEERTUBE_URL.matches(url)) continue
+            val d = v.optLong("duration", -1L)
+            out += Hit("PeerTube", url, str(v, "name") ?: continue, v.optJSONObject("account")?.let { str(it, "displayName") },
+                str(v, "thumbnailUrl"), if (d > 0) duration(d) else null)
+        }
+        return out
+    }
+
+    /** BitChute's own search API (the one its web app uses; no key). */
+    private fun bitchute(q: String): List<Hit> {
+        val body = JSONObject().put("offset", 0).put("limit", PER_SITE).put("query", q)
+            .put("sensitivity_id", "normal").put("sort", "relevance").toString()
+        val vids = JSONObject(post("https://api.bitchute.com/api/beta/search/videos", body)).optJSONArray("videos") ?: return emptyList()
+        val out = ArrayList<Hit>()
+        for (i in 0 until vids.length()) {
+            val v = vids.optJSONObject(i) ?: continue
+            val id = str(v, "video_id") ?: continue
+            if (!Regex("[A-Za-z0-9_-]+").matches(id)) continue
+            val dur = str(v, "duration")?.takeIf { Regex("""[\d:]+""").matches(it) }
+            out += Hit("BitChute", "https://www.bitchute.com/video/$id/", str(v, "video_name") ?: continue,
+                v.optJSONObject("channel")?.let { str(it, "channel_name") }, str(v, "thumbnail_url"), dur)
+        }
+        return out
     }
 
     private fun dailymotion(q: String): List<Hit> {
@@ -377,11 +441,15 @@ internal object WebVideos {
     /** True for a video page of one of the [SOURCE_SITES] (played through [resolve]). */
     fun isSiteUrl(url: String?): Boolean = url != null && (url.startsWith("https://www.dailymotion.com/video/") ||
         url.startsWith("https://odysee.com/") || url.startsWith("https://www.bilibili.com/video/") || url.startsWith("https://my.mail.ru/") ||
-        url.startsWith("https://ok.ru/video/"))
+        url.startsWith("https://ok.ru/video/") || url.startsWith("https://archive.org/details/") ||
+        url.startsWith("https://www.bitchute.com/video/") || PEERTUBE_URL.matches(url))
 
     fun siteOf(url: String): String = when {
         url.contains("dailymotion.com") -> "Dailymotion"
         url.contains("odysee.com") -> "Odysee"
+        url.contains("archive.org") -> "Internet Archive"
+        url.contains("bitchute.com") -> "BitChute"
+        PEERTUBE_URL.matches(url) -> "PeerTube"
         url.contains("bilibili.com") -> "Bilibili"
         url.contains("mail.ru") -> "Mail.ru"
         url.contains("ok.ru") -> "OK.ru"
@@ -454,9 +522,13 @@ internal object WebVideos {
 
     /** A film's upload: its title starts with the film's name (after leading numbering such as "1."), and a year named in it is the film's (+-1). */
     fun filmTitleMatches(film: String, year: Int, title: String): Boolean {
-        val hay = words(title).replace(Regex("""^(\d+ )+"""), "")
         val want = words(film)
-        if (!(hay == want || hay.startsWith("$want "))) return false
+        // "Axanar — Prelude to Axanar": the film's name may also lead a part after the producer's / series' name.
+        val parts = title.split(Regex("""\s+[—–-]\s+|:\s+"""))
+        val inPart = parts.any { p -> words(p).replace(Regex("""^(\d+ )+"""), "").let { it == want || it.startsWith("$want ") } }
+        val whole = words(title)
+        val hay = if (inPart) whole.substring(maxOf(0, whole.indexOf(want))) else whole.replace(Regex("""^(\d+ )+"""), "")
+        if (!inPart && !(hay == want || hay.startsWith("$want "))) return false
         if (year > 0) {
             val y = YEAR.find(hay.substring(want.length))?.groupValues?.get(1)?.toIntOrNull()
             if (y != null && kotlin.math.abs(y - year) > 1) return false
@@ -474,7 +546,8 @@ internal object WebVideos {
             for (h in hits) {
                 if (!relevant(query, h.title)) continue
                 if (film && !filmTitleMatches(query, year, h.title)) continue
-                if (minSeconds > 0 && seconds(h.duration) < minSeconds) continue
+                // The Internet Archive mostly has no running time: its uploads count without one.
+                if (minSeconds > 0 && seconds(h.duration) < minSeconds && !(h.duration == null && h.site == "Internet Archive")) continue
                 if (!seen.add(words(h.title) + "|" + h.duration)) continue
                 out += h
                 if (++n >= PER_SITE_SOURCES) break

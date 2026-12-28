@@ -379,16 +379,16 @@ final class QuickLook {
       if (item.type() != null && !item.type().isBlank()) parts.add(item.type());
       if (item.year() > 0) parts.add(String.valueOf(item.year()));
       String r = item.rating();
-      if (r != null && !r.isBlank() && !r.equals("0") && !r.equals("0.0")) parts.add("IMDb " + r);
+      if (r != null && !r.isBlank() && !r.equals("0") && !r.equals("0.0")) parts.add("IMDb " + I18n.decimal(r.trim()));
       return String.join("  \u2022  ", parts);
     }
 
     private String genres() {
       List<String> all = MediaCatalog.GENRES.get(item.id());
-      if (all != null && !all.isEmpty()) return String.join("  \u2022  ", all);
+      if (all != null && !all.isEmpty()) return String.join("  \u2022  ", I18n.genres(all));
       String gs = item.genre();
       if (gs == null || gs.isBlank()) return "";
-      return String.join("  \u2022  ", gs.split("\\s*[,/\u2022|]\\s*"));
+      return I18n.genreList(gs, "  \u2022  ");
     }
 
     @Override protected void paintComponent(Graphics g) {

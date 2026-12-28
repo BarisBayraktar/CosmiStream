@@ -1813,3 +1813,23 @@ Nothing recorded yet. Use Record in the live player or in a channel's schedule (
 Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Tarayıcınızda açılan %s sayfasında CosmiStream'i onaylayın. Tarayıcı CosmiStream'i açmak isteyip istemediğinizi sorduğunda izin verin, hepsi bu.
 If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Hiçbir şey olmazsa, tarayıcının açmaya çalıştığı adresi (cosmistream:// ile başlar) kopyalayıp buraya yapıştırın:
 %s sign-in	%s girişi
+Searching:	Aranıyor:
+Cut	Kes
+Paste	Yapıştır
+Select all	Tümünü seç
+Born	Doğum
+Died	Ölüm
+Known for	Tanınan yapımlar
+Personal details	Kişisel bilgiler
+Occupation	Meslek
+Birth name	Doğum adı
+Citizenship	Vatandaşlık
+Height	Boy
+Spouse	Eş
+Awards	Ödüller
+award	ödül
+awards	ödül
+nomination	aday gösterilme
+nominations	aday gösterilme
+Translate Biographies & Plots	Biyografileri ve özetleri çevir
+Machine-translate English biographies and plot summaries into your language with Google Translate when no translated version exists. Off: nothing is sent to Google	Çevrilmiş bir sürümü olmayan İngilizce biyografileri ve konu özetlerini Google Çeviri ile dilinize çevirir. Kapalıyken Google'a hiçbir şey gönderilmez

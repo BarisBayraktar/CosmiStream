@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 final class WebVideos {
   private WebVideos() {}
 
-  static final List<String> SITES = List.of("YouTube", "Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru");
+  static final List<String> SITES = List.of("YouTube", "Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru", "Internet Archive", "PeerTube", "BitChute");
   private static final int PER_SITE = 18;
   private static final String UA = FreeSites.UA;
   private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -73,6 +73,9 @@ final class WebVideos {
       case "Bilibili" -> bilibili(q);
       case "Mail.ru" -> mailru(q);
       case "OK.ru" -> okru(q);
+      case "Internet Archive" -> internetArchive(q);
+      case "PeerTube" -> peertube(q);
+      case "BitChute" -> bitchute(q);
       default -> List.of();
     };
   }
@@ -83,6 +86,91 @@ final class WebVideos {
     for (YouTube.VideoItem v : YouTube.search(q, YouTube.Kind.VIDEOS, PER_SITE).videos()) {
       out.add(new Hit("YouTube", v.url(), v.title(), v.channel(), v.thumbnail(),
           v.durationSec() > 0 ? YouTube.duration(v.durationSec()) : null));
+    }
+    return out;
+  }
+
+  /** No trailers, teasers or behind-the-scenes clips from the Internet Archive (its lengths are mostly unknown). */
+  private static final Pattern IA_NOT_FULL = Pattern.compile("(?i)\\b(trailer|teaser|promo|behind the scenes|making of|blooper|clip)\\b");
+
+  /**
+   * The Internet Archive's movie collections (its public advanced search, no key): fan productions (Axanar keeps
+   * its films there), public-domain films and old TV. Most results carry no running time.
+   */
+  private static List<Hit> internetArchive(String q) throws IOException {
+    String query = "title:(" + q.replaceAll("[()\":]", " ").trim() + ") AND mediatype:(movies)";
+    Map<String, Object> root = json("https://archive.org/advancedsearch.php?q=" + enc(query)
+        + "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=runtime&sort%5B%5D=downloads+desc&rows="
+        + PER_SITE + "&output=json", null);
+    List<Hit> out = new ArrayList<>();
+    Map<String, Object> resp = Json.obj(root.get("response"));
+    List<Object> docs = resp == null ? null : Json.arr(resp.get("docs"));
+    if (docs == null) return out;
+    for (Object o : docs) {
+      Map<String, Object> d = Json.obj(o);
+      String id = Json.str(d, "identifier");
+      String title = Json.str(d, "title");
+      if (id == null || !id.matches("[A-Za-z0-9._-]+") || title == null || IA_NOT_FULL.matcher(title).find()) continue;
+      Object creator = d.get("creator");
+      String by = creator instanceof String s ? s : creator instanceof List<?> l && !l.isEmpty() ? String.valueOf(l.get(0)) : null;
+      String rt = Json.str(d, "runtime");
+      out.add(new Hit("Internet Archive", "https://archive.org/details/" + id, title, by,
+          "https://archive.org/services/img/" + id, rt != null && rt.matches("[\\d:]+") ? rt : null));
+    }
+    return out;
+  }
+
+  /** A PeerTube video page on any instance ("/videos/watch/<uuid>" or the short "/w/<id>"). */
+  static final Pattern PEERTUBE_URL = Pattern.compile("^https://[a-z0-9.-]+/(?:videos/watch|w)/[A-Za-z0-9-]{6,}$");
+
+  /** PeerTube, the federated video network, through SepiaSearch (Framasoft's index of the instances; no key). */
+  private static List<Hit> peertube(String q) throws IOException {
+    Map<String, Object> root = json("https://sepiasearch.org/api/v1/search/videos?search=" + enc(q) + "&count=" + PER_SITE
+        + "&nsfw=false", null);
+    List<Hit> out = new ArrayList<>();
+    List<Object> data = Json.arr(root.get("data"));
+    if (data == null) return out;
+    for (Object o : data) {
+      Map<String, Object> v = Json.obj(o);
+      String url = Json.str(v, "url");
+      if (url == null || !PEERTUBE_URL.matcher(url).matches()) continue;
+      Long d = Json.num(v, "duration");
+      Map<String, Object> acc = Json.obj(v.get("account"));
+      out.add(new Hit("PeerTube", url, Json.str(v, "name"), acc == null ? null : Json.str(acc, "displayName"),
+          Json.str(v, "thumbnailUrl"), d == null ? null : YouTube.duration(d)));
+    }
+    return out;
+  }
+
+  /** BitChute's own search API (the one its web app uses; no key). */
+  private static List<Hit> bitchute(String q) throws IOException {
+    String body = "{\"offset\":0,\"limit\":" + PER_SITE + ",\"query\":" + Json.write(q)
+        + ",\"sensitivity_id\":\"normal\",\"sort\":\"relevance\"}";
+    Map<String, Object> root;
+    try {
+      HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://api.bitchute.com/api/beta/search/videos"))
+          .timeout(Duration.ofSeconds(20)).header("User-Agent", UA).header("Content-Type", "application/json")
+          .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+      if (r.statusCode() >= 400) throw new IOException("BitChute answered HTTP " + r.statusCode());
+      root = Json.obj(Json.parse(r.body()));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException(e);
+    } catch (Json.ParseException e) {
+      throw new IOException(e);
+    }
+    List<Hit> out = new ArrayList<>();
+    List<Object> vids = root == null ? null : Json.arr(root.get("videos"));
+    if (vids == null) return out;
+    for (Object o : vids) {
+      Map<String, Object> v = Json.obj(o);
+      String id = Json.str(v, "video_id");
+      if (id == null || !id.matches("[A-Za-z0-9_-]+")) continue;
+      Map<String, Object> ch = Json.obj(v.get("channel"));
+      String dur = Json.str(v, "duration");
+      out.add(new Hit("BitChute", "https://www.bitchute.com/video/" + id + "/", Json.str(v, "video_name"),
+          ch == null ? null : Json.str(ch, "channel_name"), Json.str(v, "thumbnail_url"),
+          dur != null && dur.matches("[\\d:]+") ? dur : null));
     }
     return out;
   }
@@ -346,7 +434,7 @@ final class WebVideos {
   // =========================================================================================================
 
   /** Sites searched for a Details page's sources (YouTube has its own "official uploads" rows there). */
-  static final List<String> SOURCE_SITES = List.of("Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru");
+  static final List<String> SOURCE_SITES = List.of("Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru", "Internet Archive", "PeerTube", "BitChute");
   private static final int PER_SITE_SOURCES = 6;
 
   /** True for a video page of one of these sites (its Details-page row resolves through {@link #resolve}). */
@@ -382,12 +470,16 @@ final class WebVideos {
     if (url == null) return false;
     return url.startsWith("https://www.dailymotion.com/video/") || url.startsWith("https://odysee.com/")
         || url.startsWith("https://www.bilibili.com/video/") || url.startsWith("https://my.mail.ru/")
-        || url.startsWith("https://ok.ru/video/");
+        || url.startsWith("https://ok.ru/video/") || url.startsWith("https://archive.org/details/")
+        || url.startsWith("https://www.bitchute.com/video/") || PEERTUBE_URL.matcher(url).matches();
   }
 
   static String siteOf(String url) {
     if (url.contains("dailymotion.com")) return "Dailymotion";
     if (url.contains("odysee.com")) return "Odysee";
+    if (url.contains("archive.org")) return "Internet Archive";
+    if (url.contains("bitchute.com")) return "BitChute";
+    if (PEERTUBE_URL.matcher(url).matches()) return "PeerTube";
     if (url.contains("bilibili.com")) return "Bilibili";
     if (url.contains("mail.ru")) return "Mail.ru";
     if (url.contains("ok.ru")) return "OK.ru";
@@ -449,9 +541,17 @@ final class WebVideos {
    * named in it is the film's (±1).
    */
   static boolean filmTitleMatches(String film, int year, String title) {
-    String hay = words(title).replaceFirst("^(\\d+ )+", "");
     String want = words(film);
-    if (!(hay.equals(want) || hay.startsWith(want + " "))) return false;
+    // "Axanar — Prelude to Axanar": the film's name may also lead a part after the producer's / series' name.
+    String hay = null;
+    for (String part : (title + " \u2014 ").split("\\s+[\u2014\u2013-]\\s+|:\\s+")) {
+      String p = words(part).replaceFirst("^(\\d+ )+", "");
+      if (p.equals(want) || p.startsWith(want + " ")) { hay = words(title).substring(Math.max(0, words(title).indexOf(want))); break; }
+    }
+    if (hay == null) {
+      hay = words(title).replaceFirst("^(\\d+ )+", "");
+      if (!(hay.equals(want) || hay.startsWith(want + " "))) return false;
+    }
     if (year > 0) {
       Matcher y = Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b").matcher(hay.substring(want.length()));
       if (y.find() && Math.abs(Integer.parseInt(y.group(1)) - year) > 1) return false;
@@ -477,7 +577,9 @@ final class WebVideos {
         for (Hit h : f.get(30, TimeUnit.SECONDS)) {
           if (h.title() == null || !relevant(query, h.title())) continue;
           if (film && !filmTitleMatches(query, year, h.title())) continue;
-          if (minSeconds > 0 && seconds(h.duration()) < minSeconds) continue;
+          // The Internet Archive mostly has no running time: its uploads count without one.
+          if (minSeconds > 0 && seconds(h.duration()) < minSeconds
+              && !(h.duration() == null && "Internet Archive".equals(h.site()))) continue;
           if (!seen.add(words(h.title()) + "|" + h.duration())) continue;
           out.add(h);
           if (++n >= PER_SITE_SOURCES) break;

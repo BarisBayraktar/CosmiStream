@@ -23,8 +23,11 @@ internal object YouTubeEpisodes {
         val absolute: Int? = null,
         val year: Int = 0,
         /** true / false when the original language is known; null = try both patterns. */
-        val turkish: Boolean? = null
+        val turkish: Boolean? = null,
+        /** The film's running time in seconds (0 = unknown): a short film's upload is checked by it. */
+        val runtimeSec: Long = 0
     ) {
+        val isShortFilm: Boolean get() = isMovie && runtimeSec in 1 until MIN_MOVIE_SEC
         val cacheKey: String get() = listOf(titles.joinToString("/"), isMovie, season, episode, absolute, turkish).joinToString("|")
     }
 
@@ -106,10 +109,14 @@ internal object YouTubeEpisodes {
     // region matching
 
     fun accepts(item: YtItem, q: Query): Boolean {
-        if (item.kind != YtItem.Kind.VIDEO || item.isShort || item.isLive || !item.verified) return false
-        val minSec = if (q.isMovie) MIN_MOVIE_SEC else MIN_EPISODE_SEC
+        if (item.kind != YtItem.Kind.VIDEO || item.isShort || item.isLive) return false
+        // A verified channel, or one named after the show itself (fan productions' own channels often aren't verified).
+        if (!item.verified && q.titles.none { channelSimilarity(item.uploader, it) >= 1.0 }) return false
+        val minSec = if (q.isShortFilm) (q.runtimeSec * 0.92).toLong() else if (q.isMovie) MIN_MOVIE_SEC else MIN_EPISODE_SEC
         if (item.durationSec in 0 until minSec) return false
         if (item.durationSec <= 0) return false
+        // A short film: about its own length (a trailer, an edit or a making-of runs differently).
+        if (q.isShortFilm && kotlin.math.abs(item.durationSec - q.runtimeSec) > q.runtimeSec * 0.08) return false
         if (q.titles.none { titleMatches(item.title, it) }) return false
         if (looksPartial(item.title)) return false
         if (q.isMovie) return true
@@ -140,7 +147,10 @@ internal object YouTubeEpisodes {
         val primary = q.titles.firstOrNull() ?: return out
         val tr = q.turkish != false
         val en = q.turkish != true
-        if (q.isMovie) {
+        if (q.isShortFilm) {
+            out += if (q.year > 0) "$primary ${q.year}" else primary
+            out += "$primary short film"
+        } else if (q.isMovie) {
             if (tr) out += "$primary tek parça film"
             if (en) out += "$primary full movie"
             if (q.year > 0) out += "$primary ${q.year}"
@@ -154,6 +164,7 @@ internal object YouTubeEpisodes {
         q.titles.getOrNull(1)?.takeIf { normalize(it) != normalize(primary) }?.let { alt ->
             val n = q.absolute ?: q.episode
             out += when {
+                q.isShortFilm -> alt
                 q.isMovie -> "$alt full movie"
                 tr && n != null -> "$alt $n. Bölüm"
                 n != null -> "$alt episode $n"

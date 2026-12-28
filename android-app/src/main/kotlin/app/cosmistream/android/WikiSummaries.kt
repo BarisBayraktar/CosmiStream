@@ -38,11 +38,27 @@ internal object WikiSummaries {
         }
         val title = article.removePrefix(prefix) // already percent-encoded
         val body = get("https://$l.wikipedia.org/api/rest_v1/page/summary/$title", "application/json") ?: return null
-        val extract = runCatching { JSONObject(body).optString("extract").trim() }.getOrDefault("")
-        // Disambiguation stubs and one-liners aren't a plot / biography.
-        val text = if (extract.length >= 80) extract else ""
+        // A disambiguation page isn't about the title; a short real article ("…, Amerikalı oyuncudur.") still is.
+        val extract = runCatching {
+            JSONObject(body).let { if (it.optString("type") == "disambiguation") "" else it.optString("extract").trim() }
+        }.getOrDefault("")
+        val text = if (extract.length >= 30) extract else ""
         cache[key] = text
         return text.ifEmpty { null }
+    }
+
+    private val ENGLISH_WORDS = setOf("the", "and", "of", "in", "is", "was", "his", "her", "he", "she", "for", "with",
+        "as", "on", "by", "has", "an", "to", "who", "from", "at", "which")
+
+    /**
+     * True when [text] reads as English: TMDB's "translation" of a biography or plot in another language is often
+     * the English text pasted in, which must not count as translated.
+     */
+    fun looksEnglish(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val words = text.lowercase(java.util.Locale.ROOT).split(Regex("""[^\p{L}']+""")).filter { it.isNotEmpty() }
+        if (words.size < 12) return false
+        return words.count { it in ENGLISH_WORDS } * 100 >= words.size * 12
     }
 
     private fun get(url: String, accept: String): String? {

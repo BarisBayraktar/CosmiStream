@@ -69,6 +69,115 @@ final class I18n {
     return COMMA_DECIMALS.contains(currentCode) && t.matches("\\d+\\.\\d+") ? t.replace('.', ',') : s;
   }
 
+  /** Sizes in free text ("💾 47.05 GB") with the app language's separator. */
+  private static final java.util.regex.Pattern SIZE_IN_TEXT =
+      java.util.regex.Pattern.compile("(?<![\\d.,])(\\d+\\.\\d+)(\\s?(?:GB|MB|KB|GiB|MiB|KiB|TB)\\b)");
+
+  /** {@code text} with every "47.05 GB" style size written with the app language's separator. */
+  static String sizesIn(String text) {
+    if (text == null || !COMMA_DECIMALS.contains(currentCode)) return text;
+    return SIZE_IN_TEXT.matcher(text).replaceAll(m -> m.group(1).replace('.', ',') + java.util.regex.Matcher.quoteReplacement(m.group(2)));
+  }
+
+  // ---- runtimes ------------------------------------------------------------------------------------------------
+
+  /** Hours and minutes units per language: {hours + minutes, minutes only}. */
+  private static final Map<String, String[]> RUNTIME = Map.ofEntries(
+      Map.entry("en", new String[]{"%dh %dm", "%dm"}),
+      Map.entry("tr", new String[]{"%d sa %d dk", "%d dk"}),
+      Map.entry("de", new String[]{"%d Std. %d Min.", "%d Min."}),
+      Map.entry("es", new String[]{"%d h %d min", "%d min"}),
+      Map.entry("fr", new String[]{"%d h %d min", "%d min"}),
+      Map.entry("it", new String[]{"%d h %d min", "%d min"}),
+      Map.entry("pt", new String[]{"%d h %d min", "%d min"}),
+      Map.entry("ru", new String[]{"%d ч %d мин", "%d мин"}),
+      Map.entry("nl", new String[]{"%d u %d min", "%d min"}),
+      Map.entry("pl", new String[]{"%d godz. %d min", "%d min"}),
+      Map.entry("ja", new String[]{"%d時間%d分", "%d分"}),
+      Map.entry("ko", new String[]{"%d시간 %d분", "%d분"}),
+      Map.entry("zh", new String[]{"%d小时%d分钟", "%d分钟"}),
+      Map.entry("ar", new String[]{"%d س %d د", "%d د"}));
+
+  /** {@code minutes} as "2h 47m" in the app language ("2 sa 47 dk" in Turkish); "" for none. */
+  static String runtime(int minutes) {
+    if (minutes <= 0) return "";
+    String[] f = RUNTIME.getOrDefault(currentCode, RUNTIME.get("en"));
+    if (minutes < 60) return String.format(Locale.ROOT, f[1], minutes);
+    String full = String.format(Locale.ROOT, f[0], minutes / 60, minutes % 60);
+    // Whole hours: "2 sa", not "2 sa 0 dk" (the hours part of the format, up to the minutes number).
+    if (minutes % 60 == 0) return full.substring(0, full.lastIndexOf(String.valueOf(0))).trim();
+    return full;
+  }
+
+  private static final java.util.regex.Pattern RUNTIME_H = java.util.regex.Pattern.compile("(\\d+)\\s*h");
+  private static final java.util.regex.Pattern RUNTIME_M = java.util.regex.Pattern.compile("(\\d+)\\s*m");
+
+  /** A runtime from metadata ("2h 47m", "167 min") in the app language; unknown text as is. */
+  static String runtime(String raw) {
+    if (raw == null || raw.isBlank()) return "";
+    String l = raw.trim().toLowerCase(Locale.ROOT);
+    java.util.regex.Matcher h = RUNTIME_H.matcher(l), m = RUNTIME_M.matcher(l);
+    int mins = (h.find() ? Integer.parseInt(h.group(1)) * 60 : 0) + (m.find() ? Integer.parseInt(m.group(1)) : 0);
+    if (mins == 0 && l.matches("\\d+")) mins = Integer.parseInt(l);
+    return mins > 0 ? runtime(mins) : raw.trim();
+  }
+
+  // ---- genres -------------------------------------------------------------------------------------------------
+
+  /** language -> (lowercase English genre / TMDB department -> translation), from /i18n/genres.tsv. */
+  private static final Map<String, Map<String, String>> GENRES = loadGenres();
+
+  private static Map<String, Map<String, String>> loadGenres() {
+    Map<String, Map<String, String>> out = new java.util.HashMap<>();
+    java.io.InputStream in = I18n.class.getResourceAsStream("/i18n/genres.tsv");
+    if (in == null) return out;
+    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+      String header = r.readLine();
+      if (header == null) return out;
+      String[] cols = header.replaceFirst("^#", "").split("\t");
+      String[] codes = new String[cols.length];
+      for (int i = 1; i < cols.length; i++) {
+        codes[i] = cols[i].trim().split(" ")[0];
+        out.put(codes[i], new java.util.HashMap<>());
+      }
+      String line;
+      while ((line = r.readLine()) != null) {
+        if (line.isBlank() || line.startsWith("#")) continue;
+        String[] c = line.split("\t");
+        String en = c[0].trim().toLowerCase(Locale.ROOT);
+        for (int i = 1; i < c.length && i < codes.length; i++) {
+          if (!c[i].isBlank()) out.get(codes[i]).put(en, c[i].trim());
+        }
+      }
+    } catch (java.io.IOException ignored) {
+      // genres stay in English
+    }
+    return out;
+  }
+
+  /** A genre ("Drama", "Sci-Fi & Fantasy", "science-fiction") in the app language; as is otherwise. */
+  static String genre(String name) {
+    if (name == null || name.isBlank() || "en".equals(currentCode)) return name;
+    Map<String, String> table = GENRES.get(currentCode);
+    if (table == null) return name;
+    String key = name.trim().toLowerCase(Locale.ROOT);
+    String v = table.get(key);
+    if (v == null) v = table.get(key.replace('-', ' '));
+    return v == null ? name : v;
+  }
+
+  static List<String> genres(List<String> names) {
+    List<String> out = new java.util.ArrayList<>(names.size());
+    for (String n : names) out.add(genre(n));
+    return out;
+  }
+
+  /** "Action, Drama" / "Action / Drama" as one line in the app language, joined with {@code sep}. */
+  static String genreList(String joined, String sep) {
+    if (joined == null || joined.isBlank()) return joined;
+    return String.join(sep, genres(List.of(joined.trim().split("\\s*[,/\u2022|]\\s*"))));
+  }
+
   static boolean isEnglish() { return "en".equals(currentCode) || !TABLES.containsKey(currentCode); }
 
   static String currentCode() { return currentCode; }

@@ -1902,3 +1902,21 @@ Nothing recorded yet. Use Record in the live player or in a channel's schedule (
 Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Подтвердите CosmiStream на странице %s, открывшейся в браузере. Когда браузер спросит, открыть ли CosmiStream, разрешите — и всё готово.
 If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Если ничего не происходит, скопируйте адрес, который браузер пытался открыть (начинается с cosmistream://), и вставьте его сюда:
 %s sign-in	Вход в %s
+Searching:	Поиск:
+Cut	Вырезать
+Paste	Вставить
+Select all	Выделить всё
+Known for	Известность
+Personal details	Личные данные
+Occupation	Род деятельности
+Birth name	Имя при рождении
+Citizenship	Гражданство
+Height	Рост
+Spouse	Супруг(а)
+Awards	Награды
+award	награда
+awards	наград
+nomination	номинация
+nominations	номинаций
+Translate Biographies & Plots	Переводить биографии и описания
+Machine-translate English biographies and plot summaries into your language with Google Translate when no translated version exists. Off: nothing is sent to Google	Машинный перевод английских биографий и описаний на ваш язык через Google Переводчик, если перевода нет. Выкл.: в Google ничего не отправляется

@@ -88,6 +88,31 @@ final class TmdbClient {
     }
   }
 
+  private static final Map<String, String> OVERVIEW_CACHE = new ConcurrentHashMap<>();
+
+  /**
+   * The title's plot summary in {@code lang} (TMDB's translation), or null when TMDB has none in that language
+   * (TMDB then sends an empty overview, so the English one from the catalog stays).
+   */
+  static String overview(String apiKey, String lang, String imdbId, boolean show) {
+    if (!usable(apiKey) || imdbId == null || !imdbId.matches("tt\\d+") || lang == null || lang.isBlank()) return null;
+    String key = imdbId + "|" + lang;
+    String hit = OVERVIEW_CACHE.get(key);
+    if (hit != null) return hit.isEmpty() ? null : hit;
+    try {
+      long tmdbId = resolveTmdbId(apiKey, imdbId, show);
+      if (tmdbId <= 0) return null;
+      Map<String, Object> root = getJson(apiKey, (show ? "/tv/" : "/movie/") + tmdbId, langParam(lang));
+      String o = root == null ? null : Json.str(root, "overview");
+      o = o == null ? "" : o.trim();
+      if (WikiSummaries.looksEnglish(o)) o = ""; // the English text pasted in as the "translation"
+      OVERVIEW_CACHE.put(key, o);
+      return o.isEmpty() ? null : o;
+    } catch (IOException ex) {
+      return null;
+    }
+  }
+
   /** All YouTube trailers, teasers, clips, featurettes, etc. for an IMDb title via TMDB. */
   static List<MediaCatalog.TrailerItem> videos(String apiKey, String lang, String imdbId, boolean show) {
     if (!usable(apiKey) || imdbId == null || !imdbId.matches("tt\\d+")) return List.of();
@@ -267,6 +292,62 @@ final class TmdbClient {
       out.put(key, new RankedCredit(
           new MediaCatalog.PersonCredit(null, id, title.trim(), series, year, role == null ? "" : role.trim(), poster),
           score));
+    }
+  }
+
+  private static final Map<Long, List<MediaCatalog.PersonCredit>> KNOWN_FOR_CACHE = new ConcurrentHashMap<>();
+
+  /**
+   * The person's best-known titles by TMDB vote count, without talk / news / reality shows (genres 10767, 10763,
+   * 10764) and appearances as themselves. Cached; empty without a key or an answer.
+   */
+  static List<MediaCatalog.PersonCredit> knownFor(String apiKey, String lang, long personId, int max) {
+    if (!usable(apiKey) || personId <= 0) return List.of();
+    List<MediaCatalog.PersonCredit> hit = KNOWN_FOR_CACHE.get(personId);
+    if (hit != null) return hit;
+    try {
+      String nl = normLang(lang);
+      Map<String, Object> root = getJson(apiKey, "/person/" + personId + "/combined_credits", nl.isEmpty() ? "" : "language=" + enc(nl));
+      List<Object> cast = root == null ? null : Json.arr(root.get("cast"));
+      if (cast == null) return List.of();
+      record Voted(MediaCatalog.PersonCredit credit, double votes) {}
+      List<Voted> all = new ArrayList<>();
+      Set<String> seen = new LinkedHashSet<>();
+      for (Object o : cast) {
+        Map<String, Object> c = Json.obj(o);
+        if (c == null) continue;
+        boolean series = "tv".equalsIgnoreCase(Json.str(c, "media_type"));
+        Long id = Json.num(c, "id");
+        if (id == null || !seen.add((series ? "tv:" : "movie:") + id)) continue;
+        String role = Json.str(c, "character");
+        if (role != null && role.matches("(?i).*\\b(self|himself|herself|themselves|host|narrator)\\b.*")) continue;
+        List<Object> genres = Json.arr(c.get("genre_ids"));
+        boolean skip = false;
+        if (genres != null) for (Object g : genres) if (g instanceof Number n && (n.intValue() == 10767 || n.intValue() == 10763 || n.intValue() == 10764)) skip = true;
+        if (skip) continue;
+        String title = series ? Json.str(c, "name") : Json.str(c, "title");
+        if (title == null || title.isBlank()) continue;
+        String date = series ? Json.str(c, "first_air_date") : Json.str(c, "release_date");
+        int year = 0;
+        if (date != null && date.length() >= 4) {
+          try { year = Integer.parseInt(date.substring(0, 4)); } catch (NumberFormatException ignored) {}
+        }
+        String posterPath = Json.str(c, "poster_path");
+        String poster = posterPath != null && posterPath.startsWith("/") ? IMG_POSTER + posterPath : null;
+        double votes = c.get("vote_count") instanceof Number n ? n.doubleValue() : 0.0;
+        all.add(new Voted(new MediaCatalog.PersonCredit(null, id, title.trim(), series, year, role == null ? "" : role.trim(), poster), votes));
+      }
+      all.sort((a, b) -> Double.compare(b.votes(), a.votes()));
+      List<MediaCatalog.PersonCredit> out = new ArrayList<>();
+      for (Voted v : all) {
+        if (out.size() >= max || v.votes() <= 0) break;
+        out.add(v.credit());
+      }
+      List<MediaCatalog.PersonCredit> fin = List.copyOf(out);
+      if (!fin.isEmpty()) KNOWN_FOR_CACHE.put(personId, fin);
+      return fin;
+    } catch (IOException ex) {
+      return List.of();
     }
   }
 

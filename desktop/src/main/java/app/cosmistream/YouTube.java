@@ -532,7 +532,12 @@ final class YouTube {
                                           boolean turkish, List<String> stars, long runtimeSec, String localTitle)
       throws IOException {
     List<String> queries = new ArrayList<>();
-    if (movie) {
+    // A short film (under an hour) isn't searched as a "full movie", and its upload is checked by its own length.
+    boolean shortFilm = movie && runtimeSec > 0 && runtimeSec < 60 * 60;
+    if (shortFilm) {
+      queries.add(title + (year > 0 ? " " + year : ""));
+      queries.add(title + " short film");
+    } else if (movie) {
       queries.add(title + (year > 0 ? " " + year : "") + " full movie");
       if (turkish) queries.add(title + " full film");
       if (localTitle != null && !fold(localTitle).equals(fold(title))) {
@@ -581,7 +586,8 @@ final class YouTube {
     if (movie && !castNamed && OTHER_FORM.matcher(t).find() && !OTHER_FORM.matcher(name).find()) return false;
     if (Boolean.FALSE.equals(v.verified()) && !castNamed) return false;
     if (v.verified() == null && !fold(v.channel()).contains(name) && !castNamed) return false;
-    long minSec = movie ? 60 * 60 : 15 * 60;
+    // Films: an hour, or for a short film nearly its own length (the 8% check below then tells which one it is).
+    long minSec = movie ? (runtimeSec > 0 && runtimeSec < 60 * 60 ? (long) (runtimeSec * 0.92) : 60 * 60) : 15 * 60;
     if (v.durationSec() < minSec) return false;
     if (movie) {
       // Which film it is: the channel only says who uploaded it. A full upload runs about as long as the film
@@ -596,7 +602,8 @@ final class YouTube {
       return Pattern.compile("(?<![\\d])" + absolute + "\\.?\\s*bolum\\b").matcher(t).find();
     }
     Pattern se = Pattern.compile("\\bs0*" + season + "\\s*e0*" + episode + "(?!\\d)");
-    Pattern ep = Pattern.compile("\\b(?:episode|ep\\.?)\\s*0*(" + episode + (absolute > 0 ? "|" + absolute : "") + ")(?!\\d)");
+    // "Episode 5", "Ep. 5", and the bare "E05" some channels use ("Star Trek Continues E01 \"Pilgrim of Eternity\"").
+    Pattern ep = Pattern.compile("\\b(?:episode|ep\\.?|e)\\s*0*(" + episode + (absolute > 0 ? "|" + absolute : "") + ")(?!\\d)");
     return se.matcher(t).find() || ep.matcher(t).find();
   }
 

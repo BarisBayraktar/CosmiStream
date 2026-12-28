@@ -55,6 +55,12 @@ internal object AppI18n {
         return if (currentCode in COMMA_DECIMALS) s.replace('.', ',') else s
     }
 
+    private val SIZE_IN_TEXT = Regex("""(?<![\d.,])(\d+)\.(\d+)(\s?(?:GB|MB|KB|GiB|MiB|KiB|TB)\b)""")
+
+    /** [text] with every "47.05 GB" style size written with the app language's separator. */
+    fun sizesIn(text: String): String =
+        if (currentCode !in COMMA_DECIMALS) text else SIZE_IN_TEXT.replace(text) { "${it.groupValues[1]},${it.groupValues[2]}${it.groupValues[3]}" }
+
     /** A decimal from a source ("7.5", an IMDb rating) with the app language's separator. */
     fun decimal(s: String): String {
         val t = s.trim()
@@ -209,15 +215,18 @@ internal object AppI18n {
         "it" to ("h" to "min"), "pt" to ("h" to "min"), "ru" to ("ч" to "мин"), "nl" to ("u" to "min"),
         "pl" to ("godz." to "min"), "ja" to ("時間" to "分"), "ko" to ("시간" to "분"), "zh" to ("小时" to "分钟"),
         "ar" to ("س" to "د"))
-    private val RUNTIME_RE = Regex("""^(?:(\d+)h)?\s*(?:(\d+)m)?$""")
+    private val RUNTIME_RE = Regex("""^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?$""", RegexOption.IGNORE_CASE)
 
-    /** A runtime the app writes as "1h 45m" / "45m" / "2h", in the app language ("1 sa 45 dk"). */
+    /** A runtime as "1h 45m" / "45m" / "2h" (also "2h 47min", "167 min"), in the app language ("1 sa 45 dk"). */
     fun runtime(s: String): String {
         val (hu, mu) = RUNTIME_UNITS[currentCode] ?: return s
         val m = RUNTIME_RE.matchEntire(s.trim()) ?: return s
-        val h = m.groupValues[1]
-        val min = m.groupValues[2]
-        if (h.isEmpty() && min.isEmpty()) return s
+        if (m.groupValues[1].isEmpty() && m.groupValues[2].isEmpty()) return s
+        // "167 min" -> 2 h 47 min
+        val total = (m.groupValues[1].toIntOrNull() ?: 0) * 60 + (m.groupValues[2].toIntOrNull() ?: 0)
+        if (total <= 0) return s
+        val h = if (total >= 60) (total / 60).toString() else ""
+        val min = if (total % 60 != 0 || total < 60) (total % 60).toString() else ""
         val cjk = currentCode == "ja" || currentCode == "ko" || currentCode == "zh"
         val sep = if (cjk) "" else " "
         return listOfNotNull(h.takeIf { it.isNotEmpty() }?.let { "$it$sep$hu" }, min.takeIf { it.isNotEmpty() }?.let { "$it$sep$mu" })

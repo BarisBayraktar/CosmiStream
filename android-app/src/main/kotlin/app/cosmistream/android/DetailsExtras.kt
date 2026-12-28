@@ -283,7 +283,7 @@ internal object DetailsExtras {
 
     // ---- Person Info ----
 
-    fun fetchPersonInfo(ctx: Context, member: CastMember, tmdbKey: String, lang: String): PersonInfo? {
+    fun fetchPersonInfo(ctx: Context, member: CastMember, tmdbKey: String, lang: String, translate: Boolean = false): PersonInfo? {
         val key = when {
             !member.traktSlug.isNullOrBlank() -> "slug:${member.traktSlug}"
             member.tmdbId > 0L -> "tmdb:${member.tmdbId}"
@@ -299,7 +299,13 @@ internal object DetailsExtras {
         // opening in that language, when there is one.
         val i0 = info
         if (i0 != null && !i0.bioLocalized && !MultiLangTitles.normalizeLang(lang).let { it.isEmpty() || it == "en" }) {
-            WikiSummaries.summary(i0.imdbId, lang)?.let { info = i0.copy(biography = it, bioLocalized = true) }
+            var local = WikiSummaries.summary(i0.imdbId?.takeIf { it.isNotBlank() } ?: member.imdbId, lang)
+            // With translation on, a much fuller English biography is translated instead of a one-line article.
+            val english = i0.biography.trim()
+            if (translate && WikiSummaries.looksEnglish(english) && (local == null || english.length > local.length * 2)) {
+                Translator.translate(english, lang)?.let { local = it }
+            }
+            local?.let { info = i0.copy(biography = it, bioLocalized = true) }
         }
         if (info != null) {
             personCache[key] = info
@@ -307,6 +313,72 @@ internal object DetailsExtras {
             if (info.tmdbId > 0L) personCache["tmdb:${info.tmdbId}"] = info
         }
         return info
+    }
+
+    private val knownForCache = ConcurrentHashMap<String, List<PersonCredit>>()
+    private val SELF_ROLE = Regex("""(?i)\b(self|himself|herself|themselves|host|narrator|archive footage)\b""")
+    private val NOT_KNOWN_FOR_GENRES = setOf("talk-show", "news", "game-show", "reality", "awards-show", "special-interest")
+
+    /** Appearances as themselves and archive footage sort after the real roles in a filmography. */
+    fun isSelfRole(role: String?): Boolean = role != null && SELF_ROLE.containsMatchIn(role)
+
+    /**
+     * The person's best-known titles, most votes first (TMDB with a key, else Trakt), without talk / award shows,
+     * appearances as themselves and one- or two-episode guest spots. Cached; empty without an answer.
+     */
+    fun knownFor(ctx: Context, info: PersonInfo, tmdbKey: String, max: Int = 10): List<PersonCredit> {
+        val cacheKey = info.traktSlug?.takeIf { it.isNotBlank() } ?: info.imdbId ?: "tmdb:${info.tmdbId}"
+        knownForCache[cacheKey]?.let { return it }
+        val voted = ArrayList<Pair<PersonCredit, Double>>()
+        if (tmdbKey.isNotBlank() && info.tmdbId > 0L) {
+            val root = tmdbGet(tmdbKey, "/person/${info.tmdbId}/combined_credits", "")
+            val cast = root?.optJSONArray("cast")
+            val seen = HashSet<String>()
+            if (cast != null) for (i in 0 until cast.length()) {
+                val c = cast.optJSONObject(i) ?: continue
+                val series = c.optString("media_type") == "tv"
+                val id = c.optLong("id", 0L).takeIf { it > 0L } ?: continue
+                if (!seen.add((if (series) "tv:" else "movie:") + id)) continue
+                val role = optStr(c, "character")
+                if (isSelfRole(role)) continue
+                val genres = c.optJSONArray("genre_ids")
+                if (genres != null && (0 until genres.length()).any { genres.optInt(it) in setOf(10767, 10763, 10764) }) continue
+                val title = optStr(c, if (series) "name" else "title")
+                if (title.isBlank()) continue
+                val year = optStr(c, if (series) "first_air_date" else "release_date").take(4).toIntOrNull() ?: 0
+                val poster = optStr(c, "poster_path").takeIf { it.startsWith("/") }?.let { TMDB_POSTER + it }
+                voted += PersonCredit(null, id, title, series, year, role, poster) to c.optDouble("vote_count", 0.0)
+            }
+        }
+        if (voted.isEmpty()) {
+            val pid = info.traktSlug?.takeIf { it.isNotBlank() } ?: info.imdbId?.takeIf { it.isNotBlank() }
+            val seen = HashSet<String>()
+            if (pid != null) for (show in listOf(false, true)) {
+                val body = traktGet(ctx, "/people/${enc(pid)}/${if (show) "shows" else "movies"}?extended=full") ?: continue
+                val cast = runCatching { JSONObject(body).optJSONArray("cast") }.getOrNull() ?: continue
+                for (i in 0 until cast.length()) {
+                    val entry = cast.optJSONObject(i) ?: continue
+                    val m = entry.optJSONObject(if (show) "show" else "movie") ?: continue
+                    val ids = m.optJSONObject("ids")
+                    val imdb = ids?.let { optStr(it, "imdb") }.orEmpty()
+                    val title = optStr(m, "title")
+                    if (!imdb.startsWith("tt") || title.isBlank() || !seen.add(imdb)) continue
+                    val chars = entry.optJSONArray("characters")
+                    val role = if (chars != null && chars.length() > 0) (0 until chars.length()).joinToString(" / ") { chars.optString(it) }
+                        else optStr(entry, "character")
+                    if (isSelfRole(role)) continue
+                    // A guest spot in a long-running series (one episode of The Next Generation) isn't what they're known for.
+                    if (show && entry.has("episode_count") && entry.optInt("episode_count", 99) < 3) continue
+                    val genres = m.optJSONArray("genres")
+                    if (genres != null && (0 until genres.length()).any { genres.optString(it) in NOT_KNOWN_FOR_GENRES }) continue
+                    voted += PersonCredit(imdb, ids?.optLong("tmdb", 0L) ?: 0L, title, show, m.optInt("year", 0), role,
+                        "https://images.metahub.space/poster/medium/$imdb/img") to m.optDouble("votes", 0.0)
+                }
+            }
+        }
+        val out = voted.filter { it.second > 0.0 }.sortedByDescending { it.second }.take(max).map { it.first }
+        if (out.isNotEmpty()) knownForCache[cacheKey] = out
+        return out
     }
 
     private fun traktPersonInfo(ctx: Context, member: CastMember): PersonInfo? {
@@ -427,7 +499,7 @@ internal object DetailsExtras {
         val p = tmdbGet(apiKey, "/person/$pid", "append_to_response=combined_credits,external_ids&language=${enc(nLang)}")
             ?: return null
         var bio = optStr(p, "biography")
-        val bioLocalized = bio.isNotEmpty() && !nLang.startsWith("en", true)
+        val bioLocalized = bio.isNotEmpty() && !nLang.startsWith("en", true) && !WikiSummaries.looksEnglish(bio)
         if (bio.isEmpty() && !nLang.equals("en-US", true)) {
             val en = tmdbGet(apiKey, "/person/$pid", "language=en-US")
             if (en != null) bio = optStr(en, "biography")
@@ -683,7 +755,7 @@ internal object DetailsExtras {
             val names = listOf(optStr(hit, if (series) "name" else "title"), optStr(hit, if (series) "original_name" else "original_title"))
             if (names.all { Cinemeta.isMislinked(expectTitle, expectYear, it, year) }) return null
         }
-        return optStr(hit, "overview").takeIf { it.isNotBlank() }
+        return optStr(hit, "overview").takeIf { it.isNotBlank() && !WikiSummaries.looksEnglish(it) }
     }
 
     private fun tmdbGet(apiKey: String, path: String, query: String): JSONObject? {

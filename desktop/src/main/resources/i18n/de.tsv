@@ -1848,3 +1848,21 @@ Nothing recorded yet. Use Record in the live player or in a channel's schedule (
 Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Bestätige CosmiStream auf der %s-Seite, die sich in deinem Browser geöffnet hat. Wenn der Browser fragt, ob CosmiStream geöffnet werden soll, erlaube es – fertig.
 If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Wenn nichts passiert, kopiere die Adresse, die der Browser öffnen wollte (sie beginnt mit cosmistream://), und füge sie hier ein:
 %s sign-in	%s-Anmeldung
+Searching:	Suche läuft:
+Cut	Ausschneiden
+Paste	Einfügen
+Select all	Alles auswählen
+Known for	Bekannt für
+Personal details	Persönliches
+Occupation	Beruf
+Birth name	Geburtsname
+Citizenship	Staatsangehörigkeit
+Height	Größe
+Spouse	Ehepartner
+Awards	Auszeichnungen
+award	Auszeichnung
+awards	Auszeichnungen
+nomination	Nominierung
+nominations	Nominierungen
+Translate Biographies & Plots	Biografien und Inhaltsangaben übersetzen
+Machine-translate English biographies and plot summaries into your language with Google Translate when no translated version exists. Off: nothing is sent to Google	Übersetzt englische Biografien und Inhaltsangaben mit Google Übersetzer in deine Sprache, wenn es keine übersetzte Fassung gibt. Aus: Es wird nichts an Google gesendet

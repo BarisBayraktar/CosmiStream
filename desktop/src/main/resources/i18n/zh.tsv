@@ -1905,3 +1905,21 @@ Nothing recorded yet. Use Record in the live player or in a channel's schedule (
 Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	请在浏览器中打开的 %s 页面上批准 CosmiStream。当浏览器询问是否打开 CosmiStream 时，选择允许即可完成。
 If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	如果没有反应，请复制浏览器尝试打开的地址（以 cosmistream:// 开头）并粘贴到这里：
 %s sign-in	%s 登录
+Searching:	正在搜索：
+Cut	剪切
+Paste	粘贴
+Select all	全选
+Known for	代表作品
+Personal details	个人信息
+Occupation	职业
+Birth name	出生名
+Citizenship	国籍
+Height	身高
+Spouse	配偶
+Awards	奖项
+award	奖项
+awards	奖项
+nomination	提名
+nominations	提名
+Translate Biographies & Plots	翻译简介和剧情
+Machine-translate English biographies and plot summaries into your language with Google Translate when no translated version exists. Off: nothing is sent to Google	没有译文时，用 Google 翻译将英文简介和剧情机器翻译为你的语言。关闭：不会向 Google 发送任何内容

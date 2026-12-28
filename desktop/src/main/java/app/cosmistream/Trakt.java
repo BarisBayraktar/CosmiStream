@@ -1168,6 +1168,68 @@ final class Trakt {
     }
   }
 
+  private final Map<String, List<MediaCatalog.PersonCredit>> knownForCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Genres and roles that aren't what a person is known for (talk shows, award shows, appearances as themselves). */
+  private static final java.util.Set<String> NOT_KNOWN_FOR_GENRES = java.util.Set.of("talk-show", "news", "game-show",
+      "reality", "awards-show", "special-interest");
+  private static final java.util.regex.Pattern SELF_ROLE =
+      java.util.regex.Pattern.compile("(?i)\\b(self|himself|herself|themselves|host|narrator|archive footage)\\b");
+
+  /**
+   * The person's best-known titles: every credit with its Trakt vote count ({@code extended=full}), most votes first,
+   * without talk / award shows and appearances as themselves. Cached; empty when Trakt doesn't answer.
+   */
+  List<MediaCatalog.PersonCredit> knownFor(String personId, int max) {
+    if (personId == null || personId.isBlank()) return List.of();
+    List<MediaCatalog.PersonCredit> hit = knownForCache.get(personId);
+    if (hit != null) return hit;
+    record Voted(MediaCatalog.PersonCredit credit, long votes) {}
+    List<Voted> all = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (boolean show : new boolean[]{false, true}) {
+      try {
+        Resp r = send("GET", "/people/" + enc(personId) + (show ? "/shows" : "/movies") + "?extended=full", null, false, true);
+        Map<String, Object> root = r.status() / 100 == 2 ? Json.obj(r.json()) : null;
+        List<Object> cast = root == null ? null : Json.arr(root.get("cast"));
+        if (cast == null) continue;
+        for (Object o : cast) {
+          Map<String, Object> entry = Json.obj(o);
+          Map<String, Object> m = entry == null ? null : Json.obj(entry.get(show ? "show" : "movie"));
+          String imdb = imdbOf(m);
+          String title = Json.str(m, "title");
+          if (imdb == null || title == null || title.isBlank() || !seen.add(imdb)) continue;
+          String role = joinStrings(Json.arr(entry.get("characters")), Json.str(entry, "character"));
+          if (role != null && SELF_ROLE.matcher(role).find()) continue;
+          // A guest spot in a long-running series (one episode of The Next Generation) isn't what they're known for.
+          Long episodes = Json.num(entry, "episode_count");
+          if (show && episodes != null && episodes < 3) continue;
+          List<Object> genres = Json.arr(m.get("genres"));
+          boolean skip = false;
+          if (genres != null) for (Object g : genres) if (NOT_KNOWN_FOR_GENRES.contains(String.valueOf(g))) skip = true;
+          if (skip) continue;
+          Long votes = Json.num(m, "votes");
+          Long year = Json.num(m, "year");
+          Long tmdb = Json.num(Json.obj(m.get("ids")), "tmdb");
+          all.add(new Voted(new MediaCatalog.PersonCredit(imdb, tmdb == null ? 0L : tmdb, title.trim(), show,
+              year == null ? 0 : year.intValue(), role, "https://images.metahub.space/poster/medium/" + imdb + "/img"),
+              votes == null ? 0 : votes));
+        }
+      } catch (IOException ignored) {
+        // the other list may still answer
+      }
+    }
+    all.sort((a, b) -> Long.compare(b.votes(), a.votes()));
+    List<MediaCatalog.PersonCredit> out = new ArrayList<>();
+    for (Voted v : all) {
+      if (out.size() >= max || v.votes() <= 0) break;
+      out.add(v.credit());
+    }
+    List<MediaCatalog.PersonCredit> fin = List.copyOf(out);
+    if (!fin.isEmpty()) knownForCache.put(personId, fin);
+    return fin;
+  }
+
   private String searchPersonSlug(String name) throws IOException {
     Resp r = send("GET", "/search/person?query=" + enc(name.trim()) + "&limit=5", null, false, true);
     List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
