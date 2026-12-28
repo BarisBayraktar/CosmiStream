@@ -21,6 +21,8 @@ final class MpvOptions {
   private static final Pattern OPTION_LINE = Pattern.compile("^\\s*--([A-Za-z0-9][A-Za-z0-9-]*)");
   private static volatile Set<String> known; // null: not probed yet; empty: probing failed (keep everything)
   private static volatile Boolean vapourSynthSupported;
+  /** Options already reported as missing (once per run; e.g. a Lua-less mpv lacks the same ones every playback). */
+  private static final Set<String> REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
   private MpvOptions() {}
 
@@ -63,7 +65,9 @@ final class MpvOptions {
       int eq = a.indexOf('=');
       String name = a.substring(2, eq < 0 ? a.length() : eq);
       if (supported(names, name)) out.add(a);
-      else System.err.println("CosmiStream: mpv has no --" + name + " option; leaving it out");
+      else if (REPORTED.add(base + " " + name)) {
+        System.err.println("CosmiStream: " + base + " has no --" + name + " option; leaving it out");
+      }
     }
     return out;
   }
