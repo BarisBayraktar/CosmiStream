@@ -64,6 +64,11 @@ public final class CloudflareSolver {
 
   private CloudflareSolver() {}
 
+  /** Inside Flatpak (own check: this class is also compiled into the CloudStream bridge, without YtDlp). */
+  private static boolean inFlatpak() {
+    return System.getenv("FLATPAK_ID") != null || Files.exists(Path.of("/.flatpak-info"));
+  }
+
   /** Worker only: forward {@link #solve} to the parent process instead of launching a browser here. */
   public static void useRemote(java.util.function.Function<String, Clearance> solver) {
     remote = solver;
@@ -183,6 +188,7 @@ public final class CloudflareSolver {
       names = new String[]{"chromium", "chromium-browser", "ungoogled-chromium"};
       fixed.clear();
     }
+    if (inFlatpak()) return findHostBrowser(names);
     for (String f : fixed) if (Files.isRegularFile(Path.of(f))) return f;
     if (Platform.isWindows()) dirs = new ArrayList<>(List.of((path == null ? "" : path).split(";")));
     for (String n : names) {
@@ -195,6 +201,51 @@ public final class CloudflareSolver {
       }
     }
     return null;
+  }
+
+  /**
+   * Inside Flatpak there is no browser in the sandbox: the host's is used, started with {@code flatpak-spawn --host}
+   * (the app may already run host commands; see the manifest). Returns its host path, or null.
+   */
+  private static String findHostBrowser(String[] names) {
+    StringBuilder sh = new StringBuilder();
+    for (String n : names) sh.append("command -v '").append(n).append("' && exit 0; ");
+    if (!Libre.ENABLED) {
+      sh.append("for f in /opt/google/chrome/chrome /opt/brave.com/brave/brave /opt/microsoft/msedge/msedge; do ")
+          .append("[ -x \"$f\" ] && echo \"$f\" && exit 0; done; ");
+    }
+    sh.append("exit 1");
+    try {
+      Process p = new ProcessBuilder("flatpak-spawn", "--host", "/bin/sh", "-c", sh.toString())
+          .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+      String out = new String(p.getInputStream().readNBytes(4096), StandardCharsets.UTF_8).strip();
+      if (!p.waitFor(10, TimeUnit.SECONDS)) {
+        p.destroyForcibly();
+        return null;
+      }
+      if (p.exitValue() != 0 || out.isEmpty()) return null;
+      String first = out.lines().findFirst().orElse("").strip();
+      return first.startsWith("/") ? first : null;
+    } catch (IOException e) {
+      return null;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return null;
+    }
+  }
+
+  /** {@code cmd} as run on the host inside Flatpak (with {@code env} passed along), unchanged elsewhere. */
+  private static ProcessBuilder browserProcess(List<String> cmd, Map<String, String> env) {
+    List<String> full = new ArrayList<>();
+    if (inFlatpak()) {
+      // --watch-bus: the host browser is closed if CosmiStream exits while a check is running.
+      full.addAll(List.of("flatpak-spawn", "--host", "--watch-bus"));
+      for (Map.Entry<String, String> e : env.entrySet()) full.add("--env=" + e.getKey() + "=" + e.getValue());
+    }
+    full.addAll(cmd);
+    ProcessBuilder pb = new ProcessBuilder(full).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+    if (!inFlatpak()) pb.environment().putAll(env);
+    return pb;
   }
 
   private static Clearance runBrowser(String url, String host) throws Exception {
@@ -227,14 +278,12 @@ public final class CloudflareSolver {
       List<String> cmd = new ArrayList<>(List.of("/bin/sh", "-c",
           "exec \"$0\" \"$@\" 3<\"$COSMI_CDP_IN\" 4>\"$COSMI_CDP_OUT\"", browser, "--remote-debugging-pipe"));
       cmd.addAll(common);
-      ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
-      pb.environment().put("COSMI_CDP_IN", pipeDir.resolve("in").toString());
-      pb.environment().put("COSMI_CDP_OUT", pipeDir.resolve("out").toString());
-      proc = pb.start();
+      proc = browserProcess(cmd, Map.of("COSMI_CDP_IN", pipeDir.resolve("in").toString(),
+          "COSMI_CDP_OUT", pipeDir.resolve("out").toString())).start();
     } else {
       List<String> cmd = new ArrayList<>(List.of(browser, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"));
       cmd.addAll(common);
-      proc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+      proc = browserProcess(cmd, Map.of()).start();
     }
     Cdp cdp = null;
     try {
@@ -303,7 +352,9 @@ public final class CloudflareSolver {
     Path dir = null;
     try {
       try {
-        dir = Files.createTempDirectory("cosmi-cdp-", java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+        // Host-visible inside Flatpak, where the browser runs on the host and opens the FIFOs by path.
+        dir = Files.createTempDirectory(Platform.hostVisibleTempBase(), "cosmi-cdp-",
+            java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
             java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
       } catch (UnsupportedOperationException e) {
         return null;

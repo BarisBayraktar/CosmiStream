@@ -45,6 +45,20 @@ final class Platform {
   /** X11-style desktops: GNU/Linux, the BSDs and GNU/Hurd (xdg-open, --wid embedding, Unix sockets). */
   static boolean isUnixDesktop() { return OS == Os.LINUX || isBsd() || OS == Os.HURD || OS == Os.OTHER; }
 
+  /**
+   * A folder for temporary files that programs outside the app must open by path (a KWin script, a host browser's
+   * DevTools pipes). Inside Flatpak, /tmp is private to the sandbox, so it's the app's runtime folder there, which
+   * the host sees at the same path; elsewhere the temp folder.
+   */
+  static java.nio.file.Path hostVisibleTempBase() {
+    String id = System.getenv("FLATPAK_ID"), run = System.getenv("XDG_RUNTIME_DIR");
+    if (id != null && !id.isBlank() && run != null && !run.isBlank()) {
+      java.nio.file.Path p = java.nio.file.Path.of(run, "app", id);
+      if (java.nio.file.Files.isDirectory(p) && java.nio.file.Files.isWritable(p)) return p;
+    }
+    return java.nio.file.Path.of(System.getProperty("java.io.tmpdir"));
+  }
+
   /** Display name for About / issue reports. */
   static String displayName() {
     return switch (OS) {

@@ -57,7 +57,7 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
   /** Starts placing mpv's window (process {@code mpvPid}) over {@code area} of a window {@code window} big. */
   static KWinVideoOverlay start(long mpvPid, Rectangle area, Dimension window) throws IOException {
     DBus b = DBus.session();
-    Path dir = Files.createTempDirectory(scriptBase(), "cosmistream-kwin");
+    Path dir = Files.createTempDirectory(Platform.hostVisibleTempBase(), "cosmistream-kwin");
     dir.toFile().deleteOnExit();
     KWinVideoOverlay o = new KWinVideoOverlay(b, mpvPid, dir);
     try {
@@ -67,19 +67,6 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
       throw e;
     }
     return o;
-  }
-
-  /**
-   * Where the script file goes: KWin reads it by path, and a Flatpak's /tmp is private to the sandbox, so inside
-   * Flatpak it goes to the app's runtime folder, which the host sees at the same path.
-   */
-  private static Path scriptBase() throws IOException {
-    String id = System.getenv("FLATPAK_ID"), run = System.getenv("XDG_RUNTIME_DIR");
-    if (id != null && !id.isBlank() && run != null && !run.isBlank()) {
-      Path p = Path.of(run, "app", id);
-      if (Files.isDirectory(p) && Files.isWritable(p)) return p;
-    }
-    return Path.of(System.getProperty("java.io.tmpdir"));
   }
 
   /** The video area moved or changed size (window coordinates); reloads the script when it really changed. */
