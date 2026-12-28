@@ -116,7 +116,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - [Getting started](#getting-started)
 - [Desktop guide](#desktop-guide)
   - [Home, Discover, Library and Calendar](#home-discover-library-and-calendar)
-  - [Franchises (Evrenler)](#franchises-evrenler)
+  - [Franchises](#franchises)
   - [Title pages and streams](#title-pages-and-streams)
   - [The player](#the-player)
   - [Live TV and IPTV](#live-tv-and-iptv)
@@ -146,7 +146,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   & repository ZIPs (with an in-app Kodi browser & Python runtime on desktop), torrents streamed while they
   download, Jellyfin (movies, series, music, photos, books), local files, downloads, Live TV / IPTV, Pluto TV and
   official full episodes from verified YouTube channels.
-- **Franchises (Evrenler):** Star Trek, Star Wars, the MCU, DC, the MonsterVerse, Middle-earth, Doctor Who and
+- **Franchises:** Star Trek, Star Wars, the MCU, DC, the MonsterVerse, Middle-earth, Doctor Who and
   more, each with its series, films, documentaries, **featurettes** and **fan productions** (Axanar, the
   Roddenberry Archive and other fan films played straight from where their makers publish them), from Wikidata,
   hand-checked lists and YouTube.
@@ -425,9 +425,9 @@ which picks the APK of the app and processor it runs on; Samsung / LG TV updates
   It follows the series in your Library, your Continue watching titles and every series you have watched an
   episode of (for example through Trakt history).
 
-### Franchises (Evrenler)
+### Franchises
 
-**Evrenler** in the side bar shows a card per franchise (its logo and art, with its counts of series and films).
+**Franchises** in the side bar shows a card per franchise (its logo and art, with its counts of series and films).
 A franchise page has its summary, a link to its fan wiki (Memory Alpha, Wookieepedia, …) and rows of its
 **Series**, **Movies**, **Documentaries**, **Fan productions** and **Featurettes**, each with *See All*; Back
 from a title returns to the franchise page or the grid you came from. Titles come from Wikidata plus hand-checked
@@ -450,7 +450,7 @@ If you have uploaded Kodi add-on or repository ZIPs, they appear at the top of t
 navigate folders, and play resolved streams directly in CosmiStream's built-in mpv player).
 **Mark watched**, the ⋯ menu and right-click give watched / unwatched, library and per-title metadata overrides.
 
-Below the trailers, **Featurettes** (*Özel videolar* in Turkish) collects the title's behind-the-scenes pieces,
+Below the trailers, **Featurettes** collects the title's behind-the-scenes pieces,
 deleted scenes and bloopers in one row: TMDB's, a YouTube search, the extras files your stream add-ons return and,
 with torrent-index search on, the torrent indexes' extras releases (first in the row, on the title's backdrop). The
 matching is strict: the title's name must stand on its own in the video's name ("Star Trek: The Next Generation"
