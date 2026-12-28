@@ -423,11 +423,12 @@ final class PluginSandbox {
     try {
       Path probe = (dir != null ? dir : Path.of(System.getProperty("java.io.tmpdir"))).resolve("plugin-sandbox-probe");
       Files.createDirectories(probe);
-      // --directory: without it the sub-sandbox starts in the app's current directory, which it doesn't see when
+      // --directory=/: without it the sub-sandbox starts in the app's current directory, which it doesn't see when
       // CosmiStream was launched from a folder outside the exposed paths (bwrap: Can't chdir), and plugins ran
-      // unsandboxed.
+      // unsandboxed. Not the probe folder: without a config dir (--cloudstream-test) that is in the app's private
+      // /tmp, which the sub-sandbox doesn't have either.
       return runProbe(List.of("flatpak-spawn", "--sandbox", "--watch-bus", "--clear-env",
-          "--directory=" + probe, "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
+          "--directory=/", "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
     } catch (IOException e) {
       return "flatpak-spawn --sandbox unavailable: " + e.getMessage();
     }
