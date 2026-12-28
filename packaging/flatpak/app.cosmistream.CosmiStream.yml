@@ -53,6 +53,8 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 cosmistream /app/bin/cosmistream
+      # java under the app's name, so the process is called CosmiStream in task managers (the launcher uses it)
+      - ln -sf java /app/jre/bin/CosmiStream
       - install -Dm644 cosmistream-desktop.jar /app/lib/cosmistream-desktop.jar
       - install -Dm644 libtorrent4j-2.1.0-35.jar /app/lib/libtorrent4j-2.1.0-35.jar
       - install -Dm644 libtorrent4j-linux-2.1.0-35.jar /app/lib/libtorrent4j-linux-2.1.0-35.jar

@@ -27,7 +27,10 @@ set -eu
 HERE="${APPDIR:-$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")}"
 
 JAVA_BIN=""
-if [ -x "$HERE/usr/jre/bin/java" ]; then
+if [ -x "$HERE/usr/jre/bin/CosmiStream" ]; then
+  # The bundled java under the app's name (a link), so task managers list the process as CosmiStream, not java.
+  JAVA_BIN="$HERE/usr/jre/bin/CosmiStream"
+elif [ -x "$HERE/usr/jre/bin/java" ]; then
   JAVA_BIN="$HERE/usr/jre/bin/java"
 else
   # Prefer a Java 17+ runtime if host default java is older (e.g. Java 8)
@@ -65,6 +68,11 @@ exec "$JAVA_BIN" \
   app.cosmistream.CosmiStream "$@"
 BIN
 chmod +x "$APP/usr/bin/cosmistream"
+# A process is named after the file it was started from: java started as "CosmiStream" shows up as CosmiStream in
+# task managers (the launcher still finds its runtime, which it locates through the real file).
+if [ -x "$APP/usr/jre/bin/java" ]; then
+  ln -sf java "$APP/usr/jre/bin/CosmiStream"
+fi
 
 cat > "$APP/AppRun" <<'RUN'
 #!/bin/sh

@@ -27,7 +27,11 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
 
   private final DBus bus;
   private final long mpvPid;
+  /** Plugin names are this plus a number: each load of the script gets a new one. */
   private final String plugin;
+  private int loads;
+  /** The plugin names this overlay has loaded into KWin (all unloaded on reload and stop). */
+  private final java.util.List<String> loaded = new java.util.ArrayList<>();
   private final Path scriptFile;
   private Rectangle lastArea;
   private Dimension lastWindow;
@@ -36,7 +40,9 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
   private KWinVideoOverlay(DBus bus, long mpvPid, Path dir) {
     this.bus = bus;
     this.mpvPid = mpvPid;
-    this.plugin = "cosmistream-player-" + ProcessHandle.current().pid();
+    // Inside Flatpak every instance's pid is the same small number: a random part keeps two instances apart.
+    this.plugin = "cosmistream-player-" + ProcessHandle.current().pid() + "-"
+        + Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong() & 0xffffffL);
     this.scriptFile = dir.resolve("cosmistream-player.js");
   }
 
@@ -82,9 +88,7 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
   @Override public synchronized void stop() {
     if (stopped) return;
     stopped = true;
-    try {
-      bus.call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", plugin).get(2, TimeUnit.SECONDS);
-    } catch (Exception ignored) {}
+    unloadAll();
     bus.close();
     try {
       Files.deleteIfExists(scriptFile);
@@ -97,22 +101,64 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
     lastWindow = new Dimension(window);
     Files.writeString(scriptFile, script(mpvPid, ProcessHandle.current().pid(), area, window), StandardCharsets.UTF_8);
     try {
-      bus.call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", plugin).get(3, TimeUnit.SECONDS);
-      DBus.Message r = bus.call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss",
-          scriptFile.toString(), plugin).get(3, TimeUnit.SECONDS);
-      Object id = r.arg(0);
-      if (!(id instanceof Number n) || n.intValue() < 0) throw new IOException("KWin refused the script (" + id + ")");
-      // KWin 6 exports a loaded script at /Scripting/Script<id>, KWin 5 at /<id>.
-      try {
-        bus.call(KWIN, "/Scripting/Script" + n.intValue(), "org.kde.kwin.Script", "run", "").get(3, TimeUnit.SECONDS);
-      } catch (java.util.concurrent.ExecutionException kwin6) {
-        bus.call(KWIN, "/" + n.intValue(), "org.kde.kwin.Script", "run", "").get(3, TimeUnit.SECONDS);
+      unloadAll();
+      // KWin numbers a new script by how many scripts are loaded and exports it at /Scripting/Script<number> (KWin 5:
+      // /<number>). Once a script loaded before it was unloaded (another playback's, another app's), that number can
+      // be one a loaded script still has: the new script then gets no D-Bus object of its own, and "run" goes to the
+      // other one, so ours never runs and mpv's window is never placed. Such a copy is left loaded (it never runs)
+      // and the script loaded again, one number higher, until it gets a number of its own.
+      for (int attempt = 0; attempt < 16; attempt++) {
+        java.util.Set<Integer> taken = scriptIds();
+        String name = plugin + "-" + (++loads);
+        DBus.Message r = bus.call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss",
+            scriptFile.toString(), name).get(3, TimeUnit.SECONDS);
+        Object id = r.arg(0);
+        if (!(id instanceof Number n) || n.intValue() < 0) throw new IOException("KWin refused the script (" + id + ")");
+        loaded.add(name);
+        if (taken.contains(n.intValue())) continue;
+        try {
+          bus.call(KWIN, "/Scripting/Script" + n.intValue(), "org.kde.kwin.Script", "run", "").get(3, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException kwin6) {
+          bus.call(KWIN, "/" + n.intValue(), "org.kde.kwin.Script", "run", "").get(3, TimeUnit.SECONDS);
+        }
+        return;
       }
+      throw new IOException("KWin gave the script no number of its own");
     } catch (IOException e) {
       throw e;
     } catch (Exception e) {
       throw new IOException("KWin scripting: " + e, e);
     }
+  }
+
+  /** Unloads every copy of the script this overlay loaded. */
+  private void unloadAll() {
+    for (String name : loaded) {
+      try {
+        bus.call(KWIN, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", name).get(2, TimeUnit.SECONDS);
+      } catch (Exception ignored) {}
+    }
+    loaded.clear();
+  }
+
+  private static final java.util.regex.Pattern KWIN6_SCRIPT_NODE = java.util.regex.Pattern.compile("<node name=\"Script(\\d+)\"");
+  private static final java.util.regex.Pattern KWIN5_SCRIPT_NODE = java.util.regex.Pattern.compile("<node name=\"(\\d+)\"");
+
+  /** The numbers of the scripts KWin has on D-Bus now (/Scripting/Script<n>, or /<n> on KWin 5). */
+  private java.util.Set<Integer> scriptIds() {
+    java.util.Set<Integer> ids = new java.util.HashSet<>();
+    collectIds("/Scripting", KWIN6_SCRIPT_NODE, ids);
+    collectIds("/", KWIN5_SCRIPT_NODE, ids);
+    return ids;
+  }
+
+  private void collectIds(String path, java.util.regex.Pattern node, java.util.Set<Integer> out) {
+    try {
+      Object xml = bus.call(KWIN, path, "org.freedesktop.DBus.Introspectable", "Introspect", "").get(2, TimeUnit.SECONDS).arg(0);
+      if (!(xml instanceof String x)) return;
+      java.util.regex.Matcher m = node.matcher(x);
+      while (m.find()) out.add(Integer.parseInt(m.group(1)));
+    } catch (Exception ignored) {}
   }
 
   /** The KWin script (KWin 6 API, with KWin 5 names as fallbacks). */

@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
 export VLC_PLUGIN_PATH="/app/lib/vlc/plugins"
-JAVA_BIN="/app/jre/bin/java"
+# The bundled java under the app's name (a link made at build time): task managers list CosmiStream, not java.
+JAVA_BIN="/app/jre/bin/CosmiStream"
+if [ ! -x "$JAVA_BIN" ]; then
+  JAVA_BIN="/app/jre/bin/java"
+fi
 if [ ! -x "$JAVA_BIN" ]; then
   JAVA_BIN="java"
 fi
