@@ -7,7 +7,14 @@ flatpak install --user -y flathub \
   org.freedesktop.Platform//26.08 \
   org.freedesktop.Sdk//26.08 \
   org.freedesktop.Sdk.Extension.openjdk17//26.08
-flatpak-builder --user --force-clean \
+# flatpak-builder from the system, or Flathub's org.flatpak.Builder when the distribution package isn't installed.
+if command -v flatpak-builder >/dev/null 2>&1; then
+  set -- flatpak-builder
+else
+  flatpak install --user -y flathub org.flatpak.Builder
+  set -- flatpak run --filesystem="$ROOT" org.flatpak.Builder
+fi
+"$@" --user --force-clean \
   --repo="$ROOT/build/flatpak-repo" \
   "$ROOT/build/flatpak" \
   "$ROOT/packaging/flatpak/app.cosmistream.CosmiStream.yml"

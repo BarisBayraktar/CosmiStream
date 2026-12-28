@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  * GNOME (Mutter) and others offer no such way (it would take a Shell extension): mpv keeps its own window there.
  *
+ * <p>Inside Flatpak the compositor tools aren't in the sandbox and pids are namespaced, so the tools run on the host
+ * ({@code flatpak-spawn --host}) and windows are found by app id / class instead of pid.
+ *
  * <p>Areas are in the CosmiStream window's own (XWayland) pixels, with the window's size, so the placers can scale
  * them to the compositor's logical coordinates.
  */
@@ -52,6 +55,12 @@ interface WaylandVideoPlacer {
     private final boolean hyprland;
     private final long mpvPid;
     private final long appPid = ProcessHandle.current().pid();
+    /** Inside Flatpak: match windows by class / app id, since the compositor doesn't know the sandbox's pids. */
+    private final boolean byClass = YtDlp.inFlatpak();
+    private static final String APP_CLASS = "app.cosmistream.CosmiStream";
+    private static final String MPV_CLASS = KWinVideoOverlay.SANDBOX_MPV_APP_ID;
+    /** MPV_CLASS as an anchored regex (Hyprland's window rules and Sway's criteria take regexes). */
+    private static final String MPV_CLASS_RE = "^" + MPV_CLASS.replace(".", "\\.") + "$";
     private final Thread worker;
     private Rectangle area;
     private Dimension window;
@@ -70,7 +79,7 @@ interface WaylandVideoPlacer {
 
     static boolean has(String tool) {
       try {
-        Process p = new ProcessBuilder(tool, hyprlandTool(tool) ? "version" : "-v").redirectErrorStream(true)
+        Process p = new ProcessBuilder(host(List.of(tool, hyprlandTool(tool) ? "version" : "-v"))).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         return p.waitFor(2, TimeUnit.SECONDS) && p.exitValue() == 0;
       } catch (IOException e) {
@@ -114,8 +123,8 @@ interface WaylandVideoPlacer {
           w = window;
         }
         try {
-          Rectangle app = windowOf(appPid, true);
-          Rectangle mpv = windowOf(mpvPid, false);
+          Rectangle app = windowOf(true);
+          Rectangle mpv = windowOf(false);
           if (app == null || mpv == null || w.width <= 0 || w.height <= 0) continue;
           double sx = app.width / (double) w.width, sy = app.height / (double) w.height;
           Rectangle target = new Rectangle((int) Math.round(app.x + a.x * sx), (int) Math.round(app.y + a.y * sy),
@@ -131,7 +140,7 @@ interface WaylandVideoPlacer {
 
     private void place(Rectangle r, boolean first) throws IOException {
       if (hyprland) {
-        String sel = "pid:" + mpvPid;
+        String sel = byClass ? "class:" + MPV_CLASS_RE : "pid:" + mpvPid;
         StringBuilder batch = new StringBuilder();
         if (first) batch.append("dispatch setfloating ").append(sel).append(" ; ");
         batch.append("dispatch resizewindowpixel exact ").append(r.width).append(' ').append(r.height).append(',').append(sel)
@@ -139,26 +148,28 @@ interface WaylandVideoPlacer {
         exec(List.of("hyprctl", "--batch", batch.toString()));
         if (first) exec(List.of("hyprctl", "dispatch", "setprop", sel, "noborder", "1")); // older Hyprland: ignored
       } else {
-        exec(List.of("swaymsg", "[pid=" + mpvPid + "] floating enable, border none, move absolute position "
+        String crit = byClass ? "[app_id=\"" + MPV_CLASS_RE + "\"]" : "[pid=" + mpvPid + "]";
+        exec(List.of("swaymsg", crit + " floating enable, border none, move absolute position "
             + r.x + " px " + r.y + " px, resize set width " + r.width + " px height " + r.height + " px"));
       }
     }
 
-    /** The window of process {@code pid} in compositor (logical) coordinates; the largest one for CosmiStream. */
-    private Rectangle windowOf(long pid, boolean largest) throws IOException {
+    /** mpv's window ({@code app == false}) or CosmiStream's largest one, in compositor (logical) coordinates. */
+    private Rectangle windowOf(boolean app) throws IOException {
+      boolean largest = app;
       List<Rectangle> found = new ArrayList<>();
       try {
         if (hyprland) {
           for (Object o : Json.arr(Json.parse(exec(List.of("hyprctl", "-j", "clients"))))) {
             Map<String, Object> c = Json.obj(o);
-            if (c == null || Json.num(c, "pid") == null || Json.num(c, "pid") != pid) continue;
+            if (c == null || !matches(app, Json.num(c, "pid"), Json.str(c, "class"))) continue;
             List<Object> at = Json.arr(c.get("at")), size = Json.arr(c.get("size"));
             if (at == null || size == null || at.size() < 2 || size.size() < 2) continue;
             found.add(new Rectangle(((Number) at.get(0)).intValue(), ((Number) at.get(1)).intValue(),
                 ((Number) size.get(0)).intValue(), ((Number) size.get(1)).intValue()));
           }
         } else {
-          collectSway(Json.obj(Json.parse(exec(List.of("swaymsg", "-t", "get_tree", "-r")))), pid, found);
+          collectSway(Json.obj(Json.parse(exec(List.of("swaymsg", "-t", "get_tree", "-r")))), app, found);
         }
       } catch (Json.ParseException e) {
         throw new IOException(e);
@@ -171,10 +182,13 @@ interface WaylandVideoPlacer {
     }
 
     /** Sway's tree: a view's content is its rect plus window_rect's offset (borders and title bar excluded). */
-    private static void collectSway(Map<String, Object> node, long pid, List<Rectangle> out) {
+    private void collectSway(Map<String, Object> node, boolean app, List<Rectangle> out) {
       if (node == null) return;
-      Long p = Json.num(node, "pid");
-      if (p != null && p == pid) {
+      // Wayland windows have an app_id; XWayland ones (CosmiStream's) a window_properties.class.
+      String cls = Json.str(node, "app_id");
+      Map<String, Object> props = Json.obj(node.get("window_properties"));
+      if (cls == null && props != null) cls = Json.str(props, "class");
+      if (matches(app, Json.num(node, "pid"), cls)) {
         Map<String, Object> rect = Json.obj(node.get("rect")), wr = Json.obj(node.get("window_rect"));
         if (rect != null && wr != null) {
           out.add(new Rectangle((int) (long) Json.num(rect, "x") + (int) (long) Json.num(wr, "x"),
@@ -184,12 +198,32 @@ interface WaylandVideoPlacer {
       }
       for (String key : new String[]{"nodes", "floating_nodes"}) {
         List<Object> kids = Json.arr(node.get(key));
-        if (kids != null) for (Object k : kids) collectSway(Json.obj(k), pid, out);
+        if (kids != null) for (Object k : kids) collectSway(Json.obj(k), app, out);
       }
     }
 
+    private boolean matches(boolean app, Long pid, String cls) {
+      if (!byClass) return pid != null && pid == (app ? appPid : mpvPid);
+      return cls != null && cls.equalsIgnoreCase(app ? APP_CLASS : MPV_CLASS);
+    }
+
+    /**
+     * Inside Flatpak: {@code cmd} run on the host, with the variables the tools find the compositor by (the host
+     * command runs in flatpak's session helper's environment, which may not have them).
+     */
+    static List<String> host(List<String> cmd) {
+      if (!YtDlp.inFlatpak()) return cmd;
+      List<String> c = new ArrayList<>(List.of("flatpak-spawn", "--host"));
+      for (String k : List.of("HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY")) {
+        String v = System.getenv(k);
+        if (v != null && !v.isBlank()) c.add("--env=" + k + "=" + v);
+      }
+      c.addAll(cmd);
+      return c;
+    }
+
     private static String exec(List<String> cmd) throws IOException {
-      Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+      Process p = new ProcessBuilder(host(cmd)).redirectErrorStream(true).start();
       try {
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly();

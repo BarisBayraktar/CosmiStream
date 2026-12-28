@@ -236,7 +236,9 @@ final class EmbeddedMpv implements Closeable {
       cmd.add("--cursor-autohide=no");
     } else if (useWayland) {
       // Native Wayland mpv window: proper taskbar/dock app-id grouping, fractional scaling, VRR & HDR.
-      cmd.add("--wayland-app-id=app.cosmistream.CosmiStream");
+      // Inside Flatpak the compositor can't see mpv's (namespaced) pid, so the player's KWin script finds the window
+      // by this app id instead; its own window is off the taskbar then, so nothing groups by it.
+      cmd.add("--wayland-app-id=" + (YtDlp.inFlatpak() ? KWinVideoOverlay.SANDBOX_MPV_APP_ID : "app.cosmistream.CosmiStream"));
       if (preferWayland) cmd.add("--gpu-context=wayland");
       if (waylandHdr) {
         cmd.add("--vo=gpu-next");

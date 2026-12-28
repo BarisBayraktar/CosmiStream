@@ -27,6 +27,11 @@ finish-args:
   # NOTE: this bus name lets the app run host commands. Plugin code never gets it: the plugin
   # sub-sandbox has no session bus at all (flatpak-spawn --sandbox without --sandbox-flag=allow-dbus).
   - --talk-name=org.freedesktop.Flatpak
+  # Native Wayland mpv inside the player on KDE Plasma: a KWin script keeps mpv's window over the video area
+  # (KWinVideoOverlay.java). Gives no more than the host access above already does.
+  - --talk-name=org.kde.KWin
+  # Global menu (Plasma's menu applet / title bar button): registers the window's com.canonical.dbusmenu.
+  - --talk-name=com.canonical.AppMenu.Registrar
 modules:
   - name: openjdk17
     buildsystem: simple
@@ -34,6 +39,15 @@ modules:
       - /usr/lib/sdk/openjdk17/install.sh
   # Player engines: bundle both `mpv` and `vlc`/`cvlc` in /app/bin inside the sandbox.
   - mpv.yml
+  # xprop: the global menu tells KWin where the window's menu is through X window properties (GlobalMenu.java);
+  # the runtime doesn't ship it.
+  - name: xprop
+    sources:
+      - type: archive
+        url: https://xorg.freedesktop.org/archive/individual/app/xprop-1.2.8.tar.xz
+        sha256: d689e2adb7ef7b439f6469b51cda8a7daefc83243854c2a3b8f84d0f029d67ee
+    cleanup:
+      - /share/man
   - vlc.yml
   - name: cosmistream
     buildsystem: simple

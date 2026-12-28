@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class KWinVideoOverlay implements WaylandVideoPlacer {
   private static final String KWIN = "org.kde.KWin";
+  /** mpv's Wayland app id inside Flatpak, where pids are namespaced and KWin can't match mpv's window by pid. */
+  static final String SANDBOX_MPV_APP_ID = "app.cosmistream.CosmiStream.Video";
 
   private final DBus bus;
   private final long mpvPid;
@@ -55,7 +57,7 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
   /** Starts placing mpv's window (process {@code mpvPid}) over {@code area} of a window {@code window} big. */
   static KWinVideoOverlay start(long mpvPid, Rectangle area, Dimension window) throws IOException {
     DBus b = DBus.session();
-    Path dir = Files.createTempDirectory("cosmistream-kwin");
+    Path dir = Files.createTempDirectory(scriptBase(), "cosmistream-kwin");
     dir.toFile().deleteOnExit();
     KWinVideoOverlay o = new KWinVideoOverlay(b, mpvPid, dir);
     try {
@@ -65,6 +67,19 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
       throw e;
     }
     return o;
+  }
+
+  /**
+   * Where the script file goes: KWin reads it by path, and a Flatpak's /tmp is private to the sandbox, so inside
+   * Flatpak it goes to the app's runtime folder, which the host sees at the same path.
+   */
+  private static Path scriptBase() throws IOException {
+    String id = System.getenv("FLATPAK_ID"), run = System.getenv("XDG_RUNTIME_DIR");
+    if (id != null && !id.isBlank() && run != null && !run.isBlank()) {
+      Path p = Path.of(run, "app", id);
+      if (Files.isDirectory(p) && Files.isWritable(p)) return p;
+    }
+    return Path.of(System.getProperty("java.io.tmpdir"));
   }
 
   /** The video area moved or changed size (window coordinates); reloads the script when it really changed. */
@@ -117,12 +132,14 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
   static String script(long mpvPid, long appPid, Rectangle a, Dimension win) {
     return """
         // CosmiStream: keeps the native Wayland mpv window (pid MPV_PID) over the player's video area.
-        const MPV_PID = %d, APP_PID = %d, APP_CLASS = "app.cosmistream.cosmistream";
+        const MPV_PID = %d, APP_PID = %d, APP_CLASS = "app.cosmistream.cosmistream", MPV_CLASS = "%s";
         const AREA = {x: %d, y: %d, w: %d, h: %d}, WIN = {w: %d, h: %d};
         function all() { return workspace.windowList ? workspace.windowList() : workspace.clientList(); }
         function stack() { return workspace.stackingOrder || all(); }
         function cls(w) { return String(w.resourceClass || "").toLowerCase(); }
-        function ours(w) { return w && w.pid !== MPV_PID && (w.pid === APP_PID || cls(w) === APP_CLASS); }
+        // Inside Flatpak the pids are the sandbox's, not KWin's: there mpv is known by its app id, the app by its class.
+        function isMpv(w) { return w && (w.pid === MPV_PID || cls(w) === MPV_CLASS); }
+        function ours(w) { return w && !isMpv(w) && (w.pid === APP_PID || cls(w) === APP_CLASS); }
         let mpv = null, app = null;
         function findApp() {
           let best = null;
@@ -167,7 +184,7 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
           for (const w of stack()) if (ours(w) && w !== app) workspace.raiseWindow(w);
         }
         function attach(w) {
-          if (!w || w.pid !== MPV_PID || mpv) return;
+          if (!isMpv(w) || mpv) return;
           mpv = w;
           mpv.skipTaskbar = true;
           mpv.skipSwitcher = true;
@@ -195,6 +212,6 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
           (workspace.windowAdded || workspace.clientAdded).connect(function (w) { attach(w); if (ours(w)) restack(); });
           (workspace.windowActivated || workspace.clientActivated).connect(activated);
         }
-        """.formatted(mpvPid, appPid, a.x, a.y, a.width, a.height, win.width, win.height);
+        """.formatted(mpvPid, appPid, SANDBOX_MPV_APP_ID.toLowerCase(Locale.ROOT), a.x, a.y, a.width, a.height, win.width, win.height);
   }
 }
