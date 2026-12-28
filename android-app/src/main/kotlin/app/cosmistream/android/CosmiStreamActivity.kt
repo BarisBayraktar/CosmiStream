@@ -2297,6 +2297,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun renderShell() {
+        franchiseReturn = null // back on the main screens: details return there again
         // Back from a Details page: its stream searches (CloudStream / Kodi plugins crawling sites, web-video and
         // torrent searches) stop, instead of competing with Home's scrolling for a TV box's four cores.
         if (screenTag != TAG_SHELL) cancelActivePluginSearches()
@@ -2515,6 +2516,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             RailEntry("Discover", R.drawable.ic_explore, Tab.EXPLORE) { switchTab(Tab.EXPLORE) },
             RailEntry("Documentaries", R.drawable.ic_globe, null) { openFreeSite(true) { renderShell() } },
             RailEntry("Cartoons", R.drawable.ic_palette, null) { openFreeSite(false) { renderShell() } },
+            RailEntry("Franchises", R.drawable.ic_cosmos, null) { renderFranchises { renderShell() } },
             RailEntry("Theater", R.drawable.ic_theater, null) { renderTheater { renderShell() } },
             RailEntry("Live TV", R.drawable.ic_tv, Tab.LIVE_TV) { switchTab(Tab.LIVE_TV) },
             RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
@@ -5310,6 +5312,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (!tv) {
                     add(Shortcut("Documentaries", "Series and films", R.drawable.ic_globe) { openFreeSite(true) { renderShell() } })
                     add(Shortcut("Cartoons", "Animated series and films", R.drawable.ic_palette) { openFreeSite(false) { renderShell() } })
+                    add(Shortcut("Franchises", "Star Trek, Star Wars… and fan productions", R.drawable.ic_cosmos) { renderFranchises { renderShell() } })
                     add(Shortcut("Theater", "Plays, opera & ballet", R.drawable.ic_theater) { renderTheater { renderShell() } })
                 }
             }
@@ -5843,6 +5846,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             setShadowLayer(dpf(16f), 0f, dpf(3f), Color.argb(160, 0, 0, 0))
         }
         titleBlock.addView(titleView)
+        // A word under the title that tells it apart ("Miniseries": the 2004 series has the same name and logo).
+        Franchises.titleNote(item.id)?.let { note ->
+            titleBlock.addView(text(AppI18n.t(note).uppercase(java.util.Locale.forLanguageTag(AppI18n.currentCode)), if (tv) 17f else 15f, Color.WHITE, tfBold).apply {
+                letterSpacing = 0.18f
+                setPadding(0, dp(6), 0, 0)
+                setShadowLayer(dpf(12f), 0f, dpf(2f), Color.argb(160, 0, 0, 0))
+            })
+        }
         val metaView = text("", if (tv) 15f else 14f, withAlpha(Color.WHITE, 230), tfMedium)
         val rtSlot = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -5963,6 +5974,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val trailersSection = vbox().apply { if (tv) setPadding(dp(24), 0, dp(24), 0) }
         col.addView(trailersSection)
+        // Featurettes (behind the scenes, deleted scenes, bloopers): TMDB's, YouTube's, the add-ons' extras and, with
+        // torrent search on, the torrent indexes' extras releases.
+        val featurettesSection = vbox().apply { if (tv) setPadding(dp(24), 0, dp(24), 0) }
+        col.addView(featurettesSection)
 
         val streamsHeader = sectionTitle("Streams")
         col.addView(streamsHeader)
@@ -6654,8 +6669,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val wvMin = WebVideos.minSecondsFor(wvRuntime, isEp)
                 val wvFuture = runCatching {
                     pluginSearchExecutor.submit {
-                        val hits = ArrayList(runCatching { WebVideos.sourcesFor(wvTitle, wvYear, wvRuntime, wvEpTitle, isEp) }.getOrDefault(emptyList())
-                            .filter { it.url != original })
+                        // Known full uploads a site search misses (Macbeth 2010 on Odysee) first, then the search's.
+                        val known = if (isEp) Franchises.knownUploads(wvImdb, wvSeason, wvEpisode) else Franchises.knownUploads(wvImdb)
+                        val hits = ArrayList(known + runCatching { WebVideos.sourcesFor(wvTitle, wvYear, wvRuntime, wvEpTitle, isEp) }.getOrDefault(emptyList())
+                            .filter { it.url != original && known.none { k -> k.url == it.url } })
                         if (wvImdb != null && localLangs.isNotEmpty()) {
                             val have = hits.mapTo(HashSet()) { it.url }
                             if (original != null) have += original
@@ -7120,8 +7137,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, lp(MATCH, WRAP))
         }
 
-        fun renderTrailers(videos: List<DetailsExtras.TrailerItem>) {
-            trailersSection.removeAllViews()
+        fun renderTrailers(videos: List<DetailsExtras.TrailerItem>, section: LinearLayout = trailersSection, heading: String = "Trailers") {
+            section.removeAllViews()
             if (videos.isEmpty()) return
             val byType = LinkedHashMap<String, MutableList<DetailsExtras.TrailerItem>>()
             val order = listOf("Trailer", "Teaser", "Clip", "Featurette", "Behind the Scenes", "Opening Credits", "Bloopers", "Recap")
@@ -7147,7 +7164,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(startPad, dp(if (tv) 28 else 26), dp(20), dp(12))
             }
-            headRow.addView(text(AppI18n.t("Trailers"), if (tv) 20f else 21f, textColor(), tfBold))
+            headRow.addView(text(AppI18n.t(heading), if (tv) 20f else 21f, textColor(), tfBold))
 
             val catLabel = text(AppI18n.t(selectedCat), 13.5f, textColor(), tfBold)
             val catPill = hbox().apply {
@@ -7159,10 +7176,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             applyTvFocusScale(catPill, 1.05f)
             headRow.addView(catPill, lp(WRAP, WRAP) { marginStart = dp(12) })
-            trailersSection.addView(headRow)
+            section.addView(headRow)
 
             val rowHost = FrameLayout(this)
-            trailersSection.addView(rowHost, lp(MATCH, WRAP))
+            section.addView(rowHost, lp(MATCH, WRAP))
 
             fun rebuildTrailerRow() {
                 catLabel.text = AppI18n.t(selectedCat)
@@ -7195,7 +7212,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val curIdx = cats.indexOf(selectedCat).coerceAtLeast(0)
                 if (tv) {
                     AlertDialog.Builder(this)
-                        .setTitle(AppI18n.t("Trailers"))
+                        .setTitle(AppI18n.t(heading))
                         .setSingleChoiceItems(labels.toTypedArray(), curIdx) { d, which ->
                             d.dismiss()
                             selectedCat = cats[which]
@@ -7216,6 +7233,70 @@ class CosmiStreamActivity : AppCompatActivity() {
             rebuildTrailerRow()
         }
 
+        var featTmdb: List<DetailsExtras.TrailerItem> = emptyList()
+        var featYouTube: List<DetailsExtras.TrailerItem> = emptyList()
+        var featAddons: List<AddonStream> = emptyList()
+        var featTorrents: List<AddonStream> = emptyList()
+
+        /** A titled list of extras streams (add-on or torrent-index results), each played on tap. */
+        fun extrasList(heading: String, streams: List<AddonStream>) {
+            if (streams.isEmpty()) return
+            featurettesSection.addView(text(AppI18n.t(heading), 14f, mutedColor(), tfBold).apply { setPadding(dp(20), dp(10), dp(20), dp(4)) })
+            val ret = selected
+            for (st in streams) {
+                val label = st.title.ifBlank { st.name }.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+                val row = text(st.addon + "  ·  " + label, 14f, textColor(), tfRegular).apply {
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                    maxLines = 2
+                }
+                applyTvFocusScale(row, 1.02f)
+                clickable(row) {
+                    if (st.infoHash != null) confirmTorrentNotice { openPlayer(label, st.addon, null, item, torrent = st) { openDetailsView(item, ret) } }
+                    else if (st.url != null) openPlayer(label, st.addon, st.url, item) { openDetailsView(item, ret) }
+                }
+                featurettesSection.addView(row, lp(MATCH, WRAP))
+            }
+        }
+
+        /** The Featurettes section: TMDB's and YouTube's videos (one row, by category), then add-on and torrent extras. */
+        fun renderFeaturettes() {
+            val vids = ArrayList(featTmdb)
+            val seen = vids.mapTo(HashSet()) { it.ytId }
+            for (t in featYouTube) if (seen.add(t.ytId)) vids += t
+            featurettesSection.removeAllViews()
+            if (vids.isNotEmpty()) renderTrailers(vids, featurettesSection, "Featurettes")
+            if (featAddons.isEmpty() && featTorrents.isEmpty()) return
+            if (vids.isEmpty()) featurettesSection.addView(text(AppI18n.t("Featurettes"), if (tv) 20f else 21f, textColor(), tfBold).apply {
+                setPadding(dp(20), dp(if (tv) 28 else 26), dp(20), dp(4))
+            })
+            extrasList("From add-ons", featAddons)
+            extrasList("From torrents", featTorrents)
+        }
+
+        fun loadFeaturettes() {
+            if (item.isSample || item.title.isBlank()) return
+            val titleSnap = item.title
+            val yearSnap = if (item.isSeries) 0 else item.year
+            runNet {
+                val yt = Featurettes.youtube(titleSnap, yearSnap)
+                runOnUiThread { if (screenTag == tag) { featYouTube = yt; renderFeaturettes() } }
+                if (prefs.getBoolean(PREF_TORRENT_SEARCH, false)) {
+                    val tr = Featurettes.torrents(titleSnap, yearSnap) { url, max -> httpGet(url, max) }
+                        .map { r -> AddonStream(r.source, r.source, r.title + (r.size?.let { " · $it" } ?: ""), null, r.hash, null, r.trackers) }
+                    runOnUiThread { if (screenTag == tag) { featTorrents = tr; renderFeaturettes() } }
+                }
+            }
+            // The add-ons' extras for a film (cached: the source list asks the same add-ons).
+            if (!item.isSeries && item.hasImdbId && customAddonUrls.isNotEmpty()) {
+                fetchAddonStreams("movie", item.id) { streams, _ ->
+                    if (screenTag != tag) return@fetchAddonStreams
+                    featAddons = streams.filter { Featurettes.isExtrasStream(it.name, it.title) }
+                        .distinctBy { it.infoHash?.let { h -> "$h/${it.fileIdx}" } ?: it.url }.take(12)
+                    renderFeaturettes()
+                }
+            }
+        }
+
         fun loadDetailsExtras() {
             val tmdbKey = prefs.getString("meta_tmdb_api_key", "").orEmpty().trim()
             val mdblistKey = if (prefs.getBoolean("meta_mdblist", true)) Trackers.get(this, "mdblist.apiKey") else ""
@@ -7228,7 +7309,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             val initVideos = DetailsExtras.cachedVideos(item.id)
                 ?.let { DetailsExtras.mergeVideos(it, item.trailers.map { t -> DetailsExtras.TrailerItem(t.ytId, t.title, t.type, t.official) }) }
                 ?: item.trailers.map { DetailsExtras.TrailerItem(it.ytId, it.title, it.type, it.official) }
-            if (initVideos.isNotEmpty()) renderTrailers(initVideos)
+            if (initVideos.isNotEmpty()) {
+                renderTrailers(initVideos.filterNot { Featurettes.isFeaturetteType(it.type) })
+                featTmdb = initVideos.filter { Featurettes.isFeaturetteType(it.type) }
+                renderFeaturettes()
+            }
+            loadFeaturettes()
 
             if (item.hasImdbId) {
                 val idSnap = item.id
@@ -7275,7 +7361,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     runNet {
                         val vids = DetailsExtras.fetchVideos(this, idSnap, seriesSnap, baseTrailersSnap, tmdbKey, curLang)
                         runOnUiThread {
-                            if (screenTag == tag && vids.isNotEmpty()) renderTrailers(vids)
+                            if (screenTag == tag && vids.isNotEmpty()) {
+                                renderTrailers(vids.filterNot { Featurettes.isFeaturetteType(it.type) })
+                                featTmdb = vids.filter { Featurettes.isFeaturetteType(it.type) }
+                                renderFeaturettes()
+                            }
                         }
                     }
                 }
@@ -7369,7 +7459,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // Opened from a Documentaries / Cartoons title: Back returns to that screen.
         val siteBack = freeSiteDetailsBack?.takeIf { it.first == item.id }?.second
-        val detailsBack: () -> Unit = if (siteBack != null) { { freeSiteDetailsBack = null; siteBack() } } else { { renderShell() } }
+        val fromFranchise = franchiseReturn
+        val detailsBack: () -> Unit = when {
+            siteBack != null -> { { freeSiteDetailsBack = null; siteBack() } }
+            fromFranchise != null -> { { fromFranchise() } } // a title opened from a franchise: back to that franchise
+            else -> { { renderShell() } }
+        }
         clickable(back) { detailsBack() }
         root.addView(back, FrameLayout.LayoutParams(dp(46), dp(46)).apply { setMargins(dp(16), topInset + dp(10), 0, 0) })
         backAction = detailsBack
@@ -15098,17 +15193,25 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (isDestroyed || !isCurrent()) return@post
                 box.removeAllViews()
                 var hasMatches = false
-                result.onSuccess { matches ->
-                    hasMatches = matches.isNotEmpty()
-                    for (m in matches) {
-                        val v = m.item
-                        val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
-                        box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", v.title,
-                            onDownload0 = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
-                            playOfficialYouTube(v, item.title, subtitle, playItem, onBack)
-                        })
-                    }
-                }.onFailure {
+                // An official upload no search finds (unlisted: the Roddenberry Archive's 765874: Unification), also when
+                // the search itself failed.
+                val official = if (item.isSeries) null else Franchises.officialUpload(item.title, item.year)?.let { o ->
+                    YtItem(YtItem.Kind.VIDEO, o.url, o.title, o.channel.orEmpty(), thumbnail = o.thumb,
+                        durationSec = WebVideos.seconds(o.duration), verified = true)
+                }
+                val found = result.getOrNull().orEmpty()
+                val matches = if (official == null || found.any { it.item.url == official.url }) found
+                    else listOf(YouTubeEpisodes.Match(official, Double.MAX_VALUE)) + found
+                hasMatches = matches.isNotEmpty()
+                for (m in matches) {
+                    val v = m.item
+                    val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
+                    box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", v.title,
+                        onDownload0 = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
+                        playOfficialYouTube(v, item.title, subtitle, playItem, onBack)
+                    })
+                }
+                result.exceptionOrNull()?.let {
                     box.addView(text("YouTube: " + YouTube.friendly(it.cause ?: it), 13.5f, mutedColor(), tfRegular).apply { setPadding(dp(2), dp(4), 0, dp(8)) })
                 }
                 onUpdated?.invoke(hasMatches)
@@ -16214,6 +16317,383 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val freeSiteStates = HashMap<Boolean, FreeSiteState>()
 
     /** Opens the Documentaries ([docs]) or Cartoons screen; [onExit] leaves it. */
+    // region Franchises
+
+    /** The franchise shown on the Franchises screen (kept while the app runs). */
+    private var franchiseKey = "startrek"
+    /** Reopens the franchise screen a title was opened from (details' Back), or null. */
+    private var franchiseReturn: (() -> Unit)? = null
+
+    /**
+     * Franchises: chips for Star Trek, Star Wars, Marvel… and for the chosen one its series, films and fan productions
+     * (see [Franchises]); every title opens its details screen with the usual sources (fan productions mostly play
+     * from YouTube, the Internet Archive and the other video sites).
+     */
+    private fun renderFranchises(onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "franchises#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderFranchises(onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        val body = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
+        pageHeader(body, "Franchises", showBack = true) { onExit() }
+        body.addView(text(AppI18n.t("Series, films and fan productions of the big film and TV universes"), 13f, mutedColor(), tfRegular).apply {
+            setPadding(dp(22), 0, dp(22), dp(14))
+        })
+        // The franchises, most popular first: logo, name and what it holds; a tap opens its productions.
+        val infos = ArrayList<Pair<TextView, Franchises.Franchise>>()
+        body.addView(cardGrid(Franchises.ALL.size, if (tv) 220f else 160f) { i, w ->
+            val f = Franchises.ALL[i]
+            vbox().apply {
+                addView(franchiseTile(f, false) { renderFranchise(f) { renderFranchises(onExit) } }, lp(MATCH, (w * 9f / 16f).toInt()))
+                addView(text(if (f.qid == null) AppI18n.t(f.name) else f.name, 13.5f, textColor(), tfBold).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(2), dp(7), dp(2), 0)
+                }, lp(MATCH, WRAP))
+                val info = text(franchiseInfo(f, null), 11.5f, mutedColor(), tfRegular).apply {
+                    maxLines = 2
+                    setPadding(dp(2), dp(1), dp(2), dp(8))
+                }
+                infos += info to f
+                addView(info, lp(MATCH, WRAP))
+            }
+        })
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        backAction = onExit
+        runNet {
+            val counts = Franchises.counts() ?: return@runNet
+            runOnUiThread { if (screenTag == tag) for ((v, f) in infos) v.text = franchiseInfo(f, counts) }
+        }
+    }
+
+    /** A franchise row's "See All": every title of the row as a grid (posters, or the playable videos). */
+    private fun renderFranchiseRow(fr: Franchises.Franchise, label: String, items: List<ShowItem>?, hits: List<WebVideos.Hit>?,
+                                   onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "franchiseRow:${fr.key}#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderFranchiseRow(fr, label, items, hits, onExit) }
+        franchiseReturn = { renderFranchiseRow(fr, label, items, hits, onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        val body = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
+        pageHeader(body, (if (fr.qid == null) AppI18n.t(fr.name) else fr.name) + " · " + label, showBack = true) { onExit() }
+        if (items != null) body.addView(posterGrid(items))
+        else if (hits != null) body.addView(cardGrid(hits.size, if (tv) 240f else 190f) { i, w ->
+            webHitCard(hits[i], w, false, onBack = { renderFranchiseRow(fr, label, items, hits, onExit) })
+        })
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        backAction = onExit
+    }
+
+    /** "14 series · 16 films · 31 fan productions" (fan productions only until the counts are in). */
+    private fun franchiseInfo(f: Franchises.Franchise, counts: Map<String, IntArray>?): String {
+        val c = Franchises.countsFor(f, counts)
+        val en = AppI18n.currentCode == "en"
+        val parts = buildList {
+            if (c != null && c[0] > 0) add("${c[0]} " + if (c[0] == 1 || en) AppI18n.t("series") else AppI18n.t("series (plural)"))
+            if (c != null && c[1] > 0) add("${c[1]} " + AppI18n.t(if (c[1] == 1) "film" else "films"))
+            val fan = Franchises.knownFanCount(f)
+            if (fan > 0) add("$fan " + AppI18n.t(if (fan == 1) "fan production" else "fan productions"))
+        }
+        return parts.joinToString(" · ").ifEmpty { " " }
+    }
+
+    /** A franchise's own screen: what it is, its wiki, then its series, films and fan productions. */
+    private fun renderFranchise(fr: Franchises.Franchise, onExit: () -> Unit) {
+        resetTransientState()
+        val tag = "franchise:${fr.key}#${++detailsSerial}"
+        screenTag = tag
+        rerender = { renderFranchise(fr, onExit) }
+        applySystemBarAppearance(lightContent = !isLight(bgColor()))
+        val tv = isAndroidTv()
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (tv) { clipChildren = false; clipToPadding = false }
+        }
+        val body = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
+        pageHeader(body, if (fr.qid == null) AppI18n.t(fr.name) else fr.name, showBack = true) { franchiseReturn = null; onExit() }
+        franchiseKey = fr.key
+        franchiseReturn = { renderFranchise(fr, onExit) }
+        body.addView(franchiseTile(fr, false) { }, lp(dp(if (tv) 300 else 240), dp(if (tv) 169 else 135)) {
+            setMargins(dp(20), dp(2), dp(20), dp(12))
+        })
+        val content = vbox()
+        body.addView(content)
+        body.addView(spacer(40 + (bottomInset / resources.displayMetrics.density).toInt()))
+        scroll.addView(body)
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        rootContainer.removeAllViews()
+        rootContainer.addView(root)
+        backAction = onExit
+
+        // What the franchise is (Wikipedia in the interface language, filled in when it arrives) and its fan wiki.
+        val padH = dp(if (tv) 44 else 20)
+        val about = vbox().apply { setPadding(padH, dp(2), padH, dp(10)) }
+        val summary = text("", 14f, textColor(), tfRegular).apply { visibility = View.GONE }
+        about.addView(summary)
+        Franchises.wiki(fr)?.let { (wName, wUrl) ->
+            about.addView(pill(wName, primary = false) { openUrl(wUrl) }, lp(WRAP, WRAP) { topMargin = dp(10) })
+        }
+        body.addView(about, body.indexOfChild(content))
+        if (fr.qid != null) {
+            val sumLang = AppI18n.currentCode
+            runNet {
+                val t = WikiSummaries.summaryOfItem(fr.mainQid, sumLang)
+                    ?: if (sumLang != "en") WikiSummaries.summaryOfItem(fr.mainQid, "en") else null
+                if (t != null) runOnUiThread {
+                    if (screenTag == tag) {
+                        summary.text = if (t.length > 700) t.substring(0, t.lastIndexOf(' ', 700)) + "…" else t
+                        summary.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+        content.addView(loadingBlock(AppI18n.t("Loading…")))
+        // Titles in the interface language (Wikidata labels), English where there is none.
+        val lang = AppI18n.currentCode
+        runNet {
+            val list = Franchises.load(fr, lang)
+            runOnUiThread {
+                if (screenTag != tag || isDestroyed) return@runOnUiThread
+                content.removeAllViews()
+                if (list == null) {
+                    content.addView(text(AppI18n.t("Couldn't load this page:") + " Wikidata", 14f, mutedColor(), tfRegular).apply {
+                        setPadding(dp(22), dp(12), dp(22), dp(8))
+                    })
+                    content.addView(pill("Retry", primary = true) { renderFranchise(fr, onExit) }, lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, 0) })
+                    return@runOnUiThread
+                }
+                for ((kind, label) in listOf("series" to "Series", "movie" to "Movies", "doc" to "Documentaries", "fan" to "Fan productions")) {
+                    val items = list.filter { it.kind == kind }.map { franchiseItem(it) }
+                    if (items.isEmpty()) continue
+                    content.addView(sectionTitle(AppI18n.t(label) + " (" + items.size + ")", "See All") {
+                        renderFranchiseRow(fr, AppI18n.t(label), items, null) { renderFranchise(fr, onExit) }
+                    })
+                    content.addView(posterRow(items))
+                }
+                // Productions without an IMDb page (Axanar, the Roddenberry Archive), played from where their makers publish them.
+                for (wg in Franchises.watchGroups(fr)) {
+                    val watch = wg.hits()
+                    content.addView(sectionTitle(wg.name + " (" + watch.size + ")", "See All") {
+                        renderFranchiseRow(fr, wg.name, null, watch) { renderFranchise(fr, onExit) }
+                    })
+                    val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
+                    val cw = dp(if (tv) 260 else 210)
+                    for (h in watch) row.addView(webHitCard(h, cw, false, onBack = { renderFranchise(fr, onExit) }), lp(cw, WRAP) { marginEnd = dp(10) })
+                    content.addView(HorizontalScrollView(this).apply {
+                        isHorizontalScrollBarEnabled = false
+                        overScrollMode = View.OVER_SCROLL_NEVER
+                        addView(row)
+                    }, lp(MATCH, WRAP))
+                }
+                if (content.childCount == 0) content.addView(emptyState(R.drawable.ic_cosmos, "Nothing found", fr.name))
+                // Featurettes about the franchise (YouTube; torrent extras with torrent search on), filled in when found.
+                if (fr.key != "other") {
+                    val featBox = vbox()
+                    content.addView(featBox, lp(MATCH, WRAP))
+                    val torrentsOn = prefs.getBoolean(PREF_TORRENT_SEARCH, false)
+                    runNet {
+                        val hits = Featurettes.youtube(fr.name, 0).map { t ->
+                            WebVideos.Hit("YouTube", "https://www.youtube.com/watch?v=" + t.ytId, t.title, AppI18n.t(t.type),
+                                "https://i.ytimg.com/vi/${t.ytId}/hqdefault.jpg", null)
+                        }
+                        val tr = if (!torrentsOn) emptyList() else Featurettes.torrents(fr.name, 0) { url, max -> httpGet(url, max) }
+                        runOnUiThread {
+                            if (isDestroyed || !featBox.isAttachedToWindow || (hits.isEmpty() && tr.isEmpty())) return@runOnUiThread
+                            val label = AppI18n.t("Featurettes")
+                            if (hits.isNotEmpty()) {
+                                featBox.addView(sectionTitle("$label (${hits.size})", "See All") {
+                                    renderFranchiseRow(fr, label, null, hits) { renderFranchise(fr, onExit) }
+                                })
+                                val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
+                                val cw = dp(if (tv) 260 else 210)
+                                for (h in hits) row.addView(webHitCard(h, cw, false, onBack = { renderFranchise(fr, onExit) }), lp(cw, WRAP) { marginEnd = dp(10) })
+                                featBox.addView(HorizontalScrollView(this).apply {
+                                    isHorizontalScrollBarEnabled = false
+                                    overScrollMode = View.OVER_SCROLL_NEVER
+                                    addView(row)
+                                }, lp(MATCH, WRAP))
+                            } else {
+                                featBox.addView(sectionTitle(label))
+                            }
+                            if (tr.isNotEmpty()) {
+                                featBox.addView(text(AppI18n.t("From torrents"), 14f, mutedColor(), tfBold).apply { setPadding(dp(20), dp(10), dp(20), dp(4)) })
+                                for (r in tr) {
+                                    val st = AddonStream(r.source, r.source, r.title, null, r.hash, null, r.trackers)
+                                    val row = text(r.source + "  ·  " + r.title + (r.size?.let { " · $it" } ?: ""), 14f, textColor(), tfRegular).apply {
+                                        setPadding(dp(20), dp(8), dp(20), dp(8))
+                                        maxLines = 2
+                                    }
+                                    applyTvFocusScale(row, 1.02f)
+                                    clickable(row) { confirmTorrentNotice { openPlayer(r.title, r.source, null, null, torrent = st) { renderFranchise(fr, onExit) } } }
+                                    featBox.addView(row, lp(MATCH, WRAP))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A franchise as a wide tile: its own logo (Wikimedia Commons, see [Franchises.logo]) on a backdrop in the
+     * franchise's colour, light behind a dark logo; the name as text without a logo; a gold frame on the chosen one.
+     */
+    private fun franchiseTile(f: Franchises.Franchise, active: Boolean, onPick: () -> Unit): View {
+        val name = if (f.qid == null) AppI18n.t(f.name) else f.name
+        val hue = ((f.key.hashCode() ushr 8) and 0xFF) / 255f * 360f
+        fun hsv(s: Float, v: Float) = Color.HSVToColor(floatArrayOf(hue, s, v))
+        val tile = FrameLayout(this).apply {
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, dpf(14f))
+                }
+            }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(hsv(0.55f, 0.42f), hsv(0.50f, 0.13f))).apply {
+                cornerRadius = dpf(14f)
+            }
+            foreground = if (active) rounded(Color.TRANSPARENT, 14, accentColor(), 3) else null
+            contentDescription = name
+        }
+        val label = text(name, 15f, Color.WHITE, tfBold).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        tile.addView(label, FrameLayout.LayoutParams(MATCH, MATCH))
+        // The picture: a backdrop of one of the franchise's own titles, dimmed; the franchise's logo on it.
+        Franchises.backdrop(f)?.let { bgUrl ->
+            val bgView = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+            tile.addView(bgView, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+            val dim = View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(120, 0, 0, 0), Color.argb(200, 0, 0, 0)))
+                visibility = View.GONE
+            }
+            tile.addView(dim, 1, FrameLayout.LayoutParams(MATCH, MATCH))
+            images.load(bgUrl, dp(320), dp(180)) { bmp ->
+                if (bmp == null || isDestroyed) return@load
+                bgView.setImageBitmap(bmp)
+                dim.visibility = View.VISIBLE
+            }
+        }
+        val img = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        val plate = FrameLayout(this).apply { addView(img, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        tile.addView(plate, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(dp(18), dp(14), dp(18), dp(24)) })
+        fun showLogo(bmp: android.graphics.Bitmap) {
+            img.setImageBitmap(bmp)
+            // A logo on its own card, or a dark one: on a rounded plate, so it reads on the picture.
+            val opaque = Color.alpha(bmp.getPixel(0, 0)) > 200
+            // A dark one-colour logo (X-Men, The Lord of the Rings, Stargate…) in white, so it reads on the picture.
+            if (!opaque && isDarkBitmap(bmp)) img.setColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+            label.text = name
+            label.textSize = 10.5f
+            label.setTextColor(Color.argb(220, 255, 255, 255))
+            label.gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+            label.setPadding(dp(8), 0, dp(8), dp(6))
+            label.maxLines = 1
+        }
+        fun loadFallback() {
+            Franchises.fallbackLogo(f)?.let { fb -> images.load(fb, dp(240), dp(140)) { b -> if (b != null && !isDestroyed) showLogo(b) } }
+        }
+        // Official key art fills the tile on its own (a squarish one is fitted whole, on its edge colour).
+        Franchises.art(f)?.let { artUrl ->
+            val artView = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+            tile.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
+            images.load(artUrl, dp(320), dp(180)) { bmp ->
+                if (bmp == null || isDestroyed) return@load
+                if (bmp.width / bmp.height.toFloat() < 1.45f) {
+                    artView.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    artView.setBackgroundColor(bmp.getPixel(2, 2))
+                }
+                artView.setImageBitmap(bmp)
+                artView.visibility = View.VISIBLE
+                label.visibility = View.GONE
+            }
+        }
+        val url = Franchises.logo(f)
+        if (url == null) loadFallback()
+        else images.load(url, dp(240), dp(140)) { bmp -> if (isDestroyed) return@load; if (bmp != null) showLogo(bmp) else loadFallback() }
+        clickable(tile) { onPick() }
+        applyTvFocusScale(tile, 1.05f)
+        return tile
+    }
+
+    /** True when a transparent logo's visible pixels are mostly dark (it then needs a light backdrop). */
+    private fun isDarkBitmap(bmp: android.graphics.Bitmap): Boolean {
+        var sum = 0L
+        var n = 0L
+        val sx = maxOf(1, bmp.width / 60)
+        val sy = maxOf(1, bmp.height / 30)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val p = bmp.getPixel(x, y)
+                if (Color.alpha(p) >= 128) {
+                    sum += (Color.red(p) * 299 + Color.green(p) * 587 + Color.blue(p) * 114) / 1000
+                    n++
+                }
+                x += sx
+            }
+            y += sy
+        }
+        return n > 0 && sum / n < 90
+    }
+
+    /** A franchise title as a catalog item (the one already known when there is one), with Metahub artwork. */
+    private fun franchiseItem(e: Franchises.Entry): ShowItem {
+        // Metahub has no artwork for some (765874: Unification): the official artwork, as poster and backdrop.
+        val override = Franchises.posterOverride(e.imdbId)
+        knownItems[e.imdbId]?.let { known ->
+            // An item known from an earlier visit still carries Metahub's (missing) poster: the official one wins.
+            return if (override != null) known.copy(poster = override, background = known.background ?: override) else known
+        }
+        val (topHex, botHex) = artPalette(e.imdbId)
+        return remember(ShowItem(
+            id = e.imdbId,
+            title = e.title,
+            type = if (e.kind == "series" || e.series) "Series" else "Movie",
+            year = e.year,
+            rating = "",
+            genre = "",
+            synopsis = "",
+            poster = override ?: "https://images.metahub.space/poster/medium/${e.imdbId}/img",
+            background = override ?: "https://images.metahub.space/background/medium/${e.imdbId}/img",
+            artTopHex = topHex,
+            artBottomHex = botHex
+        ))
+    }
+
+    // endregion
+
     private fun openFreeSite(docs: Boolean, onExit: () -> Unit) {
         renderGenreScreen(docs, onExit)
     }
@@ -16331,7 +16811,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             chipsHost.removeAllViews()
             val chipViews = ArrayList<View>()
             for (type in listOf("series", "movie")) {
-                val label = if (docs) (if (type == "series") "Popular series" else "Popular films")
+                val label = if (docs) (if (type == "series") "Documentary series" else "Documentary films")
                     else (if (type == "series") "Animated series" else "Animated films")
                 chipViews += filterChip(label, chip == type) {
                     genreScreenQuery.remove(docs)

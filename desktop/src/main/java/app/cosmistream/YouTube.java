@@ -584,8 +584,12 @@ final class YouTube {
     boolean castNamed = movie && namesLeadActor(t, stars);
     // An opera / ballet / musical of the same story (the Met's "Hamlet" for a Hamlet film), unless it names the cast.
     if (movie && !castNamed && OTHER_FORM.matcher(t).find() && !OTHER_FORM.matcher(name).find()) return false;
-    if (Boolean.FALSE.equals(v.verified()) && !castNamed) return false;
-    if (v.verified() == null && !fold(v.channel()).contains(name) && !castNamed) return false;
+    // A short film (fan films, shorts) comes from its makers' small channel: its own title and its running time
+    // (within 5%) tell it apart from trailers, reactions and reviews, so the channel needn't be verified.
+    boolean shortMatch = movie && runtimeSec > 0 && runtimeSec < 60 * 60
+        && Math.abs(v.durationSec() - runtimeSec) <= runtimeSec * 0.05;
+    if (Boolean.FALSE.equals(v.verified()) && !castNamed && !shortMatch) return false;
+    if (v.verified() == null && !fold(v.channel()).contains(name) && !castNamed && !shortMatch) return false;
     // Films: an hour, or for a short film nearly its own length (the 8% check below then tells which one it is).
     long minSec = movie ? (runtimeSec > 0 && runtimeSec < 60 * 60 ? (long) (runtimeSec * 0.92) : 60 * 60) : 15 * 60;
     if (v.durationSec() < minSec) return false;
@@ -637,6 +641,12 @@ final class YouTube {
   static boolean titlePartIs(String rawTitle, String name, boolean firstOnly) {
     String want = fold(name);
     if (want.isEmpty() || rawTitle == null) return false;
+    // A name with a separator in it ("The Dark Resurgence: A Star Wars Story"): the whole title, without bracketed
+    // extras ("(Award-Winning Fan Film)") and with punctuation evened out, is compared too.
+    String w2 = want.replaceAll("[:\u2013\u2014|-]", " ").replaceAll("\\s+", " ").trim();
+    String whole = TITLE_NOISE.matcher(fold(rawTitle.replaceAll("[\\[(\u3010\u300c].*?[\\])\u3011\u300d]", " ")))
+        .replaceAll(" ").replaceAll("[:\u2013\u2014|-]", " ").replaceAll("\\s+", " ").trim();
+    if (!firstOnly && (whole.equals(w2) || whole.replaceFirst("^the ", "").equals(w2.replaceFirst("^the ", "")))) return true;
     for (String part : TITLE_SEPARATOR.split(rawTitle)) {
       String p = TITLE_NOISE.matcher(fold(part)).replaceAll(" ").replaceAll("\\s+", " ").trim();
       if (p.isEmpty()) continue; // only noise / a year: look at the next part

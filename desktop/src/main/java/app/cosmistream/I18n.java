@@ -39,6 +39,9 @@ final class I18n {
   private static volatile String prefCode = AUTO;
   private static volatile String currentCode = resolveLanguageCode(Locale.getDefault());
 
+  /** The app language's locale (case rules: Turkish "i" → "İ"). */
+  static Locale locale() { return Locale.forLanguageTag(currentCode); }
+
   private I18n() {}
 
   static void init(Properties prefs) {

@@ -64,6 +64,9 @@ final class Artwork {
    */
   static volatile String trustedHttpOrigin;
 
+  /** True when {@code url} couldn't be loaded (it isn't tried again this run). */
+  static boolean failed(String url) { return url != null && FAILED.contains(url); }
+
   static BufferedImage get(String url) {
     if (url == null) return null;
     String origin = trustedHttpOrigin;
@@ -173,7 +176,9 @@ final class Artwork {
         if (img != null) return img;
       }
     }
-    byte[] raw = StremioAddons.fetchBytes(url, "image/jpeg,image/png,image/webp;q=0.9,image/*;q=0.5", MAX_BYTES);
+    // Fandom's image server (wiki logos) refuses clients that aren't browsers.
+    byte[] raw = url.startsWith("https://static.wikia.nocookie.net/") ? fetchAsBrowser(url)
+        : StremioAddons.fetchBytes(url, "image/jpeg,image/png,image/webp;q=0.9,image/*;q=0.5", MAX_BYTES);
     BufferedImage img = raw != null && raw.length >= 4 ? ImageIO.read(new ByteArrayInputStream(raw)) : null;
     // metahub serves WebP posters when no ".jpg" suffix is appended; prefer its native JPEG to avoid spawning a decoder.
     if (img == null && url.contains("metahub.space/") && url.endsWith("/img")) {
@@ -184,6 +189,25 @@ final class Artwork {
       img = decodeWebp(raw);
     }
     return img;
+  }
+
+  private static final java.net.http.HttpClient BROWSER_HTTP = java.net.http.HttpClient.newBuilder()
+      .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).connectTimeout(java.time.Duration.ofSeconds(10)).build();
+
+  /** {@code url} fetched with a browser User-Agent (Fandom's image server answers nothing else); null on failure. */
+  private static byte[] fetchAsBrowser(String url) {
+    try {
+      java.net.http.HttpResponse<byte[]> r = BROWSER_HTTP.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+          .timeout(java.time.Duration.ofSeconds(20)).header("User-Agent", FreeSites.UA)
+          .header("Accept", "image/png,image/webp;q=0.9,image/*;q=0.5").GET().build(),
+          java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+      return r.statusCode() == 200 && r.body().length <= MAX_BYTES ? r.body() : null;
+    } catch (java.io.IOException e) {
+      return null;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return null;
+    }
   }
 
   private static boolean isWebp(byte[] b) {

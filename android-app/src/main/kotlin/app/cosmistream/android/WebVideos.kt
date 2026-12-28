@@ -85,21 +85,65 @@ internal object WebVideos {
      * The Internet Archive's movie collections (its public advanced search, no key): fan productions (Axanar keeps
      * its films there), public-domain films and old TV. Most results carry no running time.
      */
+    private val iaVideoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    private val IA_NONE = "" to ""
+
+    /**
+     * The upload's video file from its file list (archive.org/metadata): an original or derived MP4 / Matroska / WebM /
+     * Ogg video, the largest, as (download URL, length in seconds or ""); null for uploads without one.
+     */
+    fun iaVideo(id: String): Pair<String, String>? {
+        iaVideoCache[id]?.let { return if (it === IA_NONE) null else it }
+        val root = runCatching { JSONObject(text("https://archive.org/metadata/" + enc(id), null)) }.getOrNull() ?: return null
+        val files = root.optJSONArray("files")
+        var best: String? = null
+        var len = ""
+        var bestSize = -1L
+        if (files != null) for (i in 0 until files.length()) {
+            val f = files.optJSONObject(i) ?: continue
+            val name = str(f, "name") ?: continue
+            val fmt = (str(f, "format") ?: "").lowercase(Locale.ROOT)
+            if (!Regex(""".*\.(mp4|m4v|mkv|webm|ogv|mov|avi|mpeg|mpg)$""").matches(name.lowercase(Locale.ROOT))) continue
+            if ("thumb" in fmt || "gif" in fmt) continue
+            val size = str(f, "size")?.toLongOrNull() ?: 0L
+            if (size > bestSize) {
+                bestSize = size
+                best = name
+                len = str(f, "length")?.substringBefore('.').orEmpty()
+            }
+        }
+        val v = best?.let { "https://archive.org/download/$id/" + URLEncoder.encode(it, "UTF-8").replace("+", "%20").replace("%2F", "/") to len } ?: IA_NONE
+        iaVideoCache[id] = v
+        return if (v === IA_NONE) null else v
+    }
+
     private fun internetArchive(q: String): List<Hit> {
         val query = "title:(" + q.replace(Regex("[()\":]"), " ").trim() + ") AND mediatype:(movies)"
         val root = JSONObject(text("https://archive.org/advancedsearch.php?q=" + enc(query) +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=runtime&sort%5B%5D=downloads+desc&rows=$PER_SITE&output=json", null))
         val docs = root.optJSONObject("response")?.optJSONArray("docs") ?: return emptyList()
-        val out = ArrayList<Hit>()
+        // Only uploads with a video file (the "movies" collections also hold audio and image sets), with its length:
+        // the first few uploads' file lists, all at once (one after another they outlast the details screen's wait).
+        val picked = ArrayList<JSONObject>()
         for (i in 0 until docs.length()) {
             val d = docs.optJSONObject(i) ?: continue
             val id = str(d, "identifier") ?: continue
             val title = str(d, "title") ?: continue
             if (!Regex("[A-Za-z0-9._-]+").matches(id) || IA_NOT_FULL.containsMatchIn(title)) continue
-            val by = d.optJSONArray("creator")?.optString(0) ?: str(d, "creator")
-            val rt = str(d, "runtime")?.takeIf { Regex("""[\d:]+""").matches(it) }
-            out += Hit("Internet Archive", "https://archive.org/details/$id", title, by, "https://archive.org/services/img/$id", rt)
+            picked += d
+            if (picked.size >= 10) break
         }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(maxOf(1, picked.size))
+        val futures = picked.map { d -> pool.submit<Pair<String, String>?> { iaVideo(str(d, "identifier")!!) } }
+        val out = ArrayList<Hit>()
+        picked.forEachIndexed { i, d ->
+            val id = str(d, "identifier")!!
+            val video = runCatching { futures[i].get(12, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() ?: return@forEachIndexed
+            val by = d.optJSONArray("creator")?.optString(0) ?: str(d, "creator")
+            val rt = video.second.toLongOrNull()?.let { duration(it) } ?: str(d, "runtime")?.takeIf { Regex("""[\d:]+""").matches(it) }
+            out += Hit("Internet Archive", "https://archive.org/details/$id", str(d, "title")!!, by, "https://archive.org/services/img/$id", rt)
+        }
+        pool.shutdownNow()
         return out
     }
 
@@ -125,7 +169,7 @@ internal object WebVideos {
     /** BitChute's own search API (the one its web app uses; no key). */
     private fun bitchute(q: String): List<Hit> {
         val body = JSONObject().put("offset", 0).put("limit", PER_SITE).put("query", q)
-            .put("sensitivity_id", "normal").put("sort", "relevance").toString()
+            .put("sensitivity_id", "normal").put("sort", "views").toString() // "new", "old" or "views" ("relevance" is refused)
         val vids = JSONObject(post("https://api.bitchute.com/api/beta/search/videos", body)).optJSONArray("videos") ?: return emptyList()
         val out = ArrayList<Hit>()
         for (i in 0 until vids.length()) {
@@ -344,6 +388,12 @@ internal object WebVideos {
     }
 
     fun resolve(ctx: Context, pageUrl: String): Resolved {
+        if (pageUrl.startsWith("https://archive.org/details/")) {
+            // The Internet Archive: its own file list names the video (yt-dlp finds nothing on some pages).
+            val id = pageUrl.removePrefix("https://archive.org/details/").substringBefore('/').substringBefore('?')
+            val v = iaVideo(id) ?: throw IOException("This Internet Archive upload has no video file.")
+            return Resolved(v.first, StreamExtras(userAgent = UA), null)
+        }
         if (pageUrl.startsWith("https://ok.ru/video/")) {
             // OK.ru: the app's own extractor (yt-dlp's breaks whenever OK.ru changes its player).
             runCatching { okruStream(pageUrl) }.getOrNull()?.let { u ->
@@ -479,7 +529,9 @@ internal object WebVideos {
     fun minSecondsFor(runtime: String?, isEpisode: Boolean): Long {
         val rt = seconds(runtime)
         if (rt > 0) return (rt * 0.6).toLong()
-        return if (isEpisode) 5 * 60L else 40 * 60L
+        // A film of unknown length: short films and fan productions run 10 to 25 minutes (Axanar's films), so not the
+        // 40 minutes a feature would need; the title match and ABOUT_THE_FILM keep clips and reviews out.
+        return if (isEpisode) 5 * 60L else 15 * 60L
     }
 
     private val CLOCK = Regex("""^(?:(\d+):)?(\d+):(\d{1,2})$""")
@@ -523,12 +575,24 @@ internal object WebVideos {
     /** A film's upload: its title starts with the film's name (after leading numbering such as "1."), and a year named in it is the film's (+-1). */
     fun filmTitleMatches(film: String, year: Int, title: String): Boolean {
         val want = words(film)
-        // "Axanar — Prelude to Axanar": the film's name may also lead a part after the producer's / series' name.
-        val parts = title.split(Regex("""\s+[—–-]\s+|:\s+"""))
-        val inPart = parts.any { p -> words(p).replace(Regex("""^(\d+ )+"""), "").let { it == want || it.startsWith("$want ") } }
+        if (want.isEmpty()) return false
         val whole = words(title)
-        val hay = if (inPart) whole.substring(maxOf(0, whole.indexOf(want))) else whole.replace(Regex("""^(\d+ )+"""), "")
-        if (!inPart && !(hay == want || hay.startsWith("$want "))) return false
+        // The film's name leads the whole title or a part of it ("Axanar — Prelude to Axanar": after the producer's /
+        // series' name), with or without leading numbering ("1. Title"); a name that is itself a number stays whole
+        // ("765874 - Unification (4K)" for "765874: Unification").
+        val candidates = listOf(title) + title.split(Regex("""\s+[—–-]\s+|:\s+"""))
+        var hay: String? = null
+        loop@ for (part in candidates) {
+            val p = words(part)
+            for (c in listOf(p, p.replace(Regex("""^(\d+ )+"""), ""))) {
+                if (c == want || c.startsWith("$want ")) {
+                    val at = whole.indexOf(want)
+                    hay = if (at >= 0) whole.substring(at) else c
+                    break@loop
+                }
+            }
+        }
+        if (hay == null) return false
         if (year > 0) {
             val y = YEAR.find(hay.substring(want.length))?.groupValues?.get(1)?.toIntOrNull()
             if (y != null && kotlin.math.abs(y - year) > 1) return false
@@ -536,16 +600,51 @@ internal object WebVideos {
         return true
     }
 
+    /** Words of a video about a film (commentary, reviews, trailers) rather than of the film itself. */
+    private val ABOUT_THE_FILM = Regex("""\b(scam|review|reviews|reaction|reacts|react|explained|analysis|breakdown|trailer|teaser|recap|summary|commentary|podcast|interview|behind the scenes|making of|lawsuit|watch party|watchalong|watch along|livestream|live stream""" +
+        // Not a screen version at all: the book read aloud, a radio play, a game, a lecture, the music.
+        """|audiobook|audiobooks|audio book|audiolibro|audiolivro|horbuch|livre audio|audio drama|radio drama|radio play|horspiel|gameplay|lets play|let s play|walkthrough|playthrough|lecture|explicado|explicada|explicacion|resumen|resumo|riassunto|karaoke|soundtrack|full album)\b""")
+
     /** Hits on [SOURCE_SITES] for [query], a few per site, dropping uploads shorter than [minSeconds]. */
+    private val SHARED = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val ANY_YEAR = Regex("""\b(19\d{2}|20\d{2})\b""")
+
+    /**
+     * Whether other films or series carry the film's exact name (Macbeth: 1948, 1971, 2010, 2015…), by Cinemeta's
+     * search; cached. Then an upload has to name the year to count as this one.
+     */
+    fun titleShared(film: String, year: Int): Boolean {
+        val want = words(film)
+        if (want.isEmpty() || year <= 0) return false
+        return SHARED.getOrPut("$want|$year") {
+            var found = false
+            for (type in listOf("movie", "series")) {
+                if (found) break
+                val metas = runCatching { JSONObject(text("https://v3-cinemeta.strem.io/catalog/$type/top/search=" + enc(film) + ".json", null)).optJSONArray("metas") }.getOrNull() ?: continue
+                for (i in 0 until metas.length()) {
+                    val m = metas.optJSONObject(i) ?: continue
+                    val y = m.optString("releaseInfo").take(4).toIntOrNull() ?: continue
+                    if (words(m.optString("name")) == want && kotlin.math.abs(y - year) > 1) { found = true; break }
+                }
+            }
+            found
+        }
+    }
+
     fun sourcesFor(query: String, minSeconds: Long, film: Boolean, year: Int): List<Hit> {
         if (query.isBlank()) return emptyList()
         val out = ArrayList<Hit>()
+        // A name other films share: only uploads that name the year are this film.
+        val shared = film && year > 0 && titleShared(query, year)
         for ((_, hits) in searchAll(query, SOURCE_SITES)) {
             var n = 0
             val seen = HashSet<String>()
             for (h in hits) {
                 if (!relevant(query, h.title)) continue
                 if (film && !filmTitleMatches(query, year, h.title)) continue
+                if (shared && !ANY_YEAR.containsMatchIn(h.title)) continue // filmTitleMatches checked that it's the right one
+                // "Star Trek AXANAR is a SCAM", a "watch party" stream: a video about it, not the film / episode itself.
+                if (ABOUT_THE_FILM.containsMatchIn(words(h.title)) && !ABOUT_THE_FILM.containsMatchIn(words(query))) continue
                 // The Internet Archive mostly has no running time: its uploads count without one.
                 if (minSeconds > 0 && seconds(h.duration) < minSeconds && !(h.duration == null && h.site == "Internet Archive")) continue
                 if (!seen.add(words(h.title) + "|" + h.duration)) continue

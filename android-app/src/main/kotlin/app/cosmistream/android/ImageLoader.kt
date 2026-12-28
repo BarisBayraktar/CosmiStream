@@ -16,6 +16,9 @@ import java.util.concurrent.RejectedExecutionException
  *
  * [get] and [load] must be called on the main thread; callbacks are delivered on the main thread via [main].
  */
+private const val BROWSER_UA =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
 internal class ImageLoader(
     private val executor: ExecutorService,
     private val main: Handler,
@@ -116,7 +119,8 @@ internal class ImageLoader(
                 connectTimeout = 10_000
                 readTimeout = 20_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", userAgent)
+                // Fandom's image server (wiki logos) refuses clients that aren't browsers.
+                setRequestProperty("User-Agent", if (current.startsWith("https://static.wikia.nocookie.net/")) BROWSER_UA else userAgent)
             }
             try {
                 val code = conn.responseCode

@@ -110,8 +110,14 @@ internal object YouTubeEpisodes {
 
     fun accepts(item: YtItem, q: Query): Boolean {
         if (item.kind != YtItem.Kind.VIDEO || item.isShort || item.isLive) return false
-        // A verified channel, or one named after the show itself (fan productions' own channels often aren't verified).
-        if (!item.verified && q.titles.none { channelSimilarity(item.uploader, it) >= 1.0 }) return false
+        // A verified channel. For a show known not to be Turkish also one named after the show itself (fan
+        // productions' own channels, Star Trek Continues', often aren't verified); Turkish series are re-uploaded by
+        // unofficial channels named after the show, so there only verified ones count.
+        val ownChannel = q.turkish == false && q.titles.any { channelSimilarity(item.uploader, it) >= 1.0 }
+        // A short film (fan films, shorts) comes from its makers' small channel: its own title and its running time
+        // (within 5%) tell it apart from trailers, reactions and reviews, so the channel needn't be verified.
+        val shortMatch = q.isShortFilm && item.durationSec > 0 && kotlin.math.abs(item.durationSec - q.runtimeSec) <= q.runtimeSec * 0.05
+        if (!item.verified && !shortMatch && !ownChannel) return false
         val minSec = if (q.isShortFilm) (q.runtimeSec * 0.92).toLong() else if (q.isMovie) MIN_MOVIE_SEC else MIN_EPISODE_SEC
         if (item.durationSec in 0 until minSec) return false
         if (item.durationSec <= 0) return false

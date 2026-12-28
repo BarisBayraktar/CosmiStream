@@ -310,6 +310,8 @@ final class GlobalMenu {
   private void event(int id, String type) {
     if (!"clicked".equals(type)) return;
     Item it = byId.get(id);
+    System.err.println("[global-menu] clicked " + id + " (revision " + revision + "): "
+        + (it == null ? "no such item" : it.label + (it.enabled ? "" : ", disabled") + (it.action == null ? ", no action" : "")));
     if (it == null || it.action == null || !it.enabled) return;
     SwingUtilities.invokeLater(() -> {
       it.action.run();

@@ -46,6 +46,19 @@ class OfficialSourcesTest {
     }
 
     @Test
+    fun acceptsFanProductionsOwnChannelsAndShortFilms() {
+        // Star Trek Continues' own (unverified) channel numbers its episodes "E02".
+        val stc = YouTubeEpisodes.Query(listOf("Star Trek Continues"), isMovie = false, season = 1, episode = 2, absolute = 2, turkish = false)
+        assertTrue(YouTubeEpisodes.accepts(video("Star Trek Continues E02 \"Lolani\"", uploader = "Star Trek Continues", verified = false, sec = 3055), stc))
+        assertFalse("other channel", YouTubeEpisodes.accepts(video("Star Trek Continues E02 \"Lolani\"", uploader = "Random Uploads", verified = false, sec = 3055), stc))
+        // A short film from its maker's channel: its title and its running time (within 5%).
+        val dark = YouTubeEpisodes.Query(listOf("The Dark Resurgence: A Star Wars Story"), isMovie = true, year = 2018, turkish = false, runtimeSec = 780)
+        assertTrue(YouTubeEpisodes.accepts(video("The Dark Resurgence: A Star Wars Story (Award-Winning Fan Film)", uploader = "Mike The Marine", verified = false, sec = 787), dark))
+        assertFalse("trailer length", YouTubeEpisodes.accepts(video("The Dark Resurgence: A Star Wars Story - Official Trailer", uploader = "Mike The Marine", verified = false, sec = 37), dark))
+        assertFalse("reaction", YouTubeEpisodes.accepts(video("The Dark Resurgence: A Star Wars Story (REACTION!!!)", uploader = "JerBear Reacts", verified = false, sec = 790), dark))
+    }
+
+    @Test
     fun ranksChannelNamedAfterTheShowFirst() {
         val ranked = YouTubeEpisodes.rank(listOf(
             video("Kuruluş Osman 5. Bölüm", uploader = "atv"),

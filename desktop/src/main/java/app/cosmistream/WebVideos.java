@@ -97,6 +97,46 @@ final class WebVideos {
    * The Internet Archive's movie collections (its public advanced search, no key): fan productions (Axanar keeps
    * its films there), public-domain films and old TV. Most results carry no running time.
    */
+  /** An upload's best video file on the Internet Archive: {download URL, length in seconds or ""}, or null. */
+  private static final Map<String, String[]> IA_VIDEO = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final String[] IA_NONE = new String[0];
+
+  /**
+   * The upload's video file from its file list (archive.org/metadata): an original or derived MP4 / Matroska / WebM /
+   * Ogg video, the largest; null for uploads without one (audio, books, image sets).
+   */
+  static String[] iaVideo(String id) {
+    String[] hit = IA_VIDEO.get(id);
+    if (hit != null) return hit.length == 0 ? null : hit;
+    try {
+      Map<String, Object> root = json("https://archive.org/metadata/" + enc(id), null);
+      List<Object> files = Json.arr(root.get("files"));
+      String best = null, len = "";
+      long bestSize = -1;
+      if (files != null) for (Object o : files) {
+        Map<String, Object> f = Json.obj(o);
+        String name = f == null ? null : Json.str(f, "name");
+        String fmt = f == null ? "" : String.valueOf(Json.str(f, "format")).toLowerCase(Locale.ROOT);
+        if (name == null || !name.toLowerCase(Locale.ROOT).matches(".*\\.(mp4|m4v|mkv|webm|ogv|mov|avi|mpeg|mpg)$")) continue;
+        if (fmt.contains("thumb") || fmt.contains("gif")) continue;
+        long size;
+        try { size = Long.parseLong(String.valueOf(Json.str(f, "size"))); } catch (NumberFormatException e) { size = 0; }
+        if (size > bestSize) {
+          bestSize = size;
+          best = name;
+          String l = Json.str(f, "length");
+          len = l == null ? "" : l.replaceFirst("\\..*$", "");
+        }
+      }
+      String[] v = best == null ? IA_NONE : new String[]{"https://archive.org/download/" + id + "/"
+          + java.net.URLEncoder.encode(best, StandardCharsets.UTF_8).replace("+", "%20").replace("%2F", "/"), len};
+      IA_VIDEO.put(id, v);
+      return v.length == 0 ? null : v;
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
   private static List<Hit> internetArchive(String q) throws IOException {
     String query = "title:(" + q.replaceAll("[()\":]", " ").trim() + ") AND mediatype:(movies)";
     Map<String, Object> root = json("https://archive.org/advancedsearch.php?q=" + enc(query)
@@ -106,17 +146,43 @@ final class WebVideos {
     Map<String, Object> resp = Json.obj(root.get("response"));
     List<Object> docs = resp == null ? null : Json.arr(resp.get("docs"));
     if (docs == null) return out;
+    // Only uploads with a video file (the "movies" collections also hold audio and image sets), with its length:
+    // the first few uploads' file lists, all at once (one after another they outlast the details page's wait).
+    List<Map<String, Object>> picked = new ArrayList<>();
     for (Object o : docs) {
       Map<String, Object> d = Json.obj(o);
       String id = Json.str(d, "identifier");
       String title = Json.str(d, "title");
       if (id == null || !id.matches("[A-Za-z0-9._-]+") || title == null || IA_NOT_FULL.matcher(title).find()) continue;
+      picked.add(d);
+      if (picked.size() >= 10) break;
+    }
+    ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, picked.size()), r -> {
+      Thread t = new Thread(r, "webvideos-ia");
+      t.setDaemon(true);
+      return t;
+    });
+    List<Future<String[]>> files = new ArrayList<>();
+    for (Map<String, Object> d : picked) files.add(pool.submit(() -> iaVideo(Json.str(d, "identifier"))));
+    for (int i = 0; i < picked.size(); i++) {
+      Map<String, Object> d = picked.get(i);
+      String id = Json.str(d, "identifier");
+      String title = Json.str(d, "title");
       Object creator = d.get("creator");
       String by = creator instanceof String s ? s : creator instanceof List<?> l && !l.isEmpty() ? String.valueOf(l.get(0)) : null;
-      String rt = Json.str(d, "runtime");
+      String[] video;
+      try {
+        video = files.get(i).get(12, TimeUnit.SECONDS);
+      } catch (Exception e) {
+        video = null;
+      }
+      if (video == null) continue;
+      String rt = !video[1].isEmpty() && video[1].matches("\\d+") ? YouTube.duration(Long.parseLong(video[1]))
+          : Json.str(d, "runtime");
       out.add(new Hit("Internet Archive", "https://archive.org/details/" + id, title, by,
           "https://archive.org/services/img/" + id, rt != null && rt.matches("[\\d:]+") ? rt : null));
     }
+    pool.shutdownNow();
     return out;
   }
 
@@ -145,7 +211,7 @@ final class WebVideos {
   /** BitChute's own search API (the one its web app uses; no key). */
   private static List<Hit> bitchute(String q) throws IOException {
     String body = "{\"offset\":0,\"limit\":" + PER_SITE + ",\"query\":" + Json.write(q)
-        + ",\"sensitivity_id\":\"normal\",\"sort\":\"relevance\"}";
+        + ",\"sensitivity_id\":\"normal\",\"sort\":\"views\"}"; // "new", "old" or "views" ("relevance" is refused)
     Map<String, Object> root;
     try {
       HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://api.bitchute.com/api/beta/search/videos"))
@@ -320,6 +386,15 @@ final class WebVideos {
    * request headers (Referer, User-Agent…) go with it.
    */
   static PlayerOverlay.Source resolve(String pageUrl, String label) throws IOException {
+    if (pageUrl.startsWith("https://archive.org/details/")) {
+      // The Internet Archive: its own file list names the video (yt-dlp finds nothing on some pages).
+      String id = pageUrl.substring("https://archive.org/details/".length()).replaceAll("[/?#].*$", "");
+      String[] v = iaVideo(id);
+      if (v == null) throw new IOException("This Internet Archive upload has no video file.");
+      Map<String, String> props = new LinkedHashMap<>();
+      props.put("user-agent", UA);
+      return new PlayerOverlay.Source(v[0], props, List.of(), 0, label);
+    }
     if (pageUrl.startsWith("https://ok.ru/video/")) {
       // OK.ru: the app's own extractor (yt-dlp's breaks whenever OK.ru changes its player).
       VideoExtractors.Extracted ex = VideoExtractors.tryExtract(pageUrl.replace("/video/", "/videoembed/"), "https://ok.ru/");
@@ -506,7 +581,11 @@ final class WebVideos {
   static long minSecondsFor(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem ep) {
     long rt = seconds(ep != null && ep.duration() != null && !ep.duration().isBlank() ? ep.duration() : item.duration());
     if (rt > 0) return (long) (rt * 0.6);
-    return ep != null ? 5 * 60 : 40 * 60;
+    if (ep != null) return 5 * 60;
+    // A film of unknown length: short films and fan productions run 10 to 25 minutes (Axanar's films), so not the
+    // 40 minutes a feature would need; the title match and ABOUT_THE_FILM keep clips and reviews out.
+    String g = item.genre() == null ? "" : item.genre().toLowerCase(Locale.ROOT);
+    return g.contains("short") ? 3 * 60 : 15 * 60;
   }
 
   /** "1h 30min", "148 min", "7:33", "1:02:03" → seconds (0 when unknown). */
@@ -527,6 +606,12 @@ final class WebVideos {
   }
 
   /** Hits on {@link #SOURCE_SITES} whose title has every word of {@code query}, a few per site. */
+  /** Words of a video about a film (commentary, reviews, trailers) rather than of the film itself. */
+  private static final Pattern ABOUT_THE_FILM = Pattern.compile("\\b(scam|review|reviews|reaction|reacts|react|explained|"
+      + "analysis|breakdown|trailer|teaser|recap|summary|commentary|podcast|interview|behind the scenes|making of|lawsuit|watch party|watchalong|watch along|livestream|live stream"
+      // Not a screen version at all: the book read aloud, a radio play, a game, a lecture, the music.
+      + "|audiobook|audiobooks|audio book|audiolibro|audiolivro|horbuch|livre audio|audio drama|radio drama|radio play|horspiel|gameplay|lets play|let s play|walkthrough|playthrough|lecture|explicado|explicada|explicacion|resumen|resumo|riassunto|karaoke|soundtrack|full album)\\b");
+
   static List<Hit> sourcesFor(String query) { return sourcesFor(query, 0, false, 0); }
 
   /** A Details page's video-site sources: an episode matches anywhere in the title, a film must lead it. */
@@ -542,22 +627,62 @@ final class WebVideos {
    */
   static boolean filmTitleMatches(String film, int year, String title) {
     String want = words(film);
-    // "Axanar — Prelude to Axanar": the film's name may also lead a part after the producer's / series' name.
+    if (want.isEmpty()) return false;
+    String whole = words(title);
+    // The film's name leads the whole title or a part of it ("Axanar — Prelude to Axanar": after the producer's /
+    // series' name), with or without leading numbering ("1. Title"); a name that is itself a number stays whole
+    // ("765874 - Unification (4K)" for "765874: Unification").
+    List<String> candidates = new ArrayList<>();
+    candidates.add(title);
+    candidates.addAll(List.of(title.split("\\s+[\u2014\u2013-]\\s+|:\\s+")));
     String hay = null;
-    for (String part : (title + " \u2014 ").split("\\s+[\u2014\u2013-]\\s+|:\\s+")) {
-      String p = words(part).replaceFirst("^(\\d+ )+", "");
-      if (p.equals(want) || p.startsWith(want + " ")) { hay = words(title).substring(Math.max(0, words(title).indexOf(want))); break; }
+    for (String part : candidates) {
+      String p = words(part);
+      for (String c : new String[]{p, p.replaceFirst("^(\\d+ )+", "")}) {
+        if (c.equals(want) || c.startsWith(want + " ")) {
+          int at = whole.indexOf(want);
+          hay = at >= 0 ? whole.substring(at) : c;
+          break;
+        }
+      }
+      if (hay != null) break;
     }
-    if (hay == null) {
-      hay = words(title).replaceFirst("^(\\d+ )+", "");
-      if (!(hay.equals(want) || hay.startsWith(want + " "))) return false;
-    }
+    if (hay == null) return false;
     if (year > 0) {
       Matcher y = Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b").matcher(hay.substring(want.length()));
       if (y.find() && Math.abs(Integer.parseInt(y.group(1)) - year) > 1) return false;
     }
     return true;
   }
+
+  private static final Map<String, Boolean> SHARED = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Whether other films or series carry the film's exact name (Macbeth: 1948, 1971, 2010, 2015…), by Cinemeta's
+   * search; cached. Then an upload has to name the year to count as this one.
+   */
+  static boolean titleShared(String film, int year) {
+    String want = words(film);
+    if (want.isEmpty() || year <= 0) return false;
+    return SHARED.computeIfAbsent(want + "|" + year, k -> {
+      for (String type : new String[]{"movie", "series"}) {
+        try {
+          Object root = Json.parse(text("https://v3-cinemeta.strem.io/catalog/" + type + "/top/search=" + enc(film) + ".json", null));
+          for (Object o : Json.arr(Json.obj(root).get("metas"))) {
+            Map<String, Object> m = Json.obj(o);
+            String y = Json.str(m, "releaseInfo");
+            if (!words(Json.str(m, "name")).equals(want) || y == null || !y.matches("\\d{4}.*")) continue;
+            if (Math.abs(Integer.parseInt(y.substring(0, 4)) - year) > 1) return true;
+          }
+        } catch (Exception ignored) {
+          // unknown: not treated as shared
+        }
+      }
+      return false;
+    });
+  }
+
+  private static final Pattern ANY_YEAR = Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b");
 
   /** As above, dropping uploads shorter than {@code minSeconds} (or of unknown length when a minimum is set). */
   static List<Hit> sourcesFor(String query, long minSeconds, boolean film, int year) {
@@ -570,6 +695,10 @@ final class WebVideos {
     });
     Map<String, Future<List<Hit>>> fs = new LinkedHashMap<>();
     for (String site : SOURCE_SITES) fs.put(site, pool.submit(() -> search(site, query)));
+    // A name other films share: only uploads that name the year are this film.
+    Future<Boolean> sharedF = film && year > 0 ? pool.submit(() -> titleShared(query, year)) : null;
+    boolean shared = false;
+    try { shared = sharedF != null && sharedF.get(15, TimeUnit.SECONDS); } catch (Exception ignored) { }
     for (Future<List<Hit>> f : fs.values()) {
       try {
         int n = 0;
@@ -577,6 +706,9 @@ final class WebVideos {
         for (Hit h : f.get(30, TimeUnit.SECONDS)) {
           if (h.title() == null || !relevant(query, h.title())) continue;
           if (film && !filmTitleMatches(query, year, h.title())) continue;
+          if (shared && !ANY_YEAR.matcher(h.title()).find()) continue; // filmTitleMatches checked that it's the right one
+          // "Star Trek AXANAR is a SCAM", a "watch party" stream: a video about it, not the film / episode itself.
+          if (ABOUT_THE_FILM.matcher(words(h.title())).find() && !ABOUT_THE_FILM.matcher(words(query)).find()) continue;
           // The Internet Archive mostly has no running time: its uploads count without one.
           if (minSeconds > 0 && seconds(h.duration()) < minSeconds
               && !(h.duration() == null && "Internet Archive".equals(h.site()))) continue;

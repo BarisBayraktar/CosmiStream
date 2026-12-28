@@ -2591,12 +2591,38 @@ public final class CosmiStream {
   private GlobalMenu globalMenu;
   private boolean shellShowing; // the main UI (not the profile picker or an editor) is in the window
 
+  private boolean profileChosen; // a profile was opened in this session
+
+  /**
+   * The profile a menu item opens when the profile picker is showing: the one used last in this session, else the
+   * only one; null when the picker has to ask (several profiles).
+   */
+  private String menuProfile() {
+    List<String> names = profiles();
+    if (profileChosen && names.contains(profile)) return profile;
+    return names.size() == 1 ? names.get(0) : null;
+  }
+
+  /** Runs {@code r} in the main UI: on the profile picker it opens {@link #menuProfile()} first. */
+  private Runnable inShell(Runnable r) {
+    return () -> {
+      if (!shellShowing) {
+        String p = menuProfile();
+        if (p == null) return;
+        profile = p;
+        showShell();
+      }
+      r.run();
+    };
+  }
+
   /** The global menu (Plasma / Unity panels, macOS menu bar): built from the app's current state. */
   private List<GlobalMenu.Item> globalMenuItems() {
-    boolean ui = shellShowing;
+    // Plasma draws disabled items like enabled ones, so on the profile picker they work too: they open the profile.
+    boolean ui = shellShowing || menuProfile() != null;
     List<GlobalMenu.Item> file = new ArrayList<>();
-    file.add(GlobalMenu.Item.action(I18n.t("Open File or Link…"), ui, this::openFileChooser));
-    file.add(GlobalMenu.Item.action(I18n.t("Switch Profile…"), ui, this::chooseProfile));
+    file.add(GlobalMenu.Item.action(I18n.t("Open File or Link…"), ui, inShell(this::openFileChooser)));
+    file.add(GlobalMenu.Item.action(I18n.t("Switch Profile…"), shellShowing, this::chooseProfile));
     if (!Platform.isMac()) { // macOS has Quit in the app menu
       file.add(GlobalMenu.Item.separator());
       file.add(GlobalMenu.Item.action(I18n.t("Quit"), true, () -> {
@@ -2605,15 +2631,16 @@ public final class CosmiStream {
       }));
     }
     List<GlobalMenu.Item> go = new ArrayList<>();
-    for (String page : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Live TV", "Watch Together",
-        "Add-ons", "Settings")) {
-      go.add(GlobalMenu.Item.radio(I18n.t(page), ui && page.equals(activePage), ui, () -> navigateTo(page)));
+    // The side bar's pages, in its order.
+    for (String page : List.of("Home", "Discover", "Library", "Calendar", "Documentaries", "Cartoons", "Franchises",
+        "Theater", "Live TV", "Watch Together", "Downloads", "Add-ons", "Settings")) {
+      go.add(GlobalMenu.Item.radio(I18n.t(page), shellShowing && page.equals(activePage), ui, inShell(() -> navigateTo(page))));
     }
     List<GlobalMenu.Item> view = List.of(
-        GlobalMenu.Item.check(I18n.t("Fullscreen"), appFullscreen, ui, this::toggleAppFullscreen),
-        GlobalMenu.Item.check(I18n.t("TV Mode"), isTvUi(), ui, () -> setTvUi(!isTvUi())));
+        GlobalMenu.Item.check(I18n.t("Fullscreen"), appFullscreen, true, this::toggleAppFullscreen),
+        GlobalMenu.Item.check(I18n.t("TV Mode"), isTvUi(), ui, inShell(() -> setTvUi(!isTvUi()))));
     List<GlobalMenu.Item> help = List.of(
-        GlobalMenu.Item.action(I18n.t("About CosmiStream"), ui, () -> openSettingsSection("About")));
+        GlobalMenu.Item.action(I18n.t("About CosmiStream"), ui, inShell(() -> openSettingsSection("About"))));
     return List.of(
         GlobalMenu.Item.menu(I18n.t("File"), file),
         GlobalMenu.Item.menu(I18n.t("Go"), go),
@@ -2627,6 +2654,7 @@ public final class CosmiStream {
 
   private void showShell() {
     shellShowing = true;
+    profileChosen = true;
     if (activePlayer != null) {
       activePlayer.stop();
       activePlayer = null;
@@ -2722,6 +2750,7 @@ public final class CosmiStream {
         {Theme.Icon.LIBRARY, "Library", "Library"},
         {Theme.Icon.FILM, "Documentaries", "Documentaries"},
         {Theme.Icon.SPARKLE, "Cartoons", "Cartoons"},
+        {Theme.Icon.COSMOS, "Franchises", "Franchises"},
         {Theme.Icon.MASKS, "Theater", "Theater"},
         {Theme.Icon.TV, "Live TV", "Live TV"},
         {Theme.Icon.GEAR, "Settings", "Settings"}
@@ -3003,6 +3032,7 @@ public final class CosmiStream {
         {"Watch", null},
         {Theme.Icon.FILM, "Documentaries"},
         {Theme.Icon.SPARKLE, "Cartoons"},
+        {Theme.Icon.COSMOS, "Franchises"},
         {Theme.Icon.MASKS, "Theater"},
         {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.USERS, "Watch Together"},
@@ -3166,7 +3196,7 @@ public final class CosmiStream {
         l.setBorder(Theme.pad(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Cartoons", "Theater", "Live TV", "Watch Together", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Cartoons", "Franchises", "Theater", "Live TV", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(I18n.t(tab), false);
         btn.setBorder(Theme.pad(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -3665,6 +3695,10 @@ public final class CosmiStream {
 
   void navigateTo(String pageName) {
     if (quickLook != null) quickLook.hide();
+    if (!"Franchises".equals(pageName)) {
+      openFranchise = null;
+      openFranchiseRow = null;
+    }
     streamsGen++;
     playGen++;
     activePage = pageName;
@@ -3686,6 +3720,9 @@ public final class CosmiStream {
       putPage(downloadsUi.page(), "Downloads");
     } else if ("Watch Together".equals(pageName)) {
       putPage(buildWatchTogetherPage(), "Watch Together");
+    } else if ("Franchises".equals(pageName) && !franchisesBuilt) {
+      franchisesBuilt = true;
+      putPage(buildFranchisesPage(), "Franchises");
     }
     pageCards.show(pageHost, pageName);
     pageHost.revalidate();
@@ -4197,6 +4234,9 @@ public final class CosmiStream {
     putPage(youtube.page(), "YouTube");
     putPage(documentaries.page(), "Documentaries");
     putPage(cartoons.page(), "Cartoons");
+    // Built when first opened: it asks Wikidata, which shouldn't happen on every start.
+    franchisesBuilt = "Franchises".equals(activePage); // rebuilt now only when it is the page being shown
+    putPage(franchisesBuilt ? buildFranchisesPage() : new JPanel(), "Franchises");
     putPage(theater.page(), "Theater");
     putPage(radio.page(), "Radio");
     putPage(buildWatchTogetherPage(), "Watch Together");
@@ -6220,8 +6260,48 @@ public final class CosmiStream {
     // ---- trailers (immediate cached/Cinemeta render, async full videos with category filter)
     JPanel trailersBlock = asyncBlock();
     List<MediaCatalog.TrailerItem> initialTrailers = initialTrailersFor(item);
-    if (!initialTrailers.isEmpty()) renderTrailersBlock(trailersBlock, item, initialTrailers);
+    // Featurettes (behind the scenes, deleted scenes, bloopers): TMDB's, YouTube's and, with torrent search on, the
+    // torrent indexes' extras releases, in their own section below the trailers.
+    JPanel featurettesBlock = asyncBlock();
+    FeaturetteState feat = new FeaturetteState();
+    if (!initialTrailers.isEmpty()) {
+      renderTrailersBlock(trailersBlock, item, trailersOnly(initialTrailers), "Trailers");
+      feat.tmdb = featurettesOnly(initialTrailers);
+      renderFeaturettesBlock(featurettesBlock, item, feat);
+    }
     col.add(trailersBlock);
+    col.add(featurettesBlock);
+    {
+      int fgen = detailsGen;
+      boolean torrents = Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"));
+      List<StremioAddons.Addon> streamAddons = new ArrayList<>();
+      for (StremioAddons.Addon a : stremioAddons) if (isAddonEnabled(a) && a.providesStreams()) streamAddons.add(a);
+      if (!isSeries && item.id().matches("tt\\d+") && !streamAddons.isEmpty()) {
+        Trakt.META_IO.execute(() -> {
+          List<StremioAddons.Stream> ad = Featurettes.addonExtras(streamAddons, item.id());
+          SwingUtilities.invokeLater(() -> {
+            if (fgen != detailsGen) return;
+            feat.addons = ad;
+            renderFeaturettesBlock(featurettesBlock, item, feat);
+          });
+        });
+      }
+      Trakt.META_IO.execute(() -> {
+        List<MediaCatalog.TrailerItem> yt = Featurettes.youtube(item.title(), item.year());
+        SwingUtilities.invokeLater(() -> {
+          if (fgen != detailsGen) return;
+          feat.youtube = yt;
+          renderFeaturettesBlock(featurettesBlock, item, feat);
+        });
+        if (!torrents) return;
+        List<StremioAddons.Stream> tr = Featurettes.torrents(item.title(), item.year());
+        SwingUtilities.invokeLater(() -> {
+          if (fgen != detailsGen) return;
+          feat.torrents = tr;
+          renderFeaturettesBlock(featurettesBlock, item, feat);
+        });
+      });
+    }
 
     // ---- show details
     col.add(Box.createVerticalStrut(40));
@@ -6299,7 +6379,9 @@ public final class CosmiStream {
         List<MediaCatalog.TrailerItem> vids = fetchAllTrailers(item, show, tmdbKey, metaLang);
         SwingUtilities.invokeLater(() -> {
           if (gen != detailsGen || vids.isEmpty()) return;
-          renderTrailersBlock(trailersBlock, item, vids);
+          renderTrailersBlock(trailersBlock, item, trailersOnly(vids), "Trailers");
+          feat.tmdb = featurettesOnly(vids);
+          renderFeaturettesBlock(featurettesBlock, item, feat);
         });
       });
     }
@@ -6507,7 +6589,21 @@ public final class CosmiStream {
     c.setPreferredSize(Theme.dim(460, 150));
     c.setMaximumSize(new Dimension(Math.max(460, 860), Theme.s(150)));
     c.setAlignmentX(Component.LEFT_ALIGNMENT);
-    return c;
+    String note = Franchises.titleNote(item.id());
+    if (note == null) return c;
+    // A word under the logo that tells it apart ("Miniseries": the 2004 series has the same name and logo).
+    JPanel withNote = new JPanel();
+    withNote.setLayout(new BoxLayout(withNote, BoxLayout.Y_AXIS));
+    withNote.setOpaque(false);
+    withNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+    withNote.add(c);
+    withNote.add(Box.createVerticalStrut(8));
+    JLabel l = new JLabel(I18n.t(note).toUpperCase(I18n.locale()));
+    l.setFont(Theme.tracked(Font.BOLD, 20f, 0.18f));
+    l.setForeground(Theme.TEXT);
+    l.setAlignmentX(Component.LEFT_ALIGNMENT);
+    withNote.add(l);
+    return withNote;
   }
 
   /** Wide white "Play S1 E1" button and a "⋯" menu (library, watched, trailer). */
@@ -7350,9 +7446,84 @@ public final class CosmiStream {
     return c;
   }
 
+  /** What the Featurettes section shows: filled in as the sources answer. */
+  private static final class FeaturetteState {
+    List<MediaCatalog.TrailerItem> tmdb = List.of();
+    List<MediaCatalog.TrailerItem> youtube = List.of();
+    List<StremioAddons.Stream> torrents = List.of();
+    List<StremioAddons.Stream> addons = List.of();
+  }
+
+  private static List<MediaCatalog.TrailerItem> trailersOnly(List<MediaCatalog.TrailerItem> v) {
+    return v.stream().filter(t -> !Featurettes.isFeaturetteType(t.type())).toList();
+  }
+
+  private static List<MediaCatalog.TrailerItem> featurettesOnly(List<MediaCatalog.TrailerItem> v) {
+    return v.stream().filter(t -> Featurettes.isFeaturetteType(t.type())).toList();
+  }
+
+  /** The Featurettes section: TMDB's and YouTube's videos (one row, by category), then torrent extras. */
+  private void renderFeaturettesBlock(JPanel block, MediaCatalog.MediaCard item, FeaturetteState f) {
+    List<MediaCatalog.TrailerItem> vids = new ArrayList<>(f.tmdb);
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (MediaCatalog.TrailerItem t : vids) seen.add(t.ytId());
+    for (MediaCatalog.TrailerItem t : f.youtube) if (seen.add(t.ytId())) vids.add(t);
+    renderTrailersBlock(block, item, vids, "Featurettes");
+    if (f.addons.isEmpty() && f.torrents.isEmpty()) return;
+    if (vids.isEmpty()) { // the heading the video row would have given
+      block.add(Box.createVerticalStrut(40));
+      JLabel h = new JLabel(I18n.t("Featurettes"));
+      h.setFont(Theme.font(Font.BOLD, 26f));
+      h.setForeground(Theme.TEXT);
+      h.setAlignmentX(Component.LEFT_ALIGNMENT);
+      block.add(h);
+    }
+    addExtrasList(block, "From add-ons", f.addons);
+    addExtrasList(block, "From torrents", f.torrents);
+    block.revalidate();
+    block.repaint();
+  }
+
+  /** A titled list of extras streams (add-on or torrent-index results), each played on click. */
+  private void addExtrasList(JPanel block, String heading, List<StremioAddons.Stream> streams) {
+    if (streams.isEmpty()) return;
+    block.add(Box.createVerticalStrut(14));
+    JLabel sub = new JLabel(I18n.t(heading));
+    sub.setFont(Theme.font(Font.BOLD, 15f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    sub.setAlignmentX(Component.LEFT_ALIGNMENT);
+    block.add(sub);
+    block.add(Box.createVerticalStrut(8));
+    JPanel list = new JPanel();
+    list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+    list.setOpaque(false);
+    list.setAlignmentX(Component.LEFT_ALIGNMENT);
+    for (StremioAddons.Stream st : streams) {
+      String text = st.title() == null || st.title().isBlank() ? st.name() : st.title();
+      String label = (text == null ? "" : text).replace('\n', ' ').replaceAll("\\s+", " ").trim();
+      String by = st.addonName() == null ? "" : st.addonName();
+      JButton b = new JButton((by.isEmpty() ? "" : by + "  \u00B7  ") + label);
+      b.setFont(Theme.font(Font.PLAIN, 14f));
+      b.setForeground(Theme.TEXT);
+      b.setHorizontalAlignment(SwingConstants.LEFT);
+      b.setContentAreaFilled(false);
+      b.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
+      b.setFocusPainted(false);
+      b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      b.setToolTipText(label);
+      b.setAlignmentX(Component.LEFT_ALIGNMENT);
+      b.addActionListener(e -> {
+        if (st.isTorrent()) playTorrent(label, st, null);
+        else if (st.url() != null) playInApp(label, by, StremioAddons.sourceFor(st.url()), null, null);
+      });
+      list.add(b);
+    }
+    block.add(list);
+  }
+
   /** Renders or updates the Trailers section with a category filter dropdown pill and horizontal video cards. */
   private void renderTrailersBlock(JPanel trailersBlock, MediaCatalog.MediaCard item,
-                                   List<MediaCatalog.TrailerItem> videos) {
+                                   List<MediaCatalog.TrailerItem> videos, String headingText) {
     trailersBlock.removeAll();
     if (videos.isEmpty()) {
       trailersBlock.revalidate();
@@ -7389,7 +7560,7 @@ public final class CosmiStream {
     JPanel headRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     headRow.setOpaque(false);
     headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel heading = new JLabel("Trailers");
+    JLabel heading = new JLabel(I18n.t(headingText));
     heading.setFont(Theme.font(Font.BOLD, 26f));
     heading.setForeground(Theme.TEXT);
     headRow.add(heading);
@@ -8304,6 +8475,10 @@ public final class CosmiStream {
         detailsBackOverride = null;
         detailsBackId = null;
         backTo.run();
+      } else if ("Franchises".equals(activePage) && openFranchiseRow != null) {
+        openFranchiseRow.run(); // a title opened from a franchise row's "See All": back to that grid
+      } else if ("Franchises".equals(activePage) && openFranchise != null) {
+        showFranchisePage(openFranchise); // a title opened from a franchise: back to that franchise
       } else {
         navigateTo(activePage);
       }
@@ -8869,7 +9044,15 @@ public final class CosmiStream {
                 rebuildPills.run();
                 renderStreamsRef[0].run();
               });
-          Thread wt = new Thread(() -> publishWeb.accept(WebVideos.sourcesFor(item, selectedEpisode), null),
+          Thread wt = new Thread(() -> {
+            // Known full uploads a site search misses (Macbeth 2010 on Odysee) first, then the search's.
+            List<WebVideos.Hit> web = new ArrayList<>(selectedEpisode == null ? Franchises.knownUploads(item.id(), 0, 0)
+                : Franchises.knownUploads(item.id(), selectedEpisode.season(), selectedEpisode.episode()));
+            for (WebVideos.Hit h : WebVideos.sourcesFor(item, selectedEpisode)) {
+              if (web.stream().noneMatch(k -> k.url().equals(h.url()))) web.add(h);
+            }
+            publishWeb.accept(web, null);
+          },
               "cosmistream-web-videos");
           wt.setDaemon(true);
           wt.start();
@@ -9001,6 +9184,15 @@ public final class CosmiStream {
           if (!CloudStreamRuntime.status().isBlank()) renderStreamsRef[0].run();
         });
         csStatusTimer.start();
+      }
+      // An official upload no search finds (unlisted: the Roddenberry Archive's 765874: Unification).
+      if (selectedEpisode == null) {
+        WebVideos.Hit official = Franchises.officialUpload(item.title(), item.year());
+        String ytId = official == null ? null : YouTube.videoIdOf(official.url());
+        if (ytId != null && !hasYouTubeVideo(allStreams, ytId)) {
+          allStreams.add(youTubeSource(new YouTube.VideoItem(ytId, official.title(), official.channel(), null, true,
+              WebVideos.seconds(official.duration()), -1, null, false)));
+        }
       }
       youtube.officialUploads(item, selectedEpisode, (vids, err) -> {
         if (ytGen != streamsGen) return; // the user moved on
@@ -10407,6 +10599,594 @@ public final class CosmiStream {
   }
 
   /** Month grid with release posters on air dates and the selected day's episodes on the right. */
+  // ---- Franchises -------------------------------------------------------------------------------------------------
+
+  /** The franchise shown on the Franchises page (kept while the app runs). */
+  private String franchiseKey = "startrek";
+  /** The franchise page a title was opened from (details' Back returns there), or null. */
+  private Franchises.Franchise openFranchise;
+  /** Reopens the franchise row's "See All" grid a title was opened from (details' Back), or null. */
+  private Runnable openFranchiseRow;
+  private boolean franchisesBuilt;
+  private int franchiseGen;
+
+  /**
+   * Franchises: chips for Star Trek, Star Wars, Marvel… and for the chosen one its series, films and fan productions
+   * (see {@link Franchises}); every title opens its details page with the usual sources (fan productions mostly play
+   * from YouTube, the Internet Archive and the other video sites).
+   */
+  private JComponent buildFranchisesPage() {
+    JPanel root = new JPanel(new BorderLayout());
+    root.setOpaque(false);
+    root.setBorder(Theme.pad(TOP_INSET + 6, 0, 28, 0));
+    Theme.ScrollColumn body = new Theme.ScrollColumn();
+    body.setBorder(Theme.pad(0, 0, 40, 0));
+
+    JLabel title = new JLabel(I18n.t("Franchises"));
+    title.setFont(Theme.font(Font.BOLD, 30f));
+    title.setForeground(Theme.TEXT);
+    title.setAlignmentX(Component.LEFT_ALIGNMENT);
+    title.setBorder(Theme.pad(0, SIDE_PAD, 4, SIDE_PAD));
+    body.add(title);
+    JLabel sub = new JLabel(I18n.t("Series, films and fan productions of the big film and TV universes"));
+    sub.setFont(Theme.font(Font.PLAIN, 14.5f));
+    sub.setForeground(Theme.TEXT_MUTED);
+    sub.setAlignmentX(Component.LEFT_ALIGNMENT);
+    sub.setBorder(Theme.pad(0, SIDE_PAD, 22, SIDE_PAD));
+    body.add(sub);
+
+    // The franchises, most popular first: logo, name and what it holds; a click opens its productions.
+    WrapGrid grid = new WrapGrid(Theme.s(16), Theme.s(22));
+    grid.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+    grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+    List<JLabel> infos = new ArrayList<>();
+    for (Franchises.Franchise fr : Franchises.ALL) {
+      JPanel card = new JPanel();
+      card.setOpaque(false);
+      card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+      JComponent tile = franchiseTile(fr, () -> showFranchisePage(fr));
+      tile.setAlignmentX(Component.LEFT_ALIGNMENT);
+      card.add(tile);
+      JLabel name = new JLabel(fr.qid() == null ? I18n.t(fr.name()) : fr.name());
+      name.putClientProperty(UiTranslator.SKIP, true);
+      name.setFont(Theme.font(Font.BOLD, 14.5f));
+      name.setForeground(Theme.TEXT);
+      name.setBorder(Theme.pad(8, 2, 1, 0));
+      name.setAlignmentX(Component.LEFT_ALIGNMENT);
+      card.add(name);
+      JLabel info = new JLabel(franchiseInfo(fr, null));
+      info.putClientProperty(UiTranslator.SKIP, true);
+      info.putClientProperty("franchise", fr);
+      info.setFont(Theme.font(Font.PLAIN, 12.5f));
+      info.setForeground(Theme.TEXT_MUTED);
+      info.setBorder(Theme.pad(0, 2, 0, 0));
+      info.setAlignmentX(Component.LEFT_ALIGNMENT);
+      card.add(info);
+      infos.add(info);
+      grid.add(card);
+    }
+    body.add(grid);
+    Trakt.META_IO.execute(() -> {
+      Map<String, int[]> counts = Franchises.counts();
+      if (counts == null) return;
+      SwingUtilities.invokeLater(() -> {
+        for (JLabel l : infos) l.setText(franchiseInfo((Franchises.Franchise) l.getClientProperty("franchise"), counts));
+      });
+    });
+    root.add(Theme.modernScroll(body, false), BorderLayout.CENTER);
+    return root;
+  }
+
+  /** "14 series · 16 films · 31 fan productions" (fan productions only until the counts are in). */
+  private static String franchiseInfo(Franchises.Franchise fr, Map<String, int[]> counts) {
+    List<String> parts = new ArrayList<>();
+    int[] c = Franchises.countsFor(fr, counts);
+    // "series (plural)" only exists for languages that have a plural form of "series" (English uses "series").
+    if (c != null && c[0] > 0) parts.add(c[0] + " " + (c[0] == 1 || I18n.isEnglish() ? I18n.t("series") : I18n.t("series (plural)")));
+    if (c != null && c[1] > 0) parts.add(c[1] + " " + I18n.t(c[1] == 1 ? "film" : "films"));
+    int fan = Franchises.knownFanCount(fr);
+    if (fan > 0) parts.add(fan + " " + I18n.t(fan == 1 ? "fan production" : "fan productions"));
+    return parts.isEmpty() ? " " : String.join(" \u00B7 ", parts);
+  }
+
+  /** A franchise's own page: logo, what it is, its wiki, then its series, films and fan productions. */
+  private void showFranchisePage(Franchises.Franchise fr) {
+    if (quickLook != null) quickLook.hide();
+    franchiseKey = fr.key();
+    openFranchise = fr;
+    openFranchiseRow = null; // on the franchise page itself again
+    Runnable back = () -> {
+      openFranchise = null;
+      navigateTo("Franchises");
+    };
+    JPanel root = new JPanel(new BorderLayout());
+    root.setOpaque(false);
+    root.setBorder(Theme.pad(TOP_INSET, 0, 28, 0));
+    JPanel topBar = new JPanel(new BorderLayout());
+    topBar.setOpaque(false);
+    topBar.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+    Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
+    backBtn.addActionListener(e -> back.run());
+    JPanel backWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+    backWrap.setOpaque(false);
+    backWrap.add(backBtn);
+    topBar.add(backWrap, BorderLayout.WEST);
+    root.add(topBar, BorderLayout.NORTH);
+
+    Theme.ScrollColumn body = new Theme.ScrollColumn();
+    body.setBorder(Theme.pad(18, 0, 40, 0));
+    JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 22, 0));
+    head.setOpaque(false);
+    head.setAlignmentX(Component.LEFT_ALIGNMENT);
+    head.setBorder(Theme.pad(0, SIDE_PAD - 22, 18, SIDE_PAD));
+    JComponent tile = franchiseTile(fr, () -> { });
+    tile.setCursor(Cursor.getDefaultCursor());
+    head.add(tile);
+    JLabel name = new JLabel(fr.qid() == null ? I18n.t(fr.name()) : fr.name());
+    name.putClientProperty(UiTranslator.SKIP, true);
+    name.setFont(Theme.font(Font.BOLD, 34f));
+    name.setForeground(Theme.TEXT);
+    head.add(name);
+    head.setMaximumSize(new Dimension(Integer.MAX_VALUE, head.getPreferredSize().height + Theme.s(20)));
+    body.add(head);
+    JPanel slot = asyncBlock();
+    body.add(slot);
+    loadFranchise(slot, fr);
+    root.add(Theme.modernScroll(body, false), BorderLayout.CENTER);
+    root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "franchiseBack");
+    root.getActionMap().put("franchiseBack", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { back.run(); }
+    });
+    putPage(root, "Franchise");
+    detailsItemId = null;
+    customPage = true;
+    pageCards.show(pageHost, "Franchise");
+    pageHost.revalidate();
+    pageHost.repaint();
+  }
+
+  /** A franchise row's "See All": every title of the row as a grid (posters, or the playable videos). */
+  private void showFranchiseRow(Franchises.Franchise fr, String label, List<MediaCatalog.MediaCard> cards,
+                                List<WebVideos.Hit> hits) {
+    if (quickLook != null) quickLook.hide();
+    openFranchise = fr;
+    openFranchiseRow = () -> showFranchiseRow(fr, label, cards, hits); // details' Back returns to this grid
+    JPanel root = new JPanel(new BorderLayout());
+    root.setOpaque(false);
+    root.setBorder(Theme.pad(TOP_INSET, SIDE_PAD, 28, SIDE_PAD));
+    JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
+    top.setOpaque(false);
+    Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
+    backBtn.addActionListener(e -> showFranchisePage(fr));
+    top.add(backBtn);
+    String name = fr.qid() == null ? I18n.t(fr.name()) : fr.name();
+    JLabel title = new JLabel(name + " \u00B7 " + label);
+    title.putClientProperty(UiTranslator.SKIP, true);
+    title.setFont(Theme.font(Font.BOLD, 26f));
+    title.setForeground(Theme.TEXT);
+    top.add(title);
+    top.setBorder(Theme.pad(0, 0, 18, 0));
+    root.add(top, BorderLayout.NORTH);
+    JComponent grid;
+    if (cards != null) {
+      grid = posterGrid(cards, "");
+    } else {
+      Theme.WrapGrid g = new Theme.WrapGrid(260, 236, 18); // the same card size as the franchise page's row
+      g.setBorder(Theme.pad(0, 0, 40, 4));
+      for (WebVideos.Hit h : hits) g.add(TheaterUi.hitCard(this, h));
+      grid = Theme.modernScroll(g, false);
+    }
+    root.add(grid, BorderLayout.CENTER);
+    root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "franchiseRowBack");
+    root.getActionMap().put("franchiseRowBack", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { showFranchisePage(fr); }
+    });
+    putPage(root, "FranchiseRow");
+    detailsItemId = null;
+    customPage = true;
+    pageCards.show(pageHost, "FranchiseRow");
+    pageHost.revalidate();
+    pageHost.repaint();
+  }
+
+  /** Lays its children out left to right in rows that wrap at the available width (Swing has no such layout). */
+  static final class WrapGrid extends JPanel {
+    private final int hgap, vgap;
+
+    WrapGrid(int hgap, int vgap) {
+      super(null);
+      this.hgap = hgap;
+      this.vgap = vgap;
+      setOpaque(false);
+    }
+
+    private int width() {
+      Container p = getParent();
+      int w = getWidth() > 0 ? getWidth() : p != null ? p.getWidth() : 0;
+      return Math.max(1, w);
+    }
+
+    private int laidOutWidth = -1;
+
+    @Override public void doLayout() {
+      // The height depends on the width: once the real width is known (or changes), ask for a new layout.
+      if (getWidth() != laidOutWidth) {
+        laidOutWidth = getWidth();
+        SwingUtilities.invokeLater(this::revalidate);
+      }
+      Insets in = getInsets();
+      int maxX = width() - in.right, x = in.left, y = in.top, rowH = 0;
+      for (Component c : getComponents()) {
+        Dimension d = c.getPreferredSize();
+        if (x > in.left && x + d.width > maxX) {
+          x = in.left;
+          y += rowH + vgap;
+          rowH = 0;
+        }
+        c.setBounds(x, y, d.width, d.height);
+        x += d.width + hgap;
+        rowH = Math.max(rowH, d.height);
+      }
+    }
+
+    @Override public Dimension getPreferredSize() {
+      Insets in = getInsets();
+      int maxX = width() - in.right, x = in.left, y = in.top, rowH = 0;
+      for (Component c : getComponents()) {
+        Dimension d = c.getPreferredSize();
+        if (x > in.left && x + d.width > maxX) {
+          x = in.left;
+          y += rowH + vgap;
+          rowH = 0;
+        }
+        x += d.width + hgap;
+        rowH = Math.max(rowH, d.height);
+      }
+      return new Dimension(width(), y + rowH + in.bottom);
+    }
+
+    @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+  }
+
+  /**
+   * A franchise as a wide tile: its own logo (Wikimedia Commons, see {@link Franchises#logo}) on a backdrop in the
+   * franchise's colour, light behind a dark logo; a photo-like logo fills the tile; the name as text until the logo
+   * is there, or without one. A gold frame on the chosen franchise.
+   */
+  private JComponent franchiseTile(Franchises.Franchise fr, Runnable onPick) {
+    String logoUrl = Franchises.logo(fr);
+    String name = fr.qid() == null ? I18n.t(fr.name()) : fr.name();
+    boolean[] hov = {false};
+    Boolean[] darkLogo = {null};
+    // "Pop": the tile grows a little (with a shadow) under the pointer or keyboard focus, like the TV posters.
+    double[] pop = {0};
+    javax.swing.Timer[] anim = {null};
+    JComponent tile = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int fullW = getWidth(), fullH = getHeight();
+        double sc = 0.92 + 0.08 * pop[0];
+        if (pop[0] > 0.01) {
+          g2.setColor(new Color(0, 0, 0, (int) (90 * pop[0])));
+          g2.fill(new RoundRectangle2D.Double(fullW * 0.04, fullH * 0.08, fullW * 0.92, fullH * 0.92, Theme.s(18), Theme.s(18)));
+        }
+        g2.translate(fullW * (1 - sc) / 2, fullH * (1 - sc) / 2);
+        g2.scale(sc, sc);
+        int w = fullW, h = fullH;
+        double r = Theme.s(16);
+        Shape box = new RoundRectangle2D.Double(1, 1, w - 2, h - 2, r, r);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(box);
+        // The picture: a backdrop of one of the franchise's own titles, dimmed; its colours until it is there.
+        int hc = fr.key().hashCode();
+        float hue = ((hc >>> 8) & 0xFF) / 255f;
+        a.setPaint(new GradientPaint(0, 0, Color.getHSBColor(hue, 0.55f, 0.42f), w, h, Color.getHSBColor((hue + 0.08f) % 1f, 0.50f, 0.13f)));
+        a.fill(box);
+        if (paintCover(a, Franchises.backdrop(fr), 0, 0, w, h)) {
+          a.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 120), 0, h, new Color(0, 0, 0, 200)));
+          a.fill(box);
+        }
+        // Official key art fills the tile on its own (a squarish one is fitted whole, on its edge colour).
+        BufferedImage art = Franchises.art(fr) == null ? null : Artwork.get(Franchises.art(fr));
+        if (art != null) {
+          double ratio = art.getWidth() / (double) art.getHeight();
+          if (ratio < 1.45) {
+            a.setColor(new Color(art.getRGB(2, 2)));
+            a.fill(box);
+            double sc2 = Math.min(w / (double) art.getWidth(), h / (double) art.getHeight());
+            int dw = (int) Math.round(art.getWidth() * sc2), dh = (int) Math.round(art.getHeight() * sc2);
+            a.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            a.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+          } else {
+            paintCover(a, Franchises.art(fr), 0, 0, w, h);
+          }
+          a.dispose();
+          if (hov[0] || isFocusOwner()) {
+            g2.setColor(Theme.alpha(Theme.TEXT, 140));
+            g2.setStroke(new BasicStroke(1.6f));
+            g2.draw(new RoundRectangle2D.Double(1.5, 1.5, w - 3, h - 3, r, r));
+          }
+          g2.dispose();
+          return;
+        }
+        // The franchise's own logo; that title's logo while it isn't there (or when there is none).
+        BufferedImage logo = logoUrl == null ? null : Artwork.get(logoUrl);
+        if (logo == null && (logoUrl == null || Artwork.failed(logoUrl))) logo = Artwork.get(Franchises.fallbackLogo(fr));
+        boolean drawn = false;
+        if (logo != null) {
+          boolean opaque = logo.getColorModel().getTransparency() == java.awt.Transparency.OPAQUE;
+          if (!opaque && darkLogo[0] == null) darkLogo[0] = isDarkImage(logo);
+          double bw = w * 0.80, bh = h * 0.56;
+          double sc2 = Math.min(bw / logo.getWidth(), bh / logo.getHeight());
+          int dw = (int) Math.round(logo.getWidth() * sc2), dh = (int) Math.round(logo.getHeight() * sc2);
+          int dx = (w - dw) / 2, dy = (int) Math.round((h - dh) / 2.0 - h * 0.05);
+          a.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+          if (!opaque && Boolean.TRUE.equals(darkLogo[0])) {
+            // A dark one-colour logo (X-Men, The Lord of the Rings, Stargate…) in white, so it reads on the picture.
+            a.drawImage(silhouette(logo, Color.WHITE), dx, dy, dw, dh, null);
+          } else if (opaque) {
+            // A logo on its own card: as a small card on the picture.
+            int pad = 0;
+            Shape plate = new RoundRectangle2D.Double(dx - pad, dy - pad, dw + 2 * pad, dh + 2 * pad, Theme.s(10), Theme.s(10));
+            a.setColor(new Color(0, 0, 0, 90));
+            a.fill(new RoundRectangle2D.Double(dx - pad + 2, dy - pad + 3, dw + 2 * pad, dh + 2 * pad, Theme.s(10), Theme.s(10)));
+            if (!opaque) {
+              a.setColor(new Color(255, 255, 255, 225));
+              a.fill(plate);
+            }
+            Graphics2D pl = (Graphics2D) a.create();
+            pl.clip(plate);
+            pl.drawImage(logo, dx, dy, dw, dh, null);
+            pl.dispose();
+          } else {
+            a.drawImage(logo, dx, dy, dw, dh, null);
+          }
+          drawn = true;
+        }
+        a.setFont(Theme.font(Font.BOLD, drawn ? 11.5f : 17f));
+        FontMetrics fm = a.getFontMetrics();
+        String t = ellipsize(name, fm, w - Theme.s(22));
+        a.setColor(new Color(255, 255, 255, drawn ? 215 : 255));
+        if (drawn) a.drawString(t, (w - fm.stringWidth(t)) / 2, h - Theme.s(10));
+        else a.drawString(t, (w - fm.stringWidth(t)) / 2, (h + fm.getAscent() - fm.getDescent()) / 2);
+        a.dispose();
+        boolean active = false;
+        if (hov[0] || isFocusOwner()) {
+          g2.setColor(active ? Theme.GOLD : Theme.alpha(Theme.TEXT, 140));
+          g2.setStroke(new BasicStroke(active ? 3f : 1.6f));
+          g2.draw(new RoundRectangle2D.Double(1.5, 1.5, w - 3, h - 3, r, r));
+        }
+        g2.dispose();
+      }
+    };
+    tile.setPreferredSize(Theme.dim(250, 141));
+    tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    tile.setToolTipText(name);
+    tile.setFocusable(true);
+    Runnable animate = () -> {
+      boolean on = hov[0] || tile.isFocusOwner();
+      if (anim[0] != null) anim[0].stop();
+      anim[0] = new javax.swing.Timer(15, ev -> {
+        pop[0] = Math.max(0, Math.min(1, pop[0] + (on ? 0.14 : -0.14)));
+        tile.repaint();
+        if (pop[0] == (on ? 1 : 0)) ((javax.swing.Timer) ev.getSource()).stop();
+      });
+      anim[0].start();
+    };
+    tile.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; animate.run(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; animate.run(); }
+      @Override public void mouseClicked(MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) onPick.run(); }
+    });
+    tile.addFocusListener(new java.awt.event.FocusAdapter() {
+      @Override public void focusGained(java.awt.event.FocusEvent e) { animate.run(); tile.scrollRectToVisible(new Rectangle(0, 0, tile.getWidth(), tile.getHeight())); }
+      @Override public void focusLost(java.awt.event.FocusEvent e) { animate.run(); }
+    });
+    tile.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER, 0), "pick");
+    tile.getActionMap().put("pick", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { onPick.run(); }
+    });
+    return tile;
+  }
+
+  /** True when a transparent logo's visible pixels are mostly dark (it then needs a light backdrop). */
+  private static boolean isDarkImage(BufferedImage img) {
+    long sum = 0, n = 0;
+    int stepX = Math.max(1, img.getWidth() / 60), stepY = Math.max(1, img.getHeight() / 30);
+    for (int y = 0; y < img.getHeight(); y += stepY) {
+      for (int x = 0; x < img.getWidth(); x += stepX) {
+        int p = img.getRGB(x, y);
+        if ((p >>> 24) < 128) continue;
+        sum += (((p >> 16) & 0xFF) * 299 + ((p >> 8) & 0xFF) * 587 + (p & 0xFF) * 114) / 1000;
+        n++;
+      }
+    }
+    return n > 0 && sum / n < 90;
+  }
+
+  private void loadFranchise(JPanel slot, Franchises.Franchise fr) {
+    int gen = ++franchiseGen;
+    slot.removeAll();
+    JLabel wait = mutedLine("Loading " + I18n.t(fr.name()) + "\u2026");
+    wait.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+    slot.add(wait);
+    slot.revalidate();
+    slot.repaint();
+    // Titles in the interface language (Wikidata labels), English where there is none.
+    String lang = I18n.isEnglish() ? "en" : I18n.currentCode();
+    Trakt.META_IO.execute(() -> {
+      List<Franchises.Entry> list = Franchises.load(fr, lang);
+      SwingUtilities.invokeLater(() -> {
+        if (gen != franchiseGen) return;
+        fillFranchise(slot, fr, list);
+      });
+    });
+  }
+
+  private void fillFranchise(JPanel slot, Franchises.Franchise fr, List<Franchises.Entry> list) {
+    slot.removeAll();
+    // What the franchise is (Wikipedia in the interface language, filled in when it arrives) and its fan wiki.
+    JPanel about = new JPanel(new BorderLayout(18, 0));
+    about.setOpaque(false);
+    about.setAlignmentX(Component.LEFT_ALIGNMENT);
+    about.setBorder(Theme.pad(0, SIDE_PAD, 26, SIDE_PAD));
+    JTextArea summary = new JTextArea("");
+    summary.setEditable(false);
+    summary.setFocusable(false);
+    summary.setOpaque(false);
+    summary.setLineWrap(true);
+    summary.setWrapStyleWord(true);
+    summary.setFont(Theme.font(Font.PLAIN, 15f));
+    summary.setForeground(Theme.TEXT);
+    summary.setBorder(null);
+    summary.putClientProperty(UiTranslator.SKIP, true);
+    about.add(summary, BorderLayout.CENTER);
+    String[] wiki = Franchises.wiki(fr);
+    if (wiki != null) {
+      Theme.PillButton w = new Theme.PillButton(wiki[0], Theme.PillButton.Style.GLASS).compact();
+      w.withIcon(Theme.Icon.EXTERNAL);
+      w.putClientProperty(UiTranslator.SKIP, true);
+      w.addActionListener(e -> AutoUpdateClient.openUrl(wiki[1]));
+      JPanel wrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+      wrap.setOpaque(false);
+      wrap.add(w);
+      about.add(wrap, BorderLayout.EAST);
+    }
+    about.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+    slot.add(about);
+    if (fr.qid() != null) {
+      int gen = franchiseGen;
+      String lang = I18n.isEnglish() ? "en" : I18n.currentCode();
+      Trakt.META_IO.execute(() -> {
+        String text = WikiSummaries.summaryOfItem(fr.mainQid(), lang);
+        if (text == null && !"en".equals(lang)) text = WikiSummaries.summaryOfItem(fr.mainQid(), "en");
+        String t = text;
+        if (t == null) return;
+        SwingUtilities.invokeLater(() -> {
+          if (gen != franchiseGen) return;
+          summary.setText(t.length() > 700 ? t.substring(0, t.lastIndexOf(' ', 700)) + "\u2026" : t);
+          slot.revalidate();
+          slot.repaint();
+        });
+      });
+    }
+    if (list == null) {
+      JLabel l = mutedLine("Wikidata didn't answer. Check your connection and choose the franchise again.");
+      l.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+      slot.add(l);
+    } else {
+      String[][] groups = {{"series", "Series"}, {"movie", "Movies"}, {"doc", "Documentaries"}, {"fan", "Fan productions"}};
+      for (String[] g : groups) {
+        List<MediaCatalog.MediaCard> cards = new ArrayList<>();
+        for (Franchises.Entry e : list) if (e.kind().equals(g[0])) cards.add(franchiseCard(e));
+        if (cards.isEmpty()) continue;
+        String label = I18n.t(g[1]);
+        slot.add(rowHeader(label + " (" + cards.size() + ")", () -> showFranchiseRow(fr, label, cards, null)));
+        slot.add(horizontalPosterStrip(cards));
+        slot.add(Box.createVerticalStrut(30));
+      }
+      // Productions without an IMDb page (Axanar, the Roddenberry Archive), played from where their makers publish them.
+      for (Franchises.WatchGroup wg : Franchises.watchGroups(fr)) {
+        List<WebVideos.Hit> watch = wg.hits();
+        String wgName = wg.name();
+        slot.add(rowHeader(wgName + " (" + watch.size() + ")", () -> showFranchiseRow(fr, wgName, null, watch)));
+        JPanel row = flushRow(14);
+        for (WebVideos.Hit h : watch) {
+          // hitCard takes its size from the Theater grid's cells: a row has to give it one.
+          JComponent card = TheaterUi.hitCard(this, h);
+          card.setPreferredSize(Theme.dim(260, 236));
+          row.add(card);
+        }
+        JPanel holder = new JPanel(new BorderLayout());
+        holder.setOpaque(false);
+        holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+        holder.add(fullWidth(horizontalScroller(row, 260)), BorderLayout.CENTER);
+        slot.add(holder);
+        slot.add(Box.createVerticalStrut(30));
+      }
+      if (slot.getComponentCount() == 1) {
+        JLabel l = mutedLine("Nothing found for " + fr.name() + " yet.");
+        l.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+        slot.add(l);
+      }
+      // Featurettes about the franchise (YouTube; torrent extras with torrent search on), filled in when found.
+      if (!"other".equals(fr.key())) {
+        JPanel featSlot = new JPanel();
+        featSlot.setLayout(new BoxLayout(featSlot, BoxLayout.Y_AXIS));
+        featSlot.setOpaque(false);
+        featSlot.setAlignmentX(Component.LEFT_ALIGNMENT);
+        slot.add(featSlot);
+        boolean torrents = Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"));
+        Trakt.META_IO.execute(() -> {
+          List<WebVideos.Hit> hits = new ArrayList<>();
+          for (MediaCatalog.TrailerItem t : Featurettes.youtube(fr.name(), 0)) {
+            hits.add(new WebVideos.Hit("YouTube", YouTube.watchUrl(t.ytId()), t.title(), I18n.t(t.type()),
+                "https://i.ytimg.com/vi/" + t.ytId() + "/hqdefault.jpg", null));
+          }
+          List<StremioAddons.Stream> tr = torrents ? Featurettes.torrents(fr.name(), 0) : List.of();
+          SwingUtilities.invokeLater(() -> {
+            if (featSlot.getParent() != slot || (hits.isEmpty() && tr.isEmpty())) return;
+            String label = I18n.t("Featurettes");
+            if (!hits.isEmpty()) {
+              featSlot.add(rowHeader(label + " (" + hits.size() + ")", () -> showFranchiseRow(fr, label, null, hits)));
+              JPanel row = flushRow(14);
+              for (WebVideos.Hit h : hits) {
+                JComponent card = TheaterUi.hitCard(this, h);
+                card.setPreferredSize(Theme.dim(260, 236));
+                row.add(card);
+              }
+              JPanel holder = new JPanel(new BorderLayout());
+              holder.setOpaque(false);
+              holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+              holder.add(fullWidth(horizontalScroller(row, 260)), BorderLayout.CENTER);
+              featSlot.add(holder);
+            } else {
+              featSlot.add(rowHeader(label, null));
+            }
+            if (!tr.isEmpty()) {
+              JPanel pad = new JPanel();
+              pad.setLayout(new BoxLayout(pad, BoxLayout.Y_AXIS));
+              pad.setOpaque(false);
+              pad.setAlignmentX(Component.LEFT_ALIGNMENT);
+              pad.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
+              addExtrasList(pad, "From torrents", tr);
+              featSlot.add(pad);
+            }
+            featSlot.add(Box.createVerticalStrut(30));
+            featSlot.revalidate();
+            featSlot.repaint();
+          });
+        });
+      }
+    }
+    slot.revalidate();
+    slot.repaint();
+  }
+
+  /** A franchise title as a catalog card (the catalog's own when known), with Metahub artwork by IMDb id. */
+  private MediaCatalog.MediaCard franchiseCard(Franchises.Entry e) {
+    String override = Franchises.posterOverride(e.imdbId());
+    if (override != null) { // Metahub has no artwork for it: the official artwork, as poster and backdrop
+      MediaCatalog.POSTERS.put(e.imdbId(), override);
+      MediaCatalog.BACKGROUNDS.putIfAbsent(e.imdbId(), override);
+    }
+    MediaCatalog.MediaCard known = MediaCatalog.byId(e.imdbId());
+    if (known != null) return known;
+    MediaCatalog.POSTERS.putIfAbsent(e.imdbId(), "https://images.metahub.space/poster/medium/" + e.imdbId() + "/img");
+    MediaCatalog.BACKGROUNDS.putIfAbsent(e.imdbId(), "https://images.metahub.space/background/medium/" + e.imdbId() + "/img");
+    MediaCatalog.LOGOS.putIfAbsent(e.imdbId(), "https://images.metahub.space/logo/medium/" + e.imdbId() + "/img");
+    int h = e.imdbId().hashCode();
+    Color top = Color.getHSBColor(((h >>> 8) & 0xFF) / 255f, 0.55f, 0.42f);
+    Color bottom = Color.getHSBColor(((h >>> 16) & 0xFF) / 255f, 0.45f, 0.14f);
+    boolean series = e.kind().equals("series") || e.series();
+    return new MediaCatalog.MediaCard(e.imdbId(), e.title(), series ? "Series" : "Movie", e.year(),
+        "", "", "", "", "", null, null, null, 0, top, bottom, null);
+  }
+
   private JComponent buildCalendarPage() {
     ensureCalendarMetas();
     LocalDate today = LocalDate.now();

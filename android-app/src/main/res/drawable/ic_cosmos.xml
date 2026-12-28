@@ -1,0 +1,19 @@
+<!-- A spiral galaxy (a bright core, two arms): the Franchises screen (film and TV universes). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:rotation="-18" android:pivotX="12" android:pivotY="12">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M13.40,12.00 L13.66,12.36 L13.64,12.83 L13.29,13.31 L12.59,13.72 L11.58,13.96 L10.39,13.96 L9.17,13.67 L8.11,13.07 L7.40,12.22 L7.20,11.20 L7.61,10.13 L8.66,9.15 L10.28,8.41 L12.34,8.04 L14.59,8.13 L16.76,8.72 L18.57,9.79 L19.74,11.24 L20.05,12.93 L19.40,14.65 L17.78,16.20 L15.32,17.36 L12.25,17.96 L8.92,17.88 M10.60,12.00 L10.34,11.64 L10.36,11.17 L10.71,10.69 L11.41,10.28 L12.42,10.04 L13.61,10.04 L14.83,10.33 L15.89,10.93 L16.60,11.78 L16.80,12.80 L16.39,13.87 L15.34,14.85 L13.72,15.59 L11.66,15.96 L9.41,15.87 L7.24,15.28 L5.43,14.21 L4.26,12.76 L3.95,11.07 L4.60,9.35 L6.22,7.80 L8.68,6.64 L11.75,6.04 L15.08,6.12" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10,12a2,1.4 0,1 0,4 0a2,1.4 0,1 0,-4 0z" />
+    </group>
+</vector>

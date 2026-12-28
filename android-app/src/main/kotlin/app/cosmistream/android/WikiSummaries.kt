@@ -21,9 +21,19 @@ internal object WikiSummaries {
     fun summary(imdbId: String?, lang: String?): String? {
         val l = MultiLangTitles.normalizeLang(lang)
         if (imdbId == null || !IMDB.matches(imdbId) || l.isEmpty() || l == "en") return null
-        val key = "$imdbId|$l"
+        return lookup("$imdbId|$l", l, "?item wdt:P345 \"$imdbId\" . ")
+    }
+
+    /** The summary of Wikidata item [qid]'s article in [lang] (English too), or null. */
+    fun summaryOfItem(qid: String?, lang: String?): String? {
+        if (qid == null || !Regex("""Q\d+""").matches(qid)) return null
+        val l = MultiLangTitles.normalizeLang(lang).ifEmpty { "en" }
+        return lookup("$qid|$l", l, "BIND(wd:$qid AS ?item) ")
+    }
+
+    private fun lookup(key: String, l: String, itemPattern: String): String? {
         cache[key]?.let { return it.ifEmpty { null } }
-        val sparql = "SELECT ?article WHERE { ?item wdt:P345 \"" + imdbId + "\" . ?article schema:about ?item ; " +
+        val sparql = "SELECT ?article WHERE { " + itemPattern + "?article schema:about ?item ; " +
             "schema:isPartOf <https://" + l + ".wikipedia.org/> . } LIMIT 1"
         val sparqlBody = get("https://query.wikidata.org/sparql?format=json&query=" + URLEncoder.encode(sparql, "UTF-8"),
             "application/sparql-results+json") ?: return null

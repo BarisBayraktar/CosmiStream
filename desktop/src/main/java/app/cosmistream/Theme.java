@@ -458,7 +458,7 @@ final class Theme {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
     LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
-    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD
+    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD, COSMOS
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -560,6 +560,65 @@ final class Theme {
       case CHEVRON_LEFT -> g.draw(polyline(15, 5, 8, 12, 15, 19));
       case CHEVRON_RIGHT -> g.draw(polyline(9, 5, 16, 12, 9, 19));
       case CHEVRON_DOWN -> g.draw(polyline(6, 9, 12, 15, 18, 9));
+      case COSMOS -> {
+        // A spiral galaxy (a bright core, two arms): the Franchises page (film and TV universes).
+        Graphics2D sp = (Graphics2D) g.create();
+        sp.rotate(Math.toRadians(-18), 12, 12);
+        java.awt.geom.Path2D.Double arm = new java.awt.geom.Path2D.Double();
+        arm.moveTo(13.40, 12.00);
+        arm.lineTo(13.66, 12.36);
+        arm.lineTo(13.64, 12.83);
+        arm.lineTo(13.29, 13.31);
+        arm.lineTo(12.59, 13.72);
+        arm.lineTo(11.58, 13.96);
+        arm.lineTo(10.39, 13.96);
+        arm.lineTo(9.17, 13.67);
+        arm.lineTo(8.11, 13.07);
+        arm.lineTo(7.40, 12.22);
+        arm.lineTo(7.20, 11.20);
+        arm.lineTo(7.61, 10.13);
+        arm.lineTo(8.66, 9.15);
+        arm.lineTo(10.28, 8.41);
+        arm.lineTo(12.34, 8.04);
+        arm.lineTo(14.59, 8.13);
+        arm.lineTo(16.76, 8.72);
+        arm.lineTo(18.57, 9.79);
+        arm.lineTo(19.74, 11.24);
+        arm.lineTo(20.05, 12.93);
+        arm.lineTo(19.40, 14.65);
+        arm.lineTo(17.78, 16.20);
+        arm.lineTo(15.32, 17.36);
+        arm.lineTo(12.25, 17.96);
+        arm.lineTo(8.92, 17.88);
+        arm.moveTo(10.60, 12.00);
+        arm.lineTo(10.34, 11.64);
+        arm.lineTo(10.36, 11.17);
+        arm.lineTo(10.71, 10.69);
+        arm.lineTo(11.41, 10.28);
+        arm.lineTo(12.42, 10.04);
+        arm.lineTo(13.61, 10.04);
+        arm.lineTo(14.83, 10.33);
+        arm.lineTo(15.89, 10.93);
+        arm.lineTo(16.60, 11.78);
+        arm.lineTo(16.80, 12.80);
+        arm.lineTo(16.39, 13.87);
+        arm.lineTo(15.34, 14.85);
+        arm.lineTo(13.72, 15.59);
+        arm.lineTo(11.66, 15.96);
+        arm.lineTo(9.41, 15.87);
+        arm.lineTo(7.24, 15.28);
+        arm.lineTo(5.43, 14.21);
+        arm.lineTo(4.26, 12.76);
+        arm.lineTo(3.95, 11.07);
+        arm.lineTo(4.60, 9.35);
+        arm.lineTo(6.22, 7.80);
+        arm.lineTo(8.68, 6.64);
+        arm.lineTo(11.75, 6.04);
+        arm.lineTo(15.08, 6.12);
+        sp.draw(arm);
+        sp.fill(new Ellipse2D.Double(10, 10.6, 4, 2.8));
+        sp.dispose();
+      }
       case GLOBE -> {
         g.draw(new Ellipse2D.Double(3, 3, 18, 18));
         g.draw(new Ellipse2D.Double(8, 3, 8, 18));

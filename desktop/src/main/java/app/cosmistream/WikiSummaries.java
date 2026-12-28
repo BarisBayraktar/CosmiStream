@@ -30,10 +30,21 @@ final class WikiSummaries {
   static String summary(String imdbId, String lang) {
     String l = MultiLangTitles.normalizeLang(lang);
     if (imdbId == null || !imdbId.matches("(tt|nm)\\d+") || l.isEmpty() || l.equals("en")) return null;
-    String key = imdbId + "|" + l;
+    return lookup(imdbId + "|" + l, l, "?item wdt:P345 \"" + imdbId + "\" . ");
+  }
+
+  /** The summary of Wikidata item {@code qid}'s article in {@code lang} (English too), or null. */
+  static String summaryOfItem(String qid, String lang) {
+    String l = MultiLangTitles.normalizeLang(lang);
+    if (qid == null || !qid.matches("Q\\d+")) return null;
+    if (l.isEmpty()) l = "en";
+    return lookup(qid + "|" + l, l, "BIND(wd:" + qid + " AS ?item) ");
+  }
+
+  private static String lookup(String key, String l, String itemPattern) {
     String hit = CACHE.get(key);
     if (hit != null) return hit.isEmpty() ? null : hit;
-    String sparql = "SELECT ?article WHERE { ?item wdt:P345 \"" + imdbId + "\" . ?article schema:about ?item ; "
+    String sparql = "SELECT ?article WHERE { " + itemPattern + "?article schema:about ?item ; "
         + "schema:isPartOf <https://" + l + ".wikipedia.org/> . } LIMIT 1";
     String body = get("https://query.wikidata.org/sparql?format=json&query="
         + URLEncoder.encode(sparql, StandardCharsets.UTF_8), "application/sparql-results+json");
