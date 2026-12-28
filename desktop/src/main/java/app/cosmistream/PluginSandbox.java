@@ -75,6 +75,7 @@ final class PluginSandbox {
   private static volatile Consumer<String> notifier = m -> {};
   private static volatile Path configDir;
   private static volatile boolean noticeShown;
+  private static final String NOTICE_FLAG = "plugin-sandbox-notice-shown";
 
   private PluginSandbox() {}
 
@@ -127,6 +128,12 @@ final class PluginSandbox {
         }
       }
       System.err.println("[plugin-sandbox] mode=" + mode.id + (detail.isBlank() ? "" : " (" + detail + ")"));
+      // Isolated again: forget the warning, so it shows if the sandbox breaks later (even for the same reason).
+      if ((mode == Mode.FLATPAK || mode == Mode.BWRAP) && configDir != null) {
+        try {
+          Files.deleteIfExists(configDir.resolve(NOTICE_FLAG));
+        } catch (IOException ignored) {}
+      }
       return mode;
     }
   }
@@ -144,9 +151,20 @@ final class PluginSandbox {
       case BWRAP -> "Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to "
           + "your home folder or CosmiStream's tokens.";
       case NONE -> "Not sandboxed: add-ons and plugins run with your user's permissions (" + detail
-          + "). Install bubblewrap (bwrap) to isolate them.";
+          + "). " + advice();
       case OFF -> "Sandbox disabled (" + detail + "). Add-ons and plugins run with your user's permissions.";
     };
+  }
+
+  /** What to do about {@link Mode#NONE}, for the reason the probe found. */
+  static String advice() {
+    if (insideFlatpak()) {
+      return "The Flatpak sub-sandbox should always work: update Flatpak and xdg-desktop-portal, then restart "
+          + "CosmiStream.";
+    }
+    if (findBwrap() == null) return "Install bubblewrap (bwrap) to isolate them.";
+    return "bubblewrap is installed but can't create a sandbox; unprivileged user namespaces may be turned off "
+        + "(e.g. by AppArmor or a sysctl).";
   }
 
   /** True when plugin processes are actually isolated. */
@@ -155,21 +173,26 @@ final class PluginSandbox {
     return m == Mode.FLATPAK || m == Mode.BWRAP;
   }
 
-  /** Shows the "plugins are not sandboxed" notice once (remembered in the config dir). */
+  /**
+   * Warns when an add-on or plugin starts without the sandbox. Shown once per reason (remembered in the config dir),
+   * and again once the sandbox has worked in between (see {@link #mode}).
+   */
   static void noticeIfUnsandboxed() {
     if (mode() != Mode.NONE || noticeShown) return;
     noticeShown = true;
     Path dir = configDir;
     try {
       if (dir != null) {
-        Path flag = dir.resolve("plugin-sandbox-notice-shown");
-        if (Files.exists(flag, LinkOption.NOFOLLOW_LINKS)) return;
+        Path flag = dir.resolve(NOTICE_FLAG);
+        if (Files.isRegularFile(flag, LinkOption.NOFOLLOW_LINKS) && Files.readString(flag).strip().equals(detail.strip())) {
+          return;
+        }
         Files.createDirectories(dir);
-        Files.writeString(flag, "1\n");
+        Files.writeString(flag, detail + "\n");
       }
     } catch (IOException ignored) {}
-    notifier.accept("Add-ons and CloudStream plugins are not sandboxed on this system (" + detail
-        + "). Install bubblewrap (bwrap) to isolate them from your files.");
+    notifier.accept("Kodi add-ons and CloudStream plugins are running without the plugin sandbox, so they have "
+        + "your user's access to your files.\n\nReason: " + detail + "\n\n" + advice());
   }
 
   // ---------- Command construction ----------
@@ -231,7 +254,8 @@ final class PluginSandbox {
         out.add("--watch-bus");
         out.add("--clear-env");
         Path wd = spec.workDir != null ? spec.workDir : spec.home;
-        if (wd != null) out.add("--directory=" + wd);
+        // Always a directory the sub-sandbox has: otherwise it inherits the app's current directory (see probeFlatpak).
+        out.add("--directory=" + (wd != null ? wd : "/"));
         if (spec.home != null) out.add("--sandbox-expose-path=" + spec.home);
         for (Path p : spec.writable) out.add("--sandbox-expose-path=" + p);
         for (Path p : spec.readOnly) {
@@ -399,8 +423,11 @@ final class PluginSandbox {
     try {
       Path probe = (dir != null ? dir : Path.of(System.getProperty("java.io.tmpdir"))).resolve("plugin-sandbox-probe");
       Files.createDirectories(probe);
+      // --directory: without it the sub-sandbox starts in the app's current directory, which it doesn't see when
+      // CosmiStream was launched from a folder outside the exposed paths (bwrap: Can't chdir), and plugins ran
+      // unsandboxed.
       return runProbe(List.of("flatpak-spawn", "--sandbox", "--watch-bus", "--clear-env",
-          "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
+          "--directory=" + probe, "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
     } catch (IOException e) {
       return "flatpak-spawn --sandbox unavailable: " + e.getMessage();
     }

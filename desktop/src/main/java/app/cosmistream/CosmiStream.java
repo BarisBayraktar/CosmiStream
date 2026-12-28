@@ -922,7 +922,16 @@ public final class CosmiStream {
     startIpcServer();
     handleLaunchArgs();
     CloudflareSolver.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
-    PluginSandbox.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
+    PluginSandbox.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> {
+      // A security warning, so a dialog (a toast is gone in seconds and shows one line).
+      JTextArea text = new JTextArea(msg, 0, 46);
+      text.setLineWrap(true);
+      text.setWrapStyleWord(true);
+      text.setEditable(false);
+      text.setOpaque(false);
+      text.setBorder(null);
+      JOptionPane.showMessageDialog(frame, text, "Plugins are not sandboxed", JOptionPane.WARNING_MESSAGE);
+    }));
     KodiRuntime.dependencyConsent = this::confirmKodiDependencies;
     Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
     folderProbe.setDaemon(true);
