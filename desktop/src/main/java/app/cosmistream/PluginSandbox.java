@@ -116,6 +116,10 @@ final class PluginSandbox {
           mode = Mode.NONE;
           detail = why;
         }
+      } else if (Platform.isWindows() || Platform.isMac()) {
+        // bubblewrap is Linux-only, and there is no Windows / macOS sandbox for plugins yet.
+        mode = Mode.NONE;
+        detail = "there is no plugin sandbox on " + (Platform.isWindows() ? "Windows" : "macOS") + " yet";
       } else {
         String bwrap = findBwrap();
         String why = bwrap == null ? "bubblewrap (bwrap) is not installed" : probeBwrap(bwrap);
@@ -158,6 +162,7 @@ final class PluginSandbox {
 
   /** What to do about {@link Mode#NONE}, for the reason the probe found. */
   static String advice() {
+    if (Platform.isWindows() || Platform.isMac()) return "Only install add-ons and plugins you trust.";
     if (insideFlatpak()) {
       return "The Flatpak sub-sandbox should always work: update Flatpak and xdg-desktop-portal, then restart "
           + "CosmiStream.";
