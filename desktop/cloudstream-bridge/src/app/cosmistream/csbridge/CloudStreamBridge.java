@@ -47,6 +47,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -194,7 +195,8 @@ public final class CloudStreamBridge implements CloudStreamEngine {
                               boolean isSeries, Integer season, Integer episode, long timeoutMs,
                               Consumer<String> log) throws Exception {
     Consumer<String> safeLog = log == null ? s -> {} : log;
-    List<Link> out = Collections.synchronizedList(new ArrayList<>());
+    List<Pending> out = Collections.synchronizedList(new ArrayList<>());
+    AtomicLong lastLinkAt = new AtomicLong();
     String[] failure = {null};
     Future<?> job = pool.submit(() -> {
       try {
@@ -202,7 +204,7 @@ public final class CloudStreamBridge implements CloudStreamEngine {
         for (MainAPI api : l.apis()) {
           if (!servesType(api, isSeries)) continue;
           try {
-            collect(api, titles, year, isSeries, season, episode, out, safeLog);
+            collect(api, titles, year, isSeries, season, episode, out, lastLinkAt, safeLog);
           } catch (Throwable t) {
             failure[0] = api.getName() + ": " + describe(t);
             safeLog.accept(failure[0]);
@@ -215,14 +217,56 @@ public final class CloudStreamBridge implements CloudStreamEngine {
       }
       return null;
     });
-    try {
-      job.get(timeoutMs, TimeUnit.MILLISECONDS);
-    } catch (TimeoutException te) {
-      job.cancel(true);
-      if (out.isEmpty()) throw new IOException(pluginName + " took too long to answer");
+    // loadLinks only returns once every mirror the plugin tries has answered, and one dead hoster can hold it
+    // until the timeout. Links arrive as they are found, so answer once some came and then none for a while.
+    long deadline = System.currentTimeMillis() + timeoutMs;
+    while (true) {
+      long now = System.currentTimeMillis();
+      long last = lastLinkAt.get();
+      if (last > 0 && now - last >= LINKS_QUIET_MS) {
+        safeLog.accept(pluginName + ": " + out.size() + " link(s); not waiting for slower mirrors");
+        job.cancel(true);
+        break;
+      }
+      if (now >= deadline) {
+        job.cancel(true);
+        if (out.isEmpty()) throw new IOException(pluginName + " took too long to answer");
+        break;
+      }
+      long wait = Math.min(deadline - now, last > 0 ? LINKS_QUIET_MS - (now - last) : 250);
+      try {
+        job.get(Math.max(1, wait), TimeUnit.MILLISECONDS);
+        break;
+      } catch (TimeoutException ignored) {
+        // check again
+      } catch (java.util.concurrent.ExecutionException e) {
+        break; // collect reports its own failures
+      }
     }
     if (out.isEmpty() && failure[0] != null) throw new IOException(failure[0]);
-    return new ArrayList<>(out);
+    List<Link> links = new ArrayList<>();
+    synchronized (out) {
+      for (Pending p : out) links.add(p.toLink());
+    }
+    return links;
+  }
+
+  /** How long after the latest link findLinks stops waiting for more. */
+  private static final long LINKS_QUIET_MS = 6_000;
+
+  /** A link as the plugin reported it; its subtitles may still arrive until it is returned. */
+  private record Pending(ExtractorLink link, String dub, List<Subtitle> subs, String matchedTitle) {
+    Link toLink() {
+      Map<String, String> headers = new LinkedHashMap<>();
+      if (link.getHeaders() != null) headers.putAll(link.getHeaders());
+      String type = link.getType() == null ? "VIDEO" : link.getType().name();
+      String name = link.getName() == null || link.getName().isBlank() ? link.getSource() : link.getName();
+      if (!dub.isEmpty() && !"None".equalsIgnoreCase(dub)) name = name + " · " + dub;
+      List<Subtitle> s;
+      synchronized (subs) { s = List.copyOf(subs); }
+      return new Link(name, link.getSource(), link.getUrl(), link.getReferer(), headers, link.getQuality(), type, s,
+          matchedTitle);
+    }
   }
 
   private static boolean servesType(MainAPI api, boolean isSeries) {
@@ -242,25 +286,57 @@ public final class CloudStreamBridge implements CloudStreamEngine {
   }
 
   private void collect(MainAPI api, List<String> titles, String year, boolean isSeries, Integer season, Integer episode,
-                       List<Link> out, Consumer<String> log) throws Throwable {
-    // 1. Search every title variant and keep the best-scoring result.
+                       List<Pending> out, AtomicLong lastLinkAt, Consumer<String> log) throws Throwable {
+    // 1. Search every title variant at once (each was a full round trip, one after another) and keep the
+    //    best-scoring result; ties go to the earlier query, as before.
+    Set<String> tried = new LinkedHashSet<>();
+    List<String> queries = new ArrayList<>();
+    for (String title : titles) {
+      for (String q : queriesFor(title)) if (tried.add(q.toLowerCase(Locale.ROOT))) queries.add(q);
+    }
+    List<Future<List<? extends SearchResponse>>> pending = new ArrayList<>();
+    for (String q : queries) {
+      pending.add(pool.submit(() -> {
+        try {
+          return search(api, q);
+        } catch (Exception | Error e) {
+          throw e;
+        } catch (Throwable t) {
+          throw new Exception(t);
+        }
+      }));
+    }
     SearchResponse best = null;
     int bestScore = 0;
-    Set<String> tried = new LinkedHashSet<>();
-    for (String title : titles) {
-      for (String q : queriesFor(title)) {
-        if (!tried.add(q.toLowerCase(Locale.ROOT))) continue;
-        List<? extends SearchResponse> results = search(api, q);
-        log.accept(api.getName() + ": " + results.size() + " results for \"" + q + "\"");
+    Throwable searchError = null;
+    List<String> ranked = new ArrayList<>(); // "score name (year) url", for the trace
+    try {
+      for (int i = 0; i < queries.size(); i++) {
+        List<? extends SearchResponse> results;
+        try {
+          results = pending.get(i).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+          if (searchError == null) searchError = e.getCause() == null ? e : e.getCause();
+          continue;
+        }
+        log.accept(api.getName() + ": " + results.size() + " results for \"" + queries.get(i) + "\"");
         for (SearchResponse r : results) {
           int s = 0;
           for (String t : titles) s = Math.max(s, score(r, t, year, isSeries));
           if (s > bestScore) { bestScore = s; best = r; }
+          if (s > 0) {
+            Integer y = yearOf(r);
+            ranked.add(String.format("%03d", s) + " \"" + r.getName() + "\"" + (y == null ? "" : " (" + y + ")")
+                + " " + r.getUrl());
+          }
         }
-        if (bestScore >= 100) break;
       }
-      if (bestScore >= 100) break;
+      ranked.sort(java.util.Comparator.reverseOrder());
+      for (int i = 0; i < Math.min(4, ranked.size()); i++) log.accept(api.getName() + ":   candidate " + ranked.get(i));
+    } finally {
+      for (Future<?> f : pending) f.cancel(true); // on cancellation of the whole search
     }
+    if (best == null && searchError != null) throw searchError;
     if (best == null || bestScore < 55) throw new IOException("no matching title on " + host(api.getMainUrl()));
     SearchResponse match = best;
     log.accept(api.getName() + ": matched \"" + match.getName() + "\" (" + match.getUrl() + ")");
@@ -291,25 +367,21 @@ public final class CloudStreamBridge implements CloudStreamEngine {
     String matchedTitle = match.getName();
     for (String[] d : data) {
       List<Subtitle> subs = Collections.synchronizedList(new ArrayList<>());
-      List<ExtractorLink> links = Collections.synchronizedList(new ArrayList<>());
+      int before = out.size();
       Function1<SubtitleFile, Unit> subCb = s -> {
         subs.add(new Subtitle(s.getLang(), s.getUrl(), s.getHeaders() == null ? Map.of() : Map.copyOf(s.getHeaders())));
         return Unit.INSTANCE;
       };
-      Function1<ExtractorLink, Unit> linkCb = link -> { links.add(link); return Unit.INSTANCE; };
+      // Each link counts right away, so findLinks can answer without waiting for the slowest mirror.
+      Function1<ExtractorLink, Unit> linkCb = link -> {
+        out.add(new Pending(link, d[1], subs, matchedTitle));
+        lastLinkAt.set(System.currentTimeMillis());
+        return Unit.INSTANCE;
+      };
       try {
         suspend(c -> api.loadLinks(d[0], false, subCb, linkCb, c));
       } catch (Throwable t) {
-        if (links.isEmpty()) throw t;
-      }
-      for (ExtractorLink link : new ArrayList<>(links)) {
-        Map<String, String> headers = new LinkedHashMap<>();
-        if (link.getHeaders() != null) headers.putAll(link.getHeaders());
-        String type = link.getType() == null ? "VIDEO" : link.getType().name();
-        String name = link.getName() == null || link.getName().isBlank() ? link.getSource() : link.getName();
-        if (!d[1].isEmpty() && !"None".equalsIgnoreCase(d[1])) name = name + " · " + d[1];
-        out.add(new Link(name, link.getSource(), link.getUrl(), link.getReferer(), headers, link.getQuality(),
-            type, List.copyOf(subs), matchedTitle));
+        if (out.size() == before) throw t;
       }
     }
     if (out.isEmpty()) throw new IOException("\"" + matchedTitle + "\" has no working mirrors right now");
@@ -349,10 +421,26 @@ public final class CloudStreamBridge implements CloudStreamEngine {
     return q;
   }
 
+  /** Sites list one title under several names ("Dune Çöl Gezegeni - Dune"): " - ", " – ", " | " or " / " apart. */
+  private static final Pattern NAME_SEPARATOR = Pattern.compile("\\s+[-\u2013\u2014|/]\\s+");
+  /** Words that mark a sequel or part; a name with one the wanted title doesn't have is another film. */
+  private static final Set<String> SEQUEL_WORDS = Set.of("part", "chapter", "two", "three", "four", "five", "ii", "iii",
+      "iv", "2", "3", "4", "5", "6", "bolum", "iki", "uc", "dort", "returns", "reloaded", "resurrection");
+
   private static int score(SearchResponse r, String title, String year, boolean isSeries) {
-    String name = norm(r.getName());
     String target = norm(title);
-    if (name.isEmpty() || target.isEmpty()) return 0;
+    if (target.isEmpty()) return 0;
+    // The best of the whole name and each of its alternative names.
+    int s = nameScore(norm(r.getName()), target);
+    String raw = r.getName() == null ? "" : r.getName();
+    for (String part : NAME_SEPARATOR.split(raw)) {
+      if (!part.equals(raw)) s = Math.max(s, nameScore(norm(part), target));
+    }
+    return s == 0 ? 0 : adjust(r, s, year, isSeries);
+  }
+
+  private static int nameScore(String name, String target) {
+    if (name.isEmpty()) return 0;
     String nameNoYear = YEAR_RE.matcher(name).replaceAll("").replaceAll("\\s+", " ").trim();
     int s;
     if (nameNoYear.equals(target) || name.equals(target)) s = 100;
@@ -368,7 +456,17 @@ public final class CloudStreamBridge implements CloudStreamEngine {
       }
       s = meaningful > 0 && hits == meaningful ? 60 : 0;
     }
-    if (s == 0) return 0;
+    if (s == 0 || s == 100) return s;
+    // "Dune Part Three" for "Dune": the extra words make it a sequel, not the film asked for.
+    Set<String> wanted = new java.util.HashSet<>(List.of(target.split(" ")));
+    for (String w : nameNoYear.split(" ")) {
+      if (SEQUEL_WORDS.contains(w) && !wanted.contains(w)) return Math.max(1, s - 40);
+    }
+    return s;
+  }
+
+  /** Year and movie / series kind on top of the name score. */
+  private static int adjust(SearchResponse r, int s, String year, boolean isSeries) {
     Integer y = yearOf(r);
     if (y != null && year != null && year.length() >= 4) {
       try {
