@@ -3145,6 +3145,15 @@
     }
   };
 
+  /** Languages that write decimals with a comma (23,4), as in the desktop and Android apps. */
+  var COMMA_DECIMALS = ['tr', 'de', 'es', 'fr', 'it', 'pt', 'ru', 'nl', 'pl'];
+
+  /** A decimal from a source ("7.5", "69.33") with the UI language's separator: 69,33 in Turkish. */
+  CS.decimal = function (s) {
+    var t = String(s == null ? '' : s).trim();
+    return COMMA_DECIMALS.indexOf(current) >= 0 && /^\d+\.\d+$/.test(t) ? t.replace('.', ',') : String(s == null ? '' : s);
+  };
+
   /** Translates key and fills {placeholders}. */
   CS.t = function (key, vars) {
     var table = TABLES[current];

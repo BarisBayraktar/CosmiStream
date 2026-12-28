@@ -49,7 +49,7 @@ final class MpvTracks {
         case "audio" -> {
           String ch = channelName(channelCount, channels);
           if (ch != null) parts.add(ch);
-          if (sampleRate > 0) parts.add(String.format(Locale.ROOT, "%.1f kHz", sampleRate / 1000.0).replace(".0 ", " "));
+          if (sampleRate > 0) parts.add((I18n.num(sampleRate / 1000.0, 1) + " kHz").replace(".0 ", " ").replace(",0 ", " "));
         }
         default -> {
           if (hearingImpaired) parts.add("SDH");

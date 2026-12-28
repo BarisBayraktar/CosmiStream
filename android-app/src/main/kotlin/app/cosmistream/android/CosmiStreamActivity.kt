@@ -8202,7 +8202,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // File size (💾 4.21 GB)
         STREAM_SIZE_REGEX.find(all)?.let { m ->
-            badges += StreamBadge("${m.groupValues[1]} ${m.groupValues[2].uppercase(java.util.Locale.ROOT)}", textColor())
+            // The add-on writes "69.33 GB": shown with the app language's separator (69,33 GB in Turkish).
+            badges += StreamBadge("${AppI18n.decimal(m.groupValues[1])} ${m.groupValues[2].uppercase(java.util.Locale.ROOT)}", textColor())
         }
 
         // Key video/audio tags (HDR / DV / HEVC / Atmos)
@@ -14378,7 +14379,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             refreshPreview()
             val ratio = contrastRatio(studioColors[0], studioColors[3])
             val grade = if (ratio >= 7.0) "AAA" else if (ratio >= 4.5) "AA" else AppI18n.t("Low")
-            contrastBadge.text = String.format(Locale.ROOT, AppI18n.t("Contrast %.1f:1 · %s"), ratio, grade)
+            contrastBadge.text = String.format(Locale.ROOT, AppI18n.t("Contrast %.1f:1 · %s").replace("%.1f", "%s"), AppI18n.num(ratio, 1), grade)
             contrastBadge.setTextColor(Color.parseColor(if (ratio >= 7.0) "#34D399" else if (ratio >= 4.5) "#F5C518" else "#EF5350"))
             for (i in 0 until 7) {
                 slotSwatches[i]?.background = rounded(studioColors[i], 12, withAlpha(textColor(), 90), 1)

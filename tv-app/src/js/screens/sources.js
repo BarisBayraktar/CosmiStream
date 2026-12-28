@@ -30,7 +30,7 @@
     var m = RES_P.exec(all);
     var quality = m ? m[1].toLowerCase().replace('2160p', '4K').replace('uhd', '4K').replace('4k', '4K') : '';
     m = SIZE_P.exec(all);
-    var size = m ? m[1] + ' ' + m[2].toUpperCase() : '';
+    var size = m ? CS.decimal(m[1]) + ' ' + m[2].toUpperCase() : '';
     m = SEEDS_P.exec(all);
     var infoHash = st.infoHash ? String(st.infoHash).toLowerCase() : '';
     return {

@@ -40,7 +40,7 @@
       var facts = [];
       if (meta.releaseInfo || meta.year) facts.push(String(meta.releaseInfo || meta.year));
       if (meta.runtime) facts.push(meta.runtime);
-      if (meta.imdbRating) facts.push('IMDb ' + meta.imdbRating);
+      if (meta.imdbRating) facts.push('IMDb ' + CS.decimal(meta.imdbRating));
       var genres = Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [];
 
       var actions = el('div.details-actions', { 'data-group': 'actions' });

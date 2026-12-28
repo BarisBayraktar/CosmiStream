@@ -14693,7 +14693,7 @@ public final class CosmiStream {
       updatingFields[0] = false;
       double ratio = contrastRatio(chosen[0], chosen[5]);
       String grade = ratio >= 7.0 ? "AAA" : ratio >= 4.5 ? "AA" : "Low";
-      contrastBadge.setText(String.format(Locale.ROOT, "Contrast %.1f:1 · %s", ratio, grade));
+      contrastBadge.setText("Contrast " + I18n.num(ratio, 1) + ":1 · " + grade);
       contrastBadge.setForeground(ratio >= 7.0 ? Theme.EMERALD : ratio >= 4.5 ? Theme.GOLD : Theme.DANGER);
       miniApp.repaint();
       root.repaint();
@@ -14878,7 +14878,7 @@ public final class CosmiStream {
             swatch.repaint();
             double ratio = contrastRatio(chosen[0], chosen[5]);
             String grade = ratio >= 7.0 ? "AAA" : ratio >= 4.5 ? "AA" : "Low";
-            contrastBadge.setText(String.format(Locale.ROOT, "Contrast %.1f:1 · %s", ratio, grade));
+            contrastBadge.setText("Contrast " + I18n.num(ratio, 1) + ":1 · " + grade);
             contrastBadge.setForeground(ratio >= 7.0 ? Theme.EMERALD : ratio >= 4.5 ? Theme.GOLD : Theme.DANGER);
             miniApp.repaint();
             root.repaint();
@@ -15431,11 +15431,11 @@ public final class CosmiStream {
                 if (total > 0) {
                   progressFrac[0] = (double) done / (double) total;
                   int pct = (int) Math.min(100, (done * 100L) / total);
-                  detailLbl.setText(String.format(Locale.US, "%.1f / %.1f MB  \u00B7  %d%%",
-                      done / (1024.0 * 1024.0), total / (1024.0 * 1024.0), pct));
+                  detailLbl.setText(I18n.num(done / (1024.0 * 1024.0), 1) + " / " + I18n.num(total / (1024.0 * 1024.0), 1)
+                      + " MB  \u00B7  " + pct + "%");
                 } else {
                   progressFrac[0] = -1.0;
-                  detailLbl.setText(String.format(Locale.US, "%.1f MB downloaded", done / (1024.0 * 1024.0)));
+                  detailLbl.setText(I18n.num(done / (1024.0 * 1024.0), 1) + " MB downloaded");
                 }
                 progressBar.repaint();
               }), cancelled::get);
@@ -15978,7 +15978,8 @@ public final class CosmiStream {
     if (quality.isBlank()) quality = st.isTorrent() ? "Torrent" : "Stream";
     if (quality.length() > 12) quality = quality.substring(0, 12);
     m = SIZE_P.matcher(all);
-    String size = m.find() ? m.group(1) + " " + m.group(2).toUpperCase(Locale.ROOT) : (st.isTorrent() ? "Torrent" : "HTTP");
+    // The add-on writes "69.33 GB": shown with the app language's separator (69,33 GB in Turkish).
+    String size = m.find() ? I18n.decimal(m.group(1)) + " " + m.group(2).toUpperCase(Locale.ROOT) : (st.isTorrent() ? "Torrent" : "HTTP");
     m = SEEDS_P.matcher(all);
     int seeds = 0;
     if (m.find()) {
@@ -16472,7 +16473,7 @@ public final class CosmiStream {
           TorrentStreamer.Stats s = ts.stats();
           int pct = s.bufferedPercent();
           String rate = s.downloadRate() >= 1024 * 1024
-              ? String.format(Locale.ROOT, "%.1f MB/s", s.downloadRate() / (1024.0 * 1024))
+              ? I18n.num(s.downloadRate() / (1024.0 * 1024), 1) + " MB/s"
               : (s.downloadRate() / 1024) + " KB/s";
           say.accept("Buffering " + pct + "%  \u00B7  " + s.peers() + " peers  \u00B7  " + rate);
           SwingUtilities.invokeLater(() -> { bufPct[0] = pct; body.repaint(); });

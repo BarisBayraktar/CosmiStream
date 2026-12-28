@@ -63,7 +63,7 @@
       heroTitle.textContent = meta.name || '';
       var bits = [];
       if (meta.releaseInfo || meta.year) bits.push(meta.releaseInfo || meta.year);
-      if (meta.imdbRating) bits.push('★ ' + meta.imdbRating);
+      if (meta.imdbRating) bits.push('★ ' + CS.decimal(meta.imdbRating));
       var genres = meta.genres || meta.genre;
       if (Array.isArray(genres) && genres.length) bits.push(genres.slice(0, 3).join(' · '));
       heroMeta.textContent = bits.join('   ');
