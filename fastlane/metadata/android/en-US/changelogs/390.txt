@@ -1,0 +1,5 @@
+- Drawn profile-picker backgrounds (Settings → Themes)
+- One selection look everywhere: a thin ring in the theme's accent
+- YouTube videos, trailers and live channels play in the main player
+- Launcher channels appear again; Famelack channels show logos
+- mpv works again on 32-bit ARM and x86

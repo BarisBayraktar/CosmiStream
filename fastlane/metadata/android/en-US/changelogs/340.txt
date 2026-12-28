@@ -1,0 +1,1 @@
+- Redesigned update dialog: version change at a glance, release notes, progress, signature check

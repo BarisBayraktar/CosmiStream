@@ -1,0 +1,3 @@
+- Preferred audio languages in Settings → Audio & Subtitles
+- Long dropdowns scroll; the sources language list is alphabetical
+- New: CosmiStream on Windows, macOS, the BSDs, GNU/Hurd and Samsung / LG TVs

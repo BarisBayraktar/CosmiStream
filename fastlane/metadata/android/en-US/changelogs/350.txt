@@ -1,0 +1,3 @@
+- Sources load much faster: all add-ons are asked at once and recent answers are reused
+- Only providers that found streams are listed
+- YouTube videos embedded by CloudStream plugins play

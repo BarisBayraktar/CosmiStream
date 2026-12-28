@@ -1,0 +1,4 @@
+- Update banner fixed: right version, cleared when up to date, can be dismissed
+- +N episode badge no longer stretches over the card
+- Full Turkish interface
+- Stream add-ons such as Torrentio listed first; add-ons fetched in parallel; Source filter above the sources

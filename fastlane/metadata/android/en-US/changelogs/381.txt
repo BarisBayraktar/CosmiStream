@@ -1,0 +1,3 @@
+- CosmiStream TV: a separate Android TV app that installs next to this one
+- HDR10 and HLG play in real HDR with the HDR policy set to PASSTHROUGH
+- Android TV rail fixes: no more jumping, labels fit the screen

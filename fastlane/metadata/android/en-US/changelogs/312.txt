@@ -1,0 +1,1 @@
+- Maintenance release: Windows and macOS builds, GNU/Hurd fixes; no changes to the Android app

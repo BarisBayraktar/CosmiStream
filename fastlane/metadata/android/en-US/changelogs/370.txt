@@ -1,0 +1,4 @@
+- Theater channels: Shakespeare Network, National Theatre at Home, OperaVision, Stratford Festival and more
+- Far fewer wrong source matches; Turkish films also searched by their Turkish title
+- Odysee retries when its servers turn a video away
+- Genres, roles, dates, runtimes, plots and biographies in your language

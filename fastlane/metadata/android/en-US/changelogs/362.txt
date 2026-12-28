@@ -1,0 +1,4 @@
+- Mislinked titles show the right name, year and poster (checked against IMDb)
+- YouTube: full-length film uploads naming the film and a lead actor are listed
+- Uploads of another version of the same title are no longer listed
+- Update dialog status lines fixed in translated languages

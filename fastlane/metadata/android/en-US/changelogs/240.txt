@@ -1,0 +1,4 @@
+- Stremio-style landscape cards: bold title left, rating / year / genres right
+- Red Giant theme renamed Cosmic Epoch
+- New Cosmic Latte dark theme
+- +N episode badge in each theme's accent colour

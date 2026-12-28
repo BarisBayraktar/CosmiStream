@@ -1,0 +1,6 @@
+- New sections: Documentaries, Cartoons, Theater and Radio (stations, favourites, sleep timer)
+- Live TV: Famelack TV, radio and webcams by country
+- Web-video sources: YouTube, Dailymotion, Odysee, Bilibili, Mail.ru, OK.ru
+- Language filter on Sources with dub / sub split
+- Preferred audio languages in Audio & Subtitles
+- Much more of the app in Turkish; poster and search fixes
