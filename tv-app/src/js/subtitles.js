@@ -60,20 +60,50 @@
     tag.textContent = '.player-video::cue { ' + cueCss(style()) + ' }';
   }
 
-  /** "Raised": the track's cues sit a few lines up (above burned-in text and the controls), as they load. */
+  /** How much of the video's height the player controls cover at the bottom (0 when hidden). */
+  var lift = 0;
+  var placed = [];
+
+  /**
+   * Where a track's cues sit: "Raised" a few lines up (above burned-in text); while the controls show, just above
+   * them (as a share of the picture's height), back down when they hide.
+   */
+  function placeCues(track) {
+    var raised = style().position === 'Raised';
+    var cues = track.cues;
+    if (!cues) return;
+    for (var i = 0; i < cues.length; i++) {
+      try {
+        if (lift > 0) {
+          cues[i].snapToLines = false;
+          cues[i].lineAlign = 'end';
+          cues[i].line = Math.max(10, Math.round(100 - lift * 100 - (raised ? 8 : 2)));
+        } else {
+          cues[i].snapToLines = true;
+          cues[i].lineAlign = 'start';
+          cues[i].line = raised ? -4 : 'auto';
+        }
+      } catch (e) { /* a cue type without line */ }
+    }
+  }
+
+  /** Tracks keep their place (Raised / above the controls) as their cues load. */
   function placeTrack(track) {
     if (!track || track.csPlaced) return;
     track.csPlaced = true;
-    function place() {
-      var raised = style().position === 'Raised';
-      var cues = track.cues;
-      if (!cues) return;
-      for (var i = 0; i < cues.length; i++) {
-        try { cues[i].line = raised ? -4 : 'auto'; } catch (e) { /* a cue type without line */ }
-      }
-    }
-    track.addEventListener('cuechange', place);
-    place();
+    placed.push(track);
+    if (placed.length > 8) placed = placed.slice(-8); // earlier videos' tracks
+
+    track.addEventListener('cuechange', function () { placeCues(track); });
+    placeCues(track);
+  }
+
+  /** The controls now cover [fraction] of the picture's height at the bottom (0: hidden): move the cues. */
+  function setLift(fraction) {
+    var f = Math.max(0, Math.min(0.45, fraction || 0));
+    if (Math.abs(f - lift) < 0.005) return;
+    lift = f;
+    for (var i = 0; i < placed.length; i++) placeCues(placed[i]);
   }
 
   /** A 16:9 film frame with a two-line sample subtitle in the chosen look; update() redraws it. */
@@ -108,6 +138,6 @@
   CS.subtitles = {
     srtToVtt: srtToVtt, vttBlobUrl: vttBlobUrl,
     SIZES: Object.keys(SIZES), COLORS: Object.keys(COLORS), BACKGROUNDS: ['Outline', 'Shadow box'], POSITIONS: ['Bottom', 'Raised'],
-    style: style, applyStyle: applyStyle, placeTrack: placeTrack, preview: preview
+    style: style, applyStyle: applyStyle, placeTrack: placeTrack, setLift: setLift, preview: preview
   };
 })();

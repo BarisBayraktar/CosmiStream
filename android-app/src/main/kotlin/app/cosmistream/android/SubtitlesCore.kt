@@ -19,7 +19,9 @@ internal data class OnlineSubtitle(
     /** Add-on name ("OpenSubtitles v3"). */
     val source: String,
     /** Release / file name when the add-on gives one. */
-    val release: String? = null
+    val release: String? = null,
+    /** The add-on matched it by the playing file's hash. */
+    val hashMatch: Boolean = false
 ) {
     /** Stable key across add-ons. */
     val key: String get() = "$source|$id|$url"
@@ -147,7 +149,8 @@ internal object SubtitlesCore {
             if (!seen.add(url)) continue
             val release = listOf("movieReleaseName", "subtitleFileName", "title").map { o.optString(it).trim() }
                 .firstOrNull { it.isNotEmpty() && it != "null" }
-            out += OnlineSubtitle(o.optString("id").ifBlank { url }, url, normalizeLang(o.optString("lang")), source, release)
+            out += OnlineSubtitle(o.optString("id").ifBlank { url }, url, normalizeLang(o.optString("lang")), source, release,
+                hashMatch = o.optString("m") == "h")
         }
         return out
     }
@@ -156,9 +159,11 @@ internal object SubtitlesCore {
      * Groups subtitles by language for the player's panel: [preferred] languages first in their order, then the rest by
      * name. Each group keeps the add-ons' order (their ranking) and at most [maxPerLanguage] entries (0 = all).
      */
-    fun group(subs: List<OnlineSubtitle>, preferred: List<String>, maxPerLanguage: Int, display: Locale = Locale.getDefault()): List<Pair<String, List<OnlineSubtitle>>> {
+    fun group(subs: List<OnlineSubtitle>, preferred: List<String>, maxPerLanguage: Int, display: Locale = Locale.getDefault(),
+              playing: String? = null): List<Pair<String, List<OnlineSubtitle>>> {
         val byLang = LinkedHashMap<String, MutableList<OnlineSubtitle>>()
-        for (s in subs) byLang.getOrPut(s.lang) { ArrayList() } += s
+        // Within a language: hash matches, then the subtitles made for the playing release, then the add-ons' order.
+        for (s in ranked(subs, playing)) byLang.getOrPut(s.lang) { ArrayList() } += s
         val pref = preferred.map { normalizeLang(it) }
         val ordered = pref.filter { it in byLang } +
             byLang.keys.filter { it !in pref }.sortedBy { languageName(it, display).lowercase(display) }
@@ -172,13 +177,57 @@ internal object SubtitlesCore {
      * Auto-load: nothing when the stream already has a subtitle track in a preferred language ([embeddedLangs], any
      * code style); otherwise the first result of the first preferred language that has results.
      */
-    fun pickAuto(subs: List<OnlineSubtitle>, preferred: List<String>, embeddedLangs: Collection<String?>): OnlineSubtitle? {
+    fun pickAuto(subs: List<OnlineSubtitle>, preferred: List<String>, embeddedLangs: Collection<String?>,
+                 playing: String? = null): OnlineSubtitle? {
         val pref = preferred.map { normalizeLang(it) }
         if (pref.isEmpty()) return null
         val embedded = embeddedLangs.filterNotNull().map { normalizeLang(it) }.toSet()
         if (pref.any { it in embedded }) return null
-        for (lang in pref) subs.firstOrNull { it.lang == lang }?.let { return it }
+        val order = ranked(subs, playing)
+        for (lang in pref) order.firstOrNull { it.lang == lang }?.let { return it }
         return null
+    }
+
+    /** Hash matches first, then by how well the release fits [playing] (stable: the add-ons' order breaks ties). */
+    fun ranked(subs: List<OnlineSubtitle>, playing: String?): List<OnlineSubtitle> =
+        subs.sortedWith(compareBy<OnlineSubtitle> { !it.hashMatch }.thenByDescending { releaseMatch(playing, it.release) })
+
+    /** Words of a release name that tell releases apart: source, resolution, codec, edition, group. */
+    private val RELEASE_TAGS = setOf("bluray", "bdrip", "brrip", "bdremux", "remux", "webdl", "webrip", "web", "hdtv",
+        "dvdrip", "dvd", "hdrip", "amzn", "nf", "dsnp", "hmax", "atvp", "hulu", "pcok", "2160p", "1080p", "720p", "480p",
+        "x264", "x265", "h264", "h265", "hevc", "avc", "xvid", "hdr", "dv", "extended", "unrated", "directors",
+        "theatrical", "imax", "remastered", "proper", "repack")
+
+    /** How well a subtitle's release name fits the playing file's (0..1): shared tags, the release group most. */
+    fun releaseMatch(playing: String?, release: String?): Double {
+        if (playing.isNullOrBlank() || release.isNullOrBlank()) return 0.0
+        val a = releaseWords(playing)
+        val b = releaseWords(release)
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        var score = 0.0
+        var max = 0.0
+        for (w in a) {
+            if (w !in RELEASE_TAGS) continue
+            max += 1
+            if (w in b) score += 1
+        }
+        max += 3
+        val ga = a.last()
+        if (ga.length > 1 && ga == b.last() && ga !in RELEASE_TAGS) score += 3
+        return score / max
+    }
+
+    private fun releaseWords(name: String): List<String> =
+        name.lowercase(Locale.ROOT).replace(Regex("""\.(mkv|mp4|avi|m4v|webm|ts|mov|srt|vtt|ass|ssa|sub)$"""), "")
+            .replace("web-dl", "webdl").replace("web dl", "webdl").replace("h.264", "h264").replace("h.265", "h265")
+            .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+    /** The video file name at the end of a stream URL ("…/Movie.2019.1080p.WEB-DL.mkv"), or null. */
+    fun fileNameOfUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val path = runCatching { java.net.URI(url.trim()).path }.getOrNull() ?: return null
+        val last = path.substringAfterLast('/')
+        return last.takeIf { it.length > 8 && Regex("""(?i).+\.(mkv|mp4|avi|m4v|webm|mov)""").matches(it) }
     }
 
     /** File extension for downloaded subtitle text, by content (mpv also sniffs, but libass wants .ass for styling). */

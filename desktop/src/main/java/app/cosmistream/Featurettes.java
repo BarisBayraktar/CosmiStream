@@ -37,12 +37,84 @@ final class Featurettes {
       + "analysis|livestream|live stream|watch party|lego|minecraft|roblox|gta|fortnite|video game|game trailer|"
       + "gameplay|oxm|ign|gamespot)\\b");
 
+  /** Not about the production at all: music loops, ads, spots, promos, unboxings (TMDB lists some as featurettes). */
+  private static final Pattern JUNK = Pattern.compile("\\b(lofi|lo fi|\\d+ hours?|hour|music video|theme|soundtrack|ost|"
+      + "ad|ads|advert|advertisement|commercial|tv spot|spot|promo|sweepstakes|giveaway|unboxing|now available|"
+      + "available now|own it|on digital|pre order|preorder|asmr|ambience|ambient|sleep|relax|facts|never knew|"
+      + "didnt know|things you|secrets|top \\d+|\\d+ (?:things|facts|secrets|reasons|moments)|"
+      // clickbait compilations
+      + "hilarious|insane|shocking|wont believe|crazy|funniest|compilation|tried to|broke|hidden|exposed)\\b");
+
+  /** Not about the production: a music loop, an ad, a spot, a promo. */
+  static boolean isJunk(String videoTitle) { return JUNK.matcher(words(videoTitle)).find(); }
+
+  /** Words that may follow a production's name in its own featurette's title. */
+  private static final Set<String> NEXT_OK = Set.of("featurette", "featurettes", "behind", "making", "bts", "b", "on",
+      "set", "vfx", "production", "video", "inside", "a", "special", "bonus", "deleted", "alternate", "bloopers",
+      "blooper", "gag", "outtakes", "outtake", "official", "exclusive", "hd", "4k", "uhd", "imax", "blu", "bluray",
+      "dvd", "digital", "movie", "film", "series", "season", "episode", "cast", "crew", "extras", "extra",
+      "remastered", "edition", "collection", "trilogy", "quadrilogy", "saga", "complete", "the");
+
+  /**
+   * The production's name stands alone in the title: it doesn't run on into another title's ("Star Trek: The Next
+   * Generation", "Star Trek Nemesis" are not "Star Trek"). After the name comes the end, a separator ("|", "-", "(",
+   * quotes), a year, or a featurette / format word; after a colon only a featurette word.
+   */
+  static boolean standsAlone(String production, String title) {
+    String want = words(production);
+    if (want.isEmpty() || title == null) return false;
+    String raw = deaccent(title.toLowerCase(Locale.ROOT)).replace("'", "").replace("’", "").replace("&", " and ");
+    StringBuilder re = new StringBuilder("(?<![\\p{L}\\p{N}])");
+    String[] ws = want.split(" ");
+    for (int i = 0; i < ws.length; i++) re.append(i == 0 ? "" : "[^\\p{L}\\p{N}]+").append(Pattern.quote(ws[i]));
+    re.append("(?![\\p{L}\\p{N}])");
+    java.util.regex.Matcher m = Pattern.compile(re.toString()).matcher(raw);
+    while (m.find()) {
+      String after = raw.substring(m.end());
+      String gap = after.replaceFirst("^[\\s]*", "");
+      if (gap.isEmpty()) return true;
+      char c = gap.charAt(0);
+      boolean colon = c == ':';
+      if (!colon && !Character.isLetterOrDigit(c)) return true; // "|", "-", "(", quotes: the name ends here
+      String rest = words(colon ? gap.substring(1) : gap);
+      String next = rest.isEmpty() ? "" : rest.split(" ")[0];
+      if (next.isEmpty()) return true;
+      if (next.matches("(19|20)\\d{2}")) return true;
+      if (colon ? KEY.matcher(rest).lookingAt() : NEXT_OK.contains(next) && (!next.equals("the") || rest.startsWith("the making"))) return true;
+    }
+    return false;
+  }
+
+  private static String deaccent(String s) {
+    return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+  }
+
   /** Right after a film's name: a sequel or another entry ("The Matrix Revolutions", "Alien 3"), not this film. */
   private static final Pattern SEQUEL = Pattern.compile("^(part|chapter|ii|iii|iv|v|vi|[2-9]|reloaded|revolutions|"
       + "resurrections|returns|rises|reborn|origins|resurrection|awakens|again|beyond|covenant|romulus|prometheus)\\b");
 
   /** Not a video: a book, music, an archive or a program that happens to share the name. */
-  private static final Pattern NOT_VIDEO = Pattern.compile("(?i)\\.(pdf|epub|mobi|azw3|cbr|cbz|mp3|flac|m4a|zip|rar|7z|iso|exe)\\b|\\b(ebook|audiobook|soundtrack|ost|flac)\\b");
+  private static final Pattern NOT_VIDEO = Pattern.compile("(?i)\\.(pdf|epub|mobi|azw3|cbr|cbz|mp3|flac|m4a|zip|rar|7z|iso|exe)\\b|"
+      + "\\b(ebook|audiobook|soundtrack|ost|flac|comics?|tpbs?|graphic novels?|issues|magazines?|games?|pc|ps[2-5]|xbox)\\b|"
+      // a release under a site's name ("www.UIndex.org - …"): re-posted spam
+      + "^\\W*www\\.|^\\W*[a-z0-9-]+\\.(?:org|com|net|to|cc|io|me|info)\\b|"
+      // comic issues: "(001-017+Extras)", "(01 - 06 + Extras)", "(digital) (Minutemen-…)"
+      + "\\(\\s*\\d{1,3}\\s*[-–]\\s*\\d{1,3}\\b|\\(digital\\)|\\b(minutemen|zone-empire|empire-zone|dcp|son of ultron)\\b");
+
+  private static final Pattern SIZE = Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s?(KB|KiB|MB|MiB|GB|GiB|TB)\\b");
+
+  /** A release's size in MB from its text ("2.55 GB", "149.94 KB"), or -1 when it names none. */
+  static double sizeMb(String text) {
+    if (text == null) return -1;
+    java.util.regex.Matcher m = SIZE.matcher(text);
+    double mb = -1;
+    while (m.find()) { // the last size named (the release's, after any in its name)
+      double v = Double.parseDouble(m.group(1).replace(',', '.'));
+      String u = m.group(2).toUpperCase(Locale.ROOT);
+      mb = u.startsWith("K") ? v / 1024 : u.startsWith("M") ? v : u.startsWith("G") ? v * 1024 : v * 1024 * 1024;
+    }
+    return mb;
+  }
 
   private static final Pattern YEAR = Pattern.compile("\\b(19\\d{2}|20\\d{2})\\b");
 
@@ -69,7 +141,8 @@ final class Featurettes {
   }
 
   /** A torrent of bonus material. */
-  private static final Pattern TORRENT_KEY = Pattern.compile("\\b(extras|featurettes?|bonus|special features|"
+  private static final Pattern TORRENT_KEY = Pattern.compile("\\b(extras|featurettes?|special features|"
+      + "bonus (?:features?|disc|discs|dvd|br|bluray|blu ray|content|material)|"
       + "behind the scenes|making of|deleted scenes|bloopers|gag reel)\\b");
 
   private static final Set<String> STOP = Set.of("the", "a", "an", "of", "and");
@@ -110,7 +183,7 @@ final class Featurettes {
    */
   static boolean isExtrasStream(StremioAddons.Stream s) {
     String w = words((s.name() == null ? "" : s.name()) + " " + (s.title() == null ? "" : s.title()));
-    return TORRENT_KEY.matcher(w).find() && !NOT.matcher(w).find();
+    return TORRENT_KEY.matcher(w).find() && !NOT.matcher(w).find() && !NOT_VIDEO.matcher(w).find();
   }
 
   /** The enabled stream add-ons' extras for a film (IMDb id), asked in parallel, 15 s at most. */
@@ -154,16 +227,42 @@ final class Featurettes {
     return List.of(ty + " featurette", t + " behind the scenes");
   }
 
-  /** YouTube featurettes of {@code title}: verified (or unknown) uploaders, 20 s to 45 min, at most 16. */
-  static List<MediaCatalog.TrailerItem> youtube(String title, int year) {
-    Map<String, MediaCatalog.TrailerItem> out = new LinkedHashMap<>();
+  /** Answers of this session (each costs two YouTube searches), the 48 latest titles. */
+  private static final Map<String, List<MediaCatalog.TrailerItem>> YT_CACHE = java.util.Collections.synchronizedMap(
+      new LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, List<MediaCatalog.TrailerItem>> e) { return size() > 48; }
+      });
+  private static final Map<String, List<StremioAddons.Stream>> TORRENT_CACHE = java.util.Collections.synchronizedMap(
+      new LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, List<StremioAddons.Stream>> e) { return size() > 48; }
+      });
+
+  /** YouTube featurettes of {@code title}: verified (or unknown) uploaders, 20 s to 45 min, at most 16 (cached). */
+  static List<MediaCatalog.TrailerItem> youtube(String title, int year) { return youtube(title, year, true); }
+
+  /**
+   * {@code strict} (a production's page): the name must stand alone ({@link #standsAlone}); a franchise's page
+   * takes every title naming it.
+   */
+  static List<MediaCatalog.TrailerItem> youtube(String title, int year, boolean strict) {
     if (title == null || title.isBlank()) return List.of();
+    String key = words(title) + "|" + year + "|" + strict;
+    List<MediaCatalog.TrailerItem> hit = YT_CACHE.get(key);
+    if (hit != null) return hit;
+    List<MediaCatalog.TrailerItem> found = searchYouTube(title, year, strict);
+    YT_CACHE.put(key, found);
+    return found;
+  }
+
+  private static List<MediaCatalog.TrailerItem> searchYouTube(String title, int year, boolean strict) {
+    Map<String, MediaCatalog.TrailerItem> out = new LinkedHashMap<>();
     for (String q : queries(title, year)) {
       try {
         for (YouTube.VideoItem v : YouTube.search(q, YouTube.Kind.VIDEOS, 25).videos()) {
           if (v.live() || Boolean.FALSE.equals(v.verified())) continue;
           if (v.durationSec() > 0 && (v.durationSec() < 20 || v.durationSec() > 45 * 60)) continue;
-          if (!isFeaturette(title, v.title()) || !ownEntry(title, year, v.title())) continue;
+          if (!isFeaturette(title, v.title()) || !ownEntry(title, year, v.title()) || isJunk(v.title())) continue;
+          if (strict && !standsAlone(title, v.title())) continue;
           // The same featurette re-uploaded (same title): once.
           if (out.values().stream().anyMatch(o -> words(o.title()).equals(words(v.title())))) continue;
           out.putIfAbsent(v.id(), new MediaCatalog.TrailerItem(v.id(), v.title(), typeOf(v.title()), true));
@@ -176,16 +275,30 @@ final class Featurettes {
     return new ArrayList<>(out.values()).subList(0, Math.min(16, out.size()));
   }
 
-  /** Torrent-index releases of {@code title}'s extras / bonus material (only call when torrent search is on). */
+  /** Torrent-index releases of {@code title}'s extras / bonus material (only call when torrent search is on; cached). */
   static List<StremioAddons.Stream> torrents(String title, int year) {
-    Map<String, StremioAddons.Stream> out = new LinkedHashMap<>();
     if (title == null || title.isBlank()) return List.of();
+    String key = words(title) + "|" + year;
+    List<StremioAddons.Stream> hit = TORRENT_CACHE.get(key);
+    if (hit != null) return hit;
+    List<StremioAddons.Stream> found = searchTorrents(title, year);
+    TORRENT_CACHE.put(key, found);
+    return found;
+  }
+
+  private static List<StremioAddons.Stream> searchTorrents(String title, int year) {
+    Map<String, StremioAddons.Stream> out = new LinkedHashMap<>();
     String t = title.replaceAll("[:'’]", "").trim();
     for (String q : List.of(t + " extras", t + " featurettes")) {
       for (StremioAddons.Stream s : TorrentSearch.search(q)) {
         String name = s.title() == null ? s.name() : s.title();
         if (name == null || !isExtrasTorrent(title, name) || NOT_VIDEO.matcher(name).find()) continue;
+        double mb = sizeMb(name);
+        if (mb >= 0 && mb < 10) continue; // a few KB / MB: a text file or pictures, not video extras
         if (!ownEntry(title, year, name)) continue; // a remake's or a sequel's extras
+        // A film's extras name its year (a pack's span starting there counts), and its name stands alone.
+        if (year > 0 && !java.util.regex.Pattern.compile("\\b" + year + "\\b").matcher(name).find()) continue;
+        if (!standsAlone(title, name)) continue;
         // The same release under several hashes (re-seeds): once.
         String same = words(name);
         if (out.values().stream().anyMatch(o -> words(o.title() == null ? o.name() : o.title()).equals(same))) continue;

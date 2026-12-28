@@ -40,7 +40,12 @@ final class OnlineSubtitles {
   private OnlineSubtitles() {}
 
   /** What to look subtitles up for: a movie ({@code season == null}) or a series episode, by IMDb id. */
-  record Query(String type, String imdbId, Integer season, Integer episode, Path localFile, String filename) {
+  record Query(String type, String imdbId, Integer season, Integer episode, Path localFile, String filename,
+               long videoSize) {
+    Query(String type, String imdbId, Integer season, Integer episode, Path localFile, String filename) {
+      this(type, imdbId, season, episode, localFile, filename, 0);
+    }
+
     String videoId() {
       return "series".equals(type) && season != null && episode != null ? imdbId + ":" + season + ":" + episode : imdbId;
     }
@@ -95,7 +100,11 @@ final class OnlineSubtitles {
       }
     }
     List<Sub> all = new ArrayList<>(byUrl.values());
-    all.sort(Comparator.comparing((Sub s) -> !s.hashMatch()));
+    // Hash matches first, then the subtitles made for the playing release (its name's tags and group).
+    String playing = q.filename() != null ? q.filename()
+        : q.localFile() != null && q.localFile().getFileName() != null ? q.localFile().getFileName().toString() : null;
+    all.sort(Comparator.comparing((Sub s) -> !s.hashMatch())
+        .thenComparing(Comparator.comparingDouble((Sub s) -> releaseMatch(playing, s.title())).reversed()));
     return all;
   }
 
@@ -144,6 +153,8 @@ final class OnlineSubtitles {
         // unreadable: fall back to the plain id lookup
       }
     }
+    // A streamed file (a torrent's): its size; the hash would need its first and last 64 KiB downloaded first.
+    if (q.localFile() == null && q.videoSize() > 0) parts.add("videoSize=" + q.videoSize());
     String name = q.filename() != null ? q.filename() : q.localFile() != null && q.localFile().getFileName() != null
         ? q.localFile().getFileName().toString() : null;
     if (name != null && !name.isBlank()) {
@@ -300,12 +311,72 @@ final class OnlineSubtitles {
   }
 
   /** The best subtitle in the first preferred language that has any (hash matches first), or null. */
-  static Sub best(List<Sub> subs, List<String> preferred) {
+  static Sub best(List<Sub> subs, List<String> preferred) { return best(subs, preferred, null); }
+
+  /**
+   * The subtitle to load: in the first preferred language that has any, a hash match, else the one whose release
+   * name is closest to the playing file's ({@code playing}, may be null), else the first.
+   */
+  static Sub best(List<Sub> subs, List<String> preferred, String playing) {
     for (String p : preferred) {
       for (Sub s : subs) if (s.hashMatch() && sameLanguage(s.lang(), p)) return s;
-      for (Sub s : subs) if (sameLanguage(s.lang(), p)) return s;
+      Sub top = null;
+      double topScore = -1;
+      for (Sub s : subs) {
+        if (!sameLanguage(s.lang(), p)) continue;
+        double sc = releaseMatch(playing, s.title());
+        if (sc > topScore) { top = s; topScore = sc; }
+      }
+      if (top != null) return top;
     }
     return null;
+  }
+
+  /** Words of a release name that tell releases apart: source, resolution, codec, edition, group. */
+  private static final java.util.Set<String> RELEASE_TAGS = java.util.Set.of("bluray", "bdrip", "brrip", "bdremux",
+      "remux", "webdl", "webrip", "web", "hdtv", "dvdrip", "dvd", "hdrip", "amzn", "nf", "dsnp", "hmax", "atvp", "hulu",
+      "pcok", "2160p", "1080p", "720p", "480p", "x264", "x265", "h264", "h265", "hevc", "avc", "xvid", "hdr", "dv",
+      "extended", "unrated", "directors", "theatrical", "imax", "remastered", "proper", "repack");
+
+  /**
+   * How well a subtitle's release name fits the playing file's (0..1): shared release tags, the release group
+   * (the last word) counting most. 0 when either is unknown.
+   */
+  static double releaseMatch(String playing, String subTitle) {
+    if (playing == null || subTitle == null || playing.isBlank() || subTitle.isBlank()) return 0;
+    List<String> a = releaseWords(playing), b = releaseWords(subTitle);
+    if (a.isEmpty() || b.isEmpty()) return 0;
+    double score = 0, max = 0;
+    for (String w : a) {
+      if (!RELEASE_TAGS.contains(w)) continue;
+      max += 1;
+      if (b.contains(w)) score += 1;
+    }
+    String groupA = a.get(a.size() - 1), groupB = b.get(b.size() - 1);
+    max += 3;
+    if (groupA.length() > 1 && groupA.equals(groupB) && !RELEASE_TAGS.contains(groupA)) score += 3;
+    return score / max;
+  }
+
+  private static List<String> releaseWords(String name) {
+    String n = name.toLowerCase(Locale.ROOT).replaceAll("\\.(mkv|mp4|avi|m4v|webm|ts|mov|srt|vtt|ass|ssa|sub)$", "")
+        .replace("web-dl", "webdl").replace("web dl", "webdl").replace("h.264", "h264").replace("h.265", "h265");
+    List<String> out = new ArrayList<>();
+    for (String w : n.split("[^a-z0-9]+")) if (!w.isEmpty()) out.add(w);
+    return out;
+  }
+
+  /** The video file name at the end of a stream URL ("…/Movie.2019.1080p.WEB-DL.mkv"), or null. */
+  static String fileNameOfUrl(String url) {
+    if (url == null) return null;
+    try {
+      String path = java.net.URI.create(url.trim()).getPath();
+      if (path == null) return null;
+      String last = path.substring(path.lastIndexOf('/') + 1);
+      return last.matches("(?i).+\\.(mkv|mp4|avi|m4v|webm|mov)") && last.length() > 8 ? last : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   private static String firstNonBlank(String... values) {

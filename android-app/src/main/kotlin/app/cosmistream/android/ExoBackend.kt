@@ -187,7 +187,9 @@ internal class ExoBackend(
         // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
         val audioLangs = AudioLanguages.withTwoLetter(AudioLanguages.preferred(appContext))
         params.setPreferredAudioLanguages(*(if (audioLangs.isNotEmpty()) audioLangs.toTypedArray() else langs))
-        params.setPreferredTextLanguages(*langs)
+        // Settings → Subtitles → Preferred Languages; none set keeps the default (device language, then English).
+        val subLangs = OnlineSubtitles.trackLanguages(appContext)
+        params.setPreferredTextLanguages(*(if (subLangs.isNotEmpty()) subLangs.toTypedArray() else langs))
         trackSelector.setParameters(params)
         player = ExoPlayer.Builder(appContext, renderers)
             .setLoadControl(loadControl(appContext))
@@ -203,11 +205,23 @@ internal class ExoBackend(
      * Settings → Audio & Subtitles → Appearance, like mpv's look; untouched settings keep the system caption style
      * (Accessibility → Captions).
      */
+    /** How much of the video's height the player controls cover at the bottom (0 when hidden). */
+    private var subtitleLift = 0f
+    private var subtitleBasePadding = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+
+    /** Subtitles above the player controls while they show (a fraction of the video's height). */
+    fun setSubtitleLift(fraction: Float) {
+        subtitleLift = fraction.coerceIn(0f, 0.4f)
+        subtitleView.setBottomPaddingFraction(subtitleBasePadding + subtitleLift)
+    }
+
     private fun applySubtitleStyle() {
         val p = SplitPrefs.open(appContext)
         if (SubtitleStyle.isDefault(p)) {
             subtitleView.setUserDefaultStyle()
             subtitleView.setUserDefaultTextSize()
+            subtitleBasePadding = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+            subtitleView.setBottomPaddingFraction(subtitleBasePadding + subtitleLift)
             return
         }
         val box = SubtitleStyle.box(p)
@@ -220,7 +234,8 @@ internal class ExoBackend(
             if (SubtitleStyle.bold(p)) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT,
         ))
         subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleStyle.scale(p))
-        subtitleView.setBottomPaddingFraction(if (SubtitleStyle.raised(p)) 0.15f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        subtitleBasePadding = if (SubtitleStyle.raised(p)) 0.15f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        subtitleView.setBottomPaddingFraction(subtitleBasePadding + subtitleLift)
         // Styled cues (ASS / WebVTT classes) would otherwise override the chosen colour and size.
         subtitleView.setApplyEmbeddedStyles(false)
         subtitleView.setApplyEmbeddedFontSizes(false)

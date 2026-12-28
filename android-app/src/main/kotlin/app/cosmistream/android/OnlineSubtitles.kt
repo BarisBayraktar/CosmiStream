@@ -35,6 +35,13 @@ internal object OnlineSubtitles {
 
     fun autoLoad(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_AUTO, true)
 
+    /**
+     * Settings → Subtitles → Preferred Languages as track codes, 3- and 2-letter ("tur", "tr", "eng", "en"): the
+     * players pick the file's own subtitle track in the first of them. Empty when none are set.
+     */
+    fun trackLanguages(ctx: android.content.Context): List<String> =
+        runCatching { AudioLanguages.withTwoLetter(preferred(SplitPrefs.open(ctx))) }.getOrDefault(emptyList())
+
     fun maxPerLanguage(prefs: SharedPreferences): Int = prefs.getInt(KEY_MAX, SubtitlesCore.DEFAULT_MAX_PER_LANGUAGE)
 
     fun builtInEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_BUILTIN, true)

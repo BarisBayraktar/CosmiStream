@@ -125,6 +125,20 @@ final class TorrentStreamer {
   }
 
   /** True when the libtorrent4j jars and a native library for this CPU are on the classpath. */
+  /** Why torrent streaming isn't available here (for the error the user sees), or null when it is. */
+  static String unavailableReason() {
+    try {
+      Class.forName("org.libtorrent4j.SessionManager", false, TorrentStreamer.class.getClassLoader());
+    } catch (Throwable t) {
+      return "the libtorrent4j library isn't on the class path (" + t.getClass().getSimpleName() + ")";
+    }
+    if (systemNative() == null && nativeResource() == null) {
+      return "no libtorrent4j native library for " + Platform.displayName() + " " + Platform.arch()
+          + " (looked for lib/" + Platform.arch() + "/" + Platform.nativeLibName("torrent4j") + ")";
+    }
+    return null;
+  }
+
   static boolean isAvailable() {
     try {
       Class.forName("org.libtorrent4j.SessionManager", false, TorrentStreamer.class.getClassLoader());

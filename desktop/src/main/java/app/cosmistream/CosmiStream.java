@@ -2632,8 +2632,8 @@ public final class CosmiStream {
     }
     List<GlobalMenu.Item> go = new ArrayList<>();
     // The side bar's pages, in its order.
-    for (String page : List.of("Home", "Discover", "Library", "Calendar", "Documentaries", "Cartoons", "Franchises",
-        "Theater", "Live TV", "Watch Together", "Downloads", "Add-ons", "Settings")) {
+    for (String page : List.of("Home", "Discover", "Library", "Calendar", "Documentaries", "Theater", "Cartoons",
+        "Franchises", "Live TV", "Watch Together", "Downloads", "Add-ons", "Settings")) {
       go.add(GlobalMenu.Item.radio(I18n.t(page), shellShowing && page.equals(activePage), ui, inShell(() -> navigateTo(page))));
     }
     List<GlobalMenu.Item> view = List.of(
@@ -2749,9 +2749,9 @@ public final class CosmiStream {
         {Theme.Icon.COMPASS, "Discover", "Discover"},
         {Theme.Icon.LIBRARY, "Library", "Library"},
         {Theme.Icon.FILM, "Documentaries", "Documentaries"},
+        {Theme.Icon.MASKS, "Theater", "Theater"},
         {Theme.Icon.SPARKLE, "Cartoons", "Cartoons"},
         {Theme.Icon.COSMOS, "Franchises", "Franchises"},
-        {Theme.Icon.MASKS, "Theater", "Theater"},
         {Theme.Icon.TV, "Live TV", "Live TV"},
         {Theme.Icon.GEAR, "Settings", "Settings"}
     };
@@ -3031,9 +3031,9 @@ public final class CosmiStream {
         {Theme.Icon.CALENDAR, "Calendar"},
         {"Watch", null},
         {Theme.Icon.FILM, "Documentaries"},
+        {Theme.Icon.MASKS, "Theater"},
         {Theme.Icon.SPARKLE, "Cartoons"},
         {Theme.Icon.COSMOS, "Franchises"},
-        {Theme.Icon.MASKS, "Theater"},
         {Theme.Icon.TV, "Live TV"},
         {Theme.Icon.USERS, "Watch Together"},
         {Theme.Icon.DOWNLOAD, "Downloads"},
@@ -3196,7 +3196,7 @@ public final class CosmiStream {
         l.setBorder(Theme.pad(0, 0, 0, 8));
         ln.add(l);
       }
-      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Cartoons", "Franchises", "Theater", "Live TV", "Watch Together", "Add-ons", "Settings")) {
+      for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Theater", "Cartoons", "Franchises", "Live TV", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(I18n.t(tab), false);
         btn.setBorder(Theme.pad(8, 14, 8, 14));
         btn.addActionListener(e -> navigateTo(tab));
@@ -4059,7 +4059,7 @@ public final class CosmiStream {
       @Override public List<OnlineSubtitles.Sub> onlineSubtitles(PlayerOverlay.Media media) {
         List<OnlineSubtitles.Source> sources = OnlineSubtitles.sources(prefs, new ArrayList<>(stremioAddons), a -> isAddonEnabled(a));
         OnlineSubtitles.Query q = new OnlineSubtitles.Query(media.isEpisode() ? "series" : "movie", media.imdbId(),
-            media.season(), media.episode(), media.localFile(), media.filename());
+            media.season(), media.episode(), media.localFile(), media.filename(), media.videoSize());
         return OnlineSubtitles.fetchAll(sources, q);
       }
 
@@ -7459,7 +7459,8 @@ public final class CosmiStream {
   }
 
   private static List<MediaCatalog.TrailerItem> featurettesOnly(List<MediaCatalog.TrailerItem> v) {
-    return v.stream().filter(t -> Featurettes.isFeaturetteType(t.type())).toList();
+    // TMDB files music loops and ads as featurettes too ("10 Hour LoFi", "Digital Edition Ad").
+    return v.stream().filter(t -> Featurettes.isFeaturetteType(t.type()) && !Featurettes.isJunk(t.title())).toList();
   }
 
   /** The Featurettes section: TMDB's and YouTube's videos (one row, by category), then torrent extras. */
@@ -7468,64 +7469,123 @@ public final class CosmiStream {
     java.util.Set<String> seen = new java.util.HashSet<>();
     for (MediaCatalog.TrailerItem t : vids) seen.add(t.ytId());
     for (MediaCatalog.TrailerItem t : f.youtube) if (seen.add(t.ytId())) vids.add(t);
-    renderTrailersBlock(block, item, vids, "Featurettes");
-    if (f.addons.isEmpty() && f.torrents.isEmpty()) return;
-    if (vids.isEmpty()) { // the heading the video row would have given
-      block.add(Box.createVerticalStrut(40));
-      JLabel h = new JLabel(I18n.t("Featurettes"));
-      h.setFont(Theme.font(Font.BOLD, 26f));
-      h.setForeground(Theme.TEXT);
-      h.setAlignmentX(Component.LEFT_ALIGNMENT);
-      block.add(h);
+    // The add-ons' and the torrent indexes' extras are cards in the same row (their own categories in its picker).
+    // Filed by kind, with the videos of that kind (no separate "add-ons" / "torrents" categories).
+    Map<String, List<java.util.function.Supplier<JComponent>>> extra = new LinkedHashMap<>();
+    List<StremioAddons.Stream> extras = new ArrayList<>(f.torrents); // torrent extras first, then the add-ons'
+    extras.addAll(f.addons);
+    // The cards show the title's backdrop (each a different crop of it) under the release name.
+    String backdrop = MediaCatalog.BACKGROUNDS.getOrDefault(item.id(),
+        item.id().matches("tt\\d+") ? "https://images.metahub.space/background/medium/" + item.id() + "/img" : null);
+    int n = 0;
+    for (StremioAddons.Stream st : extras) {
+      int idx = n++;
+      extra.computeIfAbsent(Featurettes.typeOf(extrasName(st)), k -> new ArrayList<>()).add(() -> extrasCard(st, backdrop, idx));
     }
-    addExtrasList(block, "From add-ons", f.addons);
-    addExtrasList(block, "From torrents", f.torrents);
-    block.revalidate();
-    block.repaint();
+    renderTrailersBlock(block, item, vids, "Featurettes", extra);
   }
 
-  /** A titled list of extras streams (add-on or torrent-index results), each played on click. */
-  private void addExtrasList(JPanel block, String heading, List<StremioAddons.Stream> streams) {
-    if (streams.isEmpty()) return;
-    block.add(Box.createVerticalStrut(14));
-    JLabel sub = new JLabel(I18n.t(heading));
-    sub.setFont(Theme.font(Font.BOLD, 15f));
-    sub.setForeground(Theme.TEXT_MUTED);
-    sub.setAlignmentX(Component.LEFT_ALIGNMENT);
-    block.add(sub);
-    block.add(Box.createVerticalStrut(8));
-    JPanel list = new JPanel();
-    list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-    list.setOpaque(false);
-    list.setAlignmentX(Component.LEFT_ALIGNMENT);
-    for (StremioAddons.Stream st : streams) {
-      String text = st.title() == null || st.title().isBlank() ? st.name() : st.title();
-      String label = (text == null ? "" : text).replace('\n', ' ').replaceAll("\\s+", " ").trim();
-      String by = st.addonName() == null ? "" : st.addonName();
-      JButton b = new JButton((by.isEmpty() ? "" : by + "  \u00B7  ") + label);
-      b.setFont(Theme.font(Font.PLAIN, 14f));
-      b.setForeground(Theme.TEXT);
-      b.setHorizontalAlignment(SwingConstants.LEFT);
-      b.setContentAreaFilled(false);
-      b.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
-      b.setFocusPainted(false);
-      b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      b.setToolTipText(label);
-      b.setAlignmentX(Component.LEFT_ALIGNMENT);
-      b.addActionListener(e -> {
-        if (st.isTorrent()) playTorrent(label, st, null);
-        else if (st.url() != null) playInApp(label, by, StremioAddons.sourceFor(st.url()), null, null);
-      });
-      list.add(b);
-    }
-    block.add(list);
+  /** The release name of an extras stream, its first line ("Movie (1999) + Extras 1080p BluRay"). */
+  private static String extrasName(StremioAddons.Stream st) {
+    String text = st.title() == null || st.title().isBlank() ? st.name() : st.title();
+    if (text == null) return "";
+    String first = text.lines().map(String::trim).filter(l -> !l.isEmpty()).findFirst().orElse("");
+    // The add-on's file path ("Folder/Bonus/The Matrix (1999).mp4"): its last part reads best.
+    return first.replaceAll("^.*/", "").replaceAll("\\s+", " ").trim();
+  }
+
+  /** The size an add-on's stream text names ("💾 2.55 GB"), or "". */
+  private static String extrasSize(StremioAddons.Stream st) {
+    String text = (st.title() == null ? "" : st.title()) + " " + (st.name() == null ? "" : st.name());
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?\\s?(?:GB|MB|GiB|MiB))").matcher(text);
+    return m.find() ? I18n.sizesIn(m.group(1)) : "";
+  }
+
+  /** An extras stream as a card the size of the video cards: a play tile with the release name, then its source. */
+  private JComponent extrasCard(StremioAddons.Stream st, String image, int index) {
+    double bias = new double[]{0.5, 0.2, 0.8, 0.35, 0.65}[Math.floorMod(index, 5)];
+    String name = extrasName(st);
+    String by = st.addonName() == null ? "" : st.addonName();
+    String size = extrasSize(st);
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int w = getWidth();
+        int ih = Theme.s(186);
+        Shape art = new RoundRectangle2D.Double(1, 1, w - 2, ih - 2, 16, 16);
+        g2.setColor(Theme.blend(Theme.SURFACE, Theme.BG, hov[0] ? 0.0f : 0.25f));
+        g2.fill(art);
+        // The title's backdrop under a shade that keeps the release name readable.
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(art);
+        boolean painted = paintCoverBiased(a, image, 1, 1, w - 2, ih - 2, bias);
+        if (painted) {
+          a.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 200), 0, ih, new Color(0, 0, 0, hov[0] ? 70 : 110)));
+          a.fillRect(0, 0, w, ih);
+        }
+        a.dispose();
+        // The release name in the tile (two lines at most).
+        g2.setFont(Theme.font(Font.BOLD, 14.5f));
+        FontMetrics fm = g2.getFontMetrics();
+        List<String> lines = new ArrayList<>();
+        QuickLook.wrap(name, fm, w - 36, 2, lines);
+        g2.setColor(painted ? Color.WHITE : Theme.TEXT); // white over the shaded backdrop
+        int y = Theme.s(30);
+        for (String l : lines) { g2.drawString(l, 18, y); y += fm.getHeight(); }
+        int pd = hov[0] ? 58 : 52;
+        g2.setColor(new Color(255, 255, 255, hov[0] ? 245 : 215));
+        g2.fillOval((w - pd) / 2, ih - pd - Theme.s(22), pd, pd);
+        Theme.drawIcon(g2, Theme.Icon.PLAY, w / 2.0 - 10, ih - pd / 2.0 - Theme.s(22) - 11, 22, new Color(18, 20, 26));
+        if (hov[0]) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.2f));
+          g2.draw(art);
+        }
+        g2.setFont(Theme.font(Font.BOLD, 15.5f));
+        g2.setColor(hov[0] ? Theme.GOLD : Theme.TEXT);
+        g2.drawString(ellipsize(by.isEmpty() ? I18n.t("Extras") : by, g2.getFontMetrics(), w - 4), 2, ih + 25);
+        g2.setFont(Theme.font(Font.PLAIN, 13f));
+        g2.setColor(Theme.TEXT_MUTED);
+        String sub = (st.isTorrent() ? "Torrent" : I18n.t("Add-on")) + (size.isEmpty() ? "" : " \u00B7 " + size);
+        g2.drawString(ellipsize(sub, g2.getFontMetrics(), w - 4), 2, ih + 45);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(Theme.dim(330, 244));
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.setToolTipText(name);
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
+        if (st.isTorrent()) playTorrent(name, st, null);
+        else if (st.url() != null) playInApp(name, by, StremioAddons.sourceFor(st.url()), null, null);
+      }
+    });
+    return c;
   }
 
   /** Renders or updates the Trailers section with a category filter dropdown pill and horizontal video cards. */
   private void renderTrailersBlock(JPanel trailersBlock, MediaCatalog.MediaCard item,
                                    List<MediaCatalog.TrailerItem> videos, String headingText) {
+    renderTrailersBlock(trailersBlock, item, videos, headingText, Map.of());
+  }
+
+  /**
+   * As above, with more cards in the same row ({@code extra}: category -> card makers, e.g. the add-ons' and the
+   * torrent indexes' extras of the Featurettes section); they join "All" and get their own category.
+   */
+  private void renderTrailersBlock(JPanel trailersBlock, MediaCatalog.MediaCard item,
+                                   List<MediaCatalog.TrailerItem> videos, String headingText,
+                                   Map<String, List<java.util.function.Supplier<JComponent>>> extra) {
     trailersBlock.removeAll();
-    if (videos.isEmpty()) {
+    int extraCount = 0;
+    for (List<java.util.function.Supplier<JComponent>> l : extra.values()) extraCount += l.size();
+    if (videos.isEmpty() && extraCount == 0) {
       trailersBlock.revalidate();
       trailersBlock.repaint();
       return;
@@ -7550,7 +7610,14 @@ public final class CosmiStream {
       byType.computeIfAbsent(key, k -> new ArrayList<>()).add(v);
     }
 
-    String defaultCat = byType.containsKey("Trailer") ? "Trailer"
+    int total = videos.size() + extraCount;
+    int extraKinds = 0;
+    for (Map.Entry<String, List<java.util.function.Supplier<JComponent>>> en : extra.entrySet()) {
+      if (!en.getValue().isEmpty() && !byType.containsKey(en.getKey())) extraKinds++;
+    }
+    int kinds = byType.size() + extraKinds;
+    String defaultCat = !extra.isEmpty() || !"Trailers".equals(headingText) ? (kinds == 1 && byType.size() == 1 ? byType.keySet().iterator().next() : "All")
+        : byType.containsKey("Trailer") ? "Trailer"
         : (byType.size() == 1 ? byType.keySet().iterator().next() : "All");
     String[] selectedCat = {defaultCat};
 
@@ -7608,13 +7675,21 @@ public final class CosmiStream {
     catPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
     Runnable refreshRow = () -> {
-      catPill.setText(selectedCat[0]);
+      catPill.setText(I18n.t(selectedCat[0]));
       catPill.revalidate();
       catPill.repaint();
-      List<MediaCatalog.TrailerItem> filtered = "All".equals(selectedCat[0])
-          ? videos
-          : byType.getOrDefault(selectedCat[0], videos);
+      boolean all = "All".equals(selectedCat[0]);
+      // A category holds its videos and the extras of the same kind (a "Behind the Scenes" release with those videos).
+      List<java.util.function.Supplier<JComponent>> extraHere = extra.get(selectedCat[0]);
+      List<MediaCatalog.TrailerItem> filtered = all ? videos
+          : byType.containsKey(selectedCat[0]) ? byType.get(selectedCat[0]) : extraHere != null ? List.of() : videos;
       JPanel row = flushRow(16);
+      // The extras (the release's own bonus material) first, then the videos.
+      if (all) {
+        for (List<java.util.function.Supplier<JComponent>> l : extra.values()) for (java.util.function.Supplier<JComponent> mk : l) row.add(mk.get());
+      } else if (extraHere != null) {
+        for (java.util.function.Supplier<JComponent> mk : extraHere) row.add(mk.get());
+      }
       for (MediaCatalog.TrailerItem v : filtered) row.add(trailerCard(item, v));
       rowHolder.removeAll();
       rowHolder.add(fullWidth(horizontalScroller(row, 252)), BorderLayout.CENTER);
@@ -7624,17 +7699,24 @@ public final class CosmiStream {
     };
 
     catPill.addActionListener(e -> {
+      // Categories (English keys) and their labels in the app language, with counts.
+      List<String> keys = new ArrayList<>();
       List<String> opts = new ArrayList<>();
-      if (byType.size() > 1) opts.add("All (" + videos.size() + ")");
+      if (kinds > 1) { keys.add("All"); opts.add(I18n.t("All") + " (" + total + ")"); }
       for (Map.Entry<String, List<MediaCatalog.TrailerItem>> en : byType.entrySet()) {
-        opts.add(en.getKey() + " (" + en.getValue().size() + ")");
+        keys.add(en.getKey());
+        opts.add(I18n.t(en.getKey()) + " (" + (en.getValue().size() + extra.getOrDefault(en.getKey(), List.of()).size()) + ")");
       }
-      String currentLabel = "All".equals(selectedCat[0])
-          ? "All (" + videos.size() + ")"
-          : selectedCat[0] + " (" + byType.getOrDefault(selectedCat[0], List.of()).size() + ")";
-      showChoicePopup(catPill, opts.toArray(new String[0]), currentLabel, 210, false, pick -> {
-        String cat = pick.replaceAll("\\s*\\(\\d+\\)$", "");
-        selectedCat[0] = cat;
+      for (Map.Entry<String, List<java.util.function.Supplier<JComponent>>> en : extra.entrySet()) {
+        if (en.getValue().isEmpty() || byType.containsKey(en.getKey())) continue;
+        keys.add(en.getKey());
+        opts.add(I18n.t(en.getKey()) + " (" + en.getValue().size() + ")");
+      }
+      int cur = Math.max(0, keys.indexOf(selectedCat[0]));
+      showChoicePopup(catPill, opts.toArray(new String[0]), opts.isEmpty() ? "" : opts.get(cur), 210, false, pick -> {
+        int i = opts.indexOf(pick);
+        if (i < 0) return;
+        selectedCat[0] = keys.get(i);
         refreshRow.run();
       });
     });
@@ -7732,7 +7814,7 @@ public final class CosmiStream {
         if (showTypeSub) {
           g2.setFont(Theme.font(Font.PLAIN, 13f));
           g2.setColor(Theme.TEXT_MUTED);
-          g2.drawString(video.type(), 2, ih + 45);
+          g2.drawString(I18n.t(video.type()), 2, ih + 45);
         }
         g2.dispose();
       }
@@ -9610,6 +9692,8 @@ public final class CosmiStream {
       case "VLC" -> {
         cmd.add("vlc");
         cmd.add("--meta-title=" + title);
+        String slang = PlayerOverlay.subtitleLanguageCodes(prefs);
+        if (!slang.isEmpty()) cmd.add("--sub-language=" + slang); // the file's own subtitles in a preferred language
         if (source.start() > 0.5) cmd.add("--start-time=" + (long) source.start());
         cmd.add(url);
       }
@@ -9636,6 +9720,10 @@ public final class CosmiStream {
         if (ipcSocket != null) cmd.add("--input-ipc-server=" + ipcSocket);
         if (source.start() > 0.5) cmd.add(String.format(Locale.ROOT, "--start=%.3f", source.start()));
         for (PlayerOverlay.ExternalSub sub : source.subs()) if (sub.url() != null) cmd.add("--sub-file=" + sub.url());
+        // Settings → Subtitles: the same look and languages as in the built-in player.
+        for (Map.Entry<String, String> o : PlayerOverlay.subtitleStyle(prefs).entrySet()) cmd.add("--" + o.getKey() + "=" + o.getValue());
+        String slang = PlayerOverlay.subtitleLanguageCodes(prefs);
+        if (!slang.isEmpty()) cmd.add("--slang=" + slang);
         for (String k : List.of("http-header-fields", "user-agent", "referrer")) {
           String v = source.props().get(k);
           if (v != null && !v.isBlank()) cmd.add("--" + k + "=" + v);
@@ -9997,7 +10085,7 @@ public final class CosmiStream {
     if (fromJellyfin != null) top.add(fromJellyfin);
 
     JPanel bar = filterBar();
-    bar.add(segmented(new String[]{"All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Videos"}, discoverType,
+    bar.add(segmented(new String[]{"All", "Movies", "Series", "Documentaries", "Theater", "Cartoons", "Videos"}, discoverType,
         v -> { discoverType = v; rebuildDiscoverPage(); }));
     // Documentaries / Cartoons: that site's own search (or newest titles), not the Cinemeta catalog.
     if ("Theater".equals(discoverType)) {
@@ -10112,7 +10200,7 @@ public final class CosmiStream {
     JPanel root = pageRoot();
 
     JPanel bar = filterBar();
-    bar.add(popupButton("Type:", new String[]{"All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Downloaded"}, libraryTypeFilter,
+    bar.add(popupButton("Type:", new String[]{"All", "Movies", "Series", "Documentaries", "Theater", "Cartoons", "Downloaded"}, libraryTypeFilter,
         v -> { libraryTypeFilter = v; navigateTo("Library"); }));
     if ("Theater".equals(libraryTypeFilter)) {
       JPanel north = new JPanel();
@@ -11123,7 +11211,7 @@ public final class CosmiStream {
         boolean torrents = Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"));
         Trakt.META_IO.execute(() -> {
           List<WebVideos.Hit> hits = new ArrayList<>();
-          for (MediaCatalog.TrailerItem t : Featurettes.youtube(fr.name(), 0)) {
+          for (MediaCatalog.TrailerItem t : Featurettes.youtube(fr.name(), 0, false)) {
             hits.add(new WebVideos.Hit("YouTube", YouTube.watchUrl(t.ytId()), t.title(), I18n.t(t.type()),
                 "https://i.ytimg.com/vi/" + t.ytId() + "/hqdefault.jpg", null));
           }
@@ -11131,31 +11219,27 @@ public final class CosmiStream {
           SwingUtilities.invokeLater(() -> {
             if (featSlot.getParent() != slot || (hits.isEmpty() && tr.isEmpty())) return;
             String label = I18n.t("Featurettes");
-            if (!hits.isEmpty()) {
-              featSlot.add(rowHeader(label + " (" + hits.size() + ")", () -> showFranchiseRow(fr, label, null, hits)));
-              JPanel row = flushRow(14);
-              for (WebVideos.Hit h : hits) {
-                JComponent card = TheaterUi.hitCard(this, h);
-                card.setPreferredSize(Theme.dim(260, 236));
-                row.add(card);
-              }
-              JPanel holder = new JPanel(new BorderLayout());
-              holder.setOpaque(false);
-              holder.setAlignmentX(Component.LEFT_ALIGNMENT);
-              holder.add(fullWidth(horizontalScroller(row, 260)), BorderLayout.CENTER);
-              featSlot.add(holder);
-            } else {
-              featSlot.add(rowHeader(label, null));
+            // One row: the torrent extras first, then the videos.
+            featSlot.add(rowHeader(label + " (" + (tr.size() + hits.size()) + ")",
+                hits.isEmpty() ? null : () -> showFranchiseRow(fr, label, null, hits)));
+            JPanel row = flushRow(14);
+            String backdrop = Franchises.backdrop(fr);
+            int n = 0;
+            for (StremioAddons.Stream st : tr) {
+              JComponent card = extrasCard(st, backdrop, n++);
+              card.setPreferredSize(Theme.dim(260, 236));
+              row.add(card);
             }
-            if (!tr.isEmpty()) {
-              JPanel pad = new JPanel();
-              pad.setLayout(new BoxLayout(pad, BoxLayout.Y_AXIS));
-              pad.setOpaque(false);
-              pad.setAlignmentX(Component.LEFT_ALIGNMENT);
-              pad.setBorder(Theme.pad(0, SIDE_PAD, 0, SIDE_PAD));
-              addExtrasList(pad, "From torrents", tr);
-              featSlot.add(pad);
+            for (WebVideos.Hit h : hits) {
+              JComponent card = TheaterUi.hitCard(this, h);
+              card.setPreferredSize(Theme.dim(260, 236));
+              row.add(card);
             }
+            JPanel holder = new JPanel(new BorderLayout());
+            holder.setOpaque(false);
+            holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+            holder.add(fullWidth(horizontalScroller(row, 260)), BorderLayout.CENTER);
+            featSlot.add(holder);
             featSlot.add(Box.createVerticalStrut(30));
             featSlot.revalidate();
             featSlot.repaint();
@@ -17237,8 +17321,11 @@ public final class CosmiStream {
 
   private void playTorrent(String title, StremioAddons.Stream st, PlayerOverlay.Context ctx) {
     if (!TorrentStreamer.isAvailable()) {
+      String why = TorrentStreamer.unavailableReason();
+      System.err.println("[torrent] unavailable: " + why);
       showError("Torrent streaming isn't available on this system.\n"
-          + "It needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM).");
+          + "It needs the bundled libtorrent4j library (GNU/Linux x86_64 or 32-bit ARM)."
+          + (why == null ? "" : "\n\n" + why));
       return;
     }
     TorrentStreamer.installShutdownHook();

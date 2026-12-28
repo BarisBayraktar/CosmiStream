@@ -79,7 +79,12 @@ final class PlayerOverlay extends JPanel {
    * is known, e.g. Jellyfin), {@code localFile} for the OpenSubtitles hash and {@code filename} as a release hint.
    */
   record Media(String type, String imdbId, Integer season, Integer episode, String episodeImdbId, String title,
-               Path localFile, String filename) {
+               Path localFile, String filename, long videoSize) {
+    Media(String type, String imdbId, Integer season, Integer episode, String episodeImdbId, String title,
+          Path localFile, String filename) {
+      this(type, imdbId, season, episode, episodeImdbId, title, localFile, filename, 0);
+    }
+
     boolean isEpisode() { return "episode".equals(type); }
 
     /** True when subtitle add-ons can be asked (they need the movie / show IMDb id). */
@@ -270,6 +275,18 @@ final class PlayerOverlay extends JPanel {
   private final JPanel stage = new JPanel(new BorderLayout());
   private final JPanel topBar = new JPanel(new BorderLayout(16, 0));
   private final Card controlsBar = new Card(new BorderLayout(0, 6));
+
+  {
+    // The bar or the video moved / resized (layout, fullscreen, the floating window): lift the subtitles to match.
+    java.awt.event.ComponentAdapter relift = new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) { liftSubtitles(); }
+      @Override public void componentMoved(java.awt.event.ComponentEvent e) { liftSubtitles(); }
+      @Override public void componentShown(java.awt.event.ComponentEvent e) { liftSubtitles(); }
+      @Override public void componentHidden(java.awt.event.ComponentEvent e) { liftSubtitles(); }
+    };
+    controlsBar.addComponentListener(relift);
+    videoCanvas.addComponentListener(relift);
+  }
   private final Card sidePanel = new Card(new BorderLayout());
   private final CardLayout sideCards = new CardLayout();
   private final JPanel sideBody = new JPanel(sideCards);
@@ -599,6 +616,10 @@ final class PlayerOverlay extends JPanel {
         }
         extra.add("--alang=" + String.join(",", codes));
       }
+      // Settings → Subtitles → Preferred Languages, when subtitles load by themselves: mpv picks the file's own
+      // subtitle track in the first of them (never one in the audio's language: subs-with-matching-audio is off).
+      String slang = subtitleLanguageCodes(prefs);
+      if (!slang.isEmpty()) extra.add("--slang=" + slang);
       if (ctx != null) {
         extra.add("--idle=yes");
         extra.add("--ytdl=no");
@@ -807,6 +828,7 @@ final class PlayerOverlay extends JPanel {
   /** Loads {@code s} into the running mpv (fallbacks, quality changes). */
   private void loadSource(Source s) {
     if (stopped || mpv == null) return;
+    rememberSubDelay(); // the file being replaced
     source = s;
     fileLoaded = false;
     eof = false;
@@ -818,6 +840,11 @@ final class PlayerOverlay extends JPanel {
 
   /** After a file loaded: external subtitles, then tell the context. */
   private void onFileLoaded() {
+    // This file's name (for the subtitle search and the remembered delay), and its remembered subtitle delay.
+    playingFileName = null;
+    subtitleMedia();
+    subDelayTouched = false;
+    restoreSubDelay();
     if (mpv != null) {
       for (ExternalSub sub : source.subs()) {
         mpv.command("sub-add", sub.url(), sub.select() ? "select" : "auto",
@@ -982,9 +1009,36 @@ final class PlayerOverlay extends JPanel {
 
   // ---------------------------------------------------------------- online subtitles
 
+  /** The playing file's name for the subtitle search ("Movie.2019.1080p.BluRay.x264-GRP.mkv"), or null. */
+  private String playingFileName;
+
+  /**
+   * The media as the subtitle search should see it: with the playing file's name and size when they're known
+   * (a torrent's file, or the file name in a stream URL), so the add-ons can answer for this very release.
+   */
+  private Media subtitleMedia() {
+    Media m = media();
+    if (m == null || m.localFile() != null || m.filename() != null) {
+      playingFileName = m == null ? null : m.filename() != null ? m.filename()
+          : m.localFile() != null && m.localFile().getFileName() != null ? m.localFile().getFileName().toString() : null;
+      return m;
+    }
+    String name = null;
+    long size = 0;
+    if (torrent != null) {
+      name = torrent.fileName();
+      size = torrent.fileSize();
+    } else if (source != null && source.url() != null) {
+      name = OnlineSubtitles.fileNameOfUrl(source.url());
+    }
+    playingFileName = name;
+    if (name == null) return m;
+    return new Media(m.type(), m.imdbId(), m.season(), m.episode(), m.episodeImdbId(), m.title(), null, name, size);
+  }
+
   private void requestOnlineSubtitles() {
     Services svc = services;
-    Media m = media();
+    Media m = subtitleMedia();
     if (onlineRequested || svc == null || m == null || !m.subtitlesLookup()) return;
     onlineRequested = true;
     onlineStatus = "Searching\u2026";
@@ -1028,7 +1082,7 @@ final class PlayerOverlay extends JPanel {
     for (MpvTracks.Track t : MpvTracks.ofType(tracks, "sub")) {
       if (t.lang() != null && OnlineSubtitles.rank(t.lang(), pref) < pref.size()) return;
     }
-    OnlineSubtitles.Sub best = OnlineSubtitles.best(onlineSubs, pref);
+    OnlineSubtitles.Sub best = OnlineSubtitles.best(onlineSubs, pref, playingFileName);
     if (best != null) addOnlineSub(best, true);
   }
 
@@ -1845,24 +1899,48 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void applySubtitleStyle() {
-    String size = prefs.getProperty("subs.size", "Normal");
-    mpv.setPropertyString("sub-scale", switch (size) {
+    for (Map.Entry<String, String> e : subtitleStyle(prefs).entrySet()) mpv.setPropertyString(e.getKey(), e.getValue());
+    liftedMargin = -1; // a new mpv / style: set the margin again
+    liftSubtitles();
+  }
+
+  /** Settings → Subtitles → Appearance as mpv options (also given to an external mpv). */
+  static Map<String, String> subtitleStyle(java.util.Properties prefs) {
+    Map<String, String> o = new java.util.LinkedHashMap<>();
+    o.put("sub-scale", switch (prefs.getProperty("subs.size", "Normal")) {
       case "Small" -> "0.8";
       case "Large" -> "1.25";
       case "Extra large" -> "1.55";
       default -> "1";
     });
-    mpv.setPropertyString("sub-color", switch (prefs.getProperty("subs.color", "White")) {
+    o.put("sub-color", switch (prefs.getProperty("subs.color", "White")) {
       case "Yellow" -> "#FFE14D";
       case "Cyan" -> "#7FE8FF";
       case "Green" -> "#8CFF8C";
       default -> "#FFFFFF";
     });
     boolean box = "Shadow box".equals(prefs.getProperty("subs.background", "Outline"));
-    mpv.setPropertyString("sub-border-style", box ? "background-box" : "outline-and-shadow");
-    if (box) mpv.setPropertyString("sub-back-color", "#A0000000");
-    mpv.setPropertyString("sub-pos", "Raised".equals(prefs.getProperty("subs.position", "Bottom")) ? "90" : "100");
-    mpv.setPropertyString("sub-bold", Boolean.parseBoolean(prefs.getProperty("subs.bold", "false")) ? "yes" : "no");
+    o.put("sub-border-style", box ? "background-box" : "outline-and-shadow");
+    if (box) o.put("sub-back-color", "#A0000000");
+    o.put("sub-pos", "Raised".equals(prefs.getProperty("subs.position", "Bottom")) ? "90" : "100");
+    o.put("sub-bold", Boolean.parseBoolean(prefs.getProperty("subs.bold", "false")) ? "yes" : "no");
+    return o;
+  }
+
+  /**
+   * The preferred subtitle languages as track codes ("tur,tr,eng,en") when subtitles load by themselves, else "":
+   * players then pick the file's own subtitle track in the first of them.
+   */
+  static String subtitleLanguageCodes(java.util.Properties prefs) {
+    if (prefs == null || "false".equalsIgnoreCase(prefs.getProperty(OnlineSubtitles.PREF_AUTOLOAD, "true"))) return "";
+    java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+    for (String c : OnlineSubtitles.preferredLanguages(prefs)) {
+      if (c.isBlank()) continue;
+      codes.add(c);
+      String two = LanguageNames.twoLetter(c);
+      if (two != null) codes.add(two);
+    }
+    return String.join(",", codes);
   }
 
   /** Stops mpv and closes the torrent stream. Idempotent; does not navigate. */
@@ -1895,7 +1973,47 @@ final class PlayerOverlay extends JPanel {
     endCast();
     if (torrent != null && !torrentHandedOff) torrent.close();
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
+    rememberSubDelay();
   }
+
+  private static final String SUB_DELAY_PREFIX = "subs.delay.";
+
+  /**
+   * Where this video's subtitle delay is remembered: the title (and episode), and the file when its name is known
+   * (another release needs another delay); null when the title has no id.
+   */
+  private String subDelayKey() {
+    Media m = media();
+    if (m == null || m.imdbId() == null || m.imdbId().isBlank()) return null;
+    String k = m.imdbId() + (m.season() != null && m.episode() != null ? ":" + m.season() + ":" + m.episode() : "");
+    if (playingFileName == null) subtitleMedia(); // fills playingFileName
+    return SUB_DELAY_PREFIX + k + (playingFileName == null ? "" : "|" + playingFileName.toLowerCase(Locale.ROOT));
+  }
+
+  /** Saves the subtitle delay set for this video (none: forgets it). */
+  private void rememberSubDelay() {
+    if (prefs == null || !subDelayTouched) return;
+    String key = subDelayKey();
+    if (key == null) return;
+    if (Math.abs(subDelay) < 0.05) prefs.remove(key);
+    else prefs.setProperty(key, String.valueOf(Math.round(subDelay * 10) / 10.0));
+  }
+
+  /** The delay remembered for this video, set again when it loads. */
+  private void restoreSubDelay() {
+    if (prefs == null || mpv == null || mpv.isVlc()) return;
+    String key = subDelayKey();
+    String v = key == null ? null : prefs.getProperty(key);
+    if (v == null) return;
+    try {
+      double d = Double.parseDouble(v);
+      set("sub-delay", d);
+      osd("Subtitle delay " + delayText(d) + " (remembered)");
+    } catch (NumberFormatException ignored) {}
+  }
+
+  /** The viewer changed the subtitle delay of this video (only then is it saved). */
+  private boolean subDelayTouched;
 
   /** Kept for callers of the old overlay API. */
   void stopTimer() { stop(); }
@@ -2305,6 +2423,7 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void stepSubDelay(double delta) {
+    subDelayTouched = true;
     double nv = Math.round((subDelay + delta) * 10) / 10.0;
     set("sub-delay", nv);
     osd("Subtitle delay " + delayText(nv));
@@ -3181,7 +3300,7 @@ final class PlayerOverlay extends JPanel {
     addOnlineSection();
     sectionHeader(subsColumn, "Timing", null, subsAccent());
     subsColumn.add(stepper("Subtitle delay", subDelayLabel, () -> stepSubDelay(-0.1), () -> stepSubDelay(0.1),
-        () -> { set("sub-delay", 0); osd("Subtitle delay 0 ms"); }));
+        () -> { subDelayTouched = true; set("sub-delay", 0); osd("Subtitle delay 0 ms"); }));
 
     // ---- Audio
     audioColumn.removeAll();
@@ -4301,6 +4420,45 @@ final class PlayerOverlay extends JPanel {
     if (embedded) EmbeddedMpv.applyCursorNow(videoCanvas, c);
     if (embedded && mpv != null && !mpv.isVlc()) {
       mpv.setPropertyString("cursor-autohide", show ? "no" : "always");
+    }
+    liftSubtitles();
+  }
+
+  /** mpv's own bottom margin for subtitles (in its 720-line script space). */
+  private static final int SUB_MARGIN_Y = 22;
+  private int liftedMargin = -1;
+
+  /**
+   * Subtitles move up while the controls lie over the video, so the controls never cover them, and drop back when
+   * the controls hide. Measured on screen (the part of the video the bar covers), so it holds for the floating
+   * player, fullscreen and the docked player alike.
+   */
+  private void liftSubtitles() {
+    if (stopped || mpv == null || mpv.isVlc()) return;
+    int margin = SUB_MARGIN_Y;
+    int videoH = videoCanvas.getHeight();
+    int covered = chromeShown ? coveredBottom() : 0;
+    if (covered > 0 && videoH > 0) {
+      margin += (int) Math.round(Math.min(covered, videoH * 0.4) * 720.0 / videoH);
+    }
+    if (margin == liftedMargin) return;
+    liftedMargin = margin;
+    mpv.setPropertyString("sub-margin-y", Integer.toString(margin));
+  }
+
+  /** How many pixels of the video's bottom the controls bar covers on screen (0: none, or not showing). */
+  private int coveredBottom() {
+    try {
+      if (!controlsBar.isShowing() || !videoCanvas.isShowing()) return 0;
+      Point b = controlsBar.getLocationOnScreen();
+      Point v = videoCanvas.getLocationOnScreen();
+      int barTop = b.y, barBottom = b.y + controlsBar.getHeight();
+      int videoBottom = v.y + videoCanvas.getHeight();
+      boolean overlapsX = b.x < v.x + videoCanvas.getWidth() && v.x < b.x + controlsBar.getWidth();
+      if (!overlapsX || barTop >= videoBottom || barBottom <= v.y) return 0;
+      return videoBottom - barTop;
+    } catch (java.awt.IllegalComponentStateException e) {
+      return 0;
     }
   }
 

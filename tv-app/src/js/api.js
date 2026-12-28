@@ -127,13 +127,17 @@
     return addons.length;
   }
 
-  /** Subtitles of every add-on with the subtitles resource: [{lang, url, source}]. */
-  async function addonSubtitles(type, videoId) {
+  /**
+   * Subtitles of every add-on with the subtitles resource: [{lang, url, source}]. With the playing file's name
+   * ([filename], may be empty) the add-ons can answer for that very release.
+   */
+  async function addonSubtitles(type, videoId, filename) {
     var addons = (await installedAddons()).filter(function (a) { return supports(a.manifest, 'subtitles', type, videoId); });
     var out = [];
+    var extra = filename ? '/filename=' + encodeURIComponent(filename) : '';
     await Promise.all(addons.map(async function (a) {
       try {
-        var j = await CS.fetchJson(addonBase(a.url) + '/subtitles/' + type + '/' + videoId + '.json', 15000);
+        var j = await CS.fetchJson(addonBase(a.url) + '/subtitles/' + type + '/' + videoId + extra + '.json', 15000);
         ((j && j.subtitles) || []).forEach(function (s) {
           if (s && s.url) out.push({ lang: s.lang || '', url: s.url, source: a.manifest.name });
         });

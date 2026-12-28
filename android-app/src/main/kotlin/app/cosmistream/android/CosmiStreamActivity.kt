@@ -2515,9 +2515,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             RailEntry("Home", R.drawable.ic_home, Tab.HOME) { switchTab(Tab.HOME) },
             RailEntry("Discover", R.drawable.ic_explore, Tab.EXPLORE) { switchTab(Tab.EXPLORE) },
             RailEntry("Documentaries", R.drawable.ic_globe, null) { openFreeSite(true) { renderShell() } },
+            RailEntry("Theater", R.drawable.ic_theater, null) { renderTheater { renderShell() } },
             RailEntry("Cartoons", R.drawable.ic_palette, null) { openFreeSite(false) { renderShell() } },
             RailEntry("Franchises", R.drawable.ic_cosmos, null) { renderFranchises { renderShell() } },
-            RailEntry("Theater", R.drawable.ic_theater, null) { renderTheater { renderShell() } },
             RailEntry("Live TV", R.drawable.ic_tv, Tab.LIVE_TV) { switchTab(Tab.LIVE_TV) },
             RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
             RailEntry("Settings", R.drawable.ic_settings, Tab.SETTINGS) { switchTab(Tab.SETTINGS) }
@@ -5311,9 +5311,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 add(Shortcut("YouTube", "No ads · SponsorBlock", R.drawable.ic_play) { startActivity(Intent(this@CosmiStreamActivity, YouTubeActivity::class.java)) })
                 if (!tv) {
                     add(Shortcut("Documentaries", "Series and films", R.drawable.ic_globe) { openFreeSite(true) { renderShell() } })
+                    add(Shortcut("Theater", "Plays, opera & ballet", R.drawable.ic_theater) { renderTheater { renderShell() } })
                     add(Shortcut("Cartoons", "Animated series and films", R.drawable.ic_palette) { openFreeSite(false) { renderShell() } })
                     add(Shortcut("Franchises", "Star Trek, Star Wars… and fan productions", R.drawable.ic_cosmos) { renderFranchises { renderShell() } })
-                    add(Shortcut("Theater", "Plays, opera & ballet", R.drawable.ic_theater) { renderTheater { renderShell() } })
                 }
             }
             val tileW = dp(if (tv) 260 else 200)
@@ -5358,7 +5358,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // One row says what to show: movies and series from Cinemeta (All / Movies / Series), or another kind of
         // video (Documentaries, Cartoons, Theater, video sites). It replaces the type switch + the second chip row.
         val shown = discoverExtra ?: discoverType
-        val kindChips = listOf("All", "Movies", "Series", "Documentaries", "Cartoons", "Theater", "Videos").map { k ->
+        val kindChips = listOf("All", "Movies", "Series", "Documentaries", "Theater", "Cartoons", "Videos").map { k ->
             filterChip(k, k == shown) {
                 if (k == "All" || k == "Movies" || k == "Series") {
                     discoverType = k
@@ -5504,7 +5504,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             // started ~4 searches per letter, each over six video sites, and ran a 2 GB TV out of memory.
             if (discoverType == "All" && (cached != null || error != null)) {
                 val current = { screenTag == TAG_SHELL && activeTab == Tab.EXPLORE && discoverExtra == null && searchQuery.trim() == q }
-                for (kind in listOf("Documentaries", "Cartoons", "Theater", "Videos")) {
+                for (kind in listOf("Documentaries", "Theater", "Cartoons", "Videos")) {
                     val stripHost = vbox()
                     results.addView(stripHost)
                     buildDiscoverExtra(stripHost, kind, q, strip = true, isCurrent = current)
@@ -5596,7 +5596,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             filterChip(sc, sc == libraryScope) { libraryScope = sc; renderShell() }.also { applyTvFocusScale(it, 1.05f) }
         }.toTypedArray()))
         val kindRow = hbox()
-        listOf("All", "Movies", "Series", "Documentaries", "Cartoons", "Theater").forEachIndexed { i, k ->
+        listOf("All", "Movies", "Series", "Documentaries", "Theater", "Cartoons").forEachIndexed { i, k ->
             kindRow.addView(filterChip(if (k == "All") "All types" else k, k == libraryFilter) {
                 libraryFilter = k
                 renderShell()
@@ -7137,9 +7137,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, lp(MATCH, WRAP))
         }
 
-        fun renderTrailers(videos: List<DetailsExtras.TrailerItem>, section: LinearLayout = trailersSection, heading: String = "Trailers") {
+        fun renderTrailers(videos: List<DetailsExtras.TrailerItem>, section: LinearLayout = trailersSection, heading: String = "Trailers",
+                           extra: Map<String, List<AddonStream>> = emptyMap(), playExtra: (AddonStream) -> Unit = {}) {
             section.removeAllViews()
-            if (videos.isEmpty()) return
+            val extraCount = extra.values.sumOf { it.size }
+            if (videos.isEmpty() && extraCount == 0) return
             val byType = LinkedHashMap<String, MutableList<DetailsExtras.TrailerItem>>()
             val order = listOf("Trailer", "Teaser", "Clip", "Featurette", "Behind the Scenes", "Opening Credits", "Bloopers", "Recap")
             for (cat in order) {
@@ -7153,7 +7155,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 byType.getOrPut(key) { ArrayList() }.add(v)
             }
 
+            // More cards in the same row (the add-ons' and torrent indexes' extras): "All" shows them with the videos.
+            val kinds = byType.size + extra.count { it.value.isNotEmpty() && it.key !in byType }
             var selectedCat = when {
+                heading != "Trailers" -> if (kinds == 1 && byType.size == 1) byType.keys.first() else "All"
                 byType.containsKey("Trailer") -> "Trailer"
                 byType.size == 1 -> byType.keys.first()
                 else -> "All"
@@ -7183,7 +7188,9 @@ class CosmiStreamActivity : AppCompatActivity() {
 
             fun rebuildTrailerRow() {
                 catLabel.text = AppI18n.t(selectedCat)
+                // A category holds its videos and the extras of the same kind.
                 val list = if (selectedCat == "All") videos else byType[selectedCat].orEmpty()
+                val ex = if (selectedCat == "All") extra.values.flatten() else extra[selectedCat].orEmpty()
                 val hsv = HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
@@ -7191,7 +7198,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     clipToPadding = false
                 }
                 rowHost.removeAllViews()
-                rowHost.addView(cardRow(hsv, hbox(), list.size, dp(10), { WRAP }) { i ->
+                // The extras (the release's own bonus material) first, then the videos.
+                rowHost.addView(cardRow(hsv, hbox(), ex.size + list.size, dp(10), { WRAP }) { j ->
+                    if (j < ex.size) return@cardRow extrasCardView(ex[j], tv, item.background) { playExtra(ex[j]) }
+                    val i = j - ex.size
                     val v = list[i]
                     trailerCardView(item, v, tv) {
                         // In the main player; Back returns to this title.
@@ -7203,10 +7213,11 @@ class CosmiStreamActivity : AppCompatActivity() {
 
             clickable(catPill) {
                 val cats = ArrayList<String>()
-                if (byType.size > 1) cats += "All"
+                if (kinds > 1) cats += "All"
                 cats.addAll(byType.keys)
+                cats.addAll(extra.filter { it.value.isNotEmpty() && it.key !in byType }.keys)
                 val labels = cats.map { c ->
-                    val cnt = if (c == "All") videos.size else byType[c]?.size ?: 0
+                    val cnt = if (c == "All") videos.size + extraCount else (byType[c]?.size ?: 0) + (extra[c]?.size ?: 0)
                     "${AppI18n.t(c)} ($cnt)"
                 }
                 val curIdx = cats.indexOf(selectedCat).coerceAtLeast(0)
@@ -7238,39 +7249,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         var featAddons: List<AddonStream> = emptyList()
         var featTorrents: List<AddonStream> = emptyList()
 
-        /** A titled list of extras streams (add-on or torrent-index results), each played on tap. */
-        fun extrasList(heading: String, streams: List<AddonStream>) {
-            if (streams.isEmpty()) return
-            featurettesSection.addView(text(AppI18n.t(heading), 14f, mutedColor(), tfBold).apply { setPadding(dp(20), dp(10), dp(20), dp(4)) })
-            val ret = selected
-            for (st in streams) {
-                val label = st.title.ifBlank { st.name }.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
-                val row = text(st.addon + "  ·  " + label, 14f, textColor(), tfRegular).apply {
-                    setPadding(dp(20), dp(8), dp(20), dp(8))
-                    maxLines = 2
-                }
-                applyTvFocusScale(row, 1.02f)
-                clickable(row) {
-                    if (st.infoHash != null) confirmTorrentNotice { openPlayer(label, st.addon, null, item, torrent = st) { openDetailsView(item, ret) } }
-                    else if (st.url != null) openPlayer(label, st.addon, st.url, item) { openDetailsView(item, ret) }
-                }
-                featurettesSection.addView(row, lp(MATCH, WRAP))
-            }
-        }
-
         /** The Featurettes section: TMDB's and YouTube's videos (one row, by category), then add-on and torrent extras. */
         fun renderFeaturettes() {
             val vids = ArrayList(featTmdb)
             val seen = vids.mapTo(HashSet()) { it.ytId }
             for (t in featYouTube) if (seen.add(t.ytId)) vids += t
-            featurettesSection.removeAllViews()
-            if (vids.isNotEmpty()) renderTrailers(vids, featurettesSection, "Featurettes")
-            if (featAddons.isEmpty() && featTorrents.isEmpty()) return
-            if (vids.isEmpty()) featurettesSection.addView(text(AppI18n.t("Featurettes"), if (tv) 20f else 21f, textColor(), tfBold).apply {
-                setPadding(dp(20), dp(if (tv) 28 else 26), dp(20), dp(4))
-            })
-            extrasList("From add-ons", featAddons)
-            extrasList("From torrents", featTorrents)
+            // The add-ons' and the torrent indexes' extras are cards in the same row (their own categories in its picker).
+            // Filed by kind, with the videos of that kind (no separate "add-ons" / "torrents" categories).
+            val extra = LinkedHashMap<String, MutableList<AddonStream>>()
+            for (st in featTorrents + featAddons) extra.getOrPut(Featurettes.typeOf(extrasName(st))) { ArrayList() } += st
+            val ret = selected
+            renderTrailers(vids, featurettesSection, "Featurettes", extra) { st ->
+                val label = extrasName(st)
+                if (st.infoHash != null) confirmTorrentNotice { openPlayer(label, st.addon, null, item, torrent = st) { openDetailsView(item, ret) } }
+                else if (st.url != null) openPlayer(label, st.addon, st.url, item) { openDetailsView(item, ret) }
+            }
         }
 
         fun loadFeaturettes() {
@@ -7311,10 +7304,33 @@ class CosmiStreamActivity : AppCompatActivity() {
                 ?: item.trailers.map { DetailsExtras.TrailerItem(it.ytId, it.title, it.type, it.official) }
             if (initVideos.isNotEmpty()) {
                 renderTrailers(initVideos.filterNot { Featurettes.isFeaturetteType(it.type) })
-                featTmdb = initVideos.filter { Featurettes.isFeaturetteType(it.type) }
+                featTmdb = initVideos.filter { Featurettes.isFeaturetteType(it.type) && !Featurettes.isJunk(it.title) }
                 renderFeaturettes()
             }
-            loadFeaturettes()
+            // Featurettes sit far down the page: fetched when the section comes near (two YouTube searches are heavy
+            // on a TV box while the page is still building), at once when the page is short.
+            run {
+                var started = false
+                lateinit var onScroll: android.view.ViewTreeObserver.OnScrollChangedListener
+                lateinit var onLayout: android.view.ViewTreeObserver.OnGlobalLayoutListener
+                fun check() {
+                    if (started || !featurettesSection.isLaidOut || scroll.height == 0) return
+                    if (featurettesSection.top < scroll.scrollY + scroll.height * 2) {
+                        started = true
+                        val vto = scroll.viewTreeObserver
+                        if (vto.isAlive) {
+                            vto.removeOnScrollChangedListener(onScroll)
+                            vto.removeOnGlobalLayoutListener(onLayout)
+                        }
+                        loadFeaturettes()
+                    }
+                }
+                onScroll = android.view.ViewTreeObserver.OnScrollChangedListener { check() }
+                onLayout = android.view.ViewTreeObserver.OnGlobalLayoutListener { check() }
+                scroll.viewTreeObserver.addOnScrollChangedListener(onScroll)
+                scroll.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+                featurettesSection.post { check() }
+            }
 
             if (item.hasImdbId) {
                 val idSnap = item.id
@@ -7363,7 +7379,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (screenTag == tag && vids.isNotEmpty()) {
                                 renderTrailers(vids.filterNot { Featurettes.isFeaturetteType(it.type) })
-                                featTmdb = vids.filter { Featurettes.isFeaturetteType(it.type) }
+                                featTmdb = vids.filter { Featurettes.isFeaturetteType(it.type) && !Featurettes.isJunk(it.title) }
                                 renderFeaturettes()
                             }
                         }
@@ -7625,6 +7641,65 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Landscape YouTube trailer/video card with play overlay, title and category label. */
+    /** The release name of an extras stream, its first line, without a pack's folder path. */
+    private fun extrasName(st: AddonStream): String =
+        st.title.ifBlank { st.name }.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            .substringAfterLast('/').replace(Regex("\\s+"), " ").trim()
+
+    /** An extras stream as a card the size of the video cards: a play tile with the release name, then its source. */
+    private fun extrasCardView(st: AddonStream, tv: Boolean, image: String? = null, onClick: () -> Unit): View {
+        val cardW = dp(if (tv) 260 else 224)
+        val thumbH = dp(if (tv) 146 else 126)
+        val size = Regex("""(\d+(?:[.,]\d+)?\s?(?:GB|MB|GiB|MiB))""").find(st.title + " " + st.name)?.groupValues?.get(1)
+        val col = vbox().apply {
+            setPadding(dp(4), dp(4), dp(4), dp(6))
+            background = interactiveBg(Color.TRANSPARENT, 16)
+        }
+        val tile = FrameLayout(this).apply {
+            background = rounded(surfaceColor(), 14)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, dpf(14f))
+                }
+            }
+        }
+        // The title's backdrop under a shade that keeps the release name readable.
+        if (image != null) {
+            val art = ArtView(this).setArt(surfaceColor(), surfaceColor(), st.title.hashCode())
+            bindArt(art, image, cardW, thumbH)
+            tile.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+            tile.addView(View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(200, 0, 0, 0), Color.argb(110, 0, 0, 0)))
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        tile.addView(text(extrasName(st), if (tv) 13.5f else 13f, if (image != null) Color.WHITE else textColor(), tfBold).apply {
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(10), dp(12), 0)
+        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        val playCircle = FrameLayout(this).apply {
+            background = rounded(Color.argb(230, 255, 255, 255), 999)
+            addView(icon(R.drawable.ic_play, 20, Color.rgb(18, 20, 26)), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        }
+        tile.addView(playCircle, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) })
+        col.addView(tile, lp(MATCH, thumbH))
+        col.addView(text(st.addon.ifBlank { AppI18n.t("Extras") }, if (tv) 14f else 13.5f, textColor(), tfBold).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(8), dp(2), 0)
+        }, lp(MATCH, WRAP))
+        col.addView(text((if (st.infoHash != null) "Torrent" else AppI18n.t("Add-on")) + (size?.let { " · " + AppI18n.sizesIn(it) } ?: ""),
+            12f, mutedColor(), tfRegular).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(2), dp(2), 0)
+        }, lp(MATCH, WRAP))
+        clickable(col, onClick)
+        applyTvFocusScale(col, 1.04f)
+        return col.apply { layoutParams = lp(cardW, WRAP) { marginEnd = dp(10) } }
+    }
+
     private fun trailerCardView(item: ShowItem, video: DetailsExtras.TrailerItem, tv: Boolean, onClick: () -> Unit): View {
         val cardW = dp(if (tv) 260 else 224)
         val thumbH = dp(if (tv) 146 else 126)
@@ -16518,7 +16593,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     content.addView(featBox, lp(MATCH, WRAP))
                     val torrentsOn = prefs.getBoolean(PREF_TORRENT_SEARCH, false)
                     runNet {
-                        val hits = Featurettes.youtube(fr.name, 0).map { t ->
+                        val hits = Featurettes.youtube(fr.name, 0, strict = false).map { t ->
                             WebVideos.Hit("YouTube", "https://www.youtube.com/watch?v=" + t.ytId, t.title, AppI18n.t(t.type),
                                 "https://i.ytimg.com/vi/${t.ytId}/hqdefault.jpg", null)
                         }
@@ -16526,34 +16601,26 @@ class CosmiStreamActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (isDestroyed || !featBox.isAttachedToWindow || (hits.isEmpty() && tr.isEmpty())) return@runOnUiThread
                             val label = AppI18n.t("Featurettes")
-                            if (hits.isNotEmpty()) {
-                                featBox.addView(sectionTitle("$label (${hits.size})", "See All") {
+                            // One row: the torrent extras first, then the videos.
+                            featBox.addView(if (hits.isEmpty()) sectionTitle("$label (${tr.size})")
+                                else sectionTitle("$label (${tr.size + hits.size})", "See All") {
                                     renderFranchiseRow(fr, label, null, hits) { renderFranchise(fr, onExit) }
                                 })
-                                val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
-                                val cw = dp(if (tv) 260 else 210)
-                                for (h in hits) row.addView(webHitCard(h, cw, false, onBack = { renderFranchise(fr, onExit) }), lp(cw, WRAP) { marginEnd = dp(10) })
-                                featBox.addView(HorizontalScrollView(this).apply {
-                                    isHorizontalScrollBarEnabled = false
-                                    overScrollMode = View.OVER_SCROLL_NEVER
-                                    addView(row)
-                                }, lp(MATCH, WRAP))
-                            } else {
-                                featBox.addView(sectionTitle(label))
+                            val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
+                            val cw = dp(if (tv) 260 else 210)
+                            val backdrop = Franchises.backdrop(fr)
+                            for (r in tr) {
+                                val st = AddonStream(r.source, r.source, r.title + (r.size?.let { "\n💾 $it" } ?: ""), null, r.hash, null, r.trackers)
+                                row.addView(extrasCardView(st, tv, backdrop) {
+                                    confirmTorrentNotice { openPlayer(r.title, r.source, null, null, torrent = st) { renderFranchise(fr, onExit) } }
+                                })
                             }
-                            if (tr.isNotEmpty()) {
-                                featBox.addView(text(AppI18n.t("From torrents"), 14f, mutedColor(), tfBold).apply { setPadding(dp(20), dp(10), dp(20), dp(4)) })
-                                for (r in tr) {
-                                    val st = AddonStream(r.source, r.source, r.title, null, r.hash, null, r.trackers)
-                                    val row = text(r.source + "  ·  " + r.title + (r.size?.let { " · $it" } ?: ""), 14f, textColor(), tfRegular).apply {
-                                        setPadding(dp(20), dp(8), dp(20), dp(8))
-                                        maxLines = 2
-                                    }
-                                    applyTvFocusScale(row, 1.02f)
-                                    clickable(row) { confirmTorrentNotice { openPlayer(r.title, r.source, null, null, torrent = st) { renderFranchise(fr, onExit) } } }
-                                    featBox.addView(row, lp(MATCH, WRAP))
-                                }
-                            }
+                            for (h in hits) row.addView(webHitCard(h, cw, false, onBack = { renderFranchise(fr, onExit) }), lp(cw, WRAP) { marginEnd = dp(10) })
+                            featBox.addView(HorizontalScrollView(this).apply {
+                                isHorizontalScrollBarEnabled = false
+                                overScrollMode = View.OVER_SCROLL_NEVER
+                                addView(row)
+                            }, lp(MATCH, WRAP))
                         }
                     }
                 }
@@ -18072,7 +18139,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             onBack = { renderShell() }, onChanged = { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() })
     }
 
-    /** Discover's extra tabs: null (titles), "Documentaries", "Cartoons", "Theater" or "Videos". */
+    /** Discover's extra tabs: null (titles), "Documentaries", "Theater", "Cartoons" or "Videos". */
     private var discoverExtra: String? = null
     /** "<kind>|<query>" -> site items (Documentaries / Cartoons) or hits by site (Theater, Videos). Main thread only. */
     private val discoverItemsCache = HashMap<String, List<FreeSites.Item>>()
@@ -20477,6 +20544,21 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // region visibility & interaction
         var controlsVisible = true
+        /**
+         * Subtitles above the controls while they show: the part of the video's height the bottom controls cover
+         * (measured on screen after layout), 0 when they hide.
+         */
+        fun liftSubtitles() {
+            if (!controlsVisible || controls.visibility != View.VISIBLE) { player.setSubtitleLift(0f); return }
+            controls.post {
+                if (!controlsVisible || stage.height <= 0) return@post
+                val c = IntArray(2).also { controls.getLocationOnScreen(it) }
+                val s = IntArray(2).also { stage.getLocationOnScreen(it) }
+                // The bar's top padding is its fade-in gradient: half of it may lie over subtitles.
+                val covered = (s[1] + stage.height) - (c[1] + controls.paddingTop / 2)
+                player.setSubtitleLift(if (covered > 0 && c[1] < s[1] + stage.height) covered.toFloat() / stage.height else 0f)
+            }
+        }
         fun hideNow() {
             controlsVisible = false
             for (v in listOf(controls, topBar, centerTransport)) {
@@ -20485,6 +20567,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (!controlsVisible) v.visibility = View.GONE
                 }.start()
             }
+            liftSubtitles()
             stage.requestFocus()
         }
         val hideRunnable = Runnable {
@@ -20503,6 +20586,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 v.animate().alpha(1f).setDuration(160L).start()
             }
+            liftSubtitles()
             if (focus != null) focus.requestFocus() else if (wasHidden) playBtn.requestFocus()
             mainHandler.removeCallbacks(hideRunnable)
             mainHandler.postDelayed(hideRunnable, CONTROLS_HIDE_MS)
@@ -20616,11 +20700,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val sub = player.subDelayMs
                 val audio = player.audioDelayMs
                 listOf(
-                    SheetRow("Subtitles earlier (−100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub - DELAY_STEP_MS },
-                    SheetRow("Subtitles later (+100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub + DELAY_STEP_MS },
+                    SheetRow("Subtitles earlier (−100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub - DELAY_STEP_MS; extras.saveSubDelay() },
+                    SheetRow("Subtitles later (+100 ms)", "Subtitle delay ${signed(sub)}", keepOpen = true) { player.subDelayMs = sub + DELAY_STEP_MS; extras.saveSubDelay() },
                     SheetRow("Audio earlier (−100 ms)", "Audio delay ${signed(audio)}", keepOpen = true) { player.audioDelayMs = audio - DELAY_STEP_MS },
                     SheetRow("Audio later (+100 ms)", "Audio delay ${signed(audio)}", keepOpen = true) { player.audioDelayMs = audio + DELAY_STEP_MS },
-                    SheetRow("Reset both", keepOpen = true) { player.subDelayMs = 0L; player.audioDelayMs = 0L }
+                    SheetRow("Reset both", keepOpen = true) { player.subDelayMs = 0L; player.audioDelayMs = 0L; extras.saveSubDelay() }
                 )
             }
         }
@@ -23950,6 +24034,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         private val refreshSheet: () -> Unit
     ) {
         var ref: MediaRef? = null; private set
+        /** The playing file's name, for the subtitle search and ranking (null when the URL doesn't name one). */
+        @Volatile private var playingName: String? = null
         private var resolving = false
         private var searching = false
         private var searched = false
@@ -24005,16 +24091,26 @@ class CosmiStreamActivity : AppCompatActivity() {
             refreshSheet()
         }
 
-        private fun search() {
+        private fun search(waitedMs: Int = 0) {
             val r = ref ?: return
             if (searching) return
+            // The playing file's name (a torrent's file, or the file in a stream URL) lets the add-ons answer for this
+            // very release; a torrent's local URL comes once it's ready: checked again here for up to 20 s (on the
+            // main thread's timer: the shared background thread must never wait).
+            if (player.lastUrl == null && waitedMs < 20_000) {
+                mainHandler.postDelayed({ if (current() && ref == r) search(waitedMs + 500) }, 500L)
+                return
+            }
             searching = true
             val ua = USER_AGENT
             val custom = customAddonUrls.toList()
+            val urlSnap = player.lastUrl
             try {
                 executor.execute {
                     val addons = OnlineSubtitles.addons(prefs, custom, ua)
-                    val result = OnlineSubtitles.search(addons, r.type, r.stremioId, emptyMap(), ua)
+                    playingName = SubtitlesCore.fileNameOfUrl(urlSnap)
+                    val extra = playingName?.let { mapOf("filename" to it) } ?: emptyMap()
+                    val result = OnlineSubtitles.search(addons, r.type, r.stremioId, extra, ua)
                     mainHandler.post {
                         if (!current() || ref != r) return@post
                         searching = false
@@ -24049,7 +24145,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (autoDone || !searched || !player.fileLoaded || !OnlineSubtitles.autoLoad(prefs)) return
             autoDone = true
             val embedded = player.tracks.filter { it.type == "sub" }.map { it.lang }
-            val pick = SubtitlesCore.pickAuto(subs, OnlineSubtitles.preferred(prefs), embedded) ?: return
+            val pick = SubtitlesCore.pickAuto(subs, OnlineSubtitles.preferred(prefs), embedded, playingName) ?: return
             selectOnline(pick, announce = true)
         }
 
@@ -24116,7 +24212,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             if (r == null || subs.isEmpty()) return out
-            val groups = SubtitlesCore.group(subs, OnlineSubtitles.preferred(prefs), OnlineSubtitles.maxPerLanguage(prefs))
+            val groups = SubtitlesCore.group(subs, OnlineSubtitles.preferred(prefs), OnlineSubtitles.maxPerLanguage(prefs), playing = playingName)
             if (!expandedInit) {
                 expandedInit = true
                 groups.firstOrNull { (lang, _) -> lang in OnlineSubtitles.preferred(prefs) }?.let { expanded += it.first }
@@ -24172,7 +24268,36 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         /** Play / pause changed: scrobble start / pause (Trakt, when signed in). */
+        private var delayRestoredFor: String? = null
+
+        /**
+         * Where this video's subtitle delay is remembered: the title (and episode) and, when its name is known, the
+         * file (another release needs another delay). Null without a title id.
+         */
+        private fun subDelayKey(): String? {
+            val r = ref ?: return null
+            val file = SubtitlesCore.fileNameOfUrl(player.lastUrl)?.lowercase(Locale.ROOT)
+            return "subs.delay." + r.stremioId + (file?.let { "|$it" } ?: "")
+        }
+
+        /** The viewer changed the subtitle delay: remembered for this video (0 forgets it). */
+        fun saveSubDelay() {
+            val key = subDelayKey() ?: return
+            val ms = player.subDelayMs
+            prefs.edit().apply { if (ms == 0L) remove(key) else putLong(key, ms) }.apply()
+        }
+
+        /** Sets the remembered subtitle delay once the file has loaded (once per file). */
+        private fun restoreSubDelay() {
+            val key = subDelayKey() ?: return
+            if (delayRestoredFor == key) return
+            delayRestoredFor = key
+            val ms = prefs.getLong(key, 0L)
+            if (ms != 0L) player.subDelayMs = ms
+        }
+
         fun onState() {
+            if (player.fileLoaded) restoreSubDelay()
             val r = ref ?: return
             if (!player.fileLoaded || player.durationMs <= 0L) return
             val playing = !player.paused && !player.eofReached

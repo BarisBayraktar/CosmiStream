@@ -549,6 +549,8 @@ final class WindowDecorations {
         Color accent = accent();
         Color text = active ? accent : Theme.alpha(accent, 130);
         String title = c.frame.getTitle() == null ? "" : c.frame.getTitle();
+        // Just the app's name (the main window, most dialogs): the bar stays clean; the taskbar still names it.
+        if ("CosmiStream".equals(title.trim())) title = "";
         g.setFont(Theme.font(Font.PLAIN, 13f));
         FontMetrics fm = g.getFontMetrics();
         int baseline = (h - fm.getHeight()) / 2 + fm.getAscent();

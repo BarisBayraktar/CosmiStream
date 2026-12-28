@@ -620,7 +620,9 @@ class MpvPlayer(
             // Settings → Subtitles → Preferred Audio Languages; empty keeps the default (device language, then English).
             val audio = AudioLanguages.withTwoLetter(AudioLanguages.preferred(ctx))
             m.setOptionString("alang", if (audio.isNotEmpty()) audio.joinToString(",") else prefs)
-            m.setOptionString("slang", prefs)
+            // Settings → Subtitles → Preferred Languages; none set keeps the default (device language, then English).
+            val subs = OnlineSubtitles.trackLanguages(ctx)
+            m.setOptionString("slang", if (subs.isNotEmpty()) subs.joinToString(",") else prefs)
             subtitleFont(ctx)?.let { (dir, family) ->
                 m.setOptionString("sub-fonts-dir", dir.path)
                 m.setOptionString("sub-font", family)
@@ -667,8 +669,14 @@ class MpvPlayer(
     // region control
 
     /** Opens [url] (replacing the current file), starting at [startMs]. Deferred until the surface exists. */
+    /** The URL last given to [load] (its file name tells the subtitle search which release plays). */
+    @Volatile
+    var lastUrl: String? = null
+        private set
+
     fun load(url: String, startMs: Long = 0L) {
         if (released) return
+        lastUrl = url
         if (!surfaceAttached && !audioOnly) {
             pendingUrl = url
             pendingStartMs = startMs
@@ -932,6 +940,24 @@ class MpvPlayer(
             }
             if (usingVlc) vlc?.speed = value else mpv?.setPropertyDouble("speed", value)
         }
+
+    /** The lift last asked for, set again when another engine takes over. */
+    private var subtitleLift = 0f
+
+    /**
+     * Subtitles above the player controls while they show: [fraction] is how much of the video's height the
+     * controls cover at the bottom (0 when hidden). mpv: its bottom margin (22 of 720 lines by default); ExoPlayer:
+     * its subtitle view's bottom padding. libVLC can't move subtitles while playing.
+     */
+    fun setSubtitleLift(fraction: Float) {
+        if (released) return
+        subtitleLift = fraction.coerceIn(0f, 0.4f)
+        when {
+            usingExo -> exo?.setSubtitleLift(subtitleLift)
+            usingVlc -> {}
+            else -> runCatching { mpv?.setPropertyString("sub-margin-y", (22 + subtitleLift * 720).toInt().toString()) }
+        }
+    }
 
     var subDelayMs: Long
         get() = when {

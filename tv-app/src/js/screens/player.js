@@ -64,10 +64,11 @@
     var fwdBtn = CS.ui.focusable(el('div.pbtn', { text: SEEK_STEP + ' ↻' }), function () { seekBy(SEEK_STEP); });
     var audioBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Audio') }), pickAudio);
     var subBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Subtitles') }), pickSubtitles);
+    var bottomBar;
     var ui = el('div.player-ui', null, [
       el('div.player-top', { 'data-group': 'player-top' }, [topBack, title, subtitleLine ? el('div.player-sub', { text: subtitleLine }) : null,
         params.sourceLabel ? el('div.player-source', { text: params.sourceLabel }) : null]),
-      el('div.player-bottom', null, [
+      bottomBar = el('div.player-bottom', null, [
         el('div.bar-row', null, [timeCur, bar, timeDur]),
         el('div.btn-row', { 'data-group': 'player-buttons' }, [backBtn, playBtn, fwdBtn, el('div.spacer'), audioBtn, subBtn])
       ])
@@ -92,8 +93,20 @@
 
     function uiVisible() { return node.classList.contains('ui-on'); }
 
+    /**
+     * How much of the picture's height the bottom controls cover (their fade-in top padding counts half): the
+     * subtitles sit above them while they show.
+     */
+    function coveredByControls() {
+      var h = video.clientHeight || node.clientHeight;
+      if (!bottomBar || !h) return 0;
+      var pad = parseFloat(window.getComputedStyle(bottomBar).paddingTop) || 0;
+      return Math.max(0, bottomBar.offsetHeight - pad / 2) / h;
+    }
+
     function showUI(focusEl) {
       node.classList.add('ui-on');
+      CS.subtitles.setLift(coveredByControls());
       clearTimeout(hideTimer);
       hideTimer = setTimeout(hideUI, HIDE_AFTER);
       var cur = CS.nav.current();
@@ -105,6 +118,7 @@
       if (video.paused && started) { hideTimer = setTimeout(hideUI, HIDE_AFTER); return; }
       if (CS.app.modalOpen()) { hideTimer = setTimeout(hideUI, HIDE_AFTER); return; }
       node.classList.remove('ui-on');
+      CS.subtitles.setLift(0);
     }
 
     function togglePlay() {
@@ -337,11 +351,32 @@
       errorBox.appendChild(CS.ui.button(CS.t('Back'), function () { CS.app.back(); }, 'primary'));
       errorBox.style.display = 'block';
       node.classList.remove('ui-on');
+      CS.subtitles.setLift(0);
       CS.nav.focusFirst(errorBox.querySelector('.focusable'));
+    }
+
+    /** The video file name at the end of a stream URL ("…/Movie.2019.1080p.WEB-DL.mkv"), or ''. */
+    function fileNameOf(url) {
+      try {
+        var path = decodeURIComponent(String(url || '').split(/[?#]/)[0]);
+        var last = path.substring(path.lastIndexOf('/') + 1);
+        return last.length > 8 && /\.(mkv|mp4|avi|m4v|webm|mov)$/i.test(last) ? last : '';
+      } catch (e) { return ''; }
+    }
+
+    var subtitlesAsked = false;
+    /** The add-ons' subtitles, once: for the playing file (its name) as soon as the stream is known. */
+    function askSubtitles(url) {
+      if (subtitlesAsked) return;
+      subtitlesAsked = true;
+      CS.api.addons.subtitles(params.type, params.videoId, fileNameOf(url)).then(function (list) {
+        if (alive) addExternal(list, CS.t('Add-on'));
+      });
     }
 
     function attach(r) {
       var url = r.url;
+      askSubtitles(url);
       var wantHls = isHls(url, r.mime);
       var nativeHls = !!video.canPlayType('application/vnd.apple.mpegurl');
       if (wantHls && !nativeHls && window.Hls && Hls.isSupported()) {
@@ -448,9 +483,8 @@
     }
     start();
 
-    CS.api.addons.subtitles(params.type, params.videoId).then(function (list) {
-      if (alive) addExternal(list, CS.t('Add-on'));
-    });
+    // No stream after a while (a slow source): ask without the file name.
+    setTimeout(function () { if (alive) askSubtitles(null); }, 20000);
 
     // ---- keys -------------------------------------------------------------------------------------------------
 
@@ -488,13 +522,14 @@
       initialFocus: function () { return started ? playBtn : loadingBack; },
       onKey: onKey,
       onBack: function () {
-        if (uiVisible() && started && !video.paused && errorBox.style.display !== 'block') { node.classList.remove('ui-on'); return true; }
+        if (uiVisible() && started && !video.paused && errorBox.style.display !== 'block') { node.classList.remove('ui-on'); CS.subtitles.setLift(0); return true; }
         return false;
       },
       onHide: function () { video.pause(); },
       destroy: function () {
         saveProgress(true);
         alive = false;
+        CS.subtitles.setLift(0);
         clearTimeout(hideTimer);
         clearTimeout(seekTimer);
         document.removeEventListener('visibilitychange', onVisibility);

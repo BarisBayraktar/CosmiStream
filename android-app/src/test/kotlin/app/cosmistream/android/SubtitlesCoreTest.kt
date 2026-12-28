@@ -110,4 +110,36 @@ class SubtitlesCoreTest {
         assertEquals("ass", SubtitlesCore.extensionFor("﻿[Script Info]\n", "https://x/a"))
         assertEquals("srt", SubtitlesCore.extensionFor("1\n00:00:01,000 --> ", "https://x/a"))
     }
+
+    @Test
+    fun ranksTheSubtitleMadeForThePlayingRelease() {
+        val playing = "The.Matrix.1999.1080p.BluRay.x264-SPARKS.mkv"
+        val web = OnlineSubtitle("1", "https://s/1", "eng", "OS", "The.Matrix.1999.720p.WEB-DL.x265-RARBG")
+        val bluray = OnlineSubtitle("2", "https://s/2", "eng", "OS", "The.Matrix.1999.1080p.BluRay.x264-SPARKS")
+        val tur = OnlineSubtitle("3", "https://s/3", "tur", "OS", "The Matrix")
+        assertEquals("2", SubtitlesCore.pickAuto(listOf(web, bluray, tur), listOf("eng"), emptyList(), playing)?.id)
+        assertEquals("3", SubtitlesCore.pickAuto(listOf(web, bluray, tur), listOf("tur", "eng"), emptyList(), playing)?.id)
+        assertEquals("1", SubtitlesCore.pickAuto(listOf(web, bluray, tur), listOf("eng"), emptyList(), null)?.id)
+        val hash = web.copy(id = "4", url = "https://s/4", hashMatch = true)
+        assertEquals("4", SubtitlesCore.pickAuto(listOf(bluray, hash), listOf("eng"), emptyList(), playing)?.id)
+        assertEquals(listOf("2", "1"), SubtitlesCore.group(listOf(web, bluray), listOf("eng"), 0, playing = playing).first().second.map { it.id })
+    }
+
+    @Test
+    fun fileNameOfAStreamUrl() {
+        assertEquals("Movie.2019.1080p.WEB-DL.mkv", SubtitlesCore.fileNameOfUrl("https://x.example/dl/abc/Movie.2019.1080p.WEB-DL.mkv?token=1"))
+        assertEquals("The Matrix (1999).mkv", SubtitlesCore.fileNameOfUrl("http://127.0.0.1:4100/tok/The%20Matrix%20%281999%29.mkv"))
+        assertNull(SubtitlesCore.fileNameOfUrl("https://x.example/hls/master.m3u8"))
+        assertNull(SubtitlesCore.fileNameOfUrl(null))
+    }
+
+    @Test
+    fun readsTheHashMatchFlag() {
+        val body = JSONObject().put("subtitles", JSONArray()
+            .put(JSONObject().put("id", "a").put("url", "https://s/a").put("lang", "eng").put("m", "h"))
+            .put(JSONObject().put("id", "b").put("url", "https://s/b").put("lang", "eng")))
+        val subs = SubtitlesCore.parseResponse(body, "OS")
+        assertTrue(subs[0].hashMatch)
+        assertFalse(subs[1].hashMatch)
+    }
 }
