@@ -10,11 +10,11 @@ CosmiStream TV is the Android TV edition of CosmiStream, a GPLv3+ privacy-first 
 
 <b>Watch</b>
 <ul>
-<li>Stremio-compatible add-ons, CloudStream repositories &amp; <code>.cs3</code> plugins, Kodi add-ons, torrents streamed while downloading, your Jellyfin server, local files and downloads</li>
+<li>Stremio-compatible add-ons, CloudStream repositories &amp; <code>.cs3</code> plugins, Kodi add-ons, torrents streamed while downloading, your Jellyfin / Emby servers, local files and downloads</li>
 <li>Official full episodes and movies from verified YouTube channels, Odysee and OK.ru videos, plus a YouTube page without a Google account</li>
-<li>Live TV, Pluto TV, M3U playlists and XMLTV guides; internet radio</li>
+<li>Live TV, Pluto TV, M3U playlists, Xtream Codes and Stalker / MAG portals, XMLTV guides and catch-up; internet radio</li>
 <li>Embedded mpv player with libVLC fallback, audio &amp; subtitle language preferences, online subtitles, skip intro/credits, Up Next, SponsorBlock, GLSL upscaling shaders and Watch Together</li>
-<li>Trakt and self-hosted trackers, 14 UI languages</li>
+<li>Trakt, AniList, MyAnimeList and self-hosted trackers, 14 UI languages</li>
 </ul>
 
 <b>Privacy &amp; Security</b>
@@ -22,4 +22,4 @@ No ads, no analytics, no Google services. TLS verification enforced, UPnP off by
 
 CosmiStream does not bundle or curate any copyrighted media; what it plays comes from the sources you add.
 
-Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Marketplace catalogs, Trakt (only if you sign in), YouTube (via NewPipeExtractor), Odysee, OK.ru, subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.
+Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, Marketplace catalogs, Trakt, AniList and MyAnimeList (only if you sign in), YouTube (via NewPipeExtractor), Odysee, OK.ru, subtitle add-ons, iptv-org / Pluto TV for Live TV, and BitTorrent peers when you stream a torrent.

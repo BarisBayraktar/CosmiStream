@@ -1,0 +1,7 @@
+- Live TV: Xtream Codes and Stalker / MAG portals; catch-up for past programmes
+- Recording: the programme on now, the next one, a duration or a schedule; Recordings list
+- AniList and MyAnimeList tracking
+- The app in 14 languages; local decimal separator
+- Streams and metadata cached: titles reopen at once, details work offline
+- Floating bottom bar, restyled billboard, subtitle preview
+- More than one Jellyfin / Emby / Silo server

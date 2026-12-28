@@ -1,0 +1,7 @@
+- Live TV: Xtream Codes and Stalker / MAG portals; catch-up for past programmes
+- AniList and MyAnimeList tracking, with QR sign-in
+- The app in 14 languages; local decimal separator
+- Streams and metadata cached: titles reopen at once, details work offline
+- Icon rail, round top-bar buttons, restyled billboard
+- Auto / Smooth / Quality rendering; no ANRs or memory kills on slow boxes
+- Subtitle appearance with a live preview; several Jellyfin / Emby / Silo servers
