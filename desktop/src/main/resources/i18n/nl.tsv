@@ -1863,3 +1863,23 @@ From torrents	Uit torrents
 Trailers	Trailers
 Miniseries	Miniserie
 Extras	Extra's
+What's new	Nieuw in deze versie
+Backup Password	Back-upwachtwoord
+Set Password…	Wachtwoord instellen…
+Backups are encrypted, automatic ones too. You need the password to restore them	Back-ups worden versleuteld, ook automatische. Je hebt het wachtwoord nodig om ze te herstellen
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Versleutel back-ups met een wachtwoord, ook automatische. Zonder wachtwoord kan iedereen met het bestand het lezen
+This backup is encrypted. Enter its password:	Deze back-up is versleuteld. Voer het wachtwoord in:
+Restore Backup	Back-up herstellen
+Wrong password, or the file is damaged	Verkeerd wachtwoord, of het bestand is beschadigd
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Een vergeten wachtwoord is niet te achterhalen: zonder kunnen versleutelde back-ups niet worden hersteld.
+New password	Nieuw wachtwoord
+Repeat password	Wachtwoord herhalen
+Remove Password	Wachtwoord verwijderen
+Use at least 8 characters.	Gebruik minstens 8 tekens.
+The passwords don't match.	De wachtwoorden komen niet overeen.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Je opgeslagen aanmeldingen en add-ons zijn versleuteld, en de sleutelhanger van het systeem gaf de sleutel niet.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Ontgrendel de sleutelhanger en probeer opnieuw, of ga voorlopig zonder verder: er gaat niets verloren.
+If the key is gone for good, choose Sign In Again to start over.	Is de sleutel voorgoed weg, kies dan Opnieuw aanmelden om opnieuw te beginnen.
+Continue	Doorgaan
+Sign In Again	Opnieuw aanmelden
+The backup is encrypted. Remember its password: the file can't be opened without it.	De back-up is versleuteld. Onthoud het wachtwoord: zonder kan het bestand niet worden geopend.

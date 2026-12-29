@@ -1202,8 +1202,8 @@ final class JellyfinClient {
   static Stored load(Path file) {
     Properties p = new Properties();
     if (Files.isRegularFile(file)) {
-      try (InputStream in = Files.newInputStream(file)) {
-        p.load(in);
+      try {
+        SecretStore.load(file, p);
       } catch (IOException | IllegalArgumentException e) {
         System.err.println("Jellyfin: couldn't read saved settings (" + e.getClass().getSimpleName() + ")");
       }
@@ -1229,8 +1229,8 @@ final class JellyfinClient {
     Properties p = new Properties();
     List<Session> out = new ArrayList<>();
     if (!Files.isRegularFile(file)) return out;
-    try (InputStream in = Files.newInputStream(file)) {
-      p.load(in);
+    try {
+      SecretStore.load(file, p);
     } catch (IOException | IllegalArgumentException e) {
       System.err.println("Jellyfin: couldn't read the saved servers (" + e.getClass().getSimpleName() + ")");
       return out;
@@ -1260,7 +1260,7 @@ final class JellyfinClient {
       p.setProperty(i + ".userName", s.userName() == null ? "" : s.userName());
       p.setProperty(i + ".serverName", s.serverName() == null ? "" : s.serverName());
     }
-    storePrivate(file, p, "CosmiStream Jellyfin / Emby / Silo servers (contain access tokens; keep private)");
+    SecretStore.store(file, p, "CosmiStream Jellyfin / Emby / Silo servers (contain access tokens; keep private)");
   }
 
   /** Writes the state with rw------- permissions (temp file + atomic move, so no world-readable window). */
@@ -1275,31 +1275,7 @@ final class JellyfinClient {
       p.setProperty("userName", s.userName() == null ? "" : s.userName());
       p.setProperty("serverName", s.serverName() == null ? "" : s.serverName());
     }
-    storePrivate(file, p, "CosmiStream Jellyfin account (contains an access token; keep private)");
-  }
-
-  /** Stores {@code p} with rw------- permissions (temp file + atomic move, so no world-readable window). */
-  static void storePrivate(Path file, Properties p, String comment) throws IOException {
-    Path dir = file.toAbsolutePath().getParent();
-    Files.createDirectories(dir);
-    Path tmp;
-    try {
-      tmp = Files.createTempFile(dir, ".jellyfin-", ".tmp",
-          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-    } catch (UnsupportedOperationException e) {
-      tmp = Files.createTempFile(dir, ".jellyfin-", ".tmp");
-    }
-    try {
-      try (OutputStream out = Files.newOutputStream(tmp)) {
-        p.store(out, comment);
-      }
-      Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      try {
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-      } catch (UnsupportedOperationException ignored) {}
-    } finally {
-      Files.deleteIfExists(tmp);
-    }
+    SecretStore.store(file, p, "CosmiStream Jellyfin account (contains an access token; keep private)");
   }
 
   static String newDeviceId() {

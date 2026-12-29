@@ -353,7 +353,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   private void fillHomeError(JPanel slot) {
     if (homeError == null) return;
     slot.add(app.rowHeader("Jellyfin", null));
-    JLabel l = new JLabel(homeError);
+    JLabel l = new JLabel(Theme.plain(homeError));
     l.setFont(Theme.font(Font.PLAIN, 13.5f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setBorder(Theme.pad(0, CosmiStream.SIDE_PAD, 0, 0));
@@ -482,6 +482,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     final boolean[] hov = {false};
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -490,7 +491,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         double ah = square ? aw : aw * 1.5;
         double ax = pad;
         double ay = pad;
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           ax -= 3; ay -= 3; aw += 6; ah += 6;
         }
         Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 20, 20);
@@ -511,7 +512,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
           a2.fillRect((int) ax, (int) (ay + ah - 5), (int) Math.round(aw * p), 5);
         }
         a2.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Double(ax + 1, ay + 1, aw - 2, ah - 2, 19, 19));
@@ -531,6 +532,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       }
     };
     card.setPreferredSize(square ? Theme.dim(168, 222) : Theme.dim(168, 304));
+    TvPop.attach(card, TvPop.POSTER, false, () -> new Rectangle(0, 0, card.getWidth(),
+        (int) ((card.getWidth() - 10) * (square ? 1.0 : 1.5)) + 8));
     wireCard(card, hov, it, onClick);
     return card;
   }
@@ -541,6 +544,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     final int artH = 180;
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -569,7 +573,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
           a2.fillRect(0, artH - 4, (int) Math.round(w * p), 4);
         }
         a2.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2f));
           g2.draw(new RoundRectangle2D.Float(1, 1, w - 2, artH - 2, 21, 21));
@@ -591,13 +595,14 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       }
     };
     card.setPreferredSize(new Dimension(Theme.s(320), artH + 54));
+    TvPop.attach(card, TvPop.WIDE, false, () -> new Rectangle(0, 0, card.getWidth(), artH));
     wireCard(card, hov, it, onClick);
     return card;
   }
 
   private void wireCard(JComponent card, boolean[] hov, JellyfinClient.Item it, Runnable onClick) {
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(it.isEpisode() && it.seriesName != null ? it.seriesName + " · " + it.name : it.name);
+    card.setToolTipText(Theme.plain(it.isEpisode() && it.seriesName != null ? it.seriesName + " · " + it.name : it.name));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -765,7 +770,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   }
 
   private static JLabel muted(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.PLAIN, 14f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -832,7 +837,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         grid.revalidate();
         grid.repaint();
       }, err -> {
-        count.setText(err);
+        count.setText(Theme.plain(err));
         count.setForeground(Theme.DANGER);
       });
     };
@@ -959,7 +964,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   }
 
   private static JLabel titleLabel(String title) {
-    JLabel t = new JLabel(title);
+    JLabel t = new JLabel(Theme.plain(title));
     t.setFont(Theme.tracked(Font.BOLD, title.length() > 16 ? 46f : 60f, -0.01f));
     t.setForeground(Theme.TEXT);
     t.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -979,7 +984,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     Theme.ScrollColumn left = new Theme.ScrollColumn();
     left.setBorder(Theme.pad(26, 4, 12, 12));
     if (item.isEpisode() && item.seriesName != null) {
-      JLabel series = new JLabel(item.seriesName.toUpperCase(Locale.ROOT));
+      JLabel series = new JLabel(Theme.plain(item.seriesName.toUpperCase(Locale.ROOT)));
       series.setFont(Theme.tracked(Font.BOLD, 13f, 0.1f));
       series.setForeground(Theme.GOLD);
       series.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1009,7 +1014,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     String rt = runtimeText(item.runtimeMs());
     if (rt != null) parts.add(rt);
     for (String part : parts) {
-      JLabel l = new JLabel(part);
+      JLabel l = new JLabel(Theme.plain(part));
       l.setFont(Theme.font(Font.BOLD, 16f));
       l.setForeground(Theme.TEXT);
       metaLine.add(l);
@@ -1185,11 +1190,11 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JPanel row = new JPanel(new BorderLayout(12, 0));
     row.setOpaque(false);
     row.setBorder(Theme.pad(6, 2, 6, 2));
-    JLabel kl = new JLabel(k);
+    JLabel kl = new JLabel(Theme.plain(k));
     kl.setFont(Theme.font(Font.PLAIN, 13f));
     kl.setForeground(Theme.TEXT_MUTED);
     kl.setPreferredSize(Theme.dim(80, 20));
-    JLabel vl = new JLabel(v == null ? "" : v);
+    JLabel vl = new JLabel(Theme.plain(v == null ? "" : v));
     vl.setFont(Theme.font(Font.BOLD, 13f));
     vl.setForeground(Theme.TEXT);
     row.add(kl, BorderLayout.WEST);
@@ -1235,7 +1240,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       header.add(chipWrap);
       header.add(Box.createVerticalStrut(6));
     } else {
-      JLabel l = new JLabel(item.seasonName != null ? item.seasonName : "Episodes");
+      JLabel l = new JLabel(Theme.plain(item.seasonName != null ? item.seasonName : "Episodes"));
       l.setFont(Theme.font(Font.BOLD, 17f));
       l.setForeground(Theme.TEXT);
       l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1307,7 +1312,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JPanel meta = new JPanel();
     meta.setOpaque(false);
     meta.setLayout(new BoxLayout(meta, BoxLayout.Y_AXIS));
-    JLabel name = new JLabel((ep.indexNumber >= 0 ? ep.indexNumber + ". " : "") + ep.name);
+    JLabel name = new JLabel(Theme.plain((ep.indexNumber >= 0 ? ep.indexNumber + ". " : "") + ep.name));
     name.setFont(Theme.font(Font.BOLD, 14.5f));
     name.setForeground(Theme.TEXT);
     List<String> bits = new ArrayList<>();
@@ -1317,10 +1322,10 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     if (progressOf(ep) > 0) {
       bits.add(PlayerOverlay.fmt(ep.userData.positionTicks() / (double) JellyfinClient.TICKS_PER_SECOND) + " watched");
     }
-    JLabel sub = new JLabel(bits.isEmpty() ? " " : String.join("  ·  ", bits));
+    JLabel sub = new JLabel(Theme.plain(bits.isEmpty() ? " " : String.join("  ·  ", bits)));
     sub.setFont(Theme.font(Font.PLAIN, 12f));
     sub.setForeground(Theme.TEXT_MUTED);
-    JLabel desc = new JLabel(ep.overview.isBlank() ? " " : ep.overview);
+    JLabel desc = new JLabel(Theme.plain(ep.overview.isBlank() ? " " : ep.overview));
     desc.setFont(Theme.font(Font.PLAIN, 12.5f));
     desc.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.3f));
     meta.add(Box.createVerticalGlue());
@@ -1394,7 +1399,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     }, err -> {
       btn.setEnabled(true);
       if (status.isDisplayable()) {
-        status.setText(err);
+        status.setText(Theme.plain(err));
         status.setForeground(Theme.DANGER);
       }
     });
@@ -1488,7 +1493,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       root.revalidate();
       root.repaint();
     }, err -> {
-      loading.setText(err);
+      loading.setText(Theme.plain(err));
       loading.setForeground(Theme.DANGER);
     });
   }
@@ -1507,12 +1512,12 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel name = new JLabel(t.name);
+    JLabel name = new JLabel(Theme.plain(t.name));
     name.setFont(Theme.font(Font.BOLD, 14f));
     name.setForeground(Theme.TEXT);
     text.add(name);
     if (!t.artists.isEmpty() && (t.albumArtist == null || !String.join(", ", t.artists).equals(t.albumArtist))) {
-      JLabel ar = new JLabel(String.join(", ", t.artists));
+      JLabel ar = new JLabel(Theme.plain(String.join(", ", t.artists)));
       ar.setFont(Theme.font(Font.PLAIN, 12f));
       ar.setForeground(Theme.TEXT_MUTED);
       text.add(ar);
@@ -1774,7 +1779,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         libs.setText(names.isEmpty() ? "No libraries shared with this user" : "Libraries: " + String.join(", ", names));
       }, err -> {
         if (libs.isDisplayable()) {
-          libs.setText(err);
+          libs.setText(Theme.plain(err));
           libs.setForeground(Theme.DANGER);
         }
       });
@@ -1853,7 +1858,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
       }, err -> {
         test.setEnabled(true);
         status.setForeground(Theme.DANGER);
-        status.setText(err);
+        status.setText(Theme.plain(err));
       });
     });
     Runnable doSignIn = () -> {
@@ -1888,7 +1893,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         signIn.setEnabled(true);
         test.setEnabled(true);
         status.setForeground(Theme.DANGER);
-        status.setText(err);
+        status.setText(Theme.plain(err));
       });
     };
     signIn.addActionListener(e -> doSignIn.run());

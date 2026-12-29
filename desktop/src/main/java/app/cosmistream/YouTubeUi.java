@@ -408,7 +408,7 @@ final class YouTubeUi {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel n = new JLabel(ch.name());
+    JLabel n = new JLabel(Theme.plain(ch.name()));
     n.setFont(Theme.font(Font.BOLD, 22f));
     n.setForeground(Theme.TEXT);
     verified(n, ch.verified(), 18);
@@ -419,7 +419,7 @@ final class YouTubeUi {
       line = (line.isEmpty() ? "" : line + "  ·  ") + (d.length() > 180 ? d.substring(0, 180) + "…" : d);
     }
     if (!line.isEmpty()) {
-      JLabel l = new JLabel(line);
+      JLabel l = new JLabel(Theme.plain(line));
       l.setFont(Theme.font(Font.PLAIN, 13f));
       l.setForeground(Theme.TEXT_MUTED);
       text.add(Box.createVerticalStrut(4));
@@ -456,7 +456,7 @@ final class YouTubeUi {
       wrap.setOpaque(false);
       JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
       bar.setOpaque(false);
-      JLabel t = new JLabel(r.title());
+      JLabel t = new JLabel(Theme.plain(r.title()));
       t.setFont(Theme.font(Font.BOLD, 20f));
       t.setForeground(Theme.TEXT);
       bar.add(t);
@@ -620,7 +620,7 @@ final class YouTubeUi {
     JPanel chRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     chRow.setOpaque(false);
     chRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel ch = new JLabel(v.channel());
+    JLabel ch = new JLabel(Theme.plain(v.channel()));
     ch.setFont(Theme.font(Font.BOLD, 16f));
     ch.setForeground(Theme.TEXT);
     verified(ch, v.verified(), 15);
@@ -852,6 +852,7 @@ final class YouTubeUi {
     double progress = h == null ? 0 : h.progress();
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -881,7 +882,7 @@ final class YouTubeUi {
           a.fillRect(0, 0, w, th);
         }
         a.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.2f));
           g2.draw(new RoundRectangle2D.Float(1.1f, 1.1f, w - 2.2f, th - 2.2f, 15, 15));
@@ -912,6 +913,7 @@ final class YouTubeUi {
         g2.dispose();
       }
     };
+    TvPop.attach(c, TvPop.WIDE, false, () -> new Rectangle(0, 0, c.getWidth(), c.getWidth() * 9 / 16));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     c.setToolTipText(v.title());
     c.addMouseListener(new MouseAdapter() {
@@ -1043,11 +1045,11 @@ final class YouTubeUi {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel t = new JLabel(title);
+    JLabel t = new JLabel(Theme.plain(title));
     t.setFont(Theme.font(Font.BOLD, 15.5f));
     t.setForeground(Theme.TEXT);
     verified(t, verifiedChannel, 14);
-    JLabel s = new JLabel(sub);
+    JLabel s = new JLabel(Theme.plain(sub));
     s.setFont(Theme.font(Font.PLAIN, 12.5f));
     s.setForeground(Theme.TEXT_MUTED);
     text.add(Box.createVerticalGlue());
@@ -1273,7 +1275,7 @@ final class YouTubeUi {
       mid.add(cap);
       mid.add(Box.createVerticalStrut(Theme.s(3)));
     }
-    JLabel tl = new JLabel(title) {
+    JLabel tl = new JLabel(Theme.plain(title)) {
       @Override public Dimension getPreferredSize() {
         Dimension d = super.getPreferredSize();
         return new Dimension(Math.min(d.width, Theme.s(380)), d.height); // long titles end in "…"

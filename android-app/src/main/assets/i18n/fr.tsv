@@ -1727,3 +1727,22 @@ From add-ons	Des modules
 From torrents	Des torrents
 Miniseries	Mini-série
 Extras	Bonus
+What's new	Nouveautés
+Later	Plus tard
+Backup Password	Mot de passe des sauvegardes
+Backups are encrypted, automatic ones too. You need the password to restore them	Les sauvegardes sont chiffrées, même automatiques. Le mot de passe est nécessaire pour les restaurer
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Chiffrer les sauvegardes avec un mot de passe, même automatiques. Sans lui, toute personne ayant le fichier peut le lire
+This backup is encrypted. Enter its password:	Cette sauvegarde est chiffrée. Saisissez son mot de passe :
+Wrong password, or the file is damaged	Mot de passe incorrect ou fichier endommagé
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Un mot de passe oublié ne peut pas être récupéré : sans lui, les sauvegardes chiffrées ne peuvent pas être restaurées.
+New password	Nouveau mot de passe
+Repeat password	Répéter le mot de passe
+Remove Password	Supprimer le mot de passe
+Use at least 8 characters.	Utilisez au moins 8 caractères.
+The passwords don't match.	Les mots de passe ne correspondent pas.
+Saving the backup…	Enregistrement de la sauvegarde…
+Opening the backup…	Ouverture de la sauvegarde…
+Restore	Restaurer
+Restore backup?	Restaurer la sauvegarde ?
+The device was off at that time	L'appareil était éteint à ce moment-là
+Stopped: Android's time limit for background work	Arrêté : limite de temps d'Android pour le travail en arrière-plan

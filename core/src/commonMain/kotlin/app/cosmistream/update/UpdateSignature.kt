@@ -54,6 +54,21 @@ object UpdateSignature {
     }.getOrDefault(false)
 
     /**
+     * Like [verify] with the release key, but on every system: Android before 13 has no Ed25519 of its own.
+     */
+    fun verifyAnywhere(sumsFile: ByteArray, signatureFile: ByteArray): Boolean = runCatching {
+        val text = String(signatureFile, Charsets.US_ASCII).trim()
+        if (text.isEmpty() || text.length > 256) return@runCatching false
+        // The raw key is the last 32 bytes of its X.509 form.
+        val key = Base64.decode(RELEASE_PUBLIC_KEY_B64).let { it.copyOfRange(it.size - 32, it.size) }
+        Ed25519.verify(key, sumsFile, Base64.decode(text))
+    }.getOrDefault(false)
+
+    /** The version a SHA256SUMS file was signed for (its line `# CosmiStream 0.7.3`, a comment to sha256sum), or null. */
+    fun signedVersion(sumsFile: ByteArray): String? =
+        Regex("^# CosmiStream v?(\\S+)\r?$", RegexOption.MULTILINE).find(String(sumsFile, Charsets.UTF_8))?.groupValues?.get(1)
+
+    /**
      * Parses sha256sum output into basename -> lowercase hex. Lines naming the same file twice
      * with different hashes make the whole file invalid (returns null).
      */

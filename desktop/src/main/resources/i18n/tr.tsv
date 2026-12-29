@@ -1854,3 +1854,22 @@ From torrents	Torrentlerden
 Trailers	Fragmanlar
 Miniseries	Mini dizi
 Extras	Ekstralar
+Backup Password	Yedekleme Parolası
+Set Password…	Parola Belirle…
+Backups are encrypted, automatic ones too. You need the password to restore them	Yedekler şifrelenir, otomatik olanlar da. Geri yüklemek için parola gerekir
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Yedekleri parolayla şifrele, otomatik olanları da. Parola yoksa dosyayı eline geçiren herkes okuyabilir
+This backup is encrypted. Enter its password:	Bu yedek şifreli. Parolasını gir:
+Restore Backup	Yedeği Geri Yükle
+Wrong password, or the file is damaged	Parola yanlış ya da dosya bozuk
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Unutulan parola kurtarılamaz: parola olmadan şifreli yedekler geri yüklenemez.
+New password	Yeni parola
+Repeat password	Parolayı tekrarla
+Remove Password	Parolayı Kaldır
+Use at least 8 characters.	En az 8 karakter kullan.
+The passwords don't match.	Parolalar eşleşmiyor.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Kayıtlı oturumların ve eklentilerin şifreli; sistem anahtarlığı anahtarı vermedi.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Anahtarlığın kilidini açıp yeniden dene ya da şimdilik onlarsız devam et: hiçbir şey kaybolmaz.
+If the key is gone for good, choose Sign In Again to start over.	Anahtar tamamen kaybolduysa baştan başlamak için Yeniden Oturum Aç'ı seç.
+Continue	Devam Et
+Sign In Again	Yeniden Oturum Aç
+The backup is encrypted. Remember its password: the file can't be opened without it.	Yedek şifreli. Parolasını unutma: parola olmadan dosya açılamaz.

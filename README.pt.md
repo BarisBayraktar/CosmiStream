@@ -114,6 +114,7 @@ tanto no Android TV quanto no PC, e Assistir juntos, sem anúncios, analytics, c
 
 - [Capturas de tela](#capturas-de-tela)
 - [Destaques](#destaques)
+- [Registo de alterações](#registo-de-alterações)
 - [Instalação](#instalação)
 - [Primeiros passos](#primeiros-passos)
 - [Guia do desktop](#guia-do-desktop)
@@ -188,6 +189,52 @@ tanto no Android TV quanto no PC, e Assistir juntos, sem anúncios, analytics, c
   No GNU/Linux, as extensões do CloudStream e do Kodi rodam em uma sandbox sem acesso à sua pasta pessoal, e as atualizações
   do desktop só são instaladas quando a assinatura do lançamento é verificada (veja [Segurança](#segurança)).
 
+## Registo de alterações
+
+As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayraktar/CosmiStream/releases) têm as notas
+completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
+atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
+
+**0.7.3**
+
+- O modo TV do desktop funciona como a aplicação Android TV: o cartão em foco destaca-se em vez de ter uma moldura
+  branca, a sua linha desliza por baixo, a página segue a linha em foco e o banner muda gradualmente para o título
+  em foco.
+- Novos pacotes para GNU/Linux em ARM64 e Windows 11 em ARM (o Windows em ARM não reproduz torrents).
+- **Novidades** na janela de atualização: novo no Android e Android TV, já não é saltado no desktop, e em
+  Definições → Sobre nas TVs Samsung / LG.
+- **As TVs Samsung / LG e o PC comunicam de forma cifrada**: o PIN é usado uma vez para emparelhar e nunca é
+  enviado. Atualize o CosmiStream em ambos e emparelhe de novo.
+- **Os inícios de sessão guardados e as chaves dos complementos estão cifrados**: com o porta-chaves do sistema no
+  desktop e com o Android Keystore nos telemóveis e no Android TV. As cópias de segurança podem ter senha.
+- Android: as gravações agendadas começam com a aplicação fechada e após um reinício, e uma interrompida continua.
+- Android: as atualizações verificam a assinatura da versão em todas as versões do Android, e a aplicação para
+  telemóvel já não pede acesso a todos os ficheiros.
+- Android / Android TV: o Início abre de imediato com as últimas listas, e os cartazes ficam no dispositivo em vez
+  de serem descarregados de novo a cada arranque e deslocamento.
+- Muitas correções de segurança e estabilidade em todas as aplicações.
+
+**0.7.2**
+
+- Desktop: o vídeo volta a aparecer dentro do leitor no modo Wayland nativo no KDE Plasma.
+- Desktop: os gestores de tarefas mostram o processo como CosmiStream em vez de java.
+
+**0.7.1**
+
+- Franquias: Star Trek, Star Wars, MCU, DC, Terra Média, Doctor Who e outras, cada uma com séries, filmes,
+  documentários, produções de fãs e conteúdos extra.
+- Conteúdos extra na página de cada título: bastidores, cenas eliminadas e erros de gravação.
+- As legendas sobem acima dos controlos do leitor, correspondem ao ficheiro em reprodução e lembram o seu atraso.
+- Mais fontes de vídeo: Internet Archive, PeerTube, BitChute e Odysee.
+
+**0.7.0**
+
+- TV em direto: Xtream Codes, portais Stalker / Ministra, catch-up e gravação (desktop, telemóveis e tablets).
+- AniList e MyAnimeList; mais de um servidor Jellyfin / Emby / Silo; as aplicações em 14 idiomas.
+- Android TV: navegação flutuante, perfis de renderização e correções de bloqueios e uso de memória em boxes
+  lentas.
+- Desktop: barra de título própria do CosmiStream e menu global; streaming de torrents em Macs Intel.
+
 ## Instalação
 
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [página de configuração e QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +251,9 @@ tanto no Android TV quanto no PC, e Assistir juntos, sem anúncios, analytics, c
     o [CosmiStream TV](#cosmistream-tv-o-app-para-android-tv) para Android TV / Google TV,
   - `CosmiStream-x86_64.AppImage` para GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, um pacote Flatpak,
+  - `CosmiStream-<version>-linux-arm64.tar.gz` para GNU/Linux em ARM64 (Java incluído),
   - `CosmiStream-<version>-windows-x86_64.msi` (instalador) e `…-windows-x86_64.zip` (portátil) para Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` para Windows 11 em ARM (sem streaming de torrents),
   - `CosmiStream-<version>-macos-arm64.dmg` para macOS em Apple Silicon e `…-macos-x86_64.dmg` para Macs Intel
     (macOS 11 ou posterior),
   - `CosmiStream-<version>-unix-portable.tar.gz` para FreeBSD, OpenBSD, NetBSD, DragonFly BSD e GNU/Hurd,

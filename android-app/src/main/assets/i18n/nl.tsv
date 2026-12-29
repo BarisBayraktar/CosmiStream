@@ -1727,3 +1727,22 @@ From add-ons	Uit add-ons
 From torrents	Uit torrents
 Miniseries	Miniserie
 Extras	Extra's
+What's new	Nieuw in deze versie
+Later	Later
+Backup Password	Back-upwachtwoord
+Backups are encrypted, automatic ones too. You need the password to restore them	Back-ups worden versleuteld, ook automatische. Je hebt het wachtwoord nodig om ze te herstellen
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Versleutel back-ups met een wachtwoord, ook automatische. Zonder wachtwoord kan iedereen met het bestand het lezen
+This backup is encrypted. Enter its password:	Deze back-up is versleuteld. Voer het wachtwoord in:
+Wrong password, or the file is damaged	Verkeerd wachtwoord, of het bestand is beschadigd
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Een vergeten wachtwoord is niet te achterhalen: zonder kunnen versleutelde back-ups niet worden hersteld.
+New password	Nieuw wachtwoord
+Repeat password	Wachtwoord herhalen
+Remove Password	Wachtwoord verwijderen
+Use at least 8 characters.	Gebruik minstens 8 tekens.
+The passwords don't match.	De wachtwoorden komen niet overeen.
+Saving the backup…	Back-up opslaan…
+Opening the backup…	Back-up openen…
+Restore	Herstellen
+Restore backup?	Back-up herstellen?
+The device was off at that time	Het apparaat stond toen uit
+Stopped: Android's time limit for background work	Gestopt: Androids tijdslimiet voor werk op de achtergrond

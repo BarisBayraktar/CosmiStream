@@ -62,6 +62,18 @@ internal object Cinemeta {
     fun topCatalog(type: String, userAgent: String): List<CinemetaMeta> =
         parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top.json", userAgent)), type)
 
+    /** The top catalog as saved within the last [maxAgeMs], without asking the network; null when there is none. */
+    fun recentTopCatalog(type: String, maxAgeMs: Long): List<CinemetaMeta>? = runCatching {
+        MetaDiskCache.recent("$BASE_URL/catalog/$type/top.json", maxAgeMs)?.let { parseMetas(JSONObject(it), type) }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** Renews the saved top catalog for the next start (an answer that isn't a catalog is not kept). */
+    fun refreshTopCatalog(type: String, userAgent: String) {
+        val url = "$BASE_URL/catalog/$type/top.json"
+        val body = getNetwork(url, userAgent, 8 * 1024 * 1024)
+        if (JSONObject(body).optJSONArray("metas")?.length() ?: 0 > 0) MetaDiskCache.put(url, body)
+    }
+
     /** GET /catalog/{type}/top/search={query}.json */
     fun search(type: String, query: String, userAgent: String): List<CinemetaMeta> {
         val q = URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")

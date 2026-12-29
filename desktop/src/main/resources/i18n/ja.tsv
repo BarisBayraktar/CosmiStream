@@ -1936,3 +1936,23 @@ From add-ons	アドオンから
 From torrents	トレントから
 Miniseries	ミニシリーズ
 Extras	特典
+What's new	新機能
+Backup Password	バックアップのパスワード
+Set Password…	パスワードを設定…
+Backups are encrypted, automatic ones too. You need the password to restore them	自動のものを含め、バックアップは暗号化されます。復元にはパスワードが必要です
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	自動のものを含め、バックアップをパスワードで暗号化します。設定しないと、ファイルを持つ人は誰でも読めます
+This backup is encrypted. Enter its password:	このバックアップは暗号化されています。パスワードを入力してください:
+Restore Backup	バックアップを復元
+Wrong password, or the file is damaged	パスワードが違うか、ファイルが壊れています
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	忘れたパスワードは取り戻せません。パスワードがないと、暗号化されたバックアップは復元できません。
+New password	新しいパスワード
+Repeat password	パスワードを再入力
+Remove Password	パスワードを削除
+Use at least 8 characters.	8文字以上にしてください。
+The passwords don't match.	パスワードが一致しません。
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	保存されたログイン情報とアドオンは暗号化されていますが、システムのキーチェーンから鍵を取得できませんでした。
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	キーチェーンのロックを解除してもう一度試すか、今はこのまま続けてください。何も失われません。
+If the key is gone for good, choose Sign In Again to start over.	鍵が完全に失われた場合は、「もう一度ログイン」を選んでやり直してください。
+Continue	続ける
+Sign In Again	もう一度ログイン
+The backup is encrypted. Remember its password: the file can't be opened without it.	バックアップは暗号化されています。パスワードを忘れないでください。パスワードがないとファイルを開けません。

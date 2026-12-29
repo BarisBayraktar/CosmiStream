@@ -677,6 +677,8 @@ internal object AppI18n {
             "Unwatched" to "İzlenmedi",
             "Update available" to "Güncelleme mevcut",
             "Update" to "Güncelle",
+            "What's new" to "Yenilikler",
+            "Later" to "Sonra",
             "Updating CosmiStream" to "CosmiStream Güncelleniyor",
             "Connecting to CodeFloe Releases…" to "CodeFloe sürümlerine bağlanılıyor…",
             "Selecting matching ABI package" to "Uygun ABI paketi seçiliyor",

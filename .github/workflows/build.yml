@@ -33,11 +33,14 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
         run: |
-          # Without the secret the release APKs are signed with the runner's debug key.
+          # Without the secret, test builds are signed with the runner's debug key; a release stops here.
           if [ -n "$KEYSTORE_B64" ]; then
             # Strip whitespace/line breaks a copy-paste may add; anything else invalid still fails here.
             printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "COSMISTREAM_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+            echo "::error::COSMISTREAM_KEYSTORE_B64 is not configured; refusing to release debug-signed APKs" >&2
+            exit 1
           fi
       - name: Run core tests and build Android release APKs (R8)
         env:
@@ -141,8 +144,22 @@ jobs:
           ls -la dist/windows-bin
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: CosmiStream-windows-bin
+          name: CosmiStream-windows-bin-x86_64
           path: dist/windows-bin/*
+      - name: Fetch the Vulkan loader for the Windows ARM64 build
+        env:
+          VK_PKG: mingw-w64-clang-aarch64-vulkan-loader-1.4.317-2-any.pkg.tar.zst
+          VK_SHA256: f5a75ecfc8f76e469b647f98f31fc3d7ac72e0796d06b96f0a6d4fe98b408d78
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$VK_PKG" "https://repo.msys2.org/mingw/clangarm64/$VK_PKG"
+          echo "$VK_SHA256  $RUNNER_TEMP/$VK_PKG" | sha256sum -c -
+          mkdir -p dist/windows-bin-arm64
+          tar --zstd -xOf "$RUNNER_TEMP/$VK_PKG" clangarm64/bin/vulkan-1.dll > dist/windows-bin-arm64/vulkan-1.dll
+          tar --zstd -xOf "$RUNNER_TEMP/$VK_PKG" clangarm64/share/licenses/vulkan-loader/LICENSE > dist/windows-bin-arm64/vulkan-1.LICENSE.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-windows-bin-arm64
+          path: dist/windows-bin-arm64/*
       - name: Build AppImage (FUSE3 static runtime)
         env:
           # Pinned releases, verified by SHA-256 (matches the digests GitHub publishes for these assets).
@@ -306,14 +323,12 @@ jobs:
             desktop/lib/libtorrent4j-hurd-*.jar
           if-no-files-found: ignore
 
-  windows:
-    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+  linux-arm64:
+    # GNU/Linux on ARM64 (Raspberry Pi 4 / 5, Asahi, ARM laptops): the portable layout with its own Java.
     if: github.server_url == 'https://github.com'
     needs: [linux]
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+    runs-on: ubuntu-22.04-arm # the oldest ARM64 image: the torrent native then needs only glibc 2.35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
@@ -324,34 +339,141 @@ jobs:
         with:
           name: CosmiStream-desktop-jars
           path: dist/desktop-jars
+      # Upstream libtorrent4j has GNU/Linux natives for x86_64 and 32-bit ARM only: build the same tag for ARM64.
+      - name: Restore the ARM64 libtorrent4j native
+        id: lt4j-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: natives-out/linux-arm64/libtorrent4j.so
+          key: lt4j-2.1.0-35-linux-arm64-${{ hashFiles('packaging/natives/build-libtorrent4j.sh', 'packaging/natives/smoke/**') }}
+      - name: Build the ARM64 libtorrent4j native
+        if: steps.lt4j-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ libssl-dev zlib1g-dev
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/boost.tar.bz2" "https://archives.boost.io/release/1.87.0/source/boost_1_87_0.tar.bz2"
+          echo "af57be25cb4c4f4b413ed692fe378affb4352ea50fbe294a11ef548f4d527d89  $RUNNER_TEMP/boost.tar.bz2" | sha256sum -c -
+          tar -xjf "$RUNNER_TEMP/boost.tar.bz2" -C "$RUNNER_TEMP" boost_1_87_0/boost
+          BOOST_ROOT="$RUNNER_TEMP/boost_1_87_0" WORK="$RUNNER_TEMP/natives-work" OUT="$PWD/natives-out/linux-arm64" \
+            API_JAR="$PWD/desktop/lib/libtorrent4j-2.1.0-35.jar" JAVA=java \
+            sh packaging/natives/build-libtorrent4j.sh linux-arm64
+      - name: Build the ARM64 package
+        run: |
+          python3 -I packaging/natives/make-jar.py natives-out/linux-arm64/libtorrent4j.so arm64 \
+            "$RUNNER_TEMP/libtorrent4j-linux-arm64-2.1.0-35.jar"
+          jlink \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
+            --strip-debug --no-man-pages --no-header-files --compress=2 --output "$RUNNER_TEMP/jre"
+          JRE="$RUNNER_TEMP/jre" LT4J_JAR="$RUNNER_TEMP/libtorrent4j-linux-arm64-2.1.0-35.jar" packaging/build-portable.sh
+      - name: Check that the app starts and torrents load
+        timeout-minutes: 10
+        run: |
+          set -u
+          sudo apt-get install -y xvfb libxrender1 libxtst6 libxi6 libfreetype6 fontconfig >/dev/null
+          mkdir -p "$RUNNER_TEMP/app" && tar -xzf dist/*-linux-arm64.tar.gz -C "$RUNNER_TEMP/app"
+          app="$(ls -d "$RUNNER_TEMP"/app/*)"
+          file -L "$app/jre/bin/CosmiStream" | grep -q aarch64
+          code=0; xvfb-run -a timeout 30 "$app/bin/cosmistream" > app.log 2>&1 || code=$?
+          tail -n 30 app.log
+          [ "$code" = 124 ] || { echo "::error::CosmiStream exited early ($code)"; exit 1; }
+          code=0; timeout 20 "$app/jre/bin/java" -cp "$app/lib/*" app.cosmistream.TorrentStreamer \
+            'magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny' > torrent.log 2>&1 || code=$?
+          head -n 30 torrent.log
+          grep -q '^available=true' torrent.log || { echo "::error::no ARM64 libtorrent4j native in the app"; exit 1; }
+          if grep -Eq 'UnsatisfiedLinkError|Exception in thread|isn.t available' torrent.log; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-Linux-arm64
+          path: dist/*-linux-arm64.tar.gz
+
+  windows:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
+    needs: [linux]
+    strategy:
+      fail-fast: false # an ARM64 failure never holds back the x86_64 build
+      matrix:
+        include:
+          - { arch: x86_64, runner: windows-latest, jdk: temurin }
+          - { arch: arm64, runner: windows-11-arm, jdk: microsoft } # Temurin has no Java 17 for Windows ARM64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: ${{ matrix.jdk }}
+          java-version: '17'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: CosmiStream-windows-bin
+          name: CosmiStream-desktop-jars
+          path: dist/desktop-jars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-windows-bin-${{ matrix.arch }}
           path: dist/windows-bin
       # Pinned mpv, yt-dlp and libtorrent4j (Windows native) downloads, SHA-256 checked by the script.
       - name: Build the Windows installer (.msi) and portable zip
-        run: packaging/build-jpackage.sh windows
+        run: |
+          command -v 7z >/dev/null || export PATH="$PATH:/c/Program Files/7-Zip"
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            # The ARM64 image has no WiX toolset (jpackage needs it for the .msi).
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/wix.zip" https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
+            echo "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31  $RUNNER_TEMP/wix.zip" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/wix"
+            7z x -y -o"$RUNNER_TEMP/wix" "$RUNNER_TEMP/wix.zip" >/dev/null
+            export PATH="$(cygpath -u "$RUNNER_TEMP")/wix:$PATH"
+          fi
+          packaging/build-jpackage.sh windows
+          test -f dist/*-windows-${{ matrix.arch }}.zip
+      # ARM64 is new: the bundled mpv and yt-dlp must run, the app must stay up, and the installer must install
+      # (else only the zip is released).
+      - name: Check that the ARM64 app starts and installs
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $zip = Get-ChildItem dist/*-windows-arm64.zip
+          Expand-Archive $zip "$env:RUNNER_TEMP/app"
+          $root = "$env:RUNNER_TEMP/app/CosmiStream"
+          # mpv.exe is a GUI program: only Start-Process -Wait gives its exit code.
+          $m = Start-Process "$root/app/bin/mpv.exe" -ArgumentList '--version' -Wait -PassThru
+          if ($m.ExitCode -ne 0) { throw "mpv.exe doesn't run: $($m.ExitCode)" }
+          & "$root/app/bin/yt-dlp.exe" --version; if ($LASTEXITCODE -ne 0) { throw "yt-dlp.exe doesn't run: $LASTEXITCODE" }
+          $p = Start-Process "$root/CosmiStream.exe" -PassThru
+          Start-Sleep 30
+          if ($p.HasExited) { throw "CosmiStream exited early: $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Get-Process CosmiStream -ErrorAction SilentlyContinue | Stop-Process -Force
+          $msi = Get-ChildItem dist/*-windows-arm64.msi -ErrorAction SilentlyContinue
+          if ($msi) {
+            $i = Start-Process msiexec.exe -ArgumentList '/i', "`"$($msi.FullName)`"", '/qn', '/norestart' -Wait -PassThru
+            if ($i.ExitCode -ne 0) {
+              Write-Output "::warning::The ARM64 installer failed ($($i.ExitCode)); releasing the zip only"
+              Remove-Item $msi
+            }
+          }
+          exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: CosmiStream-Windows
+          name: CosmiStream-Windows-${{ matrix.arch }}
           path: |
-            dist/*-windows-x86_64.zip
-            dist/*-windows-x86_64.msi
+            dist/*-windows-${{ matrix.arch }}.zip
+            dist/*-windows-${{ matrix.arch }}.msi
 
   macos:
-    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow. A line
-    # "[skip macos]" in the commit message leaves the macOS builds out of that commit's runs (the release goes out
-    # without .dmg files; the line itself is kept out of the release notes).
-    if: github.server_url == 'https://github.com' && !contains(github.event.head_commit.message, '[skip macos]')
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
     needs: [linux]
     strategy:
       fail-fast: false # an Intel failure never holds back the Apple Silicon .dmg (and vice versa)
+      # arm64 on macos-latest (Apple Silicon; pinned labels like macos-14 are retired over time) and x86_64 on
+      # macos-15-intel (GitHub's last Intel image, available until August 2027). A line "[skip macos intel]" in the
+      # commit message builds only the Apple Silicon one (the line is kept out of the release notes).
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-latest # Apple Silicon; pinned labels like macos-14 are retired over time
-          - arch: x86_64
-            runner: macos-15-intel # GitHub's last Intel image (available until August 2027)
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[skip macos intel]') && '[{"arch":"arm64","runner":"macos-latest"}]' || '[{"arch":"arm64","runner":"macos-latest"},{"arch":"x86_64","runner":"macos-15-intel"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -494,7 +616,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
       && needs.apk.result == 'success' && needs.linux.result == 'success' && needs.notifier.result == 'success' }}
-    needs: [apk, linux, notifier, windows, macos, tv, natives, portable]
+    needs: [apk, linux, linux-arm64, notifier, windows, macos, tv, natives, portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -523,12 +645,14 @@ jobs:
           # makes ls fail); the optional platform packages are included when their jobs built them.
           ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar > "$RUNNER_TEMP/required.txt"
           shopt -s nullglob
-          optional=(*-windows-x86_64.zip *-windows-x86_64.msi *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
+          optional=(*-linux-arm64.tar.gz *-windows-x86_64.zip *-windows-x86_64.msi *-windows-arm64.zip *-windows-arm64.msi *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
             libtorrent4j-freebsd-*.jar libtorrent4j-hurd-*.jar)
           shopt -u nullglob
           { cat "$RUNNER_TEMP/required.txt"; printf '%s\n' "${optional[@]}"; } | grep -v '^$' | LC_ALL=C sort \
             > "$RUNNER_TEMP/released.txt"
-          tr '\n' '\0' < "$RUNNER_TEMP/released.txt" | xargs -0 sha256sum -- > SHA256SUMS
+          # The first line binds the files to this version (sha256sum skips comments; the apps insist on it).
+          printf '# CosmiStream %s\n' "${GITHUB_REF_NAME#v}" > SHA256SUMS
+          tr '\n' '\0' < "$RUNNER_TEMP/released.txt" | xargs -0 sha256sum -- >> SHA256SUMS
           openssl pkeyutl -sign -inkey "$key" -rawin -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
           rm -f "$key"
           cat SHA256SUMS
@@ -543,6 +667,7 @@ jobs:
           test "$(stat -c %s "$RUNNER_TEMP/SHA256SUMS.sig.bin")" = 64
           openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update-public.pem" -rawin \
             -in SHA256SUMS -sigfile "$RUNNER_TEMP/SHA256SUMS.sig.bin"
+          grep -qxF "# CosmiStream ${GITHUB_REF_NAME#v}" SHA256SUMS
           sha256sum --strict -c SHA256SUMS
       # Pinned: v3.1.0's new replace-and-verify upload path failed v0.2.0 twice with "Not Found - update a release
       # asset" after uploading part of the assets; v3.0.6 uploaded every earlier release.
@@ -553,7 +678,7 @@ jobs:
           path: src
       - name: Write the release notes
         run: |
-          git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):|^\[skip macos\]$' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
+          git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):|^\[skip macos intel\]$' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
           cat release-notes.md
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
@@ -562,8 +687,11 @@ jobs:
             artifacts/*.apk
             artifacts/*.AppImage
             artifacts/*.flatpak
+            artifacts/*-linux-arm64.tar.gz
             artifacts/*-windows-x86_64.zip
             artifacts/*-windows-x86_64.msi
+            artifacts/*-windows-arm64.zip
+            artifacts/*-windows-arm64.msi
             artifacts/*-macos-arm64.dmg
             artifacts/*-macos-x86_64.dmg
             artifacts/*portable.tar.gz
@@ -619,8 +747,11 @@ jobs:
           src/packaging/forgejo-release.sh link "$TAG" "$GITHUB_DL_BASE/$TAG" \
             artifacts/*universal*.apk \
             artifacts/*x86*.apk \
+            artifacts/*-linux-arm64.tar.gz \
             artifacts/*-windows-x86_64.zip \
             artifacts/*-windows-x86_64.msi \
+            artifacts/*-windows-arm64.zip \
+            artifacts/*-windows-arm64.msi \
             artifacts/*-macos-arm64.dmg \
             artifacts/*-macos-x86_64.dmg \
             artifacts/*portable.tar.gz \
@@ -632,5 +763,5 @@ jobs:
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
           # EXTERNAL_ASSET_REGEX converts even the kept releases: never the ARM APKs (phone or CosmiStream TV), which
           # Obtainium and the F-Droid repo download from CodeFloe; the x86 TV APKs match "x86" and stay links.
-          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-windows-x86_64\.(zip|msi)|-macos-(arm64|x86_64)\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-linux-arm64\.tar\.gz|-windows-(x86_64|arm64)\.(zip|msi)|-macos-(arm64|x86_64)\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3

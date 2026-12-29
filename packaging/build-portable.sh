@@ -9,18 +9,30 @@
 # distributions on GNU/Linux-libre (Trisquel, Parabola, PureOS…) and GNU/Hurd: the launcher starts the FSDG edition
 # (see desktop/src/main/java/app/cosmistream/Libre.java). GNU Guix users build it from source with guix.scm instead.
 #
+# JRE=<jlink image> LT4J_JAR=<native jar> builds the GNU/Linux ARM64 package instead
+# (dist/CosmiStream-<version>-linux-arm64.tar.gz): the same layout with its own Java in jre/ and the ARM64 torrent
+# native. It is a tarball and not CosmiStream-arm64.AppImage because CosmiStream up to 0.7.2 updates to the first
+# *.AppImage / *.flatpak of a release whatever its CPU: an ARM one would replace x86_64 installs.
+#
 # Input: dist/desktop-jars/ (cosmistream-desktop.jar, core jar), desktop/lib/*.jar.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 LIBRE="${LIBRE:-0}"
+JRE="${JRE:-}"
 if [ "$LIBRE" = 1 ]; then NAME="CosmiStream-Libre-$VERSION"; else NAME="CosmiStream-$VERSION"; fi
 WORK="$ROOT/build/portable/$NAME"
 rm -rf "$ROOT/build/portable"
 mkdir -p "$WORK/lib" "$WORK/bin" "$WORK/share/applications" "$WORK/share/icons/hicolor/512x512/apps"
 
 cp "$ROOT"/dist/desktop-jars/*.jar "$WORK/lib/"
-for jar in "$ROOT"/desktop/lib/*.jar; do cp "$jar" "$WORK/lib/"; done
+if [ -n "$JRE" ]; then
+  cp "$ROOT/desktop/lib/libtorrent4j-2.1.0-35.jar" "${LT4J_JAR:?set LT4J_JAR}" "$WORK/lib/"
+  cp -R "$JRE" "$WORK/jre"
+  ln -sf java "$WORK/jre/bin/CosmiStream" # the process shows up as CosmiStream in task managers
+else
+  for jar in "$ROOT"/desktop/lib/*.jar; do cp "$jar" "$WORK/lib/"; done
+fi
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream.png" "$WORK/share/icons/hicolor/512x512/apps/"
 cp "$ROOT/LICENSE" "$WORK/"
 # The CosmiStream web app (the Samsung / LG TV app, which also runs in a desktop browser): used where no Java 17 runtime
@@ -40,6 +52,7 @@ HERE="$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd)"
 
 JAVA_BIN=""
 for cand in \
+  "$HERE/jre/bin/CosmiStream" \
   "${JAVA_HOME:-}/bin/java" \
   /usr/local/openjdk21/bin/java /usr/local/openjdk17/bin/java /usr/local/openjdk25/bin/java \
   /usr/local/jdk-21/bin/java /usr/local/jdk-17/bin/java \
@@ -113,6 +126,7 @@ DEST="$PREFIX/lib/cosmistream"
 rm -rf "$DEST"
 mkdir -p "$DEST" "$PREFIX/bin" "$PREFIX/share/applications" "$PREFIX/share/icons/hicolor/512x512/apps"
 cp -R "$HERE/lib" "$HERE/bin" "$HERE/LICENSE" "$DEST/"
+if [ -d "$HERE/jre" ]; then cp -R "$HERE/jre" "$DEST/"; fi
 ln -sf "$DEST/bin/cosmistream" "$PREFIX/bin/cosmistream"
 cp "$HERE/share/applications/app.cosmistream.CosmiStream.desktop" "$PREFIX/share/applications/"
 cp "$HERE/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png" "$PREFIX/share/icons/hicolor/512x512/apps/"
@@ -155,6 +169,20 @@ Everything here is free software: CosmiStream (GPL-3.0-or-later), libtorrent4j (
 Source code: https://codefloe.com/BarisBayraktar/CosmiStream and https://github.com/aldenml/libtorrent4j
 TXT
   OUTFILE="$ROOT/dist/$NAME-portable.tar.gz"
+elif [ -n "$JRE" ]; then
+  cat > "$WORK/README.txt" <<'TXT'
+CosmiStream for GNU/Linux on ARM64 (aarch64). Java is included; install mpv from your package manager:
+  Debian / Ubuntu / Raspberry Pi OS:  sudo apt install mpv
+  Fedora / Asahi:                     sudo dnf install mpv
+  Arch Linux ARM:                     sudo pacman -S mpv
+
+Run without installing:  ./bin/cosmistream
+Install for your user:   ./install.sh              (into ~/.local)
+Install for everyone:    PREFIX=/usr/local ./install.sh   (as root)
+
+Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later).
+TXT
+  OUTFILE="$ROOT/dist/$NAME-linux-arm64.tar.gz"
 else
   OUTFILE="$ROOT/dist/$NAME-unix-portable.tar.gz"
 fi

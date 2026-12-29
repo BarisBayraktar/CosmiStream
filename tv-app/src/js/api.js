@@ -150,7 +150,7 @@
 
   // ---- CosmiStream desktop on the LAN -----------------------------------------------------------------------
 
-  var server = { base: '', info: null, connecting: null, listeners: [], pinListeners: [], needsPin: false };
+  var server = { base: '', info: null, connecting: null, listeners: [], pinListeners: [], needsPin: false, pin: '', pairing: null, epoch: '' };
 
   /** "192.168.1.20" / "192.168.1.20:11475" / "http://pc:11475/" -> "http://192.168.1.20:11475". */
   function normalizeServer(raw) {
@@ -172,6 +172,7 @@
   async function probe(base) {
     var info = await CS.fetchJson(base + '/api/info', 4000);
     if (!info || info.app !== 'CosmiStream') throw new Error(CS.t('Not a CosmiStream server'));
+    if (info.pairing !== 1) throw new Error(CS.t('Update CosmiStream on your PC: this TV app needs 0.7.3 or newer'));
     return info;
   }
 
@@ -193,9 +194,14 @@
           var info = await probe(tries[i]);
           server.base = tries[i];
           server.info = info;
-          server.needsPin = false;
+          server.epoch = info.epoch || '';
           CS.store.setSetting('lastServerHost', hostOf(tries[i]));
           if (raw) CS.store.setSetting('server', tries[i].replace(/^http:\/\//, ''));
+          // A PIN from an app version that sent it with every request: pair with it once, then forget it.
+          if (!server.pin && !paired()) server.pin = CS.store.settings().serverPin || '';
+          CS.store.setSetting('serverPin', '');
+          server.needsPin = !paired();
+          if (server.pin) { try { await pair(); } catch (e) { if (!e.needsPin) throw e; } }
           notify();
           return info;
         } catch (e) {
@@ -220,6 +226,8 @@
     CS.store.setSetting('server', '');
     CS.store.setSetting('lastServerHost', '');
     CS.store.setSetting('serverPin', '');
+    CS.store.setSetting('serverKey', '');
+    server.pin = '';
     server.needsPin = false;
     notify();
   }
@@ -237,31 +245,100 @@
     return e;
   }
 
-  /** GET a server API path with the pairing PIN; maps 401 to a PIN error and {"error"} bodies to messages. */
-  async function serverGet(pathAndQuery, timeoutMs) {
-    if (!server.info) throw new Error(CS.t('Needs CosmiStream on your network'));
-    var pin = CS.store.settings().serverPin || '';
-    var headers = {};
-    if (pin) headers['X-CosmiStream-Pin'] = pin;
-    var res = await CS.withTimeout(fetch(server.base + pathAndQuery, { credentials: 'omit', headers: headers }),
-      timeoutMs || 15000, CS.t('CosmiStream'));
-    var body = null;
-    try { body = await res.json(); } catch (e) { body = null; }
-    if (res.status === 401) {
-      server.needsPin = true;
-      notify();
-      var err = pinError(body && body.error ? body.error : null);
-      server.pinListeners.forEach(function (fn) { try { fn(err); } catch (x) { /* ignore */ } });
-      throw err;
+  // Pairing and messages: see crypto.js. The PIN is used once and never sent; the key it leads to stays on this TV.
+
+  function paired() { return /^[A-Za-z0-9+\/]{43}=$/.test(CS.store.settings().serverKey || ''); }
+
+  /** This TV's random id for the PC's list of paired TVs. */
+  function deviceId() {
+    var id = CS.store.settings().deviceId;
+    if (!/^[0-9a-f]{32}$/.test(id || '')) {
+      id = Array.prototype.map.call(CS.crypto.random(16), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      CS.store.setSetting('deviceId', id);
     }
-    if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
-    server.needsPin = false;
-    return body;
+    return id;
   }
 
+  /** POST JSON as text/plain (no CORS preflight) -> {status, body}. */
+  async function post(path, body, timeoutMs) {
+    var res = await CS.withTimeout(fetch(server.base + path, { method: 'POST', credentials: 'omit',
+      headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }), timeoutMs || 15000, CS.t('CosmiStream'));
+    var j = null;
+    try { j = await res.json(); } catch (e) { j = null; }
+    return { status: res.status, body: j || {} };
+  }
+
+  async function pairStep(body) {
+    var r = await post('/api/pair', body);
+    if (r.status !== 200) throw r.status === 401 ? pinError(r.body.error) : new Error(r.body.error || 'HTTP ' + r.status);
+    return r.body;
+  }
+
+  /** Turns the PIN into this TV's key with the PC (CPace). One attempt per PIN entered. */
+  function pair() {
+    if (server.pairing) return server.pairing;
+    var C = CS.crypto, pin = server.pin, device = deviceId();
+    server.pin = '';
+    server.pairing = (async function () {
+      var id = C.utf8(device), pc = C.utf8('pc');
+      var sa = C.random(16);
+      var one = await pairStep({ step: 1, device: device, nonce: C.toBase64(sa) });
+      var sid = C.cat(sa, C.fromBase64(one.nonce));
+      var g = C.generator(C.utf8(pin), C.lvCat(C.utf8('CosmiStream TV pairing 1'), id), sid);
+      var y = C.random(32), ya = C.x25519(y, g);
+      var two = await pairStep({ step: 2, session: one.session, point: C.toBase64(ya) });
+      var yb = C.fromBase64(two.point);
+      var isk = C.sharedKey(sid, C.x25519(y, yb), ya, id, yb, pc);
+      var three = await pairStep({ step: 3, session: one.session, proof: C.toBase64(C.hmac(isk, C.utf8('tv proof'))) });
+      if (!C.equal(C.fromBase64(three.proof || ''), C.hmac(isk, C.utf8('pc proof')))) throw pinError();
+      CS.store.setSetting('serverKey', C.toBase64(C.hmac(isk, C.utf8('key')).subarray(0, 32)));
+      server.needsPin = false;
+      notify();
+    })();
+    var done = function () { server.pairing = null; };
+    server.pairing.then(done, done);
+    return server.pairing;
+  }
+
+  function askForPin(message) {
+    server.needsPin = true;
+    notify();
+    var err = pinError(message);
+    server.pinListeners.forEach(function (fn) { try { fn(err); } catch (x) { /* ignore */ } });
+    return err;
+  }
+
+  /** Asks the PC for an API path, sealed both ways; an unpaired TV gets a PIN error and {"error"} bodies become messages. */
+  async function serverGet(pathAndQuery, timeoutMs) {
+    if (!server.info) throw new Error(CS.t('Needs CosmiStream on your network'));
+    if (server.pairing || server.pin) {
+      try { await pair(); } catch (e) { throw e.needsPin ? askForPin(e.message) : e; }
+    }
+    if (!paired()) throw askForPin();
+    var C = CS.crypto, key = C.fromBase64(CS.store.settings().serverKey), device = deviceId();
+    for (var attempt = 0; ; attempt++) {
+      var salt = C.random(24), about = C.utf8(device + ' ' + server.epoch);
+      var r = await post('/api/x', { device: device, epoch: server.epoch, salt: C.toBase64(salt),
+        data: C.toBase64(C.seal(key, 'request', salt, about, C.utf8(JSON.stringify({ path: pathAndQuery })))) }, timeoutMs);
+      if (r.status === 409 && r.body.epoch && attempt < 2) { server.epoch = String(r.body.epoch); continue; } // the PC restarted
+      // Not proof that the key is gone (anyone on the network could answer this): it stays until a new pairing.
+      if (r.status === 401) throw askForPin(r.body.error);
+      if (r.status !== 200) throw new Error(r.body.error || 'HTTP ' + r.status);
+      var answerSalt = C.fromBase64(r.body.salt);
+      var j = JSON.parse(C.text(C.open(key, 'answer', C.cat(salt, answerSalt), about, C.fromBase64(r.body.data))));
+      if (j.status < 200 || j.status > 299) {
+        var failure = new Error((j.body && j.body.error) || ('HTTP ' + j.status));
+        failure.gone = !!(j.body && j.body.gone);
+        throw failure;
+      }
+      server.needsPin = false;
+      return j.body;
+    }
+  }
+
+  /** Keeps a newly entered PIN for the pairing that the next request (or connect) does. */
   function setPin(pin) {
-    CS.store.setSetting('serverPin', String(pin || '').replace(/\D/g, ''));
-    server.needsPin = false;
+    server.pin = String(pin || '').replace(/\D/g, '');
     notify();
   }
 
@@ -421,9 +498,8 @@
       web: serverWeb,
       relay: serverRelay,
       setPin: setPin,
-      pin: function () { return CS.store.settings().serverPin || ''; },
-      /** True when the server wants a PIN and none is saved, or the saved one was refused. */
-      needsPin: function () { return !!server.info && (server.needsPin || (!!server.info.token && !CS.store.settings().serverPin)); },
+      /** True when this TV isn't paired with the PC, or the PC no longer knows it. */
+      needsPin: function () { return !!server.info && (server.needsPin || !paired()); },
       onPinNeeded: function (fn) { server.pinListeners.push(fn); }
     }
   };

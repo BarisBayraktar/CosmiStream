@@ -114,6 +114,7 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 
 - [截图](#截图)
 - [亮点](#亮点)
+- [更新日志](#更新日志)
 - [安装](#安装)
 - [快速上手](#快速上手)
 - [桌面端指南](#桌面端指南)
@@ -188,6 +189,41 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
   在 GNU/Linux 上，CloudStream 和 Kodi 附加组件在无法访问你主目录的沙盒中运行，桌面端
   更新只有在发布签名验证通过后才会安装（参见[安全](#安全)）。
 
+## 更新日志
+
+以下是最新版本；完整说明见[所有版本](https://codefloe.com/BarisBayraktar/CosmiStream/releases)。桌面版、Android 和 Android TV 应用在安装更新之前会显示**新功能**，列出自您当前版本以来每个版本的说明（最多最近 10 个）。
+
+**0.7.3**
+
+- 桌面版电视模式与 Android TV 应用一致：获得焦点的卡片会弹出，而不再显示白色边框；所在行在其下方滑动，页面跟随焦点所在行，横幅渐变切换到焦点作品。
+- 新增适用于 ARM64 GNU/Linux 和 ARM 版 Windows 11 的安装包（ARM 版 Windows 无法播放种子）。
+- 更新对话框中的**新功能**：Android 和 Android TV 首次加入，桌面版不再跳过，三星 / LG 电视上位于“设置”→“关于”。
+- **三星 / LG 电视与电脑之间的通信已加密**：PIN 只在配对时使用一次，且从不发送。请在两端更新 CosmiStream，然后重新配对。
+- **保存的登录信息和插件密钥已加密**：桌面版使用系统钥匙串，手机和 Android TV 使用 Android Keystore。备份可以设置密码。
+- Android：应用关闭时和重启后，预约录制也会开始，中断的录制会继续。
+- Android：在所有 Android 版本上更新时都会验证发布签名，手机应用不再请求访问所有文件。
+- Android / Android TV：首页会立即以上次的列表打开，海报保存在设备上，不再在每次启动和滚动时重新下载。
+- 所有应用中的多项安全与稳定性修复。
+
+**0.7.2**
+
+- 桌面版：在 KDE Plasma 的原生 Wayland 模式下，视频重新显示在播放器内。
+- 桌面版：任务管理器中的进程名显示为 CosmiStream，而不是 java。
+
+**0.7.1**
+
+- 系列作品：Star Trek、Star Wars、MCU、DC、中土世界、Doctor Who 等，每个系列都有剧集、电影、纪录片、粉丝作品和花絮。
+- 每个作品页面都有花絮：幕后、删减片段和 NG 镜头。
+- 字幕会移到播放器控件上方，与正在播放的文件匹配，并记住延迟设置。
+- 更多视频来源：Internet Archive、PeerTube、BitChute 和 Odysee。
+
+**0.7.0**
+
+- 电视直播：Xtream Codes、Stalker / Ministra 门户、回看和录制（桌面版、手机和平板）。
+- 支持 AniList 和 MyAnimeList；支持多个 Jellyfin / Emby / Silo 服务器；应用提供 14 种语言。
+- Android TV：悬浮导航、渲染配置，并修复了低速盒子上的卡死和内存占用问题。
+- 桌面版：CosmiStream 自有标题栏和全局菜单；Intel Mac 支持种子流式播放。
+
 ## 安装
 
 - **Barış 的 F-Droid 仓库（F-Droid / Droid-ify / Neo Store）：** [设置页面与二维码](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +240,9 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
     即适用于 Android TV / Google TV 的 [CosmiStream TV](#cosmistream-tvandroid-tv-应用)，
   - 适用于 GNU/Linux 的 `CosmiStream-x86_64.AppImage`，
   - `CosmiStream-x86_64.flatpak`，一个 Flatpak 包，
+  - 适用于 ARM64 GNU/Linux 的 `CosmiStream-<version>-linux-arm64.tar.gz`（内含 Java），
   - 适用于 Windows 10/11 的 `CosmiStream-<version>-windows-x86_64.msi`（安装程序）和 `…-windows-x86_64.zip`（便携版），
+  - 适用于 ARM 版 Windows 11 的 `CosmiStream-<version>-windows-arm64.msi` / `.zip`（不支持种子流式播放），
   - 适用于 Apple Silicon Mac 的 `CosmiStream-<version>-macos-arm64.dmg` 和适用于 Intel Mac 的 `…-macos-x86_64.dmg`
     （macOS 11 或更高版本），
   - 适用于 FreeBSD、OpenBSD、NetBSD、DragonFly BSD 和 GNU/Hurd 的 `CosmiStream-<version>-unix-portable.tar.gz`，

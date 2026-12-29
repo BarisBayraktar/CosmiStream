@@ -654,7 +654,7 @@ final class LiveTv {
     Dimension d = Theme.dim(280, 42);
     c.setPreferredSize(d);
     c.setMaximumSize(d);
-    c.setToolTipText(tip);
+    c.setToolTipText(Theme.plain(tip));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
@@ -743,7 +743,7 @@ final class LiveTv {
     JPasswordField pass = new JPasswordField(cur == null ? "" : cur.pass());
     styleXtreamField(pass, "Password");
     for (Object[] row : new Object[][]{{"Server", server}, {"Username", user}, {"Password", pass}}) {
-      JLabel l = new JLabel((String) row[0]);
+      JLabel l = new JLabel(Theme.plain((String) row[0]));
       l.setFont(Theme.font(Font.BOLD, 12.5f));
       l.setForeground(Theme.TEXT);
       l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -847,7 +847,7 @@ final class LiveTv {
     Theme.RoundedPanel card = new Theme.RoundedPanel(16, Theme.SURFACE);
     card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
     card.setBorder(Theme.pad(8, 8, 8, 8));
-    JLabel head = new JLabel(heading.toUpperCase(java.util.Locale.ROOT));
+    JLabel head = new JLabel(Theme.plain(heading.toUpperCase(java.util.Locale.ROOT)));
     head.setFont(Theme.tracked(Font.BOLD, 11f, 0.12f));
     head.setForeground(Theme.TEXT_MUTED);
     head.setBorder(Theme.pad(4, 10, 6, 0));
@@ -873,7 +873,7 @@ final class LiveTv {
       row.setBorder(Theme.pad(8, 10, 8, 14));
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
-      JLabel l = new JLabel((String) it[0]);
+      JLabel l = new JLabel(Theme.plain((String) it[0]));
       l.setFont(Theme.font(Font.BOLD, 13.5f));
       l.setForeground(Theme.TEXT);
       row.add(l, BorderLayout.CENTER);
@@ -904,7 +904,7 @@ final class LiveTv {
     JSpinner length = new JSpinner(new SpinnerNumberModel(60, 5, 720, 5));
     JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
     form.add(new JLabel("Channel"));
-    form.add(new JLabel(c.name()));
+    form.add(new JLabel(Theme.plain(c.name())));
     form.add(new JLabel("Starts"));
     form.add(start);
     form.add(new JLabel("Length (minutes)"));
@@ -1134,7 +1134,7 @@ final class LiveTv {
     JTextField portal = xtreamField(cur == null ? "" : cur.url(), "http://portal.example:8080/c/");
     JTextField mac = xtreamField(cur == null ? "" : cur.mac(), "00:1A:79:00:00:00");
     for (Object[] row : new Object[][]{{"Portal address", portal}, {"MAC address", mac}}) {
-      JLabel l = new JLabel((String) row[0]);
+      JLabel l = new JLabel(Theme.plain((String) row[0]));
       l.setFont(Theme.font(Font.BOLD, 12.5f));
       l.setForeground(Theme.TEXT);
       l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1209,7 +1209,7 @@ final class LiveTv {
       if (!chs.isEmpty()) {
         Path dest = configDir.resolve("live_uploaded.m3u");
         Files.createDirectories(dest.getParent());
-        SecureFiles.writeString(dest, text); // IPTV playlists often embed user:password in their URLs
+        SecretStore.writeString(dest, text); // IPTV playlists often embed user:password in their URLs
       }
       return new Object[]{chs, XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
@@ -1238,7 +1238,7 @@ final class LiveTv {
       return;
     }
     async("Loading " + name + "\u2026", () -> {
-      String text = Files.readString(file, StandardCharsets.UTF_8);
+      String text = SecretStore.readString(file);
       return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
@@ -1350,7 +1350,7 @@ final class LiveTv {
       epgBadgeLabel.setText("Loading XMLTV TV Guide\u2026");
       epgBadgeLabel.setForeground(Theme.GOLD);
     } else if (!epgError.isBlank()) {
-      epgBadgeLabel.setText(epgError);
+      epgBadgeLabel.setText(Theme.plain(epgError));
       epgBadgeLabel.setForeground(Theme.DANGER);
     } else if (!epgGuide.isEmpty()) {
       epgBadgeLabel.setText("EPG: " + epgGuide.channelCount() + " channels  \u00B7  " + epgGuide.programmeCount()
@@ -1403,9 +1403,9 @@ final class LiveTv {
     mid.add(urlField);
     mid.add(Box.createVerticalStrut(12));
 
-    JLabel infoLbl = new JLabel(!epgGuide.isEmpty()
+    JLabel infoLbl = new JLabel(Theme.plain(!epgGuide.isEmpty()
         ? "Active guide: " + epgGuide.channelCount() + " channels, " + epgGuide.programmeCount() + " programmes (" + epgSourceLabel + ")"
-        : "Tip: M3U playlists with url-tvg=\"...\" automatically load their EPG when opened.");
+        : "Tip: M3U playlists with url-tvg=\"...\" automatically load their EPG when opened."));
     infoLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     infoLbl.setForeground(!epgGuide.isEmpty() ? Theme.GOLD : Theme.TEXT_MUTED);
     infoLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1503,11 +1503,11 @@ final class LiveTv {
     JPanel titles = new JPanel();
     titles.setOpaque(false);
     titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-    JLabel nameLbl = new JLabel(c.name());
+    JLabel nameLbl = new JLabel(Theme.plain(c.name()));
     nameLbl.setFont(Theme.font(Font.BOLD, 19f));
     nameLbl.setForeground(Theme.TEXT);
-    JLabel subLbl = new JLabel((c.group() == null || c.group().isBlank() ? "Live TV" : c.group())
-        + "  \u00B7  " + progs.size() + " upcoming programme" + (progs.size() == 1 ? "" : "s"));
+    JLabel subLbl = new JLabel(Theme.plain((c.group() == null || c.group().isBlank() ? "Live TV" : c.group())
+        + "  \u00B7  " + progs.size() + " upcoming programme" + (progs.size() == 1 ? "" : "s")));
     subLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     subLbl.setForeground(Theme.TEXT_MUTED);
     titles.add(nameLbl);
@@ -1623,7 +1623,7 @@ final class LiveTv {
         tLbl.setForeground(airing ? Theme.GOLD : Theme.TEXT_MUTED);
         tLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel titleLbl = new JLabel(p.title() + (!p.subTitle().isBlank() ? " — " + p.subTitle() : ""));
+        JLabel titleLbl = new JLabel(Theme.plain(p.title() + (!p.subTitle().isBlank() ? " — " + p.subTitle() : "")));
         titleLbl.setFont(Theme.font(Font.BOLD, 15f));
         titleLbl.setForeground(Theme.TEXT);
         titleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2156,7 +2156,7 @@ final class LiveTv {
     top.setOpaque(false);
     JPanel headRow = new JPanel(new BorderLayout());
     headRow.setOpaque(false);
-    JLabel h = new JLabel(title);
+    JLabel h = new JLabel(Theme.plain(title));
     h.setFont(Theme.font(Font.BOLD, 19f));
     h.setForeground(Theme.TEXT);
     Theme.CircleIconButton close = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close (Esc)", 32);
@@ -2340,7 +2340,7 @@ final class LiveTv {
 
   private void updateStatus() {
     if (statusLabel == null) return;
-    statusLabel.setText(status.isEmpty() ? " " : status);
+    statusLabel.setText(status.isEmpty() ? " " : Theme.plain(status));
     statusLabel.setForeground(statusBad ? Theme.DANGER : Theme.TEXT_MUTED);
   }
 
@@ -2901,7 +2901,7 @@ final class LiveTv {
   private void loadCustomStreams() {
     if (!Files.exists(customFile)) return;
     try {
-      for (String line : Files.readAllLines(customFile, StandardCharsets.UTF_8)) {
+      for (String line : SecretStore.readLines(customFile)) {
         String u = line.trim();
         if (u.startsWith("http://") || u.startsWith("https://")) customStreams.add(customChannel(u));
       }
@@ -2913,7 +2913,7 @@ final class LiveTv {
     for (Channel c : customStreams) sb.append(c.url()).append('\n');
     try {
       Files.createDirectories(customFile.getParent());
-      SecureFiles.writeString(customFile, sb.toString());
+      SecretStore.writeString(customFile, sb.toString());
     } catch (IOException ex) {
       app.showError("Couldn't save:\n" + ex.getMessage());
     }
@@ -2928,7 +2928,7 @@ final class LiveTv {
     }
     try {
       Files.createDirectories(favFile.getParent());
-      Files.write(favFile, lines, StandardCharsets.UTF_8);
+      SecureFiles.writeLines(favFile, lines); // whole or not at all: a crash or full disk keeps the old list
     } catch (IOException ex) {
       app.showError("Couldn't save Live TV favourites:\n" + ex.getMessage());
     }

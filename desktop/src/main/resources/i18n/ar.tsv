@@ -1941,3 +1941,23 @@ From add-ons	من الإضافات
 From torrents	من التورنت
 Miniseries	مسلسل قصير
 Extras	إضافات
+What's new	ما الجديد
+Backup Password	كلمة مرور النسخ الاحتياطي
+Set Password…	تعيين كلمة مرور…
+Backups are encrypted, automatic ones too. You need the password to restore them	النسخ الاحتياطية مشفّرة، بما فيها التلقائية. تحتاج إلى كلمة المرور لاستعادتها
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	شفّر النسخ الاحتياطية بكلمة مرور، بما فيها التلقائية. بدونها يمكن لأي شخص لديه الملف قراءته
+This backup is encrypted. Enter its password:	هذه النسخة الاحتياطية مشفّرة. أدخل كلمة مرورها:
+Restore Backup	استعادة نسخة احتياطية
+Wrong password, or the file is damaged	كلمة المرور خاطئة أو الملف تالف
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	لا يمكن استرداد كلمة المرور المنسية: بدونها لا يمكن استعادة النسخ المشفّرة.
+New password	كلمة مرور جديدة
+Repeat password	كرّر كلمة المرور
+Remove Password	إزالة كلمة المرور
+Use at least 8 characters.	استخدم 8 أحرف على الأقل.
+The passwords don't match.	كلمتا المرور غير متطابقتين.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	عمليات تسجيل الدخول والإضافات المحفوظة مشفّرة، ولم تعطِ سلسلة مفاتيح النظام مفتاحها.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	افتح سلسلة المفاتيح وحاول مجددًا، أو تابع بدونها الآن: لن يضيع شيء.
+If the key is gone for good, choose Sign In Again to start over.	إذا فُقد المفتاح نهائيًا، فاختر «تسجيل الدخول من جديد» للبدء من جديد.
+Continue	متابعة
+Sign In Again	تسجيل الدخول من جديد
+The backup is encrypted. Remember its password: the file can't be opened without it.	النسخة الاحتياطية مشفّرة. تذكّر كلمة مرورها: لا يمكن فتح الملف بدونها.

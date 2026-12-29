@@ -114,6 +114,7 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
 
 - [スクリーンショット](#スクリーンショット)
 - [主な機能](#主な機能)
+- [変更履歴](#変更履歴)
 - [インストール](#インストール)
 - [はじめに](#はじめに)
 - [デスクトップガイド](#デスクトップガイド)
@@ -188,6 +189,41 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
   GNU/Linux では CloudStream と Kodi のアドオンはホームフォルダーにアクセスできないサンドボックス内で動作し、デスクトップの
   アップデートはリリース署名の検証に成功した場合にのみインストールされます（[セキュリティ](#セキュリティ) を参照）。
 
+## 変更履歴
+
+最新のバージョンです。完全なノートは[すべてのリリース](https://codefloe.com/BarisBayraktar/CosmiStream/releases)にあります。デスクトップ、Android、Android TV のアプリは、更新をインストールする前に **新機能** を表示し、お使いのバージョン以降の各バージョン（最大で直近 10 件）のノートを示します。
+
+**0.7.3**
+
+- デスクトップの TV モードが Android TV アプリと同じ動きになりました。フォーカスしたカードは白い枠の代わりに浮き上がり、行がその下をスライドし、ページはフォーカスした行に追従し、バナーはフォーカスした作品へフェードします。
+- ARM64 の GNU/Linux と ARM 版 Windows 11 向けの新しいパッケージ（ARM 版 Windows ではトレントをストリーミングできません）。
+- 更新ダイアログの **新機能**：Android と Android TV に新しく追加、デスクトップでは飛ばされなくなり、Samsung / LG のテレビでは「設定」→「情報」に表示されます。
+- **Samsung / LG のテレビと PC の通信を暗号化**：PIN はペアリングに一度使うだけで、送信されることはありません。両方の CosmiStream を更新してから、もう一度ペアリングしてください。
+- **保存されたログイン情報とアドオンのキーを暗号化**：デスクトップではシステムのキーチェーン、スマートフォンと Android TV では Android Keystore を使います。バックアップにはパスワードを設定できます。
+- Android：予約録画はアプリを閉じていても再起動後でも始まり、途切れた録画は続きから録画されます。
+- Android：すべての Android バージョンで更新時にリリースの署名を確認します。スマートフォン版は全ファイルへのアクセスを求めなくなりました。
+- Android / Android TV：ホームが前回のリストですぐに開き、ポスターは起動やスクロールのたびに再ダウンロードせず端末に保存されます。
+- すべてのアプリでセキュリティと安定性を多数修正。
+
+**0.7.2**
+
+- デスクトップ：KDE Plasma のネイティブ Wayland モードで、映像が再びプレーヤー内に表示されます。
+- デスクトップ：タスクマネージャーでプロセス名が java ではなく CosmiStream と表示されます。
+
+**0.7.1**
+
+- フランチャイズ：Star Trek、Star Wars、MCU、DC、中つ国、Doctor Who など。それぞれにシリーズ、映画、ドキュメンタリー、ファン作品、特典映像があります。
+- すべての作品ページに特典映像：舞台裏、未公開シーン、NG 集。
+- 字幕がプレーヤーの操作ボタンの上に移動し、再生中のファイルに合ったものが選ばれ、遅延の設定が記憶されます。
+- 動画ソースの追加：Internet Archive、PeerTube、BitChute、Odysee。
+
+**0.7.0**
+
+- ライブ TV：Xtream Codes、Stalker / Ministra ポータル、見逃し視聴、録画（デスクトップ、スマートフォン、タブレット）。
+- AniList と MyAnimeList、複数の Jellyfin / Emby / Silo サーバー、14 言語に対応したアプリ。
+- Android TV：フローティングナビゲーション、描画プロファイル、低速な端末でのフリーズとメモリ使用量の修正。
+- デスクトップ：CosmiStream 独自のタイトルバーとグローバルメニュー、Intel Mac でのトレントストリーミング。
+
 ## インストール
 
 - **Barış の F-Droid リポジトリ（F-Droid / Droid-ify / Neo Store）:** [セットアップページと QR コード](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +240,9 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
     Android TV / Google TV 向けの [CosmiStream TV](#cosmistream-tv-android-tv-アプリ)
   - GNU/Linux 向けの `CosmiStream-x86_64.AppImage`
   - Flatpak バンドルの `CosmiStream-x86_64.flatpak`
+  - ARM64 の GNU/Linux 向けの `CosmiStream-<version>-linux-arm64.tar.gz`（Java 同梱）
   - Windows 10/11 向けの `CosmiStream-<version>-windows-x86_64.msi`（インストーラー）と `…-windows-x86_64.zip`（ポータブル版）
+  - ARM 版 Windows 11 向けの `CosmiStream-<version>-windows-arm64.msi` / `.zip`（トレントのストリーミングは非対応）
   - Apple Silicon の macOS 向けの `CosmiStream-<version>-macos-arm64.dmg` と Intel Mac 向けの `…-macos-x86_64.dmg`
     （macOS 11 以降）
   - FreeBSD、OpenBSD、NetBSD、DragonFly BSD、GNU/Hurd 向けの `CosmiStream-<version>-unix-portable.tar.gz`

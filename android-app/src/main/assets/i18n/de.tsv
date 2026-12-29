@@ -1727,3 +1727,22 @@ From add-ons	Aus Add-ons
 From torrents	Aus Torrents
 Miniseries	Miniserie
 Extras	Extras
+What's new	Neuigkeiten
+Later	Später
+Backup Password	Backup-Passwort
+Backups are encrypted, automatic ones too. You need the password to restore them	Backups sind verschlüsselt, auch automatische. Zum Wiederherstellen brauchst du das Passwort
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Backups mit einem Passwort verschlüsseln, auch automatische. Ohne Passwort kann jeder mit der Datei sie lesen
+This backup is encrypted. Enter its password:	Dieses Backup ist verschlüsselt. Gib sein Passwort ein:
+Wrong password, or the file is damaged	Falsches Passwort, oder die Datei ist beschädigt
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Ein vergessenes Passwort lässt sich nicht wiederherstellen: Ohne es sind verschlüsselte Backups verloren.
+New password	Neues Passwort
+Repeat password	Passwort wiederholen
+Remove Password	Passwort entfernen
+Use at least 8 characters.	Mindestens 8 Zeichen verwenden.
+The passwords don't match.	Die Passwörter stimmen nicht überein.
+Saving the backup…	Backup wird gespeichert…
+Opening the backup…	Backup wird geöffnet…
+Restore	Wiederherstellen
+Restore backup?	Backup wiederherstellen?
+The device was off at that time	Das Gerät war zu dieser Zeit aus
+Stopped: Android's time limit for background work	Beendet: Androids Zeitlimit für Hintergrundarbeit

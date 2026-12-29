@@ -70,7 +70,8 @@ internal object Trackers {
 
     /** The active profile's tracker connections (per profile; see ProfileData.accountSuffix). */
     fun prefs(ctx: Context): SharedPreferences =
-        ctx.applicationContext.getSharedPreferences(PREFS + ProfileData.accountSuffix(ctx), Context.MODE_PRIVATE)
+        SecretPrefs.open(ctx, PREFS + ProfileData.accountSuffix(ctx),
+            setOf(KEY_WATCHED, KEY_HISTORY, KEY_LB_CACHE, KEY_TMDB_CACHE, KEY_RYOT_CACHE))
     fun get(ctx: Context, key: String): String = prefs(ctx).getString(key, "").orEmpty().trim()
 
     fun simklConnected(ctx: Context): Boolean = get(ctx, "simkl.accessToken").isNotEmpty() && get(ctx, "simkl.clientId").isNotEmpty()

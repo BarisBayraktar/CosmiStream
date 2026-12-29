@@ -1727,3 +1727,22 @@ From add-ons	De complementos
 From torrents	De torrents
 Miniseries	Minissérie
 Extras	Extras
+What's new	Novidades
+Later	Depois
+Backup Password	Senha dos backups
+Backups are encrypted, automatic ones too. You need the password to restore them	Os backups são criptografados, inclusive os automáticos. Você precisa da senha para restaurá-los
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Criptografe os backups com uma senha, inclusive os automáticos. Sem ela, qualquer pessoa com o arquivo pode lê-lo
+This backup is encrypted. Enter its password:	Este backup está criptografado. Digite a senha:
+Wrong password, or the file is damaged	Senha incorreta ou arquivo danificado
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Uma senha esquecida não pode ser recuperada: sem ela, backups criptografados não podem ser restaurados.
+New password	Nova senha
+Repeat password	Repita a senha
+Remove Password	Remover senha
+Use at least 8 characters.	Use pelo menos 8 caracteres.
+The passwords don't match.	As senhas não coincidem.
+Saving the backup…	Salvando o backup…
+Opening the backup…	Abrindo o backup…
+Restore	Restaurar
+Restore backup?	Restaurar o backup?
+The device was off at that time	O aparelho estava desligado nesse horário
+Stopped: Android's time limit for background work	Parado: limite de tempo do Android para trabalho em segundo plano

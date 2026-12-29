@@ -114,6 +114,7 @@ op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, acc
 
 - [Schermafbeeldingen](#schermafbeeldingen)
 - [Hoogtepunten](#hoogtepunten)
+- [Wijzigingen](#wijzigingen)
 - [Installatie](#installatie)
 - [Aan de slag](#aan-de-slag)
 - [Desktophandleiding](#desktophandleiding)
@@ -191,6 +192,54 @@ op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, acc
   opgeslagen. Op GNU/Linux draaien CloudStream- en Kodi-add-ons in een sandbox zonder toegang tot je thuismap, en
   desktopupdates worden alleen geïnstalleerd als hun releasehandtekening klopt (zie [Beveiliging](#beveiliging)).
 
+## Wijzigingen
+
+De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiStream/releases) hebben de volledige
+notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
+installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
+
+**0.7.3**
+
+- De tv-modus op de desktop werkt als de Android TV-app: de geselecteerde kaart springt naar voren in plaats van
+  een wit kader te krijgen, de rij schuift eronderdoor, de pagina volgt de geselecteerde rij en de banner vloeit
+  over naar de geselecteerde titel.
+- Nieuwe pakketten voor GNU/Linux op ARM64 en Windows 11 op ARM (Windows op ARM kan geen torrents streamen).
+- **Nieuw in deze versie** in het updatevenster: nieuw op Android en Android TV, niet langer overgeslagen op de
+  desktop, en onder Instellingen → Over op Samsung- / LG-tv's.
+- **Samsung- / LG-tv's en de pc praten versleuteld met elkaar**: de pincode wordt één keer gebruikt om te koppelen
+  en nooit verstuurd. Werk CosmiStream op beide bij en koppel ze opnieuw.
+- **Opgeslagen aanmeldingen en add-onsleutels zijn versleuteld**: met de sleutelhanger van het systeem op de
+  desktop, met Android Keystore op telefoons en Android TV. Back-ups kunnen een wachtwoord krijgen.
+- Android: geplande opnamen starten ook als de app gesloten is en na een herstart, en een afgebroken opname gaat
+  verder.
+- Android: updates controleren de handtekening van de versie op elke Android-versie, en de telefoon-app vraagt geen
+  toegang meer tot alle bestanden.
+- Android / Android TV: Home opent meteen met de laatste lijsten, en posters blijven op het apparaat in plaats van
+  bij elke start en elk scrollen opnieuw te worden gedownload.
+- Veel beveiligings- en stabiliteitsverbeteringen in alle apps.
+
+**0.7.2**
+
+- Desktop: de video verschijnt weer in de speler in de native Wayland-modus op KDE Plasma.
+- Desktop: taakbeheerders tonen het proces als CosmiStream in plaats van java.
+
+**0.7.1**
+
+- Franchises: Star Trek, Star Wars, het MCU, DC, Midden-aarde, Doctor Who en meer, elk met series, films,
+  documentaires, fanproducties en featurettes.
+- Featurettes op elke titelpagina: achter de schermen, verwijderde scènes en bloopers.
+- Ondertitels schuiven boven de bediening van de speler, passen bij het afgespeelde bestand en onthouden hun
+  vertraging.
+- Meer videobronnen: Internet Archive, PeerTube, BitChute en Odysee.
+
+**0.7.0**
+
+- Live-tv: Xtream Codes, Stalker- / Ministra-portals, terugkijken en opnemen (desktop, telefoons en tablets).
+- AniList en MyAnimeList; meer dan één Jellyfin- / Emby- / Silo-server; de apps in 14 talen.
+- Android TV: zwevende navigatie, weergaveprofielen en oplossingen voor vastlopers en geheugengebruik op trage
+  kastjes.
+- Desktop: eigen titelbalk van CosmiStream en het globale menu; torrents streamen op Intel-Macs.
+
 ## Installatie
 
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [instelpagina & QR-code](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -207,7 +256,9 @@ op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, acc
     [CosmiStream TV](#cosmistream-tv-de-android-tv-app) voor Android TV / Google TV,
   - `CosmiStream-x86_64.AppImage` voor GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, een Flatpak-bundel,
+  - `CosmiStream-<version>-linux-arm64.tar.gz` voor GNU/Linux op ARM64 (Java inbegrepen),
   - `CosmiStream-<version>-windows-x86_64.msi` (installatieprogramma) en `…-windows-x86_64.zip` (portable) voor Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` voor Windows 11 op ARM (zonder torrents streamen),
   - `CosmiStream-<version>-macos-arm64.dmg` voor macOS op Apple Silicon en `…-macos-x86_64.dmg` voor Intel-Macs
     (macOS 11 of nieuwer),
   - `CosmiStream-<version>-unix-portable.tar.gz` voor FreeBSD, OpenBSD, NetBSD, DragonFly BSD en GNU/Hurd,

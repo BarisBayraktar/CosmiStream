@@ -30,6 +30,7 @@ final class BackupManager {
   static final String FORMAT = "cosmistream-backup";
   static final int VERSION = 1;
   static final int MAX_AUTO_BACKUPS = 5;
+  static final String PREF_PASSWORD = "backup.password";
 
   private static final String[] TOP_FILES = {
       "profiles.txt",
@@ -63,7 +64,7 @@ final class BackupManager {
 
   /**
    * One add-on found in a backup, shown to the user before restore. {@code key} identifies it in the selection
-   * passed to {@link #restoreBackup(Path, Path, Set)}. {@code restorable} is false when it can't be restored
+   * passed to {@link #restoreBackup}. {@code restorable} is false when it can't be restored
    * safely (e.g. a non-HTTPS download URL).
    */
   record AddonItem(AddonKind kind, String key, String name, String repo, String host, boolean restorable) {}
@@ -157,8 +158,8 @@ final class BackupManager {
     for (String name : TOP_FILES) {
       Path f = configDir.resolve(name);
       if (Files.isRegularFile(f)) {
-        String content = Files.readString(f, StandardCharsets.UTF_8);
-        if ("playback.properties".equals(name)) content = stripSensitiveProps(content);
+        String content = SecretStore.readString(f);
+        if ("playback.properties".equals(name)) content = stripSensitiveProps(SecretStore.openSettingsText(content));
         desktopFiles.put(name, content);
       }
     }
@@ -200,9 +201,11 @@ final class BackupManager {
     return Json.write(root) + "\n";
   }
 
-  static Path exportToFile(Path configDir, Path dest, String activeProfile, String themeId) throws IOException {
+  /** {@code password} null or empty = not encrypted. */
+  static Path exportToFile(Path configDir, Path dest, String activeProfile, String themeId, String password) throws IOException {
     if (dest.getParent() != null) Files.createDirectories(dest.getParent());
     String payload = createBackupJson(configDir, activeProfile, themeId);
+    if (password != null && !password.isEmpty()) payload = BackupCrypto.encrypt(payload, password);
     SecureFiles.writeString(dest, payload); // contains add-on URLs (may embed debrid / API keys): 0600
     return dest;
   }
@@ -225,7 +228,7 @@ final class BackupManager {
       SecureFiles.ownerOnlyDir(dir);
       String name = "auto-" + LocalDateTime.now().format(FILE_TS) + ".json";
       Path target = dir.resolve(name);
-      exportToFile(configDir, target, activeProfile, themeId);
+      exportToFile(configDir, target, activeProfile, themeId, prefs.getProperty(PREF_PASSWORD, ""));
       pruneAutoBackups(dir);
       prefs.setProperty("backup.last_at", String.valueOf(now));
       return target;
@@ -255,8 +258,7 @@ final class BackupManager {
     return out;
   }
 
-  static Summary inspectBackup(Path file) throws IOException {
-    Map<String, Object> root = parseBackup(file);
+  static Summary inspectBackup(Map<String, Object> root) throws IOException {
     int profiles = listSize(root.get("profiles"));
     int library = listSize(root.get("library"));
     int watched = listSize(root.get("watched"));
@@ -279,8 +281,7 @@ final class BackupManager {
    * Returns the restored theme id (or null if unchanged).
    */
   /** Lists the add-ons in a backup (CloudStream repos & plugins, Kodi add-ons) for the restore consent dialog. */
-  static List<AddonItem> listAddons(Path file) throws IOException {
-    Map<String, Object> root = parseBackup(file);
+  static List<AddonItem> listAddons(Map<String, Object> root) throws IOException {
     List<AddonItem> out = new ArrayList<>();
     List<Object> repos = Json.arr(root.get("cloudStreamRepos"));
     if (repos != null) for (Object o : repos) {
@@ -322,19 +323,12 @@ final class BackupManager {
   }
 
   /** Restores everything, including all add-ons (only for callers that already obtained consent). */
-  static String restoreBackup(Path configDir, Path file) throws IOException {
-    Set<String> all = new java.util.HashSet<>();
-    for (AddonItem it : listAddons(file)) all.add(it.key());
-    return restoreBackup(configDir, file, all);
-  }
-
   /**
    * Restores a backup; only add-ons whose {@link AddonItem#key()} is in {@code selectedAddons} are restored.
    * Selected CloudStream plugins are recorded as installed-but-not-downloaded; the caller re-downloads them
    * (HTTPS only) via {@link CloudStreamRepos#downloadPlugin}.
    */
-  static String restoreBackup(Path configDir, Path file, Set<String> selectedAddons) throws IOException {
-    Map<String, Object> root = parseBackup(file);
+  static String restoreBackup(Path configDir, Map<String, Object> root, Set<String> selectedAddons) throws IOException {
     SecureFiles.ownerOnlyDir(configDir);
     Set<String> selected = selectedAddons == null ? Set.of() : selectedAddons;
 
@@ -352,7 +346,8 @@ final class BackupManager {
           SecureFiles.writeString(tDir.resolve(rel.substring(7)), content);
         } else if (isAllowedTopFile(rel)) {
           if ("playback.properties".equals(rel)) content = sanitizeRestoredProps(stripSensitiveProps(content));
-          SecureFiles.writeString(configDir.resolve(rel), content);
+          if ("playback.properties".equals(rel)) content = keepOwnSettings(configDir.resolve(rel), content);
+          SecretStore.writeConfig(configDir.resolve(rel), content);
         }
       }
     } else {
@@ -462,18 +457,28 @@ final class BackupManager {
     return Json.str(root, "themeId");
   }
 
-  private static Map<String, Object> parseBackup(Path file) throws IOException {
+  /** Asked for when {@link #read} meets an encrypted backup. */
+  static final class PasswordNeededException extends IOException {
+    PasswordNeededException() { super("This backup is encrypted"); }
+  }
+
+  /** Reads a backup file, encrypted ones with {@code password} (null = none given: {@link PasswordNeededException}). */
+  static Map<String, Object> read(Path file, String password) throws IOException {
+    if (Files.size(file) > 64L * 1024 * 1024) throw new IOException("This file is not a valid CosmiStream backup.");
     String raw = Files.readString(file, StandardCharsets.UTF_8);
-    Map<String, Object> root;
     try {
-      root = Json.obj(Json.parse(raw, 32 * 1024 * 1024));
+      Map<String, Object> root = Json.obj(Json.parse(raw, 64 * 1024 * 1024));
+      if (root != null && BackupCrypto.FORMAT.equals(Json.str(root, "format"))) {
+        if (password == null || password.isEmpty()) throw new PasswordNeededException();
+        root = Json.obj(Json.parse(BackupCrypto.decrypt(root, password), 48 * 1024 * 1024));
+      }
+      if (root == null || !FORMAT.equals(Json.str(root, "format"))) {
+        throw new IOException("This file is not a valid CosmiStream backup.");
+      }
+      return root;
     } catch (Json.ParseException ex) {
       throw new IOException("Invalid backup JSON: " + ex.getMessage(), ex);
     }
-    if (root == null || !FORMAT.equals(Json.str(root, "format"))) {
-      throw new IOException("This file is not a valid CosmiStream backup.");
-    }
-    return root;
   }
 
   private static void pruneAutoBackups(Path dir) {
@@ -521,6 +526,22 @@ final class BackupManager {
     return PROFILE_DATA.matcher(name).matches();
   }
 
+  /** This device's own settings that a backup doesn't carry: its TV app server, passwords and keys. */
+  private static String keepOwnSettings(Path current, String restored) throws IOException {
+    Properties out = new Properties();
+    out.load(new java.io.StringReader(restored));
+    if (Files.isRegularFile(current)) {
+      Properties own = new Properties();
+      own.load(new java.io.StringReader(Files.readString(current, StandardCharsets.UTF_8)));
+      for (String k : own.stringPropertyNames()) {
+        if (k.startsWith("tvserver.") || SecretStore.isSecretSetting(k) && out.getProperty(k) == null) out.setProperty(k, own.getProperty(k));
+      }
+    }
+    java.io.StringWriter w = new java.io.StringWriter();
+    out.store(w, "CosmiStream settings (restored)");
+    return w.toString();
+  }
+
   /** Option values that are fine to restore: everything else under these keys is dropped. */
   private static final Set<String> SAFE_EXTERNAL_PLAYERS = Set.of("mpv", "UMedia", "VLC", "Celluloid", "Haruna");
 
@@ -561,7 +582,7 @@ final class BackupManager {
 
   static boolean isDangerousRestoreKey(String rawKey) {
     String k = rawKey.trim().toLowerCase(Locale.ROOT);
-    return k.endsWith("cmd") || k.contains("command") || k.contains("script") || k.contains("vapoursynth")
+    return k.startsWith("tvserver.") || k.endsWith("cmd") || k.contains("command") || k.contains("script") || k.contains("vapoursynth")
         || k.endsWith(".conf") || k.contains("config") || k.contains("args") || k.contains("options")
         || k.endsWith("path") || k.endsWith("dir") || k.endsWith("folder") || k.contains("exec")
         || k.contains("binary") || k.startsWith("mpv.") || k.startsWith("vlc.") || k.startsWith("libtorrent4j")
@@ -593,7 +614,7 @@ final class BackupManager {
     for (String line : content.split("\\r?\\n")) {
       int eq = line.indexOf('=');
       String key = (eq > 0 ? line.substring(0, eq) : line).trim().toLowerCase(Locale.ROOT);
-      if (key.contains("token") || key.contains("secret") || key.contains("password")
+      if (key.startsWith("tvserver.") || key.contains("token") || key.contains("secret") || key.contains("password")
           || key.equals("wt.pass") || key.equals("wt_pass") || key.endsWith(".pass") || key.endsWith("_pass")
           || key.contains("apikey") || key.contains("api_key")) {
         continue;
@@ -607,7 +628,7 @@ final class BackupManager {
     if (!Files.isRegularFile(file)) return List.of();
     try {
       List<String> out = new ArrayList<>();
-      for (String l : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+      for (String l : SecretStore.readLines(file)) {
         String s = l.trim();
         if (!s.isEmpty() && !s.startsWith("#")) out.add(s);
       }
@@ -622,7 +643,7 @@ final class BackupManager {
     if (arr == null || arr.isEmpty()) return;
     List<String> lines = new ArrayList<>();
     for (Object o : arr) if (o instanceof String s && !s.isBlank()) lines.add(s.trim());
-    if (!lines.isEmpty()) SecureFiles.writeLines(dest, lines);
+    if (!lines.isEmpty()) SecretStore.writeConfig(dest, String.join("\n", lines) + "\n");
   }
 
   private static int listSize(Object o) {

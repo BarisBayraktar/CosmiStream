@@ -86,7 +86,8 @@ class YouTubeActivity : AppCompatActivity() {
     private val feedPool = Executors.newFixedThreadPool(4)
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
-    private val images by lazy { ImageLoader(imageExecutor, main, UA, lite = BuildConfig.TV_BUILD) }
+    private val images by lazy { ImageLoader(imageExecutor, main, UA, lite = BuildConfig.TV_BUILD,
+        disk = ImageDiskCache(java.io.File(cacheDir, "artwork"), 96L * 1024 * 1024)) }
     private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
     private val lib by lazy { YtLibrary.get(this) }
     private var theme: AppTheme = AppTheme.BUILT_IN.first()

@@ -47,7 +47,7 @@ final class YtDlp {
    * (Windows, macOS, GNU/Linux x86_64 / arm64), else the zipapp, which needs python3 (BSD, GNU/Hurd, others).
    */
   static String releaseAsset() {
-    if (Platform.isWindows()) return "yt-dlp.exe";
+    if (Platform.isWindows()) return "arm64".equals(Platform.arch()) ? "yt-dlp_arm64.exe" : "yt-dlp.exe";
     if (Platform.isMac()) return "yt-dlp_macos";
     if (Platform.OS == Platform.Os.LINUX) {
       if ("x86_64".equals(Platform.arch())) return "yt-dlp_linux";

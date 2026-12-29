@@ -49,6 +49,9 @@ final class VideoExtractors {
   private static final Pattern DOOD_PASS_RE = Pattern.compile("(/pass_md5/[^'\"\\s]+)", Pattern.CASE_INSENSITIVE);
   private static final Pattern DOOD_TOKEN_RE = Pattern.compile("token=([a-zA-Z0-9_-]+)", Pattern.CASE_INSENSITIVE);
 
+  /** Host after the scheme and an optional "user@": what the connection really goes to. */
+  private static final Pattern HOST_RE = Pattern.compile("^https?://(?:[^/?#@\\\\]*@)?([^/?#:@\\\\]+)", Pattern.CASE_INSENSITIVE);
+
   record Extracted(String url, String extractorName, Map<String, String> headers, List<String> subtitles) {}
 
   private VideoExtractors() {}
@@ -60,11 +63,21 @@ final class VideoExtractors {
     if (!l.startsWith("http://") && !l.startsWith("https://")) return false;
     // Already a direct media file -> let mpv play it directly without extra HTTP roundtrip
     if (l.matches(".*\\.(m3u8|mp4|mkv|webm|ts|mpd)([?#].*)?$")) return false;
-    return isKnownHost(l) || l.contains("/embed") || l.contains("videoembed") || l.contains("/e/");
+    return isKnownHost(hostOf(l)) || l.contains("/embed") || l.contains("videoembed") || l.contains("/e/");
+  }
+
+  /** The host of an address in lower case, or "" (so a site's name in a path or query doesn't count as the site). */
+  private static String hostOf(String url) {
+    Matcher m = HOST_RE.matcher(url);
+    return m.find() ? m.group(1).toLowerCase(Locale.ROOT) : "";
+  }
+
+  private static boolean isOkRu(String host) {
+    return host.equals("ok.ru") || host.endsWith(".ok.ru") || host.equals("odnoklassniki.ru") || host.endsWith(".odnoklassniki.ru");
   }
 
   private static boolean isKnownHost(String l) {
-    return l.contains("vidmoly.") || l.contains("ok.ru/") || l.contains("odnoklassniki.ru/")
+    return l.contains("vidmoly.") || isOkRu(l)
         || l.contains("streamtape.") || l.contains("strcloud.") || l.contains("shavetape.")
         || l.contains("dood.") || l.contains("d000d.") || l.contains("ds2play.") || l.contains("doodstream.")
         || l.contains("filemoon.") || l.contains("moonmov.") || l.contains("mixdrop.")
@@ -79,16 +92,21 @@ final class VideoExtractors {
   static Extracted tryExtract(String embedUrl, String referer) {
     if (!canExtract(embedUrl)) return null;
     String url = embedUrl.trim();
-    String l = url.toLowerCase(Locale.ROOT);
     try {
-      if (l.contains("ok.ru/") || l.contains("odnoklassniki.ru/")) return extractOkRu(url);
-      if (l.contains("streamtape.") || l.contains("strcloud.") || l.contains("shavetape.")) return extractStreamtape(url, referer);
-      if (l.contains("dood.") || l.contains("d000d.") || l.contains("ds2play.") || l.contains("doodstream.")) return extractDood(url, referer);
-      if (l.contains("vidmoly.") || l.contains("molystream.")) return extractVidmoly(url, referer);
-      return extractGenericEmbed(url, referer, hostLabel(url));
+      Extracted ex = extract(url, hostOf(url), referer);
+      // The page decides this address: anything but a web link (file:, a local path) is not a stream.
+      return ex != null && CastRelay.isHttpUrl(ex.url()) ? ex : null;
     } catch (Exception ex) {
       return null;
     }
+  }
+
+  private static Extracted extract(String url, String host, String referer) throws IOException, InterruptedException {
+    if (isOkRu(host)) return extractOkRu(url);
+    if (host.contains("streamtape.") || host.contains("strcloud.") || host.contains("shavetape.")) return extractStreamtape(url, referer);
+    if (host.contains("dood.") || host.contains("d000d.") || host.contains("ds2play.") || host.contains("doodstream.")) return extractDood(url, referer);
+    if (host.contains("vidmoly.") || host.contains("molystream.")) return extractVidmoly(url, referer);
+    return extractGenericEmbed(url, referer, hostLabel(url));
   }
 
   static Extracted extractVidmoly(String url, String referer) throws IOException, InterruptedException {

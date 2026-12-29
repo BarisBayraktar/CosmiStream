@@ -1891,3 +1891,23 @@ From add-ons	Dai componenti aggiuntivi
 From torrents	Dai torrent
 Miniseries	Miniserie
 Extras	Extra
+What's new	Novità
+Backup Password	Password dei backup
+Set Password…	Imposta password…
+Backups are encrypted, automatic ones too. You need the password to restore them	I backup sono cifrati, anche quelli automatici. Per ripristinarli serve la password
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Cifra i backup con una password, anche quelli automatici. Senza, chiunque abbia il file può leggerlo
+This backup is encrypted. Enter its password:	Questo backup è cifrato. Inserisci la password:
+Restore Backup	Ripristina backup
+Wrong password, or the file is damaged	Password errata o file danneggiato
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Una password dimenticata non si può recuperare: senza, i backup cifrati non si possono ripristinare.
+New password	Nuova password
+Repeat password	Ripeti la password
+Remove Password	Rimuovi password
+Use at least 8 characters.	Usa almeno 8 caratteri.
+The passwords don't match.	Le password non corrispondono.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Gli accessi e i componenti aggiuntivi salvati sono cifrati e il portachiavi di sistema non ha fornito la chiave.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Sblocca il portachiavi e riprova, o per ora continua senza: non si perde nulla.
+If the key is gone for good, choose Sign In Again to start over.	Se la chiave è persa per sempre, scegli Accedi di nuovo per ricominciare.
+Continue	Continua
+Sign In Again	Accedi di nuovo
+The backup is encrypted. Remember its password: the file can't be opened without it.	Il backup è cifrato. Ricorda la password: senza, il file non si può aprire.

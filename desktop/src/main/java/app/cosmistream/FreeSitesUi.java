@@ -228,7 +228,7 @@ final class FreeSitesUi {
       default -> null;
     };
     if (where != null) {
-      JLabel w = new JLabel(where);
+      JLabel w = new JLabel(Theme.plain(where));
       w.setFont(Theme.font(Font.BOLD, 17f));
       w.setForeground(Theme.TEXT);
       crumbs.add(w);
@@ -518,7 +518,7 @@ final class FreeSitesUi {
   }
 
   private static JComponent heading(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 18f));
     l.setForeground(Theme.TEXT);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -897,6 +897,7 @@ final class FreeSitesUi {
     final boolean wide = docs();
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -924,7 +925,7 @@ final class FreeSitesUi {
           a.fillRect(0, 0, w, th);
         }
         a.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.2f));
           g2.draw(new RoundRectangle2D.Float(1.1f, 1.1f, w - 2.2f, th - 2.2f, 15, 15));
@@ -947,6 +948,7 @@ final class FreeSitesUi {
         g2.dispose();
       }
     };
+    TvPop.attach(c, TvPop.WIDE, false, () -> new java.awt.Rectangle(0, 0, c.getWidth(), wide ? c.getWidth() * 9 / 16 : c.getWidth() * 3 / 4));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     c.setToolTipText(tooltip(it));
     c.addMouseListener(new MouseAdapter() {

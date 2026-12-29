@@ -1097,6 +1097,17 @@ final class FreeSites {
     return b.toString();
   }
 
+  /** True when {@code url} is a page on the site {@code base} names (same scheme and host, nothing glued to it). */
+  static boolean isPageOf(String url, String base) {
+    try {
+      URI u = URI.create(url.trim()), b = URI.create(base);
+      if (!b.getScheme().equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getRawUserInfo() != null || u.getPort() != -1) return false;
+      return u.getHost().replaceFirst("(?i)^www\\.", "").equalsIgnoreCase(b.getHost().replaceFirst("^www\\.", ""));
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
   static String host(String url) {
     try {
       String h = URI.create(url).getHost();

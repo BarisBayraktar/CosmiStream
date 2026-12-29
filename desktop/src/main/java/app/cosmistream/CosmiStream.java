@@ -423,6 +423,7 @@ public final class CosmiStream {
       SecureFiles.restrict(PLAYBACK_PREFS_FILE);
       if (Files.isDirectory(BackupManager.backupsDir(CONFIG_DIR))) SecureFiles.restrictDir(BackupManager.backupsDir(CONFIG_DIR));
     } catch (IOException ignored) {}
+    SecretStore.State secrets = SecretStore.open(CONFIG_DIR, Keychain.system(CONFIG_DIR)); // before anything reads a sign-in
     Properties startPrefs = loadPrefs();
     Theme.ZOOM = effectiveZoom(startPrefs); // before any UI is built
     Theme.TEXT_SCALE = textScaleFor(startPrefs.getProperty("ui.textExtra", "Auto"));
@@ -440,11 +441,36 @@ public final class CosmiStream {
       Theme.applyGlobalDefaults();
       UiTranslator.install();
       TextMenu.install(); // right-click Cut / Copy / Paste on every text field
+      if (secrets == SecretStore.State.LOCKED) askAboutLockedSignIns();
       CosmiStream app = new CosmiStream();
       instance = app;
       app.start();
     });
     installOpenUriHandler();
+  }
+
+  /** The keychain didn't give the key of the saved sign-ins: try again, go on without them, or sign in anew. */
+  private static void askAboutLockedSignIns() {
+    Object[] buttons = {I18n.t("Try Again"), I18n.t("Continue"), I18n.t("Sign In Again")};
+    while (SecretStore.state() == SecretStore.State.LOCKED) {
+      int pick = JOptionPane.showOptionDialog(null, I18n.t("Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.") + "\n\n"
+          + I18n.t("Unlock the keychain and try again, or continue without them for now: nothing is lost.") + "\n"
+          + I18n.t("If the key is gone for good, choose Sign In Again to start over."),
+          "CosmiStream", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, buttons, buttons[0]);
+      if (pick == 0) {
+        SecretStore.open(CONFIG_DIR, Keychain.system(CONFIG_DIR));
+      } else if (pick == 2) {
+        try {
+          SecretStore.startOver(CONFIG_DIR);
+          SecretStore.open(CONFIG_DIR, Keychain.system(CONFIG_DIR));
+        } catch (IOException e) {
+          System.err.println("Could not set the locked sign-ins aside: " + e.getMessage());
+        }
+        return;
+      } else {
+        return;
+      }
+    }
   }
 
   private static volatile CosmiStream instance;
@@ -662,6 +688,7 @@ public final class CosmiStream {
     if (Files.exists(PLAYBACK_PREFS_FILE)) {
       try (InputStream in = Files.newInputStream(PLAYBACK_PREFS_FILE)) {
         p.load(in);
+        SecretStore.openSettings(p);
       } catch (IOException ex) {
         System.err.println("Failed to load preferences: " + ex.getMessage());
       }
@@ -684,7 +711,7 @@ public final class CosmiStream {
       }
       try {
         try (OutputStream out = Files.newOutputStream(tmp)) {
-          prefs.store(out, "CosmiStream settings");
+          SecretStore.settingsForDisk(prefs).store(out, "CosmiStream settings");
         }
         try {
           Files.move(tmp, PLAYBACK_PREFS_FILE,
@@ -812,16 +839,20 @@ public final class CosmiStream {
     if (dataProfile == null) return; // nothing loaded for a profile yet
     try {
       Files.createDirectories(CONFIG_DIR);
-      Files.write(watchedFileFor(dataProfile), watchedIds, StandardCharsets.UTF_8);
-    } catch (IOException ignored) {}
+      SecureFiles.writeLines(watchedFileFor(dataProfile), watchedIds, StandardCharsets.UTF_8);
+    } catch (IOException ex) {
+      System.err.println("Could not save the watch history: " + ex.getMessage());
+    }
   }
 
   private void saveLibrary() {
     if (dataProfile == null) return;
     try {
       Files.createDirectories(CONFIG_DIR);
-      Files.write(libraryFileFor(dataProfile), libraryIds, StandardCharsets.UTF_8);
-    } catch (IOException ignored) {}
+      SecureFiles.writeLines(libraryFileFor(dataProfile), libraryIds, StandardCharsets.UTF_8);
+    } catch (IOException ex) {
+      System.err.println("Could not save the library: " + ex.getMessage());
+    }
   }
 
   private static List<MediaCatalog.WebSourceItem> loadWebSources() {
@@ -917,6 +948,7 @@ public final class CosmiStream {
       chooseProfile();
     }
     frame.setVisible(true);
+    TvPop.install(frame, this::isTvUi);
     // TV remotes / game controllers (Plasma Bigscreen turns them into arrows, Enter and Escape).
     RemoteNav.install(frame, this::remoteNavEnabled, () -> activePlayer != null && activePlayer.isShowing(), () -> sideRail);
     if (bigscreenAuto() && !appFullscreen) SwingUtilities.invokeLater(this::toggleAppFullscreen);
@@ -1145,7 +1177,7 @@ public final class CosmiStream {
   private boolean saveProfiles(List<String> list) {
     try {
       Files.createDirectories(CONFIG_DIR);
-      Files.write(PROFILES_FILE, list, StandardCharsets.UTF_8);
+      SecureFiles.writeLines(PROFILES_FILE, list);
       return true;
     } catch (IOException ex) {
       showError("Could not save profiles:\n" + ex.getMessage());
@@ -1354,7 +1386,7 @@ public final class CosmiStream {
       row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(40)));
       row.setPreferredSize(new Dimension(width - 12, Theme.s(38)));
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      JLabel l = new JLabel(opt);
+      JLabel l = new JLabel(Theme.plain(opt));
       l.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 13.5f));
       l.setForeground(sel ? Theme.GOLD : Theme.TEXT);
       row.add(l, BorderLayout.CENTER);
@@ -1439,7 +1471,7 @@ public final class CosmiStream {
   /** Settings choice: accent value text + chevron; click opens the options popup. */
   /** Pill dropdown (value + caret) used for settings choices. */
   JComponent choiceValue(String[] options, String selected, java.util.function.Consumer<String> onPick) {
-    JLabel l = new JLabel(selected);
+    JLabel l = new JLabel(Theme.plain(selected));
     String[] current = {selected}; // l shows the translation; keep the English value for the popup
     l.setFont(Theme.font(Font.BOLD, 14f));
     l.setForeground(Theme.TEXT);
@@ -1522,7 +1554,7 @@ public final class CosmiStream {
     p.setOpaque(false);
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
     p.setBorder(Theme.pad(0, SIDE_PAD, 12, SIDE_PAD));
-    JLabel t = new JLabel(title);
+    JLabel t = new JLabel(Theme.plain(title));
     t.setFont(Theme.font(size > 20f ? Font.PLAIN : Font.BOLD, size));
     t.setForeground(Theme.TEXT);
     p.add(t, BorderLayout.WEST);
@@ -1551,13 +1583,13 @@ public final class CosmiStream {
     p.setOpaque(false);
     p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel t = new JLabel(title);
+    JLabel t = new JLabel(Theme.plain(title));
     t.setFont(Theme.font(Font.BOLD, 30f));
     t.setForeground(Theme.TEXT);
     p.add(t);
     if (subtitle != null && !subtitle.isEmpty()) {
       p.add(Box.createVerticalStrut(4));
-      JLabel s = new JLabel(subtitle);
+      JLabel s = new JLabel(Theme.plain(subtitle));
       s.setFont(Theme.font(Font.PLAIN, 14f));
       s.setForeground(Theme.TEXT_MUTED);
       p.add(s);
@@ -1589,6 +1621,7 @@ public final class CosmiStream {
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     sp.setWheelScrollingEnabled(false);
     JViewport vp = sp.getViewport();
+    vp.putClientProperty("cs.row", row); // RemoteNav slides it under the focused card in the TV UI
     java.util.function.IntConsumer scrollBy = dx -> {
       Point p = Theme.scrollTarget(vp);
       Theme.animateViewport(vp, new Point(p.x + dx, p.y));
@@ -1625,6 +1658,7 @@ public final class CosmiStream {
     wrap.add(sp);
     MouseAdapter hover = new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) {
+        if (RemoteNav.synthetic()) return; // the arrows are for the mouse
         boolean scrollable = row.getPreferredSize().width > vp.getWidth();
         prev.setVisible(scrollable);
         next.setVisible(scrollable);
@@ -2557,7 +2591,7 @@ public final class CosmiStream {
     circle.setMaximumSize(new Dimension(size, size));
     circle.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-    JLabel label = new JLabel(name);
+    JLabel label = new JLabel(Theme.plain(name));
     label.setFont(Theme.font(Font.BOLD, 16f));
     label.setForeground(isAdd ? Theme.TEXT_MUTED : Theme.TEXT);
     label.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -3542,7 +3576,7 @@ public final class CosmiStream {
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       row.add(squircleAvatar(pName, 34, isActive ? Theme.INDIGO : null), BorderLayout.WEST);
-      JLabel lbl = new JLabel(pName);
+      JLabel lbl = new JLabel(Theme.plain(pName));
       lbl.setFont(Theme.font(isActive ? Font.BOLD : Font.PLAIN, 14.5f));
       lbl.setForeground(isActive ? Theme.TEXT : Theme.TEXT_MUTED);
       row.add(lbl, BorderLayout.CENTER);
@@ -4450,11 +4484,18 @@ public final class CosmiStream {
     if (catalogStatus != null) content.add(catalogBanner());
     content.add(Box.createVerticalStrut(10));
 
+    final javax.swing.Timer[] previewTimer = {null};
     java.util.function.Consumer<MediaCatalog.MediaCard> onHoverPreview = card -> {
-      if (card != null && card != previewOverride[0]) {
+      // Like Android TV: once the focus rests on a card for 200 ms, and only while the banner is on screen.
+      if (previewTimer[0] != null) previewTimer[0].stop();
+      if (card == null || card == previewOverride[0]) return;
+      previewTimer[0] = new javax.swing.Timer(200, e -> {
+        if (!tvHero.isShowing() || tvHero.getVisibleRect().isEmpty()) return;
         previewOverride[0] = card;
         if (refreshHero[0] != null) refreshHero[0].run();
-      }
+      });
+      previewTimer[0].setRepeats(false);
+      previewTimer[0].start();
     };
 
     // Top 10 Today (matching Android TV cinema row with oversized stylized rank numbers!)
@@ -4539,7 +4580,15 @@ public final class CosmiStream {
 
   private JComponent buildTvHeroBanner(int count, MediaCatalog.MediaCard[] heroCur, int[] heroIdx,
                                        MediaCatalog.MediaCard[] previewOverride, Runnable[] refreshOut) {
+    final MediaCatalog.MediaCard[] display = {heroCur[0]}; // what is drawn: it changes in the middle of the crossfade
+    final float[] fade = {1f, 1f}; // opacity of the text and buttons, of the artwork
     JPanel left = new JPanel() {
+      @Override public void paint(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        if (fade[0] < 1f) g2.setComposite(AlphaComposite.SrcOver.derive(fade[0]));
+        super.paint(g2);
+        g2.dispose();
+      }
       @Override public void scrollRectToVisible(Rectangle aRect) {}
     };
     left.setOpaque(false);
@@ -4557,13 +4606,15 @@ public final class CosmiStream {
         left.setBounds(padL, y, w, h);
       }
       @Override protected void paintComponent(Graphics g) {
-        MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth(), h = getHeight();
         g2.setColor(Theme.BG);
         g2.fillRect(0, 0, w, h);
-        paintArt(g2, shown, 0, 0, w, h, true);
+        Graphics2D art = (Graphics2D) g2.create();
+        if (fade[1] < 1f) art.setComposite(AlphaComposite.SrcOver.derive(fade[1]));
+        paintArt(art, display[0], 0, 0, w, h, true);
+        art.dispose();
         // Strong Netflix-style left + bottom scrim so text & buttons are razor sharp
         g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.70), 0f,
             new float[]{0f, 0.35f, 0.72f, 1f},
@@ -4612,7 +4663,7 @@ public final class CosmiStream {
 
     JComponent titleBox = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
-        MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+        MediaCatalog.MediaCard shown = display[0];
         if (!paintLogo((Graphics2D) g, shown, 0, 0, getWidth(), getHeight(), false, true)) {
           paintTitleText((Graphics2D) g, shown.title(), 0, 0, getWidth(), getHeight(), 44f, Color.WHITE);
         }
@@ -4672,6 +4723,7 @@ public final class CosmiStream {
 
     Runnable bind = () -> {
       MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
+      display[0] = shown;
       eyebrow.setText(previewOverride[0] != null ? "PREVIEW  \u00B7  " + shown.type().toUpperCase(Locale.ROOT)
           : "FEATURED  \u00B7  " + (heroIdx[0] + 1) + " / " + count);
       List<String> parts = new ArrayList<>();
@@ -4690,10 +4742,31 @@ public final class CosmiStream {
       hero.revalidate();
       hero.repaint();
     };
-    refreshOut[0] = bind;
+    // Android TV's crossfade: text out in 110 ms and in over 190, artwork dimmed in 120 ms and back over 240.
+    final long[] fadeStart = {0};
+    final float[] fadeFrom = {1f, 1f};
+    final boolean[] bound = {true};
+    javax.swing.Timer fader = new javax.swing.Timer(16, null);
+    fader.addActionListener(e -> {
+      float ms = hero.isShowing() ? (System.nanoTime() - fadeStart[0]) / 1_000_000f : 1000f;
+      if (!bound[0] && ms >= 110f) { bound[0] = true; bind.run(); }
+      fade[0] = ms < 110f ? fadeFrom[0] + (0.15f - fadeFrom[0]) * ms / 110f : Math.min(1f, 0.15f + 0.85f * (ms - 110f) / 190f);
+      fade[1] = ms < 120f ? fadeFrom[1] + (0.45f - fadeFrom[1]) * ms / 120f : Math.min(1f, 0.45f + 0.55f * (ms - 120f) / 240f);
+      if (ms >= 360f) fader.stop();
+      hero.repaint();
+    });
+    Runnable crossfade = () -> {
+      fadeFrom[0] = fade[0];
+      fadeFrom[1] = fade[1];
+      fadeStart[0] = System.nanoTime();
+      bound[0] = false;
+      fader.start();
+    };
+    refreshOut[0] = crossfade;
     bind.run();
 
     hero.add(left);
+    hero.putClientProperty("cs.pageTop", true); // RemoteNav: back at its buttons, the page is at the top again
     heroView = hero;
     heroDashes = dashes;
     heroAdvance = () -> {
@@ -4701,7 +4774,7 @@ public final class CosmiStream {
       heroIdx[0] = (heroIdx[0] + 1) % count;
       heroIndex = heroIdx[0];
       heroCur[0] = MediaCatalog.CATALOG.get(heroIdx[0]);
-      bind.run();
+      crossfade.run();
     };
     return hero;
   }
@@ -4709,6 +4782,7 @@ public final class CosmiStream {
   private JButton tvActionButton(String label, Theme.Icon icon, boolean solidWhite) {
     JButton b = new JButton(label) {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         boolean hov = getModel().isRollover() || isFocusOwner();
@@ -4720,15 +4794,6 @@ public final class CosmiStream {
           g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
           g2.setColor(Theme.alpha(Color.WHITE, hov ? 180 : 80));
           g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
-        }
-        if (isFocusOwner()) {
-          // Stremio-style high-contrast ring: vibrant gold on solid white button, crisp white + dark inner edge on dark glass
-          g2.setColor(solidWhite ? Theme.GOLD : Color.WHITE);
-          g2.setStroke(new BasicStroke(3.5f));
-          g2.drawRoundRect(2, 2, getWidth() - 4, getHeight() - 4, 12, 12);
-          g2.setColor(new Color(0, 0, 0, 180));
-          g2.setStroke(new BasicStroke(1.2f));
-          g2.drawRoundRect(5, 5, getWidth() - 10, getHeight() - 10, 9, 9);
         }
         g2.setFont(getFont());
         FontMetrics fm = g2.getFontMetrics();
@@ -4747,6 +4812,7 @@ public final class CosmiStream {
         g2.dispose();
       }
     };
+    TvPop.attach(b, TvPop.BUTTON, true, null);
     b.setFont(Theme.font(Font.BOLD, 15.5f));
     b.setOpaque(false);
     b.setContentAreaFilled(false);
@@ -4802,34 +4868,23 @@ public final class CosmiStream {
     return horizontalScroller(row, 336);
   }
 
-  /** Clean 2:3 cinema poster with Stremio-style 2-line title + meta caption and double-contrast focus frame. */
+  /** Clean 2:3 cinema poster with Stremio-style 2-line title + meta caption; focused, the poster pops (TvPop). */
   private JComponent buildTvPosterCard(MediaCatalog.MediaCard card, int w, int h,
                                        java.util.function.Consumer<MediaCatalog.MediaCard> onHover) {
-    boolean[] active = {false};
     boolean rated = card.rating() != null && !card.rating().isBlank();
     String meta = cardMetaText(card, rated);
     JPanel p = new JPanel(null) {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int cw = getWidth();
         int artH = h;
         java.awt.geom.RoundRectangle2D clip = new java.awt.geom.RoundRectangle2D.Double(3, 3, cw - 6, artH - 6, 16, 16);
-        Shape old = g2.getClip();
-        g2.setClip(clip);
-        paintArt(g2, card, 3, 3, cw - 6, artH - 6, false);
-        g2.setClip(old);
-        // Stremio-style double-contrast 10-foot focus/hover frame (crisp white outer ring + dark inner separator + light sheen)
-        if (active[0] || isFocusOwner()) {
-          g2.setColor(new Color(255, 255, 255, 26));
-          g2.fillRoundRect(3, 3, cw - 6, artH - 6, 16, 16);
-          g2.setColor(new Color(0, 0, 0, 210));
-          g2.setStroke(new BasicStroke(2f));
-          g2.drawRoundRect(5, 5, cw - 11, artH - 11, 13, 13);
-          g2.setColor(Color.WHITE);
-          g2.setStroke(new BasicStroke(4f));
-          g2.drawRoundRect(2, 2, cw - 5, artH - 5, 16, 16);
-        }
+        Graphics2D art = (Graphics2D) g2.create();
+        art.clip(clip);
+        paintArt(art, card, 3, 3, cw - 6, artH - 6, false);
+        art.dispose();
         // Stremio-style full-width 2-line caption underneath: bold title, then "★ rating • year • genres"
         g2.setFont(Theme.font(Font.BOLD, 14.5f));
         FontMetrics tf = g2.getFontMetrics();
@@ -4846,24 +4901,21 @@ public final class CosmiStream {
         g2.dispose();
       }
     };
+    TvPop.attach(p, TvPop.POSTER, false, () -> new Rectangle(0, 0, p.getWidth(), h));
     p.setOpaque(false);
     p.setFocusable(true);
     p.setPreferredSize(new Dimension(w, h + 52));
     p.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    p.setToolTipText(card.title() + (card.year() > 0 ? " (" + card.year() + ")" : ""));
+    p.setToolTipText(Theme.plain(card.title() + (card.year() > 0 ? " (" + card.year() + ")" : "")));
     p.addMouseListener(new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { active[0] = true; p.repaint(); if (onHover != null) onHover.accept(card); }
-      @Override public void mouseExited(MouseEvent e) { active[0] = false; p.repaint(); }
+      @Override public void mouseEntered(MouseEvent e) { if (onHover != null) onHover.accept(card); }
       @Override public void mouseClicked(MouseEvent e) { showDetailsPage(card, 1, null); }
     });
     p.addFocusListener(new java.awt.event.FocusAdapter() {
       @Override public void focusGained(java.awt.event.FocusEvent e) {
-        active[0] = true;
         Theme.smoothScrollRectToVisible(p, new Rectangle(-24, -24, p.getWidth() + 48, p.getHeight() + 48));
-        p.repaint();
         if (onHover != null) onHover.accept(card);
       }
-      @Override public void focusLost(java.awt.event.FocusEvent e) { active[0] = false; p.repaint(); }
     });
     p.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
     p.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "open");
@@ -5229,7 +5281,7 @@ public final class CosmiStream {
     logo.setAlignmentX(Component.LEFT_ALIGNMENT);
     logo.setPreferredSize(Theme.dim(460, 168));
     logo.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(168)));
-    logo.setToolTipText(item.title());
+    logo.setToolTipText(Theme.plain(item.title()));
     left.add(logo);
     left.add(Box.createVerticalStrut(26));
 
@@ -5240,7 +5292,7 @@ public final class CosmiStream {
     java.util.function.BiConsumer<String, Font> part = (text, font) -> {
       if (text == null || text.isBlank()) return;
       if (meta.getComponentCount() > 0) meta.add(Box.createHorizontalStrut(30));
-      JLabel l = new JLabel(text);
+      JLabel l = new JLabel(Theme.plain(text));
       l.setFont(font);
       l.setForeground(Theme.TEXT);
       meta.add(l);
@@ -5255,7 +5307,7 @@ public final class CosmiStream {
     String genres = genresOf(item);
     if (!genres.isBlank()) {
       meta.add(Box.createHorizontalStrut(30));
-      JLabel gl = new JLabel(genres);
+      JLabel gl = new JLabel(Theme.plain(genres));
       gl.setFont(Theme.font(Font.PLAIN, 17f));
       gl.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.12f));
       meta.add(gl);
@@ -5672,6 +5724,7 @@ public final class CosmiStream {
     String meta = cardMetaText(item, rated);
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth() - getInsets().right;
@@ -5742,7 +5795,7 @@ public final class CosmiStream {
           }
         }
         a2.dispose();
-        if (hov[0] || isFocusOwner()) {
+        if ((hov[0] || isFocusOwner()) && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Float(1.2f, 1.2f, w - 2.4f, artH - 2.4f, 17, 17));
@@ -5834,6 +5887,10 @@ public final class CosmiStream {
     };
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     card.setFocusable(true);
+    TvPop.attach(card, TvPop.WIDE, false, () -> {
+      int w = card.getWidth() - card.getInsets().right;
+      return new Rectangle(0, 0, w, w * 9 / 16);
+    });
     String tip = (entry != null ? "Continue " : "Resume ") + item.title() + (code != null ? " · " + code : "");
     card.setToolTipText(tip);
     Runnable open = () -> {
@@ -5939,6 +5996,7 @@ public final class CosmiStream {
     boolean watched = watchedIds.contains(item.id()) || (totalEps > 0 && watchedEps >= totalEps);
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -5947,7 +6005,7 @@ public final class CosmiStream {
         double ah = aw * 1.5;
         double ax = pad;
         double ay = pad;
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           ax -= 3; ay -= 3; aw += 6; ah += 6;
         }
         Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 20, 20);
@@ -6002,7 +6060,7 @@ public final class CosmiStream {
           a2.drawString(badge, bx + Theme.s(20), by + (bh + bfm.getAscent() - bfm.getDescent()) / 2);
         }
         a2.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Double(ax + 1, ay + 1, aw - 2, ah - 2, 19, 19));
@@ -6025,8 +6083,9 @@ public final class CosmiStream {
       }
     };
     card.setPreferredSize(Theme.dim(168, 304));
+    TvPop.attach(card, TvPop.POSTER, false, () -> new Rectangle(0, 0, card.getWidth(), (int) ((card.getWidth() - 10) * 1.5) + 8));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(item.year() > 0 ? item.title() + " (" + item.year() + ")" : item.title());
+    card.setToolTipText(Theme.plain(item.year() > 0 ? item.title() + " (" + item.year() + ")" : item.title()));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -6041,7 +6100,7 @@ public final class CosmiStream {
   // =========================================================================
 
   JLabel detailLabel(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 13.5f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -6152,8 +6211,8 @@ public final class CosmiStream {
         item.genre() == null || item.genre().isBlank() ? List.of() : List.of(item.genre()));
     if (!genres.isEmpty()) {
       col.add(Box.createVerticalStrut(12));
-      JLabel g = new JLabel(String.join("  •  ", genres.size() == 1 ? List.of(I18n.genreList(genres.get(0), "  •  "))
-          : I18n.genres(genres)));
+      JLabel g = new JLabel(Theme.plain(String.join("  •  ", genres.size() == 1 ? List.of(I18n.genreList(genres.get(0), "  •  "))
+          : I18n.genres(genres))));
       g.setFont(Theme.font(Font.BOLD, 15f));
       g.setForeground(Theme.TEXT_MUTED);
       g.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -6477,7 +6536,7 @@ public final class CosmiStream {
   }
 
   private static JLabel metaText(String text, float size) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, size));
     l.setForeground(Theme.TEXT);
     l.setBorder(Theme.pad(0, 0, 0, 18));
@@ -6485,7 +6544,7 @@ public final class CosmiStream {
   }
 
   private JLabel mutedLine(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.PLAIN, 14f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -6494,7 +6553,7 @@ public final class CosmiStream {
   }
 
   private static JComponent detailsHeading(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 26f));
     l.setForeground(Theme.TEXT);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -7339,7 +7398,7 @@ public final class CosmiStream {
     String tip = !audience
         ? ("Rotten Tomatoes Tomatometer: " + pct + (certified ? " · Certified Fresh" : fresh ? " · Fresh" : " · Rotten"))
         : ("Rotten Tomatoes Audience Score: " + pct);
-    c.setToolTipText(url != null ? tip + " · Click to open on Rotten Tomatoes" : tip);
+    c.setToolTipText(Theme.plain(url != null ? tip + " · Click to open on Rotten Tomatoes" : tip));
     if (url != null) {
       c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       c.addMouseListener(new MouseAdapter() {
@@ -7382,6 +7441,7 @@ public final class CosmiStream {
 
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -7410,8 +7470,9 @@ public final class CosmiStream {
         ac.dispose();
 
         // Subtle ring (brightens to gold on hover)
-        g2.setColor(hov[0] ? Theme.GOLD : Theme.alpha(Color.WHITE, 42));
-        g2.setStroke(new BasicStroke(hov[0] ? 2.6f : 1.2f));
+        boolean ring = hov[0] && !TvPop.on();
+        g2.setColor(ring ? Theme.GOLD : Theme.alpha(Color.WHITE, 42));
+        g2.setStroke(new BasicStroke(ring ? 2.6f : 1.2f));
         g2.draw(new Ellipse2D.Double(ax + 0.5, ay + 0.5, d - 1, d - 1));
 
         // Actor name
@@ -7434,8 +7495,9 @@ public final class CosmiStream {
       }
     };
     c.setPreferredSize(Theme.dim(128, 182));
+    TvPop.attach(c, TvPop.WIDE, false, () -> new Rectangle(0, 0, c.getWidth(), Theme.s(108) + 6));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(character.isEmpty() ? (name + " · Click for info") : (name + " as " + character + " · Click for info"));
+    c.setToolTipText(Theme.plain(character.isEmpty() ? (name + " · Click for info") : (name + " as " + character + " · Click for info")));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
@@ -7510,6 +7572,7 @@ public final class CosmiStream {
     boolean[] hov = {false};
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -7539,7 +7602,7 @@ public final class CosmiStream {
         g2.setColor(new Color(255, 255, 255, hov[0] ? 245 : 215));
         g2.fillOval((w - pd) / 2, ih - pd - Theme.s(22), pd, pd);
         Theme.drawIcon(g2, Theme.Icon.PLAY, w / 2.0 - 10, ih - pd / 2.0 - Theme.s(22) - 11, 22, new Color(18, 20, 26));
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.2f));
           g2.draw(art);
@@ -7555,8 +7618,9 @@ public final class CosmiStream {
       }
     };
     c.setPreferredSize(Theme.dim(330, 244));
+    TvPop.attach(c, TvPop.WIDE, false, () -> new Rectangle(0, 0, c.getWidth(), Theme.s(186)));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(name);
+    c.setToolTipText(Theme.plain(name));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
@@ -7787,6 +7851,7 @@ public final class CosmiStream {
     boolean[] hov = {false};
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -7803,7 +7868,7 @@ public final class CosmiStream {
         a.fillOval((w - pd) / 2, (ih - pd) / 2, pd, pd);
         Theme.drawIcon(a, Theme.Icon.PLAY, w / 2.0 - 10, ih / 2.0 - 11, 22, new Color(18, 20, 26));
         a.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.2f));
           g2.draw(art);
@@ -7820,8 +7885,9 @@ public final class CosmiStream {
       }
     };
     c.setPreferredSize(Theme.dim(330, 244));
+    TvPop.attach(c, TvPop.WIDE, false, () -> new Rectangle(0, 0, c.getWidth(), Theme.s(186)));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(title + (showTypeSub ? " (" + video.type() + ")" : ""));
+    c.setToolTipText(Theme.plain(title + (showTypeSub ? " (" + video.type() + ")" : "")));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
@@ -8160,7 +8226,7 @@ public final class CosmiStream {
     right.setOpaque(false);
     right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
 
-    JLabel nameLbl = new JLabel(info.name());
+    JLabel nameLbl = new JLabel(Theme.plain(info.name()));
     nameLbl.setFont(Theme.tracked(Font.BOLD, 38f, -0.01f));
     nameLbl.setForeground(Theme.TEXT);
     nameLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -8182,7 +8248,7 @@ public final class CosmiStream {
     }
     if (!facts.isEmpty()) {
       right.add(Box.createVerticalStrut(10));
-      JLabel factLbl = new JLabel(String.join("  •  ", facts));
+      JLabel factLbl = new JLabel(Theme.plain(String.join("  •  ", facts)));
       factLbl.setFont(Theme.font(Font.BOLD, 14.5f));
       factLbl.setForeground(Theme.TEXT_MUTED);
       factLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -8337,6 +8403,7 @@ public final class CosmiStream {
 
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -8365,7 +8432,7 @@ public final class CosmiStream {
         a2.drawString(badge, (int) (ax + 14), (int) (ay + 22));
         a2.dispose();
 
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Double(ax + 1, ay + 1, aw - 2, ah - 2, 19, 19));
@@ -8389,9 +8456,10 @@ public final class CosmiStream {
       }
     };
     card.setPreferredSize(Theme.dim(168, 322));
+    TvPop.attach(card, TvPop.POSTER, false, () -> new Rectangle(0, 0, card.getWidth(), (int) ((card.getWidth() - 10) * 1.5) + 8));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(cr.title() + (cr.year() > 0 ? " (" + cr.year() + ")" : "")
-        + (cr.role() != null && !cr.role().isBlank() ? " — " + cr.role() : ""));
+    card.setToolTipText(Theme.plain(cr.title() + (cr.year() > 0 ? " (" + cr.year() + ")" : "")
+        + (cr.role() != null && !cr.role().isBlank() ? " — " + cr.role() : "")));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -8479,11 +8547,11 @@ public final class CosmiStream {
     row.setOpaque(false);
     row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.alpha(Theme.TEXT, 30)),
         Theme.pad(12, 0, 12, 0)));
-    JLabel l = new JLabel(label);
+    JLabel l = new JLabel(Theme.plain(label));
     l.setFont(Theme.font(Font.BOLD, 15.5f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setPreferredSize(Theme.dim(230, 22));
-    JLabel v = valueLabel != null ? valueLabel : new JLabel(value);
+    JLabel v = valueLabel != null ? valueLabel : new JLabel(Theme.plain(value));
     v.setFont(Theme.font(Font.PLAIN, 15.5f));
     v.setForeground(Theme.TEXT);
     row.add(l, BorderLayout.WEST);
@@ -8651,7 +8719,7 @@ public final class CosmiStream {
         Theme.CircleIconButton backToEps = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close streams", 36);
         backToEps.addActionListener(e -> showDetailsPage(item, season, null));
         headRow.add(backToEps, BorderLayout.WEST);
-        JLabel epLbl = new JLabel(shortCode(selectedEpisode.code()) + "  ·  " + selectedEpisode.title());
+        JLabel epLbl = new JLabel(Theme.plain(shortCode(selectedEpisode.code()) + "  ·  " + selectedEpisode.title()));
         epLbl.setFont(Theme.font(Font.BOLD, 15.5f));
         epLbl.setForeground(Theme.TEXT);
         headRow.add(epLbl, BorderLayout.CENTER);
@@ -8869,7 +8937,7 @@ public final class CosmiStream {
           secRow.setOpaque(false);
           secRow.setAlignmentX(Component.LEFT_ALIGNMENT);
           secRow.setBorder(Theme.pad(streamList.getComponentCount() == 0 ? 6 : 16, 10, 8, 6));
-          JLabel section = new JLabel(grp.getKey().toUpperCase(Locale.ROOT));
+          JLabel section = new JLabel(Theme.plain(grp.getKey().toUpperCase(Locale.ROOT)));
           section.setFont(Theme.tracked(Font.BOLD, 13f, 0.06f));
           section.setForeground(Theme.TEXT_MUTED);
           secRow.add(section, BorderLayout.WEST);
@@ -8954,7 +9022,7 @@ public final class CosmiStream {
             JPanel kTxt = new JPanel();
             kTxt.setOpaque(false);
             kTxt.setLayout(new BoxLayout(kTxt, BoxLayout.Y_AXIS));
-            JLabel kt = new JLabel(kz.name() + (kz.version().isBlank() ? "" : "  v" + kz.version()));
+            JLabel kt = new JLabel(Theme.plain(kz.name() + (kz.version().isBlank() ? "" : "  v" + kz.version())));
             kt.setFont(Theme.font(Font.BOLD, 15f));
             kt.setForeground(Theme.TEXT);
             kt.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -8964,7 +9032,7 @@ public final class CosmiStream {
                 : "Kodi repository (" + kz.id() + ") \u00B7 install a video plugin inside CosmiStream";
             RichLines ks = new RichLines(descText, Theme.font(Font.PLAIN, 12.5f), Theme.TEXT_MUTED);
             String trace = KodiRuntime.lastSearchTrace(kz.id());
-            if (!trace.isBlank()) kRow.setToolTipText(trace);
+            if (!trace.isBlank()) kRow.setToolTipText(Theme.plain(trace));
             kTxt.add(kt);
             kTxt.add(Box.createVerticalStrut(4));
             kTxt.add(ks);
@@ -9355,7 +9423,7 @@ public final class CosmiStream {
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
     boolean ytVerified = raw == null && "YouTube".equals(src.provider()) && headline.endsWith(" \u2713");
     if (ytVerified) headline = headline.substring(0, headline.length() - 2);
-    JLabel name = new JLabel(headline);
+    JLabel name = new JLabel(Theme.plain(headline));
     name.setFont(Theme.font(Font.BOLD, 16.5f));
     name.setForeground(Theme.TEXT);
     name.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -9398,7 +9466,7 @@ public final class CosmiStream {
     row.add(info, BorderLayout.CENTER);
     row.add(playWrap, BorderLayout.EAST);
     String tip = raw != null && raw.isTorrent() ? "Stream torrent" : (src.url() != null ? "Play: " + src.url() : "Play");
-    row.setToolTipText(tip);
+    row.setToolTipText(Theme.plain(tip));
     row.getAccessibleContext().setAccessibleName(headline + ". " + description.replace('\n', ' '));
 
     Runnable playIt = () -> {
@@ -9972,7 +10040,7 @@ public final class CosmiStream {
     track.setBorder(Theme.pad(4, 4, 4, 4));
     for (String opt : options) {
       boolean sel = opt.equals(selected);
-      JLabel seg = new JLabel(opt, SwingConstants.CENTER) {
+      JLabel seg = new JLabel(Theme.plain(opt), SwingConstants.CENTER) {
         @Override protected void paintComponent(Graphics g) {
           if (sel) {
             Graphics2D g2 = (Graphics2D) g.create();
@@ -10000,7 +10068,7 @@ public final class CosmiStream {
 
   /** Compact popup button "Label: Value v". */
   private JComponent popupButton(String prefix, String[] options, String selected, java.util.function.Consumer<String> onPick) {
-    JLabel l = new JLabel("<html><span style='color:" + Theme.toHex(Theme.TEXT_MUTED) + "'>" + prefix + "</span>&nbsp;" + selected + "</html>");
+    JLabel l = new JLabel("<html><span style='color:" + Theme.toHex(Theme.TEXT_MUTED) + "'>" + escapeHtml(prefix) + "</span>&nbsp;" + escapeHtml(selected) + "</html>");
     l.setFont(Theme.font(Font.BOLD, 13f));
     l.setForeground(Theme.TEXT);
     l.setIcon(Theme.icon(Theme.Icon.CHEVRON_DOWN, 14, Theme.TEXT_MUTED));
@@ -10024,7 +10092,7 @@ public final class CosmiStream {
     Theme.RoundedPanel chip = new Theme.RoundedPanel(999, on ? Theme.alpha(Theme.GOLD, 52) : Theme.SURFACE);
     chip.setLayout(new BorderLayout());
     chip.setBorder(Theme.pad(10, 16, 10, 18));
-    JLabel l = new JLabel(label);
+    JLabel l = new JLabel(Theme.plain(label));
     l.setFont(Theme.font(Font.BOLD, 13f));
     l.setForeground(on ? Theme.GOLD : Theme.TEXT);
     l.setIcon(Theme.icon(on ? Theme.Icon.CHECK : Theme.Icon.EYE, 15, on ? Theme.GOLD : Theme.TEXT_MUTED));
@@ -10491,7 +10559,7 @@ public final class CosmiStream {
   }
 
   private static JComponent libraryHeading(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 18f));
     l.setForeground(Theme.TEXT);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -10735,7 +10803,7 @@ public final class CosmiStream {
       JComponent tile = franchiseTile(fr, () -> showFranchisePage(fr));
       tile.setAlignmentX(Component.LEFT_ALIGNMENT);
       card.add(tile);
-      JLabel name = new JLabel(fr.qid() == null ? I18n.t(fr.name()) : fr.name());
+      JLabel name = new JLabel(Theme.plain(fr.qid() == null ? I18n.t(fr.name()) : fr.name()));
       name.putClientProperty(UiTranslator.SKIP, true);
       name.setFont(Theme.font(Font.BOLD, 14.5f));
       name.setForeground(Theme.TEXT);
@@ -10810,7 +10878,7 @@ public final class CosmiStream {
     JComponent tile = franchiseTile(fr, () -> { });
     tile.setCursor(Cursor.getDefaultCursor());
     head.add(tile);
-    JLabel name = new JLabel(fr.qid() == null ? I18n.t(fr.name()) : fr.name());
+    JLabel name = new JLabel(Theme.plain(fr.qid() == null ? I18n.t(fr.name()) : fr.name()));
     name.putClientProperty(UiTranslator.SKIP, true);
     name.setFont(Theme.font(Font.BOLD, 34f));
     name.setForeground(Theme.TEXT);
@@ -10849,7 +10917,7 @@ public final class CosmiStream {
     backBtn.addActionListener(e -> showFranchisePage(fr));
     top.add(backBtn);
     String name = fr.qid() == null ? I18n.t(fr.name()) : fr.name();
-    JLabel title = new JLabel(name + " \u00B7 " + label);
+    JLabel title = new JLabel(Theme.plain(name + " \u00B7 " + label));
     title.putClientProperty(UiTranslator.SKIP, true);
     title.setFont(Theme.font(Font.BOLD, 26f));
     title.setForeground(Theme.TEXT);
@@ -11053,7 +11121,7 @@ public final class CosmiStream {
     };
     tile.setPreferredSize(Theme.dim(250, 141));
     tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    tile.setToolTipText(name);
+    tile.setToolTipText(Theme.plain(name));
     tile.setFocusable(true);
     Runnable animate = () -> {
       boolean on = hov[0] || tile.isFocusOwner();
@@ -11588,7 +11656,7 @@ public final class CosmiStream {
     JLabel code = new JLabel(compactCode(r.season(), r.episode()));
     code.setFont(Theme.font(Font.BOLD, 13.5f));
     code.setForeground(Theme.GOLD);
-    JLabel show = new JLabel(ce.show().title());
+    JLabel show = new JLabel(Theme.plain(ce.show().title()));
     show.setFont(Theme.font(Font.BOLD, 17f));
     show.setForeground(Theme.TEXT);
     java.time.ZonedDateTime at = ce.at();
@@ -11596,7 +11664,7 @@ public final class CosmiStream {
     String epTitle = r.title() == null || r.title().isBlank() || r.title().equalsIgnoreCase("TBA")
         || r.title().matches("Episode \\d+") ? null : r.title();
     String when = timeKnown ? String.format(Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute()) : "TBA";
-    JLabel sub = new JLabel(epTitle != null ? epTitle + "  ·  " + when : when);
+    JLabel sub = new JLabel(Theme.plain(epTitle != null ? epTitle + "  ·  " + when : when));
     sub.setFont(Theme.font(Font.PLAIN, 14f));
     sub.setForeground(Theme.TEXT_MUTED);
     text.add(Box.createVerticalGlue());
@@ -11609,7 +11677,7 @@ public final class CosmiStream {
     card.add(thumb, BorderLayout.WEST);
     card.add(text, BorderLayout.CENTER);
     String name = ce.show().title() + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
-    card.setToolTipText(name);
+    card.setToolTipText(Theme.plain(name));
     card.getAccessibleContext().setAccessibleName(name);
     Runnable open = () -> {
       MediaCatalog.EpisodeItem ep = null;
@@ -12012,10 +12080,10 @@ public final class CosmiStream {
     nameRow.setOpaque(false);
     nameRow.setLayout(new BoxLayout(nameRow, BoxLayout.X_AXIS));
     nameRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel nameLbl = new JLabel(name);
+    JLabel nameLbl = new JLabel(Theme.plain(name));
     nameLbl.setFont(Theme.font(Font.BOLD, 18f));
     nameLbl.setForeground(Theme.TEXT);
-    JLabel verLbl = new JLabel(version);
+    JLabel verLbl = new JLabel(Theme.plain(version));
     verLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     verLbl.setForeground(Theme.TEXT_MUTED);
     nameRow.add(nameLbl);
@@ -12025,11 +12093,11 @@ public final class CosmiStream {
       nameRow.add(Box.createHorizontalStrut(8));
       nameRow.add(Theme.badge(t, Theme.SURFACE_ALT, Theme.TEXT_MUTED));
     }
-    JLabel typesLbl = new JLabel(types);
+    JLabel typesLbl = new JLabel(Theme.plain(types));
     typesLbl.setFont(Theme.font(Font.BOLD, 12.5f));
     typesLbl.setForeground(Theme.GOLD);
     typesLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel desc = new JLabel(description);
+    JLabel desc = new JLabel(Theme.plain(description));
     desc.setFont(Theme.font(Font.PLAIN, 13.5f));
     desc.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.3f));
     desc.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -12527,6 +12595,13 @@ public final class CosmiStream {
   }
 
   private volatile TvServer tvServer;
+  private TvServer.Devices tvDevices;
+
+  /** The TVs paired with this PC (one list for the app's lifetime, so a restarted server keeps it). */
+  private synchronized TvServer.Devices tvDevices() {
+    if (tvDevices == null) tvDevices = new TvServer.Devices(CONFIG_DIR.resolve("tv_devices.json"));
+    return tvDevices;
+  }
 
   private void startTvServer(boolean showErrors) {
     if (tvServer != null) return;
@@ -12537,7 +12612,7 @@ public final class CosmiStream {
       savePrefs();
     }
     try {
-      tvServer = TvServer.start(pin, () -> new ArrayList<>(stremioAddons));
+      tvServer = TvServer.start(pin, tvDevices(), () -> new ArrayList<>(stremioAddons));
     } catch (IOException | RuntimeException e) {
       if (showErrors) showError("Couldn't start the TV app server on port " + TvServer.PORT + ":\n" + e.getMessage());
     } catch (LinkageError e) {
@@ -13298,7 +13373,7 @@ public final class CosmiStream {
     av.setAlignmentX(Component.CENTER_ALIGNMENT);
     tile.add(av);
     tile.add(Box.createVerticalStrut(10));
-    JLabel n = new JLabel(name);
+    JLabel n = new JLabel(Theme.plain(name));
     n.putClientProperty("html.disable", Boolean.TRUE);
     n.setFont(Theme.font(Font.BOLD, 15f));
     n.setForeground(Theme.TEXT);
@@ -14153,7 +14228,7 @@ public final class CosmiStream {
     name.putClientProperty("html.disable", Boolean.TRUE);
     name.setFont(Theme.font(Font.BOLD, 17f));
     name.setForeground(Theme.TEXT);
-    name.setToolTipText(e.name());
+    name.setToolTipText(Theme.plain(e.name()));
     name.setMinimumSize(new Dimension(Theme.s(40), name.getPreferredSize().height));
     nameRow.add(name, BorderLayout.CENTER);
     if (!e.version().isEmpty()) {
@@ -14509,7 +14584,7 @@ public final class CosmiStream {
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(18, 20, 16, 20));
-    JLabel head = new JLabel(header);
+    JLabel head = new JLabel(Theme.plain(header));
     head.setFont(Theme.font(Font.BOLD, 14f));
     head.setForeground(Theme.TEXT);
     JPanel order = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -14679,7 +14754,7 @@ public final class CosmiStream {
         "FSRCNNX"
     };
     for (String grp : groups) {
-      JLabel gl = new JLabel(grp);
+      JLabel gl = new JLabel(Theme.plain(grp));
       gl.setFont(Theme.tracked(Font.BOLD, 12f, 0.08f));
       gl.setForeground(Theme.TEXT_MUTED);
       gl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -14718,7 +14793,7 @@ public final class CosmiStream {
 
     JPanel topRow = new JPanel(new BorderLayout(10, 0));
     topRow.setOpaque(false);
-    JLabel title = new JLabel(preset.title());
+    JLabel title = new JLabel(Theme.plain(preset.title()));
     title.setFont(Theme.font(Font.BOLD, 14.5f));
     title.setForeground(Theme.TEXT);
     topRow.add(title, BorderLayout.CENTER);
@@ -14822,6 +14897,7 @@ public final class CosmiStream {
         prefs.setProperty(TvServer.PREF_PIN, TvServer.newPin());
         savePrefs();
         stopTvServer();
+        tvDevices().clear(); // TVs that paired with the old PIN have to pair again
         startTvServer(true);
         putPage(buildSettingsPage(), "Settings");
       });
@@ -14874,7 +14950,7 @@ public final class CosmiStream {
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-      JLabel urlLbl = new JLabel((sel ? "\u25C9  " : "\u25CB  ") + u);
+      JLabel urlLbl = new JLabel(Theme.plain((sel ? "\u25C9  " : "\u25CB  ") + u));
       urlLbl.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 14f));
       urlLbl.setForeground(sel ? Theme.TEXT : Theme.TEXT_MUTED);
       row.add(urlLbl, BorderLayout.WEST);
@@ -15126,6 +15202,13 @@ public final class CosmiStream {
     addRow(dataCard, settingsRow("Auto-Backup Schedule", "How often automatic local backups run on launch",
         prefChoice(new String[]{"daily", "weekly", "startup"}, "backup.frequency", "daily")));
 
+    boolean backupLocked = !prefs.getProperty(BackupManager.PREF_PASSWORD, "").isEmpty();
+    Theme.PillButton backupPassBtn = new Theme.PillButton(backupLocked ? "Change\u2026" : "Set Password\u2026", Theme.PillButton.Style.OUTLINE).compact();
+    backupPassBtn.addActionListener(e -> backupPasswordDialog());
+    addRow(dataCard, settingsRow("Backup Password", backupLocked
+        ? "Backups are encrypted, automatic ones too. You need the password to restore them"
+        : "Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it", backupPassBtn));
+
     Theme.PillButton backupNowBtn = new Theme.PillButton("Backup Now", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
     backupNowBtn.addActionListener(e -> exportBackupDialog());
     addRow(dataCard, settingsRow("Export Backup",
@@ -15165,12 +15248,14 @@ public final class CosmiStream {
       }
       try {
         savePrefs();
-        BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id());
+        BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id(), prefs.getProperty(BackupManager.PREF_PASSWORD, ""));
         prefs.setProperty("backup.last_at", String.valueOf(System.currentTimeMillis()));
         savePrefs();
         showThemedInfo("Backup Saved", "Exported backup to:\n" + dest + "\n\n"
-            + "Keep this file private: it contains your add-ons' configuration (add-on URLs can include "
-            + "debrid / API keys). It was saved readable by your user only.");
+            + (prefs.getProperty(BackupManager.PREF_PASSWORD, "").isEmpty()
+                ? "Keep this file private: it contains your add-ons' configuration (add-on URLs can include "
+                    + "debrid / API keys). It was saved readable by your user only."
+                : I18n.t("The backup is encrypted. Remember its password: the file can't be opened without it.")));
         return;
       } catch (java.nio.file.FileSystemException ex) { // incl. AccessDenied, read-only FS
         // Typically the Flatpak sandbox: home is read-only except Documents, Downloads and Videos.
@@ -15221,18 +15306,69 @@ public final class CosmiStream {
     }
   }
 
+  /** Opens a backup: an encrypted one with the password set here, else asks for it until it fits. Null = cancelled. */
+  private Map<String, Object> openBackup(Path file) throws IOException {
+    String password = prefs.getProperty(BackupManager.PREF_PASSWORD, "");
+    String note = "";
+    boolean own = true;
+    while (true) {
+      try {
+        return BackupManager.read(file, password);
+      } catch (BackupManager.PasswordNeededException | BackupCrypto.WrongPasswordException ex) {
+        if (!own && ex instanceof BackupCrypto.WrongPasswordException) note = I18n.t("Wrong password, or the file is damaged") + "\n\n";
+        own = false;
+      }
+      JPasswordField field = new JPasswordField(24);
+      field.addHierarchyListener(e -> { if (field.isShowing()) SwingUtilities.invokeLater(field::requestFocusInWindow); });
+      int ok = JOptionPane.showConfirmDialog(frame, new Object[]{note + I18n.t("This backup is encrypted. Enter its password:"), field},
+          I18n.t("Restore Backup"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+      if (ok != JOptionPane.OK_OPTION) return null;
+      password = new String(field.getPassword());
+    }
+  }
+
+  private void backupPasswordDialog() {
+    boolean has = !prefs.getProperty(BackupManager.PREF_PASSWORD, "").isEmpty();
+    String note = "";
+    while (true) {
+      JPasswordField one = new JPasswordField(24), two = new JPasswordField(24);
+      one.addHierarchyListener(e -> { if (one.isShowing()) SwingUtilities.invokeLater(one::requestFocusInWindow); });
+      List<Object> buttons = new ArrayList<>(List.of(I18n.t("Save"), I18n.t("Cancel")));
+      if (has) buttons.add(1, I18n.t("Remove Password"));
+      int pick = JOptionPane.showOptionDialog(frame, new Object[]{
+          note + I18n.t("A forgotten password can't be recovered: without it, encrypted backups can't be restored."),
+          I18n.t("New password"), one, I18n.t("Repeat password"), two},
+          I18n.t("Backup Password"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons.toArray(), buttons.get(0));
+      if (has && pick == 1) {
+        prefs.remove(BackupManager.PREF_PASSWORD);
+      } else if (pick == 0) {
+        String p = new String(one.getPassword());
+        if (p.length() < 8) { note = I18n.t("Use at least 8 characters.") + "\n\n"; continue; }
+        if (!p.equals(new String(two.getPassword()))) { note = I18n.t("The passwords don't match.") + "\n\n"; continue; }
+        prefs.setProperty(BackupManager.PREF_PASSWORD, p);
+      } else {
+        return;
+      }
+      savePrefs();
+      putPage(buildSettingsPage(), "Settings");
+      return;
+    }
+  }
+
   private void confirmAndRestoreBackup(Path file) {
     try {
-      BackupManager.Summary s = BackupManager.inspectBackup(file);
+      Map<String, Object> backup = openBackup(file);
+      if (backup == null) return;
+      BackupManager.Summary s = BackupManager.inspectBackup(backup);
       String msg = String.format(Locale.ROOT,
           "Restore %s backup (v%s)?\n\nProfiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d\n\n"
               + "Current local library, profiles and settings will be replaced.",
           s.platform(), s.appVersion(), s.profilesCount(), s.libraryCount(), s.watchedCount(), s.addonsCount());
       int ok = JOptionPane.showConfirmDialog(frame, msg, "Restore Backup", JOptionPane.YES_NO_OPTION);
       if (ok != JOptionPane.YES_OPTION) return;
-      Set<String> chosenAddons = chooseAddonsToRestore(BackupManager.listAddons(file));
+      Set<String> chosenAddons = chooseAddonsToRestore(BackupManager.listAddons(backup));
       if (chosenAddons == null) return; // cancelled
-      String themeId = BackupManager.restoreBackup(CONFIG_DIR, file, chosenAddons);
+      String themeId = BackupManager.restoreBackup(CONFIG_DIR, backup, chosenAddons);
       reloadAfterRestore(themeId);
       showThemedInfo("Backup Restored", "Your profiles, library, themes and settings have been restored.");
     } catch (IOException ex) {
@@ -15477,7 +15613,7 @@ public final class CosmiStream {
     };
     card.setPreferredSize(Theme.dim(200, 126));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(pal.builtIn() ? pal.name() : pal.name() + " (custom, x to delete)");
+    card.setToolTipText(Theme.plain(pal.builtIn() ? pal.name() : pal.name() + " (custom, x to delete)"));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -16189,7 +16325,7 @@ public final class CosmiStream {
           if (info.errorMessage() != null) {
             showError("Could not check for updates:\n" + info.errorMessage());
           } else if (info.updateAvailable()) {
-            promptInstallUpdate(info, false);
+            promptInstallUpdate(info);
           } else {
             showUpToDateDialog();
           }
@@ -16223,7 +16359,7 @@ public final class CosmiStream {
       banner.add(text, BorderLayout.CENTER);
 
       Theme.PillButton installBtn = new Theme.PillButton("Install Update", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
-      installBtn.addActionListener(e -> promptInstallUpdate(latestUpdate, true));
+      installBtn.addActionListener(e -> promptInstallUpdate(latestUpdate));
       JPanel actions = new JPanel(new GridBagLayout());
       actions.setOpaque(false);
       actions.add(installBtn);
@@ -16283,7 +16419,7 @@ public final class CosmiStream {
     dlg.setVisible(true);
   }
 
-  private void promptInstallUpdate(AutoUpdateClient.UpdateInfo info, boolean autoStart) {
+  private void promptInstallUpdate(AutoUpdateClient.UpdateInfo info) {
     AutoUpdateClient.PackageMode mode = AutoUpdateClient.detectMode();
     if (info.assetDownloadUrl() == null) {
       AutoUpdateClient.openUrl(info.releaseUrl());
@@ -16408,7 +16544,7 @@ public final class CosmiStream {
     progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
     progressBar.setVisible(false);
 
-    // What's new: the release notes (Markdown lightly cleaned), scrollable, shown until the download starts.
+    // What's new: the release notes (Markdown lightly cleaned), scrollable; it stays during the download.
     String notesText = cleanReleaseNotes(info.notes());
     JTextArea notesArea = new JTextArea(notesText);
     notesArea.setEditable(false);
@@ -16510,7 +16646,6 @@ public final class CosmiStream {
       progressFrac[0] = -1.0;
       progressBar.setVisible(true);
       cmdWrap.setVisible(false);
-      notesPanel.setVisible(false);
       pulseTimer.start();
 
       foot.removeAll();
@@ -16665,22 +16800,16 @@ public final class CosmiStream {
       dl.start();
     };
 
-    if (autoStart) {
-      relayout.run();
-      dlg.setVisible(true);
-      startInstall.run();
-    } else {
-      Theme.PillButton laterBtn = new Theme.PillButton("Later", Theme.PillButton.Style.OUTLINE).compact();
-      laterBtn.addActionListener(e -> closeDlg.run());
-      Theme.PillButton updateBtn = new Theme.PillButton("Update & Restart", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
-      updateBtn.addActionListener(e -> startInstall.run());
-      foot.add(laterBtn);
-      foot.add(updateBtn);
-      dlg.getRootPane().registerKeyboardAction(e -> { if (!busy.get()) closeDlg.run(); },
-          KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
-      relayout.run();
-      dlg.setVisible(true);
-    }
+    Theme.PillButton laterBtn = new Theme.PillButton("Later", Theme.PillButton.Style.OUTLINE).compact();
+    laterBtn.addActionListener(e -> closeDlg.run());
+    Theme.PillButton updateBtn = new Theme.PillButton("Update & Restart", Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.DOWNLOAD);
+    updateBtn.addActionListener(e -> startInstall.run());
+    foot.add(laterBtn);
+    foot.add(updateBtn);
+    dlg.getRootPane().registerKeyboardAction(e -> { if (!busy.get()) closeDlg.run(); },
+        KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    relayout.run();
+    dlg.setVisible(true);
   }
 
   /** {@code text} as HTML wrapped at {@code widthPx} (escaped), so long status lines wrap instead of being cut off. */
@@ -16688,14 +16817,15 @@ public final class CosmiStream {
     if (text == null || text.isEmpty()) return "";
     // Already wrapped (the interface translation reads a label's text back and sets it again): keep it as is,
     // instead of escaping the markup and showing "<html><div ...>" on screen.
-    if (text.regionMatches(true, 0, "<html>", 0, 6)) return text;
+    if (text.startsWith("<html><div style='width:" + widthPx + "px'>")) return text;
     String esc = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
     return "<html><div style='width:" + widthPx + "px'>" + esc + "</div></html>";
   }
 
   /**
    * Release notes (Markdown from the release page) as readable plain text: headings and emphasis markers dropped,
-   * "- " / "* " bullets as "•", the commit trailer (Co-Authored-By) removed, at most 60 lines.
+   * "- " / "* " bullets as "•", the commit trailer (Co-Authored-By) removed, lines wrapped by
+   * hand joined again (the dialog wraps them itself), at most 200 lines.
    */
   static String cleanReleaseNotes(String md) {
     if (md == null) return "";
@@ -16708,9 +16838,15 @@ public final class CosmiStream {
       l = l.replaceFirst("^(\\s*)[-*+]\\s+", "$1\u2022 ");
       l = l.replace("**", "").replace("__", "").replace("`", "");
       l = l.replaceAll("\\[([^\\]]+)]\\([^)]+\\)", "$1"); // [text](link) -> text
+      if (l.matches("\\s+\\S.*") && !l.stripLeading().startsWith("\u2022") && out.length() > 1
+          && out.charAt(out.length() - 1) == '\n' && out.charAt(out.length() - 2) != '\n') {
+        out.setCharAt(out.length() - 1, ' '); // the rest of the bullet above
+        out.append(l.strip()).append('\n');
+        continue;
+      }
       if (l.isBlank() && (out.length() == 0 || out.toString().endsWith("\n\n"))) continue;
       out.append(l).append('\n');
-      if (++lines >= 60) { out.append("\u2026"); break; }
+      if (++lines >= 200) { out.append("\u2026"); break; }
     }
     return out.toString().strip();
   }
@@ -18123,7 +18259,7 @@ public final class CosmiStream {
         Theme.alpha(Theme.TEXT, 30));
     t.setLayout(new BorderLayout(16, 0));
     t.setBorder(Theme.pad(12, 18, 12, 12));
-    JLabel l = new JLabel(message);
+    JLabel l = new JLabel(Theme.plain(message));
     l.setIcon(Theme.icon(Theme.Icon.DOWNLOAD, 18, Theme.GOLD));
     l.setIconTextGap(10);
     l.setFont(Theme.font(Font.BOLD, 14f));
@@ -18223,7 +18359,7 @@ public final class CosmiStream {
     Theme.RoundedPanel banner = new Theme.RoundedPanel(16, Theme.alpha(Theme.TEXT, 18));
     banner.setLayout(new BorderLayout(14, 0));
     banner.setBorder(Theme.pad(12, 18, 12, 14));
-    JLabel msg = new JLabel(catalogStatus);
+    JLabel msg = new JLabel(Theme.plain(catalogStatus));
     msg.setFont(Theme.font(Font.BOLD, 13f));
     msg.setForeground(catalogLoading ? Theme.TEXT_MUTED : Theme.DANGER);
     banner.add(msg, BorderLayout.CENTER);
@@ -18373,6 +18509,6 @@ public final class CosmiStream {
   }
 
   void showError(String message) {
-    JOptionPane.showMessageDialog(frame, message, "CosmiStream", JOptionPane.ERROR_MESSAGE);
+    JOptionPane.showMessageDialog(frame, Theme.plain(message), "CosmiStream", JOptionPane.ERROR_MESSAGE);
   }
 }

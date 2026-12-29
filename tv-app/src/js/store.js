@@ -37,7 +37,9 @@
     audioLanguage: '',      // '' = each video's default, else a language name ("Turkish")
     subtitleLanguage: '',   // '' = off, else a language name
     server: '',             // "192.168.1.20:11475"
-    serverPin: '',          // 6-digit PIN shown by the desktop app (Settings -> Streaming -> TV app)
+    serverPin: '',          // PIN saved by versions before 0.7.3; used once to pair, then cleared
+    serverKey: '',          // this TV's key with the PC, from pairing (base64)
+    deviceId: '',           // this TV's random id for pairing
     lastServerHost: '',     // host of the last server that answered /api/info
     theme: 'cosmic-gold',   // theme palette id (see backdrops.js)
     loginBg: 'astrolabe',   // profile screen background id (see backdrops.js)
@@ -64,7 +66,26 @@
     var list = profileList();
     // First profile keeps the legacy 'progress' key so existing Continue watching history stays intact.
     if (!name || name === list[0]) return 'progress';
-    return 'progress.' + String(name).toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+    return progressKeyOf(name);
+  }
+
+  /** Exact for every name: "Çağ" and "Şağ" once shared "progress._a_". Plain names keep the key they had. */
+  function progressKeyOf(name) { return 'progress.' + encodeURIComponent(String(name).toLowerCase()); }
+
+  /** Moves histories from the shared keys; profiles that shared one each keep a copy, so nothing is lost. */
+  function splitSharedProgress() {
+    if (read('progressKeys', 0) >= 2) return;
+    var names = profileList().slice(1), old = {}, keep = {};
+    names.forEach(function (n) {
+      var was = 'progress.' + String(n).toLowerCase().replace(/[^a-z0-9._-]+/g, '_'), now = progressKeyOf(n);
+      keep[now] = true;
+      if (was === now) return;
+      old[was] = true;
+      var history = read(was, null);
+      if (history && !read(now, null)) write(now, history);
+    });
+    Object.keys(old).forEach(function (k) { if (!keep[k]) remove(k); });
+    write('progressKeys', 2);
   }
 
   CS.store = {
@@ -196,7 +217,7 @@
       list.splice(idx, 1);
       if (wasFirst) {
         // Promote new first profile's history into the primary 'progress' slot.
-        var nextKey = 'progress.' + String(list[0]).toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+        var nextKey = progressKeyOf(list[0]);
         var nextProg = read(nextKey, null);
         if (nextProg) { write('progress', nextProg); remove(nextKey); }
         else remove('progress');
@@ -253,4 +274,6 @@
         .sort(function (a, b) { return b.updated - a.updated; });
     }
   };
+
+  splitSharedProgress();
 })();

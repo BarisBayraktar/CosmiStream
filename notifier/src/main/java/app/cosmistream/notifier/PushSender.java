@@ -21,6 +21,10 @@ import java.security.KeyPair;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.Set;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
@@ -103,8 +107,8 @@ public final class PushSender {
         }
         String jwt = WebPushCrypto.vapidJwt(audience(target.uri), subject,
                 System.currentTimeMillis() / 1000 + 12 * 3600, (ECPrivateKey) vapid.getPrivate());
-        byte[] head = requestHead(target, "vapid t=" + jwt + ", k=" + vapidPublicKey, body.length);
         try {
+            byte[] head = requestHead(target, "vapid t=" + jwt + ", k=" + vapidPublicKey, body.length);
             return new Result(post(target, head, body), null);
         } catch (IOException e) {
             return new Result(-1, e.getClass().getSimpleName());
@@ -112,6 +116,14 @@ public final class PushSender {
             return new Result(-1, "delivery error");
         }
     }
+
+    /** The longest one delivery may take, TLS included. */
+    static long deadlineMs = 30_000;
+    private static final ScheduledExecutorService DEADLINES = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "push-deadline");
+        t.setDaemon(true);
+        return t;
+    });
 
     static byte[] requestHead(EndpointGuard.Target t, String authorization, int contentLength) {
         URI uri = t.uri;
@@ -133,7 +145,7 @@ public final class PushSender {
                 + "\r\n";
         for (int i = 0; i < head.length(); i++) {
             char c = head.charAt(i);
-            // URI parsing already rejects raw CR/LF/space in the path/query; this is defence in depth.
+            // Registration refuses such endpoints and URI parsing rejects raw CR/LF/space; this is defence in depth.
             if (c >= 0x7f) throw new IllegalArgumentException("non-ASCII request line");
         }
         return head.getBytes(StandardCharsets.US_ASCII);
@@ -144,10 +156,19 @@ public final class PushSender {
         IOException last = null;
         for (int i = 0; i < Math.min(MAX_ADDRESSES, addrs.size()); i++) {
             Socket raw = new Socket();
+            // The timeouts below are per read: a server sending a byte now and then would otherwise hold up every device.
+            ScheduledFuture<?> deadline = DEADLINES.schedule(() -> {
+                try {
+                    raw.close(); // ends whatever the delivery is waiting for
+                } catch (IOException ignored) {
+                    // closed already
+                }
+            }, deadlineMs, TimeUnit.MILLISECONDS);
             try {
                 raw.connect(new InetSocketAddress(addrs.get(i), t.port), CONNECT_TIMEOUT_MS);
             } catch (IOException e) {
                 last = e;
+                deadline.cancel(false);
                 raw.close();
                 continue;
             }
@@ -159,6 +180,7 @@ public final class PushSender {
                 out.flush();
                 return readStatus(s.getInputStream());
             } finally {
+                deadline.cancel(false);
                 raw.close();
             }
         }

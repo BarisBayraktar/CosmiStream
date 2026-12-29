@@ -289,7 +289,7 @@ final class DownloadsUi {
     buttonsWrap.add(buttons);
     row.add(buttonsWrap, BorderLayout.EAST);
 
-    row.setToolTipText(it.path != null ? it.path : it.url);
+    row.setToolTipText(Theme.plain(it.path != null ? it.path : it.url));
     row.getAccessibleContext().setAccessibleName((it.title != null ? it.title : "Download") + ", " + state.label);
     Color hover = Theme.blend(Theme.SURFACE, Theme.TEXT, 0.05f);
     Runnable restyle = () -> row.setColors(row.isFocusOwner() || Boolean.TRUE.equals(row.getClientProperty("hov")) ? hover : base,
@@ -555,6 +555,7 @@ final class DownloadsUi {
     final boolean[] hovX = {false};
     JComponent card = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -595,7 +596,7 @@ final class DownloadsUi {
           a2.fillRect(0, artH - 5, (int) Math.round(w * p), 5);
         }
         a2.dispose();
-        if (hov[0] || isFocusOwner()) {
+        if ((hov[0] || isFocusOwner()) && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
           g2.draw(new RoundRectangle2D.Float(1.2f, 1.2f, w - 2.4f, artH - 2.4f, 17, 17));
@@ -613,6 +614,7 @@ final class DownloadsUi {
       }
     };
     card.setFocusable(true);
+    TvPop.attach(card, TvPop.WIDE, false, () -> new Rectangle(0, 0, card.getWidth(), card.getWidth() * 9 / 16));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     card.setToolTipText(lc.path());
     Runnable play = () -> app.playLocalFile(Paths.get(lc.path()), lc.title(), true);
@@ -687,7 +689,7 @@ final class DownloadsUi {
       g2.fillRect(0, 0, w, h);
       return;
     }
-    java.awt.image.BufferedImage frame = name != null && name.startsWith("/") ? LocalMedia.thumbnail(name) : null;
+    java.awt.image.BufferedImage frame = LocalMedia.isAbsolute(name) ? LocalMedia.thumbnail(name) : null;
     if (frame != null) {
       double scale = Math.max(w / (double) frame.getWidth(), h / (double) frame.getHeight());
       int dw = (int) Math.ceil(frame.getWidth() * scale);

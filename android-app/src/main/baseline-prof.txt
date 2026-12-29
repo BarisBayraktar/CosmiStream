@@ -4,6 +4,11 @@
 #
 # The app itself: startup, Home, Details, the player screens, image loading.
 HSPLapp/cosmistream/android/**->**(**)**
+# The shared module's parts used while starting and on Home.
+HSPLapp/cosmistream/theme/**->**(**)**
+HSPLapp/cosmistream/model/**->**(**)**
+HSPLapp/cosmistream/metadata/**->**(**)**
+HSPLapp/cosmistream/sources/**->**(**)**
 # Home's grid and rows (leanback VerticalGridView / HorizontalGridView over RecyclerView).
 HSPLandroidx/leanback/widget/**->**(**)**
 HSPLandroidx/recyclerview/widget/**->**(**)**

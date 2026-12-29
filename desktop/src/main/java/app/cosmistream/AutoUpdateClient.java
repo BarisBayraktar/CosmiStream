@@ -25,11 +25,11 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.7.2";
+  static final String CURRENT_VERSION = "0.7.3";
   static final String RELEASES_API_URL =
-      // Newest release first, pre-releases included (/releases/latest skips them). With limit=1 the first
-      // tag_name and asset URLs in the response all belong to that one release.
-      "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=1";
+      // Newest release first, pre-releases included (/releases/latest skips them). The update is the first one; the
+      // older ones are only read for their notes (What's new since the installed version).
+      "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=10";
   static final String RELEASES_PAGE_URL =
       "https://codefloe.com/BarisBayraktar/CosmiStream/releases";
 
@@ -128,6 +128,14 @@ final class AutoUpdateClient {
         && Files.isRegularFile(root.resolve("lib").resolve("cosmistream-desktop.jar")) ? root : null;
   }
 
+  private static String winArch() { return "arm64".equals(Platform.arch()) ? "arm64" : "x86_64"; }
+
+  /** The GNU/Linux ARM64 package: the portable layout with its own Java in jre/. */
+  private static boolean bundledJre() {
+    Path root = portableRoot();
+    return root != null && Files.isDirectory(root.resolve("jre"));
+  }
+
   /** Modes whose update is installed by a script after CosmiStream exits (its files are in use while it runs). */
   static boolean installsAfterExit(PackageMode mode) {
     return mode == PackageMode.WINDOWS_MSI || mode == PackageMode.WINDOWS_PORTABLE
@@ -173,7 +181,7 @@ final class AutoUpdateClient {
         return UpdateInfo.upToDate();
       }
       String title = Json.str(rel, "name");
-      String notes = Json.str(rel, "body");
+      String notes = notesSince(CURRENT_VERSION, parsed instanceof java.util.List<?> arr ? arr : java.util.List.of(rel));
       String htmlUrl = Json.str(rel, "html_url");
       if (!isAllowedUpdateUrl(htmlUrl)) {
         htmlUrl = RELEASES_PAGE_URL;
@@ -183,10 +191,10 @@ final class AutoUpdateClient {
       String ext = switch (mode) {
         case FLATPAK -> ".flatpak";
         case APPIMAGE -> ".AppImage";
-        case WINDOWS_MSI -> "-windows-x86_64.msi";
-        case WINDOWS_PORTABLE -> "-windows-x86_64.zip";
+        case WINDOWS_MSI -> "-windows-" + winArch() + ".msi";
+        case WINDOWS_PORTABLE -> "-windows-" + winArch() + ".zip";
         case MAC_APP -> "x86_64".equals(Platform.arch()) ? "-macos-x86_64.dmg" : "-macos-arm64.dmg"; // same CPU as this build
-        case UNIX_PORTABLE -> "-unix-portable.tar.gz"; // not the Libre tarball ("-Libre-…-portable.tar.gz")
+        case UNIX_PORTABLE -> bundledJre() ? "-linux-arm64.tar.gz" : "-unix-portable.tar.gz"; // not the Libre tarball ("-Libre-…-portable.tar.gz")
         case STANDALONE -> null; // no in-place update for this build: offer the release page
       };
       String[] asset = ext == null ? null : findAssetByExtension(rel, ext);
@@ -197,7 +205,7 @@ final class AutoUpdateClient {
           true,
           latest,
           title != null ? title : tag,
-          notes != null ? notes : "",
+          notes,
           htmlUrl,
           asset != null ? asset[0] : null,
           asset != null ? asset[1] : null,
@@ -210,6 +218,24 @@ final class AutoUpdateClient {
     }
   }
 
+
+  /** The notes of every listed release newer than {@code current}, newest first, each starting with its version. */
+  static String notesSince(String current, java.util.List<?> releases) {
+    StringBuilder out = new StringBuilder();
+    for (Object o : releases) {
+      java.util.Map<String, Object> rel = Json.obj(o);
+      String tag = rel == null ? null : Json.str(rel, "tag_name");
+      String body = rel == null ? null : Json.str(rel, "body");
+      if (tag == null || body == null || body.isBlank()) continue;
+      String version = tag.replaceFirst("^[vV]", "");
+      if (!isNewer(current, version)) continue;
+      String notes = body.strip().replaceFirst("^Release (?=\\d)", "");
+      if (!notes.startsWith(version)) notes = version + "\n\n" + notes;
+      if (out.length() > 0) out.append("\n\n");
+      out.append(notes);
+    }
+    return out.toString();
+  }
 
   /** Release page / html_url links: CodeFloe or the GitHub mirror of this project only. */
   private static boolean isAllowedUpdateUrl(String url) {
@@ -282,6 +308,14 @@ final class AutoUpdateClient {
     return null;
   }
 
+  /** The version a SHA256SUMS file was signed for: its line "# CosmiStream 0.7.3" (a comment to sha256sum), or null. */
+  static String signedVersion(String sums) {
+    java.util.regex.Matcher m = Pattern.compile("(?m)^# CosmiStream (\\S+)\r?$").matcher(sums == null ? "" : sums);
+    return m.find() ? normalizeVersion(m.group(1)) : null;
+  }
+
+  private static String normalizeVersion(String v) { return v == null ? "" : v.trim().replaceFirst("^[vV]", ""); }
+
   private static byte[] fetchSmall(String url, long max) throws IOException, InterruptedException {
     if (!isAllowedAssetUrl(url)) throw new IOException("Untrusted release URL: " + url);
     HttpRequest req = HttpRequest.newBuilder(URI.create(url))
@@ -314,6 +348,13 @@ final class AutoUpdateClient {
     byte[] sig = fetchSmall(info.sumsSigUrl(), 4096);
     if (!verifyReleaseSignature(sums, new String(sig, StandardCharsets.US_ASCII))) {
       throw new IOException("The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.");
+    }
+    // Signed together with the files, so an older release can't be passed off as this one. Every release since 0.7.3
+    // has the line, and nothing older is ever offered as an update.
+    String signedFor = signedVersion(new String(sums, StandardCharsets.UTF_8));
+    if (signedFor == null || !signedFor.equals(normalizeVersion(info.latestVersion()))) {
+      throw new IOException("The release files are signed for version " + (signedFor == null ? "?" : signedFor) + ", not "
+          + info.latestVersion() + "; refusing to install this update.");
     }
     String basename = assetBasename(info.assetDownloadUrl());
     String expected = expectedSha256(new String(sums, StandardCharsets.UTF_8), basename);
@@ -552,6 +593,8 @@ final class AutoUpdateClient {
       sh.append("  if [ -f \"$S/lib/cosmistream-desktop.jar\" ] && [ -x \"$S/bin/cosmistream\" ]; then\n");
       sh.append("    rm -rf \"$T/lib.old\" && mv \"$T/lib\" \"$T/lib.old\" && cp -R \"$S/lib\" \"$T/lib\" && rm -rf \"$T/lib.old\" || { rm -rf \"$T/lib\"; mv \"$T/lib.old\" \"$T/lib\"; }\n");
       sh.append("    cp \"$S/bin/cosmistream\" \"$T/bin/cosmistream\" && chmod +x \"$T/bin/cosmistream\"\n");
+      // GNU/Linux ARM64: the package's own Java.
+      sh.append("    if [ -d \"$S/jre\" ]; then rm -rf \"$T/jre.old\"; mv \"$T/jre\" \"$T/jre.old\"; cp -R \"$S/jre\" \"$T/jre\" && rm -rf \"$T/jre.old\" || { rm -rf \"$T/jre\"; mv \"$T/jre.old\" \"$T/jre\"; }; fi\n");
       sh.append("    rm -rf \"$T/share/cosmistream-web\"; cp -R \"$S/share/.\" \"$T/share/\"\n");
       sh.append("    for f in README.txt LICENSE install.sh; do [ -f \"$S/$f\" ] && cp \"$S/$f\" \"$T/$f\"; done\n");
       sh.append("  else echo \"unexpected tarball layout\"; fi\n");

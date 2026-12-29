@@ -14,8 +14,11 @@ import java.io.RandomAccessFile
 import java.net.URLEncoder
 
 /**
- * Full (rarest-first, non-sequential) downloads of one file per torrent, in a libtorrent session of their own — the
+ * Full (rarest-first, non-sequential) downloads of single files out of torrents, in a libtorrent session of their own — the
  * streaming session ([TorrentStreamer]) deletes its data when playback stops, downloads keep it.
+ *
+ * libtorrent has one handle and one folder per torrent, so downloads of several files of the same torrent (episodes of
+ * a season pack) share a [Torrent]; each has its own priority, progress and end.
  *
  * Same engine setup as the streamer (POSIX disk I/O instead of libtorrent 2's mmap storage). Metadata is saved to
  * [metaDir] so a download can be added again after a restart without the swarm: libtorrent then checks the files
@@ -37,11 +40,28 @@ class TorrentDownloader(private val metaDir: File) {
         val error: String?
     )
 
-    private class Entry(val handle: TorrentHandle, val ti: TorrentInfo, val fileIdx: Int, val file: File)
+    private class Torrent(val hash: String, val handle: TorrentHandle, val ti: TorrentInfo, val saveDir: File) {
+        val users = HashMap<String, Entry>()
+        /** Files deleted while the torrent went on: libtorrent still believes it has their pieces. */
+        val deleted = HashSet<Int>()
+        fun wants(file: Int) = users.values.any { it.fileIdx == file }
+    }
+
+    private class Entry(val torrent: Torrent, val fileIdx: Int, val file: File) {
+        val handle: TorrentHandle get() = torrent.handle
+        val ti: TorrentInfo get() = torrent.ti
+        val size: Long = torrent.ti.files().fileSize(fileIdx)
+        private val pieceLen = torrent.ti.pieceLength().toLong()
+        private val first = (torrent.ti.files().fileOffset(fileIdx) / pieceLen).toInt()
+        private val last = ((torrent.ti.files().fileOffset(fileIdx) + maxOf(1L, size) - 1) / pieceLen).toInt()
+        /** Every piece of the file is there and checked. */
+        fun complete(): Boolean = (first..last).all { handle.havePiece(it) }
+    }
 
     private val lock = Any()
     private var session: SessionManager? = null
     private val entries = HashMap<String, Entry>()
+    private val torrents = HashMap<String, Torrent>()
 
     private fun session(): SessionManager = synchronized(lock) {
         session ?: SessionManager(false).also {
@@ -89,18 +109,30 @@ class TorrentDownloader(private val metaDir: File) {
                 .sortedWith(compareByDescending<Int> { TorrentStreamer.isVideo(fs.fileName(it)) }.thenByDescending { fs.fileSize(it) })
                 .first()
         }
-        val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.DEFAULT else Priority.IGNORE }
-        // Existing data in saveDir is verified (hash check) when the torrent is added, then the rest is downloaded.
-        sm.download(ti, saveDir, null, priorities, null, torrent_flags_t())
-        val h = sm.find(ti.infoHash()) ?: throw IOException("Couldn't start the torrent")
-        h.resume()
-        val file = File(saveDir, fs.filePath(chosen))
-        synchronized(lock) { entries[id] = Entry(h, ti, chosen, file) }
+        val path = fs.filePath(chosen)
+        synchronized(lock) {
+            val running = torrents[hash]
+            if (running != null) {
+                if (running.saveDir != saveDir) throw IOException("Another download of this torrent is still running")
+                running.users[id] = Entry(running, chosen, File(saveDir, path)).also { entries[id] = it }
+                running.handle.filePriority(chosen, Priority.DEFAULT)
+                if (running.deleted.remove(chosen)) running.handle.forceRecheck()
+            } else {
+                val priorities = Array(fs.numFiles()) { if (it == chosen) Priority.DEFAULT else Priority.IGNORE }
+                // Existing data in saveDir is verified (hash check) when the torrent is added, then the rest is downloaded.
+                sm.download(ti, saveDir, null, priorities, null, torrent_flags_t())
+                val h = sm.find(ti.infoHash()) ?: throw IOException("Couldn't start the torrent")
+                h.resume()
+                val t = Torrent(hash, h, ti, saveDir)
+                t.users[id] = Entry(t, chosen, File(saveDir, path)).also { entries[id] = it }
+                torrents[hash] = t
+            }
+        }
         if (stopped()) {
             remove(id)
             throw IOException("Stopped")
         }
-        return Added(fs.filePath(chosen), fs.fileSize(chosen))
+        return Added(path, fs.fileSize(chosen))
     }
 
     fun snapshot(id: String): Snapshot? {
@@ -110,27 +142,42 @@ class TorrentDownloader(private val metaDir: File) {
         val state = st.state()
         val checking = state == org.libtorrent4j.TorrentStatus.State.CHECKING_FILES ||
             state == org.libtorrent4j.TorrentStatus.State.CHECKING_RESUME_DATA
-        val total = st.totalWanted()
-        val done = st.totalWantedDone()
+        // This file's own bytes: the torrent's totals cover every file being downloaded from it.
+        val total = e.size
+        val got = runCatching { e.handle.fileProgress()[e.fileIdx] }.getOrDefault(0L).coerceIn(0L, total)
+        val finished = !checking && got >= total && e.complete()
+        val sharing = synchronized(lock) { e.torrent.users.size }.coerceAtLeast(1)
         return Snapshot(
-            done = done, total = total,
-            downRate = st.downloadPayloadRate().toLong(), upRate = st.uploadPayloadRate().toLong(),
+            done = got, total = total,
+            downRate = st.downloadPayloadRate().toLong() / sharing, upRate = st.uploadPayloadRate().toLong() / sharing,
             peers = st.numPeers(), seeds = st.numSeeds(),
-            finished = !checking && total > 0 && done >= total,
+            finished = finished,
             checking = checking, error = err
         )
     }
 
-    /** Takes download [id] out of the session; the files stay on disk. */
-    fun remove(id: String) {
-        val e = synchronized(lock) { entries.remove(id) } ?: return
-        val sm = synchronized(lock) { session } ?: return
-        runCatching { sm.remove(e.handle) }
+    /** Takes download [id] out of the session (the torrent goes with its last download); the files stay on disk. */
+    fun remove(id: String): Unit = synchronized(lock) {
+        val e = entries.remove(id) ?: return
+        val t = e.torrent
+        t.users.remove(id)
+        if (t.users.isEmpty()) {
+            torrents.remove(t.hash)
+            session?.let { sm -> runCatching { sm.remove(t.handle) } }
+        } else if (!t.wants(e.fileIdx)) {
+            runCatching { t.handle.filePriority(e.fileIdx, Priority.IGNORE) }
+        }
     }
 
-    /** Removes the torrent and deletes the saved metadata of [infoHash] (the caller deletes the files). */
-    fun forget(id: String, infoHash: String?) {
-        remove(id)
+    /** The file at [relPath] of [infoHash] is about to be deleted while other downloads of that torrent may go on. */
+    fun fileDeleted(infoHash: String?, relPath: String?): Unit = synchronized(lock) {
+        val t = torrents[infoHash?.lowercase()] ?: return
+        val fs = t.ti.files()
+        (0 until fs.numFiles()).firstOrNull { fs.filePath(it) == relPath }?.let { t.deleted += it }
+    }
+
+    /** Deletes the saved metadata of [infoHash]. */
+    fun forgetMetadata(infoHash: String?) {
         infoHash?.let { File(metaDir, "${it.lowercase()}.torrent").delete() }
     }
 
@@ -201,6 +248,7 @@ class TorrentDownloader(private val metaDir: File) {
     fun shutdown() {
         val sm = synchronized(lock) {
             entries.clear()
+            torrents.clear()
             session.also { session = null }
         }
         runCatching { sm?.stop() }

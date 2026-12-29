@@ -219,7 +219,14 @@ final class RemoteNav {
     return SwingUtilities.convertRectangle(c.getParent(), c.getBounds(), frame.getLayeredPane());
   }
 
+  /** What the ring goes around: a button that pops, at its grown size. */
+  private Rectangle ringBounds(Component c) {
+    if (!(c instanceof JComponent jc)) return bounds(c);
+    return SwingUtilities.convertRectangle(c, TvPop.extent(jc), frame.getLayeredPane());
+  }
+
   private void select(Component c) {
+    if (target != null && target != c) exit(target); // the old card shrinks back / loses its hover look
     target = c;
     if (c instanceof JComponent jc) smoothScrollTo(jc);
     if (c instanceof JTextComponent) c.requestFocusInWindow();
@@ -245,8 +252,23 @@ final class RemoteNav {
   }
 
   private static void hover(Component c) {
-    long now = System.currentTimeMillis();
-    c.dispatchEvent(new MouseEvent(c, MouseEvent.MOUSE_ENTERED, now, 0, c.getWidth() / 2, c.getHeight() / 2, 0, false));
+    send(c, MouseEvent.MOUSE_ENTERED, c.getWidth() / 2, c.getHeight() / 2);
+  }
+
+  private static void exit(Component c) { send(c, MouseEvent.MOUSE_EXITED, -1, -1); }
+
+  private static boolean synthetic;
+
+  /** True while a listener runs for the remote's selection rather than for the mouse. */
+  static boolean synthetic() { return synthetic; }
+
+  private static void send(Component c, int id, int x, int y) {
+    synthetic = true;
+    try {
+      c.dispatchEvent(new MouseEvent(c, id, System.currentTimeMillis(), 0, x, y, 0, false));
+    } finally {
+      synthetic = false;
+    }
   }
 
   private boolean back() {
@@ -285,7 +307,27 @@ final class RemoteNav {
 
   /** Scrolls [c] into view with the shared glide (Theme.smoothScrollRectToVisible). */
   private void smoothScrollTo(JComponent c) {
-    Theme.smoothScrollRectToVisible(c, new Rectangle(0, 0, c.getWidth(), c.getHeight()));
+    javax.swing.JViewport page = (javax.swing.JViewport) SwingUtilities.getAncestorOfClass(javax.swing.JViewport.class, c);
+    for (Component p = c; TvPop.on() && page != null && p != null; p = p.getParent()) {
+      if (p instanceof JComponent j && Boolean.TRUE.equals(j.getClientProperty("cs.pageTop"))) { // the Home banner
+        Theme.animateViewport(page, new Point(0, 0));
+        return;
+      }
+    }
+    Rectangle r = TvPop.extent(c);
+    if (TvPop.on() && page != null && page.getClientProperty("cs.row") != null) { // with the row's title above it
+      r.y -= Theme.s(64);
+      r.height += Theme.s(64 + 16);
+    }
+    Theme.smoothScrollRectToVisible(c, r);
+    // TV UI: the focused card stays where the row's first card starts and the row slides under it, as on Android TV
+    // (the last cards stop at the right edge).
+    if (TvPop.on() && SwingUtilities.getAncestorOfClass(javax.swing.JViewport.class, c) instanceof javax.swing.JViewport vp
+        && vp.getClientProperty("cs.row") instanceof Container row && row.getComponentCount() > 0) {
+      Component item = c;
+      while (item != null && item.getParent() != row) item = item.getParent();
+      if (item != null) Theme.animateViewport(vp, new Point(item.getX() - row.getComponent(0).getX(), vp.getViewPosition().y));
+    }
   }
 
   // ---------- Focus ring ----------
@@ -293,8 +335,13 @@ final class RemoteNav {
   /** Moves the drawn ring toward the target's current bounds; repaints only when it moved. */
   private void followTarget() {
     if (!ringVisible || target == null || !target.isShowing()) return;
-    Rectangle want = bounds(target);
-    if (shown == null) { shown = want; ring.repaint(); return; }
+    if (!TvPop.wantsRing(target)) { // it pops instead: take the ring off the last button
+      if (shown != null) repaintRing(shown);
+      shown = null;
+      return;
+    }
+    Rectangle want = ringBounds(target);
+    if (shown == null) { shown = want; repaintRing(want); return; }
     if (shown.equals(want)) return;
     double k = 0.38;
     Rectangle next = new Rectangle(
@@ -302,8 +349,13 @@ final class RemoteNav {
         (int) Math.round(shown.width + (want.width - shown.width) * k), (int) Math.round(shown.height + (want.height - shown.height) * k));
     if (Math.abs(next.x - want.x) <= 1 && Math.abs(next.y - want.y) <= 1
         && Math.abs(next.width - want.width) <= 1 && Math.abs(next.height - want.height) <= 1) next = want;
+    repaintRing(shown.union(next)); // only around the ring: repainting the whole window made it lag on slow machines
     shown = next;
-    ring.repaint();
+  }
+
+  private void repaintRing(Rectangle r) {
+    int m = Theme.s(8);
+    ring.repaint(r.x - m, r.y - m, r.width + 2 * m, r.height + 2 * m);
   }
 
   private void showRing() {
@@ -314,6 +366,7 @@ final class RemoteNav {
 
   private void hideRing() {
     ringVisible = false;
+    if (target != null && target.isShowing() && target.getMousePosition() == null) exit(target);
     shown = null; // the next arrow key starts the ring on its card, not gliding in from the old one
     ring.repaint();
   }
@@ -325,8 +378,8 @@ final class RemoteNav {
     @Override public boolean contains(int x, int y) { return false; }
 
     @Override protected void paintComponent(Graphics g) {
-      if (!ringVisible || target == null || !target.isShowing()) return;
-      Rectangle r = shown != null ? shown : RemoteNav.this.bounds(target);
+      if (!ringVisible || target == null || !target.isShowing() || !TvPop.wantsRing(target)) return;
+      Rectangle r = shown != null ? shown : ringBounds(target);
       // Clip to the scroll viewport the card is in, so a half-hidden card's ring doesn't float over the header.
       Component vp = SwingUtilities.getAncestorOfClass(javax.swing.JViewport.class, target);
       Rectangle clip = vp == null ? null : SwingUtilities.convertRectangle(vp.getParent(), vp.getBounds(), frame.getLayeredPane());

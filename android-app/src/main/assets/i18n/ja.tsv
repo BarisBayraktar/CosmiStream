@@ -1727,3 +1727,22 @@ From add-ons	アドオンから
 From torrents	トレントから
 Miniseries	ミニシリーズ
 Extras	特典
+What's new	新機能
+Later	後で
+Backup Password	バックアップのパスワード
+Backups are encrypted, automatic ones too. You need the password to restore them	自動のものを含め、バックアップは暗号化されます。復元にはパスワードが必要です
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	自動のものを含め、バックアップをパスワードで暗号化します。設定しないと、ファイルを持つ人は誰でも読めます
+This backup is encrypted. Enter its password:	このバックアップは暗号化されています。パスワードを入力してください:
+Wrong password, or the file is damaged	パスワードが違うか、ファイルが壊れています
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	忘れたパスワードは取り戻せません。パスワードがないと、暗号化されたバックアップは復元できません。
+New password	新しいパスワード
+Repeat password	パスワードを再入力
+Remove Password	パスワードを削除
+Use at least 8 characters.	8文字以上にしてください。
+The passwords don't match.	パスワードが一致しません。
+Saving the backup…	バックアップを保存しています…
+Opening the backup…	バックアップを開いています…
+Restore	復元
+Restore backup?	バックアップを復元しますか？
+The device was off at that time	その時間、デバイスの電源が切れていました
+Stopped: Android's time limit for background work	停止: Androidのバックグラウンド動作の時間制限

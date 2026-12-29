@@ -364,10 +364,10 @@ final class JellyfinMusic {
   private void refresh() {
     JellyfinClient.Item it = current();
     if (it == null) return;
-    titleLbl.setText(it.name);
+    titleLbl.setText(Theme.plain(it.name));
     String artist = it.albumArtist != null ? it.albumArtist : !it.artists.isEmpty() ? String.join(", ", it.artists) : "";
     String sub = status != null ? status : (artist + (it.album != null ? (artist.isEmpty() ? "" : "  ·  ") + it.album : ""));
-    artistLbl.setText(sub.isEmpty() ? " " : sub);
+    artistLbl.setText(sub.isEmpty() ? " " : Theme.plain(sub));
     timeLbl.setText(PlayerOverlay.fmt(pos) + " / " + PlayerOverlay.fmt(duration));
     queueLbl.setText((index + 1) + " / " + queue.size());
     playBtn.setKind(paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);

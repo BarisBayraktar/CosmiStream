@@ -599,7 +599,7 @@ final class TheaterUi {
   }
 
   private static JComponent heading(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 18f));
     l.setForeground(Theme.TEXT);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -691,7 +691,7 @@ final class TheaterUi {
         for (Map.Entry<String, List<WebVideos.Hit>> e : r.entrySet()) {
           if (e.getValue().isEmpty()) continue;
           any = true;
-          JLabel h = new JLabel(e.getKey() + "  ·  " + e.getValue().size());
+          JLabel h = new JLabel(Theme.plain(e.getKey() + "  ·  " + e.getValue().size()));
           h.setFont(Theme.font(Font.BOLD, 17f));
           h.setForeground(Theme.TEXT);
           h.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -947,6 +947,7 @@ final class TheaterUi {
     final boolean[] hov = {false};
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        if (TvPop.hides(this)) return;
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         int w = getWidth();
@@ -975,7 +976,7 @@ final class TheaterUi {
           a.fillRect(0, 0, w, th);
         }
         a.dispose();
-        if (hov[0]) {
+        if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.2f));
           g2.draw(new RoundRectangle2D.Float(1.1f, 1.1f, w - 2.2f, th - 2.2f, 15, 15));
@@ -997,8 +998,9 @@ final class TheaterUi {
         g2.dispose();
       }
     };
+    TvPop.attach(c, TvPop.WIDE, false, () -> new java.awt.Rectangle(0, 0, c.getWidth(), c.getWidth() * 9 / 16));
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(h.title());
+    c.setToolTipText(Theme.plain(h.title()));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }

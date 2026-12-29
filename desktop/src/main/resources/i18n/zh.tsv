@@ -1940,3 +1940,23 @@ From add-ons	来自插件
 From torrents	来自种子
 Miniseries	迷你剧
 Extras	附加内容
+What's new	新功能
+Backup Password	备份密码
+Set Password…	设置密码…
+Backups are encrypted, automatic ones too. You need the password to restore them	备份已加密，包括自动备份。恢复时需要密码
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	用密码加密备份，包括自动备份。不设密码时，任何拿到文件的人都能读取
+This backup is encrypted. Enter its password:	此备份已加密。请输入密码：
+Restore Backup	恢复备份
+Wrong password, or the file is damaged	密码错误，或文件已损坏
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	忘记的密码无法找回：没有密码就无法恢复加密的备份。
+New password	新密码
+Repeat password	重复密码
+Remove Password	移除密码
+Use at least 8 characters.	至少使用 8 个字符。
+The passwords don't match.	两次输入的密码不一致。
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	已保存的登录信息和插件是加密的，但系统钥匙串没有提供密钥。
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	解锁钥匙串后重试，或暂时不使用它们继续：不会丢失任何内容。
+If the key is gone for good, choose Sign In Again to start over.	如果密钥已永久丢失，请选择“重新登录”以重新开始。
+Continue	继续
+Sign In Again	重新登录
+The backup is encrypted. Remember its password: the file can't be opened without it.	备份已加密。请记住密码：没有密码无法打开文件。

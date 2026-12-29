@@ -1,0 +1,5 @@
+- What's new: the update dialog lists the changes since your version before it installs
+- Desktop: the TV mode focuses cards like the Android TV app; new builds for GNU/Linux and Windows on ARM64
+- Saved sign-ins are encrypted, and backups can have a password
+- Updates check the release signature on every Android version
+- Home opens right away, and posters are kept on the device

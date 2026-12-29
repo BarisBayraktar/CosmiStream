@@ -107,7 +107,12 @@ public final class Checker {
                 if (p != null) pending.add(p);
             }
             for (Pending p : pending) {
-                PushSender.Result r = sender.send(d.endpoint, d.p256dh, d.auth, p.payload);
+                PushSender.Result r;
+                try {
+                    r = sender.send(d.endpoint, d.p256dh, d.auth, p.payload);
+                } catch (RuntimeException e) {
+                    r = new PushSender.Result(-1, "delivery error"); // one device must never stop the others
+                }
                 if (r.ok()) {
                     stats.sent++;
                     try {

@@ -1727,3 +1727,22 @@ From add-ons	애드온에서
 From torrents	토렌트에서
 Miniseries	미니시리즈
 Extras	부가 영상
+What's new	새로운 기능
+Later	나중에
+Backup Password	백업 비밀번호
+Backups are encrypted, automatic ones too. You need the password to restore them	자동 백업을 포함해 백업이 암호화됩니다. 복원하려면 비밀번호가 필요합니다
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	자동 백업을 포함해 백업을 비밀번호로 암호화합니다. 비밀번호가 없으면 파일을 가진 누구나 읽을 수 있습니다
+This backup is encrypted. Enter its password:	이 백업은 암호화되어 있습니다. 비밀번호를 입력하세요:
+Wrong password, or the file is damaged	비밀번호가 틀렸거나 파일이 손상되었습니다
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	잊은 비밀번호는 되찾을 수 없습니다. 비밀번호가 없으면 암호화된 백업을 복원할 수 없습니다.
+New password	새 비밀번호
+Repeat password	비밀번호 다시 입력
+Remove Password	비밀번호 제거
+Use at least 8 characters.	8자 이상 입력하세요.
+The passwords don't match.	비밀번호가 일치하지 않습니다.
+Saving the backup…	백업 저장 중…
+Opening the backup…	백업 여는 중…
+Restore	복원
+Restore backup?	백업을 복원할까요?
+The device was off at that time	그 시간에 기기가 꺼져 있었습니다
+Stopped: Android's time limit for background work	중지됨: Android 백그라운드 작업 시간 제한

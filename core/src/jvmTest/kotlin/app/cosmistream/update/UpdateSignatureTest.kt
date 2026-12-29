@@ -17,6 +17,8 @@ class UpdateSignatureTest {
     @Test
     fun embeddedKeyVerifiesTestVector() {
         assertTrue(UpdateSignature.verify(message, signature))
+        assertTrue(UpdateSignature.verifyAnywhere(message, signature))
+        assertFalse(UpdateSignature.verifyAnywhere(message + 10, signature))
         assertTrue(UpdateSignature.verify(message, "  ${String(signature)}\n".toByteArray()))
     }
 
@@ -85,5 +87,44 @@ class UpdateSignatureTest {
         val pre = ReleaseUpdateChecker.parseRelease(json, includePrereleases = true)
         assertEquals("v0.5.0-alpha.1", pre?.tagName)
         assertTrue(pre!!.prerelease)
+    }
+
+    @Test
+    fun versionLine() {
+        val h = "a".repeat(64)
+        val sums = "# CosmiStream 0.7.3\n$h  CosmiStream.apk\n".toByteArray()
+        assertEquals("0.7.3", UpdateSignature.signedVersion(sums))
+        assertEquals(mapOf("CosmiStream.apk" to h), UpdateSignature.parseSums(sums))
+        assertNull(UpdateSignature.signedVersion("$h  # CosmiStream 0.7.3\n".toByteArray()))
+    }
+
+    @Test
+    fun ownEd25519AgreesWithTheJdk() {
+        val gen = java.security.KeyPairGenerator.getInstance("Ed25519")
+        val rnd = java.util.Random(7)
+        val order = java.math.BigInteger.ONE.shiftLeft(252) + java.math.BigInteger("27742317777372353535851937790883648493")
+        repeat(60) { n ->
+            val kp = gen.generateKeyPair()
+            val key = kp.public.encoded.let { it.copyOfRange(it.size - 32, it.size) }
+            val msg = ByteArray(n * 3).also { rnd.nextBytes(it) }
+            val sig = java.security.Signature.getInstance("Ed25519").run { initSign(kp.private); update(msg); sign() }
+            assertTrue(Ed25519.verify(key, msg, sig))
+            assertFalse(Ed25519.verify(key, msg + 1, sig))
+            val i = rnd.nextInt(64)
+            assertFalse(Ed25519.verify(key, msg, sig.copyOf().also { it[i] = (it[i].toInt() xor (1 shl rnd.nextInt(8))).toByte() }))
+            // The same signature with S + L is a forgery-by-malleability and must not pass.
+            val s = java.math.BigInteger(1, sig.copyOfRange(32, 64).reversedArray()) + order
+            val big = s.toByteArray()
+            val high = sig.copyOf().also { for (j in 0 until 32) it[32 + j] = if (j < big.size) big[big.size - 1 - j] else 0 }
+            assertFalse(Ed25519.verify(key, msg, high))
+        }
+        assertFalse(Ed25519.verify(ByteArray(32) { -1 }, ByteArray(0), ByteArray(64)))
+    }
+
+    @Test
+    fun rfc8032Vector() {
+        fun hex(h: String) = ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        assertTrue(Ed25519.verify(hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"), hex("72"),
+            hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")))
     }
 }

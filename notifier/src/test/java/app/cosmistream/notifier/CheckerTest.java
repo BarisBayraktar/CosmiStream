@@ -227,4 +227,51 @@ public class CheckerTest {
         assertTrue(p.length <= Payloads.MAX_BYTES);
         assertEquals("episode", Json.parseObject(new String(p, StandardCharsets.UTF_8)).get("kind"));
     }
+
+    @Test
+    public void oneBadDeviceDoesntStopTheOthers() throws Exception {
+        series("tt0903747", "Breaking Bad", video(1, 1, T0 + D, "Pilot"));
+        List<Store.Follow> follows = List.of(new Store.Follow("tt0903747", "series", "Breaking Bad", 0));
+        TestSupport.Subscriber sub = new TestSupport.Subscriber();
+        // Saved by an older version, which accepted such an address.
+        store.upsert("device-aaaa", push.url("/up/\u00e9"), sub.p256dh(), sub.authB64(), "en", follows, T0);
+        store.upsert("device-bbbb", push.url("/up/b"), "AAAA", "AAAA", "en", follows, T0);
+        store.upsert("device-cccc", push.url("/up/c"), sub.p256dh(), sub.authB64(), "en", follows, T0);
+        now.set(T0 + 2 * D);
+        Checker.Stats s = checker.runCycle();
+        assertEquals(1, s.sent);
+        assertEquals(2, s.failed);
+        List<TestSupport.Received> got = push.drain();
+        assertEquals(1, got.size());
+        assertEquals("/up/c", got.get(0).path);
+    }
+
+    @Test
+    public void aTricklingServerIsCutOff() throws Exception {
+        long before = PushSender.deadlineMs;
+        try (java.net.ServerSocket slow = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread t = new Thread(() -> {
+                try (java.net.Socket c = slow.accept()) {
+                    for (int i = 0; i < 200; i++) { // always within the read timeout, never an answer
+                        c.getOutputStream().write('H');
+                        c.getOutputStream().flush();
+                        Thread.sleep(50);
+                    }
+                } catch (Exception ignored) {
+                    // cut off, as it should be
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+            PushSender.deadlineMs = 500;
+            TestSupport.Subscriber sub = new TestSupport.Subscriber();
+            long start = System.nanoTime();
+            PushSender.Result r = sender.send("http://127.0.0.1:" + slow.getLocalPort() + "/x", sub.p256dh(), sub.authB64(), new byte[10]);
+            assertEquals(-1, r.status);
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            org.junit.Assert.assertTrue("took " + ms + " ms", ms >= 400 && ms < 5_000);
+        } finally {
+            PushSender.deadlineMs = before;
+        }
+    }
 }

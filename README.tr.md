@@ -114,6 +114,7 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
 
 - [Ekran görüntüleri](#ekran-görüntüleri)
 - [Öne çıkanlar](#öne-çıkanlar)
+- [Değişiklik günlüğü](#değişiklik-günlüğü)
 - [Kurulum](#kurulum)
 - [Başlarken](#başlarken)
 - [Masaüstü kılavuzu](#masaüstü-kılavuzu)
@@ -191,6 +192,52 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
   GNU/Linux'ta CloudStream ve Kodi eklentileri ev klasörünüze erişimi olmayan bir korumalı alanda çalışır ve
   masaüstü güncellemeleri yalnızca sürüm imzaları doğrulandığında kurulur (bkz. [Güvenlik](#güvenlik)).
 
+## Değişiklik günlüğü
+
+En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/CosmiStream/releases) tam notları sürüm
+sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
+çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
+
+**0.7.3**
+
+- Masaüstü TV modu, Android TV uygulaması gibi çalışır: odaklanan kart beyaz çerçeve almak yerine öne çıkar, satırı
+  altından kayar, sayfa odaklanan satırı izler ve afiş, odaklanan yapıma geçişle değişir.
+- ARM64 üzerinde GNU/Linux ve ARM üzerinde Windows 11 için yeni paketler (ARM üzerinde Windows torrent oynatamaz).
+- Güncelleme penceresinde **Yenilikler**: Android ve Android TV'de yeni, masaüstünde artık atlanmıyor, Samsung / LG
+  TV'lerde Ayarlar → Hakkında bölümünde.
+- **Samsung / LG TV'ler ile bilgisayar şifreli haberleşir**: PIN eşleştirme için bir kez kullanılır ve hiçbir zaman
+  gönderilmez. CosmiStream'i ikisinde de güncelleyip yeniden eşleştirin.
+- **Kayıtlı oturumlar ve eklenti anahtarları şifrelenir**: masaüstünde sistem anahtarlığıyla, telefonlarda ve
+  Android TV'de Android Keystore ile. Yedeklere parola konabilir.
+- Android: zamanlanmış kayıtlar uygulama kapalıyken ve yeniden başlatmadan sonra da başlar, yarıda kesilen kayıt
+  devam eder.
+- Android: güncellemeler her Android sürümünde sürüm imzasını denetler, telefon uygulaması artık tüm dosyalara
+  erişim istemez.
+- Android / Android TV: Ana Sayfa son listeleriyle hemen açılır; afişler her açılışta ve kaydırmada yeniden
+  indirilmek yerine cihazda saklanır.
+- Tüm uygulamalarda birçok güvenlik ve kararlılık düzeltmesi.
+
+**0.7.2**
+
+- Masaüstü: KDE Plasma'da yerel Wayland modunda video yeniden oynatıcının içinde görünür.
+- Masaüstü: görev yöneticileri işlemi java yerine CosmiStream olarak listeler.
+
+**0.7.1**
+
+- Evrenler: Star Trek, Star Wars, MCU, DC, Orta Dünya, Doctor Who ve daha fazlası; her biri dizileri, filmleri,
+  belgeselleri, hayran yapımları ve kamera arkası videolarıyla.
+- Her yapım sayfasında ek videolar: kamera arkası, silinmiş sahneler ve çekim hataları.
+- Altyazılar oynatıcı denetimlerinin üstüne çıkar, oynayan dosyayla eşleşir ve gecikmelerini hatırlar.
+- Daha fazla video kaynağı: Internet Archive, PeerTube, BitChute ve Odysee.
+
+**0.7.0**
+
+- Canlı TV: Xtream Codes, Stalker / Ministra portalları, geriye dönük izleme ve kayıt (masaüstü, telefon ve
+  tablet).
+- AniList ve MyAnimeList; birden fazla Jellyfin / Emby / Silo sunucusu; uygulamalar 14 dilde.
+- Android TV: yüzen gezinme, görüntüleme profilleri, yavaş kutulardaki donma ve bellek sorunlarına düzeltmeler.
+- Masaüstü: CosmiStream'in kendi başlık çubuğu ve genel menü; Intel Mac'lerde torrent oynatma.
+
 ## Kurulum
 
 - **Barış'ın F-Droid deposu (F-Droid / Droid-ify / Neo Store):** [kurulum sayfası ve QR kodu](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -207,7 +254,9 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
     Android TV / Google TV için [CosmiStream TV](#cosmistream-tv-android-tv-uygulaması),
   - GNU/Linux için `CosmiStream-x86_64.AppImage`,
   - bir Flatpak paketi olan `CosmiStream-x86_64.flatpak`,
+  - ARM64 üzerinde GNU/Linux için `CosmiStream-<version>-linux-arm64.tar.gz` (Java dahil),
   - Windows 10/11 için `CosmiStream-<version>-windows-x86_64.msi` (kurulum programı) ve `…-windows-x86_64.zip` (taşınabilir),
+  - ARM üzerinde Windows 11 için `CosmiStream-<version>-windows-arm64.msi` / `.zip` (torrent oynatma yok),
   - Apple Silicon'lu macOS için `CosmiStream-<version>-macos-arm64.dmg` ve Intel Mac'ler için `…-macos-x86_64.dmg`
     (macOS 11 veya üstü),
   - FreeBSD, OpenBSD, NetBSD, DragonFly BSD ve GNU/Hurd için `CosmiStream-<version>-unix-portable.tar.gz`,

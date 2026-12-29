@@ -512,7 +512,7 @@ final class RadioUi {
       }
     };
     c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    c.setToolTipText(s.name());
+    c.setToolTipText(Theme.plain(s.name()));
     c.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
@@ -726,14 +726,14 @@ final class RadioUi {
   private void refreshBar() {
     Station s = playing;
     if (s == null) return;
-    nameLbl.setText(s.name());
+    nameLbl.setText(Theme.plain(s.name()));
     String line;
     if (error != null) line = error;
     else if (buffering) line = I18n.t("Connecting…");
     else if (nowTitle != null && !nowTitle.isBlank()) line = "♪ " + nowTitle;
     else line = subtitle(s).isEmpty() ? I18n.t("Live") : I18n.t("Live") + "  ·  " + subtitle(s);
     nowLbl.setText(line);
-    nowLbl.setToolTipText(nowTitle);
+    nowLbl.setToolTipText(Theme.plain(nowTitle));
     playBtn.setKind(paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
     favBtn.setActive(isFavourite(s));
     if (sleepAt > 0) {

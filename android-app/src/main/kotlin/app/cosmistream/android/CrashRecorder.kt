@@ -37,7 +37,7 @@ object CrashRecorder {
         val javaReport = if (f.isFile) runCatching { f.readText() }.getOrNull().also { f.delete() } else null
         val exit = lastAbnormalExit(context)
         return when {
-            !javaReport.isNullOrBlank() -> javaReport + "\n--- Last log lines ---\n" + appLog(300).takeLast(MAX_CHARS)
+            !javaReport.isNullOrBlank() -> LogRedact.text(javaReport) + "\n--- Last log lines ---\n" + appLog(300).takeLast(MAX_CHARS)
             exit != null -> exit
             else -> null
         }
@@ -53,7 +53,7 @@ object CrashRecorder {
             .redirectErrorStream(true).start()
         val text = p.inputStream.bufferedReader().use { it.readText() }
         p.waitFor()
-        text.ifBlank { "(Android returned no log lines for CosmiStream.)" }
+        LogRedact.text(text).ifBlank { "(Android returned no log lines for CosmiStream.)" }
     }.getOrElse { "(Couldn't read the log: ${it.message})" }
 
     private const val PREFS = "crash_recorder"
@@ -95,10 +95,10 @@ object CrashRecorder {
             appendLine("CPU ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
             appendLine("App memory when it closed: ${mb(info.pss)} PSS, ${mb(info.rss)} RSS")
             appendLine("Device RAM: ${mi.totalMem / (1024 * 1024)} MB total")
-            appendLine("Android's note: ${info.description ?: "-"}  (importance ${info.importance}, status ${info.status})")
+            appendLine("Android's note: ${LogRedact.text(info.description).ifEmpty { "-" }}  (importance ${info.importance}, status ${info.status})")
             if (!trace.isNullOrBlank()) {
                 appendLine()
-                append(trace)
+                append(LogRedact.text(trace))
             }
             appendLine()
             appendLine("--- Last log lines ---")
@@ -138,7 +138,7 @@ object CrashRecorder {
                 if (am?.isLowRamDevice == true) ", low-RAM device" else "")
             appendLine("Thread: ${t.name}")
             appendLine()
-            append(trace)
+            append(LogRedact.text(trace))
         }
     }
 }

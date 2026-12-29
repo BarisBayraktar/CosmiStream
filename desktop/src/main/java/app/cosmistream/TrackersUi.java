@@ -38,7 +38,7 @@ final class TrackersUi {
         ? "No trackers connected yet. Configure Trakt or any FOSS self-hosted / cloud tracker below."
         : "Connected: " + String.join(", ", connected) + "  \u00B7  Last sync " + Trakt.ago(lastSync)
             + "  \u00B7  " + totalCached + " history titles cached";
-    JLabel statusLbl = new JLabel(summary);
+    JLabel statusLbl = new JLabel(Theme.plain(summary));
     statusLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     statusLbl.setForeground(Theme.TEXT_MUTED);
     Theme.PillButton syncNow = new Theme.PillButton("Sync all now", Theme.PillButton.Style.PRIMARY_GOLD)
@@ -151,7 +151,7 @@ final class TrackersUi {
             : "Anime you watch (80 % or more of an episode) moves your AniList progress on",
         anime.anilistConnected(),
         null,
-        () -> showAnimeSignIn("AniList", AnimeTracking.anilistSignInUrl()),
+        () -> showAnimeSignIn("AniList", anime.anilistSignInUrl()),
         () -> { anime.disconnectAnilist(); app.trackersChanged(); });
     populateProviderRow(animeCard,
         "MyAnimeList",
@@ -307,7 +307,7 @@ final class TrackersUi {
             importWatched.setEnabled(true);
             importWatchlist.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -334,7 +334,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -381,7 +381,7 @@ final class TrackersUi {
           Trackers.SimklPin pin = trackers.startSimklPin(cid);
           SwingUtilities.invokeLater(() -> {
             pinBox.setForeground(Theme.GOLD);
-            pinBox.setText("<html>Open <b>" + pin.verificationUrl() + "</b> and enter PIN: <b>" + pin.userCode() + "</b></html>");
+            pinBox.setText("<html>Open <b>" + YouTubeUi.esc(pin.verificationUrl()) + "</b> and enter PIN: <b>" + YouTubeUi.esc(pin.userCode()) + "</b></html>");
             status.setText("Waiting for approval on simkl.com\u2026");
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(pin.userCode()), null);
             AutoUpdateClient.openUrl(pin.verificationUrl());
@@ -408,7 +408,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             getPin.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -430,7 +430,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             saveToken.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -473,7 +473,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -512,7 +512,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -554,7 +554,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -587,7 +587,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -640,7 +640,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -684,7 +684,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             save.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(ex.getMessage());
+            status.setText(Theme.plain(ex.getMessage()));
           });
         }
       });
@@ -705,7 +705,7 @@ final class TrackersUi {
     body.setBackground(Theme.SURFACE);
     body.setBorder(BorderFactory.createCompoundBorder(
         BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), Theme.pad(24, 28, 22, 28)));
-    JLabel head = new JLabel(heading);
+    JLabel head = new JLabel(Theme.plain(heading));
     head.setFont(Theme.font(Font.BOLD, 19f));
     head.setForeground(Theme.TEXT);
     JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
@@ -731,7 +731,7 @@ final class TrackersUi {
   private static JPanel labeled(String text, JComponent field) {
     JPanel p = verticalBox();
     p.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.PLAIN, 12.5f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);

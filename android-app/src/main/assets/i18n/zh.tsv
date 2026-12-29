@@ -1727,3 +1727,22 @@ From add-ons	来自插件
 From torrents	来自种子
 Miniseries	迷你剧
 Extras	附加内容
+What's new	新功能
+Later	稍后
+Backup Password	备份密码
+Backups are encrypted, automatic ones too. You need the password to restore them	备份已加密，包括自动备份。恢复时需要密码
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	用密码加密备份，包括自动备份。不设密码时，任何拿到文件的人都能读取
+This backup is encrypted. Enter its password:	此备份已加密。请输入密码：
+Wrong password, or the file is damaged	密码错误，或文件已损坏
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	忘记的密码无法找回：没有密码就无法恢复加密的备份。
+New password	新密码
+Repeat password	重复密码
+Remove Password	移除密码
+Use at least 8 characters.	至少使用 8 个字符。
+The passwords don't match.	两次输入的密码不一致。
+Saving the backup…	正在保存备份…
+Opening the backup…	正在打开备份…
+Restore	恢复
+Restore backup?	要恢复备份吗？
+The device was off at that time	当时设备处于关机状态
+Stopped: Android's time limit for background work	已停止：Android 的后台运行时间限制

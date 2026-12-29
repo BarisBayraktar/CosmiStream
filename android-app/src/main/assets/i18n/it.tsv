@@ -1727,3 +1727,22 @@ From add-ons	Dai componenti aggiuntivi
 From torrents	Dai torrent
 Miniseries	Miniserie
 Extras	Extra
+What's new	Novità
+Later	Più tardi
+Backup Password	Password dei backup
+Backups are encrypted, automatic ones too. You need the password to restore them	I backup sono cifrati, anche quelli automatici. Per ripristinarli serve la password
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Cifra i backup con una password, anche quelli automatici. Senza, chiunque abbia il file può leggerlo
+This backup is encrypted. Enter its password:	Questo backup è cifrato. Inserisci la password:
+Wrong password, or the file is damaged	Password errata o file danneggiato
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Una password dimenticata non si può recuperare: senza, i backup cifrati non si possono ripristinare.
+New password	Nuova password
+Repeat password	Ripeti la password
+Remove Password	Rimuovi password
+Use at least 8 characters.	Usa almeno 8 caratteri.
+The passwords don't match.	Le password non corrispondono.
+Saving the backup…	Salvataggio del backup…
+Opening the backup…	Apertura del backup…
+Restore	Ripristina
+Restore backup?	Ripristinare il backup?
+The device was off at that time	Il dispositivo era spento a quell'ora
+Stopped: Android's time limit for background work	Interrotto: limite di tempo di Android per il lavoro in background

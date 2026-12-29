@@ -114,6 +114,7 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
 
 - [스크린샷](#스크린샷)
 - [주요 기능](#주요-기능)
+- [변경 기록](#변경-기록)
 - [설치](#설치)
 - [시작하기](#시작하기)
 - [데스크톱 가이드](#데스크톱-가이드)
@@ -188,6 +189,41 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
   GNU/Linux에서는 CloudStream 및 Kodi 애드온이 홈 폴더에 접근할 수 없는 샌드박스에서 실행되며, 데스크톱
   업데이트는 릴리스 서명이 검증된 경우에만 설치됩니다([보안](#보안) 참조).
 
+## 변경 기록
+
+최신 버전입니다. 전체 노트는 [모든 릴리스](https://codefloe.com/BarisBayraktar/CosmiStream/releases)에 있습니다. 데스크톱, Android, Android TV 앱은 업데이트를 설치하기 전에 **새로운 기능**을 표시하며, 사용 중인 버전 이후 모든 버전(최대 최근 10개)의 노트를 보여 줍니다.
+
+**0.7.3**
+
+- 데스크톱 TV 모드가 Android TV 앱처럼 동작합니다. 포커스된 카드가 흰색 테두리 대신 튀어나오고, 행이 그 아래로 움직이며, 페이지가 포커스된 행을 따라가고, 배너가 포커스된 작품으로 부드럽게 바뀝니다.
+- ARM64용 GNU/Linux와 ARM용 Windows 11을 위한 새 패키지(ARM용 Windows에서는 토렌트를 스트리밍할 수 없습니다).
+- 업데이트 창의 **새로운 기능**: Android와 Android TV에 새로 추가되었고, 데스크톱에서 더 이상 건너뛰지 않으며, Samsung / LG TV에서는 설정 → 정보에 표시됩니다.
+- **삼성 / LG TV와 PC가 암호화해 통신합니다**: PIN은 페어링할 때 한 번만 쓰이고 전송되지 않습니다. 양쪽의 CosmiStream을 업데이트한 뒤 다시 페어링하세요.
+- **저장된 로그인 정보와 애드온 키를 암호화합니다**: 데스크톱은 시스템 키체인, 휴대전화와 Android TV는 Android Keystore를 사용합니다. 백업에 비밀번호를 설정할 수 있습니다.
+- Android: 예약 녹화가 앱이 닫혀 있거나 재시작한 뒤에도 시작되고, 끊긴 녹화는 이어집니다.
+- Android: 모든 Android 버전에서 업데이트할 때 릴리스 서명을 확인하며, 휴대전화 앱은 더 이상 모든 파일 접근 권한을 요청하지 않습니다.
+- Android / Android TV: 홈이 마지막 목록으로 바로 열리고, 포스터는 시작하거나 스크롤할 때마다 다시 내려받지 않고 기기에 저장됩니다.
+- 모든 앱에서 보안과 안정성을 다수 개선했습니다.
+
+**0.7.2**
+
+- 데스크톱: KDE Plasma의 네이티브 Wayland 모드에서 영상이 다시 플레이어 안에 표시됩니다.
+- 데스크톱: 작업 관리자에 프로세스가 java 대신 CosmiStream으로 표시됩니다.
+
+**0.7.1**
+
+- 프랜차이즈: Star Trek, Star Wars, MCU, DC, 가운데땅, Doctor Who 등. 각각 시리즈, 영화, 다큐멘터리, 팬 제작물, 부가 영상을 제공합니다.
+- 모든 작품 페이지의 부가 영상: 비하인드, 삭제 장면, NG 장면.
+- 자막이 플레이어 컨트롤 위로 이동하고, 재생 중인 파일과 맞으며, 지연 설정을 기억합니다.
+- 더 많은 동영상 소스: Internet Archive, PeerTube, BitChute, Odysee.
+
+**0.7.0**
+
+- 라이브 TV: Xtream Codes, Stalker / Ministra 포털, 다시 보기, 녹화(데스크톱, 휴대전화, 태블릿).
+- AniList와 MyAnimeList, 둘 이상의 Jellyfin / Emby / Silo 서버, 14개 언어를 지원하는 앱.
+- Android TV: 플로팅 내비게이션, 렌더링 프로필, 느린 기기의 멈춤과 메모리 사용 문제 수정.
+- 데스크톱: CosmiStream 자체 제목 표시줄과 전역 메뉴, Intel Mac에서 토렌트 스트리밍.
+
 ## 설치
 
 - **Barış의 F-Droid 저장소(F-Droid / Droid-ify / Neo Store):** [설정 페이지 및 QR 코드](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +240,9 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
     Android TV / Google TV용 [CosmiStream TV](#cosmistream-tv-android-tv-앱),
   - GNU/Linux용 `CosmiStream-x86_64.AppImage`,
   - Flatpak 번들인 `CosmiStream-x86_64.flatpak`,
+  - ARM64용 GNU/Linux를 위한 `CosmiStream-<version>-linux-arm64.tar.gz`(Java 포함),
   - Windows 10/11용 `CosmiStream-<version>-windows-x86_64.msi`(설치 프로그램)와 `…-windows-x86_64.zip`(포터블),
+  - ARM용 Windows 11을 위한 `CosmiStream-<version>-windows-arm64.msi` / `.zip`(토렌트 스트리밍 없음),
   - Apple Silicon Mac용 `CosmiStream-<version>-macos-arm64.dmg`와 Intel Mac용 `…-macos-x86_64.dmg`
     (macOS 11 이상),
   - FreeBSD, OpenBSD, NetBSD, DragonFly BSD, GNU/Hurd용 `CosmiStream-<version>-unix-portable.tar.gz`,

@@ -114,6 +114,7 @@ Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas,
 
 - [Capturas de pantalla](#capturas-de-pantalla)
 - [Características destacadas](#características-destacadas)
+- [Registro de cambios](#registro-de-cambios)
 - [Instalación](#instalación)
 - [Primeros pasos](#primeros-pasos)
 - [Guía de escritorio](#guía-de-escritorio)
@@ -188,6 +189,55 @@ Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas,
   En GNU/Linux, los complementos de CloudStream y Kodi se ejecutan en un sandbox sin acceso a tu carpeta personal, y las actualizaciones
   de escritorio solo se instalan si su firma de publicación se verifica (consulta [Seguridad](#seguridad)).
 
+## Registro de cambios
+
+Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBayraktar/CosmiStream/releases) tienen
+sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
+una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
+
+**0.7.3**
+
+- El modo TV del escritorio funciona como la aplicación de Android TV: la tarjeta enfocada resalta en lugar de
+  llevar un marco blanco, su fila se desliza por debajo, la página sigue a la fila enfocada y el banner cambia con
+  un fundido al título enfocado.
+- Nuevos paquetes para GNU/Linux en ARM64 y Windows 11 en ARM (Windows en ARM no puede reproducir torrents).
+- **Novedades** en el diálogo de actualización: nuevo en Android y Android TV, ya no se salta en el escritorio, y
+  en Ajustes → Acerca de en los televisores Samsung / LG.
+- **Los televisores Samsung / LG y el PC se comunican cifrados**: el PIN se usa una vez para emparejar y nunca se
+  envía. Actualiza CosmiStream en ambos y vuelve a emparejarlos.
+- **Los inicios de sesión guardados y las claves de los complementos están cifrados**: con el llavero del sistema en
+  el escritorio y con Android Keystore en móviles y Android TV. Las copias de seguridad pueden llevar contraseña.
+- Android: las grabaciones programadas empiezan con la aplicación cerrada y tras un reinicio, y una interrumpida
+  continúa.
+- Android: las actualizaciones comprueban la firma de la versión en todas las versiones de Android, y la aplicación
+  del móvil ya no pide acceso a todos los archivos.
+- Android / Android TV: Inicio se abre al instante con sus últimas listas, y los pósteres se guardan en el
+  dispositivo en lugar de descargarse de nuevo en cada inicio y desplazamiento.
+- Muchas correcciones de seguridad y estabilidad en todas las aplicaciones.
+
+**0.7.2**
+
+- Escritorio: el vídeo vuelve a verse dentro del reproductor en el modo Wayland nativo de KDE Plasma.
+- Escritorio: los gestores de tareas muestran el proceso como CosmiStream en lugar de java.
+
+**0.7.1**
+
+- Franquicias: Star Trek, Star Wars, el MCU, DC, la Tierra Media, Doctor Who y más, cada una con sus series,
+  películas, documentales, producciones de fans y contenidos extra.
+- Contenidos extra en cada ficha: detrás de las cámaras, escenas eliminadas y tomas falsas.
+- Los subtítulos suben por encima de los controles del reproductor, corresponden al archivo en reproducción y
+  recuerdan su retardo.
+- Más fuentes de vídeo: Internet Archive, PeerTube, BitChute y Odysee.
+
+**0.7.0**
+
+- TV en directo: Xtream Codes, portales Stalker / Ministra, catch-up y grabación (escritorio, teléfonos y
+  tabletas).
+- AniList y MyAnimeList; más de un servidor Jellyfin / Emby / Silo; las aplicaciones en 14 idiomas.
+- Android TV: navegación flotante, perfiles de renderizado y correcciones de bloqueos y uso de memoria en
+  dispositivos lentos.
+- Escritorio: barra de título propia de CosmiStream y menú global; streaming de torrents en Mac con Intel.
+
 ## Instalación
 
 - **Repositorio F-Droid de Barış (F-Droid / Droid-ify / Neo Store):** [página de configuración y código QR](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +254,9 @@ Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas,
     [CosmiStream TV](#cosmistream-tv-la-app-de-android-tv) para Android TV / Google TV,
   - `CosmiStream-x86_64.AppImage` para GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, un paquete Flatpak,
+  - `CosmiStream-<version>-linux-arm64.tar.gz` para GNU/Linux en ARM64 (Java incluido),
   - `CosmiStream-<version>-windows-x86_64.msi` (instalador) y `…-windows-x86_64.zip` (portátil) para Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` para Windows 11 en ARM (sin streaming de torrents),
   - `CosmiStream-<version>-macos-arm64.dmg` para macOS en Apple Silicon y `…-macos-x86_64.dmg` para Mac con Intel
     (macOS 11 o posterior),
   - `CosmiStream-<version>-unix-portable.tar.gz` para FreeBSD, OpenBSD, NetBSD, DragonFly BSD y GNU/Hurd,

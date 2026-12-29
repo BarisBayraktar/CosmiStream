@@ -1465,8 +1465,8 @@ final class Trakt {
 
   private synchronized void loadAccount() {
     if (!Files.exists(accountFile)) return;
-    try (InputStream in = Files.newInputStream(accountFile)) {
-      account.load(in);
+    try {
+      SecretStore.load(accountFile, account);
     } catch (IOException ex) {
       System.err.println("Trakt: couldn't read the account file (" + ex.getClass().getSimpleName() + ")");
     }
@@ -1480,30 +1480,8 @@ final class Trakt {
     }
   }
 
-  /** Owner-only (0600) file written via a private temp file + atomic move. */
   private synchronized void saveAccount() throws IOException {
-    Path dir = accountFile.toAbsolutePath().getParent();
-    Files.createDirectories(dir);
-    Path tmp;
-    try {
-      tmp = Files.createTempFile(dir, ".trakt-", ".tmp",
-          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-    } catch (UnsupportedOperationException e) {
-      tmp = Files.createTempFile(dir, ".trakt-", ".tmp");
-    }
-    try {
-      try (OutputStream out = Files.newOutputStream(tmp)) {
-        account.store(out, "CosmiStream Trakt account (contains access tokens; keep private)");
-      }
-      Files.move(tmp, accountFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      try {
-        Files.setPosixFilePermissions(accountFile, PosixFilePermissions.fromString("rw-------"));
-      } catch (UnsupportedOperationException ignored) {
-        // non-POSIX file system
-      }
-    } finally {
-      Files.deleteIfExists(tmp);
-    }
+    SecretStore.store(accountFile, account, "CosmiStream Trakt account (contains access tokens; keep private)");
   }
 
   private synchronized void loadState() {

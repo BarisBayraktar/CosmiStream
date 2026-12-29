@@ -19,6 +19,7 @@ object BackupManager {
     const val FORMAT = "cosmistream-backup"
     const val VERSION = 1
     const val MAX_AUTO_BACKUPS = 5
+    const val PREF_PASSWORD = "backup_password"
 
     data class Summary(
         val platform: String,
@@ -103,6 +104,13 @@ object BackupManager {
                 if (!tmp.renameTo(target)) { target.delete(); if (!tmp.renameTo(target)) tmp.delete() }
             }
         }
+    }
+
+    /** The backup as it is written to a file: encrypted when a password is set. Slow then: not on the main thread. */
+    fun createBackupFile(prefs: SharedPreferences, appVersion: String, context: Context): String {
+        val json = createBackupJson(prefs, appVersion, context)
+        val password = prefs.getString(PREF_PASSWORD, "").orEmpty()
+        return if (password.isEmpty()) json else BackupCipher.encrypt(json, password)
     }
 
     fun createBackupJson(prefs: SharedPreferences, appVersion: String, context: Context? = null): String {
@@ -447,18 +455,24 @@ object BackupManager {
             val dir = backupsDir(context)
             val ts = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(now))
             val out = File(dir, "auto-$ts.json")
-            out.writeText(createBackupJson(prefs, appVersion, context), Charsets.UTF_8)
+            writeWhole(out, createBackupFile(prefs, appVersion, context))
             pruneAutoBackups(dir)
             prefs.edit().putLong("backup_last_at", now).apply()
             out
         }.getOrNull()
     }
 
+    private fun writeWhole(out: File, text: String) {
+        val tmp = File(out.parentFile, out.name + ".tmp")
+        tmp.writeText(text, Charsets.UTF_8)
+        if (!tmp.renameTo(out)) { tmp.delete(); throw IOException("Could not save the backup") }
+    }
+
     fun saveManualBackupToDir(context: Context, prefs: SharedPreferences, appVersion: String): File {
         val dir = backupsDir(context)
         val ts = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
         val out = File(dir, "cosmistream-backup-$ts.json")
-        out.writeText(createBackupJson(prefs, appVersion, context), Charsets.UTF_8)
+        writeWhole(out, createBackupFile(prefs, appVersion, context))
         return out
     }
 

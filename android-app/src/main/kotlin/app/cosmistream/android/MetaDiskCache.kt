@@ -38,6 +38,13 @@ internal object MetaDiskCache {
         return runCatching { if (f.isFile) f.readText(Charsets.UTF_8).also { f.setLastModified(System.currentTimeMillis()) } else null }.getOrNull()
     }
 
+    /** The saved answer if it is younger than [maxAgeMs]. */
+    fun recent(url: String, maxAgeMs: Long): String? {
+        val f = fileFor(url) ?: return null
+        val age = System.currentTimeMillis() - f.lastModified()
+        return if (age in 0..maxAgeMs) runCatching { f.readText(Charsets.UTF_8) }.getOrNull() else null
+    }
+
     /** Oldest files out until under the limits. */
     private fun prune() {
         val files = dir?.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.lastModified() } ?: return

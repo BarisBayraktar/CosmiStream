@@ -132,7 +132,7 @@ internal object AndroidFilePicker {
     /** True when the app can read shared storage folders (Download, Movies, USB, etc.). */
     fun hasFullStorageAccess(ctx: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
+            BuildConfig.TV_BUILD && Environment.isExternalStorageManager()
         } else {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
@@ -153,7 +153,8 @@ internal object AndroidFilePicker {
     }
 
     private fun requestStorageAccess(activity: Activity, isVideo: Boolean, isImage: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Phones don't ask for all-files access: they have the system's file picker.
+        if (BuildConfig.TV_BUILD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11+ (API 30+): All Files Access is required to see arbitrary files (.zip, .m3u, .xml, .json, .mkv, .srt) in Download/.
             val pkgUri = Uri.parse("package:${activity.packageName}")
             val launched = runCatching {

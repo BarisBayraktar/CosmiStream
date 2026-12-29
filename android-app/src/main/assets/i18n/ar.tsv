@@ -1727,3 +1727,22 @@ From add-ons	من الإضافات
 From torrents	من التورنت
 Miniseries	مسلسل قصير
 Extras	إضافات
+What's new	ما الجديد
+Later	لاحقًا
+Backup Password	كلمة مرور النسخ الاحتياطي
+Backups are encrypted, automatic ones too. You need the password to restore them	النسخ الاحتياطية مشفّرة، بما فيها التلقائية. تحتاج إلى كلمة المرور لاستعادتها
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	شفّر النسخ الاحتياطية بكلمة مرور، بما فيها التلقائية. بدونها يمكن لأي شخص لديه الملف قراءته
+This backup is encrypted. Enter its password:	هذه النسخة الاحتياطية مشفّرة. أدخل كلمة مرورها:
+Wrong password, or the file is damaged	كلمة المرور خاطئة أو الملف تالف
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	لا يمكن استرداد كلمة المرور المنسية: بدونها لا يمكن استعادة النسخ المشفّرة.
+New password	كلمة مرور جديدة
+Repeat password	كرّر كلمة المرور
+Remove Password	إزالة كلمة المرور
+Use at least 8 characters.	استخدم 8 أحرف على الأقل.
+The passwords don't match.	كلمتا المرور غير متطابقتين.
+Saving the backup…	جارٍ حفظ النسخة الاحتياطية…
+Opening the backup…	جارٍ فتح النسخة الاحتياطية…
+Restore	استعادة
+Restore backup?	استعادة النسخة الاحتياطية؟
+The device was off at that time	كان الجهاز مطفأ في ذلك الوقت
+Stopped: Android's time limit for background work	توقّف: حدّ أندرويد الزمني للعمل في الخلفية

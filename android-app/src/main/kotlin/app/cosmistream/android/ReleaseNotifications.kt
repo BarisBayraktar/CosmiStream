@@ -163,7 +163,7 @@ internal object ReleaseNotifications {
     private var syncRunnable: Runnable? = null
 
     private fun prefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
-    fun notifierPrefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(NOTIFIER_PREFS, Context.MODE_PRIVATE)
+    fun notifierPrefs(ctx: Context): SharedPreferences = SecretPrefs.open(ctx, NOTIFIER_PREFS)
 
     fun userAgent(ctx: Context): String {
         val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "dev"

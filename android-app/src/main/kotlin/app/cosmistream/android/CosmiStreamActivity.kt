@@ -71,6 +71,7 @@ import app.cosmistream.playback.SkipSegmentType
 import app.cosmistream.sources.WebSource
 import app.cosmistream.theme.AppTheme
 import app.cosmistream.update.ReleaseAssetMatcher
+import app.cosmistream.update.ReleaseNotes
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -269,12 +270,13 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val imageExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-images"))
     private val mainHandler = Handler(Looper.getMainLooper())
     private var imagesValue: ImageLoader? = null
+    private val imageDisk by lazy { ImageDiskCache(java.io.File(cacheDir, "artwork"), if (liteMode) 96L * 1024 * 1024 else 192L * 1024 * 1024) }
     /** Made on first use for the current TV rendering profile; a profile change makes a new one ([applyTvRenderProfile]). */
     private val images: ImageLoader
         get() = imagesValue ?: run {
             // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
             ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
-            ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode).also { imagesValue = it }
+            ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode, disk = imageDisk).also { imagesValue = it }
         }
 
     private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
@@ -493,8 +495,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             return if (cached.contains("torrentio", ignoreCase = true)) "Torrentio" else cached
         }
         val strippedFirst = first
-            .replace(Regex("""^\[[^\]]+]\s*"""), "")
-            .replace(Regex("""^[⚡🔥⭐★●•]+\s*"""), "")
+            .replace(LEAD_TAG_RE, "")
+            .replace(LEAD_ICON_RE, "")
             .trim()
         if (strippedFirst.isNotEmpty() && !STREAM_RES_REGEX.containsMatchIn(strippedFirst)) {
             return strippedFirst.take(20)
@@ -521,6 +523,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var latestSumsUrl: String? = null
     private var latestSumsSigUrl: String? = null
     private var latestReleaseUrl: String = RELEASES_PAGE_URL
+    /** What's new: the notes of every release since the installed one. */
+    private var latestNotes: String = ""
     private var deepLinkNotice: String? = null
     private var playerTickRunnable: Runnable? = null
     private var mpvPlayer: MpvPlayer? = null
@@ -638,7 +642,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var detailsSerial = 0
 
     // Jellyfin (main thread only, except the executors)
-    private val jfPrefs by lazy { getSharedPreferences("cosmistream_jellyfin", MODE_PRIVATE) }
+    private var recordingEnded: ((Recorder.Job) -> Unit)? = null
+    private val jfPrefs by lazy { SecretPrefs.open(this, "cosmistream_jellyfin") }
     /** Signed-in client, or null when no server is connected. */
     private var jellyfin: JellyfinClient? = null
     /** Jellyfin browse requests (kept apart from Cinemeta so a slow LAN server doesn't block catalogs). */
@@ -723,6 +728,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         recentFiles = RecentFiles.decode(prefs.getString("recent_files", null))
         Downloads.init(applicationContext)
         Downloads.addListener(downloadsListener)
+        if (recordingAvailable()) {
+            val ended: (Recorder.Job) -> Unit = { job ->
+                mainHandler.post {
+                    if (!isDestroyed) when (job.state) {
+                        Recorder.State.DONE -> toast(AppI18n.t("Recorded") + ": " + job.title)
+                        Recorder.State.FAILED -> toast(AppI18n.t("Recording failed") + ": " + (job.error ?: ""))
+                        else -> Unit
+                    }
+                }
+            }
+            recordingEnded = ended
+            Recorder.onEnded = ended
+            Thread {
+                runCatching { Recorder.restore(applicationContext, report = true) }
+                mainHandler.post { RecordingService.ensure(applicationContext) }
+            }.start()
+        }
         // Opened from "Open with", a link or a download notification (not when re-created after process death).
         val external = intent?.takeIf { savedInstanceState == null && isExternalIntent(it) }
         loadCatalogs()
@@ -901,6 +923,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Downloads.appInForeground()
         app.cosmistream.android.cs.CfWebSolver.attach(this)
         keepPlayerOnStop = false
         if (suppressAutoPip) {
@@ -954,6 +977,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (recordingEnded != null && Recorder.onEnded === recordingEnded) Recorder.onEnded = null
         prefs.unregisterOnSharedPreferenceChangeListener(shellPrefsListener)
         shellCache = null
         // The radio keeps playing (its service owns it); only this activity's mini-player listener goes.
@@ -1634,8 +1658,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         catalogState = CatalogState.LOADING
         catalogError = null
         runNet {
-            val movies = runCatching { Cinemeta.topCatalog("movie", USER_AGENT) }
-            val series = runCatching { Cinemeta.topCatalog("series", USER_AGENT) }
+            // Home opens with the lists of the last start when they are from the last day; new ones are fetched for the
+            // next start instead of rebuilding the screen under the user.
+            val savedMovies = Cinemeta.recentTopCatalog("movie", CATALOG_FRESH_MS)
+            val savedSeries = if (savedMovies != null) Cinemeta.recentTopCatalog("series", CATALOG_FRESH_MS) else null
+            val saved = savedMovies != null && savedSeries != null
+            // Otherwise both at once: Home waits for the slower one, not for one after the other.
+            val seriesTask = java.util.concurrent.FutureTask { Cinemeta.topCatalog("series", USER_AGENT) }
+            if (!saved) BgThreads.factory("cosmistream-catalog").newThread(seriesTask).start()
+            val movies = if (saved) Result.success(savedMovies!!) else runCatching { Cinemeta.topCatalog("movie", USER_AGENT) }
+            val series = if (saved) Result.success(savedSeries!!) else runCatching {
+                try { seriesTask.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+            }
+            if (saved) mainHandler.postDelayed({
+                runNet { for (type in listOf("movie", "series")) runCatching { Cinemeta.refreshTopCatalog(type, USER_AGENT) } }
+            }, 8_000)
             mainHandler.post {
                 if (isDestroyed || request != catalogRequest) return@post
                 val m = movies.getOrNull().orEmpty()
@@ -1686,7 +1723,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun showItemFrom(m: CinemetaMeta, base: ShowItem?, full: Boolean): ShowItem {
         // A corrected (mislinked) meta: what we stored earlier came from the other title, so none of it fills gaps.
         val known = if (m.imdbCorrected) null else base
-        val year = Regex("""\d{4}""").find(m.releaseInfo)?.value?.toIntOrNull() ?: known?.year ?: 0
+        val year = YEAR_RE.find(m.releaseInfo)?.value?.toIntOrNull() ?: known?.year ?: 0
         val rating = m.imdbRating.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0.0 } ?: known?.rating.orEmpty()
         val (top, bottom) = artPalette(m.id)
         return ShowItem(
@@ -1722,8 +1759,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** "49 min" / "2h 10min" -> "49m" / "2h 10m". */
     private fun formatRuntime(raw: String): String {
         if (raw.isBlank()) return ""
-        val h = Regex("""(\d+)\s*h""").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        val m = Regex("""(\d+)\s*m""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+        val h = RUNTIME_H_RE.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val m = RUNTIME_M_RE.find(raw)?.groupValues?.get(1)?.toIntOrNull()
             ?: if (h == 0) raw.trim().toIntOrNull() ?: 0 else 0
         val total = h * 60 + m
         return when {
@@ -4456,7 +4493,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         val plain = if (Build.VERSION.SDK_INT >= 24) android.text.Html.fromHtml(t, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
             else android.text.Html.fromHtml(t).toString()
-        return plain.replace(Regex("^\\s*[a-zA-Z]{1,6}>"), "").replace(Regex("\\s*\\n\\s*"), " ").trim()
+        return plain.replace(STRAY_TAG_RE, "").replace(LINE_BREAK_RE, " ").trim()
     }
 
     private fun loadAddonHomeCatalogs() {
@@ -4598,7 +4635,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         bar.addView(pill("Update", primary = true) {
             val ver = latestVersion
             val url = latestApkUrl
-            if (ver != null && url != null) startAndroidUpdate(ver, url) else openUrl(latestReleaseUrl)
+            if (ver != null && url != null) showWhatsNew(ver, url) else openUrl(latestReleaseUrl)
         })
         val dismiss = icon(R.drawable.ic_close, 18, mutedColor()).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -7650,7 +7687,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun extrasCardView(st: AddonStream, tv: Boolean, image: String? = null, onClick: () -> Unit): View {
         val cardW = dp(if (tv) 260 else 224)
         val thumbH = dp(if (tv) 146 else 126)
-        val size = Regex("""(\d+(?:[.,]\d+)?\s?(?:GB|MB|GiB|MiB))""").find(st.title + " " + st.name)?.groupValues?.get(1)
+        val size = SIZE_TEXT_RE.find(st.title + " " + st.name)?.groupValues?.get(1)
         val col = vbox().apply {
             setPadding(dp(4), dp(4), dp(4), dp(6))
             background = interactiveBg(Color.TRANSPARENT, 16)
@@ -14431,7 +14468,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             clickable(this) {
                 val ver = latestVersion
                 val url = latestApkUrl
-                if (ver != null && url != null) startAndroidUpdate(ver, url)
+                if (ver != null && url != null) showWhatsNew(ver, url)
                 else if (ver != null) openUrl(latestReleaseUrl)
                 else checkForUpdates(interactive = true)
             }
@@ -14488,6 +14525,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     prefs.edit().putString("backup_freq", v).apply()
                     renderShell()
                 }
+            },
+            row("Backup Password", if (prefs.getString(BackupManager.PREF_PASSWORD, "").isNullOrEmpty())
+                "Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it"
+                else "Backups are encrypted, automatic ones too. You need the password to restore them", R.drawable.ic_info) {
+                backupPasswordDialog()
             },
             row("Backup now", "Export profiles, library, themes, add-ons and settings to JSON", R.drawable.ic_download) {
                 exportAndroidBackup()
@@ -18299,16 +18341,24 @@ class CosmiStreamActivity : AppCompatActivity() {
         val ts = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val suggested = "cosmistream-backup-$ts.json"
         val writeToUri: (Uri) -> Unit = { uri ->
-            runCatching {
-                val json = BackupManager.createBackupJson(prefs, CURRENT_VERSION, this)
-                contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                    ?: throw java.io.IOException("Could not open destination file")
-                prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
-                Toast.makeText(this, "Backup exported successfully", Toast.LENGTH_SHORT).show()
-                renderShell()
-            }.onFailure { err ->
-                Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
-            }
+            toast(AppI18n.t("Saving the backup…"))
+            val ctx = applicationContext
+            Thread {
+                val result = runCatching {
+                    val text = BackupManager.createBackupFile(prefs, CURRENT_VERSION, ctx) // encrypting takes a moment
+                    // "wt" also cuts off the rest of a longer file being replaced; not every provider knows it.
+                    (runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: contentResolver.openOutputStream(uri))?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("Could not open destination file")
+                    prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
+                }
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    result.onSuccess {
+                        Toast.makeText(this, AppI18n.t("Backup exported successfully"), Toast.LENGTH_SHORT).show()
+                        renderShell()
+                    }.onFailure { err -> Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show() }
+                }
+            }.start()
         }
         val openBuiltInSave = {
             AndroidFilePicker.showSaveFile(this, AppI18n.t("Export Backup"), suggested, filePickerColors()) { uri ->
@@ -18351,7 +18401,83 @@ class CosmiStreamActivity : AppCompatActivity() {
         confirmAndRestoreBackup(raw)
     }
 
-    private fun confirmAndRestoreBackup(rawJson: String) {
+    /** Opens an encrypted backup first, with the password set here or else the one the user enters. */
+    private fun confirmAndRestoreBackup(raw: String) {
+        if (!BackupCipher.isEncrypted(raw)) return confirmAndRestorePlain(raw)
+        fun attempt(password: String, asked: Boolean) {
+            toast(AppI18n.t("Opening the backup…"))
+            Thread {
+                val result = runCatching { BackupCipher.decrypt(raw, password) }
+                mainHandler.post {
+                    if (isDestroyed || isFinishing) return@post
+                    result.onSuccess { confirmAndRestorePlain(it) }.onFailure { err ->
+                        if (err !is BackupCipher.WrongPassword) {
+                            Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
+                        } else {
+                            if (asked) toast(AppI18n.t("Wrong password, or the file is damaged"))
+                            askBackupPassword { attempt(it, true) }
+                        }
+                    }
+                }
+            }.start()
+        }
+        val own = prefs.getString(BackupManager.PREF_PASSWORD, "").orEmpty()
+        if (own.isEmpty()) askBackupPassword { attempt(it, true) } else attempt(own, false)
+    }
+
+    private fun passwordField(hint: String) = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        this.hint = AppI18n.t(hint)
+        isSingleLine = true
+    }
+
+    private fun askBackupPassword(then: (String) -> Unit) {
+        val field = passwordField("Password")
+        AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Restore backup?"))
+            .setMessage(AppI18n.t("This backup is encrypted. Enter its password:"))
+            .setView(vbox().apply { setPadding(dp(24), dp(4), dp(24), dp(4)); addView(field) })
+            .setPositiveButton(AppI18n.t("Restore")) { _, _ -> then(field.text.toString()) }
+            .setNegativeButton(AppI18n.t("Cancel"), null)
+            .show()
+        field.requestFocus()
+    }
+
+    private fun backupPasswordDialog() {
+        val has = !prefs.getString(BackupManager.PREF_PASSWORD, "").isNullOrEmpty()
+        val one = passwordField("New password")
+        val two = passwordField("Repeat password")
+        val note = text("", 13f, Color.rgb(0xE5, 0x73, 0x73), tfMedium)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(AppI18n.t("Backup Password"))
+            .setMessage(AppI18n.t("A forgotten password can't be recovered: without it, encrypted backups can't be restored."))
+            .setView(vbox().apply { setPadding(dp(24), dp(4), dp(24), dp(4)); addView(one); addView(two); addView(note) })
+            .setPositiveButton(AppI18n.t("Save"), null)
+            .setNegativeButton(AppI18n.t("Cancel"), null)
+            .apply {
+                if (has) setNeutralButton(AppI18n.t("Remove Password")) { _, _ ->
+                    prefs.edit().remove(BackupManager.PREF_PASSWORD).apply()
+                    renderShell()
+                }
+            }
+            .show()
+        // Set here, so a mistake keeps the dialog open.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val p = one.text.toString()
+            when {
+                p.length < 8 -> note.text = AppI18n.t("Use at least 8 characters.")
+                p != two.text.toString() -> note.text = AppI18n.t("The passwords don't match.")
+                else -> {
+                    prefs.edit().putString(BackupManager.PREF_PASSWORD, p).apply()
+                    dialog.dismiss()
+                    renderShell()
+                }
+            }
+        }
+        one.requestFocus()
+    }
+
+    private fun confirmAndRestorePlain(rawJson: String) {
         val summary = runCatching { BackupManager.inspectBackup(rawJson) }.getOrElse { err ->
             Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
             return
@@ -19375,48 +19501,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Downloads (streams, torrents, Jellyfin, YouTube) are phone / tablet only: the TV app has none. */
     private fun downloadsAvailable(): Boolean = !isAndroidTv()
 
-    /** A finished recording goes to the shared Movies/CosmiStream folder (Android 10+), where gallery apps see it. */
-    private fun publishRecording(job: Recorder.Job) {
-        val f = job.file ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !f.exists()) return
-        val cr = contentResolver
-        val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.name)
-            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (f.name.endsWith(".mp4")) "video/mp4" else "video/mp2t")
-            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/CosmiStream")
-            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = runCatching {
-            cr.insert(android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-        }.getOrNull() ?: return
-        try {
-            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out, 256 * 1024) } } ?: throw java.io.IOException("no output")
-            cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            f.delete()
-            job.uri = uri.toString()
-        } catch (e: Exception) {
-            runCatching { cr.delete(uri, null, null) }
-        }
-    }
-
     /** Records channel [ch] (or [fixedUrl], a catch-up address) from [startAt] to [stopAt], in the background. */
     private fun recordChannel(ch: Channel, title: String, startAt: Long, stopAt: Long, fixedUrl: String?) {
         val headers = HashMap<String, String>()
         headers["User-Agent"] = ch.userAgent ?: USER_AGENT
         ch.referrer?.let { headers["Referer"] = it }
-        Recorder.start(title, {
-            fixedUrl ?: if (Stalker.isPlaceholder(ch.url)) Stalker.resolve(ch.url) else ch.url
-        }, headers, recordingsFolder(), startAt, stopAt) { job ->
-            if (job.state == Recorder.State.DONE || job.state == Recorder.State.CANCELLED) publishRecording(job)
-            mainHandler.post {
-                if (isDestroyed) return@post
-                when (job.state) {
-                    Recorder.State.DONE -> toast(AppI18n.t("Recorded") + ": " + job.title)
-                    Recorder.State.FAILED -> toast(AppI18n.t("Recording failed") + ": " + (job.error ?: ""))
-                    else -> Unit
-                }
-            }
-        }
+        Recorder.start(this, title, fixedUrl ?: ch.url, headers, recordingsFolder(), startAt, stopAt)
         RecordingService.ensure(this)
         val wait = startAt - System.currentTimeMillis()
         toast(if (wait > 60_000) AppI18n.t("Will record at") + " " + android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(startAt))
@@ -19523,9 +19613,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             for (j in Recorder.jobs.reversed()) {
                 val mb = j.bytes / (1024 * 1024)
                 val state = when (j.state) {
-                    Recorder.State.WAITING -> AppI18n.t("Starts at") + " " + timeFmt.format(java.util.Date(j.startAtMs))
+                    Recorder.State.WAITING -> AppI18n.t("Starts at") + " " +
+                        (if (android.text.format.DateUtils.isToday(j.startAtMs)) "" else android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(j.startAtMs)) + " ") +
+                        timeFmt.format(java.util.Date(j.startAtMs))
                     Recorder.State.RECORDING -> AppI18n.t("Recording") + " · $mb MB"
-                    Recorder.State.DONE -> AppI18n.t("Done") + " · $mb MB"
+                    Recorder.State.DONE -> AppI18n.t("Done") + " · $mb MB" + (j.error?.let { " · $it" } ?: "")
                     Recorder.State.FAILED -> AppI18n.t("Failed") + (j.error?.let { ": $it" } ?: "")
                     Recorder.State.CANCELLED -> AppI18n.t("Stopped")
                 }
@@ -23447,7 +23539,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         body.addView(group(listOf(
             animeRow("AniList", AnimeTracking.anilistConnected(ctx), AnimeTracking.get(ctx, "anilist.user"),
-                { AnimeTracking.anilistSignInUrl() }) { AnimeTracking.disconnectAnilist(ctx) },
+                { AnimeTracking.anilistSignInUrl(ctx) }) { AnimeTracking.disconnectAnilist(ctx) },
             animeRow("MyAnimeList", AnimeTracking.malConnected(ctx), AnimeTracking.get(ctx, "mal.user"),
                 { AnimeTracking.malSignInUrl(ctx) }) { AnimeTracking.disconnectMal(ctx) }
         ), hasIcons = true))
@@ -24518,7 +24610,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 // The list endpoint (newest first) includes pre-releases; /releases/latest would skip them.
-                val json = org.json.JSONArray(body).optJSONObject(0) ?: JSONObject()
+                // The update is the first entry; the older ones are only read for their notes.
+                val releases = org.json.JSONArray(body)
+                val json = releases.optJSONObject(0) ?: JSONObject()
+                val notes = ReleaseNotes.since(CURRENT_VERSION, (0 until releases.length()).mapNotNull { i ->
+                    releases.optJSONObject(i)?.takeIf { !it.isNull("body") }?.let { it.optString("tag_name") to it.optString("body") }
+                })
                 val tag = json.optString("tag_name").removePrefix("v").removePrefix("V")
                 val htmlUrl = json.optString("html_url", RELEASES_PAGE_URL)
                 var apkUrl: String? = null
@@ -24574,12 +24671,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                         latestSumsUrl = sumsUrl
                         latestSumsSigUrl = sumsSigUrl
                         latestReleaseUrl = htmlUrl
+                        latestNotes = notes
                         if (interactive || dismissed != tag) {
                             latestVersion = tag
                             rerender()
                         }
                         if (interactive) {
-                            if (apkUrl != null) startAndroidUpdate(tag, apkUrl)
+                            if (apkUrl != null) showWhatsNew(tag, apkUrl)
                             else openUrl(htmlUrl)
                         }
                     } else {
@@ -24601,6 +24699,57 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** What's new since the installed version, with Later / Update; without notes the update starts right away. */
+    private fun showWhatsNew(version: String, apkUrl: String) {
+        if (latestNotes.isBlank()) {
+            startAndroidUpdate(version, apkUrl)
+            return
+        }
+        val card = vbox().apply {
+            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+        }
+        card.addView(text("What's new", 18f, textColor(), tfBold))
+        card.addView(text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
+            background = rounded(withAlpha(accentColor(), 36), 999)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }, lp(WRAP, WRAP) { topMargin = dp(6) })
+        // As tall as its text, up to 45 % of the screen. With a remote: Up from the buttons focuses it, Up / Down scroll.
+        val scroll = object : android.widget.ScrollView(this) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec((screenH() * 0.45f).toInt(), MeasureSpec.AT_MOST))
+        }.apply {
+            background = rounded(withAlpha(textColor(), 14), 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setOnFocusChangeListener { v, focused ->
+                v.background = if (focused) rounded(withAlpha(textColor(), 14), 14, strokeColor = accentColor(), strokeDp = 1)
+                else rounded(withAlpha(textColor(), 14), 14)
+            }
+        }
+        scroll.addView(text("", 13.5f, textColor(), tfRegular).apply {
+            text = latestNotes
+            setLineSpacing(0f, 1.15f)
+        })
+        card.addView(scroll, lp(MATCH, WRAP) { topMargin = dp(14); bottomMargin = dp(16) })
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(card)
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            window?.setLayout((contentWidthPx() * 0.9f).toInt().coerceAtMost(dp(560)), WRAP)
+        }
+        val update = pill("Update", primary = true) {
+            dialog.dismiss()
+            startAndroidUpdate(version, apkUrl)
+        }
+        card.addView(hbox().apply {
+            gravity = Gravity.END
+            addView(pill("Later", primary = false) { dialog.dismiss() })
+            addView(update, lp(WRAP, WRAP) { marginStart = dp(8) })
+        }, lp(MATCH, WRAP))
+        dialog.show()
+        update.requestFocus()
     }
 
     /** Sleek themed in-app APK updater: downloads the ABI-matched APK and launches Android's installer automatically. */
@@ -24711,7 +24860,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // Clear old cached APKs to avoid filling cache.
                 updatesDir.listFiles()?.forEach { if (it != part) it.delete() }
                 mainHandler.post { if (!cancelled.get() && !isDestroyed) detailTxt.text = "Verifying release checksums…" }
-                val expectedSha = fetchVerifiedApkSha256(apkUrl, sumsUrl, sumsSigUrl)
+                val expectedSha = fetchVerifiedApkSha256(version, apkUrl, sumsUrl, sumsSigUrl)
                 val sha = java.security.MessageDigest.getInstance("SHA-256")
                 val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
@@ -24850,34 +24999,27 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    /** Platform Ed25519 verifier initialised with the release-signing key, or null when unavailable (Android < 13). */
-    private fun releaseSignatureVerifier(): java.security.Signature? = runCatching {
-        val keyBytes = android.util.Base64.decode(RELEASE_SIGNING_KEY, android.util.Base64.DEFAULT)
-        val key = java.security.KeyFactory.getInstance("Ed25519")
-            .generatePublic(java.security.spec.X509EncodedKeySpec(keyBytes))
-        java.security.Signature.getInstance("Ed25519").apply { initVerify(key) }
-    }.getOrNull()
-
     /**
-     * Downloads SHA256SUMS (+ SHA256SUMS.sig), verifies the Ed25519 signature when this Android version has Ed25519
-     * (API 33+; older devices rely on the allow-listed HTTPS release hosts only), and returns the lower-case hex
+     * Downloads SHA256SUMS (+ SHA256SUMS.sig), verifies the Ed25519 signature (on every Android version) and
+     * the version it was made for, and returns the lower-case hex
      * SHA-256 listed for the APK's file name. Throws when anything is missing or doesn't verify. Blocking.
      */
-    private fun fetchVerifiedApkSha256(apkUrl: String, sumsUrl: String?, sumsSigUrl: String?): String {
+    private fun fetchVerifiedApkSha256(version: String, apkUrl: String, sumsUrl: String?, sumsSigUrl: String?): String {
         if (sumsUrl == null) {
             throw java.io.IOException("This release has no SHA256SUMS; refusing to install it automatically. Download it from the releases page.")
         }
         val sums = fetchReleaseBytes(sumsUrl, 256 * 1024)
-        val verifier = releaseSignatureVerifier()
-        if (verifier != null) {
-            if (sumsSigUrl == null) {
-                throw java.io.IOException("This release has no SHA256SUMS.sig; refusing to install it automatically.")
-            }
-            val sigText = String(fetchReleaseBytes(sumsSigUrl, 4096), Charsets.US_ASCII).filterNot { it.isWhitespace() }
-            val sig = runCatching { android.util.Base64.decode(sigText, android.util.Base64.DEFAULT) }.getOrNull()
-            val ok = sig != null && sig.size == 64 &&
-                runCatching { verifier.update(sums); verifier.verify(sig) }.getOrDefault(false)
-            if (!ok) throw java.io.IOException("The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.")
+        if (sumsSigUrl == null) {
+            throw java.io.IOException("This release has no SHA256SUMS.sig; refusing to install it automatically.")
+        }
+        if (!app.cosmistream.update.UpdateSignature.verifyAnywhere(sums, fetchReleaseBytes(sumsSigUrl, 4096))) {
+            throw java.io.IOException("The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.")
+        }
+        // Signed together with the files, so an older release can't be passed off as this one (every release since 0.7.3
+        // has the line, and nothing older is ever offered as an update).
+        val signedFor = app.cosmistream.update.UpdateSignature.signedVersion(sums)
+        if (signedFor == null || signedFor != version.trim().removePrefix("v").removePrefix("V")) {
+            throw java.io.IOException("The release files are signed for version ${signedFor ?: "?"}, not $version; refusing to install this update.")
         }
         val basename = Uri.parse(apkUrl).lastPathSegment.orEmpty()
         val lineRe = Regex("^([0-9a-fA-F]{64}) [ *](.+)$")
@@ -25101,14 +25243,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             "tt2184991" to "blender:charge",
             "tt3091421" to "blender:wing-it"
         )
+        /** Compiled once: every title of every list goes through it, and compiling a pattern is slow on Android. */
+        private val YEAR_RE = Regex("""\d{4}""")
+        /** How old the saved Home lists may be to open with them. */
+        private const val CATALOG_FRESH_MS = 24 * 60 * 60 * 1000L
         private const val RELEASES_API_URL =
-            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=1"
+            "https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream/releases?limit=10"
         private const val RELEASES_PAGE_URL =
             "https://codefloe.com/BarisBayraktar/CosmiStream/releases"
         /** Release path prefix every update asset URL must live under (CodeFloe and the GitHub mirror). */
         private const val RELEASE_DOWNLOAD_PATH = "/BarisBayraktar/CosmiStream/releases/download/"
-        /** Ed25519 release-signing public key (X.509 SubjectPublicKeyInfo, base64) — same key the desktop embeds. */
-        private const val RELEASE_SIGNING_KEY = "MCowBQYDK2VwAyEAF+/pTC+j3UfRGR5ZEtEHfpyjvFBwRv+vnyp9eLb023U="
     }
 }
 
@@ -25148,3 +25292,12 @@ private val DV_OR_HDR10P = Regex("""(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision|hdr
 private val DEFAULT_TORRENT_PROFILE = if (BuildConfig.TV_BUILD) "Fast" else "Default"
 
 private fun isDolbyVisionOrHdr10Plus(text: String?): Boolean = text != null && DV_OR_HDR10P.containsMatchIn(text)
+
+// Used for every title or source of a list: compiled once, as compiling a pattern is slow on Android.
+private val RUNTIME_H_RE = Regex("""(\d+)\s*h""")
+private val RUNTIME_M_RE = Regex("""(\d+)\s*m""")
+private val LEAD_TAG_RE = Regex("""^\[[^\]]+]\s*""")
+private val LEAD_ICON_RE = Regex("""^[⚡🔥⭐★●•]+\s*""")
+private val STRAY_TAG_RE = Regex("^\\s*[a-zA-Z]{1,6}>")
+private val LINE_BREAK_RE = Regex("\\s*\\n\\s*")
+private val SIZE_TEXT_RE = Regex("""(\d+(?:[.,]\d+)?\s?(?:GB|MB|GiB|MiB))""")

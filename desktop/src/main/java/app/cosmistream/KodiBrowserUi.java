@@ -106,12 +106,12 @@ final class KodiBrowserUi {
     JPanel titleStack = new JPanel();
     titleStack.setOpaque(false);
     titleStack.setLayout(new BoxLayout(titleStack, BoxLayout.Y_AXIS));
-    titleLbl = new JLabel(activeAddon.name() + (activeAddon.version().isBlank() ? "" : "  v" + activeAddon.version()));
+    titleLbl = new JLabel(Theme.plain(activeAddon.name() + (activeAddon.version().isBlank() ? "" : "  v" + activeAddon.version())));
     titleLbl.setFont(Theme.font(Font.BOLD, 22f));
     titleLbl.setForeground(Theme.TEXT);
-    crumbLbl = new JLabel(showingRepo
+    crumbLbl = new JLabel(Theme.plain(showingRepo
         ? "Kodi Repository (" + activeAddon.id() + ")  ·  Install a plugin to browse & play inside CosmiStream"
-        : "Kodi Plugin (" + activeAddon.id() + ")  ·  Playing inside CosmiStream");
+        : "Kodi Plugin (" + activeAddon.id() + ")  ·  Playing inside CosmiStream"));
     crumbLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     crumbLbl.setForeground(Theme.TEXT_MUTED);
     titleStack.add(titleLbl);
@@ -203,7 +203,7 @@ final class KodiBrowserUi {
       if (text == null || text.isBlank()) {
         statusLbl.setVisible(false);
       } else {
-        statusLbl.setText(text);
+        statusLbl.setText(Theme.plain(text));
         statusLbl.setForeground(error ? Theme.DANGER : Theme.GOLD);
         statusLbl.setVisible(true);
       }
@@ -219,7 +219,7 @@ final class KodiBrowserUi {
       sb.append(list.get(i).title());
     }
     if (!searchHint.isBlank()) sb.append("   ·   Title: ").append(searchHint);
-    crumbLbl.setText(sb.toString());
+    crumbLbl.setText(Theme.plain(sb.toString()));
   }
 
   // ---------- Repository Browser ----------
@@ -405,7 +405,7 @@ final class KodiBrowserUi {
       if (switched) {
         activeAddon = target;
         if (titleLbl != null) {
-          titleLbl.setText(target.name() + (target.version().isBlank() ? "" : "  v" + target.version()));
+          titleLbl.setText(Theme.plain(target.name() + (target.version().isBlank() ? "" : "  v" + target.version())));
         }
       }
       if (item.folder() || !item.playable()) {
@@ -504,11 +504,11 @@ final class KodiBrowserUi {
     JPanel info = new JPanel();
     info.setOpaque(false);
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-    JLabel name = new JLabel(ra.name() + (ra.version().isBlank() ? "" : "  v" + ra.version()));
+    JLabel name = new JLabel(Theme.plain(ra.name() + (ra.version().isBlank() ? "" : "  v" + ra.version())));
     name.setFont(Theme.font(Font.BOLD, 16.5f));
     name.setForeground(Theme.TEXT);
     name.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel meta = new JLabel(ra.id() + (ra.provider().isBlank() ? "" : "  ·  " + ra.provider()));
+    JLabel meta = new JLabel(Theme.plain(ra.id() + (ra.provider().isBlank() ? "" : "  ·  " + ra.provider())));
     meta.setFont(Theme.font(Font.BOLD, 12f));
     meta.setForeground(Theme.GOLD);
     meta.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -551,7 +551,7 @@ final class KodiBrowserUi {
     JPanel info = new JPanel();
     info.setOpaque(false);
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-    JLabel title = new JLabel(pi.label());
+    JLabel title = new JLabel(Theme.plain(pi.label()));
     title.setFont(Theme.font(Font.BOLD, 15.5f));
     title.setForeground(Theme.TEXT);
     title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -626,7 +626,7 @@ final class KodiBrowserUi {
 
   private void showLoadingPlaceholder(String msg) {
     listHost.removeAll();
-    JLabel l = new JLabel(msg);
+    JLabel l = new JLabel(Theme.plain(msg));
     l.setFont(Theme.font(Font.PLAIN, 15f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setBorder(Theme.pad(24, 8, 0, 0));
@@ -644,7 +644,7 @@ final class KodiBrowserUi {
     card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
     card.setBorder(Theme.pad(18, 20, 18, 20));
     card.setAlignmentX(Component.LEFT_ALIGNMENT);
-    JLabel h = new JLabel(heading);
+    JLabel h = new JLabel(Theme.plain(heading));
     h.setFont(Theme.font(Font.BOLD, 16f));
     h.setForeground(Theme.TEXT);
     h.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -670,7 +670,7 @@ final class KodiBrowserUi {
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(20, 22, 18, 22));
 
-    JLabel h = new JLabel(heading);
+    JLabel h = new JLabel(Theme.plain(heading));
     h.setFont(Theme.font(Font.BOLD, 17f));
     h.setForeground(Theme.TEXT);
     body.add(h, BorderLayout.NORTH);
@@ -713,7 +713,7 @@ final class KodiBrowserUi {
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(20, 22, 18, 22));
 
-    JLabel h = new JLabel(heading);
+    JLabel h = new JLabel(Theme.plain(heading));
     h.setFont(Theme.font(Font.BOLD, 17f));
     h.setForeground(Theme.TEXT);
     body.add(h, BorderLayout.NORTH);
@@ -728,7 +728,7 @@ final class KodiBrowserUi {
       row.setBorder(Theme.pad(11, 14, 11, 14));
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      JLabel lbl = new JLabel(options.get(i));
+      JLabel lbl = new JLabel(Theme.plain(options.get(i)));
       lbl.setFont(Theme.font(Font.PLAIN, 14f));
       lbl.setForeground(Theme.TEXT);
       row.add(lbl, BorderLayout.CENTER);

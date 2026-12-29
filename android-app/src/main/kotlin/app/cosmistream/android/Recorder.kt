@@ -1,5 +1,15 @@
 package app.cosmistream.android
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -11,6 +21,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -20,12 +31,16 @@ import javax.crypto.spec.SecretKeySpec
  * Live TV recording, as in the desktop app's Recorder.java: a channel (or a catch-up programme) saved to a file
  * from a start time to a stop time. Plain streams are copied (reconnecting until the stop time); HLS is followed
  * from the best variant, AES-128 segments decrypted, fMP4 saved as .mp4. [RecordingService] keeps the process
- * alive while a recording waits or runs.
+ * alive while a recording runs or is about to.
+ *
+ * Recordings are saved (encrypted: the addresses carry IPTV logins) until they end, and each has an alarm, so a
+ * scheduled one starts with the app closed or after a restart, and one that was cut off goes on ([restore]).
  */
 internal object Recorder {
     enum class State { WAITING, RECORDING, DONE, FAILED, CANCELLED }
 
-    class Job(val title: String, val folder: File, val startAtMs: Long, val stopAtMs: Long) {
+    class Job(val title: String, val folder: File, val startAtMs: Long, @Volatile var stopAtMs: Long,
+              val url: String = "", val headers: Map<String, String> = emptyMap(), val id: String = UUID.randomUUID().toString()) {
         @Volatile var state = State.WAITING
         @Volatile var bytes = 0L
         @Volatile var file: File? = null
@@ -35,48 +50,253 @@ internal object Recorder {
         @Volatile var uri: String? = null
         @Volatile internal var thread: Thread? = null
         val active get() = state == State.WAITING || state == State.RECORDING
+        /** Recording, or so close to its start that the device has to stay awake. */
+        fun near(now: Long = System.currentTimeMillis()) = state == State.RECORDING || state == State.WAITING && startAtMs - now < NEAR_MS
         fun cancel() {
-            if (!active) return
-            state = State.CANCELLED
+            val waiting = synchronized(this) {
+                if (!active) return
+                (state == State.WAITING).also { state = State.CANCELLED }
+            }
             thread?.interrupt()
+            if (waiting) ended(this)
+        }
+
+        internal fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("folder", folder.path)
+            .put("start", startAtMs).put("stop", stopAtMs).put("url", url).put("headers", JSONObject(headers as Map<*, *>))
+            .put("part", file?.path ?: "").put("mp4", mp4)
+
+        companion object {
+            internal fun fromJson(o: JSONObject): Job {
+                val h = o.optJSONObject("headers") ?: JSONObject()
+                return Job(o.getString("title"), File(o.getString("folder")), o.getLong("start"), o.getLong("stop"), o.getString("url"),
+                    h.keys().asSequence().associateWith { h.optString(it) }, o.getString("id")).also {
+                    it.file = o.optString("part").takeIf { p -> p.isNotEmpty() }?.let { p -> File(p) }
+                    it.mp4 = o.optBoolean("mp4")
+                }
+            }
         }
     }
 
-    val jobs = CopyOnWriteArrayList<Job>()
-    fun hasActive() = jobs.any { it.active }
+    private const val NEAR_MS = 120_000L
+    private const val PREFS = "cosmistream_recordings"
+    private const val KEY_JOBS = "jobs"
 
-    fun start(title: String, source: () -> String, headers: Map<String, String>, folder: File, startAtMs: Long, stopAtMs: Long,
-              done: ((Job) -> Unit)? = null): Job {
-        val job = Job(title, folder, startAtMs, stopAtMs)
+    val jobs = CopyOnWriteArrayList<Job>()
+    /** Told when a recording ended (on the recording's thread). */
+    @Volatile var onEnded: ((Job) -> Unit)? = null
+    @Volatile private var app: Context? = null
+
+    /** Whether [RecordingService] is needed: something records or starts soon, or waits without an alarm to rely on. */
+    fun needsService(ctx: Context): Boolean = jobs.any { it.near() } || !exactAlarms(ctx) && jobs.any { it.active }
+    fun hasNear() = jobs.any { it.near() }
+
+    /** Records [url] (a channel, a Stalker placeholder or a catch-up address) between the two times, in the background. */
+    @Synchronized fun start(ctx: Context, title: String, url: String, headers: Map<String, String>, folder: File, startAtMs: Long, stopAtMs: Long): Job {
+        app = ctx.applicationContext
+        // Saving below replaces the stored list: what an earlier process left has to be in it.
+        if (!restored) restore(ctx, report = true)
+        val job = Job(title, folder, startAtMs, stopAtMs, url, headers)
         jobs += job
+        save()
+        setAlarm(ctx, job)
+        startDue()
+        return job
+    }
+
+    /**
+     * Brings back the recordings of an earlier process: due ones start (a cut-off one goes on in a new file, what it had
+     * is kept), later ones get their alarm. Ones missed entirely are only reported with [report] (the app is open).
+     * Blocking (reads and moves files).
+     */
+    fun restore(ctx: Context, report: Boolean) {
+        val pieces = ArrayList<Job>()
+        synchronized(this) { restoreList(ctx, report, pieces) }
+        for (p in pieces) publish(ctx, p) // copies whole files: not while others wait
+        startDue()
+    }
+
+    /** Missed recordings nobody has been told about yet: they stay in the list until the app is opened. */
+    private val unreported = ArrayList<JSONObject>()
+    @Volatile private var restored = false
+
+    private fun restoreList(ctx: Context, report: Boolean, pieces: MutableList<Job>) {
+        app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val known = jobs.mapTo(HashSet()) { it.id }
+        val saved = runCatching { JSONArray(store(ctx).getString(KEY_JOBS, "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until saved.length()) {
+            val o = saved.optJSONObject(i) ?: continue
+            val job = runCatching { Job.fromJson(o) }.getOrNull() ?: continue
+            if (job.id in known) continue
+            val over = job.stopAtMs <= now
+            if (over && !report) {
+                if (unreported.none { it.optString("id") == job.id }) unreported += o
+                continue
+            }
+            val part = job.file
+            if (part != null && part.isFile && part.length() > 0L) {
+                val piece = Job(job.title, job.folder, job.startAtMs, job.stopAtMs)
+                piece.file = part
+                piece.bytes = part.length()
+                piece.mp4 = job.mp4
+                piece.state = State.DONE
+                finish(piece)
+                pieces += piece
+                jobs += piece
+                job.file = null
+                if (over) continue
+            } else {
+                job.file = null
+            }
+            if (over) {
+                job.state = State.FAILED
+                job.error = AppI18n.t("The device was off at that time")
+            }
+            jobs += job
+            if (!over) setAlarm(ctx, job)
+        }
+        if (report) unreported.clear()
+        restored = true
+        save()
+    }
+
+    /** Starts every recording whose time has come. Cheap; called by the alarm, the service and [restore]. */
+    fun startDue() {
+        for (job in jobs) {
+            if (job.state != State.WAITING || job.startAtMs > System.currentTimeMillis()) continue
+            synchronized(job) {
+                if (job.state != State.WAITING) return@synchronized
+                if (job.stopAtMs <= System.currentTimeMillis()) {
+                    job.state = State.FAILED
+                    job.error = AppI18n.t("The device was off at that time")
+                    ended(job)
+                    return@synchronized
+                }
+                job.state = State.RECORDING
+                run(job)
+            }
+        }
+    }
+
+    private fun run(job: Job) {
         val t = Thread({
             // Background priority: a recording must never take CPU from the UI or the player (weak TV boxes).
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             try {
-                val wait = startAtMs - System.currentTimeMillis()
-                if (wait > 0) Thread.sleep(wait)
-                if (job.state != State.CANCELLED) {
-                    job.state = State.RECORDING
-                    record(job, source(), headers)
-                    if (job.state == State.RECORDING) job.state = if (job.bytes > 0) State.DONE else State.FAILED
-                    if (job.state == State.FAILED && job.error == null) job.error = "Nothing was received"
-                }
+                recordWhenOnline(job)
+                if (job.state == State.RECORDING) job.state = if (job.bytes > 0) State.DONE else State.FAILED
+                if (job.state == State.FAILED && job.error == null) job.error = "Nothing was received"
             } catch (e: InterruptedException) {
-                if (job.state != State.CANCELLED) job.state = State.FAILED
+                if (job.state != State.CANCELLED) job.state = if (job.bytes > 0) State.DONE else State.FAILED
             } catch (e: Exception) {
                 if (job.state != State.CANCELLED) {
-                    job.error = e.message ?: e.javaClass.simpleName
+                    if (job.error == null) job.error = LogRedact.text(e.message ?: e.javaClass.simpleName)
                     job.state = if (job.bytes > 0) State.DONE else State.FAILED
                 }
             } finally {
                 finish(job)
-                done?.invoke(job)
+                app?.let { publish(it, job) }
+                ended(job)
             }
         }, "cosmistream-record")
         t.isDaemon = true
         job.thread = t
         t.start()
-        return job
+    }
+
+    /** The server's answer was no; trying again won't help. */
+    private class Refused(message: String) : IOException(message)
+
+    /** Just woken or restarted, a device may need a while to get its Wi-Fi back: a start that fails is repeated. */
+    private fun recordWhenOnline(job: Job) {
+        val giveUp = minOf(job.stopAtMs, System.currentTimeMillis() + 180_000L)
+        while (true) {
+            try {
+                return record(job, if (Stalker.isPlaceholder(job.url)) Stalker.resolve(job.url) else job.url, job.headers)
+            } catch (e: IOException) {
+                if (e is Refused || e is Stalker.Refused || job.bytes > 0L || job.state != State.RECORDING ||
+                    System.currentTimeMillis() + 5_000L >= giveUp) throw e
+                job.file?.delete() // empty; the next try makes its own
+                job.file = null
+                Thread.sleep(5_000)
+            }
+        }
+    }
+
+    /** Android's daily time for work in the background is over: what is recorded so far is kept. */
+    fun timeUp() {
+        for (job in jobs) if (job.state == State.RECORDING) {
+            job.error = AppI18n.t("Stopped: Android's time limit for background work")
+            job.stopAtMs = 0L
+            job.thread?.interrupt()
+        }
+    }
+
+    private fun ended(job: Job) {
+        app?.let { ctx -> cancelAlarm(ctx, job) }
+        save()
+        runCatching { onEnded?.invoke(job) }
+    }
+
+    private fun store(ctx: Context) = SecretPrefs.open(ctx, PREFS)
+
+    /** The list of unfinished recordings, for the next process. */
+    private fun save() {
+        val ctx = app ?: return
+        synchronized(this) {
+            val arr = JSONArray()
+            for (o in unreported) arr.put(o)
+            for (j in jobs) if (j.active) arr.put(j.toJson())
+            store(ctx).edit().putString(KEY_JOBS, arr.toString()).commit()
+        }
+    }
+
+    private fun alarms(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
+
+    private fun exactAlarms(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || runCatching { alarms(ctx)?.canScheduleExactAlarms() == true }.getOrDefault(false)
+
+    private fun alarmIntent(ctx: Context, job: Job): PendingIntent = PendingIntent.getBroadcast(ctx, 0,
+        Intent(ctx, RecordingReceiver::class.java).setAction(RecordingReceiver.ACTION_DUE).setData(android.net.Uri.parse("cosmistream-recording:" + job.id)),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Wakes the device a little before the start; right away for a recording that is already due (after a restart). */
+    private fun setAlarm(ctx: Context, job: Job) {
+        val am = alarms(ctx) ?: return
+        val at = maxOf(System.currentTimeMillis() + 3_000L, job.startAtMs - 30_000L)
+        runCatching {
+            if (exactAlarms(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent(ctx, job))
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent(ctx, job))
+        }.onFailure { android.util.Log.w("CosmiRecord", "No alarm: ${it.javaClass.simpleName}") }
+    }
+
+    private fun cancelAlarm(ctx: Context, job: Job) {
+        runCatching { alarms(ctx)?.cancel(alarmIntent(ctx, job)) }
+    }
+
+    /** A finished recording goes to the shared Movies/CosmiStream folder (Android 10+), where gallery apps see it. */
+    private fun publish(ctx: Context, job: Job) {
+        val f = job.file ?: return
+        if (job.state != State.DONE && job.state != State.CANCELLED) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !f.exists()) return
+        val cr = ctx.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (f.name.endsWith(".mp4")) "video/mp4" else "video/mp2t")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/CosmiStream")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            cr.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+        }.getOrNull() ?: return
+        try {
+            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out, 256 * 1024) } } ?: throw IOException("no output")
+            cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            f.delete()
+            job.uri = uri.toString()
+        } catch (e: Exception) {
+            runCatching { cr.delete(uri, null, null) }
+        }
     }
 
     fun fileName(title: String, startMs: Long): String {
@@ -88,7 +308,7 @@ internal object Recorder {
 
     private fun partFile(job: Job): File {
         job.folder.mkdirs()
-        return File(job.folder, fileName(job.title, maxOf(job.startAtMs, System.currentTimeMillis())) + ".part").also { job.file = it }
+        return File(job.folder, fileName(job.title, maxOf(job.startAtMs, System.currentTimeMillis())) + ".part").also { job.file = it; save() }
     }
 
     private fun finish(job: Job) {
@@ -117,7 +337,7 @@ internal object Recorder {
         if (!hls) {
             val c = open(url, headers)
             try {
-                if (c.responseCode / 100 != 2) throw IOException("The stream answered HTTP ${c.responseCode}")
+                if (c.responseCode / 100 != 2) throw Refused("The stream answered HTTP ${c.responseCode}")
                 val type = c.contentType.orEmpty().lowercase(Locale.ROOT)
                 val input = c.inputStream
                 val head = ByteArray(7)
@@ -168,7 +388,7 @@ internal object Recorder {
     private fun bytes(url: String, headers: Map<String, String>): ByteArray {
         val c = open(url, headers)
         try {
-            if (c.responseCode / 100 != 2) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode / 100 != 2) throw Refused("HTTP ${c.responseCode}")
             return c.inputStream.use { it.readBytes() }
         } finally {
             c.disconnect()
@@ -240,7 +460,7 @@ internal object Recorder {
                             val init = bytes(s.mapUrl, headers)
                             out.write(init); job.bytes += init.size
                             writtenMap = s.mapUrl
-                            job.mp4 = true
+                            if (!job.mp4) { job.mp4 = true; save() }
                         }
                         val key = s.keyUrl?.let { k -> keys.getOrPut(k) { bytes(k, headers) } }
                         streamSegment(job, s.url, headers, key, s.iv ?: seqIv(s.seq), out, buf)
@@ -263,7 +483,7 @@ internal object Recorder {
                               out: OutputStream, buf: ByteArray) {
         val c = open(url, headers)
         try {
-            if (c.responseCode / 100 != 2) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode / 100 != 2) throw Refused("HTTP ${c.responseCode}")
             var input: InputStream = c.inputStream
             if (key != null) {
                 val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")

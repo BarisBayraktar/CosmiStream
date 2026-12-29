@@ -340,6 +340,7 @@ body.theme-light .set-menu-item.active, body.theme-light .set-menu-item.focused 
 .set-line .btn { margin-bottom: 0; }
 .set-status { font-size: 0.95rem; color: var(--muted); margin-top: 0.7rem; }
 .set-status.ok { color: var(--ok); }
+.set-notes { white-space: pre-line; line-height: 1.45; max-width: 64rem; }
 .set-about { font-size: 0.95rem; color: var(--muted); margin-bottom: 0.4rem; }
 .addon {
   display: flex; align-items: center; padding: 0.8rem 1.2rem; margin-bottom: 0.5rem; border-radius: 0.5rem;

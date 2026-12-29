@@ -1931,34 +1931,15 @@ final class Trackers {
 
   private synchronized void loadConfig() {
     if (!Files.exists(configFile)) return;
-    try (InputStream in = Files.newInputStream(configFile)) {
-      cfg.load(in);
+    try {
+      SecretStore.load(configFile, cfg);
     } catch (IOException ex) {
       System.err.println("Trackers: couldn't read config (" + ex.getClass().getSimpleName() + ")");
     }
   }
 
   private synchronized void saveConfig() throws IOException {
-    Path dir = configFile.toAbsolutePath().getParent();
-    Files.createDirectories(dir);
-    Path tmp;
-    try {
-      tmp = Files.createTempFile(dir, ".trackers-", ".tmp",
-          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-    } catch (UnsupportedOperationException e) {
-      tmp = Files.createTempFile(dir, ".trackers-", ".tmp");
-    }
-    try {
-      try (OutputStream out = Files.newOutputStream(tmp)) {
-        cfg.store(out, "CosmiStream watch trackers (contains API keys/tokens; keep private)");
-      }
-      Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      try {
-        Files.setPosixFilePermissions(configFile, PosixFilePermissions.fromString("rw-------"));
-      } catch (UnsupportedOperationException ignored) {}
-    } finally {
-      Files.deleteIfExists(tmp);
-    }
+    SecretStore.store(configFile, cfg, "CosmiStream watch trackers (contains API keys/tokens; keep private)");
   }
 
   private synchronized void loadState() {

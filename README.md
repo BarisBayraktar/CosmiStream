@@ -114,6 +114,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 
 - [Screenshots](#screenshots)
 - [Highlights](#highlights)
+- [Changelog](#changelog)
 - [Installation](#installation)
 - [Getting started](#getting-started)
 - [Desktop guide](#desktop-guide)
@@ -188,6 +189,50 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   On GNU/Linux, CloudStream and Kodi add-ons run in a sandbox without access to your home folder, and desktop
   updates are only installed when their release signature verifies (see [Security](#security)).
 
+## Changelog
+
+The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStream/releases) have their full notes.
+The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
+version since yours (up to the last 10 releases).
+
+**0.7.3**
+
+- Desktop TV mode works like the Android TV app: the focused card pops instead of getting a white frame, its row slides
+  under it, the page follows the focused row, and the banner fades to the focused title.
+- New packages for GNU/Linux on ARM64 and Windows 11 on ARM (Windows on ARM can't stream torrents).
+- **What's new** in the update dialog: new on Android and Android TV, no longer skipped on the desktop, and in
+  Settings → About on Samsung / LG TVs.
+- **Samsung / LG TVs and the PC talk encrypted**: the PIN is used once to pair and is never sent. Update CosmiStream
+  on both, then pair again.
+- **Saved sign-ins and add-on keys are encrypted**: with the system keychain on the desktop, with Android's Keystore
+  on phones and Android TV. Backups can have a password.
+- Android: scheduled recordings start with the app closed and after a restart, and one that was cut off goes on.
+- Android: updates check the release signature on every Android version, and the phone app no longer asks for access
+  to all files.
+- Android / Android TV: Home opens with its last lists right away, and posters are kept on the device instead of
+  being downloaded again on every start and scroll.
+- Many security and stability fixes in all apps.
+
+**0.7.2**
+
+- Desktop: the video shows inside the player again in the native Wayland mode on KDE Plasma.
+- Desktop: task managers list the process as CosmiStream instead of java.
+
+**0.7.1**
+
+- Franchises: Star Trek, Star Wars, the MCU, DC, Middle-earth, Doctor Who and more, each with its series, films,
+  documentaries, fan productions and featurettes.
+- Featurettes on every title page: behind the scenes, deleted scenes and bloopers.
+- Subtitles move above the player's controls, match the playing file, and remember their delay.
+- More video sources: Internet Archive, PeerTube, BitChute and Odysee.
+
+**0.7.0**
+
+- Live TV: Xtream Codes, Stalker / Ministra portals, catch-up, and recording (desktop, phones and tablets).
+- AniList and MyAnimeList; more than one Jellyfin / Emby / Silo server; the apps in 14 languages.
+- Android TV: floating navigation, rendering profiles, and fixes for freezes and memory use on slow boxes.
+- Desktop: CosmiStream's own title bar and the global menu; torrent streaming on Intel Macs.
+
 ## Installation
 
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
@@ -204,7 +249,9 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
     [CosmiStream TV](#cosmistream-tv-the-android-tv-app) for Android TV / Google TV,
   - `CosmiStream-x86_64.AppImage` for GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, a Flatpak bundle,
+  - `CosmiStream-<version>-linux-arm64.tar.gz` for GNU/Linux on ARM64 (Raspberry Pi 4 / 5, Asahi, ARM laptops),
   - `CosmiStream-<version>-windows-x86_64.msi` (installer) and `…-windows-x86_64.zip` (portable) for Windows 10/11,
+    `…-windows-arm64.msi` / `.zip` for Windows 11 on ARM (without torrent streaming, see [Windows](#windows-experimental)),
   - `CosmiStream-<version>-macos-arm64.dmg` for macOS on Apple Silicon and `…-macos-x86_64.dmg` for Intel Macs
     (macOS 11 or later),
   - `CosmiStream-<version>-unix-portable.tar.gz` for FreeBSD, OpenBSD, NetBSD, DragonFly BSD and GNU/Hurd,
@@ -240,6 +287,10 @@ chmod +x CosmiStream-x86_64.AppImage && ./CosmiStream-x86_64.AppImage
 flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream.CosmiStream
 ```
 
+**ARM64:** unpack `CosmiStream-<version>-linux-arm64.tar.gz` and run `./install.sh` (into `~/.local`), or start
+`./bin/cosmistream` in place. Java is included, mpv comes from your distribution; it needs glibc 2.35 or newer
+(Ubuntu 22.04, Debian 12, Fedora 36).
+
 ### Windows (experimental)
 
 The installer and the portable zip include their own Java runtime, **mpv** and **yt-dlp**; nothing else is needed.
@@ -250,6 +301,9 @@ anywhere and run `CosmiStream.exe` (updates replace the unpacked folder). mpv pl
 want a newer yt-dlp than the bundled one. Settings live in `%APPDATA%\CosmiStream`, caches in
 `%LOCALAPPDATA%\cosmistream`. The VLC engine isn't available on Windows (VLC's remote control there has no local
 socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
+
+**Windows on ARM:** the `windows-arm64` build runs natively, but can't stream torrents: libtorrent4j has no Windows
+ARM64 library. For torrents use the `windows-x86_64` build, which Windows 11 on ARM runs through its emulation.
 
 ### macOS (experimental)
 
@@ -373,8 +427,8 @@ See [`tv-app/README.md`](tv-app/README.md) for the step-by-step instructions.
 
 ### Updates
 
-The desktop app checks CodeFloe for updates on start (Settings → About) and installs them with **Install &
-Restart**:
+The desktop app checks CodeFloe for updates on start (Settings → About). **Install Update** opens a dialog with
+**What's new** since your version; **Update & Restart** there downloads and installs it:
 
 | Build | How it updates |
 | --- | --- |
@@ -807,7 +861,19 @@ UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Str
   are only downloaded over HTTPS, and each installed `.cs3` is pinned by SHA-256 and checked before it loads. Kodi
   add-on dependencies are listed for approval before they are installed.
 - **Signed updates:** every release ships `SHA256SUMS` and `SHA256SUMS.sig` (Ed25519). The desktop updater checks
-  both against the public key built into the app; Android updates are protected by the APK signing key.
+  both against the public key built into the app, and that they were made for the version being installed. The
+  Android apps do the same on every Android version, and Android itself checks the APK signing key.
+- **Saved sign-ins:** tracker tokens, server sign-ins and add-on addresses (which often hold API keys) are encrypted
+  on disk with AES-256-GCM. The key is kept in KWallet / GNOME Keyring, Windows' data protection or the macOS
+  keychain; on Android in the Keystore. Without a keychain, the desktop files are only readable by your user.
+  An older CosmiStream can't read encrypted sign-ins.
+- **Backups:** Settings → **Backup Password** encrypts exported and automatic backups. A forgotten password can't be
+  recovered. Without a password, a backup file holds your add-on addresses in readable form.
+- **TV app and PC:** the PIN pairs a Samsung / LG TV with the PC once (CPace) and never crosses the network. All
+  requests after that are encrypted and authenticated (ChaCha20-Poly1305); the video itself is plain HTTP at an
+  address only the paired TV gets.
+- **Android and Windows / macOS plugins:** there, CloudStream plugins and Kodi add-ons run without a sandbox and can
+  reach what CosmiStream can, your accounts included. Only install ones you trust.
 - **Network:** add-ons can't redirect requests into your local network, Jellyfin and Kodi credentials never follow
   redirects, magnet links and links from other apps ask before playing, and mpv always verifies TLS certificates.
 - **Reporting:** please report security issues privately via the CodeFloe or GitHub repository.
@@ -816,7 +882,8 @@ UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Str
 
 ### Desktop (GNU/Linux; the same jar runs on every desktop system)
 
-Needs **JDK 17+** and **Gradle** (for the shared `:core` module):
+Needs **JDK 17+** and **Gradle** 8.11 (for the shared `:core` module); without one installed, use `./gradlew` in place
+of `gradle`: it fetches the pinned version and checks its SHA-256.
 
 ```sh
 gradle :core:jvmJar
@@ -917,7 +984,8 @@ What is checked, and how, as of 0.7. "Experimental" in
 |---|---|
 | Android and Android TV APKs | core unit tests (`:core:jvmTest`), release build with R8 |
 | GNU/Linux AppImage and Flatpak | core unit tests, build |
-| Windows `.msi` and `.zip` | build only (no start-up check yet) |
+| GNU/Linux ARM64 tarball | libtorrent4j built from source with native and Java smoke tests; the app starts and keeps running, its torrent library loads |
+| Windows `.msi` and `.zip` | x86_64: build only (no start-up check yet); ARM64: mpv and yt-dlp run, the app keeps running for 30 s, the `.msi` installs |
 | macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report, with a screenshot (the Apple Silicon one shows the profile screen, the menus in the macOS menu bar and the themed title bar); the bundled libtorrent4j library loads and a torrent session runs for 15 s; the launcher and Java runtime are checked to be the `.dmg`'s CPU |
 | Intel macOS libtorrent4j library | built from libtorrent4j's v2.1.0-35 source; exported JNI functions compared with upstream's, native and Java smoke tests, linked against system libraries only |
 | Samsung Tizen / LG webOS app | JavaScript check |

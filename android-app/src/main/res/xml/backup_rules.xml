@@ -5,6 +5,8 @@
     <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
     <!-- Watch Together password, add-on URLs (debrid keys), IPTV/Xtream logins, streaming server URLs (SplitPrefs). -->
     <exclude domain="sharedpref" path="cosmistream_secrets.xml" />
+    <exclude domain="sharedpref" path="cosmistream_vault.xml" />
+    <exclude domain="sharedpref" path="cosmistream_recordings.xml" />
     <!-- Trakt OAuth tokens (and the optional own API app secret). -->
     <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
     <!-- Alternative watch trackers (Simkl, MDBList, MediaTracker, Ryot, Yamtrack, Watcharr, webhooks). -->

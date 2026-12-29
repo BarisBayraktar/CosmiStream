@@ -1343,7 +1343,7 @@ final class PlayerOverlay extends JPanel {
     JPanel titles = new JPanel();
     titles.setOpaque(false);
     titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-    JLabel title = new JLabel(I18n.t("Cast to %s").formatted(what));
+    JLabel title = new JLabel(Theme.plain(I18n.t("Cast to %s").formatted(what)));
     title.setFont(Theme.font(Font.BOLD, 17f));
     title.setForeground(Theme.TEXT);
     JLabel status = new JLabel(I18n.t("Searching your network…"));
@@ -1406,11 +1406,11 @@ final class PlayerOverlay extends JPanel {
         JPanel txt = new JPanel();
         txt.setOpaque(false);
         txt.setLayout(new BoxLayout(txt, BoxLayout.Y_AXIS));
-        JLabel name = new JLabel(d.name());
+        JLabel name = new JLabel(Theme.plain(d.name()));
         name.setFont(Theme.font(Font.BOLD, 14f));
         name.setForeground(Theme.TEXT);
         name.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a device name, never translated
-        JLabel addr = new JLabel(d.host() + ":" + d.port());
+        JLabel addr = new JLabel(Theme.plain(d.host() + ":" + d.port()));
         addr.setFont(Theme.font(Font.PLAIN, 12f));
         addr.setForeground(Theme.TEXT_MUTED);
         txt.add(name);
@@ -1599,10 +1599,10 @@ final class PlayerOverlay extends JPanel {
     JPanel titles = new JPanel();
     titles.setOpaque(false);
     titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-    JLabel dev = new JLabel(I18n.t("Casting to %s").formatted(castDeviceName == null ? "TV" : castDeviceName));
+    JLabel dev = new JLabel(Theme.plain(I18n.t("Casting to %s").formatted(castDeviceName == null ? "TV" : castDeviceName)));
     dev.setFont(Theme.font(Font.BOLD, 16f));
     dev.setForeground(Theme.TEXT);
-    JLabel what = new JLabel(title == null ? "" : title);
+    JLabel what = new JLabel(Theme.plain(title == null ? "" : title));
     what.setFont(Theme.font(Font.PLAIN, 12.5f));
     what.setForeground(Theme.TEXT_MUTED);
     what.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // media title
@@ -1840,7 +1840,7 @@ final class PlayerOverlay extends JPanel {
   private void showUpNext(int seconds) {
     upNextShown = true;
     upNextSeconds = seconds;
-    upNextTitle.setText(upNext.title());
+    upNextTitle.setText(Theme.plain(upNext.title()));
     refreshUpNextText();
     upNextBar.setVisible(true);
     revalidate();
@@ -2313,7 +2313,7 @@ final class PlayerOverlay extends JPanel {
     jl.setFont(Theme.font(Font.PLAIN, 14f));
     jl.setFixedCellHeight(38);
     jl.setCellRenderer((l, val, idx, sel, foc) -> {
-      JLabel lbl = new JLabel((val.index() == g.currentIndex() ? "\u25CF  " : "    ") + val.toString());
+      JLabel lbl = new JLabel(Theme.plain((val.index() == g.currentIndex() ? "\u25CF  " : "    ") + val.toString()));
       lbl.setOpaque(true);
       lbl.setBorder(Theme.pad(0, 10, 0, 10));
       lbl.setFont(Theme.font(val.index() == g.currentIndex() ? Font.BOLD : Font.PLAIN, 14f));
@@ -2606,7 +2606,7 @@ final class PlayerOverlay extends JPanel {
     back.addActionListener(e -> goBack());
     nf(back);
 
-    titleLabel.setText(title);
+    titleLabel.setText(Theme.plain(title));
     titleLabel.setFont(Theme.font(Font.BOLD, 16f));
     titleLabel.setForeground(Theme.TEXT);
     statusLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
@@ -2854,7 +2854,7 @@ final class PlayerOverlay extends JPanel {
   }
 
   private static JLabel wtLabel(String text) {
-    JLabel l = new JLabel(text);
+    JLabel l = new JLabel(Theme.plain(text));
     l.setFont(Theme.font(Font.BOLD, 12f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -3399,12 +3399,12 @@ final class PlayerOverlay extends JPanel {
       head.setOpaque(false);
       head.setBorder(Theme.pad(6, 4, 4, 2));
       head.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      JLabel l = new JLabel(name + (preferred ? "  \u00B7  preferred" : ""));
+      JLabel l = new JLabel(Theme.plain(name + (preferred ? "  \u00B7  preferred" : "")));
       l.setFont(Theme.font(Font.BOLD, 13f));
       l.setForeground(preferred ? Theme.TEXT : Theme.TEXT_MUTED);
       l.setIcon(Theme.icon(open ? Theme.Icon.CHEVRON_DOWN : Theme.Icon.CHEVRON_RIGHT, 13, preferred ? Theme.GOLD : Theme.TEXT_MUTED));
       l.setIconTextGap(8);
-      JLabel n = new JLabel(String.valueOf(list.size()));
+      JLabel n = new JLabel(Theme.plain(String.valueOf(list.size())));
       n.setFont(Theme.font(Font.PLAIN, 12f));
       n.setForeground(Theme.TEXT_DIM);
       head.add(l, BorderLayout.WEST);
@@ -3448,12 +3448,12 @@ final class PlayerOverlay extends JPanel {
     JPanel row = new JPanel(new BorderLayout());
     row.setOpaque(false);
     row.setBorder(Theme.pad(16, 2, 8, 2));
-    JLabel l = new JLabel(text.toUpperCase(Locale.ROOT));
+    JLabel l = new JLabel(Theme.plain(text.toUpperCase(Locale.ROOT)));
     l.setFont(Theme.tracked(Font.BOLD, 11f, 0.08f));
     l.setForeground(accent);
     row.add(l, BorderLayout.WEST);
     if (note != null) {
-      JLabel n = new JLabel(note);
+      JLabel n = new JLabel(Theme.plain(note));
       n.setFont(Theme.font(Font.PLAIN, 11.5f));
       n.setForeground(Theme.TEXT_DIM);
       row.add(n, BorderLayout.EAST);
@@ -3467,7 +3467,7 @@ final class PlayerOverlay extends JPanel {
     JPanel row = new JPanel(new BorderLayout(8, 0));
     row.setOpaque(false);
     row.setBorder(Theme.pad(8, 4, 4, 0));
-    JLabel l = new JLabel(label);
+    JLabel l = new JLabel(Theme.plain(label));
     l.setFont(Theme.font(Font.PLAIN, 13f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -3600,7 +3600,7 @@ final class PlayerOverlay extends JPanel {
     c.insets = new Insets(5, 2, 5, 8);
     c.anchor = GridBagConstraints.NORTHWEST;
     for (String[] r : rows) {
-      JLabel k = new JLabel(r[0]);
+      JLabel k = new JLabel(Theme.plain(r[0]));
       k.setFont(Theme.font(Font.PLAIN, 12.5f));
       k.setForeground(Theme.TEXT_MUTED);
       JLabel val = new JLabel("<html>" + escape(r[1]) + "</html>");
@@ -3732,7 +3732,7 @@ final class PlayerOverlay extends JPanel {
     if (midBuffer) {
       String line = detailText.isEmpty() ? stageText : (stageText + "  \u00B7  " + detailText);
       boolean changed = !I18n.display(line).equals(loadingStatus.getText()) || !I18n.display(title).equals(loadingTitle.getText());
-      loadingTitle.setText(title);
+      loadingTitle.setText(Theme.plain(title));
       loadingStatus.setText(line);
       if (changed && loadingCard.isVisible()) chromeLayer.relayout();
     }
@@ -5018,7 +5018,7 @@ final class PlayerOverlay extends JPanel {
       int h = this.detail.isEmpty() ? 38 : 52;
       setPreferredSize(new Dimension(SIDE_WIDTH - 40, h));
       setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
-      setToolTipText(this.detail.isEmpty() ? label : label + " \u2014 " + this.detail);
+      setToolTipText(Theme.plain(this.detail.isEmpty() ? label : label + " \u2014 " + this.detail));
       addMouseListener(new MouseAdapter() {
         @Override public void mouseEntered(MouseEvent e) { hovered = true; repaint(); }
         @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
@@ -5905,7 +5905,7 @@ final class PlayerOverlay extends JPanel {
     GlyphButton(Glyph glyph, String tip, int size0) {
       int size = Theme.s(size0);
       this.glyph = glyph;
-      setToolTipText(tip);
+      setToolTipText(Theme.plain(tip));
       setOpaque(false);
       setContentAreaFilled(false);
       setBorderPainted(false);

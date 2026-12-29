@@ -59,7 +59,7 @@ internal object Trakt {
 
     /** The active profile's Trakt account (each profile signs in separately; see ProfileData.accountSuffix). */
     fun prefs(ctx: Context): SharedPreferences =
-        ctx.applicationContext.getSharedPreferences(PREFS + ProfileData.accountSuffix(ctx), Context.MODE_PRIVATE)
+        SecretPrefs.open(ctx, PREFS + ProfileData.accountSuffix(ctx), setOf(KEY_WATCHED, KEY_UP_NEXT, KEY_WATCHLIST_BASE))
 
     // region credentials & account
 

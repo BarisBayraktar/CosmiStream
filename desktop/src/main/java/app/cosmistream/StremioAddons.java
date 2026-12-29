@@ -507,7 +507,7 @@ final class StremioAddons {
     Path list = configDir.resolve("addons.txt");
     if (!Files.exists(list)) return out;
     try {
-      for (String line : Files.readAllLines(list, StandardCharsets.UTF_8)) {
+      for (String line : SecretStore.readLines(list)) {
         String url = line.trim();
         if (url.isEmpty()) continue;
         Path cache = cacheFile(configDir, url);
@@ -517,7 +517,9 @@ final class StremioAddons {
           // skip one bad cached manifest instead of failing add-on loading entirely
         }
       }
-    } catch (IOException ignored) {}
+    } catch (IOException e) {
+      System.err.println("Could not read the installed add-ons: " + e.getMessage());
+    }
     return out;
   }
 
@@ -530,7 +532,7 @@ final class StremioAddons {
     }
     // Add-on manifest URLs often embed debrid / API keys: owner-only.
     SecureFiles.restrictDir(configDir.resolve("addons"));
-    SecureFiles.writeLines(configDir.resolve("addons.txt"), lines);
+    SecretStore.writeString(configDir.resolve("addons.txt"), lines.isEmpty() ? "" : String.join("\n", lines) + "\n");
   }
 
   private static Path cacheFile(Path configDir, String url) {

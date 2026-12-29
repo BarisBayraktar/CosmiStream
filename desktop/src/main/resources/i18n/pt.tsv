@@ -1897,3 +1897,23 @@ From torrents	De torrents
 Trailers	Trailers
 Miniseries	Minissérie
 Extras	Extras
+What's new	Novidades
+Backup Password	Senha dos backups
+Set Password…	Definir senha…
+Backups are encrypted, automatic ones too. You need the password to restore them	Os backups são criptografados, inclusive os automáticos. Você precisa da senha para restaurá-los
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Criptografe os backups com uma senha, inclusive os automáticos. Sem ela, qualquer pessoa com o arquivo pode lê-lo
+This backup is encrypted. Enter its password:	Este backup está criptografado. Digite a senha:
+Restore Backup	Restaurar backup
+Wrong password, or the file is damaged	Senha incorreta ou arquivo danificado
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Uma senha esquecida não pode ser recuperada: sem ela, backups criptografados não podem ser restaurados.
+New password	Nova senha
+Repeat password	Repita a senha
+Remove Password	Remover senha
+Use at least 8 characters.	Use pelo menos 8 caracteres.
+The passwords don't match.	As senhas não coincidem.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Seus logins e complementos salvos estão criptografados, e o chaveiro do sistema não forneceu a chave.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Desbloqueie o chaveiro e tente de novo, ou continue sem eles por enquanto: nada se perde.
+If the key is gone for good, choose Sign In Again to start over.	Se a chave se perdeu de vez, escolha Entrar de novo para recomeçar.
+Continue	Continuar
+Sign In Again	Entrar de novo
+The backup is encrypted. Remember its password: the file can't be opened without it.	O backup está criptografado. Lembre-se da senha: sem ela, o arquivo não pode ser aberto.

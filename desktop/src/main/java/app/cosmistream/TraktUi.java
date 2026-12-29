@@ -219,7 +219,7 @@ final class TraktUi {
           SwingUtilities.invokeLater(() -> {
             submit.setEnabled(true);
             status.setForeground(Theme.DANGER);
-            status.setText(m);
+            status.setText(Theme.plain(m));
           });
         }
       });
@@ -255,7 +255,7 @@ final class TraktUi {
           SwingUtilities.invokeLater(() -> {
             if (gen != signInGen || current[0] != p) return;
             status.setForeground(Theme.DANGER);
-            status.setText(m);
+            status.setText(Theme.plain(m));
             showCodeField.run(); // timed out: the code is still on the Trakt sign-in page
           });
         } finally {

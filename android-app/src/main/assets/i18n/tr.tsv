@@ -1027,3 +1027,20 @@ From torrents	Torrentlerden
 Trailers	Fragmanlar
 Miniseries	Mini dizi
 Extras	Ekstralar
+Backup Password	Yedekleme Parolası
+Backups are encrypted, automatic ones too. You need the password to restore them	Yedekler şifrelenir, otomatik olanlar da. Geri yüklemek için parola gerekir
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Yedekleri parolayla şifrele, otomatik olanları da. Parola yoksa dosyayı eline geçiren herkes okuyabilir
+This backup is encrypted. Enter its password:	Bu yedek şifreli. Parolasını gir:
+Wrong password, or the file is damaged	Parola yanlış ya da dosya bozuk
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Unutulan parola kurtarılamaz: parola olmadan şifreli yedekler geri yüklenemez.
+New password	Yeni parola
+Repeat password	Parolayı tekrarla
+Remove Password	Parolayı Kaldır
+Use at least 8 characters.	En az 8 karakter kullan.
+The passwords don't match.	Parolalar eşleşmiyor.
+Saving the backup…	Yedek kaydediliyor…
+Opening the backup…	Yedek açılıyor…
+Restore	Geri yükle
+Restore backup?	Yedek geri yüklensin mi?
+The device was off at that time	Cihaz o sırada kapalıydı
+Stopped: Android's time limit for background work	Durdu: Android'in arka plan süresi sınırı

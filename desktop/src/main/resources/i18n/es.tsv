@@ -1923,3 +1923,23 @@ From add-ons	De complementos
 From torrents	De torrents
 Miniseries	Miniserie
 Extras	Extras
+What's new	Novedades
+Backup Password	Contraseña de las copias
+Set Password…	Definir contraseña…
+Backups are encrypted, automatic ones too. You need the password to restore them	Las copias están cifradas, también las automáticas. Necesitas la contraseña para restaurarlas
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Cifra las copias con una contraseña, también las automáticas. Sin ella, cualquiera que tenga el archivo puede leerlo
+This backup is encrypted. Enter its password:	Esta copia está cifrada. Introduce su contraseña:
+Restore Backup	Restaurar copia
+Wrong password, or the file is damaged	Contraseña incorrecta o archivo dañado
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Una contraseña olvidada no se puede recuperar: sin ella, las copias cifradas no se pueden restaurar.
+New password	Contraseña nueva
+Repeat password	Repite la contraseña
+Remove Password	Quitar contraseña
+Use at least 8 characters.	Usa al menos 8 caracteres.
+The passwords don't match.	Las contraseñas no coinciden.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Tus inicios de sesión y complementos guardados están cifrados, y el llavero del sistema no dio su clave.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Desbloquea el llavero e inténtalo de nuevo, o continúa sin ellos por ahora: no se pierde nada.
+If the key is gone for good, choose Sign In Again to start over.	Si la clave se ha perdido para siempre, elige Iniciar sesión de nuevo para empezar de cero.
+Continue	Continuar
+Sign In Again	Iniciar sesión de nuevo
+The backup is encrypted. Remember its password: the file can't be opened without it.	La copia está cifrada. Recuerda su contraseña: sin ella no se puede abrir el archivo.

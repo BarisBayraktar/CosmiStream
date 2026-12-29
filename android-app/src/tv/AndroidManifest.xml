@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- CosmiStream TV only (merged over src/main): TV boxes give apps a small default heap, and the 10-foot screens
      keep many posters and backdrops in memory; the phone app keeps the normal heap. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:largeHeap="true" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Only for the built-in file picker: TV boxes often have no system one. Asked for when it is first used. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- No Live TV recording on TVs: nothing to schedule, and no reason to start the app when the box boots. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
+    <application android:largeHeap="true">
+        <receiver android:name="app.cosmistream.android.RecordingReceiver" tools:node="remove" />
+    </application>
 </manifest>

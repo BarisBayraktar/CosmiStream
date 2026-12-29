@@ -277,11 +277,13 @@ object Downloads {
         if (!Regex("^[0-9a-f]{40}$").matches(hash)) return "Invalid torrent"
         synchronized(lock) {
             records.values.firstOrNull { it.infoHash == hash && it.fileIdx == fileIdx && it.state != DlState.FAILED }?.let { return "Already in Downloads" }
-            val folder = (DownloadMath.sanitizeFileName(title) ?: "Torrent") + " " + hash.take(8) + (fileIdx?.let { "-$it" } ?: "")
+            // One folder per torrent: its downloads share it (see TorrentDownloader).
+            val dir = records.values.firstOrNull { it.infoHash == hash && it.exportedUri == null }?.dir
+                ?: File(File(baseDir(app), "torrents"), (DownloadMath.sanitizeFileName(title) ?: "Torrent") + " " + hash.take(8)).path
             val r = DownloadRecord(
                 id = UUID.randomUUID().toString(), kind = DownloadRecord.KIND_TORRENT, title = title, subtitle = subtitle, source = source,
                 infoHash = hash, fileIdx = fileIdx, trackers = trackers,
-                dir = File(File(baseDir(app), "torrents"), folder).path, createdAt = System.currentTimeMillis()
+                dir = dir, createdAt = System.currentTimeMillis()
             )
             records[r.id] = r
         }
@@ -413,8 +415,7 @@ object Downloads {
         }
         // The copy is complete: drop the app's copy (and torrent data / metadata).
         if (r.isTorrent) {
-            torrentEngine?.forget(id, r.infoHash)
-            File(r.dir).deleteRecursively()
+            deleteTorrentFiles(r)
         } else {
             file.delete()
         }
@@ -436,7 +437,7 @@ object Downloads {
     /** Starts / stops jobs for the current network, settings and slots, then keeps the service in step. */
     fun schedule() {
         if (!initialized) return
-        val allowed = networkOk || !networkKnown
+        val allowed = (networkOk || !networkKnown) && !timeLimited
         val toStart = ArrayList<String>()
         synchronized(lock) {
             for (job in jobs.values) {
@@ -454,6 +455,7 @@ object Downloads {
                 if (jobs.containsKey(r.id)) continue
                 when {
                     !allowed -> if (r.state != DlState.WAITING_NETWORK) records[r.id] = r.copy(state = DlState.WAITING_NETWORK)
+                    torrentBusyElsewhere(r) -> if (r.state == DlState.WAITING_NETWORK) records[r.id] = r.copy(state = DlState.QUEUED)
                     running < maxConcurrent() -> {
                         records[r.id] = r.copy(state = DlState.DOWNLOADING, error = null)
                         jobs[r.id] = Job(r.id)
@@ -470,7 +472,7 @@ object Downloads {
             Thread({ if (r.kind == DownloadRecord.KIND_YTDLP) runYtDlpJob(job) else runJob(job, r.isTorrent) }, "cosmistream-download").apply { isDaemon = true; start() }
         }
         notifyListeners()
-        if (hasWork()) DownloadService.start(app)
+        if (hasWork() && !timeLimited) DownloadService.start(app)
     }
 
     private fun runJob(job: Job, torrent: Boolean, ytdlp: Boolean = false) {
@@ -522,8 +524,7 @@ object Downloads {
     private fun deleteFiles(r: DownloadRecord) {
         if (r.exportedUri != null) return
         if (r.isTorrent) {
-            torrentEngine?.forget(r.id, r.infoHash) ?: File(metaDir(), "${r.infoHash}.torrent").delete()
-            File(r.dir).deleteRecursively()
+            deleteTorrentFiles(r)
         } else {
             File(r.dir, ".${r.id}.part").delete()
             r.fileName?.let { File(r.dir, it).takeIf { f -> f.isFile }?.delete() }
@@ -534,6 +535,37 @@ object Downloads {
                 }
             }
         }
+    }
+
+    /** Deletes what only torrent download [r] uses: other downloads of the same torrent keep their files. */
+    private fun deleteTorrentFiles(r: DownloadRecord) {
+        val engine = torrentEngine
+        engine?.remove(r.id)
+        val others = synchronized(lock) { records.values.filter { it.id != r.id && it.infoHash == r.infoHash && it.exportedUri == null } }
+        if (others.isEmpty()) File(metaDir(), "${r.infoHash}.torrent").delete()
+        val here = others.filter { it.dir == r.dir }
+        if (here.isEmpty()) {
+            File(r.dir).deleteRecursively()
+            return
+        }
+        val name = r.fileName ?: return
+        if (here.any { it.fileName == name || it.fileIdx == r.fileIdx || it.fileName == null && it.fileIdx == null }) return
+        engine?.fileDeleted(r.infoHash, name)
+        File(r.dir, name).delete()
+    }
+
+    /** A torrent can only run in one folder at a time: a download of it elsewhere (made by an older version) waits. */
+    private fun torrentBusyElsewhere(r: DownloadRecord): Boolean {
+        if (!r.isTorrent) return false
+        var busy = false
+        for (job in jobs.values) {
+            val leaving = pendingDeletes[job.id]
+            val o = leaving ?: records[job.id] ?: continue
+            if (o.infoHash != r.infoHash || leaving == null && o.dir == r.dir) continue
+            busy = true
+            if (job.seeding) job.stop = Stop.PAUSE // sharing gives way to a download
+        }
+        return busy
     }
 
     private var lastPersist = 0L
@@ -797,8 +829,19 @@ object Downloads {
         }
     }
 
-    /** Pauses everything for the system's foreground-service time limit (Android 15+ dataSync); resumes on next app start. */
+    /** Android's daily time for downloads in the background ran out: nothing starts until the app is opened again. */
+    @Volatile private var timeLimited = false
+
+    /** The app is on screen: Android gives a fresh allowance, so downloads go on. */
+    fun appInForeground() {
+        if (!timeLimited) return
+        timeLimited = false
+        schedule()
+    }
+
+    /** Pauses everything for the system's foreground-service time limit (Android 15+ dataSync). */
     fun onServiceTimeout() {
+        timeLimited = true
         synchronized(lock) {
             for (job in jobs.values) {
                 job.stop = if (job.seeding) Stop.PAUSE else Stop.NETWORK

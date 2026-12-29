@@ -1727,3 +1727,22 @@ From add-ons	Z dodatków
 From torrents	Z torrentów
 Miniseries	Miniserial
 Extras	Dodatki
+What's new	Co nowego
+Later	Później
+Backup Password	Hasło kopii zapasowych
+Backups are encrypted, automatic ones too. You need the password to restore them	Kopie zapasowe są szyfrowane, także automatyczne. Do ich przywrócenia potrzebne jest hasło
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Szyfruj kopie zapasowe hasłem, także automatyczne. Bez niego każdy, kto ma plik, może go odczytać
+This backup is encrypted. Enter its password:	Ta kopia zapasowa jest zaszyfrowana. Podaj jej hasło:
+Wrong password, or the file is damaged	Błędne hasło lub plik jest uszkodzony
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Zapomnianego hasła nie da się odzyskać: bez niego nie można przywrócić zaszyfrowanych kopii.
+New password	Nowe hasło
+Repeat password	Powtórz hasło
+Remove Password	Usuń hasło
+Use at least 8 characters.	Użyj co najmniej 8 znaków.
+The passwords don't match.	Hasła nie są takie same.
+Saving the backup…	Zapisywanie kopii…
+Opening the backup…	Otwieranie kopii…
+Restore	Przywróć
+Restore backup?	Przywrócić kopię?
+The device was off at that time	Urządzenie było wtedy wyłączone
+Stopped: Android's time limit for background work	Zatrzymano: limit czasu Androida na pracę w tle

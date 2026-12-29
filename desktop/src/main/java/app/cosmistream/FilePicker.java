@@ -191,7 +191,7 @@ final class FilePicker {
       iconLbl.setForeground(row.directory() ? Theme.GOLD : Theme.TEXT_MUTED);
       cell.add(iconLbl, BorderLayout.WEST);
 
-      JLabel nameLbl = new JLabel(row.name());
+      JLabel nameLbl = new JLabel(Theme.plain(row.name()));
       nameLbl.putClientProperty("html.disable", Boolean.TRUE);
       nameLbl.setFont(Theme.font(row.directory() ? Font.BOLD : Font.PLAIN, 14f));
       nameLbl.setForeground(isSelected ? Theme.GOLD : Theme.TEXT);
@@ -200,7 +200,7 @@ final class FilePicker {
       String meta = row.directory() ? "Folder"
           : formatSize(row.size()) + (row.modified() > 0 ? "  \u00B7  " + DATE_FMT.format(
               LocalDateTime.ofInstant(Instant.ofEpochMilli(row.modified()), ZoneId.systemDefault())) : "");
-      JLabel metaLbl = new JLabel(meta);
+      JLabel metaLbl = new JLabel(Theme.plain(meta));
       metaLbl.setFont(Theme.font(Font.PLAIN, 12f));
       metaLbl.setForeground(Theme.TEXT_MUTED);
       cell.add(metaLbl, BorderLayout.EAST);
@@ -312,7 +312,7 @@ final class FilePicker {
       rowP.setBorder(Theme.pad(8, 10, 8, 10));
       rowP.setAlignmentX(Component.LEFT_ALIGNMENT);
       rowP.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-      JLabel lbl = new JLabel(label);
+      JLabel lbl = new JLabel(Theme.plain(label));
       lbl.setFont(Theme.font(Font.PLAIN, 13.5f));
       lbl.setForeground(Theme.TEXT);
       rowP.add(lbl, BorderLayout.CENTER);

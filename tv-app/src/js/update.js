@@ -14,6 +14,7 @@ CS.update = (function () {
   var API = 'https://api.github.com/repos/BarisBayraktar/CosmiStream/releases/latest';
   var KEY_CHECKED = 'cs.update.checkedAt';
   var KEY_LATEST = 'cs.update.latest';
+  var KEY_NOTES = 'cs.update.notes';
   var DAY = 24 * 60 * 60 * 1000;
 
   /** -1 / 0 / 1 comparing "0.6.4" style versions (missing parts count as 0). */
@@ -33,6 +34,21 @@ CS.update = (function () {
   function available() {
     var latest = get(KEY_LATEST);
     return latest && compare(CS.VERSION, latest) < 0 ? latest : null;
+  }
+
+  /** Release notes as plain lines: bullets as "•", lines wrapped by hand joined again, no commit trailers. */
+  function plain(md) {
+    return md.replace(/\r/g, '').replace(/^(Co-Authored-By|Signed-off-by):.*$/gm, '').replace(/^Release (?=\d)/, '')
+      .replace(/\n[ \t]+(?![-*+] )(?=\S)/g, ' ').replace(/^(\s*)[-*+] /gm, '$1\u2022 ').replace(/^#+ */gm, '')
+      .replace(/\*\*|`/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  /** What's new in the version available() names ('' when unknown): the start, as much as fits on the About page. */
+  function notes() {
+    var text = available() ? get(KEY_NOTES) || '' : '';
+    if (text.length <= 1100) return text;
+    var cut = text.lastIndexOf('\n', 1100);
+    return text.slice(0, cut > 300 ? cut : 1100).trim() + '\n\u2026';
   }
 
   /** How this TV gets the update (shown in the notice and in Settings → About). */
@@ -63,10 +79,12 @@ CS.update = (function () {
       if (done || xhr.status !== 200) return;
       done = true;
       try {
-        var tag = JSON.parse(xhr.responseText).tag_name;
+        var release = JSON.parse(xhr.responseText);
+        var tag = release.tag_name;
         if (!tag) return;
         var latest = String(tag).replace(/^v/i, '');
         set(KEY_LATEST, latest);
+        set(KEY_NOTES, plain(String(release.body || '')).slice(0, 6000));
         if (compare(CS.VERSION, latest) < 0) notify(latest);
       } catch (e) { /* not JSON: ignore */ }
     };
@@ -75,5 +93,5 @@ CS.update = (function () {
 
   function init() { setTimeout(check, 6000); }
 
-  return { init: init, available: available, howTo: howTo, compare: compare };
+  return { init: init, available: available, notes: notes, plain: plain, howTo: howTo, compare: compare };
 })();

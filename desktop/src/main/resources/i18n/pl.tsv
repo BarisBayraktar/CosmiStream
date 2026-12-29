@@ -1925,3 +1925,23 @@ From add-ons	Z dodatków
 From torrents	Z torrentów
 Miniseries	Miniserial
 Extras	Dodatki
+What's new	Co nowego
+Backup Password	Hasło kopii zapasowych
+Set Password…	Ustaw hasło…
+Backups are encrypted, automatic ones too. You need the password to restore them	Kopie zapasowe są szyfrowane, także automatyczne. Do ich przywrócenia potrzebne jest hasło
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Szyfruj kopie zapasowe hasłem, także automatyczne. Bez niego każdy, kto ma plik, może go odczytać
+This backup is encrypted. Enter its password:	Ta kopia zapasowa jest zaszyfrowana. Podaj jej hasło:
+Restore Backup	Przywróć kopię zapasową
+Wrong password, or the file is damaged	Błędne hasło lub plik jest uszkodzony
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Zapomnianego hasła nie da się odzyskać: bez niego nie można przywrócić zaszyfrowanych kopii.
+New password	Nowe hasło
+Repeat password	Powtórz hasło
+Remove Password	Usuń hasło
+Use at least 8 characters.	Użyj co najmniej 8 znaków.
+The passwords don't match.	Hasła nie są takie same.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Zapisane logowania i dodatki są zaszyfrowane, a systemowy pęk kluczy nie udostępnił klucza.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Odblokuj pęk kluczy i spróbuj ponownie albo na razie kontynuuj bez nich: nic nie przepadnie.
+If the key is gone for good, choose Sign In Again to start over.	Jeśli klucz przepadł na dobre, wybierz Zaloguj ponownie, aby zacząć od nowa.
+Continue	Kontynuuj
+Sign In Again	Zaloguj ponownie
+The backup is encrypted. Remember its password: the file can't be opened without it.	Kopia jest zaszyfrowana. Zapamiętaj hasło: bez niego nie da się otworzyć pliku.

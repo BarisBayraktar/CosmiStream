@@ -32,6 +32,8 @@ finish-args:
   - --talk-name=org.kde.KWin
   # Global menu (Plasma's menu applet / title bar button): registers the window's com.canonical.dbusmenu.
   - --talk-name=com.canonical.AppMenu.Registrar
+  # The key that encrypts saved sign-ins is kept in KWallet / GNOME Keyring.
+  - --talk-name=org.freedesktop.secrets
 modules:
   - name: openjdk17
     buildsystem: simple

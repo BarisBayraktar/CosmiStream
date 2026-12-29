@@ -79,6 +79,8 @@ public final class EndpointGuard {
         } catch (Exception e) {
             throw new IllegalArgumentException("endpoint is not a valid URL");
         }
+        // Java accepts letters like é in a path; HTTP doesn't, and the request couldn't be sent.
+        if (!endpoint.chars().allMatch(c -> c > 0x20 && c < 0x7f)) throw new IllegalArgumentException("endpoint must be ASCII");
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         if (allowPrivate) {
             if (!scheme.equals("https") && !scheme.equals("http")) {

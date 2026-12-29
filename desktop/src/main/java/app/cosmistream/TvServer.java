@@ -22,15 +22,19 @@ import java.util.function.Supplier;
 /**
  * The server CosmiStream's Smart TV app (tv-app/, Samsung Tizen / LG webOS) talks to on the home network, so the TV
  * can play what only the PC can: torrents (built-in libtorrent engine), the PC's Stremio add-ons and CloudStream
- * plugins. Off by default; every /api call except /api/info needs the pairing PIN shown in Settings → Streaming.
+ * plugins. Off by default; a TV pairs once with the PIN shown in Settings → Streaming.
  *
  * <pre>
- * GET /api/info                                   {"app","version","name","token":true}
- * GET /api/ping                                   204 with the right PIN, else 401
+ * GET  /api/info    {"app","version","name","pairing":1,"epoch"}
+ * POST /api/pair    three steps that turn the PIN into a key for this TV without sending it ({@link TvCrypto})
+ * POST /api/x       {"device","epoch","salt","data"}: a request sealed with that key; so is the answer
+ *
+ * Requests inside /api/x:
  * GET /api/sources?type=&amp;id=&amp;season=&amp;episode=&amp;title=&amp;year=  {"sources":[{id,provider,title,quality,languages,size,kind}]}
  * GET /api/play/{id}                              {"url","mime","subtitles":[]}
  * GET /api/torrent?infoHash=&amp;fileIdx=              same as /api/play
  * </pre>
+ * Wrong PINs are slowed down ({@link PinGuard}).
  * Playback URLs are per-stream relays ({@link CastRelay}) with an unguessable token in the path, so the TV's
  * {@code <video>} can open them without headers. One stream plays at a time: starting another stops the previous.
  */
@@ -41,9 +45,18 @@ final class TvServer {
 
   private final HttpServer http;
   private final String pin;
+  private final Devices devices;
   private final Supplier<List<StremioAddons.Addon>> addons;
+  private java.util.concurrent.ExecutorService workers;
   private final Map<String, Object> sources = new ConcurrentHashMap<>();
-  private final Object playLock = new Object();
+  /** One torrent is opened at a time (it can take minutes). Never taken by {@link #stop} or a request thread. */
+  private final Object openLock = new Object();
+  /** Guards what is playing (the fields below); only held for a moment. */
+  private final Object stateLock = new Object();
+  /** Goes up with every stream the TV starts and when the server stops: a start that finishes late gives way. */
+  private long generation;
+  private boolean stopped;
+  private final PinGuard guard = new PinGuard();
 
   /**
    * A stream being started for the TV (a torrent can take minutes to find peers): the TV polls the same request
@@ -93,10 +106,333 @@ final class TvServer {
   }
   private TorrentStreamer.Stream torrent;
   private CastRelay relay;
+  private Process probe;
+  private Conversion conversion;
 
-  private TvServer(HttpServer http, String pin, Supplier<List<StremioAddons.Addon>> addons) {
+  /** Audio being converted for the TV: ffmpeg and the folder its HLS files go to. */
+  private record Conversion(Process process, Path dir, String token) {
+    void end() {
+      process.destroy();
+      try {
+        if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly().waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        process.destroyForcibly();
+        Thread.currentThread().interrupt();
+      }
+      deleteFolder(dir);
+      RUNNING.remove(this);
+    }
+  }
+
+  /** Conversions of this process, so quitting CosmiStream stops ffmpeg and removes the files. */
+  private static final java.util.Set<Conversion> RUNNING = ConcurrentHashMap.newKeySet();
+  private static final String HLS_FOLDER = "cosmistream-tv-hls";
+  private static boolean cleanupInstalled;
+
+  private static synchronized void installCleanup() {
+    if (cleanupInstalled) return;
+    cleanupInstalled = true;
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> List.copyOf(RUNNING).forEach(Conversion::end), "cosmistream-tv-cleanup"));
+    Thread t = new Thread(TvServer::removeOldFolders, "cosmistream-tv-sweep");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** Folders a crash left behind: not written to for a day, and not of a CosmiStream that still runs. */
+  private static void removeOldFolders() {
+    Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
+    try (var dirs = Files.newDirectoryStream(tmp, HLS_FOLDER + "*")) {
+      for (Path d : dirs) {
+        try {
+          if (!Files.isDirectory(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+          java.util.regex.Matcher m = java.util.regex.Pattern.compile(HLS_FOLDER + "-(\\d{1,18})-.*").matcher(d.getFileName().toString());
+          if (m.matches() && ProcessHandle.of(Long.parseLong(m.group(1))).isPresent()) continue;
+          long newest = Files.getLastModifiedTime(d).toMillis();
+          try (var files = Files.list(d)) {
+            for (Path f : (Iterable<Path>) files::iterator) newest = Math.max(newest, Files.getLastModifiedTime(f).toMillis());
+          }
+          if (System.currentTimeMillis() - newest > 24 * 3_600_000L) deleteFolder(d);
+        } catch (IOException | RuntimeException ignored) {
+          // someone else's, or gone already
+        }
+      }
+    } catch (IOException | RuntimeException ignored) {
+    }
+  }
+
+  private static void deleteFolder(Path dir) {
+    try (var files = Files.list(dir)) {
+      files.forEach(f -> { try { Files.deleteIfExists(f); } catch (IOException ignored) {} });
+    } catch (IOException ignored) {
+    }
+    try { Files.deleteIfExists(dir); } catch (IOException ignored) {}
+  }
+
+  /**
+   * Slows down guessing the 6-digit PIN. After five wrong PINs an address has to wait (30 s, doubling up to 15 min);
+   * after thirty from anywhere, every address waits. Paired TVs don't use the PIN and are never held up.
+   */
+  static final class PinGuard {
+    private static final int FREE_TRIES = 5, FREE_TRIES_ALL = 30;
+    private static final long FIRST_WAIT = 30_000, LONGEST_WAIT = 15 * 60_000L, FORGET = 60 * 60_000L;
+
+    private static final class Count { int wrong; long waitUntil, last; }
+    private final Map<String, Count> peers = new java.util.HashMap<>();
+    private final Count all = new Count();
+
+    /** How long an address has to wait before it can try a PIN, in ms; 0 = now. */
+    synchronized long waitMs(String address, long now) {
+      Count p = peers.get(address);
+      return Math.max(0, Math.max(p == null ? 0 : p.waitUntil, all.waitUntil) - now);
+    }
+
+    /** Takes one try, counted as wrong until {@link #right}: many at the same moment can't slip through. False = wait. */
+    synchronized boolean take(String address, long now) {
+      if (waitMs(address, now) > 0) return false;
+      if (peers.size() > 1024) peers.values().removeIf(p -> now - p.last > FORGET);
+      if (peers.size() > 4096) peers.clear(); // the limit for all addresses still holds
+      count(peers.computeIfAbsent(address, k -> new Count()), FREE_TRIES, now);
+      count(all, FREE_TRIES_ALL, now);
+      return true;
+    }
+
+    private static void count(Count c, int free, long now) {
+      if (now - c.last > FORGET) c.wrong = 0;
+      c.last = now;
+      int over = ++c.wrong - free;
+      if (over >= 0) c.waitUntil = now + Math.min(LONGEST_WAIT, FIRST_WAIT << Math.min(over, 10));
+    }
+
+    synchronized void right(String address) {
+      peers.remove(address);
+      if (all.wrong > 0) all.wrong--;
+      all.waitUntil = 0;
+    }
+  }
+
+  /** The TVs that paired, with their keys; kept in a private file between runs. */
+  static final class Devices {
+    private static final int MAX = 50;
+    private final Path file;
+    private final Map<String, byte[]> keys = new LinkedHashMap<>();
+
+    /** {@code file} null = only in memory. */
+    Devices(Path file) {
+      this.file = file;
+      if (file == null || !Files.isRegularFile(file)) return;
+      try {
+        Map<String, Object> root = Json.obj(Json.parse(SecretStore.readString(file)));
+        if (root != null) {
+          for (Map.Entry<String, Object> e : root.entrySet()) {
+            byte[] key = java.util.Base64.getDecoder().decode(String.valueOf(e.getValue()));
+            if (key.length == 32) keys.put(e.getKey(), key);
+          }
+        }
+      } catch (IOException | Json.ParseException | RuntimeException e) {
+        System.err.println("Could not read the paired TVs: " + e.getMessage());
+      }
+    }
+
+    synchronized byte[] key(String device) { return keys.get(device); }
+
+    synchronized void add(String device, byte[] key) {
+      keys.remove(device);
+      keys.put(device, key);
+      while (keys.size() > MAX) keys.remove(keys.keySet().iterator().next());
+      save();
+    }
+
+    /** A new PIN also cuts off the TVs that paired with the old one. */
+    synchronized void clear() {
+      keys.clear();
+      save();
+    }
+
+    private void save() {
+      if (file == null) return;
+      Map<String, Object> root = new LinkedHashMap<>();
+      keys.forEach((d, k) -> root.put(d, java.util.Base64.getEncoder().encodeToString(k)));
+      try {
+        SecretStore.writeString(file, Json.write(root));
+      } catch (IOException e) {
+        System.err.println("Could not save the paired TVs: " + e.getMessage());
+      }
+    }
+  }
+
+  // ---------- Pairing and sealed messages ----------
+
+  private record Answer(int status, Object body) {}
+
+  /** A pairing in progress: one PIN try, used up by step 3. */
+  private static final class Pairing {
+    final long started = System.nanoTime() / 1_000_000;
+    final String device;
+    final byte[] sid;
+    byte[] key;
+    Pairing(String device, byte[] sid) { this.device = device; this.sid = sid; }
+  }
+  private final Map<String, Pairing> pairings = new LinkedHashMap<>();
+
+  private static String text(Map<String, Object> m, String k) {
+    String v = Json.str(m, k);
+    if (v == null || v.isEmpty()) throw new IllegalArgumentException(k + " missing");
+    return v;
+  }
+
+  private static byte[] bytes(Map<String, Object> m, String k, int length) {
+    byte[] b = java.util.Base64.getDecoder().decode(text(m, k));
+    if (length > 0 && b.length != length) throw new IllegalArgumentException(k + " has a wrong length");
+    return b;
+  }
+
+  private static String b64(byte[] b) { return java.util.Base64.getEncoder().encodeToString(b); }
+
+  private static String waitText(long ms) {
+    return "Too many wrong PINs. Try again in " + (ms > 90_000 ? (ms + 59_999) / 60_000 + " minutes" : (ms + 999) / 1000 + " seconds") + ".";
+  }
+
+  private Answer pair(Map<String, Object> in, String client) throws java.security.GeneralSecurityException {
+    long now = System.nanoTime() / 1_000_000;
+    int step = ((Number) java.util.Objects.requireNonNullElse(in.get("step"), 0)).intValue();
+    if (step == 1) {
+      long wait = guard.waitMs(client, now);
+      if (wait > 0) return new Answer(429, Map.of("error", waitText(wait)));
+      String device = text(in, "device");
+      if (!device.matches("[0-9a-f]{32}")) throw new IllegalArgumentException("device has a wrong form");
+      byte[] mine = TvCrypto.random(16);
+      String session = java.util.HexFormat.of().formatHex(TvCrypto.random(16));
+      synchronized (pairings) {
+        pairings.values().removeIf(p -> now - p.started > 120_000);
+        while (pairings.size() >= 64) pairings.remove(pairings.keySet().iterator().next());
+        pairings.put(session, new Pairing(device, TvCrypto.cat(bytes(in, "nonce", 16), mine)));
+      }
+      return new Answer(200, Map.of("session", session, "nonce", b64(mine)));
+    }
+    if (step != 2 && step != 3) throw new IllegalArgumentException("unknown step");
+    Pairing p;
+    synchronized (pairings) {
+      p = step == 2 ? pairings.get(text(in, "session")) : pairings.remove(text(in, "session"));
+      if (p != null && (now - p.started > 120_000 || (step == 2) != (p.key == null))) p = null;
+      if (p != null && step == 2) p.key = new byte[0]; // one answer per session
+    }
+    if (p == null) return new Answer(400, Map.of("error", "This pairing expired. Try again."));
+    byte[] device = TvCrypto.ascii(p.device);
+    if (step == 2) {
+      byte[] theirs = bytes(in, "point", 32);
+      byte[] g = TvCrypto.generator(TvCrypto.ascii(pin), TvCrypto.lvCat(TvCrypto.ascii("CosmiStream TV pairing 1"), device), p.sid);
+      byte[] y = TvCrypto.random(32), mine = TvCrypto.x25519(y, g);
+      byte[] key = TvCrypto.sharedKey(p.sid, TvCrypto.x25519(y, theirs), theirs, device, mine, TvCrypto.ascii("pc"));
+      synchronized (pairings) { p.key = key; }
+      return new Answer(200, Map.of("point", b64(mine)));
+    }
+    if (p.key.length == 0) return new Answer(400, Map.of("error", "This pairing expired. Try again."));
+    if (!guard.take(client, now)) return new Answer(429, Map.of("error", waitText(guard.waitMs(client, now))));
+    if (!java.security.MessageDigest.isEqual(bytes(in, "proof", 64), TvCrypto.hmac(p.key, TvCrypto.ascii("tv proof")))) {
+      return new Answer(401, Map.of("error", "Wrong PIN (CosmiStream on the PC: Settings → Streaming → TV app)"));
+    }
+    synchronized (stateLock) {
+      if (stopped) return new Answer(503, Map.of("error", "The TV app server was switched off"));
+      devices.add(p.device, java.util.Arrays.copyOf(TvCrypto.hmac(p.key, TvCrypto.ascii("key")), 32));
+    }
+    guard.right(client);
+    return new Answer(200, Map.of("proof", b64(TvCrypto.hmac(p.key, TvCrypto.ascii("pc proof")))));
+  }
+
+  /** A stretch of time in which each request may arrive once, so a recorded one can't be sent again. */
+  private static final class Epoch {
+    final String id = java.util.HexFormat.of().formatHex(TvCrypto.random(16));
+    final long started = System.nanoTime() / 1_000_000;
+    final java.util.Set<String> seen = new java.util.HashSet<>();
+  }
+  private Epoch epoch = new Epoch(), lastEpoch = epoch;
+
+  private synchronized Epoch epoch(String id) {
+    if (System.nanoTime() / 1_000_000 - epoch.started > 3_600_000 || epoch.seen.size() > 50_000) {
+      lastEpoch = epoch;
+      epoch = new Epoch();
+    }
+    return id == null || id.equals(epoch.id) ? epoch : id.equals(lastEpoch.id) ? lastEpoch : null;
+  }
+
+  private Answer sealed(Map<String, Object> in, java.net.InetAddress peer, String pcBase)
+      throws java.security.GeneralSecurityException, Json.ParseException {
+    String device = text(in, "device");
+    byte[] key = devices.key(device);
+    if (key == null) return new Answer(401, Map.of("error", "Pair this TV with the PIN (CosmiStream on the PC: Settings → Streaming → TV app)"));
+    String wanted = String.valueOf(in.get("epoch"));
+    Epoch e = epoch(wanted);
+    if (e == null) return new Answer(409, Map.of("epoch", epoch(null).id));
+    byte[] salt = bytes(in, "salt", TvCrypto.SALT), about = TvCrypto.ascii(device + " " + wanted);
+    String path;
+    try {
+      byte[] plain = TvCrypto.open(key, "request", salt, about, bytes(in, "data", 0));
+      path = text(Json.obj(Json.parse(new String(plain, StandardCharsets.UTF_8))), "path");
+    } catch (java.security.GeneralSecurityException x) {
+      return new Answer(401, Map.of("error", "Pair this TV again (CosmiStream on the PC: Settings → Streaming → TV app)"));
+    }
+    synchronized (this) {
+      if (!e.seen.add(b64(salt))) return new Answer(400, Map.of("error", "repeated request"));
+    }
+    Answer a;
+    try {
+      a = route(path, peer, pcBase);
+    } catch (IOException | RuntimeException x) {
+      a = new Answer(502, Map.of("error", x.getMessage() == null ? x.toString() : x.getMessage()));
+    }
+    Map<String, Object> reply = new LinkedHashMap<>();
+    reply.put("status", a.status());
+    reply.put("body", a.body());
+    byte[] mine = TvCrypto.random(TvCrypto.SALT);
+    byte[] data = TvCrypto.seal(key, "answer", TvCrypto.cat(salt, mine), about, TvCrypto.ascii(Json.write(reply)));
+    return new Answer(200, Map.of("salt", b64(mine), "data", b64(data)));
+  }
+
+  /** Stops what is playing for a new stream, whose number this returns; late finishers with an older one give way. */
+  private long begin() throws IOException {
+    long mine;
+    List<Runnable> old;
+    synchronized (stateLock) {
+      if (stopped) throw new IOException("The TV app server was switched off");
+      mine = ++generation;
+      old = takePlaying();
+    }
+    old.forEach(Runnable::run);
+    return mine;
+  }
+
+  /** With stateLock held: empties the fields and returns what is left to close (outside the lock, it can be slow). */
+  private List<Runnable> takePlaying() {
+    List<Runnable> out = new ArrayList<>();
+    if (probe != null) out.add(probe::destroyForcibly);
+    if (relay != null) out.add(relay::close);
+    if (conversion != null) out.add(conversion::end);
+    TorrentStreamer.Stream t = torrent;
+    if (t != null) out.add(() -> { try { t.close(); } catch (Exception ignored) {} });
+    probe = null;
+    relay = null;
+    conversion = null;
+    torrent = null;
+    return out;
+  }
+
+  /** Runs {@code set} when stream number {@code mine} is still the wanted one; otherwise {@code undo}, and fails. */
+  private void publish(long mine, Runnable set, Runnable undo) throws IOException {
+    synchronized (stateLock) {
+      if (!stopped && generation == mine) { set.run(); return; }
+    }
+    undo.run();
+    throw new IOException("Another stream was started");
+  }
+
+  private boolean current(long mine) {
+    synchronized (stateLock) { return !stopped && generation == mine; }
+  }
+
+  private TvServer(HttpServer http, String pin, Devices devices, Supplier<List<StremioAddons.Addon>> addons) {
     this.http = http;
     this.pin = pin;
+    this.devices = devices;
     this.addons = addons;
   }
 
@@ -104,97 +440,122 @@ final class TvServer {
     return String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
   }
 
-  static TvServer start(String pin, Supplier<List<StremioAddons.Addon>> addons) throws IOException {
-    return start(PORT, pin, addons);
+  static TvServer start(String pin, Devices devices, Supplier<List<StremioAddons.Addon>> addons) throws IOException {
+    return start(PORT, pin, devices, addons);
   }
 
-  static TvServer start(int port, String pin, Supplier<List<StremioAddons.Addon>> addons) throws IOException {
+  static TvServer start(int port, String pin, Devices devices, Supplier<List<StremioAddons.Addon>> addons) throws IOException {
     HttpServer s = HttpServer.create(new InetSocketAddress(port), 16);
-    TvServer t = new TvServer(s, pin, addons);
+    TvServer t = new TvServer(s, pin, devices, addons);
     s.createContext("/api/", t::handle);
     s.createContext("/hls/", t::serveHls);
-    s.setExecutor(Executors.newFixedThreadPool(4, r -> {
+    t.workers = Executors.newFixedThreadPool(8, r -> {
       Thread th = new Thread(r, "cosmistream-tv-server");
       th.setDaemon(true);
       return th;
-    }));
+    });
+    s.setExecutor(t.workers);
+    installCleanup();
     s.start();
     return t;
   }
 
+  /** Frees the port at once (a new server can start right after); streams and files are cleaned up in the background. */
   void stop() {
+    List<Runnable> old;
+    synchronized (stateLock) {
+      stopped = true;
+      generation++;
+      old = takePlaying();
+    }
     http.stop(0);
-    stopPlayback();
+    workers.shutdown();
+    if (old.isEmpty()) return;
+    Thread t = new Thread(() -> old.forEach(Runnable::run), "cosmistream-tv-stop");
+    t.start(); // not a daemon: quitting right after still finishes it
   }
 
   private void handle(HttpExchange ex) throws IOException {
     try {
       // The TV app is a web page (file:// or app:// origin): allow it to read our JSON.
       ex.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-      ex.getResponseHeaders().set("Access-Control-Allow-Headers", "X-CosmiStream-Pin");
-      if ("OPTIONS".equals(ex.getRequestMethod())) { send(ex, 204, null); return; }
-      String path = ex.getRequestURI().getPath();
-      Map<String, String> q = query(ex.getRequestURI().getRawQuery());
+      ex.getResponseHeaders().set("Access-Control-Allow-Headers", "X-CosmiStream-Pin"); // so older TV apps can read why they're refused
+      String method = ex.getRequestMethod(), path = ex.getRequestURI().getPath();
+      if ("OPTIONS".equals(method)) { send(ex, 204, null); return; }
       if (path.equals("/api/info")) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("app", "CosmiStream");
         m.put("version", AutoUpdateClient.CURRENT_VERSION);
         m.put("name", deviceName());
         m.put("token", true);
+        m.put("pairing", 1);
+        m.put("epoch", epoch(null).id);
         send(ex, 200, m);
         return;
       }
-      String given = ex.getRequestHeaders().getFirst("X-CosmiStream-Pin");
-      if (given == null) given = q.get("pin");
-      if (given == null || !java.security.MessageDigest.isEqual(given.trim().getBytes(StandardCharsets.UTF_8),
-          pin.getBytes(StandardCharsets.UTF_8))) {
-        send(ex, 401, Map.of("error", "Wrong or missing PIN (CosmiStream on the PC: Settings → Streaming → TV app)"));
+      boolean pair = path.equals("/api/pair");
+      if (!pair && !path.equals("/api/x")) {
+        // Before 0.7.3 the TV sent its PIN readable by anyone on the network.
+        send(ex, 426, Map.of("error", "Update the CosmiStream app on this TV: the connection to the PC is encrypted now"));
         return;
       }
-      if (path.equals("/api/ping")) { send(ex, 204, null); return; } // cheap PIN check for the TV's pairing screen
-      java.net.InetAddress peer = ex.getRemoteAddress().getAddress();
-      // Relays bind to the address that reaches the TV; a client on this PC (tests, a browser) gets 127.0.0.1.
-      String tvHost = peer.isLoopbackAddress() ? "127.0.0.1" : peer.getHostAddress();
-      if (path.equals("/api/sources")) {
-        send(ex, 200, Map.of("sources", findSources(q)));
-      } else if (path.startsWith("/api/play/")) {
-        Object src = sources.get(path.substring("/api/play/".length()));
-        if (src == null) { send(ex, 404, Map.of("error", "Unknown source; reload the sources")); return; }
-        java.util.Set<String> audioOk = audioList(q.get("audio"));
-        String pcBase = "http://" + ex.getRequestHeaders().getFirst("Host");
-        send(ex, 200, pollJob(path, progress -> play(src, tvHost, progress, audioOk, pcBase)));
-      } else if (path.equals("/api/relay")) {
-        // A live channel for a player without built-in HLS (the TV app in a PC browser): hls.js needs CORS, which
-        // most channel servers don't send, so the stream comes through this PC's relay (playlists rewritten).
-        String url = q.getOrDefault("url", "");
-        if (!url.startsWith("http://") && !url.startsWith("https://")) { send(ex, 400, Map.of("error", "url must be http(s)")); return; }
-        Map<String, String> headers = new LinkedHashMap<>();
-        if (q.get("ua") != null && !q.get("ua").isBlank()) headers.put("User-Agent", q.get("ua"));
-        if (q.get("ref") != null && !q.get("ref").isBlank()) headers.put("Referer", q.get("ref"));
-        send(ex, 200, relayed(url, headers, tvHost, "live.m3u8"));
-      } else if (path.startsWith("/api/web/")) {
-        // Theater and the free documentary / cartoon sites: the TV app can't scrape them itself (browser CORS,
-        // YouTube), so the PC does it and hands back lists and playable streams.
-        send(ex, 200, web(path.substring("/api/web/".length()), q, tvHost));
-      } else if (path.equals("/api/torrent")) {
-        String hash = q.get("infoHash");
-        if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) { send(ex, 400, Map.of("error", "infoHash required")); return; }
-        Integer idx = null;
-        try { if (q.get("fileIdx") != null) idx = Integer.valueOf(q.get("fileIdx")); } catch (NumberFormatException ignored) {}
-        Integer fidx = idx;
-        java.util.Set<String> audioOk = audioList(q.get("audio"));
-        String pcBase = "http://" + ex.getRequestHeaders().getFirst("Host");
-        send(ex, 200, pollJob("torrent:" + hash.toLowerCase(java.util.Locale.ROOT) + ":" + fidx,
-            progress -> playTorrent(TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, audioOk, pcBase)));
-      } else {
-        send(ex, 404, Map.of("error", "not found"));
+      if (!"POST".equals(method)) { send(ex, 405, Map.of("error", "POST only")); return; }
+      byte[] raw = ex.getRequestBody().readNBytes(64 * 1024 + 1);
+      if (raw.length > 64 * 1024) { send(ex, 413, Map.of("error", "too large")); return; }
+      Answer a;
+      try {
+        Map<String, Object> in = Json.obj(Json.parse(new String(raw, StandardCharsets.UTF_8)));
+        if (in == null) throw new IllegalArgumentException("not a JSON object");
+        java.net.InetAddress peer = ex.getRemoteAddress().getAddress();
+        a = pair ? pair(in, peer.getHostAddress()) : sealed(in, peer, "http://" + ex.getRequestHeaders().getFirst("Host"));
+      } catch (java.security.GeneralSecurityException | Json.ParseException | RuntimeException e) {
+        a = new Answer(400, Map.of("error", "bad request"));
       }
+      send(ex, a.status(), a.body());
     } catch (IOException | RuntimeException e) {
       String msg = e.getMessage() == null ? e.toString() : e.getMessage();
       try { send(ex, 502, Map.of("error", msg)); } catch (IOException ignored) {}
     } finally {
       ex.close();
     }
+  }
+
+  /** Answers a paired TV's request. */
+  private Answer route(String pathAndQuery, java.net.InetAddress peer, String pcBase) throws IOException {
+    int qm = pathAndQuery.indexOf('?');
+    String path = qm < 0 ? pathAndQuery : pathAndQuery.substring(0, qm);
+    Map<String, String> q = query(qm < 0 ? null : pathAndQuery.substring(qm + 1));
+    // Relays bind to the address that reaches the TV; a client on this PC (tests, a browser) gets 127.0.0.1.
+    String tvHost = peer.isLoopbackAddress() ? "127.0.0.1" : peer.getHostAddress();
+    if (path.equals("/api/sources")) return new Answer(200, Map.of("sources", findSources(q)));
+    if (path.startsWith("/api/play/")) {
+      Object src = sources.get(path.substring("/api/play/".length()));
+      if (src == null) return new Answer(404, Map.of("error", "Unknown source; reload the sources", "gone", true));
+      java.util.Set<String> audioOk = audioList(q.get("audio"));
+      return new Answer(200, pollJob(path, progress -> play(src, tvHost, progress, audioOk, pcBase)));
+    }
+    if (path.equals("/api/relay")) {
+      // A live channel for a player without built-in HLS (the TV app in a PC browser): hls.js needs CORS, which
+      // most channel servers don't send, so the stream comes through this PC's relay (playlists rewritten).
+      String url = q.getOrDefault("url", "");
+      if (!CastRelay.isHttpUrl(url)) return new Answer(400, Map.of("error", "url must be http(s)"));
+      Map<String, String> headers = new LinkedHashMap<>();
+      if (q.get("ua") != null && !q.get("ua").isBlank()) headers.put("User-Agent", q.get("ua"));
+      if (q.get("ref") != null && !q.get("ref").isBlank()) headers.put("Referer", q.get("ref"));
+      return new Answer(200, relayed(begin(), url, headers, tvHost, "live.m3u8", true));
+    }
+    // Theater and the free documentary / cartoon sites: the TV app can't scrape them itself (browser CORS,
+    // YouTube), so the PC does it and hands back lists and playable streams.
+    if (path.startsWith("/api/web/")) return new Answer(200, web(path.substring("/api/web/".length()), q, tvHost));
+    if (path.equals("/api/torrent")) {
+      String hash = q.get("infoHash");
+      if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) return new Answer(400, Map.of("error", "infoHash required"));
+      Integer fidx = intOrNull(q.get("fileIdx"));
+      java.util.Set<String> audioOk = audioList(q.get("audio"));
+      return new Answer(200, pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx,
+          progress -> playTorrent(TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, audioOk, pcBase)));
+    }
+    return new Answer(404, Map.of("error", "not found"));
   }
 
   // ---------- Sources ----------
@@ -298,9 +659,7 @@ final class TvServer {
           return Map.of("items", hitsToItems(hits), "next", "");
         }
         if (url.isEmpty()) url = kind.equals("docs") ? FreeSites.DOCS_BASE + "/latest" : FreeSites.CARTOONS_BASE + "/";
-        if (!url.startsWith(kind.equals("docs") ? FreeSites.DOCS_BASE : FreeSites.CARTOONS_BASE)) {
-          throw new IllegalArgumentException("not a " + kind + " page");
-        }
+        requireSitePage(url, kind);
         FreeSites.Page page = kind.equals("docs") ? FreeSites.documentaries(url) : FreeSites.cartoons(url);
         return Map.of("items", itemsOf(page.items()), "next", page.nextUrl() == null ? "" : page.nextUrl());
       }
@@ -313,6 +672,8 @@ final class TvServer {
       }
       case "play" -> {
         String ytId = null;
+        if (!kind.equals("theater")) requireSitePage(url, kind);
+        long mine = begin();
         if (kind.equals("theater")) {
           java.util.regex.Matcher m = YT_ID.matcher(url);
           if (m.find()) ytId = m.group(1);
@@ -320,11 +681,18 @@ final class TvServer {
         } else {
           FreeSites.Playable pl = kind.equals("docs") ? FreeSites.resolveDocumentary(url) : FreeSites.resolveCartoon(url);
           if (pl.youTubeId() != null) ytId = pl.youTubeId();
-          else return relayed(pl.source().url(), headersOf(pl.source().props()), tvHost, pl.title() + " stream");
+          else return relayed(mine, pl.source().url(), headersOf(pl.source().props()), tvHost, pl.title() + " stream", false);
         }
-        return playYouTube(ytId, tvHost);
+        return playYouTube(mine, ytId, tvHost);
       }
       default -> throw new IllegalArgumentException("unknown request");
+    }
+  }
+
+  /** The PC only opens pages of the site itself, not whatever address the request names. */
+  private static void requireSitePage(String url, String kind) {
+    if (!FreeSites.isPageOf(url, kind.equals("docs") ? FreeSites.DOCS_BASE : FreeSites.CARTOONS_BASE)) {
+      throw new IllegalArgumentException("not a " + kind + " page");
     }
   }
 
@@ -372,7 +740,7 @@ final class TvServer {
    * when it offers one, else the best progressive MP4 with sound, relayed through this PC. mpv's usual pick is
    * separate video and audio tracks, which a TV's player can't combine.
    */
-  private Map<String, Object> playYouTube(String id, String tvHost) throws IOException {
+  private Map<String, Object> playYouTube(long mine, String id, String tvHost) throws IOException {
     YouTube.Video v = YouTube.video(id);
     v.awaitAvailable();
     YouTube.Format hls = null, mp4 = null;
@@ -394,7 +762,7 @@ final class TvServer {
       return m;
     }
     if (mp4 == null) throw new IOException("This YouTube video has no stream the TV can play");
-    Map<String, Object> m = relayed(mp4.url(), Map.of(), tvHost, v.title() + ".mp4");
+    Map<String, Object> m = relayed(mine, mp4.url(), Map.of(), tvHost, v.title() + ".mp4", false);
     m.put("title", v.title());
     return m;
   }
@@ -423,39 +791,26 @@ final class TvServer {
       java.util.regex.Pattern.compile("Stream #\\d+:\\d+[^:]*: Audio: ([a-z0-9_]+)");
 
   /** The first audio track's codec (ffmpeg name: "eac3", "dts", "truehd"...), or null when unknown. */
-  private static String probeAudio(String ffmpeg, String url) {
+  private String probeAudio(long mine, String ffmpeg, String url) throws IOException {
     try {
       Process p = new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-i", url).redirectErrorStream(true).start();
+      publish(mine, () -> probe = p, p::destroyForcibly);
+      // ffmpeg waits as long as the torrent does: give up after a while instead of holding up the next stream.
+      java.util.concurrent.CompletableFuture.delayedExecutor(90, java.util.concurrent.TimeUnit.SECONDS).execute(p::destroyForcibly);
       String out;
       try (var in = p.getInputStream()) {
         out = new String(in.readNBytes(256 * 1024), StandardCharsets.UTF_8);
       }
-      if (!p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly();
+      if (!p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly();
+      synchronized (stateLock) { if (probe == p) probe = null; }
       java.util.regex.Matcher m = AUDIO_STREAM.matcher(out);
       return m.find() ? m.group(1) : null;
     } catch (IOException e) {
+      if (!current(mine)) throw e;
       return null;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return null;
-    }
-  }
-
-  private Process conversion;
-  private Path conversionDir;
-  private String conversionToken;
-
-  private void stopConversion() {
-    synchronized (playLock) {
-      if (conversion != null) { conversion.destroy(); conversion = null; }
-      if (conversionDir != null) {
-        Path dir = conversionDir;
-        conversionDir = null;
-        conversionToken = null;
-        try (var files = Files.list(dir)) { files.forEach(f -> { try { Files.deleteIfExists(f); } catch (IOException ignored) {} }); }
-        catch (IOException ignored) {}
-        try { Files.deleteIfExists(dir); } catch (IOException ignored) {}
-      }
     }
   }
 
@@ -464,33 +819,37 @@ final class TvServer {
    * as it is, the first audio track becomes stereo AAC. Returns the playlist for the TV, or null to stream the file
    * unchanged (the audio is fine, ffmpeg is missing, or the TV didn't say what it decodes).
    */
-  private Map<String, Object> convertAudioIfNeeded(String input, java.util.Set<String> audioOk, String pcBase,
+  private Map<String, Object> convertAudioIfNeeded(long mine, String input, java.util.Set<String> audioOk, String pcBase,
                                                    java.util.function.Consumer<String> progress) throws IOException {
     if (audioOk == null || pcBase == null) return null;
     String ffmpeg = ffmpegBinary();
     if (ffmpeg == null) return null;
     if (progress != null) progress.accept("Checking the audio…");
-    String codec = probeAudio(ffmpeg, input);
+    String codec = probeAudio(mine, ffmpeg, input);
     if (codec == null || audioOk.contains(codec)) return null;
     if (progress != null) progress.accept("Converting " + codec.toUpperCase(java.util.Locale.ROOT) + " audio for the TV…");
-    stopConversion();
-    Path dir = Files.createTempDirectory("cosmistream-tv-hls");
+    Path dir = Files.createTempDirectory(HLS_FOLDER + "-" + ProcessHandle.current().pid() + "-");
     String token = java.util.UUID.randomUUID().toString().replace("-", "");
-    Process p = new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input,
+    Process p;
+    try {
+      p = new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input,
         "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k",
         "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
         "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments",
         "-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString())
         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-    synchronized (playLock) {
-      conversion = p;
-      conversionDir = dir;
-      conversionToken = token;
+    } catch (IOException e) {
+      deleteFolder(dir);
+      throw e;
     }
+    Conversion c = new Conversion(p, dir, token);
+    RUNNING.add(c);
+    publish(mine, () -> conversion = c, c::end);
     // Ready once the playlist lists a first segment.
     long until = System.currentTimeMillis() + 120_000;
     Path list = dir.resolve("index.m3u8");
     while (System.currentTimeMillis() < until) {
+      if (!current(mine)) throw new IOException("Another stream was started"); // whoever started it ended this one
       boolean alive = p.isAlive();
       try {
         // A short file can be converted completely before this looks: a finished playlist is fine too.
@@ -505,13 +864,18 @@ final class TvServer {
       } catch (IOException ignored) {
       }
       if (!alive) {
-        stopConversion();
+        endConversion(c);
         throw new IOException("Converting the audio failed (ffmpeg exit " + p.exitValue() + ")");
       }
       try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
     }
-    stopConversion();
+    endConversion(c);
     throw new IOException("Converting the audio took too long");
+  }
+
+  private void endConversion(Conversion c) {
+    synchronized (stateLock) { if (conversion == c) conversion = null; }
+    c.end();
   }
 
   /** /hls/<token>/<file>: the converted stream. The random token is the access check (it is only given out with the PIN). */
@@ -521,14 +885,13 @@ final class TvServer {
       ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Range");
       if ("OPTIONS".equals(ex.getRequestMethod())) { ex.sendResponseHeaders(204, -1); return; }
       String[] parts = ex.getRequestURI().getPath().split("/");
-      Path dir;
-      String token;
-      synchronized (playLock) { dir = conversionDir; token = conversionToken; }
-      if (parts.length != 4 || token == null || !token.equals(parts[2]) || !parts[3].matches("[A-Za-z0-9_.-]+")) {
+      Conversion c;
+      synchronized (stateLock) { c = conversion; }
+      if (parts.length != 4 || c == null || !c.token().equals(parts[2]) || !parts[3].matches("[A-Za-z0-9_.-]+")) {
         ex.sendResponseHeaders(404, -1);
         return;
       }
-      Path f = dir.resolve(parts[3]);
+      Path f = c.dir().resolve(parts[3]);
       if (!Files.isRegularFile(f)) { ex.sendResponseHeaders(404, -1); return; }
       byte[] body = Files.readAllBytes(f);
       ex.getResponseHeaders().set("Content-Type", parts[3].endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
@@ -547,18 +910,14 @@ final class TvServer {
                                    java.util.Set<String> audioOk, String pcBase) throws IOException {
     if (src instanceof StremioAddons.Stream st) {
       if (st.isTorrent()) return playTorrent(TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(), tvHost, progress, audioOk, pcBase);
-      return relayed(st.url(), Map.of(), tvHost, "stream");
+      return relayed(begin(), st.url(), Map.of(), tvHost, "stream", false);
     }
     if (src instanceof CloudStreamStreamer.DiscoveredStream ds) {
+      long mine = begin();
       PlayerOverlay.Source s = CloudStreamStreamer.resolveToPlayable(ds);
-      return relayed(s.url(), headersOf(s.props()), tvHost, "stream");
+      return relayed(mine, s.url(), headersOf(s.props()), tvHost, "stream", false);
     }
     throw new IOException("unsupported source");
-  }
-
-  private Map<String, Object> playTorrent(String magnet, Integer fileIdx, String tvHost,
-                                          java.util.function.Consumer<String> progress) throws IOException {
-    return playTorrent(magnet, fileIdx, tvHost, progress, null, null);
   }
 
   private Map<String, Object> playTorrent(String magnet, Integer fileIdx, String tvHost,
@@ -567,35 +926,30 @@ final class TvServer {
     if (!TorrentStreamer.isAvailable()) {
       throw new IOException("Torrent streaming isn't available on this PC (" + Platform.displayName() + " " + Platform.arch() + ")");
     }
-    synchronized (playLock) {
-      stopPlayback();
+    long mine = begin();
+    synchronized (openLock) {
+      if (!current(mine)) throw new IOException("Another stream was started"); // while this one waited its turn
       TorrentStreamer.installShutdownHook();
       TorrentStreamer.Stream s = TorrentStreamer.open(magnet, fileIdx, false, false, 90, progress);
-      torrent = s;
-      Map<String, Object> converted = convertAudioIfNeeded(s.url(), audioOk, pcBase, progress);
+      publish(mine, () -> torrent = s, () -> { try { s.close(); } catch (Exception ignored) {} });
+      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), audioOk, pcBase, progress);
       if (converted != null) return converted;
-      return relayed(s.url(), Map.of(), tvHost, s.fileName());
+      return relayed(mine, s.url(), Map.of(), tvHost, s.fileName(), false);
     }
   }
 
-  private Map<String, Object> relayed(String url, Map<String, String> headers, String tvHost, String name) throws IOException {
-    synchronized (playLock) {
-      if (relay != null) relay.close();
-      relay = CastRelay.start(url, headers, tvHost, name);
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("url", relay.url());
-      m.put("mime", mimeOf(name + " " + url));
-      m.put("subtitles", List.of());
-      return m;
-    }
-  }
-
-  private void stopPlayback() {
-    stopConversion();
-    synchronized (playLock) {
-      if (relay != null) { relay.close(); relay = null; }
-      if (torrent != null) { try { torrent.close(); } catch (Exception ignored) {} torrent = null; }
-    }
+  /** {@code fromClient}: the TV named the address itself, so it must be on the internet, not on this PC or the LAN. */
+  private Map<String, Object> relayed(long mine, String url, Map<String, String> headers, String tvHost, String name,
+                                      boolean fromClient) throws IOException {
+    // The relay can also serve files (casting one from this PC); a stream for the TV app is never one.
+    if (!CastRelay.isHttpUrl(url)) throw new IOException("This source has no address the TV can play");
+    CastRelay r = CastRelay.start(url, headers, tvHost, name, fromClient);
+    publish(mine, () -> relay = r, r::close);
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("url", r.url());
+    m.put("mime", mimeOf(name + " " + url));
+    m.put("subtitles", List.of());
+    return m;
   }
 
   /** mpv-style props ("user-agent", "referrer", "http-header-fields") → HTTP request headers for the relay. */

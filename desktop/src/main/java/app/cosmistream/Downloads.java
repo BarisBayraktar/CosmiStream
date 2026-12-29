@@ -562,7 +562,7 @@ final class Downloads {
             }
           } else if (line.startsWith(PATH_PREFIX)) {
             String path = line.substring(PATH_PREFIX.length()).trim();
-            if (path.startsWith("/")) {
+            if (LocalMedia.isAbsolute(path)) {
               it.path = path;
               it.fileName = Paths.get(path).getFileName().toString();
             }
@@ -1175,7 +1175,7 @@ final class Downloads {
           it.dir = Json.str(m, "dir");
           it.fileName = Json.str(m, "fileName");
           it.path = Json.str(m, "path");
-          if (it.path != null && !it.path.startsWith("/")) it.path = null;
+          if (it.path != null && !LocalMedia.isAbsolute(it.path)) it.path = null;
           it.etag = Json.str(m, "etag");
           it.lastModified = Json.str(m, "lastModified");
           it.ytOptions = Json.str(m, "ytOptions");

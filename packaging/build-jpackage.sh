@@ -28,11 +28,22 @@ cp "$ROOT"/dist/desktop-jars/*.jar "$INPUT/"
 LT4J=https://repo1.maven.org/maven2/org/libtorrent4j
 MPV_WIN_URL=https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-x86_64-20261210-git-afd386480c.7z
 MPV_WIN_SHA=f91b579ecbbf620c7dcd4de100e5a79589fb5ea224e9d2e95c78c792d5eea63a
+MPV_WIN_ARM_URL=https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-aarch64-20261210-git-afd386480c.7z
+MPV_WIN_ARM_SHA=203edeadd55bc82ccf2ef4cd64ce9030d80d2811eb1b7ca50386e5951db70ddd
 YTDLP_BASE=https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12
 
 case "$OS" in
   windows)
-    fetch "$LT4J/libtorrent4j-windows/2.1.0-35/libtorrent4j-windows-2.1.0-35.jar" \
+    # For the CPU of the JDK that builds it (jlink and jpackage bundle that JDK).
+    YTDLP_EXE=yt-dlp.exe YTDLP_SHA=4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6
+    case "$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*os\.arch = //p' | tr -d '[:space:]')" in
+      aarch64)
+        WIN_ARCH=arm64 MPV_WIN_URL="$MPV_WIN_ARM_URL" MPV_WIN_SHA="$MPV_WIN_ARM_SHA"
+        YTDLP_EXE=yt-dlp_arm64.exe YTDLP_SHA=3d672ebda85418e572033f6239c9f93f1c93b0db4f85460a84e62333e3e2a229 ;;
+      *) WIN_ARCH=x86_64 ;;
+    esac
+    # libtorrent4j has no Windows ARM64 native: that build has no torrent streaming (the x86_64 one does, emulated).
+    [ "$WIN_ARCH" = arm64 ] || fetch "$LT4J/libtorrent4j-windows/2.1.0-35/libtorrent4j-windows-2.1.0-35.jar" \
       91f0c5d9bd392217ff4dbf54cc389d2d6d823f250bc3d7417ea45ace0b1008cf "$INPUT/libtorrent4j-windows-2.1.0-35.jar"
     fetch "$MPV_WIN_URL" "$MPV_WIN_SHA" "$WORK/mpv.7z"
     7z x -y -o"$WORK/mpv" "$WORK/mpv.7z" >/dev/null
@@ -45,7 +56,7 @@ case "$OS" in
     else
       echo "::warning::dist/windows-bin/vulkan-1.dll missing: mpv will only start where GPU drivers installed it"
     fi
-    fetch "$YTDLP_BASE/yt-dlp.exe" 4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6 "$INPUT/bin/yt-dlp.exe"
+    fetch "$YTDLP_BASE/$YTDLP_EXE" "$YTDLP_SHA" "$INPUT/bin/yt-dlp.exe"
     ICON="$ROOT/packaging/icons/cosmistream.ico"
     PEER_OPENS="--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
     ;;
@@ -113,17 +124,17 @@ if [ "$OS" = windows ]; then
   APP="$WORK/image/CosmiStream"
   cfg="$APP/app/CosmiStream.cfg"
   grep -q 'cosmistream-desktop.jar' "$cfg"
-  test -f "$APP/app/libtorrent4j-windows-2.1.0-35.jar"
+  [ "$WIN_ARCH" = arm64 ] || test -f "$APP/app/libtorrent4j-windows-2.1.0-35.jar"
   # The portable zip carries a marker, so the app updates itself with the zip (the installer build has none and
   # updates with the .msi): AutoUpdateClient.detectMode.
   printf 'CosmiStream portable (zip) build\r\n' > "$APP/app/cosmistream-portable"
-  (cd "$WORK/image" && 7z a -tzip -mx=7 "$OUT/CosmiStream-$VERSION-windows-x86_64.zip" CosmiStream >/dev/null)
+  (cd "$WORK/image" && 7z a -tzip -mx=7 "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.zip" CosmiStream >/dev/null)
   rm -f "$APP/app/cosmistream-portable"
   # The installer needs the WiX toolset (preinstalled on GitHub's Windows images).
   if jpackage --type msi --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$VERSION" \
       --vendor CosmiStream --win-menu --win-shortcut --win-dir-chooser --win-per-user-install \
       --win-upgrade-uuid 5c0b9b0e-7c3e-4a59-9a1f-2f4c6f9d3c11; then
-    mv "$OUT/CosmiStream-$VERSION.msi" "$OUT/CosmiStream-$VERSION-windows-x86_64.msi"
+    mv "$OUT/CosmiStream-$VERSION.msi" "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.msi"
   else
     echo "::warning::MSI not built (WiX missing?); the portable zip is still available"
   fi

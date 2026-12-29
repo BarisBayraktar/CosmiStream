@@ -38,7 +38,7 @@
       value: CS.store.settings().server || CS.store.settings().lastServerHost || '',
       onSubmit: function () { connect(); }
     });
-    var pinField = CS.ui.textField({ type: 'tel', placeholder: CS.t('PIN'), value: CS.api.server.pin(), onSubmit: function () { connect(); } });
+    var pinField = CS.ui.textField({ type: 'tel', placeholder: CS.t('PIN'), value: '', onSubmit: function () { connect(); } });
     pinField.classList.add('pin-input');
     pinField.setAttribute('maxlength', '6');
     var connectBtn = CS.ui.button(CS.t('Connect'), connect, 'primary');
@@ -71,7 +71,7 @@
       if (pin) CS.api.server.setPin(pin);
       drawServer(CS.t('Connecting…'));
       CS.api.server.connect(v).then(function () {
-        if (alive) drawServer();
+        if (alive) { if (!CS.api.server.needsPin()) pinField.value = ''; drawServer(); }
       }).catch(function (e) {
         if (alive) drawServer(CS.t('Could not reach the server') + ' (' + e.message + ')');
       });
@@ -284,6 +284,8 @@
       (CS.update && CS.update.available())
         ? el('p.set-about', { text: CS.t('CosmiStream {0} is available.').replace('{0}', CS.update.available()) + ' ' + CS.update.howTo() })
         : null,
+      (CS.update && CS.update.notes()) ? el('p.set-hint', { text: CS.t('What\'s new') }) : null,
+      (CS.update && CS.update.notes()) ? el('p.set-about.set-notes', { text: CS.update.notes() }) : null,
       el('p.set-about', { text: CS.t('Free software under the GNU GPL v3 or later. Includes hls.js (Apache-2.0).') }),
       el('p.set-about', { text: CS.t('Metadata from Cinemeta. CosmiStream hosts no content.') })
     ]));

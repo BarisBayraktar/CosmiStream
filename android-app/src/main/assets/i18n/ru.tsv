@@ -1727,3 +1727,22 @@ From add-ons	Из дополнений
 From torrents	Из торрентов
 Miniseries	Мини-сериал
 Extras	Дополнительно
+What's new	Что нового
+Later	Позже
+Backup Password	Пароль резервных копий
+Backups are encrypted, automatic ones too. You need the password to restore them	Резервные копии шифруются, в том числе автоматические. Для восстановления нужен пароль
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Шифровать резервные копии паролем, в том числе автоматические. Без него файл сможет прочитать любой, у кого он есть
+This backup is encrypted. Enter its password:	Эта резервная копия зашифрована. Введите её пароль:
+Wrong password, or the file is damaged	Неверный пароль, или файл повреждён
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Забытый пароль нельзя восстановить: без него зашифрованные копии не открыть.
+New password	Новый пароль
+Repeat password	Повторите пароль
+Remove Password	Удалить пароль
+Use at least 8 characters.	Не менее 8 символов.
+The passwords don't match.	Пароли не совпадают.
+Saving the backup…	Сохранение копии…
+Opening the backup…	Открытие копии…
+Restore	Восстановить
+Restore backup?	Восстановить копию?
+The device was off at that time	Устройство было выключено в это время
+Stopped: Android's time limit for background work	Остановлено: лимит Android на работу в фоне

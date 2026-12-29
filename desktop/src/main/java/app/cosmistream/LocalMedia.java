@@ -71,6 +71,16 @@ final class LocalMedia {
     return dot > 0 && VIDEO_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
   }
 
+  /** An absolute path on this system: /home/… or, on Windows, C:\\… (also \\\\server\\share). Never throws. */
+  static boolean isAbsolute(String path) {
+    if (path == null || path.isBlank()) return false;
+    try {
+      return Paths.get(path).isAbsolute();
+    } catch (java.nio.file.InvalidPathException ex) {
+      return false; // e.g. a web address on Windows
+    }
+  }
+
   /**
    * True when {@code text} looks like a local file reference (file:// URI, absolute path or ~/path). No IO: the
    * file may still not exist.
@@ -78,7 +88,7 @@ final class LocalMedia {
   static boolean looksLikeLocal(String text) {
     if (text == null) return false;
     String t = text.trim();
-    return t.regionMatches(true, 0, "file://", 0, 7) || t.startsWith("/") || t.startsWith("~/");
+    return t.regionMatches(true, 0, "file://", 0, 7) || t.startsWith("~/") || isAbsolute(t);
   }
 
   /**
@@ -99,7 +109,7 @@ final class LocalMedia {
         p = Paths.get(new URI("file", null, u.getPath(), null));
       } else if (t.startsWith("~/")) {
         p = Paths.get(System.getProperty("user.home"), t.substring(2));
-      } else if (t.startsWith("/")) {
+      } else if (isAbsolute(t)) {
         p = Paths.get(t);
       } else {
         return null;
@@ -370,7 +380,7 @@ final class LocalMedia {
             Map<String, Object> m = Json.obj(o);
             if (m == null) continue;
             String path = Json.str(m, "path");
-            if (path == null || !path.startsWith("/")) continue;
+            if (!isAbsolute(path)) continue;
             String title = Json.str(m, "title");
             list.add(new Entry(path, title != null ? title : displayTitle(Paths.get(path)),
                 dbl(m.get("position")), dbl(m.get("duration")), num(m.get("openedAt"))));

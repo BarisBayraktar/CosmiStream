@@ -49,8 +49,13 @@ The desktop app can serve torrents, CloudStream plugins, Kodi add-ons, OK.ru and
 2. On the TV, open **Settings → Streaming** and enter the PC's address and the PIN. The address can be
    `192.168.1.20` or `192.168.1.20:11475`; the port defaults to 11475. Text fields take a paste (Ctrl+V) too.
 
-The TV remembers the address and PIN and reconnects when the app starts. It also retries the last address that
-answered. There is no mDNS discovery. If the PC rejects the PIN (HTTP 401), the TV asks for it again.
+The PIN is used once, to pair (CPace): it is never sent, and what it agrees on is a strong key that both sides keep.
+From then on every request and answer is encrypted and authenticated (ChaCha20-Poly1305, `src/js/crypto.js` and the
+desktop's `TvCrypto.java`); the video stream itself is plain HTTP at an address only the paired TV is given.
+
+The TV remembers the pairing and reconnects when the app starts. It also retries the last address that answered.
+There is no mDNS discovery. After a new PIN on the PC, the TV asks to pair again. The TV app and the desktop app both
+have to be 0.7.3 or later.
 
 Once connected, the Sources list adds everything the PC finds. That can take up to about 45 s, so your add-on
 rows show first and a spinner marks the wait. Rows for the same torrent are merged by info hash. Starting a

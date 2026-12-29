@@ -27,8 +27,11 @@ internal class ImageLoader(
      * Lite mode (slow TV boxes): 16-bit colour (half the memory of ARGB_8888), at most 800 px wide, a smaller
      * cache. Posters and backdrops look the same from the sofa; decoding and memory drop to about a quarter.
      */
-    private val lite: Boolean = false
+    private val lite: Boolean = false,
+    private val disk: ImageDiskCache? = null
 ) {
+    private val waiting = NewestBatchFirst(android.os.SystemClock::elapsedRealtime)
+
     private val cache = object : LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 1024L / (if (lite) 12L else 8L)).toInt()
             .coerceIn(8 * 1024, if (lite) 40 * 1024 else 96 * 1024)
@@ -39,8 +42,11 @@ internal class ImageLoader(
     /** Main-thread only: requests in flight, so the same image is fetched once. */
     private val inFlight = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
 
-    /** Main-thread only: URLs that failed recently; not retried until [clearFailures]. */
-    private val failed = HashSet<String>()
+    /** Main-thread only: URLs that failed recently; retried after a short cooldown or [clearFailures]. */
+    private val failed = HashMap<String, Long>()
+
+    /** Dead artwork hosts are left alone for a while; after a Wi-Fi hiccup the posters still come back by themselves. */
+    private val failureTtlMs = if (lite) 90_000L else 45_000L
 
     private fun key(url: String, reqW: Int) = url + "|" + bucket(reqW)
 
@@ -70,20 +76,24 @@ internal class ImageLoader(
     fun load(url: String, reqW: Int, reqH: Int, onResult: (Bitmap?) -> Unit) {
         val k = key(url, reqW)
         cache.get(k)?.let { onResult(it); return }
-        if (k in failed) { onResult(null); return }
+        failed[k]?.let { at ->
+            if (android.os.SystemClock.elapsedRealtime() - at < failureTtlMs) { onResult(null); return }
+            failed.remove(k)
+        }
         inFlight[k]?.let { it += onResult; return }
         inFlight[k] = mutableListOf(onResult)
         val targetW = bucket(reqW)
         val targetH = if (reqW > 0) (reqH.toLong() * targetW / reqW).toInt() else reqH
         try {
-            executor.execute {
+            waiting.add {
                 val bmp = runCatching { fetch(url, targetW, targetH) }.getOrNull()
                 main.post {
-                    if (bmp != null) cache.put(k, bmp) else failed += k
+                    if (bmp != null) { cache.put(k, bmp); failed.remove(k) } else failed[k] = android.os.SystemClock.elapsedRealtime()
                     val callbacks = inFlight.remove(k).orEmpty()
                     for (cb in callbacks) cb(bmp)
                 }
             }
+            executor.execute { waiting.runNext() }
         } catch (e: RejectedExecutionException) {
             inFlight.remove(k)
             onResult(null)
@@ -93,9 +103,19 @@ internal class ImageLoader(
     private fun fetch(url: String, reqW: Int, reqH: Int): Bitmap? {
         // metahub files some posters under the wrong IMDb id: prefer IMDb's own poster for the id (ImdbPosters).
         ImdbPosters.forMetahub(url, userAgent)?.let { imdb ->
-            runCatching { decode(download(imdb, 8 * 1024 * 1024), reqW, reqH) }.getOrNull()?.let { return it }
+            runCatching { read(imdb, reqW, reqH) }.getOrNull()?.let { return it }
         }
-        return decode(download(url, 8 * 1024 * 1024), reqW, reqH)
+        return read(url, reqW, reqH)
+    }
+
+    /** From the disk cache, else downloaded; only what really is an image is kept. */
+    private fun read(url: String, reqW: Int, reqH: Int): Bitmap? {
+        disk?.get(url)?.let { bytes ->
+            decode(bytes, reqW, reqH)?.let { return it }
+            disk.remove(url)
+        }
+        val bytes = download(url, 8 * 1024 * 1024)
+        return decode(bytes, reqW, reqH)?.also { disk?.put(url, bytes) }
     }
 
     private fun decode(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
@@ -131,8 +151,15 @@ internal class ImageLoader(
                     return@repeat
                 }
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                val contentLength = conn.contentLengthLong
+                if (contentLength > maxBytes) throw IllegalStateException("image too large")
                 return conn.inputStream.use { input ->
-                    val out = ByteArrayOutputStream()
+                    val initial = when {
+                        contentLength in 1..maxBytes.toLong() -> contentLength.toInt()
+                        lite -> 128 * 1024
+                        else -> 256 * 1024
+                    }
+                    val out = ByteArrayOutputStream(initial)
                     val buf = ByteArray(16 * 1024)
                     while (true) {
                         val n = input.read(buf)

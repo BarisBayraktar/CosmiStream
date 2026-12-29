@@ -410,7 +410,16 @@
         hls.on(Hls.Events.MANIFEST_PARSED, function () { play(); });
       } else {
         if (r.mime && !wantHls) {
-          video.appendChild(el('source', { src: url, type: r.mime }));
+          // A type the TV refuses is reported on the <source>, not on the video: let the player look at the file
+          // itself then, whose errors do arrive (below).
+          var typed = el('source', { src: url, type: r.mime });
+          typed.addEventListener('error', function () {
+            if (!alive || typed.parentNode !== video) return;
+            video.removeChild(typed);
+            video.src = url;
+            play();
+          });
+          video.appendChild(typed);
           video.load();
         } else {
           video.src = url;
@@ -476,6 +485,14 @@
           // Wrong or missing PIN: ask for it and try again.
           fail(e.message || CS.t('Enter the PIN shown on your PC'));
           CS.ui.pinPrompt(e.message, function () { if (alive) start(); });
+          return;
+        }
+        if (e && e.gone && params.source && params.source.kind === 'server') {
+          // The PC restarted since (its source ids last as long as it runs). The position is saved with the title.
+          var again = {};
+          Object.keys(params).forEach(function (k) { if (k !== 'source' && k !== 'sourceLabel' && k !== 'sourceKind') again[k] = params[k]; });
+          CS.toast(CS.t('This source is no longer on the PC. Choose one again.'), 4000);
+          CS.app.replace('sources', again);
           return;
         }
         fail(e.message || String(e));

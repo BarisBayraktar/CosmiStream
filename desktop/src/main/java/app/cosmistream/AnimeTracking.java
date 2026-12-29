@@ -50,8 +50,8 @@ final class AnimeTracking {
 
   AnimeTracking(Path configDir) {
     this.file = configDir.resolve("anime-tracking.properties");
-    try (InputStream in = Files.newInputStream(file)) {
-      p.load(in);
+    try {
+      SecretStore.load(file, p);
     } catch (IOException ignored) {
       // Not signed in yet.
     }
@@ -59,7 +59,7 @@ final class AnimeTracking {
 
   private synchronized void save() {
     try {
-      JellyfinClient.storePrivate(file, p, "CosmiStream AniList / MyAnimeList sign-in (keep private)");
+      SecretStore.store(file, p, "CosmiStream AniList / MyAnimeList sign-in (keep private)");
     } catch (IOException e) {
       System.err.println("AnimeTracking: couldn't save: " + e.getMessage());
     }
@@ -91,7 +91,10 @@ final class AnimeTracking {
   // Sign-in
   // =========================================================================================================
 
-  static String anilistSignInUrl() {
+  /** AniList sends a bare token without anything to match it by, so only a sign-in started here counts, for an hour. */
+  synchronized String anilistSignInUrl() {
+    p.setProperty("anilist.pending", Long.toString(System.currentTimeMillis() / 1000 + 3600));
+    save();
     return "https://anilist.co/api/v2/oauth/authorize?client_id=" + ANILIST_CLIENT_ID + "&response_type=token";
   }
 
@@ -121,12 +124,17 @@ final class AnimeTracking {
     Map<String, String> q = params(uri);
     if (q.containsKey("error")) throw new IOException("Sign-in was cancelled: " + q.getOrDefault("error_description", q.get("error")));
     if (uri.toLowerCase(java.util.Locale.ROOT).startsWith(ANILIST_REDIRECT)) {
+      synchronized (this) {
+        long left = parseLong(get("anilist.pending")) - System.currentTimeMillis() / 1000;
+        if (left <= 0 || left > 3600) throw new IOException("Start the AniList sign-in from CosmiStream first");
+      }
       String token = q.get("access_token");
       if (token == null || token.isBlank()) throw new IOException("AniList sent no token");
       long expires = System.currentTimeMillis() / 1000 + Math.max(3600, parseLong(q.getOrDefault("expires_in", "31536000")));
       Map<String, Object> viewer = Json.obj(Json.obj(anilist("query { Viewer { name } }", Map.of(), token).get("data")).get("Viewer"));
       String name = viewer == null ? "" : Json.str(viewer, "name");
       synchronized (this) {
+        p.remove("anilist.pending");
         p.setProperty("anilist.token", token);
         p.setProperty("anilist.expires", Long.toString(expires));
         p.setProperty("anilist.user", name == null ? "" : name);
@@ -138,7 +146,8 @@ final class AnimeTracking {
     String verifier;
     synchronized (this) {
       if (code == null || code.isBlank()) throw new IOException("MyAnimeList sent no code");
-      if (!get("mal.state").isEmpty() && !get("mal.state").equals(q.get("state"))) {
+      if (get("mal.state").isEmpty()) throw new IOException("Start the MyAnimeList sign-in from CosmiStream first");
+      if (!get("mal.state").equals(q.get("state"))) {
         throw new IOException("This MyAnimeList sign-in link is out of date; start again");
       }
       verifier = get("mal.verifier");

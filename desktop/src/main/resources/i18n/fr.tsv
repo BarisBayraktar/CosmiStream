@@ -1905,3 +1905,23 @@ From add-ons	Des modules
 From torrents	Des torrents
 Miniseries	Mini-série
 Extras	Bonus
+What's new	Nouveautés
+Backup Password	Mot de passe des sauvegardes
+Set Password…	Définir un mot de passe…
+Backups are encrypted, automatic ones too. You need the password to restore them	Les sauvegardes sont chiffrées, même automatiques. Le mot de passe est nécessaire pour les restaurer
+Encrypt backups with a password, automatic ones too. Without one, anyone with the file can read it	Chiffrer les sauvegardes avec un mot de passe, même automatiques. Sans lui, toute personne ayant le fichier peut le lire
+This backup is encrypted. Enter its password:	Cette sauvegarde est chiffrée. Saisissez son mot de passe :
+Restore Backup	Restaurer la sauvegarde
+Wrong password, or the file is damaged	Mot de passe incorrect ou fichier endommagé
+A forgotten password can't be recovered: without it, encrypted backups can't be restored.	Un mot de passe oublié ne peut pas être récupéré : sans lui, les sauvegardes chiffrées ne peuvent pas être restaurées.
+New password	Nouveau mot de passe
+Repeat password	Répéter le mot de passe
+Remove Password	Supprimer le mot de passe
+Use at least 8 characters.	Utilisez au moins 8 caractères.
+The passwords don't match.	Les mots de passe ne correspondent pas.
+Your saved sign-ins and add-ons are encrypted, and the system keychain didn't give their key.	Vos connexions et extensions enregistrées sont chiffrées, et le trousseau du système n'a pas donné leur clé.
+Unlock the keychain and try again, or continue without them for now: nothing is lost.	Déverrouillez le trousseau et réessayez, ou continuez sans pour l'instant : rien n'est perdu.
+If the key is gone for good, choose Sign In Again to start over.	Si la clé est définitivement perdue, choisissez Se reconnecter pour repartir de zéro.
+Continue	Continuer
+Sign In Again	Se reconnecter
+The backup is encrypted. Remember its password: the file can't be opened without it.	La sauvegarde est chiffrée. Retenez son mot de passe : sans lui, le fichier ne peut pas être ouvert.

@@ -37,13 +37,22 @@ internal object AnimeTracking {
     fun disconnectMal(ctx: Context) = prefs(ctx).edit().remove("mal.access").remove("mal.refresh").remove("mal.expires")
         .remove("mal.user").remove("mal.verifier").remove("mal.state").apply()
 
-    fun anilistSignInUrl(): String = "https://anilist.co/api/v2/oauth/authorize?client_id=$ANILIST_CLIENT_ID&response_type=token"
+    /** AniList sends a bare token without anything to match it by, so only a sign-in started here counts, for an hour. */
+    fun anilistSignInUrl(ctx: Context): String {
+        prefs(ctx).edit().putString("anilist.pending", (System.currentTimeMillis() / 1000 + SIGN_IN_SECONDS).toString()).commit()
+        return "https://anilist.co/api/v2/oauth/authorize?client_id=$ANILIST_CLIENT_ID&response_type=token"
+    }
+
+    private const val SIGN_IN_SECONDS = 3600L
+
+    /** Whether a sign-in started here (its deadline is [until], in seconds) is still open. */
+    internal fun signInOpen(until: String, nowSeconds: Long): Boolean = ((until.toLongOrNull() ?: 0L) - nowSeconds) in 1..SIGN_IN_SECONDS
 
     /** MAL's sign-in address; remembers the PKCE verifier (MAL only takes "plain") and the state. */
     fun malSignInUrl(ctx: Context): String {
         val verifier = random(64)
         val state = random(16)
-        prefs(ctx).edit().putString("mal.verifier", verifier).putString("mal.state", state).apply()
+        prefs(ctx).edit().putString("mal.verifier", verifier).putString("mal.state", state).commit()
         return "https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=$MAL_CLIENT_ID" +
             "&code_challenge=$verifier&code_challenge_method=plain&state=$state&redirect_uri=" + enc(MAL_REDIRECT)
     }
@@ -58,17 +67,21 @@ internal object AnimeTracking {
         val q = params(uri)
         q["error"]?.let { throw IOException("Sign-in was cancelled: " + (q["error_description"] ?: it)) }
         if (uri.lowercase().startsWith(ANILIST_REDIRECT)) {
+            if (!signInOpen(get(ctx, "anilist.pending"), System.currentTimeMillis() / 1000)) {
+                throw IOException("Start the AniList sign-in from CosmiStream first")
+            }
             val token = q["access_token"]?.takeIf { it.isNotBlank() } ?: throw IOException("AniList sent no token")
             val expires = System.currentTimeMillis() / 1000 + maxOf(3600L, q["expires_in"]?.toLongOrNull() ?: 31_536_000L)
             val name = anilist("query { Viewer { name } }", JSONObject(), token)
                 .optJSONObject("data")?.optJSONObject("Viewer")?.optString("name").orEmpty()
-            prefs(ctx).edit().putString("anilist.token", token).putString("anilist.expires", expires.toString())
+            prefs(ctx).edit().remove("anilist.pending").putString("anilist.token", token).putString("anilist.expires", expires.toString())
                 .putString("anilist.user", name).apply()
             return if (name.isEmpty()) "AniList connected" else "AniList connected as $name"
         }
         val code = q["code"]?.takeIf { it.isNotBlank() } ?: throw IOException("MyAnimeList sent no code")
         val state = get(ctx, "mal.state")
-        if (state.isNotEmpty() && state != q["state"]) throw IOException("This MyAnimeList sign-in link is out of date; start again")
+        if (state.isEmpty()) throw IOException("Start the MyAnimeList sign-in from CosmiStream first")
+        if (state != q["state"]) throw IOException("This MyAnimeList sign-in link is out of date; start again")
         val verifier = get(ctx, "mal.verifier").ifEmpty { throw IOException("Start the MyAnimeList sign-in from CosmiStream first") }
         malToken(ctx, mapOf("grant_type" to "authorization_code", "code" to code, "code_verifier" to verifier, "redirect_uri" to MAL_REDIRECT))
         val me = JSONObject(send("GET", "https://api.myanimelist.net/v2/users/@me", mapOf("Authorization" to "Bearer " + malAccess(ctx)), null))

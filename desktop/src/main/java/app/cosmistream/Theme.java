@@ -1348,12 +1348,20 @@ final class Theme {
     }
   }
 
+  /**
+   * Text from outside (titles, add-on and channel names, server messages) for a label or tooltip: shown as it is.
+   * Swing would otherwise render text that begins with {@code <html>}, loading the pictures it names.
+   */
+  static String plain(String text) {
+    return text != null && text.regionMatches(true, 0, "<html", 0, 5) ? "\u200B" + text : text;
+  }
+
   static JComponent badge(String text, Color bg, Color fg) {
     return badge(text, bg, fg, null);
   }
 
   static JComponent badge(String text, Color bg, Color fg, Icon icon) {
-    JLabel label = new JLabel(text) {
+    JLabel label = new JLabel(plain(text)) {
       @Override
       protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -1549,6 +1557,16 @@ final class Theme {
     java.util.List<Point> from = new java.util.ArrayList<>();
     for (JViewport v : vps) from.add(v.getViewPosition());
     c.scrollRectToVisible(r);
+    // A viewport handles the request itself and doesn't pass it on: a card in a row also has to bring its row into
+    // view in the page.
+    for (int i = 1; i < vps.size(); i++) {
+      if (!(vps.get(i).getView() instanceof JComponent view)) continue;
+      Rectangle in = SwingUtilities.convertRectangle(c, r, view);
+      Rectangle row = SwingUtilities.convertRectangle(vps.get(i - 1).getParent(), vps.get(i - 1).getBounds(), view);
+      in.x = row.x;
+      in.width = row.width;
+      view.scrollRectToVisible(in);
+    }
     for (int i = 0; i < vps.size(); i++) {
       JViewport v = vps.get(i);
       Point to = v.getViewPosition();
@@ -1661,7 +1679,7 @@ final class Theme {
 
     /** Optional small caption at the top (e.g. the title the menu is about). */
     void addHeader(String text) {
-      JLabel l = new JLabel(text);
+      JLabel l = new JLabel(plain(text));
       l.setFont(font(Font.BOLD, 11.5f));
       l.setForeground(TEXT_MUTED);
       l.setBorder(pad(4, 14, 6, 14));

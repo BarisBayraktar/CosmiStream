@@ -12,6 +12,13 @@ import androidx.work.Configuration
  * configuration and initializes it on first real use instead.
  */
 class CosmiStreamApp : Application(), Configuration.Provider {
+    override fun onCreate() {
+        super.onCreate()
+        // The Android Keystore can take a noticeable moment on TV boxes: opened while the activity is still being
+        // created, instead of on the main thread when the first encrypted setting is read.
+        Thread({ runCatching { SecretPrefs.open(this, SplitPrefs.SECRET_FILE) } }, "cosmistream-secrets").start()
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 }
