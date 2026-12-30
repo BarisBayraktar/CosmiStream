@@ -9,6 +9,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.io.InputStream
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /** The app's decoding of what the isolated plugin process sends, which is untrusted. */
 class CsProtocolTest {
@@ -119,6 +126,108 @@ class CsProtocolTest {
         val many = Array(CsProtocol.MAX_LINKS + 50) { link("https://example.com/$it") }
         assertEquals(CsProtocol.MAX_LINKS, decode(*many).size)
         assertThrows(IOException::class.java) { CsProtocol.readCapped(ByteArray(11).inputStream(), 10) }
+    }
+
+    @Test
+    fun absurdAnswersAreRefusedBeforeParsing() {
+        val n = CsProtocol.MAX_RESULT_ITEMS
+        for (bad in listOf(
+            "{\"links\":[" + "{},".repeat(n) + "{}]}",
+            // A comment holding a quote must not hide what follows from the count.
+            "{/*\"*/\"links\":[" + "{},".repeat(n) + "{}]}",
+        )) assertThrows(IOException::class.java) { CsProtocol.decodeResult(bad) }
+    }
+
+    @Test
+    fun theFullestHonestAnswerStillPasses() {
+        val subs = (0 until CsProtocol.MAX_SUBS).map { CsEngine.Sub("en", "https://example.com/s$it.vtt") }
+        val headers = (0 until CsProtocol.MAX_HEADERS).associate { "H$it" to "a, b" }
+        val links = (0 until CsProtocol.MAX_LINKS).map {
+            CsEngine.Link("n", "s", "https://example.com/$it", "", headers, 720, "VIDEO", subs, "t")
+        }
+        val sent = CsProtocol.encodeResult(links, null)
+        assertTrue(sent.size <= CsProtocol.MAX_RESULT_BYTES)
+        assertEquals(CsProtocol.MAX_LINKS, CsProtocol.decodeResult(String(sent)).size)
+    }
+
+    @Test
+    fun onlyTheFirstAnswerIsTakenAndNothingEscapesItsReader() {
+        val a = CsAnswer()
+        assertTrue(a.claim())
+        assertFalse(a.claim())
+        a.read(object : InputStream() {
+            override fun read(): Int = throw OutOfMemoryError()
+            override fun read(b: ByteArray): Int = throw OutOfMemoryError()
+        })
+        assertTrue(a.future.isCompletedExceptionally)
+        val b = CsAnswer()
+        b.read("{}".byteInputStream())
+        assertEquals("{}", b.future.get())
+    }
+
+    @Test
+    fun connectFailuresKeepTheirType() {
+        fun of(e: IOException) = CsProtocol.remoteFailure("${e.javaClass.simpleName}: ${e.message}")
+        for (e in listOf(SocketTimeoutException("t"), UnknownHostException("closed.example"), ConnectException("refused"))) {
+            val got = of(e)
+            assertEquals(e.javaClass, got.javaClass)
+            assertEquals(e.message, got.message)
+            assertFalse(CsSniBypass.isRetryable(got))
+        }
+        assertFalse(CsSniBypass.isRetryable(of(IOException("Blocked connection to a local or reserved address: x"))))
+        assertTrue(CsSniBypass.isRetryable(of(SocketException("Connection reset"))))
+        assertTrue(CsSniBypass.isRetryable(CsProtocol.remoteFailure(null)))
+    }
+
+    @Test
+    fun trackersOnTheLocalNetworkAreDropped() {
+        for (bad in listOf(
+            "http://192.168.1.1/announce", "udp://127.0.0.1:80", "udp://router.local:6969", "https://[fe80::1]/a",
+            "file:///etc/passwd", "192.168.1.1", "udp://a@10.0.0.1:1",
+        )) assertFalse(bad, CsProtocol.safeTracker(bad))
+        for (good in listOf("udp://tracker.example.org:1337/announce", "https://93.184.216.34/a", "wss://t.example"))
+            assertTrue(good, CsProtocol.safeTracker(good))
+        val magnet = CsEngine.Link(
+            "n", "s", "magnet:?xt=urn:btih:${"a".repeat(40)}&tr=http%3A%2F%2F192.168.1.1%2F&tr=udp%3A%2F%2Ft.example%3A1",
+            "", emptyMap(), 0, "MAGNET", emptyList(), "t",
+        )
+        assertEquals(listOf("a".repeat(40), "udp://t.example:1"), CsEngine.torrentInfo(magnet))
+        val torrent = "d8:announce18:udp://10.0.0.1:80013:announce-listll17:udp://t.example:1ee4:infodee"
+        assertEquals(listOf("udp://t.example:1"), CsEngine.parseTorrent(torrent.toByteArray())!!.drop(1))
+    }
+
+    @Test
+    fun torrentDownloadsPerSearchAreBounded() {
+        val many = CsEngine.TorrentBudget()
+        repeat(CsEngine.TorrentBudget.MAX_FILES) { assertTrue(many.next(0) > 0) }
+        assertEquals(0L, many.next(0))
+        val slow = CsEngine.TorrentBudget()
+        assertTrue(slow.next(1_000) > 0)
+        assertEquals(10L, slow.next(1_000 + CsEngine.TorrentBudget.MAX_MS - 10))
+        assertEquals(0L, slow.next(1_000 + CsEngine.TorrentBudget.MAX_MS))
+    }
+
+    @Test
+    fun aJobIgnoringCancelIsNoticed() {
+        val release = CountDownLatch(1)
+        val running = CountDownLatch(1)
+        val stubborn = CsJob {
+            running.countDown()
+            while (release.count > 0) runCatching { release.await() }
+            null
+        }
+        assertTrue(stubborn.stopsWithin(0)) // never started
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val f = pool.submit(stubborn)
+            running.await()
+            f.cancel(true)
+            assertFalse(stubborn.stopsWithin(50))
+            release.countDown()
+            assertTrue(stubborn.stopsWithin(5_000))
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test

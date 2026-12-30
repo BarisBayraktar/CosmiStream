@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 
 /**
  * Where CloudStream plugins run: an {@code isolatedProcess} service. Android gives it a throwaway user id with no
@@ -40,6 +41,8 @@ public final class CsPluginService extends Service {
   private static volatile ICsPluginHost host;
   private final Map<Integer, ICsPluginHost> waiting = new ConcurrentHashMap<>();
   private Context pluginContext;
+  /** Honest parallel fetches wait here; the app refuses any beyond this number. */
+  private static final Semaphore CONNECTING = new Semaphore(CsRelay.MAX_CONNECTING, true);
 
   @Override
   public void onCreate() {
@@ -89,11 +92,19 @@ public final class CsPluginService extends Service {
 
   private static CsRemoteSocket.Channel connect(String name, int port, int timeoutMs) throws IOException {
     try {
+      CONNECTING.acquire();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new InterruptedIOException("Interrupted");
+    }
+    try {
       ParcelFileDescriptor fd = host.connect(name, port, timeoutMs);
       if (fd == null) throw new SocketException("No connection to " + name);
       return new FdChannel(fd);
     } catch (RemoteException | RuntimeException e) {
-      throw new SocketException(e.getMessage());
+      throw CsProtocol.remoteFailure(e.getMessage());
+    } finally {
+      CONNECTING.release();
     }
   }
 
@@ -127,6 +138,7 @@ public final class CsPluginService extends Service {
       List<CsEngine.Link> links = CsRunner.findLinks(pluginContext, archive, CsProtocol.Request.decode(request));
       answer = CsProtocol.encodeResult(links, null);
     } catch (InterruptedException e) {
+      endIfStuck();
       return;
     } catch (Throwable t) {
       if (CsRunner.outOfMemory(t)) {
@@ -139,6 +151,19 @@ public final class CsPluginService extends Service {
       running.remove(id);
     }
     reply(id, answer, from);
+    endIfStuck();
+  }
+
+  /**
+   * A thread that ignores cancel may hold the plugin loading lock and starve every later search, so the process
+   * ends. Searches still waiting are retried by the app in a fresh one.
+   */
+  private void endIfStuck() {
+    if (!CsRunner.stuck) return;
+    try {
+      Thread.sleep(2000); // the answer just sent must reach the app before the death notice does
+    } catch (InterruptedException ignored) {}
+    Process.killProcess(Process.myPid());
   }
 
   private void reply(int id, byte[] answer, ICsPluginHost from) {

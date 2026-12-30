@@ -40,6 +40,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -66,6 +67,9 @@ final class CsRunner {
   private static final ExecutorService POOL =
       Executors.newCachedThreadPool(app.cosmistream.android.BgThreads.factory("cloudstream-plugin"));
   private static boolean networkReady;
+  private static final ReentrantLock LOADING = new ReentrantLock();
+  /** Set when plugin code would not stop: {@link CsPluginService} then ends the process. */
+  static volatile boolean stuck;
 
   private CsRunner() {}
 
@@ -98,7 +102,19 @@ final class CsRunner {
 
   // ---------- Loading ----------
 
-  private static synchronized List<MainAPI> load(Context ctx, String sha, byte[] archive) throws Exception {
+  private static List<MainAPI> load(Context ctx, String sha, byte[] archive) throws Exception {
+    List<MainAPI> have = LOADED.get(sha);
+    if (have != null) return have;
+    // Interruptible: a cancelled search queued behind a slow plugin must not count as stuck.
+    LOADING.lockInterruptibly();
+    try {
+      return loadLocked(ctx, sha, archive);
+    } finally {
+      LOADING.unlock();
+    }
+  }
+
+  private static List<MainAPI> loadLocked(Context ctx, String sha, byte[] archive) throws Exception {
     List<MainAPI> have = LOADED.get(sha);
     if (have != null) return have;
     String manifest = null;
@@ -167,7 +183,7 @@ final class CsRunner {
     Integer season = q.season, episode = q.episode;
     List<CsEngine.Link> out = Collections.synchronizedList(new ArrayList<>());
     String[] failure = {null};
-    Future<?> job = POOL.submit(() -> {
+    CsJob work = new CsJob(() -> {
       try {
         for (MainAPI api : load(ctx, q.sha256, archive)) {
           if (!servesType(api, isSeries)) continue;
@@ -175,6 +191,7 @@ final class CsRunner {
             collect(api, titles, year, isSeries, season, episode, out);
           } catch (Throwable t) {
             if (outOfMemory(t)) throw t;
+            if (t instanceof InterruptedException) break; // cancelled: not on to the next provider
             failure[0] = describe(t);
           }
           if (!out.isEmpty()) break;
@@ -185,10 +202,12 @@ final class CsRunner {
       }
       return null;
     });
+    Future<?> job = POOL.submit(work);
     try {
       job.get(120, TimeUnit.SECONDS);
     } catch (TimeoutException te) {
       job.cancel(true);
+      if (!work.stopsWithin(5_000)) stuck = true;
       if (out.isEmpty()) throw new IOException(q.name + " took too long to answer");
     } catch (java.util.concurrent.ExecutionException ee) {
       if (outOfMemory(ee)) throw new OutOfMemoryError();
@@ -196,6 +215,8 @@ final class CsRunner {
     } catch (InterruptedException ie) {
       // The Details page was left (or its streams reloaded): the plugin's own search stops too.
       job.cancel(true);
+      // Longer: a network read in progress only notices at its own timeout.
+      if (!work.stopsWithin(20_000)) stuck = true;
       throw ie;
     }
     if (out.isEmpty() && failure[0] != null) throw new IOException(failure[0]);
@@ -286,7 +307,7 @@ final class CsRunner {
       try {
         suspend(c -> api.loadLinks(d[0], false, subCb, linkCb, c));
       } catch (Throwable t) {
-        if (links.isEmpty()) throw t;
+        if (links.isEmpty() || t instanceof InterruptedException) throw t;
       }
       for (ExtractorLink l : new ArrayList<>(links)) {
         if (l.getUrl() == null || l.getUrl().isEmpty() || !seen.add(l.getUrl())) continue;

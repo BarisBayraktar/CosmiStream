@@ -62,6 +62,31 @@ class CsRelayTest {
     }
 
     @Test
+    fun parallelConnectsAreLimited() {
+        val inside = java.util.concurrent.CountDownLatch(CsRelay.MAX_CONNECTING)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val relay = CsRelay({ inside.countDown(); release.await(); arrayOf() }, { true }) { SocketFactory.getDefault() }
+        val held = List(CsRelay.MAX_CONNECTING) { thread { runCatching { relay.connect("slow.example", 80, 100) } } }
+        try {
+            assertTrue(inside.await(5, TimeUnit.SECONDS))
+            val e = assertThrows(IOException::class.java) { relay.connect("one.more", 80, 100) }
+            assertEquals("Too many plugin connections", e.message)
+        } finally {
+            release.countDown()
+            held.forEach { it.join() }
+        }
+    }
+
+    @Test
+    fun prefixesAreComparedByBits() {
+        val own = ip("2a01:4f8:1:2::10").address
+        assertTrue(CsRelay.samePrefix(ip("2a01:4f8:1:2::1").address, own, 64))
+        assertFalse(CsRelay.samePrefix(ip("2a01:4f8:1:3::1").address, own, 64))
+        assertTrue(CsRelay.samePrefix(ip("2a01:4f8:1:3::1").address, own, 63))
+        assertFalse(CsRelay.samePrefix(ip("2606:4700::1111").address, own, 0))
+    }
+
+    @Test
     fun connectsOnlyToTheAddressThatPassed() {
         val asked = ArrayList<InetAddress>()
         val relay = CsRelay(

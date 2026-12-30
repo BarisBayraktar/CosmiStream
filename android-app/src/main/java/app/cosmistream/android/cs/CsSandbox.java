@@ -18,15 +18,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -47,6 +46,8 @@ public final class CsSandbox {
   private static final AtomicInteger IDS = new AtomicInteger();
   private static final Deque<Long> CF_SOLVES = new ArrayDeque<>();
   private static Session current;
+  /** A solve holds a Binder thread for up to two minutes. An honest plugin process asks one at a time. */
+  private static final Semaphore CF_WAITING = new Semaphore(2);
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
   private CsSandbox() {}
@@ -71,7 +72,7 @@ public final class CsSandbox {
       throws IOException, InterruptedException {
     Session s = acquire(ctx.getApplicationContext());
     int id = IDS.incrementAndGet();
-    CompletableFuture<String> answer = new CompletableFuture<>();
+    CsAnswer answer = new CsAnswer();
     boolean hung = false;
     try {
       boolean up = s.connected.await(20, TimeUnit.SECONDS);
@@ -87,6 +88,7 @@ public final class CsSandbox {
         s.service.findLinks(id, pipe[0], request.encode(), s.host);
       } catch (RemoteException e) {
         CsRelay.closeQuietly(pipe[1]);
+        died(s); // so the retry cannot pick this session again
         throw new Died();
       } finally {
         CsRelay.closeQuietly(pipe[0]);
@@ -99,7 +101,7 @@ public final class CsSandbox {
         }
       });
       try {
-        return CsProtocol.decodeResult(answer.get(ANSWER_MS, TimeUnit.MILLISECONDS));
+        return CsProtocol.decodeResult(answer.future.get(ANSWER_MS, TimeUnit.MILLISECONDS));
       } catch (TimeoutException e) {
         hung = true;
         throw new IOException(request.name + " took too long to answer");
@@ -124,7 +126,7 @@ public final class CsSandbox {
   private static final class Session implements ServiceConnection {
     final Context ctx;
     final CountDownLatch connected = new CountDownLatch(1);
-    final Map<Integer, CompletableFuture<String>> calls = new ConcurrentHashMap<>();
+    final Map<Integer, CsAnswer> calls = new ConcurrentHashMap<>();
     final CsRelay relay = new CsRelay(() -> CsSniBypass.enabled() ? CsSniBypass.socketFactory() : SocketFactory.getDefault());
     boolean tainted;
     int users;
@@ -207,7 +209,7 @@ public final class CsSandbox {
     synchronized (LOCK) {
       s.dead = true;
       s.connected.countDown();
-      for (CompletableFuture<String> c : s.calls.values()) c.completeExceptionally(new Died());
+      for (CsAnswer c : s.calls.values()) c.future.completeExceptionally(new Died());
       closeLocked(s);
     }
   }
@@ -270,6 +272,7 @@ public final class CsSandbox {
     public String solveCloudflare(String url) {
       if (session.dead || session.calls.isEmpty() || url == null || !CsProtocol.safeUrl(url, false)) return null;
       if (!url.regionMatches(true, 0, "https://", 0, 8)) return null;
+      if (!CF_WAITING.tryAcquire()) return null;
       try {
         java.net.URL u = new java.net.URL(url);
         for (java.net.InetAddress a : java.net.InetAddress.getAllByName(u.getHost())) {
@@ -280,24 +283,20 @@ public final class CsSandbox {
         return c == null ? null : CsProtocol.encodeClearance(c.userAgent, c.cookies, c.expiresAt);
       } catch (IOException e) {
         return null;
+      } finally {
+        CF_WAITING.release();
       }
     }
 
     @Override
     public void done(int id, ParcelFileDescriptor result) {
-      CompletableFuture<String> call = session.calls.get(id);
+      CsAnswer call = session.calls.get(id);
       if (result == null) return;
-      if (call == null) {
+      if (call == null || !call.claim()) {
         CsRelay.closeQuietly(result);
         return;
       }
-      thread("cs-plugin-result", () -> {
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(result)) {
-          call.complete(new String(CsProtocol.readCapped(in, CsProtocol.MAX_RESULT_BYTES), StandardCharsets.UTF_8));
-        } catch (IOException e) {
-          call.completeExceptionally(e);
-        }
-      });
+      thread("cs-plugin-result", () -> call.read(new ParcelFileDescriptor.AutoCloseInputStream(result)));
     }
   }
 

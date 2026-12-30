@@ -35,6 +35,8 @@ public final class CsEngine {
     public final Map<String, String> headers;
     public final int quality;
     public final List<Sub> subtitles;
+    /** Shared by the links of one search; see {@link #torrentInfo}. */
+    TorrentBudget torrents;
 
     Link(String name, String source, String url, String referer, Map<String, String> headers, int quality,
          String type, List<Sub> subtitles, String matchedTitle) {
@@ -94,6 +96,23 @@ public final class CsEngine {
 
   private CsEngine() {}
 
+  /** A plugin chooses how many .torrent files get downloaded, one after another, on a search thread. */
+  static final class TorrentBudget {
+    static final int MAX_FILES = 40;
+    static final long MAX_MS = 90_000;
+    private static final long FILE_MS = 45_000;
+    private int files;
+    private long deadline;
+
+    /** The time the next download may take, or 0 when this search gets no more. */
+    synchronized long next(long nowMs) {
+      if (files == 0) deadline = nowMs + MAX_MS;
+      if (files >= MAX_FILES || nowMs >= deadline) return 0;
+      files++;
+      return Math.min(FILE_MS, deadline - nowMs);
+    }
+  }
+
   /** Blocking: the plugin's links for a movie, or for {@code season}/{@code episode} of a series. */
   public static List<Link> findLinks(Context ctx, CsRepos.Plugin p, List<String> titles, String year, boolean isSeries,
                                      Integer season, Integer episode) throws Exception {
@@ -108,6 +127,8 @@ public final class CsEngine {
     CsProtocol.Request request = new CsProtocol.Request(sha, p.name, titles, year, isSeries, season, episode);
     List<Link> links = new ArrayList<>(CsSandbox.findLinks(ctx, archive, request));
     Collections.sort(links, (a, b) -> Integer.compare(b.quality, a.quality));
+    TorrentBudget torrents = new TorrentBudget();
+    for (Link l : links) l.torrents = torrents;
     return links;
   }
 
@@ -131,14 +152,17 @@ public final class CsEngine {
         int eq = part.indexOf('=');
         if (eq > 0 && part.substring(0, eq).equals("tr") && out.size() <= 20) {
           try {
-            out.add(java.net.URLDecoder.decode(part.substring(eq + 1), "UTF-8"));
+            String tracker = java.net.URLDecoder.decode(part.substring(eq + 1), "UTF-8");
+            if (CsProtocol.safeTracker(tracker)) out.add(tracker);
           } catch (Exception ignored) {}
         }
       }
       return out;
     }
+    long ms = l.torrents == null ? 45_000 : l.torrents.next(System.nanoTime() / 1_000_000);
+    if (ms <= 0) return null;
     try {
-      byte[] b = CsPublicFetch.get(url, 8 * 1024 * 1024);
+      byte[] b = CsPublicFetch.get(url, 8 * 1024 * 1024, ms);
       return parseTorrent(b);
     } catch (IOException e) {
       return null;
@@ -184,7 +208,7 @@ public final class CsEngine {
       if (hash == null) return null;
       List<String> out = new ArrayList<>();
       out.add(hash);
-      for (String t : trackers) if (out.size() <= 20) out.add(t);
+      for (String t : trackers) if (out.size() <= 20 && CsProtocol.safeTracker(t)) out.add(t);
       return out;
     } catch (Exception | StackOverflowError e) {
       return null; // The file is whatever the plugin's link served.

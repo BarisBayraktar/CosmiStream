@@ -5,14 +5,18 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.UnknownHostException;
+import java.util.Enumeration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.net.SocketFactory;
@@ -25,6 +29,9 @@ import javax.net.SocketFactory;
 final class CsRelay implements Closeable {
   static final int MAX_CONNECTIONS = 96;
   private static final int MAX_CONNECT_MS = 20_000;
+  /** Each connect blocks one of the app's few Binder threads. The plugin process queues at the same number. */
+  static final int MAX_CONNECTING = 10;
+  private static final Semaphore CONNECTING = new Semaphore(MAX_CONNECTING);
 
   interface Resolver {
     InetAddress[] resolve(String host) throws UnknownHostException;
@@ -51,10 +58,37 @@ final class CsRelay implements Closeable {
   static boolean isPublic(InetAddress a) {
     if (NetworkAddressPolicy.INSTANCE.isNonPublic(a)) return false;
     try {
-      return NetworkInterface.getByInetAddress(a) == null;
+      return NetworkInterface.getByInetAddress(a) == null && !(a instanceof Inet6Address && onOwnNetwork(a));
     } catch (SocketException e) {
       return false;
     }
+  }
+
+  /** With global IPv6, the router and other LAN devices share a prefix with this device. */
+  private static boolean onOwnNetwork(InetAddress a) throws SocketException {
+    Enumeration<NetworkInterface> all = NetworkInterface.getNetworkInterfaces();
+    while (all != null && all.hasMoreElements()) {
+      try {
+        for (InterfaceAddress own : all.nextElement().getInterfaceAddresses()) {
+          if (own.getAddress() instanceof Inet6Address
+              && samePrefix(a.getAddress(), own.getAddress().getAddress(), own.getNetworkPrefixLength())) {
+            return true;
+          }
+        }
+      } catch (NullPointerException ignored) {
+        // Some Android versions throw this for an interface that is going away.
+      }
+    }
+    return false;
+  }
+
+  /** Prefixes shorter than /48 are not a local network: ignored, or they would block much of the internet. */
+  static boolean samePrefix(byte[] a, byte[] b, int bits) {
+    if (a.length != b.length || bits < 48 || bits > a.length * 8) return false;
+    for (int i = 0; i < bits; i++) {
+      if (((a[i / 8] ^ b[i / 8]) & (0x80 >> (i % 8))) != 0) return false;
+    }
+    return true;
   }
 
   /** A connected socket to {@code host}, or an exception; never to an address {@code allowed} refuses. */
@@ -63,6 +97,15 @@ final class CsRelay implements Closeable {
       throw new IOException("Bad host name");
     }
     if (port < 1 || port > 65535) throw new IOException("Bad port");
+    if (!CONNECTING.tryAcquire()) throw new IOException("Too many plugin connections");
+    try {
+      return open(host, port, timeoutMs);
+    } finally {
+      CONNECTING.release();
+    }
+  }
+
+  private Socket open(String host, int port, int timeoutMs) throws IOException {
     int timeout = timeoutMs <= 0 || timeoutMs > MAX_CONNECT_MS ? MAX_CONNECT_MS : timeoutMs;
     String bare = host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
     IOException last = new IOException("Blocked connection to a local or reserved address: " + host);

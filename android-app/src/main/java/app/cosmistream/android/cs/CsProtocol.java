@@ -4,9 +4,13 @@ import app.cosmistream.net.NetworkAddressPolicy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
 import java.net.IDN;
 import java.net.InetAddress;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,7 +32,10 @@ import org.json.JSONObject;
  * be http(s) (or magnet:) and must not name this device or the local network, and headers must be well formed.
  */
 final class CsProtocol {
-  static final int MAX_RESULT_BYTES = 8 * 1024 * 1024;
+  /** 300 links with headers and subtitle lists stay well under this; the sender drops links past it. */
+  static final int MAX_RESULT_BYTES = 4 * 1024 * 1024;
+  /** Brackets and separators in an answer: the fullest honest one (300 links, 60 subtitles each) has about 70,000. */
+  static final int MAX_RESULT_ITEMS = 150_000;
   static final int MAX_PLUGIN_BYTES = 32 * 1024 * 1024;
   static final int MAX_LINKS = 300;
   static final int MAX_SUBS = 60;
@@ -37,6 +44,7 @@ final class CsProtocol {
   private static final Pattern HEADER_NAME = Pattern.compile("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}");
   private static final Set<String> TYPES =
       new HashSet<>(Arrays.asList("VIDEO", "M3U8", "DASH", "TORRENT", "MAGNET"));
+  private static final Set<String> TRACKER_SCHEMES = new HashSet<>(Arrays.asList("udp", "http", "https", "ws", "wss"));
   private static final Pattern NUMERIC_HOST = Pattern.compile("(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+))*");
   private static final Pattern DOTTED_QUAD = Pattern.compile("((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.|$)){4}");
 
@@ -118,8 +126,9 @@ final class CsProtocol {
   static List<CsEngine.Link> decodeResult(String json) throws IOException {
     JSONObject r;
     try {
+      if (tooManyItems(json)) throw new IOException("the plugin process sent an unreadable answer");
       r = new JSONObject(json);
-    } catch (JSONException | StackOverflowError e) {
+    } catch (JSONException | StackOverflowError | OutOfMemoryError e) {
       throw new IOException("the plugin process sent an unreadable answer");
     }
     List<CsEngine.Link> out = new ArrayList<>();
@@ -154,6 +163,19 @@ final class CsProtocol {
     return out;
   }
 
+  /**
+   * Bounds how many objects parsing can build, before building any. Strings are not skipped on purpose: the
+   * lenient parser's comments and unquoted words would let a sender hide brackets from a smarter scan.
+   */
+  private static boolean tooManyItems(String json) {
+    int items = 0;
+    for (int i = 0; i < json.length(); i++) {
+      char c = json.charAt(i);
+      if ((c == '{' || c == '[' || c == ',' || c == ';') && ++items > MAX_RESULT_ITEMS) return true;
+    }
+    return false;
+  }
+
   private static String str(JSONObject m, String key) {
     Object v = m.opt(key);
     return v instanceof String ? (String) v : null;
@@ -169,6 +191,25 @@ final class CsProtocol {
       out.put(k, v);
     }
     return out;
+  }
+
+  // ---------- Connections ----------
+
+  /**
+   * The app's connect failure ("ClassName: message", all Binder carries) as the same type again, so that
+   * timeouts, unknown hosts and refusals are not retried like a reset.
+   */
+  static IOException remoteFailure(String message) {
+    int colon = message == null ? -1 : message.indexOf(": ");
+    String type = colon < 0 ? "" : message.substring(0, colon);
+    String detail = colon < 0 ? message : message.substring(colon + 2);
+    switch (type) {
+      case "SocketTimeoutException": return new SocketTimeoutException(detail);
+      case "UnknownHostException": return new UnknownHostException(detail);
+      case "ConnectException": return new ConnectException(detail);
+      case "IOException": return new IOException(detail);
+      default: return new SocketException(message);
+    }
   }
 
   // ---------- Cloudflare ----------
@@ -222,6 +263,13 @@ final class CsProtocol {
     }
   }
 
+  /** A tracker address libtorrent may be given: the same host rules as for links. */
+  static boolean safeTracker(String url) {
+    int at = url == null ? -1 : url.indexOf("://");
+    if (at < 0 || !TRACKER_SCHEMES.contains(url.substring(0, at).toLowerCase(Locale.ROOT))) return false;
+    return safeUrl("http" + url.substring(at), false);
+  }
+
   /** False for an empty, local or oddly written host, and for a literal address that is not public. */
   static boolean publicHostName(String host) {
     if (host == null || host.isEmpty() || host.length() > 260 || hasControl(host) || host.indexOf('%') >= 0) {
@@ -249,7 +297,7 @@ final class CsProtocol {
   private static boolean publicLiteral(String literal) {
     try {
       return !NetworkAddressPolicy.INSTANCE.isNonPublic(InetAddress.getByName(literal));
-    } catch (java.net.UnknownHostException e) {
+    } catch (UnknownHostException e) {
       return false;
     }
   }

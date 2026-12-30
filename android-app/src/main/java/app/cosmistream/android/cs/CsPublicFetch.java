@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.util.concurrent.TimeUnit;
 import javax.net.SocketFactory;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -21,12 +22,11 @@ final class CsPublicFetch {
       .socketFactory(new GuardedFactory())
       .proxy(Proxy.NO_PROXY)
       .followSslRedirects(false)
-      .callTimeout(45, TimeUnit.SECONDS)
       .build();
 
   private CsPublicFetch() {}
 
-  static byte[] get(String url, int maxBytes) throws IOException {
+  static byte[] get(String url, int maxBytes, long timeoutMs) throws IOException {
     if (!url.regionMatches(true, 0, "https://", 0, 8)) throw new IOException("Refusing non-HTTPS URL");
     Request req;
     try {
@@ -34,7 +34,9 @@ final class CsPublicFetch {
     } catch (IllegalArgumentException e) {
       throw new IOException("Bad URL");
     }
-    try (Response r = CLIENT.newCall(req).execute()) {
+    Call call = CLIENT.newCall(req);
+    call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS);
+    try (Response r = call.execute()) {
       if (!r.isSuccessful() || r.body() == null) throw new IOException("HTTP " + r.code());
       try (InputStream in = r.body().byteStream()) {
         return CsProtocol.readCapped(in, maxBytes);

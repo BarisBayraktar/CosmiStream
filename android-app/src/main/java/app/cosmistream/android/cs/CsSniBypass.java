@@ -54,9 +54,13 @@ public final class CsSniBypass {
     return FragmentingSocketFactory.INSTANCE;
   }
 
-  /** True for the failures a hostname filter causes (a reset or dropped TLS handshake), not for timeouts. */
+  /**
+   * True for the failures a hostname filter causes (a reset or dropped TLS handshake), not for timeouts, unknown
+   * hosts or refused connections.
+   */
   public static boolean isRetryable(IOException e) {
     if (e instanceof SocketTimeoutException || e instanceof InterruptedIOException) return false;
+    if (e instanceof java.net.ConnectException || e instanceof java.net.UnknownHostException) return false;
     if (e instanceof javax.net.ssl.SSLException) return true;
     String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
     return e instanceof java.net.SocketException || e instanceof java.io.EOFException
