@@ -201,7 +201,7 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
   with the native traffic lights. Menus (**File**, **Go**, **View**, **Help**) in the desktop's global menu: Plasma's
   panel on X11 and Wayland, Unity-style panels, and the macOS menu bar.
 - **Private and hardened:** no ads, no analytics, no telemetry, no account. Everything is stored on your device.
-  On GNU/Linux, CloudStream and Kodi add-ons run in a sandbox without access to your home folder, and desktop
+  On desktop (GNU/Linux, Windows, macOS), CloudStream and Kodi add-ons run in a sandbox without access to your home folder, and desktop
   updates are only installed when their release signature verifies (see [Security](#security)).
 
 ## Changelog
@@ -280,9 +280,10 @@ version since yours (up to the last 10 releases).
 - **Java 17 or newer** for the AppImage (the Flatpak bundles its own runtime).
 - **mpv** for playback (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** works as
   an automatic fallback or as the chosen player.
-- **bubblewrap** (`bwrap`, recommended for the AppImage) so CloudStream and Kodi add-ons run sandboxed. Most
-  distributions already ship it with Flatpak; the Flatpak build uses its own sub-sandbox instead. Without it,
-  add-ons still work but run unsandboxed and the app tells you once.
+- **bubblewrap** (`bwrap`, needed by the AppImage for CloudStream and Kodi add-ons, which only run sandboxed). Most
+  distributions already ship it with Flatpak; the Flatpak build uses its own sub-sandbox instead. If it is missing, or
+  can't create a sandbox (Ubuntu restricts unprivileged user namespaces with AppArmor), add-ons don't run and the app
+  tells you why.
 - **Python 3** (`/usr/bin/python3`) for Kodi add-ons on desktop.
 - Works on both **X11** and **Wayland** (native Wayland and XWayland):
   - **Inside CosmiStream (X11 / XWayland):** embeds mpv directly inside the CosmiStream window.
@@ -315,7 +316,8 @@ anywhere and run `CosmiStream.exe` (updates replace the unpacked folder). mpv pl
 `ffmpeg.exe` on `PATH` for the best quality. Settings → YouTube → *Install own copy* fetches `yt-dlp.exe` if you
 want a newer yt-dlp than the bundled one. Settings live in `%APPDATA%\CosmiStream`, caches in
 `%LOCALAPPDATA%\cosmistream`. The VLC engine isn't available on Windows (VLC's remote control there has no local
-socket), so mpv is always used. Windows doesn't run add-ons in a sandbox.
+socket), so mpv is always used. Add-ons run in a Windows
+AppContainer (see [Security](#security)).
 
 **Windows on ARM:** the `windows-arm64` build runs natively, but can't stream torrents: libtorrent4j has no Windows
 ARM64 library. For torrents use the `windows-x86_64` build, which Windows 11 on ARM runs through its emulation.
@@ -868,10 +870,21 @@ UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Str
 
 ## Security
 
-- **Add-on sandbox (GNU/Linux):** CloudStream `.cs3` plugins run in a separate worker process and Kodi add-ons in
-  a separate Python process. With **bubblewrap** (AppImage) or `flatpak-spawn --sandbox` (Flatpak) they get the
-  network but no access to your home folder, CosmiStream's tokens or D-Bus. Settings → Add-ons → **Plugin
-  sandbox** shows the active mode. Everything they return (stream URLs, headers, subtitles) is validated.
+- **Add-on sandbox:** on desktop, CloudStream `.cs3` plugins run outside the app, in one worker process per repository
+  (at most four at once), and Kodi add-ons in a separate Python process each. They keep internet access; everything they
+  return (stream URLs, headers, subtitles) is validated. Without a working sandbox they don't run. Settings → Add-ons →
+  **Plugin sandbox** shows the active mode.
+  - **GNU/Linux:** **bubblewrap** hides your home folder, CosmiStream's tokens, D-Bus and the display, and on x86_64 and
+    ARM64 a seccomp filter blocks Unix sockets. Converted plugin code is read-only to the plugins.
+  - **Flatpak:** a `flatpak-spawn --sandbox` sub-sandbox with the same seccomp filter.
+  - **Windows:** an AppContainer (internet only, no access to your files), with a job object that limits processes and
+    memory.
+  - **macOS:** a `sandbox-exec` profile without access to your files, the keychain or CosmiStream's tokens.
+  - CI runs the app's sandbox self-test on Windows and macOS; those two sandboxes have had little use beyond that.
+  - **BSD and GNU/Hurd:** there is no sandbox, so add-ons don't run.
+- **Add-ons on Android:** CloudStream plugins run in an isolated process with no permissions and no network (the app
+  connects for them). Kodi add-ons are hardened, but treat them as able to reach what CosmiStream can, your accounts
+  included: only install ones you trust.
 - **Add-on trust:** adding a CloudStream repository or installing a Kodi ZIP asks for confirmation once, plugins
   are only downloaded over HTTPS, and each installed `.cs3` is pinned by SHA-256 and checked before it loads. Kodi
   add-on dependencies are listed for approval before they are installed.
@@ -887,8 +900,6 @@ UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Str
 - **TV app and PC:** the PIN pairs a Samsung / LG TV with the PC once (CPace) and never crosses the network. All
   requests after that are encrypted and authenticated (ChaCha20-Poly1305); the video itself is plain HTTP at an
   address only the paired TV gets.
-- **Android and Windows / macOS plugins:** there, CloudStream plugins and Kodi add-ons run without a sandbox and can
-  reach what CosmiStream can, your accounts included. Only install ones you trust.
 - **Network:** add-ons can't redirect requests into your local network, Jellyfin and Kodi credentials never follow
   redirects, magnet links and links from other apps ask before playing, and mpv always verifies TLS certificates.
 - **Reporting:** please report security issues privately via the CodeFloe or GitHub repository.
@@ -1000,8 +1011,8 @@ What is checked, and how, as of 0.7. "Experimental" in
 | Android and Android TV APKs | core unit tests (`:core:jvmTest`), release build with R8 |
 | GNU/Linux AppImage and Flatpak | core unit tests, build |
 | GNU/Linux ARM64 tarball | libtorrent4j built from source with native and Java smoke tests; the app starts and keeps running, its torrent library loads |
-| Windows `.msi` and `.zip` | x86_64: build only (no start-up check yet); ARM64: mpv and yt-dlp run, the app keeps running for 30 s, the `.msi` installs |
-| macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report, with a screenshot (the Apple Silicon one shows the profile screen, the menus in the macOS menu bar and the themed title bar); the bundled libtorrent4j library loads and a torrent session runs for 15 s; the launcher and Java runtime are checked to be the `.dmg`'s CPU |
+| Windows `.msi` and `.zip` | x86_64: build only (no start-up check yet); ARM64: mpv and yt-dlp run, the app keeps running for 30 s, the `.msi` installs; plugin sandbox self-test |
+| macOS `.dmg`, Apple Silicon and Intel | the app from the `.dmg` starts and keeps running for 45 s without a crash report, with a screenshot (the Apple Silicon one shows the profile screen, the menus in the macOS menu bar and the themed title bar); the bundled libtorrent4j library loads and a torrent session runs for 15 s; the launcher and Java runtime are checked to be the `.dmg`'s CPU; plugin sandbox self-test |
 | Intel macOS libtorrent4j library | built from libtorrent4j's v2.1.0-35 source; exported JNI functions compared with upstream's, native and Java smoke tests, linked against system libraries only |
 | Samsung Tizen / LG webOS app | JavaScript check |
 | Self-hosted notifier | unit tests |

@@ -204,7 +204,7 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
   Menüler (**Dosya**, **Git**, **Görüntüle**, **Yardım**) masaüstünün genel menüsünde yer alır: X11 ve Wayland'de
   Plasma paneli, Unity tarzı paneller ve macOS menü çubuğu.
 - **Gizli ve sağlamlaştırılmış:** reklam yok, analiz yok, telemetri yok, hesap yok. Her şey cihazınızda saklanır.
-  GNU/Linux'ta CloudStream ve Kodi eklentileri ev klasörünüze erişimi olmayan bir korumalı alanda çalışır ve
+  Masaüstünde (GNU/Linux, Windows, macOS) CloudStream ve Kodi eklentileri ev klasörünüze erişimi olmayan bir korumalı alanda çalışır ve
   masaüstü güncellemeleri yalnızca sürüm imzaları doğrulandığında kurulur (bkz. [Güvenlik](#güvenlik)).
 
 ## Değişiklik günlüğü
@@ -285,9 +285,10 @@ sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncelleme
 - AppImage için **Java 17 veya daha yenisi** (Flatpak kendi çalışma ortamını içerir).
 - Oynatma için **mpv** (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC**, otomatik
   yedek ya da seçilen oynatıcı olarak çalışır.
-- CloudStream ve Kodi eklentilerinin korumalı alanda çalışması için **bubblewrap** (`bwrap`, AppImage için önerilir).
-  Çoğu dağıtım onu zaten Flatpak ile birlikte getirir; Flatpak sürümü ise kendi alt korumalı alanını kullanır.
-  Olmadan da eklentiler çalışır ama korumasız çalışır ve uygulama bunu size bir kez bildirir.
+- **bubblewrap** (`bwrap`; CloudStream ve Kodi eklentileri yalnızca korumalı alanda çalıştığı için AppImage'da
+  gereklidir). Çoğu dağıtım onu zaten Flatpak ile birlikte getirir; Flatpak sürümü ise kendi alt korumalı alanını
+  kullanır. Yoksa ya da korumalı alan oluşturamıyorsa (Ubuntu, AppArmor ile yetkisiz kullanıcı ad alanlarını
+  kısıtlar), eklentiler çalışmaz ve uygulama nedenini söyler.
 - Masaüstünde Kodi eklentileri için **Python 3** (`/usr/bin/python3`).
 - Hem **X11** hem **Wayland** üzerinde çalışır (yerel Wayland ve XWayland):
   - **CosmiStream içinde (X11 / XWayland):** mpv'yi doğrudan CosmiStream penceresinin içine gömer.
@@ -318,7 +319,8 @@ biçimleri kullanır (oynatma etkilenmez); en iyi kalite için `ffmpeg.exe`'yi `
 daha yenisini istiyorsanız Ayarlar → YouTube → *Kendi kopyasını yükle* `yt-dlp.exe`'yi indirir. Ayarlar
 `%APPDATA%\CosmiStream` içinde, önbellekler `%LOCALAPPDATA%\cosmistream` içinde durur. VLC motoru Windows'ta
 kullanılamaz (VLC'nin oradaki uzaktan denetiminin yerel bir soketi yoktur), bu yüzden her zaman mpv kullanılır.
-Windows eklentileri korumalı alanda çalıştırmaz.
+Eklentiler bir Windows
+AppContainer'ında çalışır (bkz. [Güvenlik](#güvenlik)).
 
 ### macOS (deneysel)
 
@@ -900,10 +902,23 @@ etkinleştirmedikçe kapalıdır (Ayarlar → Yayın → Yönlendirici portları
 
 ## Güvenlik
 
-- **Eklenti korumalı alanı (GNU/Linux):** CloudStream `.cs3` uzantıları ayrı bir çalışan süreçte, Kodi eklentileri ise
-  ayrı bir Python sürecinde çalışır. **bubblewrap** (AppImage) ya da `flatpak-spawn --sandbox` (Flatpak) ile ağa
-  erişirler ama ev klasörünüze, CosmiStream'in belirteçlerine ya da D-Bus'a erişemezler. Ayarlar → Eklentiler →
-  **Eklenti korumalı alanı** etkin modu gösterir. Döndürdükleri her şey (yayın URL'leri, başlıklar, altyazılar) doğrulanır.
+- **Eklenti korumalı alanı:** masaüstünde CloudStream `.cs3` uzantıları uygulamanın dışında, depo başına bir çalışan
+  süreçte (aynı anda en fazla dört), Kodi eklentileri ise her biri ayrı bir Python sürecinde çalışır. İnternet erişimleri
+  vardır; döndürdükleri her şey (yayın URL'leri, başlıklar, altyazılar) doğrulanır. Çalışan bir korumalı alan yoksa
+  çalışmazlar. Ayarlar → Eklentiler → **Eklenti korumalı alanı** etkin modu gösterir.
+  - **GNU/Linux:** **bubblewrap** ev klasörünüzü, CosmiStream'in belirteçlerini, D-Bus'ı ve ekranı gizler; x86_64 ve
+    ARM64'te bir seccomp filtresi Unix soketlerini de engeller. Dönüştürülen uzantı kodu uzantılar için salt okunurdur.
+  - **Flatpak:** aynı seccomp filtresiyle bir `flatpak-spawn --sandbox` alt korumalı alanı.
+  - **Windows:** bir AppContainer (yalnızca internet, dosyalarınıza erişim yok) ve süreç sayısı ile belleği sınırlayan
+    bir iş nesnesi (job object).
+  - **macOS:** dosyalarınıza, anahtar zincirine ve CosmiStream'in belirteçlerine erişimi olmayan bir `sandbox-exec`
+    profili.
+  - CI, uygulamanın korumalı alan öz sınamasını Windows ve macOS'ta çalıştırır; bu iki korumalı alan bunun ötesinde çok
+    az kullanıldı.
+  - **BSD ve GNU/Hurd:** korumalı alan yoktur, bu yüzden eklentiler çalışmaz.
+- **Android'de eklentiler:** CloudStream uzantıları izni ve ağı olmayan yalıtılmış bir süreçte çalışır (bağlantıları
+  uygulama kurar). Kodi eklentileri sağlamlaştırılmıştır, ama hesaplarınız dahil CosmiStream'in erişebildiği her şeye
+  erişebileceklerini varsayın: yalnızca güvendiklerinizi kurun.
 - **Eklenti güveni:** bir CloudStream deposu eklemek ya da bir Kodi ZIP'i kurmak bir kez onay ister, uzantılar
   yalnızca HTTPS üzerinden indirilir ve kurulu her `.cs3` SHA-256 ile sabitlenir ve yüklenmeden önce denetlenir. Kodi
   eklenti bağımlılıkları kurulmadan önce onay için listelenir.
@@ -1024,8 +1039,8 @@ tarafından derlenip denetlendiği ancak gerçek cihazlarda az kullanıldığı 
 |---|---|
 | Android ve Android TV APK'leri | çekirdek birim testleri (`:core:jvmTest`), R8 ile sürüm derlemesi |
 | GNU/Linux AppImage ve Flatpak | çekirdek birim testleri, derleme |
-| Windows `.msi` ve `.zip` | yalnızca derleme (henüz açılış denetimi yok) |
-| macOS `.dmg`, Apple Silicon ve Intel | `.dmg`'deki uygulama açılır ve bir çökme raporu olmadan 45 sn çalışmaya devam eder, bir ekran görüntüsüyle (Apple Silicon olanı profil ekranını, macOS menü çubuğundaki menüleri ve temalı başlık çubuğunu gösterir); paketteki libtorrent4j kütüphanesi yüklenir ve bir torrent oturumu 15 sn çalışır; başlatıcının ve Java çalışma ortamının `.dmg`'nin işlemcisine ait olduğu denetlenir |
+| Windows `.msi` ve `.zip` | yalnızca derleme (henüz açılış denetimi yok); eklenti korumalı alanı öz sınaması |
+| macOS `.dmg`, Apple Silicon ve Intel | `.dmg`'deki uygulama açılır ve bir çökme raporu olmadan 45 sn çalışmaya devam eder, bir ekran görüntüsüyle (Apple Silicon olanı profil ekranını, macOS menü çubuğundaki menüleri ve temalı başlık çubuğunu gösterir); paketteki libtorrent4j kütüphanesi yüklenir ve bir torrent oturumu 15 sn çalışır; başlatıcının ve Java çalışma ortamının `.dmg`'nin işlemcisine ait olduğu denetlenir; eklenti korumalı alanı öz sınaması |
 | Intel macOS libtorrent4j kütüphanesi | libtorrent4j'nin v2.1.0-35 kaynağından derlenir; dışa aktarılan JNI işlevleri asıl projeninkilerle karşılaştırılır, yerel ve Java duman testleri yapılır, yalnızca sistem kütüphanelerine bağlanır |
 | Samsung Tizen / LG webOS uygulaması | JavaScript denetimi |
 | Kendi barındırdığınız bildirici | birim testleri |

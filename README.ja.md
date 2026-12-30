@@ -201,7 +201,7 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
   信号機ボタン付きのテーマ対応タイトルバー。メニュー（**ファイル**、**移動**、**表示**、**ヘルプ**）はデスクトップのグローバルメニューに表示されます: X11 と Wayland の
   Plasma のパネル、Unity 風のパネル、macOS のメニューバー。
 - **プライベートで堅牢:** 広告なし、アナリティクスなし、テレメトリなし、アカウントなし。すべてはデバイスに保存されます。
-  GNU/Linux では CloudStream と Kodi のアドオンはホームフォルダーにアクセスできないサンドボックス内で動作し、デスクトップの
+  デスクトップ（GNU/Linux、Windows、macOS）では CloudStream と Kodi のアドオンはホームフォルダーにアクセスできないサンドボックス内で動作し、デスクトップの
   アップデートはリリース署名の検証に成功した場合にのみインストールされます（[セキュリティ](#セキュリティ) を参照）。
 
 ## 変更履歴
@@ -271,9 +271,10 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
 - AppImage には **Java 17 以降** が必要です（Flatpak は独自のランタイムを同梱しています）。
 - 再生には **mpv**（`sudo pacman -S mpv`、`sudo apt install mpv`、`sudo dnf install mpv`）。**VLC** は
   自動フォールバックとして、または選択したプレーヤーとして使えます。
-- CloudStream と Kodi のアドオンをサンドボックス内で動かすための **bubblewrap**（`bwrap`、AppImage では推奨）。ほとんどの
-  ディストリビューションでは Flatpak と一緒にすでに入っています。Flatpak 版は代わりに独自のサブサンドボックスを使います。bubblewrap がなくても
-  アドオンは動作しますが、サンドボックスなしで実行され、アプリが一度だけそのことを通知します。
+- CloudStream と Kodi のアドオンに必要な **bubblewrap**（`bwrap`。アドオンはサンドボックス内でのみ動作するため、AppImage では必須）。
+  ほとんどのディストリビューションでは Flatpak と一緒にすでに入っています。Flatpak 版は代わりに独自のサブサンドボックスを使います。
+  bubblewrap がない場合やサンドボックスを作成できない場合（Ubuntu は AppArmor で非特権ユーザー名前空間を制限します）、
+  アドオンは実行されず、アプリが理由を表示します。
 - デスクトップで Kodi アドオンを使うには **Python 3**（`/usr/bin/python3`）。
 - **X11** と **Wayland**（ネイティブ Wayland と XWayland）の両方で動作します:
   - **CosmiStream 内（X11 / XWayland）:** mpv を CosmiStream のウィンドウ内に直接埋め込みます。
@@ -302,7 +303,7 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `ffmpeg.exe` を `PATH` に置いてください。同梱版より新しい yt-dlp を使いたい場合は、設定 → YouTube → *自分用のコピーをインストール* で
 `yt-dlp.exe` を取得できます。設定は `%APPDATA%\CosmiStream` に、キャッシュは
 `%LOCALAPPDATA%\cosmistream` に保存されます。Windows では VLC エンジンは使えない（Windows の VLC のリモート制御にはローカル
-ソケットがない）ため、常に mpv が使われます。Windows ではアドオンはサンドボックス内で実行されません。
+ソケットがない）ため、常に mpv が使われます。アドオンは Windows の AppContainer 内で実行されます（[セキュリティ](#セキュリティ) を参照）。
 
 ### macOS (実験的)
 
@@ -850,10 +851,20 @@ UPnP / NAT-PMP によるルーターのポートマッピングは、有効に�
 
 ## セキュリティ
 
-- **アドオンのサンドボックス（GNU/Linux）:** CloudStream の `.cs3` プラグインは別のワーカープロセスで、Kodi アドオンは
-  別の Python プロセスで実行されます。**bubblewrap**（AppImage）または `flatpak-spawn --sandbox`（Flatpak）を使うと、
-  ネットワークにはアクセスできますが、ホームフォルダー、CosmiStream のトークン、D-Bus にはアクセスできません。設定 → アドオン → **プラグインの
-  サンドボックス** で現在のモードを確認できます。プラグインやアドオンが返すもの（ストリーム URL、ヘッダー、字幕）はすべて検証されます。
+- **アドオンのサンドボックス:** デスクトップでは、CloudStream の `.cs3` プラグインはアプリの外で、リポジトリごとに 1 つのワーカープロセス
+  （同時に最大 4 つ）として、Kodi アドオンはそれぞれ別の Python プロセスとして実行されます。インターネットにはアクセスできます。
+  返されるもの（ストリーム URL、ヘッダー、字幕）はすべて検証されます。サンドボックスが機能しない場合は実行されません。
+  設定 → アドオン → **プラグインのサンドボックス** で現在のモードを確認できます。
+  - **GNU/Linux:** **bubblewrap** がホームフォルダー、CosmiStream のトークン、D-Bus、ディスプレイを隠します。x86_64 と ARM64 では
+    seccomp フィルターが Unix ソケットも遮断します。変換後のプラグインコードはプラグインからは読み取り専用です。
+  - **Flatpak:** 同じ seccomp フィルターを使う `flatpak-spawn --sandbox` のサブサンドボックス。
+  - **Windows:** AppContainer（インターネットのみで、ファイルにはアクセス不可）と、プロセス数とメモリを制限するジョブオブジェクト。
+  - **macOS:** ファイル、キーチェーン、CosmiStream のトークンにアクセスできない `sandbox-exec` プロファイル。
+  - CI は Windows と macOS でアプリのサンドボックス自己テストを実行します。この 2 つのサンドボックスは、それ以外ではほとんど使われていません。
+  - **BSD と GNU/Hurd:** サンドボックスがないため、アドオンは実行されません。
+- **Android のアドオン:** CloudStream プラグインは、権限もネットワークもない分離プロセスで実行されます（接続はアプリが行います）。
+  Kodi アドオンは強化されていますが、アカウントを含め CosmiStream がアクセスできるものすべてにアクセスできると考えて、
+  信頼できるものだけをインストールしてください。
 - **アドオンの信頼:** CloudStream リポジトリの追加や Kodi ZIP のインストールでは一度だけ確認を求め、プラグインは
   HTTPS でのみダウンロードされ、インストールした各 `.cs3` は SHA-256 で固定され、読み込み前に検証されます。Kodi
   アドオンの依存関係は、インストール前に承認のために一覧表示されます。
@@ -967,8 +978,8 @@ CodeFloe の Actions がワークフローを拾った場合はジョブ自体�
 |---|---|
 | Android と Android TV の APK | core のユニットテスト（`:core:jvmTest`）、R8 を使ったリリースビルド |
 | GNU/Linux の AppImage と Flatpak | core のユニットテスト、ビルド |
-| Windows の `.msi` と `.zip` | ビルドのみ（起動チェックはまだなし） |
-| macOS の `.dmg`、Apple Silicon と Intel | `.dmg` のアプリが起動し、クラッシュレポートなしで 45 秒間動作し続けることをスクリーンショット付きで確認（Apple Silicon 版ではプロファイル画面、macOS のメニューバーのメニュー、テーマ対応のタイトルバーを表示）。同梱の libtorrent4j ライブラリが読み込まれ、torrent セッションが 15 秒間動作すること。ランチャーと Java ランタイムが `.dmg` の CPU 向けであること |
+| Windows の `.msi` と `.zip` | ビルドのみ（起動チェックはまだなし）、プラグインのサンドボックス自己テスト |
+| macOS の `.dmg`、Apple Silicon と Intel | `.dmg` のアプリが起動し、クラッシュレポートなしで 45 秒間動作し続けることをスクリーンショット付きで確認（Apple Silicon 版ではプロファイル画面、macOS のメニューバーのメニュー、テーマ対応のタイトルバーを表示）。同梱の libtorrent4j ライブラリが読み込まれ、torrent セッションが 15 秒間動作すること。ランチャーと Java ランタイムが `.dmg` の CPU 向けであること、プラグインのサンドボックス自己テスト |
 | Intel macOS 用 libtorrent4j ライブラリ | libtorrent4j の v2.1.0-35 のソースからビルド。エクスポートされた JNI 関数を上流のものと比較、ネイティブと Java のスモークテスト、システムライブラリのみにリンク |
 | Samsung Tizen / LG webOS アプリ | JavaScript のチェック |
 | セルフホスト型通知サーバー | ユニットテスト |

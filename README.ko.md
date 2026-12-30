@@ -201,7 +201,7 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
   메뉴(**파일**, **이동**, **보기**, **도움말**)는 데스크톱의 전역 메뉴에 표시됩니다: X11과 Wayland의 Plasma
   패널, Unity 스타일 패널, macOS 메뉴 막대.
 - **개인정보 보호와 보안 강화:** 광고, 분석, 원격 측정, 계정이 없습니다. 모든 데이터는 기기에 저장됩니다.
-  GNU/Linux에서는 CloudStream 및 Kodi 애드온이 홈 폴더에 접근할 수 없는 샌드박스에서 실행되며, 데스크톱
+  데스크톱(GNU/Linux, Windows, macOS)에서는 CloudStream 및 Kodi 애드온이 홈 폴더에 접근할 수 없는 샌드박스에서 실행되며, 데스크톱
   업데이트는 릴리스 서명이 검증된 경우에만 설치됩니다([보안](#보안) 참조).
 
 ## 변경 기록
@@ -271,9 +271,10 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
 - AppImage에는 **Java 17 이상**이 필요합니다(Flatpak은 자체 런타임을 포함합니다).
 - 재생에는 **mpv**가 필요합니다(`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC**는
   자동 대체 플레이어나 선택한 플레이어로 사용할 수 있습니다.
-- CloudStream 및 Kodi 애드온을 샌드박스에서 실행하려면 **bubblewrap**(`bwrap`, AppImage에 권장)이 필요합니다. 대부분의
-  배포판은 Flatpak과 함께 이미 이를 제공하며, Flatpak 빌드는 대신 자체 하위 샌드박스를 사용합니다. 없더라도
-  애드온은 작동하지만 샌드박스 없이 실행되며, 앱이 한 번 알려 줍니다.
+- CloudStream 및 Kodi 애드온에 필요한 **bubblewrap**(`bwrap`, 애드온은 샌드박스에서만 실행되므로 AppImage에는 필수). 대부분의
+  배포판은 Flatpak과 함께 이미 이를 제공하며, Flatpak 빌드는 대신 자체 하위 샌드박스를 사용합니다. bubblewrap이 없거나
+  샌드박스를 만들 수 없으면(Ubuntu는 AppArmor로 비특권 사용자 네임스페이스를 제한합니다) 애드온은 실행되지 않으며, 앱이 이유를
+  알려 줍니다.
 - 데스크톱에서 Kodi 애드온을 쓰려면 **Python 3**(`/usr/bin/python3`)가 필요합니다.
 - **X11**과 **Wayland**(네이티브 Wayland 및 XWayland) 모두에서 작동합니다:
   - **CosmiStream 내부(X11 / XWayland):** mpv를 CosmiStream 창 안에 직접 임베드합니다.
@@ -302,7 +303,7 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 최고 화질을 원하면 `ffmpeg.exe`를 `PATH`에 두세요. 번들된 것보다 새로운 yt-dlp가 필요하면 설정 → YouTube → *내 사본 설치*로
 `yt-dlp.exe`를 받을 수 있습니다. 설정은 `%APPDATA%\CosmiStream`에, 캐시는
 `%LOCALAPPDATA%\cosmistream`에 저장됩니다. Windows에서는 VLC 엔진을 사용할 수 없으므로(Windows의 VLC 원격 제어에는 로컬
-소켓이 없음) 항상 mpv가 사용됩니다. Windows에서는 애드온을 샌드박스에서 실행하지 않습니다.
+소켓이 없음) 항상 mpv가 사용됩니다. 애드온은 Windows AppContainer에서 실행됩니다([보안](#보안) 참조).
 
 ### macOS (실험적)
 
@@ -852,10 +853,20 @@ UPnP / NAT-PMP 라우터 포트 매핑은 직접 켜지 않는 한 꺼져 있습
 
 ## 보안
 
-- **애드온 샌드박스(GNU/Linux):** CloudStream `.cs3` 플러그인은 별도의 워커 프로세스에서, Kodi 애드온은
-  별도의 Python 프로세스에서 실행됩니다. **bubblewrap**(AppImage) 또는 `flatpak-spawn --sandbox`(Flatpak)를 쓰면
-  네트워크에는 접근할 수 있지만 홈 폴더, CosmiStream의 토큰, D-Bus에는 접근할 수 없습니다. 설정 → 애드온 → **플러그인
-  샌드박스**에서 현재 모드를 확인할 수 있습니다. 플러그인이 반환하는 모든 것(스트림 URL, 헤더, 자막)은 검증됩니다.
+- **애드온 샌드박스:** 데스크톱에서 CloudStream `.cs3` 플러그인은 앱 밖에서 저장소마다 하나의 워커 프로세스(동시에 최대 4개)로,
+  Kodi 애드온은 각각 별도의 Python 프로세스로 실행됩니다. 인터넷에는 접근할 수 있으며, 반환하는 모든 것(스트림 URL, 헤더, 자막)은
+  검증됩니다. 작동하는 샌드박스가 없으면 실행되지 않습니다. 설정 → 애드온 → **플러그인 샌드박스**에서 현재 모드를 확인할 수
+  있습니다.
+  - **GNU/Linux:** **bubblewrap**이 홈 폴더, CosmiStream의 토큰, D-Bus, 디스플레이를 숨기고, x86_64와 ARM64에서는 seccomp 필터가
+    Unix 소켓도 차단합니다. 변환된 플러그인 코드는 플러그인에게 읽기 전용입니다.
+  - **Flatpak:** 같은 seccomp 필터를 쓰는 `flatpak-spawn --sandbox` 하위 샌드박스.
+  - **Windows:** AppContainer(인터넷만 가능, 파일 접근 불가)와 프로세스 수 및 메모리를 제한하는 작업 개체(job object).
+  - **macOS:** 파일, 키체인, CosmiStream의 토큰에 접근할 수 없는 `sandbox-exec` 프로필.
+  - CI는 Windows와 macOS에서 앱의 샌드박스 자체 테스트를 실행합니다. 이 두 샌드박스는 그 밖에는 거의 사용되지 않았습니다.
+  - **BSD 및 GNU/Hurd:** 샌드박스가 없으므로 애드온은 실행되지 않습니다.
+- **Android의 애드온:** CloudStream 플러그인은 권한도 네트워크도 없는 격리된 프로세스에서 실행됩니다(연결은 앱이 대신합니다). Kodi
+  애드온은 보안이 강화되어 있지만, 계정을 포함해 CosmiStream이 접근할 수 있는 모든 것에 접근할 수 있다고 생각하고 신뢰하는 것만
+  설치하세요.
 - **애드온 신뢰:** CloudStream 저장소를 추가하거나 Kodi ZIP을 설치할 때 한 번 확인을 요청하고, 플러그인은
   HTTPS로만 다운로드되며, 설치된 각 `.cs3`는 SHA-256으로 고정되어 불러오기 전에 확인됩니다. Kodi
   애드온 의존성은 설치하기 전에 승인을 받도록 나열됩니다.
@@ -970,8 +981,8 @@ GitHub Release를 가리키는 Forgejo 외부 릴리스 에셋으로 연결합�
 |---|---|
 | Android 및 Android TV APK | core 단위 테스트(`:core:jvmTest`), R8 릴리스 빌드 |
 | GNU/Linux AppImage 및 Flatpak | core 단위 테스트, 빌드 |
-| Windows `.msi` 및 `.zip` | 빌드만(아직 시작 확인 없음) |
-| macOS `.dmg`, Apple Silicon 및 Intel | `.dmg`의 앱이 시작되어 크래시 보고서 없이 45초 동안 계속 실행되는지 스크린샷과 함께 확인(Apple Silicon 쪽은 프로필 화면, macOS 메뉴 막대의 메뉴, 테마 제목 표시줄이 보임), 번들된 libtorrent4j 라이브러리가 로드되고 토렌트 세션이 15초 동안 실행되는지 확인, 실행기와 Java 런타임이 `.dmg`의 CPU용인지 확인 |
+| Windows `.msi` 및 `.zip` | 빌드만(아직 시작 확인 없음); 플러그인 샌드박스 자체 테스트 |
+| macOS `.dmg`, Apple Silicon 및 Intel | `.dmg`의 앱이 시작되어 크래시 보고서 없이 45초 동안 계속 실행되는지 스크린샷과 함께 확인(Apple Silicon 쪽은 프로필 화면, macOS 메뉴 막대의 메뉴, 테마 제목 표시줄이 보임), 번들된 libtorrent4j 라이브러리가 로드되고 토렌트 세션이 15초 동안 실행되는지 확인, 실행기와 Java 런타임이 `.dmg`의 CPU용인지 확인; 플러그인 샌드박스 자체 테스트 |
 | Intel macOS libtorrent4j 라이브러리 | libtorrent4j v2.1.0-35 소스로 빌드, 내보낸 JNI 함수를 업스트림과 비교, 네이티브 및 Java 스모크 테스트, 시스템 라이브러리에만 링크 |
 | Samsung Tizen / LG webOS 앱 | JavaScript 검사 |
 | 자체 호스팅 알림 서버 | 단위 테스트 |

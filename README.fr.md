@@ -201,7 +201,7 @@ Android TV comme sur PC, et Regarder ensemble, sans publicité, sans statistique
   aux couleurs du thème avec les boutons natifs (feux tricolores). Les menus (**Fichier**, **Aller**, **Affichage**, **Aide**) dans le menu global du bureau : le
   panneau de Plasma sous X11 et Wayland, les panneaux de style Unity et la barre des menus de macOS.
 - **Privé et renforcé :** pas de publicité, pas de statistiques, pas de télémétrie, pas de compte. Tout est stocké sur votre appareil.
-  Sous GNU/Linux, les extensions CloudStream et Kodi s'exécutent dans un bac à sable sans accès à votre dossier personnel, et les mises à jour
+  Sur ordinateur (GNU/Linux, Windows, macOS), les extensions CloudStream et Kodi s'exécutent dans un bac à sable sans accès à votre dossier personnel, et les mises à jour
   de l'application de bureau ne sont installées que si leur signature de publication est valide (voir [Sécurité](#sécurité)).
 
 ## Journal des modifications
@@ -285,9 +285,10 @@ d'installer une mise à jour, avec les notes de chaque version depuis la vôtre 
 - **Java 17 ou plus récent** pour l'AppImage (le Flatpak embarque son propre environnement d'exécution).
 - **mpv** pour la lecture (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** sert de
   solution de repli automatique ou de lecteur choisi.
-- **bubblewrap** (`bwrap`, recommandé pour l'AppImage) pour que les extensions CloudStream et Kodi s'exécutent dans un bac à sable. La plupart
-  des distributions le fournissent déjà avec Flatpak ; la version Flatpak utilise à la place son propre sous-bac à sable. Sans lui,
-  les extensions fonctionnent toujours, mais hors bac à sable, et l'application vous en avertit une fois.
+- **bubblewrap** (`bwrap` ; l'AppImage en a besoin pour les extensions CloudStream et Kodi, qui ne s'exécutent que dans un
+  bac à sable). La plupart des distributions le fournissent déjà avec Flatpak ; la version Flatpak utilise à la place son
+  propre sous-bac à sable. S'il est absent ou ne peut pas créer de bac à sable (Ubuntu restreint avec AppArmor les
+  espaces de noms utilisateur non privilégiés), les extensions ne s'exécutent pas et l'application vous dit pourquoi.
 - **Python 3** (`/usr/bin/python3`) pour les extensions Kodi sur ordinateur.
 - Fonctionne sous **X11** comme sous **Wayland** (Wayland natif et XWayland) :
   - **Dans CosmiStream (X11 / XWayland) :** intègre mpv directement dans la fenêtre de CosmiStream.
@@ -316,7 +317,8 @@ où vous voulez et lancez `CosmiStream.exe` (les mises à jour remplacent le dos
 `ffmpeg.exe` dans le `PATH` pour obtenir la meilleure qualité. Paramètres → YouTube → *Installer ma propre copie* récupère `yt-dlp.exe` si vous
 voulez une version de yt-dlp plus récente que celle fournie. Les paramètres se trouvent dans `%APPDATA%\CosmiStream`, les caches dans
 `%LOCALAPPDATA%\cosmistream`. Le moteur VLC n'est pas disponible sous Windows (la télécommande de VLC n'y dispose d'aucun socket
-local), mpv est donc toujours utilisé. Windows n'exécute pas les extensions dans un bac à sable.
+local), mpv est donc toujours utilisé. Les extensions s'exécutent
+dans un AppContainer Windows (voir [Sécurité](#sécurité)).
 
 ### macOS (expérimental)
 
@@ -866,10 +868,22 @@ la redirection de ports du routeur UPnP / NAT-PMP est désactivée sauf si vous 
 
 ## Sécurité
 
-- **Bac à sable des extensions (GNU/Linux) :** les plugins CloudStream `.cs3` s'exécutent dans un processus de travail séparé et les extensions Kodi dans
-  un processus Python séparé. Avec **bubblewrap** (AppImage) ou `flatpak-spawn --sandbox` (Flatpak), ils ont accès au
-  réseau, mais pas à votre dossier personnel, aux jetons de CosmiStream ni à D-Bus. Paramètres → Extensions → **Bac à sable des
-  plugins** indique le mode actif. Tout ce qu'ils renvoient (URL de flux, en-têtes, sous-titres) est validé.
+- **Bac à sable des extensions :** sur ordinateur, les plugins CloudStream `.cs3` s'exécutent hors de l'application, dans un
+  processus de travail par dépôt (quatre au plus à la fois), et chaque extension Kodi dans son propre processus Python.
+  Ils gardent l'accès à Internet ; tout ce qu'ils renvoient (URL de flux, en-têtes, sous-titres) est validé. Sans bac à
+  sable fonctionnel, ils ne s'exécutent pas. Paramètres → Extensions → **Bac à sable des plugins** indique le mode actif.
+  - **GNU/Linux :** **bubblewrap** masque votre dossier personnel, les jetons de CosmiStream, D-Bus et l'affichage ; sur
+    x86_64 et ARM64, un filtre seccomp bloque en plus les sockets Unix. Les plugins ne peuvent que lire le code converti.
+  - **Flatpak :** un sous-bac à sable `flatpak-spawn --sandbox` avec le même filtre seccomp.
+  - **Windows :** un AppContainer (Internet seulement, aucun accès à vos fichiers) et un objet de travail (job object)
+    qui limite les processus et la mémoire.
+  - **macOS :** un profil `sandbox-exec` sans accès à vos fichiers, au trousseau ni aux jetons de CosmiStream.
+  - La CI lance l'autotest du bac à sable de l'application sous Windows et macOS ; au-delà, ces deux bacs à sable ont peu
+    servi.
+  - **BSD et GNU/Hurd :** il n'y a pas de bac à sable, les extensions ne s'exécutent donc pas.
+- **Extensions sous Android :** les plugins CloudStream s'exécutent dans un processus isolé, sans autorisations ni réseau
+  (l'application se connecte pour eux). Les extensions Kodi sont renforcées, mais considérez qu'elles peuvent atteindre
+  tout ce qu'atteint CosmiStream, vos comptes compris : n'installez que celles en qui vous avez confiance.
 - **Confiance envers les extensions :** l'ajout d'un dépôt CloudStream ou l'installation d'un ZIP Kodi demande une confirmation une fois, les plugins
   ne sont téléchargés qu'en HTTPS, et chaque `.cs3` installé est épinglé par son SHA-256 et vérifié avant son chargement. Les dépendances des extensions
   Kodi sont listées pour approbation avant leur installation.
@@ -983,8 +997,8 @@ Ce qui est vérifié, et comment, à la version 0.7. « Expérimental » dans
 |---|---|
 | APK Android et Android TV | tests unitaires du cœur (`:core:jvmTest`), compilation de version avec R8 |
 | AppImage et Flatpak GNU/Linux | tests unitaires du cœur, compilation |
-| Windows `.msi` et `.zip` | compilation uniquement (pas encore de vérification du démarrage) |
-| macOS `.dmg`, Apple Silicon et Intel | l'application du `.dmg` démarre et tourne pendant 45 s sans rapport de plantage, avec une capture d'écran (celle d'Apple Silicon montre l'écran des profils, les menus dans la barre des menus de macOS et la barre de titre aux couleurs du thème) ; la bibliothèque libtorrent4j fournie se charge et une session torrent tourne pendant 15 s ; on vérifie que le lanceur et l'environnement Java correspondent au processeur du `.dmg` |
+| Windows `.msi` et `.zip` | compilation uniquement (pas encore de vérification du démarrage); autotest du bac à sable des plugins |
+| macOS `.dmg`, Apple Silicon et Intel | l'application du `.dmg` démarre et tourne pendant 45 s sans rapport de plantage, avec une capture d'écran (celle d'Apple Silicon montre l'écran des profils, les menus dans la barre des menus de macOS et la barre de titre aux couleurs du thème) ; la bibliothèque libtorrent4j fournie se charge et une session torrent tourne pendant 15 s ; on vérifie que le lanceur et l'environnement Java correspondent au processeur du `.dmg`; autotest du bac à sable des plugins |
 | Bibliothèque libtorrent4j pour macOS Intel | compilée à partir des sources v2.1.0-35 de libtorrent4j ; fonctions JNI exportées comparées à celles de l'amont, tests de fumée natifs et Java, liée uniquement aux bibliothèques du système |
 | Application Samsung Tizen / LG webOS | vérification JavaScript |
 | Notificateur auto-hébergé | tests unitaires |

@@ -349,7 +349,7 @@ final class KodiRuntime {
         ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
 
         pb.redirectErrorStream(true);
-        Process proc = pb.start();
+        Process proc = PluginSandbox.start(pb); // may stay on as the video's local proxy
         ByteArrayOutputStream logBuf = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> {
           try (InputStream in = proc.getInputStream()) {

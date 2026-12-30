@@ -201,7 +201,7 @@ tanto no Android TV quanto no PC, e Assistir juntos, sem anúncios, analytics, c
   com o tema e os semáforos nativos. Menus (**Arquivo**, **Ir**, **Visualização**, **Ajuda**) no menu global do desktop: o painel
   do Plasma no X11 e no Wayland, painéis no estilo Unity e a barra de menus do macOS.
 - **Privado e reforçado:** sem anúncios, sem analytics, sem telemetria, sem conta. Tudo fica armazenado no seu dispositivo.
-  No GNU/Linux, as extensões do CloudStream e do Kodi rodam em uma sandbox sem acesso à sua pasta pessoal, e as atualizações
+  No desktop (GNU/Linux, Windows, macOS), as extensões do CloudStream e do Kodi rodam em uma sandbox sem acesso à sua pasta pessoal, e as atualizações
   do desktop só são instaladas quando a assinatura do lançamento é verificada (veja [Segurança](#segurança)).
 
 ## Registo de alterações
@@ -282,9 +282,10 @@ atualização, com as notas de cada versão desde a sua (no máximo, as 10 últi
 - **Java 17 ou mais recente** para o AppImage (o Flatpak traz seu próprio runtime).
 - **mpv** para a reprodução (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). O **VLC** funciona como
   alternativa automática ou como reprodutor escolhido.
-- **bubblewrap** (`bwrap`, recomendado para o AppImage) para que as extensões do CloudStream e do Kodi rodem em sandbox. A maioria
-  das distribuições já o inclui junto com o Flatpak; o build Flatpak usa sua própria sub-sandbox. Sem ele,
-  as extensões continuam funcionando, mas rodam sem sandbox, e o app avisa você uma vez.
+- **bubblewrap** (`bwrap`; o AppImage precisa dele para as extensões do CloudStream e do Kodi, que só rodam em sandbox).
+  A maioria das distribuições já o inclui junto com o Flatpak; o build Flatpak usa sua própria sub-sandbox. Se ele faltar
+  ou não conseguir criar uma sandbox (o Ubuntu restringe com AppArmor os namespaces de usuário sem privilégios), as
+  extensões não rodam e o app diz o motivo.
 - **Python 3** (`/usr/bin/python3`) para extensões do Kodi no desktop.
 - Funciona tanto no **X11** quanto no **Wayland** (Wayland nativo e XWayland):
   - **Dentro do CosmiStream (X11 / XWayland):** embute o mpv diretamente na janela do CosmiStream.
@@ -313,7 +314,8 @@ O **ffmpeg** não vem incluído: sem ele, os downloads do YouTube usam formatos 
 o `ffmpeg.exe` no `PATH` para obter a melhor qualidade. Configurações → YouTube → *Instalar cópia própria* baixa o `yt-dlp.exe` se você
 quiser um yt-dlp mais recente que o incluído. As configurações ficam em `%APPDATA%\CosmiStream`, os caches em
 `%LOCALAPPDATA%\cosmistream`. O motor VLC não está disponível no Windows (o controle remoto do VLC lá não tem socket
-local), então o mpv é sempre usado. O Windows não executa as extensões em sandbox.
+local), então o mpv é sempre usado. As extensões rodam em um
+AppContainer do Windows (veja [Segurança](#segurança)).
 
 ### macOS (experimental)
 
@@ -863,10 +865,22 @@ mapeamento de portas do roteador via UPnP / NAT-PMP fica desligado a menos que v
 
 ## Segurança
 
-- **Sandbox de extensões (GNU/Linux):** os plugins `.cs3` do CloudStream rodam em um processo worker separado, e as extensões do Kodi em
-  um processo Python separado. Com o **bubblewrap** (AppImage) ou `flatpak-spawn --sandbox` (Flatpak), eles têm acesso à
-  rede, mas não à sua pasta pessoal, aos tokens do CosmiStream nem ao D-Bus. Configurações → Extensões → **Sandbox de
-  plugins** mostra o modo ativo. Tudo o que eles retornam (URLs de streams, cabeçalhos, legendas) é validado.
+- **Sandbox de extensões:** no desktop, os plugins `.cs3` do CloudStream rodam fora do app, em um processo worker por
+  repositório (no máximo quatro ao mesmo tempo), e cada extensão do Kodi em seu próprio processo Python. Eles mantêm o
+  acesso à internet; tudo o que retornam (URLs de streams, cabeçalhos, legendas) é validado. Sem uma sandbox funcionando,
+  eles não rodam. Configurações → Extensões → **Sandbox de plugins** mostra o modo ativo.
+  - **GNU/Linux:** o **bubblewrap** esconde sua pasta pessoal, os tokens do CosmiStream, o D-Bus e a tela; em x86_64 e
+    ARM64, um filtro seccomp também bloqueia sockets Unix. Os plugins só podem ler o código convertido.
+  - **Flatpak:** uma sub-sandbox `flatpak-spawn --sandbox` com o mesmo filtro seccomp.
+  - **Windows:** um AppContainer (só internet, sem acesso aos seus arquivos) e um job object que limita processos e
+    memória.
+  - **macOS:** um perfil do `sandbox-exec` sem acesso aos seus arquivos, às chaves do sistema (keychain) nem aos tokens
+    do CosmiStream.
+  - A CI roda o autoteste de sandbox do app no Windows e no macOS; fora isso, essas duas sandboxes foram pouco usadas.
+  - **BSD e GNU/Hurd:** não há sandbox, então as extensões não rodam.
+- **Extensões no Android:** os plugins do CloudStream rodam em um processo isolado, sem permissões nem rede (o app conecta
+  por eles). As extensões do Kodi são reforçadas, mas considere que elas podem alcançar tudo o que o CosmiStream alcança,
+  inclusive suas contas: instale só as de sua confiança.
 - **Confiança nas extensões:** adicionar um repositório do CloudStream ou instalar um ZIP do Kodi pede confirmação uma vez, os plugins
   só são baixados via HTTPS, e cada `.cs3` instalado é fixado por SHA-256 e verificado antes de carregar. As dependências das
   extensões do Kodi são listadas para aprovação antes de serem instaladas.
@@ -981,8 +995,8 @@ O que é verificado, e como, na versão 0.7. "Experimental" em
 |---|---|
 | APKs para Android e Android TV | testes unitários do core (`:core:jvmTest`), build de release com R8 |
 | AppImage e Flatpak para GNU/Linux | testes unitários do core, build |
-| Windows `.msi` e `.zip` | só o build (ainda sem verificação de inicialização) |
-| macOS `.dmg`, Apple Silicon e Intel | o app do `.dmg` inicia e continua rodando por 45 s sem relatório de falha, com uma captura de tela (a de Apple Silicon mostra a tela de perfis, os menus na barra de menus do macOS e a barra de título com o tema); a biblioteca libtorrent4j incluída carrega e uma sessão de torrent roda por 15 s; verifica-se que o inicializador e o runtime Java correspondem à CPU do `.dmg` |
+| Windows `.msi` e `.zip` | só o build (ainda sem verificação de inicialização); autoteste da sandbox de plugins |
+| macOS `.dmg`, Apple Silicon e Intel | o app do `.dmg` inicia e continua rodando por 45 s sem relatório de falha, com uma captura de tela (a de Apple Silicon mostra a tela de perfis, os menus na barra de menus do macOS e a barra de título com o tema); a biblioteca libtorrent4j incluída carrega e uma sessão de torrent roda por 15 s; verifica-se que o inicializador e o runtime Java correspondem à CPU do `.dmg`; autoteste da sandbox de plugins |
 | Biblioteca libtorrent4j para macOS Intel | compilada a partir do código-fonte v2.1.0-35 do libtorrent4j; funções JNI exportadas comparadas com as do upstream, testes de fumaça nativos e em Java, vinculada apenas a bibliotecas do sistema |
 | App Samsung Tizen / LG webOS | verificação do JavaScript |
 | Notificador auto-hospedado | testes unitários |

@@ -207,7 +207,7 @@ Werbung, Analysen, Konten oder Google-Dienste.
   (**Datei**, **Gehe zu**, **Ansicht**, **Hilfe**) im globalen Menü des Desktops: in Plasmas Leiste unter X11 und
   Wayland, in Leisten im Unity-Stil und in der macOS-Menüleiste.
 - **Privat und gehärtet:** keine Werbung, keine Analysen, keine Telemetrie, kein Konto. Alles wird auf deinem Gerät
-  gespeichert. Unter GNU/Linux laufen CloudStream- und Kodi-Add-ons in einer Sandbox ohne Zugriff auf deinen
+  gespeichert. Am Desktop (GNU/Linux, Windows, macOS) laufen CloudStream- und Kodi-Add-ons in einer Sandbox ohne Zugriff auf deinen
   Home-Ordner, und Desktop-Updates werden nur installiert, wenn ihre Release-Signatur gültig ist (siehe
   [Sicherheit](#sicherheit)).
 
@@ -291,10 +291,10 @@ Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchsten
 - **Java 17 oder neuer** für das AppImage (das Flatpak bringt seine eigene Laufzeit mit).
 - **mpv** für die Wiedergabe (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC**
   funktioniert als automatische Ausweichlösung oder als gewählter Player.
-- **bubblewrap** (`bwrap`, für das AppImage empfohlen), damit CloudStream- und Kodi-Add-ons in einer Sandbox laufen.
+- **bubblewrap** (`bwrap`; das AppImage braucht es für CloudStream- und Kodi-Add-ons, die nur in einer Sandbox laufen).
   Die meisten Distributionen liefern es bereits mit Flatpak aus; der Flatpak-Build nutzt stattdessen seine eigene
-  Unter-Sandbox. Ohne bubblewrap funktionieren Add-ons weiterhin, laufen aber ohne Sandbox, und die App weist dich
-  einmal darauf hin.
+  Unter-Sandbox. Fehlt es oder kann es keine Sandbox anlegen (Ubuntu beschränkt unprivilegierte User-Namespaces mit
+  AppArmor), laufen Add-ons nicht, und die App nennt den Grund.
 - **Python 3** (`/usr/bin/python3`) für Kodi-Add-ons auf dem Desktop.
 - Funktioniert sowohl unter **X11** als auch unter **Wayland** (natives Wayland und XWayland):
   - **In CosmiStream (X11 / XWayland):** bettet mpv direkt in das CosmiStream-Fenster ein.
@@ -326,7 +326,8 @@ ist nicht betroffen); lege `ffmpeg.exe` in den `PATH`, um die beste Qualität zu
 *Eigene Kopie installieren* lädt `yt-dlp.exe` herunter, falls du ein neueres yt-dlp als das mitgelieferte möchtest.
 Die Einstellungen liegen in `%APPDATA%\CosmiStream`, Caches in
 `%LOCALAPPDATA%\cosmistream`. Die VLC-Engine ist unter Windows nicht verfügbar (VLCs Fernsteuerung hat dort keinen
-lokalen Socket), daher wird immer mpv verwendet. Unter Windows laufen Add-ons nicht in einer Sandbox.
+lokalen Socket), daher wird immer mpv verwendet. Add-ons laufen in einem
+Windows-AppContainer (siehe [Sicherheit](#sicherheit)).
 
 ### macOS (experimentell)
 
@@ -941,11 +942,24 @@ einschaltest (Einstellungen → Streaming → Router-Ports öffnen).
 
 ## Sicherheit
 
-- **Add-on-Sandbox (GNU/Linux):** CloudStream-`.cs3`-Plugins laufen in einem separaten Worker-Prozess und Kodi-Add-ons
-  in einem separaten Python-Prozess. Mit **bubblewrap** (AppImage) oder `flatpak-spawn --sandbox` (Flatpak) erhalten
-  sie Netzwerkzugriff, aber keinen Zugriff auf deinen Home-Ordner, die Tokens von CosmiStream oder D-Bus.
-  Einstellungen → Add-ons → **Plugin-Sandbox** zeigt den aktiven Modus. Alles, was sie zurückgeben (Stream-URLs,
-  Header, Untertitel), wird validiert.
+- **Add-on-Sandbox:** Am Desktop laufen CloudStream-`.cs3`-Plugins außerhalb der App, in einem Worker-Prozess pro
+  Repository (höchstens vier gleichzeitig), und Kodi-Add-ons jeweils in einem eigenen Python-Prozess. Sie behalten den
+  Internetzugang; alles, was sie zurückgeben (Stream-URLs, Header, Untertitel), wird validiert. Ohne funktionierende
+  Sandbox laufen sie nicht. Einstellungen → Add-ons → **Plugin-Sandbox** zeigt den aktiven Modus.
+  - **GNU/Linux:** **bubblewrap** verbirgt deinen Home-Ordner, die Tokens von CosmiStream, D-Bus und das Display; auf
+    x86_64 und ARM64 sperrt zusätzlich ein seccomp-Filter Unix-Sockets. Umgewandelten Plugin-Code können die Plugins nur
+    lesen.
+  - **Flatpak:** eine `flatpak-spawn --sandbox`-Unter-Sandbox mit demselben seccomp-Filter.
+  - **Windows:** ein AppContainer (nur Internet, kein Zugriff auf deine Dateien) und ein Job-Objekt, das Prozesse und
+    Speicher begrenzt.
+  - **macOS:** ein `sandbox-exec`-Profil ohne Zugriff auf deine Dateien, den Schlüsselbund oder die Tokens von
+    CosmiStream.
+  - Die CI führt den Sandbox-Selbsttest der App unter Windows und macOS aus; darüber hinaus wurden diese beiden
+    Sandboxes wenig benutzt.
+  - **BSD und GNU/Hurd:** Es gibt keine Sandbox, daher laufen Add-ons nicht.
+- **Add-ons unter Android:** CloudStream-Plugins laufen in einem isolierten Prozess ohne Berechtigungen und ohne
+  Netzwerk (die App verbindet für sie). Kodi-Add-ons sind gehärtet, aber geh davon aus, dass sie alles erreichen können,
+  was CosmiStream erreicht, deine Konten eingeschlossen: Installiere nur, was du für vertrauenswürdig hältst.
 - **Vertrauen in Add-ons:** Das Hinzufügen eines CloudStream-Repositorys oder die Installation eines Kodi-ZIPs fragt
   einmal nach Bestätigung, Plugins werden nur über HTTPS heruntergeladen, und jedes installierte `.cs3` wird per
   SHA-256 festgeschrieben und vor dem Laden geprüft. Abhängigkeiten von Kodi-Add-ons werden vor ihrer Installation zur
@@ -1073,8 +1087,8 @@ Geräten bisher wenig genutzt wurde.
 |---|---|
 | Android- und Android-TV-APKs | Core-Unit-Tests (`:core:jvmTest`), Release-Build mit R8 |
 | GNU/Linux-AppImage und Flatpak | Core-Unit-Tests, Build |
-| Windows `.msi` und `.zip` | nur Build (noch keine Startprüfung) |
-| macOS `.dmg`, Apple Silicon und Intel | die App aus der `.dmg` startet und läuft 45 s lang ohne Absturzbericht, mit einem Bildschirmfoto (das von Apple Silicon zeigt den Profilbildschirm, die Menüs in der macOS-Menüleiste und die gestaltete Titelleiste); die mitgelieferte libtorrent4j-Bibliothek lädt, und eine Torrent-Sitzung läuft 15 s lang; Starter und Java-Laufzeit werden darauf geprüft, dass sie zum Prozessor der `.dmg` passen |
+| Windows `.msi` und `.zip` | nur Build (noch keine Startprüfung); Selbsttest der Plugin-Sandbox |
+| macOS `.dmg`, Apple Silicon und Intel | die App aus der `.dmg` startet und läuft 45 s lang ohne Absturzbericht, mit einem Bildschirmfoto (das von Apple Silicon zeigt den Profilbildschirm, die Menüs in der macOS-Menüleiste und die gestaltete Titelleiste); die mitgelieferte libtorrent4j-Bibliothek lädt, und eine Torrent-Sitzung läuft 15 s lang; Starter und Java-Laufzeit werden darauf geprüft, dass sie zum Prozessor der `.dmg` passen; Selbsttest der Plugin-Sandbox |
 | libtorrent4j-Bibliothek für Intel-macOS | gebaut aus den Quellen von libtorrent4j v2.1.0-35; exportierte JNI-Funktionen mit denen von upstream verglichen, native und Java-Smoke-Tests, nur gegen Systembibliotheken gelinkt |
 | Samsung-Tizen- / LG-webOS-App | JavaScript-Prüfung |
 | Selbst gehosteter Benachrichtigungsdienst | Unit-Tests |

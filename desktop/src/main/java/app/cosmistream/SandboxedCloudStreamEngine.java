@@ -78,6 +78,11 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
       });
   private volatile long lastCallNs;
 
+  // Each worker is a JVM of its own (about 100 MB): a user with many sources must not get one for each at once.
+  static final int MAX_WORKERS = 4;
+  private static final Set<SandboxedCloudStreamEngine> slots = new java.util.HashSet<>(); // may have a worker
+  private int users; // calls holding the slot; guarded by slots
+
   private final Object procLock = new Object();
   private volatile Worker worker;
   private boolean startedWithSni;
@@ -295,8 +300,11 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     long id = ids.incrementAndGet();
     req.put("id", id);
     Call c = new Call(log);
-    calls.put(id, c);
+    boolean slot = false;
     try {
+      takeSlot();
+      slot = true;
+      calls.put(id, c); // only now: a queued search must not count as running
       byte[] line = (Json.write(req) + "\n").getBytes(StandardCharsets.UTF_8);
       synchronized (procLock) {
         Worker w = ensureRunning();
@@ -327,8 +335,51 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     } finally {
       calls.remove(id);
       lastCallNs = System.nanoTime();
+      if (slot) {
+        synchronized (slots) {
+          users--;
+          slots.notifyAll();
+        }
+      }
       IDLE.schedule(this::stopIfIdle, IDLE_STOP_MS + 100, TimeUnit.MILLISECONDS);
     }
+  }
+
+  /**
+   * Waits until this engine may have a worker. When all places are taken, the worker idle the longest is stopped;
+   * when all are busy, the search queues. Lock order: slots, then an engine's procLock.
+   */
+  private void takeSlot() throws IOException {
+    synchronized (slots) {
+      while (!slots.contains(this) && slots.size() >= MAX_WORKERS) {
+        SandboxedCloudStreamEngine oldest = null;
+        for (SandboxedCloudStreamEngine e : slots) {
+          if (e.users == 0 && (oldest == null || e.lastCallNs - oldest.lastCallNs < 0)) oldest = e;
+        }
+        if (oldest != null) {
+          oldest.stop(); // waits for the process to end
+          continue;
+        }
+        try {
+          slots.wait();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException("Interrupted");
+        }
+      }
+      slots.add(this);
+      users++;
+    }
+  }
+
+  /** Stops the idle worker and frees its place. Caller holds {@code slots}. */
+  private void stop() {
+    synchronized (procLock) {
+      killLocked();
+      worker = null;
+    }
+    slots.remove(this);
+    slots.notifyAll();
   }
 
   /**
@@ -336,10 +387,8 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
    * calculation kept its CPU core busy, and the worker its memory, until the app closed. The next search starts anew.
    */
   private void stopIfIdle() {
-    synchronized (procLock) {
-      if (worker == null || !calls.isEmpty() || System.nanoTime() - lastCallNs < IDLE_STOP_MS * 1_000_000) return;
-      killLocked();
-      worker = null;
+    synchronized (slots) {
+      if (users == 0 && slots.contains(this) && System.nanoTime() - lastCallNs >= IDLE_STOP_MS * 1_000_000) stop();
     }
   }
 
@@ -366,7 +415,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     boolean sni = SniBypass.enabled();
     List<String> cmd = workerCommand(sandboxHome, sni);
     ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
-    Process p = pb.start();
+    Process p = PluginSandbox.start(pb);
     Worker w = new Worker(p);
     worker = w;
     startedWithSni = sni;
@@ -496,13 +545,25 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     if (c != null) {
       Map<String, Object> cm = new LinkedHashMap<>();
       cm.put("ua", c.userAgent());
-      cm.put("cookies", new LinkedHashMap<String, Object>(c.cookies()));
+      cm.put("cookies", new LinkedHashMap<String, Object>(cloudflareCookies(c.cookies())));
       cm.put("expires", c.expiresAtMs());
       reply.put("clearance", cm);
     } else {
       reply.put("clearance", null);
     }
     w.out.offer((Json.write(reply) + "\n").getBytes(StandardCharsets.UTF_8)); // dropped when it isn't reading
+  }
+
+  /**
+   * Only Cloudflare's own cookies, which any visitor passing the check gets. The app's browser profile and cache are
+   * shared, and a plugin may name any site: that site's other cookies (another source's session) stay here.
+   */
+  static Map<String, String> cloudflareCookies(Map<String, String> all) {
+    Map<String, String> out = new LinkedHashMap<>();
+    all.forEach((k, v) -> {
+      if (k.startsWith("cf_") || k.startsWith("__cf") || k.startsWith("_cf")) out.put(k, v);
+    });
+    return out;
   }
 
   /**

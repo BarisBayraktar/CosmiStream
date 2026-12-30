@@ -11,6 +11,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -828,6 +832,36 @@ final class PluginSandbox {
   }
 
   // ---------- Process control ----------
+
+  private static final ExecutorService SPAWNER = Executors.newSingleThreadExecutor(r -> {
+    Thread t = new Thread(r, "plugin-sandbox-spawn");
+    t.setDaemon(true);
+    return t;
+  });
+
+  /**
+   * Starts a process that outlives the calling thread, from a thread that lives as long as the app. bubblewrap's
+   * {@code --die-with-parent} follows the starting <em>thread</em>: started by a search's own thread, a worker or an
+   * add-on's proxy was killed when that search ended.
+   */
+  static Process start(ProcessBuilder pb) throws IOException {
+    Future<Process> started = SPAWNER.submit(pb::start);
+    boolean interrupted = false;
+    try {
+      while (true) {
+        try {
+          return started.get();
+        } catch (InterruptedException e) {
+          interrupted = true; // wait anyway: a process left behind would have no owner
+        } catch (ExecutionException e) {
+          if (e.getCause() instanceof IOException io) throw io;
+          throw new IOException(e.getCause());
+        }
+      }
+    } finally {
+      if (interrupted) Thread.currentThread().interrupt();
+    }
+  }
 
   /**
    * Stops a sandboxed process: SIGTERM first (flatpak-spawn forwards it to the sub-sandbox; --watch-bus and

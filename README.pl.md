@@ -208,7 +208,7 @@ analityki, kont i usług Google.
   (**Plik**, **Przejdź**, **Widok**, **Pomoc**) w globalnym menu pulpitu: w panelu Plasmy na X11 i Waylandzie,
   w panelach w stylu Unity oraz na pasku menu macOS.
 - **Prywatny i zabezpieczony:** bez reklam, bez analityki, bez telemetrii, bez konta. Wszystko jest przechowywane na
-  Twoim urządzeniu. Na GNU/Linux dodatki CloudStream i Kodi działają w piaskownicy bez dostępu do Twojego katalogu
+  Twoim urządzeniu. Na komputerach (GNU/Linux, Windows, macOS) dodatki CloudStream i Kodi działają w piaskownicy bez dostępu do Twojego katalogu
   domowego, a aktualizacje aplikacji desktopowej są instalowane tylko wtedy, gdy ich podpis wydania przejdzie
   weryfikację (zob. [Bezpieczeństwo](#bezpieczeństwo)).
 
@@ -294,9 +294,10 @@ wszystkich wersji od twojej (najwyżej 10 ostatnich).
 - **Java 17 lub nowsza** dla AppImage (Flatpak zawiera własne środowisko uruchomieniowe).
 - **mpv** do odtwarzania (`sudo pacman -S mpv`, `sudo apt install mpv`, `sudo dnf install mpv`). **VLC** działa jako
   automatyczne rozwiązanie zapasowe lub jako wybrany odtwarzacz.
-- **bubblewrap** (`bwrap`, zalecany dla AppImage), aby dodatki CloudStream i Kodi działały w piaskownicy. Większość
-  dystrybucji dostarcza go już razem z Flatpakiem; wersja Flatpak używa zamiast tego własnej podpiaskownicy. Bez niego
-  dodatki nadal działają, ale poza piaskownicą, o czym aplikacja informuje jeden raz.
+- **bubblewrap** (`bwrap`; AppImage potrzebuje go dla dodatków CloudStream i Kodi, które działają tylko w piaskownicy).
+  Większość dystrybucji dostarcza go już razem z Flatpakiem; wersja Flatpak używa zamiast tego własnej podpiaskownicy.
+  Jeśli go brakuje albo nie może utworzyć piaskownicy (Ubuntu ogranicza przez AppArmor nieuprzywilejowane przestrzenie
+  nazw użytkowników), dodatki nie działają, a aplikacja mówi dlaczego.
 - **Python 3** (`/usr/bin/python3`) dla dodatków Kodi na komputerze.
 - Działa zarówno na **X11**, jak i na **Waylandzie** (natywny Wayland i XWayland):
   - **Wewnątrz CosmiStream (X11 / XWayland):** osadza mpv bezpośrednio w oknie CosmiStream.
@@ -327,7 +328,8 @@ jednoplikowych (nie wpływa to na odtwarzanie); umieść `ffmpeg.exe` w `PATH`, 
 Ustawienia → YouTube → *Zainstaluj własną kopię* pobiera `yt-dlp.exe`, jeśli chcesz nowszej wersji yt-dlp niż
 dołączona. Ustawienia są przechowywane w `%APPDATA%\CosmiStream`, a pamięć podręczna w `%LOCALAPPDATA%\cosmistream`.
 Silnik VLC nie jest dostępny na Windows (zdalne sterowanie VLC nie ma tam lokalnego gniazda), więc zawsze używany
-jest mpv. Windows nie uruchamia dodatków w piaskownicy.
+jest mpv. Dodatki działają w Windows
+AppContainer (zob. [Bezpieczeństwo](#bezpieczeństwo)).
 
 ### macOS (eksperymentalnie)
 
@@ -931,10 +933,21 @@ wyłączone, dopóki go nie włączysz (Ustawienia → Strumieniowanie → Otwó
 
 ## Bezpieczeństwo
 
-- **Piaskownica dodatków (GNU/Linux):** wtyczki CloudStream `.cs3` działają w osobnym procesie roboczym, a dodatki Kodi
-  w osobnym procesie Pythona. Z **bubblewrap** (AppImage) lub `flatpak-spawn --sandbox` (Flatpak) mają dostęp do sieci,
-  ale nie do Twojego katalogu domowego, tokenów CosmiStream ani D-Bus. Ustawienia → Dodatki → **Piaskownica wtyczek**
-  pokazuje aktywny tryb. Wszystko, co zwracają (adresy URL strumieni, nagłówki, napisy), jest weryfikowane.
+- **Piaskownica dodatków:** na komputerach wtyczki CloudStream `.cs3` działają poza aplikacją, w jednym procesie roboczym
+  na repozytorium (najwyżej cztery naraz), a każdy dodatek Kodi w osobnym procesie Pythona. Zachowują dostęp do
+  internetu; wszystko, co zwracają (adresy URL strumieni, nagłówki, napisy), jest weryfikowane. Bez działającej
+  piaskownicy nie działają. Ustawienia → Dodatki → **Piaskownica wtyczek** pokazuje aktywny tryb.
+  - **GNU/Linux:** **bubblewrap** ukrywa Twój katalog domowy, tokeny CosmiStream, D-Bus i ekran; na x86_64 i ARM64 filtr
+    seccomp blokuje też gniazda Unix. Przekonwertowany kod wtyczki mogą tylko czytać.
+  - **Flatpak:** podpiaskownica `flatpak-spawn --sandbox` z tym samym filtrem seccomp.
+  - **Windows:** AppContainer (tylko internet, bez dostępu do Twoich plików) oraz obiekt zadania (job object)
+    ograniczający procesy i pamięć.
+  - **macOS:** profil `sandbox-exec` bez dostępu do Twoich plików, pęku kluczy i tokenów CosmiStream.
+  - CI uruchamia autotest piaskownicy aplikacji na Windows i macOS; poza tym te dwie piaskownice były mało używane.
+  - **BSD i GNU/Hurd:** nie ma piaskownicy, więc dodatki nie działają.
+- **Dodatki na Androidzie:** wtyczki CloudStream działają w odizolowanym procesie bez uprawnień i bez sieci (połączenia
+  nawiązuje aplikacja). Dodatki Kodi są zabezpieczone, ale przyjmij, że mogą sięgnąć do wszystkiego, do czego sięga
+  CosmiStream, w tym do Twoich kont: instaluj tylko te, którym ufasz.
 - **Zaufanie do dodatków:** dodanie repozytorium CloudStream lub zainstalowanie ZIP-a Kodi wymaga jednorazowego
   potwierdzenia, wtyczki są pobierane wyłącznie przez HTTPS, a każdy zainstalowany plik `.cs3` jest przypięty sumą
   SHA-256 i sprawdzany przed wczytaniem. Zależności dodatków Kodi są wyświetlane do zatwierdzenia przed instalacją.
@@ -1056,8 +1069,8 @@ prawdziwych urządzeniach.
 |---|---|
 | APK na Androida i Android TV | testy jednostkowe rdzenia (`:core:jvmTest`), kompilacja wydania z R8 |
 | AppImage i Flatpak dla GNU/Linux | testy jednostkowe rdzenia, kompilacja |
-| Windows `.msi` i `.zip` | tylko kompilacja (bez testu uruchomienia na razie) |
-| macOS `.dmg`, Apple Silicon i Intel | aplikacja z `.dmg` uruchamia się i działa przez 45 s bez raportu o awarii, ze zrzutem ekranu (wersja dla Apple Silicon pokazuje ekran profilu, menu na pasku menu macOS i pasek tytułu w motywie); dołączona biblioteka libtorrent4j wczytuje się, a sesja torrenta działa przez 15 s; sprawdzane jest, czy program uruchamiający i środowisko Java są dla procesora danego `.dmg` |
+| Windows `.msi` i `.zip` | tylko kompilacja (bez testu uruchomienia na razie); autotest piaskownicy wtyczek |
+| macOS `.dmg`, Apple Silicon i Intel | aplikacja z `.dmg` uruchamia się i działa przez 45 s bez raportu o awarii, ze zrzutem ekranu (wersja dla Apple Silicon pokazuje ekran profilu, menu na pasku menu macOS i pasek tytułu w motywie); dołączona biblioteka libtorrent4j wczytuje się, a sesja torrenta działa przez 15 s; sprawdzane jest, czy program uruchamiający i środowisko Java są dla procesora danego `.dmg`; autotest piaskownicy wtyczek |
 | Biblioteka libtorrent4j dla macOS na Intelu | zbudowana ze źródeł libtorrent4j v2.1.0-35; eksportowane funkcje JNI porównane z oryginalnymi, natywne testy i testy Javy, linkowana wyłącznie z bibliotekami systemowymi |
 | Aplikacja Samsung Tizen / LG webOS | sprawdzenie JavaScriptu |
 | Własny serwer powiadomień | testy jednostkowe |

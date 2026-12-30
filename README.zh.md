@@ -201,7 +201,7 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
   原生红绿灯按钮的主题化标题栏。菜单（**文件**、**前往**、**查看**、**帮助**）位于桌面的全局菜单中：X11 和 Wayland 上的
   Plasma 面板、Unity 风格面板，以及 macOS 菜单栏。
 - **私密且经过加固：** 没有广告、没有分析、没有遥测、无需账号。所有内容都保存在你的设备上。
-  在 GNU/Linux 上，CloudStream 和 Kodi 附加组件在无法访问你主目录的沙盒中运行，桌面端
+  在桌面端（GNU/Linux、Windows、macOS），CloudStream 和 Kodi 附加组件在无法访问你主目录的沙盒中运行，桌面端
   更新只有在发布签名验证通过后才会安装（参见[安全](#安全)）。
 
 ## 更新日志
@@ -271,9 +271,9 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 - AppImage 需要 **Java 17 或更新版本**（Flatpak 自带运行时）。
 - 播放需要 **mpv**（`sudo pacman -S mpv`、`sudo apt install mpv`、`sudo dnf install mpv`）。**VLC** 可作为
   自动后备，也可作为所选播放器。
-- **bubblewrap**（`bwrap`，推荐用于 AppImage），让 CloudStream 和 Kodi 附加组件在沙盒中运行。大多数
-  发行版已随 Flatpak 一起提供；Flatpak 版本则使用其自身的子沙盒。没有它时，
-  附加组件仍可使用，但不在沙盒中运行，应用会提示你一次。
+- **bubblewrap**（`bwrap`；CloudStream 和 Kodi 附加组件只在沙盒中运行，因此 AppImage 需要它）。大多数
+  发行版已随 Flatpak 一起提供；Flatpak 版本则使用其自身的子沙盒。如果缺少它，或它无法创建沙盒
+  （Ubuntu 用 AppArmor 限制非特权用户命名空间），附加组件不会运行，应用会告诉你原因。
 - 桌面端运行 Kodi 附加组件需要 **Python 3**（`/usr/bin/python3`）。
 - 同时支持 **X11** 和 **Wayland**（原生 Wayland 和 XWayland）：
   - **在 CosmiStream 内（X11 / XWayland）：** 将 mpv 直接嵌入 CosmiStream 窗口。
@@ -302,7 +302,7 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `ffmpeg.exe` 放到 `PATH` 中即可获得最佳画质。如果你想要比随附版本更新的 yt-dlp，设置 → YouTube → *安装自己的副本*
 会下载 `yt-dlp.exe`。设置保存在 `%APPDATA%\CosmiStream`，缓存保存在
 `%LOCALAPPDATA%\cosmistream`。VLC 引擎在 Windows 上不可用（VLC 在 Windows 上的远程控制没有本地
-套接字），因此始终使用 mpv。Windows 上附加组件不在沙盒中运行。
+套接字），因此始终使用 mpv。附加组件在 Windows AppContainer 中运行（参见[安全](#安全)）。
 
 ### macOS（实验性）
 
@@ -849,10 +849,18 @@ UPnP / NAT-PMP 路由器端口映射默认关闭，除非你手动开启（设�
 
 ## 安全
 
-- **附加组件沙盒（GNU/Linux）：** CloudStream `.cs3` 插件在独立的工作进程中运行，Kodi 附加组件则在
-  独立的 Python 进程中运行。借助 **bubblewrap**（AppImage）或 `flatpak-spawn --sandbox`（Flatpak），它们可以访问
-  网络，但无法访问你的主目录、CosmiStream 的令牌或 D-Bus。设置 → 附加组件 → **插件
-  沙盒** 会显示当前模式。它们返回的一切内容（流 URL、请求头、字幕）都会经过校验。
+- **附加组件沙盒：** 在桌面端，CloudStream `.cs3` 插件在应用之外运行，每个仓库一个工作进程（同时最多四个），每个 Kodi
+  附加组件在独立的 Python 进程中运行。它们保留互联网访问；返回的一切内容（流 URL、请求头、字幕）都会经过校验。没有可用的沙盒时
+  它们不会运行。设置 → 附加组件 → **插件沙盒** 会显示当前模式。
+  - **GNU/Linux：** **bubblewrap** 隐藏你的主目录、CosmiStream 的令牌、D-Bus 和显示器；在 x86_64 和 ARM64 上，seccomp 过滤器还会
+    阻止 Unix 套接字。插件对转换后的代码只能读取。
+  - **Flatpak：** 使用相同 seccomp 过滤器的 `flatpak-spawn --sandbox` 子沙盒。
+  - **Windows：** AppContainer（仅互联网，无法访问你的文件），并用作业对象（job object）限制进程数和内存。
+  - **macOS：** 无法访问你的文件、钥匙串或 CosmiStream 令牌的 `sandbox-exec` 配置。
+  - CI 在 Windows 和 macOS 上运行应用的沙盒自检；除此之外，这两个沙盒很少被使用过。
+  - **BSD 和 GNU/Hurd：** 没有沙盒，因此附加组件不会运行。
+- **Android 上的附加组件：** CloudStream 插件在没有任何权限、没有网络的隔离进程中运行（由应用代为连接）。Kodi 附加组件经过加固，
+  但请当作它们可以访问 CosmiStream 能访问的一切（包括你的账号）：只安装你信任的附加组件。
 - **附加组件信任：** 添加 CloudStream 仓库或安装 Kodi ZIP 时会请求一次确认，插件
   只通过 HTTPS 下载，每个已安装的 `.cs3` 都按 SHA-256 固定，并在加载前进行校验。Kodi
   附加组件的依赖会在安装前列出，供你批准。
@@ -967,8 +975,8 @@ CodeFloe 的附件配额，主要资源（ARM APK、AppImage、Flatpak 和 notif
 |---|---|
 | Android 和 Android TV APK | core 单元测试（`:core:jvmTest`）、使用 R8 的发布构建 |
 | GNU/Linux AppImage 和 Flatpak | core 单元测试、构建 |
-| Windows `.msi` 和 `.zip` | 仅构建（尚无启动检查） |
-| macOS `.dmg`，Apple Silicon 和 Intel | 从 `.dmg` 启动的应用运行 45 秒且不产生崩溃报告，并截图（Apple Silicon 版截图显示用户档案界面、macOS 菜单栏中的菜单以及主题化标题栏）；随附的 libtorrent4j 库可以加载，种子会话运行 15 秒；检查启动器和 Java 运行时是否与 `.dmg` 的 CPU 相符 |
+| Windows `.msi` 和 `.zip` | 仅构建（尚无启动检查）；插件沙盒自检 |
+| macOS `.dmg`，Apple Silicon 和 Intel | 从 `.dmg` 启动的应用运行 45 秒且不产生崩溃报告，并截图（Apple Silicon 版截图显示用户档案界面、macOS 菜单栏中的菜单以及主题化标题栏）；随附的 libtorrent4j 库可以加载，种子会话运行 15 秒；检查启动器和 Java 运行时是否与 `.dmg` 的 CPU 相符；插件沙盒自检 |
 | Intel macOS libtorrent4j 库 | 从 libtorrent4j 的 v2.1.0-35 源代码构建；与上游比较导出的 JNI 函数，进行原生和 Java 冒烟测试，仅链接系统库 |
 | Samsung Tizen / LG webOS 应用 | JavaScript 检查 |
 | 自托管通知服务 | 单元测试 |
