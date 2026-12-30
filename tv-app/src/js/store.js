@@ -43,7 +43,12 @@
     lastServerHost: '',     // host of the last server that answered /api/info
     theme: 'cosmic-gold',   // theme palette id (see backdrops.js)
     loginBg: 'astrolabe',   // profile screen background id (see backdrops.js)
-    liveCountry: ''         // Live TV country code ("TR"); '' = from the TV's language
+    liveCountry: '',        // Live TV country code ("TR"); '' = from the TV's language
+    subSize: 'Normal',      // subtitle appearance: the values subtitles.js knows
+    subColor: 'White',
+    subBackground: 'Outline',
+    subPosition: 'Bottom',
+    subBold: false
   };
 
   function profileList() {

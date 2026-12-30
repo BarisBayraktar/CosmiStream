@@ -17,7 +17,7 @@
   }
 
   /** Turns a source descriptor into {url, mime, subtitles}. */
-  async function resolve(source, onStatus) {
+  async function resolve(source, onStatus, alive) {
     if (!source) throw new Error(CS.t('No source'));
     if (source.kind === 'url') {
       // A live HLS channel where this player has no built-in HLS (a PC browser): hls.js needs CORS, which most
@@ -28,8 +28,9 @@
       return { url: source.url, mime: source.mime || '', subtitles: (source.subtitles || []).map(function (s) { return { lang: s.lang || '', url: s.url }; }) };
     }
     if (!(await CS.api.server.ready())) throw new Error(CS.t('Needs CosmiStream on your network'));
-    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus);
-    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus);
+    if (!alive()) throw new Error('cancelled'); // left while waiting for the PC: don't stop what plays now
+    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus, alive);
+    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus, alive);
     if (source.kind === 'web') return CS.api.server.web.play(source.webKind, source.url);
     throw new Error(CS.t('No source'));
   }
@@ -44,7 +45,13 @@
         : params.source && params.source.kind !== 'url' ? CS.t('Starting the stream on your CosmiStream…') : CS.t('Loading…')
     });
     // Back on screen too (a mouse / Magic Remote, or a browser without a Back key), also while a torrent starts.
-    function leave() { saveProgress(true); CS.app.back(); }
+    // Straight out: app.back() would only hide the controls while a video plays (the Back key's first step).
+    function leave() {
+      if (!alive) return;
+      saveProgress(true);
+      CS.app.closeModal();
+      CS.app.pop();
+    }
     var loadingBack = CS.ui.button(CS.t('Back'), leave);
     var loading = el('div.player-loading', null, [el('div.spinner'), loadingText, el('div.player-loading-actions', null, [loadingBack])]);
     var topBack = CS.ui.focusable(el('div.pbtn.player-back', { text: '\u2190 ' + CS.t('Back') }), leave);
@@ -105,6 +112,7 @@
     }
 
     function showUI(focusEl) {
+      if (!alive) return; // a late event must not take the focus from the next screen
       node.classList.add('ui-on');
       CS.subtitles.setLift(coveredByControls());
       clearTimeout(hideTimer);
@@ -232,6 +240,7 @@
     }
 
     function disableAllText() {
+      subChoice++;
       var list = video.textTracks;
       for (var i = 0; list && i < list.length; i++) list[i].mode = 'disabled';
       if (hls) hls.subtitleTrack = -1;
@@ -273,18 +282,23 @@
       });
     }
 
+    var subChoice = 0; // goes up with every subtitle choice: a slow download must not override a later one
     async function showExternal(s) {
       disableAllText();
+      var choice = subChoice;
       if (!s.track) {
         var src;
         try {
           src = await CS.subtitles.vttBlobUrl(s.url);
-          blobUrls.push(src);
         } catch (e) {
           CS.log('subtitle fetch failed, trying the URL directly', e.message);
           src = s.url;
         }
-        if (!alive) return;
+        if (!alive || choice !== subChoice || s.track) {
+          if (src !== s.url) URL.revokeObjectURL(src);
+          return;
+        }
+        if (src !== s.url) blobUrls.push(src);
         var trackEl = el('track', { kind: 'subtitles', label: s.label, srclang: s.code || '', src: src });
         video.appendChild(trackEl);
         s.el = trackEl;
@@ -322,7 +336,7 @@
 
     function autoSubtitle() {
       var pref = settings.subtitleLanguage;
-      if (!pref || userPickedSub || !started) return;
+      if (!alive || !pref || userPickedSub || !started) return;
       var opts = subtitleOptions();
       if (opts.some(function (o, i) { return i > 0 && o.selected && CS.languages.matches(o.lang, pref); })) return;
       for (var i = 1; i < opts.length; i++) {
@@ -332,7 +346,7 @@
 
     function autoAudio() {
       var pref = settings.audioLanguage;
-      if (!pref || userPickedAudio) return;
+      if (!alive || !pref || userPickedAudio) return;
       var opts = audioOptions();
       if (opts.length < 2) return;
       for (var i = 0; i < opts.length; i++) {
@@ -383,23 +397,41 @@
         // An HLS stream with HDR and SDR variants: the HDR one on an HDR TV (its player shows it in HDR), the SDR one
         // on an SDR TV; the TV doesn't say -> hls.js decides. Full resolution always (the TV's processor upscales).
         var hdrTv = CS.display.caps().hdr;
-        var hlsConfig = { enableWorker: true, startPosition: startAt > 0 ? startAt : -1, maxBufferLength: 30,
+        // Converted audio is a playlist that is still being written: hls.js would take it for live and start at its
+        // newest end.
+        var hlsConfig = { enableWorker: true, startPosition: startAt > 0 ? startAt : r.converted ? 0 : -1, maxBufferLength: 30,
           capLevelToPlayerSize: false };
         if (hdrTv !== null) hlsConfig.videoPreference = { preferHDR: hdrTv };
         hls = new Hls(hlsConfig);
-        var netErrors = 0;
+        var netErrors = 0, lastNetError = 0, mediaRecoveries = [];
+        // Data flowing again for a while: earlier blips no longer count (a live channel runs for hours).
+        hls.on(Hls.Events.FRAG_BUFFERED, function () { if (netErrors && Date.now() - lastNetError > 30000) netErrors = 0; });
         hls.on(Hls.Events.ERROR, function (ev, data) {
           if (!data || !data.fatal) return;
           // Retry a network error a few times, then stop: a channel server that blocks browsers (no CORS) fails
           // the same way forever, and the player sat on its spinner.
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && ++netErrors <= 3) { setTimeout(function () { if (hls) hls.startLoad(); }, 1500); return; }
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) lastNetError = Date.now();
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && ++netErrors <= 3) {
+            setTimeout(function () {
+              if (!alive || !hls) return;
+              // startLoad() asks for nothing when the playlist itself never arrived.
+              if (/^manifest/.test(data.details)) hls.loadSource(url); else hls.startLoad();
+            }, 1500);
+            return;
+          }
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             fail(params.live && !r.viaPc
               ? CS.t('This channel\'s server doesn\'t let browsers play it. Connect CosmiStream on your PC (Settings \u2192 Streaming) and it plays through the PC.')
               : CS.t('The stream could not be played') + ' (' + (data.details || 'network') + ')');
             return;
           }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            // Three recoveries a minute; a stream that keeps breaking the decoder is given up on.
+            var now = Date.now();
+            mediaRecoveries = mediaRecoveries.filter(function (t) { return now - t < 60000; });
+            if (mediaRecoveries.push(now) <= 3) { hls.recoverMediaError(); return; }
+            hls.stopLoad();
+          }
           fail(CS.t('The stream could not be played') + ' (' + (data.details || 'hls') + ')');
         });
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, autoAudio);
@@ -429,12 +461,15 @@
     }
 
     video.addEventListener('loadedmetadata', function () {
-      if (startAt > 0 && !hls) { try { video.currentTime = startAt; } catch (e) { /* later */ } }
+      if (!alive) return;
+      var converted = !!(resolved && resolved.converted); // the TV's own HLS player also starts those at the end
+      if ((startAt > 0 || converted) && !hls) { try { video.currentTime = startAt > 0 ? startAt : 0; } catch (e) { /* later */ } }
       drawTime();
       autoAudio();
       setTimeout(autoSubtitle, 300);
     });
     video.addEventListener('playing', function () {
+      if (!alive) return;
       if (!started) {
         started = true;
         if (CS.nav.current() === loadingBack) CS.nav.focus(playBtn);
@@ -447,16 +482,16 @@
     });
     video.addEventListener('waiting', function () { if (started) { loadingText.textContent = CS.t('Buffering…'); loading.style.display = ''; } });
     video.addEventListener('canplay', function () { if (started) loading.style.display = 'none'; });
-    video.addEventListener('pause', function () { drawPlayState(); saveProgress(true); CS.platform.setScreenSaver(true); showUI(); });
+    video.addEventListener('pause', function () {
+      if (!alive) return;
+      drawPlayState(); saveProgress(true); CS.platform.setScreenSaver(true); showUI();
+    });
     video.addEventListener('play', drawPlayState);
     video.addEventListener('timeupdate', function () { if (pendingSeek === null) drawTime(); saveProgress(false); });
     video.addEventListener('progress', drawTime);
-    video.addEventListener('ended', function () {
-      saveProgress(true);
-      CS.app.back();
-    });
+    video.addEventListener('ended', leave);
     video.addEventListener('error', function () {
-      if (hls) return; // hls.js reports its own errors
+      if (hls || !alive) return; // hls.js reports its own errors
       var err = video.error;
       var codes = { 1: 'aborted', 2: 'network', 3: 'decode', 4: 'format not supported' };
       fail(CS.t('The stream could not be played') + (err ? ' (' + (codes[err.code] || err.code) + ')' : ''));
@@ -474,7 +509,8 @@
     function start() {
       errorBox.style.display = 'none';
       loading.style.display = '';
-      resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); }).then(function (r) {
+      resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); },
+      function () { return alive; }).then(function (r) {
         if (!alive) return;
         resolved = r;
         addExternal(r.subtitles || [], 'CosmiStream');
@@ -511,7 +547,7 @@
         case 'PLAY_PAUSE': togglePlay(); return true;
         case 'PLAY': play(); showUI(); return true;
         case 'PAUSE': video.pause(); showUI(); return true;
-        case 'STOP': saveProgress(true); CS.app.back(); return true;
+        case 'STOP': leave(); return true;
         case 'FAST_FORWARD': seekBy(30); return true;
         case 'REWIND': seekBy(-30); return true;
         case 'BACK': return false;

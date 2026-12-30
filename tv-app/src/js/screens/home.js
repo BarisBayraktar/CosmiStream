@@ -23,6 +23,7 @@
     var rowsEl = el('div.home-rows.vscroll', { 'data-pad': '0' });
     var node = el('div.home', null, [hero, rowsEl]);
     var cwRow = null;
+    var alive = true;
 
     function open(meta) {
       CS.app.push('details', { type: meta.type, id: meta.imdb_id || meta.id, name: meta.name, poster: meta.poster });
@@ -68,6 +69,7 @@
       rowsEl.appendChild(row.el);
       row.loading();
       CS.api.cinemeta.catalog(r.type, r.genre).then(function (metas) {
+        if (!alive) return;
         var cards = metas.filter(function (m) { return m && (m.imdb_id || m.id); }).slice(0, 40).map(function (m) {
           if (!m.type) m.type = r.type;
           return CS.ui.posterCard(m, open, showHero);
@@ -90,6 +92,7 @@
       el: node,
       initialFocus: function () { return rowsEl.querySelector('.card.focusable'); },
       onShow: function (returning) { if (returning) renderContinue(); },
+      destroy: function () { alive = false; },
       onKey: function () { node.__moved = true; return false; }
     };
   };

@@ -10,6 +10,7 @@
   CS.screens.search = function () {
     var query = '';
     var lastRun = '';
+    var runs = 0;
     var input = CS.ui.textField({
       placeholder: CS.t('Search movies and series'),
       onInput: function (v) { query = v; schedule(); },
@@ -50,6 +51,9 @@
       var q = query.trim();
       if (q === lastRun) return;
       lastRun = q;
+      var mine = ++runs;
+      var cur = CS.nav.current();
+      if (cur && results.contains(cur)) CS.nav.focus(input); // the results go away under the focus
       CS.clear(results);
       if (q.length < 2) { status.textContent = CS.t('Type a title to search'); return; }
       status.textContent = CS.t('Searching…');
@@ -58,7 +62,7 @@
         row.loading();
         results.appendChild(row.el);
         return CS.api.cinemeta.search(p[0], q).then(function (metas) {
-          if (lastRun !== q) return 0;
+          if (mine !== runs) return 0;
           var list = metas.filter(function (m) { return m && (m.imdb_id || m.id); }).slice(0, 30);
           if (!list.length) { results.removeChild(row.el); return 0; }
           row.fill(list.map(function (m) { if (!m.type) m.type = p[0]; return CS.ui.posterCard(m, open); }));
@@ -69,7 +73,7 @@
         });
       });
       Promise.all(rows).then(function (counts) {
-        if (lastRun !== q) return;
+        if (mine !== runs) return;
         status.textContent = counts[0] + counts[1] ? CS.t('Results for “{q}”', { q: q }) : CS.t('No results for “{q}”', { q: q });
       });
     }

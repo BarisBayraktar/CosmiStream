@@ -12,6 +12,14 @@
     var node = el('div.details', null, [backdrop, el('div.details-shade'), content]);
     var meta = null;
     var seasonChips = null, episodesRow = null, currentSeason = null;
+    var alive = true, moved = false, hiddenFocus = null;
+
+    /** Focus for what has just arrived: not while another screen is on top, nor once the user has moved. */
+    function takeFocus(target) {
+      if (!alive || node.style.display === 'none' || CS.app.modalOpen()) return;
+      var cur = CS.nav.current();
+      if (!cur || (!moved && cur.classList.contains('tab'))) CS.nav.focusFirst(target);
+    }
 
     content.appendChild(CS.ui.spinner(params.name || ''));
 
@@ -87,7 +95,7 @@
       content.appendChild(el('div.details-head', null, [poster, info]));
 
       if (type === 'series') renderSeasons(episodes, CS.has(params.season) ? params.season : progress && CS.has(progress.season) ? progress.season : null);
-      CS.nav.focusFirst(actions.querySelector('.focusable'));
+      takeFocus(actions.querySelector('.focusable'));
     }
 
     function videosOf(m) {
@@ -156,25 +164,30 @@
     }
 
     CS.api.cinemeta.meta(type, params.id).then(function (m) {
+      if (!alive) return;
       meta = m;
       if (!meta.id) meta.id = params.id;
       render();
     }).catch(function (e) {
+      if (!alive) return;
       CS.clear(content);
       content.appendChild(el('div.error-box', null, [
         el('h2', { text: CS.t('Could not load this title') }),
         el('p', { text: e.message }),
         CS.ui.button(CS.t('Back'), function () { CS.app.back(); })
       ]));
-      CS.nav.focusFirst();
+      takeFocus(content.querySelector('.focusable'));
     });
 
     return {
       el: node,
+      onKey: function () { moved = true; return false; },
+      onHide: function () { hiddenFocus = CS.nav.current(); },
+      destroy: function () { alive = false; },
       onShow: function (returning) {
         // Progress may have changed in the player: refresh the Resume button and episode bars.
         if (returning && meta) {
-          var f = CS.nav.current();
+          var f = hiddenFocus; // the focus is still on the closed screen now
           var inEpisodes = f && episodesRow && episodesRow.el.contains(f);
           var idx = inEpisodes ? Array.prototype.indexOf.call(episodesRow.track.children, f) : -1;
           var keepSeason = currentSeason;

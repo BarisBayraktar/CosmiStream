@@ -9,31 +9,37 @@
 
   // ---- Cinemeta ---------------------------------------------------------------------------------------------
 
-  var cache = {};
-  function cached(key, loader) {
-    if (!cache[key]) {
-      cache[key] = loader().catch(function (e) { delete cache[key]; throw e; });
-    }
-    return cache[key];
+  // A small LRU with a time-to-live: the app runs for days on a TV with little memory.
+  var CACHE_MAX = 40, MINUTE = 60000;
+  var cache = new Map(); // key -> {p, until}, least recently used first
+  function cached(key, ttl, loader) {
+    var now = Date.now(), hit = cache.get(key);
+    cache.delete(key);
+    if (hit && hit.until > now) { cache.set(key, hit); return hit.p; }
+    var entry = { p: null, until: now + ttl };
+    cache.set(key, entry);
+    cache.forEach(function (v, k) { if (v.until <= now || cache.size > CACHE_MAX) cache.delete(k); });
+    entry.p = loader().catch(function (e) { if (cache.get(key) === entry) cache.delete(key); throw e; });
+    return entry.p;
   }
 
   var cinemeta = {
     /** Catalog items; genre optional ("Documentary"); list "top" (default), "imdbRating" or "year". */
     catalog: function (type, genre, list) {
       var url = CINEMETA + '/catalog/' + type + '/' + (list || 'top') + (genre ? '/genre=' + encodeURIComponent(genre) : '') + '.json';
-      return cached(url, function () {
+      return cached(url, 30 * MINUTE, function () {
         return CS.fetchJson(url).then(function (j) { return (j && j.metas) || []; });
       });
     },
     search: function (type, query) {
       var url = CINEMETA + '/catalog/' + type + '/top/search=' + encodeURIComponent(query) + '.json';
-      return cached(url, function () {
+      return cached(url, 5 * MINUTE, function () {
         return CS.fetchJson(url).then(function (j) { return (j && j.metas) || []; });
       });
     },
     meta: function (type, id) {
       var url = CINEMETA + '/meta/' + type + '/' + encodeURIComponent(id) + '.json';
-      return cached(url, function () {
+      return cached(url, 30 * MINUTE, function () { // a running series gets new episodes
         return CS.fetchJson(url).then(function (j) {
           if (!j || !j.meta) throw new Error('No metadata for ' + id);
           return j.meta;
@@ -84,12 +90,14 @@
 
   /** The user's add-ons with manifests (fetched and stored once). */
   async function installedAddons() {
-    var list = CS.store.addons();
-    var changed = false;
-    await Promise.all(list.map(async function (a) {
+    var loaded = {}, changed = false;
+    await Promise.all(CS.store.addons().map(async function (a) {
       if (a.manifest) return;
-      try { a.manifest = await fetchManifest(a.url); changed = true; } catch (e) { CS.log('manifest failed', a.url, e.message); }
+      try { loaded[a.url] = await fetchManifest(a.url); } catch (e) { CS.log('manifest failed', a.url, e.message); }
     }));
+    // Read again: add-ons may have been added or removed meanwhile.
+    var list = CS.store.addons();
+    list.forEach(function (a) { if (!a.manifest && loaded[a.url]) { a.manifest = loaded[a.url]; changed = true; } });
     if (changed) CS.store.saveAddons(list);
     return list.filter(function (a) { return a.manifest; });
   }
@@ -97,9 +105,11 @@
   async function addAddon(raw) {
     var url = normalizeAddonUrl(raw);
     if (!url) throw new Error(CS.t('Enter an add-on URL'));
-    var list = CS.store.addons();
-    if (list.some(function (a) { return a.url === url; })) throw new Error(CS.t('This add-on is already installed'));
+    var installed = function (a) { return a.url === url; };
+    if (CS.store.addons().some(installed)) throw new Error(CS.t('This add-on is already installed'));
     var manifest = await fetchManifest(url);
+    var list = CS.store.addons();
+    if (list.some(installed)) throw new Error(CS.t('This add-on is already installed'));
     list.push({ url: url, manifest: manifest });
     CS.store.saveAddons(list);
     return manifest;
@@ -150,7 +160,9 @@
 
   // ---- CosmiStream desktop on the LAN -----------------------------------------------------------------------
 
-  var server = { base: '', info: null, connecting: null, listeners: [], pinListeners: [], needsPin: false, pin: '', pairing: null, epoch: '' };
+  var server = { base: '', info: null, connecting: null, listeners: [], pinListeners: [], needsPin: false, pin: '', pairing: null, epoch: '',
+    attempt: 0, lastAttempt: 0 };
+  var RETRY_AFTER = 20000; // serverReady() looks for an absent PC again this often at most
 
   /** "192.168.1.20" / "192.168.1.20:11475" / "http://pc:11475/" -> "http://192.168.1.20:11475". */
   function normalizeServer(raw) {
@@ -187,11 +199,15 @@
     }
     tries = tries.filter(function (t, i) { return t && tries.indexOf(t) === i; });
     if (!tries.length) return Promise.resolve(null);
+    // A newer connect or disconnect() supersedes this attempt: it then changes nothing.
+    var attempt = ++server.attempt;
+    server.lastAttempt = Date.now();
     server.connecting = (async function () {
       var lastError = null;
       for (var i = 0; i < tries.length; i++) {
         try {
           var info = await probe(tries[i]);
+          if (attempt !== server.attempt) return server.info;
           server.base = tries[i];
           server.info = info;
           server.epoch = info.epoch || '';
@@ -202,11 +218,13 @@
           CS.store.setSetting('serverPin', '');
           server.needsPin = !paired();
           if (server.pin) { try { await pair(); } catch (e) { if (!e.needsPin) throw e; } }
+          if (attempt !== server.attempt) return server.info;
           notify();
           return info;
         } catch (e) {
           lastError = e;
         }
+        if (attempt !== server.attempt) return server.info;
       }
       server.base = '';
       server.info = null;
@@ -221,6 +239,8 @@
   }
 
   function disconnect() {
+    server.attempt++;
+    server.connecting = null;
     server.base = '';
     server.info = null;
     CS.store.setSetting('server', '');
@@ -232,8 +252,12 @@
     notify();
   }
 
-  /** Waits for a running connection attempt, then reports whether a server is connected. */
+  /**
+   * Waits for a running connection attempt, then reports whether a server is connected. Without one it looks for the
+   * saved PC again (it may have been off when the app started).
+   */
   async function serverReady() {
+    if (!server.connecting && !server.info && Date.now() - server.lastAttempt >= RETRY_AFTER) connect();
     if (server.connecting) { try { await server.connecting; } catch (e) { /* not connected */ } }
     return !!server.info;
   }
@@ -261,11 +285,10 @@
 
   /** POST JSON as text/plain (no CORS preflight) -> {status, body}. */
   async function post(path, body, timeoutMs) {
-    var res = await CS.withTimeout(fetch(server.base + path, { method: 'POST', credentials: 'omit',
-      headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }), timeoutMs || 15000, CS.t('CosmiStream'));
-    var j = null;
-    try { j = await res.json(); } catch (e) { j = null; }
-    return { status: res.status, body: j || {} };
+    return CS.withTimeout(fetch(server.base + path, { method: 'POST', credentials: 'omit',
+      headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (j) { return { status: res.status, body: j || {} }; });
+    }), timeoutMs || 15000, CS.t('CosmiStream'));
   }
 
   async function pairStep(body) {
@@ -358,7 +381,8 @@
 
   function checkPlay(j) {
     if (!j || !j.url) throw new Error(CS.t('The server returned no stream'));
-    return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [] };
+    // converted: the PC is converting the audio; its playlist grows until ffmpeg is done.
+    return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [], converted: !!j.converted };
   }
 
   // A torrent's first play can take ~90 s (metadata and the first pieces).
@@ -367,11 +391,17 @@
   /**
    * Starting a stream on the PC can take minutes (a torrent finding peers): the PC answers {pending, status} and
    * this asks again every 2 s, passing the status to onStatus, until the stream is ready (or 5 minutes pass).
+   * It stops asking once alive() is false or another start takes over: asking again after the new one has its result
+   * would start the old job anew on the PC, closing what plays.
    */
-  async function pollStart(path, onStatus) {
-    var until = Date.now() + 300000;
+  var starts = 0;
+  async function pollStart(path, onStatus, alive) {
+    var until = Date.now() + 300000, mine = ++starts;
+    var check = function () { if (mine !== starts || (alive && !alive())) throw new Error('cancelled'); };
     for (;;) {
+      check();
       var j = await serverGet(path, PLAY_TIMEOUT); // an older CosmiStream answers only when the stream is ready
+      check();
       if (!j || !j.pending) return checkPlay(j);
       if (onStatus && j.status) { try { onStatus(j.status); } catch (e) { /* ignore */ } }
       if (Date.now() > until) throw new Error(CS.t('Starting the stream took too long') + (j.status ? ' (' + j.status + ')' : ''));
@@ -394,8 +424,8 @@
     return out.join(',');
   })();
 
-  async function serverPlay(sourceId, onStatus) {
-    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs), onStatus);
+  async function serverPlay(sourceId, onStatus, alive) {
+    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs), onStatus, alive);
   }
 
   /** Theater and the free documentary / cartoon sites, scraped by CosmiStream on the PC (/api/web/...). */
@@ -425,11 +455,11 @@
     return checkPlay(await serverGet('/api/relay?url=' + encodeURIComponent(url), 30000));
   }
 
-  async function serverTorrent(infoHash, fileIdx, onStatus) {
+  async function serverTorrent(infoHash, fileIdx, onStatus, alive) {
     var q = 'infoHash=' + encodeURIComponent(infoHash);
     if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
     q += '&audio=' + encodeURIComponent(audioCodecs);
-    return pollStart('/api/torrent?' + q, onStatus);
+    return pollStart('/api/torrent?' + q, onStatus, alive);
   }
 
   // ---- iptv-org: free, publicly listed live channels by country ------------------------------------------------
@@ -456,7 +486,7 @@
 
   var iptv = {
     countries: function () {
-      return cached(IPTV + '/api/countries.json', function () {
+      return cached(IPTV + '/api/countries.json', 24 * 60 * MINUTE, function () {
         return CS.fetchJson(IPTV + '/api/countries.json').then(function (list) {
           return (list || []).map(function (c) { return { code: c.code, name: c.name, flag: c.flag || '' }; })
             .sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -465,7 +495,7 @@
     },
     channels: function (code) {
       var url = IPTV + '/iptv/countries/' + String(code).toLowerCase() + '.m3u';
-      return cached(url, function () { return CS.fetchText(url, 15000).then(parseM3u); });
+      return cached(url, 60 * MINUTE, function () { return CS.fetchText(url, 15000).then(parseM3u); });
     }
   };
 

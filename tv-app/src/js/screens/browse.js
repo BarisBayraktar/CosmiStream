@@ -54,6 +54,11 @@
     var empty = el('div.browse-empty', { text: emptyText || '' });
     var node = el('div.home', null, [hero, rowsEl]);
     var shownHero = false;
+    var alive = true;
+    var builds = 0;       // goes up with every build(): rows of an earlier one that arrive late are dropped
+    var moreTimer = null;
+    var lastCard = null;  // {row, id}: the card focused when another screen opened on top
+    var LOCAL_STEP = 40;
 
     function open(meta) {
       CS.app.push('details', { type: meta.type, id: meta.imdb_id || meta.id, name: meta.name, poster: meta.poster });
@@ -73,20 +78,47 @@
     }, 220);
 
     function focusFirstCard() {
-      var cur = CS.nav.current();
-      if (!node.__moved && node.style.display !== 'none' && !CS.app.modalOpen() && (!cur || cur.classList.contains('tab'))) {
-        CS.nav.focusFirst(rowsEl.querySelector('.card.focusable'));
+      var cur = CS.nav.current(), card = rowsEl.querySelector('.card.focusable');
+      if (card && alive && !node.__moved && node.style.display !== 'none' && !CS.app.modalOpen()
+          && (!cur || cur.classList.contains('tab'))) {
+        CS.nav.focusFirst(card);
       }
     }
 
+    function usable(metas) { return metas.filter(function (m) { return m && (m.imdb_id || m.id); }); }
+
+    function cardFor(m, r) {
+      if (!m.type) m.type = r.type;
+      var card = CS.ui.posterCard(m, m.__onSelect || open, showHero, m.__opts);
+      card.__id = m.id || m.imdb_id;
+      return card;
+    }
+
     function cardsFor(metas, r) {
-      return metas.filter(function (m) { return m && (m.imdb_id || m.id); }).slice(0, 40).map(function (m) {
-        if (!m.type) m.type = r.type;
-        return CS.ui.posterCard(m, m.__onSelect || open, showHero, m.__opts);
-      });
+      return usable(metas).slice(0, LOCAL_STEP).map(function (m) { return cardFor(m, r); });
+    }
+
+    /** A list of the user's own is shown whole, a step at a time (the Library holds up to 300 titles). */
+    function fillLocal(lrow, metas, r) {
+      var list = usable(metas), build = builds;
+      var first = LOCAL_STEP;
+      if (lastCard && lastCard.row === r.title) {
+        list.forEach(function (m, i) { if ((m.id || m.imdb_id) === lastCard.id) first = Math.max(first, i + 10); });
+      }
+      lrow.fill(list.slice(0, first).map(function (m) { return cardFor(m, r); }));
+      (function more(from) {
+        if (from >= list.length) return;
+        moreTimer = setTimeout(function () {
+          if (!alive || build !== builds) return;
+          list.slice(from, from + LOCAL_STEP).forEach(function (m) { lrow.track.appendChild(cardFor(m, r)); });
+          more(from + LOCAL_STEP);
+        }, 100);
+      })(first);
     }
 
     function build() {
+      var mine = ++builds;
+      clearTimeout(moreTimer);
       CS.clear(rowsEl);
       shownHero = false;
       var anyLocal = false;
@@ -96,16 +128,19 @@
           var holder = el('div.web-rows');
           rowsEl.appendChild(holder);
           CS.api.server.ready().then(function (ok) {
+            if (!alive || mine !== builds) return;
             if (!ok) {
               if (r.note) holder.appendChild(el('div.web-note', { text: r.note }));
               return;
             }
             return CS.api.server.web.sections(r.web).then(function (secs) {
+              if (!alive || mine !== builds) return;
               secs.slice(0, r.take || 3).forEach(function (sec) {
                 var wrow = CS.ui.row(CS.t(sec.label === 'Latest' || sec.label === 'Newest' ? r.title : sec.label), r.web + sec.url);
                 holder.appendChild(wrow.el);
                 wrow.loading();
                 CS.api.server.web.list(r.web, sec.url).then(function (page) {
+                  if (!alive || mine !== builds) return;
                   if (!page.items.length) { holder.removeChild(wrow.el); return; }
                   wrow.fill(page.items.slice(0, 40).map(function (it) { return webCard(r.web, it, showHero); }));
                   if (!shownHero) { shownHero = true; showHero(webMeta(r.web, page.items[0])); }
@@ -124,7 +159,8 @@
           anyLocal = true;
           var lrow = CS.ui.row(CS.t(r.title), r.title);
           rowsEl.appendChild(lrow.el);
-          lrow.fill(cardsFor(metas, r));
+          lrow.el.__title = r.title;
+          fillLocal(lrow, metas, r);
           if (!shownHero) { shownHero = true; showHero(metas[0]); }
           return;
         }
@@ -132,6 +168,7 @@
         rowsEl.appendChild(row.el);
         row.loading();
         CS.api.cinemeta.catalog(r.type, r.genre, r.list).then(function (metas) {
+          if (!alive || mine !== builds) return;
           row.fill(cardsFor(metas, r));
           if (!shownHero && metas[0]) { shownHero = true; showHero(metas[0]); }
           focusFirstCard();
@@ -149,8 +186,19 @@
 
     return {
       el: node,
-      initialFocus: function () { return rowsEl.querySelector('.card.focusable'); },
+      initialFocus: function () {
+        var cards = rowsEl.querySelectorAll('.card.focusable');
+        for (var i = 0; lastCard && i < cards.length; i++) {
+          if (cards[i].__id === lastCard.id && cards[i].closest('.row').__title === lastCard.row) return cards[i];
+        }
+        return cards[0];
+      },
+      onHide: function () {
+        var cur = CS.nav.current(), row = cur && rowsEl.contains(cur) && cur.closest('.row');
+        lastCard = row && row.__title ? { row: row.__title, id: cur.__id } : null;
+      },
       onShow: function (returning) { if (returning && rows.some(function (r) { return r.items; })) build(); },
+      destroy: function () { alive = false; clearTimeout(moreTimer); },
       onKey: function () { node.__moved = true; return false; }
     };
   }
@@ -207,11 +255,19 @@
     var moreBtn = null;
     var scroller = el('div.webfolder-scroll.vscroll', { 'data-pad': '120' }, [grid, status]);
     var node = el('div.webfolder', null, [el('h1.webfolder-title', { text: params.title || '' }), scroller]);
+    var alive = true, moved = false, loading = false;
 
     function load(url) {
+      if (loading) return;
+      loading = true;
       status.textContent = CS.t('Loading…');
-      if (moreBtn) { moreBtn.remove(); moreBtn = null; }
       CS.api.server.web.list(params.kind, url).then(function (page) {
+        if (!alive) return;
+        loading = false;
+        // "More" stays until its page is here, so the focus has somewhere to be meanwhile.
+        var fromMore = !!moreBtn && CS.nav.current() === moreBtn;
+        var count = grid.children.length;
+        if (moreBtn) { moreBtn.remove(); moreBtn = null; }
         status.textContent = page.items.length || grid.firstChild ? '' : CS.t('Nothing here yet.');
         var first = !grid.firstChild;
         page.items.forEach(function (it) { grid.appendChild(webCard(params.kind, it, null)); });
@@ -219,14 +275,23 @@
           moreBtn = CS.ui.button(CS.t('More'), function () { load(page.next); });
           scroller.appendChild(moreBtn);
         }
-        if (first) CS.nav.focusFirst(grid.querySelector('.focusable'));
-      }).catch(function (e) { status.textContent = CS.t('Could not load this row') + ' (' + e.message + ')'; });
+        var cur = CS.nav.current();
+        if (node.style.display === 'none' || CS.app.modalOpen()) return;
+        if (fromMore) CS.nav.focusFirst(grid.children[count] || moreBtn || grid.lastChild);
+        else if (first && grid.firstChild && !moved && (!cur || cur.classList.contains('tab'))) CS.nav.focusFirst(grid.firstChild);
+      }).catch(function (e) {
+        if (!alive) return;
+        loading = false;
+        status.textContent = CS.t('Could not load this row') + ' (' + e.message + ')';
+      });
     }
     load(params.url);
 
     return {
       el: node,
-      initialFocus: function () { return grid.querySelector('.focusable'); }
+      initialFocus: function () { return grid.querySelector('.focusable'); },
+      onKey: function () { moved = true; return false; },
+      destroy: function () { alive = false; }
     };
   };
 
@@ -240,6 +305,7 @@
     var head = el('div.live-head', { 'data-group': 'live-head' }, [countryBtn, status]);
     var node = el('div.livetv', null, [head, scroller]);
     var countries = [];
+    var alive = true, loads = 0;
 
     function countryCode() {
       var c = CS.store.settings().liveCountry;
@@ -276,7 +342,8 @@
     function tile(ch) {
       var logo = el('div.live-logo');
       if (ch.logo) {
-        var img = el('img', { src: ch.logo, alt: '', onerror: function () { img.remove(); logo.textContent = ch.name.charAt(0); } });
+        var img = el('img', { alt: '', onerror: function () { img.remove(); logo.textContent = ch.name.charAt(0); } });
+        CS.lazy(img, ch.logo); // hundreds of channels: only the logos near the screen are loaded
         logo.appendChild(img);
       } else logo.textContent = ch.name.charAt(0);
       return CS.ui.focusable(el('div.live-tile', null, [logo, el('div.live-name', { text: ch.name }),
@@ -288,15 +355,18 @@
       countryBtn.textContent = CS.t('Country') + ': ' + countryLabel(code);
       CS.clear(grid);
       status.textContent = CS.t('Loading…');
+      var mine = ++loads;
       CS.api.iptv.channels(code).then(function (list) {
+        if (!alive || mine !== loads) return; // another country was picked meanwhile
         CS.clear(grid);
         status.textContent = list.length ? CS.t('{n} channels · iptv-org', { n: list.length }) : CS.t('No channels for this country.');
         list.slice(0, 400).forEach(function (ch) { grid.appendChild(tile(ch)); });
         var cur = CS.nav.current();
-        if (!node.__moved && node.style.display !== 'none' && !CS.app.modalOpen() && (!cur || cur.classList.contains('tab'))) {
+        if (list.length && !node.__moved && node.style.display !== 'none' && !CS.app.modalOpen() && (!cur || cur.classList.contains('tab'))) {
           CS.nav.focusFirst(grid.querySelector('.focusable'));
         }
       }).catch(function (e) {
+        if (!alive || mine !== loads) return;
         status.textContent = CS.t("Couldn't load channels") + ' (' + e.message + ')';
       });
     }
@@ -310,7 +380,8 @@
     return {
       el: node,
       initialFocus: function () { return grid.querySelector('.focusable') || countryBtn; },
-      onKey: function () { node.__moved = true; return false; }
+      onKey: function () { node.__moved = true; return false; },
+      destroy: function () { alive = false; }
     };
   };
 })();

@@ -59,17 +59,21 @@ CS.withTimeout = function (promise, ms, label) {
   });
 };
 
+/** GET url and read its body; the timeout covers both (a server can stall after the headers). */
+CS.fetchBody = function (url, timeoutMs, read) {
+  return CS.withTimeout(fetch(url, { credentials: 'omit' }).then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);
+    return read(res);
+  }), timeoutMs || 15000, url);
+};
+
 /** GET a JSON document; rejects on non-2xx, bad JSON or timeout. */
 CS.fetchJson = async function (url, timeoutMs) {
-  var res = await CS.withTimeout(fetch(url, { credentials: 'omit' }), timeoutMs || 15000, url);
-  if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);
-  return res.json();
+  return CS.fetchBody(url, timeoutMs, function (res) { return res.json(); });
 };
 
 CS.fetchText = async function (url, timeoutMs) {
-  var res = await CS.withTimeout(fetch(url, { credentials: 'omit' }), timeoutMs || 15000, url);
-  if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);
-  return res.text();
+  return CS.fetchBody(url, timeoutMs, function (res) { return res.text(); });
 };
 
 CS.debounce = function (fn, ms) {
@@ -119,7 +123,8 @@ CS.lazy = (function () {
   if ('IntersectionObserver' in window) {
     io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
+        // Chromium 51-57 (Tizen 4 has 56) has no isIntersecting.
+        if (!(en.isIntersecting === undefined ? en.intersectionRatio > 0 : en.isIntersecting)) return;
         var img = en.target;
         io.unobserve(img);
         if (img.getAttribute('data-src')) {

@@ -89,6 +89,10 @@
     var moved = false;
     var addonCount = 0;
     var alive = true;
+    var lastKey = null;    // the row focused when another screen opened on top
+    var pinWanted = null;  // the PC asked for its PIN while another screen was on top
+
+    function hidden() { return node.style.display === 'none'; }
 
     var settings = CS.store.settings();
     var heading = params.type === 'series' && CS.has(params.season)
@@ -194,6 +198,8 @@
       });
       if (!shown.length) list.appendChild(el('div.row-empty', { text: loadingAddons || serverState === 'loading' ? CS.t('Looking for sources…') : CS.t('No sources found') }));
       drawStatus(items.length);
+      // Under another screen (the player): its focus stays where it is.
+      if (hidden()) return;
 
       if (focusedChip !== null) {
         for (var i = 0; i < chips.el.children.length; i++) if (chips.el.children[i].__key === focusedChip) CS.nav.focus(chips.el.children[i]);
@@ -315,6 +321,7 @@
       serverError = '';
       draw(true);
       CS.api.server.ready().then(function (ok) {
+        if (!alive) return null;
         if (!ok) { serverState = 'off'; draw(true); return null; }
         return CS.api.server.sources(params.type, params.metaId, params.season, params.episode,
           { title: params.name, year: params.year }).then(function (list) {
@@ -329,7 +336,7 @@
         if (e && e.needsPin) {
           serverState = 'pin';
           draw(true);
-          CS.ui.pinPrompt(e.message, function () { if (alive) loadServer(); });
+          if (hidden()) pinWanted = e.message; else askPin(e.message);
           return;
         }
         serverState = 'error';
@@ -337,6 +344,7 @@
         draw(true);
       });
     }
+    function askPin(message) { CS.ui.pinPrompt(message, function () { if (alive) loadServer(); }); }
     loadServer();
 
     var wasConnected = connected();
@@ -352,7 +360,19 @@
 
     return {
       el: node,
-      initialFocus: function () { return list.querySelector('.focusable') || chips.el.querySelector('.focusable'); },
+      initialFocus: function () {
+        var rows = list.querySelectorAll('.focusable');
+        for (var i = 0; i < rows.length; i++) if (rows[i].__key === lastKey) return rows[i];
+        return rows[0] || chips.el.querySelector('.focusable');
+      },
+      onHide: function () { var cur = CS.nav.current(); lastKey = cur && list.contains(cur) ? cur.__key : null; },
+      onShow: function (returning) {
+        if (returning && pinWanted !== null) {
+          var message = pinWanted;
+          pinWanted = null;
+          setTimeout(function () { if (alive) askPin(message); }, 0); // after the screen has its focus back
+        }
+      },
       onKey: function (name) { if (name === 'UP' || name === 'DOWN' || name === 'LEFT' || name === 'RIGHT') moved = true; return false; },
       destroy: function () { alive = false; CS.api.server.offChange(onServer); }
     };

@@ -86,6 +86,10 @@
     var addonField = CS.ui.textField({ placeholder: 'https://…/manifest.json', onSubmit: function () { addAddon(); } });
 
     function drawAddons() {
+      // The redraw (names arriving) must not lose the focus on a Remove button.
+      var cur = CS.nav.current();
+      var at = cur && addonList.contains(cur)
+        ? Array.prototype.indexOf.call(addonList.querySelectorAll('.focusable'), cur) : -1;
       CS.clear(addonList);
       var list = CS.store.addons();
       if (!list.length) addonList.appendChild(el('div.row-empty', { text: CS.t('No add-ons installed') }));
@@ -105,6 +109,7 @@
           })
         ]));
       });
+      if (at >= 0) CS.nav.focus(addonList.querySelectorAll('.focusable')[at]);
     }
 
     function addAddon() {
