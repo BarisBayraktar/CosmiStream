@@ -18,6 +18,22 @@ telewizję na żywo i oficjalne treści z YouTube — z Traktem, wolnymi (FOSS) 
 kalendarzem premier, interfejsem TV „10-foot” zarówno na Android TV, jak i na PC, oraz Wspólnym oglądaniem, bez reklam,
 analityki, kont i usług Google.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **Recenzje ludzi są mile widziane.** Jeśli czytasz kod, testujesz wydanie albo sprawdzasz bezpieczeństwo, otwórz zgłoszenie lub pull request na [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream): każde znalezisko pomaga.
+>
+> **Informacja o użyciu AI.** Jestem studentem astrofizyki bez wcześniejszego doświadczenia w tworzeniu aplikacji typu centrum multimedialne,
+> dlatego CosmiStream powstał przy znacznym wsparciu AI, pod moim kierunkiem, z moim testowaniem, przeglądem
+> i kolejnymi iteracjami.
+>
+> W trosce o przejrzystość projekty programistyczne tworzone z pomocą AI hostuję na CodeFloe, w stosownych przypadkach
+> z kopią na GitHubie, a nie na Codebergu. Konto na Codebergu zachowuję dla badań i oprogramowania, które powstało bez
+> pomocy AI lub tylko z niewielkim jej udziałem.
+>
+> CosmiStream pozostaje wolnym oprogramowaniem: jego kod źródłowy jest publiczny, korzystanie ze wsparcia AI jest
+> otwarcie ujawnione, a przegląd i wkład społeczności są mile widziane.
+
 ## Zrzuty ekranu
 
 ### Telewizor i telefon
@@ -140,7 +156,7 @@ analityki, kont i usług Google.
 - [Automatyczne kompilacje i wydania](#automatyczne-kompilacje-i-wydania)
 - [Stan testów](#stan-testów)
 - [Struktura projektu i dalsza dokumentacja](#struktura-projektu-i-dalsza-dokumentacja)
-- [Informacja o użyciu AI](#informacja-o-użyciu-ai)
+- [Informacja o użyciu AI](#ai-disclosure)
 - [Licencja](#licencja)
 
 ## Najważniejsze funkcje
@@ -1104,19 +1120,6 @@ zechce pójść dalej.
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): protokół dodatków Stremio, Trakt, Jellyfin, Kodi i granice obsługi torrentów
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): potok odtwarzania, pomijanie fragmentów, Następny odcinek i HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): plany
-
-## Informacja o użyciu AI
-
-Jestem studentem astrofizyki bez wcześniejszego doświadczenia w tworzeniu aplikacji typu centrum multimedialne,
-dlatego CosmiStream powstał przy znacznym wsparciu AI, pod moim kierunkiem, z moim testowaniem, przeglądem
-i kolejnymi iteracjami.
-
-W trosce o przejrzystość projekty programistyczne tworzone z pomocą AI hostuję na CodeFloe, w stosownych przypadkach
-z kopią na GitHubie, a nie na Codebergu. Konto na Codebergu zachowuję dla badań i oprogramowania, które powstało bez
-pomocy AI lub tylko z niewielkim jej udziałem.
-
-CosmiStream pozostaje wolnym oprogramowaniem: jego kod źródłowy jest publiczny, korzystanie ze wsparcia AI jest
-otwarcie ujawnione, a przegląd i wkład społeczności są mile widziane.
 
 ## Licencja
 

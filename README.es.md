@@ -17,6 +17,21 @@ Reúne en un solo reproductor las fuentes de tus complementos, torrents, tu prop
 de YouTube, con Trakt, rastreadores de visionado FOSS y en la nube, un calendario de estrenos, interfaz de TV de 10 pies tanto en
 Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas, cuentas ni servicios de Google.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **La revisión humana es bienvenida.** Si lees el código, pruebas una compilación o revisas la seguridad, abre una incidencia o un pull request en [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream): cada hallazgo ayuda.
+>
+> **Aviso sobre el uso de IA.** Soy estudiante de astrofísica y no tenía experiencia previa desarrollando apps de centro multimedia, así que CosmiStream se ha desarrollado
+> con una ayuda sustancial de IA bajo mi dirección, pruebas, revisión e iteración.
+>
+> Por transparencia, alojo mis proyectos de software desarrollados con ayuda de IA en CodeFloe, con una réplica en GitHub cuando procede,
+> y no en Codeberg. Reservo mi cuenta de Codeberg para la investigación y el software sin ayuda de IA o con muy poca
+> ayuda de IA.
+>
+> CosmiStream sigue siendo software libre: su código fuente es público, su uso de ayuda de IA se declara abiertamente,
+> y la revisión y las contribuciones de la comunidad son bienvenidas.
+
 ## Capturas de pantalla
 
 ### TV y móvil
@@ -139,7 +154,7 @@ Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas,
 - [Compilaciones y publicaciones automatizadas](#compilaciones-y-publicaciones-automatizadas)
 - [Estado de las pruebas](#estado-de-las-pruebas)
 - [Estructura del proyecto y más documentación](#estructura-del-proyecto-y-más-documentación)
-- [Aviso sobre el uso de IA](#aviso-sobre-el-uso-de-ia)
+- [Aviso sobre el uso de IA](#ai-disclosure)
 - [Licencia](#licencia)
 
 ## Características destacadas
@@ -1031,18 +1046,6 @@ instalación de Ventura no llegó a completarse (kernel panics); los scripts se 
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): protocolo de complementos de Stremio, Trakt, Jellyfin, Kodi y límites de los torrents
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): cadena de reproducción, saltar segmentos, A continuación y HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): planes
-
-## Aviso sobre el uso de IA
-
-Soy estudiante de astrofísica y no tenía experiencia previa desarrollando apps de centro multimedia, así que CosmiStream se ha desarrollado
-con una ayuda sustancial de IA bajo mi dirección, pruebas, revisión e iteración.
-
-Por transparencia, alojo mis proyectos de software desarrollados con ayuda de IA en CodeFloe, con una réplica en GitHub cuando procede,
-y no en Codeberg. Reservo mi cuenta de Codeberg para la investigación y el software sin ayuda de IA o con muy poca
-ayuda de IA.
-
-CosmiStream sigue siendo software libre: su código fuente es público, su uso de ayuda de IA se declara abiertamente,
-y la revisión y las contribuciones de la comunidad son bienvenidas.
 
 ## Licencia
 

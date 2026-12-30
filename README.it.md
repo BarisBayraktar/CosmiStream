@@ -17,6 +17,21 @@ Riunisce in un unico lettore gli stream dei tuoi componenti aggiuntivi, i torren
 ufficiali di YouTube, con Trakt, tracker di visione FOSS e cloud, un calendario delle uscite, un'interfaccia TV 10-foot sia su
 Android TV sia su PC e Guarda insieme, senza pubblicità, analisi statistiche, account o servizi Google.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **La revisione umana è benvenuta.** Se leggi il codice, provi una build o controlli la sicurezza, apri una segnalazione o una pull request su [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream): ogni scoperta aiuta.
+>
+> **Dichiarazione sull'IA.** Sono uno studente di astrofisica senza precedenti esperienze nello sviluppo di app media center, quindi CosmiStream è stato sviluppato
+> con un consistente aiuto dell'IA sotto la mia direzione, con i miei test, le mie revisioni e le mie iterazioni.
+>
+> Per trasparenza, ospito i miei progetti software sviluppati con l'aiuto dell'IA su CodeFloe, con un mirror su GitHub dove applicabile,
+> anziché su Codeberg. Riservo il mio account Codeberg alla ricerca e al software sviluppati senza IA o solo
+> con un lieve aiuto dell'IA.
+>
+> CosmiStream resta software libero: il suo codice sorgente è pubblico, l'uso dell'assistenza dell'IA è dichiarato apertamente,
+> e la revisione e i contributi della community sono benvenuti.
+
 ## Screenshot
 
 ### TV e telefono
@@ -139,7 +154,7 @@ Android TV sia su PC e Guarda insieme, senza pubblicità, analisi statistiche, a
 - [Build e release automatiche](#build-e-release-automatiche)
 - [Stato dei test](#stato-dei-test)
 - [Struttura del progetto e altra documentazione](#struttura-del-progetto-e-altra-documentazione)
-- [Dichiarazione sull'IA](#dichiarazione-sullia)
+- [Dichiarazione sull'IA](#ai-disclosure)
 - [Licenza](#licenza)
 
 ## Punti di forza
@@ -1028,18 +1043,6 @@ di Ventura non è andata a buon fine (kernel panic); gli script restano a dispos
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): protocollo dei componenti aggiuntivi Stremio, Trakt, Jellyfin, Kodi e confini dei torrent
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): pipeline di riproduzione, salto dei segmenti, Prossimi e HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): piani
-
-## Dichiarazione sull'IA
-
-Sono uno studente di astrofisica senza precedenti esperienze nello sviluppo di app media center, quindi CosmiStream è stato sviluppato
-con un consistente aiuto dell'IA sotto la mia direzione, con i miei test, le mie revisioni e le mie iterazioni.
-
-Per trasparenza, ospito i miei progetti software sviluppati con l'aiuto dell'IA su CodeFloe, con un mirror su GitHub dove applicabile,
-anziché su Codeberg. Riservo il mio account Codeberg alla ricerca e al software sviluppati senza IA o solo
-con un lieve aiuto dell'IA.
-
-CosmiStream resta software libero: il suo codice sorgente è pubblico, l'uso dell'assistenza dell'IA è dichiarato apertamente,
-e la revisione e i contributi della community sono benvenuti.
 
 ## Licenza
 

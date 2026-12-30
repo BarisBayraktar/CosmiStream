@@ -17,6 +17,21 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 汇聚到同一个播放器中，并提供 Trakt、FOSS 与云端观看追踪器、上映日历、Android TV 和 PC 上的 10 英尺电视界面，
 以及一起看功能，且没有广告、分析、账号，也不依赖 Google 服务。
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **欢迎人工审查。** 如果你阅读了代码、测试了某个版本或检查了安全性，请在 [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream) 上提交 issue 或 pull request：每一个发现都有帮助。
+>
+> **AI 声明.** 我是一名天体物理学专业的学生，此前没有任何媒体中心应用的开发经验，因此 CosmiStream 是在我的指导、测试、审查和迭代下，
+> 借助大量 AI 辅助开发而成的。
+>
+> 出于透明考虑，我把借助 AI 开发的软件项目托管在 CodeFloe 上（在适用时提供 GitHub 镜像），
+> 而不是 Codeberg。我的 Codeberg 账号保留给研究工作以及未借助 AI 或仅少量借助 AI
+> 开发的软件。
+>
+> CosmiStream 依然是自由软件：其源代码公开，其使用 AI 辅助的情况也公开披露，
+> 欢迎社区审查和贡献。
+
 ## 截图
 
 ### 电视与手机
@@ -139,7 +154,7 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 - [自动构建与发布](#自动构建与发布)
 - [测试状况](#测试状况)
 - [项目结构与更多文档](#项目结构与更多文档)
-- [AI 声明](#ai-声明)
+- [AI 声明](#ai-disclosure)
 - [许可证](#许可证)
 
 ## 亮点
@@ -1014,18 +1029,6 @@ Apple 的许可协议只允许在 Apple 硬件上运行 macOS 虚拟机。现状
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)：Stremio 附加组件协议、Trakt、Jellyfin、Kodi 和种子的边界
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md)：播放管线、跳过片段、接下来观看和 HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md)：计划
-
-## AI 声明
-
-我是一名天体物理学专业的学生，此前没有任何媒体中心应用的开发经验，因此 CosmiStream 是在我的指导、测试、审查和迭代下，
-借助大量 AI 辅助开发而成的。
-
-出于透明考虑，我把借助 AI 开发的软件项目托管在 CodeFloe 上（在适用时提供 GitHub 镜像），
-而不是 Codeberg。我的 Codeberg 账号保留给研究工作以及未借助 AI 或仅少量借助 AI
-开发的软件。
-
-CosmiStream 依然是自由软件：其源代码公开，其使用 AI 辅助的情况也公开披露，
-欢迎社区审查和贡献。
 
 ## 许可证
 

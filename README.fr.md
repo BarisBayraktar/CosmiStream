@@ -17,6 +17,21 @@ Il réunit dans un seul lecteur les flux de vos extensions, les torrents, votre 
 officiels de YouTube — avec Trakt, des trackers de visionnage libres et en ligne, un calendrier des sorties, une interface TV « 10-foot » sur
 Android TV comme sur PC, et Regarder ensemble, sans publicité, sans statistiques, sans compte ni services Google.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **Les relectures humaines sont les bienvenues.** Si vous lisez le code, testez une version ou vérifiez la sécurité, ouvrez un ticket ou une pull request sur [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream) : chaque trouvaille aide.
+>
+> **Transparence sur l'IA.** Je suis étudiant en astrophysique, sans expérience préalable du développement d'applications de centre multimédia ; CosmiStream a donc été développé
+> avec une aide substantielle de l'IA, sous ma direction et avec mes tests, mes relectures et mes itérations.
+>
+> Par souci de transparence, j'héberge mes projets logiciels développés avec l'aide de l'IA sur CodeFloe, avec un miroir GitHub le cas échéant,
+> plutôt que sur Codeberg. Je réserve mon compte Codeberg à la recherche et aux logiciels développés sans IA ou avec une
+> aide très limitée de l'IA.
+>
+> CosmiStream reste un logiciel libre : son code source est public, son recours à l'IA est ouvertement déclaré,
+> et les relectures et contributions de la communauté sont les bienvenues.
+
 ## Captures d'écran
 
 ### TV et téléphone
@@ -139,7 +154,7 @@ Android TV comme sur PC, et Regarder ensemble, sans publicité, sans statistique
 - [Compilations et publications automatisées](#compilations-et-publications-automatisées)
 - [État des tests](#état-des-tests)
 - [Organisation du projet et documentation complémentaire](#organisation-du-projet-et-documentation-complémentaire)
-- [Transparence sur l'IA](#transparence-sur-lia)
+- [Transparence sur l'IA](#ai-disclosure)
 - [Licence](#licence)
 
 ## Points forts
@@ -1030,18 +1045,6 @@ n'a pas abouti (kernel panics) ; les scripts restent disponibles pour qui voudra
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) : protocole des extensions Stremio, Trakt, Jellyfin, Kodi et limites des torrents
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md) : chaîne de lecture, segments à passer, À suivre et HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) : feuille de route
-
-## Transparence sur l'IA
-
-Je suis étudiant en astrophysique, sans expérience préalable du développement d'applications de centre multimédia ; CosmiStream a donc été développé
-avec une aide substantielle de l'IA, sous ma direction et avec mes tests, mes relectures et mes itérations.
-
-Par souci de transparence, j'héberge mes projets logiciels développés avec l'aide de l'IA sur CodeFloe, avec un miroir GitHub le cas échéant,
-plutôt que sur Codeberg. Je réserve mon compte Codeberg à la recherche et aux logiciels développés sans IA ou avec une
-aide très limitée de l'IA.
-
-CosmiStream reste un logiciel libre : son code source est public, son recours à l'IA est ouvertement déclaré,
-et les relectures et contributions de la communauté sont les bienvenues.
 
 ## Licence
 

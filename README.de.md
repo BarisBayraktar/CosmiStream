@@ -18,6 +18,22 @@ Live-TV und offizielle YouTube-Inhalte in einem Player – mit Trakt, FOSS- & Cl
 einem Veröffentlichungskalender, einer 10-Fuß-TV-Oberfläche auf Android TV und PC sowie „Zusammen schauen“, ohne
 Werbung, Analysen, Konten oder Google-Dienste.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **Prüfung durch Menschen ist willkommen.** Wer den Code liest, einen Build testet oder die Sicherheit prüft, ist eingeladen, auf [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream) ein Issue oder einen Pull Request zu öffnen: Jeder Fund hilft.
+>
+> **KI-Offenlegung.** Ich studiere Astrophysik und hatte zuvor keine Erfahrung in der Entwicklung von Mediacenter-Apps, daher wurde
+> CosmiStream mit erheblicher KI-Unterstützung entwickelt – unter meiner Leitung, mit meinen Tests, Reviews und
+> Iterationen.
+>
+> Aus Gründen der Transparenz hoste ich meine KI-gestützten Softwareprojekte auf CodeFloe, gegebenenfalls mit einem
+> GitHub-Spiegel, und nicht auf Codeberg. Mein Codeberg-Konto reserviere ich für Forschung und Software, die ohne oder
+> nur mit geringer KI-Unterstützung entstanden ist.
+>
+> CosmiStream bleibt freie Software: Der Quellcode ist öffentlich, die Nutzung von KI-Unterstützung wird offen
+> dargelegt, und Reviews und Beiträge aus der Community sind willkommen.
+
 ## Bildschirmfotos
 
 ### TV und Smartphone
@@ -140,7 +156,7 @@ Werbung, Analysen, Konten oder Google-Dienste.
 - [Automatisierte Builds und Releases](#automatisierte-builds-und-releases)
 - [Teststatus](#teststatus)
 - [Projektstruktur und weitere Dokumentation](#projektstruktur-und-weitere-dokumentation)
-- [KI-Offenlegung](#ki-offenlegung)
+- [KI-Offenlegung](#ai-disclosure)
 - [Lizenz](#lizenz)
 
 ## Highlights
@@ -1122,19 +1138,6 @@ möchten.
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio-Add-on-Protokoll, Trakt, Jellyfin, Kodi und Torrent-Grenzen
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): Wiedergabe-Pipeline, zu überspringende Abschnitte, „Als Nächstes“ und HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): Pläne
-
-## KI-Offenlegung
-
-Ich studiere Astrophysik und hatte zuvor keine Erfahrung in der Entwicklung von Mediacenter-Apps, daher wurde
-CosmiStream mit erheblicher KI-Unterstützung entwickelt – unter meiner Leitung, mit meinen Tests, Reviews und
-Iterationen.
-
-Aus Gründen der Transparenz hoste ich meine KI-gestützten Softwareprojekte auf CodeFloe, gegebenenfalls mit einem
-GitHub-Spiegel, und nicht auf Codeberg. Mein Codeberg-Konto reserviere ich für Forschung und Software, die ohne oder
-nur mit geringer KI-Unterstützung entstanden ist.
-
-CosmiStream bleibt freie Software: Der Quellcode ist öffentlich, die Nutzung von KI-Unterstützung wird offen
-dargelegt, und Reviews und Beiträge aus der Community sind willkommen.
 
 ## Lizenz
 

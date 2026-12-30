@@ -17,6 +17,21 @@ Eklenti yayınlarınızı, torrentleri, kendi Jellyfin / Emby / Silo sunucunuzu,
 YouTube içeriklerini tek bir oynatıcıda bir araya getirir: Trakt, FOSS ve bulut izleme takipçileri, bir çıkış takvimi,
 hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, analiz, hesap ya da Google hizmetleri olmadan.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **İnsan incelemesine açığız.** Kodu okursanız, bir sürümü denerseniz ya da güvenliğini incelerseniz lütfen [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream) üzerinde bir kayıt (issue) ya da birleştirme isteği açın: her bulgu işe yarar.
+>
+> **Yapay zekâ beyanı.** Daha önce medya merkezi uygulaması geliştirme deneyimi olmayan bir astrofizik öğrencisiyim; bu yüzden CosmiStream,
+> benim yönlendirmem, testlerim, incelemem ve yinelemelerim altında önemli ölçüde yapay zekâ desteğiyle geliştirildi.
+>
+> Şeffaflık adına, yapay zekâ destekli yazılım projelerimi Codeberg yerine, uygun olduğunda bir GitHub yansısıyla
+> birlikte CodeFloe'da barındırıyorum. Codeberg hesabımı araştırmalarım ve yapay zekâ desteği almamış ya da yalnızca
+> hafifçe almış yazılımlar için ayırıyorum.
+>
+> CosmiStream özgür yazılım olmaya devam ediyor: kaynak kodu herkese açık, yapay zekâ desteği kullanımı açıkça
+> beyan ediliyor ve topluluk incelemelerine ve katkılarına kapımız açık.
+
 ## Ekran görüntüleri
 
 ### TV ve telefon
@@ -139,7 +154,7 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
 - [Otomatik derlemeler ve sürümler](#otomatik-derlemeler-ve-sürümler)
 - [Test durumu](#test-durumu)
 - [Proje yapısı ve diğer belgeler](#proje-yapısı-ve-diğer-belgeler)
-- [Yapay zekâ beyanı](#yapay-zekâ-beyanı)
+- [Yapay zekâ beyanı](#ai-disclosure)
 - [Lisans](#lisans)
 
 ## Öne çıkanlar
@@ -1074,18 +1089,6 @@ isteyenler için duruyor.
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio eklenti protokolü, Trakt, Jellyfin, Kodi ve torrent sınırları
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): oynatma hattı, atlanacak bölümler, Sıradaki ve HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): planlar
-
-## Yapay zekâ beyanı
-
-Daha önce medya merkezi uygulaması geliştirme deneyimi olmayan bir astrofizik öğrencisiyim; bu yüzden CosmiStream,
-benim yönlendirmem, testlerim, incelemem ve yinelemelerim altında önemli ölçüde yapay zekâ desteğiyle geliştirildi.
-
-Şeffaflık adına, yapay zekâ destekli yazılım projelerimi Codeberg yerine, uygun olduğunda bir GitHub yansısıyla
-birlikte CodeFloe'da barındırıyorum. Codeberg hesabımı araştırmalarım ve yapay zekâ desteği almamış ya da yalnızca
-hafifçe almış yazılımlar için ayırıyorum.
-
-CosmiStream özgür yazılım olmaya devam ediyor: kaynak kodu herkese açık, yapay zekâ desteği kullanımı açıkça
-beyan ediliyor ve topluluk incelemelerine ve katkılarına kapımız açık.
 
 ## Lisans
 

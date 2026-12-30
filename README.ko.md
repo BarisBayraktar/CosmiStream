@@ -17,6 +17,21 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
 콘텐츠를 하나의 플레이어에 모아 주며, Trakt, FOSS 및 클라우드 시청 트래커, 출시 캘린더, Android TV와 PC
 모두에서 쓸 수 있는 10피트 TV UI, 함께 보기를 광고, 분석, 계정, Google 서비스 없이 제공합니다.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **사람의 검토를 환영합니다.** 코드를 읽거나 빌드를 시험하거나 보안을 점검하셨다면 [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream)에 이슈나 풀 리퀘스트를 열어 주세요. 모든 발견이 도움이 됩니다.
+>
+> **AI 사용 고지.** 저는 미디어 센터 앱 개발 경험이 없던 천체물리학 전공 학생이라, CosmiStream은 제가 방향을 정하고 테스트, 검토,
+> 반복 개선을 하는 가운데 AI의 상당한 도움을 받아 개발되었습니다.
+>
+> 투명성을 위해 AI의 도움을 받은 소프트웨어 프로젝트는 Codeberg가 아닌 CodeFloe에 호스팅하고, 필요한 경우 GitHub
+> 미러를 둡니다. Codeberg 계정은 연구용, 그리고 AI의 도움을 받지 않았거나 아주 조금만 받은 소프트웨어를 위해
+> 남겨 두고 있습니다.
+>
+> CosmiStream은 여전히 자유 소프트웨어입니다: 소스 코드는 공개되어 있고, AI 도움을 받았다는 사실을 공개적으로 밝히며,
+> 커뮤니티의 검토와 기여를 환영합니다.
+
 ## 스크린샷
 
 ### TV 및 휴대폰
@@ -139,7 +154,7 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
 - [자동 빌드와 릴리스](#자동-빌드와-릴리스)
 - [테스트 현황](#테스트-현황)
 - [프로젝트 구조와 추가 문서](#프로젝트-구조와-추가-문서)
-- [AI 사용 고지](#ai-사용-고지)
+- [AI 사용 고지](#ai-disclosure)
 - [라이선스](#라이선스)
 
 ## 주요 기능
@@ -1017,18 +1032,6 @@ OpenCore([OSX-KVM](https://github.com/kholia/OSX-KVM) 구성, 고정 버전)로 
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio 애드온 프로토콜, Trakt, Jellyfin, Kodi, 토렌트의 경계
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): 재생 파이프라인, 구간 건너뛰기, 다음 볼 항목, HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): 계획
-
-## AI 사용 고지
-
-저는 미디어 센터 앱 개발 경험이 없던 천체물리학 전공 학생이라, CosmiStream은 제가 방향을 정하고 테스트, 검토,
-반복 개선을 하는 가운데 AI의 상당한 도움을 받아 개발되었습니다.
-
-투명성을 위해 AI의 도움을 받은 소프트웨어 프로젝트는 Codeberg가 아닌 CodeFloe에 호스팅하고, 필요한 경우 GitHub
-미러를 둡니다. Codeberg 계정은 연구용, 그리고 AI의 도움을 받지 않았거나 아주 조금만 받은 소프트웨어를 위해
-남겨 두고 있습니다.
-
-CosmiStream은 여전히 자유 소프트웨어입니다: 소스 코드는 공개되어 있고, AI 도움을 받았다는 사실을 공개적으로 밝히며,
-커뮤니티의 검토와 기여를 환영합니다.
 
 ## 라이선스
 

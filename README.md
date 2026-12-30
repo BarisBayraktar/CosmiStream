@@ -17,6 +17,21 @@ It brings your add-on streams, torrents, your own Jellyfin / Emby / Silo server,
 content together in one player — with Trakt, FOSS & cloud watch trackers, a release calendar, 10-foot TV UI on
 both Android TV and PC, and Watch Together, without ads, analytics, accounts or Google services.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **Human review is welcome.** If you read the code, test a build or check the security, please open an issue or a pull request on [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream): every finding helps.
+>
+> **AI Disclosure.** I am an astrophysics student with no prior media-center app development experience, so CosmiStream was developed
+> with substantial AI assistance under my direction, testing, review, and iteration.
+>
+> For transparency, I host my AI-assisted software projects on CodeFloe, with a GitHub mirror where applicable,
+> rather than on Codeberg. I reserve my Codeberg account for research and software that is non-AI-assisted or only
+> lightly AI-assisted.
+>
+> CosmiStream remains free/libre software: its source code is public, its use of AI assistance is openly disclosed,
+> and community review and contributions are welcome.
+
 ## Screenshots
 
 ### TV and phone
@@ -1047,18 +1062,6 @@ install didn't get through (kernel panics); the scripts stay for whoever wants t
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio add-on protocol, Trakt, Jellyfin, Kodi and torrent boundaries
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): playback pipeline, skip segments, Up Next and HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): plans
-
-## AI Disclosure
-
-I am an astrophysics student with no prior media-center app development experience, so CosmiStream was developed
-with substantial AI assistance under my direction, testing, review, and iteration.
-
-For transparency, I host my AI-assisted software projects on CodeFloe, with a GitHub mirror where applicable,
-rather than on Codeberg. I reserve my Codeberg account for research and software that is non-AI-assisted or only
-lightly AI-assisted.
-
-CosmiStream remains free/libre software: its source code is public, its use of AI assistance is openly disclosed,
-and community review and contributions are welcome.
 
 ## License
 

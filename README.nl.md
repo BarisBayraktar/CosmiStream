@@ -17,6 +17,21 @@ Het brengt je add-on-streams, torrents, je eigen Jellyfin- / Emby- / Silo-server
 YouTube-content samen in één speler — met Trakt, FOSS- en cloudkijktrackers, een releasekalender, een 10-foot tv-interface
 op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, accounts of Google-diensten.
 
+<a id="ai-disclosure"></a>
+
+> [!IMPORTANT]
+> **Menselijke review is welkom.** Lees je de code, test je een build of controleer je de beveiliging, open dan een issue of pull request op [CodeFloe](https://codefloe.com/BarisBayraktar/CosmiStream): elke bevinding helpt.
+>
+> **AI-verantwoording.** Ik ben student astrofysica zonder eerdere ervaring met het ontwikkelen van mediacenter-apps, dus CosmiStream is ontwikkeld
+> met substantiële hulp van AI, onder mijn regie en met mijn tests, review en iteratie.
+>
+> Voor de transparantie host ik mijn met AI ondersteunde softwareprojecten op CodeFloe, waar van toepassing met een spiegel op
+> GitHub, en niet op Codeberg. Mijn Codeberg-account reserveer ik voor onderzoek en software die niet of slechts licht met
+> AI-hulp is gemaakt.
+>
+> CosmiStream blijft vrije software: de broncode is openbaar, het gebruik van AI-hulp wordt openlijk vermeld, en review en
+> bijdragen van de community zijn welkom.
+
 ## Schermafbeeldingen
 
 ### Tv en telefoon
@@ -139,7 +154,7 @@ op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, acc
 - [Automatische builds en releases](#automatische-builds-en-releases)
 - [Teststatus](#teststatus)
 - [Projectstructuur en verdere documentatie](#projectstructuur-en-verdere-documentatie)
-- [AI-verantwoording](#ai-verantwoording)
+- [AI-verantwoording](#ai-disclosure)
 - [Licentie](#licentie)
 
 ## Hoogtepunten
@@ -1072,18 +1087,6 @@ voor wie het verder wil brengen.
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md): Stremio-add-onprotocol, Trakt, Jellyfin, Kodi en de grenzen van torrents
 - [`docs/PLAYBACK.md`](docs/PLAYBACK.md): afspeelpipeline, segmenten overslaan, Hierna en HDR
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): plannen
-
-## AI-verantwoording
-
-Ik ben student astrofysica zonder eerdere ervaring met het ontwikkelen van mediacenter-apps, dus CosmiStream is ontwikkeld
-met substantiële hulp van AI, onder mijn regie en met mijn tests, review en iteratie.
-
-Voor de transparantie host ik mijn met AI ondersteunde softwareprojecten op CodeFloe, waar van toepassing met een spiegel op
-GitHub, en niet op Codeberg. Mijn Codeberg-account reserveer ik voor onderzoek en software die niet of slechts licht met
-AI-hulp is gemaakt.
-
-CosmiStream blijft vrije software: de broncode is openbaar, het gebruik van AI-hulp wordt openlijk vermeld, en review en
-bijdragen van de community zijn welkom.
 
 ## Licentie
 
