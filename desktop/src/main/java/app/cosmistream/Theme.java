@@ -1544,6 +1544,96 @@ final class Theme {
   }
 
   /** Where [vp] is heading (its glide target), or where it is. */
+  /** A page's scroll panes by the heading above them (rows come and go between two builds of a page). */
+  private static java.util.Map<String, JScrollPane> scrollPanes(Component page) {
+    java.util.List<JScrollPane> panes = new java.util.ArrayList<>();
+    findScrollPanes(page, panes);
+    java.util.Map<String, JScrollPane> out = new java.util.LinkedHashMap<>();
+    for (JScrollPane sp : panes) {
+      String heading = headingAbove(sp, page);
+      int n = 0;
+      while (out.containsKey(heading + "#" + n)) n++;
+      out.put(heading + "#" + n, sp);
+    }
+    return out;
+  }
+
+  private static void findScrollPanes(Component c, java.util.List<JScrollPane> out) {
+    if (c instanceof JScrollPane sp) out.add(sp);
+    if (c instanceof Container k) for (Component child : k.getComponents()) findScrollPanes(child, out);
+  }
+
+  private static String headingAbove(Component c, Component page) {
+    for (; c != page && c.getParent() != null; c = c.getParent()) {
+      Container parent = c.getParent();
+      for (int i = parent.getComponentZOrder(c) - 1; i >= 0; i--) {
+        String text = firstLabel(parent.getComponent(i));
+        if (text != null) return text;
+      }
+    }
+    return "";
+  }
+
+  private static String firstLabel(Component c) {
+    if (c instanceof JLabel l && l.getText() != null && !l.getText().isBlank()) return l.getText();
+    if (c instanceof Container k && !(c instanceof JScrollPane)) {
+      for (Component child : k.getComponents()) {
+        String text = firstLabel(child);
+        if (text != null) return text;
+      }
+    }
+    return null;
+  }
+
+  /** Where a page and its rows are scrolled to, for {@link #restoreScrollPositions}; empty when all are at their start. */
+  static java.util.Map<String, Point> scrollPositions(Component page) {
+    java.util.Map<String, Point> out = new java.util.HashMap<>();
+    scrollPanes(page).forEach((key, sp) -> {
+      // A page replaced again before its content was back: where it was heading.
+      Point p = sp.getClientProperty("cs.restore") instanceof Point r ? r : scrollTarget(sp.getViewport());
+      if (p.x > 0 || p.y > 0) out.put(key, p);
+    });
+    return out;
+  }
+
+  /** Scrolls a rebuilt page and its rows to where they were. */
+  static void restoreScrollPositions(Component page, java.util.Map<String, Point> positions) {
+    scrollPanes(page).forEach((key, sp) -> {
+      Point p = positions.get(key);
+      if (p != null) restoreScroll(sp, p);
+    });
+  }
+
+  /** Scrolls to {@code p} as soon as the content (it may still be loading) reaches that far, unless the user scrolls first. */
+  private static void restoreScroll(JScrollPane sp, Point p) {
+    JViewport vp = sp.getViewport();
+    if (!(vp.getView() instanceof JComponent view)) return;
+    sp.putClientProperty("cs.restore", p);
+    long until = System.currentTimeMillis() + 10_000;
+    java.awt.event.ComponentAdapter grow = new java.awt.event.ComponentAdapter() {
+      @Override public void componentResized(java.awt.event.ComponentEvent e) {
+        if (sp.getClientProperty("cs.restore") == p) {
+          int maxX = Math.max(0, view.getWidth() - vp.getWidth()), maxY = Math.max(0, view.getHeight() - vp.getHeight());
+          vp.setViewPosition(new Point(Math.min(p.x, maxX), Math.min(p.y, maxY)));
+          boolean late = vp.getHeight() > 0 && System.currentTimeMillis() > until;
+          if ((maxX < p.x || maxY < p.y) && !late) return;
+          sp.putClientProperty("cs.restore", null);
+        }
+        view.removeComponentListener(this);
+        vp.removeComponentListener(this);
+      }
+    };
+    view.addComponentListener(grow);
+    vp.addComponentListener(grow);
+    sp.addMouseWheelListener(e -> sp.putClientProperty("cs.restore", null));
+    java.awt.event.MouseAdapter press = new java.awt.event.MouseAdapter() {
+      @Override public void mousePressed(MouseEvent e) { sp.putClientProperty("cs.restore", null); }
+    };
+    sp.getVerticalScrollBar().addMouseListener(press);
+    sp.getHorizontalScrollBar().addMouseListener(press);
+    grow.componentResized(null);
+  }
+
   static Point scrollTarget(JViewport vp) {
     if (vp.getClientProperty("cs.scrollTimer") instanceof javax.swing.Timer t && t.isRunning()
         && vp.getClientProperty("cs.scrollTarget") instanceof double[] tg) return new Point((int) tg[0], (int) tg[1]);

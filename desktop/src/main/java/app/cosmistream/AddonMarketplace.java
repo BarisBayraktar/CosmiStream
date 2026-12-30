@@ -18,8 +18,8 @@ import java.util.zip.GZIPInputStream;
 
 /**
  * Community add-on marketplace: Stremio's official add-on collection, the stremio-addons.net community
- * catalog, and Kodi's official Omega repository (video, audio, subtitles & metadata add-ons), merged
- * and de-duplicated. Raw responses are cached on disk for {@link #CACHE_TTL}.
+ * catalog, Kodi's official Omega repository (video, audio, subtitles & metadata add-ons), and CloudStream plugins
+ * (the user's repositories plus CloudStream's own official one), merged and de-duplicated. Raw responses are cached on disk for {@link #CACHE_TTL}.
  */
 final class AddonMarketplace {
   static final String OFFICIAL_URL = "https://api.strem.io/addonscollection.json";
@@ -27,6 +27,8 @@ final class AddonMarketplace {
   static final String KODI_REPO_URL = "https://mirrors.kodi.tv/addons/omega/addons.xml.gz";
   static final String KODI_MIRROR_BASE = "https://mirrors.kodi.tv/addons/omega/";
   static final String KODI_WEB_BASE = "https://kodi.tv/addons/omega/";
+  /** The CloudStream project's own plugin repository; every other one is for the user to add. */
+  static final String CLOUDSTREAM_URL = "https://raw.githubusercontent.com/recloudstream/extensions/builds/plugins.json";
   static final String SUBMIT_URL = "https://stremio-addons.net/";
   private static final Duration CACHE_TTL = Duration.ofHours(12);
   private static final int MAX_BYTES = 10 * 1024 * 1024;
@@ -44,7 +46,13 @@ final class AddonMarketplace {
   /** One installable add-on. {@code transportUrl} is an https manifest URL (Stremio) or official ZIP URL (Kodi). */
   record Entry(String transportUrl, String id, String name, String version, String description, String logo,
                List<String> types, List<String> resources, boolean configurable, boolean configurationRequired,
-               boolean official, boolean kodi) {
+               boolean official, boolean kodi, CloudStreamRepos.Plugin cloudStream) {
+
+    Entry(String transportUrl, String id, String name, String version, String description, String logo, List<String> types,
+          List<String> resources, boolean configurable, boolean configurationRequired, boolean official, boolean kodi) {
+      this(transportUrl, id, name, version, description, logo, types, resources, configurable, configurationRequired,
+          official, kodi, null);
+    }
 
     /** The add-on's configuration page (Stremio: ".../configure", Kodi: official kodi.tv addon page). */
     String configureUrl() {
@@ -100,8 +108,81 @@ final class AddonMarketplace {
         // One unreachable custom Kodi repo shouldn't break the rest of Marketplace
       }
     }
+    if (!Libre.ENABLED) {
+      for (Entry e : loadCloudStream(configDir, refresh)) merged.putIfAbsent("cs:" + e.id().toLowerCase(Locale.ROOT), e);
+    }
     if (merged.isEmpty() && firstError != null) throw firstError;
     return new ArrayList<>(merged.values());
+  }
+
+  /** The plugins of the user's enabled CloudStream repositories, then the official ones. An unreachable list is left out. */
+  private static List<Entry> loadCloudStream(Path configDir, boolean refresh) {
+    List<CloudStreamRepos.Plugin> official = List.of();
+    try {
+      official = CloudStreamRepos.parsePluginsJson(
+          cachedFetch(configDir, CLOUDSTREAM_URL, "marketplace-cloudstream.json", refresh), "CloudStream");
+    } catch (IOException ignored) {}
+    return cloudStreamEntries(CloudStreamRepos.fetchCatalog(configDir), official);
+  }
+
+  /** Merges by internal name; {@code own} (the user's repositories and installed plugins) comes first. */
+  static List<Entry> cloudStreamEntries(List<CloudStreamRepos.Plugin> own, List<CloudStreamRepos.Plugin> official) {
+    java.util.Set<String> officialUrls = new java.util.HashSet<>();
+    for (CloudStreamRepos.Plugin p : official) officialUrls.add(p.url());
+    Map<String, Entry> out = new LinkedHashMap<>();
+    for (List<CloudStreamRepos.Plugin> list : List.of(own, official)) {
+      for (CloudStreamRepos.Plugin p : list) {
+        String icon = p.iconUrl().replace("%size%", "128").replace("%exact_size%", "128");
+        out.putIfAbsent(p.internalName().toLowerCase(Locale.ROOT), new Entry(p.url(), p.internalName(), clean(p.name()),
+            String.valueOf(p.version()), clean(p.description()), icon.startsWith("https://") ? icon : null, p.tvTypes(),
+            List.of(), false, false, !p.url().isBlank() && officialUrls.contains(p.url()), false, p));
+      }
+    }
+    return new ArrayList<>(out.values());
+  }
+
+  /**
+   * A newer version from the repository {@code installed} came from. Versions of different repositories are unrelated,
+   * and "updating" across them would swap in another author's code.
+   */
+  static boolean updateAvailable(CloudStreamRepos.Plugin p, CloudStreamRepos.Plugin installed) {
+    if (p.url().isBlank() || p.version() <= installed.version()) return false;
+    if (!p.repoName().isBlank() && p.repoName().equalsIgnoreCase(installed.repoName())) return true;
+    String folder = p.url().substring(0, p.url().lastIndexOf('/') + 1);
+    return !folder.isEmpty() && installed.url().startsWith(folder);
+  }
+
+  /** Whether {@code e} belongs under the Marketplace's type filter and contains every word of {@code query}. */
+  static boolean matches(Entry e, String type, String query) {
+    CloudStreamRepos.Plugin cs = e.cloudStream();
+    boolean typeOk = switch (type) {
+      case "Kodi" -> e.kodi();
+      case "CloudStream" -> cs != null;
+      case "Streams" -> cs != null || e.resources().contains("stream");
+      case "Catalogs" -> e.resources().contains("catalog");
+      case "Subtitles" -> e.resources().contains("subtitles");
+      case "Movies" -> hasType(e, "movie", "animemovie");
+      case "Series" -> hasType(e, "series", "tvseries");
+      case "TV" -> hasType(e, "tv", "channel", "live");
+      case "Anime" -> hasType(e, "anime", "animemovie", "ova")
+          || (e.name() + " " + e.description()).toLowerCase(Locale.ROOT).contains("anime");
+      default -> true;
+    };
+    if (!typeOk) return false;
+    if (query.isBlank()) return true;
+    String hay = e.name() + " " + e.description();
+    if (cs != null) {
+      hay += " " + cs.internalName() + " " + cs.repoName() + " " + cs.language() + " " + String.join(" ", cs.tvTypes())
+          + " " + String.join(" ", cs.authors()) + " cloudstream";
+    }
+    hay = hay.toLowerCase(Locale.ROOT);
+    for (String w : query.trim().toLowerCase(Locale.ROOT).split("\\s+")) if (!hay.contains(w)) return false;
+    return true;
+  }
+
+  private static boolean hasType(Entry e, String... wanted) {
+    for (String t : e.types()) for (String w : wanted) if (t.equalsIgnoreCase(w)) return true;
+    return false;
   }
 
   /** Unpacks a gzipped repository list, refusing one that grows past {@code max} bytes. */

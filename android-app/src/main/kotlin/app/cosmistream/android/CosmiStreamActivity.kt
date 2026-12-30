@@ -789,7 +789,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 val action = backAction
                 if (action != null) {
-                    action()
+                    goingBack(action)
                 } else {
                     // Let the system handle it (finish / move task to back), then re-arm for when we resume.
                     isEnabled = false
@@ -2119,7 +2119,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun clickable(v: View, onClick: () -> Unit): View {
         v.isFocusable = true
         v.isClickable = true
-        v.setOnClickListener { onClick() }
+        if (v.contentDescription == "Back") v.setOnClickListener { goingBack(onClick) }
+        else v.setOnClickListener { onClick() }
         return v
     }
 
@@ -2226,7 +2227,76 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region shell & navigation
 
+    /** Where a page was when it was left: scroll offsets, lists and the focused control. */
+    private class PagePosition(
+        val root: java.lang.ref.WeakReference<View>, val scrolls: List<Pair<Int, Int>>,
+        val lists: List<android.os.Parcelable?>, val focus: Pair<String, Int>?,
+    )
+    private val pagePositions = object : LinkedHashMap<String, PagePosition>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PagePosition>) = size > 24
+    }
+
+    private fun pageKey(): String? =
+        if (screenTag == TAG_SHELL) "shell|$lastShellKey" else screenTag.takeIf { it.isNotEmpty() }
+
+    private fun shownPage(): View? = if (rootContainer.childCount > 0) rootContainer.getChildAt(0) else null
+
+    private fun <T : View> viewsOf(v: View, type: Class<T>, out: ArrayList<T> = ArrayList()): ArrayList<T> {
+        if (type.isInstance(v)) type.cast(v)?.let { out += it }
+        if (v is ViewGroup) for (i in 0 until v.childCount) viewsOf(v.getChildAt(i), type, out)
+        return out
+    }
+
+    private fun pageScrolls(root: View): List<View> =
+        viewsOf(root, FrameLayout::class.java).filter { it is ScrollView || it is HorizontalScrollView }
+
+    /** The page's own lists; the TV Home grids keep their positions themselves. */
+    private fun pageLists(root: View) = viewsOf(root, androidx.recyclerview.widget.RecyclerView::class.java)
+        .filter { it !is androidx.leanback.widget.BaseGridView }
+
+    private fun rememberPagePosition() {
+        val key = pageKey() ?: return
+        val root = shownPage() ?: return
+        pagePositions[key] = PagePosition(java.lang.ref.WeakReference(root), pageScrolls(root).map { it.scrollX to it.scrollY },
+            pageLists(root).map { it.layoutManager?.onSaveInstanceState() },
+            currentFocus?.takeIf { isInside(it, root) }?.let { focusPlace(root, it) })
+    }
+
+    /** Runs a Back action; the page it leads to is shown where it was left instead of from its top. */
+    private fun goingBack(action: () -> Unit) {
+        val before = shownPage()
+        action()
+        val root = shownPage() ?: return
+        if (root === before) return
+        val saved = pageKey()?.let { pagePositions[it] } ?: return
+        if (saved.root.get() === root) return // the kept page itself, still as it was
+        val lists = pageLists(root)
+        if (lists.size == saved.lists.size) lists.forEachIndexed { i, l -> saved.lists[i]?.let { l.layoutManager?.onRestoreInstanceState(it) } }
+        val tvHome = isAndroidTv() && activeTab == Tab.HOME && screenTag == TAG_SHELL
+        var focusLeft = if (tvHome || root.isInTouchMode) null else saved.focus
+        // Pages fill in over a few frames: retry until the content reaches the old position.
+        var tries = 0
+        fun restore() {
+            if (shownPage() !== root) return
+            focusLeft?.let { f -> findByFocusPlace(root, f, tries >= 30)?.let { if (it.requestFocus()) focusLeft = null } }
+            val scrolls = pageScrolls(root)
+            var done = true
+            if (scrolls.size == saved.scrolls.size) scrolls.forEachIndexed { i, s ->
+                val (x, y) = saved.scrolls[i]
+                s.scrollTo(x, y)
+                if (s.scrollX < x || s.scrollY < y) done = false
+            } else {
+                val y = saved.scrolls.maxOfOrNull { it.second } ?: 0
+                scrolls.firstOrNull { it is ScrollView }?.let { it.scrollTo(0, y); if (it.scrollY < y) done = false }
+            }
+            if ((!done || focusLeft != null) && ++tries <= 30) root.postOnAnimation { restore() }
+        }
+        if (focusLeft != null) findByFocusPlace(root, focusLeft!!, false)?.let { if (it.requestFocus()) focusLeft = null }
+        root.post { restore() }
+    }
+
     private fun resetTransientState() {
+        rememberPagePosition()
         if (screenTag == TAG_SHELL) shellFocus = currentFocus?.let { java.lang.ref.WeakReference(it) }
         screenTag = ""
         downloadsRefresh = null
@@ -2327,10 +2397,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         return firstText(v)?.let { "t:$it" }
     }
 
-    private fun findByFocusKey(root: View, key: String): View? {
-        if (root.isFocusable && root.visibility == View.VISIBLE && focusKeyOf(root) == key) return root
-        if (root is ViewGroup) for (i in 0 until root.childCount) findByFocusKey(root.getChildAt(i), key)?.let { return it }
-        return null
+    private fun withFocusKey(root: View, key: String): List<View> =
+        viewsOf(root, View::class.java).filter { it.isFocusable && it.visibility == View.VISIBLE && focusKeyOf(it) == key }
+
+    private fun findByFocusKey(root: View, key: String): View? = withFocusKey(root, key).firstOrNull()
+
+    /** [v]'s label and which of the controls with that label it is (every row has a "Remove"). */
+    private fun focusPlace(root: View, v: View): Pair<String, Int>? =
+        focusKeyOf(v)?.let { key -> key to withFocusKey(root, key).indexOf(v).coerceAtLeast(0) }
+
+    /** The control at [place]; [orNearest]: the last one with its label when there are fewer now. */
+    private fun findByFocusPlace(root: View, place: Pair<String, Int>, orNearest: Boolean): View? {
+        val all = withFocusKey(root, place.first)
+        return all.getOrNull(place.second) ?: if (orNearest) all.lastOrNull() else null
     }
 
     private fun renderShell() {
@@ -2345,11 +2424,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         lastHeroViews = null
         // A rebuild of the shell that is showing (a Settings menu entry, a toggle, a filter): focus goes back to the
         // same control afterwards (found by its label), not to the rail.
-        val refocusKey = if (screenTag == TAG_SHELL) currentFocus?.let { focusKeyOf(it) } else null
+        val refocusKey = if (screenTag == TAG_SHELL) currentFocus?.let { f -> shownPage()?.let { focusPlace(it, f) } } else null
         val savedScrollY = if (screenTag == TAG_SHELL && shellKey == lastShellKey) activeShellScroll?.scrollY ?: 0 else 0
-        lastShellKey = shellKey
         activeShellScroll = null
-        resetTransientState()
+        resetTransientState() // remembers the page being left under its own key
+        lastShellKey = shellKey
         screenTag = TAG_SHELL
         rerender = { renderShell() }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
@@ -2442,7 +2521,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         rootContainer.removeAllViews()
         rootContainer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
-        refocusKey?.let { key -> findByFocusKey(root, key)?.requestFocus() }
+        refocusKey?.let { place -> findByFocusPlace(root, place, true)?.requestFocus() }
         if (!wideSettings && (activeTab == Tab.HOME || activeTab == Tab.EXPLORE || activeTab == Tab.LIBRARY)) {
             shellCache = ShellCache(shellKey, shellGeneration, shellFingerprint(), root, activeShellScroll, backAction,
                 jfHomeSection, jfLibSection, lastHeroViews)
@@ -11760,8 +11839,28 @@ class CosmiStreamActivity : AppCompatActivity() {
         })
         r.addView(col, lp(0, WRAP) { weight = 1f })
         if (trailing != null) r.addView(trailing, lp(WRAP, WRAP) { marginStart = dp(12) })
-        if (onClick != null) clickable(r, onClick)
+        if (onClick != null) {
+            clickable(r, onClick)
+            if (trailing != null) reachWithRemote(r, trailing)
+        }
         return r
+    }
+
+    /**
+     * Buttons inside a focusable [row]: a remote's Right goes from the row to the first one, and Left from there back to
+     * the row. Android's own focus search never finds them, as they lie within the focused view.
+     */
+    private fun reachWithRemote(row: View, trailing: View) {
+        val buttons = ArrayList<View>()
+        trailing.addFocusables(buttons, View.FOCUS_FORWARD, View.FOCUSABLES_ALL) // also when built after a touch
+        if (buttons.isEmpty()) return
+        fun inward(key: Int) = key ==
+            if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        fun outward(key: Int) = (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) && !inward(key)
+        row.setOnKeyListener { _, key, e ->
+            e.action == KeyEvent.ACTION_DOWN && inward(key) && buttons.firstOrNull { it.isShown && it.isEnabled }?.requestFocus() == true
+        }
+        buttons.first().setOnKeyListener { _, key, e -> e.action == KeyEvent.ACTION_DOWN && outward(key) && row.requestFocus() }
     }
 
     private fun chevron(): View = icon(R.drawable.ic_chevron_right, 24, mutedColor())
@@ -13180,7 +13279,12 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** In-app Kodi Video/Audio Plugin Browser (runs Python 3 via bundled libpython.so + Kodi API shim). */
     private fun openKodiPluginBrowser(addon: KodiZipAddon, onExit: () -> Unit) {
-        data class Frame(val label: String, val url: String, val searchQuery: String? = null, val selectIndex: Int? = null)
+        /** [items], [scrollY] and [focus]: the folder as it was left, for going back up to it. */
+        data class Frame(val label: String, val url: String, val searchQuery: String? = null, val selectIndex: Int? = null) {
+            var items: List<KodiRuntime.PluginItem>? = null
+            var scrollY = 0
+            var focus = -1
+        }
         val stack = ArrayDeque<Frame>()
         stack.addLast(Frame(addon.name, "plugin://${addon.id}/"))
         var currentItems: List<KodiRuntime.PluginItem>? = null
@@ -13196,13 +13300,37 @@ class CosmiStreamActivity : AppCompatActivity() {
         var crumbsView: TextView? = null
         var filterField: EditText? = null
         var listHost: LinearLayout? = null
+        var pageScroll: ScrollView? = null
+
+        /** Remembers the folder on screen before one of its entries opens another. */
+        fun keepFolder() {
+            val list = listHost?.getChildAt(0) as? ViewGroup
+            stack.last().apply {
+                items = currentItems.takeIf { filterQuery.isBlank() }
+                scrollY = pageScroll?.scrollY ?: 0
+                focus = currentFocus?.let { f -> list?.indexOfChild(f) } ?: -1
+            }
+        }
 
         fun goBack() {
             if (stack.size > 1) {
                 stack.removeLast()
                 filterQuery = ""
                 filterField?.setText("")
-                loadCurrent()
+                val folder = stack.last()
+                val kept = folder.items
+                if (kept == null) {
+                    loadCurrent()
+                    return
+                }
+                runToken++ // an answer still under way for the folder being left is dropped
+                currentItems = kept
+                errorMessage = null
+                renderList()
+                val sv = pageScroll
+                val card = (listHost?.getChildAt(0) as? ViewGroup)?.getChildAt(folder.focus)
+                if (sv != null && !sv.isInTouchMode) card?.requestFocus()
+                sv?.post { sv.scrollTo(0, folder.scrollY) }
             } else {
                 onExit()
             }
@@ -13261,6 +13389,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             listHost = host
             body.addView(host)
 
+            pageScroll = scroll
             scroll.addView(body)
             root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
             rootContainer.removeAllViews()
@@ -13368,6 +13497,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     val target = KodiRuntime.toStreamTarget(pi, pi.label)
                                     openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
                                 } else {
+                                    keepFolder()
                                     stack.addLast(Frame(pi.label, KodiRuntime.normalizePluginUrl(pi.url, addon.id)))
                                     filterQuery = ""
                                     filterField?.setText("")

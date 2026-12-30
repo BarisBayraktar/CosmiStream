@@ -350,6 +350,7 @@ public final class CosmiStream {
   private List<AddonMarketplace.Entry> marketEntries;   // null until loaded
   private String marketError;
   private boolean marketLoading;
+  private boolean marketReposChanged;
   private boolean marketGrid = true;
   private String marketQuery = "";
   private String marketType = "All";
@@ -1624,6 +1625,8 @@ public final class CosmiStream {
     JScrollPane sp = Theme.modernScroll(row, true);
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     sp.setWheelScrollingEnabled(false);
+    // modernScroll's own wheel glide slid the row sideways while the wheel was scrolling the page.
+    for (MouseWheelListener l : sp.getMouseWheelListeners()) sp.removeMouseWheelListener(l);
     JViewport vp = sp.getViewport();
     vp.putClientProperty("cs.row", row); // RemoteNav slides it under the focused card in the TV UI
     java.util.function.IntConsumer scrollBy = dx -> {
@@ -3132,7 +3135,7 @@ public final class CosmiStream {
   private Theme.RailButton railButton(Theme.Icon icon, String target, boolean expanded, List<Theme.RailButton> order) {
     Theme.RailButton btn = new Theme.RailButton(icon, I18n.t(target));
     btn.setExpanded(expanded);
-    btn.addActionListener(e -> navigateTo(target));
+    btn.addActionListener(e -> openFromMenu(target));
     railButtons.put(target, btn);
     order.add(btn);
     return btn;
@@ -3237,7 +3240,7 @@ public final class CosmiStream {
       for (String tab : List.of("Home", "Discover", "Library", "Downloads", "Calendar", "Documentaries", "Theater", "Cartoons", "Franchises", "Live TV", "Watch Together", "Add-ons", "Settings")) {
         Theme.ChipButton btn = new Theme.ChipButton(I18n.t(tab), false);
         btn.setBorder(Theme.pad(8, 14, 8, 14));
-        btn.addActionListener(e -> navigateTo(tab));
+        btn.addActionListener(e -> openFromMenu(tab));
         topNavButtons.put(tab, btn);
         ln.add(btn);
       }
@@ -3739,6 +3742,8 @@ public final class CosmiStream {
     }
     streamsGen++;
     playGen++;
+    // The title that was open starts at its top when it is opened again.
+    if (pageMap.get("Details") instanceof JComponent d) d.putClientProperty("cs.pageContent", null);
     activePage = pageName;
     detailsItemId = null;
     customPage = false;
@@ -4247,7 +4252,59 @@ public final class CosmiStream {
     playInApp(title, subtitle, source, null, ctx);
   }
 
+  private boolean pageFromTop;
+
+  /** A page picked in the menu starts at its top; Back and refreshes keep its position ({@link #putPage}). */
+  private void openFromMenu(String pageName) {
+    pageFromTop = true;
+    try {
+      navigateTo(pageName);
+    } finally {
+      pageFromTop = false;
+    }
+  }
+
+  /** What a rebuilt page shows; a rebuild with the same content keeps its scroll position. Null: always from the top. */
+  private String pageContent(String name) {
+    return switch (name) {
+      case "Home" -> "Home";
+      case "Library" -> "Library|" + libraryTypeFilter + "|" + librarySort;
+      case "Settings" -> "Settings|" + activeSettingsSection + "|" + marketType + "|" + marketGrid;
+      case "Add-ons" -> "Add-ons|" + addonTab + "|" + addonTypeFilter + "|" + addonSearch + "|" + marketType + "|" + marketGrid;
+      default -> null;
+    };
+  }
+
   private void putPage(Component page, String name) {
+    putPage(page, name, pageContent(name));
+  }
+
+  private void putPage(Component page, String name, String content) {
+    Component old = pageMap.get(name);
+    boolean keep = !pageFromTop && content != null && old instanceof JComponent o && old != page
+        && content.equals(o.getClientProperty("cs.pageContent"));
+    Map<String, Point> positions = keep ? Theme.scrollPositions(old) : null;
+    if (page instanceof JComponent p) p.putClientProperty("cs.pageContent", content);
+    swapPage(page, name);
+    if (positions != null && !positions.isEmpty()) {
+      if (pageHost.isShowing()) pageHost.validate(); // sizes first, so the page is never painted at its top
+      Theme.restoreScrollPositions(page, positions);
+    }
+  }
+
+  /** Shows a page that is still there as it was left; false when it isn't. */
+  private boolean showKeptPage(String name, Object content) {
+    if (!(pageMap.get(name) instanceof JComponent p) || !content.equals(p.getClientProperty("cs.pageContent"))) return false;
+    if (quickLook != null) quickLook.hide();
+    detailsItemId = null;
+    customPage = true;
+    pageCards.show(pageHost, name);
+    pageHost.revalidate();
+    pageHost.repaint();
+    return true;
+  }
+
+  private void swapPage(Component page, String name) {
     Component old = pageMap.put(name, page);
     // Replacing the card that is showing must keep showing it (CardLayout would flip to another card).
     boolean wasShowing = old != null && old != page && old.getParent() == pageHost && old.isVisible();
@@ -8636,9 +8693,10 @@ public final class CosmiStream {
         detailsBackId = null;
         backTo.run();
       } else if ("Franchises".equals(activePage) && openFranchiseRow != null) {
-        openFranchiseRow.run(); // a title opened from a franchise row's "See All": back to that grid
+        // A title opened from a franchise row's "See All": back to that grid.
+        if (!showKeptPage("FranchiseRow", "FranchiseRow|" + openFranchise.key())) openFranchiseRow.run();
       } else if ("Franchises".equals(activePage) && openFranchise != null) {
-        showFranchisePage(openFranchise); // a title opened from a franchise: back to that franchise
+        backToFranchise(openFranchise); // a title opened from a franchise: back to that franchise
       } else {
         navigateTo(activePage);
       }
@@ -9402,7 +9460,8 @@ public final class CosmiStream {
     if (showStreams) split.add(rightPanel, BorderLayout.EAST);
     backdrop.add(split, BorderLayout.CENTER);
 
-    putPage(backdrop, "Details");
+    putPage(backdrop, "Details", "Details|" + item.id() + "|" + season + "|"
+        + (selectedEpisode == null ? "" : selectedEpisode.season() + ":" + selectedEpisode.episode()));
     detailsItemId = item.id();
     detailsItem = requested;
     detailsSeason = season;
@@ -10876,6 +10935,17 @@ public final class CosmiStream {
     return parts.isEmpty() ? " " : String.join(" \u00B7 ", parts);
   }
 
+  /** The franchise page as it was left, or built anew when it is gone. */
+  private void backToFranchise(Franchises.Franchise fr) {
+    if (showKeptPage("Franchise", "Franchise|" + fr.key())) {
+      franchiseKey = fr.key();
+      openFranchise = fr;
+      openFranchiseRow = null;
+    } else {
+      showFranchisePage(fr);
+    }
+  }
+
   /** A franchise's own page: logo, what it is, its wiki, then its series, films and fan productions. */
   private void showFranchisePage(Franchises.Franchise fr) {
     if (quickLook != null) quickLook.hide();
@@ -10925,7 +10995,8 @@ public final class CosmiStream {
     root.getActionMap().put("franchiseBack", new AbstractAction() {
       @Override public void actionPerformed(java.awt.event.ActionEvent e) { back.run(); }
     });
-    putPage(root, "Franchise");
+    putPage(root, "Franchise", null); // opened anew: from the top
+    root.putClientProperty("cs.pageContent", "Franchise|" + fr.key());
     detailsItemId = null;
     customPage = true;
     pageCards.show(pageHost, "Franchise");
@@ -10945,7 +11016,7 @@ public final class CosmiStream {
     JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
     top.setOpaque(false);
     Theme.CircleIconButton backBtn = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back", 42);
-    backBtn.addActionListener(e -> showFranchisePage(fr));
+    backBtn.addActionListener(e -> backToFranchise(fr));
     top.add(backBtn);
     String name = fr.qid() == null ? I18n.t(fr.name()) : fr.name();
     JLabel title = new JLabel(Theme.plain(name + " \u00B7 " + label));
@@ -10968,9 +11039,10 @@ public final class CosmiStream {
     root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
         KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "franchiseRowBack");
     root.getActionMap().put("franchiseRowBack", new AbstractAction() {
-      @Override public void actionPerformed(java.awt.event.ActionEvent e) { showFranchisePage(fr); }
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { backToFranchise(fr); }
     });
-    putPage(root, "FranchiseRow");
+    putPage(root, "FranchiseRow", null);
+    root.putClientProperty("cs.pageContent", "FranchiseRow|" + fr.key());
     detailsItemId = null;
     customPage = true;
     pageCards.show(pageHost, "FranchiseRow");
@@ -11829,6 +11901,7 @@ public final class CosmiStream {
 
     boolean web = "Web Sources".equals(addonTab);
     boolean cs = "CloudStream".equals(addonTab);
+    boolean market = "Marketplace".equals(addonTab);
     List<String> typeOpts = new ArrayList<>(List.of("All"));
     if (web) {
       for (MediaCatalog.WebSourceItem s : webSources) if (!typeOpts.contains(s.category())) typeOpts.add(s.category());
@@ -11842,8 +11915,8 @@ public final class CosmiStream {
     JPanel leftBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
     leftBar.setOpaque(false);
     leftBar.setBorder(Theme.pad(0, -10, 0, 0));
-    String[] addonTabs = Libre.ENABLED ? new String[]{"Installed", "Web Sources", "Community", "Stremio Addons"}
-        : new String[]{"Installed", "CloudStream", "Web Sources", "Community", "Stremio Addons"};
+    String[] addonTabs = Libre.ENABLED ? new String[]{"Installed", "Marketplace", "Web Sources", "Community", "Stremio Addons"}
+        : new String[]{"Installed", "Marketplace", "CloudStream", "Web Sources", "Community", "Stremio Addons"};
     if (Libre.ENABLED && "CloudStream".equals(addonTab)) addonTab = "Installed";
     leftBar.add(dropdownPill(addonTabs, addonTab, 210, v -> {
       addonTab = v;
@@ -11851,7 +11924,7 @@ public final class CosmiStream {
       putPage(buildAddonsPage(), "Add-ons");
       navigateTo("Add-ons");
     }));
-    leftBar.add(dropdownPill(typeOpts.toArray(new String[0]), addonTypeFilter, 170, v -> {
+    if (!market) leftBar.add(dropdownPill(typeOpts.toArray(new String[0]), addonTypeFilter, 170, v -> {
       addonTypeFilter = v;
       putPage(buildAddonsPage(), "Add-ons");
       navigateTo("Add-ons");
@@ -11892,6 +11965,12 @@ public final class CosmiStream {
     Theme.RoundedPanel sWrap = searchPill(sField, web ? "Search sources" : "Search addons", 250, 42, Theme.SURFACE);
     rightBar.add(addAddonBtn);
     rightBar.add(sWrap);
+    if (market) rightBar.removeAll(); // the marketplace has its own search and buttons
+    else if (!web) {
+      Theme.CircleIconButton browse = new Theme.CircleIconButton(Theme.Icon.PUZZLE, "Marketplace", 42);
+      browse.addActionListener(e -> openAddonMarketplace(cs ? "CloudStream" : "All"));
+      rightBar.add(browse, 0);
+    }
 
     top.add(leftBar, BorderLayout.WEST);
     top.add(rightBar, BorderLayout.EAST);
@@ -11900,7 +11979,9 @@ public final class CosmiStream {
     list.setBorder(Theme.pad(0, 0, 40, 4));
 
     String q = addonSearch.toLowerCase();
-    if (cs) {
+    if (market) {
+      populateMarketplace(list);
+    } else if (cs) {
       populateCloudStreamTab(list, q);
     } else if (web) {
       for (int i = 0; i < webSources.size(); i++) {
@@ -12341,7 +12422,7 @@ public final class CosmiStream {
           {"Manage Profiles", Theme.Icon.USERS, "profiles avatar name switch add edit"}}},
       {"CosmiStream", new Object[][]{
           {"Themes", Theme.Icon.PALETTE, "look feel dark oled light palette custom colors"},
-          {"Marketplace", Theme.Icon.PUZZLE, "community addons add-ons install stremio catalog"}}}
+          {"Marketplace", Theme.Icon.PUZZLE, "community addons add-ons install stremio kodi cloudstream plugins catalog"}}}
   };
 
   private JComponent buildSettingsPage() {
@@ -13641,11 +13722,59 @@ public final class CosmiStream {
 
   private static final String[] MARKET_TYPES = Libre.ENABLED
       ? new String[]{"All", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"}
-      : new String[]{"All", "Kodi", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
+      : new String[]{"All", "CloudStream", "Kodi", "Streams", "Catalogs", "Subtitles", "Movies", "Series", "TV", "Anime"};
 
   private void populateMarketplaceSettings(JPanel pane) {
-    settingsPageHeader(pane, "Marketplace", "Stremio community & official add-ons plus Kodi's official add-on repository");
+    settingsPageHeader(pane, "Marketplace", Libre.ENABLED
+        ? "Stremio community & official add-ons plus Kodi's official add-on repository"
+        : "Stremio, Kodi and CloudStream add-ons in one search");
+    populateMarketplace(pane);
+  }
 
+  /** Add-ons -> Marketplace, showing one type of add-on. */
+  private void openAddonMarketplace(String type) {
+    addonTab = "Marketplace";
+    marketType = type;
+    marketLimit = 40;
+    putPage(buildAddonsPage(), "Add-ons");
+    navigateTo("Add-ons");
+  }
+
+  private boolean marketInAddons() { return "Add-ons".equals(activePage) && "Marketplace".equals(addonTab); }
+
+  /** Shows the marketplace again after a change of filter, on the page it is open on. */
+  private void reopenMarketplace() {
+    if (marketInAddons()) openAddonMarketplace(marketType);
+    else openSettingsSection("Marketplace");
+  }
+
+  /** Redraws the marketplace where it is showing (Add-ons or Settings), without going there. */
+  private void refreshMarketplaceIfShowing() {
+    if (pageMap.isEmpty()) return;
+    if ("Marketplace".equals(activeSettingsSection)) refreshSettingsIfShowing();
+    if (!"Marketplace".equals(addonTab) || !pageMap.containsKey("Add-ons")) return;
+    putPage(buildAddonsPage(), "Add-ons");
+    if ("Add-ons".equals(activePage) && detailsItemId == null && !customPage) {
+      pageCards.show(pageHost, "Add-ons");
+      pageHost.revalidate();
+      pageHost.repaint();
+    }
+  }
+
+  /** After an install from the marketplace: the Add-ons page lists it, but the marketplace on it keeps its place. */
+  private void rebuildAddonsPageBehindMarket() {
+    if (pageMap.containsKey("Add-ons") && !"Marketplace".equals(addonTab)) putPage(buildAddonsPage(), "Add-ons");
+  }
+
+  /** The user's CloudStream repositories changed: the marketplace lists their plugins. */
+  private void cloudStreamReposChanged() {
+    marketReposChanged = marketLoading; // a load that is under way doesn't know them yet
+    marketEntries = null;
+    marketError = null;
+  }
+
+  /** The marketplace itself: filters, search and results. Shown in Settings and on the Add-ons page. */
+  private void populateMarketplace(JPanel pane) {
     // Toolbar: view layout + type filter
     Theme.RoundedPanel bar = new Theme.RoundedPanel(22, Theme.SURFACE);
     bar.setLayout(new BorderLayout(12, 0));
@@ -13664,11 +13793,11 @@ public final class CosmiStream {
     barRight.add(popupButton("Type:", MARKET_TYPES, marketType, v -> {
       marketType = v;
       marketLimit = 40;
-      openSettingsSection("Marketplace");
+      reopenMarketplace();
     }));
     barRight.add(segmented(new String[]{"Grid", "List"}, marketGrid ? "Grid" : "List", v -> {
       marketGrid = "Grid".equals(v);
-      openSettingsSection("Marketplace");
+      reopenMarketplace();
     }));
     bar.add(barRight, BorderLayout.EAST);
     bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
@@ -13802,6 +13931,7 @@ public final class CosmiStream {
             updated.add(cur.url().equalsIgnoreCase(r.url()) ? cur.withEnabled(v) : cur);
           }
           try { CloudStreamRepos.saveRepos(CONFIG_DIR, updated); } catch (IOException ignored) {}
+          cloudStreamReposChanged();
           putPage(buildAddonsPage(), "Add-ons");
           navigateTo("Add-ons");
         });
@@ -13809,6 +13939,7 @@ public final class CosmiStream {
         Theme.PillButton rm = new Theme.PillButton("Remove", Theme.PillButton.Style.OUTLINE).compact();
         rm.addActionListener(e -> {
           try { CloudStreamRepos.removeRepo(CONFIG_DIR, r.url()); } catch (IOException ignored) {}
+          cloudStreamReposChanged();
           putPage(buildAddonsPage(), "Add-ons");
           navigateTo("Add-ons");
         });
@@ -14064,7 +14195,13 @@ public final class CosmiStream {
           CloudStreamRepos.Repo repo = CloudStreamRepos.addRepository(CONFIG_DIR, u);
           SwingUtilities.invokeLater(() -> {
             dlg.dispose();
-            addonTab = "CloudStream";
+            cloudStreamReposChanged();
+            if ("Settings".equals(activePage) && "Marketplace".equals(activeSettingsSection)) {
+              toast("Added CloudStream repo \u201C" + repo.name() + "\u201D", null, null);
+              openSettingsSection("Marketplace");
+              return;
+            }
+            if (!marketInAddons()) addonTab = "CloudStream";
             toast("Added CloudStream repo \u201C" + repo.name() + "\u201D", null, null);
             putPage(buildAddonsPage(), "Add-ons");
             navigateTo("Add-ons");
@@ -14116,7 +14253,7 @@ public final class CosmiStream {
     if (marketLoading) return;
     marketLoading = true;
     marketError = null;
-    if ("Marketplace".equals(activeSettingsSection)) refreshSettingsIfShowing();
+    refreshMarketplaceIfShowing();
     Thread t = new Thread(() -> {
       List<AddonMarketplace.Entry> loaded = null;
       String err = null;
@@ -14129,9 +14266,14 @@ public final class CosmiStream {
       String error = err;
       SwingUtilities.invokeLater(() -> {
         marketLoading = false;
+        if (marketReposChanged) {
+          marketReposChanged = false;
+          loadMarketplace(false);
+          return;
+        }
         if (result != null) marketEntries = result;
         marketError = error;
-        if ("Marketplace".equals(activeSettingsSection)) refreshSettingsIfShowing();
+        refreshMarketplaceIfShowing();
       });
     }, "cosmistream-marketplace");
     t.setDaemon(true);
@@ -14146,27 +14288,6 @@ public final class CosmiStream {
       pageHost.revalidate();
       pageHost.repaint();
     }
-  }
-
-  private boolean marketMatches(AddonMarketplace.Entry e) {
-    boolean typeOk = switch (marketType) {
-      case "Kodi" -> e.kodi();
-      case "Streams" -> e.resources().contains("stream");
-      case "Catalogs" -> e.resources().contains("catalog");
-      case "Subtitles" -> e.resources().contains("subtitles");
-      case "Movies" -> e.types().contains("movie");
-      case "Series" -> e.types().contains("series");
-      case "TV" -> e.types().contains("tv") || e.types().contains("channel");
-      case "Anime" -> e.types().contains("anime")
-          || (e.name() + " " + e.description()).toLowerCase(Locale.ROOT).contains("anime");
-      default -> true;
-    };
-    if (!typeOk) return false;
-    String hay = (e.name() + " " + e.description()).toLowerCase(Locale.ROOT);
-    for (String w : marketQuery.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
-      if (!w.isEmpty() && !hay.contains(w)) return false;
-    }
-    return true;
   }
 
   private void fillMarketResults(JPanel results) {
@@ -14188,10 +14309,25 @@ public final class CosmiStream {
       return;
     }
     List<AddonMarketplace.Entry> hits = new ArrayList<>();
-    for (AddonMarketplace.Entry e : marketEntries) if (marketMatches(e)) hits.add(e);
+    for (AddonMarketplace.Entry e : marketEntries) if (AddonMarketplace.matches(e, marketType, marketQuery)) hits.add(e);
     results.add(marketNote(hits.size() + (hits.size() == 1 ? " add-on" : " add-ons")
         + (marketQuery.isBlank() && "All".equals(marketType) ? "" : " match")));
     results.add(Box.createVerticalStrut(10));
+    if ("CloudStream".equals(marketType)) {
+      JPanel own = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+      own.setOpaque(false);
+      own.setBorder(Theme.pad(0, -6, 0, 0));
+      own.setAlignmentX(Component.LEFT_ALIGNMENT);
+      Theme.PillButton addRepo = new Theme.PillButton("Add CloudStream repo", Theme.PillButton.Style.OUTLINE).compact()
+          .withIcon(Theme.Icon.PLUS);
+      addRepo.addActionListener(e -> openAddCloudStreamRepoModal(null));
+      own.add(addRepo);
+      own.add(marketNote("Lists CloudStream's official plugins and those of the repositories you add."));
+      own.setMaximumSize(new Dimension(Integer.MAX_VALUE, own.getPreferredSize().height));
+      results.add(own);
+      results.add(Box.createVerticalStrut(12));
+    }
+    if (!Libre.ENABLED) marketCsInstalled = CloudStreamRepos.loadInstalled(CONFIG_DIR);
     int cols = marketGrid ? 2 : 1;
     int shown = Math.min(hits.size(), marketLimit);
     for (int i = 0; i < shown; i += cols) {
@@ -14277,8 +14413,17 @@ public final class CosmiStream {
     badges.setOpaque(false);
     badges.setBorder(Theme.pad(0, -6, 0, 0));
     badges.setAlignmentX(Component.LEFT_ALIGNMENT);
+    CloudStreamRepos.Plugin plugin = e.cloudStream();
+    if (plugin != null) badges.add(Theme.badge("CLOUDSTREAM", Theme.alpha(Theme.GOLD, 42), Theme.GOLD, null));
     if (e.kodi()) badges.add(Theme.badge("KODI", Theme.alpha(Theme.GOLD, 42), Theme.GOLD, null));
     if (e.official()) badges.add(Theme.badge("OFFICIAL", Theme.alpha(Theme.EMERALD, 40), Theme.EMERALD, null));
+    if (plugin != null && !plugin.language().isBlank()) {
+      badges.add(Theme.badge(plugin.language().toUpperCase(Locale.ROOT), Theme.alpha(Theme.INDIGO, 46),
+          Theme.blend(Theme.INDIGO, Theme.TEXT, 0.45f), null));
+    }
+    if (plugin != null && plugin.status() == 0) {
+      badges.add(Theme.badge(I18n.t("Down").toUpperCase(Locale.ROOT), Theme.alpha(Theme.DANGER, 40), Theme.DANGER, null));
+    }
     int nb = 0;
     for (String r : e.resources()) {
       if (nb++ >= 3) break;
@@ -14305,6 +14450,10 @@ public final class CosmiStream {
       tl.setAlignmentX(Component.LEFT_ALIGNMENT);
       body.add(tl);
     }
+    if (plugin != null && !plugin.repoName().isBlank()) {
+      body.add(Box.createVerticalStrut(6));
+      body.add(marketNote(plugin.repoName()));
+    }
     card.add(body, BorderLayout.CENTER);
 
     JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
@@ -14322,8 +14471,70 @@ public final class CosmiStream {
     return null;
   }
 
+  /** Installed CloudStream plugins, read once per drawing of the results. */
+  private List<CloudStreamRepos.Plugin> marketCsInstalled = List.of();
+
+  private void fillMarketCloudStreamControls(JPanel controls, AddonMarketplace.Entry e) {
+    CloudStreamRepos.Plugin p = e.cloudStream(), installed = null;
+    for (CloudStreamRepos.Plugin c : marketCsInstalled) {
+      if (c.internalName().equalsIgnoreCase(p.internalName()) && c.isInstalled()) installed = c;
+    }
+    boolean update = installed != null && AddonMarketplace.updateAvailable(p, installed);
+    if (!p.url().isBlank() && (installed == null || update)) {
+      Theme.PillButton in = new Theme.PillButton(update ? "Update" : "Install", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+      in.addActionListener(ev -> {
+        if (!confirmAddonTrustOnce("Install a CloudStream .cs3 extension?")) return;
+        marketCloudStreamJob(controls, e, "Installing\u2026", "Installed " + p.name(),
+            () -> CloudStreamRepos.downloadPlugin(CONFIG_DIR, p));
+      });
+      controls.add(in);
+    }
+    if (installed != null) {
+      Theme.PillButton un = new Theme.PillButton("Uninstall", Theme.PillButton.Style.DANGER).compact();
+      un.addActionListener(ev -> marketCloudStreamJob(controls, e, "Removing\u2026", "Removed " + p.name(), () -> {
+        CloudStreamRepos.removeInstalledPlugin(CONFIG_DIR, p.internalName());
+        return null;
+      }));
+      controls.add(un);
+    }
+  }
+
+  /** Installs or removes a plugin in the background, then redraws its buttons. */
+  private void marketCloudStreamJob(JPanel controls, AddonMarketplace.Entry e, String busy, String done,
+                                    java.util.concurrent.Callable<?> job) {
+    controls.removeAll();
+    controls.add(marketNote(busy));
+    controls.revalidate();
+    controls.repaint();
+    Thread t = new Thread(() -> {
+      String err = null;
+      try {
+        job.call();
+      } catch (Exception ex) {
+        err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+      }
+      String error = err;
+      List<CloudStreamRepos.Plugin> now = CloudStreamRepos.loadInstalled(CONFIG_DIR);
+      SwingUtilities.invokeLater(() -> {
+        marketCsInstalled = now;
+        rebuildAddonsPageBehindMarket();
+        fillMarketControls(controls, e);
+        if (error == null) toast(done, null, null);
+        else showError(e.name() + ":\n" + error);
+      });
+    }, "cosmistream-marketplace-cs");
+    t.setDaemon(true);
+    t.start();
+  }
+
   private void fillMarketControls(JPanel controls, AddonMarketplace.Entry e) {
     controls.removeAll();
+    if (e.cloudStream() != null) {
+      fillMarketCloudStreamControls(controls, e);
+      controls.revalidate();
+      controls.repaint();
+      return;
+    }
     if (e.kodi()) {
       KodiZipAddons.KodiZipAddon installedKodi = null;
       for (KodiZipAddons.KodiZipAddon kz : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
@@ -14332,8 +14543,24 @@ public final class CosmiStream {
       if (installedKodi != null) {
         KodiZipAddons.KodiZipAddon target = installedKodi;
         Theme.PillButton openBtn = new Theme.PillButton("Open", Theme.PillButton.Style.PRIMARY_GOLD).compact();
-        openBtn.addActionListener(ev -> kodiBrowser.open(target, "", () -> navigateTo("Marketplace")));
+        openBtn.addActionListener(ev -> kodiBrowser.open(target, "", () -> {
+          if ("Marketplace".equals(addonTab)) navigateTo("Add-ons");
+          else openSettingsSection("Marketplace");
+        }));
         controls.add(openBtn);
+        Theme.PillButton un = new Theme.PillButton("Uninstall", Theme.PillButton.Style.DANGER).compact();
+        un.addActionListener(ev -> {
+          try {
+            KodiZipAddons.remove(CONFIG_DIR, target.id());
+          } catch (IOException ex) {
+            showError(e.name() + ":\n" + ex.getMessage());
+            return;
+          }
+          rebuildAddonsPageBehindMarket();
+          if (target.isRepository()) loadMarketplace(true);
+          else fillMarketControls(controls, e);
+        });
+        controls.add(un);
       } else if (e.transportUrl().endsWith(".zip")) {
         Theme.PillButton inst = new Theme.PillButton("Install", Theme.PillButton.Style.PRIMARY_GOLD).compact();
         inst.addActionListener(ev -> {
@@ -14375,7 +14602,7 @@ public final class CosmiStream {
         stremioAddons.remove(installed);
         setAddonEnabled(installed, true); // drop it from the disabled list
         saveStremioAddons();
-        if (pageMap.containsKey("Add-ons")) putPage(buildAddonsPage(), "Add-ons");
+        rebuildAddonsPageBehindMarket();
         fillMarketControls(controls, e);
       });
       controls.add(un);
@@ -14419,7 +14646,7 @@ public final class CosmiStream {
         stremioAddons.add(result);
         setAddonEnabled(result, true);
         saveStremioAddons();
-        if (pageMap.containsKey("Add-ons")) putPage(buildAddonsPage(), "Add-ons");
+        rebuildAddonsPageBehindMarket();
         fillMarketControls(controls, e);
       });
     }, "cosmistream-marketplace-install");

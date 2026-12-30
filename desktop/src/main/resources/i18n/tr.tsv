@@ -1875,3 +1875,5 @@ Sign In Again	Yeniden Oturum Aç
 The backup is encrypted. Remember its password: the file can't be opened without it.	Yedek şifreli. Parolasını unutma: parola olmadan dosya açılamaz.
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	Linux'ta Miracast yansıtma için GNOME Network Displays gerekir.\n\nFlathub'dan (org.gnome.NetworkDisplays) veya dağıtımınızdan kurup yeniden deneyin.
+Stremio, Kodi and CloudStream add-ons in one search	Stremio, Kodi ve CloudStream eklentileri tek aramada
+Lists CloudStream's official plugins and those of the repositories you add.	CloudStream'in resmî eklentilerini ve eklediğiniz depolardakileri listeler.
