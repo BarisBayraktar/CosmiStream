@@ -867,6 +867,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         MetaDiskCache.dir = java.io.File(noBackupFilesDir, "metadata-cache")
         StreamDiskCache.dir = java.io.File(cacheDir, "stream-cache")
         AddonManifests.dir = java.io.File(cacheDir, "addon-manifests")
+        applicationContext.let { ctx ->
+            StreamDiskCache.box = { SecretPrefs.box(ctx) }
+            AddonManifests.box = { SecretPrefs.box(ctx) }
+            // Plain copies older versions left, and result files of a killed Kodi run.
+            Thread {
+                runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                SealedFiles.dropPlain(StreamDiskCache.dir)
+                SealedFiles.dropPlain(AddonManifests.dir)
+                KodiRuntime.dropLeftoverResults(ctx)
+            }.apply { isDaemon = true }.start()
+        }
         loadSavedState()
         savedInstanceState?.let { restorePendingResults(it) }
         AppI18n.init(this, prefs)

@@ -194,11 +194,14 @@ internal object AddonProtocol {
 /** Manifests by URL: in memory, and on disk so a cold start (or an add-on that is down) still knows them. */
 internal object AddonManifests {
     @Volatile var dir: File? = null
+    /** The key: an add-on's address can carry its sign-in token. While there is none, nothing is kept on disk. */
+    @Volatile var box: () -> SecretBox? = { null }
+    private const val MAX_BYTES = 512 * 1024
     private const val FRESH_MS = 6L * 3_600_000L
     private val memory = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, AddonManifest>>()
 
     private fun fileFor(url: String): File? = dir?.let { d ->
-        File(d, MetaDiskCache.hex(MessageDigest.getInstance("SHA-1").digest(url.toByteArray())) + ".json")
+        File(d, MetaDiskCache.hex(MessageDigest.getInstance("SHA-1").digest(url.toByteArray())) + SealedFiles.SUFFIX)
     }
 
     /** What is in memory, without touching disk or network. */
@@ -213,7 +216,10 @@ internal object AddonManifests {
         memory[url]?.takeIf { now - it.first < FRESH_MS }?.let { return it.second }
         val file = fileFor(url)
         val saved = file?.takeIf { it.isFile }?.let { f ->
-            runCatching { f.lastModified() to AddonProtocol.parseManifest(url, JSONObject(f.readText())) }.getOrNull()
+            val modified = f.lastModified()
+            SealedFiles.readText(f, box())?.let { text ->
+                runCatching { modified to AddonProtocol.parseManifest(url, JSONObject(text)) }.getOrNull()
+            }
         }
         if (saved != null && now - saved.first < FRESH_MS) {
             memory[url] = saved
@@ -224,12 +230,17 @@ internal object AddonManifests {
 
     /** Fetches and checks the manifest now; throws with the reason. Blocking. */
     fun fetch(url: String): AddonManifest {
-        val text = httpText(url, 512 * 1024)
+        val text = httpText(url, MAX_BYTES)
         val json = runCatching { JSONObject(text) }.getOrNull() ?: throw IOException("This address is not a Stremio add-on manifest")
         val manifest = AddonProtocol.parseManifest(url, json)
         memory[url] = System.currentTimeMillis() to manifest
-        fileFor(url)?.let { f -> runCatching { f.parentFile?.mkdirs(); f.writeText(text) } }
+        save(url, text)
         return manifest
+    }
+
+    /** Keeps the manifest's text on disk. */
+    fun save(url: String, text: String) {
+        fileFor(url)?.let { SealedFiles.writeText(it, box(), text, MAX_BYTES) }
     }
 
     fun clear() {

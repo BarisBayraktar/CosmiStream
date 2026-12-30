@@ -52,7 +52,7 @@ internal class LiveCache(private val dir: File, private val box: () -> SecretBox
     fun read(kind: Kind, address: String): InputStream? {
         val f = file(kind, address).takeIf { it.isFile } ?: return null
         val key = box() ?: return null
-        return runCatching { ChunkInput(DataInputStream(f.inputStream().buffered(CHUNK)), key, f.name) }.getOrNull()
+        return runCatching { SealedFiles.ChunkInput(DataInputStream(f.inputStream().buffered(CHUNK)), key, f.name) }.getOrNull()
     }
 
     /** Somewhere to write a new copy; nothing changes until [Writer.commit]. Null when it can't be encrypted now. */
@@ -63,7 +63,7 @@ internal class LiveCache(private val dir: File, private val box: () -> SecretBox
             dir.mkdirs()
             val target = file(kind, address)
             val tmp = File.createTempFile(target.name, ".tmp", dir)
-            val chunks = ChunkOutput(DataOutputStream(tmp.outputStream().buffered(CHUNK)), key, target.name, kind.maxBytes)
+            val chunks = SealedFiles.ChunkOutput(DataOutputStream(tmp.outputStream().buffered(CHUNK)), key, target.name, kind.maxBytes)
             Writer(chunks, compress) { complete ->
                 synchronized(this) {
                     val still = generation == started && (wanted[kind] == null || wanted[kind] == address)
@@ -136,89 +136,7 @@ internal class LiveCache(private val dir: File, private val box: () -> SecretBox
         }
     }
 
-    private class ChunkOutput(
-        private val out: DataOutputStream,
-        private val box: SecretBox,
-        private val name: String,
-        private val max: Long
-    ) : OutputStream() {
-        private val buf = ByteArray(CHUNK)
-        private var filled = 0
-        private var total = 0L
-        private var index = 0
-        private var closed = false
-
-        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
-
-        override fun write(b: ByteArray, off: Int, len: Int) {
-            total += len
-            if (total > max) throw IOException("too large to keep")
-            var done = 0
-            while (done < len) {
-                // A full buffer is written only when more follows: the last chunk is marked as such.
-                if (filled == buf.size) emit(last = false)
-                val n = minOf(buf.size - filled, len - done)
-                System.arraycopy(b, off + done, buf, filled, n)
-                filled += n
-                done += n
-            }
-        }
-
-        private fun emit(last: Boolean) {
-            val sealed = box.sealBytes(chunkAad(name, index++, last), buf, filled)
-            out.writeInt(if (last) -sealed.size else sealed.size)
-            out.write(sealed)
-            filled = 0
-        }
-
-        override fun close() {
-            if (closed) return
-            closed = true
-            out.use { if (total <= max) emit(last = true) }
-        }
-    }
-
-    private class ChunkInput(private val input: DataInputStream, private val box: SecretBox, private val name: String) : InputStream() {
-        private var chunk = ByteArray(0)
-        private var at = 0
-        private var index = 0
-        private var last = false
-
-        /** False at the end. A file that stops before its last chunk, or was changed, throws. */
-        private fun fill(): Boolean {
-            while (at >= chunk.size) {
-                if (last) return false
-                val header = input.readInt()
-                val size = Math.abs(header)
-                if (size <= 0 || size > CHUNK + 64) throw IOException("damaged copy")
-                val sealed = ByteArray(size).also { input.readFully(it) }
-                last = header < 0
-                chunk = try {
-                    box.openBytes(chunkAad(name, index++, last), sealed)
-                } catch (e: java.security.GeneralSecurityException) {
-                    throw IOException("damaged copy")
-                }
-                at = 0
-            }
-            return true
-        }
-
-        override fun read(): Int = if (fill()) chunk[at++].toInt() and 0xff else -1
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (len == 0) return 0
-            if (!fill()) return -1
-            val n = minOf(len, chunk.size - at)
-            System.arraycopy(chunk, at, b, off, n)
-            at += n
-            return n
-        }
-
-        override fun close() = input.close()
-    }
-
     private companion object {
-        const val CHUNK = 64 * 1024
-        fun chunkAad(name: String, index: Int, last: Boolean) = "$name|$index|$last".toByteArray()
+        const val CHUNK = SealedFiles.CHUNK
     }
 }

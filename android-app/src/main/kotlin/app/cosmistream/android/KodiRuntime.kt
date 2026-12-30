@@ -186,6 +186,14 @@ internal object KodiRuntime {
         if (addonId == null) "" else lastSearchNoticeMap[addonId].orEmpty()
 
     fun runtimeRoot(ctx: Context): File = File(ctx.applicationContext.filesDir, "kodi-runtime")
+
+    /** Result files (they hold resolved links) a killed run left behind; a run's own are deleted as it ends. */
+    fun dropLeftoverResults(ctx: Context) {
+        val old = System.currentTimeMillis() - 10 * 60_000L
+        File(ctx.cacheDir, "kodi-tmp").listFiles()?.forEach { addon ->
+            addon.listFiles { f -> f.name.startsWith("cosmi-kodi-") && f.lastModified() < old }?.forEach { it.delete() }
+        }
+    }
     fun addonsDir(ctx: Context): File = File(runtimeRoot(ctx), "addons")
     fun shimDir(ctx: Context): File = File(runtimeRoot(ctx), "shim")
 
