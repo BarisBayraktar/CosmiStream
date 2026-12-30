@@ -23,7 +23,16 @@ class _Extensions:
         if p is None:
             return None
         from _frozen_importlib_external import ExtensionFileLoader, spec_from_file_location
-        return spec_from_file_location(fullname, p, loader=ExtensionFileLoader(fullname, p))
+
+        class Loader(ExtensionFileLoader):
+            def exec_module(self, module):
+                super().exec_module(module)
+                if fullname == "_ctypes":
+                    # ctypes.pythonapi is dlopen(None), the main program: here Android's app_process, not Python.
+                    real = module.dlopen
+                    module.dlopen = lambda name, *a: real(_LIB + "/libkpy_python.so" if name is None else name, *a)
+
+        return spec_from_file_location(fullname, p, loader=Loader(fullname, p))
 
 
 if _Extensions.names:

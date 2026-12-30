@@ -222,18 +222,31 @@ class KodiVmTest : Instrumentation() {
             if 'play=1' in sys.argv[2]:
                 xbmcplugin.setResolvedUrl(1, True, xbmcgui.ListItem(path='https://example.com/video.mp4'))
             else:
-                note('web=%d' % urlopen('https://example.com/', timeout=20).status)
-                from Cryptodome.Cipher import AES
-                c = AES.new(b'k' * 16, AES.MODE_CBC, b'i' * 16)
-                if AES.new(b'k' * 16, AES.MODE_CBC, b'i' * 16).decrypt(c.encrypt(b'd' * 16)) == b'd' * 16:
-                    note('aes=ok')
-                profile = xbmcvfs.translatePath(xbmcaddon.Addon().getAddonInfo('profile'))
-                db = sqlite3.connect(os.path.join(profile, 'runs.db'))
-                db.execute('create table if not exists r(x)')
-                db.execute('insert into r values (1)')
-                db.commit()
-                note('runs=%d' % db.execute('select count(*) from r').fetchone()[0])
-                db.close()
+                def web():
+                    return urlopen('https://example.com/', timeout=20).status
+
+                def aes():
+                    from Cryptodome.Cipher import AES
+                    c = AES.new(b'k' * 16, AES.MODE_CBC, b'i' * 16)
+                    data = c.encrypt(bytearray(b'd' * 16))
+                    return 'ok' if AES.new(b'k' * 16, AES.MODE_CBC, b'i' * 16).decrypt(data) == b'd' * 16 else 'wrong'
+
+                def runs():
+                    profile = xbmcvfs.translatePath(xbmcaddon.Addon().getAddonInfo('profile'))
+                    db = sqlite3.connect(os.path.join(profile, 'runs.db'))
+                    db.execute('create table if not exists r(x)')
+                    db.execute('insert into r values (1)')
+                    db.commit()
+                    n = db.execute('select count(*) from r').fetchone()[0]
+                    db.close()
+                    return n
+
+                # Each on its own, with its error: one that fails must not hide the others.
+                for name, call in (('web', web), ('aes', aes), ('runs', runs)):
+                    try:
+                        note('%s=%s' % (name, call()))
+                    except BaseException as e:
+                        note('%s=%s: %s' % (name, type(e).__name__, e))
         """.trimIndent()
 
         val PROXY = """
