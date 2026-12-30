@@ -210,6 +210,24 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.4**
+
+- **Les extensions restent à l'écart de vos données** : sur Android, les plugins CloudStream s'exécutent dans un
+  processus isolé, tout comme les extensions Kodi lorsque l'appareil le permet. Windows et macOS les exécutent
+  désormais aussi dans un bac à sable, et sous GNU/Linux elles ne s'exécutent plus sans lui.
+- **Reprise avec la même source** : Lecture, Reprendre la lecture et l'épisode suivant lancent la dernière source
+  utilisée, sur le bureau, Android et Android TV.
+- **Son surround** : l'audio converti pour les téléviseurs Samsung / LG conserve le 5.1, et le bureau et Android ont
+  un nouveau réglage de passthrough audio.
+- La Boutique se trouve dans Extensions sur le bureau et Android, désormais avec les plugins CloudStream.
+- Android / Android TV : les rangées de l'accueil peuvent être masquées et réordonnées, et Retour revient au même
+  endroit. L'application TV pèse environ 40 Mo de moins et affiche les catalogues des extensions.
+- Bureau : les fenêtres de fichiers du système, une ligne HDR dans le panneau du flux du lecteur et un installateur
+  `.exe` pour Windows.
+- La synchronisation Trakt ne peut plus supprimer d'éléments de la Bibliothèque, et les enregistrements survivent
+  aux coupures réseau.
+- Android 8.0 est désormais la plus ancienne version prise en charge.
+
 **0.7.3**
 
 - Le mode TV du bureau fonctionne comme l'application Android TV : la carte sélectionnée ressort au lieu de

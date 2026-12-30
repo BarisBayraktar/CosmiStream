@@ -12,7 +12,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 43
+val baseVersionCode = 44
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -31,7 +31,7 @@ android {
         minSdk = 26 // Android 8.0: libmpv and the isolated CloudStream plugins need it
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.7.3"
+        versionName = "0.7.4"
         // packaging/android-plugin-vm-test.sh: plugin isolation, checked in an emulator.
         // packaging/android-kodi-vm-test.sh passes its own.
         testInstrumentationRunner = providers.gradleProperty("vmRunner").orNull ?: "app.cosmistream.android.cs.CsVmTest"

@@ -217,6 +217,23 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.4**
+
+- **Add-ons bleiben von deinen Daten getrennt**: Auf Android laufen CloudStream-Plugins in einem isolierten Prozess,
+  Kodi-Add-ons ebenso, wo das Gerät es unterstützt. Auch Windows und macOS führen Add-ons jetzt in einer Sandbox
+  aus, und unter GNU/Linux laufen sie nicht mehr ohne Sandbox.
+- **Fortsetzen mit derselben Quelle**: Abspielen, Weiterschauen und die nächste Folge starten die zuletzt verwendete
+  Quelle, am Desktop, auf Android und Android TV.
+- **Surround-Ton**: Für Samsung- / LG-TVs umgewandelter Ton behält 5.1, und Desktop und Android haben eine neue
+  Einstellung für Audio-Passthrough.
+- Der Marktplatz ist am Desktop und auf Android unter Add-ons zu finden, jetzt mit CloudStream-Plugins.
+- Android / Android TV: Reihen der Startseite lassen sich ausblenden und umordnen, und Zurück führt an dieselbe
+  Stelle. Die TV-App ist rund 40 MB kleiner und zeigt Add-on-Kataloge.
+- Desktop: die Dateidialoge des Systems, eine HDR-Zeile im Stream-Panel des Players und ein `.exe`-Installer für
+  Windows.
+- Die Trakt-Synchronisierung kann keine Bibliothekseinträge mehr löschen, und Aufnahmen überstehen Netzausfälle.
+- Android 8.0 ist jetzt die älteste unterstützte Version.
+
 **0.7.3**
 
 - Der TV-Modus am Desktop verhält sich wie die Android-TV-App: Die fokussierte Karte tritt hervor, statt einen

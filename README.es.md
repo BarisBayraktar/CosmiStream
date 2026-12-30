@@ -210,6 +210,24 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.4**
+
+- **Los complementos, lejos de tus datos**: en Android, los plugins de CloudStream se ejecutan en un proceso
+  aislado, y también los complementos de Kodi donde el dispositivo lo permite. Windows y macOS ahora también los
+  ejecutan en un sandbox, y en GNU/Linux ya no se ejecutan sin él.
+- **Reanudar con la misma fuente**: Reproducir, Seguir viendo y el siguiente episodio inician la última fuente
+  usada, en el escritorio, Android y Android TV.
+- **Sonido envolvente**: el audio convertido para televisores Samsung / LG conserva el 5.1, y el escritorio y
+  Android tienen un nuevo ajuste de passthrough de audio.
+- La Tienda está en Complementos en el escritorio y Android, ahora con plugins de CloudStream.
+- Android / Android TV: las filas de Inicio se pueden ocultar y reordenar, y Atrás vuelve al mismo lugar. La
+  aplicación de TV ocupa unos 40 MB menos y muestra los catálogos de los complementos.
+- Escritorio: los diálogos de archivos del sistema, una fila HDR en el panel de transmisión del reproductor y un
+  instalador `.exe` para Windows.
+- La sincronización con Trakt ya no puede borrar elementos de la Biblioteca, y las grabaciones sobreviven a los
+  cortes de red.
+- Android 8.0 es ahora la versión más antigua compatible.
+
 **0.7.3**
 
 - El modo TV del escritorio funciona como la aplicación de Android TV: la tarjeta enfocada resalta en lugar de

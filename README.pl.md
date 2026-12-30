@@ -218,6 +218,23 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.4**
+
+- **Dodatki z dala od twoich danych**: na Androidzie wtyczki CloudStream działają w odizolowanym procesie, podobnie
+  jak dodatki Kodi tam, gdzie urządzenie to obsługuje. Windows i macOS także uruchamiają teraz dodatki w
+  piaskownicy, a na GNU/Linux nie działają już bez niej.
+- **Wznawianie z tego samego źródła**: Odtwórz, Kontynuuj oglądanie i następny odcinek uruchamiają ostatnio używane
+  źródło na komputerze, Androidzie i Android TV.
+- **Dźwięk przestrzenny**: dźwięk konwertowany dla telewizorów Samsung / LG zachowuje 5.1, a na komputerze i
+  Androidzie jest nowe ustawienie przesyłania dźwięku bez dekodowania.
+- Katalog dodatków znajduje się w sekcji Dodatki na komputerze i Androidzie, teraz z wtyczkami CloudStream.
+- Android / Android TV: rzędy ekranu głównego można ukrywać i przestawiać, a Wstecz wraca w to samo miejsce.
+  Aplikacja TV jest o około 40 MB mniejsza i pokazuje katalogi dodatków.
+- Komputer: systemowe okna wyboru plików, wiersz HDR w panelu strumienia odtwarzacza i instalator `.exe` dla
+  Windows.
+- Synchronizacja z Trakt nie może już usuwać pozycji z Biblioteki, a nagrania są odporne na przerwy w sieci.
+- Najstarszą obsługiwaną wersją jest teraz Android 8.0.
+
 **0.7.3**
 
 - Tryb TV na komputerze działa jak aplikacja Android TV: zaznaczona karta wysuwa się zamiast dostawać białą ramkę,

@@ -1,0 +1,7 @@
+- CloudStream plugins run in their own process without access to your sign-ins; Kodi add-ons too where the device supports it
+- Play and next episode start the source used last time
+- New Marketplace tab in Add-ons; Home rows can be hidden and reordered
+- Android TV: smaller app, add-on catalogs, Back returns to the same place
+- Surround sound and audio passthrough settings
+- Trakt sync can no longer delete Library items; recordings survive network drops
+- Needs Android 8.0 or later

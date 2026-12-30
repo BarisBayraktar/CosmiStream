@@ -213,6 +213,22 @@ En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/Cosm
 sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
 çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
 
+**0.7.4**
+
+- **Eklentiler verilerinizden uzak tutulur**: Android'de CloudStream eklentileri yalıtılmış bir işlemde çalışır;
+  cihaz destekliyorsa Kodi eklentileri de. Windows ve macOS da artık eklentileri korumalı alanda çalıştırır;
+  GNU/Linux'ta korumalı alan olmadan çalışmazlar.
+- **Kaldığınız yerden aynı kaynakla devam**: Oynat, izlemeye devam etme ve sonraki bölüm, masaüstünde, Android'de ve
+  Android TV'de son kullanılan kaynağı başlatır.
+- **Surround ses**: Samsung / LG TV'ler için dönüştürülen ses 5.1 olarak kalır; masaüstünde ve Android'de yeni bir
+  ses doğrudan aktarımı ayarı vardır.
+- Mağaza (Marketplace), masaüstünde ve Android'de Eklentiler bölümünde; artık CloudStream eklentileriyle.
+- Android / Android TV: Ana Sayfa satırları gizlenebilir ve yeniden sıralanabilir, Geri tuşu aynı yere döner. TV
+  uygulaması yaklaşık 40 MB küçüldü ve eklenti kataloglarını gösterir.
+- Masaüstü: sistemin dosya pencereleri, oynatıcının yayın panelinde HDR satırı ve Windows için `.exe` yükleyici.
+- Trakt eşitlemesi artık Kitaplık öğelerini silemez, kayıtlar ağ kesintilerinden sonra sürer.
+- Desteklenen en eski sürüm artık Android 8.0.
+
 **0.7.3**
 
 - Masaüstü TV modu, Android TV uygulaması gibi çalışır: odaklanan kart beyaz çerçeve almak yerine öne çıkar, satırı

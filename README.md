@@ -210,6 +210,22 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.4**
+
+- **Add-ons are kept away from your data**: on Android, CloudStream plugins run in an isolated process, and so do
+  Kodi add-ons where the device supports it. Windows and macOS now sandbox add-ons too, and on GNU/Linux they no
+  longer run without a sandbox.
+- **Resuming uses the same source**: Play, Continue Watching and the next episode start the source used last time,
+  on the desktop, Android and Android TV.
+- **Surround sound**: audio converted for Samsung / LG TVs keeps 5.1, and the desktop and Android have a new audio
+  passthrough setting.
+- The Marketplace is in Add-ons on the desktop and Android, now with CloudStream plugins.
+- Android / Android TV: Home rows can be hidden and reordered, and Back returns to the same place. The TV app is
+  about 40 MB smaller and shows add-on catalogs.
+- Desktop: the system's file dialogs, an HDR row in the player's stream panel, and an `.exe` installer for Windows.
+- Trakt sync can no longer delete Library items, and recordings survive network drops.
+- Android 8.0 is now the oldest supported version.
+
 **0.7.3**
 
 - Desktop TV mode works like the Android TV app: the focused card pops instead of getting a white frame, its row slides

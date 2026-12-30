@@ -1,0 +1,103 @@
+From 9757e047960a5f9a2343ec839b4b7cd3c720bdc9 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Bar=C4=B1=C5=9F=20Bayraktar?= <astrobariss@gmail.com>
+Date: Wed, 30 Dec 2026 14:33:08 +0300
+Subject: [PATCH] homescreen: compare favorites by storageId and entryPath
+
+FavsManager::moveFav() looked the favorite up by comparing whole maps. Maps from the application model
+now have an "artwork" key that FavsListModel::itemMap() doesn't, so a favorite added in the same session
+wasn't found and moving it inserted a duplicate.
+
+Look favorites up by storageId and entryPath in one place, used by isFav(), removeFav() and moveFav().
+Moving something that isn't a favorite now does nothing.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../homescreen/plugin/favslistmodel.cpp       | 39 ++++++++++++-------
+ .../homescreen/plugin/favslistmodel.h         |  2 +
+ 2 files changed, 26 insertions(+), 15 deletions(-)
+
+diff --git a/containments/homescreen/plugin/favslistmodel.cpp b/containments/homescreen/plugin/favslistmodel.cpp
+index 66f492fb..a5186483 100644
+--- a/containments/homescreen/plugin/favslistmodel.cpp
++++ b/containments/homescreen/plugin/favslistmodel.cpp
+@@ -31,15 +31,21 @@ FavsManager::~FavsManager()
+ {
+ }
+ 
+-bool FavsManager::isFav(const QString &storageId, const QString &entryPath)
++int FavsManager::indexOfFav(const QString &storageId, const QString &entryPath) const
+ {
+-    for (const QVariantMap &fav : std::as_const(m_favsList)) {
+-        if (fav.value(QLatin1String("storageId")) == storageId && fav.value(QLatin1String("entryPath")) == entryPath) {
+-            return true;
++    for (int i = 0; i < m_favsList.count(); ++i) {
++        const QVariantMap &fav = m_favsList.at(i);
++        if (fav.value(QLatin1String("storageId")).toString() == storageId && fav.value(QLatin1String("entryPath")).toString() == entryPath) {
++            return i;
+         }
+     }
+ 
+-    return false;
++    return -1;
++}
++
++bool FavsManager::isFav(const QString &storageId, const QString &entryPath)
++{
++    return indexOfFav(storageId, entryPath) != -1;
+ }
+ 
+ QList<QVariantMap> FavsManager::favsList()
+@@ -59,14 +65,13 @@ void FavsManager::addFav(QVariantMap fav)
+ 
+ void FavsManager::removeFav(QVariantMap fav)
+ {
+-    for (int i = 0; i < m_favsList.count(); ++i) {
+-        const QVariantMap &favMap = m_favsList.at(i);
+-        if (favMap.value(QLatin1String("storageId")) == fav.value(QLatin1String("storageId")) && favMap.value(QLatin1String("entryPath")) == fav.value(QLatin1String("entryPath"))) {
+-            m_favsList.removeAt(i);
+-            saveFavsList(true);
+-            return;
+-        }
++    const int index = indexOfFav(fav.value(QLatin1String("storageId")).toString(), fav.value(QLatin1String("entryPath")).toString());
++    if (index == -1) {
++        return;
+     }
++
++    m_favsList.removeAt(index);
++    saveFavsList(true);
+ }
+ 
+ void FavsManager::moveFav(QVariantMap fav, int destinationIndex)
+@@ -75,9 +80,13 @@ void FavsManager::moveFav(QVariantMap fav, int destinationIndex)
+         return;
+     }
+ 
+-    int index = m_favsList.indexOf(fav);
+-    m_favsList.removeOne(fav);
+-    m_favsList.insert(destinationIndex, fav);
++    // Compare by id rather than the whole map: maps from different models don't all have the same keys.
++    const int index = indexOfFav(fav.value(QLatin1String("storageId")).toString(), fav.value(QLatin1String("entryPath")).toString());
++    if (index == -1) {
++        return;
++    }
++
++    m_favsList.move(index, destinationIndex);
+     saveFavsList(false);
+     Q_EMIT favOrderChanged(index, destinationIndex);
+ }
+diff --git a/containments/homescreen/plugin/favslistmodel.h b/containments/homescreen/plugin/favslistmodel.h
+index d81b0826..e14704c9 100644
+--- a/containments/homescreen/plugin/favslistmodel.h
++++ b/containments/homescreen/plugin/favslistmodel.h
+@@ -33,6 +33,8 @@ Q_SIGNALS:
+ 
+ private:
+     explicit FavsManager(QObject *parent = nullptr);
++    int indexOfFav(const QString &storageId, const QString &entryPath) const;
++
+     QList<QVariantMap> m_favsList;
+     void saveFavsList(bool resetModel);
+     void loadFavsList();
+-- 
+2.98.0
+

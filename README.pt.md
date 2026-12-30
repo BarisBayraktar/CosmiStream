@@ -210,6 +210,23 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.4**
+
+- **As extensões ficam longe dos seus dados**: no Android, os plugins do CloudStream correm num processo isolado,
+  tal como as extensões do Kodi onde o dispositivo o permite. O Windows e o macOS também as executam agora numa
+  sandbox, e no GNU/Linux já não são executadas sem ela.
+- **Retomar com a mesma fonte**: Reproduzir, Continuar assistindo e o episódio seguinte iniciam a última fonte
+  usada, no desktop, Android e Android TV.
+- **Som surround**: o áudio convertido para TVs Samsung / LG mantém o 5.1, e o desktop e o Android têm uma nova
+  definição de passthrough de áudio.
+- O Marketplace está em Extensões no desktop e no Android, agora com plugins do CloudStream.
+- Android / Android TV: as linhas do Início podem ser ocultadas e reordenadas, e Voltar regressa ao mesmo lugar. A
+  aplicação de TV tem cerca de 40 MB a menos e mostra os catálogos das extensões.
+- Desktop: as janelas de ficheiros do sistema, uma linha HDR no painel da transmissão do leitor e um instalador
+  `.exe` para Windows.
+- A sincronização com o Trakt já não pode apagar itens da Biblioteca, e as gravações resistem a falhas de rede.
+- O Android 8.0 é agora a versão mais antiga suportada.
+
 **0.7.3**
 
 - O modo TV do desktop funciona como a aplicação Android TV: o cartão em foco destaca-se em vez de ter uma moldura

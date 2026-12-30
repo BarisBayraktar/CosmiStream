@@ -213,6 +213,24 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.4**
+
+- **Add-ons blijven weg van je gegevens**: op Android draaien CloudStream-plug-ins in een geïsoleerd proces, en
+  Kodi-add-ons ook waar het apparaat dat ondersteunt. Ook Windows en macOS draaien add-ons nu in een sandbox, en op
+  GNU/Linux draaien ze niet meer zonder.
+- **Hervatten met dezelfde bron**: Afspelen, Verder kijken en de volgende aflevering starten de laatst gebruikte
+  bron, op de desktop, Android en Android TV.
+- **Surroundgeluid**: audio die voor Samsung- / LG-tv's wordt omgezet behoudt 5.1, en de desktop en Android hebben
+  een nieuwe instelling voor audio-passthrough.
+- De Marktplaats staat op de desktop en Android bij Add-ons, nu met CloudStream-plug-ins.
+- Android / Android TV: rijen op Home kunnen worden verborgen en herschikt, en Terug keert terug naar dezelfde plek.
+  De tv-app is ongeveer 40 MB kleiner en toont catalogi van add-ons.
+- Desktop: de bestandsvensters van het systeem, een HDR-regel in het streampaneel van de speler en een
+  `.exe`-installatieprogramma voor Windows.
+- Trakt-synchronisatie kan geen items meer uit de Bibliotheek verwijderen, en opnamen overleven
+  netwerkonderbrekingen.
+- Android 8.0 is nu de oudste ondersteunde versie.
+
 **0.7.3**
 
 - De tv-modus op de desktop werkt als de Android TV-app: de geselecteerde kaart springt naar voren in plaats van

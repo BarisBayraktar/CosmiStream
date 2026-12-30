@@ -210,6 +210,24 @@ Le versioni più recenti; [tutte le versioni](https://codefloe.com/BarisBayrakta
 note complete. Le app desktop, Android e Android TV mostrano le **Novità** prima di installare un aggiornamento,
 con le note di ogni versione successiva alla tua (al massimo le ultime 10).
 
+**0.7.4**
+
+- **I componenti aggiuntivi restano lontani dai tuoi dati**: su Android i plugin CloudStream girano in un processo
+  isolato, e anche i componenti aggiuntivi di Kodi dove il dispositivo lo consente. Ora anche Windows e macOS li
+  eseguono in una sandbox, e su GNU/Linux non vengono più eseguiti senza.
+- **Si riprende con la stessa sorgente**: Riproduci, Continua a guardare e l'episodio successivo avviano l'ultima
+  sorgente usata, su desktop, Android e Android TV.
+- **Audio surround**: l'audio convertito per i TV Samsung / LG mantiene il 5.1, e desktop e Android hanno una nuova
+  impostazione per il passthrough audio.
+- Il Marketplace è in Componenti aggiuntivi su desktop e Android, ora con i plugin CloudStream.
+- Android / Android TV: le righe della Home si possono nascondere e riordinare, e Indietro torna allo stesso punto.
+  L'app TV è più leggera di circa 40 MB e mostra i cataloghi dei componenti aggiuntivi.
+- Desktop: le finestre dei file di sistema, una riga HDR nel pannello dello streaming del lettore e un programma di
+  installazione `.exe` per Windows.
+- La sincronizzazione con Trakt non può più eliminare elementi della Libreria, e le registrazioni resistono alle
+  interruzioni di rete.
+- Android 8.0 è ora la versione più vecchia supportata.
+
 **0.7.3**
 
 - La modalità TV del desktop funziona come l'app Android TV: la scheda selezionata risalta invece di avere una
