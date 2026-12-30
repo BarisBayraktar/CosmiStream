@@ -53,11 +53,12 @@ class TorrentStreamer(private val cacheRoot: File) {
         val swarmSeeds: Int = -1,
         val availability: Float = -1f,
         val downloadedBytes: Long = 0L,
-        val totalBytes: Long = 0L
-    ) {
-        /** 0..4 bars of "peer strength" for the player's signal indicator. */
-        val signalBars: Int get() = TorrentStreamer.signalBars(peers, seeds, downloadBytesPerSec)
-    }
+        val totalBytes: Long = 0L,
+        /** 0..1 of the chosen file. */
+        val progress: Float = 0f,
+        /** libtorrent's name of what it is doing ("DOWNLOADING"); "" before there is a torrent. */
+        val state: String = ""
+    )
 
     interface Callbacks {
         fun onStatus(status: Status)
@@ -615,7 +616,9 @@ class TorrentStreamer(private val cacheRoot: File) {
             swarmSeeds = swarmSeeds,
             availability = st.distributedCopies(),
             downloadedBytes = st.totalWantedDone(),
-            totalBytes = st.totalWanted()
+            totalBytes = st.totalWanted(),
+            progress = st.progress(),
+            state = st.state().toString()
         )
     }
 
@@ -927,28 +930,6 @@ class TorrentStreamer(private val cacheRoot: File) {
             "udp://tracker.ducks.party:1984/announce",
             "udp://tracker.bluefrog.pw:2710/announce"
         )
-
-        /**
-         * Peer strength in bars (0..4): the mean of a seed score and a speed score, rounded up,
-         * so a well-seeded but idle torrent and a fast torrent with few seeds both read as healthy.
-         */
-        fun signalBars(peers: Int, seeds: Int, downloadBytesPerSec: Int): Int {
-            if (peers <= 0) return 0
-            val bySeeds = when {
-                seeds >= 10 -> 4
-                seeds >= 5 -> 3
-                seeds >= 2 -> 2
-                else -> 1
-            }
-            val bySpeed = when {
-                downloadBytesPerSec >= 2_000_000 -> 4
-                downloadBytesPerSec >= 700_000 -> 3
-                downloadBytesPerSec >= 150_000 -> 2
-                downloadBytesPerSec > 0 -> 1
-                else -> 0
-            }
-            return ((bySeeds + bySpeed + 1) / 2).coerceIn(1, 4)
-        }
 
         fun isVideo(name: String) = name.substringAfterLast('.', "").lowercase() in VIDEO_EXT
 

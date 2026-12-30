@@ -68,7 +68,9 @@ class MpvPlayer(
         val height: Int?,
         val channels: Int?,
         val sampleRate: Int?,
-        val fps: Double?
+        val fps: Double?,
+        /** Dolby Vision profile and level (mpv 0.38+), null when it isn't. */
+        val dolbyVision: Pair<Int, Int>? = null
     ) {
         /**
          * "English" / "English · SDH" / "Commentary" / "Track 2". Release groups often title tracks "en full",
@@ -178,6 +180,8 @@ class MpvPlayer(
     @Volatile private var obsPausedForCache = false
     @Volatile private var obsSeeking = false
     @Volatile private var obsCoreIdle = false
+    /** Colours of the file and of what mpv draws; empty with the other engines. */
+    @Volatile internal var picture = TorrentHealth.Picture(); private set
     /** `Content-Type` the add-on says the stream really has. */
     private var streamContentType: String? = null
 
@@ -189,6 +193,7 @@ class MpvPlayer(
         obsPausedForCache = false
         obsSeeking = false
         obsCoreIdle = false
+        picture = TorrentHealth.Picture()
     }
     /** A file is between START_FILE and END_FILE. */
     private var fileActive = false
@@ -216,6 +221,8 @@ class MpvPlayer(
                 "time-pos" -> obsTime = value
                 "duration" -> obsDuration = value
                 "demuxer-cache-time" -> obsCacheTime = value
+                "video-params/max-luma" -> picture = picture.copy(nits = value)
+                "video-target-params/max-luma" -> picture = picture.copy(outNits = value)
             }
         }
         override fun eventProperty(property: String, value: Boolean) {
@@ -230,7 +237,13 @@ class MpvPlayer(
                 }
             }
         }
-        override fun eventProperty(property: String, value: String) {}
+        override fun eventProperty(property: String, value: String) {
+            when (property) {
+                "video-params/gamma" -> picture = picture.copy(gamma = value)
+                "video-params/primaries" -> picture = picture.copy(primaries = value)
+                "video-target-params/gamma" -> picture = picture.copy(outGamma = value)
+            }
+        }
         override fun event(eventId: Int) {
             // Capture the file's last error here, in mpv's callback order (log lines are delivered from the same event
             // loop), rather than on the main thread where a late post could clear or overwrite it.
@@ -692,6 +705,9 @@ class MpvPlayer(
             m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
             for (p in listOf("time-pos", "duration", "demuxer-cache-time")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
             m.observeProperty("cache-buffering-state", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+            for (p in listOf("video-params/gamma", "video-params/primaries", "video-target-params/gamma"))
+                m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_STRING)
+            for (p in listOf("video-params/max-luma", "video-target-params/max-luma")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
             for (p in listOf("paused-for-cache", "seeking", "core-idle")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_FLAG)
             return m
         } catch (t: Throwable) {
@@ -1242,7 +1258,9 @@ class MpvPlayer(
                 height = if (type == "video") m.getPropertyInt(p + "demux-h") else null,
                 channels = if (type == "audio") m.getPropertyInt(p + "demux-channel-count") else null,
                 sampleRate = if (type == "audio") m.getPropertyInt(p + "demux-samplerate") else null,
-                fps = if (type == "video") m.getPropertyDouble(p + "demux-fps") else null
+                fps = if (type == "video") m.getPropertyDouble(p + "demux-fps") else null,
+                dolbyVision = if (type != "video") null
+                    else m.getPropertyInt(p + "dolby-vision-profile")?.let { it to (m.getPropertyInt(p + "dolby-vision-level") ?: 0) }
             )
         }
         hasCoverArt = cover

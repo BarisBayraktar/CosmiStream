@@ -5826,11 +5826,33 @@ public final class CosmiStream {
     }
     double resumeAt = resume;
     long[] lastSave = {0};
+    String rowKey = startingRowKey;
+    List<JComponent> sourceRows = rowKey == null ? List.of() : fallbackRows;
     PlayerOverlay.Media media = new PlayerOverlay.Media(ep != null ? "episode" : "movie", item.id(),
         ep != null ? season : null, ep != null ? episode : null, null, item.title(), null, null);
     return new PlayerOverlay.Context() {
       @Override public PlayerOverlay.Media media() { return media; }
       @Override public double resumePosition() { return resumeAt; }
+      @Override public List<PlayerOverlay.SourceRow> sources() {
+        if (rowKey == null) return List.of();
+        if (sourceRows == fallbackRows) flushStreamRows.run(); // answers that came while the player covered the page
+        List<PlayerOverlay.SourceRow> out = new ArrayList<>();
+        for (JComponent r : sourceRows) {
+          if (!(r.getClientProperty("cosmistream.play") instanceof Runnable run)) continue;
+          out.add(new PlayerOverlay.SourceRow((String) r.getClientProperty("cosmistream.label"),
+              (String) r.getClientProperty("cosmistream.details"), rowKey.equals(r.getClientProperty("cosmistream.key")), run));
+        }
+        return out;
+      }
+      @Override public void switchSource(PlayerOverlay.SourceRow row, double positionSec, double durationSec) {
+        // The new player starts where this one is.
+        if (positionSec > 5) {
+          saveContinue(new ContinueEntry(item.id(), season, episode, positionSec, durationSec, System.currentTimeMillis()), false);
+        }
+        fallbackRows = sourceRows;
+        failedStreamKeys.clear();
+        row.play().run();
+      }
       @Override public void skipSegments(java.util.function.Consumer<List<PlayerOverlay.SkipSegment>> answer) {
         if (!introDbEnabled()) {
           answer.accept(List.of());
@@ -5908,7 +5930,8 @@ public final class CosmiStream {
             setWatched(season > 0 ? item.id() + ":" + season + ":" + episode : item.id(), true, !traktOn("scrobble"));
           }
           refreshPages("Home");
-          if (item.id().equals(detailsItemId)) showDetailsPage(item, season > 0 ? season : 1, null);
+          // Not when another source took over: its Sources tab and its fallback need the list the page has.
+          if (activePlayer == null && item.id().equals(detailsItemId)) showDetailsPage(item, season > 0 ? season : 1, null);
         });
       }
     };
@@ -6433,6 +6456,8 @@ public final class CosmiStream {
   private Runnable flushStreamRows = () -> {};
   private String fallbackFor;
   private String playingStreamKey;
+  /** Set while a row of the source list starts: the player it opens offers the list in its Sources tab. */
+  private String startingRowKey;
   private final Set<String> failedStreamKeys = new java.util.HashSet<>();
 
   /**
@@ -9560,11 +9585,14 @@ public final class CosmiStream {
       streamHeader.add(Box.createVerticalStrut(8), Math.min(3, streamHeader.getComponentCount()));
       fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, streamsChanged);
       int ytGen = streamsGen;
+      // One title / episode: its searches are kept for a while (SearchCache).
+      String lookKey = "|" + item.id() + "|" + item.title() + "|" + item.year() + "|" + isSeries + "|"
+          + (selectedEpisode == null ? "" : selectedEpisode.season() + ":" + selectedEpisode.episode());
       // Optional public torrent-index search (Bitsearch, BT4G): isolated, its failures never affect other sources.
       if (Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"))) {
         String tq = TorrentSearch.queryFor(item, selectedEpisode);
         Thread ts = new Thread(() -> {
-          List<StremioAddons.Stream> found = TorrentSearch.search(tq);
+          List<StremioAddons.Stream> found = SearchCache.get("torrents|" + tq, SearchCache.PAGES_MS, () -> TorrentSearch.search(tq));
           SwingUtilities.invokeLater(() -> {
             if (ytGen != streamsGen || found.isEmpty()) return;
             for (StremioAddons.Stream st : found) {
@@ -9587,10 +9615,10 @@ public final class CosmiStream {
         String lookTitle = isSeries ? (selectedEpisode == null ? null : selectedEpisode.title()) : item.title();
         if (lookTitle != null && !lookTitle.isBlank()) {
           Thread st = new Thread(() -> {
-            List<FreeSites.Item> found = isDoc
+            List<FreeSites.Item> found = SearchCache.get("site|" + isDoc + lookKey, SearchCache.PAGES_MS, () -> isDoc
                 ? FreeSites.documentaryOnSite(seriesTitle, lookTitle,
                     selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode())
-                : FreeSites.cartoonOnSite(lookTitle);
+                : FreeSites.cartoonOnSite(lookTitle));
             SwingUtilities.invokeLater(() -> {
               if (ytGen != streamsGen || found.isEmpty()) return;
               String siteName = isDoc ? "IHavenoTV" : "SuperCartoons";
@@ -9637,7 +9665,8 @@ public final class CosmiStream {
             // Known full uploads a site search misses (Macbeth 2010 on Odysee) first, then the search's.
             List<WebVideos.Hit> web = new ArrayList<>(selectedEpisode == null ? Franchises.knownUploads(item.id(), 0, 0)
                 : Franchises.knownUploads(item.id(), selectedEpisode.season(), selectedEpisode.episode()));
-            for (WebVideos.Hit h : WebVideos.sourcesFor(item, selectedEpisode)) {
+            for (WebVideos.Hit h : SearchCache.get("web" + lookKey, SearchCache.PAGES_MS,
+                () -> WebVideos.sourcesFor(item, selectedEpisode))) {
               if (web.stream().noneMatch(k -> k.url().equals(h.url()))) web.add(h);
             }
             publishWeb.accept(web, null);
@@ -9671,10 +9700,11 @@ public final class CosmiStream {
                 String nativeName = WebVideos.NATIVE_NAME.getOrDefault(lang, "");
                 for (String local : MultiLangTitles.titlesFor(item.id(), item.title(), lang)) {
                   if (local.equalsIgnoreCase(item.title())) continue;
-                  Thread one = new Thread(() -> publishWeb.accept(WebVideos.localizedSourcesFor(local, lang, item.year(),
+                  Thread one = new Thread(() -> publishWeb.accept(SearchCache.get("web|" + lang + "|" + local + "|" + absEpisode + lookKey,
+                      SearchCache.PAGES_MS, () -> WebVideos.localizedSourcesFor(local, lang, item.year(),
                       selectedEpisode == null, selectedEpisode == null ? 0 : selectedEpisode.season(),
                       selectedEpisode == null ? 0 : selectedEpisode.episode(), absEpisode,
-                      WebVideos.minSecondsFor(item, selectedEpisode)), nativeName), "cosmistream-web-videos-" + lang);
+                      WebVideos.minSecondsFor(item, selectedEpisode))), nativeName), "cosmistream-web-videos-" + lang);
                   one.setDaemon(true);
                   one.start();
                 }
@@ -9693,10 +9723,11 @@ public final class CosmiStream {
         Thread kt = new Thread(() -> {
           List<KodiRuntime.DiscoveredStream> found = List.of();
           try {
-            found = KodiRuntime.searchStreamsForTitle(
+            found = SearchCache.get("kodi|" + kz.id() + "|" + kz.version() + lookKey, SearchCache.PAGES_MS,
+                () -> KodiRuntime.searchStreamsForTitle(
                 CONFIG_DIR, kz, item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
                 selectedEpisode != null ? selectedEpisode.season() : null,
-                selectedEpisode != null ? selectedEpisode.episode() : null);
+                selectedEpisode != null ? selectedEpisode.episode() : null));
           } catch (Throwable ex) {
             System.err.println("Kodi search failed for " + kz.id() + ": " + ex);
           } finally {
@@ -9730,15 +9761,19 @@ public final class CosmiStream {
           List<CloudStreamStreamer.DiscoveredStream> found = List.of();
           Map<CloudStreamStreamer.DiscoveredStream, StremioAddons.Stream> torrents = new java.util.IdentityHashMap<>();
           try {
-            found = CloudStreamStreamer.searchStreams(
+            String csKey = "cs|" + cp.localPath() + "|" + cp.internalName() + "|" + cp.version() + lookKey;
+            found = SearchCache.get(csKey, SearchCache.LINKS_MS, () -> CloudStreamStreamer.searchStreams(
                 cp, item.id(), item.title(), item.year() > 0 ? Integer.toString(item.year()) : "", isSeries,
                 selectedEpisode != null ? selectedEpisode.season() : null,
-                selectedEpisode != null ? selectedEpisode.episode() : null);
+                selectedEpisode != null ? selectedEpisode.episode() : null));
             // Magnet / .torrent links from the plugin become regular torrent rows (stream + download like Torrentio).
             for (CloudStreamStreamer.DiscoveredStream ds : found) {
               if (!CloudStreamStreamer.isTorrentLink(ds.link())) continue;
-              StremioAddons.Stream ts = CloudStreamStreamer.torrentStream(ds);
-              if (ts != null) torrents.put(ds, ts);
+              List<StremioAddons.Stream> ts = SearchCache.get("cs-torrent|" + ds.url() + csKey, SearchCache.LINKS_MS, () -> {
+                StremioAddons.Stream one = CloudStreamStreamer.torrentStream(ds);
+                return one == null ? List.of() : List.of(one);
+              });
+              if (!ts.isEmpty()) torrents.put(ds, ts.get(0));
             }
           } catch (Throwable ex) {
             System.err.println("CloudStream search failed for " + cp.internalName() + ": " + ex);
@@ -9935,7 +9970,8 @@ public final class CosmiStream {
     row.setToolTipText(Theme.plain(tip));
     row.getAccessibleContext().setAccessibleName(headline + ". " + description.replace('\n', ' '));
 
-    Runnable playIt = () -> {
+    String rowKey = raw != null && raw.isTorrent() ? raw.infoHash() : src.url();
+    Runnable startIt = () -> {
       String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
       pendingAutoPlay = null; // picked: nothing still waiting may replace it
       playGen++;              // nor a plugin link still being resolved
@@ -9986,11 +10022,22 @@ public final class CosmiStream {
             StremioAddons.sourceFor(src.url()), null, ctx);
       }
     };
+    Runnable playIt = () -> {
+      startingRowKey = rowKey;
+      try {
+        startIt.run();
+      } finally {
+        startingRowKey = null;
+      }
+    };
     play.addActionListener(e -> playIt.run());
     if (src.url() != null || (raw != null && raw.isTorrent())) {
       row.putClientProperty("cosmistream.play", playIt);
       row.putClientProperty("cosmistream.youtube", "YouTube".equals(src.provider()) && raw == null);
-      row.putClientProperty("cosmistream.key", raw != null && raw.isTorrent() ? raw.infoHash() : src.url());
+      row.putClientProperty("cosmistream.key", rowKey);
+      row.putClientProperty("cosmistream.label", headline);
+      String about = description.lines().map(String::trim).filter(l -> !l.isEmpty()).findFirst().orElse("");
+      row.putClientProperty("cosmistream.details", src.provider() + (about.isEmpty() ? "" : " \u00B7 " + I18n.sizesIn(about)));
       row.putClientProperty("cosmistream.provider", src.provider());
     }
     if (raw != null && raw.isTorrent() && Boolean.parseBoolean(prefs.getProperty("streaming.prefetch", "true"))) {

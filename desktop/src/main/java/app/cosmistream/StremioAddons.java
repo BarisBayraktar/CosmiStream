@@ -438,7 +438,7 @@ final class StremioAddons {
   /** Recent stream answers (add-on + title / episode), so reopening a title or flipping episodes is instant. */
   private record CachedStreams(List<Stream> streams, long at) {}
   private static final Map<String, CachedStreams> STREAM_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-  private static final long STREAM_CACHE_MS = 10 * 60 * 1000L;
+  private static final long STREAM_CACHE_MS = 30 * 60 * 1000L;
 
   static CompletableFuture<List<Stream>> fetchStreamsAsync(Addon addon, String type, String videoId) {
     String key = addon.manifestUrl() + "|" + type + "|" + videoId;

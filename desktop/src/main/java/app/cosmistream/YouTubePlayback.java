@@ -235,6 +235,14 @@ final class YouTubePlayback implements PlayerOverlay.Context {
         + (n.durationSec() > 0 ? "  ·  " + YouTube.duration(n.durationSec()) : ""), () -> host.playNext(n, queue)));
   }
 
+  @Override public double resumePosition() { return mirror == null ? 0 : mirror.resumePosition(); }
+
+  @Override public List<PlayerOverlay.SourceRow> sources() { return mirror == null ? List.of() : mirror.sources(); }
+
+  @Override public void switchSource(PlayerOverlay.SourceRow row, double positionSec, double durationSec) {
+    if (mirror != null) mirror.switchSource(row, positionSec, durationSec);
+  }
+
   @Override public void onStop(double positionSec, double durationSec, boolean ended) {
     double pos = positionSec > 0 ? positionSec : lastPos;
     double dur = durationSec > 0 ? durationSec : video.durationSec();

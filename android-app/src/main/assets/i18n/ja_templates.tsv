@@ -289,3 +289,4 @@ MyAnimeList connected as {0}	{0} として MyAnimeList に接続済み
 Connected as {0}  ·  episodes you finish update your list	{0} として接続済み  ·  見終えたエピソードがリストに反映されます
 Approve CosmiStream on the {0} page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	ブラウザーで開いた {0} のページで CosmiStream を承認してください。ブラウザーが CosmiStream を開くか尋ねてきたら許可すれば完了です。
 Couldn't load some repositories: {0}	一部のリポジトリを読み込めませんでした: {0}
+↓ {0}  ·  stream needs ~{1}	↓ {0}  ·  ストリームには約 {1} 必要

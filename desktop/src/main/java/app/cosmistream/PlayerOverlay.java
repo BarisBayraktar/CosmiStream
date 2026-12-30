@@ -184,7 +184,17 @@ final class PlayerOverlay extends JPanel {
 
     /** Live TV channel list for in-player Prev / Next / Guide zapping; null for non-Live-TV playback. */
     default ChannelGuide channelGuide() { return null; }
+
+    /** The title's other sources, to change to from the player's Sources tab; empty when there is no list. */
+    default List<SourceRow> sources() { return List.of(); }
+
+    /** The user picked {@code row}: play it from {@code positionSec}. */
+    default void switchSource(SourceRow row, double positionSec, double durationSec) {}
   }
+
+  /** A row of the Sources tab; {@code play} starts it in place of this player. */
+  record SourceRow(String label, String details, boolean current, Runnable play) {}
+
   private static final double[] SPEEDS = {0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0};
 
   private final JFrame frame;
@@ -311,6 +321,8 @@ final class PlayerOverlay extends JPanel {
   private final TypeTab subsTab = new TypeTab("Subtitles", null);
   private final TypeTab videoTab = new TypeTab("Video", VIDEO_ACCENT);
   private final TypeTab streamTab = new TypeTab("Stream", null);
+  private final TypeTab sourcesTab = new TypeTab("Sources", null);
+  private final Theme.ScrollColumn sourcesColumn = new Theme.ScrollColumn();
   private final Theme.ScrollColumn audioColumn = new Theme.ScrollColumn();
   private final Theme.ScrollColumn subsColumn = new Theme.ScrollColumn();
   private final Theme.ScrollColumn videoColumn = new Theme.ScrollColumn();
@@ -2688,6 +2700,11 @@ final class PlayerOverlay extends JPanel {
       info.addActionListener(e -> toggleSide("stream"));
       streamActions.add(nf(info));
     }
+    if (ctx != null && !ctx.sources().isEmpty()) {
+      Theme.PillButton sources = new Theme.PillButton("Sources", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.LINK);
+      sources.addActionListener(e -> toggleSide("sources"));
+      streamActions.add(nf(sources));
+    }
     wtBtn.setToolTipText("Watch Together (Syncplay room)");
     wtBtn.addActionListener(e -> openWatchTogetherDialog());
     streamActions.add(nf(wtBtn));
@@ -3267,10 +3284,13 @@ final class PlayerOverlay extends JPanel {
     JPanel head = new JPanel(new BorderLayout(8, 0));
     head.setOpaque(false);
     head.setBorder(Theme.pad(14, 16, 10, 12));
-    JPanel tabs = new JPanel(new GridLayout(1, 4, Theme.s(4), 0));
+    boolean hasSources = ctx != null && !ctx.sources().isEmpty();
+    JPanel tabs = new JPanel(new GridLayout(0, hasSources ? 3 : 4, Theme.s(4), Theme.s(4))); // five: two lines
     tabs.setOpaque(false);
     tabs.setBorder(Theme.pad(10, 0, 0, 0));
     for (TypeTab c : new TypeTab[]{audioTab, subsTab, videoTab, streamTab}) tabs.add(nf(c));
+    if (hasSources) tabs.add(nf(sourcesTab));
+    sourcesTab.addActionListener(e -> showSide("sources"));
     audioTab.addActionListener(e -> showSide("audio"));
     subsTab.addActionListener(e -> showSide("subs"));
     videoTab.addActionListener(e -> showSide("video"));
@@ -3285,7 +3305,7 @@ final class PlayerOverlay extends JPanel {
     head.add(tabs, BorderLayout.SOUTH);
     sidePanel.add(head, BorderLayout.NORTH);
 
-    for (Theme.ScrollColumn c : new Theme.ScrollColumn[]{audioColumn, subsColumn, videoColumn, streamColumn}) {
+    for (Theme.ScrollColumn c : new Theme.ScrollColumn[]{audioColumn, subsColumn, videoColumn, streamColumn, sourcesColumn}) {
       c.setBorder(Theme.pad(4, 16, 18, 14));
     }
     buildStreamColumn();
@@ -3294,6 +3314,7 @@ final class PlayerOverlay extends JPanel {
     sideBody.add(Theme.modernScroll(subsColumn, false), "subs");
     sideBody.add(Theme.modernScroll(videoColumn, false), "video");
     sideBody.add(Theme.modernScroll(streamColumn, false), "stream");
+    sideBody.add(Theme.modernScroll(sourcesColumn, false), "sources");
     sidePanel.add(sideBody, BorderLayout.CENTER);
     sidePanel.setVisible(false);
     if (floating) chromeLayer.add(sidePanel);
@@ -3329,13 +3350,32 @@ final class PlayerOverlay extends JPanel {
     subsTab.setActive("subs".equals(view));
     videoTab.setActive("video".equals(view));
     streamTab.setActive("stream".equals(view));
+    sourcesTab.setActive("sources".equals(view));
     if (!sidePanel.isVisible()) {
       sidePanel.setVisible(true);
       stage.revalidate();
       chromeLayer.relayout();
     }
     if ("stream".equals(view)) refreshStreamPanel();
+    if ("sources".equals(view)) rebuildSources();
     requestFocusInWindow();
+  }
+
+  /** The Sources tab: the title's source list as it is now (add-ons may have answered since playback began). */
+  private void rebuildSources() {
+    List<SourceRow> rows = ctx == null ? List.of() : ctx.sources();
+    sourcesColumn.removeAll();
+    rowAccent = Theme.GOLD;
+    String now = null;
+    for (SourceRow r : rows) if (r.current()) now = r.label();
+    typeBanner(sourcesColumn, I18n.t("Sources"), String.valueOf(rows.size()), now, Theme.GOLD);
+    for (SourceRow r : rows) {
+      sourcesColumn.add(new OptionRow(r.label(), r.details(), r.current(), () -> {
+        if (!r.current() && !stopped) ctx.switchSource(r, Double.isNaN(pos) ? 0 : pos, duration);
+      }));
+    }
+    sourcesColumn.revalidate();
+    sourcesColumn.repaint();
   }
 
   // ---------------------------------------------------------------- tracks panel
@@ -4123,6 +4163,7 @@ final class PlayerOverlay extends JPanel {
     items.add(new Object[]{"Faster", "]", (Runnable) () -> stepSpeed(1)});
     items.add(new Object[]{"Screenshot", "S", (Runnable) this::takeScreenshot});
     items.add(new Object[]{"Stream info", "", (Runnable) () -> toggleSide("stream")});
+    if (ctx != null && !ctx.sources().isEmpty()) items.add(new Object[]{"Sources", "", (Runnable) () -> toggleSide("sources")});
     items.add(null);
     items.add(new Object[]{"Back", "Esc", (Runnable) this::goBack});
     showGlassMenu(items, at, null);

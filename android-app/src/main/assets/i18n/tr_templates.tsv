@@ -278,3 +278,4 @@ MyAnimeList connected as {0}	MyAnimeList {0} olarak bağlandı
 Connected as {0}  ·  episodes you finish update your list	{0} olarak bağlı  ·  bitirdiğiniz bölümler listenizi günceller
 Approve CosmiStream on the {0} page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Tarayıcınızda açılan {0} sayfasında CosmiStream'i onaylayın. Tarayıcı CosmiStream'i açmak isteyip istemediğinizi sorduğunda izin verin, hepsi bu.
 Couldn't load some repositories: {0}	Bazı depolar yüklenemedi: {0}
+↓ {0}  ·  stream needs ~{1}	↓ {0}  ·  yayın için gereken ~{1}

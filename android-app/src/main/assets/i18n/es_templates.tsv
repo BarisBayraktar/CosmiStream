@@ -289,3 +289,4 @@ MyAnimeList connected as {0}	MyAnimeList conectado como {0}
 Connected as {0}  ·  episodes you finish update your list	Conectado como {0}  ·  los episodios que terminas actualizan tu lista
 Approve CosmiStream on the {0} page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	Aprueba CosmiStream en la página de {0} que se abrió en tu navegador. Cuando el navegador pida abrir CosmiStream, permítelo y listo.
 Couldn't load some repositories: {0}	No se pudieron cargar algunos repositorios: {0}
+↓ {0}  ·  stream needs ~{1}	↓ {0}  ·  la transmisión necesita ~{1}

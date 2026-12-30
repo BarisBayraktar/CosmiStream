@@ -279,6 +279,8 @@ class CosmiStreamActivity : AppCompatActivity() {
      * one by one on the single-threaded [executor], so every extra add-on added its whole response time.
      */
     private val addonStreamExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 4 else 12, BgThreads.factory("cosmistream-addon-streams"))
+    /** The title / episode [activeSearchFutures] are for. */
+    private var activeSearchFor: String? = null
     private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
     private val imageExecutor = Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-images"))
@@ -730,12 +732,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** A plugin's links for one title / episode (memory only), so reopening a title skips its searches. */
     private class PluginHit(
-        val at: Long,
         val links: List<app.cosmistream.android.cs.CsEngine.Link>,
         val torrents: Map<app.cosmistream.android.cs.CsEngine.Link, AddonStream>,
         val subLangs: Map<app.cosmistream.android.cs.CsEngine.Link, List<String>>
     )
-    private val pluginCache = java.util.concurrent.ConcurrentHashMap<String, PluginHit>()
 
     private fun addonStreamsToJson(list: List<AddonStream>): String {
         val arr = org.json.JSONArray()
@@ -1246,6 +1246,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun cancelActivePluginSearches() {
+        activeSearchFor = null
+        sourceSearches.cancelled()
         synchronized(activeSearchFutures) {
             for (f in activeSearchFutures) f.cancel(true)
             activeSearchFutures.clear()
@@ -7466,7 +7468,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         /** Lists the sample stream and add-on streams for the movie or the selected episode. */
         fun loadStreams(focusFirst: Boolean) {
             val token = ++streamToken
-            cancelActivePluginSearches()
+            // Back on the same title / episode (from the player, say): its searches go on, and this list waits for them.
+            val searchFor = "${item.id}|$selected"
+            if (searchFor != activeSearchFor) cancelActivePluginSearches()
+            else synchronized(activeSearchFutures) { activeSearchFutures.removeAll { it.isDone } }
+            activeSearchFor = searchFor
             streamLimit = STREAM_PAGE
             streamCol.removeAllViews()
             streamResOf.clear()
@@ -7480,6 +7486,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 fallbackFor = fbFor
                 failedStreamKeys.clear()
             }
+            // A kept link no longer played: ask for new ones.
+            if (deadLinkFor == fbFor) {
+                forgetStreams(item.stremioType, streamVideoId(item, sel?.first ?: 0, sel?.second ?: 0))
+                activeSearchFor = searchFor
+            }
+            deadLinkFor = null
             val fbRows = ArrayList<FallbackStream>()
             fallbackStreams = fbRows
             /** Registers [card] as a fallback row and returns its click action (which marks it as the playing row). */
@@ -7666,13 +7678,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                             else -> null
                         }
                         summary?.let { note(it) }
-                        // A list with a failed add-on is kept for half an hour: ask them all again on request.
-                        if (errors.isNotEmpty() || results.isEmpty()) {
-                            streamCol.addView(pill("Reload sources", primary = false) {
-                                forgetStreams(type, videoId)
-                                loadStreams(focusFirst = true)
-                            }, lp(WRAP, WRAP) { bottomMargin = dp(8) })
-                        }
+                        // The list is kept for hours: ask everything again on request.
+                        streamCol.addView(pill("Reload sources", primary = false) {
+                            forgetStreams(type, videoId)
+                            loadStreams(focusFirst = true)
+                        }, lp(WRAP, WRAP) { bottomMargin = dp(8) })
                         applyStreamSourceFilterNow()
                         firstAddonCard = (0 until streamCol.childCount).map { streamCol.getChildAt(it) }.firstOrNull { it in rankKeys }
                         if (focusFirst) firstAddonCard?.let { (it as? LazyStreamRow)?.ensureBuilt()?.requestFocus() ?: it.requestFocus() }
@@ -7688,7 +7698,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val query = TorrentSearch.queryFor(item.title, item.year, sel?.first, sel?.second)
                 val tsFuture = runCatching {
                     pluginSearchExecutor.submit {
-                        val found = TorrentSearch.search(query) { url, max -> httpGet(url, max) }
+                        val found = sourceSearches.list("torrents|$query") { TorrentSearch.search(query) { url, max -> httpGet(url, max) } }
                         // Ordinary torrent rows (info hash + trackers), played exactly like a Torrentio torrent.
                         val rows = found.map { r ->
                             AddonStream(r.source, r.source, r.title + (r.size?.let { "\n💾 $it" } ?: ""), null, r.hash, null, r.trackers)
@@ -7746,8 +7756,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val siteFuture = runCatching {
                         pluginSearchExecutor.submit {
                             val found = runCatching {
-                                if (onSiteDocs) FreeSites.documentaryOnSite(seriesTitle, lookTitle, season, episode)
-                                else FreeSites.cartoonOnSite(lookTitle)
+                                sourceSearches.list("site|$onSiteDocs|${item.id}|$lookTitle|$season|$episode") {
+                                    if (onSiteDocs) FreeSites.documentaryOnSite(seriesTitle, lookTitle, season, episode)
+                                    else FreeSites.cartoonOnSite(lookTitle)
+                                }
                             }.getOrDefault(emptyList())
                             mainHandler.post {
                                 if (isDestroyed || token != streamToken || screenTag != tag || !streamCol.isAttachedToWindow) return@post
@@ -7809,7 +7821,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     pluginSearchExecutor.submit {
                         // Known full uploads a site search misses (Macbeth 2010 on Odysee) first, then the search's.
                         val known = if (isEp) Franchises.knownUploads(wvImdb, wvSeason, wvEpisode) else Franchises.knownUploads(wvImdb)
-                        val hits = ArrayList(known + runCatching { WebVideos.sourcesFor(wvTitle, wvYear, wvRuntime, wvEpTitle, isEp) }.getOrDefault(emptyList())
+                        val hits = ArrayList(known + runCatching {
+                            sourceSearches.list("web|$wvTitle|$wvYear|$wvRuntime|$wvEpTitle|$isEp") {
+                                WebVideos.sourcesFor(wvTitle, wvYear, wvRuntime, wvEpTitle, isEp)
+                            }
+                        }.getOrDefault(emptyList())
                             .filter { it.url != original && known.none { k -> k.url == it.url } })
                         if (wvImdb != null && localLangs.isNotEmpty()) {
                             val have = hits.mapTo(HashSet()) { it.url }
@@ -7818,7 +7834,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 for (local in runCatching { MultiLangTitles.titlesFor(wvImdb, wvTitle, lang) }.getOrDefault(emptyList())) {
                                     if (local.equals(wvTitle, ignoreCase = true)) continue
                                     val found = runCatching {
-                                        WebVideos.localizedSourcesFor(local, lang, wvYear, !isEp, wvSeason, wvEpisode, absEp, wvMin)
+                                        sourceSearches.list("web|$lang|$local|$wvYear|$isEp|$wvSeason|$wvEpisode|$absEp|$wvMin") {
+                                            WebVideos.localizedSourcesFor(local, lang, wvYear, !isEp, wvSeason, wvEpisode, absEp, wvMin)
+                                        }
                                     }.getOrDefault(emptyList())
                                     val nativeName = WebVideos.NATIVE_NAME[lang].orEmpty()
                                     for (h in found) {
@@ -7882,37 +7900,32 @@ class CosmiStreamActivity : AppCompatActivity() {
                     streamCol.addView(pending)
                     val hitKey = listOf(plugin.internalName, plugin.version, item.id, item.title, item.year, item.isSeries,
                         sel?.first, sel?.second).joinToString("|")
-                    val cachedHit = pluginCache[hitKey]?.takeIf { System.currentTimeMillis() - it.at < PLUGIN_CACHE_MS }
                     val csFuture = runCatching {
                         pluginSearchExecutor.submit {
                             val titles = listOf(item.title)
                             val year = if (item.year > 0) item.year.toString() else ""
-                            // Searched in the last 15 minutes (e.g. back from the player): its links, no new search.
-                            val res = if (cachedHit != null) Result.success(cachedHit.links) else runCatching {
-                                app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year, item.isSeries,
-                                    sel?.first, sel?.second)
+                            // Searched recently (e.g. back from the player): its links, no new search.
+                            val hit = runCatching {
+                                sourceSearches.get<PluginHit>("cs|$hitKey",
+                                    { if (it.links.isEmpty()) SearchCache.EMPTY_MS else SearchCache.LINKS_MS }) {
+                                    val links = app.cosmistream.android.cs.CsEngine.findLinks(applicationContext, plugin, titles, year,
+                                        item.isSeries, sel?.first, sel?.second)
+                                    // Torrent links need their info hash (a .torrent file is downloaded for it).
+                                    val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
+                                    for (l in links) {
+                                        if (!l.isTorrent) continue
+                                        val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
+                                        torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
+                                    }
+                                    // Subtitle languages by name, worked out here rather than on the main thread.
+                                    PluginHit(links, torrents, links.associateWith { l ->
+                                        l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
+                                    })
+                                }
                             }
-                            // Torrent links need their info hash (a .torrent file is downloaded for it).
-                            val torrents = HashMap<app.cosmistream.android.cs.CsEngine.Link, AddonStream>()
-                            if (cachedHit != null) torrents.putAll(cachedHit.torrents)
-                            else for (l in res.getOrNull().orEmpty()) {
-                                if (!l.isTorrent) continue
-                                val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: continue
-                                torrents[l] = AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
-                            }
-                            // Subtitle languages by name, worked out here rather than on the main thread.
-                            val subLangsOf = HashMap<app.cosmistream.android.cs.CsEngine.Link, List<String>>()
-                            if (cachedHit != null) subLangsOf.putAll(cachedHit.subLangs)
-                            else for (l in res.getOrNull().orEmpty()) {
-                                subLangsOf[l] = l.subtitles.mapNotNull { st -> StreamLanguages.languageName(st.lang) }.distinct()
-                            }
-                            if (cachedHit == null) res.getOrNull()?.let { links ->
-                                val now = System.currentTimeMillis()
-                                // Bounded: expired entries go, and never more than 100 titles / episodes.
-                                pluginCache.entries.removeIf { now - it.value.at > PLUGIN_CACHE_MS }
-                                if (pluginCache.size >= 100) pluginCache.entries.minByOrNull { it.value.at }?.let { pluginCache.remove(it.key) }
-                                pluginCache[hitKey] = PluginHit(now, links, torrents.toMap(), subLangsOf.toMap())
-                            }
+                            val res = hit.map { it.links }
+                            val torrents = hit.getOrNull()?.torrents.orEmpty()
+                            val subLangsOf = hit.getOrNull()?.subLangs.orEmpty()
                             // Each row's text, resolution and languages (dozens of regexes per link), also worked out here.
                             class Row(val sub: String, val res: String, val langs: Set<String>)
                             val rows = java.util.IdentityHashMap<app.cosmistream.android.cs.CsEngine.Link, Row>()
@@ -8050,9 +8063,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         pluginSearchExecutor.submit {
                             val year = if (item.year > 0) item.year.toString() else ""
                             val discovered = runCatching {
-                                KodiRuntime.searchStreamsForTitle(
-                                    applicationContext, kz, item.title, year, item.isSeries, sel?.first, sel?.second
-                                )
+                                sourceSearches.list("kodi|${kz.id}|${kz.version}|${item.title}|$year|${item.isSeries}|$sel") {
+                                    KodiRuntime.searchStreamsForTitle(
+                                        applicationContext, kz, item.title, year, item.isSeries, sel?.first, sel?.second
+                                    )
+                                }
                             }.getOrDefault(emptyList())
                             val notice = KodiRuntime.lastSearchNotice(kz.id)
                             val rowOf = discovered.map { streamResolutionOf(it.title, it.details) to StreamLanguages.ofRow(kz.name, it.title, it.details) }
@@ -17294,7 +17309,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val subtitle = listOfNotNull(shortEp(epCode), "YouTube").joinToString(" · ")
         val lastUsed = lastSourceFor(playItem)
         runOfficial {
-            val result = runCatching { officialUploads(item, sel, episodes) }
+            val result = runCatching {
+                officialSearches.list("${item.id}|${item.title}|$sel") { officialUploads(item, sel, episodes) }
+            }
             mainHandler.post {
                 if (isDestroyed || !isCurrent()) return@post
                 box.removeAllViews()
@@ -22445,7 +22462,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addonFetches.remove(cacheKey, fetch)
             fetch.listeners.toList().forEach { it.second(results, errors) }
         }
-        // Opened in the last half hour, also before the app was closed: the saved list, read off the main thread
+        // Opened in the last hours, also before the app was closed: the saved list, read off the main thread
         // (slow flash on cheap boxes); the add-ons are asked only when there is none.
         if (manifests.isNotEmpty() && StreamDiskCache.dir != null) {
             val started = runCatching {
@@ -22472,6 +22489,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun forgetStreams(type: String, id: String) {
         val cacheKey = type + "|" + id + "|" + customAddonUrls.sorted().joinToString(",")
         streamCache.remove(cacheKey)
+        cancelActivePluginSearches()
+        sourceSearches.clear()
         StreamDiskCache.remove(cacheKey)
         addonProvidesStreamsCache.clear()
     }
@@ -22608,6 +22627,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var fallbackStreams: MutableList<FallbackStream> = ArrayList()
     private var fallbackFor: String? = null
     private val failedStreamKeys = HashSet<String>()
+    /** The title / episode ([fallbackFor]) one of whose links didn't play. */
+    private var deadLinkFor: String? = null
     /** Key of the row being started; consumed by the next [openPlayer] (null for every other player). */
     private var pendingStreamKey: String? = null
 
@@ -22625,6 +22646,7 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private fun playNextStreamAfterFailure(failedKey: String, onGiveUp: () -> Unit): Boolean {
         failedStreamKeys.add(failedKey)
+        if (failedKey.startsWith("http")) deadLinkFor = fallbackFor
         if (failedStreamKeys.size > 4) return false
         val provider = fallbackStreams.firstOrNull { it.key == failedKey }?.provider
         val candidates = fallbackStreams.filter { it.key !in failedStreamKeys }
@@ -23588,11 +23610,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             contentDescription = "Streaming quality"
         }
         val peersBars = SignalBarsView(this).apply { activeColor = white }
+        val peersText = text("Connecting…", 13.5f, white, tfBold)
         val peersChip = hbox().apply {
             background = interactiveBg(Color.argb(145, 6, 7, 10), 999)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             addView(peersBars, lp(dp(18), dp(14)) { marginEnd = dp(8) })
-            addView(text("Peers", 13.5f, white, tfBold))
+            addView(peersText)
             isFocusable = true
             isClickable = true
             contentDescription = "Torrent health"
@@ -23644,62 +23667,106 @@ class CosmiStreamActivity : AppCompatActivity() {
         // region torrent health panel
         var healthPinned = false
         var lastTorrentStatus: TorrentStreamer.Status? = null
-        val health = vbox().apply {
-            background = rounded(Color.argb(225, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+        var torrentFile: String? = null
+        // Like the desktop player's Torrent health panel: bars, a word, progress and the same rows.
+        val health = ScrollView(this).apply {
+            background = rounded(Color.argb(235, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isFocusable = false
             visibility = View.GONE
         }
-        val healthHead = hbox()
+        val healthCol = vbox().apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        health.addView(healthCol, FrameLayout.LayoutParams(MATCH, WRAP))
+        healthCol.addView(text("Torrent health", 13f, dim, tfBold).apply { setPadding(0, 0, 0, dp(10)) })
+        val healthHead = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         val healthBars = SignalBarsView(this)
-        healthHead.addView(healthBars, lp(dp(28), dp(22)) { marginEnd = dp(12) })
+        healthHead.addView(healthBars, lp(dp(32), dp(30)) { marginEnd = dp(14) })
         val healthHeadText = vbox()
-        val healthTitle = text("Connecting…", 16f, white, tfBold)
+        val healthTitle = text("Connecting…", 18f, white, tfBold)
+        val healthNote = text("Waiting for peer statistics", 12.5f, dim).apply { setPadding(0, dp(3), 0, 0) }
         healthHeadText.addView(healthTitle)
-        healthHeadText.addView(text("PEER STRENGTH", 11f, withAlpha(Color.WHITE, 150), tfBold).apply { letterSpacing = 0.1f; setPadding(0, dp(3), 0, 0) })
+        healthHeadText.addView(healthNote)
         healthHead.addView(healthHeadText, lp(0, WRAP) { weight = 1f })
-        health.addView(healthHead)
-        val healthBody = text("", 13.5f, dim, tfMedium).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, dp(10), 0, 0) }
-        health.addView(healthBody)
-        stage.addView(health, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, dp(78), dp(16), 0)
+        healthCol.addView(healthHead)
+        val healthProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                rounded(withAlpha(Color.WHITE, 40), 3),
+                android.graphics.drawable.ClipDrawable(rounded(Color.parseColor("#FFC857"), 3), Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL)
+            )).apply { setId(0, android.R.id.background); setId(1, android.R.id.progress) }
+        }
+        healthCol.addView(healthProgress, lp(MATCH, dp(5)) { topMargin = dp(10); bottomMargin = dp(6) })
+        val healthRows = vbox()
+        healthCol.addView(healthRows)
+        // Above the row of buttons, so the Peers button that closes it stays in reach.
+        stage.addView(health, FrameLayout.LayoutParams(dp(320), WRAP, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(if (isAndroidTv()) 32 else 72), dp(16), dp(76))
         })
 
-        fun strengthWord(bars: Int) = when (bars) {
-            0 -> "No peers"
-            1 -> "Weak"
-            2 -> "Fair"
-            3 -> "Good"
-            else -> "Excellent"
-        }
         fun strengthColor(bars: Int) = when (bars) {
             0, 1 -> Color.parseColor("#FF6B6B")
             2 -> Color.parseColor("#FFC857")
             else -> Color.parseColor("#4CD97B")
         }
 
+        /** Same labels as last time: only the values change, so the open panel is not laid out anew every second. */
+        fun showHealthRows(rows: List<Pair<String, String>>) {
+            if (healthRows.tag != rows.map { it.first }) {
+                healthRows.tag = rows.map { it.first }
+                healthRows.removeAllViews()
+                for ((name, _) in rows) healthRows.addView(hbox().apply {
+                    setPadding(0, dp(4), 0, dp(4))
+                    addView(text(name, 12.5f, dim), lp(dp(112), WRAP) { marginEnd = dp(8) })
+                    addView(text("", 12.5f, white, tfBold), lp(0, WRAP) { weight = 1f })
+                })
+            }
+            for ((i, r) in rows.withIndex()) showText((healthRows.getChildAt(i) as ViewGroup).getChildAt(1) as TextView, r.second)
+        }
+
         fun refreshHealth() {
-            val st = lastTorrentStatus ?: return
-            val bars = st.signalBars
-            healthBars.bars = bars
-            healthBars.activeColor = strengthColor(bars)
-            peersBars.bars = bars
-            peersBars.activeColor = strengthColor(bars)
-            healthTitle.text = "${strengthWord(bars)} · ${st.stage.removeSuffix("…")}"
-            val lines = ArrayList<String>()
-            lines += "Connected: ${st.peers} peers · ${st.seeds} seeds"
-            if (st.swarmSeeds >= 0) lines += "Swarm: ${st.swarmSeeds} seeds · ${(st.swarmPeers - st.swarmSeeds).coerceAtLeast(0)} leechers"
-            lines += "↓ ${formatRate(st.downloadBytesPerSec)}   ↑ ${formatRate(st.uploadBytesPerSec)}"
-            if (st.totalBytes > 0L) {
-                lines += "Downloaded ${st.progressPercent}% (${formatBytes(st.downloadedBytes)} of ${formatBytes(st.totalBytes)})"
+            val st = lastTorrentStatus
+            val aheadSec = if (player.fileLoaded && player.bufferedToMs > 0L) (player.bufferedToMs - player.positionMs).coerceAtLeast(0L) / 1000.0 else -1.0
+            val needed = if (st != null && st.totalBytes > 0L && player.durationMs > 0L) st.totalBytes * 1000.0 / player.durationMs else 0.0
+            val bars = if (st == null) 0 else TorrentHealth.level(st, needed, aheadSec)
+            for (b in listOf(peersBars, healthBars)) {
+                b.bars = bars
+                b.activeColor = strengthColor(bars)
             }
-            if (st.availability >= 0f) {
-                lines += "Availability " + AppI18n.num(st.availability.toDouble(), 2) +
-                    if (st.availability < 1f) " (incomplete swarm)" else ""
+            showText(peersText, AppI18n.t(if (st == null) "Connecting…" else if (st.peers == 1) "1 peer" else "${st.peers} peers"))
+            if (health.visibility != View.VISIBLE) return
+            showText(healthTitle, AppI18n.t(if (st == null) "Connecting…" else TorrentHealth.word(bars)))
+            healthTitle.setTextColor(if (st == null) white else strengthColor(bars))
+            showText(healthNote, if (st == null) AppI18n.t("Waiting for peer statistics")
+                else if (needed > 0) AppI18n.t("↓ ${formatRate(st.downloadBytesPerSec)}  ·  stream needs ~${formatRate(needed.toInt())}")
+                else "↓ " + formatRate(st.downloadBytesPerSec))
+            healthProgress.progress = ((st?.progress ?: 0f) * 1000).toInt()
+            val rows = ArrayList<Pair<String, String>>()
+            if (st != null) {
+                rows += "Connected" to "${st.peers} peers · ${st.seeds} seeds"
+                rows += "Swarm" to if (st.swarmSeeds < 0) "? seeds · ? leechers"
+                    else "${st.swarmSeeds} seeds · ${(st.swarmPeers - st.swarmSeeds).coerceAtLeast(0)} leechers"
+                rows += "Download" to formatRate(st.downloadBytesPerSec)
+                rows += "Upload" to formatRate(st.uploadBytesPerSec)
+                if (st.totalBytes > 0L) rows += "Downloaded" to "${AppI18n.num(st.progress * 100.0, 1)}% of ${formatBytes(st.totalBytes)}"
+                rows += "Start buffer" to "${if (st.stage == "Streaming") 100 else st.bufferedPercent}%"
+                rows += "Availability" to if (st.availability >= 0f) AppI18n.num(st.availability.toDouble(), 2) + " copies" else "unknown"
+                rows += "State" to AppI18n.t(if (st.state.isEmpty()) st.stage else TorrentHealth.state(st.state))
             }
-            if (player.fileLoaded && player.bufferedToMs > player.positionMs) {
-                lines += "Buffered ahead ${(player.bufferedToMs - player.positionMs) / 1000}s"
+            torrentFile?.let { rows += "File" to it }
+            rows += "Buffered ahead" to if (aheadSec >= 0) "${aheadSec.toInt()} s" else "—"
+            if (player.buffering) rows += "Buffering" to if (player.cachePercent > 0) "${player.cachePercent}%" else "…"
+            rows += "Seekable" to if (!player.fileLoaded) "—" else if (player.durationMs > 0L) "yes" else "no"
+            val v = player.tracks.firstOrNull { it.type == "video" && it.selected }
+            v?.detail()?.takeIf { it.isNotEmpty() }?.let { rows += "Video" to it }
+            v?.dolbyVision?.let { (profile, level) -> rows += "Dolby Vision" to "Profile $profile" + if (level > 0) " · level $level" else "" }
+            if (v != null) TorrentHealth.hdr(player.picture, v.dolbyVision != null)?.let { rows += "HDR" to it }
+            player.tracks.firstOrNull { it.type == "audio" && it.selected }?.let { a ->
+                rows += "Audio" to listOfNotNull(StreamLanguages.languageName(a.lang), a.detail().ifEmpty { null }).ifEmpty { listOf(a.label()) }.joinToString(" · ")
             }
-            healthBody.text = lines.joinToString("\n")
+            rows += "Output" to "Embedded (${player.activeBackend})"
+            showHealthRows(rows)
         }
         // endregion
 
@@ -23940,8 +24007,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         clickable(peersChip) {
             healthPinned = !healthPinned
-            refreshHealth()
             health.visibility = if (healthPinned) View.VISIBLE else View.GONE
+            refreshHealth()
             showControls(peersChip)
         }
 
@@ -24600,6 +24667,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 torrentStreamer?.let { old -> torrentStreamer = null; onTorrentThread { old.shutdown() } }
                 player.stop()
                 lastTorrentStatus = null
+                torrentFile = null
                 openingOverlay.reset("Finding peers…")
                 if (!prefs.getBoolean("torrent_used", false)) prefs.edit().putBoolean("torrent_used", true).apply()
                 val streamer = TorrentStreamer(cacheDir).also { torrentStreamer = it }
@@ -24618,6 +24686,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     override fun onReady(url: String, fileName: String) = mainHandler.post {
                         if (streamer !== torrentStreamer) return@post
                         currentUrl = fileName
+                        torrentFile = fileName
                         castableUrl = url
                         openingOverlay.updateStatus("Starting player…", fileName, 100)
                         player.load(url, resumeMs)
@@ -25055,8 +25124,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     showText(durText, if (player.fileLoaded) "LIVE" else "--:--")
                 }
                 if (torrent?.infoHash != null) {
-                    val autoShow = player.buffering && lastTorrentStatus != null
-                    health.visibility = if (healthPinned || autoShow) View.VISIBLE else View.GONE
+                    health.visibility = if (healthPinned) View.VISIBLE else View.GONE
                     if (health.visibility == View.VISIBLE) refreshHealth()
                 }
                 dock?.setPadding(dp(20), 0, dp(24), if (controlsVisible) dp(150) else dp(40))
@@ -28874,10 +28942,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val PICK_XMLTV = "xmltv"
         private const val PICK_KODI = "kodi-zip"
         private const val PICK_BACKUP_CREATE = "backup-create"
-        /** Add-on stream lists of a title: kept this long in memory and on disk (StreamDiskCache). */
-        private const val STREAM_CACHE_MS = 30 * 60_000L
-        /** CloudStream plugin results of a title: shorter, their links carry tokens that run out. */
-        private const val PLUGIN_CACHE_MS = 15 * 60_000L
+        /** Add-on stream lists of a title: kept this long in memory and on disk (StreamDiskCache); longer than a film. */
+        private const val STREAM_CACHE_MS = 3 * 60 * 60_000L
+        /** What plugins, Kodi add-ons and site searches found; outlives the activity. */
+        private val sourceSearches = SearchCache()
+        /** Official YouTube uploads: apart, since those searches are never cancelled. */
+        private val officialSearches = SearchCache()
         private const val SEEK_STEP_MS = 10_000L
         private const val LONG_SEEK_MS = 30_000L
         private const val CONTROLS_HIDE_MS = 4_000L
