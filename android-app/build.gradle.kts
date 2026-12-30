@@ -170,8 +170,8 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.leanback:leanback:1.2.0")
     // Installs the baseline profile (src/main/baseline-prof.txt) on sideloaded installs too: Home, the leanback rows
     // and image loading are compiled ahead of time instead of running interpreted on a slow TV box's first days.
@@ -179,10 +179,10 @@ dependencies {
     implementation("androidx.tvprovider:tvprovider:1.1.0")
     // Release notifications: UnifiedPush (push from the self-hosted notifier) + WorkManager (local fallback checks).
     implementation("org.unifiedpush.android:connector:3.3.6")
-    implementation("androidx.work:work-runtime:2.10.0")
+    implementation("androidx.work:work-runtime:2.12.0")
     // Playback engine: embedded libmpv (FFmpeg + libass) with libVLC fallback, native libs for all four ABIs.
-    implementation("dev.jdtech.mpv:libmpv:1.0.0")
-    implementation("org.videolan.android:libvlc-all:3.6.5")
+    implementation("dev.jdtech.mpv:libmpv:1.1.0")
+    implementation("org.videolan.android:libvlc-all:3.7.8")
     // Dolby Vision / HDR10+ engine (Apache-2.0 AndroidX Media3 ExoPlayer, as in Just Player): hardware MediaCodec
     // Dolby Vision / HEVC decoders straight to the player's SurfaceView, HLS / DASH, side-loaded subtitles drawn by
     // media3-ui's SubtitleView. 1.8.x needs compileSdk >= 35, minSdk 21, and no Kotlin stdlib of its own.
@@ -216,14 +216,14 @@ dependencies {
     // Exposed at compile time for CsEngine / CsGate / CloudflareKiller (NiceHttp pulls okhttp3).
     implementation("com.github.Blatzar:NiceHttp:0.4.18")
     // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.1")
     // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).
     // FFmpeg only for downloads, which the TV app doesn't offer (YtDlp works without it).
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     "mobileImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Calls into CPython in the isolated Kodi add-on process (no JNI code of our own, so no NDK).
-    implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 
     // JVM unit tests for the pure notification logic (real org.json instead of android.jar's stubs).
     testImplementation("junit:junit:4.13.2")
