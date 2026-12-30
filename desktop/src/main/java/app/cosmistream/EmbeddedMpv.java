@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class EmbeddedMpv implements Closeable {
 
   /** Properties observed for the player UI; each change arrives through {@link Listener#onProperty}. */
-  static final String[] OBSERVED = {"time-pos", "duration", "pause", "volume", "mute", "speed", "chapter-list",
+  static final String[] OBSERVED = {"time-pos", "duration", "pause", "volume", "mute", "speed", "chapter-list", "video-params", "video-target-params",
       "chapter", "eof-reached", "paused-for-cache", "cache-buffering-state", "demuxer-cache-duration",
       "cache-speed", "seekable", "seeking", "media-title", "track-list", "aid", "sid", "vid", "sub-delay", "audio-delay",
       // internet radio: the station's "Artist - Song" (ICY metadata)

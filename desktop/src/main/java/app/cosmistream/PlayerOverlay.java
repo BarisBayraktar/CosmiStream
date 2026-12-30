@@ -345,6 +345,8 @@ final class PlayerOverlay extends JPanel {
   private String engine = "mpv";
   /** {profile, level} mpv reported for the playing video track, or null (not Dolby Vision / not known yet). */
   private int[] dolbyVisionProfile;
+  /** mpv's video-params (the file's colours) and video-target-params (what is sent to the display), for the HDR row. */
+  private volatile Map<String, Object> videoParams, videoTargetParams;
 
   /** Call before {@link #start()}. */
   void useDolbyVision(boolean umedia) {
@@ -2221,6 +2223,8 @@ final class PlayerOverlay extends JPanel {
         case "audio-delay" -> { if (v instanceof Number n) audioDelay = n.doubleValue(); }
         case "media-title" -> mediaTitle = v instanceof String s ? s : null;
         case "chapter-list" -> { chapters = MpvTracks.parseChapters(v); structural = true; }
+        case "video-params" -> videoParams = v == null ? null : Json.obj(v);
+        case "video-target-params" -> videoTargetParams = v == null ? null : Json.obj(v);
         case "track-list" -> {
           tracks = MpvTracks.parseTracks(v);
           tracksChanged = true;
@@ -3596,6 +3600,31 @@ final class PlayerOverlay extends JPanel {
     streamColumn.add(Box.createVerticalGlue());
   }
 
+  /**
+   * The HDR row: what the file is (SDR, HDR10, HLG, Dolby Vision) and what reaches the display (sent as HDR, or tone
+   * mapped to SDR). {@code null} until mpv has decoded a frame.
+   */
+  static String hdrStatus(Map<String, Object> video, Map<String, Object> target, boolean dolbyVision) {
+    if (video == null) return null;
+    String gamma = String.valueOf(video.get("gamma")), prim = String.valueOf(video.get("primaries"));
+    boolean pq = "pq".equals(gamma), hlg = "hlg".equals(gamma), hdr = pq || hlg;
+    StringBuilder sb = new StringBuilder(dolbyVision ? "Dolby Vision" : pq ? "HDR10 (PQ)" : hlg ? "HLG" : "SDR");
+    if (hdr && "bt.2020".equals(prim)) sb.append(" \u00B7 BT.2020");
+    double peak = MpvTracks.dbl(video.get("max-luma"));
+    if (hdr && peak > 0) sb.append(" \u00B7 ").append(Math.round(peak)).append(" nits");
+    if (!hdr && !dolbyVision) return sb.toString();
+    if (target == null) return sb.append(" \u00B7 output unknown").toString();
+    String out = String.valueOf(target.get("gamma"));
+    if ("pq".equals(out) || "hlg".equals(out)) {
+      sb.append(" \u00B7 sent to the display as HDR");
+      double tp = MpvTracks.dbl(target.get("max-luma"));
+      if (tp > 0) sb.append(" (").append(Math.round(tp)).append(" nits)");
+    } else {
+      sb.append(" \u00B7 tone mapped to SDR");
+    }
+    return sb.toString();
+  }
+
   private void refreshStreamPanel() {
     List<String[]> rows = new ArrayList<>();
     if (torrent != null) {
@@ -3639,6 +3668,8 @@ final class PlayerOverlay extends JPanel {
       rows.add(new String[]{"Dolby Vision", "Profile " + dvp[0] + (dvp[1] > 0 ? " \u00B7 level " + dvp[1] : "")
           + (dvp[0] == 7 ? " \u00B7 FEL applied" : dvp[0] == 5 ? " \u00B7 IPT reshaping" : "")});
     }
+    String hdr = hdrStatus(videoParams, videoTargetParams, dvp != null);
+    if (v != null && hdr != null) rows.add(new String[]{"HDR", hdr});
     MpvTracks.Track a = selected("audio", aid);
     if (a != null) {
       String lang = MpvTracks.languageName(a.lang());
