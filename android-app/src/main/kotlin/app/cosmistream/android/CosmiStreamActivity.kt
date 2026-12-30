@@ -4839,7 +4839,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         play.addView(icon(R.drawable.ic_play, 24, playFg))
         play.addView(text("Play", 16f, playFg, tfBold).apply { setPadding(dp(8), 0, 0, 0) })
-        clickable(play) { currentHeroItem()?.let { playOrDetails(it) } }
+        // Like a Continue watching card: straight into the source used last time, else the title's page.
+        clickable(play) { currentHeroItem()?.let { continueWatch(it) } }
         applyTvFocusScale(play, 1.06f)
 
         val info = hbox().apply {

@@ -4954,7 +4954,7 @@ public final class CosmiStream {
 
     playBtn.addActionListener(e -> {
       MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
-      showDetailsPage(shown, 1, null);
+      playFromHome(shown);
     });
     infoBtn.addActionListener(e -> {
       MediaCatalog.MediaCard shown = previewOverride[0] != null ? previewOverride[0] : heroCur[0];
@@ -7154,6 +7154,32 @@ public final class CosmiStream {
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(58)));
     return row;
+  }
+
+  /**
+   * Home's Play button: starts the title instead of only opening its page. A film, or the episode last watched (else
+   * the first unwatched one), is opened with its source list set to start: the source used last time when one is
+   * remembered, else the first one listed.
+   */
+  private void playFromHome(MediaCatalog.MediaCard shown) {
+    if (shown == null) return;
+    if (shown.sampleStreamUrl() != null && !shown.sampleStreamUrl().isBlank()) { openPlayer(shown); return; }
+    if (!"Series".equalsIgnoreCase(shown.type())) {
+      pendingAutoPlay = shown.id();
+      showDetailsPage(shown, 1, null);
+      return;
+    }
+    int season = 1;
+    MediaCatalog.EpisodeItem ep = null;
+    for (ContinueEntry ce : continueEntries()) { // newest first
+      if (!ce.id().equals(shown.id()) || ce.season() <= 0) continue;
+      season = ce.season();
+      for (MediaCatalog.EpisodeItem x : MediaCatalog.episodesFor(shown, season)) if (x.episode() == ce.episode()) ep = x;
+      break;
+    }
+    if (ep == null) ep = nextEpisodeToWatch(shown, season);
+    if (ep != null) pendingAutoPlay = shown.id() + ":" + ep.season() + ":" + ep.episode();
+    showDetailsPage(shown, ep != null ? ep.season() : season, ep); // episodes not loaded yet: its page, as before
   }
 
   /** The episode a "Play" button starts: the first unwatched one of {@code season} (else its first). */
