@@ -69,6 +69,24 @@ attach_external() {
   api_curl -o /dev/null --form-string "external_url=$url" "$FORGEJO_API/releases/$rel_id/assets?name=$enc"
 }
 
+# replace_asset <release id> <old asset ids> <command adding the new asset...>
+# Adds the new asset before deleting the old ones, so a failed request doesn't leave the release without it. If adding
+# fails while the old ones are there, delete them and add again.
+replace_asset() {
+  rep_rel=$1 rep_old=$2
+  shift 2
+  added=0
+  if "$@"; then added=1; fi
+  for old in $rep_old; do
+    delete_asset "$rep_rel" "$old"
+  done
+  [ "$added" = 1 ] || "$@"
+}
+
+upload_file() {
+  api_curl -o /dev/null -F "attachment=@$2" "$FORGEJO_API/releases/$1/assets?name=$3"
+}
+
 case "$cmd" in
   create)
     tag=$1
@@ -98,10 +116,8 @@ case "$cmd" in
     for file in "$@"; do
       name=$(basename "$file")
       enc=$(uri_encode "$name")
-      for old in $(printf '%s' "$release" | jq -r --arg n "$name" '.assets[]? | select(.name == $n) | .id'); do
-        delete_asset "$id" "$old"
-      done
-      api_curl -o /dev/null -F "attachment=@$file" "$FORGEJO_API/releases/$id/assets?name=$enc"
+      old_ids=$(printf '%s' "$release" | jq -r --arg n "$name" '.assets[]? | select(.name == $n) | .id')
+      replace_asset "$id" "$old_ids" upload_file "$id" "$file" "$enc"
       echo "Uploaded $name"
     done
     ;;
@@ -127,10 +143,8 @@ case "$cmd" in
         echo "ERROR: external asset URL is not reachable: $url" >&2
         exit 1
       fi
-      for old in $(printf '%s' "$release" | jq -r --arg n "$name" '.assets[]? | select(.name == $n) | .id'); do
-        delete_asset "$id" "$old"
-      done
-      attach_external "$id" "$name" "$url"
+      old_ids=$(printf '%s' "$release" | jq -r --arg n "$name" '.assets[]? | select(.name == $n) | .id')
+      replace_asset "$id" "$old_ids" attach_external "$id" "$name" "$url"
       echo "Linked $name -> $url"
     done
     ;;
@@ -191,8 +205,7 @@ case "$cmd" in
       if [ "$DRY_RUN" = "1" ]; then
         echo "[dry-run] [$tag/$reason] $name ($mib MiB) -> $url"
       else
-        delete_asset "$rel_id" "$asset_id"
-        attach_external "$rel_id" "$name" "$url"
+        replace_asset "$rel_id" "$asset_id" attach_external "$rel_id" "$name" "$url"
         echo "Replaced [$tag/$reason] $name ($mib MiB) -> $url"
       fi
       freed_bytes=$((freed_bytes + size))

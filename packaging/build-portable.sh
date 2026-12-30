@@ -128,6 +128,11 @@ rm -rf "$DEST"
 mkdir -p "$DEST" "$PREFIX/bin" "$PREFIX/share/applications" "$PREFIX/share/icons/hicolor/512x512/apps"
 cp -R "$HERE/lib" "$HERE/bin" "$HERE/LICENSE" "$DEST/"
 if [ -d "$HERE/jre" ]; then cp -R "$HERE/jre" "$DEST/"; fi
+# The web app: what the launcher opens on a system without Java 17.
+if [ -d "$HERE/share/cosmistream-web" ]; then
+  mkdir -p "$DEST/share"
+  cp -R "$HERE/share/cosmistream-web" "$DEST/share/"
+fi
 ln -sf "$DEST/bin/cosmistream" "$PREFIX/bin/cosmistream"
 cp "$HERE/share/applications/app.cosmistream.CosmiStream.desktop" "$PREFIX/share/applications/"
 cp "$HERE/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png" "$PREFIX/share/icons/hicolor/512x512/apps/"

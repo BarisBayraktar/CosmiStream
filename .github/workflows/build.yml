@@ -17,7 +17,49 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # A release tag must name the version the code reports: otherwise the release is signed as the tag's version while
+  # the apps say they are older, and are offered the same update forever. A pre-release tag (v0.8.0-rc1) may carry
+  # either its own version or the final one (0.8.0). Branch and pull request runs check nothing here.
+  version:
+    # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Check that the tag matches the version in the code
+        id: check
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME#v}"
+          v="$(tr -d '[:space:]' < VERSION)"
+          desktop="$(sed -n 's/^ *static final String CURRENT_VERSION = "\([^"]*\)";.*/\1/p' desktop/src/main/java/app/cosmistream/AutoUpdateClient.java)"
+          android="$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' android-app/build.gradle.kts)"
+          code="$(sed -n 's/^val baseVersionCode = \([0-9][0-9]*\).*/\1/p' android-app/build.gradle.kts)"
+          bad=0
+          if [ "$v" != "$tag" ] && [ "$v" != "${tag%%-*}" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match VERSION ($v)"; bad=1
+          fi
+          [ "$desktop" = "$v" ] || { echo "::error::AutoUpdateClient.CURRENT_VERSION ($desktop) isn't $v"; bad=1; }
+          [ "$android" = "$v" ] || { echo "::error::android-app versionName ($android) isn't $v"; bad=1; }
+          if [ -z "$code" ]; then
+            echo "::error::baseVersionCode not found in android-app/build.gradle.kts"; bad=1
+          else
+            # versionCode = baseVersionCode * 10 + ABI offset; F-Droid notes exist for universal, armeabi-v7a, arm64-v8a.
+            for offset in 0 1 2; do
+              f="fastlane/metadata/android/en-US/changelogs/$((code * 10 + offset)).txt"
+              [ -s "$f" ] || { echo "::error::missing changelog $f"; bad=1; }
+            done
+          fi
+          [ "$bad" = 0 ] || exit 1
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
   apk:
+    needs: [version]
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
@@ -35,6 +77,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
+      # Before the keystore is decoded and without its passwords: tests and test plugins never see the signing key.
+      - name: Run core tests
+        run: gradle :core:jvmTest
       - name: Set up release signing (optional)
         env:
           KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
@@ -48,12 +93,12 @@ jobs:
             echo "::error::COSMISTREAM_KEYSTORE_B64 is not configured; refusing to release debug-signed APKs" >&2
             exit 1
           fi
-      - name: Run core tests and build Android release APKs (R8)
+      - name: Build Android release APKs (R8)
         env:
           COSMISTREAM_KEYSTORE_PASSWORD: ${{ secrets.COSMISTREAM_KEYSTORE_PASSWORD }}
           COSMISTREAM_KEY_ALIAS: ${{ secrets.COSMISTREAM_KEY_ALIAS }}
           COSMISTREAM_KEY_PASSWORD: ${{ secrets.COSMISTREAM_KEY_PASSWORD }}
-        run: gradle :core:jvmTest :android-app:assembleMobileRelease :android-app:assembleTvRelease
+        run: gradle :android-app:assembleMobileRelease :android-app:assembleTvRelease
       - name: Collect the APKs
         run: |
           # Phone APKs keep their names (android-app-<abi>-release.apk: Obtainium, the F-Droid repo, the in-app
@@ -82,6 +127,7 @@ jobs:
 
   # The Android app's unit tests: a release needs them too. A job of their own, so they don't hold up the APKs.
   android-tests:
+    needs: [version]
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
@@ -107,6 +153,7 @@ jobs:
           path: android-app/build/reports/tests/testMobileDebugUnitTest
 
   linux:
+    needs: [version]
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-24.04
@@ -119,12 +166,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.11.1'
-      # Pinned CloudStream runtime jars (SHA-256 checked by build.sh): cache them so builds don't hammer
-      # Maven Central / JitPack (which answer 429 when rate-limited).
+      # Pinned CloudStream runtime jars (SHA-256 checked by build.sh when it downloads one, and by the next step when it
+      # comes from the cache): cache them so builds don't hammer Maven Central / JitPack (429 when rate-limited).
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: build/cloudstream-runtime
           key: cloudstream-runtime-${{ hashFiles('desktop/src/main/resources/cloudstream/runtime.lock') }}
+      # build.sh trusts a file that is already there: drop any that runtime.lock doesn't list with that SHA-256 (build.sh
+      # then downloads and checks it again).
+      - name: Check the cached CloudStream runtime jars
+        run: |
+          set -eu
+          for f in build/cloudstream-runtime/*; do
+            [ -f "$f" ] || continue
+            got="$(sha256sum "$f" | cut -d' ' -f1)"
+            if ! awk -v sum="$got" -v name="${f##*/}" \
+                '$1 == sum { u = $2; sub(/.*\//, "", u); if (substr(sum, 1, 12) "-" u == name) ok = 1 } END { exit !ok }' \
+                desktop/src/main/resources/cloudstream/runtime.lock; then
+              echo "::warning::removing ${f##*/} from the cache: not the file runtime.lock pins"
+              rm -f "$f"
+            fi
+          done
       - name: Test and build core JVM + desktop classes
         run: |
           gradle :core:jvmTest :core:jvmJar
@@ -138,10 +200,22 @@ jobs:
             --main-class app.cosmistream.CosmiStream \
             --file dist/CosmiStream.AppDir/usr/lib/cosmistream-desktop.jar \
             -C build/desktop-classes .
+      # The desktop app has no test runner: each *Test class has a main method that exits non-zero on failure.
+      - name: Run the desktop tests
+        timeout-minutes: 10
+        run: |
+          set -eu
+          rm -rf build/desktop-test-classes && mkdir -p build/desktop-test-classes
+          javac --release 17 -cp 'build/desktop-classes:desktop/lib/*' -d build/desktop-test-classes \
+            desktop/src/test/java/app/cosmistream/*.java
+          for f in desktop/src/test/java/app/cosmistream/*Test.java; do
+            java -ea -Djava.awt.headless=true -cp 'build/desktop-test-classes:build/desktop-classes:desktop/lib/*' \
+              "app.cosmistream.$(basename "$f" .java)"
+          done
       - name: Bundle minimal Java 17 runtime for AppImage
         run: |
           jlink \
-            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.httpserver \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
             --strip-debug \
             --no-man-pages \
             --no-header-files \
@@ -232,6 +306,7 @@ jobs:
           path: dist/*.flatpak
 
   notifier:
+    needs: [version]
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
@@ -258,6 +333,7 @@ jobs:
           path: notifier/build/libs/cosmistream-notifier.jar
 
   tv:
+    needs: [version]
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-24.04
@@ -275,22 +351,6 @@ jobs:
       - name: Write the Homebrew Channel repository (webOS)
         if: startsWith(github.ref, 'refs/tags/v')
         run: python3 tv-app/make-webos-repo.py "$(tr -d '[:space:]' < VERSION)" "$GITHUB_REF_NAME"
-      # Samsung: TizenBrew loads the app module from npm, so publishing it updates every TizenBrew TV on its next
-      # start. Needs an npm automation token in the NPM_TOKEN secret; skipped without one.
-      - name: Publish the TizenBrew module to npm (cosmistream-tv)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NPM_TOKEN" ]; then echo "NPM_TOKEN not set: TizenBrew module not published"; exit 0; fi
-          v="$(tr -d '[:space:]' < VERSION)"
-          cd tv-app
-          sed -i "s/^CS\.VERSION = '[^']*';/CS.VERSION = '$v';/" src/js/core.js
-          npm pkg set version="$v"
-          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > .npmrc
-          trap 'rm -f .npmrc' EXIT
-          if npm view "cosmistream-tv@$v" version >/dev/null 2>&1; then echo "cosmistream-tv@$v already published"; exit 0; fi
-          npm publish --access public
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-TV-Tizen
@@ -305,6 +365,7 @@ jobs:
   # FreeBSD and GNU/Hurd libtorrent4j natives, built from source in VMs (hours): on release tags only.
   natives:
     if: github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+    needs: [version]
     uses: ./.github/workflows/natives.yml
     permissions:
       contents: read
@@ -669,6 +730,33 @@ jobs:
           name: CosmiStream-macOS-${{ matrix.arch }}
           path: dist/*-macos-${{ matrix.arch }}.dmg
 
+  # Samsung: TizenBrew loads the app module from npm, so publishing it updates every TizenBrew TV on its next start.
+  # Only after the release itself is out (every gate passed), and never for a pre-release: npm versions can't be
+  # replaced, so an rc published as 0.8.0 would keep the final one away. Nothing downloaded runs in this job (no npx,
+  # no build). Needs an npm automation token in the NPM_TOKEN secret; skipped without one.
+  npm:
+    if: >-
+      ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-') && needs.tv.result == 'success' && needs.release.result == 'success' }}
+    needs: [tv, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish the TizenBrew module to npm (cosmistream-tv)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then echo "NPM_TOKEN not set: TizenBrew module not published"; exit 0; fi
+          v="$(tr -d '[:space:]' < VERSION)"
+          cd tv-app
+          sed -i "s/^CS\.VERSION = '[^']*';/CS.VERSION = '$v';/" src/js/core.js
+          npm pkg set version="$v"
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > .npmrc
+          trap 'rm -f .npmrc' EXIT
+          if npm view "cosmistream-tv@$v" version >/dev/null 2>&1; then echo "cosmistream-tv@$v already published"; exit 0; fi
+          npm publish --access public
+
   release:
     # Android, GNU/Linux and the notifier are required. The newer Windows, macOS and TV packages are attached when
     # their jobs succeed, so a failure there never blocks a release.
@@ -676,15 +764,65 @@ jobs:
       ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
       && needs.apk.result == 'success' && needs.android-tests.result == 'success'
       && needs.linux.result == 'success' && needs.notifier.result == 'success' }}
-    needs: [apk, android-tests, linux, linux-arm64, notifier, windows, macos, tv, natives, portable]
+    needs: [version, apk, android-tests, linux, linux-arm64, notifier, windows, macos, tv, natives, portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
-          merge-multiple: true
+          path: downloaded # one folder per artifact
+      # Only the files each job is meant to produce reach artifacts/, which is what gets signed and published: any
+      # other file in one of these artifacts stops the release, and artifacts not listed here are left out.
+      - name: Collect the release files
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          shopt -s nullglob dotglob
+          test -n "$V"
+          mkdir artifacts
+          take() { # <artifact> <allowed file name or pattern>...
+            local dir="downloaded/$1" f name pattern ok
+            shift
+            for f in "$dir"/*; do
+              name="${f##*/}" ok=
+              for pattern in "$@"; do
+                if [[ $name == $pattern && -f $f && ! -L $f ]]; then ok=1; fi
+              done
+              if [ -z "$ok" ]; then
+                echo "::error::unexpected file in ${dir#downloaded/}: $name" >&2
+                exit 1
+              fi
+              mv -n -- "$f" artifacts/ # -n: a natives jar that is already there stays
+            done
+          }
+          take CosmiStream-Android android-app-{arm64-v8a,armeabi-v7a,x86,x86_64,universal}-release.apk \
+            "CosmiStream-TV-$V-"{arm64,armv7,x86_64,x86}.apk
+          take CosmiStream-AppImage CosmiStream-x86_64.AppImage
+          take CosmiStream-Flatpak CosmiStream-x86_64.flatpak
+          take CosmiStream-Notifier cosmistream-notifier.jar
+          take CosmiStream-Linux-arm64 "CosmiStream-$V-linux-arm64.tar.gz"
+          take CosmiStream-Windows-x86_64 "CosmiStream-$V-windows-x86_64".{zip,msi}
+          take CosmiStream-Windows-arm64 "CosmiStream-$V-windows-arm64".{zip,msi}
+          take CosmiStream-macOS-arm64 "CosmiStream-$V-macos-arm64.dmg"
+          take CosmiStream-macOS-x86_64 "CosmiStream-$V-macos-x86_64.dmg"
+          take CosmiStream-Portable "CosmiStream-$V-unix-portable.tar.gz" "CosmiStream-Libre-$V-portable.tar.gz"
+          take CosmiStream-TV-Tizen "CosmiStream-$V.wgt"
+          take CosmiStream-TV-webOS "app.cosmistream.tv_${V}_all.ipk" webos-repo.json webos-manifest.json
+          # The natives jobs' own jars first; the portable job's copy only fills in jars committed to desktop/lib.
+          take libtorrent4j-freebsd-jar 'libtorrent4j-freebsd-[0-9]*.jar' 'libtorrent4j-freebsd-[0-9]*.jar.sha256'
+          take libtorrent4j-hurd-jar 'libtorrent4j-hurd-[0-9]*.jar' 'libtorrent4j-hurd-[0-9]*.jar.sha256'
+          rm -f artifacts/*.sha256
+          if [ -d downloaded/CosmiStream-libtorrent4j-natives ]; then
+            take CosmiStream-libtorrent4j-natives 'libtorrent4j-freebsd-[0-9]*.jar' 'libtorrent4j-hurd-[0-9]*.jar'
+          fi
+          for name in android-app-{arm64-v8a,armeabi-v7a,x86,x86_64,universal}-release.apk \
+              "CosmiStream-TV-$V-"{arm64,armv7,x86_64,x86}.apk \
+              CosmiStream-x86_64.AppImage CosmiStream-x86_64.flatpak cosmistream-notifier.jar; do
+            [ -f "artifacts/$name" ] || { echo "::error::missing release file: $name" >&2; exit 1; }
+          done
+          ls -l artifacts
       # Update signing: SHA256SUMS (sha256sum format, sorted by file name) over every released file, and
       # SHA256SUMS.sig = base64 of the raw Ed25519 signature over the exact bytes of SHA256SUMS. The apps verify
       # it with the embedded public key before installing an update.
@@ -743,6 +881,8 @@ jobs:
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: release-notes.md
+          # A pre-release must not become "Latest" (the webOS repository URL follows releases/latest).
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             artifacts/*.apk
             artifacts/*.AppImage
@@ -771,7 +911,7 @@ jobs:
           NOTES_FILE: release-notes.md
           FORGEJO_API: https://codefloe.com/api/v1/repos/BarisBayraktar/CosmiStream
           FORGEJO_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
-          KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
+          HAS_KEYSTORE: ${{ secrets.COSMISTREAM_KEYSTORE_B64 != '' }}
           TAG: ${{ github.ref_name }}
           TARGET_COMMIT: ${{ github.sha }}
           GITHUB_DL_BASE: https://github.com/${{ github.repository }}/releases/download
@@ -781,7 +921,7 @@ jobs:
             exit 1
           fi
           # Obtainium and the F-Droid repo verify the signing certificate on updates: never mirror debug-signed APKs.
-          if [ -z "$KEYSTORE_B64" ]; then
+          if [ "$HAS_KEYSTORE" != true ]; then
             echo "::error::COSMISTREAM_KEYSTORE_B64 is not configured; refusing to publish debug-signed APKs to CodeFloe" >&2
             exit 1
           fi
@@ -789,17 +929,18 @@ jobs:
           # Upload the primary assets directly to CodeFloe (~284 MiB/release instead of ~813 MiB):
           # ARM APKs, phone and CosmiStream TV (for Obtainium & F-Droid repo: its sync sends the CodeFloe token with
           # each download, so they must not be links to GitHub), Linux desktop bundles (for auto-update), the notifier jar and
-          # the update-signing files (always uploaded, never linked; prune keeps them via KEEP_ASSET_REGEX).
+          # the update-signing files (always uploaded, never linked; prune keeps them via KEEP_ASSET_REGEX). Those go
+          # first, so no client sees a download without its signed checksum while the rest is still uploading.
           src/packaging/forgejo-release.sh upload "$TAG" \
+            artifacts/SHA256SUMS \
+            artifacts/SHA256SUMS.sig \
             artifacts/*arm64-v8a*.apk \
             artifacts/*armeabi-v7a*.apk \
             artifacts/CosmiStream-TV-*-arm64.apk \
             artifacts/CosmiStream-TV-*-armv7.apk \
             artifacts/*.AppImage \
             artifacts/*.flatpak \
-            artifacts/cosmistream-notifier.jar \
-            artifacts/SHA256SUMS \
-            artifacts/SHA256SUMS.sig
+            artifacts/cosmistream-notifier.jar
           # Link the large universal and x86/x86_64 APKs as external assets pointing to the GitHub Release
           # (0 B of CodeFloe attachment quota, while keeping every APK listed natively in CodeFloe).
           # The Windows, macOS, portable (BSD / GNU/Hurd / Libre) and TV packages are linked the same way.
