@@ -14,7 +14,7 @@ internal object StreamDiskCache {
 
     private fun fileFor(key: String): File? {
         val d = dir ?: return null
-        val hash = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        val hash = MetaDiskCache.hex(MessageDigest.getInstance("SHA-1").digest(key.toByteArray()))
         return File(d, "$hash.json")
     }
 
@@ -43,6 +43,6 @@ internal object StreamDiskCache {
     private fun prune(d: File) {
         val files = d.listFiles { x -> x.name.endsWith(".json") } ?: return
         if (files.size <= MAX_FILES) return
-        files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES).forEach { it.delete() }
+        files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - MAX_FILES).forEach { it.first.delete() }
     }
 }

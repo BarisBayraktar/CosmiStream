@@ -125,6 +125,17 @@ internal object AppI18n {
     }
 
     /**
+     * From a background thread as the process starts: reads the saved language's tables, so [init] finds them loaded
+     * (or waits for the rest of this read rather than doing it again). Switches nothing.
+     */
+    fun preload(ctx: Context, savedPref: String?) {
+        val manager = ctx.applicationContext.assets
+        openAsset = { name -> manager.open("i18n/$name") }
+        loadGenres()
+        loadAssetTables(resolveEffectiveCode(savedPref, deviceLocale(ctx)))
+    }
+
+    /**
      * Extra translations shipped as assets (too many for one Kotlin map initializer):
      * `assets/i18n/<code>.tsv` holds `English<TAB>Translation` lines and `assets/i18n/<code>_templates.tsv`
      * holds templates with `{0}`, `{1}`… placeholders (`{0} titles in library<TAB>Kütüphanede {0} yapım`),
@@ -196,7 +207,7 @@ internal object AppI18n {
     private val GENRES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
 
     /** `assets/i18n/genres.tsv`: English, then one column per language in the header's order. */
-    private fun loadGenres() {
+    private fun loadGenres() = synchronized(GENRES) {
         if (GENRES.isNotEmpty()) return
         val lines = readAssetLines("genres.tsv") ?: return
         val header = lines.firstOrNull()?.removePrefix("#")?.split('\t') ?: return

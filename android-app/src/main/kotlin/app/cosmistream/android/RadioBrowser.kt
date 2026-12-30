@@ -124,7 +124,7 @@ internal object RadioBrowser {
     }
 
     private val UUID = Regex("[0-9a-f-]{36}")
-    private val clickPool = Executors.newSingleThreadExecutor { r -> Thread(r, "radio-click").apply { isDaemon = true } }
+    private val clickPool = Executors.newSingleThreadExecutor(BgThreads.factory("radio-click"))
 
     /** Radio Browser counts plays to rank stations (its documented courtesy call). */
     fun countClick(s: Station) {

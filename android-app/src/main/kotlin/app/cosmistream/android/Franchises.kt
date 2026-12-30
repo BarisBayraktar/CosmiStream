@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
  * The Franchises screen's data: for a franchise (Star Trek, Star Wars, …) its series and films from Wikidata
  * (P8345 media franchise, with an IMDb id; labels in the app language) and its fan productions: Wikidata's fan films
  * (Q2301591) of that franchise or naming it, plus a hand-checked list of well-known fan series and films. Keyless;
- * cached in memory; blocking, never on the main thread. The same as the desktop app's Franchises.java.
+ * cached in memory and for a few days on disk ([dir]; Wikidata's queries take many seconds); blocking, never on the
+ * main thread. The same as the desktop app's Franchises.java.
  */
 internal object Franchises {
     data class Franchise(val key: String, val name: String, val qid: String?, val keywords: List<String>) {
@@ -414,6 +415,49 @@ internal object Franchises {
 
     private val cache = ConcurrentHashMap<String, List<Entry>>()
     @Volatile private var fanFilms: List<Array<String>>? = null // (imdb, label, year, franchise qid or "", based-on label or "")
+    /** Set once at start-up (a folder in the app's cache); null keeps the answers in memory only. */
+    @Volatile var dir: java.io.File? = null
+    private const val KEEP_MS = 3L * 24 * 60 * 60 * 1000
+
+    /** By version too: the hand-checked lists above are part of what is saved. */
+    private fun file(name: String) = dir?.let { java.io.File(it, "$name-${BuildConfig.VERSION_CODE}.json") }
+
+    /** The saved answer [name]; [old] also takes one past its time (Wikidata not answering). */
+    private fun saved(name: String, old: Boolean = false): String? {
+        val f = file(name) ?: return null
+        val age = System.currentTimeMillis() - f.lastModified()
+        if (!old && (age < 0 || age > KEEP_MS)) return null
+        return runCatching { if (f.isFile) f.readText() else null }.getOrNull()
+    }
+
+    private fun save(name: String, text: String) {
+        val f = file(name) ?: return
+        runCatching {
+            f.parentFile?.mkdirs()
+            val tmp = java.io.File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(text)
+            tmp.renameTo(f)
+        }
+    }
+
+    fun encodeEntries(list: List<Entry>): String = org.json.JSONArray().apply {
+        list.forEach { put(org.json.JSONArray().put(it.imdbId).put(it.title).put(it.year).put(it.kind).put(it.series)) }
+    }.toString()
+
+    fun decodeEntries(raw: String?): List<Entry>? = runCatching {
+        val a = org.json.JSONArray(raw ?: return null)
+        (0 until a.length()).map { a.getJSONArray(it).let { e -> Entry(e.getString(0), e.getString(1), e.getInt(2), e.getString(3), e.getBoolean(4)) } }
+    }.getOrNull()
+
+    private fun encodeCounts(c: Map<String, IntArray>): String = JSONObject().apply {
+        c.forEach { (k, v) -> put(k, org.json.JSONArray().put(v[0]).put(v[1])) }
+    }.toString()
+
+    private fun decodeCounts(raw: String?): Map<String, IntArray>? = runCatching {
+        val o = JSONObject(raw ?: return null)
+        o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { intArrayOf(it.getInt(0), it.getInt(1)) } }
+    }.getOrNull()
+
     private val UA = "CosmiStream/" + BuildConfig.VERSION_NAME + " (https://codefloe.com/BarisBayraktar/CosmiStream)"
 
     fun byKey(key: String): Franchise = ALL.firstOrNull { it.key == key } ?: ALL[0]
@@ -423,6 +467,8 @@ internal object Franchises {
         val l = MultiLangTitles.normalizeLang(lang).ifEmpty { "en" }
         val key = "${fr.key}|$l"
         cache[key]?.let { return it }
+        val name = "${fr.key}-$l"
+        decodeEntries(saved(name))?.let { cache[key] = it; return it }
         val out = LinkedHashMap<String, Entry>()
         if (fr.qid != null) {
             val rows = rows("SELECT ?f ?fLabel ?imdb ?kind (MIN(?y) AS ?year) WHERE { " +
@@ -432,7 +478,7 @@ internal object Franchises {
                 "IF(EXISTS { ?t wdt:P279* wd:Q11424 }, \"movie\", \"other\"))) AS ?kind) FILTER(?kind != \"other\") " +
                 "FILTER NOT EXISTS { ?f wdt:P31/wdt:P279* wd:Q21191270 } " +
                 "SERVICE wikibase:label { bd:serviceParam wikibase:language \"" + (if (l == "en") "en" else "$l,en") + "\". } } " +
-                "GROUP BY ?f ?fLabel ?imdb ?kind") ?: return null
+                "GROUP BY ?f ?fLabel ?imdb ?kind") ?: return decodeEntries(saved(name, old = true))
             for (r in rows) {
                 val imdb = value(r, "imdb")
                 val title = value(r, "fLabel")
@@ -463,6 +509,8 @@ internal object Franchises {
             }
         })
         cache[key] = list
+        // Without Wikidata's fan films the list is short: asked again next start.
+        if (fanFilms != null) save(name, encodeEntries(list))
         return list
     }
 
@@ -474,18 +522,20 @@ internal object Franchises {
      */
     fun counts(): Map<String, IntArray>? {
         counts?.let { return it }
+        decodeCounts(saved("counts"))?.let { counts = it; return it }
         val values = ALL.flatMap { it.qids }.joinToString(" ") { "wd:$it" }
         val rows = rows("SELECT ?fr ?kind (COUNT(DISTINCT ?f) AS ?n) WHERE { VALUES ?fr { $values } " +
             "?f wdt:P8345|wdt:P179/wdt:P8345 ?fr . ?f wdt:P345 ?imdb . FILTER(STRSTARTS(?imdb, \"tt\")) ?f wdt:P31 ?t . " +
             "BIND(IF(EXISTS { ?t wdt:P279* wd:Q5398426 }, \"series\", IF(EXISTS { ?t wdt:P279* wd:Q11424 }, \"movie\", \"other\")) AS ?kind) " +
             "FILTER(?kind != \"other\") FILTER NOT EXISTS { ?f wdt:P31/wdt:P279* wd:Q21191270 } " +
-            "FILTER NOT EXISTS { ?f wdt:P31|wdt:P136 wd:Q2301591 } } GROUP BY ?fr ?kind") ?: return null
+            "FILTER NOT EXISTS { ?f wdt:P31|wdt:P136 wd:Q2301591 } } GROUP BY ?fr ?kind") ?: return decodeCounts(saved("counts", old = true))
         val out = HashMap<String, IntArray>()
         for (r in rows) {
             val qid = value(r, "fr").substringAfterLast('/')
             out.getOrPut(qid) { IntArray(2) }[if (value(r, "kind") == "series") 0 else 1] = value(r, "n").toIntOrNull() ?: 0
         }
         counts = out
+        save("counts", encodeCounts(out))
         return out
     }
 

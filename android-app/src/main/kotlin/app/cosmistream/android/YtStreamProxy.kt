@@ -27,7 +27,9 @@ internal object YtStreamProxy {
             mime.startsWith("audio") -> "m4a"
             else -> "mp4"
         }
-        return server.publish("youtube.$ext", Source(url, length, mime))
+        // Without the network permission even the loopback socket can't be opened: the address as it is, and the
+        // player says what fails.
+        return runCatching { server.publish("youtube.$ext", Source(url, length, mime)) }.getOrDefault(url)
     }
 
     private fun param(url: String, name: String): String? =

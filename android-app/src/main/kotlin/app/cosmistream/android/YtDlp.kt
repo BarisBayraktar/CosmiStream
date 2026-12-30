@@ -1,6 +1,8 @@
 package app.cosmistream.android
 
 import android.content.Context
+import android.system.Os
+import android.system.OsConstants
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -16,6 +18,43 @@ internal object YtDlp {
     /** True once youtubedl-android's ffmpeg is set up. */
     @Volatile var ffmpegReady = false
         private set
+
+    /** FFmpeg is in the app but this system can't start it (its libwebp isn't built for 16 KB memory pages). */
+    @Volatile private var ffmpegBroken = false
+
+    private const val NO_FFMPEG = "Merging needs FFmpeg, which can't run on this device (16 KB memory pages). " +
+        "Single-file downloads and playback still work."
+
+    /** Whether [options] ask for something only FFmpeg can do: merging two streams, or converting audio. */
+    fun needsFfmpeg(options: List<String>): Boolean = "--merge-output-format" in options || "-x" in options
+
+    /** The system refusing to load the code unpacked into app storage, said in words (see KodiRuntime); else null. */
+    fun blockedReason(t: Throwable): String? =
+        KodiRuntime.summarizePythonError(t.message.orEmpty()).takeIf { it.startsWith("Blocked by OS") }
+
+    private inline fun <T> explaining(block: () -> T): T = try {
+        block()
+    } catch (t: Throwable) {
+        throw blockedReason(t)?.let { IllegalStateException(it, t) } ?: t
+    }
+
+    /** Only asked where it can fail: with memory pages larger than 4 KB. */
+    private fun ffmpegRuns(app: Context): Boolean {
+        if (Os.sysconf(OsConstants._SC_PAGESIZE) <= 4096) return true
+        val packages = File(app.noBackupFilesDir, "youtubedl-android/packages")
+        val out = File(app.cacheDir, "ffmpeg-check.txt")
+        val process = ProcessBuilder(File(app.applicationInfo.nativeLibraryDir, "libffmpeg.so").path, "-version")
+            .redirectErrorStream(true).redirectOutput(out)
+        process.environment()["LD_LIBRARY_PATH"] =
+            listOf("python", "ffmpeg").joinToString(":") { File(packages, "$it/usr/lib").path }
+        val p = process.start()
+        val done = p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+        if (!done) p.destroy()
+        // Blocked by the storage toggle is another matter, explained when yt-dlp runs.
+        val blocked = blockedReason(Exception(out.readText())) != null
+        out.delete()
+        return blocked || (done && p.exitValue() == 0)
+    }
 
     /** A download choice from the dialog. */
     enum class Choice(val label: String, val audioOnly: Boolean) {
@@ -68,18 +107,31 @@ internal object YtDlp {
     fun ensureInit(ctx: Context) = synchronized(KodiRuntime.pythonInitLock) {
         if (ready) return@synchronized
         val app = ctx.applicationContext
-        YoutubeDL.getInstance().init(app)
+        explaining { YoutubeDL.getInstance().init(app) }
         // youtubedl-android's ffmpeg (reached by reflection, so a build without it still runs: single-file downloads).
-        ffmpegReady = runCatching {
-            val c = Class.forName("com.yausername.ffmpeg.FFmpeg")
-            val inst = c.getMethod("getInstance").invoke(null)
-            c.getMethod("init", Context::class.java).invoke(inst, app)
-            true
+        val ffmpeg = runCatching { Class.forName("com.yausername.ffmpeg.FFmpeg") }.getOrNull()
+        ffmpegReady = ffmpeg != null && runCatching {
+            val inst = ffmpeg.getMethod("getInstance").invoke(null)
+            ffmpeg.getMethod("init", Context::class.java).invoke(inst, app)
+            ffmpegRuns(app)
         }.getOrDefault(false)
+        ffmpegBroken = ffmpeg != null && !ffmpegReady
+        // The TV app no longer ships FFmpeg: what an earlier version unpacked (some 90 MB) goes.
+        if (ffmpeg == null && BuildConfig.TV_BUILD) runCatching {
+            java.io.File(app.noBackupFilesDir, "youtubedl-android/packages/ffmpeg").deleteRecursively()
+        }
         ready = true
     }
 
     fun version(ctx: Context): String? = runCatching { ensureInit(ctx); YoutubeDL.getInstance().version(ctx.applicationContext) }.getOrNull()
+
+    /** For the settings page: the version, or why there is none. */
+    fun versionLine(ctx: Context): String = try {
+        ensureInit(ctx)
+        "yt-dlp ${YoutubeDL.getInstance().version(ctx.applicationContext) ?: "not initialised"}"
+    } catch (t: Throwable) {
+        blockedReason(t) ?: "yt-dlp not initialised"
+    }
 
     /** Updates the bundled yt-dlp to the latest stable release; returns a message for the user. */
     fun update(ctx: Context): String = try {
@@ -92,7 +144,7 @@ internal object YtDlp {
             else -> "yt-dlp: ${status?.name ?: "unknown"} ($v)"
         }
     } catch (t: Throwable) {
-        "Couldn't update yt-dlp: ${t.message ?: t.javaClass.simpleName}"
+        blockedReason(t) ?: "Couldn't update yt-dlp: ${t.message ?: t.javaClass.simpleName}"
     }
 
     /**
@@ -101,6 +153,7 @@ internal object YtDlp {
      */
     fun download(ctx: Context, url: String, dir: File, options: List<String>, processId: String, onProgress: (Float, Long, String) -> Unit): File {
         ensureInit(ctx)
+        if (ffmpegBroken && needsFfmpeg(options)) throw IllegalStateException(NO_FFMPEG)
         dir.mkdirs()
         val req = YoutubeDLRequest(url)
         req.addOption("--no-playlist")
@@ -109,7 +162,7 @@ internal object YtDlp {
         req.addOption("-o", File(dir, "%(title).120B [%(id)s].%(ext)s").path)
         req.addOption("--print", "after_move:filepath")
         req.addCommands(options)
-        val resp = YoutubeDL.getInstance().execute(req, processId) { p, eta, line -> onProgress(p, eta, line) }
+        val resp = explaining { YoutubeDL.getInstance().execute(req, processId) { p, eta, line -> onProgress(p, eta, line) } }
         val path = resp.out.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("/") && File(it).isFile }
             ?: throw IllegalStateException(resp.err.lineSequence().lastOrNull { it.contains("ERROR") } ?: "yt-dlp finished without a file")
         return File(path)
@@ -126,7 +179,7 @@ internal object YtDlp {
         req.addOption("--no-playlist")
         req.addOption("--no-warnings")
         val processId = "json-" + System.nanoTime()
-        val resp = YoutubeDL.getInstance().execute(req, processId) { _, _, _ -> }
+        val resp = explaining { YoutubeDL.getInstance().execute(req, processId) { _, _, _ -> } }
         val out = resp.out.trim()
         if (!out.startsWith("{")) {
             throw IllegalStateException(resp.err.lineSequence().lastOrNull { it.contains("ERROR") } ?: "yt-dlp returned no video info")

@@ -80,25 +80,49 @@ internal class ImageDiskCache(
 
 /**
  * Order of waiting image loads: the newest screenful first, in its own order. Strictly first come first served, the
- * cards on screen after a fast scroll waited for all the ones scrolled past.
+ * cards on screen after a fast scroll waited for all the ones scrolled past. [boost] puts chosen ones (the focused
+ * row) ahead of everything.
  */
 internal class NewestBatchFirst(private val now: () -> Long) {
-    private class Item(val batch: Int, val seq: Int, val run: () -> Unit)
+    /** A request's place in line; it keeps it from one stage (disk, network, decode) to the next. */
+    class Ticket(var batch: Int, val seq: Int) { var run: () -> Unit = {} }
 
-    private val queue = java.util.PriorityQueue<Item>(16) { a, b -> if (a.batch != b.batch) b.batch.compareTo(a.batch) else a.seq.compareTo(b.seq) }
+    private val queue = java.util.PriorityQueue<Ticket>(16) { a, b -> if (a.batch != b.batch) b.batch.compareTo(a.batch) else a.seq.compareTo(b.seq) }
     private var batch = 0
     private var seq = 0
+    private var boosts = 0
     private var last = Long.MIN_VALUE / 2
 
     /** Requests less than [GAP_MS] after the previous one belong to the same screenful. */
-    @Synchronized fun add(run: () -> Unit) {
+    @Synchronized fun add(run: () -> Unit): Ticket {
         val t = now()
         if (t - last > GAP_MS) batch++
         last = t
-        queue += Item(batch, seq++, run)
+        return Ticket(batch, seq++).also { it.run = run; queue += it }
+    }
+
+    /** Queues [run] in the place [like] had (in this queue or another). */
+    @Synchronized fun add(like: Ticket, run: () -> Unit): Ticket =
+        Ticket(like.batch, like.seq).also { it.run = run; queue += it }
+
+    /** Takes a waiting request out; false when it already ran or runs. */
+    @Synchronized fun remove(ticket: Ticket): Boolean = queue.remove(ticket)
+
+    /** Ahead of all others, keeping their order among themselves. */
+    @Synchronized fun boost(tickets: List<Ticket>) {
+        if (tickets.isEmpty()) return
+        val top = BOOSTED + ++boosts
+        // Only those waiting here: changing a ticket that waits in another queue would upset that one's order.
+        for (t in tickets) if (queue.remove(t)) {
+            t.batch = top
+            queue += t
+        }
     }
 
     fun runNext() { synchronized(this) { queue.poll() }?.run?.invoke() }
 
-    companion object { const val GAP_MS = 120L }
+    companion object {
+        const val GAP_MS = 120L
+        private const val BOOSTED = Int.MAX_VALUE / 2
+    }
 }

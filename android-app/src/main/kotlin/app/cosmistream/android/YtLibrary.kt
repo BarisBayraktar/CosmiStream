@@ -9,7 +9,10 @@ import java.io.File
 internal data class YtSubscription(val url: String, val name: String, val avatar: String? = null)
 
 /** A watched video with its resume position. */
-internal data class YtHistoryEntry(val item: YtItem, val watchedAt: Long, val positionMs: Long, val durationMs: Long)
+internal data class YtHistoryEntry(val item: YtItem, val watchedAt: Long, val positionMs: Long, val durationMs: Long) {
+    /** The video's id, read from the address once. */
+    val videoId: String? by lazy { YouTube.videoIdOf(item.url) }
+}
 
 /** Pure (JVM-testable) JSON / CSV conversions for the local YouTube library and subscription imports. */
 internal object YtLibraryCodec {
@@ -66,6 +69,14 @@ internal object YtLibraryCodec {
     }.getOrDefault(emptyList())
 
     private val CHANNEL_ID = Regex("^UC[A-Za-z0-9_-]{22}$")
+    private val CHANNEL_URL = Regex("youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})")
+
+    /** History by video id (the newest entry wins), for a page to look its cards up in. */
+    fun historyById(history: List<YtHistoryEntry>): HashMap<String, YtHistoryEntry> {
+        val out = HashMap<String, YtHistoryEntry>(history.size * 2)
+        for (e in history) e.videoId?.let { if (it !in out) out[it] = e }
+        return out
+    }
 
     fun channelUrl(id: String) = "https://www.youtube.com/channel/$id"
 
@@ -130,7 +141,7 @@ internal object YtLibraryCodec {
 
     /** youtube.com/channel/UC… URLs (http, m., music. variants), or null for anything else. */
     fun normalizeChannelUrl(url: String): String? {
-        val m = Regex("youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})").find(url) ?: return null
+        val m = CHANNEL_URL.find(url) ?: return null
         return channelUrl(m.groupValues[1])
     }
 
@@ -147,7 +158,11 @@ internal object YtLibraryCodec {
  */
 internal class YtLibrary private constructor(private val dir: File) {
     var subscriptions: List<YtSubscription> = YtLibraryCodec.decodeSubs(read(SUBS)); private set
-    var history: List<YtHistoryEntry> = YtLibraryCodec.decodeHistory(read(HISTORY)); private set
+    var history: List<YtHistoryEntry> = YtLibraryCodec.decodeHistory(read(HISTORY)); private set(value) { field = value; byId = null }
+    private var byId: HashMap<String, YtHistoryEntry>? = null
+
+    /** The history entry of video [id]: a map lookup, not a scan of up to 500 addresses per card. */
+    fun watched(id: String): YtHistoryEntry? = (byId ?: YtLibraryCodec.historyById(history).also { byId = it })[id]
     var watchLater: List<YtItem> = YtLibraryCodec.decodeItems(read(LATER)); private set
 
     fun isSubscribed(url: String): Boolean = subscriptions.any { sameChannel(it.url, url) }
@@ -155,12 +170,12 @@ internal class YtLibrary private constructor(private val dir: File) {
     fun subscribe(s: YtSubscription) {
         if (isSubscribed(s.url)) return
         subscriptions = (subscriptions + s).sortedBy { it.name.lowercase() }
-        write(SUBS, YtLibraryCodec.encodeSubs(subscriptions))
+        save(SUBS, subscriptions, YtLibraryCodec::encodeSubs)
     }
 
     fun unsubscribe(url: String) {
         subscriptions = subscriptions.filterNot { sameChannel(it.url, url) }
-        write(SUBS, YtLibraryCodec.encodeSubs(subscriptions))
+        save(SUBS, subscriptions, YtLibraryCodec::encodeSubs)
     }
 
     /** Adds [list] (import); returns how many were new. */
@@ -168,13 +183,13 @@ internal class YtLibrary private constructor(private val dir: File) {
         val fresh = list.filter { s -> !isSubscribed(s.url) }
         if (fresh.isEmpty()) return 0
         subscriptions = (subscriptions + fresh).sortedBy { it.name.lowercase() }
-        write(SUBS, YtLibraryCodec.encodeSubs(subscriptions))
+        save(SUBS, subscriptions, YtLibraryCodec::encodeSubs)
         return fresh.size
     }
 
     fun resumeMs(url: String): Long {
         val id = YouTube.videoIdOf(url) ?: return 0L
-        val e = history.firstOrNull { YouTube.videoIdOf(it.item.url) == id } ?: return 0L
+        val e = watched(id) ?: return 0L
         // Finished (or nearly) videos start over.
         return if (e.durationMs > 0 && e.positionMs > e.durationMs - 15_000) 0L else e.positionMs
     }
@@ -182,14 +197,14 @@ internal class YtLibrary private constructor(private val dir: File) {
     fun recordWatch(item: YtItem, positionMs: Long, durationMs: Long) {
         if (!historyEnabled) return
         val id = YouTube.videoIdOf(item.url)
-        val rest = history.filterNot { YouTube.videoIdOf(it.item.url) == id }
+        val rest = history.filterNot { it.videoId == id }
         history = (listOf(YtHistoryEntry(item, System.currentTimeMillis(), positionMs, durationMs)) + rest).take(MAX_HISTORY)
-        write(HISTORY, YtLibraryCodec.encodeHistory(history))
+        save(HISTORY, history, YtLibraryCodec::encodeHistory)
     }
 
     fun clearHistory() {
         history = emptyList()
-        write(HISTORY, YtLibraryCodec.encodeHistory(history))
+        save(HISTORY, history, YtLibraryCodec::encodeHistory)
     }
 
     fun isWatchLater(url: String): Boolean = watchLater.any { YouTube.videoIdOf(it.url) == YouTube.videoIdOf(url) }
@@ -197,7 +212,7 @@ internal class YtLibrary private constructor(private val dir: File) {
     fun toggleWatchLater(item: YtItem): Boolean {
         val on = !isWatchLater(item.url)
         watchLater = if (on) listOf(item) + watchLater else watchLater.filterNot { YouTube.videoIdOf(it.url) == YouTube.videoIdOf(item.url) }
-        write(LATER, YtLibraryCodec.encodeItems(watchLater))
+        save(LATER, watchLater, YtLibraryCodec::encodeItems)
         return on
     }
 
@@ -206,9 +221,11 @@ internal class YtLibrary private constructor(private val dir: File) {
 
     private fun read(name: String): String? = runCatching { File(dir, name).takeIf { it.isFile }?.readText() }.getOrNull()
 
-    private fun write(name: String, text: String) {
+    /** [value] is an immutable list: turned into JSON and written on the io thread, not the caller's. */
+    private fun <T> save(name: String, value: T, encode: (T) -> String) {
         io.execute {
             runCatching {
+                val text = encode(value)
                 val tmp = File(dir, "$name.tmp")
                 tmp.writeText(text)
                 val f = File(dir, name)
@@ -222,7 +239,7 @@ internal class YtLibrary private constructor(private val dir: File) {
         private const val HISTORY = "yt_history.json"
         private const val LATER = "yt_watch_later.json"
         private const val MAX_HISTORY = 500
-        private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val io = java.util.concurrent.Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-yt-library"))
         @Volatile private var instance: YtLibrary? = null
 
         fun get(ctx: Context): YtLibrary = instance ?: synchronized(this) {

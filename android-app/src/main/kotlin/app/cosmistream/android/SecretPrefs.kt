@@ -192,6 +192,9 @@ internal class SecretPrefs internal constructor(
 
     override fun edit(): SharedPreferences.Editor = Editor(raw.edit())
 
+    /** Held while [tidy] rewrites values and while a change is saved, so neither undoes the other. Reads don't take it. */
+    private val writes = Any()
+
     private inner class Editor(private val e: SharedPreferences.Editor) : SharedPreferences.Editor {
         private var refused = false
 
@@ -225,13 +228,17 @@ internal class SecretPrefs internal constructor(
             if (!anyLocked()) e.clear()
             else for (k in raw.all.keys) if (may(k)) e.remove(k)
         }
-        override fun commit(): Boolean = e.commit() && !refused
-        override fun apply() = e.apply()
+        override fun commit(): Boolean = synchronized(writes) { e.commit() } && !refused
+        override fun apply() = synchronized(writes) { e.apply() }
     }
 
     /** Encrypts what is still readable. Nothing is dropped: what can't be opened just reads as absent. */
-    private fun tidy() {
+    internal fun tidy() {
         if (keys.box() == null) return
+        synchronized(writes) { sealPlain() }
+    }
+
+    private fun sealPlain() {
         val ed = raw.edit()
         var changed = false
         for ((k, v) in raw.all) {
@@ -254,17 +261,18 @@ internal class SecretPrefs internal constructor(
 
         fun open(ctx: Context, name: String, plainKeys: Set<String> = emptySet()): SharedPreferences {
             open[name]?.let { return it }
-            synchronized(open) {
+            val p = synchronized(open) {
                 open[name]?.let { return it }
                 val app = ctx.applicationContext
                 Vault.init(app)
-                val p = SecretPrefs(app.getSharedPreferences(name, Context.MODE_PRIVATE), plainKeys, Vault) {
+                SecretPrefs(app.getSharedPreferences(name, Context.MODE_PRIVATE), plainKeys, Vault) {
                     app.getSharedPreferences(name + "_stash", Context.MODE_PRIVATE)
-                }
-                runCatching { p.tidy() }.onFailure { Log.w("CosmiSecrets", "Couldn't encrypt $name: ${it.javaClass.simpleName}") }
-                open[name] = p
-                return p
+                }.also { open[name] = it }
             }
+            // Outside the lock: opened by the start-up thread, this (the Keystore, then a write) held up the main thread
+            // asking for the same file. It can read at once; what it saves waits for this.
+            runCatching { p.tidy() }.onFailure { Log.w("CosmiSecrets", "Couldn't encrypt $name: ${it.javaClass.simpleName}") }
+            return p
         }
 
         /** The device's own key, for other files that must be readable only here; null while it can't be had. */

@@ -43,7 +43,7 @@ internal object CloudStreamMarket {
             source.lists.map { url -> source.copy(official = source.official || url == OFFICIAL_URL) to url }
         }
         if (jobs.isEmpty()) return Result(emptyList(), emptyList())
-        val pool = Executors.newFixedThreadPool(minOf(4, jobs.size))
+        val pool = Executors.newFixedThreadPool(minOf(4, jobs.size), BgThreads.factory("cloudstream-market"))
         val done = try {
             pool.invokeAll(jobs.map { (source, url) ->
                 Callable { source to runCatching { fetch(url, source.name) }.getOrNull() }

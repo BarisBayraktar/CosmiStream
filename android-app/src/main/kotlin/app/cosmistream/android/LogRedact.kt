@@ -31,11 +31,11 @@ internal object LogRedact {
     /** Redacts every URL and token-looking `key=value` inside [raw]. */
     fun text(raw: String?): String {
         if (raw.isNullOrEmpty()) return ""
-        var s = URL_RE.replace(raw) { m ->
-            val scheme = m.groupValues[1]
-            val host = m.groupValues[3]
-            val path = m.groupValues[4]
-            val query = m.groupValues[5]
+        var s = replaceEach(URL_RE, raw) { m ->
+            val scheme = m.group(1).orEmpty()
+            val host = m.group(3).orEmpty()
+            val path = m.group(4).orEmpty()
+            val query = m.group(5).orEmpty()
             val segments = path.split('/').filter { it.isNotEmpty() }
             val shownPath = when {
                 segments.isEmpty() -> path
@@ -44,19 +44,32 @@ internal object LogRedact {
             }
             buildString {
                 append(scheme)
-                if (m.groupValues[2].isNotEmpty()) append("***@")
+                if (!m.group(2).isNullOrEmpty()) append("***@")
                 append(host)
                 append(shownPath)
                 if (query.isNotEmpty()) append("?…")
             }
         }
-        s = AUTH_RE.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3] + "***" }
-        s = KV_RE.replace(s) { m -> m.groupValues[1] + "=" + m.groupValues[2] + "***" }
-        s = JSON_RE.replace(s) { m -> "\"" + m.groupValues[1] + "\"" + m.groupValues[2] + "\"***\"" }
-        s = BEARER_RE.replace(s) { m -> m.groupValues[1] + " ***" }
+        s = replaceEach(AUTH_RE, s) { m -> m.group(1).orEmpty() + m.group(2).orEmpty() + m.group(3).orEmpty() + "***" }
+        s = replaceEach(KV_RE, s) { m -> m.group(1).orEmpty() + "=" + m.group(2).orEmpty() + "***" }
+        s = replaceEach(JSON_RE, s) { m -> "\"" + m.group(1).orEmpty() + "\"" + m.group(2).orEmpty() + "\"***\"" }
+        s = replaceEach(BEARER_RE, s) { m -> m.group(1).orEmpty() + " ***" }
         s = MAC_RE.replace(s, "<mac>")
         s = MAGNET_RE.replace(s, "magnet:?…")
         return s
+    }
+
+    /**
+     * Regex.replace with a lambda, with one native matcher for the whole text: Kotlin's copies the whole input for
+     * every match on Android (see [scan]), and this runs over the whole App log.
+     */
+    private inline fun replaceEach(re: Regex, input: String, with: (java.util.regex.Matcher) -> String): String {
+        val m = re.toPattern().matcher(input)
+        if (!m.find()) return input
+        val out = StringBuffer(input.length)
+        do m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(with(m))) while (m.find())
+        m.appendTail(out)
+        return out.toString()
     }
 
     /** `ExceptionClass: redacted message` (no stack trace, whose messages may carry URLs). */

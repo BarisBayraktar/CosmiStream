@@ -133,7 +133,7 @@ internal object WebVideos {
             picked += d
             if (picked.size >= 10) break
         }
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(maxOf(1, picked.size))
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(maxOf(1, picked.size), BgThreads.factory("webvideos-archive"))
         val futures = picked.map { d -> pool.submit<Pair<String, String>?> { iaVideo(str(d, "identifier")!!) } }
         val out = ArrayList<Hit>()
         picked.forEachIndexed { i, d ->

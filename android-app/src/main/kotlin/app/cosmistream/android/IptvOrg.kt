@@ -77,21 +77,34 @@ internal object IptvOrg {
     private val ATTR = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
 
     /** Parses an extended M3U playlist (up to [limit] channels). */
-    fun parseM3u(text: String, limit: Int = 5000): List<IptvChannel> {
+    fun parseM3u(text: String, limit: Int = 5000): List<IptvChannel> = parseM3u(text.lineSequence(), limit)
+
+    /** [lines] can come straight from a stream (`reader.useLines`), without the whole playlist as one String. */
+    fun parseM3u(lines: Sequence<String>, limit: Int = 5000): List<IptvChannel> {
         val out = ArrayList<IptvChannel>()
         var name: String? = null
         var attrs: Map<String, String> = emptyMap()
         var ua: String? = null
         var ref: String? = null
         fun reset() { name = null; attrs = emptyMap(); ua = null; ref = null }
-        for (raw in text.lineSequence()) {
+        // One matcher, reset per line, and one buffer for the line without its attributes.
+        val matcher = ATTR.toPattern().matcher("")
+        val rest = StringBuffer()
+        for (raw in lines) {
             val line = raw.trim()
             when {
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     // The display name follows the last comma that isn't inside a quoted attribute.
-                    val afterAttrs = line.replace(ATTR, "")
-                    name = afterAttrs.substringAfter(',', "").trim().ifEmpty { null }
-                    attrs = ATTR.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+                    val found = LinkedHashMap<String, String>()
+                    rest.setLength(0)
+                    matcher.reset(line)
+                    while (matcher.find()) {
+                        found[matcher.group(1).orEmpty().lowercase()] = matcher.group(2).orEmpty()
+                        matcher.appendReplacement(rest, "")
+                    }
+                    matcher.appendTail(rest)
+                    name = rest.toString().substringAfter(',', "").trim().ifEmpty { null }
+                    attrs = found
                     attrs["user-agent"]?.takeIf { it.isNotBlank() }?.let { ua = it }
                     attrs["http-referrer"]?.takeIf { it.isNotBlank() }?.let { ref = it }
                 }

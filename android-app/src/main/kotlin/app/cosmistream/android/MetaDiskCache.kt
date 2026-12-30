@@ -18,8 +18,7 @@ internal object MetaDiskCache {
 
     private fun fileFor(url: String): File? {
         val d = dir ?: return null
-        val h = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(d, h.take(40) + ".json")
+        return File(d, hex(MessageDigest.getInstance("SHA-256").digest(url.toByteArray()), 20) + ".json")
     }
 
     fun put(url: String, body: String) {
@@ -45,14 +44,29 @@ internal object MetaDiskCache {
         return if (age in 0..maxAgeMs) runCatching { f.readText(Charsets.UTF_8) }.getOrNull() else null
     }
 
+    /** The first [bytes] of [digest] in hex, without a format() (and its Formatter) per byte. */
+    fun hex(digest: ByteArray, bytes: Int = digest.size): String {
+        val out = CharArray(bytes * 2)
+        for (i in 0 until bytes) {
+            val b = digest[i].toInt() and 0xff
+            out[i * 2] = HEX[b shr 4]
+            out[i * 2 + 1] = HEX[b and 15]
+        }
+        return String(out)
+    }
+
+    private const val HEX = "0123456789abcdef"
+
     /** Oldest files out until under the limits. */
     private fun prune() {
-        val files = dir?.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.lastModified() } ?: return
-        var total = files.sumOf { it.length() }
+        // Each time and size read once: sorting asked the file system again at every comparison.
+        val files = dir?.listFiles { f -> f.name.endsWith(".json") }?.map { Triple(it, it.lastModified(), it.length()) }
+            ?.sortedBy { it.second } ?: return
+        var total = files.sumOf { it.third }
         var count = files.size
-        for (f in files) {
+        for ((f, _, length) in files) {
             if (count <= MAX_FILES && total <= MAX_BYTES) break
-            total -= f.length(); count--
+            total -= length; count--
             f.delete()
         }
     }

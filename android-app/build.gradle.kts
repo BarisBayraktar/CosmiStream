@@ -46,8 +46,8 @@ android {
         aidl = true
     }
     // Two apps: the phone / tablet app, and CosmiStream TV for Android TV boxes: its own app id (installs next to
-    // the phone app), always the 10-foot layout, light on memory and GPU (16-bit images, no banner animations, ring-
-    // only focus), with the same yt-dlp + FFmpeg downloads (full YouTube qualities).
+    // the phone app), always the 10-foot layout, light on memory and GPU (16-bit images, no banner animations).
+    // It offers no downloads, so it ships yt-dlp without the FFmpeg that merges them (about 30 MB per ABI).
     flavorDimensions += "device"
     productFlavors {
         create("mobile") {
@@ -216,8 +216,9 @@ dependencies {
     // At least the protobuf version NewPipeExtractor's generated code was built with (Tink alone asks for 4.33).
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     // yt-dlp downloads (GPLv3 youtubedl-android: bundled Python + yt-dlp, and FFmpeg for merging / remuxing).
+    // FFmpeg only for downloads, which the TV app doesn't offer (YtDlp works without it).
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    "mobileImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Calls into CPython in the isolated Kodi add-on process (no JNI code of our own, so no NDK).
     implementation("net.java.dev.jna:jna:5.17.0@aar")

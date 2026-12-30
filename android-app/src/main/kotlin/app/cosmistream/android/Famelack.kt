@@ -19,6 +19,7 @@ internal object Famelack {
         else -> "TV"
     }
 
+    private val BRACKETED = Regex("""\s*[(\[][^)\]]*[)\]]""")
     private val EMBED = Regex("""/embed/([A-Za-z0-9_-]{11})""")
     private val YT_WATCH = Regex("""^https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}$""")
 
@@ -74,7 +75,7 @@ internal object Famelack {
 
     /** "24 TV (1080p) [Geo-blocked]" / "24 TV" -> "24tv", to match channels across lists. */
     fun nameKey(name: String): String =
-        name.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+        name.replace(BRACKETED, "").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
     /**
      * Famelack has no logos: borrow them from iptv-org's playlist of the same country, matching channels by name

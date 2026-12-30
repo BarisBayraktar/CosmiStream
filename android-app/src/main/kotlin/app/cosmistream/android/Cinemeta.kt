@@ -83,7 +83,7 @@ internal object Cinemeta {
     /** GET /catalog/{type}/top/genre={genre}.json: the most popular titles of one genre (50, no paging). */
     fun genreCatalog(type: String, genre: String, userAgent: String): List<CinemetaMeta> {
         val g = URLEncoder.encode(genre, "UTF-8").replace("+", "%20")
-        return parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top/genre=$g.json", userAgent)), type)
+        return parseMetas(JSONObject(get("$BASE_URL/catalog/$type/top/genre=$g.json", userAgent, cachedUpToMs = CATALOG_CACHE_MS)), type)
     }
 
     private val genreSearchCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, List<CinemetaMeta>>(16, 0.75f, true) {
@@ -104,14 +104,14 @@ internal object Cinemeta {
     fun genreSearch(genre: String, query: String, userAgent: String): List<CinemetaMeta> {
         val key = genre + "|" + query.trim().lowercase(java.util.Locale.ROOT)
         genreSearchCache[key]?.let { return it }
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(8) { r -> Thread(r, "cinemeta-genre-search").apply { isDaemon = true } }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8, BgThreads.factory("cinemeta-genre-search"))
         val out = ArrayList<CinemetaMeta>()
         try {
             val seen = HashSet<String>()
             val fs = ArrayList<java.util.concurrent.Future<CinemetaMeta?>>()
             for (type in listOf("series", "movie")) {
                 val hits = runCatching { search(type, query, userAgent) }.getOrNull() ?: continue
-                for (c in hits.filter { Regex("""tt\d+""").matches(it.id) && seen.add(it.id) }.take(15)) {
+                for (c in hits.filter { IMDB_ID.matches(it.id) && seen.add(it.id) }.take(15)) {
                     fs += pool.submit<CinemetaMeta?> {
                         val full = runCatching { meta(type, c.id, userAgent) }.getOrNull()
                         if (full != null && fitsGenre(full, genre)) full else null
@@ -126,13 +126,46 @@ internal object Cinemeta {
         return out
     }
 
-    /** GET /meta/{type}/{id}.json; null when Cinemeta has no meta of that type for the id (it answers `{}`). */
-    fun meta(type: String, id: String, userAgent: String): CinemetaMeta? {
+    /**
+     * GET /meta/{type}/{id}.json; null when Cinemeta has no meta of that type for the id (it answers `{}`).
+     *
+     * The answer is checked against IMDb (see [checkedAgainstImdb]), asked at the same time as Cinemeta. Without
+     * [onCorrected] the call waits for that check. With it, the meta comes back at once (already stripped when the id
+     * is known to be mislinked) and [onCorrected] is called later, on a background thread, only if the check then
+     * says Cinemeta has another title's data.
+     *
+     * [cachedUpToMs]: an answer saved within that time is used without asking the network; with [revalidate] a new
+     * one is then fetched in the background for the next call. 0 (the default) asks the network first, as before.
+     */
+    fun meta(type: String, id: String, userAgent: String, cachedUpToMs: Long = 0L, revalidate: Boolean = true,
+             onCorrected: ((CinemetaMeta) -> Unit)? = null): CinemetaMeta? {
         val safeId = URLEncoder.encode(id, "UTF-8")
-        val json = JSONObject(get("$BASE_URL/meta/$type/$safeId.json", userAgent))
+        val check = if (IMDB_ID.matches(id)) imdbBasics(id, userAgent) else null
+        val json = JSONObject(get("$BASE_URL/meta/$type/$safeId.json", userAgent, cachedUpToMs = cachedUpToMs, revalidate = revalidate))
         val o = json.optJSONObject("meta") ?: return null
         val m = parseMeta(o, type) ?: return null
-        return checkedAgainstImdb(m, userAgent)
+        if (!IMDB_ID.matches(m.id)) return m
+        // Cinemeta may answer for another id than asked.
+        val basics = if (m.id == id && check != null) check else imdbBasics(m.id, userAgent)
+        if (onCorrected == null || basics.isDone) return checkedAgainstImdb(m, runCatching { basics.get() }.getOrNull())
+        val known = isKnownMislinked(m.id)
+        basics.whenComplete { imdb, _ ->
+            if (imdb != null && isMislinked(m.name, yearOf(m.releaseInfo), imdb.name, imdb.year)) {
+                rememberMislinked(m.id)
+                onCorrected(stripped(m, imdb))
+            }
+        }
+        return if (known) stripped(m, null) else m
+    }
+
+    private val imdbPool by lazy {
+        java.util.concurrent.ThreadPoolExecutor(4, 4, 10L, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue(), BgThreads.factory("cinemeta-imdb")).apply { allowCoreThreadTimeOut(true) }
+    }
+
+    private fun imdbBasics(id: String, userAgent: String): java.util.concurrent.CompletableFuture<ImdbPosters.Basics?> {
+        ImdbPosters.cachedBasics(id)?.let { return java.util.concurrent.CompletableFuture.completedFuture(it) }
+        return java.util.concurrent.CompletableFuture.supplyAsync({ ImdbPosters.basics(id, userAgent) }, imdbPool)
     }
 
     /**
@@ -142,26 +175,25 @@ internal object Cinemeta {
      * Cinemeta.isMislinked: when IMDb's own name and year for the id disagree clearly, IMDb's title, year and poster
      * are used and the other title's plot, genres, rating, runtime, backdrop and trailers are dropped.
      */
-    private fun checkedAgainstImdb(m: CinemetaMeta, userAgent: String): CinemetaMeta {
-        if (!m.id.matches(Regex("""tt\d+"""))) return m
-        val imdb = ImdbPosters.basics(m.id, userAgent) ?: return if (isKnownMislinked(m.id)) stripped(m, null) else m
+    private fun checkedAgainstImdb(m: CinemetaMeta, imdb: ImdbPosters.Basics?): CinemetaMeta {
+        if (imdb == null) return if (isKnownMislinked(m.id)) stripped(m, null) else m
         if (!isMislinked(m.name, yearOf(m.releaseInfo), imdb.name, imdb.year)) return m
         rememberMislinked(m.id)
         return stripped(m, imdb)
     }
 
     /**
-     * Ids whose Cinemeta data belongs to another title, remembered (in [ImdbPosters.store]) once a full meta was
+     * Ids whose Cinemeta data belongs to another title, remembered (with [ImdbPosters]' lookups) once a full meta was
      * caught: Cinemeta's search and catalog entries for them carry the right name and year but the other title's
      * plot, genres, rating and runtime, which no name check can see, so [parseMeta] strips those too.
      */
     private val mislinked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun isKnownMislinked(id: String): Boolean =
-        id in mislinked || (ImdbPosters.store?.getBoolean(MISLINKED_KEY + id, false) == true).also { if (it) mislinked += id }
+        id in mislinked || ImdbPosters.flag(MISLINKED_KEY + id).also { if (it) mislinked += id }
 
     private fun rememberMislinked(id: String) {
-        if (mislinked.add(id)) ImdbPosters.store?.edit()?.putBoolean(MISLINKED_KEY + id, true)?.apply()
+        if (mislinked.add(id)) ImdbPosters.setFlag(MISLINKED_KEY + id)
     }
 
     private const val MISLINKED_KEY = "mislinked."
@@ -183,7 +215,13 @@ internal object Cinemeta {
             imdbCorrected = true,
         )
 
-    private fun yearOf(releaseInfo: String): Int = Regex("""(\d{4})""").find(releaseInfo)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    private val IMDB_ID = Regex("""tt\d+""")
+    private val YEAR = Regex("""\d{4}""")
+    private val MARKS = Regex("""\p{M}""")
+    private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+    private const val CATALOG_CACHE_MS = 12L * 60 * 60 * 1000
+
+    private fun yearOf(releaseInfo: String): Int = YEAR.find(releaseInfo)?.value?.toIntOrNull() ?: 0
 
     /** True when the names share nothing (neither contains the other) and the years are more than a year apart. */
     fun isMislinked(name: String, year: Int, imdbName: String, imdbYear: Int): Boolean {
@@ -194,8 +232,8 @@ internal object Cinemeta {
     }
 
     private fun normTitle(s: String): String =
-        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD).replace(Regex("""\p{M}"""), "")
-            .lowercase(java.util.Locale.ROOT).replace(Regex("""[^\p{L}\p{N}]+"""), "")
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD).replace(MARKS, "")
+            .lowercase(java.util.Locale.ROOT).replace(NOT_WORD, "")
 
     private fun parseMetas(json: JSONObject, fallbackType: String): List<CinemetaMeta> {
         val arr = json.optJSONArray("metas") ?: return emptyList()
@@ -328,14 +366,37 @@ internal object Cinemeta {
         return out
     }
 
-    /** The answer from the network (also kept for offline use), else the kept one ([MetaDiskCache]). */
-    private fun get(url: String, userAgent: String, maxBytes: Int = 8 * 1024 * 1024): String {
+    /**
+     * The answer from the network (also kept for offline use), else the kept one ([MetaDiskCache]). With
+     * [cachedUpToMs], a kept one that recent comes first (and is renewed in the background with [revalidate]).
+     */
+    private fun get(url: String, userAgent: String, maxBytes: Int = 8 * 1024 * 1024, cachedUpToMs: Long = 0L, revalidate: Boolean = true): String {
         // Searches aren't kept: nothing needs them offline, and typing would write each query to a box's flash.
         if ("/search=" in url) return getNetwork(url, userAgent, maxBytes)
+        if (cachedUpToMs > 0) MetaDiskCache.recent(url, cachedUpToMs)?.let {
+            if (revalidate) renew(url, userAgent, maxBytes)
+            return it
+        }
         return try {
             getNetwork(url, userAgent, maxBytes).also { MetaDiskCache.put(url, it) }
         } catch (e: Exception) {
             MetaDiskCache.get(url) ?: throw e
+        }
+    }
+
+    /** URLs being renewed, so one is fetched once. */
+    private val renewing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun renew(url: String, userAgent: String, maxBytes: Int) {
+        if (!renewing.add(url)) return
+        imdbPool.execute {
+            // An error page or `{}` doesn't replace a saved answer.
+            runCatching {
+                val body = getNetwork(url, userAgent, maxBytes)
+                val json = JSONObject(body)
+                if (json.has("meta") || json.has("metas")) MetaDiskCache.put(url, body)
+            }
+            renewing.remove(url)
         }
     }
 

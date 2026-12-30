@@ -82,15 +82,21 @@ class YouTubeActivity : AppCompatActivity() {
         private const val FEED_CACHE_MS = 15 * 60_000L
     }
 
-    private val net = Executors.newFixedThreadPool(4)
-    private val feedPool = Executors.newFixedThreadPool(4)
-    private val imageExecutor = Executors.newFixedThreadPool(3)
+    private val net = Executors.newFixedThreadPool(4, BgThreads.factory("cosmistream-yt-net"))
+    private val feedPool = Executors.newFixedThreadPool(4, BgThreads.factory("cosmistream-yt-feed"))
+    private val imageExecutor = Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-yt-image"))
     private val main = Handler(Looper.getMainLooper())
-    private val images by lazy { ImageLoader(imageExecutor, main, UA, lite = BuildConfig.TV_BUILD,
+    // The same profile as the main screens, so decoded posters are shared with them (one cache per profile).
+    private val images by lazy { ImageLoader(imageExecutor, main, UA, lite = smoothTv,
         disk = ImageDiskCache(java.io.File(cacheDir, "artwork"), 96L * 1024 * 1024)) }
     private val prefs by lazy { getSharedPreferences("cosmistream_prefs", MODE_PRIVATE) }
     private val lib by lazy { YtLibrary.get(this) }
     private var theme: AppTheme = AppTheme.BUILT_IN.first()
+    /** The "Smooth" TV profile, as the main screens decide it. */
+    private val smoothTv by lazy {
+        BuildConfig.TV_BUILD && TvUiPerformance.useSmoothProfile(this,
+            prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO))
+    }
 
     private lateinit var rootContainer: FrameLayout
     /** Renderers of the pages under the current one (back stack). */
@@ -224,6 +230,7 @@ class YouTubeActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         releaseVideo()
+        images.cancelTree(rootContainer)
         net.shutdownNow()
         feedPool.shutdownNow()
         imageExecutor.shutdownNow()
@@ -287,26 +294,13 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyTvFocusScale(v: View, scale: Float = 1.04f) {
-        if (!isTv()) return
-        val lift = if (BuildConfig.TV_BUILD) 1f else scale.coerceAtMost(1.05f)
-        v.setOnFocusChangeListener { view, hasFocus ->
-            view.animate().cancel()
-            if (hasFocus) {
-                val pad = dp(24)
-                view.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, view.width + pad, view.height + pad), false)
-            }
-            view.translationZ = if (hasFocus) dpf(1f) else 0f
-            if (lift != 1f) {
-                view.animate()
-                    .scaleX(if (hasFocus) lift else 1f)
-                    .scaleY(if (hasFocus) lift else 1f)
-                    .setDuration(110L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator())
-                    .start()
-            }
-        }
+    /** TV focus: the view pops, as on the main screens ([TvPop]); phones and tablets are unchanged. */
+    private fun pop(v: View, scale: Float) {
+        if (isTv()) TvPop.apply(v, scale, smoothTv)
     }
+
+    /** A full-width row, kept off the screen edges on TV so it has room to pop. */
+    private fun rowParams() = lp(MATCH, WRAP) { if (isTv()) { marginStart = dp(20); marginEnd = dp(20) } }
 
     private fun rounded(fill: Int, radiusDp: Int, stroke: Int? = null, strokeDp: Int = 1) = GradientDrawable().apply {
         setColor(fill)
@@ -315,52 +309,31 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun interactiveBg(fill: Int, radiusDp: Int, stroke: Int? = null): Drawable {
-        val tv = isTv()
-        val focusedDrawable: Drawable = if (tv) {
-            val lightFill = Color.alpha(fill) >= 180 && isLightColor(fill)
-            if (lightFill) {
-                val outer = rounded(fill, radiusDp, accent(), 4)
-                val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(210, 0, 0, 0), 2)
-                android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                    val inset = dp(4)
-                    setLayerInset(1, inset, inset, inset, inset)
-                }
-            } else {
-                val baseFill = if (Color.alpha(fill) < 40) surface() else fill
-                val focusedFill = blend(baseFill, accent(), 0.34f)
-                val outer = rounded(focusedFill, radiusDp, Color.WHITE, 3)
-                val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(170, 0, 0, 0), 1)
-                android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                    val inset = dp(3)
-                    setLayerInset(1, inset, inset, inset, inset)
-                }
+        if (isTv()) {
+            // No ring or glow on TV: the view pops ([pop]) and its fill lightens, like the main screens' popBg.
+            val focused = if (Color.alpha(fill) < 40) rounded(surface(), radiusDp) else {
+                fun mix(c: Int) = (c + (255 - c) * 0.10f).toInt().coerceIn(0, 255)
+                rounded(Color.argb(Color.alpha(fill).coerceAtLeast(200), mix(Color.red(fill)), mix(Color.green(fill)), mix(Color.blue(fill))), radiusDp)
             }
-        } else {
-            rounded(blend(fill, fg(), 0.06f), radiusDp, accent(), 2)
+            return StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), focused)
+                addState(intArrayOf(android.R.attr.state_pressed), focused)
+                addState(intArrayOf(), rounded(fill, radiusDp, stroke))
+            }
         }
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
+            addState(intArrayOf(android.R.attr.state_focused), rounded(blend(fill, fg(), 0.06f), radiusDp, accent(), 2))
             addState(intArrayOf(), rounded(fill, radiusDp, stroke))
         }
         return RippleDrawable(ColorStateList.valueOf(withAlpha(fg(), 36)), states, rounded(Color.WHITE, radiusDp))
     }
 
     private fun focusRingForeground(radiusDp: Int): Drawable {
-        val tv = isTv()
-        val focusedDrawable: Drawable = if (tv) {
-            val outer = rounded(Color.argb(26, 255, 255, 255), radiusDp, Color.WHITE, 4)
-            val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(220, 0, 0, 0), 2)
-            android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                val inset = dp(4)
-                setLayerInset(1, inset, inset, inset, inset)
-            }
-        } else {
-            rounded(Color.TRANSPARENT, radiusDp, accent(), 3)
-        }
-        val idle = if (tv) rounded(Color.TRANSPARENT, radiusDp, withAlpha(fg(), 24), 1) else rounded(Color.TRANSPARENT, radiusDp)
+        // TV: only the hairline edge; focus is the card's pop.
+        if (isTv()) return rounded(Color.TRANSPARENT, radiusDp, withAlpha(fg(), 24), 1)
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
-            addState(intArrayOf(), idle)
+            addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, radiusDp, accent(), 3))
+            addState(intArrayOf(), rounded(Color.TRANSPARENT, radiusDp))
         }
         return RippleDrawable(ColorStateList.valueOf(withAlpha(Color.WHITE, 44)), states, rounded(Color.WHITE, radiusDp))
     }
@@ -387,8 +360,10 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun lp(w: Int, h: Int, block: LinearLayout.LayoutParams.() -> Unit = {}) = LinearLayout.LayoutParams(w, h).apply(block)
-    private fun vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun hbox() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; dontClipOnTv() }
+    private fun hbox() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; dontClipOnTv() }
+    /** Room for a focused child's pop. */
+    private fun ViewGroup.dontClipOnTv() { if (isTv()) { clipChildren = false; clipToPadding = false } }
 
     private fun pill(label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
         text(label, 14.5f, if (primary) onAccent() else fg(), tfBold).apply {
@@ -396,6 +371,7 @@ class YouTubeActivity : AppCompatActivity() {
             background = interactiveBg(if (primary) accent() else surface(), 999)
             setPadding(dp(18), dp(10), dp(18), dp(10))
             clickable(this, onClick)
+            pop(this, TvPop.BUTTON)
         }
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): View =
@@ -403,6 +379,7 @@ class YouTubeActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             background = interactiveBg(if (selected) withAlpha(accent(), 70) else Color.TRANSPARENT, 8, if (selected) null else outline())
             setPadding(dp(14), dp(7), dp(14), dp(7))
+            pop(this, TvPop.CHIP)
         }, onClick)
 
     private fun chipRow(chips: List<View>): View {
@@ -454,12 +431,14 @@ class YouTubeActivity : AppCompatActivity() {
                     contentDescription = "Back"
                 }
                 clickable(back) { goBack() }
+                pop(back, TvPop.BUTTON)
                 head.addView(back, lp(dp(48), dp(48)))
             }
             head.addView(text(title, 22f, fg(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
             body.addView(head)
         }
         scroll.addView(body)
+        images.cancelTree(rootContainer)
         rootContainer.removeAllViews()
         rootContainer.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
         return body
@@ -468,7 +447,7 @@ class YouTubeActivity : AppCompatActivity() {
     private fun bindImage(view: ImageView, url: String?, w: Int, h: Int) {
         if (url == null) return
         view.tag = url
-        images.load(url, w, h) { bmp -> if (bmp != null && view.tag == url) view.setImageBitmap(bmp) }
+        images.load(url, w, h, view) { bmp -> if (bmp != null && view.tag == url) view.setImageBitmap(bmp) }
     }
 
     private fun runNet(task: () -> Unit) {
@@ -551,7 +530,7 @@ class YouTubeActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(5), dp(5)) })
         }
         if (item.kind == YtItem.Kind.VIDEO) {
-            val h = lib.history.firstOrNull { YouTube.videoIdOf(it.item.url) == item.videoId }
+            val h = item.videoId?.let { lib.watched(it) }
             if (h != null && h.durationMs > 0) {
                 val pct = (h.positionMs * 100 / h.durationMs).toInt().coerceIn(2, 100)
                 thumbBox.addView(View(this).apply { setBackgroundColor(Color.parseColor("#FF0033")) },
@@ -569,14 +548,15 @@ class YouTubeActivity : AppCompatActivity() {
         col.addView(text(meta, 12.5f, muted()).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5), 0, 0) })
         row.addView(col, lp(0, WRAP) { weight = 1f })
         clickable(row, onClick)
+        pop(row, TvPop.ROW)
         if (item.kind == YtItem.Kind.VIDEO) row.setOnLongClickListener { videoMenu(row, item); true }
-        return row.apply { layoutParams = lp(MATCH, WRAP) }
+        return row.apply { layoutParams = rowParams() }
     }
 
     /** Renders [items] as a 3-column cinema card grid on Android TV, or vertical rows on phones. */
     private fun addItemCollection(container: LinearLayout, items: List<YtItem>, onClick: ((YtItem) -> Unit)? = null) {
         if (!isTv() || items.all { it.kind == YtItem.Kind.CHANNEL }) {
-            items.forEach { container.addView(itemRow(it, onClick?.let { cb -> { cb(it) } })) }
+            addPaced(container, items.map { item -> { itemRow(item, onClick?.let { cb -> { cb(item) } }) } }, first = 8)
             return
         }
         val sidePad = dp(32)
@@ -589,7 +569,8 @@ class YouTubeActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(sidePad, dp(6), sidePad, dp(6))
         }
-        for (chunk in items.chunked(cols)) {
+        container.addView(grid)
+        addPaced(grid, items.chunked(cols).map { chunk -> {
             val row = hbox().apply {
                 gravity = Gravity.TOP
                 clipChildren = false
@@ -604,9 +585,27 @@ class YouTubeActivity : AppCompatActivity() {
                 }
                 row.addView(v, lp(cardW, WRAP) { if (idx > 0) marginStart = gap })
             }
-            grid.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(18) })
+            row.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(18) } }
+        } }, first = 3)
+    }
+
+    /**
+     * Adds [rows] to a box of their own inside [container]: the first [first] at once (more than a screenful), the
+     * rest one per frame, so a long list doesn't build up to 150 cards in one go. Stops when the page is left.
+     */
+    private fun addPaced(container: LinearLayout, rows: List<() -> View>, first: Int) {
+        val box = if (rows.size <= first) container else vbox().also { container.addView(it, lp(MATCH, WRAP)) }
+        var next = 0
+        while (next < minOf(first, rows.size)) box.addView(rows[next++]())
+        if (next >= rows.size) return
+        val s = serial
+        lateinit var step: Runnable
+        step = Runnable {
+            if (s != serial || isDestroyed) return@Runnable
+            box.addView(rows[next++]())
+            if (next < rows.size) box.postOnAnimation(step)
         }
-        container.addView(grid)
+        box.postOnAnimation(step)
     }
 
     private fun videoGridCard(item: YtItem, cardW: Int, onClick: () -> Unit): View {
@@ -638,7 +637,7 @@ class YouTubeActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(8)) })
         }
         if (item.kind == YtItem.Kind.VIDEO) {
-            val h = lib.history.firstOrNull { YouTube.videoIdOf(it.item.url) == item.videoId }
+            val h = item.videoId?.let { lib.watched(it) }
             if (h != null && h.durationMs > 0) {
                 val pct = (h.positionMs * 100 / h.durationMs).toInt().coerceIn(2, 100)
                 thumbBox.addView(View(this).apply { setBackgroundColor(Color.parseColor("#FF0033")) },
@@ -665,7 +664,7 @@ class YouTubeActivity : AppCompatActivity() {
             }, lp(cardW, WRAP))
         }
         clickable(col, onClick)
-        applyTvFocusScale(col, 1.04f)
+        pop(col, TvPop.CARD)
         if (item.kind == YtItem.Kind.VIDEO) col.setOnLongClickListener { videoMenu(col, item); true }
         return col
     }
@@ -715,8 +714,9 @@ class YouTubeActivity : AppCompatActivity() {
         if (sub.isNotBlank()) col.addView(text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, WRAP) { weight = 1f })
         clickable(row) { go { renderChannel(url, name) } }
+        pop(row, TvPop.ROW)
         onLongPress?.let { cb -> row.setOnLongClickListener { cb(); true } }
-        return row
+        return row.apply { layoutParams = rowParams() }
     }
 
     /**
@@ -768,6 +768,7 @@ class YouTubeActivity : AppCompatActivity() {
             contentDescription = "Back to CosmiStream"
         }
         clickable(back) { finish() }
+        pop(back, TvPop.BUTTON)
         head.addView(back, lp(dp(48), dp(48)))
         head.addView(text("YouTube", if (tv) 26f else 24f, fg(), tfBold).apply { setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
         body.addView(head)
@@ -826,12 +827,13 @@ class YouTubeActivity : AppCompatActivity() {
             background = StateListDrawable().apply {
                 addState(
                     intArrayOf(android.R.attr.state_focused),
-                    rounded(if (tv) blend(surface(), accent(), 0.14f) else baseFill, 999, if (tv && !isLightColor(bg())) Color.WHITE else accent(), if (tv) 3 else 2)
+                    if (tv) rounded(blend(surface(), accent(), 0.14f), 999) else rounded(baseFill, 999, accent(), 2)
                 )
                 addState(intArrayOf(), rounded(baseFill, 999, baseStroke, 1))
             }
             setPadding(dp(18), 0, dp(18), 0)
         }
+        pop(field, 1.02f)
         val results = vbox()
         fun run() {
             searchQuery = field.text.toString().trim()
@@ -933,13 +935,13 @@ class YouTubeActivity : AppCompatActivity() {
         actions.addView(pill("Import") { importSubscriptions() })
         actions.addView(pill("Export") { exportSubscriptions() }, lp(WRAP, WRAP) { marginStart = dp(8) })
         body.addView(actions)
-        for (s in lib.subscriptions) {
-            body.addView(channelRow(s.url, s.name, s.avatar, "") {
+        addPaced(body, lib.subscriptions.map { s -> {
+            channelRow(s.url, s.name, s.avatar, "") {
                 AlertDialog.Builder(this).setTitle(s.name).setMessage("Unsubscribe?")
                     .setPositiveButton("Unsubscribe") { _, _ -> lib.unsubscribe(s.url); feedCache = null; show { renderHome() } }
                     .setNegativeButton("Cancel", null).show()
-            })
-        }
+            }
+        } }, first = 8)
     }
 
     private fun renderList(title: String, items: List<YtItem>) {
@@ -971,7 +973,8 @@ class YouTubeActivity : AppCompatActivity() {
         val openBuiltIn = {
             AndroidFilePicker.showOpenFile(this, AppI18n.t("Import subscriptions"), mimeTypes) { uri -> handleUri(uri) }
         }
-        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemOpenDocument(this, mimeTypes)) {
+        // The system's picker wherever one works (no all-files access needed); the built-in one on boxes without it.
+        if (!AndroidFilePicker.hasSystemOpenDocument(this, mimeTypes)) {
             openBuiltIn()
             return
         }
@@ -990,7 +993,7 @@ class YouTubeActivity : AppCompatActivity() {
         val openBuiltIn = {
             AndroidFilePicker.showSaveFile(this, AppI18n.t("Export subscriptions"), "subscriptions.json") { uri -> handleUri(uri) }
         }
-        if (BuildConfig.TV_BUILD || !AndroidFilePicker.hasSystemCreateDocument(this, "application/json", "subscriptions.json")) {
+        if (!AndroidFilePicker.hasSystemCreateDocument(this, "application/json", "subscriptions.json")) {
             openBuiltIn()
             return
         }
@@ -1012,7 +1015,8 @@ class YouTubeActivity : AppCompatActivity() {
                 prefs.edit().putBoolean(key, sw.isChecked).apply()
                 onChange(sw.isChecked)
             }
-            return r
+            pop(r, TvPop.ROW)
+            return r.apply { layoutParams = rowParams() }
         }
         fun action(title: String, sub: String, onClick: (TextView) -> Unit): View {
             val r = vbox().apply { background = interactiveBg(Color.TRANSPARENT, 0); setPadding(dp(20), dp(12), dp(20), dp(12)) }
@@ -1020,7 +1024,8 @@ class YouTubeActivity : AppCompatActivity() {
             val s = text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) }
             r.addView(s)
             clickable(r) { onClick(s) }
-            return r
+            pop(r, TvPop.ROW)
+            return r.apply { layoutParams = rowParams() }
         }
         body.addView(sectionTitle("Playback"))
         val heights = listOf(2160, 1440, 1080, 720, 480, 360)
@@ -1063,8 +1068,8 @@ class YouTubeActivity : AppCompatActivity() {
         val ver = text("", 13f, muted()).apply { setPadding(dp(20), 0, dp(20), dp(8)) }
         body.addView(ver)
         runNet {
-            val v = YtDlp.version(this)
-            main.post { ver.text = "yt-dlp ${v ?: "not initialised"}" }
+            val line = YtDlp.versionLine(this)
+            main.post { ver.text = line }
         }
         body.addView(note("No Google account is used: subscriptions, history and Watch later stay on this device. " +
             "Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played."))
@@ -1198,7 +1203,7 @@ class YouTubeActivity : AppCompatActivity() {
         if (queueIndex >= 0 && queueIndex + 1 < queue.size) return queue[queueIndex + 1]
         if (!prefs.getBoolean(PREF_AUTOPLAY, true)) return null
         val v = nowVideo ?: return null
-        val watched = lib.history.take(50).mapNotNull { YouTube.videoIdOf(it.item.url) }.toSet()
+        val watched = lib.history.take(50).mapNotNull { it.videoId }.toSet()
         return v.related.firstOrNull { it.kind == YtItem.Kind.VIDEO && !it.isShort && !it.isLive && it.videoId !in watched }
             ?: v.related.firstOrNull { it.kind == YtItem.Kind.VIDEO }
     }
@@ -1376,7 +1381,7 @@ class YouTubeActivity : AppCompatActivity() {
             details.addView(desc)
             var expanded = false
             lateinit var more: TextView
-            more = clickable(text("Show more", 14f, accent(), tfBold).apply { setPadding(dp(16), dp(6), dp(16), dp(8)) }) {
+            more = clickable(text("Show more", 14f, accent(), tfBold).apply { setPadding(dp(16), dp(6), dp(16), dp(8)); pop(this, TvPop.BUTTON) }) {
                 expanded = !expanded
                 desc.maxLines = if (expanded) Int.MAX_VALUE else 5
                 more.text = if (expanded) "Show less" else "Show more"
@@ -1388,6 +1393,8 @@ class YouTubeActivity : AppCompatActivity() {
             for (c in v.chapters) {
                 details.addView(clickable(hbox().apply {
                     background = interactiveBg(Color.TRANSPARENT, 10)
+                    pop(this, TvPop.ROW)
+                    layoutParams = rowParams()
                     setPadding(dp(20), dp(8), dp(20), dp(8))
                     addView(text(clock(c.startMs), 13.5f, accent(), tfBold), lp(dp(64), WRAP))
                     addView(text(c.title, 14.5f, fg()), lp(0, WRAP) { weight = 1f })
@@ -1424,14 +1431,14 @@ class YouTubeActivity : AppCompatActivity() {
     /** Description text with tappable timestamps (seek) and links (YouTube links open here, others in the browser). */
     private fun linkify(desc: String): CharSequence {
         val sb = SpannableStringBuilder(desc)
-        for (m in TIMESTAMP.findAll(desc)) {
+        for (m in TIMESTAMP.scan(desc)) {
             val h = m.groupValues[1].toLongOrNull() ?: 0L
             val ms = ((h * 3600) + m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()) * 1000
             sb.setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) { player?.seekTo(ms) }
             }, m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        for (m in URL_RE.findAll(desc)) {
+        for (m in URL_RE.scan(desc)) {
             val url = m.value.trimEnd('.', ',', ')')
             sb.setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) {
@@ -1561,6 +1568,7 @@ class YouTubeActivity : AppCompatActivity() {
             background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
             addView(icon(res, 22, Color.WHITE).apply { if (mirror) scaleX = -1f }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = desc
+            pop(this, TvPop.BUTTON)
         }, onClick)
         val playBtn = ctl(R.drawable.ic_pause, "Play / pause") { p.togglePause() }
         row.addView(ctl(R.drawable.ic_replay10, "Back 10 seconds") { p.seekBy(-10_000) }, lp(dp(42), dp(42)))
@@ -1572,6 +1580,7 @@ class YouTubeActivity : AppCompatActivity() {
             background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
             setPadding(dp(10), dp(7), dp(10), dp(7))
             clickable(this) { onClick(this) }
+            pop(this, TvPop.BUTTON)
         }
         val qualityBtn = small(if (audioOnly) "Audio" else quality.label) { tv ->
             val opts = v.qualities
@@ -1620,6 +1629,7 @@ class YouTubeActivity : AppCompatActivity() {
             background = interactiveBg(Color.WHITE, 999)
             setPadding(dp(14), dp(9), dp(14), dp(9))
             visibility = View.GONE
+            pop(this, TvPop.BUTTON)
         }
         box.addView(skipBtn, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(16), dp(90)) })
         val toast = text("", 13.5f, Color.WHITE, tfMedium).apply {
@@ -1646,9 +1656,42 @@ class YouTubeActivity : AppCompatActivity() {
             }
         }
 
+        var dragging = false
+        var shownSecond = -1L
+        var shownDuration = -1L
+        var shownPaused: Boolean? = null
+        var shownChapter: String? = null
+        // The controls' position, time, button and chapter, touched only when they can be seen and have changed.
+        fun refreshControls() {
+            if (overlay.visibility != View.VISIBLE) return
+            val pos = p.positionMs
+            val dur = p.durationMs
+            if (!dragging && dur > 0 && (pos / 1000 != shownSecond || dur != shownDuration)) {
+                seek.max = dur.toInt()
+                seek.progress = pos.toInt()
+                segBar.durationMs = dur
+            }
+            if (!dragging && (pos / 1000 != shownSecond || dur != shownDuration)) {
+                shownSecond = pos / 1000
+                shownDuration = dur
+                time.text = clock(pos) + " / " + if (dur > 0) clock(dur) else if (v.isLive) "LIVE" else "--:--"
+            }
+            val paused = p.paused || p.eofReached
+            if (paused != shownPaused) {
+                shownPaused = paused
+                (playBtn.getChildAt(0) as ImageView).setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+            }
+            val chapter = v.chapters.lastOrNull { it.startMs <= pos }?.title
+            if (chapter != null && chapter != shownChapter) {
+                shownChapter = chapter
+                chapterLabel.text = chapter
+            }
+        }
+
         // Show / hide controls.
         fun showControls(focus: Boolean) {
             overlay.visibility = View.VISIBLE
+            refreshControls()
             hideRunnable?.let { main.removeCallbacks(it) }
             val r = Runnable { if (!p.paused && player === p) overlay.visibility = View.GONE }
             hideRunnable = r
@@ -1659,13 +1702,12 @@ class YouTubeActivity : AppCompatActivity() {
         overlay.setOnClickListener { overlay.visibility = View.GONE }
         showControls(false)
 
-        var dragging = false
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) { time.text = clock(progress.toLong()) + " / " + clock(p.durationMs); showControls(false) }
             }
             override fun onStartTrackingTouch(sb: SeekBar) { dragging = true }
-            override fun onStopTrackingTouch(sb: SeekBar) { dragging = false; p.seekTo(sb.progress.toLong()) }
+            override fun onStopTrackingTouch(sb: SeekBar) { dragging = false; shownSecond = -1L; p.seekTo(sb.progress.toLong()) }
         })
         seek.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
@@ -1686,14 +1728,7 @@ class YouTubeActivity : AppCompatActivity() {
                 if (player !== p) return
                 p.poll()
                 val dur = p.durationMs
-                if (!dragging && dur > 0) {
-                    seek.max = dur.toInt()
-                    seek.progress = p.positionMs.toInt()
-                    segBar.durationMs = dur
-                }
-                time.text = clock(p.positionMs) + " / " + if (dur > 0) clock(dur) else if (v.isLive) "LIVE" else "--:--"
-                (playBtn.getChildAt(0) as ImageView).setImageResource(if (p.paused || p.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
-                v.chapters.lastOrNull { it.startMs <= p.positionMs }?.let { chapterLabel.text = it.title }
+                refreshControls()
                 // SponsorBlock.
                 val seg = SponsorBlock.segmentAt(segments, p.positionMs)
                 if (seg != null && seg.uuid !in handled) {

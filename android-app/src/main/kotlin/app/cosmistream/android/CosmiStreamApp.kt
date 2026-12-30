@@ -16,9 +16,31 @@ class CosmiStreamApp : Application(), Configuration.Provider {
         super.onCreate()
         // The isolated CloudStream plugin process runs this too: no keys, files or singletons there.
         if (app.cosmistream.android.cs.CsProcess.isIsolated()) return
+        // Cheap (no IO): where the caches are.
+        ImdbPosters.init(this)
+        Franchises.dir = java.io.File(cacheDir, "franchises")
         // The Android Keystore can take a noticeable moment on TV boxes: opened while the activity is still being
         // created, instead of on the main thread when the first encrypted setting is read.
-        Thread({ runCatching { SecretPrefs.open(this, SplitPrefs.SECRET_FILE) } }, "cosmistream-secrets").start()
+        Thread({
+            runCatching { SecretPrefs.open(this, SplitPrefs.SECRET_FILE) }
+            runCatching { SecretPrefs.open(this, "cosmistream_jellyfin") }
+        }, "cosmistream-secrets").start()
+        // Also before the activity asks: the translation tables and the poster lookups. Not behind the Keystore.
+        Thread({
+            runCatching {
+                val prefs = getSharedPreferences(SplitPrefs.MAIN_FILE, MODE_PRIVATE)
+                AppI18n.preload(this, prefs.getString(AppI18n.PREF_APP_LANGUAGE, AppI18n.AUTO))
+            }
+            runCatching { ImdbPosters.preload() }
+        }, "cosmistream-preload").start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // The app is out of sight: what is waiting to be written goes now.
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !app.cosmistream.android.cs.CsProcess.isIsolated()) {
+            Thread({ runCatching { ImdbPosters.flush() } }, "cosmistream-flush").start()
+        }
     }
 
     override val workManagerConfiguration: Configuration

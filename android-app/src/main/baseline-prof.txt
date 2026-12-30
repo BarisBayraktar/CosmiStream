@@ -16,3 +16,12 @@ HSPLandroidx/recyclerview/widget/**->**(**)**
 HSPLandroidx/core/view/**->**(**)**
 HSPLandroidx/core/graphics/**->**(**)**
 HSPLandroidx/appcompat/widget/**->**(**)**
+# First playback on TV uses ExoPlayer (the native pipeline is on by default): load, extract / HLS / DASH, queue to the
+# decoders, draw subtitles. Hot after start-up, not part of it.
+HPLandroidx/media3/common/**->**(**)**
+HPLandroidx/media3/container/**->**(**)**
+HPLandroidx/media3/datasource/**->**(**)**
+HPLandroidx/media3/decoder/**->**(**)**
+HPLandroidx/media3/exoplayer/**->**(**)**
+HPLandroidx/media3/extractor/**->**(**)**
+HPLandroidx/media3/ui/SubtitleView;->**(**)**
