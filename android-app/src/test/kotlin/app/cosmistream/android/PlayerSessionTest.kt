@@ -54,18 +54,6 @@ class PlayerSessionTest {
         assertEquals(listOf(StreamHints.Sub("https://s/1.srt", "eng")), hints.subtitles)
         assertEquals(mapOf("videoSize" to "7", "filename" to "a.mkv"), hints.subtitleQuery())
         assertEquals(hints, StreamHints.fromJson(JSONObject(hints.toJson().toString())))
-        val source = LastSource("k", "p", "a", "n", "t", "https://v/1", fileIdx = 2, trackers = listOf("udp://t"), hints = hints)
-        assertEquals(source, LastSource.fromJson(JSONObject(source.toJson().toString())))
-    }
-
-    @Test fun theNextEpisodeKeepsItsSource() {
-        data class S(val addon: String, val group: String?, val label: String)
-        fun pick(list: List<S>, group: String?) =
-            NextStreamPicker.pick(list, "a", group, "1080p", { it.addon }, { it.group }, { it.label })
-        val list = listOf(S("b", "g", "720p"), S("a", "g", "720p"), S("a", null, "1080p"))
-        assertEquals(list[1], pick(list, "g"))
-        assertEquals(list[2], pick(list, "other"))
-        assertNull(pick(list.dropLast(1), null))
     }
 
     @Test fun onlyTheNewestMemoriesAreKept() {

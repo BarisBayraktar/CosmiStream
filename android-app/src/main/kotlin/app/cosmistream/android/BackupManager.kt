@@ -53,7 +53,7 @@ object BackupManager {
 
     private fun isSensitiveKey(key: String): Boolean {
         // Per-profile Library / history keys embed the profile name, which must not trip the word checks below.
-        if (ProfileData.isProfileDataKey(key)) return false
+        if (ProfileData.isProfileDataKey(key) || key.startsWith("${HomeSections.BASE_KEY}.")) return false
         val k = key.lowercase(Locale.ROOT)
         return k.contains("token") || k.contains("secret") || k.contains("password") ||
             k == "wt_pass" || k == "wt.pass" || k.endsWith("_pass") || k.endsWith(".pass") ||

@@ -1808,3 +1808,7 @@ Reload sources	소스 다시 불러오기
 A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	라이브 TV가 더 빨리 열리도록 재생목록과 TV 편성표의 사본을 이 기기에 보관합니다. 주소에는 제공업체의 사용자 이름과 비밀번호가 들어 있을 수 있습니다. 사본은 암호화되어 앱 전용 저장공간에 보관되며 백업에는 포함되지 않습니다.
 Keep a copy on this device	이 기기에 사본 보관
 Turning this off deletes the copy	끄면 사본이 삭제됩니다
+Last used	마지막 사용
+Show, hide and reorder the rows on Home	홈의 줄을 표시하거나 숨기고 순서를 바꿉니다
+Reset order	순서 초기화
+Loading add-on rows…	애드온 줄 불러오는 중…

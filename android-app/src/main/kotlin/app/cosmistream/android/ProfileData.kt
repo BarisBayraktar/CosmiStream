@@ -19,6 +19,12 @@ internal object ProfileData {
      */
     val BASE_KEYS = listOf("library_ids", "watched_ids", "watch_progress", "item_cache", FreeSitesLibrary.BASE_KEY, RadioBrowser.BASE_KEY)
 
+    /**
+     * Per-profile settings that aren't Library data: renamed and deleted with the profile, but a restore of an older
+     * backup leaves them alone.
+     */
+    private val SETTING_KEYS = listOf(HomeSections.BASE_KEY)
+
     /** Safe, collision-free key part for a profile name ("Ali Veli" -> "Ali_Veli-3f2a0c1d"). */
     fun profileKey(name: String): String {
         var safe = name.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -133,7 +139,7 @@ internal object ProfileData {
         if (oldName == newName) return
         val all = prefs.all
         val ed = prefs.edit()
-        for (base in BASE_KEYS) {
+        for (base in BASE_KEYS + SETTING_KEYS) {
             val from = key(base, oldName)
             val v = all[from] ?: continue
             ed.remove(from)

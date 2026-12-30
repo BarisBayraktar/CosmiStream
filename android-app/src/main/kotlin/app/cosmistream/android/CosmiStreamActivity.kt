@@ -564,8 +564,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var customAddonUrls = mutableSetOf<String>()
     /** One add-on catalog row on Home, and the catalog it is from ("See all"). */
     private data class AddonHomeRow(val title: String, val items: List<ShowItem>, val manifestUrl: String,
-                                    val type: String, val catalogId: String)
+                                    val type: String, val catalogId: String) {
+        val id: String get() = HomeSections.addonId(manifestUrl, type, catalogId)
+    }
     private var addonHomeRows: List<AddonHomeRow> = emptyList()
+    /** The add-on rows that were hidden, and so not fetched, when [addonHomeRows] were loaded. */
+    private var addonHomeHiddenLoaded: Set<String> = emptySet()
     /** Where Back goes from a Details page that was opened from another page (a person, a catalog), by title id. */
     private val detailsOrigins = HashMap<String, () -> Unit>()
     private var addonHomeSection: LinearLayout? = null
@@ -670,7 +674,57 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val searchCache = LinkedHashMap<String, List<ShowItem>>()
     private val searchErrors = HashMap<String, String>()
     private var searchRunnable: Runnable? = null
-    private val libraryRefresh = Runnable { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) renderShell() }
+    private val libraryRefresh = Runnable { if (screenTag == TAG_SHELL && activeTab == Tab.LIBRARY) refillTab() }
+
+    /** The Discover / Library content of the shell: a box of its own, so a filter refills it and leaves the rail alone. */
+    private fun tabContent(body: LinearLayout): LinearLayout = vbox().also {
+        it.tag = TAG_TAB_CONTENT
+        if (isAndroidTv()) { it.clipChildren = false; it.clipToPadding = false }
+        body.addView(it, lp(MATCH, WRAP))
+    }
+
+    /** Rebuilds only the Discover / Library content, keeping the focused control and the page's place. */
+    private fun refillTab() {
+        val box = rootContainer.findViewWithTag<LinearLayout>(TAG_TAB_CONTENT)
+        if (screenTag != TAG_SHELL || box == null || (activeTab != Tab.EXPLORE && activeTab != Tab.LIBRARY)) {
+            renderShell()
+            return
+        }
+        val hadFocus = box.hasFocus()
+        val page = activeShellScroll
+        val scrollY = page?.scrollY ?: 0
+        searchRunnable?.let { mainHandler.removeCallbacks(it) }
+        jfSearchRunnable?.let { mainHandler.removeCallbacks(it) }
+        rebuildKeepingFocus(box) {
+            // The box holds focus while its controls are swapped, so it doesn't jump to the rail.
+            if (hadFocus) {
+                if (Build.VERSION.SDK_INT >= 26) box.defaultFocusHighlightEnabled = false
+                box.isFocusable = true
+                box.requestFocus()
+            }
+            box.removeAllViews()
+            if (activeTab == Tab.EXPLORE) buildSearch(box) else buildLibrary(box)
+        }
+        box.post {
+            // The control that had focus is gone (or not built yet): the first one of the page takes it.
+            if (box.isFocused) box.getFocusables(View.FOCUS_DOWN).firstOrNull { it !== box }?.requestFocus()
+            box.isFocusable = false
+        }
+        // The shell kept for Back holds this content now.
+        shellCache?.let {
+            shellCache = ShellCache(it.key, shellGeneration, shellFingerprint(), it.root, it.scroll, it.back, it.jfHome, jfLibSection, it.hero)
+        }
+        // Grids fill in over a few frames: retry until the page reaches where it was.
+        if (page != null && scrollY > 0) {
+            var tries = 0
+            fun restore() {
+                if (!page.isAttachedToWindow || page !== activeShellScroll) return
+                page.scrollTo(0, scrollY)
+                if (page.scrollY < scrollY && ++tries < 30) page.postOnAnimation { restore() }
+            }
+            page.post { restore() }
+        }
+    }
     /** Add-on stream results by "type|videoId|manifests" with the time they were fetched. */
     private val streamCache = HashMap<String, Triple<Long, List<AddonStream>, List<String>>>()
 
@@ -1799,9 +1853,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Called when a player showing [item] is released: remember where playback stopped. */
     private fun recordProgress(item: ShowItem, positionMs: Long, durationMs: Long) {
         if (durationMs <= 0L || positionMs < 0L) return
-        // "site:" cards (Documentaries / Cartoons without an IMDb id) keep their history in FreeSitesLibrary.
-        if (item.id.startsWith(SITE_ID_PREFIX)) return
+        // A plain YouTube video keeps its place in the YouTube library.
+        if (item.id.startsWith(SITE_ID_PREFIX + "yt:")) return
         val percent = positionMs * 100 / durationMs
+        // "site:" cards (site and Theater titles without an IMDb id): resumable, but no watched marks or trackers.
+        if (item.id.startsWith(SITE_ID_PREFIX) && percent >= 85) {
+            if (watchRecords.removeAll { it.id == item.id }) saveWatchRecords()
+            return
+        }
         val ep = parseEp(item.epCode)
         when {
             percent >= 85 -> {
@@ -2824,7 +2883,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (networkStarted) return
         networkStarted = true
         loadCatalogs()
-        if (jellyfin != null) loadJellyfinHome()
+        // Hidden on Home: the Library tab asks when it is opened.
+        if (jellyfin != null && HomeSections.JELLYFIN !in homeLayout().hidden) loadJellyfinHome()
         // Not waited for: after the first screen has had the processor to itself.
         if (updateAutoEnabled()) {
             mainHandler.postDelayed({ if (!isDestroyed && updateAutoEnabled()) checkForUpdates(interactive = false) }, 10_000L)
@@ -2883,9 +2943,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             when (activeTab) {
                 Tab.HOME -> buildHome(body)
-                Tab.EXPLORE -> buildSearch(body)
+                Tab.EXPLORE -> buildSearch(tabContent(body))
                 Tab.LIVE_TV -> buildLiveTvSection(body, showBack = false) { activeTab = Tab.HOME; renderShell() }
-                Tab.LIBRARY -> buildLibrary(body)
+                Tab.LIBRARY -> buildLibrary(tabContent(body))
                 Tab.SETTINGS -> buildSettings(body)
             }
             if (!tv) {
@@ -4015,6 +4075,12 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** A Continue watching card: straight back into the source last used, when there is one. */
     private fun continueWatch(item: ShowItem) {
+        // A title only a site has: nothing to look up, just the site.
+        if (item.id.startsWith(SITE_ID_PREFIX)) {
+            val card = item.copy(metaLoaded = true, typeKnown = true)
+            if (!resumeLastSource(card) { renderShell() }) openDetailsView(card)
+            return
+        }
         if (item.streamUrl != null || lastSourceFor(item) == null) {
             playOrDetails(item)
             return
@@ -4064,33 +4130,54 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var tvHomeLiveGrid: View? = null
 
     /** TV Home's add-on catalog rows (each its own grid row). */
-    private fun tvAddonRows(): List<TvHomeRow> = addonHomeRows.withIndex().mapNotNull { (i, r) ->
-        val (title, items) = r
-        if (items.isEmpty()) null else TvHomeRow.Cards("addon:$i:$title", title, { seeAll(r) }, TvCardKind.POSTER, items)
+    private fun tvAddonRows(): List<TvHomeRow> = addonHomeRows.mapNotNull { r ->
+        if (r.items.isEmpty()) null else TvHomeRow.Cards(r.id, r.title, { seeAll(r) }, TvCardKind.POSTER, r.items)
     }
 
     /**
      * Late add-on rows go into the TV Home grid on screen as a narrow change (old add-on rows out, new ones in where
-     * they belong, before the catalog rows), instead of rebuilding all of Home. False when there is no live grid.
+     * they belong in the user's order), instead of rebuilding all of Home. False when there is no live grid.
      */
     private fun insertTvAddonRows(): Boolean {
         val rows = tvHomeLiveRows ?: return false
         val adapter = tvHomeLiveAdapter ?: return false
         val grid = tvHomeLiveGrid ?: return false
         if (!grid.isAttachedToWindow || !isTvHomeShell()) return false
-        val firstOld = rows.indexOfFirst { it.key.startsWith("addon:") }
-        val oldCount = rows.count { it.key.startsWith("addon:") }
-        val at = if (firstOld >= 0) firstOld else rows.indexOfFirst { it.key in TV_HOME_AFTER_ADDONS }.let { if (it < 0) rows.size else it }
-        if (oldCount > 0) {
-            rows.removeAll { it.key.startsWith("addon:") }
-            adapter.notifyItemRangeRemoved(at, oldCount)
+        for (i in rows.indices.reversed()) {
+            if (!rows[i].key.startsWith(HomeSections.ADDON_PREFIX)) continue
+            rows.removeAt(i)
+            adapter.notifyItemRemoved(i)
         }
-        val fresh = tvAddonRows()
-        if (fresh.isNotEmpty()) {
-            rows.addAll(at, fresh)
-            adapter.notifyItemRangeInserted(at, fresh.size)
-        }
+        insertTvRows(rows, adapter, tvAddonRows(), homeOrder())
         return true
+    }
+
+    /** [fresh] rows go into [rows] where [order] has them; ones it leaves out (hidden) don't go in. */
+    private fun insertTvRows(
+        rows: MutableList<TvHomeRow>, adapter: androidx.recyclerview.widget.RecyclerView.Adapter<*>,
+        fresh: List<TvHomeRow>, order: List<String>,
+    ) {
+        for (row in fresh.sortedBy { HomeSections.rank(order, it.key) }) {
+            val rank = HomeSections.rank(order, row.key)
+            if (rank < 0 || (row.key != "samples" && row.key !in order)) continue
+            val at = HomeSections.insertAt(rows.map { HomeSections.rank(order, it.key) }, rank)
+            rows.add(at, row)
+            adapter.notifyItemInserted(at)
+        }
+    }
+
+    private fun homeLayout(): HomeSections.Layout = HomeSections.parse(
+        prefs.getString(profileDataKey(HomeSections.BASE_KEY), null), prefs.getBoolean(PREF_HOME_SUPERCARTOONS, true))
+
+    /** The Home rows to build, in the user's order. */
+    private fun homeOrder(layout: HomeSections.Layout = homeLayout()): List<String> =
+        HomeSections.visible(HomeSections.defaultOrder(addonHomeRows.map { it.id }), layout)
+
+    /** Asks the add-ons for their Home rows: the first time, and again when a row that wasn't fetched is shown. */
+    private fun loadAddonHomeIfNeeded(layout: HomeSections.Layout) {
+        if (customAddonUrls.isEmpty()) return
+        val stale = if (addonHomeGen == 0) addonHomeRows.isEmpty() else !layout.hidden.containsAll(addonHomeHiddenLoaded)
+        if (stale) loadAddonHomeCatalogs()
     }
 
     /**
@@ -4131,30 +4218,50 @@ class CosmiStreamActivity : AppCompatActivity() {
         catalogNotice()?.let { notices.addView(it) }
         if (notices.childCount > 0) block("notices", notices)
 
-        val continueItems = continueWatching()
-        if (continueItems.isNotEmpty()) {
-            rows += TvHomeRow.Cards("continue", "Continue watching", null, TvCardKind.CONTINUE, records = continueItems)
-        }
-        section("trakt") { buildTraktHome(it) }
-        if (jellyfin != null) section("jellyfin") { holder ->
-            val s = vbox()
-            jfHomeSection = s
-            if (jfHomeState == JfState.IDLE || (jfHomeStale && jfHomeState != JfState.LOADING)) loadJellyfinHome()
-            buildJellyfinHome(s)
-            holder.addView(s)
-        }
         // Each add-on catalog is a row of its own in the grid. In one tall block, the grid scrolled only to the
         // block's top: focus went down into rows below the screen that never came into view.
         addonHomeSection = null
-        rows += tvAddonRows()
-        if (customAddonUrls.isNotEmpty() && addonHomeRows.isEmpty() && addonHomeGen == 0) loadAddonHomeCatalogs()
-        if (catalogState == CatalogState.LOADING) block("loading", loadingBlock("Loading popular titles from Cinemeta…"))
-        else rows += tvCatalogRows()
-        section("docs") { buildGenreHomeRow(it, docs = true) }
-        section("cartoons") { buildGenreHomeRow(it, docs = false) }
-        section("siteCartoons") { buildSiteCartoonHomeRow(it) }
-        section("theater") { buildTheaterHomeRow(it) }
+        val layout = homeLayout()
+        loadAddonHomeIfNeeded(layout)
+        val addonRows = tvAddonRows().associateBy { it.key }
+        val catalogRows = if (catalogState == CatalogState.LOADING) emptyList() else tvCatalogRows()
+        var placeholder = false
+        // Hidden rows aren't in the order: their builders, and with them their requests, never run.
+        for (id in homeOrder(layout)) when (id) {
+            HomeSections.CONTINUE -> {
+                val items = continueWatching()
+                if (items.isNotEmpty()) {
+                    rows += TvHomeRow.Cards(id, "Continue watching", null, TvCardKind.CONTINUE, records = items)
+                }
+            }
+            HomeSections.TRAKT -> section(id) { buildTraktHome(it) }
+            HomeSections.JELLYFIN -> if (jellyfin != null) section(id) { buildJellyfinHomeInto(it) }
+            in HomeSections.CATALOGS -> when (catalogState) {
+                CatalogState.LOADING -> if (!placeholder) {
+                    placeholder = true
+                    block("loading", loadingBlock("Loading popular titles from Cinemeta…"))
+                }
+                CatalogState.FAILED -> if (!placeholder) {
+                    placeholder = true
+                    rows += catalogRows
+                }
+                CatalogState.READY -> catalogRows.firstOrNull { it.key == id }?.let { rows += it }
+            }
+            HomeSections.DOCS -> section(id) { buildGenreHomeRow(it, docs = true) }
+            HomeSections.CARTOONS -> section(id) { buildGenreHomeRow(it, docs = false) }
+            HomeSections.SITE_CARTOONS -> section(id) { buildSiteCartoonHomeRow(it) }
+            HomeSections.THEATER -> section(id) { buildTheaterHomeRow(it) }
+            else -> addonRows[id]?.let { rows += it }
+        }
         return tvHomeGrid(rows)
+    }
+
+    private fun buildJellyfinHomeInto(holder: LinearLayout) {
+        val s = vbox()
+        jfHomeSection = s
+        if (jfHomeState == JfState.IDLE || (jfHomeStale && jfHomeState != JfState.LOADING)) loadJellyfinHome()
+        buildJellyfinHome(s)
+        holder.addView(s)
     }
 
     private fun tvCatalogRows(): List<TvHomeRow> {
@@ -4190,7 +4297,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         // A partly loaded catalog has a notice to show too: that is a whole rebuild.
         if (catalogError != null) return false
         val at = rows.indexOfFirst { it.key == "loading" }
-        if (at < 0) return false
+        val order = homeOrder()
+        // With every catalog row hidden there is no "loading" row, only the billboard to fill.
+        if (at < 0 && order.any { it in HomeSections.CATALOGS }) return false
         val hadFocus = (grid as? androidx.leanback.widget.BaseGridView)?.let {
             it.hasFocus() && (it.selectedPosition == at || it.selectedPosition == 0)
         } == true
@@ -4202,11 +4311,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             rows[0] = TvHomeRow.Block("hero", hero, true)
             adapter.notifyItemChanged(0)
         }
-        rows.removeAt(at)
-        adapter.notifyItemRemoved(at)
-        val fresh = tvCatalogRows()
-        rows.addAll(at, fresh)
-        adapter.notifyItemRangeInserted(at, fresh.size)
+        if (at >= 0) {
+            rows.removeAt(at)
+            adapter.notifyItemRemoved(at)
+        }
+        insertTvRows(rows, adapter, tvCatalogRows(), order)
         if (hadFocus) grid.requestFocus()
         return true
     }
@@ -4375,11 +4484,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             TvCardKind.CONTINUE -> TV_VT_CONTINUE
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder = when (viewType) {
-            TV_VT_CONTINUE -> object : androidx.recyclerview.widget.RecyclerView.ViewHolder(FrameLayout(parent.context).apply {
-                clipChildren = false
-                clipToPadding = false
-                layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(WRAP, WRAP)
-            }) {}
+            TV_VT_CONTINUE -> {
+                val w = dp(268)
+                ContinueCardHolder(vbox(), w, (w * 0.5625f).toInt(), 12, true).also {
+                    it.itemView.layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(w, WRAP)
+                }
+            }
             TV_VT_TOP10 -> newPosterHolder(dp(148), top10 = true)
             TV_VT_MORE -> object : androidx.recyclerview.widget.RecyclerView.ViewHolder(seeAllCard(dp(152))) {}
             else -> newPosterHolder(dp(152), top10 = false)
@@ -4391,17 +4501,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             when (holder) {
                 is PosterCardHolder -> bindPosterHolder(holder, row.items[position], position + 1)
-                else -> {
-                    // Continue watching (at most 15 cards, with per-entry badges and menus): built per bind.
-                    val box = holder.itemView as FrameLayout
-                    box.removeAllViews()
-                    val w = dp(268)
-                    box.addView(continueCard(row.records[position], w, (w * 0.5625f).toInt(), 12, true), FrameLayout.LayoutParams(w, WRAP))
-                }
+                is ContinueCardHolder -> bindContinueHolder(holder, row.records[position])
             }
         }
         override fun onViewRecycled(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
             if (holder is PosterCardHolder) {
+                holder.item = null
+                holder.col.animate().cancel()
+                holder.col.scaleX = 1f
+                holder.col.scaleY = 1f
+                holder.col.translationZ = 0f
+            } else if (holder is ContinueCardHolder) {
                 holder.item = null
                 holder.col.animate().cancel()
                 holder.col.scaleX = 1f
@@ -4839,56 +4949,73 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         catalogNotice()?.let { body.addView(it) }
 
-        val continueItems = continueWatching()
-        if (continueItems.isNotEmpty()) {
-            body.addView(sectionTitle("Continue watching"))
-            body.addView(continueRow(continueItems))
-        }
-        buildTraktHome(body)
-        if (jellyfin != null) {
-            val section = vbox()
-            jfHomeSection = section
-            if (jfHomeState == JfState.IDLE || (jfHomeStale && jfHomeState != JfState.LOADING)) loadJellyfinHome()
-            buildJellyfinHome(section)
-            body.addView(section)
-        }
-        val addonSec = vbox()
-        addonHomeSection = addonSec
-        buildAddonHomeSection(addonSec)
-        body.addView(addonSec)
-        if (customAddonUrls.isNotEmpty() && addonHomeRows.isEmpty() && addonHomeGen == 0) loadAddonHomeCatalogs()
-        when (catalogState) {
-            CatalogState.LOADING -> body.addView(loadingBlock("Loading popular titles from Cinemeta…"))
-            CatalogState.FAILED -> {
-                body.addView(sectionTitle("Sample films", "More") { switchTab(Tab.EXPLORE) })
-                body.addView(posterRow(sampleCatalog))
+        // Every row in a holder of its own, tagged with its id, so late add-on rows can be put where they belong.
+        val sections = vbox()
+        addonHomeSection = sections
+        val layout = homeLayout()
+        loadAddonHomeIfNeeded(layout)
+        var placeholder = false
+        for (id in homeOrder(layout)) {
+            val holder = vbox()
+            holder.tag = id
+            when (id) {
+                HomeSections.CONTINUE -> {
+                    val items = continueWatching()
+                    if (items.isNotEmpty()) {
+                        holder.addView(sectionTitle("Continue watching"))
+                        holder.addView(continueRow(items))
+                    }
+                }
+                HomeSections.TRAKT -> buildTraktHome(holder)
+                HomeSections.JELLYFIN -> if (jellyfin != null) buildJellyfinHomeInto(holder)
+                in HomeSections.CATALOGS -> when (catalogState) {
+                    CatalogState.LOADING -> if (!placeholder) {
+                        placeholder = true
+                        holder.tag = "loading"
+                        holder.addView(loadingBlock("Loading popular titles from Cinemeta…"))
+                    }
+                    CatalogState.FAILED -> if (!placeholder) {
+                        placeholder = true
+                        holder.tag = "samples"
+                        holder.addView(sectionTitle("Sample films", "More") { switchTab(Tab.EXPLORE) })
+                        holder.addView(posterRow(sampleCatalog))
+                    }
+                    CatalogState.READY -> buildCatalogHomeRow(holder, id, tv)
+                }
+                // Free sites (FreeSites.kt): latest documentaries and cartoons, cached for 30 minutes.
+                HomeSections.DOCS -> buildGenreHomeRow(holder, docs = true)
+                HomeSections.CARTOONS -> buildGenreHomeRow(holder, docs = false)
+                HomeSections.SITE_CARTOONS -> buildSiteCartoonHomeRow(holder)
+                HomeSections.THEATER -> buildTheaterHomeRow(holder)
+                else -> addonHomeRows.firstOrNull { it.id == id }?.let { addAddonHomeRow(holder, it) }
             }
-            CatalogState.READY -> {
+            sections.addView(holder)
+        }
+        body.addView(sections)
+    }
+
+    private fun buildCatalogHomeRow(body: LinearLayout, id: String, tv: Boolean) {
+        when (id) {
+            HomeSections.TOP10 -> {
                 val topRated = (topMovies + topSeries)
                     .filter { (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
                     .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
                     .take(HOME_ROW_SIZE)
-                if (topRated.isNotEmpty()) {
-                    body.addView(sectionTitle(if (tv) "Top 10 Today" else "Top rated", "More") {
-                        discoverType = "All"; discoverSort = "Top rated"; switchTab(Tab.EXPLORE)
-                    })
-                    body.addView(if (tv) top10Row(topRated.take(10)) else posterRow(topRated))
-                }
-                if (topSeries.isNotEmpty()) {
-                    body.addView(sectionTitle("Popular series", "More") { discoverType = "Series"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
-                    body.addView(posterRow(topSeries.take(HOME_ROW_SIZE)))
-                }
-                if (topMovies.isNotEmpty()) {
-                    body.addView(sectionTitle("Popular movies", "More") { discoverType = "Movies"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
-                    body.addView(posterRow(topMovies.take(HOME_ROW_SIZE)))
-                }
+                if (topRated.isEmpty()) return
+                body.addView(sectionTitle(if (tv) "Top 10 Today" else "Top rated", "More") {
+                    discoverType = "All"; discoverSort = "Top rated"; switchTab(Tab.EXPLORE)
+                })
+                body.addView(if (tv) top10Row(topRated.take(10)) else posterRow(topRated))
+            }
+            HomeSections.SERIES -> if (topSeries.isNotEmpty()) {
+                body.addView(sectionTitle("Popular series", "More") { discoverType = "Series"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
+                body.addView(posterRow(topSeries.take(HOME_ROW_SIZE)))
+            }
+            HomeSections.MOVIES -> if (topMovies.isNotEmpty()) {
+                body.addView(sectionTitle("Popular movies", "More") { discoverType = "Movies"; discoverSort = "Popular"; switchTab(Tab.EXPLORE) })
+                body.addView(posterRow(topMovies.take(HOME_ROW_SIZE)))
             }
         }
-        // Free sites (FreeSites.kt): latest documentaries and cartoons, cached for 30 minutes.
-        buildGenreHomeRow(body, docs = true)
-        buildGenreHomeRow(body, docs = false)
-        buildSiteCartoonHomeRow(body)
-        buildTheaterHomeRow(body)
     }
 
     private val heroVisibleRect = android.graphics.Rect()
@@ -5064,13 +5191,34 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildAddonHomeSection(container: LinearLayout) {
-        container.removeAllViews()
-        for (r in addonHomeRows) {
-            if (r.items.isEmpty()) continue
-            container.addView(sectionTitle(r.title, "See all") { seeAll(r) })
-            container.addView(posterRow(r.items))
+    private fun addAddonHomeRow(container: LinearLayout, r: AddonHomeRow) {
+        if (r.items.isEmpty()) return
+        container.addView(sectionTitle(r.title, "See all") { seeAll(r) })
+        container.addView(posterRow(r.items))
+    }
+
+    /** Phone Home: the add-on rows of [sections] swapped for the current ones, the other rows left as they are. */
+    private fun updateHomeAddonRows(sections: LinearLayout) {
+        for (i in sections.childCount - 1 downTo 0) {
+            if ((sections.getChildAt(i).tag as? String)?.startsWith(HomeSections.ADDON_PREFIX) == true) sections.removeViewAt(i)
         }
+        val order = homeOrder()
+        for (r in addonHomeRows.sortedBy { order.indexOf(it.id) }) {
+            val rank = order.indexOf(r.id)
+            if (rank < 0) continue
+            val holder = vbox().apply { tag = r.id }
+            addAddonHomeRow(holder, r)
+            val ranks = (0 until sections.childCount).map { HomeSections.rank(order, sections.getChildAt(it).tag as? String ?: "") }
+            sections.addView(holder, HomeSections.insertAt(ranks, rank))
+        }
+    }
+
+    /** A Home row's heading for an add-on catalog; [twice]: another of its catalogs has the same name. */
+    private fun addonHeading(title: String, addonName: String, type: String, twice: Boolean, taken: Collection<String>): String {
+        var heading = if (title.equals(addonName, true)) title else "$title · $addonName"
+        // Two catalogs of an add-on with one name (its films and its series): say which is which.
+        if (twice || heading in taken) heading += " · " + AppI18n.t(if (type.equals("series", true)) "Series" else "Movies")
+        return heading
     }
 
     private fun seeAll(r: AddonHomeRow) = openCatalog(r.manifestUrl, r.type, r.catalogId, r.title, null) { renderShell() }
@@ -5090,33 +5238,32 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun loadAddonHomeCatalogs() {
         val gen = ++addonHomeGen
         val urls = customAddonUrls.toList()
+        val hidden = homeLayout().hidden
+        addonHomeHiddenLoaded = hidden.filterTo(HashSet()) { it.startsWith(HomeSections.ADDON_PREFIX) }
         if (urls.isEmpty()) {
             addonHomeRows = emptyList()
-            addonHomeSection.liveSection()?.let { s -> rebuildKeepingFocus(s) { buildAddonHomeSection(s) } }
+            addonHomeSection.liveSection()?.let { s -> rebuildKeepingFocus(s) { updateHomeAddonRows(s) } }
             return
         }
         runNet {
-            val answers = AddonCatalogs.homeRows(urls, perAddon = 4)
+            val answers = AddonCatalogs.homeRows(urls, perAddon = 4, hidden = hidden)
             mainHandler.post {
                 if (isDestroyed || gen != addonHomeGen) return@post
                 val built = ArrayList<AddonHomeRow>()
                 for (rows in answers) {
                     for (r in rows) {
                         if (built.size >= 16) break
-                        var heading = if (r.title.equals(r.addonName, true)) r.title else "${r.title} · ${r.addonName}"
-                        // Two catalogs of an add-on with one name (its films and its series): say which is which.
-                        if (built.any { it.title == heading } || rows.count { it.title == r.title } > 1) {
-                            heading += " · " + AppI18n.t(if (r.type.equals("series", true)) "Series" else "Movies")
-                        }
+                        val heading = addonHeading(r.title, r.addonName, r.type, rows.count { it.title == r.title } > 1,
+                            built.map { it.title })
                         built += AddonHomeRow(heading, r.items.map { addonItem(it) }, r.manifestUrl, r.type, r.catalogId)
                     }
                 }
-                addonHomeRows = built
+                addonHomeRows = built.distinctBy { it.id }
                 // TV Home: the rows are grid rows (buildTvHome), so Home is rebuilt, as when the catalogs arrive.
                 if (isTvHomeShell()) {
                     if (!insertTvAddonRows()) renderShell()
                 } else addonHomeSection.liveSection()?.let { s ->
-                    rebuildKeepingFocus(s) { buildAddonHomeSection(s) }
+                    rebuildKeepingFocus(s) { updateHomeAddonRows(s) }
                 }
             }
         }
@@ -5498,73 +5645,125 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** One Continue watching card ([w] x [h] backdrop, play badge, progress, episode pill, caption). */
-    private fun continueCard(rec: WatchRecord, w: Int, h: Int, radius: Int, tv: Boolean): View {
-        val item = itemForId(rec.id, rec.type, rec.title, rec.poster, rec.background)
-            .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
-        val col = vbox().apply {
-            contentDescription = item.title
-            clipChildren = false
-            clipToPadding = false
-        }
-        val art = FrameLayout(this).apply {
-            foreground = focusRingForeground(radius, idleStroke = true)
-            isDuplicateParentStateEnabled = true
-        }
-        val artView = ArtView(this).setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-            .setFade(Color.argb(180, 0, 0, 0), 0.55f)
-            .setCornerRadius(dpf(radius.toFloat()))
-        art.addView(artView, FrameLayout.LayoutParams(MATCH, MATCH))
-        bindArt(artView, rec.background ?: item.background ?: rec.poster ?: item.poster, w, h)
-        art.addView(FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(145, 0, 0, 0)) }
-            addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
-        art.addView(stopWatchingCircle(item.title, tv) { stopWatching(rec) },
-            FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
+    private fun continueCard(rec: WatchRecord, w: Int, h: Int, radius: Int, tv: Boolean): View =
+        ContinueCardHolder(vbox(), w, h, radius, tv).also { bindContinueHolder(it, rec) }.itemView
+
+    /** A Continue watching card ([w] x [h] backdrop) whose views are made once and rebound by [bindContinueHolder]. */
+    private inner class ContinueCardHolder(val col: LinearLayout, val w: Int, val h: Int, radius: Int, tv: Boolean) :
+        androidx.recyclerview.widget.RecyclerView.ViewHolder(col) {
+        var item: ShowItem? = null
+        var rec: WatchRecord? = null
+        val art = ArtView(this@CosmiStreamActivity)
+        val stop = stopWatchingCircle("", tv) { rec?.let { stopWatching(it) } }
+        val badge = FrameLayout(this@CosmiStreamActivity)
+        val episode = text("", 11.5f, Color.WHITE, tfBold)
+        val progress = ProgressBar(this@CosmiStreamActivity, null, android.R.attr.progressBarStyleHorizontal)
+        val caption = hbox()
+        val title = rawText("", if (tv) 14.5f else 15f, textColor(), tfBold)
+        val side = vbox()
+        val topMeta = rawText("", if (tv) 12f else 12.5f, mutedColor(), tfRegular)
+        val bottomMeta = rawText("", if (tv) 12f else 12.5f, mutedColor(), tfRegular)
+
+        init {
+            col.clipChildren = false
+            col.clipToPadding = false
+            val frame = FrameLayout(this@CosmiStreamActivity).apply {
+                foreground = focusRingForeground(radius, idleStroke = true)
+                isDuplicateParentStateEnabled = true
+            }
+            art.setCornerRadius(dpf(radius.toFloat()))
+            frame.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+            frame.addView(FrameLayout(this@CosmiStreamActivity).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(145, 0, 0, 0)) }
+                addView(icon(R.drawable.ic_play, 22, Color.WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            frame.addView(stop, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START).apply {
                 setMargins(dp(10), dp(10), 0, 0)
             })
-        val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
-        if (remEps > 0) {
-            art.addView(stackedCountBadge(remEps),
-                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-                    setMargins(0, dp(8), dp(10), 0)
-                })
-        }
-        shortEp(rec.epCode)?.let { epPill ->
-            art.addView(text(epPill, 11.5f, Color.WHITE, tfBold).apply {
-                background = rounded(Color.argb(175, 10, 12, 18), 8)
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
+            frame.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(8), dp(10), 0)
+            })
+            episode.background = rounded(Color.argb(175, 10, 12, 18), 8)
+            episode.setPadding(dp(8), dp(4), dp(8), dp(4))
+            frame.addView(episode, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
                 setMargins(dp(10), 0, 0, dp(16))
             })
+            progress.max = 100
+            progress.progressTintList = ColorStateList.valueOf(accentColor())
+            progress.progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
+            frame.addView(progress, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
+            col.addView(frame, lp(w, h))
+            caption.gravity = Gravity.TOP
+            caption.setPadding(dp(2), dp(9), dp(2), dp(4))
+            title.maxLines = 2
+            title.ellipsize = TextUtils.TruncateAt.END
+            title.setLineSpacing(0f, 1.08f)
+            caption.addView(title)
+            side.setPadding(dp(10), dp(1), 0, 0)
+            for (line in listOf(topMeta, bottomMeta)) {
+                line.maxLines = 1
+                line.ellipsize = TextUtils.TruncateAt.END
+                side.addView(line)
+            }
+            caption.addView(side, lp(0, WRAP) { weight = 0.92f })
+            col.addView(caption, lp(w, WRAP))
+            // Samples and titles with a remembered source resume in the player; others open details to pick a stream.
+            clickable(col) { item?.let { continueWatch(it) } }
+            if (tv) {
+                applyTvFocusScale(col, 1.08f) { focused -> if (focused) item?.let { scheduleTvHeroPreview(it) } }
+            } else {
+                col.background = interactiveBg(Color.TRANSPARENT, radius)
+            }
+            col.setOnLongClickListener {
+                val shownItem = item ?: return@setOnLongClickListener false
+                val shownRec = rec ?: return@setOnLongClickListener false
+                AlertDialog.Builder(this@CosmiStreamActivity)
+                    .setTitle(shownItem.title)
+                    .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
+                        if (which == 0) openDetailsView(shownItem) else stopWatching(shownRec)
+                    }
+                    .show()
+                true
+            }
         }
-        if (!rec.nextUp) art.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = rec.percent.coerceAtLeast(1) // a sliver for a just-started long film (0 %)
-            progressTintList = ColorStateList.valueOf(accentColor())
-            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
-        }, FrameLayout.LayoutParams(MATCH, dp(3), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(8)) })
-        col.addView(art, lp(w, h))
-        val fallbackMeta = listOfNotNull(shortEp(rec.epCode),
+    }
+
+    private fun bindContinueHolder(holder: ContinueCardHolder, rec: WatchRecord) {
+        val item = itemForId(rec.id, rec.type, rec.title, rec.poster, rec.background)
+            .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
+        holder.item = item
+        holder.rec = rec
+        holder.col.contentDescription = item.title
+        holder.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
+            .setFade(Color.argb(180, 0, 0, 0), 0.55f)
+        bindArt(holder.art, rec.background ?: item.background ?: rec.poster ?: item.poster, holder.w, holder.h)
+        holder.stop.contentDescription = "Stop watching ${item.title}"
+        holder.badge.removeAllViews()
+        val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
+        if (remEps > 0) holder.badge.addView(stackedCountBadge(remEps))
+        val ep = shortEp(rec.epCode)
+        holder.episode.visibility = if (ep == null) View.GONE else View.VISIBLE
+        holder.episode.text = ep?.let { AppI18n.t(it) }
+        holder.progress.visibility = if (rec.nextUp) View.GONE else View.VISIBLE
+        holder.progress.progress = rec.percent.coerceAtLeast(1) // a sliver for a just-started long film (0 %)
+
+        val fallbackMeta = listOfNotNull(ep,
             if (rec.nextUp) AppI18n.t("Next episode") else "${rec.minutesLeft}m left").joinToString("  •  ")
-        col.addView(stremioLandscapeCaption(item, w, fallbackMeta, tv), lp(w, WRAP))
-        // Samples and titles with a remembered source resume in the player; others open details to pick a stream.
-        clickable(col) { continueWatch(item) }
-        if (tv) {
-            applyTvFocusScale(col, 1.08f) { focused -> if (focused) scheduleTvHeroPreview(item) }
-        } else {
-            col.background = interactiveBg(Color.TRANSPARENT, radius)
-        }
-        col.setOnLongClickListener {
-            AlertDialog.Builder(this)
-                .setTitle(item.title)
-                .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
-                    if (which == 0) openDetailsView(item) else stopWatching(rec)
-                }
-                .show()
-            true
-        }
-        return col
+        val parts = ArrayList<String>()
+        if (item.rating.isNotBlank()) parts += "★ ${AppI18n.decimal(item.rating)}"
+        val year = if (item.year > 0) item.year.toString() else item.releaseInfo.trim().take(5)
+        if (year.isNotBlank()) parts += year
+        val top = parts.joinToString("  •  ")
+        val bottom = AppI18n.genre(item.genre.trim()).ifBlank { fallbackMeta.trim() }
+        val alone = top.isEmpty() && bottom.isEmpty()
+        holder.title.text = item.title
+        holder.title.layoutParams = if (alone) lp(holder.w - dp(4), WRAP) else lp(0, WRAP) { weight = 1.08f }
+        holder.side.visibility = if (alone) View.GONE else View.VISIBLE
+        holder.topMeta.visibility = if (top.isEmpty()) View.GONE else View.VISIBLE
+        holder.topMeta.text = AppI18n.t(top)
+        holder.bottomMeta.visibility = if (bottom.isEmpty()) View.GONE else View.VISIBLE
+        holder.bottomMeta.text = AppI18n.t(bottom)
+        holder.bottomMeta.setPadding(0, if (top.isEmpty()) 0 else dp(3), 0, 0)
     }
 
     /** Netflix-style Top 10 row for Android TV: giant rank numeral beside each 2:3 cinema poster. */
@@ -6148,7 +6347,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     discoverType = "All"
                     discoverExtra = k
                 }
-                renderShell()
+                refillTab()
             }.also { applyTvFocusScale(it, 1.05f) }
         }
         val kindsRow = hbox()
@@ -6165,7 +6364,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         filters.addView(kindsScroll, lp(0, WRAP) { weight = 1f })
         // Sorting and genres apply to the Cinemeta catalog only.
         if (discoverExtra == null) {
-            filters.addView(sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; renderShell() },
+            filters.addView(sortChip(discoverSort, listOf("Popular", "Top rated", "Newest", "Title")) { discoverSort = it; refillTab() },
                 lp(WRAP, dp(40)) { marginStart = dp(10) })
         }
         body.addView(filters, lp(MATCH, WRAP))
@@ -6177,7 +6376,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (topGenres.isNotEmpty()) {
                 val genres = listOf("All") + topGenres.sorted()
                 body.addView(chipRow(*genres.map { g ->
-                    filterChip(if (g == "All") "All genres" else AppI18n.genre(g), g == discoverGenre) { discoverGenre = g; renderShell() }
+                    filterChip(if (g == "All") "All genres" else AppI18n.genre(g), g == discoverGenre) { discoverGenre = g; refillTab() }
                         .also { applyTvFocusScale(it, 1.05f) }
                 }.toTypedArray()))
             }
@@ -6343,7 +6542,19 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Unified watch history (Trakt + alternative trackers + local watchedIds) for Library display. */
+    /** [allWatchHistory]'s last merge and what it was made of: the same Trakt and tracker lists and local marks. */
+    private class MergedHistory(
+        val trakt: Any, val trackers: Any, val local: Set<String>, val merged: LinkedHashMap<String, TraktHistoryItem>,
+    )
+
+    private var mergedHistory: MergedHistory? = null
+
     private fun allWatchHistory(): LinkedHashMap<String, TraktHistoryItem> {
+        val traktNow = Trakt.watched(this)
+        val trackersNow = Trackers.history(this)
+        mergedHistory?.let { m ->
+            if (m.trakt === traktNow && m.trackers === trackersNow && m.local == watchedIds) return m.merged
+        }
         val map = LinkedHashMap<String, TraktHistoryItem>()
         fun merge(h: TraktHistoryItem) {
             val prev = map[h.imdb]
@@ -6356,7 +6567,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 watchedEpisodes = maxOf(prev.watchedEpisodes, h.watchedEpisodes)
             )
         }
-        val tw = Trakt.watched(this)
+        val tw = traktNow
         for (h in tw.history) merge(h)
         // Fallback for Trakt caches written before history metadata was stored
         for (imdb in tw.movies) {
@@ -6371,7 +6582,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 merge(TraktHistoryItem(imdb, "series", k?.title ?: imdb, k?.year ?: 0, tw.showsLastWatched[imdb] ?: 0L, eps.size))
             }
         }
-        for (h in Trackers.history(this)) merge(h)
+        for (h in trackersNow) merge(h)
         // Local watchedIds
         val localSeriesEps = LinkedHashMap<String, Int>()
         for (k in watchedIds) {
@@ -6391,6 +6602,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val sorted = map.values.sortedByDescending { it.lastWatchedAt }
         val ordered = LinkedHashMap<String, TraktHistoryItem>()
         for (h in sorted) ordered[h.imdb] = h
+        mergedHistory = MergedHistory(traktNow, trackersNow, watchedIds.toSet(), ordered)
         return ordered
     }
 
@@ -6407,13 +6619,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Two compact chip rows instead of two full-width segmented bars plus a third chip row: which list
         // (All · History · Watchlist), then what kind with the sort at the end of the row.
         body.addView(chipRow(*listOf("All", "History", "Watchlist").map { sc ->
-            filterChip(sc, sc == libraryScope) { libraryScope = sc; renderShell() }.also { applyTvFocusScale(it, 1.05f) }
+            filterChip(sc, sc == libraryScope) { libraryScope = sc; refillTab() }.also { applyTvFocusScale(it, 1.05f) }
         }.toTypedArray()))
         val kindRow = hbox()
         listOf("All", "Movies", "Series", "Documentaries", "Theater", "Cartoons").forEachIndexed { i, k ->
             kindRow.addView(filterChip(if (k == "All") "All types" else k, k == libraryFilter) {
                 libraryFilter = k
-                renderShell()
+                refillTab()
             }.also { applyTvFocusScale(it, 1.05f) }, lp(WRAP, dp(36)) { if (i > 0) marginStart = dp(8) })
         }
         body.addView(hbox().apply {
@@ -6426,7 +6638,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, lp(0, WRAP) { weight = 1f })
             // Sorting applies to the titles (Movies / Series), not the site and theater lists.
             if (libraryFilter == "All" || libraryFilter == "Movies" || libraryFilter == "Series") {
-                addView(sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; renderShell() },
+                addView(sortChip(librarySort, listOf("Recent", "Title", "Rating", "Year")) { librarySort = it; refillTab() },
                     lp(WRAP, dp(40)) { marginStart = dp(10) })
             }
         }, lp(MATCH, WRAP))
@@ -7258,11 +7470,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             val fbRows = ArrayList<FallbackStream>()
             fallbackStreams = fbRows
             /** Registers [card] as a fallback row and returns its click action (which marks it as the playing row). */
-            fun fallbackRow(key: String, provider: String, card: View, label: String, play: (onFailed: () -> Unit) -> Unit): () -> Unit {
-                val row = FallbackStream(key, provider, card, play, label)
+            fun fallbackRow(key: String, provider: String, card: View, label: String, memory: LastSource? = null,
+                            play: (onFailed: () -> Unit) -> Unit): () -> Unit {
+                val row = FallbackStream(key, provider, card, play, label, memory)
                 fbRows += row
                 return { startFallbackStream(row) }
             }
+            // The source last used for this title / episode: its row says so.
+            val lastUsed = lastSourceFor(item.copy(
+                epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null))
+            fun marked(memory: LastSource, sub: String) =
+                if (isLastUsed(lastUsed, memory)) listOf(AppI18n.t("Last used"), sub).filter { it.isNotBlank() }.joinToString(" · ") else sub
             if (item.isSeries && sel != null) {
                 streamsLabel.text = listOfNotNull("S${sel.first} E${sel.second}", video?.title).joinToString(" · ")
                 streamsLabel.visibility = View.VISIBLE
@@ -7289,6 +7507,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             // Anchor at the top of streamCol so Stremio add-on streams (Torrentio etc.) appear first right under the dropdown.
             // Opened from a Documentaries / Cartoons title: its own site player comes first.
             val siteKey = if (item.isSeries && sel != null) "${item.id}:${sel.first}:${sel.second}" else item.id
+            val siteEpisode = withNextEpisode(item.copy(
+                epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null,
+                epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
+            restoreSiteRow(siteKey, item, lastUsed)
             val siteSource = freeSiteFor[siteKey]
             if (siteSource != null) {
                 val (siteDocs, siteItem) = siteSource
@@ -7296,8 +7518,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 registerStreamSource(siteName)
                 val ret = selected
                 streamCol.addView(streamCard(siteName, AppI18n.t("Site"), AppI18n.t("Play on") + " " + siteName,
-                    listOfNotNull(siteItem.title, siteItem.duration, FreeSites.host(siteItem.url)).joinToString(" · ")) {
-                    playFreeSiteItem(siteDocs, siteItem, isCurrent = { screenTag == tag }) { openDetailsView(item, ret) }
+                    marked(siteMemory(siteDocs, siteItem),
+                        listOfNotNull(siteItem.title, siteItem.duration, FreeSites.host(siteItem.url)).joinToString(" · "))) {
+                    playFreeSiteItem(siteDocs, siteItem, isCurrent = { screenTag == tag }, show = siteEpisode) { openDetailsView(item, ret) }
                 }.apply { this.tag = siteName })
             }
             // A Theater performance: the upload itself comes first.
@@ -7306,8 +7529,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 registerStreamSource(theaterSource.site)
                 val ret = selected
                 streamCard(theaterSource.site, AppI18n.t("Original"), AppI18n.t("Play on") + " " + theaterSource.site,
-                    listOfNotNull(theaterSource.channel, theaterSource.duration, FreeSites.host(theaterSource.url)).joinToString(" · ")) {
-                    playTheaterHit(theaterSource, { screenTag == tag }) { openDetailsView(item, ret) }
+                    marked(theaterMemory(theaterSource),
+                        listOfNotNull(theaterSource.channel, theaterSource.duration, FreeSites.host(theaterSource.url)).joinToString(" · "))) {
+                    playTheaterHit(theaterSource, { screenTag == tag }, show = siteEpisode) { openDetailsView(item, ret) }
                 }.also { c ->
                     c.tag = theaterSource.site
                     streamCol.addView(c)
@@ -7390,13 +7614,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     provider = parsed.provider,
                                     quality = parsed.quality,
                                     title = parsed.headline,
-                                    sub = parsed.details,
+                                    sub = if (lastUsed?.addon == st.addon) marked(addonMemory(st), parsed.details) else parsed.details,
                                     badges = parsed.badges,
                                     onDownload0 = onDownload
                                 ) { startRow() }.apply { this.tag = parsed.provider }.also { c ->
                                     if (isTorrent) prefetchTorrentOnFocus(c, st)
                                 }
                             }.apply { this.tag = parsed.provider }
+                            // Only tells the list's rows apart while it is up; never stored.
                             val rowKey = st.infoHash ?: st.url ?: st.hints.ytId ?: st.hints.externalUrl.orEmpty()
                             startRow = fallbackRow(rowKey, parsed.provider, card, "${parsed.quality} · ${parsed.headline}") { _ ->
                                 pendingStreamText = "${st.name} ${st.title}"
@@ -7466,18 +7691,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 val parsed = ps.parsed
                                 val subtitle = listOfNotNull(shortEp(epCode), parsed.provider).joinToString(" · ")
                                 var startRow: () -> Unit = {}
+                                val memory = torrentMemory(st, preparedRows.count { it.st.addon == st.addon } == 1)
                                 val card = LazyStreamRow(this@CosmiStreamActivity) {
                                     streamCard(
                                         provider = parsed.provider,
                                         quality = parsed.quality,
                                         title = parsed.headline,
-                                        sub = parsed.details,
+                                        sub = marked(memory, parsed.details),
                                         badges = parsed.badges,
                                         onDownload0 = { confirmTorrentNotice { downloadStream(item.title, epLabel, st) } }
                                     ) { startRow() }.apply { this.tag = parsed.provider }.also { c -> prefetchTorrentOnFocus(c, st) }
                                 }.apply { this.tag = parsed.provider }
                                 rankKeys[card] = Long.MAX_VALUE // add-on rows stay ahead of torrent-search rows
-                                startRow = fallbackRow(st.infoHash ?: st.title, parsed.provider, card, "${parsed.quality} · ${parsed.headline}") { _ ->
+                                startRow = fallbackRow(st.infoHash ?: st.title, parsed.provider, card, "${parsed.quality} · ${parsed.headline}", memory) { _ ->
                                     pendingStreamText = "${st.name} ${st.title}"
                                     confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = st) { openDetailsView(item, ret) } }
                                 }
@@ -7518,9 +7744,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 var at = 0
                                 for (fi in found) {
                                     val card = streamCard(siteName, AppI18n.t("Free"), AppI18n.t("Play on") + " " + siteName,
-                                        listOfNotNull(fi.title, fi.subtitle?.takeIf { it.isNotBlank() }, fi.duration, FreeSites.host(fi.url))
-                                            .joinToString(" · ")) {
-                                        playFreeSiteItem(onSiteDocs, fi, isCurrent = { screenTag == tag }) { openDetailsView(item, ret) }
+                                        marked(siteMemory(onSiteDocs, fi), listOfNotNull(fi.title, fi.subtitle?.takeIf { it.isNotBlank() },
+                                            fi.duration, FreeSites.host(fi.url)).joinToString(" · "))) {
+                                        playFreeSiteItem(onSiteDocs, fi, isCurrent = { screenTag == tag }, show = siteEpisode) { openDetailsView(item, ret) }
                                     }.apply { this.tag = siteName }
                                     streamCol.addView(card, at++)
                                 }
@@ -7599,14 +7825,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 registerStreamSource(h.site)
                                 val subtitle = listOfNotNull(shortEp(epCode), h.site).joinToString(" · ")
                                 var startRow: () -> Unit = {}
-                                val card = streamCard(
-                                    provider = h.site,
-                                    quality = h.duration ?: "Web",
-                                    title = h.title,
-                                    sub = listOfNotNull(h.channel, FreeSites.host(h.url)).joinToString(" · ")
-                                ) { startRow() }.apply { this.tag = h.site }
-                                startRow = fallbackRow(h.url, h.site, card, h.url) { onFailed ->
-                                    playWebVideo(item.title, subtitle, h.url, playItem, isCurrent = { screenTag == tag }, onFailed = onFailed) {
+                                val memory = webMemory(h, hits.count { it.site == h.site } == 1)
+                                val card = LazyStreamRow(this@CosmiStreamActivity) {
+                                    streamCard(
+                                        provider = h.site,
+                                        quality = h.duration ?: "Web",
+                                        title = h.title,
+                                        sub = marked(memory, listOfNotNull(h.channel, FreeSites.host(h.url)).joinToString(" · "))
+                                    ) { startRow() }.apply { this.tag = h.site }
+                                }.apply { this.tag = h.site }
+                                startRow = fallbackRow(h.url, h.site, card, h.url, memory) { onFailed ->
+                                    playWebVideo(item.title, subtitle, h.url, playItem, isCurrent = { screenTag == tag }, onFailed = onFailed,
+                                        memory = memory) {
                                         openDetailsView(item, ret)
                                     }
                                 }
@@ -7737,33 +7967,23 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     val kind = if (tor != null) "Torrent" else if (l.type == "M3U8") "HLS" else if (l.type == "DASH") "DASH" else null
                                     val canDownload = tor != null || (l.type == "VIDEO" && DownloadMath.isDownloadableUrl(l.url))
                                     var startRow: () -> Unit = {}
+                                    val memory = csMemory(plugin, l, tor, links.size == 1)
                                     val card = LazyStreamRow(this@CosmiStreamActivity) {
                                         streamCard(
                                             provider = plugin.name,
                                             quality = l.qualityLabel().ifEmpty { kind ?: "Stream" },
                                             title = l.name,
-                                            sub = sub,
+                                            sub = marked(memory, sub),
                                             onDownload0 = if (!canDownload) null else { ->
                                                 if (tor != null) confirmTorrentNotice { downloadStream(item.title, epLabel, tor) }
                                                 else downloadStream(item.title, epLabel, AddonStream(plugin.name, l.name, l.name, l.url, null, null, emptyList()))
                                             }
                                         ) { startRow() }.apply { this.tag = plugin.name }.also { c -> prefetchTorrentOnFocus(c, tor) }
                                     }.apply { this.tag = plugin.name }
-                                    startRow = fallbackRow(tor?.infoHash ?: l.url, plugin.name, card, "${l.qualityLabel()} · ${l.name}".trim(' ', '·')) { _ ->
+                                    startRow = fallbackRow(tor?.infoHash ?: l.url, plugin.name, card,
+                                        "${l.qualityLabel()} · ${l.name}".trim(' ', '·'), memory) { _ ->
                                         pendingStreamText = "${l.name} ${sub}"
-                                        if (tor != null) {
-                                            confirmTorrentNotice { openPlayer(item.title, subtitle, null, playItem, torrent = tor) { openDetailsView(item, ret) } }
-                                        } else {
-                                            val extras = StreamExtras(
-                                                userAgent = l.userAgent(),
-                                                referrer = l.effectiveReferer(),
-                                                subtitles = l.subtitles.mapIndexed { i, s ->
-                                                    MpvPlayer.ExternalSub(s.url, s.lang ?: "Subtitle", s.lang, key = 9100 + i)
-                                                },
-                                                headers = l.extraHeaderLines()
-                                            )
-                                            openPlayer(item.title, subtitle, l.url, playItem, extras = extras) { openDetailsView(item, ret) }
-                                        }
+                                        playCsLink(l, tor, memory, item.title, subtitle, playItem) { openDetailsView(item, ret) }
                                     }
                                     streamResOf[card] = row.res
                                     streamLangOf[card] = row.langs
@@ -7831,17 +8051,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 val subtitle = listOfNotNull(shortEp(epCode), kz.name).joinToString(" · ")
                                 for ((i, ds) in discovered.withIndex()) {
                                     var startRow: () -> Unit = {}
+                                    val memory = kodiMemory(kz.id, kz.name, ds, discovered.size == 1)
                                     val card = LazyStreamRow(this@CosmiStreamActivity) {
                                         streamCard(
                                             provider = kz.name,
                                             quality = "Kodi",
                                             title = ds.title,
-                                            sub = ds.details
+                                            sub = marked(memory, ds.details)
                                         ) { startRow() }.apply { this.tag = kz.name }
                                     }.apply { this.tag = kz.name }
-                                    startRow = fallbackRow("kodi:${kz.id}:${ds.item.url}", kz.name, card, ds.title) { onFailed ->
+                                    startRow = fallbackRow("kodi:${kz.id}:${ds.item.url}", kz.name, card, ds.title, memory) { onFailed ->
                                         resolveAndPlayKodiItem(kz.id, kz.name, ds.item, item.title, subtitle, playItem,
-                                            onFailed = { pendingStreamKey = null; onFailed() }) {
+                                            onFailed = { pendingStreamKey = null; onFailed() }, memory = memory) {
                                             openDetailsView(item, ret)
                                         }
                                     }
@@ -7884,7 +8105,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
 
+        // Watched episodes per season, counted once: only picking a season keeps them, everything else recounts.
+        val seasonCounts = HashMap<Int, Int>()
         renderEpisodes = render@{ focusSeasonChip ->
+            if (!focusSeasonChip) seasonCounts.clear()
             episodesSection.removeAllViews()
             episodeCards.clear()
             if (!item.isSeries) return@render
@@ -7910,7 +8134,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             val bySeason = vids.groupBy { it.season }
             val chips = seasons.map { sn ->
                 val seasonVids = bySeason[sn].orEmpty()
-                val watchedCount = seasonVids.count { isWatchedLocallyOrTrakt(item, it.season, it.episode) }
+                val watchedCount = seasonCounts.getOrPut(sn) {
+                    seasonVids.count { isWatchedLocallyOrTrakt(item, it.season, it.episode) }
+                }
                 val base = if (sn == 0) "Specials" else "Season $sn"
                 val label = when {
                     seasonVids.isNotEmpty() && watchedCount >= seasonVids.size -> "$base ✓"
@@ -8186,9 +8412,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             val ret = selected
             renderTrailers(vids, featurettesSection, "Featurettes", extra) { st ->
                 val label = extrasName(st)
-                if (st.infoHash != null) confirmTorrentNotice { openPlayer(label, st.addon, null, item, torrent = st) { openDetailsView(item, ret) } }
-                else if (st.url != null) openPlayer(label, st.addon, st.url, item, extras = StreamExtras.forAddon(st.hints)) { openDetailsView(item, ret) }
-                else playAddonStream(st, item, st.addon) { openDetailsView(item, ret) }
+                // An extra is not the title: it neither replaces the title's last source nor its saved place.
+                val ytId = st.hints.ytId
+                if (st.infoHash != null) confirmTorrentNotice { openPlayer(label, st.addon, null, null, torrent = st) { openDetailsView(item, ret) } }
+                else if (st.url != null) openPlayer(label, st.addon, st.url, null, extras = StreamExtras.forAddon(st.hints)) { openDetailsView(item, ret) }
+                else if (ytId != null) playYouTubeInPlayer(YouTube.watchUrl(ytId), label, st.addon) { openDetailsView(item, ret) }
+                else st.hints.externalUrl?.let { openExternalStream(it) }
             }
         }
 
@@ -12333,14 +12562,52 @@ class CosmiStreamActivity : AppCompatActivity() {
         ReleaseNotifications.Mode.LOCAL -> "On · checked on this device"
     }
 
-    private fun distributorLabel(pkg: String): String = runCatching {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg)
+    private val distributorLabels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun distributorLabel(pkg: String): String = distributorLabels.getOrPut(pkg) {
+        runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg)
+    }
+
+    /** What the Notifications page needs from other processes and stored JSON, read off the main thread. */
+    private data class NotifyData(
+        val distributor: String?, val distributors: List<String>, val chosen: String?,
+        val muted: Set<String>, val library: List<Follow>, val explicit: List<Follow>,
+    )
+
+    private var notifyData: NotifyData? = null
+    private var notifyDataSerial = 0
+
+    /** Reads [notifyData] again; the page is rebuilt when it differs. */
+    private fun loadNotifyData() {
+        val serial = ++notifyDataSerial
+        val ctx = applicationContext
+        runNet {
+            val distributors = ReleaseNotifications.installedDistributors(ctx)
+            distributors.forEach { distributorLabel(it) }
+            val distributor = ReleaseNotifications.distributor(ctx)
+            distributor?.let { distributorLabel(it) }
+            val data = NotifyData(distributor, distributors, defaultDistributor(distributors),
+                ReleaseNotifications.muted(ctx), ReleaseNotifications.librarySeries(ctx), ReleaseNotifications.explicitFollows(ctx))
+            mainHandler.post {
+                if (isDestroyed || serial != notifyDataSerial || data == notifyData) return@post
+                notifyData = data
+                showNotifyContent()
+            }
+        }
+    }
 
     private fun onNotifyPage(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_NOTIFY
 
     /** Re-renders the Notifications page content in place (status / mode / follows changed). */
     private fun refreshNotifyPage() {
+        if (isDestroyed || !onNotifyPage()) return
+        showNotifyContent()
+        loadNotifyData()
+    }
+
+    private fun showNotifyContent() {
         if (isDestroyed || !onNotifyPage()) return
         val section = notifySection?.takeIf { it.isAttachedToWindow } ?: return
         // Don't pull the form out from under someone typing; the status line catches up on the next change.
@@ -12353,11 +12620,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         notifySection = section
         buildNotifyContent(section)
         body.addView(section, lp(MATCH, WRAP))
+        loadNotifyData()
     }
 
     private fun buildNotifyContent(body: LinearLayout) {
         body.removeAllViews()
         val ctx = this
+        val data = notifyData
+        if (data == null) {
+            body.addView(text("Loading…", 14f, mutedColor(), tfRegular).apply { setPadding(dp(24), dp(16), dp(24), 0) })
+            return
+        }
         val enabled = ReleaseNotifications.isEnabled(ctx)
         val mode = ReleaseNotifications.mode(ctx)
         val errorColor = Color.parseColor("#FF6B6B")
@@ -12383,7 +12656,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else openNotificationSettings()
             }
         }
-        val dist = ReleaseNotifications.distributor(ctx)
+        val dist = data.distributor
         val modeSub = when (mode) {
             ReleaseNotifications.Mode.OFF -> "Turn on release notifications to get alerts."
             ReleaseNotifications.Mode.PUSH -> "Your CosmiStream notifier pushes alerts through ${dist?.let { distributorLabel(it) } ?: "your distributor"}, usually within minutes of a release."
@@ -12426,10 +12699,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(rows, hasIcons = true))
 
         // Followed titles
-        val muted = ReleaseNotifications.muted(ctx)
-        val library = ReleaseNotifications.librarySeries(ctx)
+        val muted = data.muted
+        val library = data.library
         val libIds = library.mapTo(HashSet()) { it.id }
-        val explicit = ReleaseNotifications.explicitFollows(ctx).filter { it.id !in libIds }
+        val explicit = data.explicit.filter { it.id !in libIds }
         val active = library.count { it.id !in muted } + explicit.size
         body.addView(groupLabel("Followed titles ($active)"))
         if (library.isEmpty() && explicit.isEmpty()) {
@@ -12464,7 +12737,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         // Notifier (UnifiedPush)
         body.addView(groupLabel("Push notifier (UnifiedPush)"))
-        val distributors = ReleaseNotifications.installedDistributors(ctx)
+        val distributors = data.distributors
         val status = text("", 14f, mutedColor(), tfMedium).apply {
             setPadding(dp(24), dp(12), dp(24), 0)
             setLineSpacing(0f, 1.15f)
@@ -12484,7 +12757,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             body.addView(group(listOf(
                 row("Notifier", server + if (last > 0) "\nFollows sent " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "",
                     R.drawable.ic_globe),
-                notifyDistributorRow(distributors, configured = true),
+                notifyDistributorRow(distributors, configured = true, chosen = data.chosen),
                 row("Reconnect", "Fetch the server key again and re-register this device", R.drawable.ic_sync) {
                     notifyFormServer = server
                     notifyConnect(server, ReleaseNotifications.token(ctx))
@@ -12509,10 +12782,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // Always show what UnifiedPush finds, so an installed distributor (Sunup, ntfy, …) is visibly recognised and registerable.
         val upRows = ArrayList<View>()
-        upRows += notifyDistributorRow(distributors, configured = false)
+        upRows += notifyDistributorRow(distributors, configured = false, chosen = data.chosen)
         val activeEndpoint = ReleaseNotifications.endpoint(ctx)
         if (distributors.isNotEmpty()) {
-            val chosenName = defaultDistributor(distributors)?.let { distributorLabel(it) } ?: "distributor"
+            val chosenName = data.chosen?.let { distributorLabel(it) } ?: "distributor"
             if (activeEndpoint != null && ReleaseNotifications.isDistributorRegistered(ctx)) {
                 upRows += row("UnifiedPush endpoint", activeEndpoint, R.drawable.ic_link, trailing = valueText("Copy")) {
                     val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -12658,7 +12931,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** "Distributor" row: every detected distributor app by name, live registration status, and registering/switching on tap. */
-    private fun notifyDistributorRow(distributors: List<String>, configured: Boolean): View {
+    private fun notifyDistributorRow(distributors: List<String>, configured: Boolean, chosen: String?): View {
         if (distributors.isEmpty()) {
             return row("Distributor", NO_DISTRIBUTOR_TEXT, R.drawable.ic_notifications, trailing = valueText("None")) {
                 refreshNotifyPage()
@@ -12666,7 +12939,6 @@ class CosmiStreamActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT).show()
             }
         }
-        val chosen = defaultDistributor(distributors)
         val registered = ReleaseNotifications.isDistributorRegistered(this)
         val lines = distributors.map { pkg ->
             val tag = when {
@@ -13332,11 +13604,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             toggleRow("Remember last profile", "Open straight into the last selected profile", "remember_profile", false)
         ), hasIcons = false))
 
-        body.addView(groupLabel("Home sections"))
-        body.addView(group(listOf(
-            toggleRow("SuperCartoons row", "Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site",
-                PREF_HOME_SUPERCARTOONS, true)
-        ), hasIcons = false))
+        buildHomeSectionsSettings(body)
 
         body.addView(groupLabel("Privacy"))
         body.addView(group(listOf(
@@ -13346,6 +13614,176 @@ class CosmiStreamActivity : AppCompatActivity() {
             })
         ), hasIcons = false))
     }
+
+    // region Settings: Home sections
+
+    /** The add-on catalog rows the settings list offers, as (id, heading), for the add-ons they were asked from. */
+    private var homeSettingsAddonRows: Pair<List<String>, List<Pair<String, String>>>? = null
+    private var homeSettingsRowsLoading = false
+
+    /** The list card of the Home sections settings: each row's holder by id, kept so a move never detaches focus. */
+    private class HomeSectionsCard(val box: LinearLayout, val status: TextView) {
+        val rows = HashMap<String, LinearLayout>()
+    }
+
+    private fun buildHomeSectionsSettings(body: LinearLayout) {
+        body.addView(groupLabel("Home sections"))
+        body.addView(text("Show, hide and reorder the rows on Home", 13f, mutedColor(), tfRegular).apply {
+            setPadding(dp(20), 0, dp(20), dp(8))
+        })
+        val box = vbox().apply {
+            background = rounded(surfaceColor(), 20)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val card = HomeSectionsCard(box, text("Loading add-on rows…", 13f, mutedColor(), tfRegular).apply {
+            setPadding(dp(20), 0, dp(20), dp(8))
+            visibility = View.GONE
+        })
+        body.addView(box, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(8)) })
+        body.addView(card.status)
+        body.addView(group(listOf(row("Reset order") {
+            saveHomeLayout(homeLayout().copy(order = emptyList()))
+            syncHomeSectionsCard(card)
+        }), hasIcons = false))
+        syncHomeSectionsCard(card)
+        loadHomeSettingsAddonRows(card)
+    }
+
+    private fun saveHomeLayout(layout: HomeSections.Layout) {
+        prefs.edit().putString(profileDataKey(HomeSections.BASE_KEY), HomeSections.encode(layout)).apply()
+    }
+
+    private fun homeSettingsAddons(): List<Pair<String, String>> =
+        homeSettingsAddonRows?.takeIf { it.first == customAddonUrls.toList() }?.second
+            ?: addonHomeRows.map { it.id to it.title }
+
+    /** Every Home row there can be now, by id in default order, with its heading. */
+    private fun homeSectionNames(): LinkedHashMap<String, String> {
+        val addons = LinkedHashMap<String, String>()
+        for ((id, title) in homeSettingsAddons()) addons[id] = title
+        val names = LinkedHashMap<String, String>()
+        for (id in HomeSections.defaultOrder(addons.keys.toList())) {
+            names[id] = when (id) {
+                HomeSections.CONTINUE -> "Continue watching"
+                HomeSections.TRAKT -> if (traktSignedIn() && Trakt.option(this, Trakt.KEY_UP_NEXT_HOME)) "Up next on Trakt" else continue
+                HomeSections.JELLYFIN -> if (jellyfin != null) "Jellyfin" else continue
+                HomeSections.TOP10 -> if (isAndroidTv()) "Top 10 Today" else "Top rated"
+                HomeSections.SERIES -> "Popular series"
+                HomeSections.MOVIES -> "Popular movies"
+                HomeSections.DOCS -> "Popular documentary series"
+                HomeSections.CARTOONS -> "Popular animated series"
+                HomeSections.SITE_CARTOONS -> "SuperCartoons"
+                HomeSections.THEATER -> "Theater"
+                else -> addons.getValue(id)
+            }
+        }
+        return names
+    }
+
+    /** Puts [card]'s rows in the saved order. The row holding focus stays attached; the others move around it. */
+    private fun syncHomeSectionsCard(card: HomeSectionsCard) {
+        val names = homeSectionNames()
+        val layout = homeLayout()
+        val ids = HomeSections.listed(names.keys.toList(), layout)
+        val box = card.box
+        val focused = box.focusedChild
+        for (gone in card.rows.keys.filter { it !in names }) card.rows.remove(gone)?.let { box.removeView(it) }
+        ids.forEachIndexed { i, id ->
+            val holder = card.rows.getOrPut(id) { homeSectionRow(card, id, names.getValue(id)) }
+            if (box.getChildAt(i) !== holder) {
+                if (holder === focused) {
+                    while (holder.parent === box && box.indexOfChild(holder) > i) box.removeViewAt(i)
+                } else {
+                    (holder.parent as? ViewGroup)?.removeView(holder)
+                }
+                if (holder.parent == null) box.addView(holder, i)
+            }
+            holder.getChildAt(0).visibility = if (i == 0) View.INVISIBLE else View.VISIBLE
+        }
+    }
+
+    private fun homeSectionRow(card: HomeSectionsCard, id: String, title: String): LinearLayout {
+        val sw = toggle(id !in homeLayout().hidden) {}
+        val controls = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+        var item: LinearLayout? = null
+        fun button(label: String, description: String, key: String, by: Int) {
+            controls.addView(text(label, 16f, textColor(), tfBold).apply {
+                gravity = Gravity.CENTER
+                contentDescription = AppI18n.t(description)
+                tag = FocusKey("home:$key:$id")
+                minWidth = dp(44)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = interactiveBg(blend(surfaceColor(), textColor(), 0.08f), 999)
+                clickable(this) {
+                    val names = homeSectionNames()
+                    saveHomeLayout(HomeSections.moved(names.keys.toList(), homeLayout(), id, by))
+                    syncHomeSectionsCard(card)
+                    // The page follows the row: it may have moved off the screen.
+                    val moved = item ?: return@clickable
+                    moved.post { moved.requestRectangleOnScreen(android.graphics.Rect(0, -dp(48), moved.width, moved.height + dp(48)), false) }
+                }
+            }, lp(WRAP, WRAP) { marginEnd = dp(8) })
+        }
+        button("↑", "Move up", "up", -1)
+        button("↓", "Move down", "down", 1)
+        controls.addView(sw)
+        val subtitle = if (id == HomeSections.SITE_CARTOONS) {
+            "Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site"
+        } else null
+        val line = row(title, subtitle, trailing = controls) {
+            val show = !sw.isChecked
+            sw.isChecked = show
+            saveHomeLayout(HomeSections.shown(homeLayout(), id, show))
+        }
+        line.tag = FocusKey("home:row:$id")
+        item = vbox().apply {
+            addView(View(this@CosmiStreamActivity).apply { setBackgroundColor(withAlpha(textColor(), 20)) },
+                lp(MATCH, dp(1)) { setMargins(dp(18), 0, dp(18), 0) })
+            addView(line)
+        }
+        return item!!
+    }
+
+    /** Asks the add-ons which catalogs they have (their manifests only, never a hidden catalog's titles). */
+    private fun loadHomeSettingsAddonRows(card: HomeSectionsCard) {
+        val urls = customAddonUrls.toList()
+        if (urls.isEmpty() || homeSettingsAddonRows?.first == urls) return
+        card.status.visibility = View.VISIBLE
+        if (homeSettingsRowsLoading) return
+        homeSettingsRowsLoading = true
+        val hidden = homeLayout().hidden
+        val loaded = addonHomeRows.associate { it.id to it.title }
+        runNet {
+            val manifests = runCatching { AddonCatalogs.manifests(urls) }.getOrDefault(emptyList())
+            mainHandler.post {
+                homeSettingsRowsLoading = false
+                if (isDestroyed) return@post
+                val rows = ArrayList<Pair<String, String>>()
+                for (m in manifests) {
+                    if (m.id.equals("com.linvo.cinemeta", ignoreCase = true)) continue
+                    // As on Home: the first four that can be listed, and any other that is shown or hidden already.
+                    val offered = m.catalogs.filter { it.browsable }.filterIndexed { i, c ->
+                        val id = HomeSections.addonId(m.url, c.type, c.id)
+                        i < 4 || id in loaded || id in hidden
+                    }
+                    val labels = offered.map { AddonMarketplace.catalogLabel(it.type, it.name) }
+                    offered.forEachIndexed { i, c ->
+                        val id = HomeSections.addonId(m.url, c.type, c.id)
+                        rows += id to (loaded[id] ?: addonHeading(labels[i], AddonMarketplace.rowAddonName(m.name), c.type,
+                            labels.count { it == labels[i] } > 1, rows.map { it.second }))
+                    }
+                }
+                // Nothing answered: ask again the next time the page is opened.
+                if (manifests.isNotEmpty()) homeSettingsAddonRows = urls to rows
+                if (card.box.isAttachedToWindow) {
+                    card.status.visibility = View.GONE
+                    syncHomeSectionsCard(card)
+                }
+            }
+        }
+    }
+
+    // endregion
 
     private fun buildAccountPage(body: LinearLayout) {
         val header = vbox().apply {
@@ -14291,7 +14729,21 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** In-app Kodi Video/Audio Plugin Browser (runs Python 3 via bundled libpython.so + Kodi API shim). */
-    private fun openKodiPluginBrowser(addon: KodiZipAddon, onExit: () -> Unit) {
+    /**
+     * A video played from inside a Kodi add-on's own pages: a "site:" card of its own, so it shows in Continue watching
+     * and resumes from the same folder and name ([folder] is the plugin page that listed or returned it).
+     */
+    private fun playKodiBrowsed(addon: KodiZipAddon, folder: String, label: String, thumb: String?,
+                                target: KodiRuntime.StreamTarget, onExit: () -> Unit) {
+        val memory = LastSource.ofKodiBrowsed(addon.id, addon.name, folder, label)
+        val id = SITE_ID_PREFIX + "kodi:" + addon.id + ":" + SourceMatch.groupKey(memory.traits.identity + "|" + label)
+        pendingSource = memory
+        openPlayer(target.label, addon.name, target.url, itemForId(id, "movie", label, thumb, thumb),
+            extras = target.extras, onExit = onExit)
+    }
+
+    /** [start]: the folder to open on (below the add-on's root); [lastName]: its row to mark "Last used". */
+    private fun openKodiPluginBrowser(addon: KodiZipAddon, start: String = "", lastName: String = "", onExit: () -> Unit) {
         /** [items], [scrollY] and [focus]: the folder as it was left, for going back up to it. */
         data class Frame(val label: String, val url: String, val searchQuery: String? = null, val selectIndex: Int? = null) {
             var items: List<KodiRuntime.PluginItem>? = null
@@ -14300,6 +14752,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val stack = ArrayDeque<Frame>()
         stack.addLast(Frame(addon.name, "plugin://${addon.id}/"))
+        if (start.startsWith("plugin://") && start.trimEnd('/') != "plugin://${addon.id}") stack.addLast(Frame(lastName, start))
         var currentItems: List<KodiRuntime.PluginItem>? = null
         var statusMessage: String? = "Preparing ${addon.name}…"
         var errorMessage: String? = null
@@ -14489,6 +14942,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                             })
                             val sub = listOfNotNull(
+                                AppI18n.t("Last used").takeIf { pi.label == lastName },
                                 pi.year.takeIf { it.isNotEmpty() },
                                 pi.label2.takeIf { it.isNotEmpty() },
                                 pi.plot.takeIf { it.isNotEmpty() }
@@ -14509,7 +14963,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             clickable(card) {
                                 if (pi.isDirectStream && !pi.folder) {
                                     val target = KodiRuntime.toStreamTarget(pi, pi.label)
-                                    openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
+                                    playKodiBrowsed(addon, stack.last().url, pi.label, pi.thumb.ifBlank { null }, target) { render() }
                                 } else {
                                     keepFolder()
                                     stack.addLast(Frame(pi.label, KodiRuntime.normalizePluginUrl(pi.url, addon.id)))
@@ -14557,7 +15011,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             res.resolved != null && res.resolved.url.isNotBlank() -> {
                                 if (stack.size > 1) stack.removeLast()
                                 val target = KodiRuntime.toStreamTarget(res.resolved, res.resolved.label.ifBlank { frame.label })
-                                openPlayer(target.label, addon.name, target.url, null, extras = target.extras) {
+                                playKodiBrowsed(addon, frame.url, frame.label, null, target) {
                                     if (currentItems == null) loadCurrent() else render()
                                 }
                             }
@@ -14601,7 +15055,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 if (red.startsWith("http://") || red.startsWith("https://")) {
                                     if (stack.size > 1) stack.removeLast()
                                     val target = KodiRuntime.toStreamTarget(KodiRuntime.PluginItem(label = frame.label, url = red, playable = true), frame.label)
-                                    openPlayer(target.label, addon.name, target.url, null, extras = target.extras) { render() }
+                                    playKodiBrowsed(addon, frame.url, frame.label, null, target) { render() }
                                 } else {
                                     val cur = stack.removeLast()
                                     stack.addLast(cur.copy(url = red))
@@ -14642,6 +15096,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         playItem: ShowItem?,
         /** Called on the main thread when no playable stream came out of the add-on (stream fallback). */
         onFailed: () -> Unit = {},
+        /** Remembered once it plays; its [LastSource.picks] answer the add-on's quality / server questions. */
+        memory: LastSource? = null,
         onExit: () -> Unit
     ) {
         val startTag = screenTag
@@ -14649,7 +15105,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         runCatching {
             kodiResolveExecutor.execute {
                 try {
+                    val picks = ArrayList<String>()
                     val target = KodiRuntime.resolveToPlayable(applicationContext, addonId, addonName, pluginItem) { heading, options ->
+                        // Asked before: the same answer again, when it is still among the options.
+                        val before = memory?.picks?.getOrNull(picks.size)
+                        val again = if (before == null) -1 else options.indexOfFirst { SourceMatch.labelKey(it) == before }
+                        if (again >= 0) {
+                            picks += SourceMatch.labelKey(options[again])
+                            return@resolveToPlayable again
+                        }
                         val latch = java.util.concurrent.CountDownLatch(1)
                         var chosen: Int? = null
                         mainHandler.post {
@@ -14672,11 +15136,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                             }
                         }
                         runCatching { latch.await(120, TimeUnit.SECONDS) }
+                        chosen?.let { options.getOrNull(it) }?.let { picks += SourceMatch.labelKey(it) }
                         chosen
                     }
                     mainHandler.post {
                         if (isFinishing || isDestroyed || screenTag != startTag) return@post
                         if (target != null) {
+                            pendingSource = memory?.copy(picks = picks.toList())
                             openPlayer(title, subtitle, target.url, playItem, extras = target.extras, onExit = onExit)
                         } else {
                             onFailed()
@@ -16813,14 +17279,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
         val playItem = withNextEpisode(item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
         val subtitle = listOfNotNull(shortEp(epCode), "YouTube").joinToString(" · ")
+        val lastUsed = lastSourceFor(playItem)
         runOfficial {
-            val result = runCatching {
-                val orig = if (item.hasImdbId) runCatching { OfficialTitles.lookup(item.id, USER_AGENT) }.getOrNull() else null
-                val titles = listOfNotNull(orig?.title, item.title).distinctBy { YouTubeEpisodes.normalize(it) }
-                val abs = sel?.let { YouTubeEpisodes.absoluteNumber(episodes, it.first, it.second) }
-                YouTubeEpisodes.find(YouTubeEpisodes.Query(titles, !item.isSeries, sel?.first, sel?.second, abs, item.year, orig?.isTurkish,
-                    if (item.isSeries) 0L else WebVideos.seconds(item.duration)))
-            }
+            val result = runCatching { officialUploads(item, sel, episodes) }
             mainHandler.post {
                 if (isDestroyed || !isCurrent()) return@post
                 box.removeAllViews()
@@ -16838,7 +17299,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 for (m in matches) {
                     val v = m.item
                     val dur = if (v.durationSec > 0) formatClock(v.durationSec * 1000) else ""
-                    box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", v.title,
+                    val sub = if (isLastUsed(lastUsed, officialMemory(v))) AppI18n.t("Last used") + " · " + v.title else v.title
+                    box.addView(streamCard("YouTube", dur, "YouTube · ${v.uploader} ✓", sub,
                         onDownload0 = { YtDownloadDialog.show(this, item.title, listOfNotNull(shortEp(epCode), v.uploader).joinToString(" · "), "YouTube", v.url) }) {
                         playOfficialYouTube(v, item.title, subtitle, playItem, onBack)
                     })
@@ -16849,6 +17311,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 onUpdated?.invoke(hasMatches)
             }
         }
+    }
+
+    /** The broadcasters' own uploads of the title (episode [sel] of [episodes]). Blocking. */
+    private fun officialUploads(item: ShowItem, sel: Pair<Int, Int>?, episodes: List<Pair<Int, Int>>): List<YouTubeEpisodes.Match> {
+        val orig = if (item.hasImdbId) runCatching { OfficialTitles.lookup(item.id, USER_AGENT) }.getOrNull() else null
+        val titles = listOfNotNull(orig?.title, item.title).distinctBy { YouTubeEpisodes.normalize(it) }
+        val abs = sel?.let { YouTubeEpisodes.absoluteNumber(episodes, it.first, it.second) }
+        return YouTubeEpisodes.find(YouTubeEpisodes.Query(titles, !item.isSeries, sel?.first, sel?.second, abs, item.year, orig?.isTurkish,
+            if (item.isSeries) 0L else WebVideos.seconds(item.duration)))
     }
 
     private fun formatClock(ms: Long): String {
@@ -16882,11 +17353,13 @@ class CosmiStreamActivity : AppCompatActivity() {
      * main player: resumes where it stopped and records progress in the YouTube library; SponsorBlock "Skip"
      * categories are skipped. [onBack] runs when the player closes (or the video can't be opened).
      */
-    private fun playYouTubeInPlayer(url: String, title: String, uploader: String = "", thumb: String? = null, onBack: () -> Unit) {
+    private fun playYouTubeInPlayer(url: String, title: String, uploader: String = "", thumb: String? = null,
+                                    item: ShowItem? = null, memory: LastSource? = null, onBack: () -> Unit) {
         val yt = YtItem(YtItem.Kind.VIDEO, url, title, uploader, thumbnail = thumb)
         val lib = YtLibrary.get(this)
-        // Not a catalog title: "site:" keeps it out of Continue watching / Play Next (the YouTube library has it).
-        val playItem = itemForId(SITE_ID_PREFIX + "yt:" + (YouTube.videoIdOf(url) ?: url), "movie", title, thumb, thumb)
+        // Not a catalog title: "site:yt:" keeps it out of Continue watching / Play Next (the YouTube library has it).
+        // With [item], it is that title's source: progress and the source are kept under the title.
+        val playItem = item ?: itemForId(SITE_ID_PREFIX + "yt:" + (YouTube.videoIdOf(url) ?: url), "movie", title, thumb, thumb)
         val backToYouTube = onBack
         Toast.makeText(this, AppI18n.t("Opening…"), Toast.LENGTH_SHORT).show()
         YouTube.preferHdr = Hdr.passthrough(this)
@@ -16904,9 +17377,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                     val langs = listOf(java.util.Locale.getDefault().language, "en").distinct()
                     if (q.hdr) pendingStreamText = listOfNotNull(pendingStreamText, "HDR").joinToString(" ")
+                    if (item != null) {
+                        lib.recordWatch(yt, lib.resumeMs(url), 0L)
+                        pendingSource = memory
+                    }
                     openPlayer(title, uploader.ifBlank { null }, q.url, playItem,
-                        startPositionMs = if (info.isLive) 0L else lib.resumeMs(url),
-                        onProgress = { pos, dur -> lib.recordWatch(yt, pos, dur) },
+                        startPositionMs = if (info.isLive || item != null) 0L else lib.resumeMs(url),
+                        onProgress = if (item != null) null else { pos: Long, dur: Long -> lib.recordWatch(yt, pos, dur) },
                         extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { backToYouTube() }
                     if (!info.isLive) YouTube.videoIdOf(url)?.let { startSponsorSkip(it) }
                 }.onFailure {
@@ -16951,7 +17428,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit) {
+    private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit,
+                                    onFailed: () -> Unit = {}) {
         Toast.makeText(this, "Opening ${v.uploader} on YouTube…", Toast.LENGTH_SHORT).show()
         val serial = detailsSerial
         YouTube.preferHdr = Hdr.passthrough(this)
@@ -16965,14 +17443,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
                     if (q == null) {
                         Toast.makeText(this, "No playable stream", Toast.LENGTH_LONG).show()
+                        onFailed()
                         return@onSuccess
                     }
                     val langs = listOf(java.util.Locale.getDefault().language, "en").distinct()
                     // An HDR format (picked only on an HDR screen) plays through ExoPlayer (openPlayer reads the name).
                     if (q.hdr) pendingStreamText = listOfNotNull(pendingStreamText, "HDR").joinToString(" ")
+                    pendingSource = officialMemory(v)
                     openPlayer(title, subtitle, q.url, playItem, extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { onBack() }
                 }.onFailure {
                     Toast.makeText(this, "YouTube: " + YouTube.friendly(it.cause ?: it), Toast.LENGTH_LONG).show()
+                    onFailed()
                 }
             }
         }
@@ -17198,7 +17679,28 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Channel row with logo, resolution / group line and a favourite star (separate D-pad stop on the right). */
-    private fun channelRow(name: String, sub: String, logo: String?, favourite: Boolean?, onFavourite: ((Boolean) -> Unit)?, onClick: () -> Unit): View {
+    /** The channel last watched, per profile (its name only: playlist addresses carry sign-ins). */
+    private val lastChannelByProfile = HashMap<String, String>()
+
+    private fun lastChannel(): String = lastChannelByProfile.getOrPut(activeProfile) {
+        LastSources.get(LastSources.open(this), activeProfile, LastSource.CHANNEL, 0, 0)?.traits?.label.orEmpty()
+    }
+
+    private fun noteChannel(name: String) {
+        lastChannelByProfile[activeProfile] = SourceMatch.noAddress(name)
+        LastSources.put(LastSources.open(this), activeProfile, LastSource.CHANNEL, 0, 0, LastSource.ofChannel(name))
+    }
+
+    private fun channelRow(name: String, sub: String, logo: String?, favourite: Boolean?, onFavourite: ((Boolean) -> Unit)?,
+                           click: () -> Unit): View {
+        val last = lastChannel()
+        @Suppress("NAME_SHADOWING")
+        val sub = if (SourceMatch.isChannel(name, last)) listOf(AppI18n.t("Last used"), sub).filter { it.isNotBlank() }.joinToString(" · ") else sub
+        // Remembered once it plays (openPlayer), not when picked.
+        val onClick = {
+            pendingStart = name to { title: String -> noteChannel(title) }
+            click()
+        }
         val wrap = hbox().apply { setPadding(dp(20), 0, dp(12), 0) }
         val r = hbox().apply {
             background = interactiveBg(Color.TRANSPARENT, 12)
@@ -18241,13 +18743,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                     content.addView(sectionTitle(wg.name + " (" + watch.size + ")", "See All") {
                         renderFranchiseRow(fr, wg.name, null, watch) { renderFranchise(fr, onExit) }
                     })
-                    val row = hbox().apply { setPadding(dp(20), dp(4), dp(20), dp(10)) }
                     val cw = dp(if (tv) 260 else 210)
-                    for (h in watch) row.addView(webHitCard(h, cw, false, onBack = { renderFranchise(fr, onExit) }), lp(cw, WRAP) { marginEnd = dp(10) })
-                    content.addView(HorizontalScrollView(this).apply {
+                    val hsv = HorizontalScrollView(this).apply {
                         isHorizontalScrollBarEnabled = false
                         overScrollMode = View.OVER_SCROLL_NEVER
-                        addView(row)
+                        setPadding(dp(20), dp(4), dp(20), dp(10))
+                        clipToPadding = false
+                    }
+                    content.addView(cardRow(hsv, hbox(), watch.size, dp(10), { cw }) { i ->
+                        webHitCard(watch[i], cw, false, onBack = { renderFranchise(fr, onExit) })
                     }, lp(MATCH, WRAP))
                 }
                 if (content.childCount == 0) content.addView(emptyState(R.drawable.ic_cosmos, "Nothing found", fr.name))
@@ -18672,7 +19176,6 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Home row "SuperCartoons": the site's series folders, then its newest cartoons; "More" opens the Cartoons screen. */
     private fun buildSiteCartoonHomeRow(body: LinearLayout) {
-        if (!prefs.getBoolean(PREF_HOME_SUPERCARTOONS, true)) return
         val section = vbox()
         body.addView(section)
         fun fill(items: List<FreeSites.Item>) {
@@ -19135,8 +19638,12 @@ class CosmiStreamActivity : AppCompatActivity() {
      * YouTubeActivity for YouTube-hosted documentaries. [isCurrent] says whether the screen that asked is still shown;
      * [onExit] runs when the player closes.
      */
-    private fun playFreeSiteItem(docs: Boolean, item: FreeSites.Item, isCurrent: () -> Boolean, onExit: () -> Unit) {
+    private fun playFreeSiteItem(docs: Boolean, item: FreeSites.Item, isCurrent: () -> Boolean, show: ShowItem? = null,
+                                 onFailed: () -> Unit = {}, onExit: () -> Unit) {
         recordFreeSitePlay(docs, item)
+        // The title it plays for (the site's own card when there's no other): Continue watching and resume follow it.
+        val title = show ?: freeSiteShowItem(docs, item).also { freeSiteFor[it.id] = docs to item }
+        val memory = siteMemory(docs, item)
         toast(AppI18n.t("Preparing") + " “" + item.title + "”…")
         runOfficial {
             val r = runCatching { if (docs) FreeSites.resolveDocumentary(item.url) else FreeSites.resolveCartoon(item.url) }
@@ -19147,14 +19654,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val sub = listOfNotNull(site, item.subtitle?.takeIf { s -> s.isNotBlank() }).joinToString("  ·  ")
                     val ytId = p.youTubeId
                     if (ytId != null) {
-                        playYouTubeInPlayer(YouTube.watchUrl(ytId), item.title, site, null, onExit)
+                        playYouTubeInPlayer(YouTube.watchUrl(ytId), item.title, site, null, title, memory, onExit)
                     } else {
-                        openPlayer(item.title, sub, p.url, null, extras = p.extras, onExit = onExit)
+                        pendingSource = memory
+                        openPlayer(item.title, sub, p.url, title, extras = p.extras, onExit = onExit)
                     }
                 }.onFailure { e ->
                     // The site's player failed: the details screen lists the title's other sources.
                     Toast.makeText(this, AppI18n.t("Couldn't play") + " “" + item.title + "”: " + friendlyError(e) + "\n" +
                         AppI18n.t("Pick another source from Details & sources."), Toast.LENGTH_LONG).show()
+                    onFailed()
                 }
             }
         }
@@ -19430,10 +19939,10 @@ class CosmiStreamActivity : AppCompatActivity() {
      * yt-dlp) into the built-in player. [onFailed] runs (after a toast) when it can't be resolved.
      */
     private fun playWebVideo(title: String, subtitle: String, pageUrl: String, item: ShowItem?, isCurrent: () -> Boolean,
-                             onFailed: () -> Unit = {}, onExit: () -> Unit) {
+                             onFailed: () -> Unit = {}, memory: LastSource? = null, onExit: () -> Unit) {
         val yt = if (WebVideos.siteOf(pageUrl) == "YouTube") YouTube.videoIdOf(pageUrl) else null
         if (yt != null) {
-            playYouTubeInPlayer(YouTube.watchUrl(yt), title, subtitle, item?.poster, onExit)
+            playYouTubeInPlayer(YouTube.watchUrl(yt), title, subtitle, item?.poster, item, memory, onExit)
             return
         }
         toast(AppI18n.t("Preparing") + " “" + title + "”…")
@@ -19442,6 +19951,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || !isCurrent()) return@post
                 r.onSuccess { res ->
+                    pendingSource = memory
                     openPlayer(title, subtitle, res.url, item, extras = res.extras, onExit = onExit)
                 }.onFailure { e ->
                     if (YtDlp.isExplanation(e.message)) explain(e.message!!)
@@ -19453,9 +19963,13 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Plays a Theater performance and records it in the profile's Library ("THEATER" entries). */
-    private fun playTheaterHit(h: WebVideos.Hit, isCurrent: () -> Boolean, onBack: () -> Unit) {
+    private fun playTheaterHit(h: WebVideos.Hit, isCurrent: () -> Boolean, show: ShowItem? = null, onFailed: () -> Unit = {},
+                               onBack: () -> Unit) {
         FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(h))
-        playWebVideo(h.title, h.site + (h.channel?.let { " · $it" } ?: ""), h.url, null, isCurrent, onExit = onBack)
+        // The title it plays for: Continue watching and resume follow it.
+        val title = show ?: theaterShowItem(h).also { theaterFor[it.id] = h }
+        playWebVideo(h.title, h.site + (h.channel?.let { " · $it" } ?: ""), h.url, title, isCurrent, onFailed = onFailed,
+            memory = theaterMemory(h), onExit = onBack)
     }
 
     /** Details keys ("site:<upload url>") of Theater performances -> the upload (its "Play on <site>" row). */
@@ -19466,11 +19980,16 @@ class CosmiStreamActivity : AppCompatActivity() {
      * the thumbnail, the duration, the year in the title) whose sources start with the upload itself ("Original").
      */
     private fun openTheaterDetails(h: WebVideos.Hit, onBack: () -> Unit) {
-        val id = SITE_ID_PREFIX + h.url
-        theaterFor[id] = h
+        val show = theaterShowItem(h)
+        theaterFor[show.id] = h
+        freeSiteDetailsBack = show.id to onBack
+        openDetailsView(show)
+    }
+
+    private fun theaterShowItem(h: WebVideos.Hit): ShowItem {
         val year = Regex("""\b(19\d{2}|20\d{2})\b""").find(h.title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        val show = ShowItem(
-            id = id,
+        return ShowItem(
+            id = SITE_ID_PREFIX + h.url,
             title = WebVideos.cleanTitle(h.title),
             type = "Movie",
             year = year,
@@ -19483,8 +20002,6 @@ class CosmiStreamActivity : AppCompatActivity() {
             metaLoaded = true,
             typeKnown = true
         )
-        freeSiteDetailsBack = id to onBack
-        openDetailsView(show)
     }
 
     /** Long-press menu of a Theater card: Details & sources, Play on <site>, Add to / Remove from Library, Remove from history. */
@@ -19498,7 +20015,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         labels += AppI18n.t("Details & sources")
         actions.add { openTheaterDetails(h, onBack) }
         labels += AppI18n.t("Play on") + " " + h.site
-        actions.add { playTheaterHit(h, { screenTag == menuTag }, onBack) }
+        actions.add { playTheaterHit(h, { screenTag == menuTag }, onBack = onBack) }
         labels += AppI18n.t(if (saved) "Remove from Library" else "Add to Library")
         actions.add {
             FreeSitesLibrary.setSaved(prefs, key, FreeSitesLibrary.THEATER, WebVideos.toItem(h), !saved)
@@ -19529,7 +20046,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.setOnClickListener {
             val t = screenTag
             if (theater) openTheaterDetails(h, onBack)
-            else playWebVideo(h.title, h.site, h.url, null, { screenTag == t }, onExit = onBack)
+            // Its own "site:" card, so it shows in Continue watching and resumes from the same page.
+            else playWebVideo(h.title, h.site, h.url, theaterShowItem(h).copy(genre = h.site), { screenTag == t },
+                memory = theaterMemory(h), onExit = onBack)
         }
         if (theater) card.setOnLongClickListener { theaterMenu(h, onBack, onChanged); true }
         return card
@@ -19576,8 +20095,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    /** A horizontal row of [cards] [widthPx] wide ([homeInset]: the TV Home's start inset). */
-    private fun cardStrip(cards: List<View>, widthPx: Int, homeInset: Boolean): View {
+    /** A horizontal row of [count] cards [widthPx] wide, long ones built as they scroll ([homeInset]: the TV Home's start inset). */
+    private fun cardStrip(count: Int, widthPx: Int, homeInset: Boolean, build: (Int) -> View): View {
         val tv = isAndroidTv()
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -19591,10 +20110,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipToPadding = false
         }
         val gap = dp(if (tv) 18 else 12)
-        for (c in cards) row.addView(c, lp(widthPx, WRAP) { marginEnd = gap })
-        hsv.addView(row)
-        if (homeInset) clipAtTvRail(hsv)
-        return hsv
+        val strip = cardRow(hsv, row, count, gap, { widthPx }, build = build)
+        if (homeInset) clipAtTvRail(strip)
+        return strip
     }
 
     /**
@@ -19898,11 +20416,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val mixed = ArrayList<WebVideos.Hit>()
                         for (i in 0 until 4) for (l in bySite.values) if (i < l.size) mixed += l[i]
                         header()
-                        host.addView(cardStrip(mixed.map { webHitCard(it, w, theater = false, onBack = onBack) }, w, homeInset = false))
+                        host.addView(cardStrip(mixed.size, w, homeInset = false) { webHitCard(mixed[it], w, theater = false, onBack = onBack) })
                     } else {
                         for ((site, hits) in bySite) {
                             host.addView(text("$site  ·  ${hits.size}", 16f, textColor(), tfBold).apply { setPadding(dp(22), dp(16), dp(22), dp(8)) })
-                            host.addView(cardStrip(hits.map { webHitCard(it, w, theater = false, onBack = onBack) }, w, homeInset = false))
+                            host.addView(cardStrip(hits.size, w, homeInset = false) { webHitCard(hits[it], w, theater = false, onBack = onBack) })
                         }
                     }
                 }
@@ -20299,6 +20817,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         rootContainer.addView(root)
     }
 
+    /** The Live TV page on screen: what it does when a playlist or guide arrives. */
+    private var liveTvUpdate: Pair<View, () -> Unit>? = null
+
     private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
         val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
         val savedEpgUrl = prefs.getString("iptv_epg_url", "").orEmpty()
@@ -20308,9 +20829,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (showBack) renderLiveTv(onExit) else renderShell()
         }
         val refreshIfLive: () -> Unit = {
-            // The playlist or guide arriving redraws the page with focus and scroll where they were.
-            if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) goingBack(refresh)
+            // The playlist or guide arriving changes the rows of the page on screen; focus and scroll stay.
+            if (screenTag == "live" || (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV)) {
+                val shown = liveTvUpdate
+                if (shown != null && shown.first.isAttachedToWindow) shown.second() else goingBack(refresh)
+            }
         }
+        liveTvUpdate = null
 
         if (savedUrl == "local:m3u" && uploadedFile.isFile && playlistLoadedFrom != "local:m3u" && playlistStatus == null) {
             loadLocalM3u(prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U", refreshIfLive) { uploadedFile.readText(Charsets.UTF_8) }
@@ -20385,7 +20910,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(sourcesScroll)
 
         // View mode switcher (Channels vs TV Guide EPG) + Playlist & EPG setup button
-        val epgLabel = when {
+        fun epgLabel() = when {
             liveEpgStatus?.startsWith("Loading") == true -> "Loading EPG…"
             !liveEpgGuide.isEmpty -> "EPG (${liveEpgGuide.channelCount} ch)"
             else -> "Playlist & EPG"
@@ -20396,19 +20921,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (tv) { clipChildren = false; clipToPadding = false }
         }
         val listHost = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
-        val allChannels = (playlistChannels.ifEmpty { builtInChannels }).take(M3U_MAX_CHANNELS)
-        // Counted and sorted once per playlist, not on every visit.
-        val groupCounts = liveGroupCounts?.takeIf { it.first === playlistChannels }?.second ?: run {
-            val counts = HashMap<String, Int>()
-            for (ch in allChannels) {
-                val g = ch.group.ifBlank { "Live" }
-                counts[g] = (counts[g] ?: 0) + 1
-            }
-            val sorted = LinkedHashMap<String, Int>()
-            counts.entries.sortedBy { it.key.lowercase(Locale.ROOT) }.forEach { sorted[it.key] = it.value }
-            liveGroupCounts = playlistChannels to sorted
-            sorted
-        }
+        var shownPlaylist = playlistChannels
+        var allChannels = (playlistChannels.ifEmpty { builtInChannels }).take(M3U_MAX_CHANNELS)
+        // Counted once per playlist: by the thread that parsed it, here only for the built-in channels and the like.
+        fun countsNow() = liveGroupCounts?.takeIf { it.first === playlistChannels }?.second
+            ?: LiveGroups.count(allChannels.asSequence().map { it.group }).also { liveGroupCounts = playlistChannels to it }
+        var groupCounts = countsNow()
         if (liveGroupFilter != "All" && !groupCounts.containsKey(liveGroupFilter)) liveGroupFilter = "All"
 
         lateinit var renderList: () -> Unit
@@ -20430,7 +20948,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 rebuildModeChips()
                 renderList()
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
-            modeChipsHost.addView(filterChip(epgLabel, !liveEpgGuide.isEmpty) {
+            modeChipsHost.addView(filterChip(epgLabel(), !liveEpgGuide.isEmpty) {
                 openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             // Xtream Codes login in plain sight (it was only inside the playlist dialog).
@@ -20451,15 +20969,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(modeScroll)
 
         // Status line (M3U + EPG summary)
-        val statusParts = listOfNotNull(
-            playlistStatus?.takeIf { it.isNotBlank() },
-            liveEpgStatus?.takeIf { it.isNotBlank() }
-        )
-        if (statusParts.isNotEmpty()) {
-            body.addView(text(statusParts.joinToString("  ·  "), 12.5f, mutedColor(), tfRegular).apply {
-                setPadding(dp(22), dp(2), dp(22), dp(4))
-            })
+        val statusLine = text("", 12.5f, mutedColor(), tfRegular).apply { setPadding(dp(22), dp(2), dp(22), dp(4)) }
+        fun showStatus() {
+            val parts = listOfNotNull(
+                playlistStatus?.takeIf { it.isNotBlank() },
+                liveEpgStatus?.takeIf { it.isNotBlank() }
+            )
+            statusLine.text = AppI18n.t(parts.joinToString("  ·  "))
+            statusLine.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
         }
+        showStatus()
+        body.addView(statusLine)
 
         // Live search input (stays mounted so typing never loses focus)
         lateinit var searchList: () -> Unit
@@ -20477,7 +20997,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         })
 
         // Dynamic group filter chips
-        val groupNames = listOf("All") + groupCounts.keys.filter { it != "All" }
+        var groupNames = listOf("All") + groupCounts.keys.filter { it != "All" }
         // A chip at its place in [groupNames]; choosing one restyles only it and the one chosen before.
         fun addGroupChip(at: Int) {
             val g = groupNames[at]
@@ -20511,15 +21031,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             if (first < groupNames.size) groupChipsHost.post { more() }
         }
-        if (groupCounts.size > 1) {
-            val groupScroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                clipChildren = !tv
-                clipToPadding = false
-                addView(groupChipsHost)
-            }
-            body.addView(groupScroll)
+        val groupScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipChildren = !tv
+            clipToPadding = false
+            addView(groupChipsHost)
+            visibility = if (groupCounts.size > 1) View.VISIBLE else View.GONE
         }
+        body.addView(groupScroll)
 
         body.addView(listHost)
 
@@ -20537,7 +21056,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
 
-        fun showList(filtered: List<Channel>, nowMs: Long) {
+        // [through]: a channel whose card must exist at once (it takes focus back); [rowHeight]: what rows measured.
+        fun showList(filtered: List<Channel>, nowMs: Long, through: Int = -1, rowHeight: Int = 0) {
             listHost.removeAllViews()
             val q = liveSearchQuery.trim().lowercase(Locale.ROOT)
 
@@ -20596,13 +21116,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
                 listHost.addView(guideRows)
-                addRowsProgressively(guideRows, guideShown.size, dp(10)) { idx ->
+                addRowsProgressively(guideRows, guideShown.size, dp(10), rowHeight,
+                    if (through < guideShown.size) through else -1) { idx ->
                     val ch = guideShown[idx]
+                    val key = liveChannelKey(ch)
                     val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 6)
                     val card = vbox().apply {
                         background = rounded(surfaceColor(), 14, outlineColor(), 1)
                         setPadding(dp(14), dp(12), dp(14), dp(12))
                     }
+                    card.tag = FocusKey("live:$key")
                     val header = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
                     val logoUrl = ch.logo ?: liveEpgGuide.iconFor(ch.tvgId, ch.tvgName, ch.name)
                     header.addView(buildChannelLogoView(logoUrl, 36), lp(dp(36), dp(36)) { marginEnd = dp(10) })
@@ -20615,6 +21138,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     header.addView(text("WATCH", 11f, onAccentColor(), tfBold).apply {
                         background = interactiveBg(accentColor(), 8)
                         setPadding(dp(12), dp(6), dp(12), dp(6))
+                        tag = FocusKey("live:w:$key")
                         clickable(this) { playLiveChannel(idx) }
                         applyTvFocusScale(this, 1.05f)
                     }, lp(WRAP, WRAP) { marginStart = dp(8) })
@@ -20653,6 +21177,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 if (airing) {
                                     addView(buildEpgProgressBar(p.progressPercent(nowMs)), lp(MATCH, dp(4)) { topMargin = dp(6) })
                                 }
+                                tag = FocusKey("live:p${p.startMs}:$key")
                                 clickable(this) { openChannelEpgDialog(ch, nowMs, { u, t -> playCatchup(ch, u, t) }) { playLiveChannel(idx) } }
                             }
                             strip.addView(slot, lp(dp(186), WRAP) { marginEnd = dp(8) })
@@ -20673,6 +21198,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         gravity = Gravity.CENTER_VERTICAL
                         background = interactiveBg(surfaceColor(), 14, outlineColor())
                         setPadding(dp(12), dp(12), dp(12), dp(12))
+                        tag = FocusKey("live:${liveChannelKey(ch)}")
                         clickable(this) { playLiveChannel(idx) }
                         applyTvFocusScale(this, 1.02f)
                     }
@@ -20715,6 +21241,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val epgBtn = text("EPG", 11f, textColor(), tfBold).apply {
                             background = interactiveBg(withAlpha(textColor(), 20), 8, outlineColor())
                             setPadding(dp(8), dp(6), dp(8), dp(6))
+                            tag = FocusKey("live:e:${liveChannelKey(ch)}")
                             clickable(this) { openChannelEpgDialog(ch, nowMs, { u, t -> playCatchup(ch, u, t) }) { playLiveChannel(idx) } }
                         }
                         card.addView(epgBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
@@ -20730,7 +21257,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         setPadding(dp(20), dp(4), dp(20), dp(4))
                     }
                     val rowCount = (shown.size + 1) / 2
-                    addRowsProgressively(grid, rowCount, dp(10)) { r ->
+                    addRowsProgressively(grid, rowCount, dp(10), rowHeight,
+                        if (through >= 0 && through < shown.size) through / 2 else -1) { r ->
                         val row = hbox().apply {
                             gravity = Gravity.CENTER_VERTICAL
                             clipChildren = false
@@ -20753,7 +21281,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         clipToPadding = false
                         setPadding(dp(20), 0, dp(20), 0)
                     }
-                    addRowsProgressively(rows, shown.size, dp(8)) { buildChannelCard(it) }
+                    addRowsProgressively(rows, shown.size, dp(8), rowHeight,
+                        if (through < shown.size) through else -1) { buildChannelCard(it) }
                     listHost.addView(rows)
                 }
             }
@@ -20784,7 +21313,81 @@ class CosmiStreamActivity : AppCompatActivity() {
         rebuildModeChips()
         rebuildGroupChips()
         renderList()
+
+        var shownGuide = liveEpgGuide
+        /** The channel list again, the focused channel keeping focus and the page its place. */
+        fun refreshList() {
+            val focused = listHost.findFocus()
+            val focusKey = (focused?.tag as? FocusKey)?.key
+            // The channel's part of the key: "live:<channel>", "live:w:<channel>", "live:p<start>:<channel>".
+            val channel = focusKey?.removePrefix("live:")?.let { k -> if (k.startsWith("w:") || k.startsWith("e:") || k.startsWith("p")) k.substringAfter(':') else k }
+            val nowMs = System.currentTimeMillis()
+            val found = matching(liveSearchQuery, liveGroupFilter, liveEpgGuide, nowMs)
+            val at = if (channel == null) -1 else found.indexOfFirst { liveChannelKey(it) == channel }
+            // The list's rows: the first view in it with several children, and how tall they were.
+            val oldRows = listHost.getChildAt(0) as? LinearLayout
+            val rowHeight = oldRows?.getChildAt(0)?.height ?: 0
+            var through = at
+            // A phone builds rows over several frames: as many as were there at once, or the page would jump up.
+            if (!tv && oldRows != null) through = maxOf(at, minOf(found.size, oldRows.childCount) - 1)
+            val scroller = generateSequence(listHost.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
+            val scrollY = scroller?.scrollY ?: 0
+            // The list holds focus while its cards are swapped, so it doesn't jump to the rail.
+            if (focused != null) {
+                listHost.isFocusable = true
+                listHost.requestFocus()
+            }
+            showList(found, nowMs, through, rowHeight)
+            val input = userInputSerial
+            listHost.post {
+                scroller?.scrollTo(0, scrollY)
+                if (focused != null && userInputSerial == input && focusKey != null) {
+                    val all = viewsOf(listHost, View::class.java)
+                    val target = all.firstOrNull { (it.tag as? FocusKey)?.key == focusKey && it.isFocusable }
+                        ?: all.firstOrNull { (it.tag as? FocusKey)?.key == "live:$channel" }
+                            ?.let { card -> if (card.isFocusable) card else viewsOf(card, View::class.java).firstOrNull { it.isFocusable } }
+                        ?: all.firstOrNull { it !== listHost && it.isFocusable }
+                    target?.requestFocus()
+                }
+                listHost.isFocusable = false
+            }
+        }
+        liveTvUpdate = listHost to update@{
+            val playlistChanged = playlistChannels !== shownPlaylist
+            val guideChanged = liveEpgGuide !== shownGuide
+            shownPlaylist = playlistChannels
+            shownGuide = liveEpgGuide
+            showStatus()
+            val modeFocus = (0 until modeChipsHost.childCount).firstOrNull { modeChipsHost.getChildAt(it).hasFocus() }
+            if (playlistChanged) {
+                allChannels = (playlistChannels.ifEmpty { builtInChannels }).take(M3U_MAX_CHANNELS)
+                val counts = countsNow()
+                if (counts != groupCounts) {
+                    groupCounts = counts
+                    if (liveGroupFilter != "All" && liveGroupFilter !in counts) liveGroupFilter = "All"
+                    val chip = (0 until groupChipsHost.childCount).firstOrNull { groupChipsHost.getChildAt(it).hasFocus() }
+                    val name = chip?.let { groupNames.getOrNull(it) }
+                    val x = groupScroll.scrollX
+                    groupNames = listOf("All") + counts.keys.filter { it != "All" }
+                    if (chip != null) modeScroll.requestFocus()
+                    rebuildGroupChips()
+                    groupScroll.visibility = if (counts.size > 1) View.VISIBLE else View.GONE
+                    groupScroll.post {
+                        groupScroll.scrollTo(x, 0)
+                        if (name != null) {
+                            val at = groupNames.indexOf(name).coerceAtLeast(0)
+                            groupChipsHost.getChildAt(at.coerceAtMost(groupChipsHost.childCount - 1))?.requestFocus()
+                        }
+                    }
+                }
+            }
+            rebuildModeChips()
+            modeFocus?.let { i -> modeChipsHost.post { modeChipsHost.getChildAt(i)?.requestFocus() } }
+            if (playlistChanged || guideChanged) refreshList()
+        }
     }
+
+    private fun liveChannelKey(ch: Channel): String = "${ch.name}|${ch.url}"
 
     private fun buildChannelLogoView(logoUrl: String?, sizeDp: Int): View {
         val box = FrameLayout(this).apply {
@@ -21268,9 +21871,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val text = read()
                 text to parseM3u(text)
             }
+            val counts = result.getOrNull()?.second?.let { list -> LiveGroups.count(list.asSequence().map { it.group }) }
             mainHandler.post {
                 if (isDestroyed || serial != playlistLoadSerial) return@post
                 playlistLoadedFrom = "local:m3u"
+                result.getOrNull()?.second?.let { list -> counts?.let { liveGroupCounts = list to it } }
                 result.onSuccess { (text, parsed) ->
                     playlistChannels = parsed
                     playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels from $name"
@@ -21463,11 +22068,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         j.active -> { j.cancel(); fill() }
                         u != null -> {
                             dialog?.dismiss()
-                            openPlayer(j.title, AppI18n.t("Recording"), u, null) { renderShell() }
+                            openLocalMedia(Uri.parse(u), false) { renderShell() }
                         }
                         f != null && f.exists() -> {
                             dialog?.dismiss()
-                            openPlayer(j.title, AppI18n.t("Recording"), android.net.Uri.fromFile(f).toString(), null) { renderShell() }
+                            openLocalMedia(Uri.fromFile(f), false) { renderShell() }
                         }
                     }
                 }
@@ -21492,7 +22097,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 clickable(row) {
                     dialog?.dismiss()
-                    openPlayer(title, AppI18n.t("Recording"), r.uri, null) { renderShell() }
+                    openLocalMedia(Uri.parse(r.uri), false) { renderShell() }
                 }
                 col.addView(row, lp(MATCH, WRAP) { bottomMargin = dp(6) })
             }
@@ -21641,7 +22246,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.getOrNull()
             val keptChannels = kept?.let { runCatching { parseM3u(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
             if (kept != null && keptChannels != null) {
-                mainHandler.post { showPlaylist(url, serial, Result.success(kept to keptChannels), onDone) }
+                val counts = LiveGroups.count(keptChannels.asSequence().map { it.group })
+                mainHandler.post {
+                    liveGroupCounts = keptChannels to counts
+                    showPlaylist(url, serial, Result.success(kept to keptChannels), onDone)
+                }
             }
             val fetched = runCatching { fetchPlaylistText(url) }
             val text = fetched.getOrNull()
@@ -21657,7 +22266,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // A failed or empty download keeps the copy on screen.
             if (result != null && (usable || keptChannels == null)) {
-                mainHandler.post { showPlaylist(url, serial, result, onDone) }
+                val parsed = result.getOrNull()?.second
+                val counts = parsed?.let { list -> LiveGroups.count(list.asSequence().map { it.group }) }
+                mainHandler.post {
+                    if (parsed != null && counts != null) liveGroupCounts = parsed to counts
+                    showPlaylist(url, serial, result, onDone)
+                }
             }
         }
     }
@@ -21940,7 +22554,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         /** Starts the row; Kodi rows call [onFailed] when resolving fails before a player opens. */
         val play: (onFailed: () -> Unit) -> Unit,
         /** What the player's Sources sheet calls it. */
-        val label: String = ""
+        val label: String = "",
+        /** What finds this row again later (LastSources.kt); add-on stream rows give theirs as they start. */
+        val memory: LastSource? = null
     )
     /** Rows of the current source list, the episode they are for ([fallbackKeyOf]), and what already failed for it. */
     private var fallbackStreams: MutableList<FallbackStream> = ArrayList()
@@ -21984,17 +22600,21 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** What the next [openPlayer] remembers as the source last used (consumed by it). */
     private var pendingSource: LastSource? = null
+    /** Run once the player started from this list row ([first]: its name) has the media open. */
+    private var pendingStart: Pair<String, (String) -> Unit>? = null
     private var resumeSerial = 0
     /** The open player's (video or Jellyfin audio) media controls; released with it. */
     private var videoSession: VideoMediaSession? = null
 
     /** Plays one add-on stream of any kind. [item] is the title, or the episode with its epCode set. Main thread. */
-    private fun playAddonStream(st: AddonStream, item: ShowItem, subtitle: String, onExit: () -> Unit) {
+    private fun addonMemory(st: AddonStream): LastSource =
+        LastSource.ofAddon(st.addon, st.name, st.title, st.infoHash, st.fileIdx, st.hints)
+
+    /** [memory] is what is kept for the title; without [remember] nothing is (an extra, not the title). */
+    private fun playAddonStream(st: AddonStream, item: ShowItem, subtitle: String, remember: Boolean = true,
+                                memory: LastSource? = null, onExit: () -> Unit) {
         val hints = st.hints
-        val source = LastSource(
-            key = st.infoHash ?: st.url ?: hints.ytId ?: hints.externalUrl.orEmpty(), provider = st.addon, addon = st.addon,
-            name = st.name, title = st.title, url = st.url, infoHash = st.infoHash, fileIdx = st.fileIdx, trackers = st.trackers,
-            hints = hints)
+        val source = if (remember) memory ?: addonMemory(st) else null
         val ytId = hints.ytId
         val external = hints.externalUrl
         when {
@@ -22014,7 +22634,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** A `ytId` stream: the built-in YouTube extraction in the main player, progress kept for the title / episode. */
-    private fun playAddonYouTube(ytId: String, source: LastSource, item: ShowItem, subtitle: String, onExit: () -> Unit) {
+    private fun playAddonYouTube(ytId: String, source: LastSource?, item: ShowItem, subtitle: String, onExit: () -> Unit) {
         val url = "https://www.youtube.com/watch?v=$ytId"
         val screen = screenTag
         val player = mpvPlayer
@@ -22083,45 +22703,51 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private fun resumeLastSource(item: ShowItem, onExit: () -> Unit): Boolean {
         val last = lastSourceFor(item) ?: return false
-        val addon = last.addon ?: return false
-        val stored = AddonStream(addon, last.name, last.title, last.url, last.infoHash, last.fileIdx, last.trackers, last.hints)
-        val playItem = withNextEpisode(item, parseEp(item.epCode))
+        val addon = last.addon ?: return resumeRemembered(item, last, onExit)
+        val sel = parseEp(item.epCode)
+        val playItem = withNextEpisode(item, sel)
         val subtitle = listOfNotNull(shortEp(item.epCode), last.provider).joinToString(" · ")
-        fun start(st: AddonStream) {
-            pendingStreamText = "${st.name} ${st.title}"
-            playAddonStream(st, playItem, subtitle, onExit)
-        }
-        if (stored.url == null) {
-            start(stored)
+        // A torrent is named by its hash and a video by its id: nothing to ask.
+        if (last.infoHash != null || last.ytId != null) {
+            val st = AddonStream(addon, "", item.title, null, last.infoHash, last.fileIdx, emptyList(),
+                StreamHints(ytId = last.ytId))
+            pendingStreamText = "${last.traits.label} ${last.traits.matchedTitle}"
+            playAddonStream(st, playItem, subtitle, memory = last, onExit = onExit)
             return true
         }
         val serial = ++resumeSerial
         val screen = screenTag
         toast(AppI18n.t("Opening…"))
-        findStream(item, last) { fresh ->
-            if (!isDestroyed && serial == resumeSerial && screenTag == screen) start(fresh ?: stored)
+        findStream(item, last, nextEpisode = false) { fresh ->
+            if (isDestroyed || serial != resumeSerial || screenTag != screen) return@findStream
+            if (fresh == null) {
+                // The list, with what was watched marked "Last used".
+                toast(AppI18n.t("Pick a source for") + " " + (shortEp(item.epCode) ?: item.title))
+                openDetailsView(item, sel)
+            } else {
+                pendingStreamText = "${fresh.name} ${fresh.title}"
+                playAddonStream(fresh, playItem, subtitle, onExit = onExit)
+            }
         }
         return true
     }
 
     /** Asks the add-ons for [item]'s streams and picks the one that continues [previous]; null when none does. */
-    private fun findStream(item: ShowItem, previous: LastSource, onFound: (AddonStream?) -> Unit) {
+    private fun findStream(item: ShowItem, previous: LastSource, nextEpisode: Boolean, onFound: (AddonStream?) -> Unit) {
         val ep = parseEp(item.epCode)
         val videoId = if (item.isSeries && ep != null) streamVideoId(item, ep.first, ep.second) else item.id
         var done = false
-        fun offer(list: List<AddonStream>): Boolean {
+        fun offer(list: List<AddonStream>, complete: Boolean): Boolean {
             if (done) return true
-            val pick = list.firstOrNull {
-                it.addon == previous.addon && (if (it.infoHash != null) it.infoHash == previous.infoHash && it.fileIdx == previous.fileIdx
-                    else it.url != null && it.url == previous.url)
-            } ?: NextStreamPicker.pick(list, previous.addon.orEmpty(), previous.hints.bingeGroup, previous.name,
-                { it.addon }, { it.hints.bingeGroup }, { it.name }) ?: return false
+            val pick = SourceMatch.pickAddon(previous, list, nextEpisode, ::addonMemory) ?: return false
+            // Another add-on's stream of the same group only once the own add-on had its say.
+            if (!complete && pick.addon != previous.addon) return false
             done = true
             onFound(pick)
             return true
         }
-        fetchAddonStreams(item.stremioType, videoId, onAddonBatch = { offer(it) }) { all, _ ->
-            if (!offer(all)) {
+        fetchAddonStreams(item.stremioType, videoId, onAddonBatch = { offer(it, false) }) { all, _ ->
+            if (!offer(all, true)) {
                 done = true
                 onFound(null)
             }
@@ -22141,14 +22767,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             toast(AppI18n.t("Pick a source for") + " " + label)
             openDetailsView(next, sel)
         }
-        if (previous?.addon == null) {
+        if (previous?.addon == null && (previous == null || !rememberedAvailable(previous, next))) {
             pickFromList()
             return
         }
         toast(AppI18n.t("Starting…") + " " + label)
         val player = mpvPlayer
         val serial = ++resumeSerial
-        findStream(next, previous) { fresh ->
+        if (previous.addon == null) {
+            playRemembered(previous, next, nextEpisode = true,
+                stillWanted = { !isDestroyed && serial == resumeSerial && mpvPlayer === player },
+                onExit = { openDetailsView(next, sel) }, fail = ::pickFromList)
+            return
+        }
+        findStream(next, previous, nextEpisode = true) { fresh ->
             if (isDestroyed || serial != resumeSerial || mpvPlayer !== player) return@findStream
             if (fresh == null) {
                 pickFromList()
@@ -22159,6 +22791,290 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+    // endregion
+
+    // region plugin, torrent-search and web sources: remembered by what they are, asked again when played
+
+    private fun csMemory(plugin: app.cosmistream.android.cs.CsRepos.Plugin, l: app.cosmistream.android.cs.CsEngine.Link,
+                         torrent: AddonStream?, only: Boolean): LastSource = LastSource(
+        provider = plugin.name, kind = LastSource.CS, providerId = plugin.internalName,
+        infoHash = torrent?.infoHash, fileIdx = torrent?.fileIdx,
+        traits = SourceTraits(label = l.name, quality = l.qualityLabel(), source = l.source.orEmpty(), type = l.type.orEmpty(),
+            languages = StreamLanguages.ofRow(plugin.name, l.name, l.source).toList(), matchedTitle = l.matchedTitle.orEmpty(),
+            infoHash = torrent?.infoHash.orEmpty(), only = only))
+
+    private fun kodiMemory(addonId: String, addonName: String, ds: KodiRuntime.DiscoveredStream, only: Boolean): LastSource = LastSource(
+        provider = addonName, kind = LastSource.KODI, providerId = addonId,
+        traits = SourceTraits(
+            // A direct link is signed or expiring as often as not: only the add-on's own addresses are kept.
+            identity = if (ds.item.isDirectStream) "" else SourceMatch.stableIdentity(ds.item.url),
+            label = ds.title, quality = SourceMatch.qualityOf(ds.title, ds.item.label2, ds.details),
+            languages = StreamLanguages.ofRow(addonName, ds.title, ds.details).toList(), only = only))
+
+    private fun torrentMemory(st: AddonStream, only: Boolean): LastSource {
+        val release = st.title.substringBefore('\n')
+        return LastSource(provider = st.addon, kind = LastSource.TORRENT, providerId = st.addon,
+            infoHash = st.infoHash, fileIdx = st.fileIdx,
+            traits = SourceTraits(label = release, quality = SourceMatch.qualityOf(release), source = st.addon,
+                languages = StreamLanguages.ofRow(st.addon, release).toList(), infoHash = st.infoHash.orEmpty(), only = only))
+    }
+
+    private fun webMemory(h: WebVideos.Hit, only: Boolean): LastSource = LastSource(
+        provider = h.site, kind = LastSource.WEB, providerId = h.site, ref = SourceMatch.pageRef(h.site, h.url),
+        traits = SourceTraits(label = SourceMatch.normalised(h.title), source = h.channel.orEmpty(),
+            languages = StreamLanguages.ofRow(h.site, h.title, h.channel).toList(), only = only))
+
+    private fun theaterMemory(h: WebVideos.Hit): LastSource = LastSource(
+        provider = h.site, kind = LastSource.THEATER, providerId = h.site, ref = SourceMatch.pageRef(h.site, h.url),
+        traits = SourceTraits(label = SourceMatch.normalised(h.title), source = h.channel.orEmpty()))
+
+    private fun siteMemory(docs: Boolean, item: FreeSites.Item): LastSource {
+        val id = if (docs) "docs" else "cartoons"
+        return LastSource(provider = if (docs) "IHavenoTV" else "SuperCartoons", kind = LastSource.SITE, providerId = id,
+            ref = SourceMatch.pageRef(id, item.url), traits = SourceTraits(label = SourceMatch.normalised(item.title)))
+    }
+
+    private fun officialMemory(v: YtItem): LastSource = LastSource(
+        provider = "YouTube", kind = LastSource.OFFICIAL, providerId = "YouTube", ytId = YouTube.videoIdOf(v.url),
+        traits = SourceTraits(label = SourceMatch.normalised(v.title), source = v.uploader))
+
+    /** After a restart the site / Theater row a title was watched from is put back into its list, from what is kept. */
+    private fun restoreSiteRow(siteKey: String, item: ShowItem, last: LastSource?) {
+        if (last == null) return
+        val url = SourceMatch.sitePage(last.providerId, last.ref) ?: return
+        if (last.kind == LastSource.SITE && siteKey !in freeSiteFor) {
+            freeSiteFor[siteKey] = (last.providerId == "docs") to
+                FreeSites.Item(url, item.title, null, item.poster, null, null, null, null, false)
+        } else if (last.kind == LastSource.THEATER && item.id !in theaterFor) {
+            theaterFor[item.id] = WebVideos.Hit(last.providerId, url, item.title, null, item.poster, null)
+        }
+    }
+
+    /** Whether the list's row [memory] is the one [last] played. */
+    private fun isLastUsed(last: LastSource?, memory: LastSource): Boolean {
+        if (last == null) return false
+        if (memory.addon != null) return SourceMatch.sameAddonChoice(last, memory)
+        if (last.kind != memory.kind || last.providerId != memory.providerId) return false
+        if (memory.kind == LastSource.OFFICIAL) return last.ytId == memory.ytId
+        if (last.ref.isNotEmpty()) return last.ref == memory.ref
+        val a = last.traits
+        val b = memory.traits
+        if (a.infoHash.isNotEmpty()) return a.infoHash.equals(b.infoHash, ignoreCase = true)
+        return a.identity == b.identity && SourceMatch.labelKey(a.label) == SourceMatch.labelKey(b.label) &&
+            a.quality == b.quality && a.source == b.source
+    }
+
+    private fun csPluginFor(id: String, isSeries: Boolean): app.cosmistream.android.cs.CsRepos.Plugin? =
+        app.cosmistream.android.cs.CsRepos.loadInstalled(this)
+            .firstOrNull { it.internalName == id && it.isInstalled() && it.serves(isSeries) }
+
+    private fun kodiAddonFor(id: String): KodiZipAddon? =
+        KodiZipAddons.loadInstalled(this).firstOrNull { it.id == id && it.enabled && it.isVideoPlugin }
+
+    /** Whether the provider [last] came from is still there to be asked. */
+    private fun rememberedAvailable(last: LastSource, item: ShowItem): Boolean = when (last.kind) {
+        LastSource.CS -> csPluginFor(last.providerId, item.isSeries) != null
+        LastSource.KODI -> kodiAddonFor(last.providerId) != null
+        LastSource.TORRENT, LastSource.WEB, LastSource.SITE, LastSource.THEATER, LastSource.OFFICIAL -> true
+        else -> false
+    }
+
+    /** [resumeLastSource] for these rows: false when the list should show at once (nothing to ask any more). */
+    private fun resumeRemembered(item: ShowItem, last: LastSource, onExit: () -> Unit): Boolean {
+        if (!rememberedAvailable(last, item)) return false
+        val sel = parseEp(item.epCode)
+        val playItem = withNextEpisode(item, sel)
+        val screen = screenTag
+        val serial = ++resumeSerial
+        toast(AppI18n.t("Opening…"))
+        playRemembered(last, playItem, nextEpisode = false,
+            stillWanted = { !isDestroyed && serial == resumeSerial && screenTag == screen }, onExit = onExit) {
+            toast(AppI18n.t("Pick a source for") + " " + (shortEp(item.epCode) ?: item.title))
+            openDetailsView(item, sel)
+        }
+        return true
+    }
+
+    /**
+     * Asks [previous]'s provider again (through its usual isolated path) and plays the same choice for [item]'s
+     * episode; [fail] when nothing matches or the provider can't answer. [stillWanted] is checked before anything opens.
+     */
+    private fun playRemembered(previous: LastSource, item: ShowItem, nextEpisode: Boolean, stillWanted: () -> Boolean,
+                               onExit: () -> Unit, fail: () -> Unit) {
+        val sel = parseEp(item.epCode).takeIf { item.isSeries }
+        val subtitle = listOfNotNull(shortEp(item.epCode), previous.provider).joinToString(" · ")
+        val year = if (item.year > 0) item.year.toString() else ""
+        val context = applicationContext
+        fun <T> ask(work: () -> T, then: (T) -> Unit) {
+            val sent = runCatching {
+                pluginSearchExecutor.submit {
+                    val result = runCatching(work)
+                    mainHandler.post {
+                        if (!stillWanted()) return@post
+                        result.onSuccess(then).onFailure { e ->
+                            Log.w("CosmiStream", "Asking ${previous.provider} again: ${LogRedact.text(e.message)}")
+                            fail()
+                        }
+                    }
+                }
+            }
+            if (sent.isFailure) fail()
+        }
+        fun stored() = AddonStream(previous.provider, previous.provider, item.title, null, previous.infoHash, previous.fileIdx,
+            emptyList())
+        fun playTorrent(st: AddonStream, memory: LastSource) {
+            pendingStreamText = "${st.name} ${st.title}"
+            confirmTorrentNotice {
+                pendingSource = memory
+                openPlayer(item.title, subtitle, null, item, torrent = st, onExit = onExit)
+            }
+        }
+        // The same episode's torrent is named by its hash: nothing to ask.
+        if (!nextEpisode && previous.infoHash != null) {
+            playTorrent(stored(), previous)
+            return
+        }
+        when (previous.kind) {
+            LastSource.CS -> {
+                val plugin = csPluginFor(previous.providerId, item.isSeries) ?: return fail()
+                ask({
+                    val links = app.cosmistream.android.cs.CsEngine.findLinks(context, plugin, listOf(item.title), year, item.isSeries,
+                        sel?.first, sel?.second)
+                    val rows = links.mapNotNull { l ->
+                        if (!l.isTorrent) return@mapNotNull l to null
+                        val info = app.cosmistream.android.cs.CsEngine.torrentInfo(l) ?: return@mapNotNull null
+                        l to AddonStream(plugin.name, l.name, l.matchedTitle ?: item.title, null, info[0], null, info.drop(1))
+                    }
+                    SourceMatch.pick(previous.traits, rows.map { it to csMemory(plugin, it.first, it.second, rows.size == 1) },
+                        nextEpisode) { it.second.traits }
+                }) { found ->
+                    if (found == null) return@ask fail()
+                    val (row, memory) = found
+                    val (link, torrent) = row
+                    pendingStreamText = "${link.name} ${link.source.orEmpty()}"
+                    playCsLink(link, torrent, memory, item.title, subtitle, item, onExit)
+                }
+            }
+            LastSource.KODI -> {
+                val addon = kodiAddonFor(previous.providerId) ?: return fail()
+                if (previous.ref == LastSource.BROWSED) {
+                    // Browsed to inside the add-on: run its folder again and take the same name.
+                    val folder = previous.traits.identity
+                    val name = previous.traits.label
+                    fun browse() = openKodiPluginBrowser(addon, folder, name) { renderShell() }
+                    if (nextEpisode || folder.isEmpty()) return browse()
+                    ask({
+                        KodiRuntime.ensureExtracted(context, addon) {}
+                        val res = KodiRuntime.runPlugin(context, addon.id, folder, null, null)
+                        res.resolved?.takeIf { it.url.isNotBlank() }?.let { KodiRuntime.toStreamTarget(it, name) }
+                            ?: res.items.firstOrNull { !it.folder && SourceMatch.noAddress(it.label) == name }
+                                ?.let { KodiRuntime.resolveToPlayable(context, addon.id, addon.name, it) { _, _ -> null } }
+                    }) { target ->
+                        if (target == null) return@ask browse()
+                        playKodiBrowsed(addon, folder, name, item.poster, target, onExit)
+                    }
+                    return
+                }
+                ask({
+                    val found = KodiRuntime.searchStreamsForTitle(context, addon, item.title, year, item.isSeries, sel?.first, sel?.second)
+                    SourceMatch.pick(previous.traits, found.map { it to kodiMemory(addon.id, addon.name, it, found.size == 1) },
+                        nextEpisode) { it.second.traits }
+                }) { found ->
+                    if (found == null) return@ask fail()
+                    val (stream, memory) = found
+                    resolveAndPlayKodiItem(addon.id, addon.name, stream.item, item.title, subtitle, item,
+                        onFailed = { if (stillWanted()) fail() }, memory = memory.copy(picks = previous.picks), onExit = onExit)
+                }
+            }
+            LastSource.TORRENT -> ask({
+                val found = TorrentSearch.search(TorrentSearch.queryFor(item.title, item.year, sel?.first, sel?.second)) { url, max ->
+                    httpGet(url, max)
+                }.map { AddonStream(it.source, it.source, it.title + (it.size?.let { s -> "\n💾 $s" } ?: ""), null, it.hash, null, it.trackers) }
+                SourceMatch.pick(previous.traits,
+                    found.map { st -> st to torrentMemory(st, found.count { it.addon == st.addon } == 1) }
+                        .filter { it.first.addon == previous.providerId },
+                    nextEpisode) { it.second.traits }
+            }) { found ->
+                if (found == null) return@ask fail()
+                playTorrent(found.first, found.second)
+            }
+            LastSource.WEB -> {
+                fun play(url: String, memory: LastSource) =
+                    playWebVideo(item.title, subtitle, url, item, isCurrent = stillWanted, onFailed = fail, memory = memory, onExit = onExit)
+                if (!nextEpisode) {
+                    play(SourceMatch.sitePage(previous.providerId, previous.ref) ?: return fail(), previous)
+                    return
+                }
+                val episodeTitle = item.epTitle
+                ask({
+                    val known = if (item.hasImdbId && sel != null) Franchises.knownUploads(item.id, sel.first, sel.second) else emptyList()
+                    val found = (known + WebVideos.sourcesFor(item.title, item.year, item.duration, episodeTitle, sel != null))
+                        .distinctBy { it.url }.filter { it.site == previous.providerId }
+                    SourceMatch.pick(previous.traits, found.map { it to webMemory(it, found.size == 1) }, nextEpisode) { it.second.traits }
+                }) { found ->
+                    if (found == null) return@ask fail()
+                    play(found.first.url, found.second)
+                }
+            }
+            LastSource.SITE -> {
+                val docs = previous.providerId == "docs"
+                fun play(fi: FreeSites.Item) =
+                    playFreeSiteItem(docs, fi, isCurrent = stillWanted, show = item, onFailed = fail, onExit = onExit)
+                if (!nextEpisode) {
+                    val url = SourceMatch.sitePage(previous.providerId, previous.ref) ?: return fail()
+                    play(FreeSites.Item(url, item.title, null, item.poster, null, null, null, null, false))
+                    return
+                }
+                ask({
+                    if (docs) FreeSites.documentaryOnSite(item.title, item.epTitle ?: item.title, sel?.first ?: 0, sel?.second ?: 0)
+                    else FreeSites.cartoonOnSite(item.epTitle ?: item.title)
+                }) { found -> play(found.firstOrNull() ?: return@ask fail()) }
+            }
+            // A single performance: there is no next one.
+            LastSource.THEATER -> {
+                val url = SourceMatch.sitePage(previous.providerId, previous.ref)
+                if (nextEpisode || url == null) return fail()
+                playTheaterHit(WebVideos.Hit(previous.providerId, url, item.title, previous.traits.source.ifBlank { null },
+                    item.poster, null), stillWanted, show = item, onFailed = fail, onBack = onExit)
+            }
+            LastSource.OFFICIAL -> {
+                fun play(v: YtItem) = playOfficialYouTube(v, item.title, subtitle, item, onExit, onFailed = fail)
+                if (!nextEpisode) {
+                    val id = previous.ytId ?: return fail()
+                    play(YtItem(YtItem.Kind.VIDEO, YouTube.watchUrl(id), item.title, previous.traits.source,
+                        thumbnail = item.poster))
+                    return
+                }
+                val episodes = item.videos.map { it.season to it.episode }
+                ask({ officialUploads(item, sel, episodes) }) { found ->
+                    play(found.firstOrNull { it.item.uploader == previous.traits.source }?.item ?: return@ask fail())
+                }
+            }
+            else -> fail()
+        }
+    }
+
+    /** Plays a CloudStream link ([torrent] is set for a torrent one): its row, and resuming it. */
+    private fun playCsLink(l: app.cosmistream.android.cs.CsEngine.Link, torrent: AddonStream?, memory: LastSource, title: String,
+                           subtitle: String, item: ShowItem, onExit: () -> Unit) {
+        if (torrent != null) {
+            confirmTorrentNotice {
+                pendingSource = memory
+                openPlayer(title, subtitle, null, item, torrent = torrent, onExit = onExit)
+            }
+            return
+        }
+        val extras = StreamExtras(
+            userAgent = l.userAgent(),
+            referrer = l.effectiveReferer(),
+            subtitles = l.subtitles.mapIndexed { i, s ->
+                MpvPlayer.ExternalSub(s.url, s.lang ?: "Subtitle", s.lang, key = 9100 + i)
+            },
+            headers = l.extraHeaderLines()
+        )
+        pendingSource = memory
+        openPlayer(title, subtitle, l.url, item, extras = extras, onExit = onExit)
     }
     // endregion
 
@@ -22334,11 +23250,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         val fallbackKey = pendingStreamKey?.takeIf { item != null && jellyfin == null && fallbackFor == fallbackKeyOf(item) }
         pendingStreamKey = null
         // The source this title / episode is played from, remembered once it plays (LastSources.kt).
-        val playingSource = pendingSource ?: fallbackKey?.let { k ->
-            fallbackStreams.firstOrNull { it.key == k }?.let { LastSource(key = k, provider = it.provider) }
-        }
+        val playingSource = pendingSource ?: fallbackKey?.let { k -> fallbackStreams.firstOrNull { it.key == k }?.memory }
         pendingSource = null
-        // The source list this was started from, for the Sources sheet.
+        // A channel picked from a list: noted once it plays.
+        var onStarted = pendingStart?.takeIf { SourceMatch.isChannel(it.first, title) }?.second
+        pendingStart = null
+        //The source list this was started from, for the Sources sheet.
         val sourceRows = if (fallbackKey != null) fallbackStreams.toList() else emptyList()
         /** What the retry button and error recovery reopen; a channel change swaps it. */
         var currentSource = url
@@ -23855,6 +24772,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val chs = liveChannels ?: return
             val ch = chs[at]
             releasePlayer()
+            noteChannel(ch.name)
             openPlayer(ch.name, ch.group, ch.url, null, extras = ch.extras, liveChannels = chs, liveIndex = at, onExit = onExit)
         }
         fun swapChannel(at: Int, ch: LiveChannelEntry, url: String) {
@@ -23888,6 +24806,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 extras = newExtras()
                 player.load(playable(url), 0L)
                 extras.start()
+                noteChannel(ch.name)
             }.onFailure {
                 Log.w("CosmiStream", "Channel change in place failed: ${it.javaClass.simpleName}")
                 reopenChannel(at)
@@ -23987,6 +24906,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val dur = player.durationMs
                 val pos = player.positionMs
                 if (player.fileLoaded) streamEverLoaded = true
+                if (player.fileLoaded) onStarted?.let { onStarted = null; it(title) }
                 if (player.fileLoaded && !sourceSaved && item != null && jellyfin == null && playingSource != null) {
                     sourceSaved = true
                     rememberSource(item, playingSource)
@@ -26499,7 +27419,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         section.removeAllViews()
         if (!traktSignedIn() || !Trakt.option(this, Trakt.KEY_UP_NEXT_HOME)) return
         // Local "Keep watching" already shows titles resumed on this device.
-        val local = continueWatching().map { it.id }.toSet()
+        val local = if (HomeSections.CONTINUE in homeLayout().hidden) emptySet() else continueWatching().map { it.id }.toSet()
         val list = Trakt.upNext(this).filter { it.ref.imdb !in local && !isUpNextHidden(it) }
         if (list.isEmpty()) return
         val tv = isAndroidTv()
@@ -27780,9 +28700,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val TV_VT_CONTINUE = 4
         private const val TV_VT_MORE = 5
         private const val TV_VT_BLOCK = 1000
-        /** TV Home rows that come after the add-on catalogs (insertTvAddonRows puts them before the first of these). */
-        private val TV_HOME_AFTER_ADDONS = setOf("loading", "samples", "top10", "series", "movies", "docs", "cartoons",
-            "siteCartoons", "theater")
+        /** The box Discover / Library are built in ([refillTab]). */
+        private const val TAG_TAB_CONTENT = "tab_content"
         /** Broadcast from the PiP window's play / pause action (package-scoped, receiver not exported). */
         private const val ACTION_PIP_TOGGLE = "app.cosmistream.android.action.PIP_TOGGLE"
         /** One-time acknowledgements of security notices. */

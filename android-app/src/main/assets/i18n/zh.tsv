@@ -1808,3 +1808,7 @@ Reload sources	重新加载来源
 A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	为了更快打开电视直播，播放列表和节目单会在本设备上保留一份副本。它们的地址可能包含服务商的用户名和密码。副本经过加密，存放在应用的私有存储中，不会包含在备份里。
 Keep a copy on this device	在本设备上保留副本
 Turning this off deletes the copy	关闭后将删除副本
+Last used	上次使用
+Show, hide and reorder the rows on Home	显示、隐藏和重新排列首页的行
+Reset order	重置顺序
+Loading add-on rows…	正在加载插件行…

@@ -129,21 +129,3 @@ internal data class StreamHints(
         }
     }
 }
-
-/** "Auto-play next episode": which of the next episode's streams continues the one that was playing. */
-internal object NextStreamPicker {
-    /**
-     * The same binge group (same add-on first), else the same add-on with the same label (its quality), else null:
-     * the viewer picks from the list.
-     */
-    fun <T> pick(
-        candidates: List<T>, addon: String, bingeGroup: String?, label: String,
-        addonOf: (T) -> String, groupOf: (T) -> String?, labelOf: (T) -> String
-    ): T? {
-        if (bingeGroup != null) {
-            val group = candidates.filter { groupOf(it) == bingeGroup }
-            (group.firstOrNull { addonOf(it) == addon } ?: group.firstOrNull())?.let { return it }
-        }
-        return candidates.firstOrNull { addonOf(it) == addon && label.isNotBlank() && labelOf(it) == label }
-    }
-}

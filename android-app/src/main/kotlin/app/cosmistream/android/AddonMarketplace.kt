@@ -327,27 +327,39 @@ object AddonMarketplace {
      * The first [maxCatalogs] browsable catalog rows of an installed add-on, for the Home screen. Throws when the
      * add-on can't be reached; a catalog that fails is left out. Blocking.
      */
-    fun fetchAddonCatalogRows(rawManifestUrl: String, maxCatalogs: Int = 4): List<AddonCatalogRow> {
+    fun fetchAddonCatalogRows(
+        rawManifestUrl: String, maxCatalogs: Int = 4, hidden: Set<String> = emptySet(),
+    ): List<AddonCatalogRow> {
         val url = normalizeManifestUrl(rawManifestUrl) ?: return emptyList()
         val manifest = AddonManifests.get(url) ?: throw IOException("The add-on didn't answer")
         if (manifest.id.equals("com.linvo.cinemeta", ignoreCase = true)) return emptyList()
         val addonName = clean(manifest.name)
         val rows = ArrayList<AddonCatalogRow>()
         var failed: Throwable? = null
+        var skipped = 0
         for (c in manifest.catalogs) {
-            if (rows.size >= maxCatalogs) break
+            if (rows.size + skipped >= maxCatalogs) break
             if (!c.browsable) continue
+            // Hidden on Home: not fetched, and no other catalog takes its place.
+            if (HomeSections.addonId(url, c.type, c.id) in hidden) { skipped++; continue }
             val items = runCatching { catalogPage(manifest, c).items.take(24) }.onFailure { failed = it }.getOrNull()
             if (items.isNullOrEmpty()) continue
-            val cname = clean(c.name)
-            val label = if (cname.equals("top", true) || cname.equals("popular", true)) {
-                "${if (c.type.equals("series", true)) "Series" else "Movies"} · $cname"
-            } else cname
-            rows += AddonCatalogRow(label, addonName, c.type, items, url, c.id)
+            rows += AddonCatalogRow(catalogLabel(c.type, c.name), addonName, c.type, items, url, c.id)
         }
         if (rows.isEmpty()) failed?.let { throw it }
         return rows
     }
+
+    /** A catalog's name as a Home row shows it: "top" and "popular" say whether they are films or series. */
+    internal fun catalogLabel(type: String, name: String): String {
+        val cname = clean(name)
+        return if (cname.equals("top", true) || cname.equals("popular", true)) {
+            "${if (type.equals("series", true)) "Series" else "Movies"} · $cname"
+        } else cname
+    }
+
+    /** An add-on's name, cleaned as catalog rows show it. */
+    internal fun rowAddonName(name: String): String = clean(name)
 
     /** One answer of a catalog: its titles, and how many entries it had (the next page's `skip` adds that). */
     data class CatalogPage(val items: List<AddonCatalogMeta>, val received: Int)

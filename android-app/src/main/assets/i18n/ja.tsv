@@ -1808,3 +1808,7 @@ Reload sources	ソースを再読み込み
 A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	ライブTVを速く開けるように、プレイリストと番組表のコピーをこの端末に保存します。これらのアドレスには、プロバイダーのユーザー名とパスワードが含まれる場合があります。コピーは暗号化してアプリの専用領域に保存し、バックアップには含めません。
 Keep a copy on this device	この端末にコピーを保存
 Turning this off deletes the copy	オフにするとコピーは削除されます
+Last used	前回使用
+Show, hide and reorder the rows on Home	ホームの列の表示、非表示、並べ替え
+Reset order	順序をリセット
+Loading add-on rows…	アドオンの列を読み込み中…

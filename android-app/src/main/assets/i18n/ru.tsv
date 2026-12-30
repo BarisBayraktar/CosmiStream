@@ -1808,3 +1808,7 @@ Reload sources	Перезагрузить источники
 A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	Копия плейлиста и телепрограммы хранится на этом устройстве, чтобы прямой эфир открывался быстрее. Их адреса могут содержать имя пользователя и пароль вашего провайдера. Копия зашифрована, лежит в закрытом хранилище приложения и не попадает в резервные копии.
 Keep a copy on this device	Хранить копию на этом устройстве
 Turning this off deletes the copy	При отключении копия удаляется
+Last used	Использовался в прошлый раз
+Show, hide and reorder the rows on Home	Показывайте, скрывайте и переставляйте ряды на главном экране
+Reset order	Сбросить порядок
+Loading add-on rows…	Загрузка рядов дополнений…

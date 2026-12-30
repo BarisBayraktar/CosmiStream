@@ -184,7 +184,15 @@ internal object ReleaseNotifications {
         followsChanged(ctx)
     }
 
-    fun explicitFollows(ctx: Context): List<Follow> = FollowSet.parseExplicit(prefs(ctx).getString(KEY_FOLLOWS, null))
+    /** The last parse of the stored follows: every Details page asks. */
+    @Volatile
+    private var parsedFollows: Pair<String?, List<Follow>>? = null
+
+    fun explicitFollows(ctx: Context): List<Follow> {
+        val raw = prefs(ctx).getString(KEY_FOLLOWS, null)
+        parsedFollows?.let { if (it.first == raw) return it.second }
+        return FollowSet.parseExplicit(raw).also { parsedFollows = raw to it }
+    }
 
     fun isExplicitlyFollowed(ctx: Context, id: String): Boolean = explicitFollows(ctx).any { it.id == id }
 

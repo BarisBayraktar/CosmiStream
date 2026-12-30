@@ -20,10 +20,10 @@ internal object AddonCatalogs {
     val errors = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Each add-on's Home rows, the add-ons asked side by side with a time limit each, in [urls]' order. Blocking. */
-    fun homeRows(urls: List<String>, perAddon: Int): List<List<AddonMarketplace.AddonCatalogRow>> {
+    fun homeRows(urls: List<String>, perAddon: Int, hidden: Set<String> = emptySet()): List<List<AddonMarketplace.AddonCatalogRow>> {
         val tasks = urls.map { u ->
             Callable {
-                runCatching { AddonMarketplace.fetchAddonCatalogRows(u, perAddon) }
+                runCatching { AddonMarketplace.fetchAddonCatalogRows(u, perAddon, hidden) }
                     .onSuccess { errors.remove(u) }
                     .onFailure { errors[u] = it.message ?: it.javaClass.simpleName }
                     .getOrDefault(emptyList())
