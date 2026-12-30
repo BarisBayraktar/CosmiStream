@@ -1746,3 +1746,4 @@ Restore	Restaurer
 Restore backup?	Restaurer la sauvegarde ?
 The device was off at that time	L'appareil était éteint à ce moment-là
 Stopped: Android's time limit for background work	Arrêté : limite de temps d'Android pour le travail en arrière-plan
+CloudStream plugins need Android 8 or newer	Les plugins CloudStream nécessitent Android 8 ou une version ultérieure

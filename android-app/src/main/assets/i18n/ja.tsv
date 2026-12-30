@@ -1746,3 +1746,4 @@ Restore	復元
 Restore backup?	バックアップを復元しますか？
 The device was off at that time	その時間、デバイスの電源が切れていました
 Stopped: Android's time limit for background work	停止: Androidのバックグラウンド動作の時間制限
+CloudStream plugins need Android 8 or newer	CloudStream プラグインには Android 8 以降が必要です

@@ -1746,3 +1746,4 @@ Restore	Restaurar
 Restore backup?	¿Restaurar la copia?
 The device was off at that time	El dispositivo estaba apagado a esa hora
 Stopped: Android's time limit for background work	Detenido: límite de tiempo de Android para el trabajo en segundo plano
+CloudStream plugins need Android 8 or newer	Los plugins de CloudStream requieren Android 8 o posterior

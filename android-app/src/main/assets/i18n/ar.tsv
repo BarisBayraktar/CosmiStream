@@ -1746,3 +1746,4 @@ Restore	استعادة
 Restore backup?	استعادة النسخة الاحتياطية؟
 The device was off at that time	كان الجهاز مطفأ في ذلك الوقت
 Stopped: Android's time limit for background work	توقّف: حدّ أندرويد الزمني للعمل في الخلفية
+CloudStream plugins need Android 8 or newer	تتطلب إضافات CloudStream نظام Android 8 أو أحدث

@@ -1746,3 +1746,4 @@ Restore	Ripristina
 Restore backup?	Ripristinare il backup?
 The device was off at that time	Il dispositivo era spento a quell'ora
 Stopped: Android's time limit for background work	Interrotto: limite di tempo di Android per il lavoro in background
+CloudStream plugins need Android 8 or newer	I plugin CloudStream richiedono Android 8 o versioni successive

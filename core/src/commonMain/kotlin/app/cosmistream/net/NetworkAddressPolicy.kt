@@ -16,7 +16,7 @@ import java.net.URI
  * server with a near-zero TTL could still rebind between our check and the connect. The check
  * blocks the common attacks (literal private IPs, names that resolve to private IPs, redirects).
  */
-internal object NetworkAddressPolicy {
+object NetworkAddressPolicy {
 
     /** Resolver hook; replaced in tests. */
     @Volatile

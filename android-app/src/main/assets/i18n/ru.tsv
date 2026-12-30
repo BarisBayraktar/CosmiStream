@@ -1746,3 +1746,4 @@ Restore	Восстановить
 Restore backup?	Восстановить копию?
 The device was off at that time	Устройство было выключено в это время
 Stopped: Android's time limit for background work	Остановлено: лимит Android на работу в фоне
+CloudStream plugins need Android 8 or newer	Для плагинов CloudStream нужен Android 8 или новее

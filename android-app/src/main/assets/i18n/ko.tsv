@@ -1746,3 +1746,4 @@ Restore	복원
 Restore backup?	백업을 복원할까요?
 The device was off at that time	그 시간에 기기가 꺼져 있었습니다
 Stopped: Android's time limit for background work	중지됨: Android 백그라운드 작업 시간 제한
+CloudStream plugins need Android 8 or newer	CloudStream 플러그인은 Android 8 이상이 필요합니다
