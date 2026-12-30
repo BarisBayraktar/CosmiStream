@@ -27,6 +27,8 @@ android {
         targetSdk = 35
         versionCode = baseVersionCode * 10
         versionName = "0.7.3"
+        // packaging/android-plugin-vm-test.sh: plugin isolation, checked in an emulator.
+        testInstrumentationRunner = "app.cosmistream.android.cs.CsVmTest"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
