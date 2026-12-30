@@ -17,6 +17,15 @@ CosmiStream 0.1.0-alpha routes resolved media through a common player boundary.
 
 HDR model: SDR, HDR10, HDR10+, HLG and Dolby Vision. `HdrNegotiator` supports `AUTO`, `PASSTHROUGH`, `TONE_MAP`, and `FORCE_SDR` policies, selecting native output where supported, HDR10 fallback for DV/HDR10+, or SDR tone mapping. Actual HDR signaling remains dependent on mpv/libplacebo, GPU driver, compositor/session and display capabilities.
 
+## Audio
+
+- **Desktop (mpv):** every format is decoded to PCM. With *Surround sound* on (default) mpv uses `--audio-channels=auto-safe`, so 5.1 / 7.1 play as such when the output supports them; off, `stereo`.
+- **Passthrough** (desktop mpv, off by default): Settings → Player → *Audio passthrough (bitstream)* passes the chosen formats (Dolby Digital, Dolby Digital Plus, DTS, DTS-HD, TrueHD) undecoded with `--audio-spdif`. The receiver must support them, and on Linux the PipeWire / PulseAudio output must have them enabled. Volume doesn't apply. At other speeds than 1× the player decodes instead, and goes back at 1×.
+- **VLC engine:** VLC's own channel and passthrough settings apply; the two options above are mpv's.
+- **TV app (Samsung / LG), torrents and direct links:** the app sends what it decodes and the preferred audio language. CosmiStream on the computer reads the file's tracks: in that language it takes one the TV decodes, else converts the one with the most channels (surround becomes 5.1 AC-3, else E-AC-3, else AAC, whichever the TV decodes; mono / stereo become AAC). The video is copied; the result is HLS. A file whose own first track is already right is passed on unchanged. Playlist (HLS / DASH) sources, live channels and the web sites are not examined, and a direct link that can't be read within 2.5 s plays unchecked.
+- **Casting to a Chromecast:** a file with no track in AAC, MP3, Opus, Vorbis, FLAC, AC-3 or E-AC-3 is not cast, and a message says so. AC-3 / E-AC-3 still depend on the device and what it is connected to.
+- **Jellyfin transcodes:** AAC, MP3, AC-3 or E-AC-3 up to 6 channels.
+
 ## Watch together
 
 `SyncplayProcessClient` launches an installed Syncplay client and keeps it optional.

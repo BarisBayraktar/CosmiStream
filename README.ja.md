@@ -305,6 +305,10 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream` に保存されます。Windows では VLC エンジンは使えない（Windows の VLC のリモート制御にはローカル
 ソケットがない）ため、常に mpv が使われます。アドオンは Windows の AppContainer 内で実行されます（[セキュリティ](#セキュリティ) を参照）。
 
+アンインストール（または展開したフォルダーの削除）をしても、CosmiStream がユーザー用に登録したリンクの関連付けは残ります。
+削除するには、`HKCU\Software\Classes` の下のキー `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` のうち、
+まだ `CosmiStream.exe` を指しているものを削除してください。
+
 ### macOS (実験的)
 
 `.dmg` は 2 種類あります: Apple Silicon 向けの `…-macos-arm64.dmg` と Intel Mac 向けの `…-macos-x86_64.dmg` で、どちらも
@@ -397,8 +401,9 @@ TV は両方を記憶し、起動時に再接続します。その後、コン�
 
 - torrent やプラグインのソースを再生して TV にストリーミングします。torrent の開始中は、プレーヤーにその
   進行状況が表示されます（*Fetching torrent info from 12 peers…*）。
-- TV がデコードできない音声（DTS、TrueHD、ブラウザーでは Dolby Digital Plus）を FFmpeg で AAC に変換し、映像は
-  そのまま渡すので、そうしたファイルが無音で再生されることはありません。
+- ファイルの音声に必要な場合（DTS や TrueHD のように TV がデコードできない形式、または希望の音声言語が最初の
+  トラックでない場合）は、別のトラックを再生するか FFmpeg で変換し（サラウンドは 5.1 を維持）、映像はそのまま
+  送ります。対象はトレントと直接の動画リンクで、プレイリスト形式（HLS / DASH）のストリームはそのまま送ります。
 - TV のブラウザーでは読み取れない劇場作品や、無料のドキュメンタリー（ihavenotv）およびカートゥーン（SuperCartoons）のサイトを探し、
   TV が再生できるストリームを渡します。
 - HLS を内蔵していないブラウザーでアプリを動かしている場合（PC でのテスト時）、ブラウザーをブロックするライブチャンネルを中継します。

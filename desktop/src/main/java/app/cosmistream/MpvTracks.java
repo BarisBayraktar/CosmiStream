@@ -14,7 +14,7 @@ final class MpvTracks {
   /** One entry of mpv's track-list. {@code type} is "video", "audio" or "sub". */
   record Track(long id, String type, String title, String lang, String codec, boolean isDefault, boolean forced,
                boolean external, boolean selected, boolean image, boolean hearingImpaired, int width, int height,
-               double fps, int channelCount, String channels, long sampleRate, String externalFile) {
+               double fps, int channelCount, String channels, long sampleRate, String externalFile, String profile) {
 
     /** Main label, e.g. "English \u00B7 Commentary" or "Track 2". */
     String label() {
@@ -38,7 +38,7 @@ final class MpvTracks {
     /** Detail line, e.g. "E-AC-3 \u00B7 5.1 \u00B7 default \u00B7 forced" or "HEVC \u00B7 2160p \u00B7 23.976 fps". */
     String details() {
       List<String> parts = new ArrayList<>();
-      String c = codecName(codec);
+      String c = codecName(codec, profile);
       if (c != null) parts.add(c);
       switch (type) {
         case "video" -> {
@@ -79,8 +79,8 @@ final class MpvTracks {
           bool(m, "default"), bool(m, "forced"), bool(m, "external"), bool(m, "selected"),
           bool(m, "image") || bool(m, "albumart"), bool(m, "hearing-impaired"),
           (int) longOr(m, "demux-w", 0), (int) longOr(m, "demux-h", 0), dbl(m.get("demux-fps")),
-          (int) longOr(m, "demux-channel-count", 0), Json.str(m, "demux-channels"),
-          longOr(m, "demux-samplerate", 0), Json.str(m, "external-filename")));
+          (int) longOr(m, "demux-channel-count", longOr(m, "audio-channels", 0)), Json.str(m, "demux-channels"),
+          longOr(m, "demux-samplerate", 0), Json.str(m, "external-filename"), Json.str(m, "codec-profile")));
     }
     return out;
   }
@@ -182,6 +182,18 @@ final class MpvTracks {
     String name = loc.getDisplayName(Locale.ENGLISH);
     if (name == null || name.isBlank() || name.equalsIgnoreCase(lower)) return code;
     return name;
+  }
+
+  /**
+   * {@link #codecName(String)}, naming what mpv's {@code codec-profile} adds: Atmos and the DTS variants. The profile
+   * strings are FFmpeg's; mpv knows them once the track has been decoded (or, in MP4 / TS, from the start).
+   */
+  static String codecName(String codec, String profile) {
+    String name = codecName(codec);
+    if (name == null || profile == null) return name;
+    if (profile.contains("Atmos")) return name + " Atmos";
+    if (profile.contains("DTS:X")) return profile.endsWith("IMAX") ? "DTS:X IMAX" : "DTS:X";
+    return "dts".equalsIgnoreCase(codec) && profile.startsWith("DTS") ? profile : name;
   }
 
   static String codecName(String codec) {

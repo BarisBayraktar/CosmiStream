@@ -162,7 +162,7 @@ final class TvServer {
   private Conversion conversion;
 
   /** Audio being converted for the TV: ffmpeg and the folder its HLS files go to. */
-  private record Conversion(Process process, Path dir, String token) {
+  private record Conversion(Process process, Path dir, String token, CastRelay source) {
     void end() {
       process.destroy();
       try {
@@ -171,6 +171,7 @@ final class TvServer {
         process.destroyForcibly();
         Thread.currentThread().interrupt();
       }
+      if (source != null) source.close();
       deleteFolder(dir);
       RUNNING.remove(this);
     }
@@ -652,8 +653,8 @@ final class TvServer {
     if (path.startsWith("/api/play/")) {
       Object src = sources.get(path.substring("/api/play/".length()));
       if (src == null) return new Answer(404, Map.of("error", "Unknown source; reload the sources", "gone", true));
-      java.util.Set<String> audioOk = audioList(q.get("audio"));
-      return pollJob(path + " " + tvHost, q.get("job"), (mine, progress) -> play(mine, src, tvHost, progress, audioOk, pcBase, q.get("start")));
+      AudioWish wish = new AudioWish(audioList(q.get("audio")), q.get("alang"), pcBase, q.get("start"));
+      return pollJob(path + " " + tvHost, q.get("job"), (mine, progress) -> play(mine, src, tvHost, progress, wish));
     }
     if (path.equals("/api/stop")) {
       String stream = q.get("stream");
@@ -681,9 +682,9 @@ final class TvServer {
       String hash = q.get("infoHash");
       if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) return new Answer(400, Map.of("error", "infoHash required"));
       Integer fidx = intOrNull(q.get("fileIdx"));
-      java.util.Set<String> audioOk = audioList(q.get("audio"));
+      AudioWish wish = new AudioWish(audioList(q.get("audio")), q.get("alang"), pcBase, q.get("start"));
       return pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx + " " + tvHost, q.get("job"), (mine, progress) ->
-          playTorrent(mine, TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, audioOk, pcBase, q.get("start")));
+          playTorrent(mine, TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, wish));
     }
     return new Answer(404, Map.of("error", "not found"));
   }
@@ -898,7 +899,10 @@ final class TvServer {
     return m;
   }
 
-  // ---------- Audio the TV can't decode (DTS, TrueHD, often EAC3 in browsers) -> AAC, video untouched ----------
+  // ---------- Audio the TV can't decode (DTS, TrueHD, often EAC3 in browsers): another track, or converted ----------
+
+  /** What the TV asked for: the formats it decodes (null = it didn't say), its audio language, and where it resumes. */
+  private record AudioWish(java.util.Set<String> ok, String language, String pcBase, String start) {}
 
   /** "aac,ac3,eac3" from the TV app -> ffmpeg codec names; null = the TV didn't say (older app: no conversion). */
   private static java.util.Set<String> audioList(String raw) {
@@ -918,47 +922,192 @@ final class TvServer {
     return Files.isRegularFile(f) ? f.toString() : null;
   }
 
-  private static final java.util.regex.Pattern AUDIO_STREAM =
-      java.util.regex.Pattern.compile("Stream #\\d+:\\d+[^:]*: Audio: ([a-z0-9_]+)");
+  /** One audio track of a file; {@code index} counts audio tracks only (ffmpeg's {@code 0:a:N}). */
+  record AudioTrack(int index, String codec, String language, int channels, boolean isDefault, boolean commentary) {}
 
-  /** The first audio track's codec (ffmpeg name: "eac3", "dts", "truehd"...), or null when unknown. */
-  private String probeAudio(long mine, String ffmpeg, String url) throws IOException {
+  /** What ffmpeg says about a file: its container ("matroska,webm", "hls"...) and audio tracks. */
+  record Probe(String container, List<AudioTrack> audio) {}
+
+  /** The track to play; {@code copy}: the TV decodes it as it is. */
+  record AudioChoice(AudioTrack track, boolean copy) {}
+
+  private static final java.util.regex.Pattern INPUT = java.util.regex.Pattern.compile("^Input #0, (\\S+?), from ");
+  private static final java.util.regex.Pattern STREAM = java.util.regex.Pattern.compile(
+      "^\\s*Stream #0:(\\d+)(?:\\[0x\\p{XDigit}+\\])?(?:\\(([^)]*)\\))?(?:\\[0x\\p{XDigit}+\\])?: (\\w+): (.*)$");
+  private static final java.util.regex.Pattern CHANNELS = java.util.regex.Pattern.compile(
+      "Hz, (?:(\\d+) channels|(\\d+)\\.(\\d+)|(mono)|(stereo|downmix)|(quad))");
+
+  /** Reads {@code ffmpeg -i}'s description of a file. */
+  static Probe parseProbe(String out) {
+    String container = "";
+    List<int[]> order = new ArrayList<>(); // {stream number, place in audio}
+    List<AudioTrack> audio = new ArrayList<>();
+    int current = -1; // the audio track whose metadata lines follow
+    for (String line : out.split("\r?\n")) {
+      java.util.regex.Matcher in = INPUT.matcher(line), m = STREAM.matcher(line);
+      if (in.find()) {
+        container = in.group(1);
+      } else if (m.matches()) {
+        current = -1;
+        if (!m.group(3).equals("Audio")) continue;
+        String rest = m.group(4);
+        int end = 0;
+        while (end < rest.length() && (Character.isLetterOrDigit(rest.charAt(end)) || rest.charAt(end) == '_')) end++;
+        java.util.regex.Matcher c = CHANNELS.matcher(rest);
+        int channels = !c.find() ? 0 : c.group(1) != null ? Integer.parseInt(c.group(1))
+            : c.group(2) != null ? Integer.parseInt(c.group(2)) + Integer.parseInt(c.group(3))
+            : c.group(4) != null ? 1 : c.group(5) != null ? 2 : 4;
+        current = audio.size();
+        order.add(new int[]{Integer.parseInt(m.group(1)), current});
+        audio.add(new AudioTrack(current, rest.substring(0, end), m.group(2), channels, rest.contains("(default)"),
+            rest.contains("(comment)") || rest.contains("(visual impaired)") || rest.contains("(descriptions)")));
+      } else if (current >= 0) {
+        String t = line.trim();
+        if (t.startsWith("title ") && t.toLowerCase(Locale.ROOT).matches("title\\s*:.*(commentary|descri).*")) {
+          AudioTrack a = audio.get(current);
+          audio.set(current, new AudioTrack(a.index(), a.codec(), a.language(), a.channels(), a.isDefault(), true));
+        }
+      }
+    }
+    // 0:a:N counts in stream order, which a transport stream with programs doesn't print in.
+    order.sort(java.util.Comparator.comparingInt(o -> o[0]));
+    List<AudioTrack> sorted = new ArrayList<>();
+    for (int[] o : order) {
+      AudioTrack a = audio.get(o[1]);
+      sorted.add(new AudioTrack(sorted.size(), a.codec(), a.language(), a.channels(), a.isDefault(), a.commentary()));
+    }
+    return new Probe(container, sorted);
+  }
+
+  private static boolean tvPlays(AudioTrack t, String container, java.util.Set<String> ok) {
+    if (!ok.contains(t.codec())) return false;
+    // canPlayType only answers for PCM in WAV / MP4; in MKV or a transport stream a wrong yes would be silence.
+    return !t.codec().startsWith("pcm") || container.equals("wav") || container.startsWith("mov,");
+  }
+
+  /**
+   * The track for the TV: in the wanted language (else the language the file starts with), one it decodes if there is
+   * one, else the one with the most channels, to be converted. Null when there is no audio.
+   */
+  static AudioChoice chooseAudio(Probe probe, java.util.Set<String> ok, String language) {
+    List<AudioTrack> all = probe.audio();
+    if (all.isEmpty()) return null;
+    List<AudioTrack> main = all.stream().filter(t -> !t.commentary()).toList();
+    if (main.isEmpty()) main = all;
+    AudioTrack natural = main.stream().filter(AudioTrack::isDefault).findFirst().orElse(main.get(0));
+    List<AudioTrack> group = language == null || language.isBlank() ? List.of() : main.stream()
+        .filter(t -> String.valueOf(MpvTracks.languageName(t.language())).startsWith(language)).toList();
+    if (group.isEmpty()) {
+      String own = MpvTracks.languageName(natural.language());
+      group = main.stream().filter(t -> java.util.Objects.equals(own, MpvTracks.languageName(t.language()))).toList();
+    }
+    java.util.Comparator<AudioTrack> best = java.util.Comparator.<AudioTrack>comparingInt(AudioTrack::channels)
+        .thenComparing(AudioTrack::isDefault).thenComparingInt(t -> -t.index());
+    if (group.contains(natural) && tvPlays(natural, probe.container(), ok)) return new AudioChoice(natural, true);
+    AudioTrack playable = group.stream().filter(t -> tvPlays(t, probe.container(), ok)).max(best).orElse(null);
+    if (playable != null) return new AudioChoice(playable, true);
+    return new AudioChoice(group.stream().max(best).orElse(natural), false);
+  }
+
+  /** The formats that can be copied into the HLS playlist's MP4 segments. */
+  private static final java.util.Set<String> HLS_COPY = java.util.Set.of("aac", "ac3", "eac3", "mp3", "opus", "flac", "dts");
+
+  /** ffmpeg's audio output options: surround stays surround (7.1 becomes 5.1), in a format the TV decodes. */
+  static List<String> audioEncoder(int channels, java.util.Set<String> ok) {
+    if (channels >= 1 && channels <= 2) return List.of("-c:a", "aac", "-b:a", "192k");
+    String codec = ok.contains("ac3") ? "ac3" : ok.contains("eac3") ? "eac3" : "aac";
+    return List.of("-c:a", codec, "-b:a", codec.equals("aac") ? "384k" : "640k",
+        "-af", "aformat=channel_layouts=5.1|stereo|mono");
+  }
+
+  /** ffmpeg's description of the file, or null when it can't be had within {@code millis}. */
+  private Probe probeAudio(long mine, String ffmpeg, String url, long millis) throws IOException {
     try {
-      Process p = new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-i", url).redirectErrorStream(true).start();
+      Process p = describe(ffmpeg, url);
       publish(mine, () -> probe = p, p::destroyForcibly);
-      // ffmpeg waits as long as the torrent does: give up after a while instead of holding up the next stream.
-      java.util.concurrent.CompletableFuture.delayedExecutor(90, java.util.concurrent.TimeUnit.SECONDS).execute(p::destroyForcibly);
+      Probe found = readProbe(p, millis);
+      synchronized (stateLock) { if (probe == p) probe = null; }
+      return found;
+    } catch (IOException e) {
+      if (!current(mine)) throw e;
+      return null;
+    }
+  }
+
+  private static Process describe(String ffmpeg, String input) throws IOException {
+    return new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-i", input).redirectErrorStream(true).start();
+  }
+
+  private static Probe readProbe(Process p, long millis) throws IOException {
+    // ffmpeg waits as long as the source does: give up after a while instead of holding up the stream.
+    java.util.concurrent.CompletableFuture.delayedExecutor(millis, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .execute(p::destroyForcibly);
+    try {
       String out;
       try (var in = p.getInputStream()) {
         out = new String(in.readNBytes(256 * 1024), StandardCharsets.UTF_8);
       }
       if (!p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly();
-      synchronized (stateLock) { if (probe == p) probe = null; }
-      java.util.regex.Matcher m = AUDIO_STREAM.matcher(out);
-      return m.find() ? m.group(1) : null;
-    } catch (IOException e) {
-      if (!current(mine)) throw e;
-      return null;
+      return parseProbe(out);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return null;
     }
   }
 
+  /** AC-3 / E-AC-3 are counted: the Chromecasts and TVs that take them can't be told apart from here. */
+  private static final java.util.Set<String> CHROMECAST_AUDIO = java.util.Set.of("aac", "mp3", "opus", "vorbis", "flac", "ac3", "eac3");
+
   /**
-   * When the TV can't decode the file's audio, ffmpeg repackages it as HLS on this PC: the video stream is copied
-   * as it is, the first audio track becomes stereo AAC. Returns the playlist for the TV, or null to stream the file
-   * unchanged (the audio is fine, ffmpeg is missing, or the TV didn't say what it decodes).
+   * The audio format that would leave a Chromecast silent with this file (none of its tracks is one it plays), or null:
+   * it plays, there is no audio, or that can't be told (a playlist, no ffmpeg, the file didn't answer in time).
    */
-  private Map<String, Object> convertAudioIfNeeded(long mine, String input, java.util.Set<String> audioOk, String pcBase,
-                                                   java.util.function.Consumer<String> progress, String start) throws IOException {
-    if (audioOk == null || pcBase == null) return null;
+  static String chromecastSilentAudio(String url, Map<String, String> headers) {
+    String ffmpeg = ffmpegBinary();
+    Path file = CastRelay.localPath(url);
+    if (ffmpeg == null || file == null && !CastRelay.isHttpUrl(url)) return null;
+    // Through a relay of this PC's own, so cookies and tokens aren't on ffmpeg's command line.
+    try (CastRelay source = file != null ? null : CastRelay.start(url, headers, "127.0.0.1", "source")) {
+      Probe found = readProbe(describe(ffmpeg, source == null ? file.toString() : source.url()), 8_000);
+      return found == null ? null : silentOnChromecast(found);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  static String silentOnChromecast(Probe found) {
+    if (found.audio().isEmpty() || found.container().equals("hls") || found.container().equals("dash")) return null;
+    for (AudioTrack t : found.audio()) {
+      if (CHROMECAST_AUDIO.contains(t.codec()) || t.codec().startsWith("pcm") && found.container().equals("wav")) return null;
+    }
+    return found.audio().get(0).codec();
+  }
+
+  /**
+   * When the TV wouldn't play the right audio from the file itself (it can't decode it, or the wanted track isn't the
+   * first), ffmpeg repackages it as HLS on this PC: the video is copied as it is, and the chosen track is copied or
+   * converted. Returns the playlist for the TV, or null to stream the file unchanged (nothing to do, ffmpeg is missing,
+   * or the TV didn't say what it decodes). {@code source}: a relay {@code input} reads through, closed with the result.
+   */
+  private Map<String, Object> convertAudioIfNeeded(long mine, String input, AudioWish wish, CastRelay source, long probeMillis,
+                                                   java.util.function.Consumer<String> progress) throws IOException {
+    if (wish.ok() == null || wish.pcBase() == null) return null;
     String ffmpeg = ffmpegBinary();
     if (ffmpeg == null) return null;
     if (progress != null) progress.accept("Checking the audio…");
-    String codec = probeAudio(mine, ffmpeg, input);
-    if (codec == null || audioOk.contains(codec)) return null;
-    if (progress != null) progress.accept("Converting " + codec.toUpperCase(java.util.Locale.ROOT) + " audio for the TV…");
+    Probe found = probeAudio(mine, ffmpeg, input, probeMillis);
+    // A playlist source isn't repackaged: ffmpeg would pick one of its variants, and TVs play what they usually hold.
+    if (found == null || source != null && (found.container().equals("hls") || found.container().equals("dash"))) return null;
+    AudioChoice choice = chooseAudio(found, wish.ok(), wish.language());
+    if (choice == null) return null;
+    AudioTrack track = choice.track();
+    // The file's own first track is what the TV plays by itself.
+    if (choice.copy() && track.index() == 0 && (track.isDefault() || found.audio().stream().noneMatch(AudioTrack::isDefault))) {
+      return null;
+    }
+    boolean copy = choice.copy() && HLS_COPY.contains(track.codec());
+    List<String> encoder = copy ? List.of("-c:a", "copy", "-strict", "-2") : audioEncoder(track.channels(), wish.ok());
+    if (!copy && progress != null) progress.accept("Converting " + track.codec().toUpperCase(java.util.Locale.ROOT) + " audio for the TV…");
     Files.createDirectories(hlsRoot());
     if (Files.getFileStore(hlsRoot()).getUsableSpace() < 2 * MIN_FREE) return null; // no room: the file as it is
     Path dir = Files.createTempDirectory(hlsRoot(), HLS_FOLDER + "-" + ProcessHandle.current().pid() + "-");
@@ -966,9 +1115,11 @@ final class TvServer {
     Process p;
     try {
       List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error"));
-      cmd.addAll(throttle(ffmpeg, start));
-      cmd.addAll(List.of("-i", input, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k",
-        "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
+      cmd.addAll(throttle(ffmpeg, wish.start()));
+      if (source != null) cmd.addAll(List.of("-reconnect", "1", "-reconnect_delay_max", "10"));
+      cmd.addAll(List.of("-i", input, "-map", "0:v:0", "-map", "0:a:" + track.index(), "-c:v", "copy"));
+      cmd.addAll(encoder);
+      cmd.addAll(List.of("-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
         "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments",
         "-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString()));
       p = new ProcessBuilder(cmd)
@@ -977,7 +1128,7 @@ final class TvServer {
       deleteFolder(dir);
       throw e;
     }
-    Conversion c = new Conversion(p, dir, token);
+    Conversion c = new Conversion(p, dir, token, source);
     RUNNING.add(c);
     publish(mine, () -> conversion = c, c::end);
     // Ready once the playlist lists a first segment.
@@ -990,10 +1141,11 @@ final class TvServer {
         // A short file can be converted completely before this looks: a finished playlist is fine too.
         if (Files.exists(list) && Files.readString(list).contains("#EXTINF")) {
           Map<String, Object> m = new LinkedHashMap<>();
-          m.put("url", pcBase + "/hls/" + token + "/index.m3u8");
+          m.put("url", wish.pcBase() + "/hls/" + token + "/index.m3u8");
           m.put("mime", "application/x-mpegURL");
           m.put("subtitles", List.of());
-          m.put("converted", codec);
+          m.put("converted", track.codec());
+          m.put("audio", audioInfo(track, encoder));
           m.put("stream", mine);
           return m;
         }
@@ -1001,12 +1153,24 @@ final class TvServer {
       }
       if (!alive) {
         endConversion(c);
+        if (choice.copy()) return null; // the TV can decode the file itself: better that than nothing
         throw new IOException("Converting the audio failed (ffmpeg exit " + p.exitValue() + ")");
       }
       try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
     }
     endConversion(c);
+    if (choice.copy()) return null;
     throw new IOException("Converting the audio took too long");
+  }
+
+  private static Map<String, Object> audioInfo(AudioTrack t, List<String> encoder) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("track", t.index());
+    m.put("language", t.language() == null ? "" : t.language());
+    m.put("codec", t.codec());
+    m.put("channels", t.channels());
+    m.put("output", encoder.get(1).equals("copy") ? t.codec() : encoder.get(1));
+    return m;
   }
 
   private static final Map<String, Boolean> CAN_BURST = new ConcurrentHashMap<>();
@@ -1071,21 +1235,43 @@ final class TvServer {
   // ---------- Playback ----------
 
   private Map<String, Object> play(long mine, Object src, String tvHost, java.util.function.Consumer<String> progress,
-                                   java.util.Set<String> audioOk, String pcBase, String start) throws IOException {
+                                   AudioWish wish) throws IOException {
     if (src instanceof StremioAddons.Stream st) {
-      if (st.isTorrent()) return playTorrent(mine, TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(), tvHost, progress, audioOk, pcBase, start);
-      return relayed(mine, st.url(), Map.of(), tvHost, "stream", false);
+      if (st.isTorrent()) return playTorrent(mine, TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(), tvHost, progress, wish);
+      return direct(mine, st.url(), Map.of(), tvHost, progress, wish);
     }
     if (src instanceof CloudStreamStreamer.DiscoveredStream ds) {
       PlayerOverlay.Source s = CloudStreamStreamer.resolveToPlayable(ds);
-      return relayed(mine, s.url(), headersOf(s.props()), tvHost, "stream", false);
+      return direct(mine, s.url(), headersOf(s.props()), tvHost, progress, wish);
     }
     throw new IOException("unsupported source");
   }
 
+  /** How long looking at a direct link's audio may delay it; past that it plays unchecked. */
+  private static final long DIRECT_PROBE_MS = 2_500;
+
+  /**
+   * A direct (debrid, CloudStream) link: relayed as it is, unless its audio needs the same help as a torrent's. ffmpeg
+   * reads it through a relay on this PC only, so the link's cookies and tokens are not on its command line.
+   */
+  private Map<String, Object> direct(long mine, String url, Map<String, String> headers, String tvHost,
+                                     java.util.function.Consumer<String> progress, AudioWish wish) throws IOException {
+    if (wish.ok() != null && wish.pcBase() != null && ffmpegBinary() != null && CastRelay.isHttpUrl(url)
+        && !mimeOf(url).equals("application/x-mpegURL") && !url.contains(".mpd")) {
+      CastRelay source = CastRelay.start(url, headers, "127.0.0.1", "source");
+      Map<String, Object> converted = null;
+      try {
+        converted = convertAudioIfNeeded(mine, source.url(), wish, source, DIRECT_PROBE_MS, progress);
+      } finally {
+        if (converted == null) source.close(); // else the conversion's to close
+      }
+      if (converted != null) return converted;
+    }
+    return relayed(mine, url, headers, tvHost, "stream", false);
+  }
+
   private Map<String, Object> playTorrent(long mine, String magnet, Integer fileIdx, String tvHost,
-                                          java.util.function.Consumer<String> progress,
-                                          java.util.Set<String> audioOk, String pcBase, String start) throws IOException {
+                                          java.util.function.Consumer<String> progress, AudioWish wish) throws IOException {
     if (!TorrentStreamer.isAvailable()) {
       throw new IOException("Torrent streaming isn't available on this PC (" + Platform.displayName() + " " + Platform.arch() + ")");
     }
@@ -1095,7 +1281,7 @@ final class TvServer {
       TorrentStreamer.Stream s = TorrentStreamer.open(magnet, fileIdx, false, false, 90, progress,
           () -> !current(mine));
       publish(mine, () -> torrent = s, () -> { try { s.close(); } catch (Exception ignored) {} });
-      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), audioOk, pcBase, progress, start);
+      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), wish, null, 90_000, progress);
       if (converted != null) return converted;
       return relayed(mine, s.url(), Map.of(), tvHost, s.fileName(), false);
     }

@@ -319,6 +319,10 @@ want a newer yt-dlp than the bundled one. Settings live in `%APPDATA%\CosmiStrea
 socket), so mpv is always used. Add-ons run in a Windows
 AppContainer (see [Security](#security)).
 
+Uninstalling (or deleting the unpacked folder) leaves the link handlers CosmiStream registered for your user: to
+remove them, delete whichever of the keys `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` under
+`HKCU\Software\Classes` still point to `CosmiStream.exe`.
+
 **Windows on ARM:** the `windows-arm64` build runs natively, but can't stream torrents: libtorrent4j has no Windows
 ARM64 library. For torrents use the `windows-x86_64` build, which Windows 11 on ARM runs through its emulation.
 
@@ -415,8 +419,9 @@ The TV remembers both and reconnects on start. The computer then:
 
 - plays the torrent or plugin source and streams it to the TV; while a torrent starts, the player shows its
   progress (*Fetching torrent info from 12 peers…*);
-- converts audio the TV can't decode (DTS, TrueHD; Dolby Digital Plus in a browser) to AAC with FFmpeg and passes
-  the video through untouched, so such files don't play silently;
+- when the file's audio needs it (a format the TV can't decode, such as DTS or TrueHD, or your audio language isn't
+  the first track), plays another track or converts it with FFmpeg (surround stays 5.1) and passes the video through
+  untouched; this covers torrents and direct video links, while playlist (HLS / DASH) streams are passed on as they are;
 - finds Theater productions and the free documentary (ihavenotv) and cartoon (SuperCartoons) sites, which the TV's
   browser can't read itself, and hands the TV a stream it can play;
 - relays live channels that block browsers, when the app runs in a browser without built-in HLS (testing on a PC).

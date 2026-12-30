@@ -1005,7 +1005,6 @@ Parental guidance suggested	Ebeveyn rehberliği önerilir
 Parents strongly cautioned · 13+	Ebeveynlere kesin uyarı · 13+
 Parents strongly cautioned · 14+	Ebeveynlere kesin uyarı · 14+
 Part-time	Yarı zamanlı
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Çok kanallı sesi (5.1 / 7.1) stereoya indirgemek yerine doğrudan aktar
 Password	Parola
 Paste a shared CosmiStream palette	Paylaşılan bir CosmiStream paletini yapıştırın
 Paste the code from trakt.tv	trakt.tv’deki kodu yapıştırın
@@ -1884,3 +1883,7 @@ Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox her
 Only the first %s channels are shown	Yalnızca ilk %s kanal gösteriliyor
 Only the first %s programmes are shown	Yalnızca ilk %s program gösteriliyor
 Not enough disk space: needs %s, %s free	Yeterli disk alanı yok: %s gerekli, %s boş
+Play 5.1 / 7.1 when the output supports it (mpv only)	Çıkış destekliyorsa 5.1 / 7.1 oynat (yalnızca mpv)
+Audio passthrough (bitstream)	Ses aktarımı (bitstream)
+Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	Sıkıştırılmış sesi, biçimi desteklemesi gereken alıcınıza veya soundbar'ınıza gönderir. Ses düzeyi buna etki etmez ve farklı oynatma hızlarında bunun yerine ses çözülür. Linux'ta biçimleri PipeWire / PulseAudio çıkışında da etkinleştirin. (yalnızca mpv)
+This file's audio (%s) doesn't play on a Chromecast. Pick another source.	Bu dosyanın sesi (%s) Chromecast'te çalmıyor. Başka bir kaynak seçin.

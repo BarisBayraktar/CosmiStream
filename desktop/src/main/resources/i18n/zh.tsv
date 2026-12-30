@@ -1068,7 +1068,6 @@ Parental guidance suggested	建议家长指导
 Parents strongly cautioned · 13+	强烈建议家长注意 · 13+
 Parents strongly cautioned · 14+	强烈建议家长注意 · 14+
 Part-time	非全天
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	直通多声道音频（5.1 / 7.1），而不是缩混为立体声
 Password	密码
 Paste a shared CosmiStream palette	粘贴分享的 CosmiStream 配色
 Paste the code from trakt.tv	粘贴来自 trakt.tv 的代码
@@ -2201,3 +2200,7 @@ Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox her
 Only the first %s channels are shown	仅显示前 %s 个频道
 Only the first %s programmes are shown	仅显示前 %s 个节目
 Not enough disk space: needs %s, %s free	磁盘空间不足：需要 %s，可用 %s
+Play 5.1 / 7.1 when the output supports it (mpv only)	输出设备支持时播放 5.1 / 7.1（仅 mpv）
+Audio passthrough (bitstream)	音频直通（比特流）
+Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	将压缩音频直接发送到功放或回音壁，设备必须支持该格式。音量调节对其无效，使用其他播放速度时改为解码播放。在 Linux 上，还需在 PipeWire / PulseAudio 输出上启用这些格式。（仅 mpv）
+This file's audio (%s) doesn't play on a Chromecast. Pick another source.	此文件的音频（%s）无法在 Chromecast 上播放。请换一个来源。

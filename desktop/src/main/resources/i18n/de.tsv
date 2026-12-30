@@ -1042,7 +1042,6 @@ Parental guidance suggested	Elterliche Begleitung empfohlen
 Parents strongly cautioned · 13+	Eltern ausdrücklich gewarnt · 13+
 Parents strongly cautioned · 14+	Eltern ausdrücklich gewarnt · 14+
 Part-time	Zeitweise
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Mehrkanal-Audio (5.1 / 7.1) durchreichen statt auf Stereo herunterzumischen
 Password	Passwort
 Paste a shared CosmiStream palette	Eine geteilte CosmiStream-Palette einfügen
 Paste the code from trakt.tv	Code von trakt.tv einfügen
@@ -2197,3 +2196,7 @@ Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox her
 Only the first %s channels are shown	Nur die ersten %s Sender werden angezeigt
 Only the first %s programmes are shown	Nur die ersten %s Sendungen werden angezeigt
 Not enough disk space: needs %s, %s free	Nicht genügend Speicherplatz: %s benötigt, %s frei
+Play 5.1 / 7.1 when the output supports it (mpv only)	5.1 / 7.1 wiedergeben, wenn die Ausgabe es unterstützt (nur mpv)
+Audio passthrough (bitstream)	Audio-Passthrough (Bitstream)
+Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	Sendet den komprimierten Ton an Receiver oder Soundbar, die das Format unterstützen müssen. Die Lautstärke wirkt darauf nicht, und bei anderer Wiedergabegeschwindigkeit wird er stattdessen dekodiert. Unter Linux die Formate auch beim PipeWire-/PulseAudio-Ausgang aktivieren. (nur mpv)
+This file's audio (%s) doesn't play on a Chromecast. Pick another source.	Der Ton dieser Datei (%s) läuft nicht auf einem Chromecast. Wähle eine andere Quelle.

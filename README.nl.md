@@ -323,6 +323,10 @@ installeren* haalt `yt-dlp.exe` op als je een nieuwere yt-dlp wilt dan de meegel
 afstandsbediening van VLC heeft daar geen lokale socket), dus wordt altijd mpv gebruikt. Add-ons draaien in een Windows
 AppContainer (zie [Beveiliging](#beveiliging)).
 
+Verwijderen (of de uitgepakte map wissen) laat de koppelingen voor links staan die CosmiStream voor jouw gebruiker
+heeft geregistreerd. Wil je ze weghalen, verwijder dan onder `HKCU\Software\Classes` de sleutels
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` die nog naar `CosmiStream.exe` verwijzen.
+
 ### macOS (experimenteel)
 
 Er zijn twee `.dmg`'s: `…-macos-arm64.dmg` voor Apple Silicon en `…-macos-x86_64.dmg` voor Intel-Macs, beide voor
@@ -421,8 +425,10 @@ De tv onthoudt beide en maakt bij het starten opnieuw verbinding. De computer do
 
 - hij speelt de torrent- of pluginbron af en streamt die naar de tv; terwijl een torrent start, toont de speler de
   voortgang (*Torrentinfo ophalen van 12 peers…*);
-- hij zet audio die de tv niet kan decoderen (DTS, TrueHD; Dolby Digital Plus in een browser) met FFmpeg om naar AAC en
-  geeft de video onaangeroerd door, zodat zulke bestanden niet zonder geluid afspelen;
+- als de audio van het bestand dat vraagt (een formaat dat de tv niet kan decoderen, zoals DTS of TrueHD, of jouw
+  audiotaal is niet het eerste spoor), speelt hij een ander spoor af of zet hij het om met FFmpeg (surround blijft 5.1)
+  en geeft hij de video ongewijzigd door; dit geldt voor torrents en directe videolinks, afspeellijststreams
+  (HLS / DASH) worden ongewijzigd doorgegeven;
 - hij zoekt Theater-producties en de gratis documentaire- (ihavenotv) en tekenfilmsites (SuperCartoons) op, die de
   browser van de tv zelf niet kan lezen, en geeft de tv een stream die hij kan afspelen;
 - hij stuurt livekanalen die browsers blokkeren door, wanneer de app draait in een browser zonder ingebouwde HLS

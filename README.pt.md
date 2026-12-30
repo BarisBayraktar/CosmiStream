@@ -317,6 +317,10 @@ quiser um yt-dlp mais recente que o incluído. As configurações ficam em `%APP
 local), então o mpv é sempre usado. As extensões rodam em um
 AppContainer do Windows (veja [Segurança](#segurança)).
 
+A desinstalação (ou a exclusão da pasta descompactada) deixa os manipuladores de links que o CosmiStream registrou
+para o seu usuário. Para removê-los, apague em `HKCU\Software\Classes` as chaves
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` que ainda apontem para `CosmiStream.exe`.
+
 ### macOS (experimental)
 
 Há dois `.dmg`: `…-macos-arm64.dmg` para Apple Silicon e `…-macos-x86_64.dmg` para Macs Intel, ambos para
@@ -410,8 +414,10 @@ A TV guarda os dois e se reconecta ao iniciar. O computador então:
 
 - reproduz a fonte de torrent ou de plugin e a transmite para a TV; enquanto um torrent inicia, o reprodutor mostra seu
   progresso (*Obtendo informações do torrent de 12 peers...*);
-- converte para AAC com o FFmpeg o áudio que a TV não consegue decodificar (DTS, TrueHD; Dolby Digital Plus em um navegador) e repassa
-  o vídeo intacto, para que esses arquivos não sejam reproduzidos sem som;
+- quando o áudio do arquivo exige (um formato que a TV não decodifica, como DTS ou TrueHD, ou o seu idioma de áudio
+  não é a primeira faixa), reproduz outra faixa ou a converte com o FFmpeg (o surround continua 5.1) e repassa o vídeo
+  sem alterações; isso vale para torrents e links diretos de vídeo, enquanto transmissões com playlist (HLS / DASH)
+  são repassadas como estão;
 - encontra as produções de Teatro e os sites gratuitos de documentários (ihavenotv) e desenhos animados (SuperCartoons), que o navegador da TV
   não consegue ler sozinho, e entrega à TV um stream que ela consegue reproduzir;
 - retransmite canais ao vivo que bloqueiam navegadores, quando o app roda em um navegador sem HLS integrado (testes em um PC).

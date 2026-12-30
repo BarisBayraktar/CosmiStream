@@ -458,7 +458,7 @@
 
   /**
    * The audio formats this player decodes, as ffmpeg names ("aac,ac3,eac3"): CosmiStream on the PC converts other
-   * audio (DTS, TrueHD; EAC3 in a PC browser) to AAC instead of the video playing silently.
+   * audio (DTS, TrueHD; EAC3 in a PC browser) instead of the video playing silently.
    */
   var audioCodecs = (function () {
     var out = ['aac', 'mp3'];
@@ -467,12 +467,22 @@
       var test = { ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"', dts: 'audio/mp4; codecs="dtsc"',
         opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"', vorbis: 'audio/webm; codecs="vorbis"' };
       Object.keys(test).forEach(function (k) { if (v.canPlayType(test[k])) out.push(k); });
+      // PCM only on a firm yes: the PC passes it on only inside WAV / MP4, which is what is asked here.
+      if (v.canPlayType('audio/wav; codecs="1"') === 'probably' || v.canPlayType('audio/mp4; codecs="ipcm"') === 'probably') {
+        out.push('pcm_s16le', 'pcm_s24le');
+      }
     } catch (e) { /* keep the safe list */ }
     return out.join(',');
   })();
 
+  /** What the PC needs to pick or convert the audio track: the formats decoded here and the preferred language. */
+  function audioQuery() {
+    var language = CS.store.settings().audioLanguage;
+    return 'audio=' + encodeURIComponent(audioCodecs) + (language ? '&alang=' + encodeURIComponent(language) : '');
+  }
+
   async function serverPlay(sourceId, onStatus, alive, startAt, onStream) {
-    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs),
+    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?' + audioQuery(),
       startAt, onStatus, alive, onStream);
   }
 
@@ -506,7 +516,7 @@
   async function serverTorrent(infoHash, fileIdx, onStatus, alive, startAt, onStream) {
     var q = 'infoHash=' + encodeURIComponent(infoHash);
     if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
-    q += '&audio=' + encodeURIComponent(audioCodecs);
+    q += '&' + audioQuery();
     return pollStart('/api/torrent?' + q, startAt, onStatus, alive, onStream);
   }
 

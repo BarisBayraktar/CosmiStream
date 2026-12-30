@@ -320,6 +320,10 @@ voulez une version de yt-dlp plus récente que celle fournie. Les paramètres se
 local), mpv est donc toujours utilisé. Les extensions s'exécutent
 dans un AppContainer Windows (voir [Sécurité](#sécurité)).
 
+La désinstallation (ou la suppression du dossier décompressé) laisse les gestionnaires de liens que CosmiStream a
+enregistrés pour votre utilisateur. Pour les retirer, supprimez sous `HKCU\Software\Classes` les clés
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` qui pointent encore vers `CosmiStream.exe`.
+
 ### macOS (expérimental)
 
 Il existe deux `.dmg` : `…-macos-arm64.dmg` pour Apple Silicon et `…-macos-x86_64.dmg` pour les Mac Intel, tous deux pour
@@ -413,8 +417,10 @@ Le téléviseur mémorise les deux et se reconnecte au démarrage. L'ordinateur,
 
 - lit la source torrent ou plugin et la diffuse vers le téléviseur ; pendant le démarrage d'un torrent, le lecteur affiche sa
   progression (*Récupération des infos du torrent auprès de 12 pairs…*) ;
-- convertit en AAC avec FFmpeg l'audio que le téléviseur ne sait pas décoder (DTS, TrueHD ; Dolby Digital Plus dans un navigateur) et transmet
-  la vidéo telle quelle, afin que ces fichiers ne soient pas lus sans son ;
+- quand le son du fichier l'exige (un format que le téléviseur ne décode pas, comme DTS ou TrueHD, ou votre langue
+  audio n'est pas la première piste), lit une autre piste ou la convertit avec FFmpeg (le surround reste en 5.1) et
+  transmet la vidéo sans la toucher ; cela vaut pour les torrents et les liens vidéo directs, les flux à liste de
+  lecture (HLS / DASH) sont transmis tels quels ;
 - trouve les productions de Théâtre et les sites gratuits de documentaires (ihavenotv) et de dessins animés (SuperCartoons), que le navigateur du
   téléviseur ne peut pas lire lui-même, et lui transmet un flux qu'il peut lire ;
 - relaie les chaînes en direct qui bloquent les navigateurs, quand l'application s'exécute dans un navigateur sans HLS intégré (tests sur PC).

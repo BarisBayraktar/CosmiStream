@@ -10402,19 +10402,58 @@ public final class CosmiStream {
 
   /** On/off filter chip with an icon; on = accent tint + check. */
   private JComponent toggleChip(String label, boolean on, java.util.function.Consumer<Boolean> onToggle) {
-    Theme.RoundedPanel chip = new Theme.RoundedPanel(999, on ? Theme.alpha(Theme.GOLD, 52) : Theme.SURFACE);
+    return toggleChip(label, on, Theme.Icon.EYE, onToggle);
+  }
+
+  /** The formats passthrough is used for, one chip each (their names are brands: not translated). */
+  private JPanel passthroughFormats() {
+    String[] names = {"Dolby Digital", "Dolby Digital Plus / Atmos", "DTS", "DTS-HD", "TrueHD / Atmos"};
+    JPanel row = new JPanel(new GridLayout(0, 2, Theme.s(8), Theme.s(8)));
+    row.setOpaque(false);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setBorder(Theme.pad(0, 20, 15, 18));
+    Runnable[] fill = new Runnable[1];
+    fill[0] = () -> {
+      row.removeAll();
+      Set<String> chosen = new java.util.LinkedHashSet<>(List.of(
+          prefs.getProperty("player.passthrough.codecs", PlayerOverlay.SPDIF_DEFAULT).split(",")));
+      for (int i = 0; i < names.length; i++) {
+        String codec = PlayerOverlay.SPDIF_CODECS[i];
+        row.add(toggleChip(names[i], chosen.contains(codec), Theme.Icon.PLUS, on -> {
+          if (on) chosen.add(codec); else chosen.remove(codec);
+          prefs.setProperty("player.passthrough.codecs", String.join(",", chosen));
+          savePrefs();
+          fill[0].run();
+        }));
+      }
+      row.revalidate();
+      row.repaint();
+    };
+    fill[0].run();
+    return row;
+  }
+
+  private static final String PASSTHROUGH_HELP = "Sends the compressed audio to your receiver or soundbar, which must support the format. "
+      + "Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats "
+      + "on the PipeWire / PulseAudio output. (mpv only)";
+
+  private JComponent toggleChip(String label, boolean on, Theme.Icon off, java.util.function.Consumer<Boolean> onToggle) {
+    // On a card (the passthrough formats) an unselected chip needs the lighter surface to be seen.
+    Color idle = off == Theme.Icon.PLUS ? Theme.SURFACE_ALT : Theme.SURFACE;
+    Color hover = off == Theme.Icon.PLUS ? Theme.blend(Theme.SURFACE_ALT, Theme.TEXT, 0.07f) : Theme.SURFACE_ALT;
+    Theme.RoundedPanel chip = new Theme.RoundedPanel(999, on ? Theme.alpha(Theme.GOLD, 52) : idle);
     chip.setLayout(new BorderLayout());
     chip.setBorder(Theme.pad(10, 16, 10, 18));
     JLabel l = new JLabel(Theme.plain(label));
     l.setFont(Theme.font(Font.BOLD, 13f));
     l.setForeground(on ? Theme.GOLD : Theme.TEXT);
-    l.setIcon(Theme.icon(on ? Theme.Icon.CHECK : Theme.Icon.EYE, 15, on ? Theme.GOLD : Theme.TEXT_MUTED));
+    l.setIcon(Theme.icon(on ? Theme.Icon.CHECK : off, 15, on ? Theme.GOLD : Theme.TEXT_MUTED));
     l.setIconTextGap(8);
     chip.add(l, BorderLayout.CENTER);
     chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     chip.addMouseListener(new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { if (!on) chip.setColors(Theme.SURFACE_ALT, null, null); }
-      @Override public void mouseExited(MouseEvent e) { if (!on) chip.setColors(Theme.SURFACE, null, null); }
+      @Override public void mouseEntered(MouseEvent e) { if (!on) chip.setColors(hover, null, null); }
+      @Override public void mouseExited(MouseEvent e) { if (!on) chip.setColors(idle, null, null); }
       @Override public void mouseClicked(MouseEvent e) { onToggle.accept(!on); }
     });
     return chip;
@@ -13522,8 +13561,22 @@ public final class CosmiStream {
 
     Theme.RoundedPanel playbackCard = settingsCard(pane, "Playback");
     addRow(playbackCard, settingsRow("Surround sound",
-        "Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo",
+        "Play 5.1 / 7.1 when the output supports it (mpv only)",
         prefToggle("player.surroundSound", "true")));
+    JPanel formats = passthroughFormats();
+    formats.setVisible(Boolean.parseBoolean(prefs.getProperty("player.passthrough", "false")));
+    JLabel help = new JLabel(wrapHtml(I18n.t(PASSTHROUGH_HELP), Theme.s(330)));
+    help.setFont(Theme.font(Font.PLAIN, 12.5f));
+    help.setForeground(Theme.TEXT_MUTED);
+    addRow(playbackCard, settingsRow("Audio passthrough (bitstream)", help,
+        new Theme.ToggleSwitch(formats.isVisible(), on -> {
+          prefs.setProperty("player.passthrough", Boolean.toString(on));
+          savePrefs();
+          formats.setVisible(on);
+          playbackCard.revalidate();
+          playbackCard.repaint();
+        })));
+    playbackCard.add(formats);
     addRow(playbackCard, settingsRow("Hardware-accelerated decoding",
         "Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe",
         prefToggle("player.hwdec", "true")));

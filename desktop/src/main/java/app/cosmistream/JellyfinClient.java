@@ -439,7 +439,7 @@ final class JellyfinClient {
     tp.put("Container", "ts");
     tp.put("Type", "Video");
     tp.put("VideoCodec", "h264");
-    tp.put("AudioCodec", "aac,mp3,ac3");
+    tp.put("AudioCodec", "aac,mp3,ac3,eac3");
     tp.put("Protocol", "hls");
     tp.put("Context", "Streaming");
     tp.put("MaxAudioChannels", "6");

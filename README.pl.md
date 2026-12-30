@@ -331,6 +331,10 @@ Silnik VLC nie jest dostępny na Windows (zdalne sterowanie VLC nie ma tam lokal
 jest mpv. Dodatki działają w Windows
 AppContainer (zob. [Bezpieczeństwo](#bezpieczeństwo)).
 
+Odinstalowanie (lub usunięcie rozpakowanego folderu) pozostawia obsługę odnośników, którą CosmiStream zarejestrował
+dla użytkownika. Aby ją usunąć, skasuj w `HKCU\Software\Classes` te z kluczy
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, które nadal wskazują na `CosmiStream.exe`.
+
 ### macOS (eksperymentalnie)
 
 Są dwa pliki `.dmg`: `…-macos-arm64.dmg` dla Apple Silicon i `…-macos-x86_64.dmg` dla Maców z procesorem Intel, oba dla
@@ -432,8 +436,10 @@ Telewizor zapamiętuje oba i łączy się ponownie po uruchomieniu. Komputer wte
 
 - odtwarza źródło torrentowe lub z wtyczki i strumieniuje je do telewizora; podczas uruchamiania torrenta odtwarzacz
   pokazuje postęp (*Pobieranie informacji o torrencie od 12 peerów…*);
-- konwertuje dźwięk, którego telewizor nie potrafi zdekodować (DTS, TrueHD; Dolby Digital Plus w przeglądarce), do AAC
-  za pomocą FFmpeg, przepuszczając obraz bez zmian, dzięki czemu takie pliki nie odtwarzają się bez dźwięku;
+- gdy wymaga tego dźwięk pliku (format, którego telewizor nie zdekoduje, np. DTS lub TrueHD, albo Twój język dźwięku
+  nie jest pierwszą ścieżką), odtwarza inną ścieżkę lub konwertuje ją za pomocą FFmpeg (dźwięk przestrzenny zostaje
+  5.1), a obraz przepuszcza bez zmian; dotyczy to torrentów i bezpośrednich linków do wideo, a strumienie z listą
+  odtwarzania (HLS / DASH) są przekazywane bez zmian;
 - wyszukuje produkcje z Teatru oraz darmowe strony z filmami dokumentalnymi (ihavenotv) i kreskówkami
   (SuperCartoons), których przeglądarka telewizora nie potrafi sama odczytać, i przekazuje telewizorowi strumień,
   który może odtworzyć;

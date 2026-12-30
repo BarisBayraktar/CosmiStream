@@ -322,6 +322,10 @@ kullanılamaz (VLC'nin oradaki uzaktan denetiminin yerel bir soketi yoktur), bu 
 Eklentiler bir Windows
 AppContainer'ında çalışır (bkz. [Güvenlik](#güvenlik)).
 
+Kaldırma (veya açılmış klasörü silme), CosmiStream'in kullanıcınız için kaydettiği bağlantı işleyicilerini bırakır.
+Bunları silmek için `HKCU\Software\Classes` altındaki `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`
+anahtarlarından hâlâ `CosmiStream.exe`'yi gösterenleri silin.
+
 ### macOS (deneysel)
 
 İki `.dmg` vardır: Apple Silicon için `…-macos-arm64.dmg` ve Intel Mac'ler için `…-macos-x86_64.dmg`; ikisi de
@@ -423,8 +427,10 @@ TV ikisini de hatırlar ve açılışta yeniden bağlanır. Bilgisayar bundan so
 
 - torrent ya da uzantı kaynağını oynatır ve TV'ye aktarır; bir torrent başlarken oynatıcı ilerlemesini gösterir
   (*12 eşten torrent bilgisi alınıyor…*);
-- TV'nin çözemediği sesi (DTS, TrueHD; tarayıcıda Dolby Digital Plus) FFmpeg ile AAC'ye dönüştürür ve videoyu
-  dokunmadan geçirir, böylece bu tür dosyalar sessiz oynamaz;
+- dosyanın sesi gerektirdiğinde (DTS veya TrueHD gibi TV'nin çözemediği bir biçim ya da ses diliniz ilk parça değilse)
+  başka bir parçayı oynatır veya FFmpeg ile dönüştürür (surround 5.1 kalır) ve videoyu olduğu gibi iletir; bu,
+  torrentler ve doğrudan video bağlantıları için geçerlidir, oynatma listeli (HLS / DASH) yayınlar olduğu gibi
+  aktarılır;
 - TV tarayıcısının kendisinin okuyamadığı Tiyatro yapımlarını ve ücretsiz belgesel (ihavenotv) ve çizgi film
   (SuperCartoons) sitelerini bulur ve TV'ye oynatabileceği bir yayın verir;
 - uygulama yerleşik HLS desteği olmayan bir tarayıcıda çalıştığında (PC'de test ederken) tarayıcıları engelleyen

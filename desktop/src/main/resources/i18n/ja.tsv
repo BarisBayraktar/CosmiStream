@@ -1067,7 +1067,6 @@ Parental guidance suggested	保護者の指導を推奨
 Parents strongly cautioned · 13+	保護者の厳重な注意が必要 · 13 歳以上
 Parents strongly cautioned · 14+	保護者の厳重な注意が必要 · 14 歳以上
 Part-time	時間限定
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	ステレオにダウンミックスせず、マルチチャンネル音声（5.1 / 7.1）をパススルー
 Password	パスワード
 Paste a shared CosmiStream palette	共有された CosmiStream パレットを貼り付け
 Paste the code from trakt.tv	trakt.tv のコードを貼り付け
@@ -2201,3 +2200,7 @@ Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox her
 Only the first %s channels are shown	最初の%sチャンネルのみ表示しています
 Only the first %s programmes are shown	最初の%s番組のみ表示しています
 Not enough disk space: needs %s, %s free	ディスクの空き容量が不足しています: %s必要、空き%s
+Play 5.1 / 7.1 when the output supports it (mpv only)	出力が対応していれば 5.1 / 7.1 で再生（mpv のみ）
+Audio passthrough (bitstream)	音声パススルー（ビットストリーム）
+Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	圧縮された音声をそのまま AV アンプやサウンドバーに送ります（形式への対応が必要です）。音量の調整は効かず、再生速度を変えると代わりにデコードします。Linux では PipeWire / PulseAudio の出力側でも形式を有効にしてください。（mpv のみ）
+This file's audio (%s) doesn't play on a Chromecast. Pick another source.	このファイルの音声（%s）は Chromecast では再生できません。別のソースを選んでください。

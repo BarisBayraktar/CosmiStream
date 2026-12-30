@@ -235,6 +235,19 @@ final class PlayerOverlay extends JPanel {
   private boolean muted;
   private double volume = 100;
   private double speed = 1.0;
+  /** mpv's {@code audio-spdif} list for this player ("" = no passthrough). */
+  private String spdif = "";
+
+  /** The formats Settings → Player → Audio passthrough sends to the receiver undecoded, as mpv names them. */
+  static final String[] SPDIF_CODECS = {"ac3", "eac3", "dts", "dts-hd", "truehd"};
+  static final String SPDIF_DEFAULT = "ac3,dts"; // what practically every receiver takes, also over optical
+
+  static String spdifCodecs(java.util.Properties prefs) {
+    if (prefs == null || !Boolean.parseBoolean(prefs.getProperty("player.passthrough", "false"))) return "";
+    List<String> chosen = List.of(prefs.getProperty("player.passthrough.codecs", SPDIF_DEFAULT).split(","));
+    return java.util.stream.Stream.of(SPDIF_CODECS).filter(chosen::contains)
+        .collect(java.util.stream.Collectors.joining(","));
+  }
   private double subDelay;
   private double audioDelay;
   private long aid;
@@ -661,6 +674,8 @@ final class PlayerOverlay extends JPanel {
       // Surround sound vs stereo downmix
       boolean surround = !"false".equalsIgnoreCase(prefs.getProperty("player.surroundSound", "true"));
       extra.add(surround ? "--audio-channels=auto-safe" : "--audio-channels=stereo");
+      spdif = spdifCodecs(prefs);
+      if (!spdif.isEmpty()) extra.add("--audio-spdif=" + spdif);
       // Hardware-accelerated decoding (also respects Streaming -> Transcode profile & VapourSynth copy mode)
       boolean hwdecOn = !"false".equalsIgnoreCase(prefs.getProperty("player.hwdec", "true"));
       String transcode = prefs.getProperty("streaming.transcodeProfile", "Disabled");
@@ -1547,6 +1562,13 @@ final class PlayerOverlay extends JPanel {
       CastRelay relay = null;
       try {
         String castUrl = url;
+        if (device.kind() == CastDiscovery.Kind.CHROMECAST) {
+          String silent = TvServer.chromecastSilentAudio(url, headers);
+          if (silent != null) {
+            throw new IOException(I18n.t("This file's audio (%s) doesn't play on a Chromecast. Pick another source.")
+                .formatted(MpvTracks.codecName(silent)));
+          }
+        }
         if (CastRelay.needsRelay(url, headers)) {
           relay = CastRelay.start(url, headers, device.host(), name);
           castUrl = relay.url();
@@ -2180,7 +2202,16 @@ final class PlayerOverlay extends JPanel {
         }
         case "volume" -> { if (v instanceof Number n) volume = n.doubleValue(); }
         case "mute" -> muted = Boolean.TRUE.equals(v);
-        case "speed" -> { if (v instanceof Number n) speed = n.doubleValue(); }
+        case "speed" -> {
+          if (v instanceof Number n) {
+            boolean was = speed == 1.0;
+            speed = n.doubleValue();
+            // A bitstream can't be sped up (mpv would drop parts of it): decode while the speed isn't 1.
+            if (was != (speed == 1.0) && !spdif.isEmpty() && mpv != null && !mpv.isVlc()) {
+              mpv.setPropertyString("audio-spdif", speed == 1.0 ? spdif : "");
+            }
+          }
+        }
         case "sub-delay" -> { if (v instanceof Number n) subDelay = n.doubleValue(); }
         case "audio-delay" -> { if (v instanceof Number n) audioDelay = n.doubleValue(); }
         case "media-title" -> mediaTitle = v instanceof String s ? s : null;

@@ -304,6 +304,9 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream`。VLC 引擎在 Windows 上不可用（VLC 在 Windows 上的远程控制没有本地
 套接字），因此始终使用 mpv。附加组件在 Windows AppContainer 中运行（参见[安全](#安全)）。
 
+卸载（或删除解压出的文件夹）后，CosmiStream 为当前用户注册的链接处理程序仍会保留。如需移除，请在 `HKCU\Software\Classes` 下删除
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` 中仍指向 `CosmiStream.exe` 的键。
+
 ### macOS（实验性）
 
 共有两个 `.dmg`：适用于 Apple Silicon 的 `…-macos-arm64.dmg` 和适用于 Intel Mac 的 `…-macos-x86_64.dmg`，两者都要求
@@ -397,8 +400,8 @@ CosmiStream 配对，就像 Stremio 的电视应用使用流媒体服务器那�
 
 - 播放种子或插件来源并将其串流到电视；种子启动期间，播放器会显示其
   进度（*正在从 12 个节点获取种子信息…*）；
-- 用 FFmpeg 将电视无法解码的音频（DTS、TrueHD；浏览器中的 Dolby Digital Plus）转换为 AAC，视频则
-  原样直通，这样此类文件就不会无声播放；
+- 当文件的音频需要时（电视无法解码的格式，如 DTS 或 TrueHD，或您的音频语言不是第一条音轨），改播另一条音轨或用
+  FFmpeg 转换（环绕声保持 5.1），视频原样传递；适用于种子和直接视频链接，播放列表（HLS / DASH）流则原样转发；
 - 查找剧场作品以及免费纪录片（ihavenotv）和卡通（SuperCartoons）网站的内容——电视的
   浏览器自己无法读取这些网站——并向电视提供一个它能播放的流；
 - 当应用在没有内置 HLS 的浏览器中运行时（在 PC 上测试），中继那些屏蔽浏览器的直播频道。

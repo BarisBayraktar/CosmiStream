@@ -329,6 +329,10 @@ Die Einstellungen liegen in `%APPDATA%\CosmiStream`, Caches in
 lokalen Socket), daher wird immer mpv verwendet. Add-ons laufen in einem
 Windows-AppContainer (siehe [Sicherheit](#sicherheit)).
 
+Beim Deinstallieren (oder beim Löschen des entpackten Ordners) bleiben die Link-Zuordnungen erhalten, die CosmiStream
+für dein Benutzerkonto eingetragen hat. Zum Entfernen lösche unter `HKCU\Software\Classes` die Schlüssel
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, die noch auf `CosmiStream.exe` zeigen.
+
 ### macOS (experimentell)
 
 Es gibt zwei `.dmg`s: `…-macos-arm64.dmg` für Apple Silicon und `…-macos-x86_64.dmg` für Intel-Macs, beide für
@@ -430,8 +434,10 @@ Der Fernseher merkt sich beides und verbindet sich beim Start erneut. Der Comput
 
 - spielt die Torrent- oder Plugin-Quelle ab und streamt sie zum Fernseher; während ein Torrent startet, zeigt der
   Player seinen Fortschritt an (*Torrent-Infos werden von 12 Peers abgerufen...*);
-- wandelt Audio, das der Fernseher nicht dekodieren kann (DTS, TrueHD; Dolby Digital Plus in einem Browser), mit
-  FFmpeg in AAC um und reicht das Video unverändert durch, damit solche Dateien nicht stumm abgespielt werden;
+- wenn der Ton der Datei es erfordert (ein Format, das der Fernseher nicht dekodieren kann, etwa DTS oder TrueHD, oder
+  deine Audiosprache ist nicht die erste Spur), wird eine andere Spur abgespielt oder mit FFmpeg umgewandelt (Surround
+  bleibt 5.1) und das Video unverändert durchgereicht; das gilt für Torrents und direkte Videolinks, Playlist-Streams
+  (HLS / DASH) werden unverändert weitergegeben;
 - findet Theaterproduktionen und die kostenlosen Dokumentations- (ihavenotv) und Cartoon-Websites (SuperCartoons),
   die der Browser des Fernsehers nicht selbst lesen kann, und übergibt dem Fernseher einen Stream, den er abspielen kann;
 - leitet Live-Kanäle weiter, die Browser blockieren, wenn die App in einem Browser ohne eingebautes HLS läuft (Tests
