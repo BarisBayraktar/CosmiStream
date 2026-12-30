@@ -199,8 +199,8 @@ analityki, kont i usług Google.
 - **Na Twoją modłę:** automatyczne wykrywanie języka urządzenia spośród **14 języków** (z ręcznym wyborem
   w Ustawienia → Interfejs), lokalne profile z wbudowanymi obrazkami profilowymi lub Twoim własnym zdjęciem, do
   wyboru rysowane tła ekranu „Wybierz profil” (astro i kino, sci-fi, komiks) zabarwione zgodnie z motywem,
-  10 motywów oraz własne motywy JSON, własny selektor plików dopasowany do motywu na komputerze i jako automatyczne
-  rozwiązanie zapasowe na urządzeniach z Androidem / Android TV bez systemowego selektora plików, powiększenie
+  10 motywów oraz własne motywy JSON, systemowe okna wyboru plików na komputerze (oraz własny selektor dopasowany do motywu w trybie TV i na
+  urządzeniach z Androidem / Android TV bez systemowego selektora plików), powiększenie
   interfejsu i rozmiar tekstu, kopia zapasowa i przywracanie.
 - **Jak u siebie na pulpicie:** pasek tytułu rysowany w motywie aplikacji (w stylu Breeze: ikona aplikacji, ∨ ∧
   i okrągły przycisk zamykania, zaokrąglone rogi; okna dialogowe mają wyśrodkowany tytuł) na Windows, a opcjonalnie
@@ -801,9 +801,10 @@ uruchomieniu). Od wersji 0.3.7 kopie zapasowe zawierają także Twoje **repozyto
 Ponieważ dodatki uruchamiają kod, przywracanie wyświetla każdą wtyczkę i dodatek wraz z hostem, z którego są pobierane,
 i instaluje tylko te, które pozostawisz zaznaczone; ustawienia uruchamiające polecenia lub skrypty (własne polecenie
 odtwarzacza, skrypt VapourSynth) nigdy nie są przywracane. Kopie zapasowe zawierają adresy URL Twoich dodatków (które
-często zawierają klucze debrid) i dane logowania IPTV, więc trzymaj je w tajemnicy. Wszystkie okna dialogowe
-otwierania / zapisywania / przesyłania plików na komputerze używają własnego selektora plików dopasowanego do motywu,
-z paskiem bocznym Miejsca, filtrowaniem na żywo i przeciąganiem i upuszczaniem; na Androidzie CosmiStream używa
+często zawierają klucze debrid) i dane logowania IPTV, więc trzymaj je w tajemnicy. Okna otwierania / zapisywania /
+przesyłania plików na komputerze to okna systemowe (portal XDG w Linuksie, BSD i we Flatpaku; natywne w Windows i macOS);
+w trybie TV i bez portalu używany jest selektor CosmiStream dopasowany do motywu (pasek boczny Miejsca, filtrowanie na
+żywo, przeciąganie i upuszczanie); na Androidzie CosmiStream używa
 systemowego selektora plików, gdy jest dostępny, i automatycznie przechodzi na własny wbudowany selektor (z Miejscami,
 pamięcią USB/SD i dostępem do MediaStore) na urządzeniach Android TV i minimalistycznych urządzeniach, które nie mają
 lokalnego selektora.

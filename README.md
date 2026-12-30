@@ -194,8 +194,8 @@ both Android TV and PC, and Watch Together, without ads, analytics, accounts or 
 - **Yours:** automatic device language detection across **14 languages** (with manual override in Settings →
   Interface), local profiles with built-in profile pictures or your own photo, a choice of drawn "Choose a profile"
   backgrounds (astro & cinema, sci-fi, comic) tinted to your theme, 10 themes plus custom JSON themes,
-  a custom theme-aware file picker on desktop and as an automatic fallback on Android / Android TV devices
-  without a system file picker, interface zoom and text size, backup and restore.
+  the system's file dialogs on desktop (with a theme-aware picker of its own for TV mode, and for Android / Android TV
+  devices without a system file picker), interface zoom and text size, backup and restore.
 - **At home on the desktop:** a title bar drawn in the app's theme (Breeze-style: the app icon, ∨ ∧ and a close
   circle, rounded corners; dialogs show their title centred) on Windows, and optionally on GNU/Linux, BSD and GNU/Hurd; on macOS a themed title bar
   with the native traffic lights. Menus (**File**, **Go**, **View**, **Help**) in the desktop's global menu: Plasma's
@@ -749,8 +749,9 @@ local snapshots (daily, weekly or on every start). Since 0.3.7 backups also cont
 and plugins** and **Kodi add-ons** (ZIPs up to 16 MB are embedded; larger repo-installed ones are downloaded again).
 Because add-ons run code, restoring lists every plugin and add-on with its download host and only installs the
 ones you keep ticked; settings that run commands or scripts (custom player command, VapourSynth script) are never
-restored. Backups contain your add-on URLs (which often include debrid keys) and IPTV logins, so keep them private. All desktop file open / save / upload dialogs use a custom theme-aware file picker with a Places sidebar, live
-filter search and drag-and-drop; on Android, CosmiStream uses the system file picker when available and
+restored. Backups contain your add-on URLs (which often include debrid keys) and IPTV logins, so keep them private. Desktop file open / save / upload dialogs are the system's
+own (the XDG desktop portal on Linux, BSD and in the Flatpak; the native ones on Windows and macOS); in TV mode, and where
+there is no portal, CosmiStream's theme-aware picker (Places sidebar, live filter search, drag-and-drop) is used; on Android, CosmiStream uses the system file picker when available and
 automatically falls back to its own built-in file picker (with Places, USB/SD storage and MediaStore access) on
 Android TV boxes and minimal devices that lack a local picker.
 

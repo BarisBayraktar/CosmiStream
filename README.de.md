@@ -198,8 +198,8 @@ Werbung, Analysen, Konten oder Google-Dienste.
 - **Ganz deins:** automatische Erkennung der Gerätesprache in **14 Sprachen** (manuell änderbar unter Einstellungen →
   Oberfläche), lokale Profile mit integrierten Profilbildern oder deinem eigenen Foto, eine Auswahl gezeichneter
   Hintergründe für „Profil wählen“ (Astro & Kino, Sci-Fi, Comic), eingefärbt passend zu deinem Design, 10 Designs
-  plus eigene JSON-Designs, eine eigene, zum Design passende Dateiauswahl auf dem Desktop und als automatische
-  Ausweichlösung auf Android- / Android-TV-Geräten ohne System-Dateiauswahl, Oberflächen-Zoom und Textgröße,
+  plus eigene JSON-Designs, die Dateidialoge des Systems auf dem Desktop (mit einer eigenen, zum Design passenden Dateiauswahl
+  für den TV-Modus und für Android- / Android-TV-Geräte ohne System-Dateiauswahl), Oberflächen-Zoom und Textgröße,
   Sicherung und Wiederherstellung.
 - **Zu Hause auf dem Desktop:** eine im Design der App gezeichnete Titelleiste (im Breeze-Stil: das App-Symbol,
   ∨ ∧ und ein Schließen-Kreis, abgerundete Ecken; Dialoge zeigen ihren Titel zentriert) unter Windows und optional
@@ -807,9 +807,10 @@ heruntergeladen).
 Weil Add-ons Code ausführen, listet die Wiederherstellung jedes Plugin und Add-on mit seinem Download-Host auf und
 installiert nur die, die du angehakt lässt; Einstellungen, die Befehle oder Skripte ausführen (eigener Player-Befehl,
 VapourSynth-Skript), werden nie wiederhergestellt. Sicherungen enthalten deine Add-on-URLs (die oft Debrid-Schlüssel
-enthalten) und IPTV-Zugangsdaten, also halte sie privat. Alle Dialoge zum Öffnen / Speichern / Hochladen von Dateien
-auf dem Desktop nutzen eine eigene, zum Design passende Dateiauswahl mit einer Orte-Seitenleiste, Live-Filtersuche und
-Drag & Drop; unter Android nutzt CosmiStream die System-Dateiauswahl, wenn sie verfügbar ist, und weicht auf
+enthalten) und IPTV-Zugangsdaten, also halte sie privat. Die Dialoge zum Öffnen / Speichern / Hochladen von Dateien
+auf dem Desktop sind die des Systems (XDG-Desktop-Portal unter Linux, BSD und im Flatpak; die nativen unter Windows und
+macOS); im TV-Modus und ohne Portal kommt die eigene, zum Design passende Dateiauswahl (Orte-Seitenleiste, Live-Filtersuche,
+Drag & Drop) zum Einsatz; unter Android nutzt CosmiStream die System-Dateiauswahl, wenn sie verfügbar ist, und weicht auf
 Android-TV-Boxen und minimalen Geräten ohne lokale Auswahl automatisch auf seine eigene integrierte Dateiauswahl (mit
 Orten, USB-/SD-Speicher und MediaStore-Zugriff) aus.
 

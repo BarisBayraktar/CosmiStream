@@ -196,8 +196,8 @@ hem Android TV hem PC'de 10-foot TV arayüzü ve Birlikte İzle ile; reklam, ana
 - **Size ait:** **14 dil** arasında otomatik cihaz dili algılama (Ayarlar → Arayüz'den elle değiştirilebilir),
   yerleşik profil resimleri ya da kendi fotoğrafınızla yerel profiller, temanıza göre renklendirilen çizim
   "Bir profil seçin" arka planları (astro ve sinema, bilimkurgu, çizgi roman), 10 tema ve özel JSON temaları,
-  masaüstünde ve sistem dosya seçicisi olmayan Android / Android TV cihazlarında otomatik yedek olarak temaya
-  uyumlu özel bir dosya seçici, arayüz yakınlaştırma ve metin boyutu, yedekleme ve geri yükleme.
+  masaüstünde sistemin dosya pencereleri (TV modunda ve sistem dosya seçicisi olmayan Android / Android TV
+  cihazlarında temaya uyumlu özel bir dosya seçici), arayüz yakınlaştırma ve metin boyutu, yedekleme ve geri yükleme.
 - **Masaüstünde evindeymiş gibi:** Windows'ta, isteğe bağlı olarak da GNU/Linux, BSD ve GNU/Hurd'da uygulamanın
   temasıyla çizilen bir başlık çubuğu (Breeze tarzı: uygulama simgesi, ∨ ∧ ve bir kapatma dairesi, yuvarlatılmış
   köşeler; iletişim kutularında başlık ortalanır); macOS'te yerel trafik ışıklarıyla temalı bir başlık çubuğu.
@@ -777,8 +777,10 @@ kadar ZIP'ler gömülür; depodan kurulmuş daha büyükleri yeniden indirilir).
 yükleme, her uzantıyı ve eklentiyi indirme sunucusuyla birlikte listeler ve yalnızca işaretli bıraktıklarınızı kurar;
 komut ya da betik çalıştıran ayarlar (özel oynatıcı komutu, VapourSynth betiği) asla geri yüklenmez. Yedekler
 eklenti URL'lerinizi (çoğu zaman debrid anahtarları içerir) ve IPTV girişlerinizi içerir, bu yüzden onları gizli
-tutun. Masaüstündeki tüm dosya açma / kaydetme / yükleme iletişim kutuları; Konumlar kenar çubuğu, canlı süzgeçli
-arama ve sürükle-bırak özellikli, temaya uyumlu özel bir dosya seçici kullanır; Android'de CosmiStream mümkün olduğunda
+tutun. Masaüstündeki dosya açma / kaydetme / yükleme pencereleri
+sistemin kendisininkilerdir (Linux, BSD ve Flatpak'te XDG masaüstü portalı; Windows ve macOS'ta yerel pencereler); TV
+modunda ve portal yoksa CosmiStream'in temaya uyumlu seçicisi (Konumlar kenar çubuğu, canlı süzgeçli arama,
+sürükle-bırak) kullanılır; Android'de CosmiStream mümkün olduğunda
 sistem dosya seçicisini kullanır ve yerel bir seçicisi olmayan Android TV kutularında ve minimal cihazlarda otomatik
 olarak kendi yerleşik dosya seçicisine (Konumlar, USB/SD depolama ve MediaStore erişimiyle) geri döner.
 

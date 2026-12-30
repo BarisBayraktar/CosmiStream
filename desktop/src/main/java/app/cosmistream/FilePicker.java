@@ -26,9 +26,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Modern, theme-aware file & folder picker dialog for CosmiStream Desktop — replaces Swing's default
- * JFileChooser with a dark/OLED/light-matched browser featuring Places shortcuts, live search filtering,
- * drag-and-drop upload support, and clean keyboard/mouse navigation.
+ * Where files and folders are chosen: the system's dialog ({@link SystemPicker}), else (TV mode, no desktop portal)
+ * a theme-matched browser of its own with Places shortcuts, live search filtering, drag-and-drop and keyboard
+ * navigation.
  */
 final class FilePicker {
   enum Mode { OPEN_FILE, OPEN_MULTI, SAVE_FILE, CHOOSE_DIR }
@@ -38,25 +38,47 @@ final class FilePicker {
 
   private FilePicker() {}
 
+  /** True where the system's dialog can't be driven: TV mode, which has a remote and no mouse or keyboard. */
+  static java.util.function.BooleanSupplier builtInOnly = () -> false;
+
+  /** Where the last dialog of each kind (its title) ended up. */
+  private static final java.util.Map<String, Path> lastByTitle = new java.util.HashMap<>();
+
   static Path openFile(Component parent, String title, Path startDir, String filterLabel, String... exts) {
-    List<Path> res = show(parent, title, Mode.OPEN_FILE, startDir, null, "Open", filterLabel, exts);
+    List<Path> res = pick(parent, title, Mode.OPEN_FILE, startDir, null, "Open", filterLabel, exts);
     return res.isEmpty() ? null : res.get(0);
   }
 
   static List<Path> openFiles(Component parent, String title, Path startDir, String filterLabel, String... exts) {
-    return show(parent, title, Mode.OPEN_MULTI, startDir, null, "Open", filterLabel, exts);
+    return pick(parent, title, Mode.OPEN_MULTI, startDir, null, "Open", filterLabel, exts);
   }
 
   static Path saveFile(Component parent, String title, Path startDir, String defaultFileName,
                        String filterLabel, String... exts) {
-    List<Path> res = show(parent, title, Mode.SAVE_FILE, startDir, defaultFileName, "Save", filterLabel, exts);
+    List<Path> res = pick(parent, title, Mode.SAVE_FILE, startDir, defaultFileName, "Save", filterLabel, exts);
     return res.isEmpty() ? null : res.get(0);
   }
 
   static Path chooseDirectory(Component parent, String title, Path startDir, String approveLabel) {
-    List<Path> res = show(parent, title, Mode.CHOOSE_DIR, startDir, null,
+    List<Path> res = pick(parent, title, Mode.CHOOSE_DIR, startDir, null,
         approveLabel == null || approveLabel.isBlank() ? "Select Folder" : approveLabel, null);
     return res.isEmpty() ? null : res.get(0);
+  }
+
+  /** The system's dialog where there is one, else this one. */
+  private static List<Path> pick(Component parent, String title, Mode mode, Path startDir,
+                                 String defaultName, String approveText, String filterLabel, String... exts) {
+    String[] types = exts == null ? new String[0] : exts;
+    Path start = resolveStartDir(startDir != null ? startDir : lastByTitle.get(title));
+    List<Path> res = builtInOnly.getAsBoolean() ? null : SystemPicker.pick(parent,
+        new SystemPicker.Ask(mode, title, start, defaultName, approveText, filterLabel, types));
+    if (res == null) res = show(parent, title, mode, start, defaultName, approveText, filterLabel, exts);
+    if (!res.isEmpty()) {
+      Path first = res.get(0).toAbsolutePath();
+      lastDirectory = mode == Mode.CHOOSE_DIR ? first : first.getParent();
+      lastByTitle.put(title, lastDirectory);
+    }
+    return res;
   }
 
   private record FileRow(Path path, boolean directory, String name, long size, long modified) {}
@@ -569,7 +591,7 @@ final class FilePicker {
     return out;
   }
 
-  private static boolean matchesExt(String name, String[] exts) {
+  static boolean matchesExt(String name, String[] exts) {
     if (exts == null || exts.length == 0) return true;
     String lower = name.toLowerCase(Locale.ROOT);
     for (String e : exts) {

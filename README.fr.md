@@ -194,8 +194,8 @@ Android TV comme sur PC, et Regarder ensemble, sans publicité, sans statistique
 - **À votre image :** détection automatique de la langue de l'appareil parmi **14 langues** (modifiable manuellement dans Paramètres →
   Interface), profils locaux avec des images de profil intégrées ou votre propre photo, un choix de fonds dessinés pour « Choisir un profil »
   (astro et cinéma, science-fiction, bande dessinée) teintés selon votre thème, 10 thèmes ainsi que des thèmes JSON personnalisés,
-  un sélecteur de fichiers personnalisé respectant le thème sur ordinateur, et utilisé automatiquement en repli sur les appareils Android / Android TV
-  dépourvus de sélecteur de fichiers système, zoom de l'interface et taille du texte, sauvegarde et restauration.
+  les boîtes de dialogue de fichiers du système sur ordinateur (avec un sélecteur personnalisé respectant le thème pour le mode TV et pour les appareils Android / Android TV
+  dépourvus de sélecteur de fichiers système), zoom de l'interface et taille du texte, sauvegarde et restauration.
 - **Chez soi sur le bureau :** une barre de titre dessinée dans le thème de l'application (style Breeze : l'icône de l'application, ∨ ∧ et un cercle
   de fermeture, coins arrondis ; les boîtes de dialogue affichent leur titre centré) sous Windows, et en option sous GNU/Linux, BSD et GNU/Hurd ; sous macOS, une barre de titre
   aux couleurs du thème avec les boutons natifs (feux tricolores). Les menus (**Fichier**, **Aller**, **Affichage**, **Aide**) dans le menu global du bureau : le
@@ -748,8 +748,8 @@ locaux automatiques (quotidiens, hebdomadaires ou à chaque démarrage). Depuis 
 CloudStream** et vos **extensions Kodi** (les ZIP jusqu'à 16 Mo sont intégrés ; les plus volumineux installés depuis un dépôt sont téléchargés à nouveau).
 Comme les extensions exécutent du code, la restauration liste chaque plugin et extension avec son hôte de téléchargement et n'installe que
 ceux que vous laissez cochés ; les paramètres qui exécutent des commandes ou des scripts (commande de lecteur personnalisée, script VapourSynth) ne sont jamais
-restaurés. Les sauvegardes contiennent les URL de vos extensions (qui incluent souvent des clés debrid) et vos identifiants IPTV : gardez-les donc privées. Toutes les boîtes de dialogue d'ouverture / d'enregistrement / d'import de fichiers sur ordinateur utilisent un sélecteur de fichiers personnalisé respectant le thème, avec une barre latérale Emplacements, un filtre
-de recherche en direct et le glisser-déposer ; sur Android, CosmiStream utilise le sélecteur de fichiers système quand il est disponible et
+restaurés. Les sauvegardes contiennent les URL de vos extensions (qui incluent souvent des clés debrid) et vos identifiants IPTV : gardez-les donc privées. Les boîtes de dialogue d'ouverture / d'enregistrement / d'import de fichiers sur ordinateur sont celles du système (le portail XDG sous Linux, BSD et dans le Flatpak ; les boîtes natives sous Windows et macOS) ; en mode TV, ou sans portail, c'est le sélecteur de CosmiStream respectant le thème (barre latérale Emplacements, filtre
+de recherche en direct, glisser-déposer) qui est utilisé ; sur Android, CosmiStream utilise le sélecteur de fichiers système quand il est disponible et
 se replie automatiquement sur son propre sélecteur de fichiers intégré (avec Emplacements, accès au stockage USB/SD et à MediaStore) sur les
 boîtiers Android TV et les appareils minimalistes qui n'ont pas de sélecteur local.
 

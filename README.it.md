@@ -194,8 +194,8 @@ Android TV sia su PC e Guarda insieme, senza pubblicità, analisi statistiche, a
 - **Su misura per te:** rilevamento automatico della lingua del dispositivo tra **14 lingue** (con scelta manuale in Impostazioni →
   Interfaccia), profili locali con immagini del profilo integrate o una tua foto, una scelta di sfondi disegnati per "Scegli un profilo"
   (astro e cinema, fantascienza, fumetto) colorati secondo il tuo tema, 10 temi più temi JSON personalizzati,
-  un selettore di file personalizzato e coerente con il tema su desktop e come ripiego automatico sui dispositivi Android / Android TV
-  privi di un selettore di file di sistema, zoom dell'interfaccia e dimensione del testo, backup e ripristino.
+  le finestre di dialogo dei file di sistema su desktop (con un selettore personalizzato e coerente con il tema per la modalità TV e per i dispositivi Android / Android TV
+  privi di un selettore di file di sistema), zoom dell'interfaccia e dimensione del testo, backup e ripristino.
 - **A casa sul desktop:** una barra del titolo disegnata con il tema dell'app (in stile Breeze: l'icona dell'app, ∨ ∧ e un cerchio
   di chiusura, angoli arrotondati; le finestre di dialogo mostrano il titolo centrato) su Windows, e facoltativamente su GNU/Linux, BSD e GNU/Hurd; su macOS una barra del titolo a tema
   con i semafori nativi. Menu (**File**, **Vai**, **Visualizza**, **Aiuto**) nel menu globale del desktop: il pannello di
@@ -745,8 +745,8 @@ locali automatiche (giornaliere, settimanali o a ogni avvio). Dalla 0.3.7 i back
 e plugin CloudStream** e i **componenti aggiuntivi Kodi** (gli ZIP fino a 16 MB vengono incorporati; quelli più grandi installati da repository vengono scaricati di nuovo).
 Poiché i componenti aggiuntivi eseguono codice, il ripristino elenca ogni plugin e componente aggiuntivo con il relativo host di download e installa solo
 quelli che lasci spuntati; le impostazioni che eseguono comandi o script (comando del lettore personalizzato, script VapourSynth) non vengono mai
-ripristinate. I backup contengono gli URL dei tuoi componenti aggiuntivi (che spesso includono chiavi debrid) e gli accessi IPTV, quindi tienili privati. Tutte le finestre di dialogo desktop per aprire / salvare / caricare file usano un selettore di file personalizzato e coerente con il tema, con una barra laterale Risorse, ricerca con
-filtro in tempo reale e trascinamento; su Android, CosmiStream usa il selettore di file di sistema quando è disponibile e
+ripristinate. I backup contengono gli URL dei tuoi componenti aggiuntivi (che spesso includono chiavi debrid) e gli accessi IPTV, quindi tienili privati. Le finestre di dialogo desktop per aprire / salvare / caricare file sono quelle del sistema (il portale XDG su Linux, BSD e nel Flatpak; quelle native su Windows e macOS); in modalità TV, o senza portale, si usa il selettore di CosmiStream coerente con il tema (barra laterale Risorse, ricerca con
+filtro in tempo reale e trascinamento); su Android, CosmiStream usa il selettore di file di sistema quando è disponibile e
 ripiega automaticamente sul proprio selettore di file integrato (con Risorse, archiviazione USB/SD e accesso a MediaStore) sui
 box Android TV e sui dispositivi minimali privi di un selettore locale.
 

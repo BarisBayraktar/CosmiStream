@@ -1045,6 +1045,7 @@ public final class CosmiStream {
     }
     frame.setVisible(true);
     TvPop.install(frame, this::isTvUi);
+    FilePicker.builtInOnly = this::isTvUi;
     // TV remotes / game controllers (Plasma Bigscreen turns them into arrows, Enter and Escape).
     RemoteNav.install(frame, this::remoteNavEnabled, () -> activePlayer != null && activePlayer.isShowing(), () -> sideRail);
     if (bigscreenAuto() && !appFullscreen) SwingUtilities.invokeLater(this::toggleAppFullscreen);
@@ -14269,7 +14270,7 @@ public final class CosmiStream {
     if (marketEntries == null && !marketLoading && marketError == null) loadMarketplace(false);
   }
 
-  /** Imports a local Kodi add-on or Kodi repository .zip via the themed FilePicker. */
+  /** Imports a local Kodi add-on or Kodi repository .zip. */
   private void uploadKodiZipAddon() {
     Path zip = FilePicker.openFile(frame, "Upload Kodi Add-on ZIP", null, "Kodi Add-on ZIP (*.zip)", "zip");
     if (zip == null) return;
@@ -15925,9 +15926,6 @@ public final class CosmiStream {
       Path dest = FilePicker.saveFile(frame, "Export CosmiStream Backup", startDir.toPath(),
           "cosmistream-backup-" + date + ".json", "CosmiStream Backup (*.json)", "json");
       if (dest == null) return;
-      if (!dest.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
-        dest = dest.resolveSibling(dest.getFileName() + ".json");
-      }
       try {
         savePrefs();
         BackupManager.exportToFile(CONFIG_DIR, dest, profile, Theme.active().id(), prefs.getProperty(BackupManager.PREF_PASSWORD, ""));

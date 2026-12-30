@@ -194,8 +194,8 @@ Android TV como en PC, y Ver juntos (Watch Together), sin anuncios, analíticas,
 - **A tu manera:** detección automática del idioma del dispositivo entre **14 idiomas** (con selección manual en Ajustes →
   Interfaz), perfiles locales con imágenes de perfil integradas o tu propia foto, una selección de fondos dibujados para "Elige un perfil"
   (astro y cine, ciencia ficción, cómic) teñidos según tu tema, 10 temas más temas JSON personalizados,
-  un selector de archivos propio adaptado al tema en escritorio y como alternativa automática en dispositivos Android / Android TV
-  sin selector de archivos del sistema, zoom de la interfaz y tamaño del texto, copia de seguridad y restauración.
+  los diálogos de archivos del sistema en escritorio (con un selector propio adaptado al tema para el modo TV y para dispositivos Android / Android TV
+  sin selector de archivos del sistema), zoom de la interfaz y tamaño del texto, copia de seguridad y restauración.
 - **Como en casa en el escritorio:** una barra de título dibujada con el tema de la app (estilo Breeze: el icono de la app, ∨ ∧ y un círculo
   de cierre, esquinas redondeadas; los diálogos muestran su título centrado) en Windows, y opcionalmente en GNU/Linux, BSD y GNU/Hurd; en macOS una barra de título con el tema
   y los semáforos nativos. Menús (**Archivo**, **Ir**, **Vista**, **Ayuda**) en el menú global del escritorio: el panel de
@@ -748,8 +748,8 @@ locales automáticas (diarias, semanales o en cada inicio). Desde la 0.3.7, las 
 y plugins de CloudStream** y tus **complementos de Kodi** (los ZIP de hasta 16 MB se incrustan; los más grandes instalados desde un repositorio se vuelven a descargar).
 Como los complementos ejecutan código, al restaurar se enumeran todos los plugins y complementos con su servidor de descarga y solo se instalan los
 que dejes marcados; los ajustes que ejecutan comandos o scripts (comando de reproductor personalizado, script de VapourSynth) nunca se
-restauran. Las copias de seguridad contienen las URL de tus complementos (que a menudo incluyen claves de debrid) y tus inicios de sesión de IPTV, así que guárdalas en privado. Todos los diálogos de abrir / guardar / subir archivos en escritorio usan un selector de archivos propio adaptado al tema, con una barra lateral de Lugares, búsqueda con
-filtro en vivo y arrastrar y soltar; en Android, CosmiStream usa el selector de archivos del sistema cuando está disponible y
+restauran. Las copias de seguridad contienen las URL de tus complementos (que a menudo incluyen claves de debrid) y tus inicios de sesión de IPTV, así que guárdalas en privado. Los diálogos de abrir / guardar / subir archivos en escritorio son los del propio sistema (el portal XDG en Linux, BSD y en el Flatpak; los nativos en Windows y macOS); en modo TV, o si no hay portal, se usa el selector de CosmiStream adaptado al tema (barra lateral de Lugares, búsqueda con
+filtro en vivo y arrastrar y soltar); en Android, CosmiStream usa el selector de archivos del sistema cuando está disponible y
 recurre automáticamente a su propio selector integrado (con Lugares, almacenamiento USB/SD y acceso a MediaStore) en
 dispositivos Android TV y dispositivos mínimos que no tienen un selector local.
 

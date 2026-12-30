@@ -196,8 +196,8 @@ op zowel Android TV als pc, en Samen kijken, zonder advertenties, analytics, acc
 - **Van jou:** automatische detectie van de apparaattaal in **14 talen** (handmatig aan te passen in Instellingen →
   Interface), lokale profielen met ingebouwde profielfoto's of je eigen foto, een keuze uit getekende achtergronden voor
   "Kies een profiel" (astro & bioscoop, sciencefiction, strip) in de tint van je thema, 10 thema's plus eigen
-  JSON-thema's, een eigen bestandskiezer die het thema volgt, op de desktop en als automatische terugvaloptie op
-  Android- / Android TV-apparaten zonder systeembestandskiezer, interfacezoom en tekstgrootte, back-up en herstel.
+  JSON-thema's, de bestandsvensters van het systeem op de desktop (met een eigen bestandskiezer die het thema volgt voor de tv-modus en voor
+  Android- / Android TV-apparaten zonder systeembestandskiezer), interfacezoom en tekstgrootte, back-up en herstel.
 - **Thuis op de desktop:** een titelbalk getekend in het thema van de app (in Breeze-stijl: het app-pictogram, ∨ ∧ en een
   rondje om te sluiten, afgeronde hoeken; dialogen tonen hun titel gecentreerd) op Windows, en optioneel op GNU/Linux,
   BSD en GNU/Hurd; op macOS een titelbalk in thema met de native verkeerslichten. Menu's (**Bestand**, **Ga naar**,
@@ -773,9 +773,10 @@ back-ups ook je **CloudStream-repository's en -plugins** en **Kodi-add-ons** (ZI
 die via een repository zijn geïnstalleerd, worden opnieuw gedownload). Omdat add-ons code uitvoeren, toont het herstellen
 elke plugin en add-on met de host waarvan hij wordt gedownload en installeert het alleen de items die je aangevinkt
 laat; instellingen die commando's of scripts uitvoeren (eigen spelercommando, VapourSynth-script) worden nooit hersteld.
-Back-ups bevatten je add-on-URL's (waar vaak debrid-sleutels in staan) en IPTV-logins, dus houd ze privé. Alle
-dialoogvensters voor openen / opslaan / uploaden op de desktop gebruiken een eigen bestandskiezer die het thema volgt, met
-een zijbalk Locaties, live filterzoeken en slepen-en-neerzetten; op Android gebruikt CosmiStream de systeembestandskiezer
+Back-ups bevatten je add-on-URL's (waar vaak debrid-sleutels in staan) en IPTV-logins, dus houd ze privé. De
+dialoogvensters voor openen / opslaan / uploaden op de desktop zijn die van het systeem (het XDG-desktopportaal op Linux, BSD
+en in de Flatpak; de eigen vensters van Windows en macOS); in de tv-modus, of zonder portaal, wordt de bestandskiezer van
+CosmiStream gebruikt (zijbalk Locaties, live filterzoeken, slepen-en-neerzetten); op Android gebruikt CosmiStream de systeembestandskiezer
 als die beschikbaar is en valt het automatisch terug op zijn eigen ingebouwde bestandskiezer (met Locaties, USB-/SD-opslag
 en toegang tot MediaStore) op Android TV-boxen en minimale apparaten zonder lokale kiezer.
 
