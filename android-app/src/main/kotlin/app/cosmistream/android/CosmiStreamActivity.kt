@@ -762,8 +762,13 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region lifecycle
 
+    /** Font scale and density the screens were built for. */
+    private var uiScale = 0f to 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiScale = resources.configuration.let { it.fontScale to it.densityDpi }
+        liveInstances += this
         // Before anything else: a crash from here on is kept and shown on the next start.
         CrashRecorder.install(this)
         // TV: slow-frame summaries in the App log ("CosmiFrames"), to see where a box's jank comes from.
@@ -969,7 +974,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         val prev = AppI18n.currentCode
         AppI18n.init(this, prefs)
-        if (AppI18n.currentCode != prev && mpvPlayer == null) {
+        val scale = newConfig.fontScale to newConfig.densityDpi
+        val rescaled = scale != uiScale
+        uiScale = scale
+        // The kept Home / tab views were measured at the old size.
+        if (rescaled) shellCache = null
+        if ((rescaled || AppI18n.currentCode != prev) && mpvPlayer == null) {
             rerender()
         }
     }
@@ -1035,7 +1045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // exit screen (details / shell / live TV) so coming back shows a usable UI, not a dead player view.
         // Casting or an external player still reads this stream (relay / loopback torrent): keep it alive.
         if (!isChangingConfigurations && !pickingDocument && !keepPlayerOnStop && castSession == null) {
-            KodiRuntime.stopActiveProxy()
+            if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
             if (mpvPlayer != null || torrentStreamer != null) {
                 val exit = playerExit
                 playerExit = null
@@ -1085,7 +1095,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Lets the final Jellyfin "stopped" report finish.
         jfReportExecutor.shutdown()
         // Lets the queued torrent shutdown (session, HTTP server, cache) finish on its own thread.
-        onTorrentThread { TorrentStreamer.stopSessionNow() }
+        liveInstances -= this
+        if (liveInstances.isEmpty()) onTorrentThread { TorrentStreamer.stopSessionNow() }
         torrentExecutor.shutdown()
     }
 
@@ -9175,7 +9186,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             .putString("token", s.token)
             .putString("user_name", s.userName)
             .putString("server_name", s.serverName)
-            .apply()
+            .commit().also { if (!it) saveFailed() } // still signed in until the app closes
         jellyfin = jfBaseClient().withSession(s)
         jfResetHome()
         loadJellyfinHome()
@@ -13365,7 +13376,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             val listCol = vbox().apply { setPadding(dp(16), 0, dp(16), 0) }
                             for (ra in shown.take(120)) {
                                 val installed = installedMap[ra.id.lowercase(Locale.ROOT)]
-                                val busy = installingId.equals(ra.id, ignoreCase = true)
+                                val busy = installingId.equals(ra.id, ignoreCase = true) || ra.id in kodiInstalling
                                 val card = hbox().apply {
                                     background = interactiveBg(surfaceColor(), 18)
                                     setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -13417,12 +13428,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     setPadding(dp(14), dp(8), dp(14), dp(8))
                                 }
                                 val onTap: () -> Unit = tap@{
-                                    if (installingId != null) return@tap
+                                    if (installingId != null || ra.id in kodiInstalling) return@tap
                                     if (installed != null) {
                                         openKodiPluginBrowser(installed) { render() }
                                         return@tap
                                     }
                                     withAddonTrustAck {
+                                    if (ra.id in kodiInstalling) return@withAddonTrustAck
+                                    kodiInstalling[ra.id] = "Installing…"
                                     installingId = ra.id
                                     statusMsg = "Installing ${ra.name}…"
                                     renderList()
@@ -13437,6 +13450,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                                 }
                                             }
                                             mainHandler.post {
+                                                kodiInstalling.remove(ra.id)
                                                 if (isDestroyed || isFinishing) return@post
                                                 installingId = null
                                                 statusMsg = null
@@ -13445,6 +13459,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                             }
                                         } catch (ex: Exception) {
                                             mainHandler.post {
+                                                kodiInstalling.remove(ra.id)
                                                 if (isDestroyed || isFinishing) return@post
                                                 installingId = null
                                                 statusMsg = null
@@ -13879,7 +13894,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun installCustomAddon(manifestUrl: String, displayName: String? = null) {
         val added = customAddonUrls.add(manifestUrl)
-        prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).apply()
+        if (!saveAddonUrls()) {
+            if (added) customAddonUrls.remove(manifestUrl)
+            return
+        }
         rememberAddonName(manifestUrl, displayName)
         streamCache.clear()
         loadAddonHomeCatalogs()
@@ -14382,9 +14400,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 clickable(this) {
                     if (installed) {
+                        val before = customAddonUrls.toSet()
                         customAddonUrls.remove(normUrl)
                         customAddonUrls.remove(entry.transportUrl)
-                        prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).apply()
+                        if (!saveAddonUrls()) {
+                            customAddonUrls.addAll(before)
+                            return@clickable
+                        }
                         streamCache.clear()
                         loadAddonHomeCatalogs()
                         Toast.makeText(this@CosmiStreamActivity, "Removed ${entry.name}", Toast.LENGTH_SHORT).show()
@@ -14477,7 +14499,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (!addon.protected) clickable(action) {
             if (customUrl != null) {
                 customAddonUrls.remove(customUrl)
-                prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).apply()
+                if (!saveAddonUrls()) {
+                    customAddonUrls.add(customUrl)
+                    return@clickable
+                }
             } else {
                 if (installed) installedAddons.remove(addon.id) else installedAddons.add(addon.id)
                 prefs.edit().putStringSet("installed_addons", installedAddons.toSet()).apply()
@@ -19216,6 +19241,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                     .map { it.id.lowercase(Locale.ROOT) }.toSet()
                 val csToRestore = csPlugins.filterIndexed { i, _ -> csChecks[i].isChecked }
                 val kodiToDownload = kodiDownloads.filterIndexed { i, _ -> kodiDlChecks[i].isChecked }
+                if (prefs.anyLocked()) {
+                    // Its sign-ins and addresses would be dropped silently.
+                    saveFailed()
+                    return@setPositiveButton
+                }
                 // Importing add-on ZIPs takes a while: the app waits behind a spinner, so nothing is changed meanwhile.
                 val busy = AlertDialog.Builder(this)
                     .setView(ProgressBar(this).apply { setPadding(dp(24), dp(24), dp(24), dp(24)) })
@@ -19879,15 +19909,18 @@ class CosmiStreamActivity : AppCompatActivity() {
             .setTitle("Playlist & TV Guide (EPG)")
             .setView(scroll)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save & Load") { _, _ ->
+            .setPositiveButton("Save & Load", null)
+            .create()
+        dlg.show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
                 val newM3u = m3uField.text.toString().trim()
                 val newEpg = epgField.text.toString().trim()
                 if (newM3u.startsWith("http://") || newM3u.startsWith("https://")) {
-                    prefs.edit().putString("iptv_playlist_url", newM3u).apply()
+                    if (!saveSecret("iptv_playlist_url", newM3u)) return@save
                     loadPlaylist(newM3u, refreshIfLive)
                 }
                 if (newEpg.startsWith("http://") || newEpg.startsWith("https://")) {
-                    prefs.edit().putString("iptv_epg_url", newEpg).apply()
+                    if (!saveSecret("iptv_epg_url", newEpg)) return@save
                     loadEpgUrl(newEpg, refreshIfLive)
                 } else if (newEpg.isEmpty() && savedEpgUrl.startsWith("http")) {
                     liveEpgGuide = XmltvEpg.Guide.EMPTY
@@ -19895,22 +19928,36 @@ class CosmiStreamActivity : AppCompatActivity() {
                     liveEpgLoadedFrom = null
                     prefs.edit().remove("iptv_epg_url").apply()
                 }
+                dlg.dismiss()
                 refresh()
-            }
-            .create()
-        dlg.show()
+        }
     }
 
     private fun importM3uFile(uri: Uri, refresh: () -> Unit, refreshIfLive: () -> Unit) {
-        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
-        if (text.isNullOrBlank()) {
-            Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
-        } else {
-            val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
-            runCatching { java.io.File(filesDir, "live_uploaded.m3u").writeText(text, Charsets.UTF_8) }
-            prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
-            loadLocalM3u(name, refreshIfLive) { text }
-            refresh()
+        val tag = screenTag
+        val serial = ++playlistLoadSerial
+        runNet {
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    XmltvEpg.CappedInputStream(input, MAX_PLAYLIST_BYTES.toLong(), "response too large").use { String(it.readBytes(), Charsets.UTF_8) }
+                }
+            }.getOrNull()
+            mainHandler.post {
+                // Another playlist was asked for meanwhile.
+                if (isDestroyed || serial != playlistLoadSerial) return@post
+                if (text.isNullOrBlank()) {
+                    Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
+                if (!saveSecret("iptv_playlist_url", "local:m3u")) return@post
+                prefs.edit().putString("iptv_playlist_name", name).apply()
+                loadLocalM3u(name, refreshIfLive) {
+                    runCatching { java.io.File(filesDir, "live_uploaded.m3u").writeText(text, Charsets.UTF_8) }
+                    text
+                }
+                if (screenTag == tag) refresh()
+            }
         }
     }
 
@@ -20226,7 +20273,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 Log.w("CosmiStream", "Xtream API: ${LogRedact.text(e.message)}; reading the M3U link")
             }
         }
-        return httpGet(url, 12 * 1024 * 1024)
+        return httpGet(url, MAX_PLAYLIST_BYTES)
     }
 
     private fun recordingsFolder() = File(Downloads.baseDir(this), "Recordings")
@@ -20463,17 +20510,22 @@ class CosmiStreamActivity : AppCompatActivity() {
             .setTitle("Stalker portal")
             .setView(ScrollView(this).apply { addView(container) })
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Sign in") { _, _ ->
-                val p = Stalker.portal(portal.text.toString(), mac.text.toString())
-                if (p == null) {
-                    Toast.makeText(this, AppI18n.t("Enter the portal address and a MAC address like 00:1A:79:12:34:56"), Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                prefs.edit().putString("iptv_playlist_url", p.pref).apply()
-                loadPlaylist(p.pref, refreshIfLive)
-                refresh()
-            }
+            .setPositiveButton("Sign in", null)
             .show()
+            .let { d ->
+                // Own listener: the dialog stays open when the sign-in couldn't be stored.
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val p = Stalker.portal(portal.text.toString(), mac.text.toString())
+                    if (p == null) {
+                        Toast.makeText(this, AppI18n.t("Enter the portal address and a MAC address like 00:1A:79:12:34:56"), Toast.LENGTH_LONG).show()
+                        d.dismiss()
+                    } else if (saveSecret("iptv_playlist_url", p.pref)) {
+                        d.dismiss()
+                        loadPlaylist(p.pref, refreshIfLive)
+                        refresh()
+                    }
+                }
+            }
     }
 
     /** Server + username + password of an Xtream Codes provider, saved as its playlist link (the guide comes with it). */
@@ -20506,18 +20558,21 @@ class CosmiStreamActivity : AppCompatActivity() {
             .setTitle("Xtream Codes login")
             .setView(ScrollView(this).apply { addView(container) })
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Log in") { _, _ ->
-                val l = Xtream.login(server.text.toString(), user.text.toString(), pass.text.toString())
-                if (l == null) {
-                    Toast.makeText(this, "Enter the server address, username and password", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val url = l.playlistUrl
-                prefs.edit().putString("iptv_playlist_url", url).apply()
-                loadPlaylist(url, refreshIfLive)
-                refresh()
-            }
+            .setPositiveButton("Log in", null)
             .show()
+            .let { d ->
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val l = Xtream.login(server.text.toString(), user.text.toString(), pass.text.toString())
+                    if (l == null) {
+                        Toast.makeText(this, "Enter the server address, username and password", Toast.LENGTH_SHORT).show()
+                        d.dismiss()
+                    } else if (saveSecret("iptv_playlist_url", l.playlistUrl)) {
+                        d.dismiss()
+                        loadPlaylist(l.playlistUrl, refreshIfLive)
+                        refresh()
+                    }
+                }
+            }
     }
 
     private fun loadPlaylist(url: String, onDone: () -> Unit) {
@@ -22872,11 +22927,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun ownHostSubs(
         player: MpvPlayer, headers: List<String>, streamUrl: String, subs: List<MpvPlayer.ExternalSub>, extras: StreamExtras?,
     ): List<MpvPlayer.ExternalSub> {
-        val signedIn = headers.any { line ->
-            val name = line.substringBefore(':').trim().lowercase(Locale.ROOT)
-            name == "cookie" || "auth" in name || "token" in name || "key" in name || "session" in name
-        }
-        if (!signedIn) return subs
+        if (headers.none { isSignInHeader(it.substringBefore(':')) }) return subs
         val stream = Uri.parse(streamUrl)
         fun port(u: Uri) = if (u.port != -1) u.port else if (u.scheme.equals("https", true)) 443 else 80
         val (own, others) = subs.partition { sub ->
@@ -22936,91 +22987,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    private val playbackFocus = PlaybackAudioFocus(this) { mpvPlayer }
+
     /**
-     * Audio focus and unplugged headphones for video and Jellyfin audio (the radio's ExoPlayer handles its own): a call
-     * pauses and playback resumes after it, another player taking over or headphones coming out pauses for good.
-     * Ducking is left to the system: a notification sound never pauses the video.
+     * A file manager can open a second copy of this activity in its own task while one plays (in PiP): closing or
+     * leaving either must not take the torrent session, Kodi proxy or loopback files away from the other.
      */
-    private inner class PlaybackAudioFocus {
-        private val audio by lazy { getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
-        private var request: android.media.AudioFocusRequest? = null
-        private var noisy: android.content.BroadcastReceiver? = null
-        private var playing = false
-        private var resumeOnGain = false
-
-        /** After every state change of the open player. */
-        fun onState(p: MpvPlayer) {
-            if (p.eofReached) {
-                release()
-                return
-            }
-            val now = p.fileLoaded && !p.paused
-            // Only on a change to playing: a pause asked for on losing focus may not have applied yet.
-            if (now && !playing) {
-                resumeOnGain = false
-                acquire()
-            }
-            playing = now
-        }
-
-        private fun acquire() {
-            if (noisy == null) {
-                val r = object : android.content.BroadcastReceiver() {
-                    override fun onReceive(context: android.content.Context?, intent: Intent?) {
-                        resumeOnGain = false
-                        mpvPlayer?.pause()
-                    }
-                }
-                androidx.core.content.ContextCompat.registerReceiver(this@CosmiStreamActivity, r,
-                    android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-                noisy = r
-            }
-            if (request != null) return
-            val wanted = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
-                .setOnAudioFocusChangeListener({ change -> onFocusChange(change) }, mainHandler)
-                .build()
-            if (audio.requestAudioFocus(wanted) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) request = wanted
-        }
-
-        private fun onFocusChange(change: Int) {
-            val p = mpvPlayer ?: return
-            when (change) {
-                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (!p.paused) {
-                    resumeOnGain = true
-                    p.pause()
-                }
-                android.media.AudioManager.AUDIOFOCUS_LOSS -> {
-                    resumeOnGain = false
-                    p.pause()
-                    abandon()
-                }
-                android.media.AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) {
-                    resumeOnGain = false
-                    if (p.paused && !p.eofReached) p.play()
-                }
-            }
-        }
-
-        private fun abandon() {
-            request?.let { audio.abandonAudioFocusRequest(it) }
-            request = null
-        }
-
-        /** Playback ended or the player closed. */
-        fun release() {
-            playing = false
-            resumeOnGain = false
-            abandon()
-            noisy?.let { runCatching { unregisterReceiver(it) } }
-            noisy = null
-        }
-    }
-
-    private val playbackFocus = PlaybackAudioFocus()
+    private fun otherInstancePlaying(): Boolean = liveInstances.any { it !== this && it.mpvPlayer != null }
 
     private fun releasePlayer() {
         playbackFocus.release()
@@ -23030,9 +23003,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         playerPipChanged = null
         watchTogether?.let { wt -> watchTogether = null; wt.close() }
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
-        KodiRuntime.stopActiveProxy()
+        if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
         // Local files / downloads served to the player over loopback are only reachable while it plays.
-        if (mpvPlayer != null) LocalMedia.server.unpublishAll()
+        if (mpvPlayer != null && !otherInstancePlaying()) LocalMedia.server.unpublishAll()
         playerKeyHandler = null
         playerHideRunnable?.let { mainHandler.removeCallbacks(it) }
         playerHideRunnable = null
@@ -23195,6 +23168,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         castSession = null
         castRelay = null
         if (s == null && r == null) return
+        CastService.stop(applicationContext)
         s?.onEnded = null
         Thread({
             runCatching { if (sendStop) s?.stop() else s?.close() }
@@ -23304,6 +23278,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 castSession = s
                 castRelay = target.relay
+                // The receiver reads through this device: keep it awake while it does.
+                if (target.relay != null) CastService.start(this, s.device.name)
                 s.onEnded = { msg ->
                     mainHandler.post {
                         if (castSession === s) {
@@ -24476,6 +24452,16 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    /** A sign-in or address that wasn't stored (saved ones can't be read right now, see [SecretPrefs]). */
+    private fun saveFailed() = toast(AppI18n.t("Failed") + " · " + AppI18n.t("Try again"))
+
+    /** Stores one sign-in or address; false, with a message, when it was refused. */
+    private fun saveSecret(key: String, value: String): Boolean =
+        prefs.edit().putString(key, value).commit().also { if (!it) saveFailed() }
+
+    private fun saveAddonUrls(): Boolean =
+        prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet()).commit().also { if (!it) saveFailed() }
+
     private fun trackerDialogInput(hint: String, initial: String, password: Boolean = false): EditText =
         EditText(this).apply {
             this.hint = hint
@@ -24727,8 +24713,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun animeHandleCallback(uri: String?): Boolean {
         if (!AnimeTracking.isCallback(uri)) return false
         val app = applicationContext
+        val signIn = Trackers.bound(app) { runCatching { AnimeTracking.handleCallback(app, uri!!) } }
         runNet {
-            val r = runCatching { AnimeTracking.handleCallback(app, uri!!) }
+            val r = signIn()
             mainHandler.post {
                 if (isDestroyed) return@post
                 Toast.makeText(this, r.getOrNull()?.let { AppI18n.t(it) } ?: (r.exceptionOrNull()?.message ?: "Sign-in failed"),
@@ -24771,7 +24758,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(AppI18n.t("$service sign-in"))
             .setView(ScrollView(this).apply { addView(col) })
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Cancel") { _, _ -> if (service == "AniList") AnimeTracking.cancelAnilistSignIn(this) }
+            .setOnCancelListener { if (service == "AniList") AnimeTracking.cancelAnilistSignIn(this) }
             .setPositiveButton("Done") { _, _ ->
                 val link = field.text.toString().trim()
                 if (AnimeTracking.isCallback(link)) animeHandleCallback(link)
@@ -25345,7 +25333,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (AnimeTracking.anyConnected(this@CosmiStreamActivity)) {
                 val app = applicationContext
                 val pct = progress()
-                Thread { runCatching { AnimeTracking.onStop(app, r, pct) } }.apply { isDaemon = true }.start()
+                val send = Trackers.bound(app) { runCatching { AnimeTracking.onStop(app, r, pct) } }
+                Thread { send() }.apply { isDaemon = true }.start()
             }
         }
     }
@@ -26190,10 +26179,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val HERO_ROTATE_MS = 8_000L
         /** Most channels read from one M3U playlist (the list itself only renders the first few hundred matches). */
         private const val M3U_MAX_CHANNELS = 20_000
+        private const val MAX_PLAYLIST_BYTES = 12 * 1024 * 1024
         private val USER_AGENT: String get() = "CosmiStream-Android/" + BuildConfig.VERSION_NAME
         private const val TAG_SHELL = "shell"
         private const val HOME_ROW_SIZE = 25
         private const val SEARCH_DEBOUNCE_MS = 400L
+        /** Activities between onCreate and onDestroy (main thread only). */
+        private val liveInstances = ArrayList<CosmiStreamActivity>()
         private const val TYPING_PAUSE_MS = 180L
         private const val PICK_RESTORE = "restore"
         private const val PICK_VIDEO = "video"

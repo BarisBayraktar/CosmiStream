@@ -48,6 +48,8 @@ public final class CsRepos {
     public final String internalName, name, description, url, iconUrl, language, repoName, localPath;
     /** Lower-case hex SHA-256 of the installed {@code .cs3}, recorded at install time ("" when unknown). */
     public final String sha256;
+    /** The list's "sha256-<hex>" of the .cs3, or "". Only a listing has it: it is checked while downloading. */
+    public final String fileHash;
     public final int version, status;
     public final List<String> tvTypes;
 
@@ -58,6 +60,13 @@ public final class CsRepos {
 
     Plugin(String internalName, String name, String description, int version, String url, String iconUrl,
            String language, List<String> tvTypes, int status, String repoName, String localPath, String sha256) {
+      this(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, localPath, sha256, "");
+    }
+
+    Plugin(String internalName, String name, String description, int version, String url, String iconUrl,
+           String language, List<String> tvTypes, int status, String repoName, String localPath, String sha256,
+           String fileHash) {
+      this.fileHash = fileHash == null ? "" : fileHash;
       this.internalName = internalName;
       this.name = name;
       this.description = description;
@@ -87,11 +96,13 @@ public final class CsRepos {
     }
 
     Plugin withPath(String path) {
-      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, sha256);
+      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, sha256,
+          fileHash);
     }
 
     Plugin withPathAndHash(String path, String hash) {
-      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, hash);
+      return new Plugin(internalName, name, description, version, url, iconUrl, language, tvTypes, status, repoName, path, hash,
+          fileHash);
     }
 
     /** True when this plugin's {@code tvTypes} can serve a movie ({@code isSeries=false}) or a series. */
@@ -250,7 +261,8 @@ public final class CsRepos {
         if (name.isEmpty()) name = internal;
         out.add(new Plugin(internal, name, m.optString("description", "").trim(), m.optInt("version", 1),
             m.optString("url", "").trim(), m.optString("iconUrl", "").trim(), m.optString("language", "").trim(),
-            strList(m.optJSONArray("tvTypes")), m.optInt("status", 1), repoName == null ? "" : repoName, ""));
+            strList(m.optJSONArray("tvTypes")), m.optInt("status", 1), repoName == null ? "" : repoName, "", "",
+            m.optString("fileHash", "").trim()));
       }
     } catch (JSONException ignored) {}
     return out;
@@ -261,7 +273,7 @@ public final class CsRepos {
     if (p.url == null || p.url.isEmpty()) throw new IOException("No download link for " + p.name);
     if (!isAllowedDownloadUrl(p.url)) throw new IOException("Plugin download must use https://");
     byte[] bytes = fetch(p.url, MAX_CS3_BYTES);
-    if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
+    if (!matchesListHash(p.fileHash, bytes) || bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
       throw new IOException("Downloaded file for " + p.name + " is not a valid .cs3 archive");
     }
     String safe = p.internalName.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -292,6 +304,11 @@ public final class CsRepos {
         tmp.delete();
       }
     }
+  }
+
+  /** False when the list gives a sha256 for the file and it isn't this one; lists without (or with another kind) pass. */
+  static boolean matchesListHash(String fileHash, byte[] bytes) throws IOException {
+    return !fileHash.regionMatches(true, 0, "sha256-", 0, 7) || fileHash.substring(7).equalsIgnoreCase(sha256Hex(bytes));
   }
 
   public static void uninstall(Context c, String internalName) throws IOException {

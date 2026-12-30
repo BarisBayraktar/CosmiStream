@@ -20,6 +20,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -82,7 +83,10 @@ internal class ExoBackend(
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(30_000)
         .setReadTimeoutMs(60_000)
-    private val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, httpFactory))
+    /** Set while the loaded stream's headers carry a sign-in (see [SignedInDataSource]). */
+    @Volatile private var signedIn: DataSource.Factory? = null
+    private val mediaSourceFactory = DefaultMediaSourceFactory(
+        DefaultDataSource.Factory(appContext, DataSource.Factory { (signedIn ?: httpFactory).createDataSource() }))
     private val player: ExoPlayer
     private val subtitleView = SubtitleView(view.context)
 
@@ -333,8 +337,13 @@ internal class ExoBackend(
             if (name.isNotEmpty() && '\n' !in value && '\r' !in value) props[name] = value
         }
         referrer?.replace("\r", "")?.replace("\n", "")?.trim()?.takeIf { it.isNotEmpty() }?.let { props["Referer"] = it }
+        val agent = userAgent.replace("\r", "").replace("\n", "").trim().ifEmpty { null }
         httpFactory.setDefaultRequestProperties(props)
-        httpFactory.setUserAgent(userAgent.replace("\r", "").replace("\n", "").trim().ifEmpty { null })
+        httpFactory.setUserAgent(agent)
+        signedIn = if (props.keys.none(::isSignInHeader)) null else {
+            val client = SignedInDataSource.client(url)
+            DataSource.Factory { SignedInDataSource(client, props, agent) }
+        }
 
         currentUrl = url
         currentAudioFiles = audioFiles.filter { it.isNotBlank() }

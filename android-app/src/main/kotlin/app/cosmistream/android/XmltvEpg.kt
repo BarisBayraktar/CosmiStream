@@ -30,6 +30,12 @@ object XmltvEpg {
      */
     const val MAX_XML_BYTES = 2L * 1024 * 1024 * 1024
     private const val MAX_PROGRAMMES = 200_000
+    /** A description is read in a dialog: more than this is rarely shown and fills a small box's memory. */
+    private const val MAX_DESC = 500
+    /** Kept around now: the past for catch-up (only titles beyond a few hours back), the future for the guide. */
+    private const val KEEP_PAST_MS = 12L * 3600_000L
+    private const val DETAIL_PAST_MS = 3L * 3600_000L
+    private const val KEEP_FUTURE_MS = 48L * 3600_000L
 
     private val M3U_TVG_URL_RE = Regex("""(?i)(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*"([^"]+)"""")
     private val PREFIX_RE = Regex("""(?i)^(?:[a-z]{2,3}\s*[:|\-/]\s*|\[[^\]]+\]\s*)""")
@@ -264,8 +270,12 @@ object XmltvEpg {
         val programmes = HashMap<String, ArrayList<Programme>>()
         var totalProgs = 0
 
-        val minKeepMs = nowMs - 12L * 3600_000L
-        val maxKeepMs = nowMs + 72L * 3600_000L
+        val minKeepMs = nowMs - KEEP_PAST_MS
+        val detailFromMs = nowMs - DETAIL_PAST_MS
+        val maxKeepMs = nowMs + KEEP_FUTURE_MS
+        // Channel ids and categories repeat in every programme: one copy of each.
+        val shared = HashMap<String, String>()
+        fun one(v: String): String = shared.getOrPut(v) { v }
         var anyInWindow = false
         val fallbackAll = ArrayList<Programme>()
 
@@ -310,7 +320,7 @@ object XmltvEpg {
                         val stop = parseXmltvTime(attrs?.getValue("stop"))
                         if (!ch.isNullOrEmpty() && start > 0L) {
                             inProg = true
-                            pChan = ch.lowercase(Locale.ROOT)
+                            pChan = one(ch.lowercase(Locale.ROOT))
                             pStart = start
                             pStop = if (stop > start) stop else start + 30 * 60_000L
                             pTitle = ""
@@ -355,7 +365,10 @@ object XmltvEpg {
                     curChannelId = null
                 } else if (tag == "programme" && inProg) {
                     if (pTitle.isNotEmpty()) {
-                        val p = Programme(pChan, pStart, pStop, pTitle, pSub, pDesc, pCat)
+                        val old = pStop < detailFromMs
+                        val p = Programme(pChan, pStart, pStop, pTitle, if (old) "" else pSub,
+                            if (old) "" else if (pDesc.length > MAX_DESC) pDesc.take(MAX_DESC - 1) + "…" else pDesc,
+                            if (old) "" else one(pCat))
                         if (pStop >= minKeepMs && pStart <= maxKeepMs) {
                             programmes.getOrPut(pChan) { ArrayList() }.add(p)
                             anyInWindow = true

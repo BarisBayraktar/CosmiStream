@@ -11,7 +11,9 @@ import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
+import java.net.InetAddress
 import java.net.URI
+import app.cosmistream.net.NetworkAddressPolicy
 import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
@@ -869,11 +871,13 @@ internal class JellyfinClient(
             var s = raw.trim()
             if (s.isEmpty()) throw JellyfinException("Enter the server address, e.g. https://jellyfin.example.com or http://192.168.1.10:8096")
             if (!s.contains("://")) {
-                val bareHost = s.substringBefore('/').substringBefore(':').lowercase()
-                val lan = bareHost == "localhost" || bareHost.endsWith(".local") || bareHost.endsWith(".lan") ||
-                    bareHost.startsWith("127.") || bareHost.startsWith("10.") || bareHost.startsWith("192.168.") ||
-                    Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(bareHost) || bareHost.startsWith("[")
-                s = (if (lan) "http://" else "https://") + s
+                val authority = s.substringBefore('/')
+                val bareHost = when {
+                    authority.startsWith("[") -> authority.substringBefore(']') + "]"
+                    authority.count { it == ':' } > 1 -> authority
+                    else -> authority.substringBefore(':')
+                }
+                s = (if (isLikelyLanHost(bareHost)) "http://" else "https://") + s
             }
             val uri = try { URI(s) } catch (e: Exception) { throw JellyfinException("That server address isn't valid", cause = e) }
             val scheme = uri.scheme?.lowercase()
@@ -889,6 +893,25 @@ internal class JellyfinClient(
             val port = if (uri.port > 0) ":${uri.port}" else ""
             return "$scheme://$hostPart$port$path"
         }
+
+        /**
+         * Whether plain http to [host] stays in the home network (it picks http for an address typed without a scheme),
+         * so when in doubt the answer is no. Names aren't resolved; addresses are judged as the cast relay does.
+         */
+        fun isLikelyLanHost(host: String): Boolean {
+            val h = host.trim().lowercase().removeSurrounding("[", "]").removeSuffix(".")
+            if (h.isEmpty()) return false
+            // Only real address literals are parsed, so nothing is looked up. "10.example.com" is a name.
+            if (':' in h || IPV4.matches(h)) {
+                return runCatching { NetworkAddressPolicy.isNonPublic(InetAddress.getByName(h.substringBefore('%'))) }.getOrDefault(false)
+            }
+            if (h == "localhost" || listOf(".local", ".lan", ".home", ".home.arpa", ".internal").any { h.endsWith(it) }) return true
+            // A bare machine name. Numbers aren't one: "134744072" and "0x8080808" are ways to write 8.8.8.8.
+            return '.' !in h && !NUMBER.matches(h)
+        }
+
+        private val IPV4 = Regex("((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)")
+        private val NUMBER = Regex("\\d+|0x[0-9a-f]+")
 
         /** Removes characters that would break a quoted header parameter or a comma-separated mpv list. */
         fun quoteParam(v: String): String = buildString {

@@ -88,6 +88,20 @@ internal object Trackers {
         return Pin(ProfileData.accountSuffix(ctx), gen)
     }
 
+    /** [block] tied to the account that is active now, for work run later on another thread. */
+    fun <T> bound(ctx: Context, block: () -> T): () -> T {
+        val pin = pin(ctx)
+        return {
+            val before = pinned.get()
+            pinned.set(pin)
+            try {
+                block()
+            } finally {
+                pinned.set(before)
+            }
+        }
+    }
+
     /** Queues [task] on the worker for the account that is active now. */
     private fun post(ctx: Context, task: () -> Unit) {
         val pin = pin(ctx)

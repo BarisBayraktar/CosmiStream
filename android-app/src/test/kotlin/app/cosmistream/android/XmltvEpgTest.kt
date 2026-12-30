@@ -70,4 +70,21 @@ class XmltvEpgTest {
         assertTrue(urls[0] == "https://epg.example.com/guide.xml.gz")
         assertTrue(urls[1] == "https://backup.example.com/epg.xml")
     }
+
+    @Test
+    fun keepsOnlyTheWindowAndCapsDescriptions() {
+        fun prog(start: String, stop: String, title: String) =
+            """<programme start="$start +0000" stop="$stop +0000" channel="A"><title>$title</title><desc>${"x".repeat(2000)}</desc></programme>"""
+        val xml = "<tv>" + prog("20261220100000", "20261220110000", "Long ago") +
+            prog("20261223100000", "20261223110000", "This morning") +
+            prog("20261223200000", "20261223210000", "Now") +
+            prog("20261227200000", "20261227210000", "Days ahead") + "</tv>"
+        val nowMs = XmltvEpg.parseXmltvTime("20261223203000 +0000")
+        val guide = XmltvEpg.parseBytes(xml.toByteArray(Charsets.UTF_8), nowMs)
+        assertEquals(2, guide.programmeCount)
+        val past = guide.between("a", null, null, nowMs - 30L * 86_400_000L, nowMs)
+        assertEquals(listOf("This morning", "Now"), past.map { it.title })
+        assertEquals("", past[0].desc)
+        assertEquals(500, past[1].desc.length)
+    }
 }

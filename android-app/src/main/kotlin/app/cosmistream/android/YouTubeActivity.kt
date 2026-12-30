@@ -1156,6 +1156,7 @@ class YouTubeActivity : AppCompatActivity() {
     // region video page & player
 
     private var player: MpvPlayer? = null
+    private val playbackFocus = PlaybackAudioFocus(this) { player }
     private var playerBox: FrameLayout? = null
     private var detailsView: View? = null
     private var fullscreen = false
@@ -1178,6 +1179,7 @@ class YouTubeActivity : AppCompatActivity() {
         tickRunnable?.let { main.removeCallbacks(it) }
         hideRunnable?.let { main.removeCallbacks(it) }
         tickRunnable = null
+        playbackFocus.release()
         p.release()
         player = null
         playerBox = null
@@ -1475,7 +1477,10 @@ class YouTubeActivity : AppCompatActivity() {
         val firstQuality = v.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080)) ?: v.qualities.first()
         val p = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
-                override fun onStateChanged() = onState()
+                override fun onStateChanged() {
+                    onState()
+                    player?.let { playbackFocus.onState(it) }
+                }
                 override fun onTracksChanged() = onTracks()
                 override fun onChaptersChanged() = Unit
                 override fun onError(message: String, httpStatus: Int) = onError(message)

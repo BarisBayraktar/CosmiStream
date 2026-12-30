@@ -173,7 +173,8 @@ internal class ChromecastSession private constructor(override val device: CastDe
                     if (mediaSessionId >= 0 && ps != "IDLE") loaded.countDown()
                     if (ps == "IDLE") {
                         when (st.optString("idleReason")) {
-                            "FINISHED" -> onEnded?.invoke(null)
+                            // CANCELLED: stopped from the TV or another phone.
+                            "FINISHED", "CANCELLED" -> onEnded?.invoke(null)
                             "ERROR" -> {
                                 loadError = "The Chromecast couldn't play this stream"
                                 loaded.countDown()

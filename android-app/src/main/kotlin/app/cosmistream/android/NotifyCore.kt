@@ -155,7 +155,8 @@ internal object NotifierConfig {
             return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")
         }
         // Single-label names ("nas", "raspberrypi") only resolve on the local network.
-        return '.' !in host
+        // Not numbers: "134744072" is a way to write a public address.
+        return '.' !in host && !Regex("\\d+|0x[0-9a-f]+").matches(host)
     }
 
     /**
