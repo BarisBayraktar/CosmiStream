@@ -86,17 +86,18 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
 
   private final AtomicLong ids = new AtomicLong();
   private final Map<Long, Call> calls = new ConcurrentHashMap<>();
-  private final Deque<Long> cfSolves = new ArrayDeque<>();
-  // Bounded: the worker chooses how many Cloudflare requests it sends.
-  private final ThreadPoolExecutor cfPool = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+  // Shared by all workers, so more sources don't mean more browser windows.
+  private static final Deque<Long> cfSolves = new ArrayDeque<>();
+  // Bounded: a worker chooses how many Cloudflare requests it sends.
+  private static final ThreadPoolExecutor cfPool = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
       new ArrayBlockingQueue<>(8), r -> {
         Thread t = new Thread(r, "cs-worker-cloudflare");
         t.setDaemon(true);
         return t;
       });
 
-  private final Map<Path, Object> conversionLocks = new ConcurrentHashMap<>();
-  private final Semaphore converterSlots = new Semaphore(2);
+  private static final Map<Path, Object> conversionLocks = new ConcurrentHashMap<>();
+  private static final Semaphore converterSlots = new Semaphore(2);
   private final Set<Process> converters = ConcurrentHashMap.newKeySet();
 
   /**
@@ -376,7 +377,6 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     Thread err = new Thread(() -> drainStderr(p), "cs-worker-err");
     err.setDaemon(true);
     err.start();
-    PluginSandbox.noticeIfUnsandboxed();
     System.err.println("[cloudstream] plugin worker started (sandbox: " + PluginSandbox.status() + ")");
     return w;
   }
@@ -524,7 +524,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   }
 
   /** Limits how often a plugin can make the app open a browser window. */
-  private boolean allowSolve() {
+  private static boolean allowSolve() {
     synchronized (cfSolves) {
       long now = System.currentTimeMillis();
       while (!cfSolves.isEmpty() && now - cfSolves.peekFirst() > 60_000) cfSolves.removeFirst();

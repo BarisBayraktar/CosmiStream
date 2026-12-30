@@ -1878,3 +1878,6 @@ Miracast mirroring on Linux needs GNOME Network Displays.\n\nInstall it from Fla
 Stremio, Kodi and CloudStream add-ons in one search	Stremio, Kodi ve CloudStream eklentileri tek aramada
 Lists CloudStream's official plugins and those of the repositories you add.	CloudStream'in resmî eklentilerini ve eklediğiniz depolardakileri listeler.
 This channel's stream can't be recorded	Bu kanalın yayını kaydedilemiyor
+Add-ons and CloudStream plugins can't run: the plugin sandbox doesn't work on this system (%s).	Eklentiler ve CloudStream eklentileri çalışamıyor: eklenti korumalı alanı bu sistemde çalışmıyor (%s).
+Add-ons and CloudStream plugins can't run: bubblewrap (bwrap) is not installed. Install it, then restart CosmiStream.	Eklentiler ve CloudStream eklentileri çalışamıyor: bubblewrap (bwrap) kurulu değil. Kurun, ardından CosmiStream'i yeniden başlatın.
+Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox here. Allow unprivileged user namespaces for it (Ubuntu restricts them with AppArmor), then restart CosmiStream. (%s)	Eklentiler ve CloudStream eklentileri çalışamıyor: bubblewrap burada korumalı alan oluşturamıyor. Ayrıcalıksız kullanıcı ad alanlarına izin verin (Ubuntu bunları AppArmor ile kısıtlar), ardından CosmiStream'i yeniden başlatın. (%s)

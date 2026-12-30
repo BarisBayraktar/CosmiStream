@@ -23,7 +23,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Runs downloaded CloudStream {@code .cs3} plugins for real on the desktop, so their streams show up
@@ -34,7 +36,8 @@ import java.util.function.Consumer;
  * {@code ~/.config/cosmistream/cloudstream-runtime/}. Together with the bundled
  * {@code /cloudstream/cloudstream-bridge.jar} it gets its own class loader; the app only talks to it
  * through {@link CloudStreamEngine}. By default that engine is {@link SandboxedCloudStreamEngine}: the bridge runs
- * in a separate JVM inside {@link PluginSandbox}, never in the app's own process. If anything is missing or fails,
+ * in a separate JVM inside {@link PluginSandbox}, never in the app's own process, with one worker (and private home)
+ * per plugin source, so one repository's plugins can't read another's cookies or state. If anything is missing or fails,
  * callers fall back to
  * {@link CloudStreamStreamer}'s built-in page scraper.
  */
@@ -45,6 +48,8 @@ final class CloudStreamRuntime {
 
   private static final Object LOCK = new Object();
   private static CloudStreamEngine engine;
+  private static Function<String, SandboxedCloudStreamEngine> newWorker;
+  private static final Map<String, SandboxedCloudStreamEngine> workers = new ConcurrentHashMap<>();
   private static String unavailable;
   private static volatile String status = "";
 
@@ -88,8 +93,31 @@ final class CloudStreamRuntime {
                                                 Consumer<String> log) throws Exception {
     CloudStreamRepos.verifyInstalledPlugin(configDir, plugin); // refuse a .cs3 changed since install
     CloudStreamEngine e = engine(configDir);
+    if (e instanceof SandboxedCloudStreamEngine) {
+      e = workers.computeIfAbsent(sourceKey(CloudStreamRepos.loadInstalled(configDir), plugin.localPath()), newWorker);
+    }
     return e.findLinks(Path.of(plugin.localPath()), plugin.name(), configDir.resolve("cloudstream-classes"), titles, year,
         isSeries, season, episode, 75_000, log);
+  }
+
+  /**
+   * Which worker runs the plugin file: a hash of the folder it was downloaded from, so a source can't claim to be
+   * another one (its name it can). A local import is a source of its own. Taken from the install record, not from
+   * {@code plugin}: a listing can lend an installed file another repository's URL.
+   */
+  static String sourceKey(List<CloudStreamRepos.Plugin> installed, String localPath) {
+    String source = localPath;
+    for (CloudStreamRepos.Plugin p : installed) {
+      if (p.localPath().equals(localPath) && p.url().lastIndexOf('/') > 0) {
+        source = p.url().substring(0, p.url().lastIndexOf('/'));
+      }
+    }
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+          .digest(source.getBytes(StandardCharsets.UTF_8)), 0, 8);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /** Builds the mpv source for a link: headers go over IPC as {@code user-agent}/{@code referrer}/{@code http-header-fields}. */
@@ -171,7 +199,12 @@ final class CloudStreamRuntime {
           denied &= pathToJava || result.startsWith("denied");
         }
       }
-      ok = PluginSandbox.isolated() && denied && String.valueOf(r.get("runtime")).startsWith("loaded")
+      // Linux: the desktop's Unix sockets (X11 …) share the network namespace, so none may be opened at all.
+      String unix = Json.str(r, "unix");
+      boolean filtered = PluginSandbox.seccompSupported()
+          && (PluginSandbox.mode() == PluginSandbox.Mode.BWRAP || PluginSandbox.mode() == PluginSandbox.Mode.FLATPAK);
+      System.out.println("unix sockets: " + unix + (filtered ? "" : " (not filtered here)"));
+      ok = PluginSandbox.isolated() && denied && (!filtered || String.valueOf(unix).startsWith("denied")) && String.valueOf(r.get("runtime")).startsWith("loaded")
           && String.valueOf(r.get("http")).startsWith("HTTP ");
     } catch (Exception e) {
       System.out.println("failed: " + e.getMessage());
@@ -196,6 +229,10 @@ final class CloudStreamRuntime {
         unavailable = "This CosmiStream build has no CloudStream plugin runtime";
         throw new IOException(unavailable);
       }
+      if (!PluginSandbox.cloudStreamInProcess() && PluginSandbox.mode() == PluginSandbox.Mode.NONE) {
+        PluginSandbox.noticeIfUnsandboxed();
+        throw new IOException(PluginSandbox.blockedMessage());
+      }
       try {
         Path dir = configDir.resolve("cloudstream-runtime");
         Files.createDirectories(dir);
@@ -204,9 +241,11 @@ final class CloudStreamRuntime {
         if (!PluginSandbox.cloudStreamInProcess()) {
           // Default: plugins run in a separate, sandboxed JVM (see PluginSandbox / CloudStreamWorker).
           dropOldClassCache(configDir.resolve("cloudstream-jvm"));
-          SandboxedCloudStreamEngine sandboxed = new SandboxedCloudStreamEngine(jars, dir,
+          Function<String, SandboxedCloudStreamEngine> create = key -> new SandboxedCloudStreamEngine(jars, dir,
               CloudStreamRepos.pluginsDir(configDir), configDir.resolve("cloudstream-classes"),
-              configDir.resolve("cloudstream-sandbox-home"));
+              configDir.resolve("cloudstream-homes").resolve(key));
+          newWorker = create;
+          SandboxedCloudStreamEngine sandboxed = create.apply("check"); // loads no plugin
           status = "Starting CloudStream plugin sandbox\u2026";
           try {
             sandboxed.start();

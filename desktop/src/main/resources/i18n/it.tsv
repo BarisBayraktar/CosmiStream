@@ -2195,3 +2195,6 @@ uploads	video
 Stremio, Kodi and CloudStream add-ons in one search	Add-on di Stremio, Kodi e CloudStream in un'unica ricerca
 Lists CloudStream's official plugins and those of the repositories you add.	Mostra i plugin ufficiali di CloudStream e quelli dei repository che aggiungi.
 This channel's stream can't be recorded	Lo stream di questo canale non può essere registrato
+Add-ons and CloudStream plugins can't run: the plugin sandbox doesn't work on this system (%s).	I componenti aggiuntivi e i plugin CloudStream non possono essere eseguiti: la sandbox dei plugin non funziona su questo sistema (%s).
+Add-ons and CloudStream plugins can't run: bubblewrap (bwrap) is not installed. Install it, then restart CosmiStream.	I componenti aggiuntivi e i plugin CloudStream non possono essere eseguiti: bubblewrap (bwrap) non è installato. Installalo e riavvia CosmiStream.
+Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox here. Allow unprivileged user namespaces for it (Ubuntu restricts them with AppArmor), then restart CosmiStream. (%s)	I componenti aggiuntivi e i plugin CloudStream non possono essere eseguiti: bubblewrap non riesce a creare una sandbox qui. Consentigli gli spazi dei nomi utente senza privilegi (Ubuntu li limita con AppArmor) e riavvia CosmiStream. (%s)

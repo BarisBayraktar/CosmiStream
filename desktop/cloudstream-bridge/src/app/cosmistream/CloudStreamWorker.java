@@ -208,6 +208,11 @@ public final class CloudStreamWorker {
         r.put("http", "FAILED " + t);
       }
     }
+    try (var socket = java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) {
+      r.put("unix", "OPEN");
+    } catch (Exception e) {
+      r.put("unix", "denied: " + e.getMessage());
+    }
     Map<String, Object> reads = new LinkedHashMap<>();
     List<Object> paths = Json.arr(req.get("paths"));
     if (paths != null) {

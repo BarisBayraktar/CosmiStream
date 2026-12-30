@@ -33,11 +33,15 @@ import java.util.function.Consumer;
  *   <li><b>Windows</b> ({@code appcontainer}): an AppContainer per add-on, made by {@code cosmi-sandbox.exe}
  *       (packaging/windows). The internet and Windows itself, plus the listed folders; no other user files, and no
  *       connections from other programs (so an add-on's own local proxy can't be played from).</li>
- *   <li><b>No sandbox available</b> ({@code none}): still a separate process with a cleared environment, and the
- *       user is told once that plugins are not isolated (install bubblewrap).</li>
+ *   <li><b>No sandbox available</b> ({@code none}): plugins and add-ons don't run ({@link #builder} throws), and the
+ *       user is told what is missing (install bubblewrap).</li>
  * </ul>
  *
- * <p>Debugging: {@code COSMISTREAM_PLUGIN_SANDBOX=off} runs plugin processes without the sandbox wrapper
+ * <p>On Linux both sandboxes keep the network, and with it the abstract Unix sockets of the desktop (X11, among
+ * others), so a seccomp filter ({@link #seccompFilter}) also denies creating Unix sockets.
+ *
+ * <p>{@code COSMISTREAM_PLUGIN_SANDBOX=off} (the only way to run plugins unisolated) starts plugin processes without the
+ * sandbox wrapper
  * (still out of process, cleared environment); {@code COSMISTREAM_PLUGIN_SANDBOX=inprocess} additionally loads
  * CloudStream plugins inside the app JVM like older versions did. Never use either for normal use.
  */
@@ -168,22 +172,24 @@ final class PluginSandbox {
           + "the keychain or CosmiStream's tokens.";
       case APPCONTAINER -> "Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to "
           + "your files or CosmiStream's tokens.";
-      case NONE -> "Not sandboxed: add-ons and plugins run with your user's permissions (" + detail
-          + "). " + advice();
+      case NONE -> blockedMessage();
       case OFF -> "Sandbox disabled (" + detail + "). Add-ons and plugins run with your user's permissions.";
     };
   }
 
-  /** What to do about {@link Mode#NONE}, for the reason the probe found. */
-  static String advice() {
-    if (Platform.isWindows() || Platform.isMac()) return "Only install add-ons and plugins you trust.";
-    if (insideFlatpak()) {
-      return "The Flatpak sub-sandbox should always work: update Flatpak and xdg-desktop-portal, then restart "
+  /** Why plugins don't run in {@link Mode#NONE} and what is missing, in the app's language. */
+  static String blockedMessage() {
+    String text;
+    if (Platform.isWindows() || Platform.isMac() || insideFlatpak()) {
+      text = "Add-ons and CloudStream plugins can't run: the plugin sandbox doesn't work on this system (" + detail + ").";
+    } else if (findBwrap() == null) {
+      text = "Add-ons and CloudStream plugins can't run: bubblewrap (bwrap) is not installed. Install it, then restart "
           + "CosmiStream.";
+    } else {
+      text = "Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox here. Allow unprivileged "
+          + "user namespaces for it (Ubuntu restricts them with AppArmor), then restart CosmiStream. (" + detail + ")";
     }
-    if (findBwrap() == null) return "Install bubblewrap (bwrap) to isolate them.";
-    return "bubblewrap is installed but can't create a sandbox; unprivileged user namespaces may be turned off "
-        + "(e.g. by AppArmor or a sysctl).";
+    return I18n.display(text);
   }
 
   /** True when plugin processes are actually isolated. */
@@ -193,8 +199,8 @@ final class PluginSandbox {
   }
 
   /**
-   * Warns when an add-on or plugin starts without the sandbox. Shown once per reason (remembered in the config dir),
-   * and again once the sandbox has worked in between (see {@link #mode}).
+   * Tells the user that plugins are blocked. Shown once per reason (remembered in the config dir), and again once the
+   * sandbox has worked in between (see {@link #mode}).
    */
   static void noticeIfUnsandboxed() {
     if (mode() != Mode.NONE || noticeShown) return;
@@ -203,15 +209,16 @@ final class PluginSandbox {
     try {
       if (dir != null) {
         Path flag = dir.resolve(NOTICE_FLAG);
-        if (Files.isRegularFile(flag, LinkOption.NOFOLLOW_LINKS) && Files.readString(flag).strip().equals(detail.strip())) {
+        // "blocked": the notice of versions that ran plugins anyway doesn't count.
+        String seen = "blocked: " + detail.strip();
+        if (Files.isRegularFile(flag, LinkOption.NOFOLLOW_LINKS) && Files.readString(flag).strip().equals(seen)) {
           return;
         }
         Files.createDirectories(dir);
-        Files.writeString(flag, detail + "\n");
+        Files.writeString(flag, seen + "\n");
       }
     } catch (IOException ignored) {}
-    notifier.accept("Kodi add-ons and CloudStream plugins are running without the plugin sandbox, so they have "
-        + "your user's access to your files.\n\nReason: " + detail + "\n\n" + advice());
+    notifier.accept(blockedMessage());
   }
 
   // ---------- Command construction ----------
@@ -223,6 +230,10 @@ final class PluginSandbox {
    */
   static ProcessBuilder builder(Spec spec, List<String> command) throws IOException {
     Mode m = mode();
+    if (m == Mode.NONE) {
+      noticeIfUnsandboxed();
+      throw new IOException(blockedMessage());
+    }
     prepare(spec);
     List<String> full = wrap(m, spec, command);
     ProcessBuilder pb = new ProcessBuilder(full);
@@ -305,7 +316,7 @@ final class PluginSandbox {
   }
 
   /** The full command line for {@code mode} (visible for tests). */
-  static List<String> wrap(Mode m, Spec spec, List<String> command) {
+  static List<String> wrap(Mode m, Spec spec, List<String> command) throws IOException {
     List<String> out = new ArrayList<>();
     switch (m) {
       case FLATPAK -> {
@@ -323,9 +334,11 @@ final class PluginSandbox {
         }
         for (Map.Entry<String, String> e : childEnv(spec).entrySet()) out.add("--env=" + e.getKey() + "=" + e.getValue());
         out.add("--");
+        // flatpak-spawn takes no seccomp program, so the filter is installed inside, before the plugin's program.
+        out.addAll(seccompLauncher());
       }
       case BWRAP -> {
-        out.add(findBwrap());
+        out.addAll(bwrapStart(findBwrap()));
         out.addAll(bwrapBaseArgs());
         Path java = Path.of(System.getProperty("java.home", "/usr")).toAbsolutePath().normalize();
         if (!java.startsWith("/usr")) {
@@ -580,6 +593,107 @@ final class PluginSandbox {
     return a;
   }
 
+  // ---------- Seccomp (Linux) ----------
+
+  private static final String ARCH = System.getProperty("os.arch", "");
+  private static Path seccompFile;
+
+  /** True where {@link #seccompFilter} knows the system call numbers. */
+  static boolean seccompSupported() {
+    return seccompFilter(ARCH) != null;
+  }
+
+  /**
+   * A classic BPF program (struct sock_filter[]) for {@code arch}, or null for an unknown one. It lets
+   * {@code socket()} make only IPv4, IPv6 and routing netlink sockets (glibc's getaddrinfo asks netlink for the local
+   * addresses), so no Unix socket can be opened: the shared network namespace would otherwise expose X11's and other
+   * abstract ones. Unix {@code socketpair()} stays for connected types only (Java and Python's asyncio need it; a
+   * datagram pair could be pointed elsewhere). io_uring is refused because it can create sockets unfiltered.
+   */
+  static byte[] seccompFilter(String arch) {
+    boolean x86 = arch.equals("amd64") || arch.equals("x86_64");
+    if (!x86 && !arch.equals("aarch64")) return null;
+    final int load = 0x20, and = 0x54, equal = 0x15, atLeast = 0x35, ret = 0x06;
+    final int allow = 0x7fff0000, eperm = 0x00050000 | 1, enosys = 0x00050000 | 38;
+    var f = java.nio.ByteBuffer.allocate(64 * 8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    // Each row: code, k, jump if true, jump if false (instructions skipped).
+    List<int[]> p = new ArrayList<>();
+    p.add(new int[]{load, 4, 0, 0});                                  // seccomp_data.arch
+    p.add(new int[]{equal, x86 ? 0xC000003E : 0xC00000B7, 1, 0});
+    p.add(new int[]{ret, enosys, 0, 0});                              // 32-bit calls would bypass the numbers below
+    p.add(new int[]{load, 0, 0, 0});                                  // system call number
+    if (x86) {
+      p.add(new int[]{atLeast, 0x40000000, 0, 1});                    // x32 numbering
+      p.add(new int[]{ret, enosys, 0, 0});
+    }
+    p.add(new int[]{equal, 425, 0, 1});                               // io_uring_setup
+    p.add(new int[]{ret, enosys, 0, 0});
+    p.add(new int[]{equal, x86 ? 41 : 198, 2, 0});                    // socket
+    p.add(new int[]{equal, x86 ? 53 : 199, 8, 0});                    // socketpair
+    p.add(new int[]{ret, allow, 0, 0});
+    p.add(new int[]{load, 16, 0, 0});                                 // socket: domain
+    p.add(new int[]{equal, 2, 10, 0});                                // AF_INET -> allow
+    p.add(new int[]{equal, 10, 9, 0});                                // AF_INET6 -> allow
+    p.add(new int[]{equal, 16, 0, 2});                                // AF_NETLINK
+    p.add(new int[]{load, 32, 0, 0});                                 // protocol
+    p.add(new int[]{equal, 0, 6, 5});                                 // NETLINK_ROUTE -> allow
+    p.add(new int[]{ret, eperm, 0, 0});
+    p.add(new int[]{load, 24, 0, 0});                                 // socketpair: type
+    p.add(new int[]{and, 0xf, 0, 0});                                 // without SOCK_CLOEXEC / NONBLOCK
+    p.add(new int[]{equal, 1, 2, 0});                                 // SOCK_STREAM -> allow
+    p.add(new int[]{equal, 5, 1, 0});                                 // SOCK_SEQPACKET -> allow
+    p.add(new int[]{ret, eperm, 0, 0});
+    p.add(new int[]{ret, allow, 0, 0});
+    for (int[] i : p) f.putShort((short) i[0]).put((byte) i[2]).put((byte) i[3]).putInt(i[1]);
+    return java.util.Arrays.copyOf(f.array(), f.position());
+  }
+
+  /** The filter as a file only the app can write (bubblewrap reads it from a file descriptor), or null. */
+  private static synchronized Path seccompFile() throws IOException {
+    byte[] filter = seccompFilter(ARCH);
+    if (filter == null) return null;
+    if (seccompFile != null && Files.isRegularFile(seccompFile)) return seccompFile;
+    Path dir = configDir;
+    if (dir == null) {
+      Path tmp = Files.createTempFile("cosmistream-seccomp-", ".bpf");
+      tmp.toFile().deleteOnExit();
+      return seccompFile = Files.write(tmp, filter);
+    }
+    Files.createDirectories(dir);
+    Path tmp = Files.createTempFile(dir, "plugin-sandbox-", ".bpf");
+    Files.write(tmp, filter);
+    return seccompFile = Files.move(tmp, dir.resolve("plugin-sandbox.bpf"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  /** The start of a bubblewrap command line. Java can't pass a descriptor to a child, so sh opens the filter. */
+  private static List<String> bwrapStart(String bwrap) throws IOException {
+    Path filter = seccompFile();
+    if (filter == null) return List.of(bwrap);
+    return List.of("/bin/sh", "-c", "f=$1; shift; exec \"$@\" 3<\"$f\"", "cosmistream", filter.toString(),
+        bwrap, "--seccomp", "3");
+  }
+
+  // -I -S: nothing from PYTHONPATH (which holds add-on folders) is imported before the filter is on.
+  private static final String SECCOMP_PY = """
+      import ctypes, os, sys
+      f = bytes.fromhex(sys.argv[1])
+      class Program(ctypes.Structure):
+          _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.c_char_p)]
+      libc = ctypes.CDLL(None, use_errno=True)
+      u = ctypes.c_ulong
+      if (libc.prctl(38, u(1), u(0), u(0), u(0))
+              or libc.prctl(22, u(2), ctypes.byref(Program(len(f) // 8, f)), u(0), u(0))):
+          sys.exit("seccomp: " + os.strerror(ctypes.get_errno()))
+      os.execv(sys.argv[2], sys.argv[2:])
+      """;
+
+  /** Put before a command inside the Flatpak sub-sandbox: the runtime's python3 installs the filter, then runs it. */
+  static List<String> seccompLauncher() {
+    byte[] filter = seccompFilter(ARCH);
+    if (filter == null) return List.of();
+    return List.of("/usr/bin/python3", "-I", "-S", "-c", SECCOMP_PY, java.util.HexFormat.of().formatHex(filter));
+  }
+
   // ---------- Detection ----------
 
   static boolean insideFlatpak() {
@@ -611,7 +725,12 @@ final class PluginSandbox {
   /** Null when bubblewrap works (unprivileged user namespaces may be disabled, e.g. by AppArmor). */
   private static String probeBwrap(String bwrap) {
     List<String> cmd = new ArrayList<>();
-    cmd.add(bwrap);
+    try {
+      cmd.addAll(bwrapStart(bwrap));
+    } catch (IOException e) {
+      return "bubblewrap unavailable: " + e.getMessage();
+    }
+    if (!seccompSupported()) System.err.println("[plugin-sandbox] no seccomp filter for " + ARCH);
     cmd.addAll(bwrapBaseArgs());
     cmd.add("--");
     cmd.add(trueBinary());
@@ -628,8 +747,11 @@ final class PluginSandbox {
       // CosmiStream was launched from a folder outside the exposed paths (bwrap: Can't chdir), and plugins ran
       // unsandboxed. Not the probe folder: without a config dir (--cloudstream-test) that is in the app's private
       // /tmp, which the sub-sandbox doesn't have either.
-      return runProbe(List.of("flatpak-spawn", "--sandbox", "--watch-bus", "--clear-env",
-          "--directory=/", "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
+      List<String> cmd = new ArrayList<>(List.of("flatpak-spawn", "--sandbox", "--watch-bus", "--clear-env",
+          "--directory=/", "--sandbox-expose-path-ro=" + probe, "--"));
+      cmd.addAll(seccompLauncher()); // the filter must install, or plugins don't run
+      cmd.add("/usr/bin/true");
+      return runProbe(cmd, "flatpak-spawn --sandbox");
     } catch (IOException e) {
       return "flatpak-spawn --sandbox unavailable: " + e.getMessage();
     }
@@ -730,7 +852,7 @@ final class PluginSandbox {
   }
 
   /** Plain dev/test entry: prints the detected mode and an example command line. */
-  public static void main(String[] args) {
+  public static void main(String[] args) throws IOException {
     Spec s = new Spec().ro(Path.of("/opt/plugins")).rw(Path.of("/var/tmp/cache"));
     s.home = Path.of("/var/tmp/cache/home");
     s.env("COSMI_X", "1");

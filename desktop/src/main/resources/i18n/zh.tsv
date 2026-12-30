@@ -2195,3 +2195,6 @@ uploads	个上传
 Stremio, Kodi and CloudStream add-ons in one search	一次搜索 Stremio、Kodi 和 CloudStream 插件
 Lists CloudStream's official plugins and those of the repositories you add.	列出 CloudStream 官方插件以及您所添加仓库中的插件。
 This channel's stream can't be recorded	无法录制此频道的流
+Add-ons and CloudStream plugins can't run: the plugin sandbox doesn't work on this system (%s).	附加组件和 CloudStream 插件无法运行：插件沙盒在此系统上无法工作（%s）。
+Add-ons and CloudStream plugins can't run: bubblewrap (bwrap) is not installed. Install it, then restart CosmiStream.	附加组件和 CloudStream 插件无法运行：未安装 bubblewrap（bwrap）。请安装后重新启动 CosmiStream。
+Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox here. Allow unprivileged user namespaces for it (Ubuntu restricts them with AppArmor), then restart CosmiStream. (%s)	附加组件和 CloudStream 插件无法运行：bubblewrap 无法在此创建沙盒。请允许它使用非特权用户命名空间（Ubuntu 通过 AppArmor 加以限制），然后重新启动 CosmiStream。（%s）

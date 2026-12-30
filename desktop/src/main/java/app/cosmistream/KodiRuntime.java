@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream;
  * {@link PlayerOverlay.Source} objects that play directly inside CosmiStream's mpv player.
  */
 final class KodiRuntime {
-  private static final int SHIM_VERSION = 9;
+  private static final int SHIM_VERSION = 10;
   private static final int MAX_XML_BYTES = 16 * 1024 * 1024;
   private static final long MAX_ZIP_BYTES = 64L * 1024 * 1024;
   private static final int RUN_TIMEOUT_SEC = 30;
@@ -347,7 +347,6 @@ final class KodiRuntime {
         if (searchQuery != null) spec.env("COSMI_SEARCH_QUERY", searchQuery);
         if (selectIndex != null) spec.env("COSMI_SELECT_INDEX", Integer.toString(selectIndex));
         ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
-        PluginSandbox.noticeIfUnsandboxed();
 
         pb.redirectErrorStream(true);
         Process proc = pb.start();
@@ -2320,6 +2319,10 @@ def _install_runtime_dir_guards(rt):
     codecs.open = _safe_codecs_open
 
 def main():
+    if sys.platform == "linux":
+        # Python 3.14's default, forkserver, needs a Unix socket, which the plugin sandbox refuses.
+        import multiprocessing
+        multiprocessing.set_start_method("fork", force=True)
     _install_runtime_dir_guards(_st.runtime_dir())
     plugin_url = os.environ.get("COSMI_PLUGIN_URL", "")
     entry = os.environ.get("COSMI_ENTRY_SCRIPT", "")
