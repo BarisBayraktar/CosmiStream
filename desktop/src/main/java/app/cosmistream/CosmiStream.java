@@ -6123,6 +6123,8 @@ public final class CosmiStream {
   private String pendingAutoPlay;
   /** Stream fallback: rows of the open source list, what is playing, and what already failed for this episode. */
   private List<JComponent> fallbackRows = List.of();
+  /** Builds the rows of answers still waiting to be drawn, before {@link #fallbackRows} is read. */
+  private Runnable flushStreamRows = () -> {};
   private String fallbackFor;
   private String playingStreamKey;
   private final Set<String> failedStreamKeys = new java.util.HashSet<>();
@@ -6135,6 +6137,7 @@ public final class CosmiStream {
     if (playingStreamKey != null) failedStreamKeys.add(playingStreamKey);
     if (failedStreamKeys.size() > 4) return false;
     String provider = null;
+    flushStreamRows.run();
     for (JComponent r : fallbackRows) {
       if (java.util.Objects.equals(r.getClientProperty("cosmistream.key"), playingStreamKey)) {
         provider = (String) r.getClientProperty("cosmistream.provider");
@@ -8652,11 +8655,13 @@ public final class CosmiStream {
       failedStreamKeys.clear();
     }
     fallbackRows = shownRows; // the same list object, kept up to date as rows are rendered
+    flushStreamRows = () -> {};
     // Prefer the add-ons' streams (ranked by the add-on); an "official upload" found on YouTube is only a loose title
     // match, so it is picked only once it has been the sole option for a few seconds.
     long[] pressedAt = {0};
     Runnable[] playFirstRef = new Runnable[1];
     playFirstRef[0] = () -> {
+      flushStreamRows.run();
       Runnable youtubeOnly = null;
       for (JComponent r : shownRows) {
         if (!(r.getClientProperty("cosmistream.play") instanceof Runnable run)) continue;
@@ -9108,16 +9113,39 @@ public final class CosmiStream {
         filterHolder.repaint();
       };
       rebuildPills.run();
+      // Add-ons answer one by one, often while the player covers this page: rebuild once per burst, and only while
+      // the list is on screen. "Play" waiting for a stream and the player's fallback don't wait.
+      boolean[] rowsStale = {false};
+      javax.swing.Timer rowsSoon = new javax.swing.Timer(100, null);
+      rowsSoon.setRepeats(false);
+      Runnable flushRows = () -> {
+        if (!rowsStale[0]) return;
+        rowsStale[0] = false;
+        rowsSoon.stop();
+        rebuildPills.run();
+        renderStreamsRef[0].run();
+      };
+      rowsSoon.addActionListener(e -> {
+        if (streamList.isShowing()) flushRows.run();
+      });
+      Runnable streamsChanged = () -> {
+        rowsStale[0] = true;
+        if (playKey.equals(pendingAutoPlay)) flushRows.run();
+        else if (streamList.isShowing() && !rowsSoon.isRunning()) rowsSoon.start();
+      };
+      streamList.addHierarchyListener(e -> {
+        if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && streamList.isShowing() && rowsStale[0]) {
+          SwingUtilities.invokeLater(flushRows); // not while the hierarchy event is being delivered
+        }
+      });
+      flushStreamRows = flushRows;
       // Place source filter dropdown right at the top of the Streams panel (above the sources list).
       streamHeader.add(filterHolder, 0);
       if (streamHeader.getComponentCount() > 1) streamHeader.add(Box.createVerticalStrut(10), 1);
       streamHeader.add(resTabs, Math.min(2, streamHeader.getComponentCount()));
       streamHeader.add(langHolder, Math.min(3, streamHeader.getComponentCount()));
       streamHeader.add(Box.createVerticalStrut(8), Math.min(3, streamHeader.getComponentCount()));
-      fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, () -> {
-        rebuildPills.run();
-        renderStreamsRef[0].run();
-      });
+      fetchAddonStreams(item, selectedEpisode, allStreams, streamOf, streamsNote, streamsChanged);
       int ytGen = streamsGen;
       // Optional public torrent-index search (Bitsearch, BT4G): isolated, its failures never affect other sources.
       if (Boolean.parseBoolean(prefs.getProperty("streaming.torrentSearch", "false"))) {
@@ -9131,8 +9159,7 @@ public final class CosmiStream {
               streamOf.put(ss, st);
               allStreams.add(ss);
             }
-            rebuildPills.run();
-            renderStreamsRef[0].run();
+            streamsChanged.run();
           });
         }, "cosmistream-torrent-search");
         ts.setDaemon(true);
@@ -9161,8 +9188,7 @@ public final class CosmiStream {
                         + (fi.duration() != null ? "  \u00B7  " + fi.duration() : "") + "  \u00B7  " + FreeSites.host(fi.url()),
                     "", 0, fi.url()));
               }
-              rebuildPills.run();
-              renderStreamsRef[0].run();
+              streamsChanged.run();
             });
           }, "cosmistream-site-source");
           st.setDaemon(true);
@@ -9191,8 +9217,7 @@ public final class CosmiStream {
                   added = true;
                 }
                 if (!added) return;
-                rebuildPills.run();
-                renderStreamsRef[0].run();
+                streamsChanged.run();
               });
           Thread wt = new Thread(() -> {
             // Known full uploads a site search misses (Macbeth 2010 on Odysee) first, then the search's.
@@ -9273,8 +9298,7 @@ public final class CosmiStream {
                   allStreams.add(ss);
                 }
               }
-              rebuildPills.run();
-              renderStreamsRef[0].run();
+              streamsChanged.run();
             });
           }
         }, "kodi-search-" + kz.id());
@@ -9318,8 +9342,7 @@ public final class CosmiStream {
                   allStreams.add(ss);
                 }
               }
-              rebuildPills.run();
-              renderStreamsRef[0].run();
+              streamsChanged.run();
             });
           }
         }, "cloudstream-search-" + cp.internalName());
@@ -9331,7 +9354,9 @@ public final class CosmiStream {
         javax.swing.Timer csStatusTimer = new javax.swing.Timer(1000, null);
         csStatusTimer.addActionListener(ev -> {
           if (ytGen != streamsGen || kodiSearching.isEmpty()) { csStatusTimer.stop(); return; }
-          if (!CloudStreamRuntime.status().isBlank()) renderStreamsRef[0].run();
+          if (CloudStreamRuntime.status().isBlank()) return;
+          if (streamList.isShowing()) renderStreamsRef[0].run();
+          else streamsChanged.run();
         });
         csStatusTimer.start();
       }
@@ -9355,8 +9380,7 @@ public final class CosmiStream {
               "", 0, null));
         }
         if (!allStreams.isEmpty()) {
-          rebuildPills.run();
-          renderStreamsRef[0].run();
+          streamsChanged.run();
         }
       });
       renderStreamsRef[0].run();
@@ -17080,7 +17104,8 @@ public final class CosmiStream {
   }
 
   static java.util.Set<String> languagesOf(MediaCatalog.StreamSource s) {
-    java.util.Set<String> out = languagesOfText(s);
+    // The stream list asks for every row on every rebuild: scan each row's text once (also asked off the EDT by TvServer).
+    java.util.Set<String> out = new java.util.LinkedHashSet<>(TEXT_LANGUAGES.computeIfAbsent(s, CosmiStream::languagesOfText));
     // Nothing in the row itself: the add-on's / plugin's own language.
     boolean any = out.stream().anyMatch(l -> !l.contains("(") && !"Multi audio".equals(l));
     if (!any && s.provider() != null) {
@@ -17089,6 +17114,9 @@ public final class CosmiStream {
     }
     return out;
   }
+
+  private static final Map<MediaCatalog.StreamSource, java.util.Set<String>> TEXT_LANGUAGES =
+      java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
   private static java.util.Set<String> languagesOfText(MediaCatalog.StreamSource s) {
     String t = (s.quality() == null ? "" : s.quality()) + " " + (s.title() == null ? "" : s.title()) + " "
@@ -17136,8 +17164,9 @@ public final class CosmiStream {
     else if (han) out.add("Chinese");
     if (MULTI_AUDIO.matcher(t).find() || out.size() >= 3) out.add("Multi audio");
     // Dubbed audio vs. subtitles, where the release says which (Turkish: dublaj / altyazı).
-    for (String[] d : DUB_SUB) {
-      if (!java.util.regex.Pattern.compile(d[2], java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) continue;
+    for (int i = 0; i < DUB_SUB.length; i++) {
+      String[] d = DUB_SUB[i];
+      if (!DUB_SUB_PATTERNS[i].matcher(t).find()) continue;
       out.add(d[0]);
       out.add(d[0] + ("dub".equals(d[1]) ? " (dubbed)" : " (subtitles)"));
     }
@@ -17145,14 +17174,8 @@ public final class CosmiStream {
     for (int i = 0; i < LANG_WORDS.length; i++) {
       String lang = LANG_WORDS[i][0];
       if (!out.contains(lang)) continue;
-      String tag = "(?:" + LANG_WORDS[i][1].replace("(?i:", "(?:") + ")";
-      if (java.util.regex.Pattern.compile("(?i)" + tag + "[\\s._-]*(dub|dubbed|dublaj|dubbing|audio)\\b|\\bdubbed (in )?" + tag,
-          java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) out.add(lang + " (dubbed)");
-      // "<lang> subs" — but not "ENG Sub Ita", where the language after "Sub" is the subtitle one.
-      if (java.util.regex.Pattern.compile("(?i)" + tag + "[\\s._-]*(sub|subs|subbed|subtitles?|altyaz[ıi]l?[ıi]?)\\b(?![\\s._-]*[A-Za-z]{2,3}\\b)"
-          + "|\\b(sub|subs|subtitles?)[\\s._:-]*" + tag, java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).matcher(t).find()) {
-        out.add(lang + " (subtitles)");
-      }
+      if (LANG_DUB_PATTERNS[i].matcher(t).find()) out.add(lang + " (dubbed)");
+      if (LANG_SUB_PATTERNS[i].matcher(t).find()) out.add(lang + " (subtitles)");
     }
     // An explicit dual / multi-audio release carries its non-English languages as audio ("TR-ENG Dual Audio").
     if (MULTI_AUDIO.matcher(t).find()) {
@@ -17171,8 +17194,10 @@ public final class CosmiStream {
   private static int variantRank(String key) { return key.endsWith("(dubbed)") ? 1 : key.endsWith("(subtitles)") ? 2 : 0; }
 
   /** "Turkish (dubbed)" → "Turkish · dubbed" / Turkish UI "Türkçe dublaj". */
+  private static final java.util.regex.Pattern LANG_VARIANT_P = java.util.regex.Pattern.compile("^(.+) \\((dubbed|subtitles)\\)$");
+
   static String languageLabel(String key) {
-    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.+) \\((dubbed|subtitles)\\)$").matcher(key);
+    java.util.regex.Matcher m = LANG_VARIANT_P.matcher(key);
     if (!m.matches()) return I18n.t(key);
     return I18n.t(m.group(1)) + " · " + I18n.t("dubbed".equals(m.group(2)) ? "dubbed" : "subtitles");
   }
@@ -17193,6 +17218,24 @@ public final class CosmiStream {
       {"Russian", "dub", "(?i)\\b(дубляж|dub[ ._-]?rus)\\b"},
       {"Russian", "sub", "(?i)\\b(субтитры)\\b"},
   };
+
+  private static final java.util.regex.Pattern[] DUB_SUB_PATTERNS = new java.util.regex.Pattern[DUB_SUB.length];
+  /** "<lang> dub" and "<lang> subs" for each of {@link #LANG_WORDS}. */
+  private static final java.util.regex.Pattern[] LANG_DUB_PATTERNS = new java.util.regex.Pattern[LANG_WORDS.length];
+  private static final java.util.regex.Pattern[] LANG_SUB_PATTERNS = new java.util.regex.Pattern[LANG_WORDS.length];
+  static {
+    int flags = java.util.regex.Pattern.UNICODE_CHARACTER_CLASS;
+    for (int i = 0; i < DUB_SUB.length; i++) DUB_SUB_PATTERNS[i] = java.util.regex.Pattern.compile(DUB_SUB[i][2], flags);
+    for (int i = 0; i < LANG_WORDS.length; i++) {
+      String tag = "(?:" + LANG_WORDS[i][1].replace("(?i:", "(?:") + ")";
+      LANG_DUB_PATTERNS[i] = java.util.regex.Pattern.compile(
+          "(?i)" + tag + "[\\s._-]*(dub|dubbed|dublaj|dubbing|audio)\\b|\\bdubbed (in )?" + tag, flags);
+      // "<lang> subs" — but not "ENG Sub Ita", where the language after "Sub" is the subtitle one.
+      LANG_SUB_PATTERNS[i] = java.util.regex.Pattern.compile(
+          "(?i)" + tag + "[\\s._-]*(sub|subs|subbed|subtitles?|altyaz[ıi]l?[ıi]?)\\b(?![\\s._-]*[A-Za-z]{2,3}\\b)"
+              + "|\\b(sub|subs|subtitles?)[\\s._:-]*" + tag, flags);
+    }
+  }
 
   static String resolutionOf(MediaCatalog.StreamSource s) {
     String t = (s.quality() == null ? "" : s.quality()) + " " + (s.title() == null ? "" : s.title()) + " "
