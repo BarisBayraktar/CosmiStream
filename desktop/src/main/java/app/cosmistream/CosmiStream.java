@@ -11932,9 +11932,12 @@ public final class CosmiStream {
 
     JPanel rightBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
     rightBar.setOpaque(false);
+    JComponent upload = null;
+    AbstractButton uploadSmall = null; // the same as a round icon, when the bar is too narrow for every label
     Theme.PillButton addAddonBtn = new Theme.PillButton(
         cs ? "Add CloudStream repo" : web ? "Add web source" : "Add addon",
-        Theme.PillButton.Style.PRIMARY_GOLD).withIcon(Theme.Icon.PLUS);
+        // Next to the Marketplace button, that one is the gold one.
+        web ? Theme.PillButton.Style.PRIMARY_GOLD : Theme.PillButton.Style.OUTLINE).withIcon(Theme.Icon.PLUS);
     addAddonBtn.setBorder(Theme.pad(11, 18, 11, 22));
     addAddonBtn.addActionListener(e -> {
       if (cs) openAddCloudStreamRepoModal(null);
@@ -11948,6 +11951,9 @@ public final class CosmiStream {
       cs3Btn.setToolTipText("Import a local CloudStream .cs3 extension archive");
       cs3Btn.addActionListener(e -> uploadCloudStreamCs3());
       rightBar.add(cs3Btn);
+      upload = cs3Btn;
+      uploadSmall = new Theme.CircleIconButton(Theme.Icon.FOLDER, "Upload .cs3", 42);
+      uploadSmall.addActionListener(e -> uploadCloudStreamCs3());
     } else if (!web) {
       Theme.PillButton kodiZipBtn = new Theme.PillButton("Upload Kodi ZIP", Theme.PillButton.Style.OUTLINE)
           .withIcon(Theme.Icon.FOLDER);
@@ -11955,6 +11961,9 @@ public final class CosmiStream {
       kodiZipBtn.setToolTipText("Import a Kodi add-on or Kodi repository .zip file");
       kodiZipBtn.addActionListener(e -> uploadKodiZipAddon());
       rightBar.add(kodiZipBtn);
+      upload = kodiZipBtn;
+      uploadSmall = new Theme.CircleIconButton(Theme.Icon.FOLDER, "Upload Kodi ZIP", 42);
+      uploadSmall.addActionListener(e -> uploadKodiZipAddon());
     }
     JTextField sField = placeholderField(addonSearch);
     sField.addActionListener(e -> {
@@ -11967,9 +11976,46 @@ public final class CosmiStream {
     rightBar.add(sWrap);
     if (market) rightBar.removeAll(); // the marketplace has its own search and buttons
     else if (!web) {
-      Theme.CircleIconButton browse = new Theme.CircleIconButton(Theme.Icon.PUZZLE, "Marketplace", 42);
+      Theme.PillButton browse = new Theme.PillButton("Marketplace", Theme.PillButton.Style.PRIMARY_GOLD)
+          .withIcon(Theme.Icon.STORE);
+      browse.setBorder(Theme.pad(11, 18, 11, 22));
       browse.addActionListener(e -> openAddonMarketplace(cs ? "CloudStream" : "All"));
       rightBar.add(browse, 0);
+      if (upload != null) {
+        uploadSmall.setVisible(false);
+        rightBar.add(uploadSmall, 1);
+        JComponent labelled = upload;
+        AbstractButton small = uploadSmall;
+        // Too narrow for every label: the upload button becomes a round icon; still too narrow: two rows.
+        top.addComponentListener(new java.awt.event.ComponentAdapter() {
+          int state = -1;
+          @Override public void componentResized(java.awt.event.ComponentEvent e) {
+            int left = leftBar.getPreferredSize().width + Theme.s(16);
+            boolean wasLabelled = labelled.isVisible();
+            labelled.setVisible(true);
+            small.setVisible(false);
+            int wide = rightBar.getPreferredSize().width;
+            labelled.setVisible(false);
+            small.setVisible(true);
+            int compact = rightBar.getPreferredSize().width;
+            int now = left + wide <= top.getWidth() ? 0 : left + compact <= top.getWidth() ? 1 : 2;
+            labelled.setVisible(now == 0);
+            small.setVisible(now != 0);
+            if (now == state && wasLabelled == (now == 0)) return;
+            boolean rows = now == 2;
+            if (rows != (state == 2) || state < 0) {
+              top.remove(leftBar);
+              top.remove(rightBar);
+              top.add(leftBar, rows ? BorderLayout.NORTH : BorderLayout.WEST);
+              top.add(rightBar, rows ? BorderLayout.SOUTH : BorderLayout.EAST);
+              ((BorderLayout) top.getLayout()).setVgap(rows ? Theme.s(10) : 0);
+            }
+            state = now;
+            top.revalidate();
+            top.repaint();
+          }
+        });
+      }
     }
 
     top.add(leftBar, BorderLayout.WEST);

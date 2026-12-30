@@ -458,7 +458,7 @@ final class Theme {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
     LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
-    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD, COSMOS
+    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD, COSMOS, STORE
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -783,6 +783,12 @@ final class Theme {
         p.quadTo(3, 19.6, 3, 17.4); p.closePath();
         g.draw(p);
         g.draw(new Line2D.Double(3, 10.4, 21, 10.4));
+      }
+      case STORE -> { // shop front: awning with three scallops, walls, door
+        g.draw(polyline(2.6, 9.2, 4.6, 4, 19.4, 4, 21.4, 9.2));
+        for (int i = 0; i < 3; i++) g.draw(new Arc2D.Double(2.6 + i * 6.267, 6.1, 6.267, 6.2, 180, 180, Arc2D.OPEN));
+        g.draw(polyline(4.6, 13.4, 4.6, 20, 19.4, 20, 19.4, 13.4));
+        g.draw(polyline(10, 20, 10, 15.2, 14, 15.2, 14, 20));
       }
       case TRASH -> {
         g.draw(new Line2D.Double(4, 6.6, 20, 6.6));
