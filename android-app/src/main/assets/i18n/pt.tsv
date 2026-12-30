@@ -1746,3 +1746,18 @@ Restore	Restaurar
 Restore backup?	Restaurar o backup?
 The device was off at that time	O aparelho estava desligado nesse horário
 Stopped: Android's time limit for background work	Parado: limite de tempo do Android para trabalho em segundo plano
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: HDR10, HLG e o HDR do YouTube são reproduzidos pelo ExoPlayer e mudam a tela para HDR. TONE_MAP / FORCE_SDR: o mpv faz o mapeamento de tons para SDR
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Buscar também torrents do título no Bitsearch e no BT4G (exibidos como fontes próprias). Desativado por padrão.
+App log	Log do aplicativo
+Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.	Obter as informações de um torrent (poucos KB dos pares) ao focá-lo, para a reprodução começar na hora. Os pares passam a ver seu IP.
+Log in	Entrar
+PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR	PASSTHROUGH: HDR10, HLG e o HDR do YouTube são reproduzidos em HDR pelo ExoPlayer. AUTO / TONE_MAP / FORCE_SDR: o mpv os reproduz, com mapeamento de tons para SDR
+Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	Reproduzir todos os vídeos com o decodificador da própria TV, para que o processador de imagem dela cuide do upscaling, contraste, movimento e HDR. Os shaders GLSL não são usados nesse caso
+Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	Reproduzir todos os vídeos com o decodificador da própria TV, para que o processador de imagem da Sony (Cognitive Processor XR / X1) cuide do upscaling, contraste, movimento e HDR. Os shaders GLSL não são usados nesse caso
+Reading the log…	Lendo o log…
+Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback	Ajustar a tela à taxa de quadros do vídeo (23,976 / 24 / 25 / 50 / 60 Hz) para um movimento suave, sem trepidação. Funciona com o processamento de imagem da TV e a reprodução HDR / Dolby Vision
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	Os dados que seu provedor de IPTV forneceu. Os canais ao vivo e o guia de TV são carregados com eles.
+This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	Esta tela não informa suporte a HDR: as transmissões HDR são convertidas para SDR por mapeamento de tons
+Troubleshooting	Solução de problemas
+Xtream Codes login	Login Xtream Codes

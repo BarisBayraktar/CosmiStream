@@ -1746,3 +1746,18 @@ Restore	استعادة
 Restore backup?	استعادة النسخة الاحتياطية؟
 The device was off at that time	كان الجهاز مطفأ في ذلك الوقت
 Stopped: Android's time limit for background work	توقّف: حدّ أندرويد الزمني للعمل في الخلفية
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: يُشغَّل HDR10 وHLG وHDR الخاص بـ YouTube عبر ExoPlayer وتتحول الشاشة إلى HDR. ‏TONE_MAP / FORCE_SDR: يحوّلها mpv إلى SDR بتعيين الدرجات اللونية
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	ابحث أيضًا في Bitsearch وBT4G عن تورنت للعنوان (تظهر كمصادر مستقلة). متوقف افتراضيًا.
+App log	سجل التطبيق
+Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.	جلب معلومات التورنت (بضعة كيلوبايتات من الأقران) عند التركيز عليه، ليبدأ التشغيل فورًا. يرى الأقران عنوان IP الخاص بك حينها.
+Log in	تسجيل الدخول
+PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR	PASSTHROUGH: يُشغَّل HDR10 وHLG وHDR الخاص بـ YouTube عبر ExoPlayer بصيغة HDR. ‏AUTO / TONE_MAP / FORCE_SDR: يشغّلها mpv مع تعيين الدرجات اللونية إلى SDR
+Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	تشغيل كل الفيديوهات بمفكك ترميز التلفاز نفسه ليتولى معالج الصورة فيه رفع الدقة والتباين والحركة وHDR. لا تُستخدم مظللات GLSL حينها
+Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	تشغيل كل الفيديوهات بمفكك ترميز التلفاز نفسه ليتولى معالج الصورة من Sony ‏(Cognitive Processor XR / X1) رفع الدقة والتباين والحركة وHDR. لا تُستخدم مظللات GLSL حينها
+Reading the log…	جارٍ قراءة السجل…
+Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback	ضبط الشاشة على معدل إطارات الفيديو (23.976 / 24 / 25 / 50 / 60 هرتز) لحركة سلسة دون تقطع. يعمل مع معالجة صورة التلفاز وتشغيل HDR / Dolby Vision
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	البيانات التي قدّمها لك مزوّد IPTV. تُحمَّل بها القنوات المباشرة ودليل البرامج.
+This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	لا تُبلغ هذه الشاشة عن دعم HDR: يُحوَّل بث HDR إلى SDR بتعيين الدرجات اللونية
+Troubleshooting	استكشاف الأخطاء وإصلاحها
+Xtream Codes login	تسجيل الدخول عبر Xtream Codes

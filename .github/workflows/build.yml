@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request replaces the run still going. Tag (release) runs each get a group of
+# their own, so they are never cancelled and never wait behind another run.
+concurrency:
+  group: build-${{ startsWith(github.ref, 'refs/tags/') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   apk:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.

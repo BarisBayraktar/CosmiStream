@@ -1746,3 +1746,18 @@ Restore	복원
 Restore backup?	백업을 복원할까요?
 The device was off at that time	그 시간에 기기가 꺼져 있었습니다
 Stopped: Android's time limit for background work	중지됨: Android 백그라운드 작업 시간 제한
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: HDR10, HLG, YouTube HDR은 ExoPlayer로 재생되며 화면이 HDR로 전환됩니다. TONE_MAP / FORCE_SDR: mpv가 SDR로 톤 매핑합니다
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch와 BT4G에서도 작품의 토렌트를 검색합니다(별도 소스로 표시). 기본값은 꺼짐입니다.
+App log	앱 로그
+Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.	토렌트에 포커스하면 정보(피어에게서 몇 KB)를 미리 가져와 바로 재생되게 합니다. 이때 피어에게 내 IP가 보입니다.
+Log in	로그인
+PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR	PASSTHROUGH: HDR10, HLG, YouTube HDR은 ExoPlayer에서 HDR로 재생됩니다. AUTO / TONE_MAP / FORCE_SDR: mpv가 SDR로 톤 매핑하여 재생합니다
+Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	모든 동영상을 이 TV의 자체 디코더로 재생하여 TV 화질 프로세서가 업스케일링, 명암, 움직임, HDR을 처리하게 합니다. 이때 GLSL 셰이더는 사용되지 않습니다
+Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	모든 동영상을 이 TV의 자체 디코더로 재생하여 Sony 화질 프로세서(Cognitive Processor XR / X1)가 업스케일링, 명암, 움직임, HDR을 처리하게 합니다. 이때 GLSL 셰이더는 사용되지 않습니다
+Reading the log…	로그 읽는 중…
+Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback	화면을 동영상의 프레임 속도(23.976 / 24 / 25 / 50 / 60 Hz)로 전환해 끊김 없이 부드럽게 재생합니다. TV 화질 처리 및 HDR / Dolby Vision 재생과 함께 작동합니다
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV 제공업체에서 받은 정보입니다. 실시간 채널과 TV 편성표를 이 정보로 불러옵니다.
+This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	이 화면은 HDR 지원을 알리지 않습니다. HDR 스트림은 SDR로 톤 매핑됩니다
+Troubleshooting	문제 해결
+Xtream Codes login	Xtream Codes 로그인

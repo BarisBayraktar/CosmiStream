@@ -1,7 +1,7 @@
 # zh desktop UI strings: English<TAB>translation (\n, \t, \\ escaped). Entries in I18n.java win.
 "%s" was installed, but it doesn't provide streams,\nso it won't add anything to the Streams list.	已安装“%s”，但它不提供流，\n因此不会向流列表添加任何内容。
 %.1f MB downloaded	已下载 %.1f MB
-%.1f%% of %s	%s 的 %.1f%%
+%.1f%% of %s	%2$s 的 %1$.1f%%
 %.2f copies	%.2f 份副本
 %d add-on	%d 个附加组件
 %d add-on match	%d 个附加组件匹配
