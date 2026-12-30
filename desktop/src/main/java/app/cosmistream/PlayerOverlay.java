@@ -3612,7 +3612,12 @@ final class PlayerOverlay extends JPanel {
     if (hdr && "bt.2020".equals(prim)) sb.append(" \u00B7 BT.2020");
     double peak = MpvTracks.dbl(video.get("max-luma"));
     if (hdr && peak > 0) sb.append(" \u00B7 ").append(Math.round(peak)).append(" nits");
-    if (!hdr && !dolbyVision) return sb.toString();
+    if (!hdr && !dolbyVision) {
+      // What mpv read from the file, so a file named "HDR" that carries no HDR signalling can be told apart.
+      if (video.get("primaries") != null) sb.append(" \u00B7 ").append(prim.replace("bt.", "BT."));
+      if (video.get("gamma") != null) sb.append(" \u00B7 ").append(gamma);
+      return sb.toString();
+    }
     if (target == null) return sb.append(" \u00B7 output unknown").toString();
     String out = String.valueOf(target.get("gamma"));
     if ("pq".equals(out) || "hlg".equals(out)) {
