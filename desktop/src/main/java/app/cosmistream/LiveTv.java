@@ -1044,7 +1044,7 @@ final class LiveTv {
           java.nio.file.Path f = j.file;
           play.addActionListener(e -> {
             dlg.dispose();
-            app.playInApp(j.title, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+            app.playInApp(j.title, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, app.resumeContext(f.toAbsolutePath().toString()));
           });
           row.add(play, BorderLayout.EAST);
         }
@@ -1083,7 +1083,7 @@ final class LiveTv {
         Theme.PillButton play = new Theme.PillButton("Play", Theme.PillButton.Style.OUTLINE).compact().withIcon(Theme.Icon.PLAY);
         play.addActionListener(e -> {
           dlg.dispose();
-          app.playInApp(name, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, null);
+          app.playInApp(name, "Recording", new PlayerOverlay.Source(f.toAbsolutePath().toString(), Map.of(), List.of(), 0, "Recording"), null, app.resumeContext(f.toAbsolutePath().toString()));
         });
         Theme.PillButton del = new Theme.PillButton("Delete", Theme.PillButton.Style.SUBTLE).compact().withIcon(Theme.Icon.TRASH);
         del.addActionListener(e -> {
@@ -1599,7 +1599,7 @@ final class LiveTv {
               return;
             }
             dlg.dispose();
-            Channel archived = new Channel("catchup:" + u, c.name() + " · " + p.title(), c.group(), c.groups(), c.logo(), u,
+            Channel archived = new Channel("catchup:" + c.key() + "@" + p.startMs(), c.name() + " · " + p.title(), c.group(), c.groups(), c.logo(), u,
                 c.userAgent(), c.referrer(), false, false, c.quality(), null, null, c.tvgId(), c.tvgName());
             playFromList(List.of(archived), 0);
           });
@@ -2827,9 +2827,14 @@ final class LiveTv {
     };
     PlayerOverlay.ChannelGuide guide = new PlayerOverlay.ChannelGuide(guideItems, index,
         nextIdx -> playFromList(channels, nextIdx), recording);
+    // A catch-up programme is a recording: it carries on where it was left, a live channel doesn't.
+    PlayerOverlay.Context archive = c.key().startsWith("catchup:") ? app.resumeContext(c.key()) : null;
     PlayerOverlay.Context liveCtx = new PlayerOverlay.Context() {
       @Override public void onLoaded(PlayerOverlay.Source src) {}
-      @Override public void onProgress(double positionSec, boolean paused, String event) {}
+      @Override public double resumePosition() { return archive == null ? 0 : archive.resumePosition(); }
+      @Override public void onProgress(double positionSec, boolean paused, String event) {
+        if (archive != null) archive.onProgress(positionSec, paused, event);
+      }
       @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
                                          java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
       @Override public List<String> qualities() { return List.of(); }
@@ -2839,7 +2844,9 @@ final class LiveTv {
         next.accept(null);
       }
       @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) { answer.accept(null); }
-      @Override public void onStop(double positionSec, double durationSec, boolean ended) {}
+      @Override public void onStop(double positionSec, double durationSec, boolean ended) {
+        if (archive != null) archive.onStop(positionSec, durationSec, ended);
+      }
       @Override public PlayerOverlay.ChannelGuide channelGuide() { return guide; }
     };
     if (Stalker.isPlaceholder(c.url())) {

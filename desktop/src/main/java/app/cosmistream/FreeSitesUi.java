@@ -599,22 +599,28 @@ final class FreeSitesUi {
     java.nio.file.Path libFile = app.freeSitesLibraryFile();
     io.execute(() -> FreeSitesLibrary.recordPlay(libFile, kind, it));
     app.toast(I18n.t("Preparing") + " “" + it.title() + "”…", null, null);
+    int gen = app.newPlay();
     io.execute(() -> {
       try {
         FreeSites.Playable p = docs() ? FreeSites.resolveDocumentary(it.url()) : FreeSites.resolveCartoon(it.url());
         SwingUtilities.invokeLater(() -> {
+          if (!app.stillWanted(gen)) return; // left the page, or picked something else
           String sub = site + (it.subtitle() == null || it.subtitle().isBlank() ? "" : "  ·  " + it.subtitle());
           if (p.youTubeId() != null) {
             app.youtube.play(new YouTube.VideoItem(p.youTubeId(), it.title(), site, null, null, -1, -1, null, false),
-                List.of(), -1, false, null);
+                List.of(), -1, false, null, ctx);
           } else {
             app.playInApp(it.title(), sub, p.source(), null, ctx);
           }
         });
       } catch (IOException | RuntimeException ex) {
         String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-        SwingUtilities.invokeLater(() -> app.showError(I18n.t("Couldn't play") + " “" + it.title() + "” "
-            + I18n.t("on") + " " + site + ":\n" + msg + "\n\n" + I18n.t("Pick another source in the list.")));
+        SwingUtilities.invokeLater(() -> {
+          if (!app.stillWanted(gen)) return;
+          app.leaveFinishedPlayer();
+          app.showError(I18n.t("Couldn't play") + " “" + it.title() + "” "
+              + I18n.t("on") + " " + site + ":\n" + msg + "\n\n" + I18n.t("Pick another source in the list."));
+        });
       }
     });
   }

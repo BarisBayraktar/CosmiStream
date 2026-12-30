@@ -1156,6 +1156,12 @@ final class YouTubeUi {
    * @param media for official episodes of a catalog title (Trakt scrobbling, online subtitles); may be null
    */
   void play(YouTube.VideoItem v, List<YouTube.VideoItem> queue, double start, boolean audioOnly, PlayerOverlay.Media media) {
+    play(v, queue, start, audioOnly, media, null);
+  }
+
+  /** As above; {@code title} is the context of the Details title this video is a source of. */
+  void play(YouTube.VideoItem v, List<YouTube.VideoItem> queue, double start, boolean audioOnly, PlayerOverlay.Media media,
+            PlayerOverlay.Context title) {
     if (!YtDlp.available()) {
       offerInstall(null);
       return;
@@ -1165,12 +1171,13 @@ final class YouTubeUi {
     dlg.addWindowListener(new java.awt.event.WindowAdapter() {
       @Override public void windowClosed(java.awt.event.WindowEvent e) { cancelled[0] = true; }
     });
+    double from = title != null && title.resumePosition() > 0 ? title.resumePosition() : start;
     YouTubePlayback.Host host = (next, q) -> play(next, q, -1, false, null);
     io.execute(() -> {
       YouTubePlayback.Prepared p = null;
       String err = null;
       try {
-        p = YouTubePlayback.prepare(v.id(), queue, store, app.prefs, io, host, media, audioOnly, start);
+        p = YouTubePlayback.prepare(v.id(), queue, store, app.prefs, io, host, media, audioOnly, from);
       } catch (IOException | RuntimeException ex) {
         err = ex.getMessage() != null ? ex.getMessage() : ex.toString();
       }
@@ -1184,6 +1191,7 @@ final class YouTubeUi {
           app.showError("Couldn't play this video:\n" + error);
           return;
         }
+        if (title != null) prepared.context().mirror = title;
         app.playInApp(prepared.title(), prepared.subtitle(), prepared.source(), null, prepared.context());
       });
     });

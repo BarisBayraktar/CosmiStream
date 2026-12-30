@@ -464,7 +464,7 @@ final class FreeSites {
     return title;
   }
 
-  private static int[] episodeCode(String subtitle) {
+  static int[] episodeCode(String subtitle) {
     if (subtitle == null) return null;
     Matcher m = Pattern.compile("S(\\d+)E(\\d+)").matcher(subtitle);
     return m.find() ? new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))} : null;

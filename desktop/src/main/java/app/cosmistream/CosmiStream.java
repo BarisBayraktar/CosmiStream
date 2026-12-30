@@ -2062,7 +2062,7 @@ public final class CosmiStream {
     }
     // Per-profile lists keyed by the bare name (Continue watching, hidden Up next): move on rename, drop on
     // delete, so a later profile with the old name doesn't inherit them.
-    for (String base : new String[]{"continue.", "upnext.hidden.", "lastsource."}) {
+    for (String base : new String[]{"continue.", "upnext.hidden.", "lastsource.", "resumeat."}) {
       String v = prefs.getProperty(base + oldName);
       if (v == null) continue;
       prefs.remove(base + oldName);
@@ -3630,7 +3630,8 @@ public final class CosmiStream {
               + "(use a VPN if that matters to you).",
           "Open Magnet Link", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
       if (ok != JOptionPane.OK_OPTION) return true;
-      playTorrent(name, new StremioAddons.Stream("Magnet", name, name, null, hash, null, sources), null);
+      playTorrent(name, new StremioAddons.Stream("Magnet", name, name, null, hash, null, sources),
+          resumeContext(LastSource.torrentIdentity(hash, null)));
       return true;
     }
     if (l.contains("manifest.json")) {
@@ -3668,7 +3669,8 @@ public final class CosmiStream {
     }
     if (l.matches("https?://\\S+\\.(m3u8|mp4|mkv|webm|mov|m4v|ts|avi)([?#]\\S*)?")) {
       String file = link.replaceFirst("[?#].*$", "");
-      playInApp(file.substring(file.lastIndexOf('/') + 1), "Pasted link", link, null);
+      playInApp(file.substring(file.lastIndexOf('/') + 1), "Pasted link", PlayerOverlay.Source.of(link), null,
+          resumeContext(LastSource.pageIdentity(link)));
       return true;
     }
     if (VideoExtractors.canExtract(link)) {
@@ -3678,9 +3680,11 @@ public final class CosmiStream {
         SwingUtilities.invokeLater(() -> {
           if (ex != null) {
             playInApp(ex.extractorName() + " stream", ex.extractorName(),
-                new PlayerOverlay.Source(ex.url(), ex.headers(), List.of(), 0, ex.extractorName()), null, null);
+                new PlayerOverlay.Source(ex.url(), ex.headers(), List.of(), 0, ex.extractorName()), null,
+                resumeContext(LastSource.pageIdentity(link)));
           } else {
-            playInApp("Pasted link", "Web stream", link, null);
+            playInApp("Pasted link", "Web stream", PlayerOverlay.Source.of(link), null,
+                resumeContext(LastSource.pageIdentity(link)));
           }
         });
       }, "cosmistream-link-extract");
@@ -4165,6 +4169,7 @@ public final class CosmiStream {
     if (!pushToTrakt) return;
     List<Trakt.Ref> refs = new ArrayList<>();
     for (String key : changed) {
+      if (key.startsWith("site:")) continue; // a site's own title: no tracker knows it
       String[] p = key.split(":");
       if (p.length == 3) {
         refs.add(Trakt.Ref.episode(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2])));
@@ -4173,6 +4178,7 @@ public final class CosmiStream {
         refs.add("show".equals(t) ? Trakt.Ref.show(key) : Trakt.Ref.movie(key));
       }
     }
+    if (refs.isEmpty()) return;
     if (traktOn("history")) {
       Trakt.IO.execute(() -> trakt.history(refs, watched));
     }
@@ -4302,6 +4308,16 @@ public final class CosmiStream {
     return new MediaCatalog.StreamSource("YouTube", channel, v.title(), details, "", 0, v.url());
   }
 
+  /** A new playback is being prepared: whatever was still being resolved is dropped. */
+  int newPlay() { return ++playGen; }
+
+  boolean stillWanted(int gen) { return gen == playGen; }
+
+  /** A source that couldn't start while the title before still covers the page: back to the page. */
+  void leaveFinishedPlayer() {
+    if (activePlayer != null) activePlayer.leave();
+  }
+
   private void playYouTubeSource(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode, MediaCatalog.StreamSource src) {
     String ytId = YouTube.videoIdOf(src.url());
     if (ytId == null) {
@@ -4314,7 +4330,8 @@ public final class CosmiStream {
             episode != null ? episode.episode() : null, null, item.title(), null, null)
         : null;
     String channel = src.quality() == null ? null : src.quality().replace("\u00B7", "").replace("\u2713", "").trim();
-    youtube.play(new YouTube.VideoItem(ytId, src.title(), channel, null, null, -1, -1, null, false), List.of(), -1, false, media);
+    youtube.play(new YouTube.VideoItem(ytId, src.title(), channel, null, null, -1, -1, null, false), List.of(), -1, false, media,
+        continueContext(item, episode));
   }
 
   private void playKodiDiscoveredStream(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
@@ -4335,13 +4352,29 @@ public final class CosmiStream {
                 try {
                   SwingUtilities.invokeAndWait(() -> {
                     if (gen != playGen) return;
+                    List<String> before = java.util.Arrays.asList(resumePicks.split(","));
+                    for (int i = 0; i < options.size(); i++) {
+                      if (before.contains(LastSource.pickKey(options.get(i)))) {
+                        picked[0] = i;
+                        rememberPick(item.id(), episode, options.get(i)); // the run just recorded it without
+                        return;
+                      }
+                    }
                     picked[0] = kodiBrowser.promptSelect(heading, options);
+                    if (picked[0] != null && picked[0] >= 0 && picked[0] < options.size()) {
+                      rememberPick(item.id(), episode, options.get(picked[0]));
+                    }
                   });
                 } catch (Exception ignored) {}
                 return picked[0];
               });
         }
-        if (resolved == null) return; // user cancelled picker or moved away
+        if (resolved == null) { // user cancelled picker or moved away
+          SwingUtilities.invokeLater(() -> {
+            if (gen == playGen) leaveForSources(item, episode);
+          });
+          return;
+        }
         SwingUtilities.invokeLater(() -> {
           if (gen != playGen) return;
           playInApp(playTitle, ds.addonName() + " \u00B7 " + ds.title(), resolved, null, ctx);
@@ -4349,6 +4382,7 @@ public final class CosmiStream {
       } catch (Exception ex) {
         SwingUtilities.invokeLater(() -> {
           if (gen != playGen) return;
+          leaveForSources(item, episode);
           showError("Couldn't play from " + ds.addonName() + ":\n" + ex.getMessage());
         });
       }
@@ -4384,6 +4418,7 @@ public final class CosmiStream {
       } catch (Exception ex) {
         SwingUtilities.invokeLater(() -> {
           if (gen != playGen) return;
+          leaveForSources(item, episode);
           showError("Couldn't play from " + ds.pluginName() + ":\n" + ex.getMessage());
         });
       }
@@ -5810,8 +5845,10 @@ public final class CosmiStream {
       }
       @Override public void onLoaded(PlayerOverlay.Source src) {
         // Moves the title to the front of Continue watching without dropping its resume point.
-        SwingUtilities.invokeLater(() -> saveContinue(new ContinueEntry(item.id(), season, episode, resumeAt, last[1],
-            System.currentTimeMillis()), false));
+        SwingUtilities.invokeLater(() -> {
+          commitSource(item.id(), season, episode);
+          saveContinue(new ContinueEntry(item.id(), season, episode, resumeAt, last[1], System.currentTimeMillis()), false);
+        });
       }
       @Override public void onProgress(double positionSec, boolean paused, String event) {
         last[0] = positionSec;
@@ -5836,6 +5873,10 @@ public final class CosmiStream {
         next.accept(null);
       }
       @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) {
+        if (ep == null && item.id().startsWith("site:")) {
+          upNextOnSite(item, answer);
+          return;
+        }
         MediaCatalog.EpisodeItem next = ep == null ? null : nextEpisodeAfter(item, season, episode);
         if (next == null) {
           answer.accept(null);
@@ -7897,8 +7938,9 @@ public final class CosmiStream {
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
       @Override public void mouseClicked(MouseEvent e) {
         if (!SwingUtilities.isLeftMouseButton(e)) return;
-        if (st.isTorrent()) playTorrent(name, st, null);
-        else if (st.url() != null) playInApp(name, by, StremioAddons.sourceFor(st.url()), null, null);
+        if (st.isTorrent()) playTorrent(name, st, resumeContext(LastSource.torrentIdentity(st.infoHash(), st.fileIdx())));
+        else if (st.url() != null) playInApp(name, by, StremioAddons.sourceFor(st.url()), null,
+            resumeContext(LastSource.textIdentity(name, by)));
       }
     });
     return c;
@@ -8933,6 +8975,7 @@ public final class CosmiStream {
     List<LastSource.Candidate> listed = new ArrayList<>();
     List<Runnable> listedPlay = new ArrayList<>();
     Runnable[] listAll = {() -> {}};
+    Set<String> pluginsLooking = java.util.Collections.synchronizedSet(new java.util.HashSet<>()); // plugins still looking
     PlayerOverlay playerBefore = activePlayer;
     javax.swing.Timer again = new javax.swing.Timer(5200, ev -> {
       if (playKey.equals(pendingAutoPlay) && item.id().equals(detailsItemId)) playFirstRef[0].run();
@@ -8954,10 +8997,12 @@ public final class CosmiStream {
         listAll[0].run();
         boolean sameEpisode = selectedEpisode == null
             || (last.season() == selectedEpisode.season() && last.episode() == selectedEpisode.episode());
-        int choice = LastSource.decide(last, sameEpisode, listed, waited);
+        int choice = LastSource.decide(last, sameEpisode, listed, waited, pluginsLooking.contains(last.source().provider()));
         if (choice >= 0) {
           pendingAutoPlay = null;
           listedPlay.get(choice).run();
+          // After the run: a click clears the picks, a resume answers with them.
+          resumePicks = last.source().picks();
         } else if (choice == LastSource.LIST) {
           pendingAutoPlay = null;
           if (activePlayer != null) { // Up next: the finished episode still covers the list
@@ -8966,8 +9011,7 @@ public final class CosmiStream {
           }
         } else {
           pendingAutoPlay = playKey;
-          again.setInitialDelay((int) Math.max(200,
-              (waited < LastSource.SETTLE_MS ? LastSource.SETTLE_MS : LastSource.GIVE_UP_MS) - waited + 50));
+          again.setInitialDelay((int) (waited < LastSource.SETTLE_MS ? LastSource.SETTLE_MS - waited + 50 : 1000));
           again.restart();
         }
         return;
@@ -9061,6 +9105,7 @@ public final class CosmiStream {
           item, selectedEpisode != null ? selectedEpisode.code() : null
       ));
       // Opened from Documentaries / Cartoons: the site's own player is the first source.
+      restoreSiteRow(item, selectedEpisode, playKey);
       String sitePage = freeSiteFor.get(selectedEpisode != null
           ? item.id() + ":" + selectedEpisode.season() + ":" + selectedEpisode.episode() : item.id());
       Object[] siteEntry = sitePage == null ? null : freeSiteItems.get(sitePage);
@@ -9073,6 +9118,7 @@ public final class CosmiStream {
             fsi.title() + "  \u00B7  " + I18n.t(theaterHit ? "The original upload" : "The site's own player") + " \u00B7 " + FreeSites.host(sitePage)
                 + (fsi.duration() != null ? "  \u00B7  " + fsi.duration() : ""), "", 0, sitePage));
       }
+      addRememberedWebRow(item, selectedEpisode, allStreams);
       // The add-on's own stream (raw name / title text; torrent info) behind each row, by identity.
       Map<MediaCatalog.StreamSource, StremioAddons.Stream> streamOf = new java.util.IdentityHashMap<>();
       Map<MediaCatalog.StreamSource, KodiRuntime.DiscoveredStream> kodiStreamOf = new java.util.IdentityHashMap<>();
@@ -9548,6 +9594,7 @@ public final class CosmiStream {
                 boolean added = false;
                 for (WebVideos.Hit h : hits) {
                   if (h.url().equals(sitePage) || !shownWeb.add(h.url())) continue; // "Play on <site>" row / duplicate
+                  if (allStreams.stream().anyMatch(x -> h.url().equals(x.url()))) continue; // the remembered one
                   if (hasYouTubeVideo(allStreams, YouTube.videoIdOf(h.url()))) continue; // already an official row
                   // A localized hit carries its language in the channel line, so the Language filter files it there.
                   String channel = nativeName == null ? h.channel()
@@ -9616,6 +9663,7 @@ public final class CosmiStream {
       for (KodiZipAddons.KodiZipAddon kz : enabledKodiPlugins) {
         String searchKey = "kodi:" + kz.id();
         kodiSearching.put(searchKey, kz.name());
+        pluginsLooking.add(kz.name());
         Thread kt = new Thread(() -> {
           List<KodiRuntime.DiscoveredStream> found = List.of();
           try {
@@ -9629,6 +9677,7 @@ public final class CosmiStream {
             List<KodiRuntime.DiscoveredStream> result = found;
             SwingUtilities.invokeLater(() -> {
               kodiSearching.remove(searchKey);
+              pluginsLooking.remove(kz.name());
               if (ytGen != streamsGen) return;
               if (!result.isEmpty()) {
                 kodiFoundAny.add(kz.id());
@@ -9650,6 +9699,7 @@ public final class CosmiStream {
       for (CloudStreamRepos.Plugin cp : installedCloudStream) {
         String searchKey = "cs:" + cp.internalName();
         kodiSearching.put(searchKey, cp.name());
+        pluginsLooking.add(cp.name());
         Thread ct = new Thread(() -> {
           List<CloudStreamStreamer.DiscoveredStream> found = List.of();
           Map<CloudStreamStreamer.DiscoveredStream, StremioAddons.Stream> torrents = new java.util.IdentityHashMap<>();
@@ -9670,6 +9720,7 @@ public final class CosmiStream {
             List<CloudStreamStreamer.DiscoveredStream> result = found;
             SwingUtilities.invokeLater(() -> {
               kodiSearching.remove(searchKey);
+              pluginsLooking.remove(cp.name());
               if (ytGen != streamsGen) return;
               if (!result.isEmpty()) {
                 for (CloudStreamStreamer.DiscoveredStream ds : result) {
@@ -9751,6 +9802,14 @@ public final class CosmiStream {
         selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode()) != null) {
       SwingUtilities.invokeLater(playFirst);
     }
+  }
+
+  private void recordOpenedFromSite(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode) {
+    String opened = freeSiteFor.get(episode != null ? item.id() + ":" + episode.season() + ":" + episode.episode() : item.id());
+    Object[] entry = opened == null ? null : freeSiteItems.get(opened);
+    if (entry == null) return;
+    if (entry[0] instanceof FreeSitesUi fu) fu.recordPlay((FreeSites.Item) entry[1]);
+    else TheaterUi.recordTheaterPlay(this, TheaterUi.toHit((FreeSites.Item) entry[1]));
   }
 
   private void markLastUsed(JComponent row) {
@@ -9853,10 +9912,10 @@ public final class CosmiStream {
     Runnable playIt = () -> {
       String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
       pendingAutoPlay = null; // picked: nothing still waiting may replace it
-      prefs.setProperty(lastSourceKey(), LastSource.remember(prefs.getProperty(lastSourceKey(), ""),
-          new LastSource.Choice(item.id(), episode == null ? 0 : episode.season(), episode == null ? 0 : episode.episode(),
-              candidateOf(src, raw, kodiStream, csStream))));
-      savePrefs();
+      playGen++;              // nor a plugin link still being resolved
+      resumePicks = "";
+      starting = new LastSource.Choice(item.id(), episode == null ? 0 : episode.season(),
+          episode == null ? 0 : episode.episode(), candidateOf(src, raw, kodiStream, csStream));
       if (csStream != null) {
         playCloudStreamDiscoveredStream(item, episode, csStream);
         return;
@@ -9866,6 +9925,7 @@ public final class CosmiStream {
         return;
       }
       if ("YouTube".equals(src.provider()) && raw == null) {
+        recordOpenedFromSite(item, episode); // its Library entry brings the card back after a restart
         playYouTubeSource(item, episode, src);
         return;
       }
@@ -9888,10 +9948,7 @@ public final class CosmiStream {
         return;
       }
       // Any other source of a title opened from Documentaries / Cartoons still lands in their Library history.
-      String opened = freeSiteFor.get(episode != null ? item.id() + ":" + episode.season() + ":" + episode.episode() : item.id());
-      Object[] openedEntry = opened == null ? null : freeSiteItems.get(opened);
-      if (openedEntry != null && openedEntry[0] instanceof FreeSitesUi fu) fu.recordPlay((FreeSites.Item) openedEntry[1]);
-      else if (openedEntry != null) TheaterUi.recordTheaterPlay(this, TheaterUi.toHit((FreeSites.Item) openedEntry[1]));
+      recordOpenedFromSite(item, episode);
       if (raw == null && WebVideos.isSiteUrl(src.url())) {
         playWebVideo(playTitle, src.url(), ctx);
         return;
@@ -10066,13 +10123,62 @@ public final class CosmiStream {
   private static LastSource.Candidate candidateOf(MediaCatalog.StreamSource src, StremioAddons.Stream raw,
                                                   KodiRuntime.DiscoveredStream kodi,
                                                   CloudStreamStreamer.DiscoveredStream cloud) {
-    String identity = raw != null && raw.isTorrent() ? LastSource.torrentIdentity(raw.infoHash(), raw.fileIdx())
-        : raw != null ? LastSource.textIdentity(raw.name(), raw.title())
-        : kodi != null ? LastSource.textIdentity(kodi.title(), kodi.details())
-        : cloud != null ? LastSource.textIdentity(cloud.title(), cloud.details())
-        : src.url() != null ? LastSource.pageIdentity(src.url()) : LastSource.textIdentity(src.title(), src.details());
-    return new LastSource.Candidate(src.provider(), identity, LastSource.bingeKey(raw == null ? null : raw.bingeGroup()),
-        resolutionOf(src), languagesOf(src));
+    String resolution = resolutionOf(src);
+    String identity;
+    String binge = LastSource.bingeKey(raw == null ? null : raw.bingeGroup());
+    if (raw != null && raw.isTorrent()) {
+      identity = LastSource.torrentIdentity(raw.infoHash(), raw.fileIdx());
+    } else if (raw != null) {
+      identity = LastSource.textIdentity(raw.name(), raw.title());
+    } else if (kodi != null) {
+      identity = LastSource.kodiIdentity(kodi.addonId(), kodi.item().url(), kodi.title());
+      binge = LastSource.kindKey(kodi.addonId(), kodi.title(), resolution);
+    } else if (cloud != null) {
+      CloudStreamEngine.Link link = cloud.link();
+      String name = link == null ? cloud.title() : link.name() + " " + link.source();
+      identity = link == null ? LastSource.cloudIdentity(cloud.pluginInternalName(), cloud.title(), "", 0, "")
+          : LastSource.cloudIdentity(cloud.pluginInternalName(), link.name(), link.source(), link.quality(), link.type());
+      binge = LastSource.kindKey(cloud.pluginInternalName(), name, resolution);
+    } else {
+      identity = src.url() != null ? LastSource.pageIdentity(src.url()) : LastSource.textIdentity(src.title(), src.details());
+    }
+    return new LastSource.Candidate(src.provider(), identity, binge, resolution, languagesOf(src));
+  }
+
+  /** What a resume answers a Kodi add-on's own quality / server dialog with; empty after a click. */
+  private String resumePicks = "";
+
+  /** The source being started; remembered once it plays ({@link #commitSource}), so a dead one isn't. */
+  private LastSource.Choice starting;
+
+  private void commitSource(String id, int season, int episode) {
+    LastSource.Choice c = starting;
+    if (c == null || !c.id().equals(id) || c.season() != season || c.episode() != episode) return;
+    starting = null;
+    prefs.setProperty(lastSourceKey(), LastSource.remember(prefs.getProperty(lastSourceKey(), ""), c));
+    savePrefs();
+  }
+
+  /** Adds what was chosen in that dialog to the remembered source of this episode. */
+  private void rememberPick(String id, MediaCatalog.EpisodeItem episode, String option) {
+    if (starting != null && starting.id().equals(id)) { // chosen before anything plays
+      starting = new LastSource.Choice(id, starting.season(), starting.episode(), starting.source().withPick(option));
+      return;
+    }
+    String stored = prefs.getProperty(lastSourceKey(), "");
+    LastSource.Choice c = LastSource.exact(LastSource.decode(stored), id,
+        episode == null ? 0 : episode.season(), episode == null ? 0 : episode.episode());
+    if (c == null) return;
+    prefs.setProperty(lastSourceKey(), LastSource.remember(stored,
+        new LastSource.Choice(c.id(), c.season(), c.episode(), c.source().withPick(option))));
+    savePrefs();
+  }
+
+  /** A source that couldn't start while the episode before still covers the list (Up next): back to the list. */
+  private void leaveForSources(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode) {
+    if (activePlayer == null) return;
+    activePlayer.leave();
+    showDetailsPage(item, episode == null ? 1 : episode.season(), episode);
   }
 
   private void openPlayer(MediaCatalog.MediaCard item) {
@@ -18409,6 +18515,13 @@ public final class CosmiStream {
 
   /** Plays a Dailymotion / Odysee / Bilibili / Mail.ru video page: resolved with yt-dlp (or the site's API) first. */
   void playWebVideo(String title, String pageUrl, PlayerOverlay.Context ctx) {
+    if (ctx == null && WebVideos.isSiteUrl(pageUrl)) { // played from its card: Continue watching like a performance
+      WebVideos.Hit h = new WebVideos.Hit(WebVideos.siteOf(pageUrl), pageUrl, title, null, null, null);
+      java.nio.file.Path lib = freeSitesLibraryFile();
+      FreeSitesLibrary.recordPlay(lib, WEB_KIND, TheaterUi.toItem(h));
+      ctx = theaterContext(theater, h);
+    }
+    PlayerOverlay.Context context = ctx;
     int gen = ++playGen;
     String site = WebVideos.siteOf(pageUrl);
     toast(I18n.t("Opening") + " " + site + "\u2026", null, null);
@@ -18416,11 +18529,13 @@ public final class CosmiStream {
       try {
         PlayerOverlay.Source src = WebVideos.resolve(pageUrl, site);
         SwingUtilities.invokeLater(() -> {
-          if (gen == playGen) playInApp(title, src.label(), src, null, ctx);
+          if (gen == playGen) playInApp(title, src.label(), src, null, context);
         });
       } catch (IOException | RuntimeException ex) {
         SwingUtilities.invokeLater(() -> {
-          if (gen == playGen) showError(I18n.t("Couldn't play from") + " " + site + ":\n" + ex.getMessage());
+          if (gen != playGen) return;
+          leaveFinishedPlayer();
+          showError(I18n.t("Couldn't play from") + " " + site + ":\n" + ex.getMessage());
         });
       }
     }, "cosmistream-web-video");
@@ -18518,7 +18633,142 @@ public final class CosmiStream {
 
   /** Playback context for "Play on <site>" outside a Details page: saves Continue watching like any source. */
   PlayerOverlay.Context freeSiteContext(FreeSitesUi ui, boolean docs, FreeSites.Item it) {
-    return continueContext(siteCard(ui, docs, it), null);
+    MediaCatalog.MediaCard card = siteCard(ui, docs, it);
+    rememberPage(card.id(), docs ? "IHavenoTV" : "SuperCartoons", it.url());
+    return continueContext(card, null);
+  }
+
+  /** The same for a Theater performance played straight from its card. */
+  PlayerOverlay.Context theaterContext(TheaterUi ui, WebVideos.Hit h) {
+    MediaCatalog.MediaCard card = theaterCard(ui, h);
+    rememberPage(card.id(), h.site(), h.url());
+    return continueContext(card, null);
+  }
+
+  private void rememberPage(String id, String provider, String pageUrl) {
+    starting = new LastSource.Choice(id, 0, 0,
+        new LastSource.Candidate(provider, LastSource.pageIdentity(pageUrl), "", "Other", Set.of()));
+  }
+
+  /** Library entries of web videos played from their own card: only for bringing their Continue watching card back. */
+  private static final String WEB_KIND = "WEB";
+
+  // ---- resume points for plays without a title page (pasted links, Kodi browsing, extras, recordings) -------------
+
+  private String resumeAtKey() { return "resumeat." + profile; }
+
+  private void saveResumeAt(String identity, double position) {
+    prefs.setProperty(resumeAtKey(), LastSource.savePosition(prefs.getProperty(resumeAtKey(), ""), identity, position));
+    savePrefs();
+  }
+
+  /** Picks up where {@code identity} was left; nothing but a hash of it is stored. */
+  PlayerOverlay.Context resumeContext(String identity) {
+    double[] last = {0};
+    long[] saved = {System.currentTimeMillis()};
+    double from = LastSource.positionOf(prefs.getProperty(resumeAtKey(), ""), identity);
+    return new PlayerOverlay.Context() {
+      @Override public double resumePosition() { return from; }
+      @Override public void onLoaded(PlayerOverlay.Source src) {}
+      @Override public void onProgress(double positionSec, boolean paused, String event) {
+        last[0] = positionSec;
+        long now = System.currentTimeMillis();
+        if (positionSec > 5 && now - saved[0] >= 30_000) {
+          saved[0] = now;
+          SwingUtilities.invokeLater(() -> saveResumeAt(identity, positionSec));
+        }
+      }
+      @Override public void onLoadFailed(PlayerOverlay.Source failed, String error, double positionSec,
+                                         java.util.function.Consumer<PlayerOverlay.Source> next) { next.accept(null); }
+      @Override public List<String> qualities() { return List.of(); }
+      @Override public String currentQuality() { return ""; }
+      @Override public void onQuality(String quality, double positionSec, PlayerOverlay.TrackRef audio,
+                                      PlayerOverlay.TrackRef subtitle, java.util.function.Consumer<PlayerOverlay.Source> next) {
+        next.accept(null);
+      }
+      @Override public void upNext(java.util.function.Consumer<PlayerOverlay.UpNext> answer) { answer.accept(null); }
+      @Override public void onStop(double positionSec, double durationSec, boolean ended) {
+        double pos = positionSec > 0 ? positionSec : last[0];
+        boolean done = ended || (durationSec > 0 && pos / durationSec >= 0.95);
+        if (pos > 5 || done) SwingUtilities.invokeLater(() -> saveResumeAt(identity, done ? 0 : pos));
+      }
+    };
+  }
+
+  /** The "Play on <site>" row of the source used last time, after a restart: from the site library's entry. */
+  private void restoreSiteRow(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode, String playKey) {
+    if (freeSiteFor.containsKey(playKey)) return;
+    LastSource.Choice last = lastSourceFor(item.id(), episode == null ? 0 : episode.season(),
+        episode == null ? 0 : episode.episode());
+    if (last == null || !last.source().identity().startsWith("page:")) return;
+    for (FreeSitesLibrary.Entry e : FreeSitesLibrary.load(freeSitesLibraryFile())) {
+      if (!LastSource.pageIdentity(e.item().url()).equals(last.source().identity())) continue;
+      Object ui = TheaterUi.LIBRARY_KIND.equals(e.kind()) || WEB_KIND.equals(e.kind()) ? theater
+          : FreeSitesUi.Kind.CARTOONS.name().equals(e.kind()) ? cartoons : documentaries;
+      freeSiteItems.put(e.item().url(), new Object[]{ui, e.item()});
+      freeSiteFor.put(playKey, e.item().url());
+      return;
+    }
+  }
+
+  /**
+   * The web video used last time (OK.ru, Odysee, Mail.ru, Archive.org, YouTube…) is listed from its page even when
+   * the search doesn't find it again; its stream is resolved when it plays.
+   */
+  private void addRememberedWebRow(MediaCatalog.MediaCard item, MediaCatalog.EpisodeItem episode,
+                                   List<MediaCatalog.StreamSource> streams) {
+    LastSource.Choice last = lastSourceFor(item.id(), episode == null ? 0 : episode.season(),
+        episode == null ? 0 : episode.episode());
+    if (last == null || !last.source().identity().startsWith("page:")) return;
+    if (last.season() != (episode == null ? 0 : episode.season()) || last.episode() != (episode == null ? 0 : episode.episode())) {
+      return; // the episode before: its video is not this one's
+    }
+    String url = last.source().identity().substring(5);
+    if (!WebVideos.isSiteUrl(url) && YouTube.videoIdOf(url) == null) return;
+    if (streams.stream().anyMatch(s -> url.equals(s.url()))) return;
+    streams.add(new MediaCatalog.StreamSource(last.source().provider(), "", item.title(),
+        FreeSites.host(url) + " \u00B7 " + I18n.t("plays in CosmiStream"), "", 0, url));
+  }
+
+  /** Up next for an IHavenoTV episode that isn't on IMDb: the next numbered one of its series on the site. */
+  private void upNextOnSite(MediaCatalog.MediaCard item, java.util.function.Consumer<PlayerOverlay.UpNext> answer) {
+    Object[] entry = freeSiteItems.get(item.id().substring(5));
+    FreeSites.Item it = entry == null ? null : (FreeSites.Item) entry[1];
+    int[] now = it == null ? null : FreeSites.episodeCode(it.subtitle());
+    if (entry == null || entry[0] != documentaries || it.seriesUrl() == null || now == null) {
+      answer.accept(null);
+      return;
+    }
+    Thread t = new Thread(() -> {
+      List<FreeSites.Item> items = new ArrayList<>();
+      try {
+        String url = it.seriesUrl();
+        for (int page = 0; url != null && page < 5; page++) {
+          FreeSites.Page p = FreeSites.documentaries(url);
+          items.addAll(p.items());
+          url = p.nextUrl();
+        }
+      } catch (IOException | RuntimeException e) {
+        System.err.println("Up next on IHavenoTV: " + e.getMessage());
+      }
+      List<int[]> codes = new ArrayList<>();
+      for (FreeSites.Item x : items) codes.add(FreeSites.episodeCode(x.subtitle()));
+      int at = LastSource.nextByCode(codes, now);
+      SwingUtilities.invokeLater(() -> {
+        if (at < 0) {
+          answer.accept(null);
+          return;
+        }
+        FreeSites.Item next = items.get(at);
+        answer.accept(new PlayerOverlay.UpNext(next.title(), next.subtitle(), () -> {
+          MediaCatalog.MediaCard card = siteCard(documentaries, true, next);
+          pendingAutoPlay = card.id(); // its first row is the site's own player
+          showDetailsPage(card, 1, null);
+        }));
+      });
+    }, "cosmistream-site-next");
+    t.setDaemon(true);
+    t.start();
   }
 
   /**
@@ -18533,7 +18783,7 @@ public final class CosmiStream {
       String url = ce.id().substring(5);
       for (FreeSitesLibrary.Entry e : lib) {
         if (!url.equals(e.item().url())) continue;
-        if (TheaterUi.LIBRARY_KIND.equals(e.kind())) {
+        if (TheaterUi.LIBRARY_KIND.equals(e.kind()) || WEB_KIND.equals(e.kind())) {
           theaterCard(theater, TheaterUi.toHit(e.item()));
         } else if (FreeSitesUi.Kind.DOCUMENTARIES.name().equals(e.kind())) {
           siteCard(documentaries, true, e.item());

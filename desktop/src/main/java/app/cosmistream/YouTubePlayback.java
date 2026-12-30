@@ -167,12 +167,17 @@ final class YouTubePlayback implements PlayerOverlay.Context {
 
   // ---- PlayerOverlay.Context -----------------------------------------------------------------------------------
 
+  /** The Details page's context when the video is one of a title's sources: Continue watching and Up next are its. */
+  PlayerOverlay.Context mirror;
+
   @Override public void onLoaded(PlayerOverlay.Source src) {
+    if (mirror != null) mirror.onLoaded(src);
     if (store != null) io.execute(() -> store.watched(item, Math.max(lastPos, src.start()), video.durationSec()));
   }
 
   @Override public void onProgress(double positionSec, boolean paused, String event) {
     lastPos = positionSec;
+    if (mirror != null) mirror.onProgress(positionSec, paused, event);
     if (store != null && positionSec > 5 && !video.live()) {
       double p = positionSec;
       io.execute(() -> store.watched(item, p, video.durationSec()));
@@ -222,7 +227,8 @@ final class YouTubePlayback implements PlayerOverlay.Context {
     for (int k = 0; k < queue.size(); k++) if (queue.get(k).id().equals(item.id())) i = k;
     YouTube.VideoItem n = i >= 0 && i + 1 < queue.size() ? queue.get(i + 1) : null;
     if (n == null || host == null) {
-      answer.accept(null);
+      if (mirror != null) mirror.upNext(answer);
+      else answer.accept(null);
       return;
     }
     answer.accept(new PlayerOverlay.UpNext(n.title(), (n.channel() == null ? "YouTube" : n.channel())
@@ -232,6 +238,7 @@ final class YouTubePlayback implements PlayerOverlay.Context {
   @Override public void onStop(double positionSec, double durationSec, boolean ended) {
     double pos = positionSec > 0 ? positionSec : lastPos;
     double dur = durationSec > 0 ? durationSec : video.durationSec();
+    if (mirror != null) mirror.onStop(positionSec, dur, ended);
     if (store != null && !video.live()) io.execute(() -> store.watched(item, ended ? dur : pos, dur));
     if (chaptersFile != null) {
       try {

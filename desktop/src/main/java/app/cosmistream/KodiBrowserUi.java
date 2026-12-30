@@ -429,7 +429,8 @@ final class KodiBrowserUi {
         SwingUtilities.invokeLater(() -> {
           if (gen != loadGen.get()) return;
           setStatus(null, false);
-          app.playInApp(title, sub, src, null, null);
+          app.playInApp(title, sub, src, null,
+              app.resumeContext(LastSource.kodiIdentity(addonSnapshot.id(), item.url(), title)));
         });
       } catch (Exception ex) {
         SwingUtilities.invokeLater(() -> {

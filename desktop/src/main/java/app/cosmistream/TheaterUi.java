@@ -797,7 +797,7 @@ final class TheaterUi {
   static void play(CosmiStream app, WebVideos.Hit h, PlayerOverlay.Context ctx) {
     String yt = YouTube.videoIdOf(h.url());
     if (yt != null) {
-      app.youtube.play(new YouTube.VideoItem(yt, h.title(), h.channel(), null, null, -1, -1, null, false), List.of(), -1, false, null);
+      app.youtube.play(new YouTube.VideoItem(yt, h.title(), h.channel(), null, null, -1, -1, null, false), List.of(), -1, false, null, ctx);
     } else {
       app.playWebVideo(h.title(), h.url(), ctx);
     }
@@ -1014,8 +1014,12 @@ final class TheaterUi {
           }
           JMenuItem p = new Theme.MenuItem(I18n.t(theater ? "Play on" : "Play") + (theater ? " " + h.site() : ""));
           p.addActionListener(x -> {
-            if (theater) recordTheaterPlay(app, h);
-            play(app, h);
+            if (theater) {
+              recordTheaterPlay(app, h);
+              play(app, h, app.theaterContext(app.theater, h));
+            } else {
+              play(app, h);
+            }
           });
           m.add(p);
           if (theater) {
