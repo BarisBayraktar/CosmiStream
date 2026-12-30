@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit;
  * Supports JPEG/PNG/GIF/BMP natively via ImageIO and WebP (e.g. Trakt headshots) via ffmpeg/dwebp/magick.
  */
 final class Artwork {
-  private static final int MAX_CACHED = 320;
+  /** Decoded images kept in memory, by size: a poster takes about 0.5 MB, a 1280 px backdrop about 3 MB. */
+  private static final long MAX_CACHED_BYTES = 256L * 1024 * 1024;
   private static final int MAX_BYTES = 6 * 1024 * 1024;
   private static final int MAX_WIDTH = 1280;
   private static final long DISK_TTL_MS = 14L * 24 * 3600 * 1000; // 14 days
@@ -41,10 +42,26 @@ final class Artwork {
   /** Called on the EDT after any image finishes loading (typically a frame repaint). */
   static volatile Runnable onLoaded;
 
-  private static final Map<String, BufferedImage> CACHE = Collections.synchronizedMap(
-      new LinkedHashMap<>(96, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> e) { return size() > MAX_CACHED; }
-      });
+  private static final Map<String, BufferedImage> CACHE = new LinkedHashMap<>(96, 0.75f, true); // guarded by itself
+  private static long cachedBytes; // guarded by CACHE
+
+  private static long bytes(BufferedImage img) {
+    java.awt.image.DataBuffer d = img.getRaster().getDataBuffer();
+    return (long) d.getSize() * java.awt.image.DataBuffer.getDataTypeSize(d.getDataType()) / 8;
+  }
+
+  private static void cache(String url, BufferedImage img) {
+    synchronized (CACHE) {
+      BufferedImage old = CACHE.put(url, img);
+      cachedBytes += bytes(img) - (old == null ? 0 : bytes(old));
+      java.util.Iterator<BufferedImage> it = CACHE.values().iterator(); // least recently used first
+      while (cachedBytes > MAX_CACHED_BYTES && CACHE.size() > 1) {
+        cachedBytes -= bytes(it.next());
+        it.remove();
+      }
+    }
+  }
+
   private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
   private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
   private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
@@ -71,7 +88,8 @@ final class Artwork {
     if (url == null) return null;
     String origin = trustedHttpOrigin;
     if (!url.startsWith("https://") && !(origin != null && url.startsWith(origin))) return null;
-    BufferedImage img = CACHE.get(url);
+    BufferedImage img;
+    synchronized (CACHE) { img = CACHE.get(url); }
     if (img != null || FAILED.contains(url) || !IN_FLIGHT.add(url)) return img;
     POOL.execute(() -> {
       try {
@@ -88,7 +106,7 @@ final class Artwork {
           FAILED.add(url);
           return;
         }
-        CACHE.put(url, loaded);
+        cache(url, loaded);
         Runnable r = onLoaded;
         if (r != null) SwingUtilities.invokeLater(r);
       } catch (IOException | RuntimeException ex) {

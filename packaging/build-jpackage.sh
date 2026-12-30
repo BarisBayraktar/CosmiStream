@@ -122,6 +122,11 @@ COMMON=(
   --java-options "--add-exports=java.desktop/sun.font=ALL-UNNAMED"
   --java-options "$PEER_OPENS"
   --java-options "-Dcosmistream.home=\$APPDIR"
+  --java-options "-Xmx2g"
+  --java-options "-XX:+UseG1GC"
+  --java-options "-XX:MinHeapFreeRatio=10"
+  --java-options "-XX:MaxHeapFreeRatio=30"
+  --java-options "-XX:G1PeriodicGCInterval=60000"
   --java-options "-Dawt.useSystemAAFontSettings=on"
   --java-options "-Dswing.aatext=true"
 )
