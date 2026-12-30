@@ -18,6 +18,9 @@ internal object SealedFiles {
     /** Small cache entries end in this; anything else in their folders is an old plain copy or a leftover. */
     const val SUFFIX = ".sealed"
 
+    /** The file is cut off, was changed, or was sealed with another key. */
+    class Damaged : IOException("damaged copy")
+
     /**
      * Replaces [file] with [text], through a temporary file. False when it couldn't be kept (no key, too large, disk);
      * then no older [file] is left either.
@@ -108,15 +111,21 @@ internal object SealedFiles {
         private fun fill(): Boolean {
             while (at >= chunk.size) {
                 if (last) return false
-                val header = input.readInt()
-                val size = Math.abs(header)
-                if (size <= 0 || size > CHUNK + 64) throw IOException("damaged copy")
-                val sealed = ByteArray(size).also { input.readFully(it) }
+                val header: Int
+                val sealed: ByteArray
+                try {
+                    header = input.readInt()
+                    val size = Math.abs(header)
+                    if (size <= 0 || size > CHUNK + 64) throw Damaged()
+                    sealed = ByteArray(size).also { input.readFully(it) }
+                } catch (e: java.io.EOFException) {
+                    throw Damaged()
+                }
                 last = header < 0
                 chunk = try {
                     box.openBytes(aad(name, index++, last), sealed)
                 } catch (e: java.security.GeneralSecurityException) {
-                    throw IOException("damaged copy")
+                    throw Damaged()
                 }
                 at = 0
             }
@@ -124,6 +133,9 @@ internal object SealedFiles {
         }
 
         override fun read(): Int = if (fill()) chunk[at++].toInt() and 0xff else -1
+
+        /** More than nothing until the end: a gzip reader looks for a further member only then. */
+        override fun available(): Int = if (at < chunk.size) chunk.size - at else if (last) 0 else 1
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0

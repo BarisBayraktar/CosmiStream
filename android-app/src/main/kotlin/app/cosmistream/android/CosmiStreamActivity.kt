@@ -876,6 +876,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 SealedFiles.dropPlain(StreamDiskCache.dir)
                 SealedFiles.dropPlain(AddonManifests.dir)
                 KodiRuntime.dropLeftoverResults(ctx)
+                LiveUploads(ctx.filesDir) { SecretPrefs.box(ctx) }.migrate()
             }.apply { isDaemon = true }.start()
         }
         loadSavedState()
@@ -20834,8 +20835,6 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
         val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
         val savedEpgUrl = prefs.getString("iptv_epg_url", "").orEmpty()
-        val uploadedFile = java.io.File(filesDir, "live_uploaded.m3u")
-        val uploadedEpgFile = java.io.File(filesDir, "live_uploaded.epg")
         val refresh: () -> Unit = {
             if (showBack) renderLiveTv(onExit) else renderShell()
         }
@@ -20848,16 +20847,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         liveTvUpdate = null
 
-        if (savedUrl == "local:m3u" && uploadedFile.isFile && playlistLoadedFrom != "local:m3u" && playlistStatus == null) {
-            loadLocalM3u(prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U", refreshIfLive) { uploadedFile.readText(Charsets.UTF_8) }
+        if (savedUrl == "local:m3u" && liveUploads.exists(LiveUploads.Kind.PLAYLIST) && playlistLoadedFrom != "local:m3u" && playlistStatus == null) {
+            loadLocalM3u(prefs.getString("iptv_playlist_name", "Uploaded M3U") ?: "Uploaded M3U", refreshIfLive) { readUploadedPlaylist() }
         } else if (savedUrl.startsWith("http") && playlistLoadedFrom != savedUrl && playlistStatus == null) {
             loadPlaylist(savedUrl, refreshIfLive)
         }
-        if (savedEpgUrl == "local:epg" && uploadedEpgFile.isFile && liveEpgLoadedFrom != "local:epg" && liveEpgStatus == null) {
-            loadLocalEpgFile(uploadedEpgFile, prefs.getString("iptv_epg_name", "Uploaded XMLTV") ?: "Uploaded XMLTV", refreshIfLive)
+        if (savedEpgUrl == "local:epg" && liveUploads.exists(LiveUploads.Kind.GUIDE) && liveEpgLoadedFrom != "local:epg" && liveEpgStatus == null) {
+            loadLocalEpgFile(prefs.getString("iptv_epg_name", "Uploaded XMLTV") ?: "Uploaded XMLTV", refreshIfLive)
         } else if (savedEpgUrl.startsWith("http") && liveEpgLoadedFrom != savedEpgUrl && liveEpgStatus == null) {
             loadEpgUrl(savedEpgUrl, refreshIfLive)
         }
+        reportLostUploads(savedUrl, savedEpgUrl, refreshIfLive)
 
         pageHeader(body, "Live TV", showBack = showBack) { onExit() }
 
@@ -20960,7 +20960,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 renderList()
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             modeChipsHost.addView(filterChip(epgLabel(), !liveEpgGuide.isEmpty) {
-                openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
+                openLiveSetupDialog(savedUrl, savedEpgUrl, refresh, refreshIfLive)
             }.also { applyTvFocusScale(it, 1.04f) }, lp(WRAP, chipH) { marginEnd = dp(8) })
             // Xtream Codes login in plain sight (it was only inside the playlist dialog).
             modeChipsHost.addView(filterChip("Xtream Codes", Xtream.parse(savedUrl) != null) {
@@ -21104,7 +21104,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         13.5f, mutedColor(), tfRegular
                     ).apply { setPadding(0, dp(8), 0, dp(14)) })
                     addView(pill("Set up XMLTV EPG", primary = true) {
-                        openLiveSetupDialog(savedUrl, savedEpgUrl, uploadedFile, uploadedEpgFile, refresh, refreshIfLive)
+                        openLiveSetupDialog(savedUrl, savedEpgUrl, refresh, refreshIfLive)
                     }, lp(WRAP, dp(42)))
                 }
                 listHost.addView(emptyCard, lp(MATCH, WRAP) {
@@ -21443,8 +21443,6 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun openLiveSetupDialog(
         savedUrl: String,
         savedEpgUrl: String,
-        uploadedFile: java.io.File,
-        uploadedEpgFile: java.io.File,
         refresh: () -> Unit,
         refreshIfLive: () -> Unit
     ) {
@@ -21509,14 +21507,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 kind = PICK_XMLTV
             ) { uri -> importXmltvFile(uri, refresh, refreshIfLive) }
         }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
-        if (!liveEpgGuide.isEmpty || savedEpgUrl.isNotBlank()) {
+        if (!liveEpgGuide.isEmpty || savedEpgUrl.isNotBlank() || liveUploads.unreadable(LiveUploads.Kind.GUIDE)) {
             epgBtns.addView(pill("Clear EPG", primary = false) {
                 liveEpgGuide = XmltvEpg.Guide.EMPTY
                 liveEpgStatus = null
                 liveEpgLoadedFrom = null
                 prefs.edit().remove("iptv_epg_url").remove("iptv_epg_name").apply()
                 liveCacheStore.retain(LiveCache.Kind.GUIDE, null)
-                runCatching { uploadedEpgFile.delete() }
+                liveUploads.delete(LiveUploads.Kind.GUIDE)
                 dlg.dismiss()
                 refresh()
             }, lp(WRAP, dp(40)))
@@ -21575,7 +21573,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 prefs.edit().putString("iptv_playlist_name", name).apply()
                 liveCacheStore.retain(LiveCache.Kind.PLAYLIST, null)
                 loadLocalM3u(name, refreshIfLive) {
-                    runCatching { java.io.File(filesDir, "live_uploaded.m3u").writeText(text, Charsets.UTF_8) }
+                    runCatching { liveUploads.save(LiveUploads.Kind.PLAYLIST, text.byteInputStream()) }
                     text
                 }
                 if (screenTag == tag) refresh()
@@ -21584,19 +21582,15 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun importXmltvFile(uri: Uri, refresh: () -> Unit, refreshIfLive: () -> Unit) {
-        val uploadedEpgFile = java.io.File(filesDir, "live_uploaded.epg")
         // Stream the pick straight to app storage off the UI thread: big guides must not be loaded into memory.
-        val tmp = java.io.File(uploadedEpgFile.parentFile, uploadedEpgFile.name + ".part")
         runOfficial {
-            val copied = runCatching {
+            val ok = runCatching {
                 contentResolver.openInputStream(uri)?.use { input ->
                     XmltvEpg.CappedInputStream(input, XmltvEpg.MAX_FILE_BYTES, "XMLTV file exceeds 512 MB").use { capped ->
-                        tmp.outputStream().use { capped.copyTo(it, 64 * 1024) }
+                        liveUploads.save(LiveUploads.Kind.GUIDE, capped, minBytes = 4)
                     }
                 }
-            }.getOrNull()
-            val ok = copied != null && copied >= 4 && tmp.renameTo(uploadedEpgFile)
-            if (!ok) tmp.delete()
+            }.getOrNull() != null
             mainHandler.post {
                 if (isDestroyed) return@post
                 if (!ok) {
@@ -21605,7 +21599,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val name = LocalMedia.displayName(this, uri)
                     prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
                     liveCacheStore.retain(LiveCache.Kind.GUIDE, null)
-                    loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
+                    loadLocalEpgFile(name, refreshIfLive)
                     refresh()
                 }
             }
@@ -21898,7 +21892,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     syncTvHomeChannels()
                 }.onFailure {
                     playlistChannels = emptyList()
-                    playlistStatus = "Couldn't load playlist: ${it.message}"
+                    playlistStatus = if (it is SealedFiles.Damaged) AppI18n.t(LiveUploads.PLAYLIST_UNREADABLE) else "Couldn't load playlist: ${it.message}"
                 }
                 if (pendingLiveTune != null) tryTunePendingLiveChannel()
                 pendingLiveTune = null
@@ -22354,12 +22348,52 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadLocalEpgFile(file: java.io.File, name: String, onDone: () -> Unit) {
+    /** The uploaded playlist and guide: sealed in the app's files. */
+    private val liveUploads by lazy { LiveUploads(filesDir) { SecretPrefs.box(applicationContext) } }
+
+    private fun readUploadedPlaylist(): String =
+        liveUploads.open(LiveUploads.Kind.PLAYLIST)?.use { String(it.readBytes(), Charsets.UTF_8) }
+            ?: throw java.io.FileNotFoundException("Uploaded M3U")
+
+    /**
+     * With the key gone, the addresses that name the uploads can't be read either: an upload that can't be opened
+     * is then the only sign of them, and the user is asked to add it again. The file stays until it is replaced.
+     */
+    private fun reportLostUploads(savedUrl: String, savedEpgUrl: String, onDone: () -> Unit) {
+        val playlist = savedUrl.isEmpty() && playlistStatus == null && liveUploads.exists(LiveUploads.Kind.PLAYLIST)
+        val guide = savedEpgUrl.isEmpty() && liveEpgStatus == null && liveUploads.exists(LiveUploads.Kind.GUIDE)
+        if (!playlist && !guide) return
+        executor.execute {
+            val lostPlaylist = playlist && liveUploads.unreadable(LiveUploads.Kind.PLAYLIST)
+            val lostGuide = guide && liveUploads.unreadable(LiveUploads.Kind.GUIDE)
+            if (!lostPlaylist && !lostGuide) return@execute
+            mainHandler.post {
+                if (isDestroyed) return@post
+                if (lostPlaylist && playlistStatus == null) playlistStatus = AppI18n.t(LiveUploads.PLAYLIST_UNREADABLE)
+                if (lostGuide && liveEpgStatus == null) liveEpgStatus = AppI18n.t(LiveUploads.GUIDE_UNREADABLE)
+                onDone()
+            }
+        }
+    }
+
+    /** A new address takes the place of an upload that can't be opened any more: that file goes now. */
+    private fun dropReplacedUpload(key: String, value: String) {
+        val kind = when {
+            key == "iptv_playlist_url" && value != "local:m3u" -> LiveUploads.Kind.PLAYLIST
+            key == "iptv_epg_url" && value != "local:epg" -> LiveUploads.Kind.GUIDE
+            else -> return
+        }
+        if (liveUploads.unreadable(kind)) liveUploads.delete(kind)
+    }
+
+    private fun loadLocalEpgFile(name: String, onDone: () -> Unit) {
         liveEpgStatus = "Loading $name…"
         liveEpgLoadedFrom = "local:epg"
         val serial = ++epgLoadSerial
         runOfficial {
-            val res = runCatching { XmltvEpg.parseFile(file) }
+            val res = runCatching {
+                liveUploads.open(LiveUploads.Kind.GUIDE)?.use { XmltvEpg.parseStream(it) } ?: throw java.io.FileNotFoundException(name)
+            }
             mainHandler.post {
                 if (serial != epgLoadSerial || liveEpgLoadedFrom != "local:epg") return@post
                 res.onSuccess { guide ->
@@ -22367,7 +22401,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     liveEpgStatus = if (guide.isEmpty) "No programmes in $name" else "EPG: ${guide.channelCount} ch ($name)"
                 }.onFailure {
                     liveEpgGuide = XmltvEpg.Guide.EMPTY
-                    liveEpgStatus = "Couldn't read $name: ${it.message}"
+                    liveEpgStatus = if (it is SealedFiles.Damaged) AppI18n.t(LiveUploads.GUIDE_UNREADABLE) else "Couldn't read $name: ${it.message}"
                 }
                 onDone()
             }
@@ -27011,7 +27045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Stores one sign-in or address; false, with a message, when it was refused. */
     private fun saveSecret(key: String, value: String): Boolean =
-        prefs.edit().putString(key, value).commit().also { if (!it) saveFailed() }
+        prefs.edit().putString(key, value).commit().also { if (it) dropReplacedUpload(key, value) else saveFailed() }
 
     private fun saveAddonUrls(): Boolean =
         prefs.edit().putStringSet("custom_addon_urls", customAddonUrls.toSet())

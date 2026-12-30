@@ -761,6 +761,8 @@ The official add-on for movie and series catalogs.	Film ve dizi katalogları iç
 The receiver couldn't play this stream	Alıcı bu yayını oynatamadı
 The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	Sürüm imzası (SHA256SUMS.sig) geçersiz; bu güncelleme kurulmuyor.
 The request timed out	İstek zaman aşımına uğradı
+The saved TV guide can't be opened on this device. Add your TV guide again.	Kayıtlı TV rehberi bu cihazda açılamıyor. TV rehberinizi yeniden ekleyin.
+The saved playlist can't be opened on this device. Add your playlist again.	Kayıtlı oynatma listesi bu cihazda açılamıyor. Oynatma listenizi yeniden ekleyin.
 The server didn't offer a transcoded stream (is transcoding allowed for this user?)	Sunucu dönüştürülmüş bir yayın sunmadı (bu kullanıcı için dönüştürmeye izin var mı?)
 The server didn't respond in time	Sunucu zamanında yanıt vermedi
 The server rejected the saved sign-in (password changed or session revoked). Disconnect, then sign in again.	Sunucu kayıtlı girişi reddetti (parola değişmiş veya oturum iptal edilmiş olabilir). Bağlantıyı kesin, ardından yeniden giriş yapın.
