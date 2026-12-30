@@ -705,8 +705,8 @@ final class PlayerOverlay extends JPanel {
         extra.add("--demuxer-max-bytes=32MiB");
         extra.add("--demuxer-max-back-bytes=16MiB");
       } else if (cacheBytes >= 20L * 1024 * 1024 * 1024) {
-        extra.add("--demuxer-max-bytes=250MiB");
-        extra.add("--demuxer-max-back-bytes=150MiB");
+        extra.add("--demuxer-max-bytes=200MiB");
+        extra.add("--demuxer-max-back-bytes=50MiB");
       }
       // Upscaling & GLSL Shaders preset (NVIDIA NIS / ArtCNN, Sony Reality Creation style, AMD CAS, Anime4K, FSRCNNX)
       extra.addAll(MpvShaders.mpvOptions(CosmiStream.CONFIG_DIR, prefs.getProperty("player.shaderPreset", "off")));
@@ -2120,6 +2120,11 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
+  /** Properties that change all the time while playing; alone they refresh the controls four times a second. */
+  private static final java.util.Set<String> TICKING =
+      java.util.Set.of("time-pos", "demuxer-cache-duration", "cache-speed");
+  private long lastRefreshNs = System.nanoTime() - 1_000_000_000L;
+
   private void scheduleDrain() {
     if (drainScheduled.compareAndSet(false, true)) SwingUtilities.invokeLater(this::drain);
   }
@@ -2132,10 +2137,12 @@ final class PlayerOverlay extends JPanel {
     }
     boolean tracksChanged = false;
     boolean structural = false;
+    boolean ticksOnly = true;
     Object[] e;
     while ((e = inbox.poll()) != null) {
       String name = (String) e[0];
       Object v = e[1];
+      ticksOnly &= TICKING.contains(name);
       switch (name) {
         case "time-pos" -> pos = MpvTracks.dbl(v);
         case "duration" -> { duration = MpvTracks.dbl(v); structural = true; }
@@ -2205,6 +2212,10 @@ final class PlayerOverlay extends JPanel {
       maybeAutoLoadOnline();
     }
     if (structural) seekBar.repaint();
+    // mpv reports the position with every video frame: redrawing the controls that often kept a CPU core busy.
+    long now = System.nanoTime();
+    if (ticksOnly && now - lastRefreshNs < 250_000_000L) return;
+    lastRefreshNs = now;
     checkIntro();
     checkSegments();
     refreshAll();

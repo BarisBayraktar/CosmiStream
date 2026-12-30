@@ -27,6 +27,12 @@ import java.util.function.Consumer;
  *   <li><b>Elsewhere</b> ({@code bwrap}): bubblewrap with every namespace unshared except the network, host
  *       {@code /usr} (and the JRE) read-only, a handful of {@code /etc} files needed for TLS/DNS, a private
  *       {@code /tmp} and fake {@code $HOME}, and only the explicitly listed plugin paths.</li>
+ *   <li><b>macOS</b> ({@code sandbox-exec}): a deny-by-default profile ({@link #macProfile}). The process reads the
+ *       system, the JRE and the listed plugin paths, writes only its own folders, and reaches the internet, but no
+ *       keychain, no other app and nothing else under {@code /Users}.</li>
+ *   <li><b>Windows</b> ({@code appcontainer}): an AppContainer per add-on, made by {@code cosmi-sandbox.exe}
+ *       (packaging/windows). The internet and Windows itself, plus the listed folders; no other user files, and no
+ *       connections from other programs (so an add-on's own local proxy can't be played from).</li>
  *   <li><b>No sandbox available</b> ({@code none}): still a separate process with a cleared environment, and the
  *       user is told once that plugins are not isolated (install bubblewrap).</li>
  * </ul>
@@ -37,7 +43,7 @@ import java.util.function.Consumer;
  */
 final class PluginSandbox {
   enum Mode {
-    FLATPAK("flatpak-subsandbox"), BWRAP("bwrap"), NONE("none"), OFF("off");
+    FLATPAK("flatpak-subsandbox"), BWRAP("bwrap"), MACOS("sandbox-exec"), APPCONTAINER("appcontainer"), NONE("none"), OFF("off");
 
     final String id;
 
@@ -116,10 +122,14 @@ final class PluginSandbox {
           mode = Mode.NONE;
           detail = why;
         }
-      } else if (Platform.isWindows() || Platform.isMac()) {
-        // bubblewrap is Linux-only, and there is no Windows / macOS sandbox for plugins yet.
-        mode = Mode.NONE;
-        detail = "there is no plugin sandbox on " + (Platform.isWindows() ? "Windows" : "macOS") + " yet";
+      } else if (Platform.isWindows()) {
+        String why = probeWindows();
+        mode = why == null ? Mode.APPCONTAINER : Mode.NONE;
+        detail = why == null ? "" : why;
+      } else if (Platform.isMac()) {
+        String why = probeMac();
+        mode = why == null ? Mode.MACOS : Mode.NONE;
+        detail = why == null ? "" : why;
       } else {
         String bwrap = findBwrap();
         String why = bwrap == null ? "bubblewrap (bwrap) is not installed" : probeBwrap(bwrap);
@@ -133,7 +143,7 @@ final class PluginSandbox {
       }
       System.err.println("[plugin-sandbox] mode=" + mode.id + (detail.isBlank() ? "" : " (" + detail + ")"));
       // Isolated again: forget the warning, so it shows if the sandbox breaks later (even for the same reason).
-      if ((mode == Mode.FLATPAK || mode == Mode.BWRAP) && configDir != null) {
+      if (mode != Mode.NONE && mode != Mode.OFF && configDir != null) {
         try {
           Files.deleteIfExists(configDir.resolve(NOTICE_FLAG));
         } catch (IOException ignored) {}
@@ -142,7 +152,7 @@ final class PluginSandbox {
     }
   }
 
-  /** Short machine-readable status: {@code flatpak-subsandbox}, {@code bwrap}, {@code none} or {@code off}. */
+  /** Short machine-readable status: {@code flatpak-subsandbox}, {@code bwrap}, {@code sandbox-exec}, {@code appcontainer}, {@code none} or {@code off}. */
   static String status() {
     return mode().id;
   }
@@ -154,6 +164,10 @@ final class PluginSandbox {
           + "your files, CosmiStream's tokens or D-Bus.";
       case BWRAP -> "Add-ons and CloudStream plugins run in a bubblewrap sandbox: network only, no access to "
           + "your home folder or CosmiStream's tokens.";
+      case MACOS -> "Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, "
+          + "the keychain or CosmiStream's tokens.";
+      case APPCONTAINER -> "Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to "
+          + "your files or CosmiStream's tokens.";
       case NONE -> "Not sandboxed: add-ons and plugins run with your user's permissions (" + detail
           + "). " + advice();
       case OFF -> "Sandbox disabled (" + detail + "). Add-ons and plugins run with your user's permissions.";
@@ -175,7 +189,7 @@ final class PluginSandbox {
   /** True when plugin processes are actually isolated. */
   static boolean isolated() {
     Mode m = mode();
-    return m == Mode.FLATPAK || m == Mode.BWRAP;
+    return m == Mode.FLATPAK || m == Mode.BWRAP || m == Mode.MACOS || m == Mode.APPCONTAINER;
   }
 
   /**
@@ -232,7 +246,10 @@ final class PluginSandbox {
   }
 
   private static void prepare(Spec spec) throws IOException {
-    if (spec.home != null) Files.createDirectories(spec.home);
+    if (spec.home != null) {
+      Files.createDirectories(spec.home);
+      if (Platform.isWindows() || Platform.isMac()) Files.createDirectories(tempDir(spec.home));
+    }
     for (Path p : spec.writable) Files.createDirectories(p);
     // Read-only paths that don't exist can't be bound (and there is nothing to read anyway).
     spec.readOnly.removeIf(p -> !Files.exists(p));
@@ -240,13 +257,38 @@ final class PluginSandbox {
 
   private static Map<String, String> childEnv(Spec spec) {
     Map<String, String> env = new LinkedHashMap<>();
+    if (Platform.isWindows()) {
+      // Windows programs need these to start and to open sockets; nothing personal is in them.
+      for (String k : List.of("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS",
+          "PROCESSOR_ARCHITECTURE")) {
+        String v = System.getenv(k);
+        if (v != null) env.put(k, v);
+      }
+      String root = System.getenv("SystemRoot");
+      if (root != null) env.put("PATH", root + "\\System32;" + root);
+      if (spec.home != null) {
+        env.put("USERPROFILE", spec.home.toString());
+        env.put("TEMP", tempDir(spec.home).toString());
+        env.put("TMP", tempDir(spec.home).toString());
+      }
+      env.putAll(spec.env);
+      return env;
+    }
     env.put("PATH", "/usr/local/bin:/usr/bin:/bin" + (insideFlatpak() ? ":/app/bin" : "") + guixPath());
     env.put("LANG", "C.UTF-8");
     env.put("LC_ALL", "C.UTF-8");
     if (spec.home != null) env.put("HOME", spec.home.toString());
-    env.put("TMPDIR", "/tmp");
+    env.put("TMPDIR", tempDir(spec.home).toString());
     env.putAll(spec.env);
     return env;
+  }
+
+  /**
+   * The temp folder of a plugin process with this home. bubblewrap and Flatpak give it a private {@code /tmp}; Windows
+   * and macOS have no such thing, so there it is a folder in the private home ({@link #prepare} creates it).
+   */
+  static Path tempDir(Path home) {
+    return home != null && (Platform.isWindows() || Platform.isMac()) ? home.resolve("tmp") : Path.of("/tmp");
   }
 
   /** The full command line for {@code mode} (visible for tests). */
@@ -301,10 +343,135 @@ final class PluginSandbox {
         }
         out.add("--");
       }
+      case MACOS -> out.addAll(List.of(SANDBOX_EXEC, "-p", macProfile(spec, command.get(0))));
+      case APPCONTAINER -> {
+        out.add(String.valueOf(windowsLauncher()));
+        out.add("--name");
+        out.add(containerName(spec));
+        // The bundled Java, or the Python installation: a per-user one isn't readable for a container by itself.
+        List<Path> read = new ArrayList<>(List.of(Path.of(System.getProperty("java.home")).toAbsolutePath()));
+        Path exe = Path.of(command.get(0));
+        if (exe.isAbsolute() && !exe.startsWith(read.get(0)) && !exe.startsWith(windowsDir())) read.add(exe.getParent());
+        read.addAll(spec.readOnly);
+        for (Path p : read) {
+          if (spec.writable.contains(p)) continue;
+          out.add("--ro");
+          out.add(p.toString());
+        }
+        Set<Path> write = new LinkedHashSet<>(spec.writable);
+        if (spec.home != null) write.add(spec.home.toAbsolutePath().normalize());
+        for (Path p : write) {
+          out.add("--rw");
+          out.add(p.toString());
+        }
+        Path wd = spec.workDir != null ? spec.workDir : spec.home;
+        if (wd != null) {
+          out.add("--cwd");
+          out.add(wd.toString());
+        }
+        out.add("--");
+      }
       case NONE, OFF -> {}
     }
     out.addAll(command);
     return out;
+  }
+
+  /** The AppContainer launcher shipped in the app's bin folder (never looked up on PATH), or null. */
+  private static Path windowsLauncher() {
+    Path app = Platform.appDir();
+    Path exe = app == null ? null : app.resolve("bin").resolve("cosmi-sandbox.exe");
+    return exe != null && Files.isRegularFile(exe) ? exe : null;
+  }
+
+  private static Path windowsDir() {
+    String root = System.getenv("SystemRoot");
+    return Path.of(root == null || root.isBlank() ? "C:\\Windows" : root);
+  }
+
+  /**
+   * One container per private home, so per Kodi add-on: folder access is granted to the container and stays on disk,
+   * and one add-on must not reach another's data through a shared one.
+   */
+  static String containerName(Spec spec) {
+    try {
+      byte[] d = java.security.MessageDigest.getInstance("SHA-256")
+          .digest(String.valueOf(spec.home).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return "CosmiStream.Plugin." + java.util.HexFormat.of().formatHex(d, 0, 12);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static final String SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+
+  /**
+   * The macOS sandbox profile (SBPL): everything is denied except what is listed. Apart from file names (programs look
+   * up their parent folders), nothing under {@code /Users} is visible besides {@code spec}'s paths and the program's own
+   * runtime. Unix sockets are left out on purpose (ssh-agent, Docker), except the system's DNS resolver.
+   */
+  static String macProfile(Spec spec, String program) {
+    Set<Path> read = new LinkedHashSet<>(), write = new LinkedHashSet<>();
+    for (String s : List.of("/System", "/usr", "/bin", "/sbin", "/Library/Apple", "/Library/Developer/CommandLineTools",
+        "/Library/Frameworks", "/Library/Java", "/Applications/Xcode.app", "/opt/homebrew", "/opt/local",
+        "/private/etc", "/private/var/db/timezone", "/private/var/db/dyld", "/private/var/select", "/dev")) {
+      read.add(Path.of(s));
+    }
+    addReal(read, Path.of(System.getProperty("java.home", "/usr")));
+    // A program outside the system folders (python3 from pyenv, say): its installation is <prefix>/bin/python3.
+    Path exe = Path.of(program);
+    if (exe.isAbsolute()) {
+      try {
+        exe = exe.toRealPath();
+      } catch (IOException ignored) {}
+      Path bin = exe.getParent();
+      if (bin != null && bin.endsWith("bin") && bin.getParent() != null && bin.getParent().getNameCount() >= 3) {
+        read.add(bin.getParent());
+      } else {
+        read.add(exe);
+      }
+    }
+    for (Path p : spec.readOnly) addReal(read, p);
+    for (Path p : spec.writable) addReal(write, p);
+    if (spec.home != null) addReal(write, spec.home);
+    StringBuilder b = new StringBuilder("(version 1)\n(deny default)\n"
+        + "(allow process-fork)\n(allow process-exec)\n(allow signal (target self))\n(allow process-info* (target self))\n"
+        + "(allow sysctl-read)\n(allow file-read-metadata)\n(allow file-read* (literal \"/\"))\n"
+        + "(allow file-write-data file-ioctl (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/dtracehelper\"))\n"
+        + "(allow system-socket)\n(allow network-outbound (remote ip))\n"
+        + "(allow network-outbound (literal \"/private/var/run/mDNSResponder\"))\n"
+        + "(allow network-bind (local ip))\n(allow network-inbound (local ip))\n"
+        + "(allow ipc-posix-shm-read* (ipc-posix-name \"apple.shm.notification_center\"))\n"
+        + "(allow mach-lookup");
+    for (String n : List.of("com.apple.system.opendirectoryd.libinfo", "com.apple.system.notification_center",
+        "com.apple.system.logger", "com.apple.logd", "com.apple.trustd", "com.apple.trustd.agent",
+        "com.apple.dnssd.service", "com.apple.SystemConfiguration.configd",
+        "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.networkd")) {
+      b.append(" (global-name ").append(sbpl(n)).append(')');
+    }
+    b.append(")\n(allow file-read*");
+    for (Path p : read) b.append(" (subpath ").append(sbpl(p.toString())).append(')');
+    b.append(")\n");
+    if (!write.isEmpty()) {
+      b.append("(allow file-read* file-write*");
+      for (Path p : write) b.append(" (subpath ").append(sbpl(p.toString())).append(')');
+      b.append(")\n");
+    }
+    return b.toString();
+  }
+
+  /** The sandbox compares resolved paths ({@code /tmp} is {@code /private/tmp}). */
+  private static void addReal(Set<Path> to, Path p) {
+    try {
+      to.add(p.toRealPath());
+    } catch (IOException e) {
+      to.add(p.toAbsolutePath().normalize());
+    }
+  }
+
+  /** A quoted profile string. */
+  private static String sbpl(String s) {
+    return '"' + s.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
   }
 
   /** GNU Guix: programs live in the read-only /gnu/store, reached through profile symlinks. */
@@ -436,6 +603,44 @@ final class PluginSandbox {
           "--directory=/", "--sandbox-expose-path-ro=" + probe, "--", "/usr/bin/true"), "flatpak-spawn --sandbox");
     } catch (IOException e) {
       return "flatpak-spawn --sandbox unavailable: " + e.getMessage();
+    }
+  }
+
+  /** Null when {@code sandbox-exec} works. */
+  private static String probeMac() {
+    if (!Files.isExecutable(Path.of(SANDBOX_EXEC))) return "sandbox-exec is missing";
+    return probeReads(Mode.MACOS, "sandbox-exec", f -> List.of("/bin/cat", f));
+  }
+
+  /** Null when the AppContainer launcher works. */
+  private static String probeWindows() {
+    if (windowsLauncher() == null) return "this build has no cosmi-sandbox.exe";
+    String find = windowsDir().resolve("System32").resolve("findstr.exe").toString();
+    return probeReads(Mode.APPCONTAINER, "AppContainer", f -> List.of(find, "x", f));
+  }
+
+  /**
+   * Null when CosmiStream's Java starts inside the sandbox {@code m}, and {@code reader} can read a file in the allowed
+   * folder but not the one next to it (a sandbox that lets everything through must not count as one).
+   */
+  private static String probeReads(Mode m, String what, java.util.function.Function<String, List<String>> reader) {
+    try {
+      Path dir = (configDir != null ? configDir : Path.of(System.getProperty("java.io.tmpdir")))
+          .resolve("plugin-sandbox-probe").toAbsolutePath();
+      Spec spec = new Spec();
+      spec.home = dir.resolve("home");
+      prepare(spec);
+      Path inside = Files.writeString(spec.home.resolve("inside"), "x\n");
+      Path outside = Files.writeString(dir.resolve("outside"), "x\n");
+      String java = Path.of(System.getProperty("java.home"), "bin", Platform.isWindows() ? "java.exe" : "java").toString();
+      String why = runProbe(wrap(m, spec, List.of(java, "-Xshare:auto", "-version")), what);
+      if (why == null) why = runProbe(wrap(m, spec, reader.apply(inside.toString())), what);
+      if (why == null && runProbe(wrap(m, spec, reader.apply(outside.toString())), what) == null) {
+        why = what + " doesn't block file access here";
+      }
+      return why;
+    } catch (IOException e) {
+      return what + " unavailable: " + e.getMessage();
     }
   }
 

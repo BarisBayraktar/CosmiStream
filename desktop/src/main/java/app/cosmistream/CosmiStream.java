@@ -407,6 +407,10 @@ public final class CosmiStream {
 
   public static void main(String[] args) {
     DebugLog.install();
+    if (args.length > 0 && args[0].equals("--plugin-sandbox-test")) {
+      System.exit(CloudStreamRuntime.sandboxTest());
+      return;
+    }
     if (args.length > 0 && args[0].equals("--cloudstream-test")) {
       System.exit(CloudStreamStreamer.cliTest(java.util.Arrays.copyOfRange(args, 1, args.length)));
       return;
@@ -6479,11 +6483,13 @@ public final class CosmiStream {
   }
 
   private static final Map<BufferedImage, BufferedImage> TRIMMED = new java.util.WeakHashMap<>();
+  /** "Nothing to trim" in {@link #TRIMMED}: storing the image as its own value would keep it in memory for good. */
+  private static final BufferedImage UNTRIMMED = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 
   /** {@code img} without its fully transparent border (logos often carry wide padding), cached. */
   static BufferedImage trimmed(BufferedImage img) {
     if (img == null || !img.getColorModel().hasAlpha()) return img;
-    return TRIMMED.computeIfAbsent(img, src -> {
+    BufferedImage cut = TRIMMED.computeIfAbsent(img, src -> {
       int w = src.getWidth();
       int h = src.getHeight();
       int minX = w, minY = h, maxX = -1, maxY = -1;
@@ -6497,9 +6503,10 @@ public final class CosmiStream {
           }
         }
       }
-      if (maxX < 0 || (minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1)) return src;
+      if (maxX < 0 || (minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1)) return UNTRIMMED;
       return src.getSubimage(minX, minY, maxX - minX + 1, maxY - minY + 1);
     });
+    return cut == UNTRIMMED ? img : cut;
   }
 
   /** A card for a related title (artwork from metahub, which Cinemeta uses too). */

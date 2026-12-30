@@ -204,7 +204,12 @@ final class LocalMedia {
 
   // ---- thumbnails -----------------------------------------------------------------------------------------
 
-  private static final Map<String, java.awt.image.BufferedImage> THUMBS = new ConcurrentHashMap<>();
+  private static final Map<String, java.awt.image.BufferedImage> THUMBS = java.util.Collections.synchronizedMap(
+      new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, java.awt.image.BufferedImage> e) {
+          return size() > 200; // about 0.4 MB each; dropped ones are read back from the disk cache
+        }
+      });
   private static final Set<String> THUMB_PENDING = ConcurrentHashMap.newKeySet();
   private static final ExecutorService THUMBNAILER = Executors.newFixedThreadPool(2, r -> {
     Thread t = new Thread(r, "cosmistream-thumbnail");
@@ -230,6 +235,7 @@ final class LocalMedia {
       }
       if (made != null) {
         THUMBS.put(path, made);
+        THUMB_PENDING.remove(path); // may be loaded again once dropped from memory
         Runnable r = Artwork.onLoaded;
         if (r != null) javax.swing.SwingUtilities.invokeLater(r);
       }

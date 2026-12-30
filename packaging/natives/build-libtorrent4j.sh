@@ -84,6 +84,12 @@ hurd-*)
 		log "applying $(basename "$patch")"
 		git -C "$LT" apply "$patch"
 	fi
+	# Debian sid's Hurd port has OpenSSL 4, where ASN1_STRING is opaque and the X509 name getters return const.
+	if ! grep -q 'ASN1_STRING_get0_data(domain)' "$LT/src/torrent.cpp"; then
+		patch=$HERE/hurd-libtorrent-openssl4.patch
+		log "applying $(basename "$patch")"
+		git -C "$LT" apply "$patch"
+	fi
 	;;
 esac
 

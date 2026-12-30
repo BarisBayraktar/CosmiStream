@@ -90,7 +90,7 @@ final class AddonMarketplace {
       try {
         byte[] raw = StremioAddons.fetchBytes(kz.repoInfoUrl(), "application/gzip, application/xml, */*", MAX_BYTES);
         String xml = (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B)
-            ? new String(new GZIPInputStream(new ByteArrayInputStream(raw)).readAllBytes(), StandardCharsets.UTF_8)
+            ? new String(gunzipCapped(raw, MAX_BYTES), StandardCharsets.UTF_8)
             : new String(raw, StandardCharsets.UTF_8);
         String base = kz.repoDatadirUrl().isBlank() ? KODI_MIRROR_BASE : kz.repoDatadirUrl();
         for (Entry e : parseKodiXml(xml, base, false)) {
@@ -102,6 +102,15 @@ final class AddonMarketplace {
     }
     if (merged.isEmpty() && firstError != null) throw firstError;
     return new ArrayList<>(merged.values());
+  }
+
+  /** Unpacks a gzipped repository list, refusing one that grows past {@code max} bytes. */
+  static byte[] gunzipCapped(byte[] raw, int max) throws IOException {
+    try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw))) {
+      byte[] out = gz.readNBytes(max + 1);
+      if (out.length > max) throw new IOException("Compressed repository XML exceeds size limit");
+      return out;
+    }
   }
 
   private static String cachedFetchKodi(Path configDir, boolean refresh) throws IOException {
@@ -116,9 +125,7 @@ final class AddonMarketplace {
       byte[] raw = StremioAddons.fetchBytes(KODI_REPO_URL, "application/gzip, application/xml, */*", MAX_BYTES);
       String xml;
       if (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B) {
-        try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw))) {
-          xml = new String(gz.readAllBytes(), StandardCharsets.UTF_8);
-        }
+        xml = new String(gunzipCapped(raw, MAX_BYTES), StandardCharsets.UTF_8);
       } else {
         xml = new String(raw, StandardCharsets.UTF_8);
       }
