@@ -258,9 +258,10 @@ final class PluginSandbox {
   private static Map<String, String> childEnv(Spec spec) {
     Map<String, String> env = new LinkedHashMap<>();
     if (Platform.isWindows()) {
-      // Windows programs need these to start and to open sockets; nothing personal is in them.
+      // Windows programs need these to start and to open sockets. Without LOCALAPPDATA Windows starts nothing in an
+      // AppContainer (error 203); it hands the program the container's own folder instead.
       for (String k : List.of("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS",
-          "PROCESSOR_ARCHITECTURE")) {
+          "PROCESSOR_ARCHITECTURE", "LOCALAPPDATA")) {
         String v = System.getenv(k);
         if (v != null) env.put(k, v);
       }
@@ -633,9 +634,9 @@ final class PluginSandbox {
       Path inside = Files.writeString(spec.home.resolve("inside"), "x\n");
       Path outside = Files.writeString(dir.resolve("outside"), "x\n");
       String java = Path.of(System.getProperty("java.home"), "bin", Platform.isWindows() ? "java.exe" : "java").toString();
-      String why = runProbe(wrap(m, spec, List.of(java, "-Xshare:auto", "-version")), what);
-      if (why == null) why = runProbe(wrap(m, spec, reader.apply(inside.toString())), what);
-      if (why == null && runProbe(wrap(m, spec, reader.apply(outside.toString())), what) == null) {
+      String why = runProbe(wrap(m, spec, List.of(java, "-Xshare:auto", "-version")), what, spec);
+      if (why == null) why = runProbe(wrap(m, spec, reader.apply(inside.toString())), what, spec);
+      if (why == null && runProbe(wrap(m, spec, reader.apply(outside.toString())), what, spec) == null) {
         why = what + " doesn't block file access here";
       }
       return why;
@@ -645,8 +646,19 @@ final class PluginSandbox {
   }
 
   private static String runProbe(List<String> cmd, String what) {
+    return runProbe(cmd, what, null);
+  }
+
+  /** With {@code spec}: started in the same folder and with the same environment as {@link #builder} does. */
+  private static String runProbe(List<String> cmd, String what, Spec spec) {
     try {
-      Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+      ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+      if (spec != null) {
+        pb.environment().clear();
+        pb.environment().putAll(childEnv(spec));
+        pb.directory(spec.home.toFile());
+      }
+      Process p = pb.start();
       byte[] out;
       boolean done = p.waitFor(20, TimeUnit.SECONDS);
       if (!done) {

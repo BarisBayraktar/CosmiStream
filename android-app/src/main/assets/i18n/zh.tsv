@@ -1747,3 +1747,18 @@ Restore backup?	要恢复备份吗？
 The device was off at that time	当时设备处于关机状态
 Stopped: Android's time limit for background work	已停止：Android 的后台运行时间限制
 CloudStream plugins need Android 8 or newer	CloudStream 插件需要 Android 8 或更高版本
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH：HDR10、HLG 和 YouTube HDR 通过 ExoPlayer 播放，并将屏幕切换到 HDR。TONE_MAP / FORCE_SDR：由 mpv 色调映射为 SDR
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	同时在 Bitsearch 和 BT4G 上搜索该影片的种子（作为独立来源显示）。默认关闭。
+App log	应用日志
+Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.	当焦点停在某个种子上时就获取其信息（从节点下载几 KB），以便立即开始播放。此时节点会看到你的 IP。
+Log in	登录
+PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR	PASSTHROUGH：HDR10、HLG 和 YouTube HDR 通过 ExoPlayer 以 HDR 播放。AUTO / TONE_MAP / FORCE_SDR：由 mpv 播放，并色调映射为 SDR
+Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	所有视频都通过本电视自带的解码器播放，由其画质芯片处理超分辨率、对比度、运动和 HDR。此时不使用 GLSL 着色器
+Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	所有视频都通过本电视自带的解码器播放，由索尼画质芯片（Cognitive Processor XR / X1）处理超分辨率、对比度、运动和 HDR。此时不使用 GLSL 着色器
+Reading the log…	正在读取日志…
+Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback	将屏幕切换为视频的帧率（23.976 / 24 / 25 / 50 / 60 Hz），让画面流畅无抖动。可与电视画质处理及 HDR / Dolby Vision 播放配合使用
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV 服务商提供给你的信息。直播频道和节目单将据此加载。
+This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	此屏幕未报告支持 HDR：HDR 串流将色调映射为 SDR
+Troubleshooting	故障排除
+Xtream Codes login	Xtream Codes 登录

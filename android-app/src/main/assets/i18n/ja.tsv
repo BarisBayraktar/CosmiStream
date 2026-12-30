@@ -1747,3 +1747,18 @@ Restore backup?	バックアップを復元しますか？
 The device was off at that time	その時間、デバイスの電源が切れていました
 Stopped: Android's time limit for background work	停止: Androidのバックグラウンド動作の時間制限
 CloudStream plugins need Android 8 or newer	CloudStream プラグインには Android 8 以降が必要です
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH：HDR10、HLG、YouTube の HDR は ExoPlayer で再生され、画面が HDR に切り替わります。TONE_MAP / FORCE_SDR：mpv が SDR にトーンマッピングします
+Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch と BT4G でもタイトルのトレントを検索します（それぞれ独立したソースとして表示）。初期状態はオフです。
+App log	アプリのログ
+Fetch a torrent's info (a few KB from its peers) when you focus it, so playback starts at once. Peers see your IP then.	トレントにフォーカスした時点で情報（ピアから数 KB）を取得し、すぐに再生を始められるようにします。その際、ピアにあなたの IP アドレスが見えます。
+Log in	ログイン
+PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer in HDR. AUTO / TONE_MAP / FORCE_SDR: mpv plays them, tone-mapped to SDR	PASSTHROUGH：HDR10、HLG、YouTube の HDR は ExoPlayer で HDR のまま再生されます。AUTO / TONE_MAP / FORCE_SDR：mpv が SDR にトーンマッピングして再生します
+Play every video through this TV's own decoder so its picture processor handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	すべての動画をこのテレビのデコーダーで再生し、テレビの映像エンジンにアップスケーリング、コントラスト、動き、HDR の処理を任せます。この場合 GLSL シェーダーは使われません
+Play every video through this TV's own decoder so the Sony picture processor (Cognitive Processor XR / X1) handles upscaling, contrast, motion and HDR. GLSL shaders are not used then	すべての動画をこのテレビのデコーダーで再生し、ソニーの映像エンジン（Cognitive Processor XR / X1）にアップスケーリング、コントラスト、動き、HDR の処理を任せます。この場合 GLSL シェーダーは使われません
+Reading the log…	ログを読み込んでいます…
+Switch the screen to the video's frame rate (23.976 / 24 / 25 / 50 / 60 Hz) for smooth motion without judder. Works with TV picture processing and HDR / Dolby Vision playback	画面を動画のフレームレート（23.976 / 24 / 25 / 50 / 60 Hz）に切り替え、カクつきのない滑らかな動きにします。テレビの映像処理や HDR / Dolby Vision 再生と併用できます
+The details your IPTV provider gave you. Live channels and the TV guide load from them.	IPTV プロバイダーから提供された情報です。ライブチャンネルと番組表の読み込みに使います。
+This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	この画面は HDR 対応を報告していません。HDR ストリームは SDR にトーンマッピングされます
+Troubleshooting	トラブルシューティング
+Xtream Codes login	Xtream Codes ログイン
