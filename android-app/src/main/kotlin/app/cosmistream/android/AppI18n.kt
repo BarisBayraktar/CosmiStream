@@ -2,6 +2,7 @@ package app.cosmistream.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.AssetManager
 import android.os.Build
 import java.util.Locale
 
@@ -116,7 +117,9 @@ internal object AppI18n {
         val saved = prefs.getString(PREF_APP_LANGUAGE, AUTO) ?: AUTO
         prefCode = saved
         currentCode = resolveEffectiveCode(saved, deviceLocale(ctx))
-        loadAssetTables(ctx)
+        assets = ctx.applicationContext.assets
+        loadGenres()
+        loadAssetTables(currentCode)
     }
 
     /**
@@ -124,8 +127,9 @@ internal object AppI18n {
      * `assets/i18n/<code>.tsv` holds `English<TAB>Translation` lines and `assets/i18n/<code>_templates.tsv`
      * holds templates with `{0}`, `{1}`… placeholders (`{0} titles in library<TAB>Kütüphanede {0} yapım`),
      * which match strings the code builds at runtime. `\n` and `\t` inside a field are escapes.
+     * Only the languages actually used are read and compiled (normally one, none for English).
      */
-    @Volatile private var assetsLoaded = false
+    @Volatile private var assets: AssetManager? = null
     private val ASSET_TABLES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
     private val ASSET_TEMPLATES = java.util.concurrent.ConcurrentHashMap<String, List<AssetTemplate>>()
 
@@ -134,32 +138,27 @@ internal object AppI18n {
 
     private val MARKER_RE = Regex("""\{(\d+)\}""")
 
-    private fun loadAssetTables(ctx: Context) {
-        if (assetsLoaded) return
-        assetsLoaded = true
-        val files = runCatching { ctx.assets.list("i18n")?.toList() }.getOrNull().orEmpty()
-        for (f in files) {
-            if (!f.endsWith(".tsv")) continue
-            if (f == "genres.tsv") {
-                loadGenres(ctx)
-                continue
-            }
-            val lines = runCatching {
-                ctx.assets.open("i18n/$f").bufferedReader(Charsets.UTF_8).use { it.readLines() }
-            }.getOrNull() ?: continue
-            val pairs = lines.mapNotNull { line ->
-                val tab = line.indexOf('\t')
-                if (tab <= 0 || line.startsWith("#")) null
-                else unescapeTsv(line.substring(0, tab)) to unescapeTsv(line.substring(tab + 1))
-            }
-            if (f.endsWith("_templates.tsv")) {
-                // Most specific first: "{0} profile(s) on this device" before "{0} on this device".
-                ASSET_TEMPLATES[f.removeSuffix("_templates.tsv")] = pairs
-                    .sortedByDescending { (en, _) -> MARKER_RE.replace(en, "").length }
-                    .mapNotNull { (en, tr) -> template(en, tr) }
-            } else {
-                ASSET_TABLES[f.removeSuffix(".tsv")] = pairs.toMap()
-            }
+    private fun readAssetLines(name: String): List<String>? = runCatching {
+        assets?.open("i18n/$name")?.bufferedReader(Charsets.UTF_8)?.use { it.readLines() }
+    }.getOrNull()
+
+    private fun readPairs(name: String): List<Pair<String, String>> = readAssetLines(name).orEmpty().mapNotNull { line ->
+        val tab = line.indexOf('\t')
+        if (tab <= 0 || line.startsWith("#")) null
+        else unescapeTsv(line.substring(0, tab)) to unescapeTsv(line.substring(tab + 1))
+    }
+
+    /** Reads [code]'s two tables once. Before [init] there are no assets, and nothing is remembered. */
+    private fun loadAssetTables(code: String) {
+        if (assets == null || code == "en" || ASSET_TABLES.containsKey(code)) return
+        synchronized(ASSET_TABLES) {
+            if (ASSET_TABLES.containsKey(code)) return
+            // Most specific first: "{0} profile(s) on this device" before "{0} on this device".
+            ASSET_TEMPLATES[code] = readPairs("${code}_templates.tsv")
+                .sortedByDescending { (en, _) -> MARKER_RE.replace(en, "").length }
+                .mapNotNull { (en, tr) -> template(en, tr) }
+            // Last: its presence marks the language as loaded.
+            ASSET_TABLES[code] = readPairs("$code.tsv").toMap()
         }
     }
 
@@ -167,10 +166,9 @@ internal object AppI18n {
     private val GENRES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
 
     /** `assets/i18n/genres.tsv`: English, then one column per language in the header's order. */
-    private fun loadGenres(ctx: Context) {
-        val lines = runCatching {
-            ctx.assets.open("i18n/genres.tsv").bufferedReader(Charsets.UTF_8).use { it.readLines() }
-        }.getOrNull() ?: return
+    private fun loadGenres() {
+        if (GENRES.isNotEmpty()) return
+        val lines = readAssetLines("genres.tsv") ?: return
         val header = lines.firstOrNull()?.removePrefix("#")?.split('\t') ?: return
         val codes = header.drop(1).map { it.trim().substringBefore(' ') }
         val maps = codes.associateWith { HashMap<String, String>() }
@@ -251,6 +249,7 @@ internal object AppI18n {
     }
 
     private fun translateFromAssets(english: String, langCode: String): String? {
+        loadAssetTables(langCode)
         ASSET_TABLES[langCode]?.get(english)?.let { return it }
         for (t in ASSET_TEMPLATES[langCode].orEmpty()) {
             val m = t.regex.matchEntire(english) ?: continue

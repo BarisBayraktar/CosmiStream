@@ -48,3 +48,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// TranslationTablesTest reads both apps' translation tables: re-run it when they change.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        rootProject.file("android-app/src/main/kotlin/app/cosmistream/android/AppI18n.kt"),
+        rootProject.file("desktop/src/main/java/app/cosmistream/I18n.java"),
+        fileTree(rootProject.file("android-app/src/main/assets/i18n")),
+        fileTree(rootProject.file("desktop/src/main/resources/i18n")),
+    ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("translationTables")
+}

@@ -1,0 +1,383 @@
+# Strings that some languages don't translate yet: table<TAB>languages<TAB>English (as in the TSV files).
+# Read by TranslationTablesTest. Delete lines as translations arrive; new strings belong in every language.
+# android-templates: these Turkish ones are handled by AppI18n.translateDynamicTr.
+android-templates	tr	All ({0})
+android-templates	tr	Cast: {0}
+android-templates	tr	FEATURED  ·  {0} / {1}
+android-templates	tr	Metadata: {0} · details from Cinemeta
+android-templates	tr	Next: {0}
+android-templates	tr	Popular This Week · {0}
+android-templates	tr	Season {0} · {1} watched
+android-templates	tr	{0} add-on(s)
+android-templates	tr	{0} add-on(s) · Refreshing…
+android-templates	tr	{0} stations
+android-templates	tr	{0}m left
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	%.1f / %.1f MB  ·  %d%%
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	%.1f MB/s
+desktop	fr	%.2f copies
+desktop	nl	%d add-on
+desktop	nl	%d add-ons
+desktop	ja	%d ch
+desktop	pt,nl	%d item
+desktop	nl	%d items
+desktop	nl	%d like
+desktop	nl	%d likes
+desktop	es,fr,it,pt,nl,pl	%d min
+desktop	it,pt,nl	%d peer
+desktop	pt,nl	%d peers
+desktop	pt,nl	%d peers  ·  %d seeds  ·  ↓ %s
+desktop	pt,nl	%d peers (%d seeds)
+desktop	pt,nl	%d peers · %d seeds
+desktop	pt,nl	%d seeds · %d leechers
+desktop	es	%d subs
+desktop	nl	%d track
+desktop	nl	%d tracks
+desktop	fr,it,pt,nl	%s  ·  %d%% (Auto)
+desktop	pt	%s stream
+desktop	pt,nl	%s · %d peers (%d seeds) · ↓ %s · ↑ %s
+desktop	fr	%s · %d sources
+desktop	de,it,pt,nl	%s · Trailer
+desktop	fr,pt,nl	%s · via %s
+desktop	pl	+ Folder
+desktop	ru,pl	2. Redirect URI
+desktop	de,pl	2026  •  Sci-Fi  •  IMDb 7.9
+desktop	es,fr,it,pt,ru,pl	3. Client ID
+desktop	it,nl	Account
+desktop	de,fr	Action
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Add to favourites
+desktop	nl	Add-ons
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Added to Library
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Added to favourites
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Address to enter on the TV
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Animated films
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Animated series
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Animated series & films · every source, SuperCartoons included
+desktop	de,fr	Animation
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Animation in your Library & history
+desktop	fr	Application
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Arabic
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode
+desktop	de,es,fr,it,nl	Audio
+desktop	de,es,fr,it,nl	Audio %d
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Audio & Subtitles
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Audio Languages
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Audio and subtitle languages, and online subtitles from Stremio add-ons
+desktop	de,es,it,nl	Audio: %s
+desktop	fr,it,pt,nl,pl	Auto
+desktop	fr,pt	Auto (local)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Ballet
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Browse in app
+desktop	it	Buffering
+desktop	it	Buffering %d%%
+desktop	it	Buffering %s
+desktop	it	Buffering…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Bulgarian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC
+desktop	fr,pt,ja,ko	CH ›
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Cartoons
+desktop	it,nl	Cast
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Characters
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Checking your Library & history for genres…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Chillout
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Chinese
+desktop	it,pt	Cinema
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Classic cartoons from SuperCartoons · plays in CosmiStream
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Classical
+desktop	es,fr,it,pt,ru,pl	Client ID
+desktop	de,es,it,nl	Clip
+desktop	de,it,nl	Community
+desktop	nl	Contrast
+desktop	nl	Contrast %.1f:1 · %s
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	CosmiStream closes, installs the update and starts again by itself.
+desktop	it	CosmiStream · Home
+desktop	fr,it,pl,zh	Cosmic
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Couldn't load more:
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Couldn't load stations:
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Couldn't load this page:
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Couldn't play
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Couldn't play from
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Croatian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Custom VapourSynth
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Custom VapourSynth (GNU/Linux)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Custom VapourSynth / NVIDIA RTX VSR
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Czech
+desktop	de	DISC %d
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Dance
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Danish
+desktop	fr	Description
+desktop	de,it,pt,nl	Desktop
+desktop	de,nl	Details
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Details & sources
+desktop	fr,nl	Direct
+desktop	es,fr,pt,nl	Docs
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Documentaries in your Library & history
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Documentary series & films · every source, IHavenoTV included
+desktop	fr	Documents
+desktop	nl	Downloads
+desktop	de,nl,zh	Dune: Part Three
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Dutch
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Electronic
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	English
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Enter it on the TV after the address
+desktop	de	Episode %d
+desktop	de,nl	Equalizer
+desktop	es	Error: %s
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Estonian
+desktop	fr	Excellent
+desktop	de,it,nl,pl	Fantasy
+desktop	de,it,pt,nl	Feedback
+desktop	it	File
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Filipino
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Filmed stage productions
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Filmed stage productions, opera & ballet · every source, plus full-length uploads
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Films of Shakespeare, Chekhov, Ibsen, Miller… plays
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Filter streams by audio / subtitle language
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Find other sources
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Finnish
+desktop	pl	Folder
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Folk
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Free
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Free documentaries from IHavenoTV · plays in CosmiStream
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	French
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Full-length uploads
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Full-length uploads on YouTube, Dailymotion and Odysee
+desktop	de,es,it,nl,pl	Geo
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	German
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Greek
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Hebrew
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Hindi
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Hip hop
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Hits
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	How much larger the GPU renders the video (2x turns 1080p into 4K)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Hungarian
+desktop	fr	Images (%s)
+desktop	de,nl	In Downloads
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Indonesian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Inside CosmiStream
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Install & Restart
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Install Kodi or CloudStream plugins in Add-ons to search them here too.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Installing ffmpeg…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads
+desktop	nl	Interface
+desktop	de,es,nl	Intro
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Italian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Japanese
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Jazz
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Kids
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Kids' theater
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Korean
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	LIVE
+desktop	nl	Later
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Latest
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Latvian
+desktop	it,pt	Layout
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Lithuanian
+desktop	de,nl	Live
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Live radio from around the world · keeps playing while you browse
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Load more
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Loading stations…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Looking the title up on IMDb…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Lounge
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Malay
+desktop	it	Marketplace
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Matched on IMDb:
+desktop	it,nl	Media
+desktop	fr	Message
+desktop	nl	Metadata
+desktop	nl	Metadata: %s  ·  %s
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Metal
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.
+desktop	it,nl	Mirror %d
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Multi audio
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Musicals
+desktop	de	Name
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	New PIN
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Newest
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	News
+desktop	es,it	No
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No cartoons match
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No documentaries match
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No exact IMDb match for this title, so Stremio add-ons can't look it up.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No favourites yet. Play a station and press ★ in the player, or right-click a station.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No full-length performances found for
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No plays yet. Play one or right-click → Add to Library on the Theater page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No stations found.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No streams from your add-ons for it.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No torrents found.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	No videos found for
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	None: each video starts in its default track (usually the original)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Norwegian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Not set — pick a .vpy script
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Nothing found for
+desktop	de,fr,it,pt,ru,nl,pl,ja	OK
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Odysee's servers are refusing this video right now
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Oldies
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	On macOS mpv plays in its own window; the CosmiStream controls work as a remote
+desktop	de,it,pt,nl,pl	Online
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Open in browser
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Open series
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Opera
+desktop	fr	Options
+desktop	de,es,fr,pt	Original
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Other sources (torrents & plugins)…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	PAUSED
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Pairing PIN
+desktop	it	Part-time
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Persian
+desktop	de	Person
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Pick another source in the list.
+desktop	it,pt	Picture-in-Picture
+desktop	it,pt	Picture-in-Picture (P)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Play on
+desktop	de,fr,it,pt	Playlist
+desktop	de,fr,pt	Playlists
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Plays in CosmiStream
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Plays on film
+desktop	de,nl	Pluto TV  ·  Live
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Polish
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Pop
+desktop	es	Popular
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Popular animated series
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Popular documentary series
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Popular films
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Popular series
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Portuguese
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Preferred Audio Languages
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Preferred Subtitle Languages
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Preferred audio languages, first is chosen when a video has several
+desktop	it,nl	Privacy
+desktop	nl	Project
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Radio
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Radio playback stopped
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Radio stops in
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Ready to Install
+desktop	nl	Recent
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Recommended
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Religious
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Remote & Controller Navigation
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Remove from favourites
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Remove from history
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Removed from Library
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Removed from favourites
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Resolving
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Rock
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Romanian
+desktop	de	Rotten Tomatoes Audience Score: %s
+desktop	de,ru,nl	Rotten Tomatoes Tomatometer: %s · Certified Fresh
+desktop	de,ru,nl	Rotten Tomatoes Tomatometer: %s · Fresh
+desktop	de,ru,nl	Rotten Tomatoes Tomatometer: %s · Rotten
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Royal Opera & Ballet
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Run your selected .vpy filter script on playback
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Russian
+desktop	fr	Saturation
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Saved
+desktop	de,pl	Sci-Fi
+desktop	de,it	Screenshot (S)
+desktop	de,es,fr,it,pt,nl	Scrobbling
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search cartoons
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search documentaries
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search plays & performances
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search stations
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search torrents & plugins
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Search torrents and your plugins for it instead?
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Searching
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Serbian
+desktop	nl	Series
+desktop	es,nl	Series (%d)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Serve the CosmiStream TV app
+desktop	de,it,nl	Server: %s
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Shakespeare on stage
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Signed and verified before installing
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Site
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Sleep
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Sleep timer: radio stopped
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Sleep: off
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Slovak
+desktop	de,es,it,pt,nl	Software (CPU)
+desktop	fr	Source
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Spanish
+desktop	de,nl	Specials
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Sports
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stage plays
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stage productions
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stage productions in your Library & history
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stations you play appear here.
+desktop	de,pt,nl,pl	Status
+desktop	de,it,pt,nl	Stream
+desktop	de,es,fr,it,pt,nl	Streaming
+desktop	de,pt,nl	Streams
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stremio add-ons
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Stremio add-ons need the original title (clear the search box).
+desktop	it,pt,nl,zh	Swarm
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Swedish
+desktop	de	Sync
+desktop	de	Sync · %s (%d)
+desktop	fr,it,pl	TV (10-foot)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	TV Mode on Plasma Bigscreen
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	TV app (Samsung / LG)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Talk
+desktop	de,es,fr,it,pt,nl,pl	Teaser
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Thai
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	The original upload
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	The site's own player
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Theater
+desktop	it	Theme Studio
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	This station isn't answering right now
+desktop	de,nl	Timing
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Top
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Torrent search
+desktop	de,es,fr,pt,nl	Torrents
+desktop	nl	Tracks
+desktop	de,it,pt,nl	Trailer
+desktop	de	Trakt, MediaTracker, Ryot, Yamtrack, Watcharr (FOSS), Letterboxd, Simkl, MDBList & Webhooks
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Turkish
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Type one of these into the TV app's Settings → Streaming
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Ukrainian
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Unspecified
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Upscaling factor
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Use each video's default
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Video Super Resolution
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Video Super Resolution (NVIDIA RTX / Intel)
+desktop	de	Videos
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Vietnamese
+desktop	fr,it,pt,nl	Volume
+desktop	fr,it,pt,nl	Volume %d%%
+desktop	ja,ar	Watch Together
+desktop	ja,ar	Watch Together  ·  %s
+desktop	ja,ar	Watch Together…
+desktop	ja,zh	Webhook URL
+desktop	de,nl	Website
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Windows Backend
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	YouTube
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Your mpv has the VapourSynth bridge
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	dubbed
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	macOS Backend
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	on
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	performances
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	plays in CosmiStream
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	productions
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	sources…
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	stations
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	subtitles
+desktop	de,es,fr,it,pt,ru,nl,pl,ja,ko,zh,ar	uploads
+desktop	fr,pt,ja,ko	‹ CH
+desktop	de,nl	●  LIVE
+desktop	de,it,pt,nl,pl	●  Offline
+desktop	de,it,pt,nl,pl	●  Online
+desktop	de,nl	● LIVE

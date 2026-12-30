@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generates CosmiStream's Android launcher icons: one adaptive icon per style (the desktop app's App Icon
 styles), each with a gradient background, the logo as foreground, a monochrome layer for themed icons
-(Android 13+), plus PNGs for Android 7.x (no adaptive icons) and the debug-build badge.
+(Android 13+), plus lossless WebPs for Android 7.x (no adaptive icons) and the debug-build badge. The default icon's
+mipmap-*/ic_launcher.png stay PNG (F-Droid tooling reads the application icon and names its copy .png).
 
-    python3 packaging/android-icons/generate.py      (needs ImageMagick's `magick` for the PNGs)
+    python3 packaging/android-icons/generate.py      (needs ImageMagick's `magick`, built with WebP, for the images)
 
 Writes into android-app/src/main/res and android-app/src/debug/res. The logo is drawn from the same three shapes
 as the status-bar icon (drawable/ic_stat_cosmistream.xml): play triangle, orbit ring, sparkle.
@@ -117,7 +118,7 @@ def badge(mono):
 
 
 def svg(top, bottom, a, b, spark):
-    """The same icon as an SVG (rounded tile), rendered to PNG for Android 7.x launchers."""
+    """The same icon as an SVG (rounded tile), rendered to WebP for Android 7.x launchers."""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
 <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>
 <linearGradient id="st" gradientUnits="userSpaceOnUse" x1="3" y1="6" x2="21" y2="17"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>
@@ -134,8 +135,8 @@ FONT = os.environ.get("COSMISTREAM_BANNER_FONT", "/usr/share/fonts/TTF/Roboto-Bo
 def banner(sid, top, bottom, a, b):
     """Android TV home-screen banner (320x180 xhdpi): the style's icon tile and the CosmiStream wordmark."""
     work = os.path.join(ROOT, "build", "android-icons")
-    tile = os.path.join(RES, "mipmap-xxxhdpi", f"ic_launcher_{sid}.png")
-    out = os.path.join(RES, "drawable-xhdpi", f"tv_banner_{sid}.png")
+    tile = os.path.join(RES, "mipmap-xxxhdpi", f"ic_launcher_{sid}.webp")
+    out = os.path.join(RES, "drawable-xhdpi", f"tv_banner_{sid}.webp")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     words = os.path.join(work, f"{sid}-words.png")
     subprocess.run(["magick", "-background", "none", "-font", FONT, "-pointsize", "27",
@@ -144,14 +145,14 @@ def banner(sid, top, bottom, a, b):
                     "(", tile, "-resize", "118x118", ")", "-geometry", "+8+31", "-composite",
                     # thin outline around the tile, as on the original banner
                     "-fill", "none", "-stroke", a, "-strokewidth", "1.4", "-draw", "roundrectangle 18,41 116,139 21,21",
-                    "-stroke", "none", words, "-gravity", "West", "-geometry", "+129+1", "-composite", out], check=True)
+                    "-stroke", "none", words, "-gravity", "West", "-geometry", "+129+1", "-composite", *WEBP, out], check=True)
 
 
 def bigscreen_artwork(sid, top, bottom, a, b):
     """Plasma Bigscreen card artwork (16:10, 640x400), bundled with the desktop app, which installs the chosen
     style's card into ~/.local/share/plasma-bigscreen/artwork/ (see CosmiStream.exportLauncherIcon)."""
     work = os.path.join(ROOT, "build", "android-icons")
-    tile = os.path.join(RES, "mipmap-xxxhdpi", f"ic_launcher_{sid}.png")
+    tile = os.path.join(RES, "mipmap-xxxhdpi", f"ic_launcher_{sid}.webp")
     out = os.path.join(ROOT, "desktop", "src", "main", "resources", "app", "cosmistream", "bigscreen", f"{sid}.png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     words = os.path.join(work, f"{sid}-words-big.png")
@@ -161,6 +162,10 @@ def bigscreen_artwork(sid, top, bottom, a, b):
                     "(", tile, "-resize", "236x236", ")", "-geometry", "+22+82", "-composite",
                     "-fill", "none", "-stroke", a, "-strokewidth", "2.4", "-draw", "roundrectangle 42,102 238,298 42,42",
                     "-stroke", "none", words, "-gravity", "West", "-geometry", "+262+2", "-composite", out], check=True)
+
+
+# Lossless WebP, 8 bits per channel (what Android decodes to), keeping the colour of transparent pixels.
+WEBP = ["-depth", "8", "-define", "webp:lossless=true", "-define", "webp:exact=true", "-define", "webp:method=6"]
 
 
 DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
@@ -176,9 +181,9 @@ def main():
         tmp = os.path.join(ROOT, "build", "android-icons", f"{sid}.svg")
         write(tmp, svg(top, bottom, a, b, spark))
         for dens, px in DENSITIES.items():
-            out = os.path.join(RES, f"mipmap-{dens}", f"ic_launcher_{sid}.png")
+            out = os.path.join(RES, f"mipmap-{dens}", f"ic_launcher_{sid}.webp")
             os.makedirs(os.path.dirname(out), exist_ok=True)
-            subprocess.run(["magick", "-background", "none", "-density", "600", tmp, "-resize", f"{px}x{px}", out],
+            subprocess.run(["magick", "-background", "none", "-density", "600", tmp, "-resize", f"{px}x{px}", *WEBP, out],
                            check=True)
         banner(sid, top, bottom, a, b)
         bigscreen_artwork(sid, top, bottom, a, b)

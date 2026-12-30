@@ -8,7 +8,7 @@ import android.content.pm.PackageManager
  * Launcher icon styles, the same eight as the desktop app's App Icon setting. Android can only switch between
  * icons built into the app, so each style is an activity-alias in AndroidManifest.xml (".LauncherDark" …) with its
  * own adaptive icon (mipmap-anydpi-v26/ic_launcher_<id>.xml, with a themed-icon layer) and Android TV banner
- * (drawable-xhdpi/tv_banner_<id>.png); exactly one alias is enabled. "auto" follows the app theme: Cosmic Light on
+ * (drawable-xhdpi/tv_banner_<id>.webp); exactly one alias is enabled. "auto" follows the app theme: Cosmic Light on
  * a light theme, Cosmic Dark otherwise. Icons are made by packaging/android-icons/generate.py.
  */
 object AppIcons {
