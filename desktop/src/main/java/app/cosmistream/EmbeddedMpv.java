@@ -222,7 +222,7 @@ final class EmbeddedMpv implements Closeable {
     List<String> cmd = new ArrayList<>(List.of(Platform.exe(binary == null || binary.isBlank() ? "mpv" : binary),
         "--input-ipc-server=" + sock,
         "--no-osc", "--keep-open=yes", "--idle=once", "--force-window=yes", "--hwdec=auto-safe",
-        "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=150MiB", "--force-seekable=yes",
+        "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=50MiB", "--force-seekable=yes",
         "--msg-level=all=warn", "--osd-bar=no", "--sub-auto=fuzzy", "--screenshot-format=png",
         "--title=" + title + " - CosmiStream"));
     boolean useWayland = wid == null && isWaylandAvailable();

@@ -29,6 +29,8 @@ config-opts:
   - -Dvaapi=enabled
   - -Dvaapi-x11=enabled
   - -Dvaapi-wayland=enabled
+  - -Dcuda-hwaccel=enabled
+  - -Dcuda-interop=enabled
   - -Dpulse=enabled
   - -Dpipewire=enabled
   - -Dalsa=enabled
@@ -111,6 +113,20 @@ modules:
         url: https://github.com/libass/libass/releases/download/0.17.3/libass-0.17.3.tar.xz
         sha256: eae425da50f0015c21f7b3a9c7262a910f0218af469e22e2931462fed3c50959
 
+  # NVIDIA hardware decoding (NVDEC): headers only; the driver itself comes from Flatpak's NVIDIA GL extension.
+  # 12.1 rather than the newest, which would need a newer driver.
+  - name: nv-codec-headers
+    buildsystem: simple
+    build-commands:
+      - make install PREFIX=/app
+    cleanup:
+      - '*'
+    sources:
+      - type: git
+        url: https://github.com/FFmpeg/nv-codec-headers.git
+        tag: n12.1.14.0
+        commit: 1889e62e2d35ff7aa9baca2bceb14f053785e6f1
+
   # Demuxing/decoding. Native decoders cover H.264/HEVC/VP9/AAC/AC-3/E-AC-3/DTS/TrueHD/FLAC/Opus;
   # AV1 via dav1d from the SDK. No external encoder libraries are bundled.
   - name: ffmpeg
@@ -127,6 +143,9 @@ modules:
       - --enable-libxml2
       - --enable-libdrm
       - --enable-vaapi
+      - --enable-ffnvcodec
+      - --enable-nvdec
+      - --enable-cuvid
       - --disable-encoders
       - --enable-encoder=png,mjpeg
     cleanup:

@@ -56,6 +56,16 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   private final Path jvmCacheDir;
   private final Path sandboxHome;
 
+  /** How long the worker stays after the last answer, for the next search (another episode or title). */
+  private static final long IDLE_STOP_MS = 30_000;
+  private static final java.util.concurrent.ScheduledExecutorService IDLE =
+      java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "cs-worker-idle");
+        t.setDaemon(true);
+        return t;
+      });
+  private volatile long lastCallNs;
+
   private final Object procLock = new Object();
   private Process proc;
   private OutputStream stdin;
@@ -164,6 +174,20 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
       return res;
     } finally {
       calls.remove(id);
+      lastCallNs = System.nanoTime();
+      IDLE.schedule(this::stopIfIdle, IDLE_STOP_MS + 100, TimeUnit.MILLISECONDS);
+    }
+  }
+
+  /**
+   * Ends the worker once no search has run for a while. A plugin that timed out is only asked to stop: one stuck in a
+   * calculation kept its CPU core busy, and the worker its memory, until the app closed. The next search starts anew.
+   */
+  private void stopIfIdle() {
+    synchronized (procLock) {
+      if (proc == null || !calls.isEmpty() || System.nanoTime() - lastCallNs < IDLE_STOP_MS * 1_000_000) return;
+      killLocked();
+      proc = null; // a normal end, not a crash
     }
   }
 
@@ -189,15 +213,18 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     spec.home = sandboxHome;
     StringBuilder cp = new StringBuilder();
     for (Path p : classpath) {
-      if (cp.length() > 0) cp.append(':');
+      if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
       cp.append(p.toAbsolutePath().normalize());
     }
     boolean sni = SniBypass.enabled();
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
+    // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
     List<String> cmd = new ArrayList<>(List.of(java,
-        "-Xmx1g", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Xshare:auto",
+        "-Xmx1g", "-XX:+UseParallelGC", "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
+        "-XX:-UsePerfData", "-Xshare:auto",
         "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
-        "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=/tmp",
+        "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(sandboxHome),
         "-Dcosmistream.sniBypass=" + sni,
         "-cp", cp.toString(), WORKER_CLASS));
     ProcessBuilder pb = PluginSandbox.builder(spec, cmd);

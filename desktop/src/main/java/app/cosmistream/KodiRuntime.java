@@ -376,6 +376,11 @@ final class KodiRuntime {
           }
           try { Thread.sleep(100); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
         }
+        if (keepAliveProxy && PluginSandbox.mode() == PluginSandbox.Mode.APPCONTAINER) {
+          // Windows lets no other program connect to a container, so the player couldn't open this address.
+          PluginSandbox.kill(proc);
+          return errorResult("This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.", "");
+        }
         if (keepAliveProxy) {
           replaceActiveProxy(proc);
           return parseRunResult(jsonText, logBuf.toString(StandardCharsets.UTF_8).trim());
@@ -1308,6 +1313,12 @@ final class KodiRuntime {
   /** python3 as an absolute path that also exists inside the sandbox (host /usr, or the Flatpak runtime). */
   private static String sandboxPython(String found) throws IOException {
     if (!PluginSandbox.isolated()) return found;
+    if (Platform.isMac() || Platform.isWindows()) {
+      // Whichever python3 is on PATH (Homebrew, python.org, the command line tools): the sandbox covers its folder.
+      String full = Path.of(found).isAbsolute() ? found : Platform.which(found);
+      if (full == null) throw new IOException("python3 was not found on PATH.");
+      return full;
+    }
     for (String c : List.of("/usr/bin/python3", "/usr/local/bin/python3")) {
       if (Files.isExecutable(Path.of(c))) return c;
     }
@@ -1323,7 +1334,9 @@ final class KodiRuntime {
   private static String findPython3() {
     String cached = cachedPython3;
     if (cached != null) return cached;
-    for (String cand : List.of("python3", "/usr/bin/python3", "/usr/local/bin/python3")) {
+    // python.org's Windows installer has no python3.exe, only python.exe (and py.exe).
+    for (String cand : Platform.isWindows() ? List.of("python3", "python")
+        : List.of("python3", "/usr/bin/python3", "/usr/local/bin/python3")) {
       try {
         Process p = new ProcessBuilder(cand, "--version")
             .redirectErrorStream(true)
