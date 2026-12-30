@@ -3607,28 +3607,31 @@ final class PlayerOverlay extends JPanel {
   static String hdrStatus(Map<String, Object> video, Map<String, Object> target, boolean dolbyVision) {
     if (video == null) return null;
     String gamma = String.valueOf(video.get("gamma")), prim = String.valueOf(video.get("primaries"));
-    boolean pq = "pq".equals(gamma), hlg = "hlg".equals(gamma), hdr = pq || hlg;
+    boolean pq = "pq".equals(gamma), hlg = "hlg".equals(gamma), hdr = pq || hlg || dolbyVision;
     StringBuilder sb = new StringBuilder(dolbyVision ? "Dolby Vision" : pq ? "HDR10 (PQ)" : hlg ? "HLG" : "SDR");
-    if (hdr && "bt.2020".equals(prim)) sb.append(" \u00B7 BT.2020");
-    double peak = MpvTracks.dbl(video.get("max-luma"));
-    if (hdr && peak > 0) sb.append(" \u00B7 ").append(Math.round(peak)).append(" nits");
-    if (!hdr && !dolbyVision) {
+    if (!hdr) {
       // What mpv read from the file, so a file named "HDR" that carries no HDR signalling can be told apart.
       if (video.get("primaries") != null) sb.append(" \u00B7 ").append(prim.replace("bt.", "BT."));
       if (video.get("gamma") != null) sb.append(" \u00B7 ").append(gamma);
       return sb.toString();
     }
+    if ("bt.2020".equals(prim)) sb.append(" \u00B7 BT.2020");
+    double peak = MpvTracks.dbl(video.get("max-luma"));
+    if (peak > 0) sb.append(" \u00B7 ").append(Math.round(peak)).append(" nits");
     if (target == null) return sb.append(" \u00B7 output unknown").toString();
+    // What mpv renders to: an HDR signal, an SDR signal with headroom above white (a compositor's extended dynamic
+    // range on an SDR panel), or plain SDR.
     String out = String.valueOf(target.get("gamma"));
-    if ("pq".equals(out) || "hlg".equals(out)) {
-      sb.append(" \u00B7 sent to the display as HDR");
-      double tp = MpvTracks.dbl(target.get("max-luma"));
-      if (tp > 0) sb.append(" (").append(Math.round(tp)).append(" nits)");
-    } else {
-      sb.append(" \u00B7 tone mapped to SDR");
-    }
+    double tp = MpvTracks.dbl(target.get("max-luma"));
+    String nits = tp > 0 ? " (" + Math.round(tp) + " nits)" : "";
+    if ("pq".equals(out) || "hlg".equals(out)) sb.append(" \u00B7 sent to the display as HDR").append(nits);
+    else if (tp > SDR_WHITE_NITS * 1.1) sb.append(" \u00B7 shown with extended range").append(nits);
+    else sb.append(" \u00B7 tone mapped to SDR").append(nits);
     return sb.toString();
   }
+
+  /** Reference white of an SDR signal in mpv (libplacebo): a target peak clearly above it is headroom for highlights. */
+  private static final double SDR_WHITE_NITS = 203;
 
   private void refreshStreamPanel() {
     List<String[]> rows = new ArrayList<>();
