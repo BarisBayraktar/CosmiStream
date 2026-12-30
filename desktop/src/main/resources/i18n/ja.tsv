@@ -2205,3 +2205,5 @@ Audio passthrough (bitstream)	音声パススルー（ビットストリーム�
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	圧縮された音声をそのまま AV アンプやサウンドバーに送ります（形式への対応が必要です）。音量の調整は効かず、再生速度を変えると代わりにデコードします。Linux では PipeWire / PulseAudio の出力側でも形式を有効にしてください。（mpv のみ）
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	このファイルの音声（%s）は Chromecast では再生できません。別のソースを選んでください。
 Video and FLAC files	動画ファイルと FLAC ファイル
+Open-source licences	オープンソースライセンス
+What else CosmiStream includes, and under which licences	CosmiStream に含まれるその他のソフトウェアとそのライセンス

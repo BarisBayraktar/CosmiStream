@@ -43,6 +43,7 @@ copy_app() {
   cp -R src/. "$out/"
   # The GPL text travels with every package.
   if [ -f "$HERE/../LICENSE" ]; then cp "$HERE/../LICENSE" "$out/LICENSE"; fi
+  if [ -f "$HERE/../THIRD-PARTY-NOTICES.md" ]; then cp "$HERE/../THIRD-PARTY-NOTICES.md" "$out/"; fi
   # Stamp the version shown in Settings -> About.
   sed -i.bak "s/^CS\.VERSION = '[^']*';/CS.VERSION = '$VERSION';/" "$out/js/core.js" && rm -f "$out/js/core.js.bak"
 }

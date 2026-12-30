@@ -55,6 +55,7 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 cosmistream /app/bin/cosmistream
+      - install -Dm644 -t /app/share/licenses/app.cosmistream.CosmiStream LICENSE THIRD-PARTY-NOTICES.md
       # java under the app's name, so the process is called CosmiStream in task managers (the launcher uses it)
       - ln -sf java /app/jre/bin/CosmiStream
       - install -Dm644 cosmistream-desktop.jar /app/lib/cosmistream-desktop.jar
@@ -64,6 +65,10 @@ modules:
       - install -Dm644 app.cosmistream.CosmiStream.png /app/share/icons/hicolor/512x512/apps/app.cosmistream.CosmiStream.png
       - install -Dm644 app.cosmistream.CosmiStream-256.png /app/share/icons/hicolor/256x256/apps/app.cosmistream.CosmiStream.png
     sources:
+      - type: file
+        path: ../../LICENSE
+      - type: file
+        path: ../../THIRD-PARTY-NOTICES.md
       - type: file
         path: cosmistream
       - type: file

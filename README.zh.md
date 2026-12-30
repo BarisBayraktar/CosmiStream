@@ -304,7 +304,8 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream`。VLC 引擎在 Windows 上不可用（VLC 在 Windows 上的远程控制没有本地
 套接字），因此始终使用 mpv。附加组件在 Windows AppContainer 中运行（参见[安全](#安全)）。
 
-卸载（或删除解压出的文件夹）后，CosmiStream 为当前用户注册的链接处理程序仍会保留。如需移除，请在 `HKCU\Software\Classes` 下删除
+卸载（`.msi` / `.exe` 安装版）会移除 CosmiStream 为当前用户注册的链接处理程序。删除解压出的便携版文件夹之前，
+请运行 `CosmiStream.exe --unregister-links`。手动清理：在 `HKCU\Software\Classes` 下删除
 `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` 中仍指向 `CosmiStream.exe` 的键。
 
 ### macOS（实验性）
@@ -1045,3 +1046,5 @@ Apple 的许可协议只允许在 Apple 硬件上运行 macOS 虚拟机。现状
 CosmiStream 是自由软件：你可以依据自由软件基金会发布的
 [GNU 通用公共许可证](LICENSE)的条款重新分发和/或修改它，许可证版本可以是第 3 版，
 也可以是（由你选择）任何更新的版本。
+
+各安装包还包含哪些内容：[第三方声明](THIRD-PARTY-NOTICES.md)（英文）。

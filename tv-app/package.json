@@ -25,7 +25,8 @@
   ],
   "files": [
     "src/",
-    "README.md"
+    "README.md",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
     "build": "./build.sh"

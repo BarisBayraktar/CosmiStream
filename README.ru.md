@@ -326,9 +326,10 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 удалённого управления VLC там нет локального сокета), поэтому всегда используется mpv. Дополнения работают в Windows
 AppContainer (см. [Безопасность](#безопасность)).
 
-При удалении программы (или распакованной папки) остаются обработчики ссылок, которые CosmiStream зарегистрировал
-для вашего пользователя. Чтобы убрать их, удалите в `HKCU\Software\Classes` те из ключей
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, что всё ещё указывают на `CosmiStream.exe`.
+Удаление программы (`.msi` / `.exe`) убирает обработчики ссылок, которые CosmiStream зарегистрировал для вашего
+пользователя. Перед удалением распакованной переносной папки выполните `CosmiStream.exe --unregister-links`.
+Вручную: удалите в `HKCU\Software\Classes` те из ключей `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`,
+что всё ещё указывают на `CosmiStream.exe`.
 
 ### macOS (экспериментально)
 
@@ -1134,3 +1135,5 @@ Ventura не прошла (kernel panic); скрипты остаются для
 CosmiStream — свободная программа: вы можете распространять и/или изменять её на условиях
 [GNU General Public License](LICENSE) в том виде, в каком она опубликована Free Software Foundation, либо версии 3
 Лицензии, либо (по вашему выбору) любой более поздней версии.
+
+Что ещё входит в каждый пакет: [уведомления о сторонних компонентах](THIRD-PARTY-NOTICES.md) (на английском).

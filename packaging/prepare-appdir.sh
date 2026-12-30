@@ -103,6 +103,10 @@ DESKTOP
 cp "$APP/app.cosmistream.CosmiStream.desktop" "$APP/usr/share/applications/app.cosmistream.CosmiStream.desktop"
 cp "$ROOT/packaging/metainfo/app.cosmistream.CosmiStream.appdata.xml" "$APP/usr/share/metainfo/app.cosmistream.CosmiStream.appdata.xml"
 
+# The licence and what else is in here (the bundled Java carries its own texts in usr/jre/legal).
+mkdir -p "$APP/usr/share/doc/cosmistream"
+cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/usr/share/doc/cosmistream/"
+
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/app.cosmistream.CosmiStream.png"
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/.DirIcon"
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream-256.png" "$APP/usr/share/icons/hicolor/256x256/apps/app.cosmistream.CosmiStream.png"

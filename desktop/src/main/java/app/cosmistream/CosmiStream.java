@@ -413,6 +413,16 @@ public final class CosmiStream {
       System.exit(CloudStreamRuntime.sandboxTest());
       return;
     }
+    if (args.length > 0 && args[0].equals("--unregister-links")) { // also run by the Windows uninstaller
+      System.exit(unregisterWindowsSchemes());
+      return;
+    }
+    if (args.length > 0 && args[0].equals("--register-links")) { // what a normal start does, without the window (CI)
+      Thread registration = registerWindowsSchemes();
+      if (registration != null) try { registration.join(); } catch (InterruptedException e) { return; }
+      System.exit(registration == null ? 1 : 0);
+      return;
+    }
     if (args.length > 0 && args[0].equals("--cloudstream-test")) {
       System.exit(CloudStreamStreamer.cliTest(java.util.Arrays.copyOfRange(args, 1, args.length)));
       return;
@@ -13744,12 +13754,12 @@ public final class CosmiStream {
   /**
    * Windows, packaged app only (.msi and portable zip): claims the link schemes for this user, without admin rights
    * and never in HKLM. A scheme that another program handles is left to it; our own entry is rewritten when the app
-   * has moved. The keys stay behind after an uninstall.
+   * has moved. {@link #unregisterWindowsSchemes} takes them away again. Returns the thread doing it, or null.
    */
-  private static void registerWindowsSchemes() {
-    if (!Platform.isWindows()) return;
+  private static Thread registerWindowsSchemes() {
+    if (!Platform.isWindows()) return null;
     Path root = AutoUpdateClient.windowsAppRoot(); // null when run with java.exe (development)
-    if (root == null) return;
+    if (root == null) return null;
     String command = windowsOpenCommand(root.resolve("CosmiStream.exe").toString());
     Thread t = new Thread(() -> {
       for (String scheme : WINDOWS_SCHEMES) {
@@ -13777,6 +13787,76 @@ public final class CosmiStream {
     }, "cosmistream-register-schemes");
     t.setDaemon(true);
     t.start();
+    return t;
+  }
+
+  /**
+   * {@code CosmiStream.exe --unregister-links}: removes this user's link entries that {@link #registerWindowsSchemes}
+   * wrote for this copy of the app (or for a copy that no longer exists), and nothing else. Run by the Windows
+   * uninstaller; by hand before deleting an unpacked portable folder. Returns the exit code.
+   */
+  private static int unregisterWindowsSchemes() {
+    if (!Platform.isWindows()) return 0;
+    Path root = AutoUpdateClient.windowsAppRoot();
+    if (root == null) return 1;
+    String command = windowsOpenCommand(root.resolve("CosmiStream.exe").toString());
+    int code = 0;
+    for (String scheme : WINDOWS_SCHEMES) {
+      try {
+        Path file = Files.createTempFile("cosmistream-scheme-", ".reg");
+        try {
+          String key = "HKCU\\Software\\Classes\\" + scheme; // only ever this user's own entries
+          if (!runReg("export", key, file.toString(), "/y")) continue; // not there
+          String target = windowsSchemeRemoval(Files.readString(file, StandardCharsets.UTF_16), scheme, command,
+              exe -> Files.exists(Path.of(exe)));
+          if (target == null) continue;
+          if (!runReg("delete", target, "/f")) code = 1;
+        } finally {
+          Files.deleteIfExists(file);
+        }
+      } catch (IOException | java.nio.file.InvalidPathException ex) {
+        System.err.println("Could not unregister " + scheme + " links: " + ex.getMessage());
+        code = 1;
+      } catch (InterruptedException ex) {
+        return 1;
+      }
+    }
+    return code;
+  }
+
+  /**
+   * What to delete of an exported {@code HKCU\Software\Classes\<scheme>} key: null (nothing) unless its command is
+   * {@code command} or that of a CosmiStream.exe that is gone; the whole key when it holds only what
+   * {@link #windowsSchemeReg} writes; else just the command, leaving what something else added.
+   */
+  static String windowsSchemeRemoval(String reg, String scheme, String command,
+      java.util.function.Predicate<String> exists) {
+    String base = ("HKEY_CURRENT_USER\\Software\\Classes\\" + scheme).toLowerCase(Locale.ROOT);
+    String current = null, section = "";
+    boolean onlyOurs = true;
+    for (String line : reg.replace("\uFEFF", "").split("\\R")) {
+      if (line.isBlank() || line.startsWith("Windows Registry Editor")) continue;
+      if (line.startsWith("[")) {
+        String name = line.substring(1, line.length() - 1).toLowerCase(Locale.ROOT);
+        if (!name.equals(base) && !name.startsWith(base + "\\")) return null;
+        section = name.substring(base.length());
+        if (!List.of("", "\\shell", "\\shell\\open", "\\shell\\open\\command").contains(section)) onlyOurs = false;
+      } else if (section.equals("\\shell\\open\\command") && line.startsWith("@=")) {
+        current = regDefaultValue(line);
+      } else if (!(section.isEmpty()
+          && (line.equalsIgnoreCase("@=\"URL:" + scheme + "\"") || line.equals("\"URL Protocol\"=\"\"")))) {
+        onlyOurs = false;
+      }
+    }
+    if (current == null) return null;
+    String end = "\" \"%1\"";
+    if (!current.equalsIgnoreCase(command)) {
+      if (!current.startsWith("\"") || !current.endsWith(end)) return null;
+      String exe = current.substring(1, current.length() - end.length());
+      if (!exe.toLowerCase(Locale.ROOT).endsWith("\\cosmistream.exe") || exe.contains("\"") || exists.test(exe)) return null;
+    }
+    String key = "HKCU\\Software\\Classes\\" + scheme;
+    return onlyOurs ? key : key + "\\shell\\open\\command";
   }
 
   private static boolean runReg(String... args) throws IOException, InterruptedException {
@@ -15855,6 +15935,10 @@ public final class CosmiStream {
         .withIcon(Theme.Icon.EXTERNAL);
     srcBtn.addActionListener(e -> AutoUpdateClient.openUrl(PROJECT_URL));
     addRow(project, settingsRow("Source Code", "Libre software (GPLv3+), developed on CodeFloe", srcBtn));
+    Theme.PillButton licencesBtn = new Theme.PillButton("Open on CodeFloe", Theme.PillButton.Style.OUTLINE).compact()
+        .withIcon(Theme.Icon.EXTERNAL);
+    licencesBtn.addActionListener(e -> AutoUpdateClient.openUrl(PROJECT_URL + "/src/branch/main/THIRD-PARTY-NOTICES.md"));
+    addRow(project, settingsRow("Open-source licences", "What else CosmiStream includes, and under which licences", licencesBtn));
     Theme.PillButton issueBtn = new Theme.PillButton("Report an Issue", Theme.PillButton.Style.OUTLINE).compact()
         .withIcon(Theme.Icon.EXTERNAL);
     issueBtn.addActionListener(e -> reportIssue());

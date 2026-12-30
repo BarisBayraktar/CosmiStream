@@ -323,9 +323,10 @@ installeren* haalt `yt-dlp.exe` op als je een nieuwere yt-dlp wilt dan de meegel
 afstandsbediening van VLC heeft daar geen lokale socket), dus wordt altijd mpv gebruikt. Add-ons draaien in een Windows
 AppContainer (zie [Beveiliging](#beveiliging)).
 
-Verwijderen (of de uitgepakte map wissen) laat de koppelingen voor links staan die CosmiStream voor jouw gebruiker
-heeft geregistreerd. Wil je ze weghalen, verwijder dan onder `HKCU\Software\Classes` de sleutels
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` die nog naar `CosmiStream.exe` verwijzen.
+Bij het verwijderen (`.msi` / `.exe`) verdwijnen ook de koppelingen voor links die CosmiStream voor jouw gebruiker
+heeft geregistreerd. Voer `CosmiStream.exe --unregister-links` uit voordat je een uitgepakte draagbare map wist.
+Met de hand: verwijder onder `HKCU\Software\Classes` de sleutels `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`
+die nog naar `CosmiStream.exe` verwijzen.
 
 ### macOS (experimenteel)
 
@@ -1112,3 +1113,5 @@ voor wie het verder wil brengen.
 CosmiStream is vrije software: je mag het herdistribueren en/of aanpassen onder de voorwaarden van de
 [GNU General Public License](LICENSE) zoals gepubliceerd door de Free Software Foundation, ofwel versie 3 van de
 licentie, of (naar keuze) een latere versie.
+
+Wat er verder in elk pakket zit: [meldingen over software van derden](THIRD-PARTY-NOTICES.md) (in het Engels).

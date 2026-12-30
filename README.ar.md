@@ -315,8 +315,9 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream`. محرك VLC غير متاح على Windows (فالتحكم عن بُعد في VLC هناك لا يملك مقبسًا
 محليًا)، لذا يُستخدم mpv دائمًا. تعمل الإضافات داخل AppContainer على Windows (انظر [الأمان](#الأمان)).
 
-تبقى معالجات الروابط التي سجّلها CosmiStream لمستخدمك بعد إلغاء التثبيت (أو حذف المجلد المفكوك). لإزالتها، احذف من
-`HKCU\Software\Classes` المفاتيح `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` التي لا تزال تشير إلى `CosmiStream.exe`.
+يزيل إلغاء التثبيت (لنسخ `.msi` و`.exe`) معالجات الروابط التي سجّلها CosmiStream لمستخدمك. قبل حذف المجلد المحمول
+المفكوك شغّل `CosmiStream.exe --unregister-links`. أو يدويًا: احذف من `HKCU\Software\Classes` المفاتيح
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` التي لا تزال تشير إلى `CosmiStream.exe`.
 
 ### macOS (تجريبي)
 
@@ -1060,5 +1061,7 @@ OpenCore (إعداد [OSX-KVM](https://github.com/kholia/OSX-KVM)، بإصدار
 CosmiStream برمجية حرّة: يمكنك إعادة توزيعها و/أو تعديلها بموجب شروط
 [رخصة جنو العمومية العامة (GNU General Public License)](LICENSE) كما نشرتها مؤسسة البرمجيات الحرّة، إما الإصدار 3 من
 الرخصة، أو (حسب اختيارك) أي إصدار لاحق.
+
+ما تتضمّنه كل حزمة أيضًا: [إشعارات الأطراف الثالثة](THIRD-PARTY-NOTICES.md) (بالإنجليزية).
 
 </div>

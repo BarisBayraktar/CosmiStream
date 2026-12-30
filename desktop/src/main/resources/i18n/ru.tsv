@@ -2205,3 +2205,5 @@ Audio passthrough (bitstream)	Передача звука без декодир�
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	Отправляет сжатый звук на ресивер или саундбар, который должен поддерживать этот формат. Регулировка громкости на него не действует, а при другой скорости воспроизведения он декодируется. В Linux также включите эти форматы на выходе PipeWire / PulseAudio. (только mpv)
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	Звук этого файла (%s) не воспроизводится на Chromecast. Выберите другой источник.
 Video and FLAC files	Видео и FLAC-файлы
+Open-source licences	Лицензии открытого ПО
+What else CosmiStream includes, and under which licences	Что ещё входит в CosmiStream и на каких лицензиях

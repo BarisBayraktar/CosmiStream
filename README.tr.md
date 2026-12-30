@@ -322,9 +322,9 @@ kullanılamaz (VLC'nin oradaki uzaktan denetiminin yerel bir soketi yoktur), bu 
 Eklentiler bir Windows
 AppContainer'ında çalışır (bkz. [Güvenlik](#güvenlik)).
 
-Kaldırma (veya açılmış klasörü silme), CosmiStream'in kullanıcınız için kaydettiği bağlantı işleyicilerini bırakır.
-Bunları silmek için `HKCU\Software\Classes` altındaki `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`
-anahtarlarından hâlâ `CosmiStream.exe`'yi gösterenleri silin.
+Kaldırma (`.msi` / `.exe`), CosmiStream'in kullanıcınız için kaydettiği bağlantı işleyicilerini siler. Açılmış
+taşınabilir klasörü silmeden önce `CosmiStream.exe --unregister-links` komutunu çalıştırın. Elle: `HKCU\Software\Classes`
+altındaki `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` anahtarlarından hâlâ `CosmiStream.exe`'yi gösterenleri silin.
 
 ### macOS (deneysel)
 
@@ -1118,3 +1118,5 @@ isteyenler için duruyor.
 CosmiStream özgür yazılımdır: onu Özgür Yazılım Vakfı (Free Software Foundation) tarafından yayımlanan
 [GNU Genel Kamu Lisansı](LICENSE)'nın 3. sürümü ya da (tercihinize bağlı olarak) daha sonraki herhangi bir sürümü
 koşulları altında yeniden dağıtabilir ve/veya değiştirebilirsiniz.
+
+Her pakette başka neler var: [üçüncü taraf bildirimleri](THIRD-PARTY-NOTICES.md) (İngilizce).

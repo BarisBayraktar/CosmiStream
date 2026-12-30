@@ -305,7 +305,8 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream`에 저장됩니다. Windows에서는 VLC 엔진을 사용할 수 없으므로(Windows의 VLC 원격 제어에는 로컬
 소켓이 없음) 항상 mpv가 사용됩니다. 애드온은 Windows AppContainer에서 실행됩니다([보안](#보안) 참조).
 
-제거하거나 압축을 푼 폴더를 삭제해도 CosmiStream이 사용자 계정에 등록한 링크 처리기는 남습니다. 지우려면
+제거(`.msi` / `.exe` 설치)하면 CosmiStream이 사용자 계정에 등록한 링크 처리기도 함께 삭제됩니다. 압축을 푼
+포터블 폴더를 지우기 전에는 `CosmiStream.exe --unregister-links`를 실행하세요. 직접 지우려면
 `HKCU\Software\Classes` 아래의 `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` 키 중
 아직 `CosmiStream.exe`를 가리키는 것을 삭제하세요.
 
@@ -1054,3 +1055,5 @@ OpenCore([OSX-KVM](https://github.com/kholia/OSX-KVM) 구성, 고정 버전)로 
 CosmiStream은 자유 소프트웨어입니다: 자유 소프트웨어 재단(Free Software Foundation)이 발표한
 [GNU General Public License](LICENSE) 버전 3 또는 (선택에 따라) 그 이후 버전의 조건에 따라 재배포하거나
 수정할 수 있습니다.
+
+각 패키지에 함께 들어 있는 것: [서드파티 고지](THIRD-PARTY-NOTICES.md)(영어).

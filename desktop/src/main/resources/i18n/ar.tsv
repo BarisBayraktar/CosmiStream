@@ -2205,3 +2205,5 @@ Audio passthrough (bitstream)	تمرير الصوت (bitstream)
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	يرسل الصوت المضغوط إلى جهاز الاستقبال أو مكبر الصوت، ويجب أن يدعم هذا الجهاز الصيغة. لا ينطبق مستوى الصوت عليه، وعند سرعات التشغيل الأخرى يُفك ترميزه بدلاً من ذلك. في Linux، فعّل الصيغ أيضاً على مخرج PipeWire / PulseAudio. (mpv فقط)
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	صوت هذا الملف (%s) لا يعمل على Chromecast. اختر مصدراً آخر.
 Video and FLAC files	ملفات الفيديو وFLAC
+Open-source licences	تراخيص المصادر المفتوحة
+What else CosmiStream includes, and under which licences	ما يتضمنه CosmiStream أيضًا، وبأي تراخيص

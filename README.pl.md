@@ -331,9 +331,9 @@ Silnik VLC nie jest dostępny na Windows (zdalne sterowanie VLC nie ma tam lokal
 jest mpv. Dodatki działają w Windows
 AppContainer (zob. [Bezpieczeństwo](#bezpieczeństwo)).
 
-Odinstalowanie (lub usunięcie rozpakowanego folderu) pozostawia obsługę odnośników, którą CosmiStream zarejestrował
-dla użytkownika. Aby ją usunąć, skasuj w `HKCU\Software\Classes` te z kluczy
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, które nadal wskazują na `CosmiStream.exe`.
+Odinstalowanie (`.msi` / `.exe`) usuwa obsługę odnośników, którą CosmiStream zarejestrował dla użytkownika. Przed
+usunięciem rozpakowanego folderu przenośnego uruchom `CosmiStream.exe --unregister-links`. Ręcznie: skasuj w
+`HKCU\Software\Classes` te z kluczy `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, które nadal wskazują na `CosmiStream.exe`.
 
 ### macOS (eksperymentalnie)
 
@@ -1146,3 +1146,5 @@ zechce pójść dalej.
 CosmiStream jest wolnym oprogramowaniem: możesz je rozpowszechniać i/lub modyfikować zgodnie z warunkami
 [Powszechnej Licencji Publicznej GNU](LICENSE) (GNU General Public License) w wersji opublikowanej przez Free Software
 Foundation, w wersji 3 tej Licencji lub (według Twojego wyboru) dowolnej późniejszej wersji.
+
+Co jeszcze zawierają pakiety: [informacje o składnikach innych autorów](THIRD-PARTY-NOTICES.md) (po angielsku).

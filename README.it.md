@@ -317,9 +317,9 @@ vuoi un yt-dlp più recente di quello incluso. Le impostazioni si trovano in `%A
 locale), quindi si usa sempre mpv. I componenti aggiuntivi vengono
 eseguiti in un AppContainer di Windows (vedi [Sicurezza](#sicurezza)).
 
-La disinstallazione (o l'eliminazione della cartella estratta) lascia i gestori dei collegamenti che CosmiStream ha
-registrato per il tuo utente. Per rimuoverli, elimina in `HKCU\Software\Classes` le chiavi
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` che puntano ancora a `CosmiStream.exe`.
+La disinstallazione (`.msi` / `.exe`) rimuove i gestori dei collegamenti che CosmiStream ha registrato per il tuo
+utente. Prima di eliminare una cartella portatile estratta, esegui `CosmiStream.exe --unregister-links`. A mano:
+elimina in `HKCU\Software\Classes` le chiavi `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` che puntano ancora a `CosmiStream.exe`.
 
 ### macOS (sperimentale)
 
@@ -1070,3 +1070,5 @@ di Ventura non è andata a buon fine (kernel panic); gli script restano a dispos
 CosmiStream è software libero: puoi redistribuirlo e/o modificarlo secondo i termini della
 [GNU General Public License](LICENSE) pubblicata dalla Free Software Foundation, nella versione 3 della
 Licenza o (a tua scelta) in qualsiasi versione successiva.
+
+Cos’altro contiene ogni pacchetto: [note sui componenti di terze parti](THIRD-PARTY-NOTICES.md) (in inglese).

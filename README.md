@@ -319,9 +319,9 @@ want a newer yt-dlp than the bundled one. Settings live in `%APPDATA%\CosmiStrea
 socket), so mpv is always used. Add-ons run in a Windows
 AppContainer (see [Security](#security)).
 
-Uninstalling (or deleting the unpacked folder) leaves the link handlers CosmiStream registered for your user: to
-remove them, delete whichever of the keys `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` under
-`HKCU\Software\Classes` still point to `CosmiStream.exe`.
+Uninstalling removes the link handlers CosmiStream registered for your user (`.msi` / `.exe` installs). Before you
+delete an unpacked portable folder, run `CosmiStream.exe --unregister-links`. By hand: delete whichever of the keys
+`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` under `HKCU\Software\Classes` still point to `CosmiStream.exe`.
 
 **Windows on ARM:** the `windows-arm64` build runs natively, but can't stream torrents: libtorrent4j has no Windows
 ARM64 library. For torrents use the `windows-x86_64` build, which Windows 11 on ARM runs through its emulation.
@@ -1085,3 +1085,5 @@ install didn't get through (kernel panics); the scripts stay for whoever wants t
 CosmiStream is free software: you can redistribute it and/or modify it under the terms of the
 [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
+
+What else is inside each package: [third-party notices](THIRD-PARTY-NOTICES.md).

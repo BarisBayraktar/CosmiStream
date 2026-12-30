@@ -34,7 +34,7 @@ else
   for jar in "$ROOT"/desktop/lib/*.jar; do cp "$jar" "$WORK/lib/"; done
 fi
 cp "$ROOT/packaging/icons/app.cosmistream.CosmiStream.png" "$WORK/share/icons/hicolor/512x512/apps/"
-cp "$ROOT/LICENSE" "$WORK/"
+cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/"
 # The CosmiStream web app (the Samsung / LG TV app, which also runs in a desktop browser): used where no Java 17 runtime
 # exists, e.g. GNU/Hurd, whose Debian port has no OpenJDK but does have Firefox.
 cp -R "$ROOT/tv-app/src" "$WORK/share/cosmistream-web"
@@ -126,7 +126,7 @@ PREFIX="${PREFIX:-$HOME/.local}"
 DEST="$PREFIX/lib/cosmistream"
 rm -rf "$DEST"
 mkdir -p "$DEST" "$PREFIX/bin" "$PREFIX/share/applications" "$PREFIX/share/icons/hicolor/512x512/apps"
-cp -R "$HERE/lib" "$HERE/bin" "$HERE/LICENSE" "$DEST/"
+cp -R "$HERE/lib" "$HERE/bin" "$HERE/LICENSE" "$HERE/THIRD-PARTY-NOTICES.md" "$DEST/"
 if [ -d "$HERE/jre" ]; then cp -R "$HERE/jre" "$DEST/"; fi
 # The web app: what the launcher opens on a system without Java 17.
 if [ -d "$HERE/share/cosmistream-web" ]; then

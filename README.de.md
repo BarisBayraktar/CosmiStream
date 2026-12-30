@@ -329,9 +329,10 @@ Die Einstellungen liegen in `%APPDATA%\CosmiStream`, Caches in
 lokalen Socket), daher wird immer mpv verwendet. Add-ons laufen in einem
 Windows-AppContainer (siehe [Sicherheit](#sicherheit)).
 
-Beim Deinstallieren (oder beim Löschen des entpackten Ordners) bleiben die Link-Zuordnungen erhalten, die CosmiStream
-für dein Benutzerkonto eingetragen hat. Zum Entfernen lösche unter `HKCU\Software\Classes` die Schlüssel
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`, die noch auf `CosmiStream.exe` zeigen.
+Beim Deinstallieren (`.msi` / `.exe`) werden die Link-Zuordnungen entfernt, die CosmiStream für dein Benutzerkonto
+eingetragen hat. Bevor du einen entpackten portablen Ordner löschst, führe `CosmiStream.exe --unregister-links` aus.
+Von Hand: Lösche unter `HKCU\Software\Classes` die Schlüssel `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`,
+die noch auf `CosmiStream.exe` zeigen.
 
 ### macOS (experimentell)
 
@@ -1165,3 +1166,5 @@ möchten.
 CosmiStream ist freie Software: Du kannst sie unter den Bedingungen der
 [GNU General Public License](LICENSE), wie von der Free Software Foundation veröffentlicht, weitergeben und/oder
 verändern, entweder gemäß Version 3 der Lizenz oder (nach deiner Wahl) jeder späteren Version.
+
+Was sonst in den Paketen steckt: [Hinweise zu Drittsoftware](THIRD-PARTY-NOTICES.md) (auf Englisch).

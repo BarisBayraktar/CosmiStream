@@ -24,6 +24,7 @@ fetch() { # url sha256 dest
 }
 
 cp "$ROOT"/dist/desktop-jars/*.jar "$INPUT/"
+cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$INPUT/" # next to the jars, in every package
 
 LT4J=https://repo1.maven.org/maven2/org/libtorrent4j
 MPV_WIN_URL=https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-x86_64-20261210-git-afd386480c.7z
@@ -149,13 +150,27 @@ if [ "$OS" = windows ]; then
   INSTALLER=(--app-image "$APP" --name CosmiStream --app-version "$VERSION" --vendor CosmiStream
     --win-menu --win-shortcut --win-dir-chooser --win-per-user-install
     --win-upgrade-uuid 5c0b9b0e-7c3e-4a59-9a1f-2f4c6f9d3c11)
-  if jpackage --type msi --dest "$OUT" "${INSTALLER[@]}"; then
+  # Uninstalling removes the link entries the app registered (installer-resources.sh changes jpackage's WiX source for
+  # that). Should that ever break an installer, it is built again without the change rather than not at all.
+  RES="$WORK/installer-resources"
+  "$ROOT/packaging/windows/installer-resources.sh" "$RES" || echo "::warning::Installers will not remove the link registrations on uninstall (template not patched)"
+  installer() { # <msi|exe> <jpackage options>...
+    local type=$1
+    shift
+    if [ -f "$RES/main.wxs" ]; then
+      if jpackage --type "$type" --dest "$OUT" "${INSTALLER[@]}" "$@" --resource-dir "$RES"; then return 0; fi
+      echo "::warning::The .$type did not build with the uninstall step; building it without"
+      rm -f -- "${OUT:?}/CosmiStream-${VERSION:?}.$type"
+    fi
+    jpackage --type "$type" --dest "$OUT" "${INSTALLER[@]}" "$@"
+  }
+  if installer msi; then
     mv "$OUT/CosmiStream-$VERSION.msi" "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.msi"
   else
     echo "::warning::MSI not built (WiX missing?); the portable zip is still available"
   fi
   # --icon: the icon of the .exe file itself (else Java's).
-  if jpackage --type exe --dest "$OUT" "${INSTALLER[@]}" --icon "$ICON"; then
+  if installer exe --icon "$ICON"; then
     mv "$OUT/CosmiStream-$VERSION.exe" "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.exe"
   else
     echo "::warning::EXE installer not built (WiX missing?); the other downloads are still available"

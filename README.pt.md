@@ -317,9 +317,9 @@ quiser um yt-dlp mais recente que o incluído. As configurações ficam em `%APP
 local), então o mpv é sempre usado. As extensões rodam em um
 AppContainer do Windows (veja [Segurança](#segurança)).
 
-A desinstalação (ou a exclusão da pasta descompactada) deixa os manipuladores de links que o CosmiStream registrou
-para o seu usuário. Para removê-los, apague em `HKCU\Software\Classes` as chaves
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` que ainda apontem para `CosmiStream.exe`.
+A desinstalação (`.msi` / `.exe`) remove os manipuladores de links que o CosmiStream registrou para o seu usuário.
+Antes de apagar uma pasta portátil descompactada, execute `CosmiStream.exe --unregister-links`. Manualmente: apague em
+`HKCU\Software\Classes` as chaves `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` que ainda apontem para `CosmiStream.exe`.
 
 ### macOS (experimental)
 
@@ -1069,3 +1069,5 @@ do Ventura não foi concluída (kernel panics); os scripts ficam para quem quise
 O CosmiStream é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da
 [GNU General Public License](LICENSE) conforme publicada pela Free Software Foundation, seja a versão 3 da
 Licença ou (a seu critério) qualquer versão posterior.
+
+O que mais vem em cada pacote: [avisos de terceiros](THIRD-PARTY-NOTICES.md) (em inglês).

@@ -150,6 +150,9 @@ jobs:
       - name: Install Android SDK platform 36 (required by libmpv)
         run: sdkmanager "platforms;android-36"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # A new dependency must be in THIRD-PARTY-NOTICES.md (or marked build-only) before a release.
+      - name: Check the third-party notices
+        run: packaging/check-notices.py
       - name: Run the Android unit tests
         run: ./gradlew :android-app:testMobileDebugUnitTest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -603,6 +606,43 @@ jobs:
             dist/*-windows-${{ matrix.arch }}.zip
             dist/*-windows-${{ matrix.arch }}.msi
             dist/*-windows-${{ matrix.arch }}.exe
+      # Uninstalling must take away the link entries the app registered, and only those. After the upload on purpose: a
+      # failure here turns the job red without keeping the Windows downloads out of a release.
+      - name: Check that uninstalling removes the link registrations
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $msi = Get-ChildItem dist/*.msi -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $msi) { Write-Output "::warning::No .msi: uninstall cleanup not checked"; exit 0 }
+          $classes = 'HKCU:\Software\Classes'
+          foreach ($k in 'stremio', 'magnet', 'cosmistream', 'cloudstreamrepo', 'cosmistream-ci-dummy') {
+            Remove-Item "$classes\$k" -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          # Another program's magnet handler and an unrelated key: both must survive.
+          foreach ($k in 'magnet', 'cosmistream-ci-dummy') {
+            New-Item "$classes\$k\shell\open\command" -Force -Value '"C:\Other\other.exe" "%1"' | Out-Null
+          }
+          function Msiexec($verb, $log) {
+            $p = Start-Process msiexec.exe -ArgumentList $verb, "`"$($msi.FullName)`"", '/qn', '/norestart', '/l*v', $log -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec $verb failed: $($p.ExitCode)" }
+          }
+          Msiexec '/i' "$env:RUNNER_TEMP\install.log"
+          $exe = "$env:LOCALAPPDATA\CosmiStream\CosmiStream.exe"
+          $r = Start-Process $exe -ArgumentList '--register-links' -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "--register-links failed: $($r.ExitCode)" }
+          foreach ($k in 'stremio', 'cosmistream', 'cloudstreamrepo') {
+            reg query "HKCU\Software\Classes\$k\shell\open\command"
+            if ($LASTEXITCODE -ne 0) { throw "$k links were not registered" }
+          }
+          Msiexec '/x' "$env:RUNNER_TEMP\uninstall.log"
+          $left = 'stremio', 'cosmistream', 'cloudstreamrepo' | Where-Object { Test-Path "$classes\$_" }
+          $lost = 'magnet', 'cosmistream-ci-dummy' | Where-Object { -not (Test-Path "$classes\$_\shell\open\command") }
+          if ($left -or $lost) {
+            Select-String -Path "$env:RUNNER_TEMP\uninstall.log" -Pattern 'CosmiUnregisterLinks' | ForEach-Object Line
+            throw "After uninstall: still there: $left; wrongly removed: $lost"
+          }
+          Remove-Item "$classes\magnet", "$classes\cosmistream-ci-dummy" -Recurse -Force
+          exit 0
 
   macos:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
@@ -783,6 +823,7 @@ jobs:
           cd tv-app
           sed -i "s/^CS\.VERSION = '[^']*';/CS.VERSION = '$v';/" src/js/core.js
           npm pkg set version="$v"
+          cp ../LICENSE ../THIRD-PARTY-NOTICES.md .
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > .npmrc
           trap 'rm -f .npmrc' EXIT
           if npm view "cosmistream-tv@$v" version >/dev/null 2>&1; then echo "cosmistream-tv@$v already published"; exit 0; fi

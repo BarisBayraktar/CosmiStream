@@ -320,9 +320,10 @@ voulez une version de yt-dlp plus récente que celle fournie. Les paramètres se
 local), mpv est donc toujours utilisé. Les extensions s'exécutent
 dans un AppContainer Windows (voir [Sécurité](#sécurité)).
 
-La désinstallation (ou la suppression du dossier décompressé) laisse les gestionnaires de liens que CosmiStream a
-enregistrés pour votre utilisateur. Pour les retirer, supprimez sous `HKCU\Software\Classes` les clés
-`stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` qui pointent encore vers `CosmiStream.exe`.
+La désinstallation (`.msi` / `.exe`) retire les gestionnaires de liens que CosmiStream a enregistrés pour votre
+utilisateur. Avant de supprimer un dossier portable décompressé, lancez `CosmiStream.exe --unregister-links`.
+À la main : supprimez sous `HKCU\Software\Classes` les clés `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo`
+qui pointent encore vers `CosmiStream.exe`.
 
 ### macOS (expérimental)
 
@@ -1071,3 +1072,5 @@ n'a pas abouti (kernel panics) ; les scripts restent disponibles pour qui voudra
 CosmiStream est un logiciel libre : vous pouvez le redistribuer et/ou le modifier selon les termes de la
 [GNU General Public License](LICENSE) telle que publiée par la Free Software Foundation, soit la version 3 de la
 licence, soit (à votre choix) toute version ultérieure.
+
+Ce que contient aussi chaque paquet : [mentions des logiciels tiers](THIRD-PARTY-NOTICES.md) (en anglais).

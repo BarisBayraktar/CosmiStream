@@ -305,8 +305,9 @@ flatpak install --user CosmiStream-x86_64.flatpak && flatpak run app.cosmistream
 `%LOCALAPPDATA%\cosmistream` に保存されます。Windows では VLC エンジンは使えない（Windows の VLC のリモート制御にはローカル
 ソケットがない）ため、常に mpv が使われます。アドオンは Windows の AppContainer 内で実行されます（[セキュリティ](#セキュリティ) を参照）。
 
-アンインストール（または展開したフォルダーの削除）をしても、CosmiStream がユーザー用に登録したリンクの関連付けは残ります。
-削除するには、`HKCU\Software\Classes` の下のキー `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` のうち、
+アンインストール（`.msi` / `.exe` 版）すると、CosmiStream がユーザー用に登録したリンクの関連付けも削除されます。
+展開したポータブル版のフォルダーを削除する前には、`CosmiStream.exe --unregister-links` を実行してください。
+手動の場合は、`HKCU\Software\Classes` の下のキー `stremio`, `magnet`, `cosmistream`, `cloudstreamrepo` のうち、
 まだ `CosmiStream.exe` を指しているものを削除してください。
 
 ### macOS (実験的)
@@ -1051,3 +1052,5 @@ VT-x 対応の Intel CPU、`ignore_msrs=1` を設定した KVM（スクリプト
 CosmiStream は自由ソフトウェアです: Free Software Foundation が公開している
 [GNU General Public License](LICENSE) のバージョン 3、または（任意で）それ以降のバージョンの条件のもとで、
 再配布および改変することができます。
+
+各パッケージに含まれるその他のソフトウェア：[サードパーティーに関する通知](THIRD-PARTY-NOTICES.md)（英語）。
