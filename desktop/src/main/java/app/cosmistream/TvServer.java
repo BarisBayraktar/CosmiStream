@@ -658,7 +658,10 @@ final class TvServer {
     if (path.equals("/api/stop")) {
       String stream = q.get("stream");
       if (stream == null || !stream.matches("\\d{1,18}")) return new Answer(400, Map.of("error", "stream required"));
-      stopStream(Long.parseLong(stream));
+      long n = Long.parseLong(stream);
+      stopStream(n);
+      // Its job can only end in an error now: a new start of the same source must not pick it up again.
+      synchronized (jobs) { jobs.values().removeIf(j -> j.stream == n); }
       return new Answer(200, Map.of());
     }
     if (path.equals("/api/relay")) {

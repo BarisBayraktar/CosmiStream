@@ -382,30 +382,77 @@
   function checkPlay(j) {
     if (!j || !j.url) throw new Error(CS.t('The server returned no stream'));
     // converted: the PC is converting the audio; its playlist grows until ffmpeg is done.
-    return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [], converted: !!j.converted };
+    return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [], converted: !!j.converted,
+      stream: j.stream }; // the PC's number for this stream (undefined from an older CosmiStream)
   }
 
   // A torrent's first play can take ~90 s (metadata and the first pieces).
   var PLAY_TIMEOUT = 150000;
 
   /**
-   * Starting a stream on the PC can take minutes (a torrent finding peers): the PC answers {pending, status} and
-   * this asks again every 2 s, passing the status to onStatus, until the stream is ready (or 5 minutes pass).
-   * It stops asking once alive() is false or another start takes over: asking again after the new one has its result
-   * would start the old job anew on the PC, closing what plays.
+   * Starting a stream on the PC can take minutes (a torrent finding peers): the PC answers {pending, status, job,
+   * stream} and this asks again every 2 s with &job=, passing the status to onStatus, until the stream is ready (or 5
+   * minutes pass). It stops asking once alive() is false or another start takes over. onStream gets the PC's stream
+   * number as soon as it is known, for stop().
    */
   var starts = 0;
-  async function pollStart(path, onStatus, alive) {
-    var until = Date.now() + 300000, mine = ++starts;
-    var check = function () { if (mine !== starts || (alive && !alive())) throw new Error('cancelled'); };
+  var latest = {};  // path -> number of its newest start
+  var pathOf = {};  // stream number -> path
+  var left = {};    // path -> the stream stop() ended there
+  // The PC (up to now) keeps a stopped job for a new request that comes within 10 s of its last "ask again".
+  var OLD_JOB_WAIT = 10500;
+
+  function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /** Ends stream number [stream] on the PC (it does nothing if another stream has taken over meanwhile). */
+  function serverStop(stream) {
+    if (stream === undefined || stream === null || !server.info) return;
+    if (pathOf[stream]) left[pathOf[stream]] = stream;
+    serverGet('/api/stop?stream=' + encodeURIComponent(stream), 5000)
+      .catch(function () { /* an older CosmiStream has no stop; a gone PC has nothing to stop */ });
+  }
+
+  async function pollStart(path, startAt, onStatus, alive, onStream) {
+    var until = Date.now() + 300000, mine = ++starts, job = '';
+    var url = path + '&start=' + Math.floor(startAt || 0); // where playback resumes, for the PC's audio conversion
+    latest[path] = mine;
+    var old = left[path]; // a stream of this path that was stopped just before
+    delete left[path];
+    function dead() { return mine !== starts || (alive && !alive()); }
+    function check() { if (dead()) throw new Error('cancelled'); }
     for (;;) {
       check();
-      var j = await serverGet(path, PLAY_TIMEOUT); // an older CosmiStream answers only when the stream is ready
-      check();
+      var j;
+      try {
+        // an older CosmiStream answers only when the stream is ready
+        j = await serverGet(url + (job ? '&job=' + encodeURIComponent(job) : ''), PLAY_TIMEOUT);
+      } catch (e) {
+        check();
+        // Asking after a job the PC no longer has: another start replaced this one (not "the source is gone").
+        if (job && e.gone) { e.gone = false; throw e; }
+        if (old === undefined || e.needsPin) throw e;
+        old = undefined; // the stopped job's error: once it has expired, start afresh
+        await pause(OLD_JOB_WAIT);
+        continue;
+      }
+      if (old !== undefined && j && j.pending && j.stream === old) {
+        old = undefined;
+        await pause(OLD_JOB_WAIT);
+        continue;
+      }
+      old = undefined;
+      if (j && j.stream !== undefined) pathOf[j.stream] = path;
+      if (dead()) {
+        // Left before the PC said which stream this is: stop it, unless a newer start of the same thing shares it.
+        if (j && latest[path] === mine) serverStop(j.stream);
+        check();
+      }
+      if (j && j.stream !== undefined && onStream) onStream(j.stream);
       if (!j || !j.pending) return checkPlay(j);
+      job = j.job || '';
       if (onStatus && j.status) { try { onStatus(j.status); } catch (e) { /* ignore */ } }
       if (Date.now() > until) throw new Error(CS.t('Starting the stream took too long') + (j.status ? ' (' + j.status + ')' : ''));
-      await new Promise(function (r) { setTimeout(r, 2000); });
+      await pause(2000);
     }
   }
 
@@ -424,8 +471,9 @@
     return out.join(',');
   })();
 
-  async function serverPlay(sourceId, onStatus, alive) {
-    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs), onStatus, alive);
+  async function serverPlay(sourceId, onStatus, alive, startAt, onStream) {
+    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?audio=' + encodeURIComponent(audioCodecs),
+      startAt, onStatus, alive, onStream);
   }
 
   /** Theater and the free documentary / cartoon sites, scraped by CosmiStream on the PC (/api/web/...). */
@@ -455,11 +503,11 @@
     return checkPlay(await serverGet('/api/relay?url=' + encodeURIComponent(url), 30000));
   }
 
-  async function serverTorrent(infoHash, fileIdx, onStatus, alive) {
+  async function serverTorrent(infoHash, fileIdx, onStatus, alive, startAt, onStream) {
     var q = 'infoHash=' + encodeURIComponent(infoHash);
     if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
     q += '&audio=' + encodeURIComponent(audioCodecs);
-    return pollStart('/api/torrent?' + q, onStatus, alive);
+    return pollStart('/api/torrent?' + q, startAt, onStatus, alive, onStream);
   }
 
   // ---- iptv-org: free, publicly listed live channels by country ------------------------------------------------
@@ -527,6 +575,7 @@
       torrent: serverTorrent,
       web: serverWeb,
       relay: serverRelay,
+      stop: serverStop,
       setPin: setPin,
       /** True when this TV isn't paired with the PC, or the PC no longer knows it. */
       needsPin: function () { return !!server.info && (server.needsPin || !paired()); },

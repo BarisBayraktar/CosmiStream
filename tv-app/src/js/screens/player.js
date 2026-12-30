@@ -17,7 +17,7 @@
   }
 
   /** Turns a source descriptor into {url, mime, subtitles}. */
-  async function resolve(source, onStatus, alive) {
+  async function resolve(source, onStatus, alive, startAt, onStream) {
     if (!source) throw new Error(CS.t('No source'));
     if (source.kind === 'url') {
       // A live HLS channel where this player has no built-in HLS (a PC browser): hls.js needs CORS, which most
@@ -29,8 +29,8 @@
     }
     if (!(await CS.api.server.ready())) throw new Error(CS.t('Needs CosmiStream on your network'));
     if (!alive()) throw new Error('cancelled'); // left while waiting for the PC: don't stop what plays now
-    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus, alive);
-    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus, alive);
+    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus, alive, startAt, onStream);
+    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus, alive, startAt, onStream);
     if (source.kind === 'web') return CS.api.server.web.play(source.webKind, source.url);
     throw new Error(CS.t('No source'));
   }
@@ -95,6 +95,11 @@
     var saved = CS.store.progressForVideo(params.videoId);
     var startAt = params.startAt || (saved && saved.t > 5 && !(saved.d && saved.t / saved.d > 0.92) ? saved.t : 0);
     var resolved = null;
+    var stream = null;         // the PC's number for what it plays for this screen
+    var pausedAt = 0;
+    var longPaused = false;    // paused so long that the PC may have stopped the stream
+    var LONG_PAUSE = 10 * 60000;
+    var restartOnPlay = false;
 
     // ---- controls ------------------------------------------------------------------------------------------
 
@@ -135,6 +140,7 @@
     }
 
     function play() {
+      if (restartOnPlay) { restart(); return; }
       var p = video.play();
       if (p && p.catch) p.catch(function (e) { CS.log('play() rejected', e && e.message); });
     }
@@ -356,8 +362,38 @@
 
     // ---- loading ----------------------------------------------------------------------------------------------
 
+    /** Lets go of the current stream; the added subtitle tracks stay. */
+    function detach() {
+      try { if (hls) hls.destroy(); } catch (e) { /* ignore */ }
+      hls = null;
+      try {
+        video.removeAttribute('src');
+        Array.prototype.slice.call(video.querySelectorAll('source')).forEach(function (s) { video.removeChild(s); });
+        video.load();
+      } catch (e) { /* ignore */ }
+    }
+
+    function restart() {
+      var at = pendingSeek !== null ? pendingSeek : video.currentTime;
+      if (at > 0) startAt = at;
+      clearTimeout(seekTimer);
+      pendingSeek = null;
+      longPaused = false;
+      restartOnPlay = false;
+      pausedAt = 0;
+      detach();
+      loadingText.textContent = CS.t('Loading…');
+      start();
+    }
+
     function fail(msg) {
       if (!alive) return;
+      // The PC ends a stream nobody has used for 15 minutes: after a long pause, start it again where it was, once.
+      // Still paused: not before Play is pressed.
+      if (resolved && resolved.stream !== undefined) {
+        if (pausedAt && Date.now() - pausedAt > LONG_PAUSE) { restartOnPlay = true; return; }
+        if (longPaused) { restart(); return; }
+      }
       loading.style.display = 'none';
       CS.clear(errorBox);
       errorBox.appendChild(el('h2', { text: CS.t('Playback failed') }));
@@ -484,9 +520,14 @@
     video.addEventListener('canplay', function () { if (started) loading.style.display = 'none'; });
     video.addEventListener('pause', function () {
       if (!alive) return;
+      pausedAt = Date.now();
       drawPlayState(); saveProgress(true); CS.platform.setScreenSaver(true); showUI();
     });
-    video.addEventListener('play', drawPlayState);
+    video.addEventListener('play', function () {
+      if (pausedAt && Date.now() - pausedAt > LONG_PAUSE) longPaused = true;
+      pausedAt = 0;
+      drawPlayState();
+    });
     video.addEventListener('timeupdate', function () { if (pendingSeek === null) drawTime(); saveProgress(false); });
     video.addEventListener('progress', drawTime);
     video.addEventListener('ended', leave);
@@ -509,9 +550,11 @@
     function start() {
       errorBox.style.display = 'none';
       loading.style.display = '';
+      stream = null; // a new start replaces the old stream on the PC by itself
       resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); },
-      function () { return alive; }).then(function (r) {
-        if (!alive) return;
+      function () { return alive; }, startAt, function (n) { stream = n; }).then(function (r) {
+        if (!alive) { CS.api.server.stop(r.stream); return; } // arrived after leaving
+        stream = r.stream === undefined ? null : r.stream;
         resolved = r;
         addExternal(r.subtitles || [], 'CosmiStream');
         attach(r);
@@ -587,8 +630,10 @@
         clearTimeout(seekTimer);
         document.removeEventListener('visibilitychange', onVisibility);
         CS.platform.setScreenSaver(true);
-        try { if (hls) hls.destroy(); } catch (e) { /* ignore */ }
-        try { video.removeAttribute('src'); while (video.firstChild) video.removeChild(video.firstChild); video.load(); } catch (e) { /* ignore */ }
+        while (video.querySelector('track')) video.removeChild(video.querySelector('track'));
+        detach();
+        CS.api.server.stop(stream); // the PC stops torrenting / converting (also while still starting)
+        stream = null;
         blobUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } });
       }
     };
