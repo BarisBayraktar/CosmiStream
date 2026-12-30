@@ -16602,7 +16602,7 @@ public final class CosmiStream {
       banner.setLayout(new BorderLayout(14, 0));
       banner.setBorder(Theme.pad(10, 14, 10, 14));
 
-      banner.add(Theme.iconTile(Theme.Icon.SPARKLE, 38, Theme.GOLD), BorderLayout.WEST);
+      banner.add(updateIcon(38), BorderLayout.WEST);
       JPanel text = new JPanel();
       text.setOpaque(false);
       text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -16677,6 +16677,57 @@ public final class CosmiStream {
     dlg.setVisible(true);
   }
 
+  /** The CosmiStream logo as a one-colour silhouette on a tinted tile, for the update banner and dialog. */
+  static JComponent updateIcon(int size0) {
+    int size = Theme.s(size0);
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g2.translate((getWidth() - size) / 2.0, (getHeight() - size) / 2.0);
+        g2.setColor(Theme.alpha(Theme.GOLD, 46));
+        g2.fillRoundRect(0, 0, size, size, size * 3 / 5, size * 3 / 5);
+        double mark = size * 0.66;
+        g2.translate((size - mark) / 2, (size - mark) / 2);
+        g2.scale(mark / 24, mark / 24);
+        g2.setColor(Theme.GOLD);
+        paintLogoSilhouette(g2);
+        g2.dispose();
+      }
+    };
+    c.setPreferredSize(new Dimension(size, size));
+    c.setMinimumSize(new Dimension(size, size));
+    c.setMaximumSize(new Dimension(size, size));
+    return c;
+  }
+
+  /** Play triangle, orbit and sparkle in a 24 x 24 box, in the current colour (Android: ic_stat_cosmistream.xml). */
+  private static void paintLogoSilhouette(Graphics2D g2) {
+    java.awt.geom.Path2D play = new java.awt.geom.Path2D.Double();
+    play.moveTo(8.1, 5.1);
+    play.lineTo(17.9, 10.9);
+    play.quadTo(19.6, 12, 17.9, 13.1);
+    play.lineTo(8.1, 18.9);
+    play.quadTo(6.6, 19.8, 6.6, 18.1);
+    play.lineTo(6.6, 5.9);
+    play.quadTo(6.6, 4.2, 8.1, 5.1);
+    play.closePath();
+    g2.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    g2.draw(play);
+    g2.setStroke(new BasicStroke(1.3f));
+    g2.draw(java.awt.geom.AffineTransform.getRotateInstance(Math.toRadians(-22), 12, 12.6)
+        .createTransformedShape(new java.awt.geom.Ellipse2D.Double(1.4, 8.7, 21.2, 7.8)));
+    java.awt.geom.Path2D sparkle = new java.awt.geom.Path2D.Double();
+    sparkle.moveTo(15.9, 5.2);
+    sparkle.quadTo(16.5, 8, 19.3, 8.6);
+    sparkle.quadTo(16.5, 9.2, 15.9, 12);
+    sparkle.quadTo(15.3, 9.2, 12.5, 8.6);
+    sparkle.quadTo(15.3, 8, 15.9, 5.2);
+    sparkle.closePath();
+    g2.fill(sparkle);
+  }
+
   private void promptInstallUpdate(AutoUpdateClient.UpdateInfo info) {
     AutoUpdateClient.PackageMode mode = AutoUpdateClient.detectMode();
     if (info.assetDownloadUrl() == null) {
@@ -16703,7 +16754,7 @@ public final class CosmiStream {
     head.setOpaque(false);
     JPanel iconSlot = new JPanel(new BorderLayout());
     iconSlot.setOpaque(false);
-    iconSlot.add(Theme.iconTile(Theme.Icon.SPARKLE, 52, Theme.GOLD), BorderLayout.CENTER);
+    iconSlot.add(updateIcon(52), BorderLayout.CENTER);
     JPanel iconWrap = new JPanel(new BorderLayout());
     iconWrap.setOpaque(false);
     iconWrap.add(iconSlot, BorderLayout.NORTH);
@@ -16804,18 +16855,23 @@ public final class CosmiStream {
 
     // What's new: the release notes (Markdown lightly cleaned), scrollable; it stays during the download.
     String notesText = cleanReleaseNotes(info.notes());
-    JTextArea notesArea = new JTextArea(notesText);
-    notesArea.setEditable(false);
-    notesArea.setLineWrap(true);
-    notesArea.setWrapStyleWord(true);
-    notesArea.setFont(Theme.font(Font.PLAIN, 12.5f));
-    notesArea.setForeground(Theme.TEXT);
-    notesArea.setBackground(Theme.SURFACE_ALT);
-    notesArea.setBorder(Theme.pad(12, 14, 12, 14));
-    notesArea.setCaretPosition(0);
-    JScrollPane notesScroll = Theme.modernScroll(notesArea, false);
+    JComponent notesList = releaseNotesView(notesText, contentW - Theme.s(44));
+    JScrollPane notesScroll = Theme.modernScroll(notesList, false);
     notesScroll.setBorder(BorderFactory.createEmptyBorder());
-    notesScroll.setPreferredSize(new Dimension(contentW, Theme.s(notesText.length() > 600 ? 170 : 120)));
+    notesScroll.setFocusable(true); // arrow keys scroll it
+    int notesH = Math.min(notesList.getPreferredSize().height,
+        Math.min(Theme.s(340), Math.max(Theme.s(140), frame.getHeight() - Theme.s(420))));
+    notesScroll.setPreferredSize(new Dimension(contentW, notesH));
+    // The dialog can end up wider than contentW: lay the lines out for the width they really get.
+    notesScroll.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+      int laidOut = contentW;
+      @Override public void componentResized(java.awt.event.ComponentEvent e) {
+        int w = notesScroll.getViewport().getWidth();
+        if (w <= 0 || Math.abs(w - laidOut) < Theme.s(4)) return;
+        laidOut = w;
+        notesScroll.setViewportView(releaseNotesView(notesText, w - Theme.s(44)));
+      }
+    });
     Theme.RoundedPanel notesBox = new Theme.RoundedPanel(14, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
     notesBox.setLayout(new BorderLayout());
     notesBox.add(notesScroll, BorderLayout.CENTER);
@@ -17080,6 +17136,116 @@ public final class CosmiStream {
     return "<html><div style='width:" + widthPx + "px'>" + esc + "</div></html>";
   }
 
+  enum NoteKind { VERSION, SUMMARY, SECTION, BULLET, TEXT }
+
+  record NoteLine(NoteKind kind, String text) {}
+
+  private static final java.util.regex.Pattern NOTE_VERSION = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)+)(?::\\s*(.*))?");
+
+  /** {@link #cleanReleaseNotes}'s text by what each line is. (Android: ReleaseNotes.lines.) */
+  static List<NoteLine> noteLines(String notes) {
+    List<NoteLine> out = new ArrayList<>();
+    String[] lines = notes.split("\n");
+    for (int i = 0; i < lines.length; i++) {
+      String l = lines[i].strip();
+      if (l.isEmpty()) continue;
+      java.util.regex.Matcher version = NOTE_VERSION.matcher(l);
+      if (version.matches()) {
+        out.add(new NoteLine(NoteKind.VERSION, version.group(1)));
+        if (version.group(2) != null && !version.group(2).isBlank()) out.add(new NoteLine(NoteKind.SUMMARY, version.group(2)));
+      } else if (l.startsWith("\u2022")) {
+        out.add(new NoteLine(NoteKind.BULLET, l.substring(1).strip()));
+      } else {
+        boolean section = l.length() <= 40 && i + 1 < lines.length && lines[i + 1].strip().startsWith("\u2022");
+        out.add(new NoteLine(section ? NoteKind.SECTION : NoteKind.TEXT, l));
+      }
+    }
+    return out;
+  }
+
+  /** The release notes laid out: a badge per version, its summary, section headings and bullets. {@code width}: of the text. */
+  static JComponent releaseNotesView(String notes, int width) {
+    // Cosmic latte on dark themes; a light theme keeps its own dark text.
+    Color ink = Theme.SURFACE_ALT.getRed() + Theme.SURFACE_ALT.getGreen() + Theme.SURFACE_ALT.getBlue() < 384
+        ? new Color(0xFF, 0xF8, 0xE7) : Theme.TEXT;
+    JPanel col = new JPanel();
+    col.setOpaque(false);
+    col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+    col.setBorder(Theme.pad(14, 16, 14, 16));
+    boolean first = true;
+    for (NoteLine line : noteLines(notes)) {
+      JComponent item;
+      int gap;
+      switch (line.kind()) {
+        case VERSION -> {
+          JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+          row.setOpaque(false);
+          JLabel v = new JLabel(line.text());
+          v.setFont(Theme.font(Font.BOLD, 19f));
+          v.setForeground(ink);
+          row.add(v);
+          item = row;
+          gap = 24;
+        }
+        case SUMMARY -> {
+          item = noteText(line.text(), Theme.font(Font.PLAIN, 13f), Theme.TEXT_MUTED, width);
+          gap = 3;
+        }
+        case SECTION -> {
+          item = noteText(line.text(), Theme.font(Font.BOLD, 13.5f), Theme.GOLD, width);
+          gap = 16;
+        }
+        case BULLET -> {
+          int indent = Theme.s(18);
+          JPanel row = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics g) {
+              Graphics2D g2 = (Graphics2D) g.create();
+              Theme.enableAA(g2);
+              g2.setColor(Theme.GOLD);
+              int d = Theme.s(5);
+              g2.fillOval(Theme.s(3), (g2.getFontMetrics(Theme.font(Font.PLAIN, 13f)).getHeight() - d) / 2 + 1, d, d);
+              g2.dispose();
+            }
+          };
+          row.setOpaque(false);
+          row.setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 0));
+          row.add(noteText(line.text(), Theme.font(Font.PLAIN, 13f), ink, width - indent), BorderLayout.CENTER);
+          item = row;
+          gap = 7;
+        }
+        default -> {
+          item = noteText(line.text(), Theme.font(Font.PLAIN, 13f), ink, width);
+          gap = 8;
+        }
+      }
+      item.setAlignmentX(Component.LEFT_ALIGNMENT);
+      item.setMaximumSize(new Dimension(Integer.MAX_VALUE, item.getPreferredSize().height));
+      if (!first) col.add(Box.createVerticalStrut(Theme.s(gap)));
+      first = false;
+      col.add(item);
+    }
+    return col;
+  }
+
+  private static JTextArea noteText(String text, Font font, Color color, int width) {
+    JTextArea t = new JTextArea(text);
+    t.putClientProperty(UiTranslator.SKIP, true);
+    t.setEditable(false);
+    t.setFocusable(false);
+    t.setOpaque(false);
+    t.setBorder(null);
+    t.setCaret(new javax.swing.text.DefaultCaret() {
+      @Override protected void adjustVisibility(Rectangle r) {} // else every line scrolls the notes to itself
+    });
+    t.setLineWrap(true);
+    t.setWrapStyleWord(true);
+    t.setFont(font);
+    t.setForeground(color);
+    t.setSize(width, Short.MAX_VALUE); // wraps now, so the preferred height is the real one
+    t.setPreferredSize(new Dimension(width, t.getPreferredSize().height));
+    return t;
+  }
+
   /**
    * Release notes (Markdown from the release page) as readable plain text: headings and emphasis markers dropped,
    * "- " / "* " bullets as "•", the commit trailer (Co-Authored-By) removed, lines wrapped by
@@ -17091,7 +17257,8 @@ public final class CosmiStream {
     int lines = 0;
     for (String raw : md.replace("\r", "").split("\n")) {
       String l = raw.stripTrailing();
-      if (l.startsWith("Co-Authored-By:") || l.startsWith("Signed-off-by:")) continue;
+      if (l.startsWith("Co-Authored-By:") || l.startsWith("Signed-off-by:")
+          || l.matches("\\[skip [a-z ]+]")) continue; // CI switches in a release commit
       l = l.replaceFirst("^#{1,6}\\s*", "");
       l = l.replaceFirst("^(\\s*)[-*+]\\s+", "$1\u2022 ");
       l = l.replace("**", "").replace("__", "").replace("`", "");

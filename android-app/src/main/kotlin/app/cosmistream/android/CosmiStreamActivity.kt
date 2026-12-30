@@ -25080,6 +25080,39 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    /** The CosmiStream logo as a one-colour silhouette on a tinted tile, for the update dialogs. */
+    private fun appIconView(): View = FrameLayout(this).apply {
+        background = rounded(withAlpha(accentColor(), 46), 14)
+        addView(icon(R.drawable.ic_stat_cosmistream, 32, accentColor()), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+    }
+
+    /** The release notes laid out: a heading per version, its summary, section headings and bullets. */
+    private fun releaseNotesView(notes: String): View {
+        val col = vbox()
+        // Cosmic latte on dark themes; a light theme keeps its own dark text.
+        val ink = if (isLight(surfaceColor())) textColor() else Color.parseColor("#FFF8E7")
+        fun note(value: String, sizeSp: Float, color: Int, face: Typeface) = text("", sizeSp, color, face).apply {
+            text = value // as published, not translated
+            setLineSpacing(0f, 1.15f)
+        }
+        ReleaseNotes.lines(notes).forEachIndexed { i, line ->
+            val (view, gap) = when (line.kind) {
+                ReleaseNotes.Kind.VERSION -> note(line.text, 19f, ink, tfBold) to 24
+                ReleaseNotes.Kind.SUMMARY -> note(line.text, 13f, mutedColor(), tfRegular) to 3
+                ReleaseNotes.Kind.SECTION -> note(line.text, 14f, accentColor(), tfBold) to 16
+                ReleaseNotes.Kind.BULLET -> hbox().apply {
+                    gravity = Gravity.TOP
+                    addView(View(context).apply { background = rounded(accentColor(), 999) },
+                        lp(dp(5), dp(5)) { topMargin = dp(7); marginStart = dp(3); marginEnd = dp(10) })
+                    addView(note(line.text, 13.5f, ink, tfRegular), lp(0, WRAP) { weight = 1f })
+                } to 7
+                ReleaseNotes.Kind.TEXT -> note(line.text, 13.5f, ink, tfRegular) to 8
+            }
+            col.addView(view, lp(MATCH, WRAP) { if (i > 0) topMargin = dp(gap) })
+        }
+        return col
+    }
+
     /** What's new since the installed version, with Later / Update; without notes the update starts right away. */
     private fun showWhatsNew(version: String, apkUrl: String) {
         if (latestNotes.isBlank()) {
@@ -25090,15 +25123,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
             setPadding(dp(22), dp(20), dp(22), dp(18))
         }
-        card.addView(text("What's new", 18f, textColor(), tfBold))
-        card.addView(text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
-            background = rounded(withAlpha(accentColor(), 36), 999)
-            setPadding(dp(10), dp(3), dp(10), dp(3))
-        }, lp(WRAP, WRAP) { topMargin = dp(6) })
+        card.addView(hbox().apply {
+            addView(appIconView(), lp(dp(48), dp(48)) { marginEnd = dp(14) })
+            addView(vbox().apply {
+                addView(this@CosmiStreamActivity.text("What's new", 18f, textColor(), tfBold))
+                addView(this@CosmiStreamActivity.text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
+                    background = rounded(withAlpha(accentColor(), 36), 999)
+                    setPadding(dp(10), dp(3), dp(10), dp(3))
+                }, lp(WRAP, WRAP) { topMargin = dp(6) })
+            }, lp(0, WRAP) { weight = 1f })
+        })
         // As tall as its text, up to 45 % of the screen. With a remote: Up from the buttons focuses it, Up / Down scroll.
         val scroll = object : android.widget.ScrollView(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec((screenH() * 0.45f).toInt(), MeasureSpec.AT_MOST))
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec((screenH() * 0.55f).toInt(), MeasureSpec.AT_MOST))
         }.apply {
             background = rounded(withAlpha(textColor(), 14), 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -25107,10 +25145,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 else rounded(withAlpha(textColor(), 14), 14)
             }
         }
-        scroll.addView(text("", 13.5f, textColor(), tfRegular).apply {
-            text = latestNotes
-            setLineSpacing(0f, 1.15f)
-        })
+        scroll.addView(releaseNotesView(latestNotes))
         card.addView(scroll, lp(MATCH, WRAP) { topMargin = dp(14); bottomMargin = dp(16) })
         val dialog = android.app.Dialog(this).apply {
             requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -25146,11 +25181,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(22), dp(22), dp(22), dp(20))
         }
         val head = hbox()
-        val badgeIcon = FrameLayout(this).apply {
-            background = rounded(withAlpha(accentColor(), 46), 14)
-            addView(icon(R.drawable.ic_download, 22, accentColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        }
-        head.addView(badgeIcon, lp(dp(44), dp(44)) { marginEnd = dp(14) })
+        head.addView(appIconView(), lp(dp(48), dp(48)) { marginEnd = dp(14) })
         val headCol = vbox()
         val heading = text("Updating CosmiStream", 18f, textColor(), tfBold)
         val verPill = text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {

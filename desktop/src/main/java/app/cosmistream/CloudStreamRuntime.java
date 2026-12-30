@@ -134,8 +134,9 @@ final class CloudStreamRuntime {
 
   /**
    * {@code cosmistream --plugin-sandbox-test}: starts the plugin worker in the sandbox and checks from inside that the
-   * runtime loads, HTTPS works, and neither a file next to its folders nor the home folder can be read. Uses a
-   * temporary config folder. Returns the exit code: 0 only when plugins are isolated and still work.
+   * runtime loads, HTTPS works, and neither a file next to its folders nor the home folder can be read. With CosmiStream's
+   * own Java inside the home folder (an unpacked portable build), the sandbox shows the empty folders that lead to
+   * it: then everything else in the home folder must be hidden. Uses a temporary config folder. Returns the exit code: 0 only when plugins are isolated and still work.
    */
   static int sandboxTest() {
     Path dir = null;
@@ -145,17 +146,29 @@ final class CloudStreamRuntime {
       Path secret = Files.writeString(dir.resolve("secret"), "must stay unreadable");
       PluginSandbox.configure(dir, System.err::println);
       if (!(engine(dir) instanceof SandboxedCloudStreamEngine worker)) throw new IOException("plugins run inside the app");
-      Map<String, Object> r = worker.selftest("https://codefloe.com/",
-          List.of(secret.toString(), System.getProperty("user.home")));
+      Path home = Path.of(System.getProperty("user.home")).toAbsolutePath().normalize();
+      Path java = Path.of(System.getProperty("java.home", "/usr")).toAbsolutePath().normalize();
+      boolean javaInHome = java.startsWith(home) && !java.equals(home);
+      List<String> paths = new ArrayList<>(List.of(secret.toString(), home.toString()));
+      if (javaInHome) {
+        Path toJava = home.resolve(java.getName(home.getNameCount()));
+        try (var entries = Files.list(home)) {
+          entries.filter(p -> !p.equals(toJava)).sorted().limit(8).forEach(p -> paths.add(p.toString()));
+        }
+      }
+      Map<String, Object> r = worker.selftest("https://codefloe.com/", paths);
       System.out.println("sandbox: " + PluginSandbox.status() + " (" + PluginSandbox.describe() + ")");
       System.out.println("runtime: " + Json.str(r, "runtime"));
       System.out.println("https:   " + Json.str(r, "http"));
       Map<String, Object> reads = Json.obj(r.get("reads"));
-      boolean denied = reads != null && reads.size() == 2;
+      boolean denied = reads != null && reads.size() == paths.size();
       if (reads != null) {
         for (Map.Entry<String, Object> e : reads.entrySet()) {
-          System.out.println("read " + e.getKey() + ": " + e.getValue());
-          denied &= String.valueOf(e.getValue()).startsWith("denied");
+          String result = String.valueOf(e.getValue());
+          // Only the folder that leads to CosmiStream's Java may show in the home folder, nothing beside it.
+          boolean pathToJava = javaInHome && e.getKey().equals(home.toString()) && result.equals("READABLE directory (1 entries)");
+          System.out.println("read " + e.getKey() + ": " + (pathToJava ? "only the folder with CosmiStream's Java" : result));
+          denied &= pathToJava || result.startsWith("denied");
         }
       }
       ok = PluginSandbox.isolated() && denied && String.valueOf(r.get("runtime")).startsWith("loaded")

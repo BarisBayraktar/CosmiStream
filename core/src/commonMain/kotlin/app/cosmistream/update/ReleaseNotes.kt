@@ -3,7 +3,7 @@ package app.cosmistream.update
 /** "What's new" for the update dialog, from the release notes on the releases page. */
 object ReleaseNotes {
     private const val MAX_LINES = 200
-    private val TRAILER = Regex("^(Co-Authored-By|Signed-off-by):.*")
+    private val TRAILER = Regex("^(Co-Authored-By|Signed-off-by):.*|^\\[skip [a-z ]+]\\s*$")
     private val HEADING = Regex("^#{1,6}\\s*")
     private val BULLET = Regex("^(\\s*)[-*+]\\s+")
     private val LINK = Regex("\\[([^\\]]+)]\\([^)]+\\)")
@@ -21,6 +21,32 @@ object ReleaseNotes {
         }
         val lines = parts.joinToString("\n\n").lines()
         return if (lines.size <= MAX_LINES) lines.joinToString("\n") else lines.take(MAX_LINES).joinToString("\n") + "\n…"
+    }
+
+    enum class Kind { VERSION, SUMMARY, SECTION, BULLET, TEXT }
+
+    data class Line(val kind: Kind, val text: String)
+
+    private val VERSION = Regex("^(\\d+(?:\\.\\d+)+)(?::\\s*(.*))?$")
+
+    /** [since]'s text by what each line is, for laying it out. (Desktop: CosmiStream.noteLines.) */
+    fun lines(notes: String): List<Line> {
+        val all = notes.lines().map { it.trim() }
+        val out = ArrayList<Line>()
+        all.forEachIndexed { i, l ->
+            val version = VERSION.find(l)
+            when {
+                l.isEmpty() -> Unit
+                version != null -> {
+                    out += Line(Kind.VERSION, version.groupValues[1])
+                    version.groupValues[2].takeIf { it.isNotBlank() }?.let { out += Line(Kind.SUMMARY, it) }
+                }
+                l.startsWith("•") -> out += Line(Kind.BULLET, l.drop(1).trim())
+                l.length <= 40 && all.getOrNull(i + 1)?.startsWith("•") == true -> out += Line(Kind.SECTION, l)
+                else -> out += Line(Kind.TEXT, l)
+            }
+        }
+        return out
     }
 
     /** Markdown markers and commit trailers dropped, bullets as "•", lines wrapped by hand joined again. */

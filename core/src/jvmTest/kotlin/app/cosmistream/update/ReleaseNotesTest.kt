@@ -23,4 +23,19 @@ class ReleaseNotesTest {
         assertEquals("", ReleaseNotes.since("0.7.3", releases))
         assertEquals("", ReleaseNotes.since("0.7.2", listOf("v0.7.3" to " ")))
     }
+
+    @Test
+    fun ciSwitchesAreDropped() {
+        assertEquals("0.7.4: x\n\n• One", ReleaseNotes.since("0.7.3", listOf("v0.7.4" to "Release 0.7.4: x\n\n- One\n\n[skip macos]")))
+    }
+
+    @Test
+    fun linesByKind() {
+        val notes = "0.7.4: Marketplace and more\n\nDesktop\n• New: a tab\n• Fixed\n\nThanks for testing.\n\n0.7.3\n\n• One"
+        assertEquals(
+            listOf("VERSION 0.7.4", "SUMMARY Marketplace and more", "SECTION Desktop", "BULLET New: a tab", "BULLET Fixed",
+                "TEXT Thanks for testing.", "VERSION 0.7.3", "BULLET One"),
+            ReleaseNotes.lines(notes).map { "${it.kind} ${it.text}" }
+        )
+    }
 }
