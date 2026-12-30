@@ -1,3 +1,7 @@
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -27,7 +31,8 @@ android {
         versionCode = baseVersionCode * 10
         versionName = "0.7.3"
         // packaging/android-plugin-vm-test.sh: plugin isolation, checked in an emulator.
-        testInstrumentationRunner = "app.cosmistream.android.cs.CsVmTest"
+        // packaging/android-kodi-vm-test.sh passes its own.
+        testInstrumentationRunner = providers.gradleProperty("vmRunner").orNull ?: "app.cosmistream.android.cs.CsVmTest"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -111,7 +116,8 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "proguard-kodi.pro"
             )
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
@@ -211,6 +217,8 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    // Calls into CPython in the isolated Kodi add-on process (no JNI code of our own, so no NDK).
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
 
     // JVM unit tests for the pure notification logic (real org.json instead of android.jar's stubs).
     testImplementation("junit:junit:4.13.2")
@@ -239,3 +247,94 @@ val extractMpvLibcxx = tasks.register<Copy>("extractMpvLibcxx") {
 android { sourceSets["main"].jniLibs.srcDir(mpvLibcxxDir) }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") || it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
     .configureEach { dependsOn(extractMpvLibcxx) }
+
+// Python for the isolated Kodi add-on process (KodiPluginService). That process can open none of the app's files, so
+// it loads CPython from the APK's native libraries: libraries and compiled modules are unpacked from
+// youtubedl-android's libpython.zip.so under lib*.so names, and the standard library is one stored (uncompressed,
+// so that nothing is needed to read it) zip that Python imports straight from there.
+abstract class ExtractKodiPython : DefaultTask() {
+    @get:InputFiles abstract val jni: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun extract() {
+        val out = output.get().asFile
+        out.deleteRecursively()
+        val archives = jni.asFileTree.matching { include("**/libpython.zip.so") }.files
+        check(archives.isNotEmpty()) { "libpython.zip.so not found in youtubedl-android" }
+        for (archive in archives) unpack(archive, out.resolve(archive.parentFile.name).apply { mkdirs() })
+    }
+
+    private fun unpack(archive: File, dir: File) = ZipFile(archive).use { zip ->
+        fun read(path: String): ByteArray {
+            val entry = zip.getEntry(path) ?: error("$path missing from ${archive.name}")
+            return zip.getInputStream(entry).use { it.readBytes() }
+        }
+        // For the .so files only: a symbolic link is an entry whose text is its target.
+        fun library(name: String): ByteArray {
+            var path = name
+            repeat(5) {
+                val data = read(path)
+                if (data.size > 4 && data[1] == 'E'.code.toByte() && data[2] == 'L'.code.toByte()) return data
+                path = path.substringBeforeLast('/') + "/" + String(data)
+            }
+            error("$name: too many links")
+        }
+        fun copy(from: String, to: String) = dir.resolve(to).writeBytes(library(from))
+        for ((from, to) in LIBRARIES) copy("usr/lib/$from", to)
+        dir.resolve("libkpy_cacert.so").writeBytes(read("usr/etc/tls/cert.pem"))
+        val stdlib = sortedMapOf<String, ByteArray>()
+        val prefix = "usr/lib/python3.12/"
+        for (entry in zip.entries()) {
+            val name = entry.name
+            if (entry.isDirectory || !name.startsWith(prefix)) continue
+            val rel = name.removePrefix(prefix)
+            val file = rel.substringAfterLast('/')
+            val top = rel.removePrefix("site-packages/").substringBefore('/')
+            if (rel.startsWith("lib-dynload/")) {
+                val module = file.substringBefore('.')
+                if (SKIP_MODULES.none { module.startsWith(it) }) copy(name, "libkpym_$module.so")
+            } else if (rel.startsWith("site-packages/Cryptodome/") && file.endsWith(".so")) {
+                copy(name, "libkpyc_" + rel.removePrefix("site-packages/").substringBeforeLast('/').replace('/', '-') + "-" + file)
+            } else if (file.endsWith(".py") && top !in SKIP_PACKAGES && "/test/" !in "/$rel" && "/tests/" !in "/$rel" &&
+                (!rel.startsWith("site-packages/") || top == "Cryptodome" || top == "mutagen")) {
+                stdlib[rel] = read(name)
+            }
+        }
+        ZipOutputStream(dir.resolve("libkpy_stdlib.so").outputStream()).use { z ->
+            for ((name, data) in stdlib) {
+                val entry = ZipEntry(name)
+                entry.method = ZipEntry.STORED
+                entry.size = data.size.toLong()
+                entry.crc = CRC32().apply { update(data) }.value
+                entry.time = 0 // reproducible builds
+                z.putNextEntry(entry)
+                z.write(data)
+            }
+        }
+    }
+
+    private companion object {
+        val LIBRARIES = mapOf(
+            "libpython3.12.so.1.0" to "libkpy_python.so", "libandroid-support.so" to "libkpy_support.so",
+            "libz.so.1" to "libkpy_z.so", "libcrypto.so.3" to "libkpy_crypto.so", "libssl.so.3" to "libkpy_ssl.so",
+            "libsqlite3.so" to "libsqlite3.so", "libbz2.so.1.0" to "libkpy_bz2.so", "liblzma.so.5" to "libkpy_lzma.so",
+            "libffi.so" to "libkpy_ffi.so", "libexpat.so.1" to "libkpy_expat.so"
+        )
+        val SKIP_MODULES = listOf("_test", "_xx", "xx", "_ctypes_test", "_curses", "_dbm", "_gdbm", "readline", "ossaudiodev", "syslog", "_crypt", "_multiprocessing", "_posixshmem")
+        val SKIP_PACKAGES = setOf("idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "curses")
+    }
+}
+
+val extractKodiPython = tasks.register<ExtractKodiPython>("extractKodiPython") {
+    jni.from(configurations.named("mobileReleaseRuntimeClasspath").map { cfg ->
+        cfg.incoming.artifactView {
+            attributes.attribute(Attribute.of("artifactType", String::class.java), "android-jni")
+            componentFilter { it is ModuleComponentIdentifier && it.group == "io.github.junkfood02.youtubedl-android" && it.module == "library" }
+        }.files
+    })
+    output.set(layout.buildDirectory.dir("generated/kodi-python"))
+}
+android { sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/kodi-python")) }
+tasks.matching { it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("NativeLibs")) }
+    .configureEach { dependsOn(extractKodiPython) }

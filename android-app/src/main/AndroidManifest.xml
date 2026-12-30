@@ -256,6 +256,24 @@
             android:exported="false"
             android:isolatedProcess="true"
             android:process=":csplugins" />
+
+        <!-- Kodi add-ons run here: no permissions, no network, none of the app's files (KodiPluginService).
+             Three of them, so one can serve an add-on's local stream while others browse. -->
+        <service
+            android:name=".cs.KodiPluginService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":kodi0" />
+        <service
+            android:name=".cs.KodiPluginService1"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":kodi1" />
+        <service
+            android:name=".cs.KodiPluginService2"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":kodi2" />
         <!-- YouTube (NewPipeExtractor + embedded mpv): search, channels, subscriptions, player. -->
         <activity
             android:name=".YouTubeActivity"

@@ -1,6 +1,8 @@
 package app.cosmistream.android
 
 import android.content.Context
+import app.cosmistream.android.cs.KodiProtocol
+import app.cosmistream.android.cs.KodiSandbox
 import com.yausername.youtubedl_android.YoutubeDL
 import org.json.JSONArray
 import org.json.JSONObject
@@ -140,6 +142,7 @@ internal object KodiRuntime {
     fun stopActiveProxy() {
         activeProxy?.let { kill(it) }
         activeProxy = null
+        replaceSandboxProxy(null)
     }
 
     @Synchronized
@@ -333,8 +336,41 @@ internal object KodiRuntime {
                 depsResolved.remove(addon.id.lowercase(Locale.ROOT))
             }
         }
+        adoptModules(ctx)
         return@synchronized addonDir
     }
+
+    /**
+     * Add-ons used to get the app's files folder as their home. Moves what is certainly this add-on's (named after
+     * its full id) into its own home, once; everything else stays where it is and no other add-on sees it.
+     */
+    internal fun migrateHome(oldHome: File, newHome: File, addonId: String, otherIds: Collection<String>) {
+        val marker = File(newHome, ".cosmi-migrated")
+        if (marker.exists()) return
+        newHome.mkdirs()
+        // Ids without this shape could name the app's own folders.
+        if (listOf("plugin.", "script.", "service.", "repository.").any { addonId.startsWith(it) }) {
+            fun isNamedFor(name: String, id: String) =
+                name == id || (name.startsWith(id) && name[id.length] in "._-")
+            val longer = otherIds.filter { it != addonId && it.startsWith(addonId) }
+            for (sub in listOf("", ".cache", ".config", ".local/share", ".kodi/userdata/addon_data")) {
+                val from = if (sub.isEmpty()) oldHome else KodiProtocol.confine(oldHome, sub) ?: continue
+                for (f in from.listFiles().orEmpty()) {
+                    val name = f.name.removePrefix(".")
+                    if (!isNamedFor(name, addonId) || longer.any { isNamedFor(name, it) }) continue
+                    if (Files.isSymbolicLink(f.toPath())) continue
+                    val to = File(newHome, if (sub.isEmpty()) f.name else "$sub/${f.name}")
+                    if (to.exists()) continue
+                    to.parentFile?.mkdirs()
+                    runCatching { Files.move(f.toPath(), to.toPath()) }
+                }
+            }
+        }
+        marker.writeText("")
+    }
+
+    /** "unknown", "isolated" or "unavailable: …": whether add-ons run in their own process on this device. */
+    fun isolationState(): String = KodiSandbox.state
 
     /** Executes a Kodi Python plugin URL using Android's bundled Python 3 (`youtubedl-android`). */
     fun runPlugin(
@@ -361,6 +397,16 @@ internal object KodiRuntime {
             val entryPoint = findEntryPoint(addonDir)
                 ?: return errorResult("No Python entry script found in $addonId/addon.xml.")
 
+            val home = File(runtimeRoot(app), "home/$addonId").apply { mkdirs() }
+            runCatching {
+                migrateHome(app.filesDir, home, addonId, addonsDir(app).list().orEmpty().toList())
+            }
+
+            // Decided per device, never per add-on or run: add-on code can't choose to run outside the sandbox.
+            if (KodiSandbox.available(app)) {
+                return runIsolated(app, addonDir, entryPoint, pluginUrl, searchQuery, selectIndex)
+            }
+
             // Ensure bundled Python 3 runtime from youtubedl-android is unpacked & ready
             val pyBase = File(app.noBackupFilesDir, "youtubedl-android/packages/python")
             val pythonBin = File(app.applicationInfo.nativeLibraryDir, "libpython.so")
@@ -369,8 +415,7 @@ internal object KodiRuntime {
                 return errorResult(initErr)
             }
 
-            // The add-on's own home and scratch space, so "~" and temporary files don't land among the app's files.
-            val home = File(runtimeRoot(app), "home/$addonId").apply { mkdirs() }
+            // The add-on's own home (above) and scratch space, so "~" and temporary files don't land among the app's files.
             val tmpDir = File(app.cacheDir, "kodi-tmp/$addonId").apply { mkdirs() }
             val outFile = File.createTempFile("cosmi-kodi-", ".json", tmpDir)
             try {
@@ -465,6 +510,81 @@ internal object KodiRuntime {
             val rawMsg = ex.message ?: ex.javaClass.simpleName
             errorResult(summarizePythonError(rawMsg), rawMsg)
         }
+    }
+
+    private var sandboxProxy: KodiSandbox.Session? = null
+
+    /** [runPlugin] in the isolated process: the add-on sees copies of its own files and modules, under /kodi. */
+    private fun runIsolated(
+        app: Context,
+        addonDir: File,
+        entryPoint: String,
+        pluginUrl: String?,
+        searchQuery: String?,
+        selectIndex: Int?
+    ): RunResult {
+        val addonId = addonDir.name
+        val root = runtimeRoot(app).canonicalFile
+        val modules = pathModules(app, addonDir).map { File(it).canonicalFile.relativeTo(root).invariantSeparatorsPath }
+        val moduleIds = modules.map { it.split('/')[1] }
+        // Settings of the modules the add-on declares are shared with it, as in Kodi.
+        val declared = modulePaths(addonsDir(app), addonDir).map { File(it).canonicalFile.relativeTo(root).invariantSeparatorsPath.split('/')[1] }
+        val writable = listOf("home/$addonId") + (listOf(addonId) + declared).distinct().map { "userdata/addon_data/$it" }
+        writable.forEach { File(root, it).mkdirs() }
+        val dirs = listOf("shim", "addons/$addonId") + moduleIds.distinct().map { "addons/$it" } + writable
+
+        val env = JSONObject()
+            .put("COSMI_ADDON_ID", addonId)
+            .put("COSMI_ADDON_DIR", "/kodi/addons/$addonId")
+            .put("COSMI_ENTRY_SCRIPT", "/kodi/addons/$addonId/$entryPoint")
+            .put("COSMI_RUNTIME_DIR", "/kodi")
+            .put("COSMI_PLUGIN_URL", if (pluginUrl.isNullOrBlank()) "plugin://$addonId/" else pluginUrl)
+            .put("COSMI_RESULTS_FILE", "/kodi/temp/results.json")
+            .put("HOME", "/kodi/home/$addonId")
+            .put("TMPDIR", "/kodi/temp")
+        searchQuery?.let { env.put("COSMI_SEARCH_QUERY", it) }
+        selectIndex?.let { env.put("COSMI_SELECT_INDEX", it.toString()) }
+        val meta = JSONObject()
+            .put("env", env)
+            .put("path", JSONArray(listOf("/kodi/shim", "/kodi/addons/$addonId") + modules.map { "/kodi/$it" }))
+            .put("cwd", "/kodi/addons/$addonId")
+            .put("runner", "/kodi/shim/_cosmi_runner.py")
+
+        // Paths the add-on reports (its icons, local files of its own) are copies of these.
+        fun parsed(json: String, log: String) =
+            parseRunResult(json.replace(Regex("\"/kodi/(?![^\"]*\\.\\.)"), Regex.escapeReplacement("\"${root.path}/")), log)
+        fun proxy(s: KodiSandbox.Session) =
+            s.results?.let { parsed(it, "") }?.resolved?.let { isLocalProxyUrl(it.url) } == true
+
+        var session: KodiSandbox.Session? = KodiSandbox.open(app, meta, root, dirs, writable)
+        try {
+            val s = session!!
+            s.await(RUN_TIMEOUT_SEC * 1000L) { proxy(it) }
+            val json = s.results
+            if (json != null && proxy(s)) {
+                val result = parsed(json, s.log)
+                replaceSandboxProxy(s)
+                session = null // stays up to serve the stream
+                return result
+            }
+            if (!s.done) return errorResult("Kodi add-on timed out after ${RUN_TIMEOUT_SEC}s.", s.log)
+            if (json == null) {
+                val why = s.log.ifEmpty { s.error.orEmpty() }
+                val msg = if (why.isEmpty()) "Add-on exited without returning any items." else summarizePythonError(why)
+                return errorResult(msg, why)
+            }
+            return parsed(json, s.log)
+        } finally {
+            session?.close()
+        }
+    }
+
+    @Synchronized
+    private fun replaceSandboxProxy(session: KodiSandbox.Session?) {
+        val old = sandboxProxy
+        sandboxProxy = session
+        // Closing waits for the process to end, and this is also called from the main thread.
+        if (old != null) Thread { old.close() }.start()
     }
 
     /** The results file is written by add-on code: never read more than [MAX_RESULTS_BYTES] of it. */
@@ -764,10 +884,10 @@ internal object KodiRuntime {
         val bytes = fetchBytes(zipUrl, 48 * 1024 * 1024, "application/zip, application/octet-stream, */*")
         val imported = KodiZipAddons.importZip(ctx) { ByteArrayInputStream(bytes) }
         // Remember where it came from so backups can re-download add-ons too big to embed.
-        val withSource = imported.copy(sourceUrl = zipUrl)
-        val all = KodiZipAddons.loadInstalled(ctx).map { if (it.id.equals(imported.id, ignoreCase = true)) it.copy(sourceUrl = zipUrl) else it }
-        KodiZipAddons.saveInstalled(ctx, all)
-        return withSource
+        KodiZipAddons.update(ctx) { list ->
+            list.map { if (it.id.equals(imported.id, ignoreCase = true)) it.copy(sourceUrl = zipUrl) else it }
+        }
+        return imported.copy(sourceUrl = zipUrl)
     }
 
     private fun extractZipToRuntime(ctx: Context, zipFile: File, addonId: String): File = synchronized(extractLock) {
@@ -874,6 +994,7 @@ internal object KodiRuntime {
     fun removeExtracted(ctx: Context, addonId: String) = synchronized(extractLock) {
         if (KodiZipAddons.isValidAddonId(addonId)) {
             runCatching { deleteTree(File(addonsDir(ctx), addonId)) }
+            origins(ctx).edit().remove(addonId).apply()
             forget(addonId)
         }
     }
@@ -942,6 +1063,7 @@ internal object KodiRuntime {
                     try {
                         tmp.writeBytes(bytes)
                         val depDir = extractZipToRuntime(ctx, tmp, depId)
+                        origins(ctx).edit().putString(depId, originOf(found.zipUrl)).apply()
                         if (!resolveDependencies(ctx, depDir, repoCatalog, visited, onStatus)) complete = false
                     } finally {
                         tmp.delete()
@@ -991,18 +1113,94 @@ internal object KodiRuntime {
     }
 
     private fun buildPythonPath(ctx: Context, addonDir: File): List<String> =
-        listOf(shimDir(ctx).absolutePath, addonDir.absolutePath) + modulePaths(addonsDir(ctx), addonDir)
+        listOf(shimDir(ctx).absolutePath, addonDir.absolutePath) + pathModules(ctx, addonDir)
 
-    /** Library folders of the modules [addonDir] declares, directly or through them (not of every installed one). */
-    internal fun modulePaths(addons: File, addonDir: File): List<String> {
+    private fun pathModules(ctx: Context, addonDir: File): List<String> {
+        val origins = moduleOrigins(ctx)
+        return modulePaths(addonsDir(ctx), addonDir, origins, origins[addonDir.name].orEmpty())
+    }
+
+    private fun origins(ctx: Context) = ctx.applicationContext.getSharedPreferences("cosmistream_kodi_origins", Context.MODE_PRIVATE)
+
+    /** Where each unpacked add-on came from: [OFFICIAL], a third-party repository's folder, or "" (unknown). */
+    private fun moduleOrigins(ctx: Context): Map<String, String> {
+        val out = HashMap<String, String>()
+        origins(ctx).all.forEach { (id, origin) -> if (origin is String) out[id] = origin }
+        // Installed as an add-on of its own: its ZIP's address says where its code is from.
+        KodiZipAddons.loadInstalled(ctx).forEach { out[it.id] = originOf(it.sourceUrl) }
+        return out
+    }
+
+    internal const val OFFICIAL = "official"
+
+    internal fun originOf(zipUrl: String): String = when {
+        zipUrl.isBlank() -> ""
+        zipUrl.startsWith(AddonMarketplace.KODI_MIRROR_BASE) && ".." !in zipUrl -> OFFICIAL
+        else -> zipUrl.substringBeforeLast('/').substringBeforeLast('/') // <datadir>/<id>/<id>-<version>.zip
+    }
+
+    /**
+     * Modules installed before origins were recorded: where the official catalog has that very version, its copy
+     * replaces the unpacked one and counts as official. Once per process; others stay for add-ons that declare them.
+     */
+    private fun adoptModules(ctx: Context) {
+        if (adopted) return
+        val known = moduleOrigins(ctx)
+        val unknown = addonsDir(ctx).listFiles().orEmpty()
+            .filter { it.name.startsWith("script.module.") && it.name !in known }
+            .associate { it.name to versionOf(it) }
+        if (unknown.isNotEmpty()) {
+            val official = loadOfficialKodiDeps() ?: return
+            for (dep in sameVersions(unknown, official)) {
+                runCatching {
+                    val tmp = File.createTempFile("cosmi-kodi-dep-", ".zip", ctx.cacheDir)
+                    try {
+                        tmp.writeBytes(fetchBytes(dep.zipUrl, 24 * 1024 * 1024, "application/zip, */*"))
+                        extractZipToRuntime(ctx, tmp, dep.id)
+                        origins(ctx).edit().putString(dep.id, OFFICIAL).apply()
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+            }
+        }
+        adopted = true
+    }
+
+    @Volatile private var adopted = false
+
+    private fun versionOf(addonDir: File): String =
+        runCatching { KodiZipAddons.parseAddonXml(File(addonDir, "addon.xml").readText()).version }.getOrDefault("")
+
+    internal fun sameVersions(installed: Map<String, String>, official: List<RepoAddon>): List<RepoAddon> =
+        official.filter { it.zipUrl.isNotBlank() && it.version.isNotBlank() && installed[it.id] == it.version }
+
+    /**
+     * Library folders of the modules [addonDir] may import: first those it declares, directly or through them. After
+     * them, so that add-ons relying on a module they don't declare keep working, the installed ones from the official
+     * catalog and from the add-on's own repository; another third party's code is only there for who declares it.
+     */
+    internal fun modulePaths(
+        addons: File,
+        addonDir: File,
+        origins: Map<String, String> = emptyMap(),
+        ownOrigin: String = ""
+    ): List<String> {
         val paths = LinkedHashSet<String>()
         val seen = HashSet<String>()
         val todo = ArrayDeque<File>().apply { add(addonDir) }
-        while (todo.isNotEmpty()) {
+        val others = origins.filter { (_, o) -> o == OFFICIAL || (o.isNotEmpty() && o == ownOrigin) }.keys.sorted()
+        var declared = true
+        while (todo.isNotEmpty() || declared) {
+            if (todo.isEmpty()) { // everything declared is in: now the rest
+                declared = false
+                others.filter { KodiZipAddons.isValidAddonId(it) && seen.add(it) }.forEach { todo.add(File(addons, it)) }
+                continue
+            }
             val dir = todo.removeFirst()
             val xml = runCatching { File(dir, "addon.xml").readText(Charsets.UTF_8) }.getOrNull() ?: continue
             for (dep in parseRequires(xml)) {
-                if (KodiZipAddons.isValidAddonId(dep) && seen.add(dep)) todo.add(File(addons, dep))
+                if (declared && KodiZipAddons.isValidAddonId(dep) && seen.add(dep)) todo.add(File(addons, dep))
             }
             if (dir == addonDir) continue
             for (em in EXT_TAG_RE.findAll(xml)) {

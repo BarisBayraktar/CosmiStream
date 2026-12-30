@@ -427,7 +427,8 @@ object BackupManager {
             }
             // Restore Kodi add-ons & repositories (including embedded ZIP payloads when present)
             root.optJSONArray("kodiAddons")?.let { arr ->
-                val existing = KodiZipAddons.loadInstalled(context).toMutableList()
+                val known = KodiZipAddons.loadInstalled(context)
+                val restored = ArrayList<KodiZipAddon>()
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val id = o.optString("id").trim()
@@ -440,16 +441,15 @@ object BackupManager {
                             val parsed = KodiZipAddons.parseZipStream(java.io.ByteArrayInputStream(zipBytes))
                             if (parsed.id.lowercase(Locale.ROOT) in allowedKodiZipIds) {
                                 val imported = KodiZipAddons.importZip(context) { java.io.ByteArrayInputStream(zipBytes) }
-                                existing.removeAll { it.id.equals(imported.id, ignoreCase = true) }
-                                existing += imported.copy(enabled = o.optBoolean("enabled", true))
+                                restored += imported.copy(enabled = o.optBoolean("enabled", true))
                             }
                         }
-                    } else if (existing.none { it.id.equals(id, ignoreCase = true) }) {
+                    } else if ((known + restored).none { it.id.equals(id, ignoreCase = true) }) {
                         val provides = ArrayList<String>()
                         o.optJSONArray("provides")?.let { pa ->
                             for (j in 0 until pa.length()) pa.optString(j).takeIf { it.isNotBlank() }?.let { provides += it }
                         }
-                        existing += KodiZipAddon(
+                        restored += KodiZipAddon(
                             id = id,
                             name = o.optString("name", id).ifBlank { id },
                             version = o.optString("version", ""),
@@ -463,7 +463,11 @@ object BackupManager {
                         )
                     }
                 }
-                KodiZipAddons.saveInstalled(context, existing)
+                // Merged into the list as it is now: add-ons added or removed meanwhile stay that way.
+                KodiZipAddons.update(context) { now ->
+                    val ids = restored.map { it.id.lowercase(Locale.ROOT) }.toSet()
+                    now.filterNot { it.id.lowercase(Locale.ROOT) in ids } + restored
+                }
             }
             runCatching { restoreAvatars(context, root) }
         }

@@ -187,4 +187,82 @@ class KodiRuntimeTest {
         process(14, 1, "COSMI_RUN=abc\u0000") // ourselves
         assertEquals(listOf(10, 11, 12), KodiRuntime.runProcesses(proc, "abc", 14).sorted())
     }
+
+    @Test
+    fun undeclaredOfficialAndOwnRepositoryModulesFollowTheDeclaredOnes() {
+        val addons = tmp.newFolder()
+        fun addon(id: String, vararg imports: String): File {
+            val dir = File(addons, id).apply { File(this, "lib").mkdirs() }
+            File(dir, "addon.xml").writeText("<addon id=\"$id\"><requires>" +
+                imports.joinToString("") { "<import addon=\"$it\"/>" } + "</requires>" +
+                "<extension point=\"xbmc.python.module\" library=\"lib\" /></addon>")
+            return dir
+        }
+        for (id in listOf("script.module.declared", "script.module.official", "script.module.mine", "script.module.theirs",
+            "script.module.unknown", "script.module.a-official")) addon(id)
+        val plugin = File(addons, "plugin.video.p").apply { mkdirs() }
+        File(plugin, "addon.xml").writeText("<addon id=\"plugin.video.p\"><requires><import addon=\"script.module.declared\"/></requires></addon>")
+        val mine = KodiRuntime.originOf("https://repo.example/zips/plugin.video.p/plugin.video.p-1.zip")
+        val origins = mapOf(
+            "script.module.official" to KodiRuntime.OFFICIAL, "script.module.a-official" to KodiRuntime.OFFICIAL,
+            "script.module.mine" to mine, "script.module.theirs" to "https://other.example/zips",
+            "script.module.unknown" to "", "script.module.gone" to KodiRuntime.OFFICIAL, "plugin.video.p" to mine
+        )
+        assertEquals(listOf("declared", "a-official", "mine", "official").map { "script.module.$it" },
+            KodiRuntime.modulePaths(addons, plugin, origins, mine).map { File(it).parentFile!!.name })
+        // An uploaded add-on (no origin) gets nobody's third-party code.
+        assertEquals(3, KodiRuntime.modulePaths(addons, plugin, origins, "").size)
+        assertEquals("https://repo.example/zips", mine)
+        assertEquals(KodiRuntime.OFFICIAL,
+            KodiRuntime.originOf(AddonMarketplace.KODI_MIRROR_BASE + "script.module.six/script.module.six-1.zip"))
+        assertEquals("", KodiRuntime.originOf(""))
+    }
+
+    @Test
+    fun modulesFromBeforeAreOnlyAdoptedAtTheSameVersion() {
+        fun mod(id: String, version: String) = KodiRuntime.RepoAddon(id, id, version, "", "", "", "https://x/$id.zip",
+            emptyList(), emptyList(), false)
+        val official = listOf(mod("script.module.a", "2"), mod("script.module.b", "3"))
+        assertEquals(listOf("script.module.a"),
+            KodiRuntime.sameVersions(mapOf("script.module.a" to "2", "script.module.b" to "1", "script.module.c" to "1"), official)
+                .map { it.id })
+    }
+
+    @Test
+    fun theOldHomeGivesOnlyWhatIsNamedAfterTheAddon() {
+        val old = tmp.newFolder()
+        val home = File(tmp.newFolder(), "home")
+        fun put(path: String) = File(old, path).apply { parentFile!!.mkdirs(); writeText(path) }
+        val mine = listOf(".plugin.video.x", "plugin.video.x.cookies", ".cache/plugin.video.x/db",
+            ".kodi/userdata/addon_data/plugin.video.x/s.xml")
+        val others = listOf("plugin.video.x2", "plugin.video.x.hd.cookies", "cookies.txt", ".cache/other", "kodi-addons/plugin.video.x.zip",
+            "shared_prefs.xml")
+        (mine + others).forEach { put(it) }
+        KodiRuntime.migrateHome(old, home, "plugin.video.x", listOf("plugin.video.x", "plugin.video.x.hd"))
+        mine.forEach { assertTrue(it, File(home, it).isFile && !File(old, it).exists()) }
+        others.forEach { assertTrue(it, File(old, it).isFile && !File(home, it).exists()) }
+        // Once only.
+        put("plugin.video.x.later")
+        KodiRuntime.migrateHome(old, home, "plugin.video.x", emptyList())
+        assertTrue(File(old, "plugin.video.x.later").isFile)
+        // An id that isn't an add-on's takes nothing.
+        put("profiles/p")
+        KodiRuntime.migrateHome(old, File(tmp.newFolder(), "h"), "profiles", emptyList())
+        assertTrue(File(old, "profiles/p").isFile)
+    }
+
+    @Test
+    fun removingDuringImportsLosesNothing() {
+        val store = object : KodiZipAddons.ListStore {
+            @Volatile var value: String? = null
+            override fun read(): String? = value.also { Thread.sleep(1) } // widens the read-write gap
+            override fun write(value: String) { this.value = value }
+        }
+        fun addon(i: Int) = KodiZipAddon("plugin.video.a$i", "a$i", "1", "", "", emptyList())
+        (0 until 20).forEach { KodiZipAddons.add(store, addon(it)) {} }
+        val importer = Thread { (20 until 40).forEach { KodiZipAddons.add(store, addon(it)) {} } }
+        val remover = Thread { (0 until 20).forEach { KodiZipAddons.drop(store, "plugin.video.a$it") {} } }
+        importer.start(); remover.start(); importer.join(); remover.join()
+        assertEquals((20 until 40).map { "plugin.video.a$it" }.toSet(), KodiZipAddons.parseList(store.value).map { it.id }.toSet())
+    }
 }

@@ -40,6 +40,23 @@ internal object KodiZipAddons {
     private const val MAX_ZIP_BYTES = 64L * 1024 * 1024
     private const val MAX_XML_BYTES = 2 * 1024 * 1024
 
+    /** Held over every read-change-write of the list, and over the code swap that goes with it. */
+    private val listLock = Any()
+
+    /** Where the list is kept (an interface so the locking can be tested without Android). */
+    internal interface ListStore {
+        fun read(): String?
+        fun write(value: String)
+    }
+
+    private fun store(ctx: Context): ListStore {
+        val prefs = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return object : ListStore {
+            override fun read() = prefs.getString(KEY_LIST, null)
+            override fun write(value: String) = prefs.edit().putString(KEY_LIST, value).apply()
+        }
+    }
+
     private val ADDON_TAG_RE = Regex("""<addon\s+([^>]+)>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val XML_ATTR_RE = Regex("""([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val SUMMARY_EN_RE = Regex("""<summary[^>]*lang=["']en[^"']*["'][^>]*>(.*?)</summary>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -136,24 +153,49 @@ internal object KodiZipAddons {
             val parsed = tmp.inputStream().use { parseZipStream(it) }
             val safeId = parsed.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
             val dest = File(dir, "$safeId.zip")
-            // Before the old ZIP goes: if the new code can't be unpacked, the installed version stays.
-            KodiRuntime.updateExtracted(ctx, tmp, parsed.id)
-            if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) {
-                tmp.copyTo(dest, overwrite = true)
-                tmp.delete()
-            }
             val stored = parsed.copy(zipPath = dest.absolutePath, enabled = true)
-            val all = loadInstalled(ctx).filterNot { it.id.equals(stored.id, ignoreCase = true) } + stored
-            saveInstalled(ctx, all)
+            add(store(ctx), stored) {
+                // Before the old ZIP goes: if the new code can't be unpacked, the installed version stays.
+                KodiRuntime.updateExtracted(ctx, tmp, parsed.id)
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+            }
             return stored
         } finally {
             if (tmp.exists()) tmp.delete()
         }
     }
 
-    fun loadInstalled(ctx: Context): List<KodiZipAddon> {
-        val raw = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LIST, null) ?: return emptyList()
+    /** Puts [addon] on the list; [swap] (moving its new files into place) runs under the same lock. */
+    internal fun add(store: ListStore, addon: KodiZipAddon, swap: () -> Unit) {
+        synchronized(listLock) {
+            swap()
+            update(store) { list -> list.filterNot { it.id.equals(addon.id, ignoreCase = true) } + addon }
+        }
+    }
+
+    /** Takes [id] off the list; [delete] removes its files under the same lock. */
+    internal fun drop(store: ListStore, id: String, delete: (KodiZipAddon) -> Unit) {
+        synchronized(listLock) {
+            parseList(store.read()).filter { it.id.equals(id, ignoreCase = true) }.forEach(delete)
+            update(store) { list -> list.filterNot { it.id.equals(id, ignoreCase = true) } }
+        }
+    }
+
+    /** The only way the list changes: read, change and write as one step. */
+    internal fun update(store: ListStore, change: (List<KodiZipAddon>) -> List<KodiZipAddon>) {
+        synchronized(listLock) { store.write(encodeList(change(parseList(store.read())))) }
+    }
+
+    fun update(ctx: Context, change: (List<KodiZipAddon>) -> List<KodiZipAddon>) = update(store(ctx), change)
+
+    fun loadInstalled(ctx: Context): List<KodiZipAddon> = parseList(store(ctx).read())
+
+    internal fun parseList(raw: String?): List<KodiZipAddon> {
+        if (raw == null) return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<KodiZipAddon>()
         for (i in 0 until arr.length()) {
@@ -182,7 +224,7 @@ internal object KodiZipAddons {
         return out
     }
 
-    fun saveInstalled(ctx: Context, list: List<KodiZipAddon>) {
+    private fun encodeList(list: List<KodiZipAddon>): String {
         val arr = JSONArray()
         for (a in list) {
             arr.put(JSONObject()
@@ -198,17 +240,14 @@ internal object KodiZipAddons {
                 .put("enabled", a.enabled)
                 .put("sourceUrl", a.sourceUrl))
         }
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_LIST, arr.toString()).apply()
+        return arr.toString()
     }
 
     fun remove(ctx: Context, id: String) {
-        val all = loadInstalled(ctx)
-        all.filter { it.id.equals(id, ignoreCase = true) }.forEach { a ->
+        drop(store(ctx), id) { a ->
             if (a.zipPath.isNotBlank()) runCatching { File(a.zipPath).delete() }
             KodiRuntime.removeExtracted(ctx, a.id) // its modules must not stay importable
         }
-        saveInstalled(ctx, all.filterNot { it.id.equals(id, ignoreCase = true) })
     }
 
     private fun readCappedUtf8(input: InputStream, maxBytes: Int): String {
