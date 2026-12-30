@@ -659,7 +659,7 @@ een volledige URL of een pad.
   tegelijk, worden na een herstart hervat en controleren eerst of er genoeg vrije ruimte is. *Seeden na download*
   (Instellingen → Downloads, standaard uit) seedt voltooide torrents tot CosmiStream wordt afgesloten. Bestanden gaan
   naar `$XDG_VIDEOS_DIR/CosmiStream` (of `~/Videos/CosmiStream`).
-- **Lokale bestanden:** speel MKV / MP4 / WebM / AVI / MOV / TS en meer af via *Bestand openen…* (**Ctrl+O**), slepen &
+- **Lokale bestanden:** speel MKV / MP4 / WebM / AVI / MOV / TS / FLAC en meer af via *Bestand openen…* (**Ctrl+O**), slepen &
   neerzetten (een map speelt af als afspeellijst), een pad of `file://`-URL plakken in *Zoeken of link plakken*, of
   `cosmistream /path/movie.mkv`. Ondertitels naast de video met dezelfde basisnaam worden automatisch geladen. De rij
   *Lokale bestanden* op Start bewaart de 12 meest recente bestanden met hun hervatposities.

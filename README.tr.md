@@ -662,7 +662,7 @@ paylaşılmaz.
   çalışır, yeniden başlatmadan sonra kaldığı yerden devam eder ve önce boş alan denetlenir. *İndirmeden sonra
   tohumla* (Ayarlar → İndirmeler, varsayılan olarak kapalı) biten torrentleri CosmiStream kapanana kadar paylaşır
   (seed). Dosyalar `$XDG_VIDEOS_DIR/CosmiStream`'e (ya da `~/Videos/CosmiStream`'e) kaydedilir.
-- **Yerel dosyalar:** MKV / MP4 / WebM / AVI / MOV / TS ve daha fazlasını *Dosya aç…* (**Ctrl+O**), sürükle ve bırak
+- **Yerel dosyalar:** MKV / MP4 / WebM / AVI / MOV / TS / FLAC ve daha fazlasını *Dosya aç…* (**Ctrl+O**), sürükle ve bırak
   (bir klasör oynatma listesi olarak oynar), *Ara veya bağlantı yapıştır* alanına bir yol ya da `file://` URL'si
   yapıştırarak veya `cosmistream /path/movie.mkv` ile oynatın. Videonun yanındaki aynı temel ada sahip altyazılar
   otomatik olarak yüklenir. Ana Sayfa'daki *Yerel dosyalar* satırı en son 12 dosyayı devam konumlarıyla birlikte tutar.

@@ -683,7 +683,7 @@ URL ani ścieżka.
   są wznawiane po ponownym uruchomieniu, a wolne miejsce jest sprawdzane przed ich rozpoczęciem. *Seeduj po pobraniu*
   (Ustawienia → Pobrane, domyślnie wyłączone) udostępnia ukończone torrenty do zamknięcia CosmiStream. Pliki trafiają
   do `$XDG_VIDEOS_DIR/CosmiStream` (lub `~/Videos/CosmiStream`).
-- **Pliki lokalne:** odtwarzaj MKV / MP4 / WebM / AVI / MOV / TS i inne przez *Otwórz plik…* (**Ctrl+O**),
+- **Pliki lokalne:** odtwarzaj MKV / MP4 / WebM / AVI / MOV / TS / FLAC i inne przez *Otwórz plik…* (**Ctrl+O**),
   przeciągnij i upuść (folder jest odtwarzany jako playlista), wklejenie ścieżki lub adresu `file://` w polu
   *Szukaj lub wklej link* albo `cosmistream /path/movie.mkv`. Napisy obok filmu o tej samej nazwie bazowej są wczytywane
   automatycznie. Rząd *Pliki lokalne* na stronie Główna przechowuje 12 ostatnich plików wraz z pozycjami wznowienia.

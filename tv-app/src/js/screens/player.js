@@ -17,7 +17,7 @@
   }
 
   /** Turns a source descriptor into {url, mime, subtitles}. */
-  async function resolve(source, onStatus, alive, startAt, onStream) {
+  async function resolve(source, onStatus, alive, startAt, onStream, repackage) {
     if (!source) throw new Error(CS.t('No source'));
     if (source.kind === 'url') {
       // A live HLS channel where this player has no built-in HLS (a PC browser): hls.js needs CORS, which most
@@ -29,8 +29,8 @@
     }
     if (!(await CS.api.server.ready())) throw new Error(CS.t('Needs CosmiStream on your network'));
     if (!alive()) throw new Error('cancelled'); // left while waiting for the PC: don't stop what plays now
-    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus, alive, startAt, onStream);
-    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus, alive, startAt, onStream);
+    if (source.kind === 'torrent') return CS.api.server.torrent(source.infoHash, source.fileIdx, onStatus, alive, startAt, onStream, repackage);
+    if (source.kind === 'server') return CS.api.server.play(source.id, onStatus, alive, startAt, onStream, repackage);
     if (source.kind === 'web') return CS.api.server.web.play(source.webKind, source.url);
     throw new Error(CS.t('No source'));
   }
@@ -91,6 +91,8 @@
     var externalSubs = [];     // [{lang, url, label, track(TextTrack)|null, el}]
     var ownTracks = [];        // TextTracks we added
     var userPickedSub = false, userPickedAudio = false;
+    // The PC named the audio track to pick in the file: still to do, and (once it failed here) ask for it repackaged.
+    var toSelect = null, selectTimer = null, repackage = false;
     var blobUrls = [];
     var saved = CS.store.progressForVideo(params.videoId);
     var startAt = params.startAt || (saved && saved.t > 5 && !(saved.d && saved.t / saved.d > 0.92) ? saved.t : 0);
@@ -100,6 +102,7 @@
     var longPaused = false;    // paused so long that the PC may have stopped the stream
     var LONG_PAUSE = 10 * 60000;
     var restartOnPlay = false;
+    var SWITCH_CHECK = 500, SWITCH_WAIT = 4000; // for the track list to hold what was set / to appear at all
 
     // ---- controls ------------------------------------------------------------------------------------------
 
@@ -200,11 +203,15 @@
 
     // ---- tracks ----------------------------------------------------------------------------------------------
 
+    /** A track's own name; "audio_2" is what the PC's ffmpeg calls a rendition, not a name. */
+    function trackName(name) { return /^audio_\d+$/.test(name || '') ? '' : name || ''; }
+
     function audioOptions() {
       var out = [];
       if (hls && hls.audioTracks && hls.audioTracks.length) {
         hls.audioTracks.forEach(function (t, i) {
-          out.push({ label: t.name || CS.languages.label(CS.languages.nameOf(t.lang)) || CS.t('Track {n}', { n: i + 1 }), lang: t.lang || '',
+          var name = trackName(t.name);
+          out.push({ label: name || CS.languages.label(CS.languages.nameOf(t.lang)) || CS.t('Track {n}', { n: i + 1 }), lang: t.lang || '',
             selected: hls.audioTrack === i, apply: function () { hls.audioTrack = i; } });
         });
         return out;
@@ -215,7 +222,8 @@
           (function (idx) {
             var t = list[idx];
             var lang = t.language ? CS.t(CS.languages.nameOf(t.language)) : '';
-            out.push({ label: t.label || lang || CS.t('Track {n}', { n: idx + 1 }), sub: t.label && lang ? lang : '', lang: t.language || '',
+            var name = trackName(t.label);
+            out.push({ label: name || lang || CS.t('Track {n}', { n: idx + 1 }), sub: name && lang ? lang : '', lang: t.language || '',
               selected: t.enabled, apply: function () { for (var j = 0; j < list.length; j++) list[j].enabled = j === idx; } });
           })(i);
         }
@@ -228,6 +236,8 @@
       if (opts.length < 2) { CS.toast(opts.length ? CS.t('This video has one audio track') : CS.t('This TV does not list the audio tracks of this video')); return; }
       CS.ui.picker(CS.t('Audio'), opts.map(function (o, i) { return { label: o.label, sub: o.sub, value: i, selected: o.selected }; }), function (i) {
         userPickedAudio = true;
+        toSelect = null; // the viewer's own pick: don't check the PC's
+        clearTimeout(selectTimer);
         opts[i].apply();
         showUI(audioBtn);
       });
@@ -350,9 +360,36 @@
       }
     }
 
+    /** Turns on the track the PC named, once the file lists all its tracks; then checks that it took. */
+    function selectNamed() {
+      var want = toSelect, list = video.audioTracks;
+      if (!alive || !want || !list || list.length !== want.tracks) return;
+      var named = list[want.track].language, lang = want.language;
+      // A track list in another order than the file's: better repackaged than the wrong language.
+      if (named && lang && named !== 'und' && CS.languages.nameOf(named) !== CS.languages.nameOf(lang)) return;
+      try {
+        for (var i = 0; i < list.length; i++) list[i].enabled = i === want.track;
+      } catch (e) { return; }
+      clearTimeout(selectTimer);
+      selectTimer = setTimeout(function () {
+        if (!alive || toSelect !== want) return;
+        for (var j = 0; j < list.length; j++) if (!!list[j].enabled !== (j === want.track)) { cannotSwitch(); return; }
+        toSelect = null;
+        userPickedAudio = true;
+      }, SWITCH_CHECK);
+    }
+
+    /** This player didn't switch: once, the PC sends a stream that plays the wanted track by itself. */
+    function cannotSwitch() {
+      if (!alive || !toSelect || repackage) return;
+      toSelect = null;
+      repackage = true;
+      restart();
+    }
+
     function autoAudio() {
       var pref = settings.audioLanguage;
-      if (!alive || !pref || userPickedAudio) return;
+      if (!alive || !pref || userPickedAudio || toSelect) return;
       var opts = audioOptions();
       if (opts.length < 2) return;
       for (var i = 0; i < opts.length; i++) {
@@ -364,6 +401,8 @@
 
     /** Lets go of the current stream; the added subtitle tracks stay. */
     function detach() {
+      toSelect = null;
+      clearTimeout(selectTimer);
       try { if (hls) hls.destroy(); } catch (e) { /* ignore */ }
       hls = null;
       try {
@@ -501,6 +540,10 @@
       var converted = !!(resolved && resolved.converted); // the TV's own HLS player also starts those at the end
       if ((startAt > 0 || converted) && !hls) { try { video.currentTime = startAt > 0 ? startAt : 0; } catch (e) { /* later */ } }
       drawTime();
+      if (toSelect) {
+        selectTimer = setTimeout(cannotSwitch, SWITCH_WAIT);
+        selectNamed();
+      }
       autoAudio();
       setTimeout(autoSubtitle, 300);
     });
@@ -533,6 +576,7 @@
     video.addEventListener('ended', leave);
     video.addEventListener('error', function () {
       if (hls || !alive) return; // hls.js reports its own errors
+      if (toSelect && !started) { cannotSwitch(); return; } // the file's own first track may be what it chokes on
       var err = video.error;
       var codes = { 1: 'aborted', 2: 'network', 3: 'decode', 4: 'format not supported' };
       fail(CS.t('The stream could not be played') + (err ? ' (' + (codes[err.code] || err.code) + ')' : ''));
@@ -541,7 +585,7 @@
       video.textTracks.addEventListener('addtrack', function () { setTimeout(autoSubtitle, 0); });
     }
     if (video.audioTracks && video.audioTracks.addEventListener) {
-      video.audioTracks.addEventListener('addtrack', function () { setTimeout(autoAudio, 0); });
+      video.audioTracks.addEventListener('addtrack', function () { setTimeout(function () { selectNamed(); autoAudio(); }, 0); });
     }
 
     function onVisibility() { if (document.hidden && !video.paused) video.pause(); }
@@ -551,11 +595,13 @@
       errorBox.style.display = 'none';
       loading.style.display = '';
       stream = null; // a new start replaces the old stream on the PC by itself
+      var forced = repackage;
       resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); },
-      function () { return alive; }, startAt, function (n) { stream = n; }).then(function (r) {
+      function () { return alive; }, startAt, function (n) { stream = n; }, forced).then(function (r) {
         if (!alive) { CS.api.server.stop(r.stream); return; } // arrived after leaving
         stream = r.stream === undefined ? null : r.stream;
         resolved = r;
+        toSelect = forced ? null : r.select || null;
         addExternal(r.subtitles || [], 'CosmiStream');
         attach(r);
       }).catch(function (e) {

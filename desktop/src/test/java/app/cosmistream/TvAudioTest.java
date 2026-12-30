@@ -43,11 +43,43 @@ public final class TvAudioTest {
     check("surround to AC-3", TvServer.audioEncoder(8, Set.of("aac", "ac3", "eac3")).containsAll(List.of("ac3", "640k")));
     check("surround to E-AC-3", TvServer.audioEncoder(6, Set.of("aac", "eac3")).contains("eac3"));
     check("surround to AAC", TvServer.audioEncoder(6, Set.of("aac")).containsAll(List.of("aac", "384k")));
-    check("stereo to AAC", TvServer.audioEncoder(2, ac3).equals(List.of("-c:a", "aac", "-b:a", "192k")));
+    check("stereo to AAC", TvServer.audioEncoder(2, ac3).equals(List.of("-c:a", "aac", "-b:a", "192k", "-af", "aformat=sample_rates=48000|44100|32000")));
 
     check("Chromecast: compat track", TvServer.silentOnChromecast(film) == null);
     check("Chromecast: TrueHD only", "truehd".equals(TvServer.silentOnChromecast(
         TvServer.parseProbe("Input #0, matroska,webm, from 'a':\n  Stream #0:1(eng): Audio: truehd, 48000 Hz, 7.1, s32\n"))));
+
+    check("Chromecast: FLAC up to 96 kHz", TvServer.silentOnChromecast(flac(96000)) == null);
+    check("Chromecast: not 192 kHz FLAC", "flac".equals(TvServer.silentOnChromecast(flac(192000))));
+    check("FLAC soundtrack copied for a TV that plays it", TvServer.chooseAudio(flac(96000), Set.of("aac", "flac"), null).copy());
+    check("content type", "audio/flac".equals(CastSession.guessMime("/music/a.FLAC")));
+    check("local names", LocalMedia.EXTENSIONS.contains("flac") && !LocalMedia.isVideoName("a.flac"));
+    try {
+      java.nio.file.Path album = java.nio.file.Files.createTempDirectory("tvaudio"), movie = java.nio.file.Files.createTempDirectory("tvaudio");
+      for (String n : new String[]{"2.flac", "10.flac", "cover.jpg"}) java.nio.file.Files.createFile(album.resolve(n));
+      for (String n : new String[]{"a.mkv", "score.flac"}) java.nio.file.Files.createFile(movie.resolve(n));
+      check("album folder", LocalMedia.expand(List.of(album), false).stream().map(f -> f.getFileName().toString()).toList()
+          .equals(List.of("2.flac", "10.flac")));
+      check("film folder", LocalMedia.expand(List.of(movie), false).equals(List.of(movie.resolve("a.mkv"))));
+      check("dropped file", LocalMedia.expand(List.of(album.resolve("2.flac"), album.resolve("cover.jpg")), false).size() == 1);
+      for (java.nio.file.Path dir : List.of(album, movie)) {
+        try (var files = java.nio.file.Files.list(dir)) { for (var f : files.toList()) java.nio.file.Files.delete(f); }
+        java.nio.file.Files.delete(dir);
+      }
+    } catch (java.io.IOException e) {
+      check("folders: " + e, false);
+    }
+
+    // Alternates: what the TV decodes and fits in the playlist, next to the chosen track.
+    check("alternates", TvServer.alternates(film, film.audio().get(4), Set.of("aac", "ac3")).stream()
+        .map(TvServer.AudioTrack::index).toList().equals(List.of(2, 3)));
+    java.nio.file.Path dir = java.nio.file.Path.of("d");
+    List<String> single = TvServer.hlsOutput(dir, film.audio().get(1), TvServer.audioEncoder(6, ac3), List.of());
+    check("single track playlist", single.contains("0:a:1") && single.contains("-c:a") && !single.contains("-var_stream_map")
+        && single.get(single.size() - 1).endsWith("index.m3u8"));
+    List<String> many = TvServer.hlsOutput(dir, film.audio().get(1), TvServer.audioEncoder(6, ac3), List.of(film.audio().get(3)));
+    check("renditions: " + many, many.containsAll(List.of("-c:a:0", "-b:a:0", "-filter:a:0", "-c:a:1", "-master_pl_name"))
+        && !many.contains("-af") && many.contains("v:0,agroup:aud a:0,agroup:aud,language:tur,default:yes a:1,agroup:aud,language:ger"));
 
     name("eac3", "Dolby Digital Plus + Dolby Atmos", "Dolby Digital+ Atmos");
     name("truehd", "Dolby TrueHD + Dolby Atmos", "TrueHD Atmos");
@@ -66,6 +98,10 @@ public final class TvAudioTest {
 
     if (failures > 0) System.exit(1);
     System.out.println("TvAudioTest passed");
+  }
+
+  private static TvServer.Probe flac(int rate) {
+    return TvServer.parseProbe("Input #0, flac, from 'a':\n  Stream #0:0: Audio: flac, " + rate + " Hz, stereo, s32 (24 bit)\n");
   }
 
   private static void pick(TvServer.Probe p, Set<String> ok, String language, int track, boolean copy) {

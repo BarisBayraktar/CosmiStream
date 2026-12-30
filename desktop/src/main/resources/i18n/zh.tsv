@@ -2204,3 +2204,4 @@ Play 5.1 / 7.1 when the output supports it (mpv only)	输出设备支持时播�
 Audio passthrough (bitstream)	音频直通（比特流）
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	将压缩音频直接发送到功放或回音壁，设备必须支持该格式。音量调节对其无效，使用其他播放速度时改为解码播放。在 Linux 上，还需在 PipeWire / PulseAudio 输出上启用这些格式。（仅 mpv）
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	此文件的音频（%s）无法在 Chromecast 上播放。请换一个来源。
+Video and FLAC files	视频和 FLAC 文件

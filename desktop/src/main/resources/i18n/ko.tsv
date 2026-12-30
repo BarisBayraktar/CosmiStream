@@ -2204,3 +2204,4 @@ Play 5.1 / 7.1 when the output supports it (mpv only)	출력이 지원하면 5.1
 Audio passthrough (bitstream)	오디오 패스스루 (비트스트림)
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	압축된 오디오를 리시버나 사운드바로 그대로 보냅니다. 해당 형식을 지원해야 합니다. 음량 조절은 적용되지 않으며, 재생 속도를 바꾸면 대신 디코딩합니다. Linux에서는 PipeWire / PulseAudio 출력에서도 형식을 켜세요. (mpv 전용)
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	이 파일의 오디오(%s)는 Chromecast에서 재생되지 않습니다. 다른 소스를 선택하세요.
+Video and FLAC files	동영상 및 FLAC 파일

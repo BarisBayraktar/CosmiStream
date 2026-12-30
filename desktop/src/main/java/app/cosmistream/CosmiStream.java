@@ -13711,7 +13711,7 @@ public final class CosmiStream {
               + "Exec=" + execLine + "\n"
               + "Icon=" + iconValue + "\n"
               + "Categories=AudioVideo;Video;Player;\n"
-              + "MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;"
+              + "MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;audio/flac;audio/x-flac;"
               + "x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;"
               + (Libre.ENABLED ? "\n" : "x-scheme-handler/cloudstreamrepo;\n")
               + "Terminal=false\n"
@@ -18897,7 +18897,7 @@ public final class CosmiStream {
         if (files.isEmpty()) {
           showError(paths.size() == 1 && !java.nio.file.Files.exists(paths.get(0))
               ? "File not found:\n" + paths.get(0)
-              : "No video files found (supported: " + String.join(", ", LocalMedia.VIDEO_EXTENSIONS) + ").");
+              : "No video files found (supported: " + String.join(", ", LocalMedia.EXTENSIONS) + ").");
           return;
         }
         if (pageMap.isEmpty()) { // still on the profile gate
@@ -18911,12 +18911,12 @@ public final class CosmiStream {
     t.start();
   }
 
-  /** "Open file..." dialog (videos filter + All files); multiple files play as a playlist. */
+  /** "Open file..." dialog (videos and FLAC filter + All files); multiple files play as a playlist. */
   void openFileChooser() {
     String last = prefs.getProperty("local.lastDir", "");
     Path start = !last.isBlank() ? Paths.get(last) : downloadFolder().getParent();
-    List<Path> paths = FilePicker.openFiles(frame, "Open video file", start,
-        "Video files", LocalMedia.VIDEO_EXTENSIONS.toArray(new String[0]));
+    List<Path> paths = FilePicker.openFiles(frame, "Open file", start,
+        "Video and FLAC files", LocalMedia.EXTENSIONS.toArray(new String[0]));
     if (paths.isEmpty()) return;
     Path dir = paths.get(0).getParent();
     if (dir != null) {

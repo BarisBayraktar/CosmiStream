@@ -96,6 +96,7 @@ interface CastSession extends Closeable {
     if (s.endsWith(".avi")) return "video/x-msvideo";
     if (s.endsWith(".mov")) return "video/quicktime";
     if (s.endsWith(".mp3")) return "audio/mpeg";
+    if (s.endsWith(".flac")) return "audio/flac";
     if (s.endsWith(".m4a") || s.endsWith(".aac")) return "audio/mp4";
     return "video/mp4";
   }

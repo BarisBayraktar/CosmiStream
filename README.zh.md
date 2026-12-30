@@ -625,7 +625,7 @@ NewPipe、LibreTube 或 Google Takeout 导入订阅。视频通过 yt-dlp 在内
   种子做种。文件保存到 `$XDG_VIDEOS_DIR/CosmiStream`（或 `~/Videos/CosmiStream`）。
 - **本地文件：** 可通过*打开文件…*（**Ctrl+O**）、拖放（文件夹会作为
   播放列表播放）、在*搜索或粘贴链接*中粘贴路径或 `file://` URL，或使用
-  `cosmistream /path/movie.mkv` 播放 MKV / MP4 / WebM / AVI / MOV / TS 等格式。视频旁边同名的字幕会自动加载。首页的
+  `cosmistream /path/movie.mkv` 播放 MKV / MP4 / WebM / AVI / MOV / TS / FLAC 等格式。视频旁边同名的字幕会自动加载。首页的
   *本地文件* 行会保留最近的 12 个文件及其续播位置。
 
 ### 附加组件、市场与网络来源

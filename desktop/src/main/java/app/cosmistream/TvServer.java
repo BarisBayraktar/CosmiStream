@@ -653,8 +653,10 @@ final class TvServer {
     if (path.startsWith("/api/play/")) {
       Object src = sources.get(path.substring("/api/play/".length()));
       if (src == null) return new Answer(404, Map.of("error", "Unknown source; reload the sources", "gone", true));
-      AudioWish wish = new AudioWish(audioList(q.get("audio")), q.get("alang"), pcBase, q.get("start"));
-      return pollJob(path + " " + tvHost, q.get("job"), (mine, progress) -> play(mine, src, tvHost, progress, wish));
+      AudioWish wish = wish(q, pcBase);
+      // The repeat that asks for a repackaged stream is a request of its own, not one more ask after the first.
+      return pollJob(path + " " + tvHost + (wish.repackage() ? " repackage" : ""), q.get("job"),
+          (mine, progress) -> play(mine, src, tvHost, progress, wish));
     }
     if (path.equals("/api/stop")) {
       String stream = q.get("stream");
@@ -682,8 +684,9 @@ final class TvServer {
       String hash = q.get("infoHash");
       if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) return new Answer(400, Map.of("error", "infoHash required"));
       Integer fidx = intOrNull(q.get("fileIdx"));
-      AudioWish wish = new AudioWish(audioList(q.get("audio")), q.get("alang"), pcBase, q.get("start"));
-      return pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx + " " + tvHost, q.get("job"), (mine, progress) ->
+      AudioWish wish = wish(q, pcBase);
+      return pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx + " " + tvHost
+          + (wish.repackage() ? " repackage" : ""), q.get("job"), (mine, progress) ->
           playTorrent(mine, TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, wish));
     }
     return new Answer(404, Map.of("error", "not found"));
@@ -901,8 +904,19 @@ final class TvServer {
 
   // ---------- Audio the TV can't decode (DTS, TrueHD, often EAC3 in browsers): another track, or converted ----------
 
-  /** What the TV asked for: the formats it decodes (null = it didn't say), its audio language, and where it resumes. */
-  private record AudioWish(java.util.Set<String> ok, String language, String pcBase, String start) {}
+  /**
+   * What the TV asked for: the formats it decodes (null = it didn't say), its audio language, and where it resumes.
+   * {@code canSwitch}: whether its player can change a file's audio track (null = an app that doesn't say);
+   * {@code repackage}: it tried and couldn't.
+   */
+  private record AudioWish(java.util.Set<String> ok, String language, String pcBase, String start,
+                           Boolean canSwitch, boolean repackage) {}
+
+  private static AudioWish wish(Map<String, String> q, String pcBase) {
+    String canSwitch = q.get("switch");
+    return new AudioWish(audioList(q.get("audio")), q.get("alang"), pcBase, q.get("start"),
+        canSwitch == null ? null : canSwitch.equals("1"), "1".equals(q.get("repackage")));
+  }
 
   /** "aac,ac3,eac3" from the TV app -> ffmpeg codec names; null = the TV didn't say (older app: no conversion). */
   private static java.util.Set<String> audioList(String raw) {
@@ -923,7 +937,7 @@ final class TvServer {
   }
 
   /** One audio track of a file; {@code index} counts audio tracks only (ffmpeg's {@code 0:a:N}). */
-  record AudioTrack(int index, String codec, String language, int channels, boolean isDefault, boolean commentary) {}
+  record AudioTrack(int index, String codec, String language, int channels, int rate, boolean isDefault, boolean commentary) {}
 
   /** What ffmpeg says about a file: its container ("matroska,webm", "hls"...) and audio tracks. */
   record Probe(String container, List<AudioTrack> audio) {}
@@ -934,6 +948,7 @@ final class TvServer {
   private static final java.util.regex.Pattern INPUT = java.util.regex.Pattern.compile("^Input #0, (\\S+?), from ");
   private static final java.util.regex.Pattern STREAM = java.util.regex.Pattern.compile(
       "^\\s*Stream #0:(\\d+)(?:\\[0x\\p{XDigit}+\\])?(?:\\(([^)]*)\\))?(?:\\[0x\\p{XDigit}+\\])?: (\\w+): (.*)$");
+  private static final java.util.regex.Pattern RATE = java.util.regex.Pattern.compile(" (\\d+) Hz,");
   private static final java.util.regex.Pattern CHANNELS = java.util.regex.Pattern.compile(
       "Hz, (?:(\\d+) channels|(\\d+)\\.(\\d+)|(mono)|(stereo|downmix)|(quad))");
 
@@ -957,15 +972,17 @@ final class TvServer {
         int channels = !c.find() ? 0 : c.group(1) != null ? Integer.parseInt(c.group(1))
             : c.group(2) != null ? Integer.parseInt(c.group(2)) + Integer.parseInt(c.group(3))
             : c.group(4) != null ? 1 : c.group(5) != null ? 2 : 4;
+        java.util.regex.Matcher hz = RATE.matcher(rest);
         current = audio.size();
         order.add(new int[]{Integer.parseInt(m.group(1)), current});
-        audio.add(new AudioTrack(current, rest.substring(0, end), m.group(2), channels, rest.contains("(default)"),
+        audio.add(new AudioTrack(current, rest.substring(0, end), m.group(2), channels,
+            hz.find() ? Integer.parseInt(hz.group(1)) : 0, rest.contains("(default)"),
             rest.contains("(comment)") || rest.contains("(visual impaired)") || rest.contains("(descriptions)")));
       } else if (current >= 0) {
         String t = line.trim();
         if (t.startsWith("title ") && t.toLowerCase(Locale.ROOT).matches("title\\s*:.*(commentary|descri).*")) {
           AudioTrack a = audio.get(current);
-          audio.set(current, new AudioTrack(a.index(), a.codec(), a.language(), a.channels(), a.isDefault(), true));
+          audio.set(current, new AudioTrack(a.index(), a.codec(), a.language(), a.channels(), a.rate(), a.isDefault(), true));
         }
       }
     }
@@ -974,7 +991,7 @@ final class TvServer {
     List<AudioTrack> sorted = new ArrayList<>();
     for (int[] o : order) {
       AudioTrack a = audio.get(o[1]);
-      sorted.add(new AudioTrack(sorted.size(), a.codec(), a.language(), a.channels(), a.isDefault(), a.commentary()));
+      sorted.add(new AudioTrack(sorted.size(), a.codec(), a.language(), a.channels(), a.rate(), a.isDefault(), a.commentary()));
     }
     return new Probe(container, sorted);
   }
@@ -1009,15 +1026,81 @@ final class TvServer {
     return new AudioChoice(group.stream().max(best).orElse(natural), false);
   }
 
+  /** What the TV is told so it can pick the track in the file itself: the {@code track}th of {@code tracks}. */
+  private static Map<String, Object> selectInFile(AudioTrack t, int tracks) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("track", t.index());
+    m.put("tracks", tracks);
+    m.put("language", t.language() == null ? "" : t.language());
+    return Map.of("select", m);
+  }
+
+  /** The other tracks the TV decodes that can go into the playlist as they are, next to {@code chosen}. */
+  static List<AudioTrack> alternates(Probe probe, AudioTrack chosen, java.util.Set<String> ok) {
+    return probe.audio().stream()
+        .filter(t -> t.index() != chosen.index() && HLS_COPY.contains(t.codec()) && ok.contains(t.codec())).toList();
+  }
+
+  /**
+   * ffmpeg's arguments after the input: the video copied, {@code chosen} encoded as {@code encoder} says and listed
+   * first, then the {@code others} copied. With others, {@code master.m3u8} names each as an audio rendition.
+   */
+  static List<String> hlsOutput(Path dir, AudioTrack chosen, List<String> encoder, List<AudioTrack> others) {
+    List<String> cmd = new ArrayList<>(List.of("-map", "0:v:0", "-map", "0:a:" + chosen.index()));
+    for (AudioTrack t : others) cmd.addAll(List.of("-map", "0:a:" + t.index()));
+    cmd.addAll(List.of("-c:v", "copy"));
+    if (others.isEmpty()) {
+      cmd.addAll(encoder);
+    } else {
+      // Per output stream, so that what applies to the first doesn't reach the copied ones.
+      for (int i = 0; i < encoder.size(); i += 2) {
+        String option = encoder.get(i);
+        cmd.add(option.equals("-c:a") ? "-c:a:0" : option.equals("-b:a") ? "-b:a:0" : option.equals("-af") ? "-filter:a:0" : option);
+        cmd.add(encoder.get(i + 1));
+      }
+      for (int i = 1; i <= others.size(); i++) cmd.addAll(List.of("-c:a:" + i, "copy"));
+      cmd.addAll(List.of("-strict", "-2"));
+    }
+    cmd.addAll(List.of("-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
+        "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments"));
+    if (others.isEmpty()) {
+      cmd.addAll(List.of("-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString()));
+    } else {
+      StringBuilder map = new StringBuilder("v:0,agroup:aud");
+      for (int i = 0; i <= others.size(); i++) {
+        String language = (i == 0 ? chosen : others.get(i - 1)).language();
+        map.append(" a:").append(i).append(",agroup:aud");
+        if (language != null && language.matches("[A-Za-z-]{2,11}")) map.append(",language:").append(language);
+        if (i == 0) map.append(",default:yes");
+      }
+      cmd.addAll(List.of("-master_pl_name", "master.m3u8", "-var_stream_map", map.toString(),
+          "-hls_segment_filename", dir.resolve("seg_%v_%05d.m4s").toString(), dir.resolve("index_%v.m3u8").toString()));
+    }
+    return cmd;
+  }
+
+  /** The playlist to give the TV once every rendition lists a first segment, else null. */
+  private static String readyPlaylist(Path dir, int renditions) throws IOException {
+    String name = renditions == 0 ? "index.m3u8" : "master.m3u8";
+    if (!Files.exists(dir.resolve(name))) return null;
+    for (int i = 0; i <= renditions; i++) {
+      Path list = dir.resolve(renditions == 0 ? "index.m3u8" : "index_" + i + ".m3u8");
+      if (!Files.exists(list) || !Files.readString(list).contains("#EXTINF")) return null;
+    }
+    return name;
+  }
+
   /** The formats that can be copied into the HLS playlist's MP4 segments. */
   private static final java.util.Set<String> HLS_COPY = java.util.Set.of("aac", "ac3", "eac3", "mp3", "opus", "flac", "dts");
 
   /** ffmpeg's audio output options: surround stays surround (7.1 becomes 5.1), in a format the TV decodes. */
   static List<String> audioEncoder(int channels, java.util.Set<String> ok) {
-    if (channels >= 1 && channels <= 2) return List.of("-c:a", "aac", "-b:a", "192k");
+    // Hi-res sources come down to 48 kHz: AAC would otherwise stay at 96 kHz, which TVs need not decode.
+    String rates = "aformat=sample_rates=48000|44100|32000";
+    if (channels >= 1 && channels <= 2) return List.of("-c:a", "aac", "-b:a", "192k", "-af", rates);
     String codec = ok.contains("ac3") ? "ac3" : ok.contains("eac3") ? "eac3" : "aac";
     return List.of("-c:a", codec, "-b:a", codec.equals("aac") ? "384k" : "640k",
-        "-af", "aformat=channel_layouts=5.1|stereo|mono");
+        "-af", rates + ":channel_layouts=5.1|stereo|mono");
   }
 
   /** ffmpeg's description of the file, or null when it can't be had within {@code millis}. */
@@ -1078,6 +1161,7 @@ final class TvServer {
   static String silentOnChromecast(Probe found) {
     if (found.audio().isEmpty() || found.container().equals("hls") || found.container().equals("dash")) return null;
     for (AudioTrack t : found.audio()) {
+      if (t.codec().equals("flac") && t.rate() > 96_000) continue; // Chromecast's FLAC limit
       if (CHROMECAST_AUDIO.contains(t.codec()) || t.codec().startsWith("pcm") && found.container().equals("wav")) return null;
     }
     return found.audio().get(0).codec();
@@ -1085,9 +1169,11 @@ final class TvServer {
 
   /**
    * When the TV wouldn't play the right audio from the file itself (it can't decode it, or the wanted track isn't the
-   * first), ffmpeg repackages it as HLS on this PC: the video is copied as it is, and the chosen track is copied or
-   * converted. Returns the playlist for the TV, or null to stream the file unchanged (nothing to do, ffmpeg is missing,
-   * or the TV didn't say what it decodes). {@code source}: a relay {@code input} reads through, closed with the result.
+   * first and it can't switch to it), ffmpeg repackages it as HLS on this PC: the video is copied as it is, the chosen
+   * track is copied or converted, and the other tracks the TV decodes go with it. Returns the playlist for the TV;
+   * only {@code select} when the TV can do with the file and pick the track itself; or null to stream the file
+   * unchanged (nothing to do, ffmpeg is missing, or the TV didn't say what it decodes).
+   * {@code source}: a relay {@code input} reads through, closed with a returned playlist.
    */
   private Map<String, Object> convertAudioIfNeeded(long mine, String input, AudioWish wish, CastRelay source, long probeMillis,
                                                    java.util.function.Consumer<String> progress) throws IOException {
@@ -1105,9 +1191,16 @@ final class TvServer {
     if (choice.copy() && track.index() == 0 && (track.isDefault() || found.audio().stream().noneMatch(AudioTrack::isDefault))) {
       return null;
     }
+    // A TV that switches tracks gets the file as it is (all its tracks, seeking anywhere) and picks this one.
+    if (choice.copy() && Boolean.TRUE.equals(wish.canSwitch()) && !wish.repackage()
+        && (found.container().startsWith("mov,") || found.container().startsWith("matroska"))) {
+      return selectInFile(track, found.audio().size());
+    }
     boolean copy = choice.copy() && HLS_COPY.contains(track.codec());
     List<String> encoder = copy ? List.of("-c:a", "copy", "-strict", "-2") : audioEncoder(track.channels(), wish.ok());
     if (!copy && progress != null) progress.accept("Converting " + track.codec().toUpperCase(java.util.Locale.ROOT) + " audio for the TV…");
+    // Apps that say whether they switch tracks also list an HLS playlist's renditions.
+    List<AudioTrack> others = wish.canSwitch() == null ? List.of() : alternates(found, track, wish.ok());
     Files.createDirectories(hlsRoot());
     if (Files.getFileStore(hlsRoot()).getUsableSpace() < 2 * MIN_FREE) return null; // no room: the file as it is
     Path dir = Files.createTempDirectory(hlsRoot(), HLS_FOLDER + "-" + ProcessHandle.current().pid() + "-");
@@ -1117,11 +1210,8 @@ final class TvServer {
       List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error"));
       cmd.addAll(throttle(ffmpeg, wish.start()));
       if (source != null) cmd.addAll(List.of("-reconnect", "1", "-reconnect_delay_max", "10"));
-      cmd.addAll(List.of("-i", input, "-map", "0:v:0", "-map", "0:a:" + track.index(), "-c:v", "copy"));
-      cmd.addAll(encoder);
-      cmd.addAll(List.of("-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
-        "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments",
-        "-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString()));
+      cmd.addAll(List.of("-i", input));
+      cmd.addAll(hlsOutput(dir, track, encoder, others));
       p = new ProcessBuilder(cmd)
         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     } catch (IOException e) {
@@ -1133,15 +1223,15 @@ final class TvServer {
     publish(mine, () -> conversion = c, c::end);
     // Ready once the playlist lists a first segment.
     long until = System.currentTimeMillis() + 120_000;
-    Path list = dir.resolve("index.m3u8");
     while (System.currentTimeMillis() < until) {
       if (!current(mine)) throw new IOException("Another stream was started"); // whoever started it ended this one
       boolean alive = p.isAlive();
       try {
         // A short file can be converted completely before this looks: a finished playlist is fine too.
-        if (Files.exists(list) && Files.readString(list).contains("#EXTINF")) {
+        String playlist = readyPlaylist(dir, others.size());
+        if (playlist != null) {
           Map<String, Object> m = new LinkedHashMap<>();
-          m.put("url", wish.pcBase() + "/hls/" + token + "/index.m3u8");
+          m.put("url", wish.pcBase() + "/hls/" + token + "/" + playlist);
           m.put("mime", "application/x-mpegURL");
           m.put("subtitles", List.of());
           m.put("converted", track.codec());
@@ -1256,18 +1346,20 @@ final class TvServer {
    */
   private Map<String, Object> direct(long mine, String url, Map<String, String> headers, String tvHost,
                                      java.util.function.Consumer<String> progress, AudioWish wish) throws IOException {
+    Map<String, Object> audio = null;
     if (wish.ok() != null && wish.pcBase() != null && ffmpegBinary() != null && CastRelay.isHttpUrl(url)
         && !mimeOf(url).equals("application/x-mpegURL") && !url.contains(".mpd")) {
       CastRelay source = CastRelay.start(url, headers, "127.0.0.1", "source");
-      Map<String, Object> converted = null;
       try {
-        converted = convertAudioIfNeeded(mine, source.url(), wish, source, DIRECT_PROBE_MS, progress);
+        audio = convertAudioIfNeeded(mine, source.url(), wish, source, DIRECT_PROBE_MS, progress);
       } finally {
-        if (converted == null) source.close(); // else the conversion's to close
+        if (audio == null || !audio.containsKey("url")) source.close(); // else the conversion's to close
       }
-      if (converted != null) return converted;
+      if (audio != null && audio.containsKey("url")) return audio;
     }
-    return relayed(mine, url, headers, tvHost, "stream", false);
+    Map<String, Object> answer = relayed(mine, url, headers, tvHost, "stream", false);
+    if (audio != null) answer.putAll(audio);
+    return answer;
   }
 
   private Map<String, Object> playTorrent(long mine, String magnet, Integer fileIdx, String tvHost,
@@ -1281,9 +1373,11 @@ final class TvServer {
       TorrentStreamer.Stream s = TorrentStreamer.open(magnet, fileIdx, false, false, 90, progress,
           () -> !current(mine));
       publish(mine, () -> torrent = s, () -> { try { s.close(); } catch (Exception ignored) {} });
-      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), wish, null, 90_000, progress);
-      if (converted != null) return converted;
-      return relayed(mine, s.url(), Map.of(), tvHost, s.fileName(), false);
+      Map<String, Object> audio = convertAudioIfNeeded(mine, s.url(), wish, null, 90_000, progress);
+      if (audio != null && audio.containsKey("url")) return audio;
+      Map<String, Object> answer = relayed(mine, s.url(), Map.of(), tvHost, s.fileName(), false);
+      if (audio != null) answer.putAll(audio);
+      return answer;
     }
   }
 

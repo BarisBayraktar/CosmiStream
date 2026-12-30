@@ -644,7 +644,7 @@ regarde** envoie un titre générique au lieu du vrai. Seul le nom du fichier es
   Lire et *Lire pendant le téléchargement* pour les torrents. Les téléchargements HTTP s'exécutent deux à la fois, reprennent après un redémarrage et
   vérifient d'abord l'espace libre. *Partager après le téléchargement* (Paramètres → Téléchargements, désactivé par défaut) partage les torrents
   terminés jusqu'à la fermeture de CosmiStream. Les fichiers sont enregistrés dans `$XDG_VIDEOS_DIR/CosmiStream` (ou `~/Videos/CosmiStream`).
-- **Fichiers locaux :** lisez les MKV / MP4 / WebM / AVI / MOV / TS et d'autres formats via *Ouvrir un fichier…* (**Ctrl+O**), par glisser-déposer (un
+- **Fichiers locaux :** lisez les MKV / MP4 / WebM / AVI / MOV / TS / FLAC et d'autres formats via *Ouvrir un fichier…* (**Ctrl+O**), par glisser-déposer (un
   dossier est lu comme une playlist), en collant un chemin ou une URL `file://` dans *Rechercher ou coller un lien*, ou avec
   `cosmistream /path/movie.mkv`. Les sous-titres placés à côté de la vidéo avec le même nom de base se chargent automatiquement. La rangée
   *Fichiers locaux* de l'Accueil conserve les 12 fichiers les plus récents avec leur position de reprise.

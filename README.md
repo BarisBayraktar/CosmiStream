@@ -645,7 +645,7 @@ watching** sends a generic title instead of the real one. Only the file name, ne
   Play and *Play while downloading* for torrents. HTTP downloads run two at a time, resume after a restart and are
   checked for free space first. *Seed after download* (Settings → Downloads, off by default) seeds finished
   torrents until CosmiStream quits. Files go to `$XDG_VIDEOS_DIR/CosmiStream` (or `~/Videos/CosmiStream`).
-- **Local files:** play MKV / MP4 / WebM / AVI / MOV / TS and more via *Open file…* (**Ctrl+O**), drag & drop (a
+- **Local files:** play MKV / MP4 / WebM / AVI / MOV / TS / FLAC and more via *Open file…* (**Ctrl+O**), drag & drop (a
   folder plays as a playlist), pasting a path or `file://` URL into *Search or paste link*, or
   `cosmistream /path/movie.mkv`. Subtitles next to the video with the same base name load automatically. Home's
   *Local files* row keeps the 12 most recent files with their resume positions.

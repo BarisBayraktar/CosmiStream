@@ -641,7 +641,7 @@ guardando** invia un titolo generico al posto di quello reale. Viene condiviso s
   Riproduci e *Riproduci durante il download* per i torrent. I download HTTP procedono due alla volta, riprendono dopo un riavvio e
   prima verificano lo spazio libero. *Seed dopo il download* (Impostazioni → Download, disattivato di default) fa il seeding dei torrent
   completati finché CosmiStream non viene chiuso. I file vanno in `$XDG_VIDEOS_DIR/CosmiStream` (o `~/Videos/CosmiStream`).
-- **File locali:** riproduci MKV / MP4 / WebM / AVI / MOV / TS e altro tramite *Apri file…* (**Ctrl+O**), trascinamento (una
+- **File locali:** riproduci MKV / MP4 / WebM / AVI / MOV / TS / FLAC e altro tramite *Apri file…* (**Ctrl+O**), trascinamento (una
   cartella viene riprodotta come playlist), incollando un percorso o un URL `file://` in *Cerca o incolla un link*, oppure con
   `cosmistream /path/movie.mkv`. I sottotitoli accanto al video con lo stesso nome base vengono caricati automaticamente. La riga
   *File locali* della Home conserva i 12 file più recenti con le loro posizioni di ripresa.

@@ -383,7 +383,8 @@
     if (!j || !j.url) throw new Error(CS.t('The server returned no stream'));
     // converted: the PC is converting the audio; its playlist grows until ffmpeg is done.
     return { url: j.url, mime: j.mime || '', subtitles: Array.isArray(j.subtitles) ? j.subtitles : [], converted: !!j.converted,
-      stream: j.stream }; // the PC's number for this stream (undefined from an older CosmiStream)
+      stream: j.stream, // the PC's number for this stream (undefined from an older CosmiStream)
+      select: j.select || null }; // {track, tracks, language}: the audio track to pick in the file
   }
 
   // A torrent's first play can take ~90 s (metadata and the first pieces).
@@ -467,6 +468,8 @@
       var test = { ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"', dts: 'audio/mp4; codecs="dtsc"',
         opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"', vorbis: 'audio/webm; codecs="vorbis"' };
       Object.keys(test).forEach(function (k) { if (v.canPlayType(test[k])) out.push(k); });
+      // Some players only know FLAC in MP4 by its box name. (audio/flac alone would not mean FLAC inside a video.)
+      if (out.indexOf('flac') < 0 && v.canPlayType('audio/mp4; codecs="fLaC"')) out.push('flac');
       // PCM only on a firm yes: the PC passes it on only inside WAV / MP4, which is what is asked here.
       if (v.canPlayType('audio/wav; codecs="1"') === 'probably' || v.canPlayType('audio/mp4; codecs="ipcm"') === 'probably') {
         out.push('pcm_s16le', 'pcm_s24le');
@@ -475,14 +478,23 @@
     return out.join(',');
   })();
 
-  /** What the PC needs to pick or convert the audio track: the formats decoded here and the preferred language. */
-  function audioQuery() {
-    var language = CS.store.settings().audioLanguage;
-    return 'audio=' + encodeURIComponent(audioCodecs) + (language ? '&alang=' + encodeURIComponent(language) : '');
+  /** Whether this player lists a video file's audio tracks so one can be picked (not every TV does). */
+  function canSwitchAudio() {
+    return !!(window.HTMLMediaElement && 'audioTracks' in window.HTMLMediaElement.prototype);
   }
 
-  async function serverPlay(sourceId, onStatus, alive, startAt, onStream) {
-    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?' + audioQuery(),
+  /**
+   * What the PC needs to pick or convert the audio track: the formats decoded here, the preferred language and whether
+   * tracks can be switched here. [repackage]: switching was tried and failed.
+   */
+  function audioQuery(repackage) {
+    var language = CS.store.settings().audioLanguage;
+    return 'audio=' + encodeURIComponent(audioCodecs) + (language ? '&alang=' + encodeURIComponent(language) : '') +
+      '&switch=' + (canSwitchAudio() ? 1 : 0) + (repackage ? '&repackage=1' : '');
+  }
+
+  async function serverPlay(sourceId, onStatus, alive, startAt, onStream, repackage) {
+    return pollStart('/api/play/' + encodeURIComponent(sourceId) + '?' + audioQuery(repackage),
       startAt, onStatus, alive, onStream);
   }
 
@@ -513,10 +525,10 @@
     return checkPlay(await serverGet('/api/relay?url=' + encodeURIComponent(url), 30000));
   }
 
-  async function serverTorrent(infoHash, fileIdx, onStatus, alive, startAt, onStream) {
+  async function serverTorrent(infoHash, fileIdx, onStatus, alive, startAt, onStream, repackage) {
     var q = 'infoHash=' + encodeURIComponent(infoHash);
     if (fileIdx !== undefined && fileIdx !== null) q += '&fileIdx=' + encodeURIComponent(fileIdx);
-    q += '&' + audioQuery();
+    q += '&' + audioQuery(repackage);
     return pollStart('/api/torrent?' + q, startAt, onStatus, alive, onStream);
   }
 

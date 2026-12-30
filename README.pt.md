@@ -641,7 +641,7 @@ assistindo** envia um título genérico em vez do real. Só o nome do arquivo é
   Reproduzir e *Reproduzir enquanto baixa* para torrents. Os downloads HTTP rodam dois de cada vez, continuam após reiniciar e
   verificam antes se há espaço livre. *Semear após o download* (Configurações → Downloads, desligado por padrão) semeia os torrents
   concluídos até o CosmiStream ser fechado. Os arquivos vão para `$XDG_VIDEOS_DIR/CosmiStream` (ou `~/Videos/CosmiStream`).
-- **Arquivos locais:** reproduza MKV / MP4 / WebM / AVI / MOV / TS e outros via *Abrir arquivo…* (**Ctrl+O**), arrastar e soltar (uma
+- **Arquivos locais:** reproduza MKV / MP4 / WebM / AVI / MOV / TS / FLAC e outros via *Abrir arquivo…* (**Ctrl+O**), arrastar e soltar (uma
   pasta é reproduzida como playlist), colando um caminho ou uma URL `file://` em *Pesquisar ou colar link*, ou
   `cosmistream /path/movie.mkv`. Legendas ao lado do vídeo com o mesmo nome base são carregadas automaticamente. A fileira
   *Arquivos locais* do Início guarda os 12 arquivos mais recentes com suas posições de retomada.

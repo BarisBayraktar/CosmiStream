@@ -684,7 +684,7 @@ URL oder ein Pfad.
   gleichzeitig, werden nach einem Neustart fortgesetzt und vorher auf freien Speicherplatz geprüft. *Nach dem Download
   seeden* (Einstellungen → Downloads, standardmäßig aus) seedet fertige Torrents, bis CosmiStream beendet wird.
   Dateien landen in `$XDG_VIDEOS_DIR/CosmiStream` (oder `~/Videos/CosmiStream`).
-- **Lokale Dateien:** Spiele MKV / MP4 / WebM / AVI / MOV / TS und mehr über *Datei öffnen…* (**Ctrl+O**), per Drag &
+- **Lokale Dateien:** Spiele MKV / MP4 / WebM / AVI / MOV / TS / FLAC und mehr über *Datei öffnen…* (**Ctrl+O**), per Drag &
   Drop (ein Ordner wird als Playlist abgespielt), durch Einfügen eines Pfads oder einer `file://`-URL in *Suchen oder
   Link einfügen* oder mit `cosmistream /path/movie.mkv`. Untertitel neben dem Video mit demselben Basisnamen werden
   automatisch geladen. Die Reihe *Lokale Dateien* auf der Startseite behält die 12 zuletzt geöffneten Dateien mit ihren

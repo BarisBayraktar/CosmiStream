@@ -2204,3 +2204,4 @@ Play 5.1 / 7.1 when the output supports it (mpv only)	5.1 / 7.1 afspelen als de 
 Audio passthrough (bitstream)	Audio-passthrough (bitstream)
 Sends the compressed audio to your receiver or soundbar, which must support the format. Volume doesn't apply to it, and other playback speeds decode it instead. On Linux, also enable the formats on the PipeWire / PulseAudio output. (mpv only)	Stuurt het gecomprimeerde geluid naar je receiver of soundbar, die het formaat moet ondersteunen. Het volume werkt er niet op en bij andere afspeelsnelheden wordt het gedecodeerd. Schakel onder Linux de formaten ook in bij de PipeWire-/PulseAudio-uitvoer. (alleen mpv)
 This file's audio (%s) doesn't play on a Chromecast. Pick another source.	Het geluid van dit bestand (%s) speelt niet op een Chromecast. Kies een andere bron.
+Video and FLAC files	Video- en FLAC-bestanden

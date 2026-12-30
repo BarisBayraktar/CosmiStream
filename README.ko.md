@@ -630,7 +630,7 @@ NewPipe, LibreTube, Google Takeout의 구독을 가져올 수 있습니다. 동�
   토렌트를 CosmiStream이 종료될 때까지 시드합니다. 파일은 `$XDG_VIDEOS_DIR/CosmiStream`(또는 `~/Videos/CosmiStream`)에 저장됩니다.
 - **로컬 파일:** *파일 열기…*(**Ctrl+O**), 드래그 앤 드롭(폴더는
   재생목록으로 재생), *검색 또는 링크 붙여넣기*에 경로나 `file://` URL 붙여넣기, 또는
-  `cosmistream /path/movie.mkv`로 MKV / MP4 / WebM / AVI / MOV / TS 등을 재생합니다. 동영상 옆에 같은 기본 이름을 가진 자막은 자동으로 불러옵니다. 홈의
+  `cosmistream /path/movie.mkv`로 MKV / MP4 / WebM / AVI / MOV / TS / FLAC 등을 재생합니다. 동영상 옆에 같은 기본 이름을 가진 자막은 자동으로 불러옵니다. 홈의
   *로컬 파일* 행에는 가장 최근 파일 12개가 이어서 볼 위치와 함께 보관됩니다.
 
 ### 애드온, 마켓플레이스, 웹 소스

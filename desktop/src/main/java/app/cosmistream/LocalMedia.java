@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Local video files: recognising paths / file URIs, expanding dropped folders into playlists, and the per-profile
+ * Local video (and FLAC) files: recognising paths / file URIs, expanding dropped folders into playlists, and the per-profile
  * "Local files" history (recently opened files with their resume position), persisted as JSON in the config dir.
  *
  * <p>The history lives in memory and is written by a single background thread; existence checks of the remembered
@@ -33,6 +33,10 @@ import java.util.concurrent.Executors;
 final class LocalMedia {
   static final List<String> VIDEO_EXTENSIONS = List.of(
       "mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg");
+  /** Audio files the player opens too (mpv shows their cover art). */
+  static final List<String> AUDIO_EXTENSIONS = List.of("flac");
+  static final List<String> EXTENSIONS = java.util.stream.Stream.concat(
+      VIDEO_EXTENSIONS.stream(), AUDIO_EXTENSIONS.stream()).toList();
   static final int RECENT_MAX = 12;
 
   /** A remembered local file. {@code position}/{@code duration} in seconds (0 when unknown / finished). */
@@ -69,9 +73,13 @@ final class LocalMedia {
   // ---- paths --------------------------------------------------------------------------------------------
 
   static boolean isVideoName(String name) {
+    return hasExtension(name, VIDEO_EXTENSIONS);
+  }
+
+  private static boolean hasExtension(String name, List<String> extensions) {
     if (name == null) return false;
     int dot = name.lastIndexOf('.');
-    return dot > 0 && VIDEO_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    return dot > 0 && extensions.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
   }
 
   /** An absolute path on this system: /home/… or, on Windows, C:\\… (also \\\\server\\share). Never throws. */
@@ -124,8 +132,9 @@ final class LocalMedia {
   }
 
   /**
-   * Video files to play for dropped / opened {@code items}: files as given (videos, or anything the user picked
-   * explicitly when {@code keepNonVideo}), folders expanded to their videos (two levels deep), naturally sorted.
+   * Files to play for dropped / opened {@code items}: files as given (videos and FLAC, or anything the user picked
+   * explicitly when {@code keepNonVideo}), folders expanded to their videos (two levels deep), or to their FLAC files
+   * when they hold no video (an album; a film's folder keeps its soundtrack out of the playlist), naturally sorted.
    * Does IO: call off the EDT.
    */
   static List<Path> expand(List<Path> items, boolean keepNonVideo) {
@@ -134,10 +143,11 @@ final class LocalMedia {
       if (p == null) continue;
       Path abs = p.toAbsolutePath().normalize();
       if (Files.isDirectory(abs)) {
-        List<Path> vids = videosIn(abs);
+        List<Path> vids = filesIn(abs, VIDEO_EXTENSIONS);
+        if (vids.isEmpty()) vids = filesIn(abs, AUDIO_EXTENSIONS);
         vids.sort(NATURAL);
         out.addAll(vids);
-      } else if (Files.isRegularFile(abs) && (keepNonVideo || isVideoName(abs.getFileName().toString()))) {
+      } else if (Files.isRegularFile(abs) && (keepNonVideo || hasExtension(abs.getFileName().toString(), EXTENSIONS))) {
         out.add(abs);
       }
     }
@@ -145,17 +155,17 @@ final class LocalMedia {
   }
 
   /**
-   * The videos of {@code folder}, two levels deep. A linked folder is followed, links to folders below it aren't
+   * The files of {@code folder} with one of {@code extensions}, two levels deep. A linked folder is followed, links to folders below it aren't
    * (loops); what can't be read is skipped. Paths stay under {@code folder}: the history is keyed on them.
    */
-  private static List<Path> videosIn(Path folder) {
+  private static List<Path> filesIn(Path folder, List<String> extensions) {
     List<Path> out = new ArrayList<>();
     try {
       Path real = folder.toRealPath();
       Files.walkFileTree(real, Set.of(), 2, new SimpleFileVisitor<Path>() {
         @Override public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
           String name = f.getFileName().toString();
-          if (isVideoName(name) && !name.startsWith(".") && Files.isRegularFile(f)) out.add(folder.resolve(real.relativize(f)));
+          if (hasExtension(name, extensions) && !name.startsWith(".") && Files.isRegularFile(f)) out.add(folder.resolve(real.relativize(f)));
           return FileVisitResult.CONTINUE;
         }
 
