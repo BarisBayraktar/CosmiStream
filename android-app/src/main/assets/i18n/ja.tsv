@@ -1746,7 +1746,6 @@ Restore	復元
 Restore backup?	バックアップを復元しますか？
 The device was off at that time	その時間、デバイスの電源が切れていました
 Stopped: Android's time limit for background work	停止: Androidのバックグラウンド動作の時間制限
-CloudStream plugins need Android 8 or newer	CloudStream プラグインには Android 8 以降が必要です
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH：HDR10、HLG、YouTube の HDR は ExoPlayer で再生され、画面が HDR に切り替わります。TONE_MAP / FORCE_SDR：mpv が SDR にトーンマッピングします
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch と BT4G でもタイトルのトレントを検索します（それぞれ独立したソースとして表示）。初期状態はオフです。

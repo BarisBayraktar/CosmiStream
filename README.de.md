@@ -792,8 +792,8 @@ Orten, USB-/SD-Speicher und MediaStore-Zugriff) aus.
 
 ## Android und Android TV
 
-Erfordert **Android 7.0 (API 24) oder neuer** (Android 8.0+ nutzt eingebettetes libmpv mit automatischer
-Ausweichlösung auf libVLC; Android 7.0/7.1 nutzt automatisch das mitgelieferte libVLC). Einstellungen → Wiedergabe →
+Erfordert **Android 8.0 (API 26) oder neuer** (nutzt eingebettetes libmpv mit automatischer Ausweichlösung auf libVLC).
+Einstellungen → Wiedergabe →
 *Player-Engine* kann außerdem jedes Video an [Just Player](https://github.com/moneytoo/Player) übergeben, eine gute
 Wahl für Dolby Vision auf kompatiblen Geräten (Dateien mit Profil 7 laufen als Profil 8.1 ohne die
 Enhancement-Layer; die Ergebnisse hängen von der Hardware des Geräts ab).

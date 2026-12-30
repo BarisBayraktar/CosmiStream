@@ -54,14 +54,6 @@ class SecretsTest {
     }
 
     @Test
-    fun ownPbkdf2MatchesThePlatform() {
-        val salt = ByteArray(16) { (it * 7).toByte() }
-        val jdk = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            .generateSecret(javax.crypto.spec.PBEKeySpec("abcdef".toCharArray(), salt, 777, 256)).encoded
-        assertArrayEquals(jdk, BackupCipher.pbkdf2ByHand("abcdef", salt, 777))
-    }
-
-    @Test
     fun anilistSignInHasToBeStartedHere() {
         assertFalse(AnimeTracking.signInOpen("", 1000))
         assertFalse(AnimeTracking.signInOpen("1000", 1000))

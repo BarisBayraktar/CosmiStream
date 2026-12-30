@@ -7,7 +7,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.Normalizer
 import javax.crypto.Cipher
-import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -73,21 +72,6 @@ internal object BackupCipher {
         return c.doFinal(data)
     }
 
-    private fun pbkdf2(ascii: String, salt: ByteArray, rounds: Int): ByteArray = try {
+    private fun pbkdf2(ascii: String, salt: ByteArray, rounds: Int): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(ascii.toCharArray(), salt, rounds, 256)).encoded
-    } catch (e: java.security.NoSuchAlgorithmException) {
-        pbkdf2ByHand(ascii, salt, rounds) // Android 7: only the SHA-1 variant is built in
-    }
-
-    /** One block is all a 256-bit key needs. */
-    internal fun pbkdf2ByHand(ascii: String, salt: ByteArray, rounds: Int): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ascii.toByteArray(), "HmacSHA256")) }
-        var u = mac.doFinal(salt + byteArrayOf(0, 0, 0, 1))
-        val out = u.copyOf()
-        repeat(rounds - 1) {
-            u = mac.doFinal(u)
-            for (i in out.indices) out[i] = (out[i].toInt() xor u[i].toInt()).toByte()
-        }
-        return out
-    }
 }

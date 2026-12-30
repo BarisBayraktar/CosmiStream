@@ -729,8 +729,8 @@ aparelhos Android TV e dispositivos mínimos que não têm um seletor local.
 
 ## Android e Android TV
 
-Requer **Android 7.0 (API 24) ou mais recente** (o Android 8.0+ usa libmpv embutido com recurso automático ao libVLC;
-o Android 7.0/7.1 usa automaticamente o libVLC incluído). Configurações → Reprodução → *Motor do player* também pode entregar todo
+Requer **Android 8.0 (API 26) ou mais recente** (usa libmpv embutido com recurso automático ao libVLC).
+Configurações → Reprodução → *Motor do player* também pode entregar todo
 vídeo ao [Just Player](https://github.com/moneytoo/Player), uma boa escolha para Dolby Vision em dispositivos compatíveis
 (arquivos Profile 7 são reproduzidos como Profile 8.1 sem a camada de aprimoramento; os resultados dependem do hardware do dispositivo).
 O CosmiStream passa o título, a posição inicial e o stream (por um relay local quando precisa de cabeçalhos de requisição) e

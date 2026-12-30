@@ -3,8 +3,7 @@ package app.cosmistream.android
 /**
  * Pure RFC 4648 Base64URL (unpadded) codec.
  *
- * Replaces `java.util.Base64` (added in Android API 26 and not desugared by `desugar_jdk_libs_nio`)
- * so Android 7.0/7.1 (API 24-25) and JVM unit tests share identical behavior without Android framework stubs.
+ * Accepts what `java.util.Base64`'s URL decoder refuses (standard '+' and '/'), the same on Android and in JVM unit tests.
  */
 internal object Base64Compat {
     private val URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".toCharArray()

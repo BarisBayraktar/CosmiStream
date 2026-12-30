@@ -732,8 +732,8 @@ boîtiers Android TV et les appareils minimalistes qui n'ont pas de sélecteur l
 
 ## Android et Android TV
 
-Nécessite **Android 7.0 (API 24) ou plus récent** (Android 8.0+ utilise libmpv intégré avec repli automatique sur libVLC ;
-Android 7.0/7.1 utilise automatiquement le libVLC fourni). Paramètres → Lecture → *Moteur de lecture* peut aussi confier chaque
+Nécessite **Android 8.0 (API 26) ou plus récent** (utilise libmpv intégré avec repli automatique sur libVLC).
+Paramètres → Lecture → *Moteur de lecture* peut aussi confier chaque
 vidéo à [Just Player](https://github.com/moneytoo/Player), un bon choix pour le Dolby Vision sur les appareils compatibles
 (les fichiers Profile 7 sont lus en Profile 8.1 sans la couche d'amélioration ; le résultat dépend du matériel de l'appareil).
 CosmiStream transmet le titre, la position de départ et le flux (via un relais local quand des en-têtes de requête sont nécessaires) et

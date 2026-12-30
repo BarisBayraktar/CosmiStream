@@ -8,7 +8,7 @@
   <description>
     <p>
       CosmiStream is a libre (GPLv3+), privacy-first media center for GNU/Linux,
-      Android 7.0+ and Android TV, with experimental builds for Windows, macOS,
+      Android 8.0+ and Android TV, with experimental builds for Windows, macOS,
       the BSDs, GNU/Hurd and Samsung / LG smart TVs, and an FSDG-clean
       CosmiStream Libre edition for GNU Guix. It brings Stremio-compatible add-ons,
       CloudStream .cs3 plugins, Kodi add-on &amp; repository ZIPs, torrents

@@ -716,8 +716,8 @@ Rotten Tomatoes によって IMDb / RT / Metacritic の評価が追加されま�
 
 ## Android と Android TV
 
-**Android 7.0（API 24）以降** が必要です（Android 8.0+ は libVLC への自動フォールバック付きで組み込みの libmpv を使い、
-Android 7.0/7.1 は同梱の libVLC を自動的に使います）。設定 → 再生 → *プレーヤーエンジン* では、すべての
+**Android 8.0（API 26）以降** が必要です（libVLC への自動フォールバック付きで組み込みの libmpv を使います）。
+設定 → 再生 → *プレーヤーエンジン* では、すべての
 動画を [Just Player](https://github.com/moneytoo/Player) に渡すこともできます。対応デバイスで Dolby Vision を再生するのに適した選択肢です
 （プロファイル 7 のファイルはエンハンスメントレイヤーなしでプロファイル 8.1 として再生されます。結果はデバイスのハードウェアによって異なります）。
 CosmiStream は作品名、開始位置、ストリーム（リクエストヘッダーが必要な場合はローカルのリレー経由）を渡し、

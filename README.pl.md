@@ -786,8 +786,8 @@ lokalnego selektora.
 
 ## Android i Android TV
 
-Wymaga **Androida 7.0 (API 24) lub nowszego** (Android 8.0+ używa osadzonego libmpv z automatycznym przejściem na
-libVLC; Android 7.0/7.1 automatycznie używa dołączonego libVLC). Ustawienia → Odtwarzanie → *Silnik odtwarzacza*
+Wymaga **Androida 8.0 (API 26) lub nowszego** (używa osadzonego libmpv z automatycznym przejściem na libVLC).
+Ustawienia → Odtwarzanie → *Silnik odtwarzacza*
 może też przekazywać każdy film do [Just Player](https://github.com/moneytoo/Player), który jest dobrym wyborem dla
 Dolby Vision na zgodnych urządzeniach (pliki w profilu 7 są odtwarzane jako profil 8.1 bez warstwy rozszerzającej;
 wyniki zależą od sprzętu urządzenia). CosmiStream przekazuje tytuł, pozycję startową i strumień (przez lokalny

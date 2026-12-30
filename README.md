@@ -734,8 +734,8 @@ Android TV boxes and minimal devices that lack a local picker.
 
 ## Android and Android TV
 
-Requires **Android 7.0 (API 24) or newer** (Android 8.0+ uses embedded libmpv with automatic libVLC fallback;
-Android 7.0/7.1 uses bundled libVLC automatically). Settings → Playback → *Player engine* can also hand every
+Requires **Android 8.0 (API 26) or newer** (uses embedded libmpv with automatic libVLC fallback).
+Settings → Playback → *Player engine* can also hand every
 video to [Just Player](https://github.com/moneytoo/Player), a good choice for Dolby Vision on compatible devices
 (Profile 7 files play as Profile 8.1 without the enhancement layer; results depend on the device's hardware).
 CosmiStream passes the title, start position and stream (through a local relay when it needs request headers) and

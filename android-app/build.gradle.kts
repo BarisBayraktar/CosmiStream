@@ -18,12 +18,11 @@ val abiVersionOffsets = mapOf(
 
 android {
     namespace = "app.cosmistream.android"
-    // libmpv 1.0.0's AAR metadata requires compileSdk >= 36 and declares minSdk 26; we override it in
-    // AndroidManifest.xml and route Android 7.0/7.1 (API 24-25) automatically to bundled libVLC (minSdk 17).
+    // libmpv 1.0.0's AAR metadata requires compileSdk >= 36.
     compileSdk = 36
     defaultConfig {
         applicationId = "app.cosmistream.android"
-        minSdk = 24
+        minSdk = 26 // Android 8.0: libmpv and the isolated CloudStream plugins need it
         targetSdk = 35
         versionCode = baseVersionCode * 10
         versionName = "0.7.3"

@@ -397,7 +397,6 @@ internal object AppI18n {
             "Get Just Player" to "Just Player'ı edin",
             "Dolby Vision & HDR10+ player" to "Dolby Vision ve HDR10+ oynatıcısı",
             "search failed" to "arama başarısız",
-            "CloudStream plugins need Android 8 or newer" to "CloudStream eklentileri Android 8 veya üstünü gerektirir",
             "Running, scheduled, saved" to "Süren, planlanan, kaydedilen",
             "Record…" to "Kaydet…",
             "This programme" to "Bu program",

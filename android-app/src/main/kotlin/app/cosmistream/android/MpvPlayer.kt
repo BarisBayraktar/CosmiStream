@@ -1,7 +1,6 @@
 package app.cosmistream.android
 
 import android.content.Context
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -508,10 +507,8 @@ class MpvPlayer(
 
     init {
         val ctx = appContext
-        // dev.jdtech.mpv:libmpv targets API 26+; on Android 7.0/7.1 (API 24-25) use bundled libVLC directly.
-        val preferVlc = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
-                .getString("player_engine", "mpv").equals("vlc", ignoreCase = true)
+        val preferVlc = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
+            .getString("player_engine", "mpv").equals("vlc", ignoreCase = true)
         if (preferVlc) {
             try {
                 ensureVlc()

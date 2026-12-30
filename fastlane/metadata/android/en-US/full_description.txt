@@ -1,4 +1,4 @@
-CosmiStream is a GPLv3+ privacy-first media center for Android 7.0+ and Android TV, with desktop apps for GNU/Linux, Windows, macOS, the BSDs and GNU/Hurd, and a Samsung / LG TV app.
+CosmiStream is a GPLv3+ privacy-first media center for Android 8.0+ and Android TV, with desktop apps for GNU/Linux, Windows, macOS, the BSDs and GNU/Hurd, and a Samsung / LG TV app.
 
 <b>Watch</b>
 <ul>
@@ -10,7 +10,7 @@ CosmiStream is a GPLv3+ privacy-first media center for Android 7.0+ and Android 
 <li><b>Franchises</b>: Star Trek, Star Wars, MCU, DC and more with their series, films, documentaries, featurettes and fan productions</li>
 <li>Live TV channels, Pluto TV, M3U/M3U8 playlists, <b>Xtream Codes</b> and <b>Stalker / MAG portals</b>, and streaming XMLTV EPG guides (URL or local file upload), with catch-up for programmes that already aired</li>
 <li><b>Recording</b>: the programme on now, the next one, a fixed duration or a schedule of your own; save catch-up programmes; a Recordings list</li>
-<li>Embedded mpv player (with automatic libVLC fallback, and bundled libVLC on Android 7.0/7.1) featuring audio &amp; subtitle tracks, online subtitles matched to the playing release, skip intro/recap/credits, Up Next countdown, SponsorBlock, HDR policy, <b>18 GLSL upscaling shaders</b> (NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD CAS, Anime4K, FSRCNNX) and Watch Together (Syncplay)</li>
+<li>Embedded mpv player (with automatic libVLC fallback) featuring audio &amp; subtitle tracks, online subtitles matched to the playing release, skip intro/recap/credits, Up Next countdown, SponsorBlock, HDR policy, <b>18 GLSL upscaling shaders</b> (NVIDIA NIS, ArtCNN, Sony Reality Creation, AMD CAS, Anime4K, FSRCNNX) and Watch Together (Syncplay)</li>
 </ul>
 
 <b>Trackers, Language &amp; Convenience</b>

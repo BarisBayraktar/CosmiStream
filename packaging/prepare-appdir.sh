@@ -43,7 +43,7 @@ else
     /usr/lib/jvm/default-runtime/bin/java \
     "$(command -v java 2>/dev/null || true)"; do
     if [ -n "$cand" ] && [ -x "$cand" ]; then
-      ver="$("$cand" -version 2>&1 | head -n 1 | sed -n 's/.*"\([0-9][0-9]*\).*/\1/p')"
+      ver="$("$cand" -version 2>&1 | sed -n 's/.* version "\([0-9][0-9]*\).*/\1/p' | head -n 1)"
       if [ -n "$ver" ] && [ "$ver" -ge 17 ] 2>/dev/null; then
         JAVA_BIN="$cand"
         break

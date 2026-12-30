@@ -1746,7 +1746,6 @@ Restore	Herstellen
 Restore backup?	Back-up herstellen?
 The device was off at that time	Het apparaat stond toen uit
 Stopped: Android's time limit for background work	Gestopt: Androids tijdslimiet voor werk op de achtergrond
-CloudStream plugins need Android 8 or newer	CloudStream-plug-ins vereisen Android 8 of nieuwer
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: HDR10, HLG en YouTube-HDR worden met ExoPlayer afgespeeld en zetten het scherm op HDR. TONE_MAP / FORCE_SDR: mpv zet ze met tone mapping om naar SDR
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Ook Bitsearch en BT4G doorzoeken op torrents van de titel (getoond als eigen bronnen). Standaard uit.

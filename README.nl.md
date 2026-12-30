@@ -759,8 +759,8 @@ en toegang tot MediaStore) op Android TV-boxen en minimale apparaten zonder loka
 
 ## Android en Android TV
 
-Vereist **Android 7.0 (API 24) of nieuwer** (Android 8.0+ gebruikt ingebedde libmpv met automatische terugval op libVLC;
-Android 7.0/7.1 gebruikt automatisch de meegeleverde libVLC). Instellingen → Afspelen → *Spelerengine* kan ook elke
+Vereist **Android 8.0 (API 26) of nieuwer** (gebruikt ingebedde libmpv met automatische terugval op libVLC).
+Instellingen → Afspelen → *Spelerengine* kan ook elke
 video doorgeven aan [Just Player](https://github.com/moneytoo/Player), een goede keuze voor Dolby Vision op compatibele
 apparaten (bestanden met Profile 7 spelen af als Profile 8.1 zonder de enhancement layer; het resultaat hangt af van de
 hardware van het apparaat). CosmiStream geeft de titel, de startpositie en de stream door (via een lokale relay als er

@@ -761,8 +761,8 @@ olarak kendi yerleşik dosya seçicisine (Konumlar, USB/SD depolama ve MediaStor
 
 ## Android ve Android TV
 
-**Android 7.0 (API 24) veya daha yenisini** gerektirir (Android 8.0+ otomatik libVLC yedeğiyle gömülü libmpv kullanır;
-Android 7.0/7.1 otomatik olarak paketteki libVLC'yi kullanır). Ayarlar → Oynatma → *Oynatıcı motoru* her videoyu
+**Android 8.0 (API 26) veya daha yenisini** gerektirir (otomatik libVLC yedeğiyle gömülü libmpv kullanır).
+Ayarlar → Oynatma → *Oynatıcı motoru* her videoyu
 [Just Player](https://github.com/moneytoo/Player)'a da verebilir; bu, uyumlu cihazlarda Dolby Vision için iyi bir
 seçimdir (Profil 7 dosyaları iyileştirme katmanı olmadan Profil 8.1 olarak oynar; sonuçlar cihazın donanımına
 bağlıdır). CosmiStream başlığı, başlangıç konumunu ve yayını (istek başlıkları gerektiğinde yerel bir aktarıcı

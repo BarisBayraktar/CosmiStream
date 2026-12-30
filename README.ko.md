@@ -718,8 +718,8 @@ MediaStore 접근 지원)로 대체합니다.
 
 ## Android 및 Android TV
 
-**Android 7.0(API 24) 이상**이 필요합니다(Android 8.0+는 libVLC 자동 대체가 있는 임베드 libmpv를 사용하고,
-Android 7.0/7.1은 번들된 libVLC를 자동으로 사용합니다). 설정 → 재생 → *플레이어 엔진*에서 모든
+**Android 8.0(API 26) 이상**이 필요합니다(libVLC 자동 대체가 있는 임베드 libmpv를 사용합니다).
+설정 → 재생 → *플레이어 엔진*에서 모든
 동영상을 [Just Player](https://github.com/moneytoo/Player)로 넘길 수도 있으며, 호환 기기에서 Dolby Vision을 보기에 좋은 선택입니다
 (프로파일 7 파일은 향상 레이어 없이 프로파일 8.1로 재생되며, 결과는 기기 하드웨어에 따라 다릅니다).
 CosmiStream은 제목, 시작 위치, 스트림을 전달하고(요청 헤더가 필요하면 로컬 릴레이를 거침) 정지 위치를

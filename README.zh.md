@@ -715,8 +715,8 @@ Rotten Tomatoes 会补充 IMDb / RT / Metacritic 评分。
 
 ## Android 与 Android TV
 
-需要 **Android 7.0（API 24）或更新版本**（Android 8.0+ 使用内嵌的 libmpv，并可自动回退到 libVLC；
-Android 7.0/7.1 自动使用随附的 libVLC）。设置 → 播放 → *播放器引擎* 还可以把所有
+需要 **Android 8.0（API 26）或更新版本**（使用内嵌的 libmpv，并可自动回退到 libVLC）。
+设置 → 播放 → *播放器引擎* 还可以把所有
 视频交给 [Just Player](https://github.com/moneytoo/Player) 播放，它是在兼容设备上播放 Dolby Vision 的不错选择
 （配置文件 7 的文件会去掉增强层、以配置文件 8.1 播放；效果取决于设备硬件）。
 CosmiStream 会传递标题、起始位置和流（需要请求头时通过本地中继），并在

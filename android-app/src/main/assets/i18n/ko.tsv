@@ -1746,7 +1746,6 @@ Restore	복원
 Restore backup?	백업을 복원할까요?
 The device was off at that time	그 시간에 기기가 꺼져 있었습니다
 Stopped: Android's time limit for background work	중지됨: Android 백그라운드 작업 시간 제한
-CloudStream plugins need Android 8 or newer	CloudStream 플러그인은 Android 8 이상이 필요합니다
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: HDR10, HLG, YouTube HDR은 ExoPlayer로 재생되며 화면이 HDR로 전환됩니다. TONE_MAP / FORCE_SDR: mpv가 SDR로 톤 매핑합니다
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Bitsearch와 BT4G에서도 작품의 토렌트를 검색합니다(별도 소스로 표시). 기본값은 꺼짐입니다.

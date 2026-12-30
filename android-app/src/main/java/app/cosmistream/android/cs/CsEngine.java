@@ -1,7 +1,6 @@
 package app.cosmistream.android.cs;
 
 import android.content.Context;
-import android.os.Build;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -22,13 +21,6 @@ import java.util.regex.Pattern;
  * id (no access to the app's files, sign-ins or local servers) and no network except what {@link CsRelay} gives it.
  */
 public final class CsEngine {
-  /** Plugins are not run at all here: the message says why. */
-  public static final class UnsupportedException extends IOException {
-    UnsupportedException(String message) {
-      super(message);
-    }
-  }
-
   public static final class Sub {
     public final String lang, url;
 
@@ -106,9 +98,6 @@ public final class CsEngine {
   public static List<Link> findLinks(Context ctx, CsRepos.Plugin p, List<String> titles, String year, boolean isSeries,
                                      Integer season, Integer episode) throws Exception {
     // In-memory DEX loading starts with Android 8; below it the only way was loading into the app's own process.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-      throw new UnsupportedException("CloudStream plugins need Android 8 or newer");
-    }
     File cs3 = new File(p.localPath);
     byte[] archive;
     try (InputStream in = new FileInputStream(cs3)) {
