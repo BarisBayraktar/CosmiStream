@@ -91,7 +91,8 @@ final class Stalker {
         .GET();
     if (token != null) b.header("Authorization", "Bearer " + token);
     try {
-      HttpResponse<String> r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+      // get_all_channels answers can be tens of MB on a slow portal.
+      HttpResponse<String> r = HttpBodies.text(HTTP, b.build(), 48 * 1024 * 1024, Duration.ofSeconds(200));
       if (r.statusCode() == 401 || r.statusCode() == 403) throw new Refused("The portal refused this MAC address");
       if (r.statusCode() / 100 != 2) throw new IOException("Portal answered HTTP " + r.statusCode());
       Object root = Json.parse(r.body(), 48 * 1024 * 1024);

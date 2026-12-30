@@ -1,6 +1,5 @@
 package app.cosmistream;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,15 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Flow;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /**
  * Minimal client for the Stremio add-on protocol (manifest + stream resource).
@@ -83,6 +76,16 @@ final class StremioAddons {
 
   /** As {@link #fetchText} but returns raw bytes (e.g. images), capped at {@code maxBytes}. */
   static byte[] fetchBytes(String url, String accept, int maxBytes) throws IOException {
+    return fetchBytes(url, accept, maxBytes, deadlineFor(maxBytes));
+  }
+
+  /** The whole-download deadline for a size cap: large files (EPG, Xtream lists) need longer on slow links. */
+  static Duration deadlineFor(int maxBytes) {
+    long large = Math.max(0, maxBytes - 8L * 1024 * 1024);
+    return REQUEST_TIMEOUT.plusSeconds(10).plusSeconds(large / (256 * 1024));
+  }
+
+  static byte[] fetchBytes(String url, String accept, int maxBytes, Duration deadline) throws IOException {
     URI uri;
     try {
       uri = new URI(url);
@@ -96,58 +99,14 @@ final class StremioAddons {
         .header("Accept", accept)
         .header("User-Agent", "CosmiStream")
         .GET().build();
-    CompletableFuture<HttpResponse<byte[]>> f = HTTP.sendAsync(req, info -> new CappedBody(maxBytes));
     try {
-      HttpResponse<byte[]> resp = f.get(REQUEST_TIMEOUT.toSeconds() + 10, TimeUnit.SECONDS);
+      HttpResponse<byte[]> resp = HttpBodies.bytes(HTTP, req, maxBytes, deadline);
       if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode());
       return resp.body();
     } catch (InterruptedException ex) {
-      f.cancel(true);
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted");
-    } catch (TimeoutException ex) {
-      f.cancel(true); // aborts the exchange so a trickling server can't hold the connection
-      throw new IOException("Timed out reading response");
-    } catch (ExecutionException ex) {
-      Throwable c = ex.getCause();
-      if (c instanceof IOException io) throw io;
-      throw new IOException(c == null ? "Request failed" : c.toString(), c);
     }
-  }
-
-  /** Collects the body, failing (and cancelling the transfer) once it exceeds {@code max} bytes. */
-  private static final class CappedBody implements HttpResponse.BodySubscriber<byte[]> {
-    private final int max;
-    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
-    private final CompletableFuture<byte[]> result = new CompletableFuture<>();
-    private Flow.Subscription subscription;
-
-    CappedBody(int max) { this.max = max; }
-
-    @Override public CompletionStage<byte[]> getBody() { return result; }
-
-    @Override public void onSubscribe(Flow.Subscription s) {
-      subscription = s;
-      s.request(Long.MAX_VALUE);
-    }
-
-    @Override public void onNext(List<ByteBuffer> items) {
-      if (result.isDone()) return;
-      for (ByteBuffer b : items) {
-        if (out.size() + b.remaining() > max) {
-          subscription.cancel();
-          result.completeExceptionally(new IOException("Response larger than " + (max / (1024 * 1024)) + " MB"));
-          return;
-        }
-        byte[] chunk = new byte[b.remaining()];
-        b.get(chunk);
-        out.write(chunk, 0, chunk.length);
-      }
-    }
-
-    @Override public void onError(Throwable t) { result.completeExceptionally(t); }
-
-    @Override public void onComplete() { result.complete(out.toByteArray()); }
   }
 
   /** Normalizes user input (accepts stremio:// links and URLs without /manifest.json). */

@@ -34,6 +34,8 @@ final class WebVideos {
   static final List<String> SITES = List.of("YouTube", "Dailymotion", "Odysee", "Bilibili", "Mail.ru", "OK.ru", "Internet Archive", "PeerTube", "BitChute");
   private static final int PER_SITE = 18;
   private static final String UA = FreeSites.UA;
+  private static final int MAX_ANSWER_BYTES = 8 * 1024 * 1024;
+
   private static final HttpClient HTTP = HttpClient.newBuilder()
       .followRedirects(HttpClient.Redirect.NORMAL)
       .connectTimeout(Duration.ofSeconds(12))
@@ -214,9 +216,9 @@ final class WebVideos {
         + ",\"sensitivity_id\":\"normal\",\"sort\":\"views\"}"; // "new", "old" or "views" ("relevance" is refused)
     Map<String, Object> root;
     try {
-      HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://api.bitchute.com/api/beta/search/videos"))
+      HttpResponse<String> r = HttpBodies.text(HTTP, HttpRequest.newBuilder(URI.create("https://api.bitchute.com/api/beta/search/videos"))
           .timeout(Duration.ofSeconds(20)).header("User-Agent", UA).header("Content-Type", "application/json")
-          .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+          .POST(HttpRequest.BodyPublishers.ofString(body)).build(), MAX_ANSWER_BYTES, Duration.ofSeconds(45));
       if (r.statusCode() >= 400) throw new IOException("BitChute answered HTTP " + r.statusCode());
       root = Json.obj(Json.parse(r.body()));
     } catch (InterruptedException e) {
@@ -412,9 +414,9 @@ final class WebVideos {
       String body = "{\"jsonrpc\":\"2.0\",\"method\":\"get\",\"params\":{\"uri\":" + Json.write("lbry://" + name + "#" + ody.group(2))
           + ",\"save_file\":false}}";
       try {
-        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://api.na-backend.odysee.com/api/v1/proxy?m=get"))
+        HttpResponse<String> r = HttpBodies.text(HTTP, HttpRequest.newBuilder(URI.create("https://api.na-backend.odysee.com/api/v1/proxy?m=get"))
             .timeout(Duration.ofSeconds(25)).header("User-Agent", UA).header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), MAX_ANSWER_BYTES, Duration.ofSeconds(45));
         Map<String, Object> res = Json.obj(Json.obj(Json.parse(r.body())).get("result"));
         String stream = res == null ? null : Json.str(res, "streaming_url");
         if (stream != null && stream.startsWith("https://")) {
@@ -434,7 +436,7 @@ final class WebVideos {
       }
     }
     if (!YtDlp.available()) throw new IOException("Playing this needs yt-dlp. " + YtDlp.installHint());
-    String out = YtDlp.run(List.of("-J", "--no-playlist", "--no-warnings", pageUrl), 60, 16 * 1024 * 1024);
+    String out = YtDlp.run(List.of("-J", "--no-playlist", "--no-warnings", "--", pageUrl), 60, 16 * 1024 * 1024);
     Map<String, Object> info = YtDlp.json(out);
     List<Object> formats = Json.arr(info.get("formats"));
     Map<String, Object> best = null, bestVideo = null, bestAudio = null;
@@ -528,9 +530,10 @@ final class WebVideos {
     for (int attempt = 0; attempt < 4; attempt++) {
       if (attempt > 0) Thread.sleep(1500L * attempt * attempt); // 1.5 s, 6 s, 13.5 s
       try {
-        HttpResponse<Void> r = HTTP.send(HttpRequest.newBuilder(URI.create(stream)).timeout(Duration.ofSeconds(15))
+        HttpResponse<java.io.InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(stream)).timeout(Duration.ofSeconds(15))
             .header("User-Agent", UA).header("Referer", "https://odysee.com/").header("Range", "bytes=0-1023")
-            .GET().build(), HttpResponse.BodyHandlers.discarding());
+            .GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        r.body().close(); // only the status matters; a server ignoring Range would send the whole video
         status = r.statusCode();
       } catch (IOException ex) {
         status = -1;
@@ -852,7 +855,7 @@ final class WebVideos {
         .header("User-Agent", UA).header("Accept-Language", "en-US,en;q=0.8");
     if (referer != null) b.header("Referer", referer);
     try {
-      HttpResponse<String> r = HTTP.send(b.GET().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      HttpResponse<String> r = HttpBodies.text(HTTP, b.GET().build(), 2 * MAX_ANSWER_BYTES, Duration.ofSeconds(45));
       if (r.statusCode() >= 400) throw new IOException(FreeSites.host(url) + " answered HTTP " + r.statusCode());
       String body = r.body();
       return body.length() > 6_000_000 ? body.substring(0, 6_000_000) : body;

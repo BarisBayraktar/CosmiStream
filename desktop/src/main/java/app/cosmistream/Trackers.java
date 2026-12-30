@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,10 +60,9 @@ final class Trackers {
   private static final Pattern LB_DATE_RE = Pattern.compile("(?is)<letterboxd:watchedDate>(\\d{4}-\\d{2}-\\d{2})</letterboxd:watchedDate>");
 
   /** Single ordered worker so scrobbles & sync writes stay in sequence. */
-  static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
-    Thread t = new Thread(r, "cosmistream-trackers");
-    t.setDaemon(true);
-    return t;
+  static final ExecutorService IO = Trakt.worker("cosmistream-trackers", r -> {
+    Trackers t = Trackers.app;
+    return t == null ? r : pin(t.current, r);
   });
 
   /** Fires the delayed retry of queued tracker writes (the retry itself runs on {@link #IO}). */
@@ -88,47 +89,99 @@ final class Trackers {
       List<Trakt.HistoryEntry> history,
       Set<String> watchlistAdd,
       List<String> syncedProviders,
-      String warning
+      String warning,
+      Object profile
   ) {}
 
-  /** This profile's tracker files (trackers-<profile>.properties / trackers_state-<profile>.json); see useProfile. */
-  private Path configFile;
-  private Path stateFile;
+  /**
+   * One profile's files and state. Work keeps the session of the profile it was queued for, so a profile switch
+   * can't send its writes with another profile's credentials or save them into that profile's files.
+   */
+  private static final class Session {
+    final Trackers owner;
+    final Path configFile;
+    final Path stateFile;
+    final Properties cfg = new Properties();
+    final List<Trakt.HistoryEntry> historyItems = new ArrayList<>();
+    /** MediaTracker IMDb id -> internal MediaTracker item id (for watchlist/seen updates). */
+    final Map<String, Long> mediaTrackerIds = new LinkedHashMap<>();
+    /** Cache of "title|year" -> IMDb id for Letterboxd RSS / CSV resolution. */
+    final Map<String, String> letterboxdImdbCache = new LinkedHashMap<>();
+    /**
+     * Failed tracker writes waiting for a retry. Each entry names the tracker ("t") and holds either a raw request
+     * (method "m", path "p" relative to the tracker's base URL, body "b") or a high-level action ("a"); credentials
+     * and base/webhook URLs are never stored here, they are re-read from the tracker config at send time.
+     */
+    final List<Map<String, Object>> pushQueue = new ArrayList<>();
+    /** Tracker ids whose credentials were rejected (401/403) and need reconnecting. */
+    final Set<String> authFailed = new LinkedHashSet<>();
+    /** "movie:tt1" / "tv:tt1" -> TMDB id (0 = Cinemeta has none). */
+    final Map<String, Long> tmdbCache = new LinkedHashMap<>();
+    /** Ryot metadata id -> {imdb, title, year} (imdb "" = can't be mapped to IMDb). */
+    final Map<String, Map<String, Object>> ryotCache = new LinkedHashMap<>();
+    /** Watcharr IMDb id -> watched entry (Watcharr keys content by TMDB id; entries come from the last list pull). */
+    final Map<String, WatcharrEntry> watcharrEntries = new LinkedHashMap<>();
+    final AtomicBoolean retryScheduled = new AtomicBoolean();
+    final AtomicBoolean flushing = new AtomicBoolean();
+    volatile long lastSync;
+    final AtomicInteger tasks = new AtomicInteger();
+
+    Session(Trackers owner, Path configFile, Path stateFile) {
+      this.owner = owner;
+      this.configFile = configFile;
+      this.stateFile = stateFile;
+    }
+  }
+
+  private record WatcharrEntry(long id, String status) {}
+
+  private static final ThreadLocal<Session> PINNED = new ThreadLocal<>();
+  private static volatile Trackers app;
   private final Path configDir;
   private String profileKey;
+  private volatile Session current;
+  private final Map<String, Session> sessions = new HashMap<>();
   private final HttpClient http = HttpClient.newBuilder()
       .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
       .build();
-  private final Properties cfg = new Properties();
-  private final List<Trakt.HistoryEntry> historyItems = new ArrayList<>();
-  /** MediaTracker IMDb id -> internal MediaTracker item id (for watchlist/seen updates). */
-  private final Map<String, Long> mediaTrackerIds = new LinkedHashMap<>();
-  /** Cache of "title|year" -> IMDb id for Letterboxd RSS / CSV resolution. */
-  private final Map<String, String> letterboxdImdbCache = new LinkedHashMap<>();
-  /**
-   * Failed tracker writes waiting for a retry. Each entry names the tracker ("t") and holds either a raw request
-   * (method "m", path "p" relative to the tracker's base URL, body "b") or a high-level action ("a"); credentials and
-   * base/webhook URLs are never stored here, they are re-read from the tracker config at send time.
-   */
-  private final List<Map<String, Object>> pushQueue = new ArrayList<>();
-  /** Tracker ids whose credentials were rejected (401/403) and need reconnecting. */
-  private final Set<String> authFailed = new LinkedHashSet<>();
-  /** "movie:tt1" / "tv:tt1" -> TMDB id (0 = Cinemeta has none). */
-  private final Map<String, Long> tmdbCache = new LinkedHashMap<>();
-  /** Ryot metadata id -> {imdb, title, year} (imdb "" = can't be mapped to IMDb). */
-  private final Map<String, Map<String, Object>> ryotCache = new LinkedHashMap<>();
-  /** Watcharr IMDb id -> watched entry (Watcharr keys content by TMDB id; entries come from the last list pull). */
-  private record WatcharrEntry(long id, String status) {}
-  private final Map<String, WatcharrEntry> watcharrEntries = new LinkedHashMap<>();
-  private final AtomicBoolean retryScheduled = new AtomicBoolean();
-  private final AtomicBoolean flushing = new AtomicBoolean();
-  private volatile long lastSync;
+
+  private Session s() {
+    Session p = PINNED.get();
+    return p != null && p.owner == this ? p : current;
+  }
+
+  /** The profile the calling task works for; hand it to {@link #isCurrent} before applying what the task found. */
+  Object profile() { return s(); }
+
+  /** False once another profile was chosen: results belonging to {@code profile} must be thrown away. */
+  boolean isCurrent(Object profile) { return profile == current; }
+
+  private static Runnable pin(Session session, Runnable task) {
+    session.tasks.incrementAndGet();
+    return () -> {
+      Session before = PINNED.get();
+      PINNED.set(session);
+      try {
+        task.run();
+      } finally {
+        if (before == null) PINNED.remove(); else PINNED.set(before);
+        session.tasks.decrementAndGet();
+      }
+    };
+  }
+
+  /** Runs slow work (PIN polling, CSV import) off {@link #IO}, so scrobbles and syncs don't wait behind it. */
+  void background(Runnable task) {
+    Thread t = new Thread(pin(s(), task), "cosmistream-trackers-background");
+    t.setDaemon(true);
+    t.start();
+  }
 
   Trackers(Path configDir) {
     this.configDir = configDir;
-    this.configFile = configDir.resolve("trackers.properties");
-    this.stateFile = configDir.resolve("trackers_state.json");
+    this.current = new Session(this, configDir.resolve("trackers.properties"), configDir.resolve("trackers_state.json"));
+    app = this;
     loadConfig();
     loadState();
   }
@@ -140,17 +193,14 @@ final class Trackers {
     Path st = configDir.resolve("trackers_state-" + key + ".json");
     Trakt.adoptLegacyFile(configDir.resolve("trackers.properties"), cf, legacyOwner);
     Trakt.adoptLegacyFile(configDir.resolve("trackers_state.json"), st, legacyOwner);
-    configFile = cf;
-    stateFile = st;
     profileKey = key;
-    cfg.clear();
-    historyItems.clear();
-    mediaTrackerIds.clear();
-    pushQueue.clear();
-    authFailed.clear();
-    ryotCache.clear();
-    watcharrEntries.clear();
-    lastSync = 0;
+    Session known = sessions.get(key);
+    if (known != null && known.tasks.get() > 0) { // still in use: keep the one object that owns these files
+      current = known;
+      return;
+    }
+    current = new Session(this, cf, st);
+    sessions.put(key, current);
     loadConfig();
     loadState();
   }
@@ -159,16 +209,16 @@ final class Trackers {
   // Config accessors
   // =====================================================================================================
 
-  synchronized String get(String key) { return cfg.getProperty(key, "").trim(); }
+  synchronized String get(String key) { return s().cfg.getProperty(key, "").trim(); }
 
   synchronized boolean bool(String key, boolean fallback) {
-    String v = cfg.getProperty(key);
+    String v = s().cfg.getProperty(key);
     return v == null ? fallback : "true".equalsIgnoreCase(v.trim());
   }
 
   synchronized void set(String key, String value) throws IOException {
     String v = value == null ? "" : value.trim();
-    if (v.isEmpty()) cfg.remove(key); else cfg.setProperty(key, v);
+    if (v.isEmpty()) s().cfg.remove(key); else s().cfg.setProperty(key, v);
     saveConfig();
     configChanged(List.of(key));
   }
@@ -176,7 +226,7 @@ final class Trackers {
   synchronized void setMany(Map<String, String> values) throws IOException {
     for (Map.Entry<String, String> e : values.entrySet()) {
       String v = e.getValue() == null ? "" : e.getValue().trim();
-      if (v.isEmpty()) cfg.remove(e.getKey()); else cfg.setProperty(e.getKey(), v);
+      if (v.isEmpty()) s().cfg.remove(e.getKey()); else s().cfg.setProperty(e.getKey(), v);
     }
     saveConfig();
     configChanged(values.keySet());
@@ -189,11 +239,11 @@ final class Trackers {
       if (!k.toLowerCase(Locale.ROOT).matches(".*(token|apikey|url|clientid|username)$")) continue; // option toggles
       int dot = k.indexOf('.');
       String id = dot > 0 ? k.substring(0, dot) : k;
-      changed |= authFailed.remove(id);
+      changed |= s().authFailed.remove(id);
       switch (id) {
-        case "mediatracker" -> mediaTrackerIds.clear();
-        case "watcharr" -> watcharrEntries.clear();
-        case "ryot" -> changed |= !ryotCache.isEmpty() && ryotCache.keySet().removeIf(x -> true);
+        case "mediatracker" -> s().mediaTrackerIds.clear();
+        case "watcharr" -> s().watcharrEntries.clear();
+        case "ryot" -> changed |= !s().ryotCache.isEmpty() && s().ryotCache.keySet().removeIf(x -> true);
         default -> {}
       }
     }
@@ -230,9 +280,9 @@ final class Trackers {
     return out;
   }
 
-  long lastSync() { return lastSync; }
+  long lastSync() { return s().lastSync; }
 
-  synchronized List<Trakt.HistoryEntry> historyItems() { return new ArrayList<>(historyItems); }
+  synchronized List<Trakt.HistoryEntry> historyItems() { return new ArrayList<>(s().historyItems); }
 
   // =====================================================================================================
   // URL validation & HTTP helpers
@@ -288,7 +338,7 @@ final class Trackers {
     }
     HttpResponse<String> resp;
     try {
-      resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      resp = HttpBodies.text(http, b.build(), 16 * 1024 * 1024, Duration.ofSeconds(90));
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted");
@@ -454,7 +504,8 @@ final class Trackers {
 
   private void simklPushWatchlist(Trakt.Ref ref, boolean add) {
     if (!simklConnected() || !bool("simkl.watchlist", true)) return;
-    if (!add && hasWatchHistory.test(ref.imdbId())) return; // keep the user's Simkl history
+    // Keep the user's Simkl history; after a profile switch it can't be checked, so keep it then too.
+    if (!add && (!isCurrent(profile()) || hasWatchHistory.test(ref.imdbId()))) return;
     if (add) {
       Map<String, Object> entry = new LinkedHashMap<>();
       entry.put("to", "plantowatch");
@@ -656,7 +707,7 @@ final class Trackers {
         String imdb = extractImdbFlexible(item);
         if (imdb == null) continue;
         Long internalId = Json.num(item, "id");
-        if (internalId != null) synchronized (this) { mediaTrackerIds.put(imdb, internalId); }
+        if (internalId != null) synchronized (this) { s().mediaTrackerIds.put(imdb, internalId); }
         if (Boolean.TRUE.equals(item.get("onWatchlist"))) watchlist.add(imdb);
         boolean seen = Boolean.TRUE.equals(item.get("seen"));
         Long seenEps = Json.num(item, "seenEpisodesCount");
@@ -711,7 +762,7 @@ final class Trackers {
 
   private Long mediaTrackerResolveId(String imdb, boolean series) throws IOException {
     synchronized (this) {
-      Long cached = mediaTrackerIds.get(imdb);
+      Long cached = s().mediaTrackerIds.get(imdb);
       if (cached != null) return cached;
     }
     MetaIds meta = cinemetaIds(imdb, series);
@@ -725,7 +776,7 @@ final class Trackers {
       if (id == null) continue;
       Long tmdb = Json.num(item, "tmdbId");
       if (imdb.equals(Json.str(item, "imdbId")) || (meta.tmdb() > 0 && tmdb != null && tmdb == meta.tmdb())) {
-        synchronized (this) { mediaTrackerIds.put(imdb, id); }
+        synchronized (this) { s().mediaTrackerIds.put(imdb, id); }
         return id;
       }
     }
@@ -815,13 +866,13 @@ final class Trackers {
         for (Object o : items) {
           if (!(o instanceof String metaId)) continue;
           Map<String, Object> hit;
-          synchronized (this) { hit = ryotCache.get(metaId); }
+          synchronized (this) { hit = s().ryotCache.get(metaId); }
           if (hit == null) {
             if (lookups >= RYOT_LOOKUPS_PER_SYNC) { skipped = true; continue; }
             lookups++;
             hit = ryotResolve(srv, headers, detailsQ, metaId, series);
             if (hit == null) continue; // Cinemeta unreachable: try again next sync
-            synchronized (this) { ryotCache.put(metaId, hit); }
+            synchronized (this) { s().ryotCache.put(metaId, hit); }
           }
           String imdb = Json.str(hit, "imdb");
           if (imdb == null || !imdb.matches("tt\\d+")) continue;
@@ -1007,19 +1058,19 @@ final class Trackers {
       if (imdb != null) fresh.put(imdb, new WatcharrEntry(id, strOrEmpty(Json.str(item, "status")).toUpperCase(Locale.ROOT)));
     }
     synchronized (this) {
-      watcharrEntries.clear();
-      watcharrEntries.putAll(fresh);
+      s().watcharrEntries.clear();
+      s().watcharrEntries.putAll(fresh);
     }
   }
 
   private WatcharrEntry watcharrEntry(String imdb) throws IOException {
     synchronized (this) {
-      WatcharrEntry e = watcharrEntries.get(imdb);
+      WatcharrEntry e = s().watcharrEntries.get(imdb);
       if (e != null) return e;
     }
     List<Object> arr = Json.arr(push("watcharr", "GET", "/api/watched", null).json());
     if (arr != null) rememberWatcharr(arr);
-    synchronized (this) { return watcharrEntries.get(imdb); }
+    synchronized (this) { return s().watcharrEntries.get(imdb); }
   }
 
   /** POST /api/watched {contentType, tmdbId, status}: Watcharr keys content by TMDB id, resolved via Cinemeta. */
@@ -1037,7 +1088,7 @@ final class Trackers {
     Long id = Json.num(created, "id");
     if (id == null) return null;
     WatcharrEntry e = new WatcharrEntry(id, status);
-    synchronized (this) { watcharrEntries.put(imdb, e); }
+    synchronized (this) { s().watcharrEntries.put(imdb, e); }
     return e;
   }
 
@@ -1069,7 +1120,7 @@ final class Trackers {
     }
     if (status.equals(e.status()) || "PLANNED".equals(status)) return;
     push("watcharr", "PUT", "/api/watched/" + e.id(), Map.of("status", status));
-    synchronized (this) { watcharrEntries.put(imdb, new WatcharrEntry(e.id(), status)); }
+    synchronized (this) { s().watcharrEntries.put(imdb, new WatcharrEntry(e.id(), status)); }
   }
 
   /** POST /api/watched/episode; creates the show as WATCHING first when it isn't on the list. */
@@ -1090,7 +1141,7 @@ final class Trackers {
     WatcharrEntry e = watcharrEntry(imdb);
     if (e == null || !"PLANNED".equals(e.status())) return;
     push("watcharr", "DELETE", "/api/watched/" + e.id(), null);
-    synchronized (this) { watcharrEntries.remove(imdb); }
+    synchronized (this) { s().watcharrEntries.remove(imdb); }
   }
 
   private void watcharrPushHistory(Collection<Trakt.Ref> refs, boolean add) {
@@ -1157,7 +1208,9 @@ final class Trackers {
       long at = dm.find() ? parseDateYmd(dm.group(1)) : 0L;
       String imdb = resolveMovieImdb(title, year, lookups < 40);
       if (imdb == null) continue;
-      if (!letterboxdImdbCache.containsKey(cacheKey(title, year))) lookups++;
+      synchronized (this) { // a CSV import may be filling the cache on another thread
+        if (!s().letterboxdImdbCache.containsKey(cacheKey(title, year))) lookups++;
+      }
       watched.add(imdb);
       mergeHistory(history, new Trakt.HistoryEntry(imdb, false, title, year, at, 1));
     }
@@ -1200,13 +1253,13 @@ final class Trackers {
         Trakt.HistoryEntry entry = new Trakt.HistoryEntry(imdb, false, title, year, at, 1);
         outHistory.add(entry);
         synchronized (this) {
-          historyItems.removeIf(h -> h.imdbId().equals(imdb));
-          historyItems.add(entry);
+          s().historyItems.removeIf(h -> h.imdbId().equals(imdb));
+          s().historyItems.add(entry);
         }
       }
     }
     synchronized (this) {
-      historyItems.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
+      s().historyItems.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
       saveState();
     }
     return imported;
@@ -1215,14 +1268,14 @@ final class Trackers {
   private String resolveMovieImdb(String title, int year, boolean allowNetwork) {
     String key = cacheKey(title, year);
     synchronized (this) {
-      String cached = letterboxdImdbCache.get(key);
+      String cached = s().letterboxdImdbCache.get(key);
       if (cached != null) return cached.isEmpty() ? null : cached;
     }
     // Check MediaCatalog.KNOWN first (free & instant)
     for (MediaCatalog.MediaCard c : MediaCatalog.KNOWN.values()) {
       if ("Movie".equalsIgnoreCase(c.type()) && c.title().equalsIgnoreCase(title)
           && (year == 0 || c.year() == 0 || Math.abs(c.year() - year) <= 1)) {
-        synchronized (this) { letterboxdImdbCache.put(key, c.id()); }
+        synchronized (this) { s().letterboxdImdbCache.put(key, c.id()); }
         return c.id();
       }
     }
@@ -1237,7 +1290,7 @@ final class Trackers {
         if (best == null && yearMatch) best = c;
       }
       String id = best != null ? best.id() : "";
-      synchronized (this) { letterboxdImdbCache.put(key, id); }
+      synchronized (this) { s().letterboxdImdbCache.put(key, id); }
       return id.isEmpty() ? null : id;
     } catch (IOException ex) {
       return null;
@@ -1476,7 +1529,7 @@ final class Trackers {
     if (st / 100 == 2) {
       boolean cleared;
       synchronized (this) {
-        cleared = authFailed.remove(tracker);
+        cleared = s().authFailed.remove(tracker);
         if (cleared) saveState();
       }
       return r;
@@ -1484,7 +1537,7 @@ final class Trackers {
     boolean auth = st == 401 || (st == 403 && !"watcharr".equals(tracker));
     if (auth) {
       synchronized (this) {
-        if (authFailed.add(tracker)) saveState();
+        if (s().authFailed.add(tracker)) saveState();
       }
     }
     throw new PushException(trackerName(tracker) + " HTTP " + st, st, auth);
@@ -1557,35 +1610,37 @@ final class Trackers {
   }
 
   private synchronized boolean hasQueued(String tracker) {
-    for (Map<String, Object> op : pushQueue) if (tracker != null && tracker.equals(Json.str(op, "t"))) return true;
+    for (Map<String, Object> op : s().pushQueue) if (tracker != null && tracker.equals(Json.str(op, "t"))) return true;
     return false;
   }
 
-  synchronized int pendingPushes() { return pushQueue.size(); }
+  synchronized int pendingPushes() { return s().pushQueue.size(); }
 
   /** Tracker names whose credentials were rejected by a write and need reconnecting. */
   synchronized List<String> needsReconnect() {
     List<String> out = new ArrayList<>();
-    for (String id : authFailed) if (pushConnected(id)) out.add(trackerName(id));
+    for (String id : s().authFailed) if (pushConnected(id)) out.add(trackerName(id));
     return out;
   }
 
   private void enqueuePush(Map<String, Object> op) {
     synchronized (this) {
       op.putIfAbsent("at", System.currentTimeMillis());
-      pushQueue.add(op);
-      while (pushQueue.size() > PUSH_QUEUE_MAX) pushQueue.remove(0);
+      s().pushQueue.add(op);
+      while (s().pushQueue.size() > PUSH_QUEUE_MAX) s().pushQueue.remove(0);
       saveState();
     }
     scheduleRetry();
   }
 
   private void scheduleRetry() {
-    if (!retryScheduled.compareAndSet(false, true)) return;
-    RETRY.schedule(() -> {
-      retryScheduled.set(false);
-      IO.execute(this::flushPushQueue);
-    }, PUSH_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+    Session session = s();
+    if (!session.retryScheduled.compareAndSet(false, true)) return;
+    Runnable retry = pin(session, () -> {
+      session.retryScheduled.set(false);
+      flushPushQueue();
+    });
+    RETRY.schedule(() -> IO.execute(retry), PUSH_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
   }
 
   /**
@@ -1594,11 +1649,11 @@ final class Trackers {
    * and writes for disconnected trackers, older than 30 days or refused with another 4xx are dropped.
    */
   void flushPushQueue() {
-    if (!flushing.compareAndSet(false, true)) return;
+    if (!s().flushing.compareAndSet(false, true)) return;
     boolean retryLater = false;
     try {
       List<Map<String, Object>> snapshot;
-      synchronized (this) { snapshot = new ArrayList<>(pushQueue); }
+      synchronized (this) { snapshot = new ArrayList<>(s().pushQueue); }
       Set<String> blocked = new java.util.HashSet<>();
       long now = System.currentTimeMillis();
       for (Map<String, Object> op : snapshot) {
@@ -1611,7 +1666,7 @@ final class Trackers {
           continue;
         } else {
           synchronized (this) {
-            if (authFailed.contains(t)) { blocked.add(t); continue; }
+            if (s().authFailed.contains(t)) { blocked.add(t); continue; }
           }
           try {
             runOp(op);
@@ -1628,11 +1683,11 @@ final class Trackers {
             drop = true;
           }
         }
-        if (drop) synchronized (this) { pushQueue.removeIf(o -> o == op); }
+        if (drop) synchronized (this) { s().pushQueue.removeIf(o -> o == op); }
       }
       synchronized (this) { saveState(); }
     } finally {
-      flushing.set(false);
+      s().flushing.set(false);
     }
     if (retryLater) scheduleRetry();
   }
@@ -1667,8 +1722,8 @@ final class Trackers {
     MetaIds ids = new MetaIds(imdb, strOrEmpty(Json.str(meta, "name")),
         parseYear(meta.get("releaseInfo"), meta.get("year")), longOf(meta.get("moviedb_id")), longOf(meta.get("tvdb_id")));
     synchronized (this) {
-      tmdbCache.put((series ? "tv:" : "movie:") + imdb, ids.tmdb());
-      while (tmdbCache.size() > TMDB_CACHE_MAX) tmdbCache.remove(tmdbCache.keySet().iterator().next());
+      s().tmdbCache.put((series ? "tv:" : "movie:") + imdb, ids.tmdb());
+      while (s().tmdbCache.size() > TMDB_CACHE_MAX) s().tmdbCache.remove(s().tmdbCache.keySet().iterator().next());
     }
     return ids;
   }
@@ -1676,7 +1731,7 @@ final class Trackers {
   /** TMDB id for an IMDb title (cached); 0 when unknown or Cinemeta is unreachable. */
   private long tmdbFor(String imdb, boolean series) {
     synchronized (this) {
-      Long c = tmdbCache.get((series ? "tv:" : "movie:") + imdb);
+      Long c = s().tmdbCache.get((series ? "tv:" : "movie:") + imdb);
       if (c != null) return c;
     }
     try {
@@ -1774,7 +1829,7 @@ final class Trackers {
 
     synchronized (this) {
       // A pull that worked proves the credentials; any other rejected write still needs a reconnect.
-      for (String name : ok) authFailed.remove(name.toLowerCase(Locale.ROOT));
+      for (String name : ok) s().authFailed.remove(name.toLowerCase(Locale.ROOT));
     }
     for (String name : needsReconnect()) problems.add("reconnect " + name + " (credentials rejected)");
     int pending = pendingPushes();
@@ -1784,14 +1839,14 @@ final class Trackers {
     list.sort((a, b) -> Long.compare(b.lastWatchedAt(), a.lastWatchedAt()));
     synchronized (this) {
       if (!ok.isEmpty() || !anyConnected()) {
-        historyItems.clear();
-        historyItems.addAll(list);
+        s().historyItems.clear();
+        s().historyItems.addAll(list);
       }
-      lastSync = System.currentTimeMillis();
+      s().lastSync = System.currentTimeMillis();
       saveState();
     }
     String warn = problems.isEmpty() ? null : "Tracker sync issues: " + String.join(", ", problems);
-    return new SyncResult(watched, list, watchlist, ok, warn);
+    return new SyncResult(watched, list, watchlist, ok, warn, profile());
   }
 
   void scrobbleAll(String action, PlayerOverlay.Media m, double progress) {
@@ -1930,22 +1985,22 @@ final class Trackers {
   }
 
   private synchronized void loadConfig() {
-    if (!Files.exists(configFile)) return;
+    if (!Files.exists(s().configFile)) return;
     try {
-      SecretStore.load(configFile, cfg);
+      SecretStore.load(s().configFile, s().cfg);
     } catch (IOException ex) {
       System.err.println("Trackers: couldn't read config (" + ex.getClass().getSimpleName() + ")");
     }
   }
 
   private synchronized void saveConfig() throws IOException {
-    SecretStore.store(configFile, cfg, "CosmiStream watch trackers (contains API keys/tokens; keep private)");
+    SecretStore.store(s().configFile, s().cfg, "CosmiStream watch trackers (contains API keys/tokens; keep private)");
   }
 
   private synchronized void loadState() {
-    if (!Files.exists(stateFile)) return;
+    if (!Files.exists(s().stateFile)) return;
     try {
-      Map<String, Object> m = Json.obj(Json.parse(Files.readString(stateFile, StandardCharsets.UTF_8)));
+      Map<String, Object> m = Json.obj(Json.parse(Files.readString(s().stateFile, StandardCharsets.UTF_8)));
       if (m == null) return;
       List<Object> hi = Json.arr(m.get("history"));
       if (hi != null) {
@@ -1957,7 +2012,7 @@ final class Trackers {
           Long at = Json.num(h, "at");
           Long eps = Json.num(h, "eps");
           String title = Json.str(h, "title");
-          historyItems.add(new Trakt.HistoryEntry(id, Boolean.TRUE.equals(h.get("series")),
+          s().historyItems.add(new Trakt.HistoryEntry(id, Boolean.TRUE.equals(h.get("series")),
               title == null || title.isBlank() ? id : title,
               yr == null ? 0 : yr.intValue(), at == null ? 0 : at, eps == null ? 0 : eps.intValue()));
         }
@@ -1965,33 +2020,33 @@ final class Trackers {
       Map<String, Object> lb = Json.obj(m.get("lbCache"));
       if (lb != null) {
         for (Map.Entry<String, Object> e : lb.entrySet()) {
-          if (e.getValue() instanceof String s) letterboxdImdbCache.put(e.getKey(), s);
+          if (e.getValue() instanceof String s) s().letterboxdImdbCache.put(e.getKey(), s);
         }
       }
       List<Object> pq = Json.arr(m.get("pushQueue"));
       if (pq != null) {
         for (Object o : pq) {
           Map<String, Object> op = Json.obj(o);
-          if (op != null && Json.str(op, "t") != null) pushQueue.add(op);
+          if (op != null && Json.str(op, "t") != null) s().pushQueue.add(op);
         }
       }
       List<Object> af = Json.arr(m.get("authFailed"));
-      if (af != null) for (Object o : af) if (o instanceof String id) authFailed.add(id);
+      if (af != null) for (Object o : af) if (o instanceof String id) s().authFailed.add(id);
       Map<String, Object> tc = Json.obj(m.get("tmdbCache"));
       if (tc != null) {
         for (Map.Entry<String, Object> e : tc.entrySet()) {
-          if (e.getValue() instanceof Number n) tmdbCache.put(e.getKey(), n.longValue());
+          if (e.getValue() instanceof Number n) s().tmdbCache.put(e.getKey(), n.longValue());
         }
       }
       Map<String, Object> rc = Json.obj(m.get("ryotCache"));
       if (rc != null) {
         for (Map.Entry<String, Object> e : rc.entrySet()) {
           Map<String, Object> v = Json.obj(e.getValue());
-          if (v != null) ryotCache.put(e.getKey(), v);
+          if (v != null) s().ryotCache.put(e.getKey(), v);
         }
       }
       Long ls = Json.num(m, "lastSync");
-      lastSync = ls == null ? 0 : ls;
+      s().lastSync = ls == null ? 0 : ls;
     } catch (IOException | Json.ParseException ex) {
       System.err.println("Trackers: couldn't read state (" + ex.getMessage() + ")");
     }
@@ -2000,7 +2055,7 @@ final class Trackers {
   private synchronized void saveState() {
     Map<String, Object> m = new LinkedHashMap<>();
     List<Object> hi = new ArrayList<>();
-    for (Trakt.HistoryEntry h : historyItems) {
+    for (Trakt.HistoryEntry h : s().historyItems) {
       Map<String, Object> o = new LinkedHashMap<>();
       o.put("id", h.imdbId());
       o.put("series", h.series());
@@ -2011,18 +2066,18 @@ final class Trackers {
       hi.add(o);
     }
     m.put("history", hi);
-    if (!letterboxdImdbCache.isEmpty()) m.put("lbCache", new LinkedHashMap<String, Object>(letterboxdImdbCache));
-    m.put("lastSync", lastSync);
+    if (!s().letterboxdImdbCache.isEmpty()) m.put("lbCache", new LinkedHashMap<String, Object>(s().letterboxdImdbCache));
+    m.put("lastSync", s().lastSync);
     // No credentials or webhook URLs in here: queued writes name the tracker and are re-signed at send time.
-    if (!pushQueue.isEmpty()) m.put("pushQueue", new ArrayList<Object>(pushQueue));
-    if (!authFailed.isEmpty()) m.put("authFailed", new ArrayList<Object>(authFailed));
-    if (!tmdbCache.isEmpty()) m.put("tmdbCache", new LinkedHashMap<String, Object>(tmdbCache));
-    if (!ryotCache.isEmpty()) m.put("ryotCache", new LinkedHashMap<String, Object>(ryotCache));
+    if (!s().pushQueue.isEmpty()) m.put("pushQueue", new ArrayList<Object>(s().pushQueue));
+    if (!s().authFailed.isEmpty()) m.put("authFailed", new ArrayList<Object>(s().authFailed));
+    if (!s().tmdbCache.isEmpty()) m.put("tmdbCache", new LinkedHashMap<String, Object>(s().tmdbCache));
+    if (!s().ryotCache.isEmpty()) m.put("ryotCache", new LinkedHashMap<String, Object>(s().ryotCache));
     try {
-      Files.createDirectories(stateFile.toAbsolutePath().getParent());
-      Path tmp = stateFile.resolveSibling(stateFile.getFileName() + ".tmp");
+      Files.createDirectories(s().stateFile.toAbsolutePath().getParent());
+      Path tmp = s().stateFile.resolveSibling(s().stateFile.getFileName() + ".tmp");
       Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8);
-      Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      Files.move(tmp, s().stateFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     } catch (IOException ex) {
       System.err.println("Trackers: couldn't save state (" + ex.getClass().getSimpleName() + ")");
     }

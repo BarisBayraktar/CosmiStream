@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,7 +25,12 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * Trakt.tv client: OAuth 2.0 authorization code + PKCE (S256, public client: no secret anywhere) with a loopback
@@ -51,12 +57,12 @@ final class Trakt {
   static final String AUTHORIZE_URL = "https://trakt.tv/oauth/authorize";
   static final String APPS_URL = "https://trakt.tv/oauth/applications";
   private static final int QUEUE_MAX = 200;
+  private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
   /** One ordered worker for authenticated Trakt sync/scrobble traffic (keeps start / pause / stop order). */
-  static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
-    Thread t = new Thread(r, "cosmistream-trakt");
-    t.setDaemon(true);
-    return t;
+  static final ExecutorService IO = worker("cosmistream-trakt", r -> {
+    Trakt t = Trakt.app;
+    return t == null ? r : t.pin(r);
   });
 
   /** Parallel worker pool for public read-only Trakt metadata (cast, videos, comments, related, person info). */
@@ -102,30 +108,87 @@ final class Trakt {
 
   /** What a full sync found. Watchlist changes are already merged three-way (see {@link #syncWatchlist}). */
   record SyncResult(Set<String> watched, List<HistoryEntry> history, Set<String> libraryAdd, Set<String> libraryRemove,
-                    List<UpNext> upNext, String user, String warning) {}
+                    List<UpNext> upNext, String user, String warning, Object profile) {}
 
-  /** This profile's Trakt files (trakt-<profile>.properties / trakt_state-<profile>.json); see useProfile. */
-  private Path accountFile;
-  private Path stateFile;
+  /**
+   * One profile's files and state. A task on {@link #IO} keeps the session of the profile it was queued for, so a
+   * profile switch can't send its writes with another profile's account or save them into that profile's files.
+   */
+  private static final class Session {
+    final Trakt owner;
+    final Path accountFile;
+    final Path stateFile;
+    final Properties account = new Properties();
+    /** Watchlist ids seen both on Trakt and in the Library at the last sync (three-way merge base). */
+    final Set<String> watchlistSnapshot = new LinkedHashSet<>();
+    /** Ids the last sync asked the app to add; they join the base only once the Library really has them. */
+    final Set<String> pendingAdds = new LinkedHashSet<>();
+    boolean haveSnapshot;
+    final List<Map<String, Object>> queue = new ArrayList<>();
+    final List<UpNext> upNext = new ArrayList<>();
+    final List<HistoryEntry> historyItems = new ArrayList<>();
+    volatile long lastSync;
+    final AtomicInteger tasks = new AtomicInteger();
+
+    Session(Trakt owner, Path accountFile, Path stateFile) {
+      this.owner = owner;
+      this.accountFile = accountFile;
+      this.stateFile = stateFile;
+    }
+  }
+
+  private static final ThreadLocal<Session> PINNED = new ThreadLocal<>();
+  private static volatile Trakt app;
   private final Path configDir;
   private String profileKey;
+  private volatile Session current;
+  private final Map<String, Session> sessions = new HashMap<>();
+  private final Map<String, String> types = new java.util.concurrent.ConcurrentHashMap<>();
   private final HttpClient http = HttpClient.newBuilder()
       .followRedirects(HttpClient.Redirect.NEVER)
       .connectTimeout(Duration.ofSeconds(12))
       .build();
-  private final Properties account = new Properties();
-  /** Watchlist ids at the last sync (three-way merge base) and the offline queue. */
-  private final Set<String> watchlistSnapshot = new LinkedHashSet<>();
-  private boolean haveSnapshot;
-  private final List<Map<String, Object>> queue = new ArrayList<>();
-  private final List<UpNext> upNext = new ArrayList<>();
-  private final List<HistoryEntry> historyItems = new ArrayList<>();
-  private volatile long lastSync;
+
+  private Session s() {
+    Session p = PINNED.get();
+    return p != null && p.owner == this ? p : current;
+  }
+
+  /** The profile the calling task works for; hand it to {@link #isCurrent} before applying what the task found. */
+  Object profile() { return s(); }
+
+  /** False once another profile was chosen: results belonging to {@code profile} must be thrown away. */
+  boolean isCurrent(Object profile) { return profile == current; }
+
+  private Runnable pin(Runnable task) {
+    Session session = current;
+    session.tasks.incrementAndGet();
+    return () -> {
+      PINNED.set(session);
+      try {
+        task.run();
+      } finally {
+        PINNED.remove();
+        session.tasks.decrementAndGet();
+      }
+    };
+  }
+
+  /** A single ordered worker whose tasks are wrapped by {@code wrap} when they are queued. */
+  static ExecutorService worker(String name, UnaryOperator<Runnable> wrap) {
+    return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), r -> {
+      Thread t = new Thread(r, name);
+      t.setDaemon(true);
+      return t;
+    }) {
+      @Override public void execute(Runnable r) { super.execute(wrap.apply(r)); }
+    };
+  }
 
   Trakt(Path configDir) {
     this.configDir = configDir;
-    this.accountFile = configDir.resolve("trakt.properties");
-    this.stateFile = configDir.resolve("trakt_state.json");
+    this.current = new Session(this, configDir.resolve("trakt.properties"), configDir.resolve("trakt_state.json"));
+    app = this;
     loadAccount();
     loadState();
   }
@@ -140,16 +203,14 @@ final class Trakt {
     Path st = configDir.resolve("trakt_state-" + key + ".json");
     adoptLegacyFile(configDir.resolve("trakt.properties"), acc, legacyOwner);
     adoptLegacyFile(configDir.resolve("trakt_state.json"), st, legacyOwner);
-    accountFile = acc;
-    stateFile = st;
     profileKey = key;
-    account.clear();
-    watchlistSnapshot.clear();
-    haveSnapshot = false;
-    queue.clear();
-    upNext.clear();
-    historyItems.clear();
-    lastSync = 0;
+    Session known = sessions.get(key);
+    if (known != null && known.tasks.get() > 0) { // still in use: keep the one object that owns these files
+      current = known;
+      return;
+    }
+    current = new Session(this, acc, st);
+    sessions.put(key, current);
     loadAccount();
     loadState();
   }
@@ -178,7 +239,7 @@ final class Trakt {
 
   /** The user's own API app (Settings) if set, else TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET (env or -D). */
   synchronized Credentials credentials() {
-    String id = account.getProperty("own.clientId", "");
+    String id = s().account.getProperty("own.clientId", "");
     if (!id.isBlank()) return new Credentials(id.trim(), "own");
     String env = setting("TRAKT_CLIENT_ID");
     if (!env.isBlank()) return new Credentials(env, "env");
@@ -199,33 +260,33 @@ final class Trakt {
     return v == null ? "" : v.trim();
   }
 
-  synchronized boolean hasOwnApp() { return !account.getProperty("own.clientId", "").isBlank(); }
+  synchronized boolean hasOwnApp() { return !s().account.getProperty("own.clientId", "").isBlank(); }
 
-  synchronized String ownClientId() { return account.getProperty("own.clientId", ""); }
+  synchronized String ownClientId() { return s().account.getProperty("own.clientId", ""); }
 
   /** Saves (or with a blank id, clears) the user's own PKCE app. Changing it signs out (tokens belong to the app). */
   synchronized void setOwnApp(String clientId) throws IOException {
     String id = clientId == null ? "" : clientId.trim();
-    if (!id.equals(account.getProperty("own.clientId", ""))) clearTokens();
-    account.remove("own.clientSecret"); // older builds stored one; PKCE needs none
-    if (id.isEmpty()) account.remove("own.clientId"); else account.setProperty("own.clientId", id);
+    if (!id.equals(s().account.getProperty("own.clientId", ""))) clearTokens();
+    s().account.remove("own.clientSecret"); // older builds stored one; PKCE needs none
+    if (id.isEmpty()) s().account.remove("own.clientId"); else s().account.setProperty("own.clientId", id);
     saveAccount();
   }
 
-  synchronized boolean signedIn() { return !account.getProperty("access_token", "").isBlank(); }
+  synchronized boolean signedIn() { return !s().account.getProperty("access_token", "").isBlank(); }
 
-  synchronized String username() { return account.getProperty("user", ""); }
+  synchronized String username() { return s().account.getProperty("user", ""); }
 
-  long lastSync() { return lastSync; }
+  long lastSync() { return s().lastSync; }
 
-  synchronized List<UpNext> upNext() { return new ArrayList<>(upNext); }
+  synchronized List<UpNext> upNext() { return new ArrayList<>(s().upNext); }
 
-  synchronized List<HistoryEntry> historyItems() { return new ArrayList<>(historyItems); }
+  synchronized List<HistoryEntry> historyItems() { return new ArrayList<>(s().historyItems); }
 
-  synchronized int queued() { return queue.size(); }
+  synchronized int queued() { return s().queue.size(); }
 
   private void clearTokens() {
-    for (String k : List.of("access_token", "refresh_token", "expires_at", "user", "redirect_uri")) account.remove(k);
+    for (String k : List.of("access_token", "refresh_token", "expires_at", "user", "redirect_uri")) s().account.remove(k);
   }
 
   // =====================================================================================================
@@ -282,8 +343,12 @@ final class Trakt {
       }
       throw new TraktException(r.status(), msg);
     }
-    synchronized (this) { account.setProperty("redirect_uri", p.redirectUri()); }
+    synchronized (this) { s().account.setProperty("redirect_uri", p.redirectUri()); }
     storeTokens(Json.obj(r.json()));
+    synchronized (this) { // this may be another account: its watchlist must not be merged against the old base
+      forgetSnapshot();
+      saveState();
+    }
     fetchUser();
   }
 
@@ -341,8 +406,16 @@ final class Trakt {
             respond(sock, 400, "This sign-in link doesn't match the one CosmiStream opened. Please try again.");
             continue; // keep waiting for the real redirect
           }
-          respond(sock, 200, "Signed in to Trakt. You can close this tab and return to CosmiStream.");
+          try {
+            respond(sock, 200, "Signed in to Trakt. You can close this tab and return to CosmiStream.");
+          } catch (IOException ignored) {
+            // the code arrived; only the goodbye page didn't
+          }
           return q.get("code");
+        } catch (TraktException ex) {
+          throw ex;
+        } catch (IOException ex) {
+          // e.g. a browser preconnect that never sends a request: keep waiting for the real callback
         }
       }
       throw new TraktException(0, closed ? "Sign-in cancelled" : "Timed out waiting for the browser");
@@ -412,7 +485,7 @@ final class Trakt {
       String name = Json.str(u, "username");
       if (name != null) {
         synchronized (this) {
-          account.setProperty("user", name);
+          s().account.setProperty("user", name);
           saveAccountQuietly();
         }
       }
@@ -428,9 +501,9 @@ final class Trakt {
     Long created = Json.num(t, "created_at");
     Long expires = Json.num(t, "expires_in");
     long start = created != null ? created : Instant.now().getEpochSecond();
-    account.setProperty("access_token", access);
-    if (refresh != null) account.setProperty("refresh_token", refresh);
-    account.setProperty("expires_at", String.valueOf(start + (expires != null ? expires : 86_400)));
+    s().account.setProperty("access_token", access);
+    if (refresh != null) s().account.setProperty("refresh_token", refresh);
+    s().account.setProperty("expires_at", String.valueOf(start + (expires != null ? expires : 86_400)));
     saveAccount();
   }
 
@@ -438,11 +511,11 @@ final class Trakt {
   private boolean refresh() throws IOException {
     Credentials c = credentials();
     String rt;
-    synchronized (this) { rt = account.getProperty("refresh_token", ""); }
+    synchronized (this) { rt = s().account.getProperty("refresh_token", ""); }
     if (rt.isBlank() || !c.usable()) return false;
     Map<String, Object> body = new LinkedHashMap<>();
     String redirect;
-    synchronized (this) { redirect = account.getProperty("redirect_uri", REDIRECT_URI); }
+    synchronized (this) { redirect = s().account.getProperty("redirect_uri", REDIRECT_URI); }
     body.put("refresh_token", rt);
     body.put("client_id", c.clientId());
     body.put("redirect_uri", redirect);
@@ -452,6 +525,7 @@ final class Trakt {
       storeTokens(Json.obj(r.json()));
       return true;
     }
+    if (retryable(r.status())) throw new TraktException(r.status(), "Trakt answered HTTP " + r.status());
     if (r.status() == 400 || r.status() == 401) {
       synchronized (this) {
         clearTokens();
@@ -465,7 +539,7 @@ final class Trakt {
   void signOut() {
     Credentials c = credentials();
     String token;
-    synchronized (this) { token = account.getProperty("access_token", ""); }
+    synchronized (this) { token = s().account.getProperty("access_token", ""); }
     if (!token.isBlank() && c.usable()) {
       Map<String, Object> body = new LinkedHashMap<>();
       body.put("token", token);
@@ -478,14 +552,19 @@ final class Trakt {
     }
     synchronized (this) {
       clearTokens();
-      queue.clear();
-      upNext.clear();
-      historyItems.clear();
-      watchlistSnapshot.clear();
-      haveSnapshot = false;
+      s().queue.clear();
+      s().upNext.clear();
+      s().historyItems.clear();
+      forgetSnapshot();
       saveAccountQuietly();
       saveState();
     }
+  }
+
+  private synchronized void forgetSnapshot() {
+    s().watchlistSnapshot.clear();
+    s().pendingAdds.clear();
+    s().haveSnapshot = false;
   }
 
   // =====================================================================================================
@@ -507,8 +586,14 @@ final class Trakt {
   Resp call(String method, String path, Object body) throws IOException {
     if (!signedIn()) throw new TraktException(401, "Not signed in to Trakt");
     long expiresAt;
-    synchronized (this) { expiresAt = parseLong(account.getProperty("expires_at", "0")); }
-    if (expiresAt > 0 && expiresAt - Instant.now().getEpochSecond() < 3600) refresh();
+    synchronized (this) { expiresAt = parseLong(s().account.getProperty("expires_at", "0")); }
+    if (expiresAt > 0 && expiresAt - Instant.now().getEpochSecond() < 3600) {
+      try {
+        refresh();
+      } catch (TraktException ignored) {
+        // the current token may still work; a 401 below refreshes again
+      }
+    }
     Resp r = send(method, path, body, true, true);
     if (r.status() == 401 && refresh()) r = send(method, path, body, true, true);
     if (r.status() == 429) {
@@ -551,7 +636,8 @@ final class Trakt {
     while (page <= pageCount && page <= 100) {
       Resp r = call("GET", path + sep + "page=" + page + "&limit=" + limit, null);
       List<Object> items = Json.arr(r.json());
-      if (items == null || items.isEmpty()) break;
+      if (items == null) throw new IOException("Invalid answer from Trakt"); // not an empty list: a merge would delete
+      if (items.isEmpty()) break;
       all.addAll(items);
       pageCount = headerInt(r, "x-pagination-page-count", 1);
       page++;
@@ -571,7 +657,7 @@ final class Trakt {
     if (!c.clientId().isBlank()) b.header("trakt-api-key", c.clientId());
     if (auth) {
       String token;
-      synchronized (this) { token = account.getProperty("access_token", ""); }
+      synchronized (this) { token = s().account.getProperty("access_token", ""); }
       b.header("Authorization", "Bearer " + token);
     }
     String payload = body == null ? null : Json.write(body);
@@ -583,7 +669,7 @@ final class Trakt {
     }
     HttpResponse<String> resp;
     try {
-      resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      resp = HttpBodies.text(http, b.build(), MAX_RESPONSE_BYTES, Duration.ofSeconds(60));
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted");
@@ -693,12 +779,11 @@ final class Trakt {
       Resp r = call("POST", "/scrobble/" + action, body);
       Map<String, Object> o = Json.obj(r.json());
       return "stop".equals(action) && o != null && "scrobble".equals(Json.str(o, "action"));
-    } catch (TraktException ex) {
-      if (ex.status == 409) return "stop".equals(action) && progress >= 80; // already scrobbled recently
-      System.err.println("Trakt: scrobble " + action + " failed (" + ex.getMessage() + ")");
     } catch (IOException ex) {
+      int status = ex instanceof TraktException t ? t.status : 0;
+      if (status == 409) return "stop".equals(action) && progress >= 80; // already scrobbled recently
       System.err.println("Trakt: scrobble " + action + " failed (" + ex.getMessage() + ")");
-      if ("stop".equals(action) && progress >= 80) {
+      if (retryable(status) && "stop".equals(action) && progress >= 80) {
         Ref ref = m.isEpisode() && m.season() != null && m.episode() != null
             ? Ref.episode(m.imdbId(), m.season(), m.episode()) : m.isEpisode() ? null : Ref.movie(m.imdbId());
         if (ref != null) enqueue("POST", "/sync/history", itemsBody(List.of(ref)));
@@ -720,7 +805,7 @@ final class Trakt {
   void hideFromProgress(String imdbId) {
     if (!signedIn() || imdbId == null) return;
     synchronized (this) {
-      upNext.removeIf(u -> imdbId.equals(u.imdbId()));
+      s().upNext.removeIf(u -> imdbId.equals(u.imdbId()));
       saveState();
     }
     write("POST", "/users/hidden/progress_watched", itemsBody(List.of(Ref.show(imdbId))));
@@ -729,32 +814,107 @@ final class Trakt {
   /** Adds or removes a watchlist entry and keeps the merge base in step (so the next sync doesn't undo it). */
   void watchlist(Ref ref, boolean add) {
     if (!signedIn() || ref == null) return;
+    String id = ref.imdbId();
     synchronized (this) {
-      if (add) watchlistSnapshot.add(ref.imdbId()); else watchlistSnapshot.remove(ref.imdbId());
+      // An add counts only once a sync sees it on Trakt: until then "not on the watchlist" must not remove it here.
+      if (add) s().watchlistSnapshot.remove(id);
+      s().pendingAdds.remove(id);
+      forgetQueuedWatchlist(Set.of(id));
       saveState();
     }
-    write("POST", add ? "/sync/watchlist" : "/sync/watchlist/remove", itemsBody(List.of(ref)));
+    Write sent = write("POST", add ? "/sync/watchlist" : "/sync/watchlist/remove", itemsBody(List.of(ref)));
+    if (!add && sent != Write.REFUSED) { // a refused removal stays in the base, so the next sync tries it again
+      synchronized (this) {
+        s().watchlistSnapshot.remove(id);
+        saveState();
+      }
+    }
   }
 
-  private void write(String method, String path, Map<String, Object> body) {
+  private enum Write { SENT, QUEUED, REFUSED }
+
+  /** Failures that a later try can cure. */
+  private static boolean retryable(int status) {
+    return status == 0 || status >= 500 || status == 429;
+  }
+
+  private Write write(String method, String path, Map<String, Object> body) {
     try {
       call(method, path, body);
-    } catch (TraktException ex) {
-      if (ex.status == 0 || ex.status >= 500 || ex.status == 429) enqueue(method, path, body);
-      else System.err.println("Trakt: " + path + " failed (" + ex.getMessage() + ")");
+      return Write.SENT;
     } catch (IOException ex) {
-      enqueue(method, path, body);
+      if (!(ex instanceof TraktException t) || retryable(t.status)) {
+        enqueue(method, path, body);
+        return Write.QUEUED;
+      }
+      System.err.println("Trakt: " + path + " failed (" + ex.getMessage() + ")");
+      return Write.REFUSED;
     }
   }
 
   private synchronized void enqueue(String method, String path, Map<String, Object> body) {
+    if ("/sync/history".equals(path)) stampWatchedAt(body, Instant.now().toString());
     Map<String, Object> op = new LinkedHashMap<>();
     op.put("method", method);
     op.put("path", path);
     op.put("body", body);
-    queue.add(op);
-    while (queue.size() > QUEUE_MAX) queue.remove(0);
+    s().queue.add(op);
+    while (s().queue.size() > QUEUE_MAX) s().queue.remove(0);
     saveState();
+  }
+
+  /** So a history entry delivered late keeps the time it was watched. */
+  private static void stampWatchedAt(Map<String, Object> body, String at) {
+    for (String kind : List.of("movies", "shows")) {
+      List<Object> items = Json.arr(body.get(kind));
+      if (items == null) continue;
+      for (Object o : items) {
+        Map<String, Object> item = Json.obj(o);
+        List<Object> seasons = Json.arr(item.get("seasons"));
+        if (seasons == null) {
+          item.putIfAbsent("watched_at", at);
+          continue;
+        }
+        for (Object so : seasons) {
+          for (Object e : Json.arr(Json.obj(so).get("episodes"))) Json.obj(e).putIfAbsent("watched_at", at);
+        }
+      }
+    }
+  }
+
+  /** Drops queued watchlist changes for {@code ids}: a newer change replaces them and must not be undone later. */
+  private synchronized void forgetQueuedWatchlist(Set<String> ids) {
+    s().queue.removeIf(op -> {
+      String path = Json.str(op, "path");
+      Map<String, Object> body = Json.obj(op.get("body"));
+      if (path == null || !path.startsWith("/sync/watchlist") || body == null) return false;
+      for (String kind : List.of("movies", "shows")) {
+        List<Object> items = Json.arr(body.get(kind));
+        if (items == null) continue;
+        items.removeIf(o -> ids.contains(imdbOf(Json.obj(o))));
+        if (items.isEmpty()) body.remove(kind);
+      }
+      return body.isEmpty();
+    });
+  }
+
+  /** The watchlist as it will be once the queued changes are delivered. */
+  private static void applyQueuedWatchlist(Map<String, String> remote, List<Map<String, Object>> queue) {
+    for (Map<String, Object> op : queue) {
+      String path = Json.str(op, "path");
+      Map<String, Object> body = Json.obj(op.get("body"));
+      if (path == null || !path.startsWith("/sync/watchlist") || body == null) continue;
+      boolean remove = path.endsWith("/remove");
+      for (String kind : List.of("movies", "shows")) {
+        List<Object> items = Json.arr(body.get(kind));
+        if (items == null) continue;
+        for (Object o : items) {
+          String id = imdbOf(Json.obj(o));
+          if (id == null) continue;
+          if (remove) remote.remove(id); else remote.put(id, "movies".equals(kind) ? "movie" : "show");
+        }
+      }
+    }
   }
 
   /** Replays queued writes in order; stops at the first one that still can't get through. */
@@ -762,8 +922,8 @@ final class Trakt {
     while (true) {
       Map<String, Object> op;
       synchronized (this) {
-        if (queue.isEmpty()) return;
-        op = queue.get(0);
+        if (s().queue.isEmpty()) return;
+        op = s().queue.get(0);
       }
       try {
         call(Json.str(op, "method"), Json.str(op, "path"), op.get("body"));
@@ -772,7 +932,7 @@ final class Trakt {
         // a 4xx the server will never accept: drop it
       }
       synchronized (this) {
-        if (!queue.isEmpty() && queue.get(0) == op) queue.remove(0);
+        if (!s().queue.isEmpty() && s().queue.get(0) == op) s().queue.remove(0);
         saveState();
       }
     }
@@ -920,29 +1080,63 @@ final class Trakt {
     }
     next.sort((a, b) -> Long.compare(b.at(), a.at()));
     synchronized (this) {
-      upNext.clear();
-      upNext.addAll(next);
-      historyItems.clear();
-      historyItems.addAll(historyList);
-      lastSync = System.currentTimeMillis();
+      s().upNext.clear();
+      s().upNext.addAll(next);
+      s().historyItems.clear();
+      s().historyItems.addAll(historyList);
+      s().lastSync = System.currentTimeMillis();
       saveState();
     }
     String warning = problems.isEmpty() ? null
         : "Watched history synced, but Trakt sync had problems with " + String.join(", ", problems);
-    return new SyncResult(watched, historyList, lib.add(), lib.remove(), next, username(), warning);
+    return new SyncResult(watched, historyList, lib.add(), lib.remove(), next, username(), warning, profile());
   }
 
   private static String brief(Throwable ex) {
     return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
   }
 
-  /**
-   * Three-way watchlist ↔ Library merge against the ids seen at the last sync. Returns {add to Library, remove
-   * from Library}; changes made in the app are pushed to Trakt.
-   */
+  /** What a merge changed in the Library. */
   record WatchlistChanges(Set<String> add, Set<String> remove) {}
 
-  WatchlistChanges syncWatchlist(Set<String> library, Function<String, String> typeOf) throws IOException {
+  /** The merge of one sync: changes for the Library and for Trakt. */
+  record WatchlistPlan(Set<String> addLocal, Set<String> removeLocal, Set<String> pushAdd, Set<String> pushRemove) {}
+
+  /**
+   * The three-way set arithmetic. {@code base} is what both sides had at the last sync, null when there is no
+   * trustworthy one (then nothing is ever removed). Only an id in the base can be removed from either side.
+   */
+  static WatchlistPlan planWatchlist(Set<String> library, Set<String> remote, Set<String> base) {
+    Set<String> addLocal = new LinkedHashSet<>();
+    Set<String> removeLocal = new LinkedHashSet<>();
+    Set<String> pushAdd = new LinkedHashSet<>();
+    Set<String> pushRemove = new LinkedHashSet<>();
+    for (String id : remote) {
+      if (library.contains(id)) continue;
+      if (base == null || !base.contains(id)) addLocal.add(id); // added on Trakt (or first sync)
+      else pushRemove.add(id);                                  // removed in the app
+    }
+    for (String id : library) {
+      if (remote.contains(id) || !id.matches("tt\\d+")) continue;
+      // Built-in offline samples (Blender open movies) stay local: never push them to the user's Trakt watchlist.
+      if (MediaCatalog.SAMPLES.stream().anyMatch(c -> c.id().equals(id))) continue;
+      if (base != null && base.contains(id)) removeLocal.add(id); // removed on Trakt
+      else pushAdd.add(id);                                       // added in the app
+    }
+    return new WatchlistPlan(addLocal, removeLocal, pushAdd, pushRemove);
+  }
+
+  /**
+   * The next merge base: ids really seen on Trakt that the Library has too, plus removals Trakt refused (to be tried
+   * again). Never an id that was only pushed: whatever Trakt didn't take would later read as "removed on Trakt".
+   */
+  static Set<String> nextBase(Set<String> seenOnTrakt, Set<String> library, Set<String> refusedRemovals) {
+    Set<String> out = new LinkedHashSet<>();
+    for (String id : seenOnTrakt) if (library.contains(id) || refusedRemovals.contains(id)) out.add(id);
+    return out;
+  }
+
+  private Map<String, String> fetchWatchlist() throws IOException {
     Map<String, String> remote = new LinkedHashMap<>(); // imdb -> movie|show
     for (String kind : List.of("movies", "shows")) {
       List<Object> list = callPaginated("/sync/watchlist/" + kind, 100);
@@ -952,46 +1146,55 @@ final class Trakt {
         if (id != null) remote.put(id, single);
       }
     }
-    Set<String> base;
-    boolean first;
+    return remote;
+  }
+
+  /**
+   * Three-way watchlist ↔ Library merge against {@link #nextBase the last sync's base}. Returns {add to Library,
+   * remove from Library}; changes made in the app are pushed to Trakt.
+   */
+  WatchlistChanges syncWatchlist(Set<String> library, Function<String, String> typeOf) throws IOException {
+    Map<String, String> seen = fetchWatchlist();
+    Map<String, String> remote = new LinkedHashMap<>(seen);
+    Set<String> base = null;
     synchronized (this) {
-      base = new LinkedHashSet<>(watchlistSnapshot);
-      first = !haveSnapshot;
-    }
-    Set<String> addLocal = new LinkedHashSet<>();
-    Set<String> removeLocal = new LinkedHashSet<>();
-    List<Ref> pushAdd = new ArrayList<>();
-    List<Ref> pushRemove = new ArrayList<>();
-    for (String id : remote.keySet()) {
-      if (library.contains(id)) continue;
-      if (first || !base.contains(id)) addLocal.add(id);          // added on Trakt (or first sync)
-      else pushRemove.add(new Ref(remote.get(id), id, 0, 0));     // removed in the app
-    }
-    for (String id : library) {
-      if (remote.containsKey(id) || !id.matches("tt\\d+")) continue;
-      // Built-in offline samples (Blender open movies) stay local: never push them to the user's Trakt watchlist.
-      if (MediaCatalog.SAMPLES.stream().anyMatch(c -> c.id().equals(id))) continue;
-      if (!first && base.contains(id)) {
-        removeLocal.add(id);                                      // removed on Trakt
-      } else {
-        String type = typeOf.apply(id);
-        if (type == null) type = lookupType(id);
-        if (type != null) pushAdd.add(new Ref(type, id, 0, 0));   // added in the app
+      applyQueuedWatchlist(remote, s().queue);
+      if (s().haveSnapshot) {
+        base = new LinkedHashSet<>(s().watchlistSnapshot);
+        for (String id : s().pendingAdds) if (library.contains(id)) base.add(id);
       }
     }
-    if (!pushAdd.isEmpty()) write("POST", "/sync/watchlist", itemsBody(pushAdd));
-    if (!pushRemove.isEmpty()) write("POST", "/sync/watchlist/remove", itemsBody(pushRemove));
-    Set<String> merged = new LinkedHashSet<>(library);
-    merged.addAll(addLocal);
-    merged.removeAll(removeLocal);
-    for (Ref r : pushRemove) merged.remove(r.imdbId());
+    WatchlistPlan plan = planWatchlist(library, remote.keySet(), base);
+    List<Ref> pushAdd = new ArrayList<>();
+    for (String id : plan.pushAdd()) {
+      String type = typeOf.apply(id);
+      if (type == null) type = lookupType(id);
+      if (type != null) pushAdd.add(new Ref(type, id, 0, 0));
+    }
+    List<Ref> pushRemove = new ArrayList<>();
+    for (String id : plan.pushRemove()) pushRemove.add(new Ref(remote.get(id), id, 0, 0));
+    Set<String> changing = new LinkedHashSet<>(plan.pushRemove());
+    for (Ref r : pushAdd) changing.add(r.imdbId());
+    forgetQueuedWatchlist(changing);
+    Write added = pushAdd.isEmpty() ? null : write("POST", "/sync/watchlist", itemsBody(pushAdd));
+    Write removed = pushRemove.isEmpty() ? null : write("POST", "/sync/watchlist/remove", itemsBody(pushRemove));
+    if (added == Write.SENT || removed == Write.SENT) {
+      try {
+        seen = fetchWatchlist(); // what Trakt really took (not_found entries come with a 201)
+      } catch (IOException ex) {
+        if (removed == Write.SENT) seen.keySet().removeAll(plan.pushRemove());
+      }
+    }
+    Set<String> next = nextBase(seen.keySet(), library, removed == Write.REFUSED ? plan.pushRemove() : Set.of());
     synchronized (this) {
-      watchlistSnapshot.clear();
-      watchlistSnapshot.addAll(merged);
-      haveSnapshot = true;
+      s().watchlistSnapshot.clear();
+      s().watchlistSnapshot.addAll(next);
+      s().pendingAdds.clear();
+      s().pendingAdds.addAll(plan.addLocal());
+      s().haveSnapshot = true;
       saveState();
     }
-    return new WatchlistChanges(addLocal, removeLocal);
+    return new WatchlistChanges(plan.addLocal(), plan.removeLocal());
   }
 
   private final Map<String, String> certifications = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1006,6 +1209,7 @@ final class Trakt {
     if (hit != null) return hit.isEmpty() ? null : hit;
     try {
       Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "?extended=full", null, false, true);
+      if (r.status() / 100 != 2 && r.status() != 404) return null; // a failure, not "no rating": ask again later
       String c = r.status() / 100 == 2 ? Json.str(Json.obj(r.json()), "certification") : null;
       c = c == null ? "" : c.trim();
       certifications.put(imdbId, c);
@@ -1364,6 +1568,7 @@ final class Trakt {
     List<Comment> out = new ArrayList<>();
     try {
       Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/comments/likes?limit=12", null, false, true);
+      if (r.status() / 100 != 2 && r.status() != 404) return List.of();
       List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
       if (arr != null) {
         for (Object o : arr) {
@@ -1396,6 +1601,7 @@ final class Trakt {
     List<Related> out = new ArrayList<>();
     try {
       Resp r = send("GET", (show ? "/shows/" : "/movies/") + imdbId + "/related?limit=16", null, false, true);
+      if (r.status() / 100 != 2 && r.status() != 404) return List.of();
       List<Object> arr = r.status() / 100 == 2 ? Json.arr(r.json()) : null;
       if (arr != null) {
         for (Object o : arr) {
@@ -1416,11 +1622,16 @@ final class Trakt {
 
   /** "movie" / "show" for an IMDb id via Trakt's id lookup, or null. */
   String lookupType(String imdbId) {
+    String known = types.get(imdbId);
+    if (known != null) return known;
     try {
       List<Object> hits = Json.arr(call("GET", "/search/imdb/" + imdbId + "?type=movie,show", null).json());
       if (hits != null && !hits.isEmpty()) {
         String t = Json.str(Json.obj(hits.get(0)), "type");
-        if ("movie".equals(t) || "show".equals(t)) return t;
+        if ("movie".equals(t) || "show".equals(t)) {
+          types.put(imdbId, t);
+          return t;
+        }
       }
     } catch (IOException ignored) {
       // unknown
@@ -1464,9 +1675,9 @@ final class Trakt {
   // =====================================================================================================
 
   private synchronized void loadAccount() {
-    if (!Files.exists(accountFile)) return;
+    if (!Files.exists(s().accountFile)) return;
     try {
-      SecretStore.load(accountFile, account);
+      SecretStore.load(s().accountFile, s().account);
     } catch (IOException ex) {
       System.err.println("Trakt: couldn't read the account file (" + ex.getClass().getSimpleName() + ")");
     }
@@ -1481,21 +1692,25 @@ final class Trakt {
   }
 
   private synchronized void saveAccount() throws IOException {
-    SecretStore.store(accountFile, account, "CosmiStream Trakt account (contains access tokens; keep private)");
+    SecretStore.store(s().accountFile, s().account, "CosmiStream Trakt account (contains access tokens; keep private)");
   }
 
   private synchronized void loadState() {
-    if (!Files.exists(stateFile)) return;
+    if (!Files.exists(s().stateFile)) return;
     try {
-      Map<String, Object> m = Json.obj(Json.parse(Files.readString(stateFile, StandardCharsets.UTF_8)));
+      Map<String, Object> m = Json.obj(Json.parse(Files.readString(s().stateFile, StandardCharsets.UTF_8)));
       if (m == null) return;
       List<Object> snap = Json.arr(m.get("watchlist"));
-      if (snap != null) {
-        haveSnapshot = true;
-        for (Object o : snap) if (o instanceof String s) watchlistSnapshot.add(s);
+      // Unversioned snapshots also list ids Trakt never accepted: ignoring them makes the next sync add-only.
+      Long version = Json.num(m, "watchlistV");
+      if (snap != null && version != null && version >= 2) {
+        s().haveSnapshot = true;
+        for (Object o : snap) if (o instanceof String id) s().watchlistSnapshot.add(id);
+        List<Object> pending = Json.arr(m.get("watchlistPending"));
+        if (pending != null) for (Object o : pending) if (o instanceof String id) s().pendingAdds.add(id);
       }
       List<Object> q = Json.arr(m.get("queue"));
-      if (q != null) for (Object o : q) if (Json.obj(o) != null) queue.add(Json.obj(o));
+      if (q != null) for (Object o : q) if (Json.obj(o) != null) s().queue.add(Json.obj(o));
       List<Object> un = Json.arr(m.get("upNext"));
       if (un != null) {
         for (Object o : un) {
@@ -1506,7 +1721,7 @@ final class Trakt {
           Long e = Json.num(u, "e");
           Long at = Json.num(u, "at");
           double p = u.get("p") instanceof Number n ? n.doubleValue() : 0;
-          upNext.add(new UpNext(id, Boolean.TRUE.equals(u.get("series")), s == null ? 0 : s.intValue(),
+          s().upNext.add(new UpNext(id, Boolean.TRUE.equals(u.get("series")), s == null ? 0 : s.intValue(),
               e == null ? 0 : e.intValue(), Json.str(u, "title"), p, at == null ? 0 : at));
         }
       }
@@ -1520,13 +1735,13 @@ final class Trakt {
           Long at = Json.num(h, "at");
           Long eps = Json.num(h, "eps");
           String title = Json.str(h, "title");
-          historyItems.add(new HistoryEntry(id, Boolean.TRUE.equals(h.get("series")),
+          s().historyItems.add(new HistoryEntry(id, Boolean.TRUE.equals(h.get("series")),
               title == null || title.isBlank() ? id : title,
               yr == null ? 0 : yr.intValue(), at == null ? 0 : at, eps == null ? 0 : eps.intValue()));
         }
       }
       Long ls = Json.num(m, "lastSync");
-      lastSync = ls == null ? 0 : ls;
+      s().lastSync = ls == null ? 0 : ls;
     } catch (IOException | Json.ParseException ex) {
       System.err.println("Trakt: couldn't read the sync state (" + ex.getMessage() + ")");
     }
@@ -1534,10 +1749,14 @@ final class Trakt {
 
   private synchronized void saveState() {
     Map<String, Object> m = new LinkedHashMap<>();
-    if (haveSnapshot) m.put("watchlist", new ArrayList<Object>(watchlistSnapshot));
-    m.put("queue", new ArrayList<Object>(queue));
+    if (s().haveSnapshot) {
+      m.put("watchlistV", 2L);
+      m.put("watchlist", new ArrayList<Object>(s().watchlistSnapshot));
+      m.put("watchlistPending", new ArrayList<Object>(s().pendingAdds));
+    }
+    m.put("queue", new ArrayList<Object>(s().queue));
     List<Object> un = new ArrayList<>();
-    for (UpNext u : upNext) {
+    for (UpNext u : s().upNext) {
       Map<String, Object> o = new LinkedHashMap<>();
       o.put("id", u.imdbId());
       o.put("series", u.series());
@@ -1550,7 +1769,7 @@ final class Trakt {
     }
     m.put("upNext", un);
     List<Object> hi = new ArrayList<>();
-    for (HistoryEntry h : historyItems) {
+    for (HistoryEntry h : s().historyItems) {
       Map<String, Object> o = new LinkedHashMap<>();
       o.put("id", h.imdbId());
       o.put("series", h.series());
@@ -1561,12 +1780,12 @@ final class Trakt {
       hi.add(o);
     }
     m.put("history", hi);
-    m.put("lastSync", lastSync);
+    m.put("lastSync", s().lastSync);
     try {
-      Files.createDirectories(stateFile.toAbsolutePath().getParent());
-      Path tmp = stateFile.resolveSibling(stateFile.getFileName() + ".tmp");
+      Files.createDirectories(s().stateFile.toAbsolutePath().getParent());
+      Path tmp = s().stateFile.resolveSibling(s().stateFile.getFileName() + ".tmp");
       Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8);
-      Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      Files.move(tmp, s().stateFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     } catch (IOException ex) {
       System.err.println("Trakt: couldn't save the sync state (" + ex.getClass().getSimpleName() + ")");
     }

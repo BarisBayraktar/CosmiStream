@@ -357,16 +357,22 @@ final class FreeSites {
    * film's name exactly (and its year when the site gives one). Returns null when nothing matches safely.
    */
   static ImdbMatch matchImdb(Item it) {
-    return IMDB_CACHE.computeIfAbsent(it.url(), k -> Optional.ofNullable(findImdb(it))).orElse(null);
+    Optional<ImdbMatch> hit = IMDB_CACHE.get(it.url());
+    if (hit != null) return hit.orElse(null);
+    // Looked up outside the cache's lock, and only an answer from a Cinemeta that replied is kept.
+    boolean[] failed = {false};
+    ImdbMatch match = findImdb(it, failed);
+    if (!failed[0]) IMDB_CACHE.put(it.url(), Optional.ofNullable(match));
+    return match;
   }
 
-  private static ImdbMatch findImdb(Item it) {
+  private static ImdbMatch findImdb(Item it, boolean[] failed) {
     int[] code = episodeCode(it.subtitle());
     Integer year = yearOf(it.subtitle());
     if (it.seriesName() != null && !it.seriesName().isBlank()) {
       MediaCatalog.MediaCard series = null;
       for (String variant : nameVariants(it.seriesName())) {
-        series = exactCard("series", variant, null);
+        series = exactCard("series", variant, null, failed);
         if (series != null) break;
       }
       if (series != null) {
@@ -395,6 +401,7 @@ final class FreeSites {
             }
           }
         } catch (IOException ignored) {
+          failed[0] = true;
         }
         if (hit != null) {
           return new ImdbMatch("series", series.id() + ":" + hit.season() + ":" + hit.episode(), series.id(),
@@ -408,7 +415,7 @@ final class FreeSites {
       }
     }
     for (String variant : nameVariants(it.title())) {
-      MediaCatalog.MediaCard film = exactCard("movie", variant, year);
+      MediaCatalog.MediaCard film = exactCard("movie", variant, year, failed);
       if (film != null) {
         return new ImdbMatch("movie", film.id(), film.id(), film.title() + (film.year() > 0 ? " (" + film.year() + ")" : ""),
             null, 0, 0, null);
@@ -417,7 +424,7 @@ final class FreeSites {
     return null;
   }
 
-  private static MediaCatalog.MediaCard exactCard(String type, String name, Integer year) {
+  private static MediaCatalog.MediaCard exactCard(String type, String name, Integer year, boolean[] failed) {
     String want = normalize(name);
     if (want.isEmpty()) return null;
     try {
@@ -428,6 +435,7 @@ final class FreeSites {
         return c;
       }
     } catch (IOException ignored) {
+      failed[0] = true;
     }
     return null;
   }
@@ -743,7 +751,7 @@ final class FreeSites {
               .header("User-Agent", UA)
               .header("Referer", "https://abysscdn.com/")
               .GET().build();
-          HttpResponse<byte[]> r = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+          HttpResponse<byte[]> r = HttpBodies.bytes(HTTP, req, (int) FRAGMENT + 64 * 1024, Duration.ofSeconds(60));
           long expected = Math.min(FRAGMENT, v.size() - index * FRAGMENT);
           if (r.statusCode() == 200 && r.body().length == expected) return r.body();
           last = new IOException("Abyss fragment " + index + ": HTTP " + r.statusCode() + ", " + r.body().length + " bytes");
@@ -842,7 +850,10 @@ final class FreeSites {
         }
       }
       try {
-        return HTTP.send(rb.GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        // Capped at what was asked for: a server that ignores Range would put the whole video in memory.
+        return HttpBodies.bytes(HTTP, rb.GET().build(), (int) Math.max(b - a + 1, 64 * 1024), Duration.ofSeconds(60));
+      } catch (HttpBodies.TooLarge e) {
+        throw new IOException(host(url) + " didn't answer a range request (HTTP 200).");
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         throw new IOException("interrupted");
@@ -992,7 +1003,7 @@ final class FreeSites {
         .header("Accept-Language", "en-US,en;q=0.8");
     if (referer != null) b.header("Referer", referer);
     try {
-      HttpResponse<byte[]> r = HTTP.send(b.GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+      HttpResponse<byte[]> r = HttpBodies.bytes(HTTP, b.GET().build(), 4 * MAX_PAGE_BYTES, Duration.ofSeconds(45));
       if (r.statusCode() == 404) throw new IOException("Not found (" + host(url) + ").");
       if (r.statusCode() >= 400) throw new IOException(host(url) + " answered HTTP " + r.statusCode() + ".");
       byte[] body = r.body();

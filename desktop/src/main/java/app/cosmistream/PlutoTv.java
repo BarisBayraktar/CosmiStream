@@ -238,9 +238,8 @@ final class PlutoTv {
         .header("Accept", "application/json").header("User-Agent", "CosmiStream").GET();
     if (bearer != null) b.header("Authorization", "Bearer " + bearer);
     try {
-      HttpResponse<byte[]> r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+      HttpResponse<byte[]> r = HttpBodies.bytes(HTTP, b.build(), MAX_BYTES, Duration.ofSeconds(60));
       if (r.statusCode() / 100 != 2) throw new IOException("Pluto TV answered HTTP " + r.statusCode());
-      if (r.body().length > MAX_BYTES) throw new IOException("Pluto TV response too large");
       return new String(r.body(), StandardCharsets.UTF_8);
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();

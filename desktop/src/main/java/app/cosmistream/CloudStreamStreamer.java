@@ -796,18 +796,17 @@ final class CloudStreamStreamer {
           .header("Accept", "text/html,application/json,application/xhtml+xml,*/*;q=0.8")
           .GET();
       if (referer != null && !referer.isBlank()) b.header("Referer", referer);
-      HttpResponse<InputStream> resp = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofInputStream());
-      try (InputStream in = resp.body()) {
-        int sc = resp.statusCode();
-        String body = new String(readCapped(in, MAX_HTML_BYTES), StandardCharsets.UTF_8);
-        String bl = body.toLowerCase(Locale.ROOT);
-        if ((sc == 403 || sc == 503) && (bl.contains("cf-turnstile") || bl.contains("challenge-platform")
-            || bl.contains("just a moment") || bl.contains("verify you are human"))) {
-          return new FetchRes(null, true);
-        }
-        if (sc / 100 != 2) return new FetchRes(null, false);
-        return new FetchRes(body, false);
+      HttpResponse<byte[]> resp = HttpBodies.bytes(HTTP, b.build(), 4 * MAX_HTML_BYTES, Duration.ofSeconds(20));
+      int sc = resp.statusCode();
+      byte[] raw = resp.body();
+      String body = new String(raw, 0, Math.min(raw.length, MAX_HTML_BYTES), StandardCharsets.UTF_8);
+      String bl = body.toLowerCase(Locale.ROOT);
+      if ((sc == 403 || sc == 503) && (bl.contains("cf-turnstile") || bl.contains("challenge-platform")
+          || bl.contains("just a moment") || bl.contains("verify you are human"))) {
+        return new FetchRes(null, true);
       }
+      if (sc / 100 != 2) return new FetchRes(null, false);
+      return new FetchRes(body, false);
     } catch (Exception ex) {
       // A reset handshake is usually ISP hostname (SNI) filtering: retry with a split ClientHello.
       if (!SniBypass.enabled() || !(ex instanceof IOException io) || !SniBypass.isRetryable(io)) return new FetchRes(null, false);

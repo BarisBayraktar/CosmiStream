@@ -644,11 +644,11 @@ final class Franchises {
 
   private static List<Map<String, Object>> rows(String sparql) {
     try {
-      HttpResponse<byte[]> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://query.wikidata.org/sparql?format=json&query="
+      HttpResponse<byte[]> r = HttpBodies.bytes(HTTP, HttpRequest.newBuilder(URI.create("https://query.wikidata.org/sparql?format=json&query="
               + URLEncoder.encode(sparql, StandardCharsets.UTF_8))).timeout(Duration.ofSeconds(40))
           .header("User-Agent", UA).header("Accept", "application/sparql-results+json").GET().build(),
-          HttpResponse.BodyHandlers.ofByteArray());
-      if (r.statusCode() != 200 || r.body().length > 8 * 1024 * 1024) return null;
+          8 * 1024 * 1024, Duration.ofSeconds(60));
+      if (r.statusCode() != 200) return null;
       Map<String, Object> results = Json.obj(Json.obj(Json.parse(new String(r.body(), StandardCharsets.UTF_8))).get("results"));
       List<Object> bindings = results == null ? null : Json.arr(results.get("bindings"));
       List<Map<String, Object>> out = new ArrayList<>();

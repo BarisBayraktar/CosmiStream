@@ -133,7 +133,7 @@ final class RadioUi {
       try {
         java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(host + path))
             .timeout(java.time.Duration.ofSeconds(15)).header("User-Agent", UA).GET().build();
-        java.net.http.HttpResponse<String> r = HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        java.net.http.HttpResponse<String> r = HttpBodies.text(HTTP, req, 16 * 1024 * 1024, java.time.Duration.ofSeconds(30));
         if (r.statusCode() == 200) return r.body();
         last = new IOException("Radio Browser answered HTTP " + r.statusCode());
       } catch (InterruptedException e) {

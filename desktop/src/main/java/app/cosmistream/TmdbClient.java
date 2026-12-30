@@ -103,7 +103,8 @@ final class TmdbClient {
       long tmdbId = resolveTmdbId(apiKey, imdbId, show);
       if (tmdbId <= 0) return null;
       Map<String, Object> root = getJson(apiKey, (show ? "/tv/" : "/movie/") + tmdbId, langParam(lang));
-      String o = root == null ? null : Json.str(root, "overview");
+      if (root == null) return null; // a failed request, not "no translation": ask again next time
+      String o = Json.str(root, "overview");
       o = o == null ? "" : o.trim();
       if (WikiSummaries.looksEnglish(o)) o = ""; // the English text pasted in as the "translation"
       OVERVIEW_CACHE.put(key, o);
@@ -427,7 +428,7 @@ final class TmdbClient {
         .header("User-Agent", "CosmiStream/" + AutoUpdateClient.CURRENT_VERSION);
     if (bearer) b.header("Authorization", "Bearer " + key);
     try {
-      HttpResponse<String> resp = HTTP.send(b.GET().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      HttpResponse<String> resp = HttpBodies.text(HTTP, b.GET().build(), 8 * 1024 * 1024, Duration.ofSeconds(30));
       if (resp.statusCode() / 100 != 2) return null;
       return Json.obj(Json.parse(resp.body(), StremioAddons.MAX_BYTES));
     } catch (InterruptedException ex) {

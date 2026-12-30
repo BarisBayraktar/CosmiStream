@@ -289,7 +289,8 @@ final class TrackersUi {
       importWatchlist.setEnabled(false);
       status.setForeground(Theme.TEXT_MUTED);
       status.setText("Importing " + file.getFileName() + "\u2026");
-      Trackers.IO.execute(() -> {
+      trackers.background(() -> {
+        Object profile = trackers.profile();
         try {
           java.util.Set<String> w = new java.util.LinkedHashSet<>();
           java.util.List<Trakt.HistoryEntry> h = new java.util.ArrayList<>();
@@ -298,7 +299,7 @@ final class TrackersUi {
           SwingUtilities.invokeLater(() -> {
             importWatched.setEnabled(true);
             importWatchlist.setEnabled(true);
-            app.applyTrackerImport(w, h, wl);
+            if (trackers.isCurrent(profile)) app.applyTrackerImport(w, h, wl);
             status.setForeground(Theme.GOLD);
             status.setText("Imported " + n + " film" + (n == 1 ? "" : "s") + " into Library.");
           });
@@ -376,7 +377,7 @@ final class TrackersUi {
       getPin.setEnabled(false);
       status.setForeground(Theme.TEXT_MUTED);
       status.setText("Requesting Simkl PIN\u2026");
-      Trackers.IO.execute(() -> {
+      trackers.background(() -> {
         try {
           Trackers.SimklPin pin = trackers.startSimklPin(cid);
           SwingUtilities.invokeLater(() -> {

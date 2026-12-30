@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>Like the official client, it asks for opportunistic TLS ({@code {"TLS":{"startTLS":"send"}}}) before the
  * Hello; when the server agrees the socket is upgraded with certificate and hostname verification. Servers without
- * TLS keep working in plain text (the UI is told the connection is unencrypted).
+ * TLS keep working in plain text (the UI is told the connection is unencrypted), but only for rooms without a
+ * password: that is never sent unencrypted.
  */
 final class WatchTogetherClient implements Closeable {
 
@@ -50,6 +51,10 @@ final class WatchTogetherClient implements Closeable {
     boolean isPaused();
     String fileName();
   }
+
+  /** A Syncplay server sends State about once a second; silence this long means the connection is gone. */
+  private static final int READ_TIMEOUT_MS = 30_000;
+  private static final int MAX_LINE_CHARS = 512 * 1024;
 
   private final String serverHost;
   private final int serverPort;
@@ -125,18 +130,22 @@ final class WatchTogetherClient implements Closeable {
         s = openSocket();
         tlsReply = "false";
       }
+      s.setSoTimeout(READ_TIMEOUT_MS); // also bounds the TLS handshake
       if ("true".equals(tlsReply)) {
         s = upgradeToTls(s);
         encrypted = true;
       } else {
-        listener.onNotice("Watch Together: " + serverHost + " doesn't support TLS \u2014 the connection is not encrypted");
+        String plain = "Watch Together: " + serverHost + " doesn't support TLS \u2014 the connection is not encrypted";
+        // Anyone on the path can fake this answer to get the room password, so it never goes out in plain text.
+        if (!password.isEmpty()) throw new IOException(plain);
+        listener.onNotice(plain);
       }
       this.socket = s;
       this.writer = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
       sendHello();
       try (BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
         String line;
-        while (!closed && (line = reader.readLine()) != null) {
+        while (!closed && (line = readLine(reader, MAX_LINE_CHARS)) != null) {
           if (line.isBlank()) continue;
           handleLine(line);
         }
@@ -149,6 +158,18 @@ final class WatchTogetherClient implements Closeable {
       closeQuietly();
       if (!closed) listener.onDisconnected(disconnectReason != null ? disconnectReason : "Disconnected");
     }
+  }
+
+  /** {@link BufferedReader#readLine} that gives up on a line longer than {@code max}. */
+  static String readLine(java.io.Reader in, int max) throws IOException {
+    StringBuilder line = new StringBuilder();
+    int c;
+    while ((c = in.read()) >= 0) {
+      if (c == '\n') return line.toString();
+      if (line.length() >= max) throw new IOException("Watch Together: oversized reply");
+      if (c != '\r') line.append((char) c);
+    }
+    return line.length() == 0 ? null : line.toString();
   }
 
   private Socket openSocket() throws IOException {

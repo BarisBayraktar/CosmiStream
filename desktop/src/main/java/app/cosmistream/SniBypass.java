@@ -82,9 +82,10 @@ public final class SniBypass {
     IOException last = null;
     for (int hop = 0; hop < 6; hop++) {
       Response r = null;
+      Map<String, String> send = sameOrigin(url, current) ? headers : withoutCredentials(headers);
       for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         try {
-          r = fetchOnce(current, headers, hop == 0 ? form : null, maxBytes, timeoutMs);
+          r = fetchOnce(current, send, hop == 0 ? form : null, maxBytes, timeoutMs);
           break;
         } catch (IOException e) {
           last = e;
@@ -100,12 +101,34 @@ public final class SniBypass {
         if (sc == null || (!"http".equalsIgnoreCase(sc) && !"https".equalsIgnoreCase(sc))) {
           throw new IOException("Refusing non-HTTP redirect: " + next);
         }
+        if ("http".equalsIgnoreCase(sc) && current.regionMatches(true, 0, "https:", 0, 6)) {
+          throw new IOException("Refusing insecure redirect: " + next.getHost());
+        }
         current = next.toString();
         continue;
       }
       return r;
     }
     throw new IOException("Too many redirects: " + url);
+  }
+
+  private static boolean sameOrigin(String a, String b) {
+    URI x = URI.create(a), y = URI.create(b);
+    return x.getScheme().equalsIgnoreCase(y.getScheme()) && String.valueOf(x.getHost()).equalsIgnoreCase(String.valueOf(y.getHost()))
+        && port(x) == port(y);
+  }
+
+  private static int port(URI u) {
+    return u.getPort() >= 0 ? u.getPort() : "https".equalsIgnoreCase(u.getScheme()) ? 443 : 80;
+  }
+
+  /** What was meant for the first site is not handed to whichever site it redirects to. */
+  private static Map<String, String> withoutCredentials(Map<String, String> headers) {
+    if (headers == null) return null;
+    Map<String, String> out = new LinkedHashMap<>(headers);
+    out.keySet().removeIf(k -> k.equalsIgnoreCase("Cookie") || k.equalsIgnoreCase("Authorization")
+        || k.equalsIgnoreCase("Proxy-Authorization") || k.equalsIgnoreCase("Referer"));
+    return out;
   }
 
   private static Response fetchOnce(String url, Map<String, String> headers, String form, int maxBytes, int timeoutMs)

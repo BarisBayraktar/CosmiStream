@@ -299,13 +299,10 @@ final class YtDlp {
     HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(120))
         .header("User-Agent", "CosmiStream/" + AutoUpdateClient.CURRENT_VERSION).GET().build();
     try {
-      HttpResponse<InputStream> resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+      // The binary is tens of MB: allow a slow link, but not a stalled one forever.
+      HttpResponse<byte[]> resp = HttpBodies.bytes(http, req, max, Duration.ofMinutes(15));
       if (resp.statusCode() / 100 != 2) throw new IOException("HTTP " + resp.statusCode() + " for " + url);
-      try (InputStream in = resp.body()) {
-        byte[] b = in.readNBytes(max + 1);
-        if (b.length > max) throw new IOException("Download too large");
-        return b;
-      }
+      return resp.body();
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted");
