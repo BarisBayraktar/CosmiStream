@@ -300,13 +300,16 @@ object DownloadMath {
     /**
      * What to do with the response to a request that asked for `bytes=[partLen]-` (no Range when [partLen] is 0).
      * [contentLength] is the body length (-1 unknown); [contentRange] is the Content-Range header (on a 416 it
-     * carries the full size, "bytes STAR/1000").
+     * carries the full size, "bytes STAR/1000"). [storedTotal] is the size the partial file was started with: a
+     * different one now means the file changed on the server, and appending would corrupt it.
      */
-    fun resumeDecision(partLen: Long, code: Int, contentRange: String?, contentLength: Long): Resume = when {
+    fun resumeDecision(partLen: Long, code: Int, contentRange: String?, contentLength: Long, storedTotal: Long = -1L): Resume = when {
         code == 206 -> {
             val cr = parseContentRange(contentRange)
             when {
                 cr == null -> Resume.Fail("Server sent a partial response without a valid Content-Range", retryable = true)
+                partLen > 0 && storedTotal > 0 && cr.total >= 0 && cr.total != storedTotal ->
+                    Resume.Fail("Unexpected response (HTTP 206)", retryable = true) // the size changed
                 cr.start == partLen -> Resume.Append(partLen, if (cr.total >= 0) cr.total else if (contentLength >= 0) partLen + contentLength else -1L)
                 // A different range than asked for: can't append it; start over.
                 else -> Resume.Fail("Server resumed at byte ${cr.start} instead of $partLen", retryable = true)
@@ -315,7 +318,7 @@ object DownloadMath {
         code in 200..299 -> Resume.Restart(contentLength)
         code == 416 -> {
             val total = Regex("""bytes\s+\*/(\d+)""", RegexOption.IGNORE_CASE).find(contentRange.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
-            if (partLen > 0 && total != null && total == partLen) Resume.Complete
+            if (partLen > 0 && total != null && total == partLen && (storedTotal <= 0 || total == storedTotal)) Resume.Complete
             else Resume.Fail("Server refused to resume (HTTP 416)", retryable = true)
         }
         code == 401 || code == 403 -> Resume.Fail("Access denied (HTTP $code)", retryable = false)
@@ -346,6 +349,14 @@ object DownloadMath {
     }
 
     // endregion
+
+    /** A web page (an error, a sign-in wall) sent with HTTP 200 where a video was asked for. */
+    fun isWebPage(contentType: String?, head: ByteArray, length: Int): Boolean {
+        if (contentType?.trim()?.startsWith("text/html", ignoreCase = true) != true) return false
+        // Servers label files wrongly too: the body has to look like markup.
+        val start = String(head, 0, minOf(length, 512), Charsets.ISO_8859_1).removePrefix("\u00EF\u00BB\u00BF").trimStart()
+        return start.startsWith("<")
+    }
 
     // region space, speed, ETA
 

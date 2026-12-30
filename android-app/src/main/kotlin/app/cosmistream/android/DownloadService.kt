@@ -35,6 +35,17 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private val awake by lazy { KeepAwake(this, "cosmistream:download") }
+    private val renew = object : Runnable {
+        override fun run() {
+            // Only while bytes are meant to move: not queued, paused, waiting for Wi-Fi or seeding.
+            val busy = Downloads.list().any { it.state == DlState.DOWNLOADING }
+            awake.set(busy)
+            main.removeCallbacks(this)
+            if (busy) main.postDelayed(this, 30_000)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         running = true
@@ -74,6 +85,7 @@ class DownloadService : Service() {
 
     private fun update() {
         lastUpdate = SystemClock.elapsedRealtime()
+        renew.run()
         if (!Downloads.hasWork()) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -158,6 +170,8 @@ class DownloadService : Service() {
     /** Android 15+: the dataSync time budget (6 h a day) ran out. Pause and stop; downloads resume on the next start. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Downloads.onServiceTimeout()
+        main.removeCallbacks(renew)
+        awake.set(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -166,6 +180,8 @@ class DownloadService : Service() {
         running = false
         Downloads.removeListener(listener)
         main.removeCallbacks(updateRunnable)
+        main.removeCallbacks(renew)
+        awake.set(false)
         super.onDestroy()
     }
 

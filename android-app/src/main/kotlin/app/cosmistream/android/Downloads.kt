@@ -527,7 +527,8 @@ object Downloads {
             deleteTorrentFiles(r)
         } else {
             File(r.dir, ".${r.id}.part").delete()
-            r.fileName?.let { File(r.dir, it).takeIf { f -> f.isFile }?.delete() }
+            // Unfinished, the name is only the wish: the file under it can be another download's.
+            if (r.state == DlState.COMPLETED) r.fileName?.let { File(r.dir, it).takeIf { f -> f.isFile }?.delete() }
             // yt-dlp: its partial / intermediate files are named "… [<video id>].…".
             if (r.kind == DownloadRecord.KIND_YTDLP && r.state != DlState.COMPLETED) {
                 r.url?.let { YouTube.videoIdOf(it) }?.let { vid ->
@@ -672,7 +673,7 @@ object Downloads {
         try {
             val code = conn.responseCode
             val contentLength = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-            val decision = DownloadMath.resumeDecision(partLen, code, conn.getHeaderField("Content-Range"), contentLength)
+            val decision = DownloadMath.resumeDecision(partLen, code, conn.getHeaderField("Content-Range"), contentLength, r0.totalBytes)
             val (offset, total) = when (decision) {
                 is DownloadMath.Resume.Append -> decision.offset to decision.total
                 is DownloadMath.Resume.Restart -> 0L to decision.total
@@ -690,7 +691,7 @@ object Downloads {
             update(job.id) {
                 it.copy(
                     fileName = it.fileName ?: DownloadMath.chooseFileName(conn.getHeaderField("Content-Disposition"), url, it.title, conn.contentType),
-                    totalBytes = total, doneBytes = offset, validator = validator ?: it.validator
+                    totalBytes = total, doneBytes = offset, validator = validator ?: it.validator.takeIf { offset > 0 }
                 )
             }
             notifyListeners()
@@ -706,6 +707,9 @@ object Downloads {
                         if (job.stop != null) return true
                         val n = try { input.read(buf) } catch (e: IOException) { if (job.stop != null) return true else throw e }
                         if (n < 0) break
+                        if (done == 0L && DownloadMath.isWebPage(conn.contentType, buf, n)) {
+                            throw HttpFail("Unexpected response (HTTP $code)", retryable = false)
+                        }
                         out.write(buf, 0, n)
                         done += n
                         val now = System.currentTimeMillis()
@@ -729,13 +733,20 @@ object Downloads {
         }
     }
 
+    private val moveLock = Any()
+
     private fun finishHttp(id: String, part: File, dir: File, size: Long?): Boolean {
         val r = get(id) ?: return true
         val wanted = r.fileName ?: DownloadMath.chooseFileName(null, r.url, r.title, null)
-        val name = DownloadMath.uniqueName(wanted) { File(dir, it).exists() }
-        val dest = File(dir, name)
-        if (!part.renameTo(dest)) throw HttpFail("Couldn't save the file", retryable = false)
-        update(id) { it.copy(fileName = name, totalBytes = size ?: dest.length(), doneBytes = dest.length()) }
+        // Two downloads of the same name can finish together, and a rename replaces what is there.
+        val (name, dest) = synchronized(moveLock) {
+            val name = DownloadMath.uniqueName(wanted) { File(dir, it).exists() }
+            val dest = File(dir, name)
+            if (!part.renameTo(dest)) throw HttpFail("Couldn't save the file", retryable = false)
+            name to dest
+        }
+        // Deleted meanwhile: no record would ever name this file.
+        if (update(id) { it.copy(fileName = name, totalBytes = size ?: dest.length(), doneBytes = dest.length()) } == null) dest.delete()
         complete(id)
         return true
     }

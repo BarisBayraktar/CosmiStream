@@ -37,13 +37,16 @@ internal object AnimeTracking {
     fun disconnectMal(ctx: Context) = prefs(ctx).edit().remove("mal.access").remove("mal.refresh").remove("mal.expires")
         .remove("mal.user").remove("mal.verifier").remove("mal.state").apply()
 
-    /** AniList sends a bare token without anything to match it by, so only a sign-in started here counts, for an hour. */
+    /** AniList sends a bare token without anything to match it by, so only a sign-in started here counts, once, for ten minutes. */
     fun anilistSignInUrl(ctx: Context): String {
         prefs(ctx).edit().putString("anilist.pending", (System.currentTimeMillis() / 1000 + SIGN_IN_SECONDS).toString()).commit()
         return "https://anilist.co/api/v2/oauth/authorize?client_id=$ANILIST_CLIENT_ID&response_type=token"
     }
 
-    private const val SIGN_IN_SECONDS = 3600L
+    private const val SIGN_IN_SECONDS = 600L
+
+    /** The sign-in dialog was cancelled: a link arriving later connects nothing. */
+    fun cancelAnilistSignIn(ctx: Context) = prefs(ctx).edit().remove("anilist.pending").apply()
 
     /** Whether a sign-in started here (its deadline is [until], in seconds) is still open. */
     internal fun signInOpen(until: String, nowSeconds: Long): Boolean = ((until.toLongOrNull() ?: 0L) - nowSeconds) in 1..SIGN_IN_SECONDS
@@ -65,16 +68,18 @@ internal object AnimeTracking {
     /** Finishes a sign-in from its cosmistream:// link (or a pasted address). Blocking; returns what to show. */
     fun handleCallback(ctx: Context, uri: String): String {
         val q = params(uri)
+        if (q["error"] != null && uri.lowercase().startsWith(ANILIST_REDIRECT)) cancelAnilistSignIn(ctx)
         q["error"]?.let { throw IOException("Sign-in was cancelled: " + (q["error_description"] ?: it)) }
         if (uri.lowercase().startsWith(ANILIST_REDIRECT)) {
             if (!signInOpen(get(ctx, "anilist.pending"), System.currentTimeMillis() / 1000)) {
                 throw IOException("Start the AniList sign-in from CosmiStream first")
             }
             val token = q["access_token"]?.takeIf { it.isNotBlank() } ?: throw IOException("AniList sent no token")
+            cancelAnilistSignIn(ctx) // one link per sign-in
             val expires = System.currentTimeMillis() / 1000 + maxOf(3600L, q["expires_in"]?.toLongOrNull() ?: 31_536_000L)
             val name = anilist("query { Viewer { name } }", JSONObject(), token)
                 .optJSONObject("data")?.optJSONObject("Viewer")?.optString("name").orEmpty()
-            prefs(ctx).edit().remove("anilist.pending").putString("anilist.token", token).putString("anilist.expires", expires.toString())
+            prefs(ctx).edit().putString("anilist.token", token).putString("anilist.expires", expires.toString())
                 .putString("anilist.user", name).apply()
             return if (name.isEmpty()) "AniList connected" else "AniList connected as $name"
         }

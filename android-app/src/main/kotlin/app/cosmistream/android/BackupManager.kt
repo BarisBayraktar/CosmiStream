@@ -107,8 +107,10 @@ object BackupManager {
     }
 
     /** The backup as it is written to a file: encrypted when a password is set. Slow then: not on the main thread. */
-    fun createBackupFile(prefs: SharedPreferences, appVersion: String, context: Context): String {
-        val json = createBackupJson(prefs, appVersion, context)
+    fun createBackupFile(prefs: SharedPreferences, appVersion: String, context: Context): String = backupFile(prefs, appVersion, context, null)
+
+    private fun backupFile(prefs: SharedPreferences, appVersion: String, context: Context, box: SecretBox?): String {
+        val json = createBackupJson(prefs, appVersion, context).let { if (box == null) it else sealSecrets(it, box) }
         val password = prefs.getString(PREF_PASSWORD, "").orEmpty()
         return if (password.isEmpty()) json else BackupCipher.encrypt(json, password)
     }
@@ -222,6 +224,30 @@ object BackupManager {
         return root.toString(2) + "\n"
     }
 
+    private fun sealName(key: String) = "backup:$key"
+
+    /**
+     * An automatic backup without a password stays on this device: its secrets are encrypted with the device's key,
+     * value by value, so it is still an ordinary backup to everything that reads it.
+     */
+    internal fun sealSecrets(json: String, box: SecretBox): String {
+        val root = JSONObject(json)
+        fun sealAll(arr: JSONArray, key: String) {
+            for (i in 0 until arr.length()) arr.put(i, box.seal(sealName(key), arr.getString(i)))
+        }
+        root.optJSONArray("addonUrls")?.let { sealAll(it, "custom_addon_urls") }
+        root.optJSONObject("androidPrefs")?.let { prefs ->
+            for (key in SplitPrefs.SECRET_KEYS) {
+                val entry = prefs.optJSONObject(key) ?: continue
+                when (entry.optString("t")) {
+                    "s" -> entry.put("v", box.seal(sealName(key), entry.getString("v")))
+                    "ss" -> entry.optJSONArray("v")?.let { sealAll(it, key) }
+                }
+            }
+        }
+        return root.toString(2) + "\n"
+    }
+
     fun inspectBackup(rawJson: String): Summary {
         val root = parseBackup(rawJson)
         val csCount = (root.optJSONArray("cloudStreamRepos")?.length() ?: 0) +
@@ -321,12 +347,16 @@ object BackupManager {
      * Restores [rawJson]. Embedded Kodi add-on ZIPs (which contain code) are only imported when their
      * addon.xml id (lower-case) is in [allowedKodiZipIds]; CloudStream plugins are reinstalled by the caller.
      */
-    fun restoreBackup(
+    internal fun restoreBackup(
         prefs: SharedPreferences,
         rawJson: String,
         context: Context? = null,
-        allowedKodiZipIds: Set<String> = emptySet()
+        allowedKodiZipIds: Set<String> = emptySet(),
+        deviceBox: () -> SecretBox? = { context?.let { SecretPrefs.box(it) } }
     ): Summary {
+        // What [sealSecrets] wrote; a value this device can't open is left as it is here.
+        val box by lazy(deviceBox)
+        fun open(key: String, v: String): String? = if (SecretBox.isSealed(v)) box?.open(sealName(key), v) else v
         val root = parseBackup(rawJson)
         val ed = prefs.edit()
         val androidPrefs = root.optJSONObject("androidPrefs")
@@ -337,7 +367,7 @@ object BackupManager {
                 if (isSensitiveKey(key)) continue
                 val entry = androidPrefs.optJSONObject(key) ?: continue
                 when (entry.optString("t")) {
-                    "s" -> ed.putString(key, entry.optString("v"))
+                    "s" -> open(key, entry.optString("v"))?.let { ed.putString(key, it) }
                     "b" -> ed.putBoolean(key, entry.optBoolean("v"))
                     "i" -> ed.putInt(key, entry.optInt("v"))
                     "l" -> ed.putLong(key, entry.optLong("v"))
@@ -345,8 +375,8 @@ object BackupManager {
                     "ss" -> {
                         val arr = entry.optJSONArray("v")
                         val set = LinkedHashSet<String>()
-                        if (arr != null) for (i in 0 until arr.length()) set += arr.optString(i)
-                        ed.putStringSet(key, set)
+                        if (arr != null) for (i in 0 until arr.length()) open(key, arr.optString(i))?.let { set += it }
+                        if (set.isNotEmpty() || arr == null || arr.length() == 0) ed.putStringSet(key, set)
                     }
                 }
             }
@@ -451,11 +481,15 @@ object BackupManager {
             else -> 24L * 60 * 60 * 1000
         }
         if (intervalMs > 0L && now - last < intervalMs) return null
+        // Secrets that can't be read now would be missing from it, and it would push a complete one out.
+        if (prefs.anyLocked()) return null
         return runCatching {
             val dir = backupsDir(context)
             val ts = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(now))
             val out = File(dir, "auto-$ts.json")
-            writeWhole(out, createBackupFile(prefs, appVersion, context))
+            val password = prefs.getString(PREF_PASSWORD, "").orEmpty()
+            // With a password the whole file is encrypted and can be restored anywhere: left as it is.
+            writeWhole(out, backupFile(prefs, appVersion, context, if (password.isEmpty()) SecretPrefs.box(context) else null))
             pruneAutoBackups(dir)
             prefs.edit().putLong("backup_last_at", now).apply()
             out

@@ -132,15 +132,14 @@ class YtPlaybackService : Service() {
         }
     }
 
+    /** What the metadata and the notification were last built from: rebuilding them (artwork and all) costs. */
+    private data class Shown(val title: String, val artist: String, val durationMs: Long, val artwork: Bitmap?,
+                             val playing: Boolean, val next: Boolean, val previous: Boolean)
+    private var shown: Shown? = null
+
     private fun update() {
         val c = YtPlaybackBridge.controller ?: return
         val s = session ?: return
-        s.setMetadata(MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, c.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, c.artist)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, c.durationMs.coerceAtLeast(0L))
-            .apply { c.artwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
-            .build())
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
             PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP
         if (c.hasNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
@@ -148,6 +147,15 @@ class YtPlaybackService : Service() {
         s.setPlaybackState(PlaybackState.Builder()
             .setActions(actions)
             .setState(if (c.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, c.positionMs, if (c.isPlaying) 1f else 0f)
+            .build())
+        val now = Shown(c.title, c.artist, c.durationMs.coerceAtLeast(0L), c.artwork, c.isPlaying, c.hasNext, c.hasPrevious)
+        if (now == shown) return
+        shown = now
+        s.setMetadata(MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, c.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, c.artist)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, c.durationMs.coerceAtLeast(0L))
+            .apply { c.artwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
             .build())
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification()) }
     }
@@ -210,7 +218,8 @@ class YtPlaybackService : Service() {
 
     companion object {
         private const val CHANNEL = "youtube_playback"
-        private const val NOTIF_ID = 4711
+        // Not the recording service's 4711: the two can run at once.
+        private const val NOTIF_ID = 4712
         private const val ACTION_TOGGLE = "app.cosmistream.yt.TOGGLE"
         private const val ACTION_NEXT = "app.cosmistream.yt.NEXT"
         private const val ACTION_STOP = "app.cosmistream.yt.STOP"

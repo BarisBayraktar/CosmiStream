@@ -65,7 +65,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|locale|layoutDirection">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|locale|layoutDirection|uiMode|fontScale|density|keyboard|navigation">
             <!-- The launcher entry is one of the activity-alias elements below (App icon setting). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -262,10 +262,15 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density|keyboard|navigation" />
         <!-- YouTube background audio: MediaSession + media notification while the player keeps running. -->
         <service
             android:name=".YtPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Keeps the phone awake while it serves a cast (relay / torrent). -->
+        <service
+            android:name=".CastService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <!-- UnifiedPush: endpoint updates and (decrypted) pushes from the user's distributor, e.g. ntfy. -->

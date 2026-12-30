@@ -17,7 +17,7 @@ import android.content.SharedPreferences
 internal class SplitPrefs private constructor(
     private val main: SharedPreferences,
     private val secret: SharedPreferences
-) : SharedPreferences {
+) : SharedPreferences, Lockable {
 
     companion object {
         const val MAIN_FILE = "cosmistream_prefs"
@@ -33,6 +33,9 @@ internal class SplitPrefs private constructor(
             "iptv_epg_url",
             "streaming_server_urls",
             "meta_tmdb_api_key",
+            // Starred channels and opened links carry stream addresses with logins and tokens.
+            PREF_IPTV_FAVOURITES,
+            "recent_files",
             BackupManager.PREF_PASSWORD
         )
 
@@ -71,6 +74,10 @@ internal class SplitPrefs private constructor(
 
     private fun src(key: String?): SharedPreferences =
         if (key != null && key in SECRET_KEYS) secret else main
+
+    override fun isLocked(key: String): Boolean = src(key).isLocked(key)
+
+    override fun anyLocked(): Boolean = secret.anyLocked()
 
     override fun getAll(): MutableMap<String, *> {
         val out = HashMap<String, Any?>(main.all)

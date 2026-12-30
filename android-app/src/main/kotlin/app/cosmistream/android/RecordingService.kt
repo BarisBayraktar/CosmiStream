@@ -68,26 +68,9 @@ class RecordingService : Service() {
         stopSelf()
     }
 
-    private var cpu: android.os.PowerManager.WakeLock? = null
-    private var wifi: android.net.wifi.WifiManager.WifiLock? = null
+    private val awake by lazy { KeepAwake(this, "cosmistream:recording") }
 
-    /** Holds the CPU and Wi-Fi on; renewed with every tick, so a lock can't outlive a stuck service by much. */
-    private fun keepAwake(on: Boolean) {
-        runCatching {
-            if (!on) {
-                cpu?.takeIf { it.isHeld }?.release()
-                wifi?.takeIf { it.isHeld }?.release()
-                return
-            }
-            val c = cpu ?: getSystemService(android.os.PowerManager::class.java)
-                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "cosmistream:recording").also { it.setReferenceCounted(false); cpu = it }
-            c.acquire(60_000)
-            @Suppress("DEPRECATION")
-            val w = wifi ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager)
-                .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "cosmistream:recording").also { it.setReferenceCounted(false); wifi = it }
-            if (!w.isHeld) w.acquire()
-        }.onFailure { Log.w("CosmiRecord", "Couldn't keep the device awake", it) }
-    }
+    private fun keepAwake(on: Boolean) = awake.set(on, 60_000)
 
     private fun notification(): android.app.Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -105,6 +88,7 @@ class RecordingService : Service() {
             .setContentIntent(open)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentTitle(if (recording.isNotEmpty()) "Recording ${recording.joinToString(", ") { it.title }}"
+                else if (active.isEmpty() && Recorder.publishingTitle != null) AppI18n.t("Recorded") + ": " + Recorder.publishingTitle
                 else "${active.size} recording${if (active.size == 1) "" else "s"} scheduled")
             .setContentText(recording.firstOrNull()?.let { "${it.bytes / (1024 * 1024)} MB" } ?: "Keep the device on")
             .build()
@@ -134,8 +118,10 @@ class RecordingReceiver : android.content.BroadcastReceiver() {
         // From an alarm this is allowed at once; it has to happen before the receiver ends.
         Thread {
             try {
-                Recorder.restore(app, report = false)
+                val moving = Recorder.restore(app, report = false)
                 if (due) RecordingService.ensure(app)
+                // After a restart no service may start: wait a little for the move, within the broadcast's time limit.
+                else moving?.join(8_000)
             } catch (e: Exception) {
                 Log.w("CosmiRecord", "Couldn't restore the recordings: ${e.javaClass.simpleName}")
             } finally {

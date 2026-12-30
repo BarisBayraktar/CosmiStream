@@ -57,7 +57,8 @@ class SecretsTest {
     fun anilistSignInHasToBeStartedHere() {
         assertFalse(AnimeTracking.signInOpen("", 1000))
         assertFalse(AnimeTracking.signInOpen("1000", 1000))
-        assertTrue(AnimeTracking.signInOpen("4600", 1000))
+        assertTrue(AnimeTracking.signInOpen("1600", 1000))
+        assertFalse(AnimeTracking.signInOpen("4600", 1000)) // an hour-long one from an older version
         assertFalse(AnimeTracking.signInOpen("99999", 1000)) // the clock was set back
     }
 
