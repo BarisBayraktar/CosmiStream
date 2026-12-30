@@ -1956,3 +1956,239 @@ If the key is gone for good, choose Sign In Again to start over.	鍵が完全に
 Continue	続ける
 Sign In Again	もう一度ログイン
 The backup is encrypted. Remember its password: the file can't be opened without it.	バックアップは暗号化されています。パスワードを忘れないでください。パスワードがないとファイルを開けません。
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f MB  ·  %d%%
+%.1f MB/s	%.1f MB/s
+%d ch	%d ch
+Add to favourites	お気に入りに追加
+Added to Library	ライブラリに追加しました
+Added to favourites	お気に入りに追加しました
+Address to enter on the TV	テレビに入力するアドレス
+Animated films	アニメ映画
+Animated series	アニメシリーズ
+Animated series & films · every source, SuperCartoons included	アニメシリーズと映画 · SuperCartoons を含むすべてのソース
+Animation in your Library & history	ライブラリと履歴のアニメ
+Arabic	アラビア語
+Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode	矢印キーでフォーカス枠を移動、Enter で開く、Esc で戻る（テレビのリモコン、ゲームコントローラー、エアマウス）。自動：TV モード時
+Audio & Subtitles	音声と字幕
+Audio Languages	音声の言語
+Audio and subtitle languages, and online subtitles from Stremio add-ons	音声と字幕の言語、Stremio アドオンからのオンライン字幕
+Ballet	バレエ
+Browse in app	アプリ内で閲覧
+Bulgarian	ブルガリア語
+Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC	同梱の mpv：Direct3D 11 上の gpu-next、Windows の HDR がオンなら HDR、名前付きパイプ IPC
+CH ›	CH ›
+Cartoons	アニメ
+Characters	キャラクター
+Checking your Library & history for genres…	ライブラリと履歴のジャンルを確認中…
+Chillout	チルアウト
+Chinese	中国語
+Classic cartoons from SuperCartoons · plays in CosmiStream	SuperCartoons の名作アニメ · CosmiStream で再生
+Classical	クラシック
+CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)	CosmiStream Libre はお使いのディストリビューションで更新されます（例：guix pull && guix upgrade）
+CosmiStream closes, installs the update and starts again by itself.	CosmiStream が終了して更新をインストールし、自動的に再起動します。
+Couldn't load more:	さらに読み込めませんでした：
+Couldn't load stations:	放送局を読み込めませんでした：
+Couldn't load this page:	このページを読み込めませんでした：
+Couldn't play	再生できませんでした
+Couldn't play from	再生に失敗した配信元
+Croatian	クロアチア語
+Custom VapourSynth	カスタム VapourSynth
+Custom VapourSynth (GNU/Linux)	カスタム VapourSynth（GNU/Linux）
+Custom VapourSynth / NVIDIA RTX VSR	カスタム VapourSynth / NVIDIA RTX VSR
+Czech	チェコ語
+Dance	ダンス
+Danish	デンマーク語
+Details & sources	詳細とソース
+Documentaries in your Library & history	ライブラリと履歴のドキュメンタリー
+Documentary series & films · every source, IHavenoTV included	ドキュメンタリーのシリーズと映画 · IHavenoTV を含むすべてのソース
+Dutch	オランダ語
+Electronic	エレクトロニック
+English	英語
+Enter it on the TV after the address	テレビでアドレスの後に入力してください
+Estonian	エストニア語
+Filipino	フィリピノ語
+Filmed stage productions	舞台公演の映像
+Filmed stage productions, opera & ballet · every source, plus full-length uploads	舞台公演、オペラ、バレエの映像 · すべてのソースと全編アップロード動画
+Films of Shakespeare, Chekhov, Ibsen, Miller… plays	シェイクスピア、チェーホフ、イプセン、ミラーなどの戯曲の映画
+Filter streams by audio / subtitle language	音声／字幕の言語でストリームを絞り込む
+Find other sources	他のソースを探す
+Finnish	フィンランド語
+Folk	フォーク
+Free	無料
+Free documentaries from IHavenoTV · plays in CosmiStream	IHavenoTV の無料ドキュメンタリー · CosmiStream で再生
+French	フランス語
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	舞台劇、ミュージカル、オペラ、バレエの全編 · YouTube、Dailymotion、Odysee
+Full-length uploads	全編アップロード動画
+Full-length uploads on YouTube, Dailymotion and Odysee	YouTube、Dailymotion、Odysee の全編アップロード動画
+German	ドイツ語
+Greek	ギリシャ語
+Hebrew	ヘブライ語
+Hindi	ヒンディー語
+Hip hop	ヒップホップ
+Hits	ヒット曲
+How much larger the GPU renders the video (2x turns 1080p into 4K)	GPU が映像を何倍に拡大して描画するか（2x で 1080p が 4K に）
+Hungarian	ハンガリー語
+Indonesian	インドネシア語
+Inside CosmiStream	CosmiStream 内
+Install & Restart	インストールして再起動
+Install Kodi or CloudStream plugins in Add-ons to search them here too.	アドオンで Kodi や CloudStream のプラグインをインストールすると、ここでも検索できます。
+Installing ffmpeg…	ffmpeg をインストール中…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	最高画質でダウンロードするために yt-dlp 版の ffmpeg（約 200 MB、チェックサム検証あり）をインストール中
+Italian	イタリア語
+Japanese	日本語
+Jazz	ジャズ
+Kids	キッズ
+Kids' theater	子ども向け演劇
+Korean	韓国語
+LIVE	ライブ
+Latest	新着
+Latvian	ラトビア語
+Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC	ネットワーク上の TV アプリが、この PC 経由でトレント、アドオン、CloudStream プラグインを再生できるようにします
+Lithuanian	リトアニア語
+Live radio from around the world · keeps playing while you browse	世界中のライブラジオ · 閲覧中も再生が続きます
+Load more	さらに読み込む
+Loading stations…	放送局を読み込み中…
+Looking the title up on IMDb…	IMDb でタイトルを検索中…
+Lounge	ラウンジ
+Malay	マレー語
+Matched on IMDb:	IMDb で一致：
+Metal	メタル
+Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	GNU/Linux で Miracast ミラーリングを使うには GNOME Network Displays が必要です。\n\nFlathub（org.gnome.NetworkDisplays）またはお使いのディストリビューションからインストールして、もう一度お試しください。
+Multi audio	複数音声
+Musicals	ミュージカル
+New PIN	新しい PIN
+Newest	新しい順
+News	ニュース
+No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.	Stremio のストリームアドオン（Torrentio など）が有効になっていません。アドオンで追加してください。
+No cartoons match	一致するアニメはありません：
+No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.	アニメはまだありません。再生するか、アニメのページで右クリック → ライブラリに追加。
+No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.	アニメはまだありません。どのソースでも視聴するか、アニメのページで右クリック → ライブラリに追加。
+No documentaries match	一致するドキュメンタリーはありません：
+No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.	ドキュメンタリーはまだありません。再生するか、ドキュメンタリーのページで右クリック → ライブラリに追加。
+No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.	ドキュメンタリーはまだありません。どのソースでも視聴するか、ドキュメンタリーのページで右クリック → ライブラリに追加。
+No exact IMDb match for this title, so Stremio add-ons can't look it up.	このタイトルは IMDb に完全一致するものがないため、Stremio アドオンで検索できません。
+No favourites yet. Play a station and press ★ in the player, or right-click a station.	お気に入りはまだありません。放送局を再生してプレーヤーで ★ を押すか、放送局を右クリックしてください。
+No full-length performances found for	全編の公演映像が見つかりません：
+No plays yet. Play one or right-click → Add to Library on the Theater page.	再生履歴はまだありません。再生するか、舞台のページで右クリック → ライブラリに追加。
+No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.	再生履歴はまだありません。舞台公演をどのソースでも視聴するか、舞台のページで右クリック → ライブラリに追加。
+No stations found.	放送局が見つかりません。
+No streams from your add-ons for it.	アドオンにはこの作品のストリームがありません。
+No torrents found.	トレントが見つかりません。
+No videos found for	動画が見つかりません：
+None: each video starts in its default track (usually the original)	なし：各動画はデフォルトのトラック（通常はオリジナル）で再生を開始します
+Norwegian	ノルウェー語
+Not set — pick a .vpy script	未設定 — .vpy スクリプトを選択
+Nothing found for	何も見つかりません：
+OK	OK
+Odysee's servers are refusing this video right now	現在、Odysee のサーバーがこの動画を拒否しています
+Oldies	懐メロ
+On macOS mpv plays in its own window; the CosmiStream controls work as a remote	macOS では mpv は専用ウィンドウで再生し、CosmiStream の操作画面はリモコンとして機能します
+Open in browser	ブラウザーで開く
+Open series	シリーズを開く
+Opera	オペラ
+Other sources (torrents & plugins)…	他のソース（トレントとプラグイン）…
+PAUSED	一時停止中
+Pairing PIN	ペアリング PIN
+Persian	ペルシア語
+Pick another source in the list.	一覧から別のソースを選んでください。
+Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)	CosmiStream のウィンドウ内、または mpv 専用のウィンドウで再生します（CosmiStream の操作画面はリモコンとして機能します）
+Play on	再生：
+Plays in CosmiStream	CosmiStream で再生
+Plays on film	映画化作品
+Polish	ポーランド語
+Pop	ポップ
+Popular animated series	人気のアニメシリーズ
+Popular documentary series	人気のドキュメンタリーシリーズ
+Popular films	人気の映画
+Popular series	人気のシリーズ
+Portuguese	ポルトガル語
+Preferred Audio Languages	優先する音声言語
+Preferred Subtitle Languages	優先する字幕言語
+Preferred audio languages, first is chosen when a video has several	優先する音声言語。動画に複数ある場合は先頭の言語が選ばれます
+Radio	ラジオ
+Radio playback stopped	ラジオの再生を停止しました
+Radio stops in	ラジオ停止まで
+Ready to Install	インストール準備完了
+Recommended	おすすめ
+Religious	宗教
+Remote & Controller Navigation	リモコンとコントローラーの操作
+Remove from favourites	お気に入りから削除
+Remove from history	履歴から削除
+Removed from Library	ライブラリから削除しました
+Removed from favourites	お気に入りから削除しました
+Resolving	解決中
+Rock	ロック
+Romanian	ルーマニア語
+Royal Opera & Ballet	ロイヤル・オペラ＆バレエ
+Run your selected .vpy filter script on playback	選択した .vpy フィルタースクリプトを再生時に実行
+Russian	ロシア語
+Saved	保存済み
+Search cartoons	アニメを検索
+Search documentaries	ドキュメンタリーを検索
+Search plays & performances	演劇と公演を検索
+Search stations	放送局を検索
+Search torrents & plugins	トレントとプラグインを検索
+Search torrents and your plugins for it instead?	代わりにトレントとプラグインで検索しますか？
+Searching	検索中
+Serbian	セルビア語
+Serve the CosmiStream TV app	CosmiStream TV アプリに配信
+Shakespeare on stage	舞台のシェイクスピア
+Signed and verified before installing	インストール前に署名を検証
+Site	サイト
+Sleep	スリープ
+Sleep timer: radio stopped	スリープタイマー：ラジオを停止しました
+Sleep: off	スリープ：オフ
+Slovak	スロバキア語
+Spanish	スペイン語
+Sports	スポーツ
+Stage plays	舞台劇
+Stage productions	舞台公演
+Stage productions in your Library & history	ライブラリと履歴の舞台公演
+Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen	Plasma Bigscreen で実行中は、10フィート TV UI を全画面で起動する
+Stations you play appear here.	再生した放送局はここに表示されます。
+Stremio add-ons	Stremio アドオン
+Stremio add-ons need the original title (clear the search box).	Stremio アドオンには原題が必要です（検索ボックスを空にしてください）。
+Swedish	スウェーデン語
+TV Mode on Plasma Bigscreen	Plasma Bigscreen で TV モード
+TV app (Samsung / LG)	TV アプリ（Samsung / LG）
+Talk	トーク
+Thai	タイ語
+The original upload	オリジナルのアップロード
+The site's own player	サイト独自のプレーヤー
+Theater	舞台
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	この mpv では .vpy フィルターを実行できません。VapourSynth（vapoursynth.com）と VapourSynth 対応の mpv ビルドをインストールしてください
+This station isn't answering right now	この放送局は現在応答していません
+Top	人気
+Torrent search	トレント検索
+Turkish	トルコ語
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	検索して YouTube、Dailymotion、Odysee、Bilibili、Mail.ru の動画を探せます。
+Type one of these into the TV app's Settings → Streaming	次のいずれかを TV アプリの 設定 → ストリーミング に入力してください
+Ukrainian	ウクライナ語
+Unspecified	指定なし
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	GPU で映像をアップスケールして補正します：NVIDIA RTX 20 シリーズ以降、または Intel Arc／最近の Iris Xe と最新のドライバーが必要です。mpv の Direct3D 11 ビデオプロセッサーを使用します。NVIDIA の場合は NVIDIA アプリかコントロールパネルで「RTX Video Enhancement」をオンにしてください
+Upscaling factor	アップスケール倍率
+Use each video's default	各動画のデフォルトを使用
+Video Super Resolution	ビデオ超解像
+Video Super Resolution (NVIDIA RTX / Intel)	ビデオ超解像（NVIDIA RTX / Intel）
+Vietnamese	ベトナム語
+Watch Together	Watch Together
+Watch Together  ·  %s	Watch Together  ·  %s
+Watch Together…	Watch Together…
+Webhook URL	Webhook URL
+Windows Backend	Windows バックエンド
+YouTube	YouTube
+Your mpv has the VapourSynth bridge	お使いの mpv は VapourSynth ブリッジを備えています
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	お使いの mpv は VapourSynth ブリッジを備えています（有効にすると CUDA/VFX SDK フレーム用に --hwdec=auto-copy が強制されます）
+dubbed	吹き替え
+macOS Backend	macOS バックエンド
+mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket	Homebrew / MacPorts の mpv：gpu-next、HDR ディスプレイでは HDR（EDR）、専用ウィンドウ、IPC ソケット
+on	／配信元：
+performances	公演
+plays in CosmiStream	CosmiStream で再生
+productions	作品
+sources…	ソース…
+stations	局
+subtitles	字幕
+uploads	件のアップロード
+‹ CH	‹ CH

@@ -1957,3 +1957,238 @@ If the key is gone for good, choose Sign In Again to start over.	Если клю
 Continue	Продолжить
 Sign In Again	Войти заново
 The backup is encrypted. Remember its password: the file can't be opened without it.	Копия зашифрована. Запомните пароль: без него файл не открыть.
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f МБ  ·  %d%%
+%.1f MB/s	%.1f МБ/с
+2. Redirect URI	2. Redirect URI
+3. Client ID	3. Client ID
+Add to favourites	Добавить в избранное
+Added to Library	Добавлено в библиотеку
+Added to favourites	Добавлено в избранное
+Address to enter on the TV	Адрес для ввода на телевизоре
+Animated films	Анимационные фильмы
+Animated series	Мультсериалы
+Animated series & films · every source, SuperCartoons included	Мультсериалы и мультфильмы · все источники, включая SuperCartoons
+Animation in your Library & history	Анимация в вашей библиотеке и истории
+Arabic	Арабский
+Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode	Стрелки перемещают рамку фокуса, Enter открывает, Esc возвращает назад (пульты ТВ, геймпады, аэропульты). Авто: в режиме ТВ
+Audio & Subtitles	Аудио и субтитры
+Audio Languages	Языки аудио
+Audio and subtitle languages, and online subtitles from Stremio add-ons	Языки аудио и субтитров, а также онлайн-субтитры из дополнений Stremio
+Ballet	Балет
+Browse in app	Открыть в приложении
+Bulgarian	Болгарский
+Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC	Встроенный mpv: gpu-next на Direct3D 11, HDR при включённом HDR в Windows, IPC через именованный канал
+Cartoons	Мультфильмы
+Characters	Персонажи
+Checking your Library & history for genres…	Определяем жанры в вашей библиотеке и истории…
+Chillout	Чиллаут
+Chinese	Китайский
+Classic cartoons from SuperCartoons · plays in CosmiStream	Классические мультфильмы SuperCartoons · воспроизводятся в CosmiStream
+Classical	Классика
+Client ID	Client ID
+CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)	CosmiStream Libre обновляется средствами вашего дистрибутива (например, guix pull && guix upgrade)
+CosmiStream closes, installs the update and starts again by itself.	CosmiStream закроется, установит обновление и запустится снова.
+Couldn't load more:	Не удалось загрузить ещё:
+Couldn't load stations:	Не удалось загрузить станции:
+Couldn't load this page:	Не удалось загрузить эту страницу:
+Couldn't play	Не удалось воспроизвести
+Couldn't play from	Не удалось воспроизвести из источника
+Croatian	Хорватский
+Custom VapourSynth	Свой VapourSynth
+Custom VapourSynth (GNU/Linux)	Свой VapourSynth (GNU/Linux)
+Custom VapourSynth / NVIDIA RTX VSR	Свой VapourSynth / NVIDIA RTX VSR
+Czech	Чешский
+Dance	Танцевальная
+Danish	Датский
+Details & sources	Сведения и источники
+Documentaries in your Library & history	Документальное в вашей библиотеке и истории
+Documentary series & films · every source, IHavenoTV included	Документальные сериалы и фильмы · все источники, включая IHavenoTV
+Dutch	Нидерландский
+Electronic	Электронная
+English	Английский
+Enter it on the TV after the address	Введите его на телевизоре после адреса
+Estonian	Эстонский
+Filipino	Филиппинский
+Filmed stage productions	Записи постановок
+Filmed stage productions, opera & ballet · every source, plus full-length uploads	Записи постановок, опера и балет · все источники, а также полные видеозаписи
+Films of Shakespeare, Chekhov, Ibsen, Miller… plays	Фильмы по пьесам Шекспира, Чехова, Ибсена, Миллера…
+Filter streams by audio / subtitle language	Фильтр потоков по языку аудио / субтитров
+Find other sources	Найти другие источники
+Finnish	Финский
+Folk	Фолк
+Free	Бесплатно
+Free documentaries from IHavenoTV · plays in CosmiStream	Бесплатные документальные фильмы IHavenoTV · воспроизводятся в CosmiStream
+French	Французский
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	Спектакли, мюзиклы, опера и балет целиком · YouTube, Dailymotion, Odysee
+Full-length uploads	Полные видеозаписи
+Full-length uploads on YouTube, Dailymotion and Odysee	Полные видеозаписи на YouTube, Dailymotion и Odysee
+German	Немецкий
+Greek	Греческий
+Hebrew	Иврит
+Hindi	Хинди
+Hip hop	Хип-хоп
+Hits	Хиты
+How much larger the GPU renders the video (2x turns 1080p into 4K)	Во сколько раз GPU увеличивает разрешение рендера (2x превращает 1080p в 4K)
+Hungarian	Венгерский
+Indonesian	Индонезийский
+Inside CosmiStream	Внутри CosmiStream
+Install & Restart	Установить и перезапустить
+Install Kodi or CloudStream plugins in Add-ons to search them here too.	Установите плагины Kodi или CloudStream в разделе «Дополнения», чтобы искать и в них.
+Installing ffmpeg…	Установка ffmpeg…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	Установка сборки ffmpeg от yt-dlp (около 200 МБ, с проверкой контрольной суммы) для загрузок в полном качестве
+Italian	Итальянский
+Japanese	Японский
+Jazz	Джаз
+Kids	Детское
+Kids' theater	Детский театр
+Korean	Корейский
+LIVE	ПРЯМОЙ ЭФИР
+Latest	Новое
+Latvian	Латышский
+Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC	Позволяет ТВ-приложению в вашей сети воспроизводить торренты, дополнения и плагины CloudStream через этот компьютер
+Lithuanian	Литовский
+Live radio from around the world · keeps playing while you browse	Радио со всего мира в прямом эфире · играет, пока вы просматриваете приложение
+Load more	Загрузить ещё
+Loading stations…	Загрузка станций…
+Looking the title up on IMDb…	Поиск названия на IMDb…
+Lounge	Лаунж
+Malay	Малайский
+Matched on IMDb:	Найдено на IMDb:
+Metal	Метал
+Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	Для дублирования экрана по Miracast в GNU/Linux нужен GNOME Network Displays.\n\nУстановите его из Flathub (org.gnome.NetworkDisplays) или из репозитория дистрибутива и повторите попытку.
+Multi audio	Несколько аудиодорожек
+Musicals	Мюзиклы
+New PIN	Новый PIN-код
+Newest	Самые новые
+News	Новости
+No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.	Нет включённых дополнений Stremio с потоками (например, Torrentio). Добавьте их в разделе «Дополнения».
+No cartoons match	Подходящих мультфильмов нет
+No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.	Мультфильмов пока нет. Запустите любой или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Мультфильмы».
+No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.	Мультфильмов пока нет. Посмотрите любой (из любого источника) или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Мультфильмы».
+No documentaries match	Подходящих документальных фильмов нет
+No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.	Документальных фильмов пока нет. Запустите любой или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Документальные».
+No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.	Документальных фильмов пока нет. Посмотрите любой (из любого источника) или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Документальные».
+No exact IMDb match for this title, so Stremio add-ons can't look it up.	Для этого названия нет точного совпадения на IMDb, поэтому дополнения Stremio не могут его найти.
+No favourites yet. Play a station and press ★ in the player, or right-click a station.	В избранном пока пусто. Включите станцию и нажмите ★ в плеере или нажмите на станцию правой кнопкой.
+No full-length performances found for	Полных записей спектаклей не найдено по запросу
+No plays yet. Play one or right-click → Add to Library on the Theater page.	Спектаклей пока нет. Запустите любой или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Театр».
+No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.	Спектаклей пока нет. Посмотрите постановку (из любого источника) или нажмите правой кнопкой → «Добавить в библиотеку» на странице «Театр».
+No stations found.	Станции не найдены.
+No streams from your add-ons for it.	В ваших дополнениях нет потоков для этого названия.
+No torrents found.	Торренты не найдены.
+No videos found for	Видео не найдены по запросу
+None: each video starts in its default track (usually the original)	Нет: каждое видео запускается с дорожкой по умолчанию (обычно оригинальной)
+Norwegian	Норвежский
+Not set — pick a .vpy script	Не задан — выберите скрипт .vpy
+Nothing found for	Ничего не найдено по запросу
+OK	OK
+Odysee's servers are refusing this video right now	Серверы Odysee сейчас не отдают это видео
+Oldies	Ретро
+On macOS mpv plays in its own window; the CosmiStream controls work as a remote	В macOS mpv воспроизводит в отдельном окне; элементы управления CosmiStream работают как пульт
+Open in browser	Открыть в браузере
+Open series	Открыть сериал
+Opera	Опера
+Other sources (torrents & plugins)…	Другие источники (торренты и плагины)…
+PAUSED	ПАУЗА
+Pairing PIN	PIN-код сопряжения
+Persian	Персидский
+Pick another source in the list.	Выберите другой источник в списке.
+Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)	Воспроизводить внутри окна CosmiStream или в отдельном окне mpv (элементы управления CosmiStream работают как пульт)
+Play on	Смотреть на
+Plays in CosmiStream	Воспроизводится в CosmiStream
+Plays on film	Пьесы на экране
+Polish	Польский
+Pop	Поп
+Popular animated series	Популярные мультсериалы
+Popular documentary series	Популярные документальные сериалы
+Popular films	Популярные фильмы
+Popular series	Популярные сериалы
+Portuguese	Португальский
+Preferred Audio Languages	Предпочитаемые языки аудио
+Preferred Subtitle Languages	Предпочитаемые языки субтитров
+Preferred audio languages, first is chosen when a video has several	Предпочитаемые языки аудио: если у видео их несколько, выбирается первый из списка
+Radio	Радио
+Radio playback stopped	Воспроизведение радио остановлено
+Radio stops in	Радио остановится через
+Ready to Install	Готово к установке
+Recommended	Рекомендуемое
+Religious	Религиозное
+Remote & Controller Navigation	Управление с пульта и геймпада
+Remove from favourites	Удалить из избранного
+Remove from history	Удалить из истории
+Removed from Library	Удалено из библиотеки
+Removed from favourites	Удалено из избранного
+Resolving	Получение ссылки из
+Rock	Рок
+Romanian	Румынский
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Rotten Tomatoes Tomatometer: %s · Certified Fresh
+Rotten Tomatoes Tomatometer: %s · Fresh	Rotten Tomatoes Tomatometer: %s · Fresh
+Rotten Tomatoes Tomatometer: %s · Rotten	Rotten Tomatoes Tomatometer: %s · Rotten
+Royal Opera & Ballet	Royal Opera & Ballet
+Run your selected .vpy filter script on playback	Применять ваш скрипт фильтра .vpy при воспроизведении
+Russian	Русский
+Saved	Сохранено
+Search cartoons	Поиск мультфильмов
+Search documentaries	Поиск документальных фильмов
+Search plays & performances	Поиск пьес и спектаклей
+Search stations	Поиск станций
+Search torrents & plugins	Поиск по торрентам и плагинам
+Search torrents and your plugins for it instead?	Поискать вместо этого в торрентах и ваших плагинах?
+Searching	Идёт поиск
+Serbian	Сербский
+Serve the CosmiStream TV app	Обслуживать ТВ-приложение CosmiStream
+Shakespeare on stage	Шекспир на сцене
+Signed and verified before installing	Подписано и проверяется перед установкой
+Site	Сайт
+Sleep	Сон
+Sleep timer: radio stopped	Таймер сна: радио остановлено
+Sleep: off	Сон: выкл.
+Slovak	Словацкий
+Spanish	Испанский
+Sports	Спорт
+Stage plays	Спектакли
+Stage productions	Постановки
+Stage productions in your Library & history	Постановки в вашей библиотеке и истории
+Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen	Запускать в полноэкранном ТВ-интерфейсе (для просмотра с дивана) при работе в Plasma Bigscreen
+Stations you play appear here.	Здесь появятся станции, которые вы слушаете.
+Stremio add-ons	Дополнения Stremio
+Stremio add-ons need the original title (clear the search box).	Дополнениям Stremio нужно оригинальное название (очистите поле поиска).
+Swedish	Шведский
+TV Mode on Plasma Bigscreen	Режим ТВ в Plasma Bigscreen
+TV app (Samsung / LG)	ТВ-приложение (Samsung / LG)
+Talk	Разговорное
+Thai	Тайский
+The original upload	Исходное видео
+The site's own player	Плеер самого сайта
+Theater	Театр
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	Этот mpv не может запускать фильтры .vpy: установите VapourSynth (vapoursynth.com) и сборку mpv с поддержкой VapourSynth
+This station isn't answering right now	Эта станция сейчас не отвечает
+Top	Топ
+Torrent search	Поиск торрентов
+Turkish	Турецкий
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	Введите запрос, чтобы найти видео на YouTube, Dailymotion, Odysee, Bilibili и Mail.ru.
+Type one of these into the TV app's Settings → Streaming	Введите один из этих адресов в ТВ-приложении: Настройки → Стриминг
+Ukrainian	Украинский
+Unspecified	Не указано
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	Увеличивает разрешение и очищает видео на GPU: NVIDIA RTX 20-й серии или новее либо Intel Arc / недавние Iris Xe с актуальным драйвером. Использует видеопроцессор Direct3D 11 в mpv; для NVIDIA включите «RTX Video Enhancement» в приложении NVIDIA или Панели управления
+Upscaling factor	Коэффициент масштабирования
+Use each video's default	Как задано по умолчанию в каждом видео
+Video Super Resolution	Video Super Resolution
+Video Super Resolution (NVIDIA RTX / Intel)	Video Super Resolution (NVIDIA RTX / Intel)
+Vietnamese	Вьетнамский
+Windows Backend	Бэкенд Windows
+YouTube	YouTube
+Your mpv has the VapourSynth bridge	В вашем mpv есть мост VapourSynth
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	В вашем mpv есть мост VapourSynth (включение принудительно задаёт --hwdec=auto-copy для кадров CUDA/VFX SDK)
+dubbed	дубляж
+macOS Backend	Бэкенд macOS
+mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket	mpv из Homebrew / MacPorts: gpu-next, HDR (EDR) на HDR-дисплеях, отдельное окно, IPC-сокет
+on	на
+performances	спектаклей
+plays in CosmiStream	воспроизводится в CosmiStream
+productions	постановок
+sources…	источники…
+stations	станций
+subtitles	субтитры
+uploads	видео

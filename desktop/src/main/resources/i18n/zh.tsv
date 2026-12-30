@@ -1960,3 +1960,235 @@ If the key is gone for good, choose Sign In Again to start over.	如果密钥已
 Continue	继续
 Sign In Again	重新登录
 The backup is encrypted. Remember its password: the file can't be opened without it.	备份已加密。请记住密码：没有密码无法打开文件。
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f MB  ·  %d%%
+%.1f MB/s	%.1f MB/s
+Add to favourites	添加到收藏
+Added to Library	已添加到媒体库
+Added to favourites	已添加到收藏
+Address to enter on the TV	在电视上输入的地址
+Animated films	动画电影
+Animated series	动画剧集
+Animated series & films · every source, SuperCartoons included	动画剧集与电影 · 所有来源，含 SuperCartoons
+Animation in your Library & history	媒体库和历史记录中的动画
+Arabic	阿拉伯语
+Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode	方向键移动焦点框，Enter 打开，Esc 返回（电视遥控器、游戏手柄、飞鼠）。自动：在 TV 模式下启用
+Audio & Subtitles	音频与字幕
+Audio Languages	音频语言
+Audio and subtitle languages, and online subtitles from Stremio add-ons	音频与字幕语言，以及来自 Stremio 附加组件的在线字幕
+Ballet	芭蕾
+Browse in app	在应用内浏览
+Bulgarian	保加利亚语
+Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC	内置 mpv：基于 Direct3D 11 的 gpu-next，Windows HDR 开启时支持 HDR，命名管道 IPC
+Cartoons	卡通
+Characters	角色
+Checking your Library & history for genres…	正在检查媒体库和历史记录中的类型…
+Chillout	驰放
+Chinese	中文
+Classic cartoons from SuperCartoons · plays in CosmiStream	来自 SuperCartoons 的经典卡通 · 在 CosmiStream 中播放
+Classical	古典
+CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)	CosmiStream Libre 由你的发行版更新（例如 guix pull && guix upgrade）
+CosmiStream closes, installs the update and starts again by itself.	CosmiStream 会关闭、安装更新，然后自动重新启动。
+Cosmic	宇宙
+Couldn't load more:	无法加载更多：
+Couldn't load stations:	无法加载电台：
+Couldn't load this page:	无法加载此页面：
+Couldn't play	无法播放
+Couldn't play from	无法播放的来源
+Croatian	克罗地亚语
+Custom VapourSynth	自定义 VapourSynth
+Custom VapourSynth (GNU/Linux)	自定义 VapourSynth (GNU/Linux)
+Custom VapourSynth / NVIDIA RTX VSR	自定义 VapourSynth / NVIDIA RTX VSR
+Czech	捷克语
+Dance	舞曲
+Danish	丹麦语
+Details & sources	详情与来源
+Documentaries in your Library & history	媒体库和历史记录中的纪录片
+Documentary series & films · every source, IHavenoTV included	纪录片剧集与影片 · 所有来源，含 IHavenoTV
+Dune: Part Three	沙丘3
+Dutch	荷兰语
+Electronic	电子
+English	英语
+Enter it on the TV after the address	在电视上于地址之后输入
+Estonian	爱沙尼亚语
+Filipino	菲律宾语
+Filmed stage productions	舞台演出实录
+Filmed stage productions, opera & ballet · every source, plus full-length uploads	舞台演出实录、歌剧与芭蕾 · 所有来源，以及完整版上传
+Films of Shakespeare, Chekhov, Ibsen, Miller… plays	莎士比亚、契诃夫、易卜生、米勒等剧作改编的电影
+Filter streams by audio / subtitle language	按音频/字幕语言筛选流
+Find other sources	查找其他来源
+Finnish	芬兰语
+Folk	民谣
+Free	免费
+Free documentaries from IHavenoTV · plays in CosmiStream	来自 IHavenoTV 的免费纪录片 · 在 CosmiStream 中播放
+French	法语
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	完整的舞台剧、音乐剧、歌剧与芭蕾 · YouTube、Dailymotion、Odysee
+Full-length uploads	完整版上传
+Full-length uploads on YouTube, Dailymotion and Odysee	YouTube、Dailymotion 和 Odysee 上的完整版上传
+German	德语
+Greek	希腊语
+Hebrew	希伯来语
+Hindi	印地语
+Hip hop	嘻哈
+Hits	热门金曲
+How much larger the GPU renders the video (2x turns 1080p into 4K)	GPU 将视频放大渲染的倍数（2x 可将 1080p 变为 4K）
+Hungarian	匈牙利语
+Indonesian	印度尼西亚语
+Inside CosmiStream	CosmiStream 内
+Install & Restart	安装并重启
+Install Kodi or CloudStream plugins in Add-ons to search them here too.	在“附加组件”中安装 Kodi 或 CloudStream 插件后，也可在此搜索它们。
+Installing ffmpeg…	正在安装 ffmpeg…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	正在安装 yt-dlp 的 ffmpeg 版本（约 200 MB，经校验和验证），用于最高画质下载
+Italian	意大利语
+Japanese	日语
+Jazz	爵士
+Kids	儿童
+Kids' theater	儿童剧
+Korean	韩语
+LIVE	直播
+Latest	最新
+Latvian	拉脱维亚语
+Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC	让网络中的电视应用通过这台电脑播放种子、附加组件和 CloudStream 插件
+Lithuanian	立陶宛语
+Live radio from around the world · keeps playing while you browse	来自世界各地的直播广播 · 浏览时持续播放
+Load more	加载更多
+Loading stations…	正在加载电台…
+Looking the title up on IMDb…	正在 IMDb 上查找该标题…
+Lounge	沙发音乐
+Malay	马来语
+Matched on IMDb:	IMDb 匹配：
+Metal	金属
+Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	在 GNU/Linux 上使用 Miracast 镜像需要 GNOME Network Displays。\n\n请从 Flathub (org.gnome.NetworkDisplays) 或你的发行版安装，然后重试。
+Multi audio	多音轨
+Musicals	音乐剧
+New PIN	新 PIN
+Newest	最新发布
+News	新闻
+No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.	未启用任何 Stremio 流附加组件（例如 Torrentio）。请在“附加组件”中添加。
+No cartoons match	没有匹配的卡通：
+No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.	还没有卡通。播放一部，或在“卡通”页面右键 → 添加到媒体库。
+No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.	还没有卡通。观看一部（任意来源），或在“卡通”页面右键 → 添加到媒体库。
+No documentaries match	没有匹配的纪录片：
+No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.	还没有纪录片。播放一部，或在“纪录片”页面右键 → 添加到媒体库。
+No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.	还没有纪录片。观看一部（任意来源），或在“纪录片”页面右键 → 添加到媒体库。
+No exact IMDb match for this title, so Stremio add-ons can't look it up.	IMDb 上没有与此标题完全匹配的条目，因此 Stremio 附加组件无法查找。
+No favourites yet. Play a station and press ★ in the player, or right-click a station.	还没有收藏。播放电台后在播放器中按 ★，或右键点击电台。
+No full-length performances found for	未找到完整版演出：
+No plays yet. Play one or right-click → Add to Library on the Theater page.	还没有播放记录。播放一部，或在“戏剧”页面右键 → 添加到媒体库。
+No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.	还没有播放记录。观看一部舞台作品（任意来源），或在“戏剧”页面右键 → 添加到媒体库。
+No stations found.	未找到电台。
+No streams from your add-ons for it.	你的附加组件没有它的流。
+No torrents found.	未找到种子。
+No videos found for	未找到视频：
+None: each video starts in its default track (usually the original)	无：每个视频以默认音轨开始播放（通常为原声）
+Norwegian	挪威语
+Not set — pick a .vpy script	未设置 — 请选择 .vpy 脚本
+Nothing found for	未找到任何内容：
+Odysee's servers are refusing this video right now	Odysee 服务器目前拒绝提供此视频
+Oldies	经典老歌
+On macOS mpv plays in its own window; the CosmiStream controls work as a remote	在 macOS 上，mpv 在独立窗口中播放；CosmiStream 控制界面用作遥控器
+Open in browser	在浏览器中打开
+Open series	打开剧集
+Opera	歌剧
+Other sources (torrents & plugins)…	其他来源（种子和插件）…
+PAUSED	已暂停
+Pairing PIN	配对 PIN
+Persian	波斯语
+Pick another source in the list.	请在列表中选择其他来源。
+Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)	在 CosmiStream 窗口内播放，或在 mpv 自己的窗口中播放（CosmiStream 控制界面用作遥控器）
+Play on	播放于
+Plays in CosmiStream	在 CosmiStream 中播放
+Plays on film	改编电影
+Polish	波兰语
+Pop	流行
+Popular animated series	热门动画剧集
+Popular documentary series	热门纪录片剧集
+Popular films	热门电影
+Popular series	热门剧集
+Portuguese	葡萄牙语
+Preferred Audio Languages	首选音频语言
+Preferred Subtitle Languages	首选字幕语言
+Preferred audio languages, first is chosen when a video has several	首选音频语言；视频有多种语言时选用第一项
+Radio	广播
+Radio playback stopped	广播已停止播放
+Radio stops in	广播停止倒计时
+Ready to Install	可以安装
+Recommended	推荐
+Religious	宗教
+Remote & Controller Navigation	遥控器与手柄导航
+Remove from favourites	从收藏中移除
+Remove from history	从历史记录中移除
+Removed from Library	已从媒体库移除
+Removed from favourites	已从收藏中移除
+Resolving	正在解析
+Rock	摇滚
+Romanian	罗马尼亚语
+Royal Opera & Ballet	皇家歌剧院与皇家芭蕾舞团
+Run your selected .vpy filter script on playback	播放时运行所选的 .vpy 滤镜脚本
+Russian	俄语
+Saved	已保存
+Search cartoons	搜索卡通
+Search documentaries	搜索纪录片
+Search plays & performances	搜索戏剧与演出
+Search stations	搜索电台
+Search torrents & plugins	搜索种子和插件
+Search torrents and your plugins for it instead?	改为在种子和你的插件中搜索吗？
+Searching	正在搜索
+Serbian	塞尔维亚语
+Serve the CosmiStream TV app	为 CosmiStream 电视应用提供服务
+Shakespeare on stage	舞台上的莎士比亚
+Signed and verified before installing	安装前经过签名验证
+Site	网站
+Sleep	睡眠
+Sleep timer: radio stopped	睡眠定时：广播已停止
+Sleep: off	睡眠：关
+Slovak	斯洛伐克语
+Spanish	西班牙语
+Sports	体育
+Stage plays	舞台剧
+Stage productions	舞台作品
+Stage productions in your Library & history	媒体库和历史记录中的舞台作品
+Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen	在 Plasma Bigscreen 中运行时，以全屏 10 英尺电视界面启动
+Stations you play appear here.	你播放过的电台会显示在这里。
+Stremio add-ons	Stremio 附加组件
+Stremio add-ons need the original title (clear the search box).	Stremio 附加组件需要原始标题（请清空搜索框）。
+Swarm	Swarm
+Swedish	瑞典语
+TV Mode on Plasma Bigscreen	Plasma Bigscreen 上的 TV 模式
+TV app (Samsung / LG)	电视应用（Samsung / LG）
+Talk	谈话
+Thai	泰语
+The original upload	原始上传
+The site's own player	网站自带播放器
+Theater	戏剧
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	此 mpv 无法运行 .vpy 滤镜：请安装 VapourSynth (vapoursynth.com) 和带 VapourSynth 的 mpv 版本
+This station isn't answering right now	此电台目前没有响应
+Top	热门
+Torrent search	种子搜索
+Turkish	土耳其语
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	输入关键词，搜索 YouTube、Dailymotion、Odysee、Bilibili 和 Mail.ru 上的视频。
+Type one of these into the TV app's Settings → Streaming	在电视应用的 设置 → 流媒体 中输入以下任一地址
+Ukrainian	乌克兰语
+Unspecified	未指定
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	在 GPU 上对视频进行超分并优化画质：需要 NVIDIA RTX 20 系列或更新型号，或 Intel Arc / 近期的 Iris Xe，并安装最新驱动。使用 mpv 的 Direct3D 11 视频处理器；NVIDIA 显卡请在 NVIDIA 应用或控制面板中开启“RTX Video Enhancement”
+Upscaling factor	放大倍数
+Use each video's default	使用各视频的默认设置
+Video Super Resolution	视频超分辨率
+Video Super Resolution (NVIDIA RTX / Intel)	视频超分辨率 (NVIDIA RTX / Intel)
+Vietnamese	越南语
+Webhook URL	Webhook URL
+Windows Backend	Windows 后端
+YouTube	YouTube
+Your mpv has the VapourSynth bridge	你的 mpv 带有 VapourSynth 桥接
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	你的 mpv 带有 VapourSynth 桥接（启用后会强制使用 --hwdec=auto-copy 以支持 CUDA/VFX SDK 帧）
+dubbed	配音
+macOS Backend	macOS 后端
+mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket	来自 Homebrew / MacPorts 的 mpv：gpu-next，HDR 显示器上支持 HDR (EDR)，独立窗口，IPC 套接字
+on	，来源：
+performances	场演出
+plays in CosmiStream	在 CosmiStream 中播放
+productions	部作品
+sources…	来源…
+stations	个电台
+subtitles	字幕
+uploads	个上传

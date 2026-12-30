@@ -1962,3 +1962,233 @@ If the key is gone for good, choose Sign In Again to start over.	키가 완전�
 Continue	계속
 Sign In Again	다시 로그인
 The backup is encrypted. Remember its password: the file can't be opened without it.	백업이 암호화되었습니다. 비밀번호를 기억하세요. 없으면 파일을 열 수 없습니다.
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f MB  ·  %d%%
+%.1f MB/s	%.1f MB/s
+Add to favourites	즐겨찾기에 추가
+Added to Library	라이브러리에 추가됨
+Added to favourites	즐겨찾기에 추가됨
+Address to enter on the TV	TV에 입력할 주소
+Animated films	애니메이션 영화
+Animated series	애니메이션 시리즈
+Animated series & films · every source, SuperCartoons included	애니메이션 시리즈 및 영화 · SuperCartoons를 포함한 모든 소스
+Animation in your Library & history	라이브러리와 시청 기록의 애니메이션
+Arabic	아랍어
+Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode	화살표 키로 포커스 테두리 이동, Enter로 열기, Esc로 뒤로 가기 (TV 리모컨, 게임 컨트롤러, 에어 마우스). 자동: TV 모드에서
+Audio & Subtitles	오디오 및 자막
+Audio Languages	오디오 언어
+Audio and subtitle languages, and online subtitles from Stremio add-ons	오디오 및 자막 언어, Stremio 애드온의 온라인 자막
+Ballet	발레
+Browse in app	앱에서 둘러보기
+Bulgarian	불가리아어
+Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC	내장 mpv: Direct3D 11의 gpu-next, Windows HDR이 켜져 있으면 HDR, 명명된 파이프 IPC
+CH ›	CH ›
+Cartoons	만화
+Characters	캐릭터
+Checking your Library & history for genres…	라이브러리와 시청 기록에서 장르 확인 중…
+Chillout	칠아웃
+Chinese	중국어
+Classic cartoons from SuperCartoons · plays in CosmiStream	SuperCartoons의 고전 만화 · CosmiStream에서 재생
+Classical	클래식
+CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)	CosmiStream Libre는 배포판을 통해 업데이트됩니다 (예: guix pull && guix upgrade)
+CosmiStream closes, installs the update and starts again by itself.	CosmiStream이 종료된 후 업데이트를 설치하고 자동으로 다시 시작합니다.
+Couldn't load more:	더 불러올 수 없습니다:
+Couldn't load stations:	방송국을 불러올 수 없습니다:
+Couldn't load this page:	이 페이지를 불러올 수 없습니다:
+Couldn't play	재생할 수 없음:
+Couldn't play from	재생에 실패한 출처
+Croatian	크로아티아어
+Custom VapourSynth	사용자 지정 VapourSynth
+Custom VapourSynth (GNU/Linux)	사용자 지정 VapourSynth (GNU/Linux)
+Custom VapourSynth / NVIDIA RTX VSR	사용자 지정 VapourSynth / NVIDIA RTX VSR
+Czech	체코어
+Dance	댄스
+Danish	덴마크어
+Details & sources	상세 정보 및 소스
+Documentaries in your Library & history	라이브러리와 시청 기록의 다큐멘터리
+Documentary series & films · every source, IHavenoTV included	다큐멘터리 시리즈 및 영화 · IHavenoTV를 포함한 모든 소스
+Dutch	네덜란드어
+Electronic	일렉트로닉
+English	영어
+Enter it on the TV after the address	TV에서 주소 다음에 입력하세요
+Estonian	에스토니아어
+Filipino	필리핀어
+Filmed stage productions	공연 실황
+Filmed stage productions, opera & ballet · every source, plus full-length uploads	공연 실황, 오페라 및 발레 · 모든 소스와 전체 길이 업로드
+Films of Shakespeare, Chekhov, Ibsen, Miller… plays	셰익스피어, 체호프, 입센, 밀러 등의 희곡을 영화화한 작품
+Filter streams by audio / subtitle language	오디오 / 자막 언어로 스트림 필터링
+Find other sources	다른 소스 찾기
+Finnish	핀란드어
+Folk	포크
+Free	무료
+Free documentaries from IHavenoTV · plays in CosmiStream	IHavenoTV의 무료 다큐멘터리 · CosmiStream에서 재생
+French	프랑스어
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	연극, 뮤지컬, 오페라, 발레 전편 · YouTube, Dailymotion, Odysee
+Full-length uploads	전체 길이 업로드
+Full-length uploads on YouTube, Dailymotion and Odysee	YouTube, Dailymotion, Odysee의 전체 길이 업로드
+German	독일어
+Greek	그리스어
+Hebrew	히브리어
+Hindi	힌디어
+Hip hop	힙합
+Hits	히트곡
+How much larger the GPU renders the video (2x turns 1080p into 4K)	GPU가 영상을 얼마나 크게 렌더링할지 설정 (2x는 1080p를 4K로)
+Hungarian	헝가리어
+Indonesian	인도네시아어
+Inside CosmiStream	CosmiStream 안에서
+Install & Restart	설치 후 다시 시작
+Install Kodi or CloudStream plugins in Add-ons to search them here too.	애드온에서 Kodi 또는 CloudStream 플러그인을 설치하면 여기에서도 검색할 수 있습니다.
+Installing ffmpeg…	ffmpeg 설치 중…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	최고 화질 다운로드를 위해 yt-dlp의 ffmpeg 빌드(약 200 MB, 체크섬 검증) 설치 중
+Italian	이탈리아어
+Japanese	일본어
+Jazz	재즈
+Kids	어린이
+Kids' theater	어린이 연극
+Korean	한국어
+LIVE	라이브
+Latest	최신
+Latvian	라트비아어
+Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC	네트워크의 TV 앱이 이 PC를 통해 토런트, 애드온, CloudStream 플러그인을 재생할 수 있게 합니다
+Lithuanian	리투아니아어
+Live radio from around the world · keeps playing while you browse	전 세계 실시간 라디오 · 둘러보는 동안에도 계속 재생
+Load more	더 불러오기
+Loading stations…	방송국 불러오는 중…
+Looking the title up on IMDb…	IMDb에서 제목 찾는 중…
+Lounge	라운지
+Malay	말레이어
+Matched on IMDb:	IMDb에서 일치:
+Metal	메탈
+Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	GNU/Linux에서 Miracast 미러링을 사용하려면 GNOME Network Displays가 필요합니다.\n\nFlathub(org.gnome.NetworkDisplays) 또는 배포판에서 설치한 후 다시 시도하세요.
+Multi audio	다중 오디오
+Musicals	뮤지컬
+New PIN	새 PIN
+Newest	최신순
+News	뉴스
+No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.	활성화된 Stremio 스트림 애드온(예: Torrentio)이 없습니다. 애드온에서 추가하세요.
+No cartoons match	일치하는 만화 없음:
+No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.	아직 만화가 없습니다. 재생하거나 만화 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.	아직 만화가 없습니다. 아무 소스로나 시청하거나 만화 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No documentaries match	일치하는 다큐멘터리 없음:
+No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.	아직 다큐멘터리가 없습니다. 재생하거나 다큐멘터리 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.	아직 다큐멘터리가 없습니다. 아무 소스로나 시청하거나 다큐멘터리 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No exact IMDb match for this title, so Stremio add-ons can't look it up.	이 제목과 정확히 일치하는 IMDb 항목이 없어 Stremio 애드온에서 찾을 수 없습니다.
+No favourites yet. Play a station and press ★ in the player, or right-click a station.	아직 즐겨찾기가 없습니다. 방송국을 재생하고 플레이어에서 ★를 누르거나 방송국을 오른쪽 클릭하세요.
+No full-length performances found for	전편 공연 영상을 찾을 수 없음:
+No plays yet. Play one or right-click → Add to Library on the Theater page.	아직 재생한 작품이 없습니다. 재생하거나 연극 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.	아직 재생한 작품이 없습니다. 공연 작품을 아무 소스로나 시청하거나 연극 페이지에서 오른쪽 클릭 → 라이브러리에 추가하세요.
+No stations found.	방송국을 찾을 수 없습니다.
+No streams from your add-ons for it.	애드온에 이 작품의 스트림이 없습니다.
+No torrents found.	토런트를 찾을 수 없습니다.
+No videos found for	동영상을 찾을 수 없음:
+None: each video starts in its default track (usually the original)	없음: 각 동영상이 기본 트랙(보통 원어)으로 시작합니다
+Norwegian	노르웨이어
+Not set — pick a .vpy script	설정 안 됨 — .vpy 스크립트를 선택하세요
+Nothing found for	검색 결과 없음:
+Odysee's servers are refusing this video right now	현재 Odysee 서버가 이 동영상을 거부하고 있습니다
+Oldies	올디스
+On macOS mpv plays in its own window; the CosmiStream controls work as a remote	macOS에서는 mpv가 자체 창에서 재생되며 CosmiStream 컨트롤은 리모컨으로 작동합니다
+Open in browser	브라우저에서 열기
+Open series	시리즈 열기
+Opera	오페라
+Other sources (torrents & plugins)…	다른 소스 (토런트 및 플러그인)…
+PAUSED	일시정지됨
+Pairing PIN	페어링 PIN
+Persian	페르시아어
+Pick another source in the list.	목록에서 다른 소스를 선택하세요.
+Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)	CosmiStream 창 안 또는 mpv 자체 창에서 재생합니다 (CosmiStream 컨트롤은 리모컨으로 작동)
+Play on	재생:
+Plays in CosmiStream	CosmiStream에서 재생
+Plays on film	영화화 작품
+Polish	폴란드어
+Pop	팝
+Popular animated series	인기 애니메이션 시리즈
+Popular documentary series	인기 다큐멘터리 시리즈
+Popular films	인기 영화
+Popular series	인기 시리즈
+Portuguese	포르투갈어
+Preferred Audio Languages	선호 오디오 언어
+Preferred Subtitle Languages	선호 자막 언어
+Preferred audio languages, first is chosen when a video has several	선호 오디오 언어. 동영상에 여러 개가 있으면 첫 번째 언어를 선택합니다
+Radio	라디오
+Radio playback stopped	라디오 재생이 중지되었습니다
+Radio stops in	라디오 정지까지
+Ready to Install	설치 준비 완료
+Recommended	추천
+Religious	종교
+Remote & Controller Navigation	리모컨 및 컨트롤러 탐색
+Remove from favourites	즐겨찾기에서 제거
+Remove from history	시청 기록에서 제거
+Removed from Library	라이브러리에서 제거됨
+Removed from favourites	즐겨찾기에서 제거됨
+Resolving	확인 중
+Rock	록
+Romanian	루마니아어
+Royal Opera & Ballet	로열 오페라 앤 발레
+Run your selected .vpy filter script on playback	선택한 .vpy 필터 스크립트를 재생 시 실행
+Russian	러시아어
+Saved	저장됨
+Search cartoons	만화 검색
+Search documentaries	다큐멘터리 검색
+Search plays & performances	연극 및 공연 검색
+Search stations	방송국 검색
+Search torrents & plugins	토런트 및 플러그인 검색
+Search torrents and your plugins for it instead?	대신 토런트와 플러그인에서 검색할까요?
+Searching	검색 중
+Serbian	세르비아어
+Serve the CosmiStream TV app	CosmiStream TV 앱에 제공
+Shakespeare on stage	무대 위의 셰익스피어
+Signed and verified before installing	설치 전에 서명 검증
+Site	사이트
+Sleep	수면
+Sleep timer: radio stopped	수면 타이머: 라디오를 중지했습니다
+Sleep: off	수면: 끔
+Slovak	슬로바키아어
+Spanish	스페인어
+Sports	스포츠
+Stage plays	연극
+Stage productions	공연 작품
+Stage productions in your Library & history	라이브러리와 시청 기록의 공연 작품
+Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen	Plasma Bigscreen에서 실행 중이면 10피트 TV UI를 전체 화면으로 시작
+Stations you play appear here.	재생한 방송국이 여기에 표시됩니다.
+Stremio add-ons	Stremio 애드온
+Stremio add-ons need the original title (clear the search box).	Stremio 애드온에는 원제가 필요합니다 (검색창을 비우세요).
+Swedish	스웨덴어
+TV Mode on Plasma Bigscreen	Plasma Bigscreen에서 TV 모드
+TV app (Samsung / LG)	TV 앱 (Samsung / LG)
+Talk	토크
+Thai	태국어
+The original upload	원본 업로드
+The site's own player	사이트 자체 플레이어
+Theater	연극
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	이 mpv는 .vpy 필터를 실행할 수 없습니다. VapourSynth(vapoursynth.com)와 VapourSynth를 지원하는 mpv 빌드를 설치하세요
+This station isn't answering right now	이 방송국은 현재 응답하지 않습니다
+Top	인기
+Torrent search	토런트 검색
+Turkish	터키어
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	검색어를 입력하면 YouTube, Dailymotion, Odysee, Bilibili, Mail.ru의 동영상을 찾습니다.
+Type one of these into the TV app's Settings → Streaming	다음 중 하나를 TV 앱의 설정 → 스트리밍에 입력하세요
+Ukrainian	우크라이나어
+Unspecified	지정 안 됨
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	GPU에서 영상을 업스케일하고 화질을 개선합니다. NVIDIA RTX 20 시리즈 이상 또는 Intel Arc / 최신 Iris Xe와 최신 드라이버가 필요합니다. mpv의 Direct3D 11 비디오 프로세서를 사용합니다. NVIDIA는 NVIDIA 앱 또는 제어판에서 “RTX Video Enhancement”를 켜세요
+Upscaling factor	업스케일 배율
+Use each video's default	각 동영상의 기본값 사용
+Video Super Resolution	비디오 초해상도
+Video Super Resolution (NVIDIA RTX / Intel)	비디오 초해상도 (NVIDIA RTX / Intel)
+Vietnamese	베트남어
+Windows Backend	Windows 백엔드
+YouTube	YouTube
+Your mpv has the VapourSynth bridge	사용 중인 mpv에 VapourSynth 브리지가 있습니다
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	사용 중인 mpv에 VapourSynth 브리지가 있습니다 (켜면 CUDA/VFX SDK 프레임을 위해 --hwdec=auto-copy가 강제 적용됩니다)
+dubbed	더빙
+macOS Backend	macOS 백엔드
+mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket	Homebrew / MacPorts의 mpv: gpu-next, HDR 디스플레이에서 HDR(EDR), 자체 창, IPC 소켓
+on	— 사이트:
+performances	공연
+plays in CosmiStream	CosmiStream에서 재생
+productions	작품
+sources…	소스…
+stations	개 방송국
+subtitles	자막
+uploads	개 업로드
+‹ CH	‹ CH

@@ -1883,3 +1883,312 @@ If the key is gone for good, choose Sign In Again to start over.	Is de sleutel v
 Continue	Doorgaan
 Sign In Again	Opnieuw aanmelden
 The backup is encrypted. Remember its password: the file can't be opened without it.	De back-up is versleuteld. Onthoud het wachtwoord: zonder kan het bestand niet worden geopend.
+# The lines below were machine-written by Claude and have not been checked by a native speaker.
+%.1f / %.1f MB  ·  %d%%	%.1f / %.1f MB  ·  %d%%
+%.1f MB/s	%.1f MB/s
+%d add-on	%d add-on
+%d add-ons	%d add-ons
+%d item	%d item
+%d items	%d items
+%d like	%d like
+%d likes	%d likes
+%d min	%d min
+%d peer	%d peer
+%d peers	%d peers
+%d peers  ·  %d seeds  ·  ↓ %s	%d peers  ·  %d seeds  ·  ↓ %s
+%d peers (%d seeds)	%d peers (%d seeds)
+%d peers · %d seeds	%d peers · %d seeds
+%d seeds · %d leechers	%d seeds · %d leechers
+%d track	%d track
+%d tracks	%d tracks
+%s  ·  %d%% (Auto)	%s  ·  %d%% (Auto)
+%s · %d peers (%d seeds) · ↓ %s · ↑ %s	%s · %d peers (%d seeds) · ↓ %s · ↑ %s
+%s · Trailer	%s · Trailer
+%s · via %s	%s · via %s
+Account	Account
+Add to favourites	Toevoegen aan favorieten
+Add-ons	Add-ons
+Added to Library	Toegevoegd aan bibliotheek
+Added to favourites	Toegevoegd aan favorieten
+Address to enter on the TV	Adres om op de tv in te voeren
+Animated films	Animatiefilms
+Animated series	Animatieseries
+Animated series & films · every source, SuperCartoons included	Animatieseries en -films · alle bronnen, inclusief SuperCartoons
+Animation in your Library & history	Animatie in je bibliotheek en geschiedenis
+Arabic	Arabisch
+Arrow keys move a focus ring, Enter opens, Esc goes back (TV remotes, game controllers, air remotes). Auto: in TV mode	Pijltjestoetsen verplaatsen de focusrand, Enter opent, Esc gaat terug (tv-afstandsbedieningen, gamecontrollers, air remotes). Auto: in tv-modus
+Audio	Audio
+Audio %d	Audio %d
+Audio & Subtitles	Audio en ondertiteling
+Audio Languages	Audiotalen
+Audio and subtitle languages, and online subtitles from Stremio add-ons	Audio- en ondertiteltalen, en online ondertitels van Stremio-add-ons
+Audio: %s	Audio: %s
+Auto	Auto
+Ballet	Ballet
+Browse in app	Bladeren in de app
+Bulgarian	Bulgaars
+Bundled mpv: gpu-next on Direct3D 11, HDR when Windows HDR is on, named-pipe IPC	Meegeleverde mpv: gpu-next op Direct3D 11, HDR als Windows HDR aanstaat, IPC via named pipe
+Cartoons	Tekenfilms
+Cast	Cast
+Characters	Personages
+Checking your Library & history for genres…	Je bibliotheek en geschiedenis controleren op genres…
+Chillout	Chillout
+Chinese	Chinees
+Classic cartoons from SuperCartoons · plays in CosmiStream	Klassieke tekenfilms van SuperCartoons · speelt af in CosmiStream
+Classical	Klassiek
+Clip	Clip
+Community	Community
+Contrast	Contrast
+Contrast %.1f:1 · %s	Contrast %.1f:1 · %s
+CosmiStream Libre is updated by your distribution (e.g. guix pull && guix upgrade)	CosmiStream Libre wordt bijgewerkt door je distributie (bijv. guix pull && guix upgrade)
+CosmiStream closes, installs the update and starts again by itself.	CosmiStream sluit, installeert de update en start vanzelf opnieuw.
+Couldn't load more:	Kon niet meer laden:
+Couldn't load stations:	Kon zenders niet laden:
+Couldn't load this page:	Kon deze pagina niet laden:
+Couldn't play	Afspelen mislukt van
+Couldn't play from	Kan niet afspelen van
+Croatian	Kroatisch
+Custom VapourSynth	Aangepaste VapourSynth
+Custom VapourSynth (GNU/Linux)	Aangepaste VapourSynth (GNU/Linux)
+Custom VapourSynth / NVIDIA RTX VSR	Aangepaste VapourSynth / NVIDIA RTX VSR
+Czech	Tsjechisch
+Dance	Dance
+Danish	Deens
+Desktop	Desktop
+Details	Details
+Details & sources	Details en bronnen
+Direct	Direct
+Docs	Docs
+Documentaries in your Library & history	Documentaires in je bibliotheek en geschiedenis
+Documentary series & films · every source, IHavenoTV included	Documentaireseries en -films · alle bronnen, inclusief IHavenoTV
+Downloads	Downloads
+Dune: Part Three	Dune: Part Three
+Dutch	Nederlands
+Electronic	Electronic
+English	Engels
+Enter it on the TV after the address	Voer deze na het adres in op de tv
+Equalizer	Equalizer
+Estonian	Ests
+Fantasy	Fantasy
+Feedback	Feedback
+Filipino	Filipijns
+Filmed stage productions	Gefilmde theaterproducties
+Filmed stage productions, opera & ballet · every source, plus full-length uploads	Gefilmde theaterproducties, opera en ballet · alle bronnen, plus uploads van volledige lengte
+Films of Shakespeare, Chekhov, Ibsen, Miller… plays	Verfilmingen van toneelstukken van Shakespeare, Tsjechov, Ibsen, Miller…
+Filter streams by audio / subtitle language	Streams filteren op audio- / ondertiteltaal
+Find other sources	Andere bronnen zoeken
+Finnish	Fins
+Folk	Folk
+Free	Gratis
+Free documentaries from IHavenoTV · plays in CosmiStream	Gratis documentaires van IHavenoTV · speelt af in CosmiStream
+French	Frans
+Full stage plays, musicals, opera & ballet · YouTube, Dailymotion, Odysee	Volledige toneelstukken, musicals, opera en ballet · YouTube, Dailymotion, Odysee
+Full-length uploads	Uploads van volledige lengte
+Full-length uploads on YouTube, Dailymotion and Odysee	Uploads van volledige lengte op YouTube, Dailymotion en Odysee
+Geo	Geo
+German	Duits
+Greek	Grieks
+Hebrew	Hebreeuws
+Hindi	Hindi
+Hip hop	Hiphop
+Hits	Hits
+How much larger the GPU renders the video (2x turns 1080p into 4K)	Hoeveel groter de GPU de video rendert (2x maakt van 1080p 4K)
+Hungarian	Hongaars
+In Downloads	In Downloads
+Indonesian	Indonesisch
+Inside CosmiStream	Binnen CosmiStream
+Install & Restart	Installeren en herstarten
+Install Kodi or CloudStream plugins in Add-ons to search them here too.	Installeer Kodi- of CloudStream-plugins in Add-ons om ze ook hier te doorzoeken.
+Installing ffmpeg…	ffmpeg installeren…
+Installing yt-dlp's ffmpeg build (about 200 MB, checksum-verified) for full-quality downloads	De ffmpeg-build van yt-dlp installeren (ongeveer 200 MB, checksum geverifieerd) voor downloads in volledige kwaliteit
+Interface	Interface
+Intro	Intro
+Italian	Italiaans
+Japanese	Japans
+Jazz	Jazz
+Kids	Kinderen
+Kids' theater	Kindertheater
+Korean	Koreaans
+LIVE	LIVE
+Later	Later
+Latest	Nieuwste
+Latvian	Lets
+Lets the TV app on your network play torrents, add-ons and CloudStream plugins through this PC	Laat de tv-app op je netwerk torrents, add-ons en CloudStream-plugins via deze pc afspelen
+Lithuanian	Litouws
+Live	Live
+Live radio from around the world · keeps playing while you browse	Live radio van over de hele wereld · speelt door terwijl je bladert
+Load more	Meer laden
+Loading stations…	Zenders laden…
+Looking the title up on IMDb…	Titel opzoeken op IMDb…
+Lounge	Lounge
+Malay	Maleis
+Matched on IMDb:	Gevonden op IMDb:
+Media	Media
+Metadata	Metadata
+Metadata: %s  ·  %s	Metadata: %s  ·  %s
+Metal	Metal
+Miracast mirroring on GNU/Linux needs GNOME Network Displays.\n\nInstall it from Flathub (org.gnome.NetworkDisplays) or your distribution, then try again.	Voor Miracast-spiegeling op GNU/Linux is GNOME Network Displays nodig.\n\nInstalleer het via Flathub (org.gnome.NetworkDisplays) of je distributie en probeer het opnieuw.
+Mirror %d	Mirror %d
+Multi audio	Meerdere audiosporen
+Musicals	Musicals
+New PIN	Nieuwe pincode
+Newest	Nieuwste
+News	Nieuws
+No Stremio stream add-ons (e.g. Torrentio) are enabled. Add them in Add-ons.	Er zijn geen Stremio-stream-add-ons (bijv. Torrentio) ingeschakeld. Voeg ze toe in Add-ons.
+No cartoons match	Geen overeenkomende tekenfilms
+No cartoons yet. Play one or right-click → Add to Library on the Cartoons page.	Nog geen tekenfilms. Speel er een af of klik met rechts → Toevoegen aan bibliotheek op de pagina Tekenfilms.
+No cartoons yet. Watch one (any source) or right-click → Add to Library on the Cartoons page.	Nog geen tekenfilms. Kijk er een (willekeurige bron) of klik met rechts → Toevoegen aan bibliotheek op de pagina Tekenfilms.
+No documentaries match	Geen overeenkomende documentaires
+No documentaries yet. Play one or right-click → Add to Library on the Documentaries page.	Nog geen documentaires. Speel er een af of klik met rechts → Toevoegen aan bibliotheek op de pagina Documentaires.
+No documentaries yet. Watch one (any source) or right-click → Add to Library on the Documentaries page.	Nog geen documentaires. Kijk er een (willekeurige bron) of klik met rechts → Toevoegen aan bibliotheek op de pagina Documentaires.
+No exact IMDb match for this title, so Stremio add-ons can't look it up.	Geen exacte IMDb-overeenkomst voor deze titel, dus Stremio-add-ons kunnen hem niet opzoeken.
+No favourites yet. Play a station and press ★ in the player, or right-click a station.	Nog geen favorieten. Speel een zender af en druk op ★ in de speler, of klik met rechts op een zender.
+No full-length performances found for	Geen volledige voorstellingen gevonden voor
+No plays yet. Play one or right-click → Add to Library on the Theater page.	Nog geen toneelstukken. Speel er een af of klik met rechts → Toevoegen aan bibliotheek op de pagina Theater.
+No plays yet. Watch a stage production (any source) or right-click → Add to Library on the Theater page.	Nog geen toneelstukken. Kijk een theaterproductie (willekeurige bron) of klik met rechts → Toevoegen aan bibliotheek op de pagina Theater.
+No stations found.	Geen zenders gevonden.
+No streams from your add-ons for it.	Geen streams van je add-ons hiervoor.
+No torrents found.	Geen torrents gevonden.
+No videos found for	Geen video's gevonden voor
+None: each video starts in its default track (usually the original)	Geen: elke video start met zijn standaardspoor (meestal het origineel)
+Norwegian	Noors
+Not set — pick a .vpy script	Niet ingesteld — kies een .vpy-script
+Nothing found for	Niets gevonden voor
+OK	OK
+Odysee's servers are refusing this video right now	De servers van Odysee weigeren deze video momenteel
+Oldies	Oldies
+On macOS mpv plays in its own window; the CosmiStream controls work as a remote	Op macOS speelt mpv in een eigen venster; de bediening van CosmiStream werkt als afstandsbediening
+Online	Online
+Open in browser	Openen in browser
+Open series	Serie openen
+Opera	Opera
+Other sources (torrents & plugins)…	Andere bronnen (torrents en plugins)…
+PAUSED	GEPAUZEERD
+Pairing PIN	Koppelpincode
+Persian	Perzisch
+Pick another source in the list.	Kies een andere bron in de lijst.
+Play inside the CosmiStream window, or in mpv's own window (the CosmiStream controls work as a remote)	Afspelen in het CosmiStream-venster of in een eigen mpv-venster (de bediening van CosmiStream werkt als afstandsbediening)
+Play on	Afspelen op
+Plays in CosmiStream	Speelt af in CosmiStream
+Plays on film	Toneel op film
+Pluto TV  ·  Live	Pluto TV  ·  Live
+Polish	Pools
+Pop	Pop
+Popular animated series	Populaire animatieseries
+Popular documentary series	Populaire documentaireseries
+Popular films	Populaire films
+Popular series	Populaire series
+Portuguese	Portugees
+Preferred Audio Languages	Voorkeurstalen voor audio
+Preferred Subtitle Languages	Voorkeurstalen voor ondertiteling
+Preferred audio languages, first is chosen when a video has several	Voorkeurstalen voor audio; de eerste wordt gekozen als een video er meerdere heeft
+Privacy	Privacy
+Project	Project
+Radio	Radio
+Radio playback stopped	Radio afspelen gestopt
+Radio stops in	Radio stopt over
+Ready to Install	Klaar om te installeren
+Recent	Recent
+Recommended	Aanbevolen
+Religious	Religieus
+Remote & Controller Navigation	Navigatie met afstandsbediening en controller
+Remove from favourites	Verwijderen uit favorieten
+Remove from history	Verwijderen uit geschiedenis
+Removed from Library	Verwijderd uit bibliotheek
+Removed from favourites	Verwijderd uit favorieten
+Resolving	Ophalen via
+Rock	Rock
+Romanian	Roemeens
+Rotten Tomatoes Tomatometer: %s · Certified Fresh	Rotten Tomatoes Tomatometer: %s · Certified Fresh
+Rotten Tomatoes Tomatometer: %s · Fresh	Rotten Tomatoes Tomatometer: %s · Fresh
+Rotten Tomatoes Tomatometer: %s · Rotten	Rotten Tomatoes Tomatometer: %s · Rotten
+Royal Opera & Ballet	Royal Opera & Ballet
+Run your selected .vpy filter script on playback	Je geselecteerde .vpy-filterscript uitvoeren bij het afspelen
+Russian	Russisch
+Saved	Opgeslagen
+Scrobbling	Scrobbling
+Search cartoons	Tekenfilms zoeken
+Search documentaries	Documentaires zoeken
+Search plays & performances	Toneelstukken en voorstellingen zoeken
+Search stations	Zenders zoeken
+Search torrents & plugins	Torrents en plugins doorzoeken
+Search torrents and your plugins for it instead?	In plaats daarvan torrents en je plugins doorzoeken?
+Searching	Zoeken in
+Serbian	Servisch
+Series	Series
+Series (%d)	Series (%d)
+Serve the CosmiStream TV app	De CosmiStream-tv-app bedienen
+Server: %s	Server: %s
+Shakespeare on stage	Shakespeare op het toneel
+Signed and verified before installing	Ondertekend en geverifieerd vóór installatie
+Site	Site
+Sleep	Slaaptimer
+Sleep timer: radio stopped	Slaaptimer: radio gestopt
+Sleep: off	Slaaptimer: uit
+Slovak	Slowaaks
+Software (CPU)	Software (CPU)
+Spanish	Spaans
+Specials	Specials
+Sports	Sport
+Stage plays	Toneelstukken
+Stage productions	Theaterproducties
+Stage productions in your Library & history	Theaterproducties in je bibliotheek en geschiedenis
+Start in the 10-foot TV UI, fullscreen, when running in Plasma Bigscreen	Starten in de 10-foot tv-interface, op volledig scherm, als Plasma Bigscreen draait
+Stations you play appear here.	Zenders die je afspeelt, verschijnen hier.
+Status	Status
+Stream	Stream
+Streaming	Streaming
+Streams	Streams
+Stremio add-ons	Stremio-add-ons
+Stremio add-ons need the original title (clear the search box).	Stremio-add-ons hebben de originele titel nodig (maak het zoekvak leeg).
+Swarm	Swarm
+Swedish	Zweeds
+TV Mode on Plasma Bigscreen	Tv-modus op Plasma Bigscreen
+TV app (Samsung / LG)	Tv-app (Samsung / LG)
+Talk	Praatprogramma's
+Teaser	Teaser
+Thai	Thai
+The original upload	De originele upload
+The site's own player	De eigen speler van de site
+Theater	Theater
+This mpv can't run .vpy filters: install VapourSynth (vapoursynth.com) and an mpv build with VapourSynth	Deze mpv kan geen .vpy-filters uitvoeren: installeer VapourSynth (vapoursynth.com) en een mpv-build met VapourSynth
+This station isn't answering right now	Deze zender reageert momenteel niet
+Timing	Timing
+Top	Top
+Torrent search	Torrents zoeken
+Torrents	Torrents
+Tracks	Tracks
+Trailer	Trailer
+Turkish	Turks
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili and Mail.ru.	Typ een zoekopdracht om video's te vinden op YouTube, Dailymotion, Odysee, Bilibili en Mail.ru.
+Type one of these into the TV app's Settings → Streaming	Typ een van deze in bij Instellingen → Streaming in de tv-app
+Ukrainian	Oekraïens
+Unspecified	Niet opgegeven
+Upscales and cleans up video on the GPU: NVIDIA RTX 20 series or newer, or Intel Arc / recent Iris Xe, with a current driver. Uses mpv's Direct3D 11 video processor; for NVIDIA turn on “RTX Video Enhancement” in the NVIDIA app or Control Panel	Schaalt video op en ruimt het op met de GPU: NVIDIA RTX 20-serie of nieuwer, of Intel Arc / recente Iris Xe, met een actueel stuurprogramma. Gebruikt de Direct3D 11-videoprocessor van mpv; zet bij NVIDIA “RTX Video Enhancement” aan in de NVIDIA-app of het Configuratiescherm
+Upscaling factor	Opschalingsfactor
+Use each video's default	Standaard van elke video gebruiken
+Video Super Resolution	Video Super Resolution
+Video Super Resolution (NVIDIA RTX / Intel)	Video Super Resolution (NVIDIA RTX / Intel)
+Vietnamese	Vietnamees
+Volume	Volume
+Volume %d%%	Volume %d%%
+Website	Website
+Windows Backend	Windows-backend
+YouTube	YouTube
+Your mpv has the VapourSynth bridge	Je mpv heeft de VapourSynth-bridge
+Your mpv has the VapourSynth bridge (enabling forces --hwdec=auto-copy for CUDA/VFX SDK frames)	Je mpv heeft de VapourSynth-bridge (inschakelen forceert --hwdec=auto-copy voor CUDA/VFX SDK-frames)
+dubbed	nagesynchroniseerd
+macOS Backend	macOS-backend
+mpv from Homebrew / MacPorts: gpu-next, HDR (EDR) on HDR displays, own window, IPC socket	mpv van Homebrew / MacPorts: gpu-next, HDR (EDR) op HDR-schermen, eigen venster, IPC-socket
+on	op
+performances	voorstellingen
+plays in CosmiStream	speelt af in CosmiStream
+productions	producties
+sources…	bronnen…
+stations	zenders
+subtitles	ondertiteling
+uploads	uploads
+●  LIVE	●  LIVE
+●  Offline	●  Offline
+●  Online	●  Online
+● LIVE	● LIVE
