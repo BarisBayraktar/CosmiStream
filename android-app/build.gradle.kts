@@ -27,6 +27,8 @@ android {
         targetSdk = 35
         versionCode = baseVersionCode * 10
         versionName = "0.7.3"
+        // packaging/android-plugin-vm-test.sh: plugin isolation, checked in an emulator.
+        testInstrumentationRunner = "app.cosmistream.android.cs.CsVmTest"
         // Trakt API app (PKCE, no client secret). Its client ID is public by design; TRAKT_CLIENT_ID as a Gradle property
         // (-PTRAKT_CLIENT_ID=…) or environment variable overrides it. Redirect URI registered on the app (a bounce page that
         // forwards to cosmistream://trakt/callback or shows the code): https://barisbayraktar.codefloe.page/cosmistream/trakt/callback/
@@ -36,6 +38,8 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        // The interface between the app and the isolated CloudStream plugin process.
+        aidl = true
     }
     // Two apps: the phone / tablet app, and CosmiStream TV for Android TV boxes: its own app id (installs next to
     // the phone app), always the 10-foot layout, light on memory and GPU (16-bit images, no banner animations, ring-
@@ -194,7 +198,7 @@ dependencies {
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
     // CloudStream plugins (.cs3): the CloudStream library they are compiled against (MainAPI, extractors, NiceHttp,
-    // Jsoup, Jackson, coroutines). Plugins are loaded with DexClassLoader by app/cosmistream/android/cs/CsEngine.
+    // Jsoup, Jackson, coroutines). Plugins are loaded by app/cosmistream/android/cs/CsRunner in an isolated process.
     implementation("com.github.recloudstream.cloudstream:library-android:v4.8.0") {
         // The app's own NewPipeExtractor (TeamNewPipe, above) and full protobuf runtime serve the library too.
         exclude(group = "com.github.teamnewpipe")

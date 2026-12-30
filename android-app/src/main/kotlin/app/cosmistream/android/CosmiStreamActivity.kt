@@ -6910,6 +6910,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     val why = when (ex) {
                                         is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException,
                                         is org.json.JSONException -> friendlyError(ex)
+                                        is app.cosmistream.android.cs.CsEngine.UnsupportedException -> ex.message.orEmpty()
                                         else -> AppI18n.t("search failed")
                                     }
                                     streamCol.addView(text("${plugin.name}: ${AppI18n.t(why)}", 13.5f, mutedColor(), tfRegular).apply {

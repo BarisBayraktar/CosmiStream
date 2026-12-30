@@ -1746,6 +1746,7 @@ Restore	Przywróć
 Restore backup?	Przywrócić kopię?
 The device was off at that time	Urządzenie było wtedy wyłączone
 Stopped: Android's time limit for background work	Zatrzymano: limit czasu Androida na pracę w tle
+CloudStream plugins need Android 8 or newer	Wtyczki CloudStream wymagają Androida 8 lub nowszego
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH: HDR10, HLG i HDR z YouTube są odtwarzane przez ExoPlayer i przełączają ekran w tryb HDR. TONE_MAP / FORCE_SDR: mpv mapuje je tonalnie do SDR
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	Szukaj też torrentów tytułu w Bitsearch i BT4G (pokazywane jako osobne źródła). Domyślnie wyłączone.

@@ -1746,6 +1746,7 @@ Restore	恢复
 Restore backup?	要恢复备份吗？
 The device was off at that time	当时设备处于关机状态
 Stopped: Android's time limit for background work	已停止：Android 的后台运行时间限制
+CloudStream plugins need Android 8 or newer	CloudStream 插件需要 Android 8 或更高版本
 # The lines below were machine-written by Claude and have not been checked by a native speaker.
 AUTO / PASSTHROUGH: HDR10, HLG and YouTube HDR play through ExoPlayer and switch the screen to HDR. TONE_MAP / FORCE_SDR: mpv tone-maps them to SDR	AUTO / PASSTHROUGH：HDR10、HLG 和 YouTube HDR 通过 ExoPlayer 播放，并将屏幕切换到 HDR。TONE_MAP / FORCE_SDR：由 mpv 色调映射为 SDR
 Also search Bitsearch and BT4G for torrents of the title (shown as their own sources). Off by default.	同时在 Bitsearch 和 BT4G 上搜索该影片的种子（作为独立来源显示）。默认关闭。

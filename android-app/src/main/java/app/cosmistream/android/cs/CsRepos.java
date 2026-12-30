@@ -284,7 +284,6 @@ public final class CsRepos {
         all.removeIf(x -> x.internalName.equalsIgnoreCase(stored.internalName));
         all.add(stored);
         saveInstalled(c, all);
-        CsEngine.forget(dest);
         return stored;
       }
     } finally {
@@ -300,7 +299,6 @@ public final class CsRepos {
       List<Plugin> all = new ArrayList<>(loadInstalled(c));
       for (Plugin p : all) {
         if (p.internalName.equalsIgnoreCase(internalName) && p.localPath != null && !p.localPath.isEmpty()) {
-          CsEngine.forget(new File(p.localPath));
           //noinspection ResultOfMethodCallIgnored
           new File(p.localPath).delete();
         }
@@ -383,13 +381,13 @@ public final class CsRepos {
   }
 
   /**
-   * Checks {@code cs3} against the SHA-256 recorded at install time before its code is loaded. Plugins installed
-   * by older versions (no hash recorded) get their current hash recorded once (trust on first use).
-   * Throws when the file changed since it was installed.
+   * Checks {@code bytes}, read from {@code cs3}, against the SHA-256 recorded at install time before the code is
+   * loaded. Plugins installed by older versions (no hash recorded) get their current hash recorded once (trust on
+   * first use). Returns the hash; throws when the file changed since it was installed.
    */
-  static void verifyIntegrity(Context c, File cs3) throws IOException {
+  static String verifyIntegrity(Context c, File cs3, byte[] bytes) throws IOException {
     String path = cs3.getAbsolutePath();
-    String actual = sha256Hex(readBytes(cs3));
+    String actual = sha256Hex(bytes);
     synchronized (LOCK) {
       List<Plugin> all = new ArrayList<>(loadInstalled(c));
       for (int i = 0; i < all.size(); i++) {
@@ -398,13 +396,13 @@ public final class CsRepos {
         if (p.sha256.isEmpty()) {
           all.set(i, p.withPathAndHash(p.localPath, actual));
           saveInstalled(c, all);
-          return;
+          return actual;
         }
         if (!p.sha256.equalsIgnoreCase(actual)) {
           throw new IOException(p.name + " was modified after it was installed and was not loaded."
               + " Uninstall and reinstall it from its repository.");
         }
-        return;
+        return actual;
       }
     }
     throw new IOException(cs3.getName() + " is not a recorded CloudStream install. Reinstall it from its repository.");

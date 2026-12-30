@@ -62,7 +62,14 @@ public final class CfWebSolver {
   private static volatile WeakReference<Activity> activity = new WeakReference<>(null);
   private static volatile Context appContext;
 
+  private static volatile java.util.function.Function<String, Clearance> remote;
+
   private CfWebSolver() {}
+
+  /** In the isolated plugin process, which cannot show a WebView: the app solves the check instead. */
+  static void useRemote(java.util.function.Function<String, Clearance> solver) {
+    remote = solver;
+  }
 
   /** The activity whose window may show the check dialog (call from onResume). */
   public static void attach(Activity a) {
@@ -110,7 +117,7 @@ public final class CfWebSolver {
     } catch (IllegalArgumentException e) {
       return null;
     }
-    if (host == null || appContext == null) return null;
+    if (host == null || (appContext == null && remote == null)) return null;
     host = host.toLowerCase(Locale.ROOT);
     Clearance have = cached(host);
     if (have != null) return have;
@@ -121,7 +128,8 @@ public final class CfWebSolver {
       if (have != null) return have;
       Long lockedUntil = FAILED_UNTIL.get(host);
       if (lockedUntil != null && lockedUntil > System.currentTimeMillis()) return null;
-      Clearance c = run(url, host);
+      java.util.function.Function<String, Clearance> r = remote;
+      Clearance c = r != null ? r.apply(url) : run(url, host);
       if (c == null) {
         FAILED_UNTIL.put(host, System.currentTimeMillis() + FAILURE_BACKOFF_MS);
         return null;

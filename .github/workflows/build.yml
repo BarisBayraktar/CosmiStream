@@ -467,6 +467,17 @@ jobs:
           app="build/jpackage-windows/image/CosmiStream"
           "$app/runtime/bin/java.exe" "-Dcosmistream.home=$(cygpath -w "$PWD/$app/app")" \
             -cp "$(cygpath -w "$PWD/$app/app/cosmistream-desktop.jar")" app.cosmistream.CosmiStream --plugin-sandbox-test
+      - name: Check the installer's icon
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist/*.msi -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $msi) { exit 0 }
+          $db = (New-Object -ComObject WindowsInstaller.Installer).OpenDatabase($msi.FullName, 0)
+          $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ARPPRODUCTICON'")
+          $view.Execute()
+          if ($view.Fetch()) { "The app list shows the installer's own icon" }
+          else { Write-Output "::warning::The .msi has no icon for Windows' app list" }
+          exit 0
       # ARM64 is new: the bundled mpv and yt-dlp must run, the app must stay up, and the installer must install
       # (else only the zip is released).
       - name: Check that the ARM64 app starts and installs
@@ -599,6 +610,9 @@ jobs:
           mkdir -p smoke
           hdiutil attach dist/*-macos-${{ matrix.arch }}.dmg -nobrowse -readonly -mountpoint /tmp/cs-dmg
           cp -R /tmp/cs-dmg/CosmiStream.app "$RUNNER_TEMP/"
+          for icon in /tmp/cs-dmg/.VolumeIcon.icns /tmp/cs-dmg/CosmiStream.app/Contents/Resources/CosmiStream.icns; do
+            cmp "$icon" packaging/icons/cosmistream.icns || echo "::warning::$icon isn't the CosmiStream icon"
+          done
           hdiutil detach /tmp/cs-dmg
           APP="$RUNNER_TEMP/CosmiStream.app"
           xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true

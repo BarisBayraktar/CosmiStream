@@ -180,7 +180,8 @@ else
   done
   # Ad-hoc signature so Apple Silicon runs the edited bundle; harmless on Intel (users still right-click → Open the first time).
   codesign --force --deep --sign - "$APP"
-  jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$PKG_VERSION"
+  # --icon again: the app has its icon already, but the opened disk image would show Java's.
+  jpackage --type dmg --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$PKG_VERSION" --icon "$ICON"
   mv "$OUT/CosmiStream-$PKG_VERSION.dmg" "$OUT/CosmiStream-$VERSION-macos-$MAC_ARCH.dmg"
 fi
 ls -la "$OUT"

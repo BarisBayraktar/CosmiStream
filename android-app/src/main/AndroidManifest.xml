@@ -251,6 +251,13 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- CloudStream plugins run here: an isolated process with its own user id, no permissions and no network
+             (CsSandbox connects for it). -->
+        <service
+            android:name=".cs.CsPluginService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":csplugins" />
         <!-- YouTube (NewPipeExtractor + embedded mpv): search, channels, subscriptions, player. -->
         <activity
             android:name=".YouTubeActivity"
