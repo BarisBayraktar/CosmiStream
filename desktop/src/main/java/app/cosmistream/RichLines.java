@@ -104,7 +104,12 @@ final class RichLines extends JComponent {
     return fm.stringWidth(r.text);
   }
 
-  private Font flagFont() { return font.deriveFont(Font.BOLD, Math.max(9f, font.getSize2D() - 3.5f)); }
+  private Font flagFont;
+
+  private Font flagFont() {
+    if (flagFont == null) flagFont = font.deriveFont(Font.BOLD, Math.max(9f, font.getSize2D() - 3.5f));
+    return flagFont;
+  }
 
   private int flagWidth(FontMetrics fm) {
     FontMetrics ff = getFontMetrics(flagFont());
@@ -114,7 +119,21 @@ final class RichLines extends JComponent {
   /** Placed run: x within its visual row, row index. */
   private record Placed(Run run, int x, int row, String text) {}
 
+  /** The last layout: sizing and painting ask again and again for the same width and font rendering. */
   private List<Placed> layout(int width, FontMetrics fm) {
+    if (lastLayout == null || width != lastWidth || !fm.getFontRenderContext().equals(lastContext)) {
+      lastLayout = place(width, fm);
+      lastWidth = width;
+      lastContext = fm.getFontRenderContext();
+    }
+    return lastLayout;
+  }
+
+  private List<Placed> lastLayout;
+  private int lastWidth;
+  private java.awt.font.FontRenderContext lastContext;
+
+  private List<Placed> place(int width, FontMetrics fm) {
     List<Placed> placed = new ArrayList<>();
     int row = 0;
     int maxW = Math.max(40, width);
