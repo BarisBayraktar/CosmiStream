@@ -270,8 +270,8 @@ sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncelleme
   - GNU/Linux için `CosmiStream-x86_64.AppImage`,
   - bir Flatpak paketi olan `CosmiStream-x86_64.flatpak`,
   - ARM64 üzerinde GNU/Linux için `CosmiStream-<version>-linux-arm64.tar.gz` (Java dahil),
-  - Windows 10/11 için `CosmiStream-<version>-windows-x86_64.msi` (kurulum programı) ve `…-windows-x86_64.zip` (taşınabilir),
-  - ARM üzerinde Windows 11 için `CosmiStream-<version>-windows-arm64.msi` / `.zip` (torrent oynatma yok),
+  - Windows 10/11 için `CosmiStream-<version>-windows-x86_64.msi` / `.exe` (kurulum programı) ve `…-windows-x86_64.zip` (taşınabilir),
+  - ARM üzerinde Windows 11 için `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip` (torrent oynatma yok),
   - Apple Silicon'lu macOS için `CosmiStream-<version>-macos-arm64.dmg` ve Intel Mac'ler için `…-macos-x86_64.dmg`
     (macOS 11 veya üstü),
   - FreeBSD, OpenBSD, NetBSD, DragonFly BSD ve GNU/Hurd için `CosmiStream-<version>-unix-portable.tar.gz`,

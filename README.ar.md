@@ -266,8 +266,8 @@ CosmiStream مركز وسائط حرّ (GPLv3+) يضع الخصوصية أولً
   - `CosmiStream-x86_64.AppImage` لنظام GNU/Linux،
   - `CosmiStream-x86_64.flatpak`، وهو حزمة Flatpak،
   - `CosmiStream-<version>-linux-arm64.tar.gz` لنظام GNU/Linux على ARM64 (يتضمن Java)،
-  - `CosmiStream-<version>-windows-x86_64.msi` (مثبّت) و`…-windows-x86_64.zip` (نسخة محمولة) لنظام Windows 10/11،
-  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` لنظام Windows 11 على ARM (بدون بث التورنت)،
+  - `CosmiStream-<version>-windows-x86_64.msi` / `.exe` (مثبّت) و`…-windows-x86_64.zip` (نسخة محمولة) لنظام Windows 10/11،
+  - `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip` لنظام Windows 11 على ARM (بدون بث التورنت)،
   - `CosmiStream-<version>-macos-arm64.dmg` لنظام macOS على Apple Silicon و`…-macos-x86_64.dmg` لأجهزة Mac بمعالجات Intel
     (macOS 11 أو أحدث)،
   - `CosmiStream-<version>-unix-portable.tar.gz` لأنظمة FreeBSD وOpenBSD وNetBSD وDragonFly BSD وGNU/Hurd،

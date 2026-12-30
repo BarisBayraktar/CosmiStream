@@ -256,8 +256,8 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
   - GNU/Linux 向けの `CosmiStream-x86_64.AppImage`
   - Flatpak バンドルの `CosmiStream-x86_64.flatpak`
   - ARM64 の GNU/Linux 向けの `CosmiStream-<version>-linux-arm64.tar.gz`（Java 同梱）
-  - Windows 10/11 向けの `CosmiStream-<version>-windows-x86_64.msi`（インストーラー）と `…-windows-x86_64.zip`（ポータブル版）
-  - ARM 版 Windows 11 向けの `CosmiStream-<version>-windows-arm64.msi` / `.zip`（トレントのストリーミングは非対応）
+  - Windows 10/11 向けの `CosmiStream-<version>-windows-x86_64.msi` / `.exe`（インストーラー）と `…-windows-x86_64.zip`（ポータブル版）
+  - ARM 版 Windows 11 向けの `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip`（トレントのストリーミングは非対応）
   - Apple Silicon の macOS 向けの `CosmiStream-<version>-macos-arm64.dmg` と Intel Mac 向けの `…-macos-x86_64.dmg`
     （macOS 11 以降）
   - FreeBSD、OpenBSD、NetBSD、DragonFly BSD、GNU/Hurd 向けの `CosmiStream-<version>-unix-portable.tar.gz`

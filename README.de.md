@@ -276,8 +276,8 @@ Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchsten
   - `CosmiStream-x86_64.AppImage` für GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, ein Flatpak-Bundle,
   - `CosmiStream-<version>-linux-arm64.tar.gz` für GNU/Linux auf ARM64 (Java enthalten),
-  - `CosmiStream-<version>-windows-x86_64.msi` (Installationsprogramm) und `…-windows-x86_64.zip` (portabel) für Windows 10/11,
-  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` für Windows 11 auf ARM (ohne Torrent-Streaming),
+  - `CosmiStream-<version>-windows-x86_64.msi` / `.exe` (Installationsprogramm) und `…-windows-x86_64.zip` (portabel) für Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip` für Windows 11 auf ARM (ohne Torrent-Streaming),
   - `CosmiStream-<version>-macos-arm64.dmg` für macOS auf Apple Silicon und `…-macos-x86_64.dmg` für Intel-Macs
     (macOS 11 oder neuer),
   - `CosmiStream-<version>-unix-portable.tar.gz` für FreeBSD, OpenBSD, NetBSD, DragonFly BSD und GNU/Hurd,

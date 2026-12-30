@@ -256,8 +256,8 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
   - 适用于 GNU/Linux 的 `CosmiStream-x86_64.AppImage`，
   - `CosmiStream-x86_64.flatpak`，一个 Flatpak 包，
   - 适用于 ARM64 GNU/Linux 的 `CosmiStream-<version>-linux-arm64.tar.gz`（内含 Java），
-  - 适用于 Windows 10/11 的 `CosmiStream-<version>-windows-x86_64.msi`（安装程序）和 `…-windows-x86_64.zip`（便携版），
-  - 适用于 ARM 版 Windows 11 的 `CosmiStream-<version>-windows-arm64.msi` / `.zip`（不支持种子流式播放），
+  - 适用于 Windows 10/11 的 `CosmiStream-<version>-windows-x86_64.msi` / `.exe`（安装程序）和 `…-windows-x86_64.zip`（便携版），
+  - 适用于 ARM 版 Windows 11 的 `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip`（不支持种子流式播放），
   - 适用于 Apple Silicon Mac 的 `CosmiStream-<version>-macos-arm64.dmg` 和适用于 Intel Mac 的 `…-macos-x86_64.dmg`
     （macOS 11 或更高版本），
   - 适用于 FreeBSD、OpenBSD、NetBSD、DragonFly BSD 和 GNU/Hurd 的 `CosmiStream-<version>-unix-portable.tar.gz`，

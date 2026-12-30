@@ -272,8 +272,8 @@ installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 
   - `CosmiStream-x86_64.AppImage` voor GNU/Linux,
   - `CosmiStream-x86_64.flatpak`, een Flatpak-bundel,
   - `CosmiStream-<version>-linux-arm64.tar.gz` voor GNU/Linux op ARM64 (Java inbegrepen),
-  - `CosmiStream-<version>-windows-x86_64.msi` (installatieprogramma) en `…-windows-x86_64.zip` (portable) voor Windows 10/11,
-  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` voor Windows 11 op ARM (zonder torrents streamen),
+  - `CosmiStream-<version>-windows-x86_64.msi` / `.exe` (installatieprogramma) en `…-windows-x86_64.zip` (portable) voor Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip` voor Windows 11 op ARM (zonder torrents streamen),
   - `CosmiStream-<version>-macos-arm64.dmg` voor macOS op Apple Silicon en `…-macos-x86_64.dmg` voor Intel-Macs
     (macOS 11 of nieuwer),
   - `CosmiStream-<version>-unix-portable.tar.gz` voor FreeBSD, OpenBSD, NetBSD, DragonFly BSD en GNU/Hurd,

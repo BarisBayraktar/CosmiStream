@@ -275,8 +275,8 @@ CosmiStream — свободный (GPLv3+) медиацентр с упором
   - `CosmiStream-x86_64.AppImage` для GNU/Linux,
   - `CosmiStream-x86_64.flatpak` — пакет Flatpak,
   - `CosmiStream-<version>-linux-arm64.tar.gz` для GNU/Linux на ARM64 (Java в комплекте),
-  - `CosmiStream-<version>-windows-x86_64.msi` (установщик) и `…-windows-x86_64.zip` (портативная версия) для Windows 10/11,
-  - `CosmiStream-<version>-windows-arm64.msi` / `.zip` для Windows 11 на ARM (без воспроизведения торрентов),
+  - `CosmiStream-<version>-windows-x86_64.msi` / `.exe` (установщик) и `…-windows-x86_64.zip` (портативная версия) для Windows 10/11,
+  - `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip` для Windows 11 на ARM (без воспроизведения торрентов),
   - `CosmiStream-<version>-macos-arm64.dmg` для macOS на Apple Silicon и `…-macos-x86_64.dmg` для Mac на Intel
     (macOS 11 или новее),
   - `CosmiStream-<version>-unix-portable.tar.gz` для FreeBSD, OpenBSD, NetBSD, DragonFly BSD и GNU/Hurd,

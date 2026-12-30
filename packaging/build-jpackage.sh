@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Windows (portable .zip + .msi) or macOS (.dmg) desktop app with jpackage.
+# Builds the Windows (portable .zip + .msi + .exe installers) or macOS (.dmg) desktop app with jpackage.
 #
 # Input: dist/desktop-jars/ holding cosmistream-desktop.jar, the core jar and libtorrent4j-2.1.0-35.jar (built by the
 # Linux CI job). Pinned downloads (SHA-256 checked): the libtorrent4j native jar for this OS, and on Windows mpv +
@@ -143,13 +143,22 @@ if [ "$OS" = windows ]; then
   printf 'CosmiStream portable (zip) build\r\n' > "$APP/app/cosmistream-portable"
   (cd "$WORK/image" && 7z a -tzip -mx=7 "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.zip" CosmiStream >/dev/null)
   rm -f "$APP/app/cosmistream-portable"
-  # The installer needs the WiX toolset (preinstalled on GitHub's Windows images).
-  if jpackage --type msi --dest "$OUT" --app-image "$APP" --name CosmiStream --app-version "$VERSION" \
-      --vendor CosmiStream --win-menu --win-shortcut --win-dir-chooser --win-per-user-install \
-      --win-upgrade-uuid 5c0b9b0e-7c3e-4a59-9a1f-2f4c6f9d3c11; then
+  # The installers need the WiX toolset (preinstalled on GitHub's Windows images). The .exe is jpackage's wrapper
+  # around an MSI, for the download page; installed copies update with the .msi whichever of the two installed them.
+  # Both must keep the same name, vendor, upgrade UUID and per-user scope, or one installs next to the other.
+  INSTALLER=(--app-image "$APP" --name CosmiStream --app-version "$VERSION" --vendor CosmiStream
+    --win-menu --win-shortcut --win-dir-chooser --win-per-user-install
+    --win-upgrade-uuid 5c0b9b0e-7c3e-4a59-9a1f-2f4c6f9d3c11)
+  if jpackage --type msi --dest "$OUT" "${INSTALLER[@]}"; then
     mv "$OUT/CosmiStream-$VERSION.msi" "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.msi"
   else
     echo "::warning::MSI not built (WiX missing?); the portable zip is still available"
+  fi
+  # --icon: the icon of the .exe file itself (else Java's).
+  if jpackage --type exe --dest "$OUT" "${INSTALLER[@]}" --icon "$ICON"; then
+    mv "$OUT/CosmiStream-$VERSION.exe" "$OUT/CosmiStream-$VERSION-windows-$WIN_ARCH.exe"
+  else
+    echo "::warning::EXE installer not built (WiX missing?); the other downloads are still available"
   fi
 else
   APP="$WORK/image/CosmiStream.app"

@@ -256,8 +256,8 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
   - GNU/Linux용 `CosmiStream-x86_64.AppImage`,
   - Flatpak 번들인 `CosmiStream-x86_64.flatpak`,
   - ARM64용 GNU/Linux를 위한 `CosmiStream-<version>-linux-arm64.tar.gz`(Java 포함),
-  - Windows 10/11용 `CosmiStream-<version>-windows-x86_64.msi`(설치 프로그램)와 `…-windows-x86_64.zip`(포터블),
-  - ARM용 Windows 11을 위한 `CosmiStream-<version>-windows-arm64.msi` / `.zip`(토렌트 스트리밍 없음),
+  - Windows 10/11용 `CosmiStream-<version>-windows-x86_64.msi` / `.exe`(설치 프로그램)와 `…-windows-x86_64.zip`(포터블),
+  - ARM용 Windows 11을 위한 `CosmiStream-<version>-windows-arm64.msi` / `.exe` / `.zip`(토렌트 스트리밍 없음),
   - Apple Silicon Mac용 `CosmiStream-<version>-macos-arm64.dmg`와 Intel Mac용 `…-macos-x86_64.dmg`
     (macOS 11 이상),
   - FreeBSD, OpenBSD, NetBSD, DragonFly BSD, GNU/Hurd용 `CosmiStream-<version>-unix-portable.tar.gz`,

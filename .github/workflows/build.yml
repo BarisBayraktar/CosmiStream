@@ -508,11 +508,11 @@ jobs:
           name: CosmiStream-windows-bin-${{ matrix.arch }}
           path: dist/windows-bin
       # Pinned mpv, yt-dlp and libtorrent4j (Windows native) downloads, SHA-256 checked by the script.
-      - name: Build the Windows installer (.msi) and portable zip
+      - name: Build the Windows installers (.msi, .exe) and portable zip
         run: |
           command -v 7z >/dev/null || export PATH="$PATH:/c/Program Files/7-Zip"
           if [ "${{ matrix.arch }}" = arm64 ]; then
-            # The ARM64 image has no WiX toolset (jpackage needs it for the .msi).
+            # The ARM64 image has no WiX toolset (jpackage needs it for the .msi and .exe).
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/wix.zip" https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
             echo "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31  $RUNNER_TEMP/wix.zip" | sha256sum -c -
             mkdir -p "$RUNNER_TEMP/wix"
@@ -540,7 +540,7 @@ jobs:
           else { Write-Output "::warning::The .msi has no icon for Windows' app list" }
           exit 0
       # ARM64 is new: the bundled mpv and yt-dlp must run, the app must stay up, and the installer must install
-      # (else only the zip is released).
+      # (else only the zip is released). Tested with the .msi; the .exe wraps the same installer.
       - name: Check that the ARM64 app starts and installs
         if: matrix.arch == 'arm64'
         shell: pwsh
@@ -564,6 +564,7 @@ jobs:
             if ($i.ExitCode -ne 0) {
               Write-Output "::warning::The ARM64 installer failed ($($i.ExitCode)); releasing the zip only"
               Remove-Item $msi
+              Remove-Item dist/*-windows-arm64.exe -ErrorAction SilentlyContinue
             }
           }
           exit 0
@@ -573,6 +574,7 @@ jobs:
           path: |
             dist/*-windows-${{ matrix.arch }}.zip
             dist/*-windows-${{ matrix.arch }}.msi
+            dist/*-windows-${{ matrix.arch }}.exe
 
   macos:
     # Build only on GitHub runners; CodeFloe (Forgejo) would otherwise also run this .github workflow.
@@ -803,8 +805,8 @@ jobs:
           take CosmiStream-Flatpak CosmiStream-x86_64.flatpak
           take CosmiStream-Notifier cosmistream-notifier.jar
           take CosmiStream-Linux-arm64 "CosmiStream-$V-linux-arm64.tar.gz"
-          take CosmiStream-Windows-x86_64 "CosmiStream-$V-windows-x86_64".{zip,msi}
-          take CosmiStream-Windows-arm64 "CosmiStream-$V-windows-arm64".{zip,msi}
+          take CosmiStream-Windows-x86_64 "CosmiStream-$V-windows-x86_64".{zip,msi,exe}
+          take CosmiStream-Windows-arm64 "CosmiStream-$V-windows-arm64".{zip,msi,exe}
           take CosmiStream-macOS-arm64 "CosmiStream-$V-macos-arm64.dmg"
           take CosmiStream-macOS-x86_64 "CosmiStream-$V-macos-x86_64.dmg"
           take CosmiStream-Portable "CosmiStream-$V-unix-portable.tar.gz" "CosmiStream-Libre-$V-portable.tar.gz"
@@ -843,7 +845,7 @@ jobs:
           # makes ls fail); the optional platform packages are included when their jobs built them.
           ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar > "$RUNNER_TEMP/required.txt"
           shopt -s nullglob
-          optional=(*-linux-arm64.tar.gz *-windows-x86_64.zip *-windows-x86_64.msi *-windows-arm64.zip *-windows-arm64.msi *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
+          optional=(*-linux-arm64.tar.gz *-windows-x86_64.zip *-windows-x86_64.msi *-windows-x86_64.exe *-windows-arm64.zip *-windows-arm64.msi *-windows-arm64.exe *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
             libtorrent4j-freebsd-*.jar libtorrent4j-hurd-*.jar)
           shopt -u nullglob
           { cat "$RUNNER_TEMP/required.txt"; printf '%s\n' "${optional[@]}"; } | grep -v '^$' | LC_ALL=C sort \
@@ -890,8 +892,10 @@ jobs:
             artifacts/*-linux-arm64.tar.gz
             artifacts/*-windows-x86_64.zip
             artifacts/*-windows-x86_64.msi
+            artifacts/*-windows-x86_64.exe
             artifacts/*-windows-arm64.zip
             artifacts/*-windows-arm64.msi
+            artifacts/*-windows-arm64.exe
             artifacts/*-macos-arm64.dmg
             artifacts/*-macos-x86_64.dmg
             artifacts/*portable.tar.gz
@@ -951,8 +955,10 @@ jobs:
             artifacts/*-linux-arm64.tar.gz \
             artifacts/*-windows-x86_64.zip \
             artifacts/*-windows-x86_64.msi \
+            artifacts/*-windows-x86_64.exe \
             artifacts/*-windows-arm64.zip \
             artifacts/*-windows-arm64.msi \
+            artifacts/*-windows-arm64.exe \
             artifacts/*-macos-arm64.dmg \
             artifacts/*-macos-x86_64.dmg \
             artifacts/*portable.tar.gz \
@@ -964,5 +970,5 @@ jobs:
           # superseded by a newer stable release) to external GitHub links so attachments stay well under quota.
           # EXTERNAL_ASSET_REGEX converts even the kept releases: never the ARM APKs (phone or CosmiStream TV), which
           # Obtainium and the F-Droid repo download from CodeFloe; the x86 TV APKs match "x86" and stay links.
-          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-linux-arm64\.tar\.gz|-windows-(x86_64|arm64)\.(zip|msi)|-macos-(arm64|x86_64)\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
+          EXTERNAL_ASSET_REGEX='((universal|x86).*\.apk|-linux-arm64\.tar\.gz|-windows-(x86_64|arm64)\.(zip|msi|exe)|-macos-(arm64|x86_64)\.dmg|portable\.tar\.gz|\.wgt|\.ipk|libtorrent4j-(freebsd|hurd)-.*\.jar)$' \
             src/packaging/forgejo-release.sh prune "$GITHUB_DL_BASE" 3
