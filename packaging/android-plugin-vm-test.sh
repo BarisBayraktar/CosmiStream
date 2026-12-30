@@ -27,6 +27,7 @@ fi
 [ -w /dev/kvm ] || die "/dev/kvm isn't usable: 'sudo modprobe kvm_intel' (and stop VirtualBox / other VMs first)"
 [ $# -gt 0 ] || set -- 34 26
 
+# The system images can't be pinned: sdkmanager installs Google's current revision (checked against its own manifest).
 OUT="$MAIN/build/plugin-vm"; mkdir -p "$OUT"
 APK="$ROOT/android-app/build/outputs/apk/mobile/debug/android-app-x86_64-debug.apk"
 TEST="$ROOT/android-app/build/outputs/apk/androidTest/mobile/debug/android-app-mobile-debug-androidTest.apk"

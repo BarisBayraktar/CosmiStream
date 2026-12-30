@@ -18,7 +18,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${ANDROID_HOME:?set ANDROID_HOME (or create .tools/env.sh)}"
 
 AVD=CosmiStream-H618
-IMAGE="system-images;android-31;android-tv;x86"
+IMAGE="system-images;android-31;android-tv;x86" # Google's current revision: sdkmanager has no way to pin it
 HEAP_MB="${HEAP_MB:-384}"
 RAM_MB="${RAM_MB:-4096}"
 CORES="${CORES:-4}"

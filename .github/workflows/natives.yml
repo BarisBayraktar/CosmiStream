@@ -71,6 +71,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The action is pinned; what it boots is not. vmactions downloads the FreeBSD image for this release line from its
+      # own builder releases (no checksum input), and pkg installs current packages: both are moving targets.
       - name: Build, strip and smoke-test in a FreeBSD VM
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
@@ -164,6 +166,7 @@ jobs:
         run: |
           bash packaging/natives/hurd-vm.sh boot
           bash packaging/natives/hurd-vm.sh wait
+      # apt in the guest installs whatever Debian's Hurd port has today (a moving target: not pinned).
       - name: Install build dependencies in the guest
         timeout-minutes: 90
         run: |

@@ -1,4 +1,14 @@
 name: Build CosmiStream
+# Gradle runs through ./gradlew (its distribution is pinned by SHA-256 in gradle/wrapper/gradle-wrapper.properties), and
+# every dependency and plugin it downloads is checked against gradle/verification-metadata.xml. After changing a
+# dependency or plugin version, refresh that file and commit it (from the repository root, with a new, empty Gradle home):
+#   GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --no-daemon --write-verification-metadata sha256 :core:jvmTest :core:jvmJar \
+#     :android-app:assembleMobileRelease :android-app:assembleTvRelease :android-app:testMobileDebugUnitTest \
+#     :notifier:test :notifier:jar :android-app:assembleMobileDebug :android-app:assembleTvDebug \
+#     :android-app:assembleMobileDebugAndroidTest
+# Gradle adds entries and keeps the old ones: delete the replaced versions' entries, and check that what is added is only
+# what you changed. Only Linux build tools (aapt2) are listed, as Gradle runs on Linux here: on macOS or Windows, add
+# --dependency-verification=lenient to a local build.
 on:
   push:
     branches: [ main ]
@@ -75,11 +85,9 @@ jobs:
       - name: Install Android SDK platform 36 (required by libmpv)
         run: sdkmanager "platforms;android-36"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          gradle-version: '8.11.1'
       # Before the keystore is decoded and without its passwords: tests and test plugins never see the signing key.
       - name: Run core tests
-        run: gradle :core:jvmTest
+        run: ./gradlew :core:jvmTest
       - name: Set up release signing (optional)
         env:
           KEYSTORE_B64: ${{ secrets.COSMISTREAM_KEYSTORE_B64 }}
@@ -98,7 +106,7 @@ jobs:
           COSMISTREAM_KEYSTORE_PASSWORD: ${{ secrets.COSMISTREAM_KEYSTORE_PASSWORD }}
           COSMISTREAM_KEY_ALIAS: ${{ secrets.COSMISTREAM_KEY_ALIAS }}
           COSMISTREAM_KEY_PASSWORD: ${{ secrets.COSMISTREAM_KEY_PASSWORD }}
-        run: gradle :android-app:assembleMobileRelease :android-app:assembleTvRelease
+        run: ./gradlew :android-app:assembleMobileRelease :android-app:assembleTvRelease
       - name: Collect the APKs
         run: |
           # Phone APKs keep their names (android-app-<abi>-release.apk: Obtainium, the F-Droid repo, the in-app
@@ -142,10 +150,8 @@ jobs:
       - name: Install Android SDK platform 36 (required by libmpv)
         run: sdkmanager "platforms;android-36"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          gradle-version: '8.11.1'
       - name: Run the Android unit tests
-        run: gradle :android-app:testMobileDebugUnitTest
+        run: ./gradlew :android-app:testMobileDebugUnitTest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -164,8 +170,6 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          gradle-version: '8.11.1'
       # Pinned CloudStream runtime jars (SHA-256 checked by build.sh when it downloads one, and by the next step when it
       # comes from the cache): cache them so builds don't hammer Maven Central / JitPack (429 when rate-limited).
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -189,7 +193,7 @@ jobs:
           done
       - name: Test and build core JVM + desktop classes
         run: |
-          gradle :core:jvmTest :core:jvmJar
+          ./gradlew :core:jvmTest :core:jvmJar
           rm -rf build/desktop-classes dist/CosmiStream.AppDir
           mkdir -p build/desktop-classes dist/CosmiStream.AppDir/usr/lib
           # CloudStream plugin bridge (resource jar; the runtime it needs is downloaded by the app on first use)
@@ -291,7 +295,22 @@ jobs:
           test -x "$tmp/squashfs-root/AppRun"
           test -f "$tmp/squashfs-root/usr/lib/cosmistream-desktop.jar"
           ls "$tmp/squashfs-root"/*.desktop
-          rm -rf "$tmp"
+          rm -rf "${tmp:?}"
+      # Add-ons and plugins must run isolated on GNU/Linux, and still work: the app's own check, from the built AppImage
+      # (with its launcher and bundled Java). Ubuntu 24.04 keeps unprivileged programs from using user namespaces
+      # (AppArmor), which bubblewrap needs: lifted for this throwaway runner, as distributions allow it for bwrap.
+      - name: Check the plugin sandbox
+        timeout-minutes: 10
+        run: |
+          set -eu
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          img="$PWD/dist/CosmiStream-x86_64.AppImage"
+          tmp="$(mktemp -d)"
+          (cd "$tmp" && "$img" --appimage-extract >/dev/null)
+          "$tmp/squashfs-root/AppRun" --plugin-sandbox-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-AppImage
@@ -317,10 +336,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          gradle-version: '8.11.1'
       - name: Test and build the notifier jar
-        run: gradle :notifier:test :notifier:jar
+        run: ./gradlew :notifier:test :notifier:jar
       - name: Build the notifier container image (smoke test)
         run: |
           docker build --build-arg VERSION="$(cat VERSION)" -t cosmistream-notifier:ci notifier
@@ -474,6 +491,17 @@ jobs:
           head -n 30 torrent.log
           grep -q '^available=true' torrent.log || { echo "::error::no ARM64 libtorrent4j native in the app"; exit 1; }
           if grep -Eq 'UnsatisfiedLinkError|Exception in thread|isn.t available' torrent.log; then exit 1; fi
+      # As on x86_64 (the linux job), from the ARM64 package unpacked above.
+      - name: Check the plugin sandbox
+        timeout-minutes: 10
+        run: |
+          set -eu
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          app="$(ls -d "$RUNNER_TEMP"/app/*)"
+          "$app/bin/cosmistream" --plugin-sandbox-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CosmiStream-Linux-arm64
@@ -743,6 +771,7 @@ jobs:
     needs: [tv, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release # where NPM_TOKEN belongs (a repository secret works too)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Publish the TizenBrew module to npm (cosmistream-tv)
@@ -759,7 +788,12 @@ jobs:
           if npm view "cosmistream-tv@$v" version >/dev/null 2>&1; then echo "cosmistream-tv@$v already published"; exit 0; fi
           npm publish --access public
 
-  release:
+  # A release is made in three jobs, so that the update-signing key is only ever present in the middle one, which runs
+  # nothing but openssl over a text file:
+  #   checksums  collects the files the build jobs made and writes SHA256SUMS
+  #   sign       signs that file (environment "release": put COSMISTREAM_UPDATE_SIGNING_KEY there)
+  #   release    collects the files again, checks them against the signed list, and publishes
+  checksums:
     # Android, GNU/Linux and the notifier are required. The newer Windows, macOS and TV packages are attached when
     # their jobs succeed, so a failure there never blocks a release.
     if: >-
@@ -767,68 +801,47 @@ jobs:
       && needs.apk.result == 'success' && needs.android-tests.result == 'success'
       && needs.linux.result == 'success' && needs.notifier.result == 'success' }}
     needs: [version, apk, android-tests, linux, linux-arm64, notifier, windows, macos, tv, natives, portable]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: downloaded # one folder per artifact
-      # Only the files each job is meant to produce reach artifacts/, which is what gets signed and published: any
-      # other file in one of these artifacts stops the release, and artifacts not listed here are left out.
-      - name: Collect the release files
+      - name: Collect the release files and write SHA256SUMS
         env:
           V: ${{ needs.version.outputs.version }}
         run: |
-          set -eu
-          shopt -s nullglob dotglob
-          test -n "$V"
-          mkdir artifacts
-          take() { # <artifact> <allowed file name or pattern>...
-            local dir="downloaded/$1" f name pattern ok
-            shift
-            for f in "$dir"/*; do
-              name="${f##*/}" ok=
-              for pattern in "$@"; do
-                if [[ $name == $pattern && -f $f && ! -L $f ]]; then ok=1; fi
-              done
-              if [ -z "$ok" ]; then
-                echo "::error::unexpected file in ${dir#downloaded/}: $name" >&2
-                exit 1
-              fi
-              mv -n -- "$f" artifacts/ # -n: a natives jar that is already there stays
-            done
-          }
-          take CosmiStream-Android android-app-{arm64-v8a,armeabi-v7a,x86,x86_64,universal}-release.apk \
-            "CosmiStream-TV-$V-"{arm64,armv7,x86_64,x86}.apk
-          take CosmiStream-AppImage CosmiStream-x86_64.AppImage
-          take CosmiStream-Flatpak CosmiStream-x86_64.flatpak
-          take CosmiStream-Notifier cosmistream-notifier.jar
-          take CosmiStream-Linux-arm64 "CosmiStream-$V-linux-arm64.tar.gz"
-          take CosmiStream-Windows-x86_64 "CosmiStream-$V-windows-x86_64".{zip,msi,exe}
-          take CosmiStream-Windows-arm64 "CosmiStream-$V-windows-arm64".{zip,msi,exe}
-          take CosmiStream-macOS-arm64 "CosmiStream-$V-macos-arm64.dmg"
-          take CosmiStream-macOS-x86_64 "CosmiStream-$V-macos-x86_64.dmg"
-          take CosmiStream-Portable "CosmiStream-$V-unix-portable.tar.gz" "CosmiStream-Libre-$V-portable.tar.gz"
-          take CosmiStream-TV-Tizen "CosmiStream-$V.wgt"
-          take CosmiStream-TV-webOS "app.cosmistream.tv_${V}_all.ipk" webos-repo.json webos-manifest.json
-          # The natives jobs' own jars first; the portable job's copy only fills in jars committed to desktop/lib.
-          take libtorrent4j-freebsd-jar 'libtorrent4j-freebsd-[0-9]*.jar' 'libtorrent4j-freebsd-[0-9]*.jar.sha256'
-          take libtorrent4j-hurd-jar 'libtorrent4j-hurd-[0-9]*.jar' 'libtorrent4j-hurd-[0-9]*.jar.sha256'
-          rm -f artifacts/*.sha256
-          if [ -d downloaded/CosmiStream-libtorrent4j-natives ]; then
-            take CosmiStream-libtorrent4j-natives 'libtorrent4j-freebsd-[0-9]*.jar' 'libtorrent4j-hurd-[0-9]*.jar'
-          fi
-          for name in android-app-{arm64-v8a,armeabi-v7a,x86,x86_64,universal}-release.apk \
-              "CosmiStream-TV-$V-"{arm64,armv7,x86_64,x86}.apk \
-              CosmiStream-x86_64.AppImage CosmiStream-x86_64.flatpak cosmistream-notifier.jar; do
-            [ -f "artifacts/$name" ] || { echo "::error::missing release file: $name" >&2; exit 1; }
-          done
-          ls -l artifacts
-      # Update signing: SHA256SUMS (sha256sum format, sorted by file name) over every released file, and
-      # SHA256SUMS.sig = base64 of the raw Ed25519 signature over the exact bytes of SHA256SUMS. The apps verify
-      # it with the embedded public key before installing an update.
-      - name: Create and sign SHA256SUMS
+          src/packaging/collect-release.sh downloaded "$V" "${GITHUB_REF_NAME#v}" artifacts
+          cat artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-release-checksums
+          path: artifacts/SHA256SUMS
+          overwrite: true # "Re-run all jobs" uploads it again
+
+  sign:
+    # !cancelled: a failed optional package further up must not skip this.
+    if: >-
+      ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+      && needs.checksums.result == 'success' }}
+    needs: [checksums]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Repository secrets still work here until the key is moved into the environment.
+    environment: release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CosmiStream-release-checksums
+      # Update signing: SHA256SUMS.sig = base64 of the raw Ed25519 signature over the exact bytes of SHA256SUMS. The
+      # apps verify it with the embedded public key before installing an update. No checkout: nothing from the
+      # repository or a build runs where the key is.
+      - name: Sign SHA256SUMS
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.COSMISTREAM_UPDATE_SIGNING_KEY }}
         run: |
@@ -837,25 +850,51 @@ jobs:
             echo "::error::COSMISTREAM_UPDATE_SIGNING_KEY secret is not configured; refusing to publish an unsigned release" >&2
             exit 1
           fi
+          # Only a checksum list for this tag is signed.
+          if [ "$(head -n 1 SHA256SUMS)" != "# CosmiStream ${GITHUB_REF_NAME#v}" ] ||
+              tail -n +2 SHA256SUMS | grep -qvE '^[0-9a-f]{64}  [A-Za-z0-9._-]+$'; then
+            echo "::error::SHA256SUMS isn't a checksum list for $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
           key="$RUNNER_TEMP/update-signing-key.pem"
           trap 'rm -f "$key"' EXIT
           (umask 077 && printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key")
-          cd artifacts
-          # Every released file (the R8 mapping is not released). The required ones must exist (an unmatched glob
-          # makes ls fail); the optional platform packages are included when their jobs built them.
-          ls -1 -- *.apk *.AppImage *.flatpak cosmistream-notifier.jar > "$RUNNER_TEMP/required.txt"
-          shopt -s nullglob
-          optional=(*-linux-arm64.tar.gz *-windows-x86_64.zip *-windows-x86_64.msi *-windows-x86_64.exe *-windows-arm64.zip *-windows-arm64.msi *-windows-arm64.exe *-macos-arm64.dmg *-macos-x86_64.dmg *portable.tar.gz *.wgt *.ipk \
-            libtorrent4j-freebsd-*.jar libtorrent4j-hurd-*.jar)
-          shopt -u nullglob
-          { cat "$RUNNER_TEMP/required.txt"; printf '%s\n' "${optional[@]}"; } | grep -v '^$' | LC_ALL=C sort \
-            > "$RUNNER_TEMP/released.txt"
-          # The first line binds the files to this version (sha256sum skips comments; the apps insist on it).
-          printf '# CosmiStream %s\n' "${GITHUB_REF_NAME#v}" > SHA256SUMS
-          tr '\n' '\0' < "$RUNNER_TEMP/released.txt" | xargs -0 sha256sum -- >> SHA256SUMS
           openssl pkeyutl -sign -inkey "$key" -rawin -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
-          rm -f "$key"
-          cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CosmiStream-release-signed
+          path: |
+            SHA256SUMS
+            SHA256SUMS.sig
+          overwrite: true
+
+  release:
+    if: >-
+      ${{ !cancelled() && github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+      && needs.checksums.result == 'success' && needs.sign.result == 'success' }}
+    needs: [version, checksums, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: downloaded # one folder per artifact
+      # The same collection again, from the same artifacts: its SHA256SUMS must be the signed one, byte for byte.
+      - name: Collect the release files and add the signature
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          src/packaging/collect-release.sh downloaded "$V" "${GITHUB_REF_NAME#v}" artifacts
+          cmp artifacts/SHA256SUMS downloaded/CosmiStream-release-signed/SHA256SUMS ||
+            { echo "::error::the release files differ from the signed SHA256SUMS" >&2; exit 1; }
+          cp downloaded/CosmiStream-release-signed/SHA256SUMS.sig artifacts/
+          ls -l artifacts
       - name: Verify SHA256SUMS.sig with the published update public key
         env:
           UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAF+/pTC+j3UfRGR5ZEtEHfpyjvFBwRv+vnyp9eLb023U=
@@ -873,9 +912,6 @@ jobs:
       # asset" after uploading part of the assets; v3.0.6 uploaded every earlier release.
       # Release notes = the tagged release commit's message ("Release 0.6.3: …" and its bullet list), minus the
       # trailer. The apps show them in the update dialog ("What's new").
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: src
       - name: Write the release notes
         run: |
           git -C src log -1 --format=%B HEAD | grep -vE '^(Co-Authored-By|Signed-off-by):|^\[skip [a-z ]+\]$' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md

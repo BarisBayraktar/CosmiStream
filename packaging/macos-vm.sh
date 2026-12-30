@@ -41,6 +41,8 @@ if [ ! -f "$CACHE/BaseSystem.img" ]; then
   curl -fsSL --retry 3 -o "$tool" \
     "https://raw.githubusercontent.com/acidanthera/OpenCorePkg/$OC_TAG/Utilities/macrecovery/macrecovery.py"
   echo "$MACRECOVERY_SHA256  $tool" | sha256sum -c - >/dev/null || die "macrecovery.py doesn't match its pinned SHA-256"
+  # Apple serves its current Ventura recovery image (no fixed URL or hash): macrecovery.py, pinned above, checks it
+  # against Apple's signed chunklist instead.
   echo "Downloading the macOS Ventura recovery image from Apple…"
   (cd "$CACHE" && python3 -I "$tool" -b "$VENTURA_BOARD" -m 00000000000000000 -o "$CACHE" download)
   qemu-img convert -p -O raw "$CACHE/BaseSystem.dmg" "$CACHE/BaseSystem.img.part"

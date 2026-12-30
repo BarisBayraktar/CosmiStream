@@ -2,6 +2,8 @@
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 mkdir -p "$ROOT/dist" "$ROOT/build"
+# The runtimes, SDK extension (and org.flatpak.Builder below) are Flathub's current builds of these branches: moving
+# targets, verified by Flatpak's repository signature. The sources the manifest builds are pinned (commit / SHA-256).
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user -y flathub \
   org.freedesktop.Platform//26.08 \

@@ -2,7 +2,7 @@
 # Host-side helper for the Debian GNU/Hurd (hurd-amd64) build VM used by natives.yml.
 # Runs on an Ubuntu GitHub runner (needs sudo for the loop mount in "prepare").
 #
-#   hurd-vm.sh fetch     download + verify the preinstalled image tarball (SHA512SUMS)
+#   hurd-vm.sh fetch     download + verify the preinstalled image tarball (pinned SHA-512; SHA512SUMS for others)
 #   hurd-vm.sh prepare   unpack, grow the disk, put an SSH key into /root/.ssh
 #   hurd-vm.sh boot      start QEMU (KVM if available) in the background
 #   hurd-vm.sh wait      wait until sshd in the guest answers
@@ -25,6 +25,10 @@ set -euo pipefail
 : "${HURD_MEM:=4G}"
 : "${HURD_CPUS:=1}"       # Debian's hurd-amd64 GNU Mach is uniprocessor by default
 : "${HURD_SSH_PORT:=2222}"
+# The default image, pinned here (Debian publishes MD5 and SHA-512 sums only). To move to a newer one, change the name
+# above (and natives.yml's hurd_image) and both lines below, taking the SHA-512 from the listing's SHA512SUMS.
+PINNED_IMAGE=debian-hurd-amd64-20260314.img.tar.xz
+PINNED_SHA512=0c6151e7a402c065ef337841a2586e5c6a9799955d4f25d454cb7c6e6d54e7e2d52768aea0874a794aa285089a085c3b99702de475bc2fc4f250a2ce5a9f6cf0
 : "${HURD_BOOT_TIMEOUT:=1200}" # seconds
 
 KEY=$HURD_DIR/id_ed25519
@@ -41,11 +45,16 @@ cmd_fetch() {
 		{ echo "unexpected image name: $HURD_IMAGE" >&2; exit 1; }
 	mkdir -p "$HURD_DIR"
 	cd "$HURD_DIR"
-	curl -fsSL --retry 5 -o SHA512SUMS "$HURD_BASE_URL/SHA512SUMS"
-	# The listing publishes MD5SUMS and SHA512SUMS (no SHA256SUMS); verify with SHA-512.
-	grep -E "^[0-9a-f]{128}  (\./)?$HURD_IMAGE\$" SHA512SUMS | sed 's#  \./#  #' > image.sha512 ||
-		{ echo "$HURD_IMAGE is not listed in $HURD_BASE_URL/SHA512SUMS; pick a current one:" >&2
-		  grep -o 'debian-hurd[^ ]*\.img\.tar\.xz' SHA512SUMS >&2; exit 1; }
+	if [ "$HURD_IMAGE" = "$PINNED_IMAGE" ]; then
+		printf '%s  %s\n' "$PINNED_SHA512" "$HURD_IMAGE" > image.sha512
+	else
+		# Another image was asked for by hand (workflow input): only the server's own list can vouch for it.
+		log "WARNING: $HURD_IMAGE is not the pinned image; checking it against the server's SHA512SUMS"
+		curl -fsSL --retry 5 -o SHA512SUMS "$HURD_BASE_URL/SHA512SUMS"
+		grep -E "^[0-9a-f]{128}  (\./)?$HURD_IMAGE\$" SHA512SUMS | sed 's#  \./#  #' > image.sha512 ||
+			{ echo "$HURD_IMAGE is not listed in $HURD_BASE_URL/SHA512SUMS; pick a current one:" >&2
+			  grep -o 'debian-hurd[^ ]*\.img\.tar\.xz' SHA512SUMS >&2; exit 1; }
+	fi
 	if [ -f "$HURD_IMAGE" ] && sha512sum -c --status image.sha512; then
 		log "$HURD_IMAGE: cached copy verified"
 	else
