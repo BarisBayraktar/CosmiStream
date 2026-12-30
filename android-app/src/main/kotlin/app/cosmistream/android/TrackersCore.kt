@@ -22,6 +22,32 @@ internal data class TrackerSyncData(
 internal data class LetterboxdRssEntry(val title: String, val year: Int, val watchedAt: Long)
 
 internal object TrackersCore {
+    /** One title as two trackers (or two syncs) know it. */
+    fun mergeHistory(prev: TraktHistoryItem?, h: TraktHistoryItem): TraktHistoryItem = if (prev == null) h else TraktHistoryItem(
+        h.imdb, if (prev.type == "series" || h.type == "series") "series" else "movie",
+        if (prev.title != prev.imdb) prev.title else h.title,
+        if (prev.year > 0) prev.year else h.year,
+        maxOf(prev.lastWatchedAt, h.lastWatchedAt),
+        maxOf(prev.watchedEpisodes, h.watchedEpisodes)
+    )
+
+    fun mergeHistories(fresh: List<TraktHistoryItem>, previous: List<TraktHistoryItem>): List<TraktHistoryItem> {
+        val map = LinkedHashMap<String, TraktHistoryItem>()
+        for (h in fresh + previous) map[h.imdb] = mergeHistory(map[h.imdb], h)
+        return map.values.toList()
+    }
+
+    /**
+     * Counts a 429 / 5xx against a queued write, at most once per [spacingMs] (every new write flushes the queue, which
+     * would use up all tries in seconds). True when the write should be given up.
+     */
+    fun countRefusal(op: org.json.JSONObject, nowMs: Long, spacingMs: Long, maxTries: Int): Boolean {
+        if (nowMs - op.optLong("tn", 0L) < spacingMs) return false
+        val n = op.optInt("n", 0) + 1
+        op.put("n", n).put("tn", nowMs)
+        return n >= maxTries
+    }
+
     private val YEAR_RE = Regex("""(\d{4})""")
     private val XML_ITEM_RE = Regex("""<item>(.*?)</item>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val LB_TITLE_RE = Regex("""<letterboxd:filmTitle>(.*?)</letterboxd:filmTitle>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

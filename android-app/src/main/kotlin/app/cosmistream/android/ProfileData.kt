@@ -79,8 +79,17 @@ internal object ProfileData {
     /** Points Trakt / trackers at [profile]'s accounts; the first profile ever loaded becomes the owner. */
     fun useAccountsOf(ctx: Context, prefs: SharedPreferences, profile: String) {
         if (prefs.getString(ACCOUNT_OWNER, null) == null) prefs.edit().putString(ACCOUNT_OWNER, profile).commit()
+        val before = accountSuffix(ctx)
+        val suffix = suffixFor(prefs, profile)
         ctx.applicationContext.getSharedPreferences(ROUTE_PREFS, Context.MODE_PRIVATE).edit()
-            .putString("suffix", suffixFor(prefs, profile)).commit()
+            .putString("suffix", suffix).commit()
+        if (suffix != before) accountsChanged()
+    }
+
+    /** Drops what Trakt / trackers cached or are still fetching for the previous account. */
+    private fun accountsChanged() {
+        Trakt.accountsChanged()
+        Trackers.accountsChanged()
     }
 
     /** Rename: [oldName]'s sign-ins follow to [newName]; delete ([newName] null): they are cleared. */
@@ -115,6 +124,7 @@ internal object ProfileData {
             }
             from.edit().clear().commit()
         }
+        accountsChanged()
     }
     // endregion
 

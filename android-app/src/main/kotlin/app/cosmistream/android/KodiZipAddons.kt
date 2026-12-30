@@ -136,6 +136,8 @@ internal object KodiZipAddons {
             val parsed = tmp.inputStream().use { parseZipStream(it) }
             val safeId = parsed.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
             val dest = File(dir, "$safeId.zip")
+            // Before the old ZIP goes: if the new code can't be unpacked, the installed version stays.
+            KodiRuntime.updateExtracted(ctx, tmp, parsed.id)
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) {
                 tmp.copyTo(dest, overwrite = true)
@@ -204,6 +206,7 @@ internal object KodiZipAddons {
         val all = loadInstalled(ctx)
         all.filter { it.id.equals(id, ignoreCase = true) }.forEach { a ->
             if (a.zipPath.isNotBlank()) runCatching { File(a.zipPath).delete() }
+            KodiRuntime.removeExtracted(ctx, a.id) // its modules must not stay importable
         }
         saveInstalled(ctx, all.filterNot { it.id.equals(id, ignoreCase = true) })
     }

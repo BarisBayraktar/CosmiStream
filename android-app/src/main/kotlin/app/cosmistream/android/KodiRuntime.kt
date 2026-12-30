@@ -11,6 +11,13 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
@@ -25,9 +32,13 @@ import java.util.zip.ZipInputStream
  * streams directly in CosmiStream's built-in mpv player.
  */
 internal object KodiRuntime {
-    private const val SHIM_VERSION = 8
     private const val MAX_XML_BYTES = 16 * 1024 * 1024
     private const val MAX_ZIP_BYTES = 64L * 1024 * 1024
+    private const val MAX_RESULTS_BYTES = 8 * 1024 * 1024
+    /** Marks a run's processes (children inherit it), so they can all be found and killed. */
+    private const val RUN_MARK = "COSMI_RUN"
+    /** The only parts of the app's environment an add-on gets. */
+    private val SYSTEM_ENV = listOf("PATH", "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_ART_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT")
     private const val RUN_TIMEOUT_SEC = 35L
     private const val MENU_CACHE_TTL_MS = 10L * 60 * 1000
     private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -121,20 +132,51 @@ internal object KodiRuntime {
     internal val pythonInitLock = Any()
     private val extractLock = Any()
 
-    @Volatile private var activeProxyProcess: Process? = null
+    private class Run(val process: Process, val mark: String)
+
+    private var activeProxy: Run? = null
 
     @Synchronized
     fun stopActiveProxy() {
-        val p = activeProxyProcess
-        activeProxyProcess = null
-        if (p != null && p.isAlive) runCatching { p.destroyForcibly() }
+        activeProxy?.let { kill(it) }
+        activeProxy = null
     }
 
     @Synchronized
-    private fun replaceActiveProxy(proc: Process) {
-        val prev = activeProxyProcess
-        activeProxyProcess = proc
-        if (prev != null && prev !== proc && prev.isAlive) runCatching { prev.destroyForcibly() }
+    private fun replaceActiveProxy(run: Run) {
+        activeProxy?.let { kill(it) }
+        activeProxy = run
+    }
+
+    /** Kills the add-on's process and everything it started, including what outlived it. */
+    private fun kill(run: Run) {
+        repeat(2) { // a second look catches a child forked during the first
+            runCatching {
+                runProcesses(File("/proc"), run.mark, android.os.Process.myPid()).forEach { android.os.Process.killProcess(it) }
+            }
+            runCatching { run.process.destroyForcibly() }
+        }
+    }
+
+    /** Pids of the run [mark]: processes carrying it in their environment, and their children (never [self]). */
+    internal fun runProcesses(procRoot: File, mark: String, self: Int): List<Int> {
+        val needle = "$RUN_MARK=$mark\u0000"
+        val parents = HashMap<Int, Int>()
+        val found = LinkedHashSet<Int>()
+        for (name in procRoot.list().orEmpty()) {
+            val pid = name.toIntOrNull() ?: continue
+            if (pid == self) continue
+            // "pid (name) state ppid …": the name may hold spaces and parentheses.
+            runCatching { File(procRoot, "$name/stat").readText().substringAfterLast(')').trim().split(' ')[1].toInt() }
+                .getOrNull()?.let { parents[pid] = it }
+            val env = runCatching { File(procRoot, "$name/environ").readBytes().toString(Charsets.ISO_8859_1) }.getOrNull() ?: continue
+            if (env.startsWith(needle) || "\u0000$needle" in env) found += pid
+        }
+        do {
+            val more = parents.filter { (pid, parent) -> parent in found && pid !in found }.keys
+            found += more
+        } while (more.isNotEmpty())
+        return found.toList()
     }
 
     fun lastSearchNotice(addonId: String?): String =
@@ -266,9 +308,11 @@ internal object KodiRuntime {
     /** Add-ons whose dependencies were resolved in this process (every details screen used to redo it). */
     private val depsResolved = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    /** The official Kodi catalog + installed repositories, parsed once per process for dependency lookups. */
-    @Volatile private var officialDepsCache: Pair<Long, List<RepoAddon>>? = null
-    private const val OFFICIAL_DEPS_TTL_MS = 6 * 60 * 60 * 1000L
+    /** The official Kodi catalog (null: couldn't be fetched) and the installed repositories', for dependency lookups. */
+    @Volatile private var officialDepsCache: Pair<Long, List<RepoAddon>?>? = null
+    @Volatile private var repoDepsCache: Pair<Long, List<RepoAddon>>? = null
+    private const val DEPS_TTL_MS = 6 * 60 * 60 * 1000L
+    private const val DEPS_RETRY_MS = 10L * 60 * 1000
 
     fun ensureExtracted(ctx: Context, addon: KodiZipAddon, onStatus: ((String) -> Unit)? = null): File = synchronized(extractLock) {
         if (!KodiZipAddons.isValidAddonId(addon.id)) throw IOException("Invalid addon id: ${addon.id}")
@@ -285,7 +329,9 @@ internal object KodiRuntime {
         // Once per add-on and process: a dependency that can't be found was otherwise looked up (downloading and
         // parsing the whole official catalog) on every details screen.
         if (depsResolved.add(addon.id.lowercase(Locale.ROOT))) {
-            resolveDependencies(ctx, addonDir, emptyList(), mutableSetOf(addon.id.lowercase(Locale.ROOT)), onStatus)
+            if (!resolveDependencies(ctx, addonDir, emptyList(), mutableSetOf(addon.id.lowercase(Locale.ROOT)), onStatus)) {
+                depsResolved.remove(addon.id.lowercase(Locale.ROOT))
+            }
         }
         return@synchronized addonDir
     }
@@ -323,19 +369,28 @@ internal object KodiRuntime {
                 return errorResult(initErr)
             }
 
-            val outFile = File.createTempFile("cosmi-kodi-", ".json", app.cacheDir)
+            // The add-on's own home and scratch space, so "~" and temporary files don't land among the app's files.
+            val home = File(runtimeRoot(app), "home/$addonId").apply { mkdirs() }
+            val tmpDir = File(app.cacheDir, "kodi-tmp/$addonId").apply { mkdirs() }
+            val outFile = File.createTempFile("cosmi-kodi-", ".json", tmpDir)
             try {
                 val pyPaths = buildPythonPath(app, addonDir)
                 val runner = File(shimDir(app), "_cosmi_runner.py")
-                val pb = ProcessBuilder(pythonBin.absolutePath, "-u", runner.absolutePath)
+                // -s: no user site-packages, where an add-on could leave code that every later run would load.
+                val pb = ProcessBuilder(pythonBin.absolutePath, "-s", "-u", runner.absolutePath)
                 pb.directory(addonDir)
                 val env = pb.environment()
+                val system = SYSTEM_ENV.mapNotNull { k -> env[k]?.let { k to it } }
+                env.clear()
+                env.putAll(system)
+                val mark = java.util.UUID.randomUUID().toString()
+                env[RUN_MARK] = mark
                 val ffmpegLib = File(app.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
                 env["LD_LIBRARY_PATH"] = "${pyBase.absolutePath}/usr/lib:$ffmpegLib"
                 env["PYTHONHOME"] = "${pyBase.absolutePath}/usr"
                 env["SSL_CERT_FILE"] = "${pyBase.absolutePath}/usr/etc/tls/cert.pem"
-                env["TMPDIR"] = app.cacheDir.absolutePath
-                env["HOME"] = app.filesDir.absolutePath
+                env["TMPDIR"] = tmpDir.absolutePath
+                env["HOME"] = home.absolutePath
                 env["PYTHONDONTWRITEBYTECODE"] = "1"
                 env["PYTHONIOENCODING"] = "utf-8"
                 env["PYTHONPATH"] = pyPaths.joinToString(File.pathSeparator)
@@ -345,59 +400,64 @@ internal object KodiRuntime {
                 env["COSMI_RUNTIME_DIR"] = runtimeRoot(app).absolutePath
                 env["COSMI_PLUGIN_URL"] = if (pluginUrl.isNullOrBlank()) "plugin://$addonId/" else pluginUrl
                 env["COSMI_RESULTS_FILE"] = outFile.absolutePath
-                if (searchQuery != null) env["COSMI_SEARCH_QUERY"] = searchQuery else env.remove("COSMI_SEARCH_QUERY")
-                if (selectIndex != null) env["COSMI_SELECT_INDEX"] = selectIndex.toString() else env.remove("COSMI_SELECT_INDEX")
+                searchQuery?.let { env["COSMI_SEARCH_QUERY"] = it }
+                selectIndex?.let { env["COSMI_SELECT_INDEX"] = it.toString() }
 
                 pb.redirectErrorStream(true)
                 val proc = pb.start()
-                val logBuf = ByteArrayOutputStream()
-                val reader = Thread({
-                    runCatching {
-                        proc.inputStream.use { input ->
-                            val buf = ByteArray(4096)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                if (logBuf.size() < 64 * 1024) logBuf.write(buf, 0, n)
+                val run = Run(proc, mark)
+                var handedOver = false
+                try {
+                    val logBuf = ByteArrayOutputStream()
+                    val reader = Thread({
+                        runCatching {
+                            proc.inputStream.use { input ->
+                                val buf = ByteArray(4096)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    if (logBuf.size() < 64 * 1024) logBuf.write(buf, 0, n)
+                                }
                             }
                         }
-                    }
-                }, "kodi-plugin-log").apply { isDaemon = true; start() }
+                    }, "kodi-plugin-log").apply { isDaemon = true; start() }
 
-                var keepAliveProxy = false
-                var jsonText: String? = null
-                val deadline = System.currentTimeMillis() + RUN_TIMEOUT_SEC * 1000L
-                while (System.currentTimeMillis() < deadline) {
-                    if (!proc.isAlive) break
-                    if (outFile.isFile && outFile.length() > 2) {
-                        val candidate = runCatching { outFile.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
-                        if (candidate.trim().endsWith("}")) {
-                            val probe = parseRunResult(candidate, "")
-                            if (probe.resolved != null && isLocalProxyUrl(probe.resolved.url)) {
-                                jsonText = candidate
-                                keepAliveProxy = true
-                                break
+                    var proxyJson: String? = null
+                    val deadline = System.currentTimeMillis() + RUN_TIMEOUT_SEC * 1000L
+                    while (System.currentTimeMillis() < deadline) {
+                        if (!proc.isAlive) break
+                        if (outFile.isFile && outFile.length() > 2) {
+                            val candidate = readResults(outFile)
+                            if (candidate.trim().endsWith("}")) {
+                                val probe = parseRunResult(candidate, "")
+                                if (probe.resolved != null && isLocalProxyUrl(probe.resolved.url)) {
+                                    proxyJson = candidate
+                                    break
+                                }
                             }
                         }
+                        try { Thread.sleep(100) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
                     }
-                    try { Thread.sleep(100) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
+                    if (proxyJson != null) {
+                        replaceActiveProxy(run)
+                        handedOver = true
+                        return parseRunResult(proxyJson, logBuf.toString(Charsets.UTF_8.name()).trim())
+                    }
+                    if (proc.isAlive) {
+                        return errorResult("Kodi add-on timed out after ${RUN_TIMEOUT_SEC}s.", logBuf.toString(Charsets.UTF_8.name()))
+                    }
+                    runCatching { reader.join(500) }
+                    val log = logBuf.toString(Charsets.UTF_8.name()).trim()
+                    if (!outFile.isFile || outFile.length() == 0L) {
+                        val msg = if (log.isEmpty()) "Add-on exited without returning any items (exit ${proc.exitValue()})."
+                        else summarizePythonError(log)
+                        return errorResult(msg, log)
+                    }
+                    return parseRunResult(readResults(outFile), log)
+                } finally {
+                    // Every way out, errors included.
+                    if (!handedOver) kill(run)
                 }
-                if (keepAliveProxy && jsonText != null) {
-                    replaceActiveProxy(proc)
-                    return parseRunResult(jsonText, logBuf.toString(Charsets.UTF_8.name()).trim())
-                }
-                if (proc.isAlive) {
-                    proc.destroyForcibly()
-                    return errorResult("Kodi add-on timed out after ${RUN_TIMEOUT_SEC}s.", logBuf.toString(Charsets.UTF_8.name()))
-                }
-                runCatching { reader.join(500) }
-                val log = logBuf.toString(Charsets.UTF_8.name()).trim()
-                if (!outFile.isFile || outFile.length() == 0L) {
-                    val msg = if (log.isEmpty()) "Add-on exited without returning any items (exit ${proc.exitValue()})."
-                    else summarizePythonError(log)
-                    return errorResult(msg, log)
-                }
-                return parseRunResult(outFile.readText(Charsets.UTF_8), log)
             } finally {
                 runCatching { outFile.delete() }
             }
@@ -406,6 +466,10 @@ internal object KodiRuntime {
             errorResult(summarizePythonError(rawMsg), rawMsg)
         }
     }
+
+    /** The results file is written by add-on code: never read more than [MAX_RESULTS_BYTES] of it. */
+    internal fun readResults(file: File): String =
+        file.inputStream().use { it.readCapped(MAX_RESULTS_BYTES).toString(Charsets.UTF_8) }
 
     /** Parses a Kodi stream URL (including pipe-separated `url|User-Agent=...&Referer=...`) into [StreamTarget]. */
     fun toStreamTarget(item: PluginItem, label: String = item.label): StreamTarget {
@@ -707,20 +771,52 @@ internal object KodiRuntime {
     }
 
     private fun extractZipToRuntime(ctx: Context, zipFile: File, addonId: String): File = synchronized(extractLock) {
+        extractAddonZip(zipFile, addonsDir(ctx), addonId)
+    }
+
+    /**
+     * Unpacks an add-on next to its directory and then swaps it in: an update leaves none of the old files, and a
+     * failed one leaves the old version as it was.
+     */
+    internal fun extractAddonZip(zipFile: File, addons: File, addonId: String): File {
         if (!KodiZipAddons.isValidAddonId(addonId)) throw IOException("Invalid addon id: $addonId")
-        val base = addonsDir(ctx).canonicalFile
-        base.mkdirs()
+        addons.mkdirs()
+        val base = addons.canonicalFile
+        val target = File(base, addonId)
+        // Leading dots: never a valid add-on id.
+        val fresh = File(base, ".new-$addonId")
+        val old = File(base, ".old-$addonId")
+        deleteTree(fresh)
+        deleteTree(old)
+        try {
+            unpack(zipFile, fresh)
+            if (!File(fresh, "addon.xml").isFile) throw IOException("This ZIP does not contain a Kodi addon.xml file")
+            val had = Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)
+            if (had) Files.move(target.toPath(), old.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            try {
+                Files.move(fresh.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: IOException) {
+                if (had) Files.move(old.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                throw e
+            }
+        } finally {
+            runCatching { deleteTree(fresh) }
+            runCatching { deleteTree(old) }
+        }
+        return target
+    }
+
+    private fun unpack(zipFile: File, targetRoot: File) {
         val prefix = findAddonPrefixInZip(zipFile)
-        val targetRoot = File(base, addonId).canonicalFile
-        if (!targetRoot.path.startsWith(base.path + File.separator)) throw IOException("Invalid addon id: $addonId")
         targetRoot.mkdirs()
         var totalOut = 0L
         var entries = 0
         val buf = ByteArray(16 * 1024)
         zipFile.inputStream().use { fis ->
             ZipInputStream(fis).use { zis ->
-                while (entries++ < 8000) {
+                while (true) {
                     val e = zis.nextEntry ?: break
+                    if (++entries > 8000) throw IOException("Uncompressed ZIP exceeds limit")
                     val name = e.name.replace('\\', '/')
                     if (name.isBlank() || name.startsWith("/") || ".." in name) continue
                     val rel = if (prefix.isNotEmpty()) {
@@ -747,7 +843,45 @@ internal object KodiRuntime {
                 }
             }
         }
-        return@synchronized targetRoot
+    }
+
+    /** Deletes without following symlinks (File.deleteRecursively does, and add-on code can plant one to our files). */
+    internal fun deleteTree(file: File) {
+        val root = file.toPath()
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(f: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.delete(f)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                Files.delete(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    /** A new ZIP for an add-on that is already unpacked replaces the unpacked code too (else the old one keeps running). */
+    fun updateExtracted(ctx: Context, zipFile: File, addonId: String) = synchronized(extractLock) {
+        if (File(addonsDir(ctx), addonId).isDirectory) {
+            extractZipToRuntime(ctx, zipFile, addonId)
+            forget(addonId)
+        }
+    }
+
+    /** Removes an add-on's unpacked code (its userdata stays). */
+    fun removeExtracted(ctx: Context, addonId: String) = synchronized(extractLock) {
+        if (KodiZipAddons.isValidAddonId(addonId)) {
+            runCatching { deleteTree(File(addonsDir(ctx), addonId)) }
+            forget(addonId)
+        }
+    }
+
+    private fun forget(addonId: String) {
+        depsResolved.clear() // another add-on may import this one
+        repoDepsCache = null
+        menuCache.keys.removeAll { it.startsWith("$addonId|") }
     }
 
     private fun findAddonPrefixInZip(zipFile: File): String {
@@ -775,36 +909,31 @@ internal object KodiRuntime {
         return best
     }
 
+    /** False when a module was missing and the official catalog couldn't be fetched (worth another try later). */
     private fun resolveDependencies(
         ctx: Context,
         addonDir: File,
         repoCatalog: List<RepoAddon>,
         visited: MutableSet<String>,
         onStatus: ((String) -> Unit)?
-    ) {
+    ): Boolean {
         val xmlFile = File(addonDir, "addon.xml")
-        if (!xmlFile.isFile) return
-        val xml = runCatching { xmlFile.readText(Charsets.UTF_8) }.getOrNull() ?: return
+        if (!xmlFile.isFile) return true
+        val xml = runCatching { xmlFile.readText(Charsets.UTF_8) }.getOrNull() ?: return true
         val deps = parseRequires(xml)
-        if (deps.isEmpty()) return
-
-        val catalogIndex = LinkedHashMap<String, RepoAddon>()
-        for (ra in repoCatalog) catalogIndex.putIfAbsent(ra.id.lowercase(Locale.ROOT), ra)
-        var officialCache: List<RepoAddon>? = null
+        var complete = true
 
         for (depId in deps) {
             val key = depId.lowercase(Locale.ROOT)
             if (key.startsWith("xbmc.") || key.startsWith("kodi.") || !KodiZipAddons.isValidAddonId(depId) || !visited.add(key)) continue
             val existing = File(addonsDir(ctx), depId)
             if (File(existing, "addon.xml").isFile) {
-                resolveDependencies(ctx, existing, repoCatalog, visited, onStatus)
+                if (!resolveDependencies(ctx, existing, repoCatalog, visited, onStatus)) complete = false
                 continue
             }
-            var found = catalogIndex[key]
-            if (found == null) {
-                if (officialCache == null) officialCache = loadOfficialKodiDeps(ctx)
-                found = officialCache.firstOrNull { it.id.equals(depId, ignoreCase = true) }
-            }
+            val official = loadOfficialKodiDeps()
+            if (official == null) complete = false
+            val found = pickDependency(depId, official, repoCatalog) { loadRepoDeps(ctx) }
             if (found != null && found.zipUrl.isNotBlank()) {
                 runCatching {
                     onStatus?.invoke("Installing dependency $depId…")
@@ -812,53 +941,79 @@ internal object KodiRuntime {
                     val tmp = File.createTempFile("cosmi-kodi-dep-", ".zip", ctx.cacheDir)
                     try {
                         tmp.writeBytes(bytes)
-                        val depDir = extractZipToRuntime(ctx, tmp, found.id)
-                        resolveDependencies(ctx, depDir, repoCatalog, visited, onStatus)
+                        val depDir = extractZipToRuntime(ctx, tmp, depId)
+                        if (!resolveDependencies(ctx, depDir, repoCatalog, visited, onStatus)) complete = false
                     } finally {
                         tmp.delete()
                     }
                 }
             }
         }
+        return complete
     }
 
-    private fun loadOfficialKodiDeps(ctx: Context): List<RepoAddon> {
-        officialDepsCache?.let { (at, list) -> if (System.currentTimeMillis() - at < OFFICIAL_DEPS_TTL_MS) return list }
+    /**
+     * Where a missing module comes from. Modules are shared by every add-on, so the official catalog always wins and a
+     * third-party repository only supplies what that catalog lacks; unknown ([official] null) means nothing.
+     */
+    internal fun pickDependency(
+        id: String,
+        official: List<RepoAddon>?,
+        repoCatalog: List<RepoAddon>,
+        others: () -> List<RepoAddon>
+    ): RepoAddon? {
+        if (official == null) return null
+        fun List<RepoAddon>.named() = firstOrNull { it.id.equals(id, ignoreCase = true) }
+        return official.named() ?: repoCatalog.named() ?: others().named()
+    }
+
+    /** Fetched, not read from the marketplace's cache file: add-on code could have rewritten that. */
+    private fun loadOfficialKodiDeps(): List<RepoAddon>? {
+        officialDepsCache?.let { (at, list) ->
+            if (System.currentTimeMillis() - at < (if (list == null) DEPS_RETRY_MS else DEPS_TTL_MS)) return list
+        }
+        val list = runCatching { parseAddonsXml(fetchXmlMaybeGzip(AddonMarketplace.KODI_REPO_URL), AddonMarketplace.KODI_MIRROR_BASE) }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
+        officialDepsCache = System.currentTimeMillis() to list
+        return list
+    }
+
+    private fun loadRepoDeps(ctx: Context): List<RepoAddon> {
+        repoDepsCache?.let { (at, list) -> if (System.currentTimeMillis() - at < DEPS_TTL_MS) return list }
         val out = ArrayList<RepoAddon>()
         for (kz in KodiZipAddons.loadInstalled(ctx)) {
             if (kz.enabled && kz.isRepository) {
                 runCatching { out += fetchRepoAddons(kz) }
             }
         }
-        val cache = File(ctx.cacheDir, "marketplace/kodi.xml")
-        runCatching {
-            val xml = if (cache.isFile) cache.readText(Charsets.UTF_8) else fetchXmlMaybeGzip(AddonMarketplace.KODI_REPO_URL)
-            out += parseAddonsXml(xml, AddonMarketplace.KODI_MIRROR_BASE)
-        }
-        officialDepsCache = System.currentTimeMillis() to out
+        repoDepsCache = System.currentTimeMillis() to out
         return out
     }
 
-    private fun buildPythonPath(ctx: Context, addonDir: File): List<String> {
+    private fun buildPythonPath(ctx: Context, addonDir: File): List<String> =
+        listOf(shimDir(ctx).absolutePath, addonDir.absolutePath) + modulePaths(addonsDir(ctx), addonDir)
+
+    /** Library folders of the modules [addonDir] declares, directly or through them (not of every installed one). */
+    internal fun modulePaths(addons: File, addonDir: File): List<String> {
         val paths = LinkedHashSet<String>()
-        paths += shimDir(ctx).absolutePath
-        paths += addonDir.absolutePath
-        val root = addonsDir(ctx)
-        root.listFiles()?.forEach { dir ->
-            if (!dir.isDirectory) return@forEach
-            val xmlFile = File(dir, "addon.xml")
-            if (!xmlFile.isFile) return@forEach
-            runCatching {
-                val xml = xmlFile.readText(Charsets.UTF_8)
-                for (em in EXT_TAG_RE.findAll(xml)) {
-                    val attrs = parseAttrs(em.groupValues[1])
-                    if (attrs["point"].equals("xbmc.python.module", ignoreCase = true)) {
-                        val lib = clean(attrs["library"])
-                        val dirCanon = dir.canonicalFile
-                        val libPath = (if (lib.isEmpty()) File(dirCanon, "lib") else File(dirCanon, lib)).canonicalFile
-                        if ((libPath == dirCanon || libPath.path.startsWith(dirCanon.path + File.separator)) && libPath.isDirectory) {
-                            paths += libPath.absolutePath
-                        }
+        val seen = HashSet<String>()
+        val todo = ArrayDeque<File>().apply { add(addonDir) }
+        while (todo.isNotEmpty()) {
+            val dir = todo.removeFirst()
+            val xml = runCatching { File(dir, "addon.xml").readText(Charsets.UTF_8) }.getOrNull() ?: continue
+            for (dep in parseRequires(xml)) {
+                if (KodiZipAddons.isValidAddonId(dep) && seen.add(dep)) todo.add(File(addons, dep))
+            }
+            if (dir == addonDir) continue
+            for (em in EXT_TAG_RE.findAll(xml)) {
+                val attrs = parseAttrs(em.groupValues[1])
+                if (!attrs["point"].equals("xbmc.python.module", ignoreCase = true)) continue
+                runCatching {
+                    val lib = clean(attrs["library"])
+                    val dirCanon = dir.canonicalFile
+                    val libPath = (if (lib.isEmpty()) File(dirCanon, "lib") else File(dirCanon, lib)).canonicalFile
+                    if ((libPath == dirCanon || libPath.path.startsWith(dirCanon.path + File.separator)) && libPath.isDirectory) {
+                        paths += libPath.absolutePath
                     }
                 }
             }
@@ -1352,23 +1507,32 @@ internal object KodiRuntime {
     // ---------- Embedded Python 3 Kodi API Shim ----------
 
     @Synchronized
-    private fun ensureShim(ctx: Context) {
-        val dir = shimDir(ctx)
-        val stamp = File(dir, ".shim-version")
-        if (stamp.isFile && runCatching { stamp.readText(Charsets.UTF_8).trim() }.getOrNull() == SHIM_VERSION.toString()) {
-            return
-        }
+    private fun ensureShim(ctx: Context) = writeShim(shimDir(ctx))
+
+    /**
+     * Checked before every run: add-on code can write here, and whatever it leaves (an edited xbmc.py, a
+     * sitecustomize.py, cached bytecode) would load into every other add-on.
+     */
+    internal fun writeShim(dir: File) {
+        val files = mapOf(
+            "_cosmi_state.py" to PY_STATE, "xbmc.py" to PY_XBMC, "xbmcgui.py" to PY_XBMCGUI,
+            "xbmcplugin.py" to PY_XBMCPLUGIN, "xbmcaddon.py" to PY_XBMCADDON, "xbmcvfs.py" to PY_XBMCVFS,
+            "imp.py" to PY_IMP_COMPAT, "cgi.py" to PY_CGI_COMPAT, "_cosmi_runner.py" to PY_RUNNER
+        )
+        if (Files.isSymbolicLink(dir.toPath())) Files.delete(dir.toPath())
         dir.mkdirs()
-        File(dir, "_cosmi_state.py").writeText(PY_STATE, Charsets.UTF_8)
-        File(dir, "xbmc.py").writeText(PY_XBMC, Charsets.UTF_8)
-        File(dir, "xbmcgui.py").writeText(PY_XBMCGUI, Charsets.UTF_8)
-        File(dir, "xbmcplugin.py").writeText(PY_XBMCPLUGIN, Charsets.UTF_8)
-        File(dir, "xbmcaddon.py").writeText(PY_XBMCADDON, Charsets.UTF_8)
-        File(dir, "xbmcvfs.py").writeText(PY_XBMCVFS, Charsets.UTF_8)
-        File(dir, "imp.py").writeText(PY_IMP_COMPAT, Charsets.UTF_8)
-        File(dir, "cgi.py").writeText(PY_CGI_COMPAT, Charsets.UTF_8)
-        File(dir, "_cosmi_runner.py").writeText(PY_RUNNER, Charsets.UTF_8)
-        stamp.writeText(SHIM_VERSION.toString(), Charsets.UTF_8)
+        for (other in dir.listFiles().orEmpty()) if (other.name !in files) deleteTree(other)
+        for ((name, text) in files) {
+            val file = File(dir, name)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val path = file.toPath()
+            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && file.readBytes().contentEquals(bytes)) continue
+            deleteTree(file)
+            // Renamed into place: a run going on never reads half a file.
+            val tmp = File(dir, ".$name")
+            tmp.writeBytes(bytes)
+            Files.move(tmp.toPath(), path, StandardCopyOption.ATOMIC_MOVE)
+        }
     }
 
     private const val PY_STATE = """

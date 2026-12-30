@@ -3,7 +3,13 @@ package app.cosmistream.android
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class KodiRuntimeTest {
 
@@ -81,5 +87,104 @@ class KodiRuntimeTest {
         val log = """CANNOT LINK EXECUTABLE "/data/app/.../lib/arm64/libpython.so": couldn't map "/data/user/0/app.cosmistream.android/no_backup/youtubedl-android/packages/python/usr/lib/libandroid-support.so" segment 2: Permission denied"""
         val msg = KodiRuntime.summarizePythonError(log)
         assertTrue("Expected GrapheneOS guidance in: $msg", "GrapheneOS" in msg && "Dynamic code loading via storage" in msg)
+    }
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun zip(vararg files: Pair<String, String>): File {
+        val f = tmp.newFile()
+        ZipOutputStream(f.outputStream()).use { z ->
+            for ((name, text) in files) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(text.toByteArray())
+            }
+        }
+        return f
+    }
+
+    @Test
+    fun updateReplacesTheAddonAndAFailedOneKeepsIt() {
+        val addons = tmp.newFolder()
+        val dir = KodiRuntime.extractAddonZip(zip("x/addon.xml" to "<addon/>", "x/old.py" to "1"), addons, "plugin.video.x")
+        KodiRuntime.extractAddonZip(zip("x/addon.xml" to "<addon/>", "x/new.py" to "2"), addons, "plugin.video.x")
+        assertEquals(listOf("addon.xml", "new.py"), dir.list()!!.sorted())
+        assertTrue(runCatching { KodiRuntime.extractAddonZip(zip("x/other.py" to "3"), addons, "plugin.video.x") }.isFailure)
+        assertEquals(listOf("addon.xml", "new.py"), dir.list()!!.sorted())
+        assertEquals(listOf("plugin.video.x"), addons.list()!!.toList())
+    }
+
+    @Test
+    fun deletingAnAddonDoesNotFollowItsLinks() {
+        val outside = tmp.newFolder()
+        File(outside, "keep").writeText("data")
+        val addon = tmp.newFolder()
+        Files.createSymbolicLink(File(addon, "link").toPath(), outside.toPath())
+        KodiRuntime.deleteTree(addon)
+        assertFalse(addon.exists())
+        assertTrue(File(outside, "keep").isFile)
+    }
+
+    @Test
+    fun shimIsRestoredBeforeEveryRun() {
+        val dir = File(tmp.newFolder(), "shim")
+        KodiRuntime.writeShim(dir)
+        val original = File(dir, "xbmc.py").readText()
+        File(dir, "xbmc.py").writeText("import os")
+        File(dir, "sitecustomize.py").writeText("evil")
+        File(dir, "__pycache__").mkdirs()
+        File(dir, "__pycache__/xbmc.cpython-311.pyc").writeText("evil")
+        KodiRuntime.writeShim(dir)
+        assertEquals(original, File(dir, "xbmc.py").readText())
+        assertFalse(File(dir, "sitecustomize.py").exists() || File(dir, "__pycache__").exists())
+    }
+
+    @Test
+    fun onlyDeclaredModulesGoOnThePath() {
+        val addons = tmp.newFolder()
+        fun addon(id: String, vararg imports: String, module: Boolean = true): File {
+            val dir = File(addons, id).apply { File(this, "lib").mkdirs() }
+            File(dir, "addon.xml").writeText("<addon id=\"$id\"><requires>" +
+                imports.joinToString("") { "<import addon=\"$it\"/>" } + "</requires>" +
+                (if (module) "<extension point=\"xbmc.python.module\" library=\"lib\" />" else "") + "</addon>")
+            return dir
+        }
+        addon("script.module.a", "script.module.b")
+        addon("script.module.b", "script.module.a")
+        addon("script.module.unrelated")
+        val plugin = addon("plugin.video.p", "xbmc.python", "script.module.a", module = false)
+        assertEquals(listOf("script.module.a", "script.module.b"),
+            KodiRuntime.modulePaths(addons, plugin).map { File(it).parentFile!!.name })
+    }
+
+    @Test
+    fun officialCatalogWinsForModules() {
+        fun mod(url: String) = KodiRuntime.RepoAddon("script.module.requests", "r", "1", "", "", "", url,
+            emptyList(), emptyList(), false)
+        val official = listOf(mod("official"))
+        val third = listOf(mod("third"))
+        assertEquals("official", KodiRuntime.pickDependency("script.module.requests", official, third) { third }!!.zipUrl)
+        assertEquals("third", KodiRuntime.pickDependency("script.module.requests", emptyList(), third) { emptyList() }!!.zipUrl)
+        // Catalog unreachable: whether it has the module is unknown, so no third party gets to supply it.
+        assertTrue(KodiRuntime.pickDependency("script.module.requests", null, third) { third } == null)
+    }
+
+    @Test
+    fun resultsAreBoundedAndRunProcessesAreFound() {
+        val big = tmp.newFile()
+        big.writeBytes(ByteArray(8 * 1024 * 1024 + 1))
+        assertTrue(runCatching { KodiRuntime.readResults(big) }.isFailure)
+
+        val proc = tmp.newFolder()
+        fun process(pid: Int, parent: Int, env: String) {
+            val d = File(proc, "$pid").apply { mkdirs() }
+            File(d, "stat").writeText("$pid (py (x)) S $parent 1 1")
+            File(d, "environ").writeText(env)
+        }
+        process(10, 1, "A=1\u0000COSMI_RUN=abc\u0000") // the add-on
+        process(11, 10, "") // child started with an empty environment
+        process(12, 1, "COSMI_RUN=abc\u0000") // orphan
+        process(13, 1, "COSMI_RUN=abcd\u0000") // another run
+        process(14, 1, "COSMI_RUN=abc\u0000") // ourselves
+        assertEquals(listOf(10, 11, 12), KodiRuntime.runProcesses(proc, "abc", 14).sorted())
     }
 }

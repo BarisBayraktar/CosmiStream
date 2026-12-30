@@ -40,6 +40,8 @@ internal object Trackers {
     private const val PUSH_RETRY_DELAY_MS = 5L * 60 * 1000
     private const val RYOT_LOOKUPS_PER_SYNC = 60
     private const val TMDB_CACHE_MAX = 3000
+    /** Simkl sends a whole account in one answer. */
+    private const val MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
     const val SIMKL_API = "https://api.simkl.com"
     const val SIMKL_APPS_URL = "https://simkl.com/settings/developer/new/"
@@ -61,7 +63,12 @@ internal object Trackers {
     private data class WatcharrEntry(val id: Long, val status: String)
     private val watcharrEntries = LinkedHashMap<String, WatcharrEntry>()
     private var tmdbMem: LinkedHashMap<String, Long>? = null
-    private val retryScheduled = AtomicBoolean(false)
+    /** The account a task works for, taken when it is queued: a profile switch must not redirect it. */
+    private class Pin(val suffix: String, val gen: Long)
+    private val pinned = ThreadLocal<Pin>()
+    private val accountGen = AtomicLong(0)
+    /** Account suffixes with a retry waiting. */
+    private val retryScheduled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val flushing = AtomicBoolean(false)
     private val opSeq = AtomicLong(System.currentTimeMillis())
 
@@ -70,8 +77,43 @@ internal object Trackers {
 
     /** The active profile's tracker connections (per profile; see ProfileData.accountSuffix). */
     fun prefs(ctx: Context): SharedPreferences =
-        SecretPrefs.open(ctx, PREFS + ProfileData.accountSuffix(ctx),
+        SecretPrefs.open(ctx, PREFS + suffix(ctx),
             setOf(KEY_WATCHED, KEY_HISTORY, KEY_LB_CACHE, KEY_TMDB_CACHE, KEY_RYOT_CACHE))
+
+    private fun suffix(ctx: Context): String = pinned.get()?.suffix ?: ProfileData.accountSuffix(ctx)
+
+    private fun pin(ctx: Context): Pin {
+        pinned.get()?.let { return it }
+        val gen = accountGen.get() // before the suffix: a switch in between leaves the pin stale, not wrong
+        return Pin(ProfileData.accountSuffix(ctx), gen)
+    }
+
+    /** Queues [task] on the worker for the account that is active now. */
+    private fun post(ctx: Context, task: () -> Unit) {
+        val pin = pin(ctx)
+        executor.execute {
+            pinned.set(pin)
+            try {
+                task()
+            } finally {
+                pinned.remove()
+            }
+        }
+    }
+
+    private fun onActiveAccount(): Boolean = pinned.get()?.let { it.gen == accountGen.get() } != false
+
+    /** Another profile's account is now active (ProfileData). */
+    fun accountsChanged() {
+        accountGen.incrementAndGet()
+        synchronized(lock) {
+            watchedCache = null
+            historyCache = null
+        }
+    }
+
+    /** Key of the per-server id maps: another profile may use another server. */
+    private fun idKey(imdb: String): String = "${pinned.get()?.suffix.orEmpty()}|$imdb"
     fun get(ctx: Context, key: String): String = prefs(ctx).getString(key, "").orEmpty().trim()
 
     fun simklConnected(ctx: Context): Boolean = get(ctx, "simkl.accessToken").isNotEmpty() && get(ctx, "simkl.clientId").isNotEmpty()
@@ -102,14 +144,21 @@ internal object Trackers {
     fun lastSync(ctx: Context): Long = prefs(ctx).getLong(KEY_LAST_SYNC, 0L)
 
     fun watchedKeys(ctx: Context): Set<String> {
-        watchedCache?.let { return it }
-        val parsed = prefs(ctx).getStringSet(KEY_WATCHED, null).orEmpty().toSet()
-        watchedCache = parsed
-        return parsed
+        // Without the lock for the usual read: every poster card asks.
+        if (pinned.get() == null) watchedCache?.let { return it }
+        return synchronized(lock) {
+            val active = onActiveAccount()
+            watchedCache?.takeIf { active }
+                ?: prefs(ctx).getStringSet(KEY_WATCHED, null).orEmpty().toSet().also { if (active) watchedCache = it }
+        }
     }
 
-    fun history(ctx: Context): List<TraktHistoryItem> {
-        historyCache?.let { return it }
+    fun history(ctx: Context): List<TraktHistoryItem> = synchronized(lock) {
+        val active = onActiveAccount()
+        historyCache?.takeIf { active } ?: readHistory(ctx).also { if (active) historyCache = it }
+    }
+
+    private fun readHistory(ctx: Context): List<TraktHistoryItem> {
         val raw = prefs(ctx).getString(KEY_HISTORY, null)
         val out = ArrayList<TraktHistoryItem>()
         raw?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { arr ->
@@ -127,8 +176,23 @@ internal object Trackers {
                 )
             }
         }
-        historyCache = out
         return out
+    }
+
+    /** Stores the pulled marks (and shows them, when this is still the active account). */
+    private fun saveSynced(app: Context, watched: Set<String>, history: List<TraktHistoryItem>, synced: Boolean) = synchronized(lock) {
+        if (onActiveAccount()) {
+            watchedCache = watched
+            historyCache = history
+        }
+        val arr = JSONArray()
+        for (h in history) {
+            arr.put(JSONObject().put("imdb", h.imdb).put("type", h.type).put("title", h.title)
+                .put("year", h.year).put("at", h.lastWatchedAt).put("eps", h.watchedEpisodes))
+        }
+        val ed = prefs(app).edit().putStringSet(KEY_WATCHED, watched).putString(KEY_HISTORY, arr.toString())
+        if (synced) ed.putLong(KEY_LAST_SYNC, System.currentTimeMillis())
+        ed.apply()
     }
 
     fun isWatched(ctx: Context, ref: MediaRef): Boolean {
@@ -157,7 +221,7 @@ internal object Trackers {
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { s -> s.readBytes().let { b -> String(b.copyOf(minOf(b.size, 8 * 1024 * 1024)), Charsets.UTF_8) } }.orEmpty()
+            val text = stream?.use { String(it.readCapped(MAX_RESPONSE_BYTES, truncate = code !in 200..299), Charsets.UTF_8) }.orEmpty()
             return RawResp(code, text)
         } finally {
             conn.disconnect()
@@ -188,7 +252,7 @@ internal object Trackers {
     fun checkSimklPin(ctx: Context, clientId: String, userCode: String, onDone: (Boolean, String?) -> Unit) {
         val app = ctx.applicationContext
         val cid = clientId.trim()
-        executor.execute {
+        post(app) {
             try {
                 val r = req("GET", "$SIMKL_API/oauth/pin/${enc(userCode)}?client_id=${enc(cid)}", mapOf("simkl-api-key" to cid))
                 if (r.code !in 200..299) throw IOException("Simkl returned HTTP ${r.code}")
@@ -205,7 +269,7 @@ internal object Trackers {
                             .putString("simkl.user", user).apply()
                         credentialsChanged(app, "simkl")
                         main.post { onDone(true, null) }
-                        return@execute
+                        return@post
                     }
                 }
                 main.post { onDone(false, null) }
@@ -218,7 +282,7 @@ internal object Trackers {
     fun saveSimklToken(ctx: Context, clientId: String, token: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
         val cid = clientId.trim(); val tok = token.trim()
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 if (cid.isEmpty() || tok.isEmpty()) throw IOException("Client ID and Access Token are required")
                 val r = req("POST", "$SIMKL_API/users/settings",
@@ -240,7 +304,7 @@ internal object Trackers {
     fun connectMdblist(ctx: Context, apiKey: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
         val key = apiKey.trim()
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 if (key.isEmpty()) throw IOException("API key is required")
                 val r = req("GET", "$MDBLIST_API/user?apikey=${enc(key)}")
@@ -261,7 +325,7 @@ internal object Trackers {
 
     fun connectLetterboxd(ctx: Context, rawUser: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 val user = TrackersCore.cleanLetterboxdUsername(rawUser) ?: throw IOException("Enter a valid Letterboxd username")
                 val r = req("GET", "https://letterboxd.com/${enc(user)}/rss/", mapOf("Accept" to "application/rss+xml, application/xml, text/xml"))
@@ -277,7 +341,7 @@ internal object Trackers {
 
     fun connectMediaTracker(ctx: Context, rawUrl: String, token: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 val base = TrackersCore.normalizeUrl(rawUrl) ?: throw IOException("Enter a valid server URL")
                 val tok = token.trim()
@@ -301,7 +365,7 @@ internal object Trackers {
 
     fun connectRyot(ctx: Context, rawWebhook: String, rawServer: String, token: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 val wh = if (rawWebhook.isBlank()) "" else (TrackersCore.normalizeUrl(rawWebhook) ?: throw IOException("Invalid Sink Webhook URL"))
                 val srv = if (rawServer.isBlank()) "" else (TrackersCore.normalizeUrl(rawServer) ?: throw IOException("Invalid Server URL"))
@@ -340,7 +404,7 @@ internal object Trackers {
 
     fun connectWatcharr(ctx: Context, rawUrl: String, user: String, pass: String, token: String, onDone: (String?) -> Unit) {
         val app = ctx.applicationContext
-        executor.execute {
+        post(app) {
             val err = runCatching {
                 val base = TrackersCore.normalizeUrl(rawUrl) ?: throw IOException("Enter a valid Watcharr URL")
                 val finalTok: String
@@ -395,8 +459,10 @@ internal object Trackers {
 
     fun syncAll(ctx: Context, onDone: (SyncOutcome) -> Unit) {
         val app = ctx.applicationContext
-        if (!anyConnected(app)) { main.post { onDone(SyncOutcome(TrackerSyncData.EMPTY, emptyList(), null)) }; return }
-        executor.execute {
+        val nothing = SyncOutcome(TrackerSyncData.EMPTY, emptyList(), null)
+        if (!anyConnected(app)) { main.post { onDone(nothing) }; return }
+        val gen = pin(app).gen
+        post(app) {
             // Replay queued writes first so the pull doesn't bring back something the user already changed here.
             flushPushQueue(app)
             val watched = LinkedHashSet<String>()
@@ -404,20 +470,12 @@ internal object Trackers {
             val watchlist = LinkedHashSet<String>()
             val synced = ArrayList<String>()
             val issues = ArrayList<String>()
+            var partial = false // some of a tracker's marks couldn't be fetched this time
 
             fun absorb(d: TrackerSyncData) {
                 watched += d.watchedKeys
                 watchlist += d.watchlistIds
-                for (h in d.history) {
-                    val prev = historyMap[h.imdb]
-                    historyMap[h.imdb] = if (prev == null) h else TraktHistoryItem(
-                        h.imdb, if (prev.type == "series" || h.type == "series") "series" else "movie",
-                        if (prev.title != prev.imdb) prev.title else h.title,
-                        if (prev.year > 0) prev.year else h.year,
-                        maxOf(prev.lastWatchedAt, h.lastWatchedAt),
-                        maxOf(prev.watchedEpisodes, h.watchedEpisodes)
-                    )
-                }
+                for (h in d.history) historyMap[h.imdb] = TrackersCore.mergeHistory(historyMap[h.imdb], h)
             }
 
             if (simklConnected(app)) {
@@ -427,7 +485,7 @@ internal object Trackers {
                     if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
                     absorb(TrackersCore.parseSimklAllItems(JSONObject(r.body)))
                     synced += "Simkl"
-                }.onFailure { issues += "Simkl (${it.message})" }
+                }.onFailure { issues += "Simkl (${it.message})"; partial = true }
             }
             if (mdblistConnected(app)) {
                 runCatching {
@@ -439,6 +497,7 @@ internal object Trackers {
                         val arr = if (trimmed.startsWith("[")) runCatching { JSONArray(trimmed) }.getOrNull() else null
                         absorb(TrackersCore.parseMdblistWatched(obj, arr))
                     } else if (r.code == 401 || r.code == 403) throw IOException("HTTP ${r.code}")
+                    else partial = true
                     val wl = req("GET", "$MDBLIST_API/watchlist/items?apikey=${enc(key)}")
                     if (wl.code in 200..299) {
                         val root = runCatching { JSONObject(wl.body) }.getOrNull()
@@ -448,7 +507,7 @@ internal object Trackers {
                         }
                     }
                     synced += "MDBList"
-                }.onFailure { issues += "MDBList (${it.message})" }
+                }.onFailure { issues += "MDBList (${it.message})"; partial = true }
             }
             if (mediaTrackerConnected(app)) {
                 runCatching {
@@ -457,17 +516,17 @@ internal object Trackers {
                         val r = req("GET", "$base/api/items?mediaType=$mt&token=${enc(tok)}")
                         if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
                         val (data, ids) = TrackersCore.parseMediaTrackerItems(JSONArray(r.body), isSeries)
-                        synchronized(lock) { mediaTrackerIds.putAll(ids) }
+                        synchronized(lock) { for ((k, v) in ids) mediaTrackerIds[idKey(k)] = v }
                         absorb(data)
                     }
                     synced += "MediaTracker"
-                }.onFailure { issues += "MediaTracker (${it.message})" }
+                }.onFailure { issues += "MediaTracker (${it.message})"; partial = true }
             }
             if (ryotConnected(app) && get(app, "ryot.url").isNotEmpty() && get(app, "ryot.token").isNotEmpty()) {
                 runCatching {
                     absorb(syncRyot(app))
                     synced += "Ryot"
-                }.onFailure { issues += "Ryot (${it.message})" }
+                }.onFailure { issues += "Ryot (${it.message})"; partial = true }
             }
             if (watcharrConnected(app)) {
                 runCatching {
@@ -478,7 +537,7 @@ internal object Trackers {
                     rememberWatcharr(list)
                     absorb(TrackersCore.parseWatcharrList(list))
                     synced += "Watcharr"
-                }.onFailure { issues += "Watcharr (${it.message})" }
+                }.onFailure { issues += "Watcharr (${it.message})"; partial = true }
             }
             if (letterboxdConnected(app)) {
                 runCatching {
@@ -493,7 +552,9 @@ internal object Trackers {
                         var imdb = lbCache.optString(ck).takeIf { it.isNotEmpty() }
                         if (imdb == null && lookups < 35) {
                             lookups++
-                            val hits = runCatching { Cinemeta.search("movie", e.title, "CosmiStream/${BuildConfig.VERSION_NAME}") }.getOrNull().orEmpty()
+                            val found = runCatching { Cinemeta.search("movie", e.title, "CosmiStream/${BuildConfig.VERSION_NAME}") }.getOrNull()
+                            if (found == null) { partial = true; continue } // don't remember "unknown" while offline
+                            val hits = found
                             val best = hits.firstOrNull {
                                 val hy = TrackersCore.parseYear(it.releaseInfo)
                                 it.name.equals(e.title, true) && (e.year == 0 || hy == 0 || kotlin.math.abs(hy - e.year) <= 1)
@@ -511,7 +572,7 @@ internal object Trackers {
                     }
                     prefs(app).edit().putString(KEY_LB_CACHE, lbCache.toString()).apply()
                     synced += "Letterboxd"
-                }.onFailure { issues += "Letterboxd (${it.message})" }
+                }.onFailure { issues += "Letterboxd (${it.message})"; partial = true }
             }
 
             // A pull that worked proves those credentials; other rejected writes still need a reconnect.
@@ -519,33 +580,28 @@ internal object Trackers {
             for (name in needsReconnect(app)) issues += "reconnect $name (credentials rejected)"
             val pending = pendingPushes(app)
             if (pending > 0) issues += "$pending tracker change${if (pending == 1) "" else "s"} waiting to retry"
-            val histList = historyMap.values.sortedByDescending { it.lastWatchedAt }
-            val outcome = SyncOutcome(TrackerSyncData(watched, histList, watchlist), synced,
+            var keys: Set<String> = watched
+            var histList = historyMap.values.toList()
+            // A tracker that didn't answer keeps what it told us before.
+            if (partial && synced.isNotEmpty()) {
+                keys = watched + watchedKeys(app)
+                histList = TrackersCore.mergeHistories(histList, history(app))
+            }
+            histList = histList.sortedByDescending { it.lastWatchedAt }
+            val outcome = SyncOutcome(TrackerSyncData(keys, histList, watchlist), synced,
                 if (issues.isEmpty()) null else "Sync issues: ${issues.joinToString(", ")}")
             synchronized(lock) {
-                if (synced.isNotEmpty() || !anyConnected(app)) {
-                    watchedCache = watched.toSet()
-                    historyCache = histList
-                    val arr = JSONArray()
-                    for (h in histList) {
-                        arr.put(JSONObject().put("imdb", h.imdb).put("type", h.type).put("title", h.title)
-                            .put("year", h.year).put("at", h.lastWatchedAt).put("eps", h.watchedEpisodes))
-                    }
-                    prefs(app).edit()
-                        .putStringSet(KEY_WATCHED, watched.toSet())
-                        .putString(KEY_HISTORY, arr.toString())
-                        .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
-                        .apply()
-                }
+                if (accountGen.get() == gen && (synced.isNotEmpty() || !anyConnected(app))) saveSynced(app, keys, histList, true)
             }
-            main.post { onDone(outcome) }
+            // Always called (the caller waits for it); empty when the account changed meanwhile.
+            main.post { onDone(if (accountGen.get() == gen) outcome else nothing) }
         }
     }
 
     fun scrobbleAll(ctx: Context, action: String, ref: MediaRef, progress: Double) {
         val app = ctx.applicationContext
         if (!anyConnected(app)) return
-        executor.execute {
+        post(app) {
             val finished = action == "stop" && progress >= 80.0 && (ref.isEpisode || ref.type == "movie")
             if (simklConnected(app)) simklScrobble(app, action, ref, progress, finished)
             if (finished) {
@@ -561,7 +617,12 @@ internal object Trackers {
     fun setWatchedAll(ctx: Context, refs: List<MediaRef>, watched: Boolean) {
         val app = ctx.applicationContext
         if (refs.isEmpty() || !anyConnected(app)) return
-        executor.execute {
+        post(app) {
+            // Also out of the pulled marks, which a failing tracker would otherwise keep alive.
+            if (!watched) {
+                val gone = refs.map { it.stremioId }.toSet()
+                saveSynced(app, watchedKeys(app) - gone, history(app).filterNot { it.imdb in gone }, false)
+            }
             val nowIso = if (watched) TraktPayloads.isoNow(System.currentTimeMillis()) else null
             val body = TraktPayloads.history(refs, nowIso)
             if (simklConnected(app)) {
@@ -584,7 +645,7 @@ internal object Trackers {
     fun setWatchlistedAll(ctx: Context, imdb: String, type: String, add: Boolean, hasLocalHistory: Boolean = false) {
         val app = ctx.applicationContext
         if (!MediaRef.isImdb(imdb) || !anyConnected(app)) return
-        executor.execute {
+        post(app) {
             // Simkl has no separate "remove from watchlist": /sync/history/remove drops the title from every list AND
             // deletes all its watch history. Only send it for titles nobody has watched (locally or per the synced
             // tracker history); otherwise leave the Simkl entry alone so the user's history survives.
@@ -811,7 +872,7 @@ internal object Trackers {
     }
 
     private fun mediaTrackerResolveId(app: Context, imdb: String, series: Boolean): Long? {
-        synchronized(lock) { mediaTrackerIds[imdb] }?.let { return it }
+        synchronized(lock) { mediaTrackerIds[idKey(imdb)] }?.let { return it }
         val meta = cinemetaIds(app, imdb, series) ?: return null
         if (meta.name.isBlank()) return null
         val r = push(app, "mediatracker", "GET", "/api/search?q=${enc(meta.name)}&mediaType=${if (series) "tv" else "movie"}", null)
@@ -822,7 +883,7 @@ internal object Trackers {
             if (id < 0) continue
             val tmdb = item.optLong("tmdbId", -1L)
             if (item.optString("imdbId") == imdb || (meta.tmdb > 0 && tmdb == meta.tmdb)) {
-                synchronized(lock) { mediaTrackerIds[imdb] = id }
+                synchronized(lock) { mediaTrackerIds[idKey(imdb)] = id }
                 return id
             }
         }
@@ -837,25 +898,32 @@ internal object Trackers {
             val id = o.optLong("id", -1L)
             if (id < 0) continue
             val imdb = TrackersCore.extractImdb(o.optJSONObject("content")) ?: TrackersCore.extractImdb(o) ?: continue
-            fresh[imdb] = WatcharrEntry(id, o.optString("status").uppercase())
+            fresh[idKey(imdb)] = WatcharrEntry(id, o.optString("status").uppercase())
         }
         synchronized(lock) {
-            watcharrEntries.clear()
+            watcharrEntries.keys.removeAll { it.startsWith(idKey("")) }
             watcharrEntries.putAll(fresh)
         }
     }
 
     private fun watcharrEntry(app: Context, imdb: String): WatcharrEntry? {
-        synchronized(lock) { watcharrEntries[imdb] }?.let { return it }
+        synchronized(lock) { watcharrEntries[idKey(imdb)] }?.let { return it }
         val r = push(app, "watcharr", "GET", "/api/watched", null)
         runCatching { JSONArray(r.body) }.getOrNull()?.let { rememberWatcharr(it) }
-        return synchronized(lock) { watcharrEntries[imdb] }
+        return synchronized(lock) { watcharrEntries[idKey(imdb)] }
     }
 
     /** POST /api/watched {contentType, tmdbId, status}: Watcharr keys content by TMDB id, resolved via Cinemeta. */
     private fun watcharrCreate(app: Context, imdb: String, series: Boolean, status: String): WatcharrEntry? {
-        var tmdb = tmdbFor(app, imdb, series)
+        var offline: IOException? = null
+        var tmdb = synchronized(lock) { tmdbCache(app)[(if (series) "tv:" else "movie:") + imdb] } ?: try {
+            cinemetaIds(app, imdb, series)?.tmdb ?: 0L
+        } catch (e: IOException) {
+            offline = e
+            0L
+        }
         if (tmdb <= 0) tmdb = watcharrSearchTmdb(app, imdb, series)
+        if (tmdb <= 0) offline?.let { throw it } // keep the write queued
         if (tmdb <= 0) throw PushException("Watcharr: no TMDB id for $imdb", 404, false)
         val body = JSONObject().put("contentType", if (series) "tv" else "movie").put("tmdbId", tmdb)
             .put("contentId", tmdb) // pre-"tmdbId" Watcharr releases
@@ -864,7 +932,7 @@ internal object Trackers {
         val id = runCatching { JSONObject(r.body).optLong("id", -1L) }.getOrDefault(-1L)
         if (id < 0) return null
         val e = WatcharrEntry(id, status)
-        synchronized(lock) { watcharrEntries[imdb] = e }
+        synchronized(lock) { watcharrEntries[idKey(imdb)] = e }
         return e
     }
 
@@ -895,7 +963,7 @@ internal object Trackers {
         }
         if (status == e.status || status == "PLANNED") return
         push(app, "watcharr", "PUT", "/api/watched/${e.id}", JSONObject().put("status", status))
-        synchronized(lock) { watcharrEntries[imdb] = WatcharrEntry(e.id, status) }
+        synchronized(lock) { watcharrEntries[idKey(imdb)] = WatcharrEntry(e.id, status) }
     }
 
     /** POST /api/watched/episode; creates the show as WATCHING first when it isn't on the list. */
@@ -911,7 +979,7 @@ internal object Trackers {
         val e = watcharrEntry(app, imdb) ?: return
         if (e.status != "PLANNED") return
         push(app, "watcharr", "DELETE", "/api/watched/${e.id}", null)
-        synchronized(lock) { watcharrEntries.remove(imdb) }
+        synchronized(lock) { watcharrEntries.remove(idKey(imdb)) }
     }
 
     // endregion
@@ -1091,17 +1159,26 @@ internal object Trackers {
     }
 
     private fun scheduleRetry(app: Context) {
-        if (!retryScheduled.compareAndSet(false, true)) return
+        val pin = pin(app)
+        if (!retryScheduled.add(pin.suffix)) return
         main.postDelayed({
-            retryScheduled.set(false)
-            executor.execute { flushPushQueue(app) }
+            retryScheduled.remove(pin.suffix)
+            executor.execute {
+                pinned.set(Pin(pin.suffix, -1L)) // may be another profile's by now; the flush touches no caches
+                try {
+                    flushPushQueue(app)
+                } finally {
+                    pinned.remove()
+                }
+            }
         }, PUSH_RETRY_DELAY_MS)
     }
 
     /**
      * Replays queued writes in order per tracker (blocking, on [executor]): a tracker whose write still fails
-     * transiently waits for the next retry (dropped after [PUSH_MAX_ATTEMPTS]), one with rejected credentials waits for
-     * a reconnect, and writes for disconnected trackers, older than 30 days or refused with another 4xx are dropped.
+     * transiently waits for the next retry (429 / 5xx: dropped after [PUSH_MAX_ATTEMPTS] retries; no connection: kept),
+     * one with rejected credentials waits for a reconnect, and writes for disconnected trackers, older than 30 days or
+     * refused with another 4xx are dropped.
      */
     private fun flushPushQueue(app: Context) {
         if (!flushing.compareAndSet(false, true)) return
@@ -1111,7 +1188,7 @@ internal object Trackers {
             if (snapshot.isEmpty()) return
             val blocked = HashSet<String>()
             val drop = HashSet<Long>()
-            val attempts = HashMap<Long, Int>()
+            val refused = HashMap<Long, JSONObject>()
             val now = System.currentTimeMillis()
             val authFailed = authFailedSet(app)
             for (op in snapshot) {
@@ -1129,18 +1206,18 @@ internal object Trackers {
                         drop += id
                         continue
                     }
-                    val n = op.optInt("n", 0) + 1
-                    if (n >= PUSH_MAX_ATTEMPTS) drop += id else { attempts[id] = n; blocked += t; retryLater = true }
+                    if (TrackersCore.countRefusal(op, System.currentTimeMillis(), PUSH_RETRY_DELAY_MS, PUSH_MAX_ATTEMPTS)) drop += id
+                    else { refused[id] = op; blocked += t; retryLater = true }
                 } catch (e: IOException) {
-                    val n = op.optInt("n", 0) + 1
-                    if (n >= PUSH_MAX_ATTEMPTS) drop += id else { attempts[id] = n; blocked += t; retryLater = true }
+                    // Offline or unreachable: not the tracker's refusal; the 30-day expiry bounds it.
+                    blocked += t; retryLater = true
                 } catch (e: RuntimeException) {
                     drop += id
                 }
             }
             synchronized(lock) {
                 val rest = loadQueue(app).filter { it.optLong("id", -1L) !in drop }
-                for (op in rest) attempts[op.optLong("id", -1L)]?.let { op.put("n", it) }
+                for (op in rest) refused[op.optLong("id", -1L)]?.let { op.put("n", it.optInt("n")).put("tn", it.optLong("tn")) }
                 saveQueue(app, rest)
             }
         } finally {

@@ -2,6 +2,9 @@ package app.cosmistream.android
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -293,6 +296,38 @@ internal data class TraktWatched(
     fun isWatched(ref: MediaRef): Boolean =
         if (ref.isEpisode) episodes[ref.imdb]?.contains(epKey(ref.season!!, ref.episode!!)) == true else ref.imdb in movies
 
+    /** With history writes Trakt hasn't received yet applied on top, so a fetch doesn't take local marks back. */
+    fun withQueued(ops: List<TraktQueuedOp>): TraktWatched {
+        val m = LinkedHashSet(movies)
+        val eps = LinkedHashMap<String, MutableSet<Int>>()
+        for ((id, set) in episodes) eps[id] = LinkedHashSet(set)
+        for (op in ops) {
+            val add = when (op.path) {
+                "/sync/history" -> true
+                "/sync/history/remove" -> false
+                else -> continue
+            }
+            val body = runCatching { JSONObject(op.body) }.getOrNull() ?: continue
+            for ((id, _) in TraktBodies.items(body, "movies")) if (add) m += id else m -= id
+            for ((id, show) in TraktBodies.items(body, "shows")) {
+                val seasons = show.optJSONArray("seasons")
+                if (seasons == null) {
+                    if (!add) eps.remove(id)
+                    continue
+                }
+                for (s in 0 until seasons.length()) {
+                    val season = seasons.optJSONObject(s) ?: continue
+                    val list = season.optJSONArray("episodes") ?: continue
+                    for (e in 0 until list.length()) {
+                        val key = epKey(season.optInt("number"), list.optJSONObject(e)?.optInt("number") ?: continue)
+                        if (add) eps.getOrPut(id) { LinkedHashSet() } += key else eps[id]?.remove(key)
+                    }
+                }
+            }
+        }
+        return TraktWatched(m, eps, showsLastWatched, history)
+    }
+
     companion object {
         val EMPTY = TraktWatched(emptySet(), emptyMap(), emptyMap(), emptyList())
         fun epKey(season: Int, episode: Int): Int = season * 10_000 + episode
@@ -445,7 +480,7 @@ internal data class WatchlistMerge(
     val removeFromLibrary: Set<String>,
     val addToTrakt: Set<String>,
     val removeFromTrakt: Set<String>,
-    /** What both sides agree on afterwards; stored as the base of the next merge. */
+    /** What both sides will hold if every push goes through; [TraktWatchlistSync.nextBase] narrows it before storing. */
     val snapshot: Set<String>
 )
 
@@ -472,6 +507,81 @@ internal object TraktWatchlistSync {
         val newRemote = remote + addToTrakt - removeFromTrakt
         return WatchlistMerge(addToLibrary, removeFromLibrary, addToTrakt, removeFromTrakt, newLocal intersect newRemote)
     }
+
+    /** The watchlist as it will be once the queued changes arrive: that, not the fetched one, is what gets merged. */
+    fun applyQueued(remote: List<TraktListItem>, ops: List<TraktQueuedOp>): List<TraktListItem> {
+        val out = LinkedHashMap<String, TraktListItem>()
+        for (w in remote) out[w.imdb] = w
+        for (op in ops) {
+            val add = when (op.path) {
+                "/sync/watchlist" -> true
+                "/sync/watchlist/remove" -> false
+                else -> continue
+            }
+            val body = runCatching { JSONObject(op.body) }.getOrNull() ?: continue
+            for ((key, type) in listOf("movies" to "movie", "shows" to "series")) {
+                for ((id, _) in TraktBodies.items(body, key)) {
+                    if (!add) out.remove(id) else out.getOrPut(id) { TraktListItem(id, type, id, 0) }
+                }
+            }
+        }
+        return out.values.toList()
+    }
+
+    /**
+     * The base to store after a merge. Only ids [seen] in Trakt's own answer qualify: one that was merely pushed (still
+     * queued, refused, not_found) would be missing next time and read as "removed on Trakt", deleting it from the Library.
+     * The [old] base keeps removals that haven't reached Trakt yet, so they are tried again instead of coming back.
+     */
+    fun nextBase(seen: Set<String>, agreed: Set<String>, old: Set<String>?): Set<String> =
+        seen.filterTo(LinkedHashSet()) { it in agreed || old?.contains(it) == true }
+
+    private const val BASE_VERSION = 2
+
+    fun encodeBase(ids: Set<String>): String =
+        JSONObject().put("v", BASE_VERSION).put("ids", JSONArray(ids.sorted())).toString()
+
+    /**
+     * null when there is no base to trust: up to 0.7.3 a bare array was stored that could list ids Trakt never had,
+     * so it is ignored (one union merge, nothing removed).
+     */
+    fun decodeBase(raw: String?): Set<String>? {
+        val o = raw?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        if (o.optInt("v") != BASE_VERSION) return null
+        val a = o.optJSONArray("ids") ?: return null
+        return (0 until a.length()).map { a.optString(it) }.filter { MediaRef.isImdb(it) }.toSet()
+    }
+}
+
+/** Reading back the request bodies [TraktPayloads] builds (they are what the offline queue keeps). */
+internal object TraktBodies {
+    fun items(body: JSONObject, key: String): List<Pair<String, JSONObject>> {
+        val a = body.optJSONArray(key) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optJSONObject("ids")?.optString("imdb").orEmpty()
+            if (id.isEmpty()) null else id to o
+        }
+    }
+
+    fun imdbIds(body: JSONObject): Set<String> = (items(body, "movies") + items(body, "shows")).map { it.first }.toSet()
+}
+
+/** At most [max] bytes of a response: beyond that it fails, or with [truncate] is cut off (error texts). */
+internal fun InputStream.readCapped(max: Int, truncate: Boolean = false): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    while (true) {
+        val n = read(buf)
+        if (n < 0) break
+        if (n > max - out.size()) {
+            if (!truncate) throw IOException("Response exceeds size limit")
+            out.write(buf, 0, max - out.size())
+            break
+        }
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
 
 /** A Trakt write that couldn't be sent (offline / server error), replayed later in order. */

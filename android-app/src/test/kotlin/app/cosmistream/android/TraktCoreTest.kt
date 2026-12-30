@@ -249,6 +249,117 @@ class TraktCoreTest {
         assertEquals(setOf("b", "c"), TraktWatchlistSync.merge(setOf("b", "c"), setOf("b", "c"), base).snapshot)
     }
 
+    // The caller's part of a sync, as CosmiStreamActivity and Trakt do it: merge, push, store the base.
+    private class Side(var library: Set<String>, var trakt: Set<String>, var stored: String? = null) {
+        var queue = emptyList<TraktQueuedOp>()
+
+        fun sync(untyped: Set<String> = emptySet()): WatchlistMerge {
+            val remote = TraktWatchlistSync.applyQueued(trakt.map { TraktListItem(it, "movie", it, 0) }, queue)
+                .map { it.imdb }.toSet()
+            val base = TraktWatchlistSync.decodeBase(stored)
+            val m = TraktWatchlistSync.merge(library, remote, base)
+            library = library + m.addToLibrary - m.removeFromLibrary
+            stored = TraktWatchlistSync.encodeBase(
+                TraktWatchlistSync.nextBase(trakt, m.snapshot - (m.addToTrakt intersect untyped), base))
+            return m
+        }
+
+        fun queue(path: String, vararg ids: String) {
+            queue = queue + TraktQueuedOp(path, TraktPayloads.watchlist(ids.map { it to "movie" }).toString(), 0)
+        }
+    }
+
+    @Test
+    fun refusedOrNotFoundPushesNeverRemoveFromTheLibrary() {
+        // First sync over the account limit (420): nothing reaches Trakt, nothing may be lost, ever.
+        val side = Side(library = setOf("tt1", "tt2"), trakt = setOf("tt3"))
+        repeat(3) {
+            val m = side.sync()
+            assertEquals(setOf("tt1", "tt2"), m.addToTrakt)
+            assertTrue(m.removeFromLibrary.isEmpty())
+        }
+        assertEquals(setOf("tt1", "tt2", "tt3"), side.library)
+        assertEquals(setOf("tt3"), TraktWatchlistSync.decodeBase(side.stored))
+        // 201 with tt2 in not_found: only tt1 shows up on Trakt.
+        side.trakt = setOf("tt1", "tt3")
+        assertTrue(side.sync().removeFromLibrary.isEmpty())
+        assertTrue(side.sync().removeFromLibrary.isEmpty())
+        assertEquals(setOf("tt1", "tt2", "tt3"), side.library)
+        // What Trakt did list can be removed there and then leaves the Library.
+        side.trakt = setOf("tt3")
+        assertEquals(setOf("tt1"), side.sync().removeFromLibrary)
+    }
+
+    @Test
+    fun queuedPushCountsAsDoneButNotAsSeen() {
+        val side = Side(library = setOf("tt1"), trakt = emptySet(), stored = TraktWatchlistSync.encodeBase(emptySet()))
+        side.queue("/sync/watchlist", "tt1") // POST can't get through, GETs work
+        repeat(2) {
+            val m = side.sync()
+            assertTrue(m.removeFromLibrary.isEmpty())
+            assertTrue(m.addToTrakt.isEmpty()) // not queued a second time
+        }
+        side.queue = emptyList() // dropped: refused
+        assertEquals(setOf("tt1"), side.sync().addToTrakt)
+        assertEquals(setOf("tt1"), side.library)
+    }
+
+    @Test
+    fun titleThatCouldNotBePushedIsKept() {
+        // Offline type lookup: the title stays unpushed.
+        val side = Side(library = setOf("tt1"), trakt = emptySet())
+        side.sync(untyped = setOf("tt1"))
+        assertTrue(side.sync(untyped = setOf("tt1")).removeFromLibrary.isEmpty())
+        assertEquals(setOf("tt1"), side.library)
+    }
+
+    @Test
+    fun removalWhileOfflineDoesNotComeBack() {
+        val both = setOf("tt1", "tt2")
+        val side = Side(library = setOf("tt2"), trakt = both, stored = TraktWatchlistSync.encodeBase(both))
+        side.queue("/sync/watchlist/remove", "tt1")
+        repeat(2) { assertTrue(side.sync().addToLibrary.isEmpty()) }
+        // Refused after all: the base still has it, so the removal is tried again rather than undone.
+        side.queue = emptyList()
+        val m = side.sync()
+        assertTrue(m.addToLibrary.isEmpty())
+        assertEquals(setOf("tt1"), m.removeFromTrakt)
+        assertEquals(setOf("tt2"), side.library)
+    }
+
+    @Test
+    fun baseWrittenBy073IsOnlyUsedAsAUnion() {
+        // 0.7.3 stored a bare array that could list titles Trakt never accepted.
+        assertNull(TraktWatchlistSync.decodeBase("[\"tt1\",\"tt2\"]"))
+        val side = Side(library = setOf("tt1", "tt2"), trakt = setOf("tt3"), stored = "[\"tt1\",\"tt2\",\"tt3\"]")
+        val m = side.sync()
+        assertTrue(m.removeFromLibrary.isEmpty() && m.removeFromTrakt.isEmpty())
+        assertEquals(setOf("tt1", "tt2", "tt3"), side.library)
+        assertEquals(setOf("tt3"), TraktWatchlistSync.decodeBase(side.stored))
+    }
+
+    @Test
+    fun queuedHistoryStaysOnTopOfAFetch() {
+        fun op(path: String, vararg refs: MediaRef) = TraktQueuedOp(path,
+            TraktPayloads.history(refs.toList(), if (path.endsWith("remove")) null else "2026-01-01T00:00:00Z").toString(), 0)
+        val fetched = TraktWatched(setOf("tt1"), mapOf("tt9" to setOf(TraktWatched.epKey(1, 1))), emptyMap())
+        val w = fetched.withQueued(listOf(
+            op("/sync/history", MediaRef.of("tt2", "movie")!!, MediaRef.of("tt9", "series", 1, 2)!!),
+            op("/sync/history/remove", MediaRef.of("tt1", "movie")!!, MediaRef.of("tt9", "series", 1, 1)!!)
+        ))
+        assertEquals(setOf("tt2"), w.movies)
+        assertEquals(setOf(TraktWatched.epKey(1, 2)), w.episodes["tt9"])
+        assertNull(fetched.withQueued(listOf(op("/sync/history/remove", MediaRef.of("tt9", "series")!!))).episodes["tt9"])
+    }
+
+    @Test
+    fun responsesAreReadWithABound() {
+        val bytes = ByteArray(100_000) { 1 }
+        assertEquals(100_000, bytes.inputStream().readCapped(100_000).size)
+        assertEquals(10, bytes.inputStream().readCapped(10, truncate = true).size)
+        assertTrue(runCatching { bytes.inputStream().readCapped(99_999) }.isFailure)
+    }
+
     // endregion
 
     // region queue

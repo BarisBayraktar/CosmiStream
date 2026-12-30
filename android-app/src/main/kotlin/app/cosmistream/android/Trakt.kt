@@ -41,10 +41,20 @@ internal object Trakt {
     /** Shows whose next episode is looked up for "Up next" on each sync. */
     private const val UP_NEXT_SHOWS = 10
     private const val MAX_RETRY_WAIT_MS = 15_000L
+    private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "cosmistream-trakt").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
+    /** Apart from [lock]: a token refresh waits on the network, and the main thread takes [lock]. */
+    private val refreshLock = Any()
+    /** The account a task works for, taken when it is queued: a profile switch must not redirect it. */
+    private class Pin(val suffix: String, val gen: Long)
+    private val pinned = ThreadLocal<Pin>()
+    /** Bumped on every account switch and sign-out. */
+    private val accountGen = java.util.concurrent.atomic.AtomicLong(0)
+    /** The watchlist ids Trakt itself listed in the last sync, by account suffix. */
+    private var seenWatchlist: Pair<String, Set<String>>? = null
     @Volatile private var watchedCache: TraktWatched? = null
     @Volatile private var upNextCache: List<TraktUpNext>? = null
 
@@ -57,9 +67,42 @@ internal object Trakt {
     /** The sign-in is gone (refresh refused): the user has to sign in again. */
     class AuthExpired : IOException("Your Trakt sign-in expired. Sign in again in Settings → Sync & ratings.")
 
-    /** The active profile's Trakt account (each profile signs in separately; see ProfileData.accountSuffix). */
+    /** The active profile's Trakt account (inside a task: the one it was queued for). */
     fun prefs(ctx: Context): SharedPreferences =
-        SecretPrefs.open(ctx, PREFS + ProfileData.accountSuffix(ctx), setOf(KEY_WATCHED, KEY_UP_NEXT, KEY_WATCHLIST_BASE))
+        SecretPrefs.open(ctx, PREFS + suffix(ctx), setOf(KEY_WATCHED, KEY_UP_NEXT, KEY_WATCHLIST_BASE))
+
+    private fun suffix(ctx: Context): String = pinned.get()?.suffix ?: ProfileData.accountSuffix(ctx)
+
+    private fun pin(ctx: Context): Pin {
+        pinned.get()?.let { return it }
+        val gen = accountGen.get() // before the suffix: a switch in between leaves the pin stale, not wrong
+        return Pin(ProfileData.accountSuffix(ctx), gen)
+    }
+
+    private fun <T> withPin(pin: Pin, block: () -> T): T {
+        val before = pinned.get()
+        pinned.set(pin)
+        try {
+            return block()
+        } finally {
+            pinned.set(before)
+        }
+    }
+
+    /** Whether this thread works for the account that is active now (the caches belong to that one). */
+    private fun onActiveAccount(): Boolean = pinned.get()?.let { it.gen == accountGen.get() } != false
+
+    /** Another profile's account is now active (ProfileData). */
+    fun accountsChanged() {
+        accountGen.incrementAndGet()
+        forgetCaches()
+    }
+
+    private fun forgetCaches() = synchronized(lock) {
+        watchedCache = null
+        upNextCache = null
+        seenWatchlist = null
+    }
 
     // region credentials & account
 
@@ -98,17 +141,12 @@ internal object Trakt {
 
     fun pendingChanges(ctx: Context): Int = TraktQueue.decode(prefs(ctx).getString(KEY_QUEUE, null), System.currentTimeMillis()).size
 
-    private val accountGen = java.util.concurrent.atomic.AtomicLong(0)
-
     /** Forgets tokens and everything synced (no network). */
     private fun clearAccount(ctx: Context) {
         accountGen.incrementAndGet()
         prefs(ctx).edit().remove(KEY_TOKENS).remove(KEY_REDIRECT).remove(KEY_PENDING).remove(KEY_USER).remove(KEY_QUEUE).remove(KEY_WATCHED).remove(KEY_UP_NEXT)
             .remove(KEY_WATCHLIST_BASE).remove(KEY_LAST_SYNC).remove(KEY_LAST_ERROR).apply()
-        synchronized(lock) {
-            watchedCache = null
-            upNextCache = null
-        }
+        forgetCaches()
     }
 
     // endregion
@@ -139,7 +177,7 @@ internal object Trakt {
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { s -> s.readBytes().let { b -> String(b.copyOf(minOf(b.size, 8 * 1024 * 1024)), Charsets.UTF_8) } }.orEmpty()
+            val text = stream?.use { String(it.readCapped(MAX_RESPONSE_BYTES, truncate = code !in 200..299), Charsets.UTF_8) }.orEmpty()
             val pages = conn.getHeaderField("X-Pagination-Page-Count")?.trim()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
             return RawResp(code, text, conn.getHeaderField("Retry-After"), pages)
         } finally {
@@ -168,7 +206,7 @@ internal object Trakt {
                     waited = true
                     Thread.sleep(wait)
                 }
-                r.code == 401 -> { clearTokensOnly(ctx); throw AuthExpired() }
+                r.code == 401 -> { clearTokensOnly(ctx, tok); throw AuthExpired() }
                 else -> throw HttpError(r.code, "Trakt error (HTTP ${r.code})", if (r.code == 429) TraktParse.retryAfterMs(r.retryAfter) else 0L)
             }
         }
@@ -194,16 +232,17 @@ internal object Trakt {
         return out
     }
 
-    private fun clearTokensOnly(ctx: Context) {
+    private fun clearTokensOnly(ctx: Context, dead: TraktTokens) {
+        if (tokens(ctx)?.access != dead.access) return // signed out or renewed meanwhile
         prefs(ctx).edit().remove(KEY_TOKENS).putString(KEY_LAST_ERROR, AuthExpired().message).apply()
     }
 
     /** POST /oauth/token (grant_type=refresh_token). A refused refresh clears the sign-in. */
-    private fun refresh(ctx: Context, old: TraktTokens): TraktTokens = synchronized(lock) {
+    private fun refresh(ctx: Context, old: TraktTokens): TraktTokens = synchronized(refreshLock) {
         // Another call may have refreshed meanwhile.
         tokens(ctx)?.takeIf { it.access != old.access }?.let { return it }
         val creds = credentials(ctx) ?: throw AuthExpired()
-        if (old.refresh.isBlank()) { clearTokensOnly(ctx); throw AuthExpired() }
+        if (old.refresh.isBlank()) { clearTokensOnly(ctx, old); throw AuthExpired() }
         // Trakt wants the redirect URI the token was issued for.
         val redirect = prefs(ctx).getString(KEY_REDIRECT, null) ?: TraktPkce.REDIRECT
         val body = TraktPkce.refreshRequest(old.refresh, creds.clientId, redirect)
@@ -211,10 +250,12 @@ internal object Trakt {
         if (code in 200..299) {
             val t = runCatching { TraktTokens.fromTokenResponse(JSONObject(text), System.currentTimeMillis() / 1000) }.getOrNull()
                 ?: throw IOException("Trakt sent an unexpected token answer")
+            // Signed out (or the profile deleted) meanwhile: don't bring the sign-in back.
+            if (tokens(ctx)?.access != old.access) throw AuthExpired()
             prefs(ctx).edit().putString(KEY_TOKENS, t.toJson()).apply()
             return t
         }
-        if (code == 400 || code == 401 || code == 403) { clearTokensOnly(ctx); throw AuthExpired() }
+        if (code == 400 || code == 401 || code == 403) { clearTokensOnly(ctx, old); throw AuthExpired() }
         throw HttpError(code, "Couldn't renew the Trakt sign-in (HTTP $code)")
     }
 
@@ -243,7 +284,9 @@ internal object Trakt {
      * POST /oauth/token with the authorization [code] and the pending verifier (blocking). On success stores the tokens
      * (with their redirect URI, needed for refreshes) and the user name; throws IOException with a user-facing message.
      */
-    fun exchangeCode(ctx: Context, code: String) {
+    fun exchangeCode(ctx: Context, code: String) = withPin(pin(ctx)) { exchange(ctx, code) }
+
+    private fun exchange(ctx: Context, code: String) {
         val creds = credentials(ctx) ?: throw IOException("No Trakt API app is configured")
         val pending = pendingSignIn(ctx) ?: throw IOException("This sign-in has expired. Start signing in again.")
         val (status, text, _) = raw(creds, null, "POST", "/oauth/token",
@@ -263,7 +306,7 @@ internal object Trakt {
         val tok = tokens(app)
         val creds = credentials(app)
         clearAccount(app)
-        run({
+        run(app, {
             if (tok != null && creds != null) {
                 runCatching {
                     raw(creds, tok.access, "POST", "/oauth/revoke", TraktPkce.revokeRequest(tok.access, creds.clientId))
@@ -276,10 +319,11 @@ internal object Trakt {
 
     // region writes (scrobble, history, watchlist, ratings) + offline queue
 
-    private fun run(task: () -> Unit, then: (() -> Unit)? = null) {
+    private fun run(app: Context, task: () -> Unit, then: (() -> Unit)? = null) {
+        val pin = pin(app)
         try {
             executor.execute {
-                runCatching(task).onFailure { Log.w(TAG, "Trakt task failed: ${LogRedact.text(it.message)}") }
+                runCatching { withPin(pin, task) }.onFailure { Log.w(TAG, "Trakt task failed: ${LogRedact.text(it.message)}") }
                 then?.let { main.post(it) }
             }
         } catch (e: RejectedExecutionException) {
@@ -294,7 +338,7 @@ internal object Trakt {
         val app = ctx.applicationContext
         if (!isSignedIn(app) || !option(app, KEY_SCROBBLE)) return
         val now = System.currentTimeMillis()
-        run({
+        run(app, {
             try {
                 call(app, "POST", "/scrobble/$action", TraktPayloads.scrobble(ref, progress))
                 if (action == "stop" && progress >= 80.0) markLocal(app, listOf(ref), true)
@@ -320,9 +364,8 @@ internal object Trakt {
     fun setWatchlisted(ctx: Context, imdb: String, type: String, add: Boolean) {
         val app = ctx.applicationContext
         if (!isSignedIn(app) || !option(app, KEY_WATCHLIST_SYNC) || !MediaRef.isImdb(imdb)) return
-        // Keep the merge base in step so the next sync doesn't undo this change.
-        val base = watchlistBase(app)
-        if (base != null) setWatchlistBase(app, if (add) base + imdb else base - imdb)
+        // An add is in the base only once a sync has seen it on Trakt; a removal leaves it when Trakt accepts it.
+        if (add) dropFromBase(app, setOf(imdb))
         send(app, if (add) "/sync/watchlist" else "/sync/watchlist/remove", TraktPayloads.watchlist(listOf(imdb to type)))
     }
 
@@ -347,10 +390,11 @@ internal object Trakt {
     /** Queues [body] for [path] and flushes the queue, so writes always reach Trakt in order. */
     private fun send(app: Context, path: String, body: JSONObject) {
         enqueue(app, TraktQueuedOp(path, body.toString(), System.currentTimeMillis()))
-        run({ flushQueue(app) })
+        run(app, { flushQueue(app) })
     }
 
     private fun enqueue(app: Context, op: TraktQueuedOp) = synchronized(lock) {
+        if (tokens(app) == null) return@synchronized // signed out: must not reach whoever signs in next
         val p = prefs(app)
         val ops = TraktQueue.add(TraktQueue.decode(p.getString(KEY_QUEUE, null), System.currentTimeMillis()), op)
         p.edit().putString(KEY_QUEUE, TraktQueue.encode(ops)).apply()
@@ -363,7 +407,9 @@ internal object Trakt {
                 TraktQueue.decode(prefs(app).getString(KEY_QUEUE, null), System.currentTimeMillis()).firstOrNull()
             } ?: return
             try {
-                call(app, "POST", op.path, JSONObject(op.body))
+                val body = JSONObject(op.body)
+                call(app, "POST", op.path, body)
+                if (op.path == "/sync/watchlist/remove") dropFromBase(app, TraktBodies.imdbIds(body))
             } catch (t: Throwable) {
                 if (isTransient(t)) throw t
                 Log.w(TAG, "Dropping queued ${op.path}: ${LogRedact.text(t.message)}")
@@ -382,29 +428,40 @@ internal object Trakt {
     // region synced state (watched, up next, watchlist)
 
     fun watched(ctx: Context): TraktWatched {
-        watchedCache?.let { return it }
-        val parsed = parseWatched(prefs(ctx).getString(KEY_WATCHED, null))
-        watchedCache = parsed
-        return parsed
-    }
-
-    fun upNext(ctx: Context): List<TraktUpNext> {
-        upNextCache?.let { return it }
-        val list = parseUpNext(prefs(ctx).getString(KEY_UP_NEXT, null))
-        upNextCache = list
-        return list
-    }
-
-    fun watchlistBase(ctx: Context): Set<String>? =
-        prefs(ctx).getString(KEY_WATCHLIST_BASE, null)?.let { raw ->
-            runCatching { JSONArray(raw) }.getOrNull()?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { MediaRef.isImdb(it) }.toSet() }
+        // Without the lock for the usual read: every poster card asks.
+        if (pinned.get() == null) watchedCache?.let { return it }
+        return synchronized(lock) {
+        val active = onActiveAccount()
+        watchedCache?.takeIf { active } ?: parseWatched(prefs(ctx).getString(KEY_WATCHED, null)).also { if (active) watchedCache = it }
         }
-
-    fun setWatchlistBase(ctx: Context, ids: Set<String>) {
-        prefs(ctx).edit().putString(KEY_WATCHLIST_BASE, JSONArray(ids.sorted()).toString()).apply()
     }
+
+    fun upNext(ctx: Context): List<TraktUpNext> = synchronized(lock) {
+        val active = onActiveAccount()
+        upNextCache?.takeIf { active } ?: parseUpNext(prefs(ctx).getString(KEY_UP_NEXT, null)).also { if (active) upNextCache = it }
+    }
+
+    fun watchlistBase(ctx: Context): Set<String>? = TraktWatchlistSync.decodeBase(prefs(ctx).getString(KEY_WATCHLIST_BASE, null))
+
+    /** After a merge: stores what of [agreed] Trakt really lists (see [TraktWatchlistSync.nextBase]). */
+    fun setWatchlistBase(ctx: Context, agreed: Set<String>) = synchronized(lock) {
+        val seen = seenWatchlist?.takeIf { it.first == suffix(ctx) }?.second ?: return@synchronized
+        writeBase(ctx, TraktWatchlistSync.nextBase(seen, agreed, watchlistBase(ctx)))
+    }
+
+    private fun dropFromBase(ctx: Context, ids: Set<String>) = synchronized(lock) {
+        val base = watchlistBase(ctx) ?: return@synchronized
+        if (ids.any { it in base }) writeBase(ctx, base - ids)
+    }
+
+    private fun writeBase(ctx: Context, ids: Set<String>) {
+        prefs(ctx).edit().putString(KEY_WATCHLIST_BASE, TraktWatchlistSync.encodeBase(ids)).apply()
+    }
+
+    private fun queued(ctx: Context) = TraktQueue.decode(prefs(ctx).getString(KEY_QUEUE, null), System.currentTimeMillis())
 
     private fun markLocal(app: Context, refs: List<MediaRef>, watched: Boolean) = synchronized(lock) {
+        if (tokens(app) == null) return@synchronized
         val cur = watched(app)
         val movies = cur.movies.toMutableSet()
         val eps = cur.episodes.mapValues { it.value.toMutableSet() }.toMutableMap()
@@ -420,13 +477,13 @@ internal object Trakt {
             }
         }
         val next = TraktWatched(movies, eps, cur.showsLastWatched, cur.history)
-        watchedCache = next
+        if (onActiveAccount()) watchedCache = next
         prefs(app).edit().putString(KEY_WATCHED, encodeWatched(next)).apply()
         // A finished episode / movie leaves the resume list.
         if (watched) {
             val keys = refs.map { it.stremioId }.toSet()
             val up = upNext(app).filterNot { it.ref.stremioId in keys }
-            upNextCache = up
+            if (onActiveAccount()) upNextCache = up
             prefs(app).edit().putString(KEY_UP_NEXT, encodeUpNext(up)).apply()
         }
     }
@@ -436,15 +493,17 @@ internal object Trakt {
 
     /**
      * Flushes queued writes, then pulls watched history, resume points / next episodes and (when enabled) the watchlist.
-     * [onDone] runs on the main thread with the result or a user-facing error.
+     * [onDone] always runs on the main thread, with the result or a user-facing error; with neither when the account
+     * changed meanwhile.
      */
     fun sync(ctx: Context, onDone: (SyncResult?, String?) -> Unit) {
         val app = ctx.applicationContext
         if (!isSignedIn(app)) { main.post { onDone(null, "Not signed in to Trakt") }; return }
-        val gen = accountGen.get()
+        val pin = pin(app)
+        val gen = pin.gen
         var result: SyncResult? = null
         var error: String? = null
-        run({
+        withPin(pin) { run(app, {
             try {
                 // Best effort: a stuck queued write must not stop the watched history from being imported.
                 runCatching { flushQueue(app) }.onFailure { Log.w(TAG, "Queue replay failed: ${it.message}") }
@@ -476,11 +535,18 @@ internal object Trakt {
                 if (accountGen.get() != gen) return@run
                 synchronized(lock) {
                     if (accountGen.get() != gen) return@run
-                    watchedCache = watched
-                    upNextCache = upNext
+                    // Writes that haven't reached Trakt stay on top of what it answered.
+                    val ops = queued(app)
+                    val merged = watched.withQueued(ops)
+                    val added = TraktWatched.EMPTY.withQueued(ops) // only what is still on its way
+                    val pending = upNext.filterNot {
+                        added.isWatched(it.ref) || ops.any { op -> op.path == "/users/hidden/progress_watched" && it.ref.imdb in op.body }
+                    }
+                    watchedCache = merged
+                    upNextCache = pending
                     prefs(app).edit()
-                        .putString(KEY_WATCHED, encodeWatched(watched))
-                        .putString(KEY_UP_NEXT, encodeUpNext(upNext))
+                        .putString(KEY_WATCHED, encodeWatched(merged))
+                        .putString(KEY_UP_NEXT, encodeUpNext(pending))
                         .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
                         .remove(KEY_LAST_ERROR)
                         .apply()
@@ -500,7 +566,15 @@ internal object Trakt {
                 }
                 prefs(app).edit().putString(KEY_LAST_ERROR, error).apply()
             }
-        }) { if (accountGen.get() == gen) onDone(result, error) }
+        }) {
+            // Read here, on the main thread: the user may have changed the watchlist while the pull ran.
+            val current = accountGen.get() == gen
+            val merged = result?.takeIf { current }?.watchlist?.let { fetched ->
+                synchronized(lock) { seenWatchlist = pin.suffix to fetched.map { it.imdb }.toSet() }
+                SyncResult(TraktWatchlistSync.applyQueued(fetched, queued(app)))
+            } ?: result?.takeIf { current }
+            onDone(merged, error.takeIf { current })
+        } }
     }
 
     /** Pushes the watchlist side of a merge (adds, removes) through the queue. */
@@ -508,7 +582,7 @@ internal object Trakt {
         val app = ctx.applicationContext
         if (add.isNotEmpty()) enqueue(app, TraktQueuedOp("/sync/watchlist", TraktPayloads.watchlist(add).toString(), System.currentTimeMillis()))
         if (remove.isNotEmpty()) enqueue(app, TraktQueuedOp("/sync/watchlist/remove", TraktPayloads.watchlist(remove).toString(), System.currentTimeMillis()))
-        if (add.isNotEmpty() || remove.isNotEmpty()) run({ flushQueue(app) })
+        if (add.isNotEmpty() || remove.isNotEmpty()) run(app, { flushQueue(app) })
     }
 
     private fun encodeWatched(w: TraktWatched): String {

@@ -118,4 +118,24 @@ class TrackersCoreTest {
         assertEquals("tt0903747", gen.getString("imdbId"))
         assertEquals(false, gen.getBoolean("watched"))
     }
+
+    @Test
+    fun refusalsCountOncePerRetryPeriod() {
+        val op = JSONObject()
+        val wait = 300_000L
+        // Ten writes in a row during an outage flush the queue ten times: one try.
+        repeat(10) { assertEquals(false, TrackersCore.countRefusal(op, 1_000_000L + it, wait, 3)) }
+        assertEquals(1, op.getInt("n"))
+        assertEquals(false, TrackersCore.countRefusal(op, 1_000_000L + wait, wait, 3))
+        assertEquals(true, TrackersCore.countRefusal(op, 1_000_000L + 2 * wait, wait, 3))
+    }
+
+    @Test
+    fun previousHistoryOfAFailedTrackerIsKept() {
+        val fresh = listOf(TraktHistoryItem("tt1", "movie", "One", 2000, 5L, 1))
+        val before = listOf(TraktHistoryItem("tt1", "movie", "tt1", 0, 9L, 1), TraktHistoryItem("tt2", "series", "Two", 2001, 1L, 4))
+        val merged = TrackersCore.mergeHistories(fresh, before)
+        assertEquals(listOf("tt1", "tt2"), merged.map { it.imdb })
+        assertEquals(TraktHistoryItem("tt1", "movie", "One", 2000, 9L, 1), merged[0])
+    }
 }
