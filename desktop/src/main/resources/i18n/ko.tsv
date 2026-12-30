@@ -2207,3 +2207,6 @@ This file's audio (%s) doesn't play on a Chromecast. Pick another source.	이 �
 Video and FLAC files	동영상 및 FLAC 파일
 Open-source licences	오픈 소스 라이선스
 What else CosmiStream includes, and under which licences	CosmiStream에 함께 포함된 소프트웨어와 그 라이선스
+Last used	마지막으로 사용
+Resume with Last Source	마지막 소스로 이어보기
+Continue watching and Play start the source you used last time, when it is still listed	'이어서 시청'과 '재생'은 지난번에 사용한 소스가 목록에 있으면 그 소스를 시작합니다

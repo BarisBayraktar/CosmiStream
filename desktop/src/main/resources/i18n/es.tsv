@@ -2207,3 +2207,6 @@ This file's audio (%s) doesn't play on a Chromecast. Pick another source.	El aud
 Video and FLAC files	Archivos de vídeo y FLAC
 Open-source licences	Licencias de código abierto
 What else CosmiStream includes, and under which licences	Qué más incluye CosmiStream y con qué licencias
+Last used	Última usada
+Resume with Last Source	Reanudar con la última fuente
+Continue watching and Play start the source you used last time, when it is still listed	«Seguir viendo» y «Reproducir» abren la fuente que usaste la última vez, si sigue en la lista

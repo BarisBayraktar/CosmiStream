@@ -2066,6 +2066,11 @@ final class PlayerOverlay extends JPanel {
     }, "cosmistream-mpv-exit"));
   }
 
+  /** Closes the player, back to the page it was opened from. */
+  void leave() {
+    if (!stopped) goBack();
+  }
+
   private void goBack() {
     if (fullscreen) setFullscreen(false);
     if (pipMode) setPip(false);

@@ -1890,3 +1890,6 @@ This file's audio (%s) doesn't play on a Chromecast. Pick another source.	Bu dos
 Video and FLAC files	Video ve FLAC dosyaları
 Open-source licences	Açık kaynak lisansları
 What else CosmiStream includes, and under which licences	CosmiStream’in içinde başka neler var ve hangi lisanslarla
+Last used	Son kullanılan
+Resume with Last Source	Son kaynakla devam et
+Continue watching and Play start the source you used last time, when it is still listed	İzlemeye devam et ve Oynat, listede hâlâ varsa geçen sefer kullandığınız kaynağı başlatır

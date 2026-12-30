@@ -52,7 +52,11 @@ final class StremioAddons {
 
   /** One stream entry returned by an add-on. Either {@code url} or {@code infoHash} is set. */
   record Stream(String addonName, String name, String title, String url, String infoHash, Integer fileIdx,
-                List<String> sources) {
+                List<String> sources, String bingeGroup) {
+    Stream(String addonName, String name, String title, String url, String infoHash, Integer fileIdx, List<String> sources) {
+      this(addonName, name, title, url, infoHash, fileIdx, sources, "");
+    }
+
     boolean isTorrent() { return infoHash != null; }
   }
 
@@ -415,7 +419,7 @@ final class StremioAddons {
       if (title == null) title = Json.str(so, "description");
       out.add(new Stream(addon.name(), nz(Json.str(so, "name")), nz(title), surl,
           hash == null ? null : hash.toLowerCase(Locale.ROOT), idx == null ? null : idx.intValue(),
-          strings(Json.arr(so.get("sources")))));
+          strings(Json.arr(so.get("sources"))), nz(hints == null ? null : Json.str(hints, "bingeGroup"))));
       if (out.size() >= 200) break;
     }
     return out;

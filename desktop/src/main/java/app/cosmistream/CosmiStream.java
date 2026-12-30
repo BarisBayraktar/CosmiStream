@@ -2062,7 +2062,7 @@ public final class CosmiStream {
     }
     // Per-profile lists keyed by the bare name (Continue watching, hidden Up next): move on rename, drop on
     // delete, so a later profile with the old name doesn't inherit them.
-    for (String base : new String[]{"continue.", "upnext.hidden."}) {
+    for (String base : new String[]{"continue.", "upnext.hidden.", "lastsource."}) {
       String v = prefs.getProperty(base + oldName);
       if (v == null) continue;
       prefs.remove(base + oldName);
@@ -3894,6 +3894,7 @@ public final class CosmiStream {
     }
     streamsGen++;
     playGen++;
+    pendingAutoPlay = null; // left the page: nothing starts by itself later
     // The title that was open starts at its top when it is opened again.
     if (pageMap.get("Details") instanceof JComponent d) d.putClientProperty("cs.pageContent", null);
     activePage = pageName;
@@ -5845,8 +5846,10 @@ public final class CosmiStream {
         answer.accept(new PlayerOverlay.UpNext(item.title(), sub, () -> {
           // Open the next episode's sources pre-filtered to the same add-on / resolution and start the first.
           pendingAutoPlay = item.id() + ":" + next.season() + ":" + next.episode();
-          pendingAutoPlayProvider = provider;
-          pendingAutoPlayResolution = resolution;
+          // With the remembered source there is nothing to filter: it is matched among all of them.
+          boolean remembered = lastSourceFor(item.id(), next.season(), next.episode()) != null;
+          pendingAutoPlayProvider = remembered ? null : provider;
+          pendingAutoPlayResolution = remembered ? null : resolution;
           showDetailsPage(item, next.season(), next);
         }));
       }
@@ -6155,6 +6158,7 @@ public final class CosmiStream {
     String tip = (entry != null ? "Continue " : "Resume ") + item.title() + (code != null ? " · " + code : "");
     card.setToolTipText(tip);
     Runnable open = () -> {
+      if (entry != null) resumeWithLastSource(item.id(), entry.season(), entry.episode());
       if (entry != null && entry.season() > 0) {
         MediaCatalog.EpisodeItem ep = null;
         for (MediaCatalog.EpisodeItem e : MediaCatalog.episodesFor(item, entry.season())) {
@@ -8925,8 +8929,49 @@ public final class CosmiStream {
     // match, so it is picked only once it has been the sole option for a few seconds.
     long[] pressedAt = {0};
     Runnable[] playFirstRef = new Runnable[1];
+    // Sources as they are listed, whatever the filters show, for resuming with the one used last time.
+    List<LastSource.Candidate> listed = new ArrayList<>();
+    List<Runnable> listedPlay = new ArrayList<>();
+    Runnable[] listAll = {() -> {}};
+    PlayerOverlay playerBefore = activePlayer;
+    javax.swing.Timer again = new javax.swing.Timer(5200, ev -> {
+      if (playKey.equals(pendingAutoPlay) && item.id().equals(detailsItemId)) playFirstRef[0].run();
+    });
+    again.setRepeats(false);
     playFirstRef[0] = () -> {
       flushStreamRows.run();
+      LastSource.Choice last = selectedEpisode != null
+          ? lastSourceFor(item.id(), selectedEpisode.season(), selectedEpisode.episode()) : lastSourceFor(item.id(), 0, 0);
+      if (last != null) {
+        if (!playKey.equals(pendingAutoPlay)) return; // already started, or picked by hand
+        // Left the page, or started something else, while waiting: nothing should start by itself now.
+        if ((!backdrop.isShowing() && activePlayer == null) || (activePlayer != null && activePlayer != playerBefore)) {
+          pendingAutoPlay = null;
+          return;
+        }
+        if (pressedAt[0] == 0) pressedAt[0] = System.currentTimeMillis();
+        long waited = System.currentTimeMillis() - pressedAt[0];
+        listAll[0].run();
+        boolean sameEpisode = selectedEpisode == null
+            || (last.season() == selectedEpisode.season() && last.episode() == selectedEpisode.episode());
+        int choice = LastSource.decide(last, sameEpisode, listed, waited);
+        if (choice >= 0) {
+          pendingAutoPlay = null;
+          listedPlay.get(choice).run();
+        } else if (choice == LastSource.LIST) {
+          pendingAutoPlay = null;
+          if (activePlayer != null) { // Up next: the finished episode still covers the list
+            activePlayer.leave();
+            SwingUtilities.invokeLater(() -> showDetailsPage(item, season, selectedEpisode));
+          }
+        } else {
+          pendingAutoPlay = playKey;
+          again.setInitialDelay((int) Math.max(200,
+              (waited < LastSource.SETTLE_MS ? LastSource.SETTLE_MS : LastSource.GIVE_UP_MS) - waited + 50));
+          again.restart();
+        }
+        return;
+      }
       Runnable youtubeOnly = null;
       for (JComponent r : shownRows) {
         if (!(r.getClientProperty("cosmistream.play") instanceof Runnable run)) continue;
@@ -8957,10 +9002,15 @@ public final class CosmiStream {
       retry.start();
     };
     Runnable playFirst = () -> playFirstRef[0].run();
+    Runnable playButton = () -> {
+      pendingAutoPlay = playKey;
+      pressedAt[0] = 0;
+      playFirstRef[0].run();
+    };
 
     // ---------- CONTENT (one scrolling column) ----------
     JComponent content = detailsContent(item, seasons, season, selectedEpisode, metaPending, isSeries,
-        showStreams ? playFirst : null);
+        showStreams ? playButton : null);
 
     // ---------- STREAMS PANEL (movies, or the picked episode) ----------
     Theme.RoundedPanel rightPanel = new Theme.RoundedPanel(26, null) {
@@ -9035,6 +9085,18 @@ public final class CosmiStream {
         enabledKodiAll.add(kz);
         if (kz.isVideoPlugin()) enabledKodiPlugins.add(kz);
       }
+      listAll[0] = () -> {
+        listed.clear();
+        listedPlay.clear();
+        for (MediaCatalog.StreamSource src : allStreams) {
+          StremioAddons.Stream raw = streamOf.get(src);
+          if (streamRow(item, selectedEpisode, src, raw, kodiStreamOf.get(src), csStreamOf.get(src), new ArrayList<>())
+              .getClientProperty("cosmistream.play") instanceof Runnable run) {
+            listed.add(candidateOf(src, raw, kodiStreamOf.get(src), csStreamOf.get(src)));
+            listedPlay.add(run);
+          }
+        }
+      };
       List<CloudStreamRepos.Plugin> installedCloudStream = new ArrayList<>();
       for (CloudStreamRepos.Plugin cp : CloudStreamRepos.loadInstalled(CONFIG_DIR)) {
         // Skip plugins whose .cs3 isn't on disk (e.g. restored from a backup, not re-downloaded yet).
@@ -9201,6 +9263,19 @@ public final class CosmiStream {
           streamList.add(searching);
         }
 
+        // The one used last time (or what would be taken for this episode) is marked.
+        MediaCatalog.StreamSource used = null;
+        int season0 = selectedEpisode == null ? 0 : selectedEpisode.season();
+        int episode0 = selectedEpisode == null ? 0 : selectedEpisode.episode();
+        LastSource.Choice last = lastSourceFor(item.id(), season0, episode0);
+        if (last != null) {
+          List<LastSource.Candidate> all = new ArrayList<>();
+          for (MediaCatalog.StreamSource src : allStreams) {
+            all.add(candidateOf(src, streamOf.get(src), kodiStreamOf.get(src), csStreamOf.get(src)));
+          }
+          int at = LastSource.match(last, last.season() == season0 && last.episode() == episode0, all);
+          if (at >= 0) used = allStreams.get(at);
+        }
         List<JComponent> rows = new ArrayList<>();
         for (Map.Entry<String, List<MediaCatalog.StreamSource>> grp : groups.entrySet()) {
           JPanel secRow = new JPanel(new BorderLayout(8, 0));
@@ -9227,6 +9302,7 @@ public final class CosmiStream {
           streamList.add(secRow);
           for (MediaCatalog.StreamSource src : grp.getValue()) {
             JComponent row = streamRow(item, selectedEpisode, src, streamOf.get(src), kodiStreamOf.get(src), csStreamOf.get(src), rows);
+            if (src == used) markLastUsed(row);
             rows.add(row);
             streamList.add(row);
             streamList.add(Box.createVerticalStrut(4));
@@ -9670,6 +9746,20 @@ public final class CosmiStream {
     pageCards.show(pageHost, "Details");
     pageHost.revalidate();
     pageHost.repaint();
+    // Resuming: watch for the remembered source from now, also when its add-on never answers.
+    if (playKey.equals(pendingAutoPlay) && lastSourceFor(item.id(),
+        selectedEpisode == null ? 0 : selectedEpisode.season(), selectedEpisode == null ? 0 : selectedEpisode.episode()) != null) {
+      SwingUtilities.invokeLater(playFirst);
+    }
+  }
+
+  private void markLastUsed(JComponent row) {
+    if (!(row.getClientProperty("cosmistream.info") instanceof JPanel info)) return;
+    JLabel tag = new JLabel(I18n.t("Last used"));
+    tag.setFont(Theme.font(Font.BOLD, 12f));
+    tag.setForeground(Theme.GOLD);
+    tag.setAlignmentX(Component.LEFT_ALIGNMENT);
+    info.add(tag, 0);
   }
 
   /**
@@ -9755,12 +9845,18 @@ public final class CosmiStream {
 
     row.add(info, BorderLayout.CENTER);
     row.add(playWrap, BorderLayout.EAST);
+    row.putClientProperty("cosmistream.info", info);
     String tip = raw != null && raw.isTorrent() ? "Stream torrent" : (src.url() != null ? "Play: " + src.url() : "Play");
     row.setToolTipText(Theme.plain(tip));
     row.getAccessibleContext().setAccessibleName(headline + ". " + description.replace('\n', ' '));
 
     Runnable playIt = () -> {
       String playTitle = item.title() + (episode != null ? " " + episode.code() : "");
+      pendingAutoPlay = null; // picked: nothing still waiting may replace it
+      prefs.setProperty(lastSourceKey(), LastSource.remember(prefs.getProperty(lastSourceKey(), ""),
+          new LastSource.Choice(item.id(), episode == null ? 0 : episode.season(), episode == null ? 0 : episode.episode(),
+              candidateOf(src, raw, kodiStream, csStream))));
+      savePrefs();
       if (csStream != null) {
         playCloudStreamDiscoveredStream(item, episode, csStream);
         return;
@@ -9948,6 +10044,37 @@ public final class CosmiStream {
     g2.dispose();
   }
 
+  // ---- the source used last time ---------------------------------------------------------------------------------
+
+  private String lastSourceKey() { return "lastsource." + profile; }
+
+  private boolean resumesLastSource() {
+    return Boolean.parseBoolean(prefs.getProperty("resume.lastSource", "true"));
+  }
+
+  /** What was last played for this episode (else for the title), when resuming is on. */
+  private LastSource.Choice lastSourceFor(String id, int season, int episode) {
+    return resumesLastSource()
+        ? LastSource.recall(LastSource.decode(prefs.getProperty(lastSourceKey(), "")), id, season, episode) : null;
+  }
+
+  /** The title's Details page, about to be shown, starts the remembered source once it is listed. */
+  private void resumeWithLastSource(String id, int season, int episode) {
+    if (lastSourceFor(id, season, episode) != null) pendingAutoPlay = season > 0 ? id + ":" + season + ":" + episode : id;
+  }
+
+  private static LastSource.Candidate candidateOf(MediaCatalog.StreamSource src, StremioAddons.Stream raw,
+                                                  KodiRuntime.DiscoveredStream kodi,
+                                                  CloudStreamStreamer.DiscoveredStream cloud) {
+    String identity = raw != null && raw.isTorrent() ? LastSource.torrentIdentity(raw.infoHash(), raw.fileIdx())
+        : raw != null ? LastSource.textIdentity(raw.name(), raw.title())
+        : kodi != null ? LastSource.textIdentity(kodi.title(), kodi.details())
+        : cloud != null ? LastSource.textIdentity(cloud.title(), cloud.details())
+        : src.url() != null ? LastSource.pageIdentity(src.url()) : LastSource.textIdentity(src.title(), src.details());
+    return new LastSource.Candidate(src.provider(), identity, LastSource.bingeKey(raw == null ? null : raw.bingeGroup()),
+        resolutionOf(src), languagesOf(src));
+  }
+
   private void openPlayer(MediaCatalog.MediaCard item) {
     if (item.sampleStreamUrl() == null || item.sampleStreamUrl().isBlank()) {
       // Catalog titles have no built-in stream: streams come from add-ons on the Details page.
@@ -9956,6 +10083,7 @@ public final class CosmiStream {
             "Pick a stream from the Streams list" + ("Series".equalsIgnoreCase(item.type()) ? " after choosing an episode" : "") + ".\n"
                 + "If it's empty, install a stream add-on under Add-ons.", "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
       } else {
+        if (!"Series".equalsIgnoreCase(item.type())) resumeWithLastSource(item.id(), 0, 0);
         showDetailsPage(item, 1, null);
       }
       return;
@@ -12723,7 +12851,7 @@ public final class CosmiStream {
       {"Preferences", new Object[][]{
           {"Interface", Theme.Icon.SLIDERS, "navigation layout side rail top bar tv ui 10-foot cinema privacy search history"},
           {"Player", Theme.Icon.PLAY_CIRCLE,
-              "playback surround sound hardware accelerated decoding hwdec minimize quit close escape fullscreen skip intro recap credits next episode autoplay countdown hdr tone map controls hud style upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx"},
+              "playback surround sound hardware accelerated decoding hwdec minimize quit close escape fullscreen skip intro recap credits next episode autoplay countdown resume last source hdr tone map controls hud style upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx"},
           {"Streaming", Theme.Icon.GLOBE,
               "streaming server url online https endpoint cache size torrent profile soft fast ultra custom transcode vaapi nvenc"},
           {"Audio & Subtitles", Theme.Icon.GLOBE, "audio subtitles languages dub dublaj altyazı online opensubtitles"},
@@ -13610,6 +13738,9 @@ public final class CosmiStream {
     addRow(skipCard, settingsRow("Skip Credits", "Behavior when end credits begin", prefChoice(modes, "skip.credits", "PROMPT")));
 
     Theme.RoundedPanel nextCard = settingsCard(pane, "Next Episode");
+    addRow(nextCard, settingsRow("Resume with Last Source",
+        "Continue watching and Play start the source you used last time, when it is still listed",
+        prefToggle("resume.lastSource", "true")));
     addRow(nextCard, settingsRow("Auto-play Next Episode", "Show the Up Next card and auto-advance to the next episode",
         prefToggle("next.autoplay", "true")));
     addRow(nextCard, settingsRow("Up Next Countdown", "Seconds before automatically playing the next episode",

@@ -2207,3 +2207,6 @@ This file's audio (%s) doesn't play on a Chromecast. Pick another source.	صوت
 Video and FLAC files	ملفات الفيديو وFLAC
 Open-source licences	تراخيص المصادر المفتوحة
 What else CosmiStream includes, and under which licences	ما يتضمنه CosmiStream أيضًا، وبأي تراخيص
+Last used	آخر استخدام
+Resume with Last Source	المتابعة بآخر مصدر
+Continue watching and Play start the source you used last time, when it is still listed	يبدأ «متابعة المشاهدة» و«تشغيل» المصدر الذي استخدمته آخر مرة إن كان لا يزال في القائمة
