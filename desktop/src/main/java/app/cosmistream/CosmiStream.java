@@ -407,6 +407,10 @@ public final class CosmiStream {
 
   public static void main(String[] args) {
     DebugLog.install();
+    if (args.length > 0 && args[0].equals("--plugin-sandbox-test")) {
+      System.exit(CloudStreamRuntime.sandboxTest());
+      return;
+    }
     if (args.length > 0 && args[0].equals("--cloudstream-test")) {
       System.exit(CloudStreamStreamer.cliTest(java.util.Arrays.copyOfRange(args, 1, args.length)));
       return;

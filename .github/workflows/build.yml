@@ -428,6 +428,13 @@ jobs:
           fi
           packaging/build-jpackage.sh windows
           test -f dist/*-windows-${{ matrix.arch }}.zip
+      # Add-ons and plugins must run isolated on Windows, and still work: the app's own check, from the packaged app.
+      - name: Check the plugin sandbox
+        timeout-minutes: 10
+        run: |
+          app="build/jpackage-windows/image/CosmiStream"
+          "$app/runtime/bin/java.exe" "-Dcosmistream.home=$(cygpath -w "$PWD/$app/app")" \
+            -cp "$(cygpath -w "$PWD/$app/app/cosmistream-desktop.jar")" app.cosmistream.CosmiStream --plugin-sandbox-test
       # ARM64 is new: the bundled mpv and yt-dlp must run, the app must stay up, and the installer must install
       # (else only the zip is released).
       - name: Check that the ARM64 app starts and installs
@@ -578,6 +585,12 @@ jobs:
             echo "::error::CosmiStream left a crash report"; exit 1
           fi
           echo "CosmiStream started and kept running for 45 s"
+      # Add-ons and plugins must run isolated on macOS, and still work: the app's own check, from the packaged app.
+      - name: Check the plugin sandbox
+        timeout-minutes: 10
+        run: |
+          APP="$RUNNER_TEMP/CosmiStream.app"
+          "$APP/Contents/MacOS/CosmiStream" --plugin-sandbox-test
       # Torrent streaming from the packaged app's own jars: TorrentStreamer's self-test prints available=true when
       # this CPU's libtorrent4j native is on the bundle's class path, then loads it and starts a libtorrent session
       # for a magnet (fetching it isn't awaited). A native that is missing or doesn't load fails the job.

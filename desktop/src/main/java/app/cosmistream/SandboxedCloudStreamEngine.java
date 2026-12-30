@@ -189,7 +189,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     spec.home = sandboxHome;
     StringBuilder cp = new StringBuilder();
     for (Path p : classpath) {
-      if (cp.length() > 0) cp.append(':');
+      if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
       cp.append(p.toAbsolutePath().normalize());
     }
     boolean sni = SniBypass.enabled();
@@ -197,7 +197,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     List<String> cmd = new ArrayList<>(List.of(java,
         "-Xmx1g", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Xshare:auto",
         "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
-        "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=/tmp",
+        "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(sandboxHome),
         "-Dcosmistream.sniBypass=" + sni,
         "-cp", cp.toString(), WORKER_CLASS));
     ProcessBuilder pb = PluginSandbox.builder(spec, cmd);

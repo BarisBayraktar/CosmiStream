@@ -132,6 +132,47 @@ final class CloudStreamRuntime {
     return "";
   }
 
+  /**
+   * {@code cosmistream --plugin-sandbox-test}: starts the plugin worker in the sandbox and checks from inside that the
+   * runtime loads, HTTPS works, and neither a file next to its folders nor the home folder can be read. Uses a
+   * temporary config folder. Returns the exit code: 0 only when plugins are isolated and still work.
+   */
+  static int sandboxTest() {
+    Path dir = null;
+    boolean ok = false;
+    try {
+      dir = Files.createTempDirectory("cosmistream-sandbox-test");
+      Path secret = Files.writeString(dir.resolve("secret"), "must stay unreadable");
+      PluginSandbox.configure(dir, System.err::println);
+      if (!(engine(dir) instanceof SandboxedCloudStreamEngine worker)) throw new IOException("plugins run inside the app");
+      Map<String, Object> r = worker.selftest("https://codefloe.com/",
+          List.of(secret.toString(), System.getProperty("user.home")));
+      System.out.println("sandbox: " + PluginSandbox.status() + " (" + PluginSandbox.describe() + ")");
+      System.out.println("runtime: " + Json.str(r, "runtime"));
+      System.out.println("https:   " + Json.str(r, "http"));
+      Map<String, Object> reads = Json.obj(r.get("reads"));
+      boolean denied = reads != null && reads.size() == 2;
+      if (reads != null) {
+        for (Map.Entry<String, Object> e : reads.entrySet()) {
+          System.out.println("read " + e.getKey() + ": " + e.getValue());
+          denied &= String.valueOf(e.getValue()).startsWith("denied");
+        }
+      }
+      ok = PluginSandbox.isolated() && denied && String.valueOf(r.get("runtime")).startsWith("loaded")
+          && String.valueOf(r.get("http")).startsWith("HTTP ");
+    } catch (Exception e) {
+      System.out.println("failed: " + e.getMessage());
+    } finally {
+      if (dir != null) {
+        try (var files = Files.walk(dir)) {
+          files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (IOException ignored) {}
+      }
+    }
+    System.out.println(ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+  }
+
   // ---------- Engine bootstrap ----------
 
   private static CloudStreamEngine engine(Path configDir) throws Exception {

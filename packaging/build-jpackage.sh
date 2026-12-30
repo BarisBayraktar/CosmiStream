@@ -57,6 +57,14 @@ case "$OS" in
       echo "::warning::dist/windows-bin/vulkan-1.dll missing: mpv will only start where GPU drivers installed it"
     fi
     fetch "$YTDLP_BASE/$YTDLP_EXE" "$YTDLP_SHA" "$INPUT/bin/yt-dlp.exe"
+    # The AppContainer launcher for add-ons and plugins, built with the C# compiler that is part of Windows.
+    for d in FrameworkArm64 Framework64; do
+      CSC="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/Microsoft.NET/$d/v4.0.30319/csc.exe"
+      [ -x "$CSC" ] && break
+    done
+    MSYS2_ARG_CONV_EXCL='*' "$CSC" /nologo /target:winexe /platform:anycpu /optimize+ \
+      "/out:$(cygpath -w "$INPUT/bin/cosmi-sandbox.exe")" "$(cygpath -w "$ROOT/packaging/windows/cosmi-sandbox.cs")"
+    test -f "$INPUT/bin/cosmi-sandbox.exe"
     ICON="$ROOT/packaging/icons/cosmistream.ico"
     PEER_OPENS="--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
     ;;
