@@ -74,7 +74,15 @@ final class SecretStore {
     state = known == null ? State.PLAIN : State.LOCKED;
     if (chain == null) return state;
     try {
-      byte[] k = chain.load(known != null);
+      byte[] k;
+      try {
+        k = chain.load(known != null);
+      } catch (Keychain.DamagedKeyException e) {
+        // Nothing on disk depends on it (say after "Sign In Again"): set it aside, or encryption stays off for good.
+        if (known != null || secretFiles(configDir).stream().anyMatch(SecretStore::isEncrypted)) throw e;
+        chain.discard();
+        k = null;
+      }
       if (k == null) {
         // Encrypted files without their key (another wallet, a copied config folder): the user decides, see startOver.
         if (known != null) throw new IOException("there is no key for the saved sign-ins");

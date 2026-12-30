@@ -190,6 +190,14 @@ final class Platform {
     };
   }
 
+  /** A Windows tool by its full path: a bare name is looked for in the current folder before System32. */
+  static String system32(String exe) {
+    String root = System.getenv("SystemRoot");
+    if (root == null || root.isBlank()) root = System.getenv("windir");
+    if (root == null || root.isBlank()) root = "C:\\Windows";
+    return root + "\\System32\\" + exe;
+  }
+
   // ---------- Opening files and links ----------
 
   /** Opens a URL, file or folder in the default app; false when nothing could open it. */
@@ -199,7 +207,7 @@ final class Platform {
     List<List<String>> cmds = new ArrayList<>();
     if (System.getenv("FLATPAK_ID") != null) cmds.add(List.of("xdg-open", target)); // portal-aware inside Flatpak
     switch (OS) {
-      case WINDOWS -> cmds.add(List.of("rundll32", "url.dll,FileProtocolHandler", target));
+      case WINDOWS -> cmds.add(List.of(system32("rundll32.exe"), "url.dll,FileProtocolHandler", target));
       case MAC -> cmds.add(List.of("open", target));
       default -> {
         cmds.add(List.of("xdg-open", target));

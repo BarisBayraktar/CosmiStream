@@ -19,12 +19,14 @@ import java.util.Set;
 
 /**
  * Local portable JSON backup, restore, and rotating auto-backup for CosmiStream Desktop.
- * Sensitive credentials (Trakt / Jellyfin tokens, API keys) are excluded from backups. Installed add-ons
+ * Sensitive credentials (Trakt / Jellyfin tokens, API keys) are excluded from backups; IPTV / EPG addresses, which can
+ * carry passwords, only go into password-encrypted ones. Installed add-ons
  * (Stremio URLs, CloudStream plugins, Kodi ZIPs) are included; add-on URLs can carry configuration keys
  * (debrid tokens), so backup files are written owner-only (0600).
  *
  * <p>On restore, nothing that runs commands or loads scripts is taken from the file (external player
- * commands, VapourSynth scripts, folder paths), and the caller chooses which add-ons to reinstall.
+ * commands, VapourSynth scripts, folder paths; this device keeps its own), and the caller chooses which add-ons to
+ * reinstall.
  */
 final class BackupManager {
   static final String FORMAT = "cosmistream-backup";
@@ -77,6 +79,12 @@ final class BackupManager {
 
   /** Creates a portable JSON backup of Desktop config/library/profiles/themes (no auth tokens). */
   static String createBackupJson(Path configDir, String activeProfile, String themeId) throws IOException {
+    return createBackupJson(configDir, activeProfile, themeId, false);
+  }
+
+  /** {@code encrypted}: the result goes under a password, so it may hold addresses that carry passwords. */
+  private static String createBackupJson(Path configDir, String activeProfile, String themeId, boolean encrypted)
+      throws IOException {
     Map<String, Object> root = new LinkedHashMap<>();
     root.put("format", FORMAT);
     root.put("version", VERSION);
@@ -159,7 +167,7 @@ final class BackupManager {
       Path f = configDir.resolve(name);
       if (Files.isRegularFile(f)) {
         String content = SecretStore.readString(f);
-        if ("playback.properties".equals(name)) content = stripSensitiveProps(SecretStore.openSettingsText(content));
+        if ("playback.properties".equals(name)) content = stripSensitiveProps(SecretStore.openSettingsText(content), encrypted);
         desktopFiles.put(name, content);
       }
     }
@@ -204,8 +212,9 @@ final class BackupManager {
   /** {@code password} null or empty = not encrypted. */
   static Path exportToFile(Path configDir, Path dest, String activeProfile, String themeId, String password) throws IOException {
     if (dest.getParent() != null) Files.createDirectories(dest.getParent());
-    String payload = createBackupJson(configDir, activeProfile, themeId);
-    if (password != null && !password.isEmpty()) payload = BackupCrypto.encrypt(payload, password);
+    boolean encrypted = password != null && !password.isEmpty();
+    String payload = createBackupJson(configDir, activeProfile, themeId, encrypted);
+    if (encrypted) payload = BackupCrypto.encrypt(payload, password);
     SecureFiles.writeString(dest, payload); // contains add-on URLs (may embed debrid / API keys): 0600
     return dest;
   }
@@ -213,6 +222,8 @@ final class BackupManager {
   /** Runs a rotating auto-backup into {@code CONFIG_DIR/backups/} if the configured interval has elapsed. */
   static Path runAutoBackupIfDue(Path configDir, Properties prefs, String activeProfile, String themeId) {
     if (!"true".equalsIgnoreCase(prefs.getProperty("backup.auto", "true"))) return null;
+    // The backup password is unreadable while locked: this would write an unencrypted, incomplete snapshot.
+    if (SecretStore.state() == SecretStore.State.LOCKED) return null;
     String freq = prefs.getProperty("backup.frequency", "daily").toLowerCase(Locale.ROOT);
     long now = System.currentTimeMillis();
     long last = 0L;
@@ -345,7 +356,7 @@ final class BackupManager {
           Files.createDirectories(tDir);
           SecureFiles.writeString(tDir.resolve(rel.substring(7)), content);
         } else if (isAllowedTopFile(rel)) {
-          if ("playback.properties".equals(rel)) content = sanitizeRestoredProps(stripSensitiveProps(content));
+          if ("playback.properties".equals(rel)) content = sanitizeRestoredProps(stripSensitiveProps(content, true));
           if ("playback.properties".equals(rel)) content = keepOwnSettings(configDir.resolve(rel), content);
           SecretStore.writeConfig(configDir.resolve(rel), content);
         }
@@ -526,20 +537,34 @@ final class BackupManager {
     return PROFILE_DATA.matcher(name).matches();
   }
 
-  /** This device's own settings that a backup doesn't carry: its TV app server, passwords and keys. */
+  /** This device's own settings that a backup doesn't carry: TV app server, commands, folders, passwords and keys. */
   private static String keepOwnSettings(Path current, String restored) throws IOException {
     Properties out = new Properties();
     out.load(new java.io.StringReader(restored));
     if (Files.isRegularFile(current)) {
       Properties own = new Properties();
-      own.load(new java.io.StringReader(Files.readString(current, StandardCharsets.UTF_8)));
+      try (var in = Files.newInputStream(current)) {
+        own.load(in);
+      }
       for (String k : own.stringPropertyNames()) {
-        if (k.startsWith("tvserver.") || SecretStore.isSecretSetting(k) && out.getProperty(k) == null) out.setProperty(k, own.getProperty(k));
+        if (k.startsWith("tvserver.") || isDangerousRestoreKey(k)
+            || SecretStore.isSecretSetting(k) && out.getProperty(k) == null) {
+          out.setProperty(k, own.getProperty(k));
+        }
+      }
+      // A "Custom command" player was dropped from the backup along with its command: keep this device's choice.
+      String player = own.getProperty("player.external");
+      if (player != null && !SAFE_EXTERNAL_PLAYERS.contains(player) && out.getProperty("player.external") == null) {
+        out.setProperty("player.external", player);
+        if ("external".equals(own.getProperty("player.engine")) && out.getProperty("player.engine") == null) {
+          out.setProperty("player.engine", "external");
+        }
       }
     }
-    java.io.StringWriter w = new java.io.StringWriter();
-    out.store(w, "CosmiStream settings (restored)");
-    return w.toString();
+    // Stored as bytes: non-Latin text is escaped, which is how the settings file is read back.
+    java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+    out.store(o, "CosmiStream settings (restored)");
+    return o.toString(StandardCharsets.ISO_8859_1);
   }
 
   /** Option values that are fine to restore: everything else under these keys is dropped. */
@@ -609,14 +634,15 @@ final class BackupManager {
     }
   }
 
-  private static String stripSensitiveProps(String content) {
+  private static String stripSensitiveProps(String content, boolean keepAddresses) {
     StringBuilder sb = new StringBuilder();
     for (String line : content.split("\\r?\\n")) {
       int eq = line.indexOf('=');
       String key = (eq > 0 ? line.substring(0, eq) : line).trim().toLowerCase(Locale.ROOT);
       if (key.startsWith("tvserver.") || key.contains("token") || key.contains("secret") || key.contains("password")
           || key.equals("wt.pass") || key.equals("wt_pass") || key.endsWith(".pass") || key.endsWith("_pass")
-          || key.contains("apikey") || key.contains("api_key")) {
+          || key.contains("apikey") || key.contains("api_key")
+          || !keepAddresses && SecretStore.isSecretSetting(key)) {
         continue;
       }
       sb.append(line).append('\n');

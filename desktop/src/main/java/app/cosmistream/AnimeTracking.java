@@ -91,11 +91,21 @@ final class AnimeTracking {
   // Sign-in
   // =========================================================================================================
 
-  /** AniList sends a bare token without anything to match it by, so only a sign-in started here counts, for an hour. */
+  private static final long ANILIST_PENDING_SECONDS = 600;
+
+  /**
+   * AniList sends a bare token without anything to match it by, so only a sign-in started here counts: once, and only
+   * for a few minutes.
+   */
   synchronized String anilistSignInUrl() {
-    p.setProperty("anilist.pending", Long.toString(System.currentTimeMillis() / 1000 + 3600));
+    p.setProperty("anilist.pending", Long.toString(System.currentTimeMillis() / 1000 + ANILIST_PENDING_SECONDS));
     save();
     return "https://anilist.co/api/v2/oauth/authorize?client_id=" + ANILIST_CLIENT_ID + "&response_type=token";
+  }
+
+  /** The sign-in dialog was cancelled: a link arriving later no longer connects anything. */
+  synchronized void cancelAnilistSignIn() {
+    if (p.remove("anilist.pending") != null) save();
   }
 
   /** MAL's sign-in address; remembers the PKCE verifier (MAL only takes the "plain" method) and state. */
@@ -124,17 +134,27 @@ final class AnimeTracking {
     Map<String, String> q = params(uri);
     if (q.containsKey("error")) throw new IOException("Sign-in was cancelled: " + q.getOrDefault("error_description", q.get("error")));
     if (uri.toLowerCase(java.util.Locale.ROOT).startsWith(ANILIST_REDIRECT)) {
-      synchronized (this) {
-        long left = parseLong(get("anilist.pending")) - System.currentTimeMillis() / 1000;
-        if (left <= 0 || left > 3600) throw new IOException("Start the AniList sign-in from CosmiStream first");
-      }
       String token = q.get("access_token");
       if (token == null || token.isBlank()) throw new IOException("AniList sent no token");
+      String pending;
+      synchronized (this) {
+        pending = get("anilist.pending");
+        long left = parseLong(pending) - System.currentTimeMillis() / 1000;
+        if (left <= 0 || left > ANILIST_PENDING_SECONDS) throw new IOException("Start the AniList sign-in from CosmiStream first");
+        p.remove("anilist.pending"); // taken now, so a second link can't use it meanwhile
+      }
       long expires = System.currentTimeMillis() / 1000 + Math.max(3600, parseLong(q.getOrDefault("expires_in", "31536000")));
-      Map<String, Object> viewer = Json.obj(Json.obj(anilist("query { Viewer { name } }", Map.of(), token).get("data")).get("Viewer"));
+      Map<String, Object> viewer;
+      try {
+        viewer = Json.obj(Json.obj(anilist("query { Viewer { name } }", Map.of(), token).get("data")).get("Viewer"));
+      } catch (IOException e) {
+        synchronized (this) {
+          p.setProperty("anilist.pending", pending); // offline or a bad paste: the same sign-in can be finished
+        }
+        throw e;
+      }
       String name = viewer == null ? "" : Json.str(viewer, "name");
       synchronized (this) {
-        p.remove("anilist.pending");
         p.setProperty("anilist.token", token);
         p.setProperty("anilist.expires", Long.toString(expires));
         p.setProperty("anilist.user", name == null ? "" : name);

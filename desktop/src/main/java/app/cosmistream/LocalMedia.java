@@ -4,11 +4,14 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -131,19 +134,36 @@ final class LocalMedia {
       if (p == null) continue;
       Path abs = p.toAbsolutePath().normalize();
       if (Files.isDirectory(abs)) {
-        List<Path> vids = new ArrayList<>();
-        try (var walk = Files.walk(abs, 2)) {
-          walk.filter(Files::isRegularFile)
-              .filter(f -> isVideoName(f.getFileName().toString()))
-              .filter(f -> !f.getFileName().toString().startsWith("."))
-              .forEach(vids::add);
-        } catch (IOException | RuntimeException ignored) {}
+        List<Path> vids = videosIn(abs);
         vids.sort(NATURAL);
         out.addAll(vids);
       } else if (Files.isRegularFile(abs) && (keepNonVideo || isVideoName(abs.getFileName().toString()))) {
         out.add(abs);
       }
     }
+    return out;
+  }
+
+  /**
+   * The videos of {@code folder}, two levels deep. A linked folder is followed, links to folders below it aren't
+   * (loops); what can't be read is skipped. Paths stay under {@code folder}: the history is keyed on them.
+   */
+  private static List<Path> videosIn(Path folder) {
+    List<Path> out = new ArrayList<>();
+    try {
+      Path real = folder.toRealPath();
+      Files.walkFileTree(real, Set.of(), 2, new SimpleFileVisitor<Path>() {
+        @Override public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
+          String name = f.getFileName().toString();
+          if (isVideoName(name) && !name.startsWith(".") && Files.isRegularFile(f)) out.add(folder.resolve(real.relativize(f)));
+          return FileVisitResult.CONTINUE;
+        }
+
+        @Override public FileVisitResult visitFileFailed(Path f, IOException e) { return FileVisitResult.CONTINUE; }
+
+        @Override public FileVisitResult postVisitDirectory(Path d, IOException e) { return FileVisitResult.CONTINUE; }
+      });
+    } catch (IOException | RuntimeException ignored) {}
     return out;
   }
 
@@ -370,6 +390,23 @@ final class LocalMedia {
   }
 
   // ---- persistence --------------------------------------------------------------------------------------
+
+  /** Waits for queued writes: before a restore replaces the file, so an old write can't land on the restored one. */
+  void flush() {
+    try {
+      writer.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {}
+  }
+
+  /** Reads the history again after a restore replaced the file. */
+  synchronized void reload() {
+    recent.clear();
+    hidden.clear();
+    missing.clear();
+    load();
+  }
 
   private synchronized void load() {
     if (!Files.isRegularFile(file)) return;

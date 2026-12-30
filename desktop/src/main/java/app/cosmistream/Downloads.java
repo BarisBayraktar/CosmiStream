@@ -742,7 +742,7 @@ final class Downloads {
     try {
       if (code == 416 && have > 0) {
         long full = totalFromContentRange(conn.getHeaderField("Content-Range"));
-        if (full == have) {
+        if (full == have && (it.total <= 0 || it.total == full)) {
           it.total = have;
           it.done = have;
           finishHttp(it, part);
@@ -757,6 +757,11 @@ final class Downloads {
       if (code >= 400 && code < 500) throw new HttpStatusException("The server refused the download (HTTP " + code + ")");
       if (code >= 500) throw new IOException("Server error (HTTP " + code + ")");
       if (code != 200 && code != 206) throw new HttpStatusException("Unexpected response (HTTP " + code + ")");
+      InputStream body = new java.io.BufferedInputStream(conn.getInputStream());
+      // An error or sign-in page sent as 200 must not be saved as the video, or replace what is already there.
+      if (code == 200 && isWebPage(conn.getContentType(), body)) {
+        throw new HttpStatusException("Unexpected response (HTTP " + code + ")");
+      }
       long len = conn.getContentLengthLong();
       boolean append = false;
       if (code == 206) {
@@ -768,8 +773,18 @@ final class Downloads {
           it.done = 0;
           throw new IOException("Server sent an unexpected range");
         }
-        append = true;
         long full = totalFromContentRange(conn.getHeaderField("Content-Range"));
+        if (full > 0 && it.total > 0 && full != it.total) {
+          // Another file behind the same link (no ETag / date to tell): appending would corrupt it.
+          conn.disconnect();
+          if (part != null) Files.deleteIfExists(part);
+          it.done = 0;
+          it.total = -1;
+          it.etag = null;
+          it.lastModified = null;
+          throw new IOException("Restarting download");
+        }
+        append = true;
         it.total = full > 0 ? full : (len >= 0 ? have + len : -1);
       } else {
         have = 0; // the server ignored the range (or the file changed): full download
@@ -798,7 +813,7 @@ final class Downloads {
       it.done = have;
       saveSoon(true);
       fire();
-      try (InputStream in = conn.getInputStream();
+      try (InputStream in = body;
            OutputStream out = Files.newOutputStream(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING)) {
         byte[] buf = new byte[128 * 1024];
@@ -831,6 +846,19 @@ final class Downloads {
     } finally {
       conn.disconnect();
     }
+  }
+
+  /** HTML by type and by look: some servers label real video text/html. Leaves {@code body} unread. */
+  static boolean isWebPage(String contentType, InputStream body) throws IOException {
+    if (contentType == null) return false;
+    String t = contentType.toLowerCase(Locale.ROOT);
+    if (!t.startsWith("text/html") && !t.startsWith("application/xhtml")) return false;
+    body.mark(512);
+    String head = new String(body.readNBytes(512), StandardCharsets.ISO_8859_1);
+    body.reset();
+    if (head.startsWith("\u00ef\u00bb\u00bf")) head = head.substring(3); // UTF-8 byte order mark
+    head = head.stripLeading();
+    return head.isEmpty() || head.startsWith("<");
   }
 
   private void finishHttp(Item it, Path part) throws IOException {

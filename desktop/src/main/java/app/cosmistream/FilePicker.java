@@ -11,9 +11,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -270,37 +272,54 @@ final class FilePicker {
     root.add(bottom, BorderLayout.SOUTH);
 
     // ---- Refresh logic ----
-    Runnable reload = () -> {
-      Path dir = currentDir[0];
-      pathField.setText(dir.toString());
+    // The folder is listed off the EDT (large or network folders); the filters work on that listing.
+    final Path[] listedDir = {null};
+    final List<FileRow> listing = new ArrayList<>();
+    final int[] listingGen = {0};
+    Runnable render = () -> {
+      if (!currentDir[0].equals(listedDir[0])) return; // still loading
       String q = searchField.getText().trim().toLowerCase(Locale.ROOT);
       List<FileRow> rows = new ArrayList<>();
-      try (var stream = Files.list(dir)) {
-        stream.forEach(p -> {
-          String name = p.getFileName() == null ? p.toString() : p.getFileName().toString();
-          if (!showHidden[0] && name.startsWith(".")) return;
-          boolean isDir = Files.isDirectory(p);
-          if (mode == Mode.CHOOSE_DIR && !isDir) return;
-          if (!isDir && filterActive[0] && !matchesExt(name, exts)) return;
-          if (!q.isEmpty() && !name.toLowerCase(Locale.ROOT).contains(q)) return;
-          long sz = 0L;
-          long mod = 0L;
-          try {
-            if (!isDir) sz = Files.size(p);
-            mod = Files.getLastModifiedTime(p).toMillis();
-          } catch (IOException ignored) {}
-          rows.add(new FileRow(p, isDir, name, sz, mod));
-        });
-      } catch (IOException ignored) {}
-      rows.sort(Comparator.comparing(FileRow::directory).reversed()
-          .thenComparing(FileRow::name, String.CASE_INSENSITIVE_ORDER));
+      for (FileRow r : listing) {
+        if (!showHidden[0] && r.name().startsWith(".")) continue;
+        if (mode == Mode.CHOOSE_DIR && !r.directory()) continue;
+        if (!r.directory() && filterActive[0] && !matchesExt(r.name(), exts)) continue;
+        if (!q.isEmpty() && !r.name().toLowerCase(Locale.ROOT).contains(q)) continue;
+        rows.add(r);
+      }
       model.clear();
-      for (FileRow r : rows) model.addElement(r);
+      model.addAll(rows);
+      emptyLbl.setText("Empty folder");
       listWrap.removeAll();
       listWrap.add(rows.isEmpty() ? emptyLbl : listScroll, BorderLayout.CENTER);
       listWrap.revalidate();
       listWrap.repaint();
+    };
+    Runnable reload = () -> {
+      Path dir = currentDir[0];
+      pathField.setText(dir.toString());
       upBtn.setEnabled(dir.getParent() != null);
+      if (!dir.equals(listedDir[0])) {
+        model.clear();
+        emptyLbl.setText("Loading\u2026");
+        listWrap.removeAll();
+        listWrap.add(emptyLbl, BorderLayout.CENTER);
+        listWrap.revalidate();
+        listWrap.repaint();
+      }
+      int gen = ++listingGen[0];
+      Thread lister = new Thread(() -> {
+        List<FileRow> rows = listFolder(dir);
+        SwingUtilities.invokeLater(() -> {
+          if (gen != listingGen[0]) return; // the user has moved on
+          listedDir[0] = dir;
+          listing.clear();
+          listing.addAll(rows);
+          render.run();
+        });
+      }, "cosmistream-file-list");
+      lister.setDaemon(true);
+      lister.start();
     };
 
     // Populate Places buttons
@@ -346,7 +365,8 @@ final class FilePicker {
           if (sel != null && !sel.directory()) name = sel.name();
         }
         if (name.isEmpty()) return;
-        Path out = currentDir[0].resolve(name);
+        // Never over an existing file: the caller shows the name that was used.
+        Path out = freeName(currentDir[0].resolve(withExtension(name, exts)));
         lastDirectory = currentDir[0];
         result.add(out);
         dlg.dispose();
@@ -381,9 +401,9 @@ final class FilePicker {
       if (Files.isDirectory(entered)) { currentDir[0] = entered; reload.run(); }
     });
     searchField.getDocument().addDocumentListener(new DocumentListener() {
-      @Override public void insertUpdate(DocumentEvent e) { reload.run(); }
-      @Override public void removeUpdate(DocumentEvent e) { reload.run(); }
-      @Override public void changedUpdate(DocumentEvent e) { reload.run(); }
+      @Override public void insertUpdate(DocumentEvent e) { render.run(); }
+      @Override public void removeUpdate(DocumentEvent e) { render.run(); }
+      @Override public void changedUpdate(DocumentEvent e) { render.run(); }
     });
     if (filterBtn != null) {
       Theme.PillButton fb = filterBtn;
@@ -391,13 +411,13 @@ final class FilePicker {
       fb.addActionListener(e -> {
         filterActive[0] = !filterActive[0];
         fb.setText(filterActive[0] ? fLabel : "All files");
-        reload.run();
+        render.run();
       });
     }
     hiddenBtn.addActionListener(e -> {
       showHidden[0] = !showHidden[0];
       hiddenBtn.setText(showHidden[0] ? "Hide hidden" : "Show hidden");
-      reload.run();
+      render.run();
     });
     list.addListSelectionListener(e -> {
       if (e.getValueIsAdjusting()) return;
@@ -486,6 +506,45 @@ final class FilePicker {
     });
     dlg.setVisible(true);
     return result;
+  }
+
+  /** Folders first, then by name. Blocking. */
+  private static List<FileRow> listFolder(Path dir) {
+    List<FileRow> rows = new ArrayList<>();
+    try (var stream = Files.list(dir)) {
+      stream.forEach(p -> {
+        String name = p.getFileName() == null ? p.toString() : p.getFileName().toString();
+        boolean isDir = false;
+        long sz = 0L, mod = 0L;
+        try {
+          BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class);
+          isDir = a.isDirectory();
+          if (!isDir) sz = a.size();
+          mod = a.lastModifiedTime().toMillis();
+        } catch (IOException ignored) {}
+        rows.add(new FileRow(p, isDir, name, sz, mod));
+      });
+    } catch (IOException | UncheckedIOException ignored) {}
+    rows.sort(Comparator.comparing(FileRow::directory).reversed()
+        .thenComparing(FileRow::name, String.CASE_INSENSITIVE_ORDER));
+    return rows;
+  }
+
+  /** {@code name} with the first of {@code exts} added when it has none of them. */
+  static String withExtension(String name, String[] exts) {
+    if (matchesExt(name, exts)) return name;
+    return name + (exts[0].startsWith(".") ? "" : ".") + exts[0];
+  }
+
+  /** {@code file}, or "name (2).ext" ... when it exists. */
+  static Path freeName(Path file) {
+    if (!Files.exists(file)) return file;
+    String name = file.getFileName().toString();
+    int dot = name.lastIndexOf('.');
+    String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
+    Path p = file;
+    for (int i = 2; Files.exists(p); i++) p = file.resolveSibling(base + " (" + i + ")" + ext);
+    return p;
   }
 
   private static Path resolveStartDir(Path startDir) {

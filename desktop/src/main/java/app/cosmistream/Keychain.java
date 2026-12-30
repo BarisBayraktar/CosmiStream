@@ -24,6 +24,14 @@ interface Keychain {
 
   void save(byte[] key) throws IOException;
 
+  /** Gets a key that can't be opened out of the way of {@link #save}; the system keychains simply replace theirs. */
+  default void discard() throws IOException {}
+
+  /** There is a key, but it can never be opened. */
+  final class DamagedKeyException extends IOException {
+    DamagedKeyException(String message) { super(message); }
+  }
+
   /** This system's keychain, or null. COSMISTREAM_KEYCHAIN=off turns it off. */
   static Keychain system(Path configDir) {
     if ("off".equalsIgnoreCase(System.getenv("COSMISTREAM_KEYCHAIN"))) return null;
@@ -159,7 +167,7 @@ interface Keychain {
       if (b.length == 32) return b;
     } catch (IllegalArgumentException ignored) {
     }
-    throw new IOException("the keychain has a damaged key");
+    throw new DamagedKeyException("the keychain has a damaged key");
   }
 
   /** Runs a system tool with {@code input} on stdin (secrets never go on the command line, where others can see them). */
@@ -190,7 +198,20 @@ interface Keychain {
 
     @Override public byte[] load(boolean ask) throws IOException {
       if (!Files.isRegularFile(file)) return null;
-      return decode(dpapi("Unprotect", Files.readString(file, StandardCharsets.US_ASCII).trim()));
+      String sealed = new String(Files.readAllBytes(file), StandardCharsets.US_ASCII).trim();
+      try {
+        return decode(dpapi("Unprotect", sealed));
+      } catch (IOException e) {
+        // Another PC or Windows account, a reset password, a damaged file.
+        throw new DamagedKeyException(e.getMessage());
+      }
+    }
+
+    /** Renamed, not deleted: it may still open where it came from. */
+    @Override public void discard() throws IOException {
+      Path to = file.resolveSibling(file.getFileName() + ".old");
+      for (int i = 2; Files.exists(to); i++) to = file.resolveSibling(file.getFileName() + ".old" + i);
+      Files.move(file, to);
     }
 
     @Override public void save(byte[] key) throws IOException {

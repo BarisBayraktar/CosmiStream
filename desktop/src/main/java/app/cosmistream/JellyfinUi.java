@@ -15,6 +15,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -1391,11 +1392,14 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     status.setText("Downloading…");
     async(-1, () -> {
       Path file = c.download(item, cacheDir().resolve("books"), MAX_BOOK_BYTES);
-      openWithSystem(file);
-      return file;
-    }, file -> {
+      // The server picks the name: anything that isn't a document could run, so only its folder is shown.
+      Path shown = isDocumentName(file.getFileName().toString()) ? file : file.getParent();
+      if (shown.equals(file)) openWithSystem(file);
+      else DownloadsUi.openFolder(shown);
+      return shown;
+    }, shown -> {
       btn.setEnabled(true);
-      if (status.isDisplayable()) status.setText("Opened " + file.getFileName() + " (saved in " + file.getParent() + ")");
+      if (status.isDisplayable()) status.setText("Opened " + shown.getFileName() + " (saved in " + shown.getParent() + ")");
     }, err -> {
       btn.setEnabled(true);
       if (status.isDisplayable()) {
@@ -1403,6 +1407,14 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         status.setForeground(Theme.DANGER);
       }
     });
+  }
+
+  private static final Set<String> DOCUMENT_TYPES = Set.of("pdf", "epub", "mobi", "azw3", "cbz", "cbr", "djvu", "txt", "fb2",
+      "m4b", "m4a", "mp3", "aac", "flac", "ogg", "opus", "wav"); // audiobooks
+
+  static boolean isDocumentName(String name) {
+    int dot = name.lastIndexOf('.');
+    return dot >= 0 && DOCUMENT_TYPES.contains(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
   }
 
   /** Opens a downloaded file with the desktop's default application (blocking; call off the EDT). */
