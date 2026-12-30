@@ -406,7 +406,8 @@ public final class CosmiStream {
   private String pendingLink;
   private int lastCompletedDownloads = -1;
 
-  public static void main(String[] args) {
+  public static void main(String[] arguments) {
+    String[] args = onlyTheLink(arguments);
     DebugLog.install();
     if (args.length > 0 && args[0].equals("--plugin-sandbox-test")) {
       System.exit(CloudStreamRuntime.sandboxTest());
@@ -1049,6 +1050,7 @@ public final class CosmiStream {
     if (bigscreenAuto() && !appFullscreen) SwingUtilities.invokeLater(this::toggleAppFullscreen);
     startIpcServer();
     handleLaunchArgs();
+    registerWindowsSchemes();
     CloudflareSolver.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> toast(msg, null, null)));
     PluginSandbox.configure(CONFIG_DIR, msg -> SwingUtilities.invokeLater(() -> {
       // A security warning, so a dialog (a toast is gone in seconds and shows one line).
@@ -13572,8 +13574,8 @@ public final class CosmiStream {
     manageAddons.addActionListener(e -> navigateTo("Add-ons"));
     addRow(card, settingsRow("Add-on Manager", "Install or toggle catalog, stream and subtitle add-ons (Stremio add-on protocol)", manageAddons));
 
-    // xdg-mime registration is for X11/Wayland desktops; the Windows installer and the macOS app bundle declare the
-    // stremio:// scheme themselves.
+    // xdg-mime registration is for X11/Wayland desktops. On Windows the app registers its links itself at startup
+    // (registerWindowsSchemes); the macOS app bundle declares them in Info.plist.
     if (!Platform.isUnixDesktop()) return;
     Theme.RoundedPanel linksCard = settingsCard(pane, "Stremio Link Recognition");
     String currentHandler = queryStremioSchemeHandler();
@@ -13681,6 +13683,94 @@ public final class CosmiStream {
     } catch (Exception ex) {
       return ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
     }
+  }
+
+  private static final List<String> WINDOWS_SCHEMES = List.of("stremio", "magnet", "cosmistream", "cloudstreamrepo");
+
+  /**
+   * Windows, packaged app only (.msi and portable zip): claims the link schemes for this user, without admin rights
+   * and never in HKLM. A scheme that another program handles is left to it; our own entry is rewritten when the app
+   * has moved. The keys stay behind after an uninstall.
+   */
+  private static void registerWindowsSchemes() {
+    if (!Platform.isWindows()) return;
+    Path root = AutoUpdateClient.windowsAppRoot(); // null when run with java.exe (development)
+    if (root == null) return;
+    String command = windowsOpenCommand(root.resolve("CosmiStream.exe").toString());
+    Thread t = new Thread(() -> {
+      for (String scheme : WINDOWS_SCHEMES) {
+        if (Libre.ENABLED && "cloudstreamrepo".equals(scheme)) continue;
+        try {
+          Path file = Files.createTempFile("cosmistream-scheme-", ".reg");
+          try {
+            // Read through export and written through import: both are UTF-16 files, so a path with non-ASCII
+            // letters and the quotes in the command survive (neither does on reg.exe's command line or console).
+            // HKCR is what Windows acts on: this user's entries over the machine's.
+            boolean exists = runReg("export", "HKCR\\" + scheme + "\\shell\\open\\command", file.toString(), "/y");
+            String current = exists ? regDefaultValue(Files.readString(file, StandardCharsets.UTF_16)) : null;
+            if (!shouldClaimScheme(exists, current, command)) continue;
+            Files.writeString(file, "\uFEFF" + windowsSchemeReg(scheme, command), StandardCharsets.UTF_16LE);
+            if (!runReg("import", file.toString())) System.err.println("Could not register " + scheme + " links");
+          } finally {
+            Files.deleteIfExists(file);
+          }
+        } catch (IOException ex) {
+          System.err.println("Could not register " + scheme + " links: " + ex.getMessage());
+        } catch (InterruptedException ex) {
+          return;
+        }
+      }
+    }, "cosmistream-register-schemes");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private static boolean runReg(String... args) throws IOException, InterruptedException {
+    List<String> cmd = new ArrayList<>(List.of(Platform.system32("reg.exe")));
+    cmd.addAll(List.of(args));
+    Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    if (p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) return p.exitValue() == 0;
+    p.destroyForcibly();
+    throw new IOException("reg.exe didn't finish");
+  }
+
+  /** What Windows runs for a link: the whole link is the one argument. */
+  static String windowsOpenCommand(String exe) { return "\"" + exe + "\" \"%1\""; }
+
+  /** The .reg file (without byte order mark) that makes {@code command} this user's handler of {@code scheme}. */
+  static String windowsSchemeReg(String scheme, String command) {
+    String key = "[HKEY_CURRENT_USER\\Software\\Classes\\" + scheme;
+    return "Windows Registry Editor Version 5.00\r\n\r\n"
+        + key + "]\r\n@=\"URL:" + scheme + "\"\r\n\"URL Protocol\"=\"\"\r\n\r\n"
+        + key + "\\shell\\open\\command]\r\n@=\"" + command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"\r\n";
+  }
+
+  /** The default string value of the first key in an exported .reg file, or null when it has none. */
+  static String regDefaultValue(String reg) {
+    for (String line : reg.split("\\R")) {
+      if (line.length() < 4 || !line.startsWith("@=\"") || !line.endsWith("\"")) continue;
+      return line.substring(3, line.length() - 1).replaceAll("\\\\(.)", "$1");
+    }
+    return null;
+  }
+
+  /** Free, or ours from another folder. A handler without a plain command (a Store app) counts as someone else's. */
+  static boolean shouldClaimScheme(boolean exists, String current, String command) {
+    if (!exists) return true;
+    if (current == null || current.equals(command)) return false;
+    return current.toLowerCase(Locale.ROOT).contains("\\cosmistream.exe\"");
+  }
+
+  /**
+   * A link handler is given exactly one argument. Anything after a link was smuggled in through a quote in it (a web
+   * page can open these), so it is dropped.
+   */
+  static String[] onlyTheLink(String[] args) {
+    if (args.length < 2) return args;
+    String first = args[0].toLowerCase(Locale.ROOT);
+    if (first.startsWith("magnet:")) return new String[]{args[0]};
+    for (String scheme : WINDOWS_SCHEMES) if (first.startsWith(scheme + ":")) return new String[]{args[0]};
+    return args;
   }
 
   private static final String PROJECT_URL = "https://codefloe.com/BarisBayraktar/CosmiStream";
