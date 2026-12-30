@@ -248,12 +248,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val lowMemoryProcess: Boolean =
         !android.os.Process.is64Bit() || Runtime.getRuntime().maxMemory() < 320L * 1024 * 1024
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-catalog"))
     /**
      * Serialises torrent engine start/shutdown (so an old stream's cleanup can't delete the next stream's
      * cache dir) and is only shutdown() — never shutdownNow() — on destroy, so queued teardown still runs.
      */
-    private val torrentExecutor = Executors.newSingleThreadExecutor()
+    private val torrentExecutor = Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-torrent"))
     /** Typed searches and local playlist parsing, off the main thread. */
     private val filterExecutor = Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-filter"))
     /** Launcher channel publishing: its release-date lookups must not hold up playlists on [executor]. */
@@ -271,15 +271,13 @@ class CosmiStreamActivity : AppCompatActivity() {
     private val addonStreamExecutor = Executors.newFixedThreadPool(if (lowMemoryProcess) 4 else 12, BgThreads.factory("cosmistream-addon-streams"))
     private val activeSearchFutures = java.util.Collections.synchronizedList(ArrayList<Future<*>>())
     /** Poster / backdrop downloads and decoding. */
-    private val imageExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-images"))
+    private val imageExecutor = Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-images"))
     private val mainHandler = Handler(Looper.getMainLooper())
     private var imagesValue: ImageLoader? = null
     private val imageDisk by lazy { ImageDiskCache(java.io.File(cacheDir, "artwork"), if (liteMode) 96L * 1024 * 1024 else 192L * 1024 * 1024) }
     /** Made on first use for the current TV rendering profile; a profile change makes a new one ([applyTvRenderProfile]). */
     private val images: ImageLoader
         get() = imagesValue ?: run {
-            // IMDb poster ids looked up for metahub posters (ImdbPosters) persist across runs.
-            ImdbPosters.store = getSharedPreferences("cosmistream_imdb_posters", MODE_PRIVATE)
             ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode, disk = imageDisk).also { imagesValue = it }
         }
 
@@ -684,9 +682,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }.getOrNull()
 
+    /** The last thirty lists asked for; older ones are on disk. */
+    private fun rememberInMemory(cacheKey: String, value: Triple<Long, List<AddonStream>, List<String>>) {
+        streamCache[cacheKey] = value
+        while (streamCache.size > 30) streamCache.remove(streamCache.minByOrNull { it.value.first }!!.key)
+    }
+
+    /** A playlist is thousands of channels: the last two stay in memory. */
+    private fun keepPlaylist(cache: HashMap<String, Pair<Long, List<IptvChannel>>>, url: String, channels: List<IptvChannel>) {
+        cache[url] = System.currentTimeMillis() to channels
+        while (cache.size > 2) cache.remove(cache.minByOrNull { it.value.first }!!.key)
+    }
+
     /** Keeps a title's add-on streams in memory and on disk (off the main thread). */
     private fun rememberStreams(cacheKey: String, results: List<AddonStream>, errors: List<String>) {
-        streamCache[cacheKey] = Triple(System.currentTimeMillis(), results, errors)
+        rememberInMemory(cacheKey, Triple(System.currentTimeMillis(), results, errors))
         if (results.isNotEmpty()) {
             val json = addonStreamsToJson(results)
             Thread {
@@ -706,9 +716,9 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Signed-in client, or null when no server is connected. */
     private var jellyfin: JellyfinClient? = null
     /** Jellyfin browse requests (kept apart from Cinemeta so a slow LAN server doesn't block catalogs). */
-    private val jfExecutor = Executors.newFixedThreadPool(3)
+    private val jfExecutor = Executors.newFixedThreadPool(3, BgThreads.factory("cosmistream-jellyfin"))
     /** Playback reports, in order; only shutdown() on destroy so the final "stopped" report still goes out. */
-    private val jfReportExecutor = Executors.newSingleThreadExecutor()
+    private val jfReportExecutor = Executors.newSingleThreadExecutor(BgThreads.factory("cosmistream-jellyfin-report"))
     /** Last "stopped" report; browse requests wait for it so they see the updated watch state. */
     @Volatile private var jfPendingReport: Future<*>? = null
     private enum class JfState { IDLE, LOADING, READY, FAILED }
@@ -786,7 +796,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO)))
         applyTorrentProfileFromPrefs()
         TorrentStreamer.initWifiLock(this)
-        syncTvWatchNext()
+        mainHandler.postDelayed({ if (!isDestroyed) syncTvWatchNext() }, 3_000L)
         // CloudStream plugins: Cloudflare checks open in a WebView on this activity; optional SNI split.
         app.cosmistream.android.cs.CfWebSolver.attach(this)
         app.cosmistream.android.cs.CsSniBypass.setEnabled(prefs.getBoolean(PREF_CS_SNI_SPLIT, true))
@@ -818,7 +828,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val detailsLink = DetailsLink.parse(intent?.data?.toString())
         val traktCallback = intent?.data?.toString()?.takeIf { savedInstanceState == null && TraktPkce.isCallback(it) }
         val animeCallback = intent?.data?.toString()?.takeIf { savedInstanceState == null && AnimeTracking.isCallback(it) }
-        ReleaseNotifications.onAppStart(this)
+        mainHandler.postDelayed({ if (!isDestroyed) ReleaseNotifications.onAppStart(this) }, 3_000L)
         traktOnAppStart()
         notifierPrefs.registerOnSharedPreferenceChangeListener(notifierPrefsListener)
 
@@ -836,7 +846,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         // per frame (2x overdraw everywhere), which a TV box's GPU feels. Back to black for see-through screens.
         rootContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View?, child: View?) = updateWindowBackground()
-            override fun onChildViewRemoved(parent: View?, child: View?) = updateWindowBackground()
+            override fun onChildViewRemoved(parent: View?, child: View?) {
+                updateWindowBackground()
+                dropPictureRequests(child)
+            }
         })
         setUpRadioBar()
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
@@ -878,12 +891,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         animeCallback?.let { animeHandleCallback(it); intent.data = null }
         playYouTubeFromIntent(intent)
 
+        // Neither is waited for: after the first screen has had the processor to itself.
         if (prefs.getBoolean("update_auto", true)) {
-            checkForUpdates(interactive = false)
+            mainHandler.postDelayed({ if (!isDestroyed) checkForUpdates(interactive = false) }, 10_000L)
         }
-        executor.execute {
-            BackupManager.runAutoBackupIfDue(this, prefs, CURRENT_VERSION)
-        }
+        mainHandler.postDelayed({
+            if (isDestroyed) return@postDelayed
+            val app = applicationContext
+            Thread {
+                runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                runCatching { BackupManager.runAutoBackupIfDue(app, prefs, CURRENT_VERSION) }
+            }.start()
+        }, 20_000L)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1060,6 +1079,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         super.onTrimMemory(level)
         // The kept shell holds a whole screen of views and posters: let it go when memory is short.
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && screenTag != TAG_SHELL) shellCache = null
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            iptvPlaylistCache.clear()
+            famelackCache.clear()
+            streamCache.clear()
+        }
         images.trimMemory(level)
     }
 
@@ -1434,7 +1458,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Catalog, library, favourite and playlist changes come in bursts: publish once they settle.
         mainHandler.removeCallbacks(tvHomePublish)
         tvHomePublishPending = true
-        mainHandler.postDelayed(tvHomePublish, 1500L)
+        // The first publish of a process waits for Home to settle.
+        mainHandler.postDelayed(tvHomePublish, if (tvHomePublishedOnce) 1500L else 25_000L)
     }
 
     /** The same test as HomeScreenPublisher's: phones have no launcher channels to fill. */
@@ -1444,7 +1469,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
 
     private var tvHomePublishPending = false
-    private val tvHomePublish = Runnable { publishTvHomeChannels() }
+    private var tvHomePublishedOnce = false
+    private val tvHomePublish: Runnable = Runnable {
+        android.os.Looper.myQueue().addIdleHandler { if (tvHomePublishPending) publishTvHomeChannels(); false }
+    }
 
     /** Publishes a waiting change now (the app is being left, the delayed run might not happen). */
     private fun flushTvHomeChannels() {
@@ -1455,6 +1483,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun publishTvHomeChannels() {
         tvHomePublishPending = false
+        tvHomePublishedOnce = true
         fun ShowItem.toTvItem(descOverride: String? = null, linkOverride: String? = null): app.cosmistream.android.tv.TvHomeItem {
             val meta = descOverride ?: cardMetaLine(this)
             return app.cosmistream.android.tv.TvHomeItem(
@@ -1469,12 +1498,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             )
         }
 
-        val popularMovieItems = topMovies.take(20).map { it.toTvItem() }
-        val popularSeriesItems = topSeries.take(20).map { it.toTvItem() }
-
+        // Snapshots here; the launcher items are made of them off the main thread, below.
+        val popularMovies = topMovies.take(20)
+        val popularSeries = topSeries.take(20)
         val libItems = libraryIds.mapNotNull { id -> knownItems[id] }
-        val libMovies = libItems.filter { !it.isSeries }.take(20).map { it.toTvItem() }
-        val libSeries = libItems.filter { it.isSeries }.take(20).map { it.toTvItem() }
 
         // Starred channels (iptv-org, Famelack, Pluto TV…) first, then the M3U playlist; the test channel only
         // when there is neither. It used to show the playlist alone, so without one it never changed.
@@ -1529,6 +1556,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         runCatching {
             tvHomeExecutor.execute {
                 runCatching {
+                    val popularMovieItems = popularMovies.map { it.toTvItem() }
+                    val popularSeriesItems = popularSeries.map { it.toTvItem() }
+                    val libMovies = libItems.filter { !it.isSeries }.take(20).map { it.toTvItem() }
+                    val libSeries = libItems.filter { it.isSeries }.take(20).map { it.toTvItem() }
                     val now = java.time.Instant.now()
                     val cutoff = now.minusSeconds(24L * 3600L) // include today's releases + upcoming
                     val zone = java.time.ZoneId.systemDefault()
@@ -1548,7 +1579,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (videos.isEmpty() && item.hasImdbId) {
                             val cached = tvUpcomingMetaCache[item.id] ?: if (seriesFetched < 12) {
                                 seriesFetched++
-                                runCatching { Cinemeta.meta("series", item.id, USER_AGENT) }.getOrNull()?.also {
+                                runCatching { Cinemeta.meta("series", item.id, USER_AGENT, cachedUpToMs = 12 * 3_600_000L, revalidate = false) }.getOrNull()?.also {
                                     tvUpcomingMetaCache[item.id] = it
                                 }
                             } else null
@@ -1600,7 +1631,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (released.isNullOrBlank() && item.hasImdbId && (item.year == 0 || item.year >= currentYear)) {
                             val cached = tvUpcomingMetaCache[item.id] ?: if (moviesFetched < 12) {
                                 moviesFetched++
-                                runCatching { Cinemeta.meta("movie", item.id, USER_AGENT) }.getOrNull()?.also {
+                                runCatching { Cinemeta.meta("movie", item.id, USER_AGENT, cachedUpToMs = 12 * 3_600_000L, revalidate = false) }.getOrNull()?.also {
                                     tvUpcomingMetaCache[item.id] = it
                                 }
                             } else null
@@ -1769,7 +1800,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         is java.net.SocketTimeoutException -> "The request timed out"
         is java.net.ConnectException -> "Couldn't connect"
         is org.json.JSONException -> "Unexpected response"
-        else -> t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+        else -> t.message?.takeIf { it.isNotBlank() }?.let { AppI18n.t(it) } ?: t.javaClass.simpleName
     }
 
     /** Fetches the top movie and series catalogs; re-renders the shell when they arrive. */
@@ -1911,6 +1942,9 @@ class CosmiStreamActivity : AppCompatActivity() {
      * other one, so stubs of unknown type resolve too. [onDone] runs on the main thread with the merged item, or
      * null and an error message.
      */
+    /** The open Details page's: redraws it when its title's details turn out to have been corrected. */
+    private var metaCorrected: ((ShowItem) -> Unit)? = null
+
     private fun fetchMeta(item: ShowItem, onDone: (ShowItem?, String?) -> Unit) {
         knownItems[item.id]?.takeIf { it.metaLoaded }?.let { onDone(it, null); return }
         if (!item.hasImdbId) { onDone(null, "Cinemeta only knows titles by IMDb id"); return }
@@ -1922,9 +1956,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         runNet {
             var found: CinemetaMeta? = null
             var error: Throwable? = null
+            // A saved answer is used at once; if checking it shows it was another title's, this gets the right one.
+            val fixed = java.util.concurrent.atomic.AtomicReference<CinemetaMeta?>()
             for (t in types) {
                 try {
-                    found = Cinemeta.meta(t, id, USER_AGENT)
+                    found = Cinemeta.meta(t, id, USER_AGENT, cachedUpToMs = 12 * 3_600_000L, onCorrected = { m ->
+                        fixed.set(m)
+                        mainHandler.post {
+                            if (isDestroyed) return@post
+                            val right = remember(showItemFrom(m, base, full = true))
+                            if (id in libraryIds) saveItemCache()
+                            metaCorrected?.invoke(right)
+                        }
+                    })
                 } catch (e: Exception) {
                     error = e
                     break
@@ -1936,7 +1980,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed) return@post
                 val callbacks = metaInFlight.remove(id).orEmpty()
-                val result = meta?.let { remember(showItemFrom(it, base, full = true)) }
+                val result = (fixed.get() ?: meta)?.let { remember(showItemFrom(it, base, full = true)) }
                 val message = when {
                     result != null -> null
                     err != null -> friendlyError(err)
@@ -1956,23 +2000,35 @@ class CosmiStreamActivity : AppCompatActivity() {
      * Shows [url] in [art] once downloaded (generated art stays visible while loading and on failure).
      * Results are applied only if [art] still wants that URL and is still on screen.
      */
-    private fun bindArt(art: ArtView, url: String?, reqW: Int, reqH: Int, onShown: (() -> Unit)? = null) {
+    private fun bindArt(art: ArtView, url: String?, reqW: Int, reqH: Int, keepPrevious: Boolean = false,
+                        onShown: (() -> Unit)? = null) {
         art.tag = url
+        // A slow TV box: no poster fade-ins, and [keepPrevious] holds the old picture until the new one is there.
+        val slowTv = liteMode && isAndroidTv()
+        ArtView.plain = slowTv
+        val keep = keepPrevious && slowTv && art.hasImage()
         if (url.isNullOrBlank()) {
+            images.cancel(art)
             art.setImage(null)
             return
         }
         val cached = images.get(url, reqW)
         if (cached != null) {
+            images.cancel(art)
             art.setImage(cached)
             onShown?.invoke()
             return
         }
-        art.setImage(null)
-        images.load(url, reqW, reqH) { bmp ->
+        if (!keep) art.setImage(null)
+        // A newer load for the same view cancels this one.
+        images.load(url, reqW, reqH, art) { bmp ->
             // A detached view may belong to the kept shell (ShellCache) and come back: still bind while it shows this url.
-            if (bmp == null || isDestroyed || art.tag != url) return@load
-            art.setImage(bmp, fadeIn = true)
+            if (isDestroyed || art.tag != url) return@load
+            if (bmp == null) {
+                if (keep) art.setImage(null)
+                return@load
+            }
+            art.setImage(bmp, fadeIn = !slowTv)
             onShown?.invoke()
         }
     }
@@ -2016,13 +2072,28 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region colors & primitives
 
-    private fun bgColor() = Color.parseColor(activeTheme.backgroundHex)
-    private fun surfaceColor() = Color.parseColor(activeTheme.surfaceHex)
-    private fun accentColor() = Color.parseColor(activeTheme.accentHex)
+    /** The theme's colours, parsed once: they are asked for many times over for every card. */
+    private var parsedTheme: AppTheme? = null
+    private var parsedColors = IntArray(0)
+
+    private fun themeColor(i: Int): Int {
+        val theme = activeTheme
+        if (parsedTheme !== theme) {
+            parsedColors = intArrayOf(Color.parseColor(theme.backgroundHex), Color.parseColor(theme.surfaceHex),
+                Color.parseColor(theme.accentHex), Color.parseColor(theme.secondaryAccentHex),
+                Color.parseColor(theme.textHex), Color.parseColor(theme.mutedTextHex))
+            parsedTheme = theme
+        }
+        return parsedColors[i]
+    }
+
+    private fun bgColor() = themeColor(0)
+    private fun surfaceColor() = themeColor(1)
+    private fun accentColor() = themeColor(2)
     /** Highlight colour for ratings, eyebrows and "new" markers (gold in Cosmic Epoch / red-giant). */
-    private fun highlightColor() = Color.parseColor(activeTheme.secondaryAccentHex)
-    private fun textColor() = Color.parseColor(activeTheme.textHex)
-    private fun mutedColor() = Color.parseColor(activeTheme.mutedTextHex)
+    private fun highlightColor() = themeColor(3)
+    private fun textColor() = themeColor(4)
+    private fun mutedColor() = themeColor(5)
     private fun dividerColor() = blend(surfaceColor(), textColor(), 0.07f)
     private fun raisedColor() = blend(surfaceColor(), textColor(), 0.06f)
 
@@ -2069,23 +2140,19 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** High-contrast focusable border for EditText search boxes (especially visible on Android TV D-pad). */
     private fun tvSearchFieldBg(fill: Int, radiusDp: Int, strokeColor: Int?): Drawable {
         val tv = isAndroidTv()
-        val focusedFill = if (tv) blend(if (Color.alpha(fill) < 40) surfaceColor() else fill, accentColor(), 0.14f) else fill
-        val focusedStroke = if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor()
-        val focusedStrokeDp = if (tv) 3 else 2
+        val focusedFill = if (tv) tvFocusFill(fill) else fill
+        val focusedStroke = if (tv) null else accentColor()
+        val focusedStrokeDp = 2
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), rounded(focusedFill, radiusDp, focusedStroke, focusedStrokeDp))
             addState(intArrayOf(), rounded(fill, radiusDp, strokeColor, 1))
         }
     }
 
-    /** Cinema-grade Stremio-style 10-foot scale + elevation lift + smooth scroll-into-view on D-pad focus. */
     /**
-     * Stremio-style TV focus: the white focus ring ([focusRingForeground]) with a light lift, no shadow. The focused
-     * card is drawn over its neighbours with translationZ: bringToFront() moved it to the end of its row (and
-     * re-laid the row out) on every D-pad press. Lite mode: the ring alone.
-     */
-    /**
-     * TV focus: [target] (default [v]) grows to [scale], in lite mode too (a transform, nearly free).
+     * TV focus: [target] (default [v]) grows to [scale], in lite mode too (a transform, nearly free). The pop is the
+     * whole look: no ring, glow or shadow. It is drawn over its neighbours with translationZ (bringToFront() moved
+     * it to the end of its row and re-laid the row out on every D-pad press).
      */
     private fun applyTvFocusScale(v: View, scale: Float = 1.04f, target: View? = null, onFocus: ((Boolean) -> Unit)? = null) {
         if (!isAndroidTv()) return
@@ -2094,7 +2161,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val view = target ?: focusedView
             view.animate().cancel()
             if (hasFocus && !insideLeanbackGrid(focusedView)) {
-                // Keep the focused card comfortably inside the viewport with room for the ring. Not inside leanback's
+                // Keep the focused card comfortably inside the viewport with room for the pop. Not inside leanback's
                 // grids (TV Home): they align the focused item with their own animation, and this request made the
                 // grid jump there instantly instead (the page snapped back mid-scroll).
                 val pad = dp(28)
@@ -2155,6 +2222,17 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private var windowBgCovered: Boolean? = null
 
+    /**
+     * A page closed for good: its pictures need not be fetched. Looked at once the change is over, when the kept
+     * shell is known (it comes back).
+     */
+    private fun dropPictureRequests(page: View?) {
+        if (page == null) return
+        mainHandler.post {
+            if (!isDestroyed && page.parent == null && shellCache?.root !== page) images.cancelTree(page)
+        }
+    }
+
     private fun updateWindowBackground() {
         val covered = (0 until rootContainer.childCount).any { i ->
             val c = rootContainer.getChildAt(i)
@@ -2175,34 +2253,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
     /**
-     * Fill + Stremio-style high-visibility D-pad focus ring + touch ripple.
-     * On Android TV: thick bright white border + high-contrast tinted fill on dark elements,
-     * and vibrant accent border + dark inner separator on light/white buttons (so focus never vanishes white-on-white).
+     * Fill + D-pad focus + touch ripple. On Android TV focus is a filled background (and the pop, where the view has
+     * one): no ring. Phones and tablets keep the accent border.
      */
     private fun interactiveBg(fill: Int, radiusDp: Int, strokeColor: Int? = null): Drawable {
         val tv = isAndroidTv()
-        val focusedDrawable: Drawable = if (tv) {
-            val lightFill = Color.alpha(fill) >= 180 && isLight(fill)
-            if (lightFill) {
-                val outer = rounded(fill, radiusDp, accentColor(), 4)
-                val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(210, 0, 0, 0), 2)
-                android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                    val inset = dp(4)
-                    setLayerInset(1, inset, inset, inset, inset)
-                }
-            } else {
-                val baseFill = if (Color.alpha(fill) < 40) surfaceColor() else fill
-                val focusedFill = blend(baseFill, accentColor(), 0.34f)
-                val outer = rounded(focusedFill, radiusDp, Color.WHITE, 3)
-                val inner = rounded(Color.TRANSPARENT, (radiusDp - 2).coerceAtLeast(2), Color.argb(170, 0, 0, 0), 1)
-                android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                    val inset = dp(3)
-                    setLayerInset(1, inset, inset, inset, inset)
-                }
-            }
-        } else {
-            rounded(blend(fill, textColor(), 0.08f), radiusDp, accentColor(), 2)
-        }
+        val focusedDrawable: Drawable = if (tv) rounded(tvFocusFill(fill), radiusDp)
+            else rounded(blend(fill, textColor(), 0.08f), radiusDp, accentColor(), 2)
         val states = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
             addState(intArrayOf(), rounded(fill, radiusDp, strokeColor))
@@ -2211,28 +2268,30 @@ class CosmiStreamActivity : AppCompatActivity() {
         return RippleDrawable(ColorStateList.valueOf(withAlpha(textColor(), 42)), states, rounded(Color.WHITE, radiusDp))
     }
 
+    /** A TV control's fill while focused: tinted with the accent, and clearly apart from [fill] even when that is it. */
+    private fun tvFocusFill(fill: Int): Int {
+        val base = if (Color.alpha(fill) < 40) surfaceColor() else fill
+        var focused = blend(base, accentColor(), 0.4f)
+        val apart = kotlin.math.abs(Color.red(focused) - Color.red(base)) + kotlin.math.abs(Color.green(focused) - Color.green(base)) +
+            kotlin.math.abs(Color.blue(focused) - Color.blue(base))
+        if (apart < 56) focused = blend(base, if (isLight(base)) Color.BLACK else Color.WHITE, 0.3f)
+        return withAlpha(focused, maxOf(Color.alpha(base), 232))
+    }
+
     /**
-     * Stremio TV-style double-contrast focus frame for posters and artwork cards:
-     * crisp 4dp bright white outer ring + 2dp dark inner contrast outline + subtle surface sheen,
-     * guaranteeing 100% visibility across both dark and snow-white artwork from 10 feet away.
+     * The frame over posters and artwork cards. TV: at most a hairline edge; focus is the card's pop alone. Phones:
+     * the accent border and a ripple.
      */
     private fun focusRingForeground(radiusDp: Int, idleStroke: Boolean = false): Drawable {
-        val tv = isAndroidTv()
-        val focusedDrawable: Drawable = if (tv) {
-            // A thin ring in the theme's accent (maroon in Cosmic Epoch), no glow; the same on every app.
-            rounded(Color.TRANSPARENT, radiusDp, accentColor(), 2)
-        } else {
-            rounded(Color.TRANSPARENT, radiusDp, accentColor(), 3)
-        }
-        val idleDrawable = if (tv && idleStroke) rounded(Color.TRANSPARENT, radiusDp, withAlpha(textColor(), 24), 1)
+        // TV (no touch): no ripple either; a masked RippleDrawable drew through an offscreen layer every frame.
+        if (isAndroidTv()) {
+            return if (idleStroke) rounded(Color.TRANSPARENT, radiusDp, withAlpha(textColor(), 24), 1)
             else rounded(Color.TRANSPARENT, radiusDp)
-        val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
-            addState(intArrayOf(), idleDrawable)
         }
-        // TV (no touch): no ripple. Focused, a masked RippleDrawable drew its focus highlight over the whole card
-        // through an offscreen layer on every frame, a full extra layer per focused poster for a box's GPU.
-        if (tv) return states
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, radiusDp, accentColor(), 3))
+            addState(intArrayOf(), rounded(Color.TRANSPARENT, radiusDp))
+        }
         return RippleDrawable(ColorStateList.valueOf(withAlpha(Color.WHITE, 44)), states, rounded(Color.WHITE, radiusDp))
     }
 
@@ -2243,6 +2302,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         else v.setOnClickListener { onClick() }
         return v
     }
+
+    /** [text] for words from outside (titles, channel names): never looked up in the translation tables. */
+    private fun rawText(value: String, sizeSp: Float, color: Int, face: Typeface = tfRegular): TextView =
+        text("", sizeSp, color, face).also { it.text = value }
 
     private fun text(value: String, sizeSp: Float, color: Int, face: Typeface = tfRegular): TextView =
         TextView(this).apply {
@@ -2387,6 +2450,17 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Runs a Back action; the page it leads to is shown where it was left instead of from its top. */
+    /** [TextView.setText] lays the view out again even for the same words: the player's ticks say them twice a second. */
+    private fun showText(view: TextView, words: CharSequence) {
+        if (view.text.toString() != words.toString()) view.text = words
+    }
+
+    private fun showRes(view: ImageView, res: Int) {
+        if (view.tag == res) return
+        view.tag = res
+        view.setImageResource(res)
+    }
+
     private fun goingBack(action: () -> Unit) {
         val before = shownPage()
         action()
@@ -2406,6 +2480,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         var matches = -1
         var stable = 0
         var focused: View? = null
+        // Found once: walked again only while the page still lacks some of them.
+        var scrolls: List<View> = emptyList()
         fun tryFocus(orNearest: Boolean) {
             val f = focusLeft ?: return
             val all = withFocusKey(root, f.first)
@@ -2423,7 +2499,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             // A page's own default focus (posted while it was built) has run by now: take focus back once.
             if (tries == 0) focused?.takeIf { it.isAttachedToWindow && !it.hasFocus() }?.requestFocus()
             tryFocus(tries >= 30)
-            val scrolls = pageScrolls(root)
+            if (scrolls.size != saved.scrolls.size) scrolls = pageScrolls(root)
             var done = true
             if (scrolls.size == saved.scrolls.size) scrolls.forEachIndexed { i, s ->
                 val (x, y) = saved.scrolls[i]
@@ -2448,6 +2524,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         downloadsRefresh = null
         jfHomeSection = null
         jfLibSection = null
+        stopListeningToRadio()
         marketRefill = null // it holds the whole Marketplace page and its bitmaps
         settingsLeftScroll = null
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -2535,6 +2612,16 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** A control's identity across rebuilds: its content description, else its first text. */
     private fun focusKeyOf(v: View): String? {
+        val key = controlKey(v) ?: return null
+        var p: android.view.ViewParent? = v.parent
+        while (p != null) {
+            if (p is LazyRows.Slot) return "r${p.index}|$key"
+            p = p.parent
+        }
+        return key
+    }
+
+    private fun controlKey(v: View): String? {
         (v.tag as? FocusKey)?.let { return "k:${it.key}" }
         v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { return "d:$it" }
         fun firstText(x: View): String? = when (x) {
@@ -2545,8 +2632,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         return firstText(v)?.let { "t:$it" }
     }
 
-    private fun withFocusKey(root: View, key: String): List<View> =
-        viewsOf(root, View::class.java).filter { it.isFocusable && it.visibility == View.VISIBLE && focusKeyOf(it) == key }
+    private fun withFocusKey(root: View, key: String): List<View> {
+        // A control in a lazy row needs that row to exist.
+        if (key.startsWith("r")) key.substring(1).substringBefore('|').toIntOrNull()?.let { row ->
+            viewsOf(root, LazyRows.Slot::class.java).forEach { if (it.index == row) it.ensureBuilt() }
+        }
+        return viewsOf(root, View::class.java).filter { it.isFocusable && it.visibility == View.VISIBLE && focusKeyOf(it) == key }
+    }
 
     private fun findByFocusKey(root: View, key: String): View? = withFocusKey(root, key).firstOrNull()
 
@@ -2789,11 +2881,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         val ring = if (lightRail) accentColor() else Color.WHITE
         fun circleBg(active: Boolean): Drawable {
             val fill = if (active) accentColor() else Color.TRANSPARENT
-            val focusedFill = if (active) accentColor() else withAlpha(railFg, 34)
+            val focusedFill = if (active) blend(accentColor(), Color.WHITE, 0.25f) else withAlpha(railFg, 72)
             val circle = { c: Int, stroke: Int?, w: Int -> GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(c); if (stroke != null) setStroke(dp(w), stroke) } }
             return StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), circle(focusedFill, ring, 2))
+                addState(intArrayOf(android.R.attr.state_focused), circle(focusedFill, null, 0))
                 addState(intArrayOf(), circle(fill, null, 0))
             }
         }
@@ -3908,7 +4000,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         grid.windowAlignment = androidx.leanback.widget.BaseGridView.WINDOW_ALIGN_BOTH_EDGE
         grid.windowAlignmentOffsetPercent = 20f
         grid.itemAlignmentOffsetPercent = 0f
-        grid.setOnChildSelectedListener { _, _, position, _ -> rows.getOrNull(position)?.let { tvHomeRowKey = it.key } }
+        grid.setOnChildSelectedListener { _, view, position, _ ->
+            view?.let { images.prioritize(it) }
+            rows.getOrNull(position)?.let { tvHomeRowKey = it.key }
+        }
         grid.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
             override fun getItemCount() = rows.size
             // Each block keeps its own view: a view type of its own, so no other row is ever bound into its holder.
@@ -4025,7 +4120,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val title = (h.titleHost.getChildAt(0) as? LinearLayout)?.getChildAt(0) as? TextView
         if (title != null) title.text = AppI18n.t(row.title) else h.titleHost.addView(sectionTitle(row.title))
         h.list.horizontalSpacing = dp(when (row.kind) { TvCardKind.TOP10 -> 20; else -> 18 })
-        h.list.adapter = TvCardAdapter(row)
+        // Swapped, not set: the old row's cards go to the pool to be bound again instead of being thrown away.
+        h.list.swapAdapter(TvCardAdapter(row), true)
         h.list.selectedPosition = (tvHomeRowPos[row.key] ?: 0).coerceIn(0, maxOf(0, row.size - 1))
         h.key = row.key
     }
@@ -4352,8 +4448,15 @@ class CosmiStreamActivity : AppCompatActivity() {
             setShadowLayer(dpf(16f), 0f, dpf(3f), Color.argb(180, 0, 0, 0))
         }
         val meta = text("", if (tv) 15f else 14.5f, withAlpha(Color.WHITE, 238), tfMedium).apply { setPadding(0, dp(10), 0, 0) }
+        // A slow TV box: the billboard's text keeps one height, so changing titles doesn't lay the block out anew.
+        val fixedHeroText = tv && liteMode
+        if (fixedHeroText) {
+            title.minLines = 2
+            title.gravity = Gravity.BOTTOM
+        }
         val synopsis = text("", if (tv) 14.5f else 14.5f, withAlpha(Color.WHITE, 205), tfRegular).apply {
-            maxLines = if (tv) 2 else 2
+            maxLines = 2
+            if (fixedHeroText) minLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.22f)
             setPadding(0, dp(8), dp(24), 0)
@@ -4596,13 +4699,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         v.synopsis.text = localizedSynopsis[key] ?: item.synopsis
         if (item.synopsis.isBlank() || localizedSynopsis.containsKey(key) || !item.id.startsWith("tt")) return
         if (MultiLangTitles.normalizeLang(lang).let { it.isEmpty() || it == "en" }) return
+        // Found nothing a moment ago: the billboard passes the same titles again and again.
+        if (System.currentTimeMillis() - (heroSynopsisMissed[key] ?: 0L) < 10 * 60_000L) return
         val tmdbKey = prefs.getString("meta_tmdb_api_key", "").orEmpty().trim()
         val title = item.title
         runNet {
             val local = DetailsExtras.localizedOverview(tmdbKey, item.id, item.isSeries, lang, item.title, item.year)
                 ?: WikiSummaries.summary(item.id, lang)
                 ?: translatedIfOn(item.synopsis, lang)
-                ?: return@runNet
+            if (local == null) {
+                heroSynopsisMissed[key] = System.currentTimeMillis()
+                return@runNet
+            }
             localizedSynopsis[key] = local
             // The hero may have moved on to another title meanwhile.
             runOnUiThread { if (v.title.text?.toString() == title) v.synopsis.text = local }
@@ -4612,7 +4720,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun bindHeroItem(v: HeroViews, item: ShowItem, eyebrowText: String, showSegments: Boolean, animate: Boolean) {
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-            bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx)
+            bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx, keepPrevious = true)
             v.eyebrow.text = AppI18n.t(eyebrowText)
             v.title.text = item.title
             v.meta.text = metaLine(item)
@@ -4802,7 +4910,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val item = items[idx]
         val apply = {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
-            bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx)
+            bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx, keepPrevious = true)
             v.eyebrow.text = AppI18n.t("FEATURED  ·  ${idx + 1} / ${items.size}")
             v.title.text = item.title
             v.meta.text = metaLine(item)
@@ -4957,7 +5065,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             gravity = Gravity.TOP
             setPadding(dp(2), dp(9), dp(2), dp(4))
         }
-        val titleView = text(item.title, if (tv) 14.5f else 15f, textColor(), tfBold).apply {
+        val titleView = rawText(item.title, if (tv) 14.5f else 15f, textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.08f)
@@ -5172,7 +5280,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         rv.clipToPadding = hsv.clipToPadding
         rv.clipChildren = hsv.clipChildren
         rv.itemAnimator = null
-        rv.setItemViewCacheSize(3)
+        // On TV, going back along a row finds its last cards still bound.
+        rv.setItemViewCacheSize(if (isAndroidTv()) 6 else 3)
         rv.setPadding(hsv.paddingLeft, hsv.paddingTop, hsv.paddingRight, hsv.paddingBottom)
         // The row keeps the tallest height it has had: measured at a moment without its cards (re-attached in TV
         // Home's grid), a wrap-content list shrank to its padding and the next row was drawn over its cards.
@@ -5220,7 +5329,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
         val scale = widthPx / dpf(128f)
         // Title wordmark over the generated art; hidden once the real poster (which carries its own title) shows.
-        val wordmark = text(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack)
+        val wordmark = rawText(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack)
         if (cached) wordmark.visibility = View.GONE else fitWordmark(wordmark, item.title.uppercase(), 17f * scale, widthPx - dp(16))
         card.addView(wordmark.apply {
             gravity = Gravity.CENTER
@@ -5250,7 +5359,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(6)) })
         }
         col.addView(card, lp(widthPx, artH))
-        col.addView(text(item.title, if (tv) 14f else 13.5f, textColor(), tfBold).apply {
+        col.addView(rawText(item.title, if (tv) 14f else 13.5f, textColor(), tfBold).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2), dp(8), dp(2), 0)
@@ -5322,6 +5431,11 @@ class CosmiStreamActivity : AppCompatActivity() {
      * building every card (and starting every poster load) before the first frame. Stops when the screen is replaced.
      */
     private fun addRowsProgressively(container: LinearLayout, rowCount: Int, gap: Int, buildRow: (Int) -> View) {
+        // On TV only the rows near the screen exist (see [LazyRows]).
+        if (isAndroidTv() && rowCount > GRID_ROWS_NOW) {
+            LazyRows(container, rowCount, gap, GRID_ROWS_NOW, GRID_ROWS_PER_FRAME, buildRow)
+            return
+        }
         fun add(r: Int) = container.addView(buildRow(r), lp(MATCH, WRAP) { bottomMargin = gap })
         val now = minOf(rowCount, GRID_ROWS_NOW)
         for (r in 0 until now) add(r)
@@ -5369,9 +5483,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = RippleDrawable(ColorStateList.valueOf(withAlpha(textColor(), 36)), fill, mask)
                 foreground = StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
-                        setColor(if (isAndroidTv()) withAlpha(accentColor(), 88) else Color.TRANSPARENT)
+                        setColor(if (isAndroidTv()) withAlpha(accentColor(), 130) else Color.TRANSPARENT)
                         cornerRadii = radii
-                        setStroke(dp(if (isAndroidTv()) 3 else 2), if (isAndroidTv()) Color.WHITE else accentColor())
+                        if (!isAndroidTv()) setStroke(dp(2), accentColor())
                     })
                 }
                 setPadding(dp(12), 0, dp(12), 0)
@@ -5536,9 +5650,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val searchIdleBg = rounded(searchBg, 999, strokeColor = searchStroke, strokeDp = 1)
         val searchFocusedBg = rounded(
-            if (tv) blend(searchBg, accentColor(), 0.14f) else searchBg,
+            if (tv) tvFocusFill(searchBg) else searchBg,
             999,
-            strokeColor = if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor(),
+            strokeColor = if (tv) null else accentColor(),
             strokeDp = if (tv) 3 else 2
         )
         val field = hbox().apply {
@@ -6054,15 +6168,22 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Plots in the metadata language (TMDB / Wikipedia) per "id|language", for the details screen. */
     private val localizedSynopsis = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val heroSynopsisMissed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private var airDateLabels: Pair<Locale, java.time.format.DateTimeFormatter>? = null
+
+    private fun airDateLabel(): java.time.format.DateTimeFormatter {
+        val locale = AppI18n.locale()
+        airDateLabels?.let { if (it.first == locale) return it.second }
+        return java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale).also { airDateLabels = locale to it }
+    }
 
     private fun formatAirDate(iso: String?): String {
         if (iso.isNullOrBlank() || iso.length < 10) return ""
         return runCatching {
-            val utc = java.util.TimeZone.getTimeZone("UTC")
-            val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }
-                .parse(iso.substring(0, 10)) ?: return ""
-            val label = java.text.SimpleDateFormat("MMM d, yyyy", AppI18n.locale()).apply { timeZone = utc }.format(date)
-            if (date.time > System.currentTimeMillis()) "${AppI18n.t("Upcoming")} · $label" else label
+            val date = java.time.LocalDate.parse(iso.substring(0, 10))
+            val label = airDateLabel().format(date)
+            if (date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() > System.currentTimeMillis()) "${AppI18n.t("Upcoming")} · $label" else label
         }.getOrDefault("")
     }
 
@@ -6118,7 +6239,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val eyebrowView = text("", 12.5f, highlightColor(), tfBold).apply { letterSpacing = 0.14f }
         titleBlock.addView(eyebrowView)
-        val titleView = text(item.title, if (tv) 42f else 36f, Color.WHITE, tfBlack).apply {
+        val titleView = rawText(item.title, if (tv) 42f else 36f, Color.WHITE, tfBlack).apply {
             letterSpacing = -0.02f
             setLineSpacing(0f, 0.9f)
             setPadding(0, dp(8), 0, 0)
@@ -6168,6 +6289,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val actionLp = { if (tv) lp(WRAP, WRAP) { marginEnd = dp(12) } else lp(0, WRAP) { weight = 1f } }
         if (tv) actions.addView(play, lp(WRAP, dp(50)) { marginEnd = dp(16) })
         val siteCard = if (item.id.startsWith(SITE_ID_PREFIX)) freeSiteFor[item.id] else null
+        var onLibraryToggled: () -> Unit = {}
         val theaterCard = if (item.id.startsWith(SITE_ID_PREFIX)) theaterFor[item.id] else null
         if (theaterCard != null) {
             // A Theater performance: its Library entry lives in the "THEATER" library.
@@ -6184,16 +6306,29 @@ class CosmiStreamActivity : AppCompatActivity() {
                 openDetailsView(item, selected)
             }, actionLp())
         } else {
-            actions.addView(roundAction(if (inLib) R.drawable.ic_check else R.drawable.ic_add, if (inLib) "In Library" else "Library", inLib, onBackdrop = tv) {
-                toggleLibrary(item)
-                openDetailsView(item, selected)
-            }, actionLp())
+            // Only this button (and the bell) changes: rebuilding the whole page searched for its sources again.
+            val slot = FrameLayout(this).apply {
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            fun fill(saved: Boolean, focus: Boolean) {
+                slot.removeAllViews()
+                val button = roundAction(if (saved) R.drawable.ic_check else R.drawable.ic_add, if (saved) "In Library" else "Library", saved, onBackdrop = tv) {
+                    toggleLibrary(item)
+                    fill(item.id in libraryIds, focus = true)
+                    onLibraryToggled()
+                }
+                slot.addView(button)
+                if (focus) viewsOf(button, View::class.java).firstOrNull { it.isFocusable }?.requestFocus()
+            }
+            fill(inLib, focus = false)
+            actions.addView(slot, actionLp())
         }
         // Release notifications: follow / unfollow (or mute, for library series). Rebuilt when the meta arrives.
         val bellSlot = FrameLayout(this).apply {
             if (tv) { clipChildren = false; clipToPadding = false }
         }
         actions.addView(bellSlot, actionLp())
+        onLibraryToggled = { refreshBell(bellSlot, item) }
         val curProv = activeMetadataProviderFor(item)
         val metaPickerBtn = if (siteCard == null && theaterCard == null) {
             roundAction(R.drawable.ic_movie, curProv.name, false, onBackdrop = tv) { showMetadataPicker(item) }.also { actions.addView(it, actionLp()) }
@@ -6635,6 +6770,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (scroll.isInTouchMode) scroll.post { scroll.smoothScrollTo(0, streamsHeader.top) }
         }
 
+        // The meta is on its way (asked at the end of the page build): the searches and fetches that would be run
+        // again with it wait, so each runs once. Add-on streams don't depend on it and are asked at once.
+        var metaPending = !item.metaLoaded && item.hasImdbId
+        var featurettesWatched = false
+
         /** Lists the sample stream and add-on streams for the movie or the selected episode. */
         fun loadStreams(focusFirst: Boolean) {
             val token = ++streamToken
@@ -6716,7 +6856,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }.apply { this.tag = "Direct" })
             }
             // region official sources: YouTube rows
-            addOfficialYouTubeRows(
+            if (!metaPending) addOfficialYouTubeRows(
                 streamCol, item, sel, video,
                 { token == streamToken && screenTag == tag && streamCol.isAttachedToWindow },
                 onUpdated = { hasMatches ->
@@ -6824,7 +6964,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
             // region Public torrent-index search (Bitsearch, BT4G): optional, isolated; rows join the add-on torrents.
-            if (prefs.getBoolean(PREF_TORRENT_SEARCH, false) && item.typeKnown && (!item.isSeries || sel != null)) {
+            if (!metaPending && prefs.getBoolean(PREF_TORRENT_SEARCH, false) && item.typeKnown && (!item.isSeries || sel != null)) {
                 val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
                 val playItem = withNextEpisode(item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
                 val ret = selected
@@ -6877,7 +7017,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val itemGenres = item.genres.map { it.lowercase(Locale.ROOT) }
             val onSiteDocs = "documentary" in itemGenres
             val onSiteAnim = !onSiteDocs && "animation" in itemGenres
-            if (siteSource == null && item.hasImdbId && (onSiteDocs || onSiteAnim) && (!item.isSeries || sel != null)) {
+            if (!metaPending && siteSource == null && item.hasImdbId && (onSiteDocs || onSiteAnim) && (!item.isSeries || sel != null)) {
                 val seriesTitle = if (item.isSeries) item.title else null
                 val lookTitle = if (item.isSeries) video?.title else item.title
                 if (!lookTitle.isNullOrBlank()) {
@@ -6913,7 +7053,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // endregion
             // region Video-site sources (Dailymotion, Odysee, Bilibili, Mail.ru): full uploads of the title (WebVideos.kt).
-            if (prefs.getBoolean(PREF_WEB_VIDEO_SOURCES, true) && item.typeKnown && (!item.isSeries || sel != null)) {
+            if (!metaPending && prefs.getBoolean(PREF_WEB_VIDEO_SOURCES, true) && item.typeKnown && (!item.isSeries || sel != null)) {
                 val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
                 val playItem = withNextEpisode(item.copy(epCode = epCode, epTitle = video?.title, nextEpCode = null, nextEpTitle = null), sel)
                 val ret = selected
@@ -7002,7 +7142,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // endregion
             // region CloudStream plugins: each installed .cs3 runs its own search / episode lookup / loadLinks.
-            if (item.typeKnown && (!item.isSeries || sel != null)) {
+            if (!metaPending && item.typeKnown && (!item.isSeries || sel != null)) {
                 val act = this@CosmiStreamActivity
                 val csPlugins = app.cosmistream.android.cs.CsRepos.loadInstalled(act)
                     .filter { it.isInstalled() && it.serves(item.isSeries) }
@@ -7161,7 +7301,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // endregion
             // region Kodi ZIP video plugins: browse directly in-app + automatic stream discovery.
-            if (item.typeKnown && (!item.isSeries || sel != null)) {
+            if (!metaPending && item.typeKnown && (!item.isSeries || sel != null)) {
                 val kodiPlugins = KodiZipAddons.loadInstalled(this@CosmiStreamActivity)
                     .filter { it.enabled && it.isVideoPlugin }
                 val epCode = if (item.isSeries && sel != null) episodeCode(sel.first, sel.second) else null
@@ -7245,9 +7385,12 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val episodeCards = ArrayList<Pair<CinemetaVideo, View>>()
 
+        // What each card was last marked as: a new selection restyles two cards, not the whole season.
+        val markedEpisodes = java.util.WeakHashMap<View, Boolean>()
         fun markSelectedEpisode() {
             for ((v, card) in episodeCards) {
                 val on = selected == (v.season to v.episode)
+                if (markedEpisodes.put(card, on) == on) continue
                 if (tv) {
                     // TV episode cards (like Desktop's): the selected one has a ring; focus only pops.
                     card.foreground = if (on) rounded(Color.TRANSPARENT, 14, accentColor(), 3) else null
@@ -7603,7 +7746,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             // Featurettes sit far down the page: fetched when the section comes near (two YouTube searches are heavy
             // on a TV box while the page is still building), at once when the page is short.
-            run {
+            if (!metaPending && !featurettesWatched) run {
+                featurettesWatched = true
                 var started = false
                 lateinit var onScroll: android.view.ViewTreeObserver.OnScrollChangedListener
                 lateinit var onLayout: android.view.ViewTreeObserver.OnGlobalLayoutListener
@@ -7626,7 +7770,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 featurettesSection.post { check() }
             }
 
-            if (item.hasImdbId) {
+            if (!metaPending && item.hasImdbId) {
                 val idSnap = item.id
                 val titleSnap = item.title
                 val yearSnap = item.year
@@ -7694,16 +7838,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             loadStreams(focusFirst = false)
         }
 
+        metaCorrected = { right -> if (screenTag == tag && right.id == item.id) applyMeta(right) }
         loadMeta = {
             metaError = null
             renderEpisodes(false)
             fetchMeta(item) { full, err ->
                 if (screenTag != tag) return@fetchMeta
+                metaPending = false
                 if (full != null) {
                     applyMeta(full)
                 } else {
                     metaError = err
                     renderEpisodes(false)
+                    loadDetailsExtras()
                     loadStreams(focusFirst = false)
                 }
             }
@@ -9591,6 +9738,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(6)) })
         }
         clickable(card, onClick)
+        applyTvFocusScale(card, 1.08f)
         return card
     }
 
@@ -10493,7 +10641,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         bindArt(art, url, w, w)
         col.addView(frame, lp(w, w))
         if (!item.isPhoto) {
-            col.addView(text(item.name, 14.5f, textColor(), tfBold).apply {
+            col.addView(rawText(item.name, 14.5f, textColor(), tfBold).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(8), dp(2), 0)
@@ -10839,7 +10987,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         fun refreshPlayIcon() {
-            playIcon.setImageResource(if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
+            showRes(playIcon, if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
         }
         onState = { refreshPlayIcon() }
         onError = { message, status ->
@@ -10923,9 +11071,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     if (!dragging) {
                         seekBar.progress = pos.toInt()
-                        posText.text = formatTime(pos)
+                        showText(posText, formatTime(pos))
                     }
-                    durText.text = formatTime(dur)
+                    showText(durText, formatTime(dur))
                 } else {
                     seekBar.isEnabled = false
                 }
@@ -12341,9 +12489,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         val tv = isAndroidTv()
         val pillIdleBg = rounded(surfaceColor(), 999, if (tv) outlineColor() else null, 1)
         val pillFocusedBg = rounded(
-            if (tv) blend(surfaceColor(), accentColor(), 0.14f) else surfaceColor(),
+            if (tv) tvFocusFill(surfaceColor()) else surfaceColor(),
             999,
-            if (tv) (if (isLight(bgColor())) accentColor() else Color.WHITE) else accentColor(),
+            if (tv) null else accentColor(),
             if (tv) 3 else 2
         )
         val searchPill = hbox().apply {
@@ -15337,7 +15485,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             filters = arrayOf(android.text.InputFilter.LengthFilter(40))
             background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 8, accentColor(), 2))
+                addState(intArrayOf(android.R.attr.state_focused),
+                    if (isAndroidTv()) rounded(tvFocusFill(Color.TRANSPARENT), 8) else rounded(Color.TRANSPARENT, 8, accentColor(), 2))
                 addState(intArrayOf(), rounded(Color.TRANSPARENT, 8, outlineColor(), 1))
             }
             setPadding(dp(16), 0, dp(16), 0)
@@ -15849,6 +15998,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     Color.colorToHSV(qc, hsv)
                     syncUi(updateHex = true)
                 }
+                applyTvFocusScale(dot, 1.12f)
                 qRow.addView(dot, lp(dp(34), dp(34)) { marginEnd = dp(10) })
             }
             content.addView(HorizontalScrollView(this).apply {
@@ -15886,7 +16036,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     // region official sources (android-sources): YouTube episodes on Details, Live TV country / category browser, Pluto TV
 
     /** Official-source lookups (YouTube search / resolve, iptv-org, Pluto TV); kept off the add-on stream executor. */
-    private val officialExecutor = Executors.newFixedThreadPool(2)
+    private val officialExecutor = Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-official"))
 
     private fun runOfficial(task: () -> Unit) {
         try {
@@ -16311,7 +16461,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (logo != null) images.load(logo, dp(56), dp(40)) { bmp -> if (bmp != null && !isDestroyed) logoView.setImageBitmap(bmp) }
         else logoView.setImageResource(R.drawable.ic_tv)
         val col = vbox()
-        col.addView(text(name, 16f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        col.addView(rawText(name, 16f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         if (sub.isNotBlank()) col.addView(text(sub, 13f, mutedColor(), tfRegular).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
         r.addView(col, lp(0, WRAP) { weight = 1f })
         clickable(r, onClick)
@@ -16352,7 +16502,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val typing = TypingSearch()
             fun fill() {
                 list.removeAllViews()
-                val favKeys = iptvFavourites().map { it.key }.toSet()
+                val favKeys = iptvFavourites().mapTo(HashSet()) { it.key }
                 val q = YouTubeEpisodes.normalize(query)
                 val visible = all.filter { url == null || !hideFlaky || (!it.geoBlocked && !it.notAlwaysOn) }
                 val shown = visible.filter { (group == null || it.group == group) && (q.isEmpty() || norm(it.name).contains(q)) }
@@ -16372,7 +16522,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val ch = visibleList[idx]
                     val sub = listOfNotNull(ch.resolution, ch.group.takeIf { it.isNotBlank() }, if (ch.geoBlocked) "Geo-blocked" else null,
                         if (ch.notAlwaysOn) "Not 24/7" else null).joinToString(" · ")
-                    channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
+                    channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on ->
+                        if (on) favKeys.add(ch.key) else favKeys.remove(ch.key)
+                        setIptvFavourite(ch, on)
+                    }) {
                         if (Famelack.isYouTube(ch.url)) {
                             // A Famelack favourite that is a YouTube live video.
                             val back = rerender
@@ -16422,11 +16575,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             status.text = "Loading channels…"
             runOfficial {
-                val r = runCatching { IptvOrg.parseM3u(httpGet(url, 16 * 1024 * 1024)) }
+                val r = runCatching { httpM3u(url) }
                 mainHandler.post {
                     if (isDestroyed || screenTag != tag) return@post
                     r.onSuccess {
-                        iptvPlaylistCache[url] = System.currentTimeMillis() to it
+                        keepPlaylist(iptvPlaylistCache, url, it)
                         all = it
                         if (it.isEmpty()) status.text = "No channels listed here."
                         fillChips(); fill()
@@ -16529,7 +16682,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 updateWindowBackground()
                 mainHandler.post { updateRadioBar() }
             }
-            override fun onChildViewRemoved(parent: View?, child: View?) = updateWindowBackground()
+            override fun onChildViewRemoved(parent: View?, child: View?) {
+                updateWindowBackground()
+                dropPictureRequests(child)
+            }
         })
     }
 
@@ -16599,7 +16755,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             frame.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
             images.load(logo, sizePx, sizePx) { bmp ->
-                if (bmp != null && iv.isAttachedToWindow) {
+                // Cached logos answer before the card is on screen: the view is this card's own, so set it anyway.
+                if (bmp != null && !isDestroyed) {
                     iv.setImageBitmap(bmp)
                     iv.visibility = View.VISIBLE
                     initialsView.visibility = View.GONE
@@ -16625,8 +16782,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         tile.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         badges[s.url] = badge
+        // Rows far from the screen are built again as they near (LazyRows): say what is playing from the start.
+        if (RadioPlayer.station?.url == s.url) {
+            badge.text = AppI18n.t(if (RadioPlayer.paused) "PAUSED" else "LIVE")
+            badge.visibility = View.VISIBLE
+        }
         col.addView(tile, lp(MATCH, widthPx - dp(8)))
-        col.addView(text(s.name, 14f, textColor(), tfBold).apply {
+        col.addView(rawText(s.name, 14f, textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2), dp(8), dp(2), 0)
@@ -16656,6 +16818,20 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** The Radio screen: Favourites, Recent, Top · <country>, genres and search (Radio Browser). */
+    /** The open radio screen's listener: one at a time, or each redraw left another holding its whole page. */
+    private var radioScreenListener: (() -> Unit)? = null
+
+    private fun listenToRadio(listener: () -> Unit) {
+        stopListeningToRadio()
+        radioScreenListener = listener
+        RadioPlayer.addListener(listener)
+    }
+
+    private fun stopListeningToRadio() {
+        radioScreenListener?.let { RadioPlayer.removeListener(it) }
+        radioScreenListener = null
+    }
+
     private fun renderRadio(onExit: () -> Unit) {
         resetTransientState()
         val tag = "radio#${++detailsSerial}"
@@ -16764,7 +16940,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         listener = {
             if (screenTag != tag) RadioPlayer.removeListener(listener) else refreshBadges()
         }
-        RadioPlayer.addListener(listener)
+        listenToRadio(listener)
 
         when {
             radioView == "fav" -> show(RadioBrowser.load(prefs, radioListsKey, "favourites"),
@@ -16885,7 +17061,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         listener = {
             if (screenTag != radioNowTag) RadioPlayer.removeListener(listener) else { refresh(); updateSleepLabel() }
         }
-        RadioPlayer.addListener(listener)
+        listenToRadio(listener)
         backAction = onBack
         rootContainer.removeAllViews()
         rootContainer.addView(root)
@@ -16938,7 +17114,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // In-player zapping only between direct streams (YouTube channels open the YouTube player).
                 val direct = visible.filter { !Famelack.isYouTube(it.url) }
                 val liveEntries = direct.map { c -> LiveChannelEntry(c.cleanName, c.group, c.url, StreamExtras.forIptv(c)) }
-                val favKeys = iptvFavourites().map { it.key }.toSet()
+                val favKeys = iptvFavourites().mapTo(HashSet()) { it.key }
                 val rows = vbox()
                 list.addView(rows)
                 addRowsProgressively(rows, visible.size, 0) { i ->
@@ -16946,7 +17122,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val yt = Famelack.isYouTube(ch.url)
                     val sub = listOfNotNull(ch.tags.drop(1).joinToString(", ").ifBlank { null }, if (yt) "YouTube" else null,
                         if (ch.geoBlocked) "Geo-blocked" else null).joinToString(" · ")
-                    channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on -> setIptvFavourite(ch, on) }) {
+                    channelRow(ch.cleanName, sub, ch.logo, ch.key in favKeys, { on ->
+                        if (on) favKeys.add(ch.key) else favKeys.remove(ch.key)
+                        setIptvFavourite(ch, on)
+                    }) {
                         if (yt) {
                             val back = rerender
                             playYouTubeInPlayer(ch.url, ch.cleanName, "", ch.logo) { back() }
@@ -17002,13 +17181,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val r = runCatching {
                     val parsed = Famelack.parse(httpGet(url, 16 * 1024 * 1024), kind)
                     if (kind != "tv" || parsed.isEmpty()) parsed
-                    else runCatching { Famelack.withLogos(parsed, IptvOrg.parseM3u(httpGet(IptvOrg.countryPlaylist(code), 16 * 1024 * 1024))) }
+                    else runCatching { Famelack.withLogos(parsed, httpM3u(IptvOrg.countryPlaylist(code))) }
                         .getOrDefault(parsed)
                 }
                 mainHandler.post {
                     if (isDestroyed || screenTag != tag) return@post
                     r.onSuccess {
-                        famelackCache[url] = System.currentTimeMillis() to it
+                        keepPlaylist(famelackCache, url, it)
                         all = it
                         backfillFavouriteLogos(it)
                         status.text = if (it.isEmpty()) "Famelack has no ${Famelack.kindLabel(kind).lowercase(Locale.ROOT)} for this country." else ""
@@ -17444,7 +17623,12 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** True when a transparent logo's visible pixels are mostly dark (it then needs a light backdrop). */
-    private fun isDarkBitmap(bmp: android.graphics.Bitmap): Boolean {
+    /** Looked at once per logo: the tiles are rebuilt on every pick. */
+    private val darkBitmaps = java.util.WeakHashMap<android.graphics.Bitmap, Boolean>()
+
+    private fun isDarkBitmap(bmp: android.graphics.Bitmap): Boolean = darkBitmaps.getOrPut(bmp) { measureDark(bmp) }
+
+    private fun measureDark(bmp: android.graphics.Bitmap): Boolean {
         var sum = 0L
         var n = 0L
         val sx = maxOf(1, bmp.width / 60)
@@ -18156,7 +18340,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         }
         col.addView(thumbFrame, lp(MATCH, thumbH))
-        col.addView(text(item.title, 14f, textColor(), tfBold).apply {
+        col.addView(rawText(item.title, 14f, textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2), dp(8), dp(2), 0)
@@ -19605,8 +19789,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                     14f, mutedColor(), tfRegular
                 ).apply { setPadding(dp(24), dp(20), dp(24), dp(12)) })
             } else if (liveViewGuide) {
-                // TV Guide (EPG) timeline cards per channel
-                for ((idx, ch) in filtered.take(120).withIndex()) {
+                // TV Guide (EPG) timeline cards per channel: up to 120 cards of a strip each, so built as they near.
+                val guideShown = filtered.take(120)
+                val guideRows = vbox().apply {
+                    setPadding(dp(20), 0, dp(20), 0)
+                    if (tv) {
+                        clipChildren = false
+                        clipToPadding = false
+                    }
+                }
+                listHost.addView(guideRows)
+                addRowsProgressively(guideRows, guideShown.size, dp(10)) { idx ->
+                    val ch = guideShown[idx]
                     val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 6)
                     val card = vbox().apply {
                         background = rounded(surfaceColor(), 14, outlineColor(), 1)
@@ -19616,7 +19810,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val logoUrl = ch.logo ?: liveEpgGuide.iconFor(ch.tvgId, ch.tvgName, ch.name)
                     header.addView(buildChannelLogoView(logoUrl, 36), lp(dp(36), dp(36)) { marginEnd = dp(10) })
                     header.addView(vbox().apply {
-                        addView(text(ch.name, 14.5f, textColor(), tfBold).apply {
+                        addView(rawText(ch.name, 14.5f, textColor(), tfBold).apply {
                             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                         })
                         addView(text(ch.group.ifBlank { "Live TV" }, 11.5f, mutedColor(), tfRegular))
@@ -19655,7 +19849,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     if (airing) accentColor() else mutedColor(),
                                     tfBold
                                 ))
-                                addView(text(p.title, 13f, textColor(), tfBold).apply {
+                                addView(rawText(p.title, 13f, textColor(), tfBold).apply {
                                     maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                                     setPadding(0, dp(2), 0, 0)
                                 })
@@ -19669,9 +19863,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         stripScroll.addView(strip)
                         card.addView(stripScroll)
                     }
-                    listHost.addView(card, lp(MATCH, WRAP) {
-                        marginStart = dp(20); marginEnd = dp(20); bottomMargin = dp(10)
-                    })
+                    card
                 }
             } else {
                 // Redesigned broadcast channel cards with logos, LIVE badge, Now/Next + progress bar (2-column grid on TV).
@@ -19691,7 +19883,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
                     val info = vbox()
                     val titleRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-                    titleRow.addView(text(ch.name, 15f, textColor(), tfBold).apply {
+                    titleRow.addView(rawText(ch.name, 15f, textColor(), tfBold).apply {
                         maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                     }, lp(0, WRAP) { weight = 1f })
                     titleRow.addView(text("● LIVE", 10f, onAccentColor(), tfBold).apply {
@@ -20123,6 +20315,30 @@ class CosmiStreamActivity : AppCompatActivity() {
             .show()
     }
 
+    /** A playlist read line by line, so a big one is never also held as one string. */
+    private fun httpM3u(url: String, maxBytes: Int = 16 * 1024 * 1024): List<IptvChannel> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            var read = 0L
+            val counted = object : java.io.FilterInputStream(conn.inputStream) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also {
+                    if (it > 0) read += it
+                    if (read > maxBytes) throw IllegalStateException("response too large")
+                }
+            }
+            return counted.bufferedReader().use { IptvOrg.parseM3u(it.lineSequence()) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun httpGet(url: String, maxBytes: Int = 4 * 1024 * 1024): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
@@ -20168,7 +20384,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val line = raw.trim()
             when {
                 line.startsWith("#EXTM3U", ignoreCase = true) -> {
-                    for (m in attrRe.findAll(line)) {
+                    for (m in attrRe.scan(line)) {
                         val k = m.groupValues[1].lowercase(Locale.ROOT)
                         if (k.startsWith("catchup") || k == "timeshift") headerCatchup[k] = m.groupValues[2]
                     }
@@ -20183,7 +20399,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         else if (c == ',' && !quoted) { commaIdx = i; break }
                     }
                     val head = if (commaIdx >= 0) line.substring(0, commaIdx) else line
-                    for (m in attrRe.findAll(head)) attrs[m.groupValues[1].lowercase(Locale.ROOT)] = m.groupValues[2]
+                    for (m in attrRe.scan(head)) attrs[m.groupValues[1].lowercase(Locale.ROOT)] = m.groupValues[2]
                     pendingName = (if (commaIdx >= 0) line.substring(commaIdx + 1).trim() else "").ifEmpty {
                         attrs["tvg-name"]?.trim().orEmpty().ifEmpty { "Channel" }
                     }
@@ -20686,6 +20902,22 @@ class CosmiStreamActivity : AppCompatActivity() {
                 return
             }
         }
+        // Asked already and not answered yet (the page rebuilds its list, a film's featurettes): hear that answer.
+        addonFetches[cacheKey]?.let { running ->
+            running.batches.forEach(onAddonBatch)
+            running.listeners += onAddonBatch to onDone
+            return
+        }
+        val fetch = AddonFetch().also { it.listeners += onAddonBatch to onDone }
+        addonFetches[cacheKey] = fetch
+        val batchAll: (List<AddonStream>) -> Unit = { batch ->
+            fetch.batches += batch
+            fetch.listeners.toList().forEach { it.first(batch) }
+        }
+        val doneAll: (List<AddonStream>, List<String>) -> Unit = { results, errors ->
+            addonFetches.remove(cacheKey, fetch)
+            fetch.listeners.toList().forEach { it.second(results, errors) }
+        }
         // Opened in the last half hour, also before the app was closed: the saved list, read off the main thread
         // (slow flash on cheap boxes); the add-ons are asked only when there is none.
         if (manifests.isNotEmpty() && StreamDiskCache.dir != null) {
@@ -20695,19 +20927,26 @@ class CosmiStreamActivity : AppCompatActivity() {
                     mainHandler.post {
                         if (isDestroyed) return@post
                         if (saved != null) {
-                            streamCache[cacheKey] = Triple(System.currentTimeMillis(), saved, emptyList())
-                            onAddonBatch(saved)
-                            onDone(saved, emptyList())
+                            rememberInMemory(cacheKey, Triple(System.currentTimeMillis(), saved, emptyList()))
+                            batchAll(saved)
+                            doneAll(saved, emptyList())
                         } else {
-                            fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, onAddonBatch, onDone)
+                            fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, batchAll, doneAll)
                         }
                     }
                 }
             }.isSuccess
             if (started) return
         }
-        fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, onAddonBatch, onDone)
+        fetchAddonStreamsFromAddons(type, id, manifests, cacheKey, batchAll, doneAll)
     }
+
+    private class AddonFetch {
+        val batches = ArrayList<List<AddonStream>>()
+        val listeners = ArrayList<Pair<(List<AddonStream>) -> Unit, (List<AddonStream>, List<String>) -> Unit>>()
+    }
+    /** Add-on requests still out, by cache key (main thread). */
+    private val addonFetches = HashMap<String, AddonFetch>()
 
     private fun fetchAddonStreamsFromAddons(
         type: String,
@@ -21210,7 +21449,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setOnClickListener { showRemainingTime = !showRemainingTime }
         }
         val seekRowIdleBg = rounded(Color.TRANSPARENT, 12)
-        val seekRowFocusedBg = rounded(Color.argb(110, 255, 255, 255), 12, Color.WHITE, 2)
+        val seekRowFocusedBg = rounded(Color.argb(150, 255, 255, 255), 12)
         lateinit var seekRow: LinearLayout
         val seekBar = SeekBar(this).apply {
             max = 1
@@ -21334,6 +21573,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Close", null)
                 .show()
+                .listView?.setSelection((liveIndex - 3).coerceAtLeast(0))
         }
 
         clickable(prevChChip) { zapToChannel(liveIndex - 1) }
@@ -21507,7 +21747,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     v.alpha = 0f
                     v.visibility = View.VISIBLE
                 }
-                v.animate().alpha(1f).setDuration(160L).start()
+                // Already up (every key press while seeking comes here): nothing to animate.
+                if (v.alpha != 1f) v.animate().alpha(1f).setDuration(160L).start()
             }
             liftSubtitles()
             if (focus != null) focus.requestFocus() else if (wasHidden) playBtn.requestFocus()
@@ -21746,7 +21987,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // endregion
 
         fun refreshPlayIcon() {
-            playIcon.setImageResource(if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
+            showRes(playIcon, if (player.paused || player.eofReached) R.drawable.ic_play else R.drawable.ic_pause)
         }
         clickable(wtChip) {
             mainHandler.removeCallbacks(hideRunnable)
@@ -22210,10 +22451,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Unified Cosmic Cinema opening overlay for ALL streams (torrents, direct, add-ons, Jellyfin, Live TV, local).
         val backdropArt = item?.let { it ->
             ArtView(this).setArt(Color.parseColor(it.artTopHex), Color.parseColor(it.artBottomHex), it.seed).also { art ->
-                bindArt(art, it.background ?: it.poster, screenW(), screenH())
+                // A slow TV box: half the screen's pixels behind a darkened loading screen.
+                val scale = if (liteMode && isAndroidTv()) 2 else 1
+                bindArt(art, it.background ?: it.poster, screenW() / scale, screenH() / scale)
             }
         }
-        val openingOverlay = TorrentBufferOverlay(this, title, subtitle.orEmpty(), accentColor(), backdropArt)
+        val openingOverlay = TorrentBufferOverlay(this, title, subtitle.orEmpty(), accentColor(), backdropArt,
+            calm = liteMode && isAndroidTv())
         val torrentCard: TorrentBufferOverlay = openingOverlay
         val prevError = onPlayerError
         onPlayerError = { message, httpStatus ->
@@ -22506,17 +22750,17 @@ class CosmiStreamActivity : AppCompatActivity() {
                     if (seekBar.max.toLong() != dur) seekBar.max = dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     if (!dragging && pendingSeekMs < 0L) {
                         seekBar.progress = pos.toInt()
-                        posText.text = formatTime(pos)
+                        showText(posText, formatTime(pos))
                     }
                     seekBar.secondaryProgress = player.bufferedToMs.coerceAtMost(dur).toInt()
-                    durText.text = if (showRemainingTime) "−${formatTime((dur - pos).coerceAtLeast(0L))}" else formatTime(dur)
+                    showText(durText, if (showRemainingTime) "−${formatTime((dur - pos).coerceAtLeast(0L))}" else formatTime(dur))
                 } else {
                     val isLiveNow = player.fileLoaded || liveChannels != null
                     liveBadge.visibility = if (isLiveNow) View.VISIBLE else View.GONE
                     val cacheEnd = player.bufferedToMs.coerceAtLeast(pos)
                     val behindMs = (cacheEnd - pos).coerceAtLeast(0L)
                     if (isLiveNow) {
-                        liveBadge.text = if (player.paused || behindMs >= 5_000L) "● GO LIVE (−${formatTime(behindMs)})" else "● LIVE"
+                        showText(liveBadge, if (player.paused || behindMs >= 5_000L) "● GO LIVE (−${formatTime(behindMs)})" else "● LIVE")
                     }
                     if (player.fileLoaded && cacheEnd > 2_000L) {
                         seekBar.isEnabled = true
@@ -22524,14 +22768,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (seekBar.max != maxInt) seekBar.max = maxInt
                         if (!dragging && pendingSeekMs < 0L) {
                             seekBar.progress = pos.coerceAtMost(cacheEnd).toInt()
-                            posText.text = if (behindMs >= 5_000L) "−${formatTime(behindMs)}" else "LIVE"
+                            showText(posText, if (behindMs >= 5_000L) "−${formatTime(behindMs)}" else "LIVE")
                         }
                         seekBar.secondaryProgress = maxInt
                     } else {
                         seekBar.isEnabled = false
-                        posText.text = formatTime(pos)
+                        showText(posText, formatTime(pos))
                     }
-                    durText.text = if (player.fileLoaded) "LIVE" else "--:--"
+                    showText(durText, if (player.fileLoaded) "LIVE" else "--:--")
                 }
                 if (torrent?.infoHash != null) {
                     val autoShow = player.buffering && lastTorrentStatus != null
@@ -23852,7 +24096,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             DlState.QUEUED -> { parts += "Queued"; size?.let { parts += it } }
             DlState.WAITING_NETWORK -> { parts += Downloads.waitingReason(); size?.let { parts += it } }
             DlState.PAUSED -> { parts += "Paused"; if (r.totalBytes > 0) parts += "${r.percent}%"; size?.let { parts += it } }
-            DlState.FAILED -> parts += "Failed" + (r.error?.let { ": $it" } ?: "")
+            DlState.FAILED -> parts += AppI18n.t("Failed") + (r.error?.let { ": " + AppI18n.t(it) } ?: "")
             DlState.COMPLETED -> {
                 if (Downloads.isSeeding(r.id)) {
                     parts += "Seeding"
@@ -24320,7 +24564,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }, lp(dp(220), dp(220)) { topMargin = dp(14); bottomMargin = dp(10) })
                 }
                 card.addView(text(url, 12f, textColor(), tfRegular).apply {
-                    setTextIsSelectable(true)
+                    // With a browser here the address opens; without one it can be selected and copied.
+                    if (traktHasBrowser()) {
+                        background = interactiveBg(Color.TRANSPARENT, 8)
+                        clickable(this) { openUrl(url) }
+                    } else {
+                        setTextIsSelectable(true)
+                    }
                     setPadding(0, dp(4), 0, dp(12))
                 })
                 val codeField = jfField("Code from Trakt", traktCodeInput,
@@ -24636,7 +24886,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 } else {
                     Trackers.startSimklPin(cid) { pin, err ->
                         if (err != null || pin == null) { toast(err ?: "Simkl error"); return@startSimklPin }
-                        AlertDialog.Builder(ctx).setTitle("Simkl PIN: ${pin.userCode}")
+                        val pinDialog = AlertDialog.Builder(ctx).setTitle("Simkl PIN: ${pin.userCode}")
                             .setMessage("Open ${pin.verificationUrl} and enter code ${pin.userCode}, then tap \"I approved it\".")
                             .setPositiveButton("I approved it") { _, _ ->
                                 Trackers.checkSimklPin(ctx, cid, pin.userCode) { ok, perr ->
@@ -24644,9 +24894,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                                     else toast(perr ?: "Not approved yet — try again")
                                 }
                             }
-                            .setNeutralButton("Open simkl.com/pin") { _, _ -> openUrl(pin.verificationUrl) }
                             .setNegativeButton("Cancel", null)
-                            .show()
+                        // No browser (a TV): the address as a QR code for a phone.
+                        if (!traktHasBrowser()) traktQrBitmap(pin.verificationUrl)?.let { bmp ->
+                            pinDialog.setView(ImageView(ctx).apply {
+                                setImageBitmap(bmp)
+                                setPadding(0, dp(8), 0, 0)
+                            })
+                        }
+                        showWithOpenButton(pinDialog, pin.verificationUrl, pin.userCode)
                     }
                 }
             }
@@ -24654,7 +24910,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (Trackers.simklConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
             Trackers.disconnectSimkl(ctx); refreshTrackersPage()
         }
-        b.show()
+        if (Trackers.simklConnected(ctx)) b.show() else showWithOpenButton(b, "https://simkl.com/settings/developer/new")
     }
 
     private fun showMdblistDialog() {
@@ -24674,7 +24930,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (Trackers.mdblistConnected(ctx)) b.setNeutralButton("Disconnect") { _, _ ->
             Trackers.disconnectMdblist(ctx); refreshTrackersPage()
         }
-        b.show()
+        if (Trackers.mdblistConnected(ctx)) b.show() else showWithOpenButton(b, "https://mdblist.com/preferences/")
     }
 
     // endregion
@@ -24682,8 +24938,27 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun traktIsTv(): Boolean = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
 
     private fun traktHasBrowser(): Boolean = runCatching {
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://trakt.tv/")).resolveActivity(packageManager) != null
+        val found = Intent(Intent.ACTION_VIEW, Uri.parse("https://trakt.tv/")).addCategory(Intent.CATEGORY_BROWSABLE)
+            .resolveActivity(packageManager)
+        // Some TVs answer with a stand-in that only says no app can do this.
+        found != null && !found.packageName.contains("frameworkpackagestubs")
     }.getOrDefault(false)
+
+    /**
+     * Shows [dialog] with its neutral button opening [url] while the dialog stays (a button of an AlertDialog closes it
+     * otherwise), copying [code], when there is one, for the page to take.
+     */
+    private fun showWithOpenButton(dialog: AlertDialog.Builder, url: String, code: String? = null) {
+        if (!traktHasBrowser()) {
+            dialog.show()
+            return
+        }
+        dialog.setNeutralButton(AppI18n.t("Open here"), null)
+        dialog.show().getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            if (code != null) copyToClipboard("Code", code, "Copied")
+            openUrl(url)
+        }
+    }
 
     private fun traktQrBitmap(text: String): Bitmap? = runCatching {
         val qr = QrCode.encode(text, QrCode.Ecc.L)
@@ -24780,7 +25055,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         col.addView(field, lp(MATCH, WRAP))
-        AlertDialog.Builder(this)
+        val signInDialog = AlertDialog.Builder(this)
             .setTitle(AppI18n.t("$service sign-in"))
             .setView(ScrollView(this).apply { addView(col) })
             .setNegativeButton("Cancel") { _, _ -> if (service == "AniList") AnimeTracking.cancelAnilistSignIn(this) }
@@ -24789,7 +25064,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val link = field.text.toString().trim()
                 if (AnimeTracking.isCallback(link)) animeHandleCallback(link)
             }
-            .show()
+        // To open the page again (the dialog stays).
+        showWithOpenButton(signInDialog, url)
     }
 
     private fun traktHandleCallback(uri: String?): Boolean {
@@ -25535,6 +25811,11 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // region updates & links
 
+    /** Redraws only the pages that carry the update notice: an answer arriving must not rebuild (or leave) the others. */
+    private fun showUpdateNotice() {
+        if (screenTag == TAG_SHELL && (activeTab == Tab.HOME || activeTab == Tab.SETTINGS)) rerender()
+    }
+
     private fun checkForUpdates(interactive: Boolean) {
         executor.execute {
             runCatching {
@@ -25620,7 +25901,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         latestNotes = notes
                         if (interactive || dismissed != tag) {
                             latestVersion = tag
-                            rerender()
+                            showUpdateNotice()
                         }
                         if (interactive) {
                             if (apkUrl != null) showWhatsNew(tag, apkUrl)
@@ -25630,7 +25911,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (latestVersion != null) {
                             latestVersion = null
                             latestApkUrl = null
-                            rerender()
+                            showUpdateNotice()
                         }
                         if (interactive) {
                             Toast.makeText(this, AppI18n.t("CosmiStream v$CURRENT_VERSION is up to date."), Toast.LENGTH_SHORT).show()
@@ -25711,8 +25992,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = rounded(withAlpha(textColor(), 14), 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setOnFocusChangeListener { v, focused ->
-                v.background = if (focused) rounded(withAlpha(textColor(), 14), 14, strokeColor = accentColor(), strokeDp = 1)
-                else rounded(withAlpha(textColor(), 14), 14)
+                v.background = if (focused) {
+                    if (isAndroidTv()) rounded(withAlpha(textColor(), 40), 14)
+                    else rounded(withAlpha(textColor(), 14), 14, strokeColor = accentColor(), strokeDp = 1)
+                } else rounded(withAlpha(textColor(), 14), 14)
             }
         }
         scroll.addView(releaseNotesView(latestNotes))

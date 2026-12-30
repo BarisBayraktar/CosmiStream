@@ -770,7 +770,9 @@ private fun loadControl(ctx: android.content.Context): DefaultLoadControl {
     // RAM / 18 like SmartTube, but RAM / 24 on 3 GB and less: a 2 GB TV (Sony XH81: MT5893, 2 GB) keeps ~75 MB, so the
     // launcher and the TV's own services stay in memory and going back stays quick.
     val divisor = if (totalRam in 1L..(3L shl 30)) 24 else 18
-    val budget = if (totalRam > 0L) (totalRam / divisor).coerceIn(32L shl 20, 128L shl 20).toInt() else 64 shl 20
+    // A slow box, or a 32-bit process (small address space, shared with decoders and images): 56 MB at most.
+    val most = if (DeviceProfile.constrainedTv(ctx) || !android.os.Process.is64Bit()) 56L shl 20 else 128L shl 20
+    val budget = (if (totalRam > 0L) (totalRam / divisor).coerceIn(32L shl 20, most) else minOf(64L shl 20, most)).toInt()
     return DefaultLoadControl.Builder()
         .setBufferDurationsMs(15_000, 30_000, 2_500, 5_000)
         .setTargetBufferBytes(budget)

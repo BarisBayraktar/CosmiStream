@@ -252,7 +252,10 @@ internal object AndroidFilePicker {
 
         fun focusableBg(fill: Int, radiusDp: Int, borderColor: Int? = null): android.graphics.drawable.Drawable {
             val sld = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), rounded(blend(fill, colors.accent, 0.28f), radiusDp, Color.WHITE, 3))
+                // TV: the fill alone says where focus is, no ring.
+                addState(intArrayOf(android.R.attr.state_focused),
+                    if (BuildConfig.TV_BUILD) rounded(blend(fill, colors.accent, 0.5f), radiusDp)
+                    else rounded(blend(fill, colors.accent, 0.28f), radiusDp, Color.WHITE, 3))
                 addState(intArrayOf(android.R.attr.state_selected), rounded(blend(fill, colors.accent, 0.18f), radiusDp, colors.accent, 2))
                 addState(intArrayOf(), rounded(fill, radiusDp, borderColor, 1))
             }

@@ -1062,14 +1062,14 @@ class YouTubeActivity : AppCompatActivity() {
             s.text = "Updating…"
             runNet {
                 val msg = YtDlp.update(this)
-                main.post { s.text = msg }
+                main.post { s.text = AppI18n.t(msg) }
             }
         })
         val ver = text("", 13f, muted()).apply { setPadding(dp(20), 0, dp(20), dp(8)) }
         body.addView(ver)
         runNet {
             val line = YtDlp.versionLine(this)
-            main.post { ver.text = line }
+            main.post { ver.text = AppI18n.t(line) }
         }
         body.addView(note("No Google account is used: subscriptions, history and Watch later stay on this device. " +
             "Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played."))

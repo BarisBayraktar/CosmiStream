@@ -17,6 +17,12 @@
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- Web browsers: without this Android 11+ hides them and the sign-ins only show an address. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

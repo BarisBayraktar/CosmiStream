@@ -1772,3 +1772,5 @@ Marked as down	Отмечен как нерабочий
 Slow	Медленный
 Beta	Бета
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Дополнения Stremio, Kodi и CloudStream из официальных и общественных каталогов
+Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	Заблокировано защитой системы от эксплойтов (динамическая загрузка кода из хранилища). В GrapheneOS: откройте «О приложении» → CosmiStream → «Защита от эксплойтов» → включите «Dynamic code loading via storage», затем нажмите «Повторить».
+Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	Для объединения нужен FFmpeg, который не может работать на этом устройстве (страницы памяти 16 КБ). Загрузка одиночных файлов и воспроизведение по-прежнему работают.

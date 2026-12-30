@@ -41,8 +41,11 @@ internal class TorrentBufferOverlay(
     subtitle: String,
     private val accentColor: Int,
     backdropArt: ArtView? = null,
-    private val compact: Boolean = false
+    private val compact: Boolean = false,
+    /** Slow TV boxes: a still backdrop, and the motion at half the frame rate. */
+    private val calm: Boolean = false
 ) : FrameLayout(context) {
+    private var skipFrame = false
 
     private val d = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * d).toInt()
@@ -229,6 +232,8 @@ internal class TorrentBufferOverlay(
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
+                skipFrame = calm && !skipFrame
+                if (skipFrame) return@addUpdateListener
                 phase = anim.animatedValue as Float
                 val breath = (0.5f + 0.5f * sin(phase * 2.0 * PI)).toFloat()
                 titleView.alpha = 0.74f + 0.26f * breath
@@ -236,7 +241,7 @@ internal class TorrentBufferOverlay(
                 titleView.scaleX = s
                 titleView.scaleY = s
                 dotView.alpha = 0.50f + 0.50f * breath
-                backdropRef?.let { bg ->
+                backdropRef?.takeUnless { calm }?.let { bg ->
                     val zs = 1.0f + 0.035f * breath
                     bg.scaleX = zs
                     bg.scaleY = zs

@@ -237,9 +237,11 @@ class ArtView(context: Context) : View(context) {
         if (!opaqueCover) {
             ensureFallbackShaders()
             canvas.drawRect(0f, 0f, w, h, basePaint)
-            canvas.drawRect(0f, 0f, w, h, glowPaintA)
-            canvas.drawRect(0f, 0f, w, h, glowPaintB)
-            canvas.drawRect(0f, 0f, w, h, streakPaint)
+            if (!plain) {
+                canvas.drawRect(0f, 0f, w, h, glowPaintA)
+                canvas.drawRect(0f, 0f, w, h, glowPaintB)
+                canvas.drawRect(0f, 0f, w, h, streakPaint)
+            }
         }
         if (bmp != null && !bmp.isRecycled) {
             canvas.drawBitmap(bmp, imageMatrix, imagePaint)
@@ -303,6 +305,10 @@ class ArtView(context: Context) : View(context) {
     }
 
     companion object {
+        /** Slow TV boxes: the generated art is one fill, not four over each other. */
+        @Volatile
+        var plain = false
+
         private val flattenExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(BgThreads.factory("art-flatten"))
 
         fun withAlpha(color: Int, alpha: Int): Int =
