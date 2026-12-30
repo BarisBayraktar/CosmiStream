@@ -1774,3 +1774,12 @@ Beta	Beta
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Stremio-, Kodi- und CloudStream-Add-ons aus offiziellen und Community-Katalogen
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	Vom Exploit-Schutz des Systems blockiert (dynamisches Laden von Code aus dem Speicher). Unter GrapheneOS: App-Info → CosmiStream → Exploit-Schutz öffnen → „Dynamic code loading via storage“ aktivieren und dann auf „Erneut versuchen“ tippen.
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	Zum Zusammenführen ist FFmpeg nötig, das auf diesem Gerät nicht läuft (16-KB-Speicherseiten). Downloads aus einer Datei und die Wiedergabe funktionieren weiterhin.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	Vom Exploit-Schutz dieses Geräts blockiert. Unter App-Info → Exploit-Schutz für CosmiStream „Dynamic code loading via memory“ erlauben (eine GrapheneOS-Einstellung) und dann erneut versuchen.
+Updates come from the app store that installed CosmiStream	Updates kommen aus dem App-Store, der CosmiStream installiert hat
+Press Check for Updates to look for one	Zum Suchen auf „Nach Updates suchen“ tippen
+Home sections	Bereiche der Startseite
+SuperCartoons row	SuperCartoons-Reihe
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	Klassische Cartoons von supercartoons.net auf der Startseite. Aus: Die Startseite kontaktiert die Website nie
+Only a receiver on your local network can be used (an address like 192.168.x.x)	Nur ein Empfänger im lokalen Netzwerk kann verwendet werden (eine Adresse wie 192.168.x.x)
+Open-source licences	Open-Source-Lizenzen
+What else CosmiStream includes, and under which licences	Was CosmiStream sonst noch enthält und unter welchen Lizenzen

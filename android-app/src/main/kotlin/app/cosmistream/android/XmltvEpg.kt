@@ -82,7 +82,14 @@ object XmltvEpg {
         val isEmpty: Boolean get() = programmesByChannel.isEmpty()
         val channelCount: Int get() = maxOf(byId.size, programmesByChannel.size)
 
-        fun resolveChannelId(tvgId: String?, tvgName: String?, channelName: String?): String? {
+        /** Matched guide ids ("" = none): a search asks for every channel again, and matching runs several regexes. */
+        private val resolved = java.util.concurrent.ConcurrentHashMap<Triple<String?, String?, String?>, String>()
+
+        fun resolveChannelId(tvgId: String?, tvgName: String?, channelName: String?): String? =
+            resolved.getOrPut(Triple(tvgId, tvgName, channelName)) { matchChannelId(tvgId, tvgName, channelName).orEmpty() }
+                .takeIf { it.isNotEmpty() }
+
+        private fun matchChannelId(tvgId: String?, tvgName: String?, channelName: String?): String? {
             if (!tvgId.isNullOrBlank()) {
                 val k = tvgId.trim().lowercase(Locale.ROOT)
                 if (programmesByChannel.containsKey(k) || byId.containsKey(k)) return k

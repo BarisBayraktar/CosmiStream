@@ -1774,3 +1774,12 @@ Beta	Бета
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Дополнения Stremio, Kodi и CloudStream из официальных и общественных каталогов
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	Заблокировано защитой системы от эксплойтов (динамическая загрузка кода из хранилища). В GrapheneOS: откройте «О приложении» → CosmiStream → «Защита от эксплойтов» → включите «Dynamic code loading via storage», затем нажмите «Повторить».
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	Для объединения нужен FFmpeg, который не может работать на этом устройстве (страницы памяти 16 КБ). Загрузка одиночных файлов и воспроизведение по-прежнему работают.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	Заблокировано защитой от эксплойтов на этом устройстве. В разделе «О приложении» → «Защита от эксплойтов» разрешите для CosmiStream «Dynamic code loading via memory» (настройка GrapheneOS) и повторите попытку.
+Updates come from the app store that installed CosmiStream	Обновления поступают из магазина приложений, установившего CosmiStream
+Press Check for Updates to look for one	Нажмите «Проверить обновления», чтобы проверить
+Home sections	Разделы главного экрана
+SuperCartoons row	Ряд SuperCartoons
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	Классические мультфильмы с supercartoons.net на главном экране. Выкл.: главный экран не обращается к сайту
+Only a receiver on your local network can be used (an address like 192.168.x.x)	Можно использовать только приёмник в вашей локальной сети (адрес вида 192.168.x.x)
+Open-source licences	Лицензии открытого ПО
+What else CosmiStream includes, and under which licences	Что ещё входит в CosmiStream и на каких лицензиях

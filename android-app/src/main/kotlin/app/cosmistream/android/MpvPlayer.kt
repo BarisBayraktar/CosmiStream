@@ -116,6 +116,8 @@ class MpvPlayer(
 
     var tracks: List<Track> = emptyList(); private set
     var chapters: List<MediaChapter> = emptyList(); private set
+    /** The current file carries embedded cover art (mpv draws it; it is left out of [tracks]). */
+    var hasCoverArt = false; private set
 
     /** mpv's last error-level log line (written on mpv's thread). */
     @Volatile private var lastError: String? = null
@@ -587,6 +589,9 @@ class MpvPlayer(
             spdif = if (AudioOutput.passthrough(ctx, sp)) AudioOutput.deviceSpdif(ctx) else ""
             if (spdif.isNotEmpty()) m.setOptionString("audio-spdif", spdif)
             m.setOptionString("ao", "audiotrack,opensles")
+            // 24-bit sources (FLAC, ALAC, PCM) keep their depth: without this mpv hands AudioTrack 16-bit for any
+            // integer format. Only PCM is affected; a bitstream (audio-spdif) passes as it is.
+            m.setOptionString("audio-format", "float")
             // Never disable certificate checks. Without a CA bundle https loads are handed to libVLC (see loadNow).
             val caFile = caBundle(ctx)
             m.setOptionString("tls-verify", "yes")
@@ -1124,12 +1129,13 @@ class MpvPlayer(
         val m = mpv ?: return
         val count = m.getPropertyInt("track-list/count") ?: 0
         val list = ArrayList<Track>(count)
+        var cover = false
         for (i in 0 until count) {
             val p = "track-list/$i/"
             val type = m.getPropertyString(p + "type") ?: continue
             val id = m.getPropertyInt(p + "id") ?: continue
             // Embedded cover art shows up as a video track; it isn't something to pick.
-            if (type == "video" && m.getPropertyBoolean(p + "albumart") == true) continue
+            if (type == "video" && m.getPropertyBoolean(p + "albumart") == true) { cover = true; continue }
             list += Track(
                 type = type,
                 id = id,
@@ -1150,6 +1156,7 @@ class MpvPlayer(
                 fps = if (type == "video") m.getPropertyDouble(p + "demux-fps") else null
             )
         }
+        hasCoverArt = cover
         tracks = list
     }
 

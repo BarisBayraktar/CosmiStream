@@ -780,6 +780,8 @@ internal object KodiRuntime {
             menuCache[key] = CachedMenu(now, r.items)
             return r.items
         }
+        // An OS block is not "no results": keep it so the search can say which setting the add-on needs.
+        if (r.error.startsWith("Blocked by OS Exploit Protection")) lastSearchNoticeMap[addonId] = r.error
         return emptyList()
     }
 

@@ -1774,3 +1774,12 @@ Beta	베타
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	공식 및 커뮤니티 카탈로그의 Stremio, Kodi, CloudStream 애드온
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	OS 익스플로잇 보호(저장공간을 통한 동적 코드 로딩)에 의해 차단되었습니다. GrapheneOS에서는 앱 정보 → CosmiStream → 익스플로잇 보호를 열고 "Dynamic code loading via storage"를 켠 다음 다시 시도를 누르세요.
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	병합에는 FFmpeg가 필요하지만 이 기기(16KB 메모리 페이지)에서는 실행할 수 없습니다. 단일 파일 다운로드와 재생은 계속 작동합니다.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	이 기기의 익스플로잇 보호에 의해 차단되었습니다. 앱 정보 → 익스플로잇 보호에서 CosmiStream의 "Dynamic code loading via memory"를 허용한 후(GrapheneOS 설정) 다시 시도하세요.
+Updates come from the app store that installed CosmiStream	업데이트는 CosmiStream을 설치한 앱 스토어에서 제공됩니다
+Press Check for Updates to look for one	업데이트 확인을 눌러 확인하세요
+Home sections	홈 섹션
+SuperCartoons row	SuperCartoons 줄
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	홈에 supercartoons.net의 고전 만화를 표시합니다. 끄면 홈에서 이 사이트에 접속하지 않습니다
+Only a receiver on your local network can be used (an address like 192.168.x.x)	로컬 네트워크의 수신기만 사용할 수 있습니다(192.168.x.x 같은 주소)
+Open-source licences	오픈 소스 라이선스
+What else CosmiStream includes, and under which licences	CosmiStream에 함께 포함된 소프트웨어와 그 라이선스

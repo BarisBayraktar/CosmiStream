@@ -1774,3 +1774,12 @@ Beta	Beta
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Componenti aggiuntivi Stremio, Kodi e CloudStream da cataloghi ufficiali e della community
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	Bloccato dalla protezione dagli exploit del sistema (caricamento dinamico di codice dalla memoria di archiviazione). Su GrapheneOS: apri Informazioni app → CosmiStream → Protezione dagli exploit → attiva "Dynamic code loading via storage", quindi tocca Riprova.
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	L’unione richiede FFmpeg, che non può essere eseguito su questo dispositivo (pagine di memoria da 16 KB). I download di un solo file e la riproduzione funzionano ancora.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	Bloccato dalla protezione dagli exploit di questo dispositivo. In Informazioni app → Protezione dagli exploit, consenti "Dynamic code loading via memory" per CosmiStream (un’impostazione di GrapheneOS), poi riprova.
+Updates come from the app store that installed CosmiStream	Gli aggiornamenti arrivano dallo store che ha installato CosmiStream
+Press Check for Updates to look for one	Premi Controlla aggiornamenti per cercarne uno
+Home sections	Sezioni della Home
+SuperCartoons row	Riga SuperCartoons
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	Cartoni classici di supercartoons.net nella Home. Disattivato: la Home non contatta mai il sito
+Only a receiver on your local network can be used (an address like 192.168.x.x)	Si può usare solo un ricevitore della tua rete locale (un indirizzo come 192.168.x.x)
+Open-source licences	Licenze open source
+What else CosmiStream includes, and under which licences	Cos’altro include CosmiStream e con quali licenze

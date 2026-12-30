@@ -26,7 +26,9 @@ object LocalMedia {
 
     val VIDEO_MIME_TYPES = arrayOf(
         "video/*", "video/x-matroska", "application/x-matroska", "video/webm", "video/mp4",
-        "video/x-msvideo", "video/quicktime", "video/mp2t"
+        "video/x-msvideo", "video/quicktime", "video/mp2t",
+        // FLAC plays too; providers name it in any of these ways.
+        "audio/flac", "audio/x-flac", "application/x-flac"
     )
 
     fun isContent(url: String?): Boolean = url?.startsWith("content://", ignoreCase = true) == true
@@ -75,16 +77,21 @@ object LocalMedia {
         if (isFile(url)) return Uri.parse(url).path
         if (!isContent(url)) return url
         val uri = Uri.parse(url)
-        if (viaHttp) return publish(ctx, uri)
-        return try {
-            val pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: return null
-            // detachFd: mpv owns (and closes) it now.
-            "fdclose://${pfd.detachFd()}"
-        } catch (e: Exception) {
-            Log.w(TAG, "openFileDescriptor failed for ${LogRedact.url(uri.toString())}: ${LogRedact.text(e.message)}")
-            publish(ctx, uri)
-        }
+        // Without a loopback server (network permission revoked) the descriptor is still the way to the file.
+        if (viaHttp) return publish(ctx, uri) ?: fdUrl(ctx, uri)
+        return fdUrl(ctx, uri) ?: publish(ctx, uri)
     }
+
+    private fun fdUrl(ctx: Context, uri: Uri): String? = try {
+        // detachFd: mpv owns (and closes) it now.
+        ctx.contentResolver.openFileDescriptor(uri, "r")?.let { "fdclose://${it.detachFd()}" }
+    } catch (e: Exception) {
+        Log.w(TAG, "openFileDescriptor failed for ${LogRedact.url(uri.toString())}: ${LogRedact.text(e.message)}")
+        null
+    }
+
+    /** A loopback URL for a content:// document (what a cast relay can read), or null when there is none. */
+    fun httpUrl(ctx: Context, url: String): String? = publish(ctx, Uri.parse(url))
 
     /** Opens a subtitle document for mpv's sub-add (fdclose://), or null. */
     fun subtitleFd(ctx: Context, uri: Uri): String? = try {
@@ -119,13 +126,14 @@ object LocalMedia {
         null
     }
 
-    private fun publish(ctx: Context, uri: Uri): String? {
+    /** Null when the document can't be served: unreadable, or no loopback socket (network permission revoked). */
+    private fun publish(ctx: Context, uri: Uri): String? = runCatching {
         val app = ctx.applicationContext
         val len = size(app, uri)
         if (len <= 0) return null
         val name = displayName(app, uri)
-        return server.publish(name, ContentSource(app, uri, len, TorrentStreamer.mimeFor(name)))
-    }
+        server.publish(name, ContentSource(app, uri, len, TorrentStreamer.mimeFor(name)))
+    }.getOrNull()
 
     /** A content:// document as a seekable source: positional reads on its fd, else a skipped input stream. */
     private class ContentSource(private val ctx: Context, private val uri: Uri, override val length: Long, override val mime: String) :

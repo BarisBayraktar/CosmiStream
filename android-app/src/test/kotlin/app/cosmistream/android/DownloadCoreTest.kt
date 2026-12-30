@@ -254,4 +254,17 @@ class DownloadCoreTest {
     }
 
     // endregion
+
+    @Test
+    fun theServiceLeavesOnlyWhenEverythingWaitsForANetwork() {
+        fun waiting(vararg states: DlState, seeding: Boolean = false) =
+            DownloadMath.onlyWaitingForNetwork(states.toList(), seeding)
+        assertTrue(waiting(DlState.WAITING_NETWORK))
+        assertTrue(waiting(DlState.WAITING_NETWORK, DlState.COMPLETED, DlState.PAUSED))
+        assertFalse(waiting(DlState.WAITING_NETWORK, DlState.DOWNLOADING))
+        assertFalse(waiting(DlState.WAITING_NETWORK, DlState.QUEUED))
+        assertFalse(waiting(DlState.WAITING_NETWORK, seeding = true))
+        assertFalse(waiting(DlState.COMPLETED))
+        assertFalse(waiting())
+    }
 }

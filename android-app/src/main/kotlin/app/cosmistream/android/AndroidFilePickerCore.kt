@@ -52,6 +52,7 @@ internal object AndroidFilePickerCore {
         for (raw in mimeTypes) {
             val m = raw.trim().lowercase(Locale.ROOT)
             when {
+                m == "audio/flac" || m == "audio/x-flac" || m == "application/x-flac" -> out.add("flac")
                 m.startsWith("video/") || m == "application/x-matroska" -> out.addAll(VIDEO_EXTS)
                 m.startsWith("image/") -> out.addAll(IMAGE_EXTS)
                 m == "application/zip" || m == "application/x-zip-compressed" -> out.add("zip")

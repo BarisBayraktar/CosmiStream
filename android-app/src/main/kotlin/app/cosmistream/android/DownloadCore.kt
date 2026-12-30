@@ -161,6 +161,12 @@ data class DownloadLive(
 
 object DownloadMath {
 
+    /** Every download left to do waits for a network, and nothing is being shared. */
+    fun onlyWaitingForNetwork(states: Collection<DlState>, seeding: Boolean): Boolean =
+        !seeding && states.any { it == DlState.WAITING_NETWORK } &&
+            states.none { it == DlState.QUEUED || it == DlState.DOWNLOADING }
+
+
     private val VIDEO_EXTENSIONS = setOf("mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "mts", "wmv", "flv", "mpg", "mpeg", "3gp", "ogv")
     private val ILLEGAL = Regex("[\\u0000-\\u001f\\u007f\"*/:<>?\\\\|]")
     private const val MAX_NAME_CHARS = 120

@@ -1057,3 +1057,12 @@ Beta	Beta
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Resmi ve topluluk kataloglarından Stremio, Kodi ve CloudStream eklentileri
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	İşletim sisteminin açıklardan yararlanma koruması tarafından engellendi (depolamadan dinamik kod yükleme). GrapheneOS’ta: Uygulama bilgisi → CosmiStream → Açıklardan yararlanma koruması bölümünü açın → "Dynamic code loading via storage" seçeneğini etkinleştirin, ardından Yeniden dene’ye dokunun.
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	Birleştirme için FFmpeg gerekir ve bu cihazda çalışamaz (16 KB bellek sayfaları). Tek dosyalık indirmeler ve oynatma çalışmaya devam eder.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	Bu cihazın istismar korumasınca engellendi. Uygulama bilgisi → İstismar koruması bölümünde CosmiStream için "Dynamic code loading via memory" iznini açın (bir GrapheneOS ayarı), sonra yeniden deneyin.
+Updates come from the app store that installed CosmiStream	Güncellemeler CosmiStream’i kuran uygulama mağazasından gelir
+Press Check for Updates to look for one	Aramak için Güncellemeleri Denetle’ye basın
+Home sections	Ana sayfa bölümleri
+SuperCartoons row	SuperCartoons sırası
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	Ana sayfada supercartoons.net’ten klasik çizgi filmler. Kapalı: Ana sayfa siteye hiç bağlanmaz
+Only a receiver on your local network can be used (an address like 192.168.x.x)	Yalnızca yerel ağınızdaki bir alıcı kullanılabilir (192.168.x.x gibi bir adres)
+Open-source licences	Açık kaynak lisansları
+What else CosmiStream includes, and under which licences	CosmiStream’in içinde başka neler var ve hangi lisanslarla

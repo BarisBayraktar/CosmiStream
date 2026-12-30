@@ -67,6 +67,7 @@ internal object YtDownloadDialog {
                 val sub = listOf(subtitle, choice.label).filter { it.isNotBlank() }.joinToString(" · ")
                 val err = Downloads.enqueueYtDlp(ctx, title, sub, source, pageUrl, opts)
                 Toast.makeText(ctx, err ?: "Added to Downloads", Toast.LENGTH_SHORT).show()
+                if (err == null) NotificationAsk.once(ctx, "dl_notify_asked")
             }
             .show()
     }

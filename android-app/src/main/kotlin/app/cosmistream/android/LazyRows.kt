@@ -22,6 +22,10 @@ internal class LazyRows(
     initial: Int,
     private val perFrame: Int,
     private val build: (Int) -> View,
+    /** What every row is expected to measure, when known: the page then has its full height before the first layout. */
+    rowHeight: Int = 0,
+    /** A row to build right away wherever it is: the one that is about to take focus. */
+    through: Int = -1,
 ) : View.OnAttachStateChangeListener, ViewTreeObserver.OnScrollChangedListener, View.OnLayoutChangeListener {
 
     /** A row's place. */
@@ -59,7 +63,8 @@ internal class LazyRows(
         for ((i, slot) in slots.withIndex()) {
             container.addView(slot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
-            if (i < initial) slot.ensureBuilt()
+            slot.minimumHeight = rowHeight
+            if (i < initial || i == through) slot.ensureBuilt()
         }
         container.addOnAttachStateChangeListener(this)
         container.addOnLayoutChangeListener(this)

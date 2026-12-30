@@ -35,6 +35,16 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Waiting for a network for [PARK_AFTER_MS]: leave the foreground; [Downloads] comes back when it can. */
+    private var parkPosted = false
+    private val park = Runnable {
+        parkPosted = false
+        if (!Downloads.onlyWaiting()) return@Runnable
+        Downloads.park()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private val awake by lazy { KeepAwake(this, "cosmistream:download") }
     private val renew = object : Runnable {
         override fun run() {
@@ -90,6 +100,13 @@ class DownloadService : Service() {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
+        }
+        if (!Downloads.onlyWaiting()) {
+            main.removeCallbacks(park)
+            parkPosted = false
+        } else if (!parkPosted) {
+            parkPosted = true
+            main.postDelayed(park, PARK_AFTER_MS)
         }
         try {
             androidx.core.app.NotificationManagerCompat.from(this).notify(NOTIF_ID, buildNotification())
@@ -181,6 +198,7 @@ class DownloadService : Service() {
         Downloads.removeListener(listener)
         main.removeCallbacks(updateRunnable)
         main.removeCallbacks(renew)
+        main.removeCallbacks(park)
         awake.set(false)
         super.onDestroy()
     }
@@ -188,6 +206,7 @@ class DownloadService : Service() {
     companion object {
         private const val TAG = "CosmiStreamDlService"
         const val NOTIF_ID = 0x0D0A
+        private const val PARK_AFTER_MS = 60_000L
         const val ACTION_PAUSE = "app.cosmistream.download.PAUSE"
         const val ACTION_CANCEL = "app.cosmistream.download.CANCEL"
         const val ACTION_STOP_SEEDING = "app.cosmistream.download.STOP_SEEDING"

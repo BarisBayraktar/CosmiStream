@@ -96,6 +96,20 @@ public final class CsEngine {
 
   private CsEngine() {}
 
+  /**
+   * The error of a search whose plugin the OS would not load: the app shows which setting it needs. A fixed marker,
+   * so it crosses the plugin process's plain-string error unchanged.
+   */
+  public static final String DCL_MEMORY_BLOCKED = "cs-dcl-memory-blocked";
+
+  /** GrapheneOS with "Dynamic code loading via memory" off: a SecurityException, without a message, on dex load. */
+  static boolean refusedByOs(Throwable t) {
+    for (int depth = 0; t != null && depth < 16; depth++, t = t.getCause()) {
+      if (t instanceof SecurityException) return true;
+    }
+    return false;
+  }
+
   /** A plugin chooses how many .torrent files get downloaded, one after another, on a search thread. */
   static final class TorrentBudget {
     static final int MAX_FILES = 40;

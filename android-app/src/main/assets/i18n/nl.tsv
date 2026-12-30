@@ -1774,3 +1774,12 @@ Beta	Bèta
 Stremio, Kodi and CloudStream add-ons from official and community catalogs	Stremio-, Kodi- en CloudStream-add-ons uit officiële en communitycatalogi
 Blocked by OS Exploit Protection (Dynamic Code Loading via storage). On GrapheneOS: open App info → CosmiStream → Exploit protection → enable "Dynamic code loading via storage", then tap Retry.	Geblokkeerd door de exploitbeveiliging van het systeem (dynamisch code laden vanuit opslag). Op GrapheneOS: open App-info → CosmiStream → Exploitbeveiliging → schakel "Dynamic code loading via storage" in en tik op Opnieuw proberen.
 Merging needs FFmpeg, which can't run on this device (16 KB memory pages). Single-file downloads and playback still work.	Samenvoegen vereist FFmpeg, dat niet op dit apparaat kan draaien (geheugenpagina’s van 16 KB). Downloads van één bestand en afspelen werken nog wel.
+Blocked by this device's Exploit protection. In App info → Exploit protection, allow "Dynamic code loading via memory" for CosmiStream (a GrapheneOS setting), then try again.	Geblokkeerd door de exploitbeveiliging van dit apparaat. Sta in App-info → Exploitbeveiliging "Dynamic code loading via memory" toe voor CosmiStream (een GrapheneOS-instelling) en probeer het opnieuw.
+Updates come from the app store that installed CosmiStream	Updates komen van de appstore die CosmiStream heeft geïnstalleerd
+Press Check for Updates to look for one	Druk op Controleren op updates om te zoeken
+Home sections	Onderdelen van Start
+SuperCartoons row	SuperCartoons-rij
+Classic cartoons from supercartoons.net on Home. Off: Home never contacts the site	Klassieke tekenfilms van supercartoons.net op Start. Uit: Start maakt nooit contact met de site
+Only a receiver on your local network can be used (an address like 192.168.x.x)	Alleen een ontvanger in je lokale netwerk kan worden gebruikt (een adres zoals 192.168.x.x)
+Open-source licences	Opensourcelicenties
+What else CosmiStream includes, and under which licences	Wat CosmiStream verder bevat, en onder welke licenties

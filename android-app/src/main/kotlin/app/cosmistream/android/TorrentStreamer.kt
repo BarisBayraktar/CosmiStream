@@ -959,6 +959,7 @@ class TorrentStreamer(private val cacheRoot: File) {
             "ts", "m2ts" -> "video/mp2t"
             "mov" -> "video/quicktime"
             "avi" -> "video/x-msvideo"
+            "flac" -> "audio/flac"
             else -> "application/octet-stream"
         }
     }

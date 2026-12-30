@@ -18,6 +18,13 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -49,6 +56,7 @@ object Downloads {
     const val EXTRA_ID = "download_id"
 
     private const val FILE = "downloads.json"
+    private const val WORK_RESUME = "cosmistream-downloads-resume"
     private const val MAX_RETRIES = 6
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
@@ -259,7 +267,8 @@ object Downloads {
             }
         } catch (t: Throwable) {
             if (job.stop != null) return
-            fail(job.id, "yt-dlp: " + (t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }?.take(200) ?: t.javaClass.simpleName))
+            fail(job.id, t.message?.takeIf { YtDlp.isExplanation(it) }
+                ?: ("yt-dlp: " + (t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }?.take(200) ?: t.javaClass.simpleName)))
             return
         } finally {
             job.processId = null
@@ -373,7 +382,8 @@ object Downloads {
         if (r.state == DlState.COMPLETED) return fileFor(r)?.path
         if (r.isTorrent) {
             val src = torrentEngine?.source(id) ?: return null
-            return LocalMedia.server.publish(r.fileName?.substringAfterLast('/') ?: "video.mkv", src)
+            // No loopback socket with the network permission revoked: nothing to play until it has finished.
+            return runCatching { LocalMedia.server.publish(r.fileName?.substringAfterLast('/') ?: "video.mkv", src) }.getOrNull()
         }
         return null
     }
@@ -472,8 +482,33 @@ object Downloads {
             Thread({ if (r.kind == DownloadRecord.KIND_YTDLP) runYtDlpJob(job) else runJob(job, r.isTorrent) }, "cosmistream-download").apply { isDaemon = true; start() }
         }
         notifyListeners()
-        if (hasWork() && !timeLimited) DownloadService.start(app)
+        if (!onlyWaiting()) parked = false
+        if (hasWork() && !timeLimited && !parked) DownloadService.start(app)
     }
+
+    /**
+     * The service left the foreground because every download waits for a network: it stays away until one of them
+     * can go on (Android 14+ gives dataSync services only 6 hours a day, which waiting would use up).
+     */
+    @Volatile private var parked = false
+
+    fun onlyWaiting(): Boolean = synchronized(lock) {
+        DownloadMath.onlyWaitingForNetwork(records.values.map { it.state }, jobs.values.any { it.seeding })
+    }
+
+    /** Called by the service as it leaves: WorkManager brings the process back once there is a network again. */
+    fun park() {
+        parked = true
+        runCatching {
+            val network = if (wifiOnly()) NetworkType.UNMETERED else NetworkType.CONNECTED
+            WorkManager.getInstance(app).enqueueUniqueWork(WORK_RESUME, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<DownloadResumeWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+                    .build())
+        }.onFailure { Log.w(TAG, "Couldn't schedule the resume: ${LogRedact.err(it)}") }
+    }
+
+    fun downloading(): Boolean = synchronized(lock) { records.values.any { it.state == DlState.DOWNLOADING } }
 
     private fun runJob(job: Job, torrent: Boolean, ytdlp: Boolean = false) {
         try {
@@ -828,7 +863,10 @@ object Downloads {
             .setSmallIcon(R.drawable.ic_stat_cosmistream)
             .setContentTitle(if (failed) "Download failed" else "Downloaded")
             .setContentText(listOf(r.title, r.subtitle).filter { it.isNotBlank() }.joinToString(" · ") +
-                if (failed && r.error != null) " — ${r.error}" else "")
+                if (failed && r.error != null) " — ${AppI18n.t(r.error)}" else "")
+            .apply {
+                if (failed && YtDlp.isExplanation(r.error)) setStyle(NotificationCompat.BigTextStyle().bigText(AppI18n.t(r.error!!)))
+            }
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setCategory(if (failed) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
@@ -845,8 +883,9 @@ object Downloads {
 
     /** The app is on screen: Android gives a fresh allowance, so downloads go on. */
     fun appInForeground() {
-        if (!timeLimited) return
+        if (!timeLimited && !parked) return
         timeLimited = false
+        parked = false
         schedule()
     }
 
@@ -862,4 +901,21 @@ object Downloads {
     }
 
     // endregion
+}
+
+/**
+ * A network is back after [Downloads.park]: the waiting downloads go on. It stays while bytes move (WorkManager ends it
+ * after some minutes; downloads go on for as long as the process lives, and with the service once the app is opened).
+ */
+class DownloadResumeWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        Downloads.init(applicationContext)
+        Downloads.settingsChanged()
+        try {
+            while (!isStopped && Downloads.downloading()) Thread.sleep(2_000)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        return if (Downloads.onlyWaiting()) Result.retry() else Result.success()
+    }
 }

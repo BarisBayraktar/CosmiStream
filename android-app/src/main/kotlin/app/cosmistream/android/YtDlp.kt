@@ -22,7 +22,7 @@ internal object YtDlp {
     /** FFmpeg is in the app but this system can't start it (its libwebp isn't built for 16 KB memory pages). */
     @Volatile private var ffmpegBroken = false
 
-    private const val NO_FFMPEG = "Merging needs FFmpeg, which can't run on this device (16 KB memory pages). " +
+    const val NO_FFMPEG = "Merging needs FFmpeg, which can't run on this device (16 KB memory pages). " +
         "Single-file downloads and playback still work."
 
     /** Whether [options] ask for something only FFmpeg can do: merging two streams, or converting audio. */
@@ -31,6 +31,10 @@ internal object YtDlp {
     /** The system refusing to load the code unpacked into app storage, said in words (see KodiRuntime); else null. */
     fun blockedReason(t: Throwable): String? =
         KodiRuntime.summarizePythonError(t.message.orEmpty()).takeIf { it.startsWith("Blocked by OS") }
+
+    /** A message that says what to do about it: shown whole and translated, never cut or prefixed. */
+    fun isExplanation(message: String?): Boolean =
+        message != null && (message == NO_FFMPEG || message.startsWith("Blocked by OS"))
 
     private inline fun <T> explaining(block: () -> T): T = try {
         block()

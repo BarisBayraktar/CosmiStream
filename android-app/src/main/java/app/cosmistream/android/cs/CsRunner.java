@@ -134,7 +134,14 @@ final class CsRunner {
     if (!dex.containsKey("classes.dex")) throw new IOException("No classes.dex in the plugin");
     String pluginClass = manifest == null ? null : jsonString(manifest, "pluginClassName");
     if (pluginClass == null || pluginClass.isEmpty()) throw new IOException("No pluginClassName in manifest.json");
-    Object instance = classLoader(dex).loadClass(pluginClass).getDeclaredConstructor().newInstance();
+    Class<?> type;
+    try {
+      type = classLoader(dex).loadClass(pluginClass);
+    } catch (Throwable t) {
+      if (CsEngine.refusedByOs(t)) throw new IOException(CsEngine.DCL_MEMORY_BLOCKED, t);
+      throw t;
+    }
+    Object instance = type.getDeclaredConstructor().newInstance();
     if (!(instance instanceof BasePlugin)) throw new IOException(pluginClass + " is not a CloudStream plugin");
     BasePlugin plugin = (BasePlugin) instance;
     // Not a real path (the archive only exists in memory): the tag that ties providers to this plugin.
@@ -442,9 +449,9 @@ final class CsRunner {
     }
     String m = root.getMessage();
     String lower = m == null ? "" : m.toLowerCase(Locale.ROOT);
-    if (root instanceof SecurityException && (lower.contains("writable") || lower.contains("dynamic")
-        || lower.contains("dcl") || lower.contains("dex") || lower.contains("permission"))) {
-      return "blocked by OS Exploit Protection (on GrapheneOS, enable \"Dynamic code loading via memory\" in App info → Exploit protection)";
+    // A plugin that loads more code of its own after starting.
+    if (root instanceof SecurityException && (lower.contains("dynamic") || lower.contains("dcl"))) {
+      return CsEngine.DCL_MEMORY_BLOCKED;
     }
     if (root instanceof NoClassDefFoundError || root instanceof NoSuchMethodError || root instanceof AbstractMethodError) {
       return "uses a CloudStream app feature CosmiStream does not have (" + m + ")";
