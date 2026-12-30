@@ -372,7 +372,7 @@ final class BackupManager {
     // Restore CloudStream repositories (portable across Desktop & Android)
     List<Object> csReposRaw = Json.arr(root.get("cloudStreamRepos"));
     if (csReposRaw != null && !csReposRaw.isEmpty()) {
-      List<CloudStreamRepos.Repo> merged = new ArrayList<>(CloudStreamRepos.loadRepos(configDir));
+      List<CloudStreamRepos.Repo> restored = new ArrayList<>();
       for (Object o : csReposRaw) {
         Map<String, Object> m = Json.obj(o);
         if (m == null) continue;
@@ -386,10 +386,16 @@ final class BackupManager {
         CloudStreamRepos.Repo r = new CloudStreamRepos.Repo(
             u.trim(), nz(Json.str(m, "name"), u.trim()), nz(Json.str(m, "description"), ""),
             1, lists, !Boolean.FALSE.equals(m.get("enabled")));
-        merged.removeIf(cur -> cur.url().equalsIgnoreCase(r.url()));
-        merged.add(r);
+        restored.add(r);
       }
-      CloudStreamRepos.saveRepos(configDir, merged);
+      // Merged in one step, so a repository added meanwhile isn't overwritten.
+      CloudStreamRepos.update(configDir, merged -> {
+        for (CloudStreamRepos.Repo r : restored) {
+          merged.removeIf(cur -> cur.url().equalsIgnoreCase(r.url()));
+          merged.add(r);
+        }
+        return merged;
+      });
     }
 
     // Restore the selected CloudStream plugins as "to download": the caller fetches the .cs3 over HTTPS.

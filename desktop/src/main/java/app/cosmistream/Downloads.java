@@ -805,7 +805,7 @@ final class Downloads {
         long need = it.total - have;
         long free = Files.getFileStore(dir).getUsableSpace();
         if (free < need + DISK_RESERVE) {
-          throw new HttpStatusException("Not enough disk space: needs " + size(need) + ", " + size(free) + " free in " + dir);
+          throw new HttpStatusException(I18n.t("Not enough disk space: needs %s, %s free").formatted(size(need), size(free)) + "\n" + dir);
         }
       }
       it.state = State.DOWNLOADING;
@@ -1032,7 +1032,7 @@ final class Downloads {
     long free = Files.getFileStore(dir).getUsableSpace();
     // libtorrent's POSIX storage allocates sparse files, so count what still has to be written
     if (free + have < it.total + DISK_RESERVE) {
-      throw new IOException("Not enough disk space: needs " + size(it.total) + ", " + size(free) + " free in " + dir);
+      throw new IOException(I18n.t("Not enough disk space: needs %s, %s free").formatted(size(it.total), size(free)) + "\n" + dir);
     }
     saveSoon(true);
     if (it.stopRequested) return;

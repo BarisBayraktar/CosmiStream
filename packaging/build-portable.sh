@@ -113,7 +113,7 @@ Comment=Movies, series, live TV and more
 Exec=cosmistream %U
 Icon=app.cosmistream.CosmiStream
 Categories=AudioVideo;Video;Player;
-MimeType=x-scheme-handler/stremio;
+MimeType=x-scheme-handler/stremio;x-scheme-handler/cloudstreamrepo;
 StartupWMClass=app.cosmistream.CosmiStream
 DESK
 
@@ -166,6 +166,8 @@ TXT
 
 if [ "$LIBRE" = 1 ]; then
   sed -i.bak 's/^Name=CosmiStream$/Name=CosmiStream Libre/' "$WORK/share/applications/app.cosmistream.CosmiStream.desktop"
+  # No CloudStream plugins in Libre, so it doesn't claim their links.
+  sed -i.bak 's|x-scheme-handler/cloudstreamrepo;||' "$WORK/share/applications/app.cosmistream.CosmiStream.desktop"
   rm -f "$WORK/share/applications/app.cosmistream.CosmiStream.desktop.bak"
   cat >> "$WORK/README.txt" <<'TXT'
 

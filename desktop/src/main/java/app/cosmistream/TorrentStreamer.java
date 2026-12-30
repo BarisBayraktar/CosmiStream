@@ -844,8 +844,8 @@ final class TorrentStreamer {
     } catch (IOException | RuntimeException ex) {
       return; // the free space is unknown: don't block playback on that
     }
-    throw new IOException("Not enough disk space: needs " + Downloads.size(size) + ", " + Downloads.size(free)
-        + " free in " + saveDir);
+    throw new IOException(I18n.t("Not enough disk space: needs %s, %s free").formatted(Downloads.size(size),
+        Downloads.size(free)) + "\n" + saveDir);
   }
 
   private static void checkCancelled(BooleanSupplier cancelled) throws IOException {

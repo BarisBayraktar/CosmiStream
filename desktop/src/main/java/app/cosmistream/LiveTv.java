@@ -1227,7 +1227,7 @@ final class LiveTv {
     async("Reading " + fileName + "\u2026", () -> {
       if (Files.size(picked) > 32L * 1024 * 1024) throw new IOException("Playlist file is too large (> 32 MB)");
       String text = Files.readString(picked, StandardCharsets.UTF_8);
-      List<Channel> chs = parseM3u(text, MAX_CHANNELS);
+      List<Channel> chs = parseM3u(text, MAX_CHANNELS + 1);
       if (!chs.isEmpty()) {
         Path dest = configDir.resolve("live_uploaded.m3u");
         Files.createDirectories(dest.getParent());
@@ -1237,6 +1237,7 @@ final class LiveTv {
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
       @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
+      boolean cut = trimToCap(chs);
       playlist = chs;
       if (!chs.isEmpty()) {
         app.prefs.setProperty("iptv.m3u", "local:m3u");
@@ -1245,7 +1246,7 @@ final class LiveTv {
         urlField.setText("");
       }
       setStatus(chs.isEmpty() ? "No channels found in " + fileName + "."
-          : "Loaded " + chs.size() + " channels from " + fileName + ".", chs.isEmpty());
+          : cut ? CUT_CHANNELS : "Loaded " + chs.size() + " channels from " + fileName + ".", chs.isEmpty());
       maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not read M3U file: " + err, true));
@@ -1261,13 +1262,14 @@ final class LiveTv {
     }
     async("Loading " + name + "\u2026", () -> {
       String text = SecretStore.readString(file);
-      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+      return new Object[]{parseM3u(text, MAX_CHANNELS + 1), XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
       @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
+      boolean cut = trimToCap(chs);
       playlist = chs;
       setStatus(chs.isEmpty() ? "No channels found in " + name + "."
-          : "Loaded " + chs.size() + " channels from " + name + ".", chs.isEmpty());
+          : cut ? CUT_CHANNELS : "Loaded " + chs.size() + " channels from " + name + ".", chs.isEmpty());
       maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not load " + name + ": " + err, true));
@@ -1317,6 +1319,7 @@ final class LiveTv {
           }
           updateEpgBadge();
           refilter();
+          sayIfGuideCut(loadedGuide);
         });
       } catch (Exception ex) {
         String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -1348,6 +1351,7 @@ final class LiveTv {
           epgError = loadedGuide.isEmpty() ? "No programmes found in " + label : "";
           updateEpgBadge();
           refilter();
+          sayIfGuideCut(loadedGuide);
         });
       } catch (Exception ex) {
         String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -1361,6 +1365,12 @@ final class LiveTv {
     }, "cosmistream-epg-file");
     t.setDaemon(true);
     t.start();
+  }
+
+  private void sayIfGuideCut(XmltvEpg.Guide guide) {
+    if (guide.programmeCount() >= XmltvEpg.MAX_PROGRAMMES) {
+      setStatus("Only the first " + XmltvEpg.MAX_PROGRAMMES + " programmes are shown", false);
+    }
   }
 
   private void updateEpgBadge() {
@@ -1838,13 +1848,14 @@ final class LiveTv {
     refilter();
     async("Loading channels\u2026", () -> {
       String text = fetch(url);
-      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+      return new Object[]{parseM3u(text, MAX_CHANNELS + 1), XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
       @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
+      boolean cut = trimToCap(chs);
       m3uCache.put(url, chs);
       loaded = chs;
-      setStatus(chs.isEmpty() ? "No channels in this list." : countLine(chs), chs.isEmpty());
+      setStatus(chs.isEmpty() ? "No channels in this list." : cut ? CUT_CHANNELS : countLine(chs), chs.isEmpty());
       maybeAutoLoadM3uEpg(m3uEpgs);
       rebuildGroupDropdown();
       refilter();
@@ -1878,19 +1889,29 @@ final class LiveTv {
     }
     async("Loading playlist\u2026", () -> {
       String text = fetchPlaylist(url);
-      return new Object[]{parseM3u(text, MAX_CHANNELS), XmltvEpg.extractM3uEpgUrls(text)};
+      return new Object[]{parseM3u(text, MAX_CHANNELS + 1), XmltvEpg.extractM3uEpgUrls(text)};
     }, res -> {
       @SuppressWarnings("unchecked") List<Channel> chs = (List<Channel>) res[0];
       @SuppressWarnings("unchecked") List<String> m3uEpgs = (List<String>) res[1];
+      boolean cut = trimToCap(chs);
       playlist = chs;
       if (!chs.isEmpty()) {
         app.prefs.setProperty("iptv.m3u", url);
         app.savePrefs();
       }
-      setStatus(chs.isEmpty() ? "No channels found in that playlist." : "Loaded " + chs.size() + " channels.", chs.isEmpty());
+      setStatus(chs.isEmpty() ? "No channels found in that playlist." : cut ? CUT_CHANNELS
+          : "Loaded " + chs.size() + " channels.", chs.isEmpty());
       maybeAutoLoadM3uEpg(m3uEpgs);
       showPlaylist();
     }, err -> setStatus("Could not load playlist: " + err, true));
+  }
+
+  private static final String CUT_CHANNELS = "Only the first " + MAX_CHANNELS + " channels are shown";
+
+  private static boolean trimToCap(List<Channel> chs) {
+    if (chs.size() <= MAX_CHANNELS) return false;
+    chs.subList(MAX_CHANNELS, chs.size()).clear();
+    return true;
   }
 
   private void showPlaylist() {

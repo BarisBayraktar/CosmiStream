@@ -145,12 +145,11 @@ final class CloudStreamRepos {
       repo = new Repo(url, name, desc, mver, lists, true);
     }
 
-    synchronized (LOCK) { // or two repositories added at once lose one
-      List<Repo> all = new ArrayList<>(loadRepos(configDir));
+    update(configDir, all -> {
       all.removeIf(r -> r.url().equalsIgnoreCase(repo.url()));
       all.add(repo);
-      saveRepos(configDir, all);
-    }
+      return all;
+    });
     return repo;
   }
 
@@ -413,10 +412,16 @@ final class CloudStreamRepos {
   }
 
   static void removeRepo(Path configDir, String repoUrl) throws IOException {
-    synchronized (LOCK) {
-      List<Repo> all = new ArrayList<>(loadRepos(configDir));
+    update(configDir, all -> {
       all.removeIf(r -> r.url().equalsIgnoreCase(repoUrl));
-      saveRepos(configDir, all);
+      return all;
+    });
+  }
+
+  /** Changes the repository list as one step, so an add running meanwhile isn't overwritten. */
+  static void update(Path configDir, java.util.function.UnaryOperator<List<Repo>> change) throws IOException {
+    synchronized (LOCK) {
+      saveRepos(configDir, change.apply(new ArrayList<>(loadRepos(configDir))));
     }
   }
 

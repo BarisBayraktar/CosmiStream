@@ -165,7 +165,8 @@ else
     -c "Add :CFBundleURLTypes:0 dict" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLName string app.cosmistream.stremio" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
-    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string stremio" "$plist"
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string stremio" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string cloudstreamrepo" "$plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$plist"
   # The launcher and the Java runtime must be for the CPU the .dmg is named after (an Intel JDK on an Apple
   # Silicon builder would give an "arm64" app that only runs under Rosetta).

@@ -829,6 +829,15 @@ public final class CosmiStream {
   private String dataProfile;
   /** A file that exists but couldn't be read: not saved over, and not synced as if it were empty. */
   private boolean libraryUnreadable, watchedUnreadable;
+  private boolean toldNotSaved;
+
+  /** Once per loaded profile: changes to a file that couldn't be read are lost at exit. */
+  private void tellNotSaved(Path file) {
+    if (toldNotSaved) return;
+    toldNotSaved = true;
+    String message = I18n.t("Couldn't save: %s").formatted(file);
+    SwingUtilities.invokeLater(() -> showError(message));
+  }
 
   /**
    * Each profile has its own Library and watch history. The first run of this version copies the old shared
@@ -846,6 +855,7 @@ public final class CosmiStream {
       prefs.setProperty("profiles.dataSplit", "1");
       savePrefs();
     }
+    toldNotSaved = false;
     libraryIds.clear();
     Set<String> read = readIds(libraryFileFor(profile), false);
     libraryUnreadable = read == null;
@@ -913,7 +923,11 @@ public final class CosmiStream {
   }
 
   private void saveWatched() {
-    if (dataProfile == null || watchedUnreadable) return; // nothing loaded for a profile yet
+    if (dataProfile == null) return; // nothing loaded for a profile yet
+    if (watchedUnreadable) {
+      tellNotSaved(watchedFileFor(dataProfile));
+      return;
+    }
     try {
       Files.createDirectories(CONFIG_DIR);
       SecureFiles.writeLines(watchedFileFor(dataProfile), watchedIds, StandardCharsets.UTF_8);
@@ -923,7 +937,11 @@ public final class CosmiStream {
   }
 
   private void saveLibrary() {
-    if (dataProfile == null || libraryUnreadable) return;
+    if (dataProfile == null) return;
+    if (libraryUnreadable) {
+      tellNotSaved(libraryFileFor(dataProfile));
+      return;
+    }
     try {
       Files.createDirectories(CONFIG_DIR);
       SecureFiles.writeLines(libraryFileFor(dataProfile), libraryIds, StandardCharsets.UTF_8);
@@ -13639,7 +13657,8 @@ public final class CosmiStream {
               + "Icon=" + iconValue + "\n"
               + "Categories=AudioVideo;Video;Player;\n"
               + "MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;"
-              + "x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;\n"
+              + "x-scheme-handler/stremio;x-scheme-handler/magnet;x-scheme-handler/cosmistream;"
+              + (Libre.ENABLED ? "\n" : "x-scheme-handler/cloudstreamrepo;\n")
               + "Terminal=false\n"
               + "StartupWMClass=app.cosmistream.CosmiStream\n";
           Files.writeString(appsDir.resolve(desktopId), entry, StandardCharsets.UTF_8);
@@ -14177,11 +14196,10 @@ public final class CosmiStream {
       for (CloudStreamRepos.Repo r : repos) {
         List<JComponent> controls = new ArrayList<>();
         Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(r.enabled(), v -> {
-          List<CloudStreamRepos.Repo> updated = new ArrayList<>();
-          for (CloudStreamRepos.Repo cur : CloudStreamRepos.loadRepos(CONFIG_DIR)) {
-            updated.add(cur.url().equalsIgnoreCase(r.url()) ? cur.withEnabled(v) : cur);
-          }
-          try { CloudStreamRepos.saveRepos(CONFIG_DIR, updated); } catch (IOException ignored) {}
+          try {
+            CloudStreamRepos.update(CONFIG_DIR, all -> all.stream()
+                .map(cur -> cur.url().equalsIgnoreCase(r.url()) ? cur.withEnabled(v) : cur).toList());
+          } catch (IOException ignored) {}
           cloudStreamReposChanged();
           putPage(buildAddonsPage(), "Add-ons");
           navigateTo("Add-ons");

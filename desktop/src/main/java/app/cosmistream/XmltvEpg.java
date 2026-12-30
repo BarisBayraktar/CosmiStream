@@ -44,7 +44,7 @@ final class XmltvEpg {
    * rolling window are kept, so memory stays bounded; this only stops a gzip bomb from burning CPU forever.
    */
   static final long MAX_XML_BYTES = 2L * 1024 * 1024 * 1024;
-  private static final int MAX_PROGRAMMES = 250_000;
+  static final int MAX_PROGRAMMES = 250_000;
   private static final int MAX_TEXT_CHARS = 2_000;
   private static final Pattern M3U_TVG_URL_RE =
       Pattern.compile("(?i)(?:url-tvg|x-tvg-url|tvg-url)\\s*=\\s*\"([^\"]+)\"");

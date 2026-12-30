@@ -2197,3 +2197,6 @@ This channel's stream can't be recorded	Le flux de cette chaîne ne peut pas êt
 Add-ons and CloudStream plugins can't run: the plugin sandbox doesn't work on this system (%s).	Les extensions et les plugins CloudStream ne peuvent pas s'exécuter : le bac à sable des plugins ne fonctionne pas sur ce système (%s).
 Add-ons and CloudStream plugins can't run: bubblewrap (bwrap) is not installed. Install it, then restart CosmiStream.	Les extensions et les plugins CloudStream ne peuvent pas s'exécuter : bubblewrap (bwrap) n'est pas installé. Installez-le, puis redémarrez CosmiStream.
 Add-ons and CloudStream plugins can't run: bubblewrap can't create a sandbox here. Allow unprivileged user namespaces for it (Ubuntu restricts them with AppArmor), then restart CosmiStream. (%s)	Les extensions et les plugins CloudStream ne peuvent pas s'exécuter : bubblewrap ne peut pas créer de bac à sable ici. Autorisez-lui les espaces de noms utilisateur non privilégiés (Ubuntu les restreint avec AppArmor), puis redémarrez CosmiStream. (%s)
+Only the first %s channels are shown	Seules les %s premières chaînes sont affichées
+Only the first %s programmes are shown	Seuls les %s premiers programmes sont affichés
+Not enough disk space: needs %s, %s free	Espace disque insuffisant : %s nécessaires, %s libres
