@@ -51,6 +51,8 @@ final class RemoteNav {
   /** Where the ring is drawn now (layered-pane coordinates); it glides toward the target's bounds. */
   private Rectangle shown;
   private final Ring ring = new Ring();
+  /** Follows the target at 60 fps while the ring shows; idle otherwise. */
+  private final Timer follow = new Timer(16, e -> followTarget());
 
   private RemoteNav(JFrame frame, BooleanSupplier enabled, BooleanSupplier suspended,
                     java.util.function.Supplier<Component> sidebar) {
@@ -73,9 +75,8 @@ final class RemoteNav {
     Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
       if (e.getID() == MouseEvent.MOUSE_MOVED && nav.ringVisible) nav.hideRing();
     }, AWTEvent.MOUSE_MOTION_EVENT_MASK);
-    // Follow scrolling and animations of the focused card at 60 fps, gliding from card to card (it used to catch up
-    // every 150 ms, so it stuttered behind the content while scrolling).
-    new Timer(16, e -> nav.followTarget()).start();
+    // Started by showRing. An invisible ring also leaves the layered pane's optimised drawing on.
+    nav.ring.setVisible(false);
     return nav;
   }
 
@@ -361,14 +362,17 @@ final class RemoteNav {
   private void showRing() {
     ringVisible = true;
     ring.setBounds(0, 0, frame.getLayeredPane().getWidth(), frame.getLayeredPane().getHeight());
+    ring.setVisible(true);
     ring.repaint();
+    follow.start();
   }
 
   private void hideRing() {
     ringVisible = false;
     if (target != null && target.isShowing() && target.getMousePosition() == null) exit(target);
     shown = null; // the next arrow key starts the ring on its card, not gliding in from the old one
-    ring.repaint();
+    follow.stop();
+    ring.setVisible(false);
   }
 
   /** Draws the ring above everything; it has no mouse listeners, so clicks pass straight through. */

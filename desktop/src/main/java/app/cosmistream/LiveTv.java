@@ -133,6 +133,9 @@ final class LiveTv {
   private int hoverIndex = -1;
   private int guideHoverIndex = -1;
   private javax.swing.Timer clockTimer;
+  private javax.swing.Timer recTick;
+  /** Logos are decoded at twice the larger tile (58 px), one size for the list and the guide. */
+  private static final int LOGO_PX = 2 * 58;
 
   LiveTv(CosmiStream app, Path configDir) {
     this.app = app;
@@ -208,7 +211,8 @@ final class LiveTv {
         .withIcon(Theme.Icon.RECORD);
     recordingsBtn.setToolTipText("Recordings: running, scheduled and saved");
     recordingsBtn.addActionListener(e -> openRecordingsDialog());
-    javax.swing.Timer recTick = new javax.swing.Timer(2000, e -> {
+    if (recTick != null) recTick.stop(); // the page being replaced must not stay alive through it
+    recTick = new javax.swing.Timer(2000, e -> {
       long rec = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.RECORDING).count();
       long waiting = Recorder.JOBS.stream().filter(j -> j.state == Recorder.State.WAITING).count();
       String label = rec > 0 ? "\u25CF REC " + rec : waiting > 0 ? "Recordings \u00B7 " + waiting + " scheduled" : "Recordings";
@@ -584,10 +588,13 @@ final class LiveTv {
   private JComponent searchBox() {
     JTextField f = CosmiStream.placeholderField(query);
     Theme.RoundedPanel pill = app.searchPill(f, "Search channels or shows", 340, 42, Theme.SURFACE);
+    // A long channel list is filtered once typing pauses, not on every key.
+    javax.swing.Timer debounce = new javax.swing.Timer(150, e -> refilter());
+    debounce.setRepeats(false);
     f.getDocument().addDocumentListener(new DocumentListener() {
       private void go() {
         query = f.getText().trim();
-        refilter();
+        debounce.restart();
       }
       @Override public void insertUpdate(DocumentEvent e) { go(); }
       @Override public void removeUpdate(DocumentEvent e) { go(); }
@@ -2476,7 +2483,8 @@ final class LiveTv {
       int tx = 14;
       int ty = y0 + (h - ts) / 2;
       String logoUrl = ch.logo() != null ? ch.logo() : (epg != null ? epg.channelIcon() : null);
-      BufferedImage logo = logoUrl == null ? null : Artwork.get(logoUrl);
+      BufferedImage logo = logoUrl == null ? null
+          : Artwork.get(logoUrl, (int) Math.ceil(LOGO_PX * g2.getTransform().getScaleX()));
       if (logo != null) {
         g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.90f));
         g2.fillRoundRect(tx, ty, ts, ts, 16, 16);
@@ -2623,7 +2631,8 @@ final class LiveTv {
       int tx = 10;
       int ty = y0 + (h - ts) / 2;
       String logoUrl = ch.logo() != null ? ch.logo() : epgGuide.iconFor(ch.tvgId(), ch.tvgName(), ch.name());
-      BufferedImage logo = logoUrl == null ? null : Artwork.get(logoUrl);
+      BufferedImage logo = logoUrl == null ? null
+          : Artwork.get(logoUrl, (int) Math.ceil(LOGO_PX * g2.getTransform().getScaleX()));
       if (logo != null) {
         g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.9f));
         g2.fillRoundRect(tx, ty, ts, ts, 10, 10);

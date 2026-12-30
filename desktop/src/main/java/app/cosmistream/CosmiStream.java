@@ -986,7 +986,10 @@ public final class CosmiStream {
     }, "cosmistream-auto-backup");
     autoBackup.setDaemon(true);
     autoBackup.start();
-    Artwork.onLoaded = frame::repaint;
+    // Images arrive in bursts (a first load, a fast scroll): one repaint for those landing close together.
+    javax.swing.Timer artRepaint = new javax.swing.Timer(70, e -> frame.repaint());
+    artRepaint.setRepeats(false);
+    Artwork.onLoaded = () -> { if (!artRepaint.isRunning()) artRepaint.start(); };
     quickLook = new QuickLook(frame, new QuickLook.Actions() {
       @Override public void openDetails(MediaCatalog.MediaCard item) { showDetailsPage(item, 1, null); }
       @Override public boolean isWatched(String id) { return watchedIds.contains(id); }
@@ -1062,12 +1065,46 @@ public final class CosmiStream {
 
   private void refreshCatalogPages() {
     if (pageMap.isEmpty()) return;
-    putPage(buildDiscoverPage(), "Discover");
     if ("Home".equals(activePage) || "Library".equals(activePage) || "Discover".equals(activePage)) {
-      if (detailsItemId == null && !customPage) navigateTo(activePage);
-      else putPage(buildHomePage(), "Home");
-    } else {
-      putPage(buildHomePage(), "Home");
+      staleNavigate.add(activePage);
+    }
+    refreshPages("Discover", "Home");
+    if ("Library".equals(activePage)) refreshPages("Library");
+  }
+
+  /** Pages whose data changed since they were built: Home, Discover, Library. */
+  private final Set<String> stalePages = new LinkedHashSet<>();
+  /** Of those, the ones to re-open (navigateTo) rather than redraw in place. */
+  private final Set<String> staleNavigate = new java.util.HashSet<>();
+  private javax.swing.Timer pageRefresh;
+
+  /**
+   * Rebuilds pages after their data changed. Requests arriving together (start-up sends many) build once, and only
+   * the page on screen: Home and Library are built anyway when opened, Discover when it is marked stale.
+   */
+  private void refreshPages(String... names) {
+    if (pageMap.isEmpty()) return;
+    stalePages.addAll(java.util.Arrays.asList(names));
+    if (pageRefresh == null) {
+      pageRefresh = new javax.swing.Timer(60, e -> flushPages());
+      pageRefresh.setRepeats(false);
+    }
+    if (!pageRefresh.isRunning()) pageRefresh.start();
+  }
+
+  private void flushPages() {
+    Set<String> navigate = new java.util.HashSet<>(staleNavigate);
+    staleNavigate.clear();
+    for (String name : new ArrayList<>(stalePages)) {
+      // The card on show, also under the player.
+      Component card = pageMap.get(name);
+      if (card == null || !card.isVisible()) continue;
+      boolean reopen = navigate.contains(name) && pageVisible(name);
+      stalePages.remove(name);
+      if (!reopen || "Discover".equals(name)) {
+        putPage("Home".equals(name) ? buildHomePage() : "Library".equals(name) ? buildLibraryPage() : buildDiscoverPage(), name);
+      }
+      if (reopen) navigateTo(name);
     }
   }
 
@@ -1214,16 +1251,22 @@ public final class CosmiStream {
     g.fill(new Rectangle2D.Double(0, 0, w, h));
   }
 
+  /** The downloaded picture {@link #paintArt} draws for a box of this shape, or null. */
+  private static java.awt.image.BufferedImage artImage(MediaCatalog.MediaCard item, double w, double h, boolean rich) {
+    String poster = MediaCatalog.POSTERS.get(item.id());
+    String backdrop = MediaCatalog.BACKGROUNDS.getOrDefault(item.id(), poster);
+    java.awt.image.BufferedImage img = Artwork.get(rich || w > h * 1.15 ? backdrop : poster);
+    if (img == null && poster != null) img = Artwork.get(poster);
+    return img;
+  }
+
   /**
    * Procedural cinematic artwork for a title (gradient sky, glows, planet + ring, stars, vignette).
    * Colors come from the item's artTop / artBottom so every title keeps its identity across themes.
    */
   static boolean paintArt(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h, boolean rich) {
     // Real artwork (Cinemeta posters / backdrops) once downloaded; procedural art meanwhile and offline.
-    String poster = MediaCatalog.POSTERS.get(item.id());
-    String backdrop = MediaCatalog.BACKGROUNDS.getOrDefault(item.id(), poster);
-    java.awt.image.BufferedImage img = Artwork.get(rich || w > h * 1.15 ? backdrop : poster);
-    if (img == null && poster != null) img = Artwork.get(poster);
+    java.awt.image.BufferedImage img = artImage(item, w, h, rich);
     if (img != null) {
       Graphics2D gi = (Graphics2D) g.create();
       gi.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -3755,7 +3798,9 @@ public final class CosmiStream {
       e.getValue().setActive(e.getKey().equals(pageName));
     }
     if (sideRail != null) sideRail.repaint();
-    if ("Library".equals(pageName)) {
+    if ("Discover".equals(pageName) && stalePages.contains("Discover")) {
+      putPage(buildDiscoverPage(), "Discover");
+    } else if ("Library".equals(pageName)) {
       putPage(buildLibraryPage(), "Library");
     } else if ("Home".equals(pageName)) {
       putPage(buildHomePage(), "Home");
@@ -3794,11 +3839,8 @@ public final class CosmiStream {
   /** Rebuilds Home (Jellyfin rows changed); re-shows it only when it is the visible page. */
   void refreshHomeIfShowing() {
     if (pageMap.isEmpty()) return;
-    if ("Home".equals(activePage) && detailsItemId == null && !customPage && activePlayer == null) {
-      navigateTo("Home");
-    } else {
-      putPage(buildHomePage(), "Home");
-    }
+    staleNavigate.add("Home");
+    refreshPages("Home");
   }
 
   // ---- Trakt ------------------------------------------------------------------
@@ -3878,13 +3920,8 @@ public final class CosmiStream {
       for (String id : newWatchlist) if (libraryIds.add(id)) lChanged = true;
       if (lChanged) saveLibrary();
     }
-    if (!pageMap.isEmpty()) {
-      putPage(buildLibraryPage(), "Library");
-      if (wChanged) {
-        putPage(buildHomePage(), "Home");
-        putPage(buildDiscoverPage(), "Discover");
-      }
-    }
+    refreshPages("Library");
+    if (wChanged) refreshPages("Home", "Discover");
   }
 
   /** Syncs all connected alternative trackers (Simkl, MDBList, Letterboxd, MediaTracker, Ryot, Watcharr). */
@@ -3918,13 +3955,8 @@ public final class CosmiStream {
             if (libraryIds.add(id)) libChanged = true;
           }
           if (libChanged) saveLibrary();
-          if (!pageMap.isEmpty()) {
-            putPage(buildLibraryPage(), "Library");
-            if (watchedChanged) {
-              putPage(buildHomePage(), "Home");
-              putPage(buildDiscoverPage(), "Discover");
-            }
-          }
+          refreshPages("Library");
+          if (watchedChanged) refreshPages("Home", "Discover");
         }
         if (done != null) done.accept(error != null ? error : result == null ? null : result.warning());
       });
@@ -3982,15 +4014,9 @@ public final class CosmiStream {
             saveLibrary();
           }
           ensureTraktMetas();
-          if (!pageMap.isEmpty()) {
-            putPage(buildLibraryPage(), "Library");
-            if (watchedChanged) {
-              putPage(buildHomePage(), "Home");
-              putPage(buildDiscoverPage(), "Discover");
-            } else {
-              refreshHomeIfShowing();
-            }
-          }
+          refreshPages("Library");
+          if (watchedChanged) refreshPages("Home", "Discover");
+          else refreshHomeIfShowing();
           // The Details page open while the sync ran was built without these marks: rebuild it.
           if (detailsMarksChanged && detailsItem != null && detailsItemId != null
               && activePlayer == null && !customPage) {
@@ -4004,30 +4030,35 @@ public final class CosmiStream {
 
   /** Marks a title ("tt1") or episode ("tt1:2:3") watched / unwatched and mirrors it to Trakt history. */
   private void setWatched(String key, boolean watched, boolean pushToTrakt) {
-    boolean changed = watched ? watchedIds.add(key) : watchedIds.remove(key);
-    if (!changed) return;
+    setWatched(List.of(key), watched, pushToTrakt);
+  }
+
+  /** Several marks at once (a season): saved, redrawn and pushed once. */
+  private void setWatched(List<String> keys, boolean watched, boolean pushToTrakt) {
+    List<String> changed = new ArrayList<>();
+    for (String key : keys) if (watched ? watchedIds.add(key) : watchedIds.remove(key)) changed.add(key);
+    if (changed.isEmpty()) return;
     saveWatched();
-    if (!pageMap.isEmpty()) {
-      putPage(buildHomePage(), "Home");
-      putPage(buildDiscoverPage(), "Discover");
-      putPage(buildLibraryPage(), "Library");
-    }
+    refreshPages("Home", "Discover", "Library");
     if (!pushToTrakt) return;
-    String[] p = key.split(":");
-    Trakt.Ref ref;
-    if (p.length == 3) {
-      ref = Trakt.Ref.episode(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]));
-    } else {
-      String t = traktTypeOf(key);
-      ref = "show".equals(t) ? Trakt.Ref.show(key) : Trakt.Ref.movie(key);
+    List<Trakt.Ref> refs = new ArrayList<>();
+    for (String key : changed) {
+      String[] p = key.split(":");
+      if (p.length == 3) {
+        refs.add(Trakt.Ref.episode(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2])));
+      } else {
+        String t = traktTypeOf(key);
+        refs.add("show".equals(t) ? Trakt.Ref.show(key) : Trakt.Ref.movie(key));
+      }
     }
     if (traktOn("history")) {
-      Trakt.IO.execute(() -> trakt.history(List.of(ref), watched));
+      Trakt.IO.execute(() -> trakt.history(refs, watched));
     }
     if (trackers.anyConnected()) {
-      MediaCatalog.MediaCard card = MediaCatalog.byId(ref.imdbId());
-      String titleHint = card != null ? card.title() : ref.imdbId();
-      Trackers.IO.execute(() -> trackers.historyAll(List.of(ref), watched, titleHint));
+      String imdbId = refs.get(0).imdbId(); // one title: a season's episodes share it
+      MediaCatalog.MediaCard card = MediaCatalog.byId(imdbId);
+      String titleHint = card != null ? card.title() : imdbId;
+      Trackers.IO.execute(() -> trackers.historyAll(refs, watched, titleHint));
     }
   }
 
@@ -4285,6 +4316,7 @@ public final class CosmiStream {
         && content.equals(o.getClientProperty("cs.pageContent"));
     Map<String, Point> positions = keep ? Theme.scrollPositions(old) : null;
     if (page instanceof JComponent p) p.putClientProperty("cs.pageContent", content);
+    stalePages.remove(name);
     swapPage(page, name);
     if (positions != null && !positions.isEmpty()) {
       if (pageHost.isShowing()) pageHost.validate(); // sizes first, so the page is never painted at its top
@@ -4830,6 +4862,7 @@ public final class CosmiStream {
     hero.putClientProperty("cs.pageTop", true); // RemoteNav: back at its buttons, the page is at the top again
     heroView = hero;
     heroDashes = dashes;
+    heroDashFill = () -> 0; // these dashes change with the title only
     heroAdvance = () -> {
       if (previewOverride[0] != null) return;
       heroIdx[0] = (heroIdx[0] + 1) % count;
@@ -5014,7 +5047,13 @@ public final class CosmiStream {
   private JComponent heroView;
   private JComponent heroDashes;
 
+  /** Filled width of the running dash, and what was last repainted: most ticks move it by less than a pixel. */
+  private java.util.function.IntSupplier heroDashFill = () -> 0;
+  private int heroDashDrawn = -1;
+
   private void heroTick() {
+    // Nothing turns in a minimised or hidden window.
+    if (!frame.isShowing() || (frame.getExtendedState() & Frame.ICONIFIED) != 0) return;
     JComponent view = heroView;
     if (heroAdvance == null || view == null || !view.isShowing() || heroPaused) return;
     if (!"Home".equals(activePage) || detailsItemId != null || customPage || activePlayer != null) return;
@@ -5030,7 +5069,8 @@ public final class CosmiStream {
     if (heroElapsed >= HERO_ROTATE_MS) {
       heroElapsed = 0;
       heroAdvance.run();
-    } else if (heroDashes != null) {
+    } else if (heroDashes != null && heroDashFill.getAsInt() != heroDashDrawn) {
+      heroDashDrawn = heroDashFill.getAsInt();
       heroDashes.repaint();
     }
   }
@@ -5073,12 +5113,12 @@ public final class CosmiStream {
     return m > 0 ? I18n.runtime(m) : (item.duration() == null ? "" : item.duration());
   }
 
-  private static final Map<BufferedImage, BufferedImage> SILHOUETTES = new java.util.WeakHashMap<>();
+  private static final Map<BufferedImage, Map<Integer, BufferedImage>> SILHOUETTES = new java.util.WeakHashMap<>();
 
   /** Logo alpha mask filled with one colour (title logos are mostly white; light themes need dark ink). */
   private static BufferedImage silhouette(BufferedImage src, Color ink) {
-    BufferedImage cached = SILHOUETTES.get(src);
-    if (cached != null && cached.getRGB(0, 0) >>> 24 == 0 && cached.getProperty("ink") != null) return cached;
+    Map<Integer, BufferedImage> inks = SILHOUETTES.computeIfAbsent(src, k -> new java.util.HashMap<>(2));
+    BufferedImage cached = inks.get(ink.getRGB());
     if (cached != null) return cached;
     BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
     Graphics2D g = out.createGraphics();
@@ -5087,7 +5127,7 @@ public final class CosmiStream {
     g.setColor(ink);
     g.fillRect(0, 0, src.getWidth(), src.getHeight());
     g.dispose();
-    SILHOUETTES.put(src, out);
+    inks.put(ink.getRGB(), out);
     return out;
   }
 
@@ -5170,29 +5210,12 @@ public final class CosmiStream {
         Theme.enableAA(g2);
         int w = getWidth();
         int h = getHeight();
-        g2.setColor(Theme.BG);
-        g2.fillRect(0, 0, w, h);
         float t = prev[0] == null ? 1f : Math.min(1f, (System.currentTimeMillis() - fadeStart[0]) / (float) fadeMs);
-        if (prev[0] != null && t < 1f) paintArt(g2, prev[0], 0, 0, w, h, true);
-        Graphics2D a2 = (Graphics2D) g2.create();
-        if (t < 1f) a2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, t));
-        paintArt(a2, cur[0], 0, 0, w, h, true);
-        a2.dispose();
-        Color bg = Theme.BG;
-        boolean light = Theme.isLight();
-        // Darken: left-to-right scrim behind the text, a bottom fade into the page, a light top fade for the bar.
-        g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.72), 0f,
-            new float[]{0f, 0.3f, 0.62f, 1f},
-            new Color[]{Theme.alpha(bg, light ? 245 : 235), Theme.alpha(bg, light ? 215 : 190),
-                Theme.alpha(bg, light ? 110 : 70), Theme.alpha(bg, 0)}));
-        g2.fillRect(0, 0, (int) (w * 0.72) + 1, h);
-        g2.setColor(Theme.alpha(bg, light ? 40 : 60));
-        g2.fillRect(0, 0, w, h);
-        g2.setPaint(new LinearGradientPaint(0f, (float) (h * 0.48), 0f, (float) h,
-            new float[]{0f, 0.6f, 1f}, new Color[]{Theme.alpha(bg, 0), Theme.alpha(bg, 175), bg}));
-        g2.fillRect(0, (int) (h * 0.48), w, h - (int) (h * 0.48) + 1);
-        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 130), 0, 150, Theme.alpha(bg, 0)));
-        g2.fillRect(0, 0, w, 150);
+        if (t < 1f) {
+          paintHeroLayer(g2, prev[0], w, h);
+          g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, t));
+        }
+        paintHeroLayer(g2, cur[0], w, h);
         g2.dispose();
       }
 
@@ -5241,6 +5264,7 @@ public final class CosmiStream {
     dashes.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     dashes.setToolTipText("Featured titles");
     heroDashes = dashes;
+    heroDashFill = () -> Math.round(52 * (0.25f + 0.75f * Math.min(1f, heroElapsed / (float) HERO_ROTATE_MS)));
 
     Theme.CircleIconButton prevBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_LEFT, "Previous", 40);
     Theme.CircleIconButton nextBtn = new Theme.CircleIconButton(Theme.Icon.CHEVRON_RIGHT, "Next", 40);
@@ -5322,6 +5346,58 @@ public final class CosmiStream {
     }
     fillHeroInfo(left, cur[0]);
     return hero;
+  }
+
+  private record HeroKey(MediaCatalog.MediaCard item, BufferedImage art, int w, int h, int dw, int dh, int bg,
+                         boolean light) {}
+
+  /** The current title and the one fading out. */
+  private final Map<HeroKey, BufferedImage> heroLayers = new LinkedHashMap<>(4, 0.75f, true) {
+    @Override protected boolean removeEldestEntry(Map.Entry<HeroKey, BufferedImage> eldest) { return size() > 2; }
+  };
+
+  /**
+   * One hero title's artwork under its scrims, composed once at device scale: the dashes repaint over it many times a
+   * second, which is then a blit instead of a scaled backdrop and four gradients. Fading between two such layers
+   * gives the same picture as fading the artwork under the scrims.
+   */
+  private void paintHeroLayer(Graphics2D g, MediaCatalog.MediaCard item, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    java.awt.geom.AffineTransform at = g.getTransform();
+    int dw = (int) Math.ceil(w * at.getScaleX()), dh = (int) Math.ceil(h * at.getScaleY());
+    Color bg = Theme.BG;
+    boolean light = Theme.isLight();
+    HeroKey key = new HeroKey(item, artImage(item, w, h, true), w, h, dw, dh, bg.getRGB(), light);
+    BufferedImage layer = heroLayers.get(key);
+    if (layer == null) {
+      layer = g.getDeviceConfiguration().createCompatibleImage(dw, dh, java.awt.Transparency.OPAQUE);
+      Graphics2D g2 = layer.createGraphics();
+      Theme.enableAA(g2);
+      g2.scale(at.getScaleX(), at.getScaleY());
+      g2.setColor(bg);
+      g2.fillRect(0, 0, w, h);
+      paintArt(g2, item, 0, 0, w, h, true);
+      // Darken: left-to-right scrim behind the text, a bottom fade into the page, a light top fade for the bar.
+      g2.setPaint(new LinearGradientPaint(0f, 0f, (float) (w * 0.72), 0f,
+          new float[]{0f, 0.3f, 0.62f, 1f},
+          new Color[]{Theme.alpha(bg, light ? 245 : 235), Theme.alpha(bg, light ? 215 : 190),
+              Theme.alpha(bg, light ? 110 : 70), Theme.alpha(bg, 0)}));
+      g2.fillRect(0, 0, (int) (w * 0.72) + 1, h);
+      g2.setColor(Theme.alpha(bg, light ? 40 : 60));
+      g2.fillRect(0, 0, w, h);
+      g2.setPaint(new LinearGradientPaint(0f, (float) (h * 0.48), 0f, (float) h,
+          new float[]{0f, 0.6f, 1f}, new Color[]{Theme.alpha(bg, 0), Theme.alpha(bg, 175), bg}));
+      g2.fillRect(0, (int) (h * 0.48), w, h - (int) (h * 0.48) + 1);
+      g2.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 130), 0, 150, Theme.alpha(bg, 0)));
+      g2.fillRect(0, 0, w, 150);
+      g2.dispose();
+      heroLayers.put(key, layer);
+    }
+    Graphics2D d = (Graphics2D) g.create();
+    d.setTransform(java.awt.geom.AffineTransform.getTranslateInstance(
+        Math.round(at.getTranslateX()), Math.round(at.getTranslateY())));
+    d.drawImage(layer, 0, 0, null);
+    d.dispose();
   }
 
   /** Logo (or title), meta line, synopsis and the Watch / Library / Trailer actions for one hero title. */
@@ -5505,9 +5581,9 @@ public final class CosmiStream {
   private void setSeasonWatched(MediaCatalog.MediaCard item, int season, boolean watched) {
     List<MediaCatalog.EpisodeItem> eps = MediaCatalog.episodesFor(item, season);
     if (eps.isEmpty()) return;
-    for (MediaCatalog.EpisodeItem ep : eps) {
-      setWatched(item.id() + ":" + ep.season() + ":" + ep.episode(), watched, true);
-    }
+    List<String> keys = new ArrayList<>();
+    for (MediaCatalog.EpisodeItem ep : eps) keys.add(item.id() + ":" + ep.season() + ":" + ep.episode());
+    setWatched(keys, watched, true);
   }
 
   private static final int CONTINUE_MAX = 20;
@@ -5663,7 +5739,7 @@ public final class CosmiStream {
             // Trakt gets it from the scrobble; push history only when scrobbling is off.
             setWatched(season > 0 ? item.id() + ":" + season + ":" + episode : item.id(), true, !traktOn("scrobble"));
           }
-          if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
+          refreshPages("Home");
           if (item.id().equals(detailsItemId)) showDetailsPage(item, season > 0 ? season : 1, null);
         });
       }
@@ -10424,14 +10500,15 @@ public final class CosmiStream {
       items.add(item);
     }
     if ("Recent".equals(librarySort) && ("History".equals(libraryStatus) || "Watched".equals(libraryStatus) || !historyMap.isEmpty())) {
-      List<String> libOrder = new ArrayList<>(libraryIds);
+      Map<String, Integer> libOrder = new java.util.HashMap<>();
+      for (String id : libraryIds) libOrder.put(id, libOrder.size());
       items.sort((a, b) -> {
         Trakt.HistoryEntry ha = historyMap.get(a.id());
         Trakt.HistoryEntry hb = historyMap.get(b.id());
         long ta = ha != null ? ha.lastWatchedAt() : 0L;
         long tb = hb != null ? hb.lastWatchedAt() : 0L;
         if (ta != tb) return Long.compare(tb, ta);
-        return Integer.compare(libOrder.indexOf(b.id()), libOrder.indexOf(a.id()));
+        return Integer.compare(libOrder.getOrDefault(b.id(), -1), libOrder.getOrDefault(a.id(), -1));
       });
     } else {
       sortItems(items, librarySort, new ArrayList<>(libraryIds));
@@ -13809,7 +13886,7 @@ public final class CosmiStream {
 
   /** After an install from the marketplace: the Add-ons page lists it, but the marketplace on it keeps its place. */
   private void rebuildAddonsPageBehindMarket() {
-    if (pageMap.containsKey("Add-ons") && !"Marketplace".equals(addonTab)) putPage(buildAddonsPage(), "Add-ons");
+    if (pageMap.containsKey("Add-ons") && !marketInAddons()) putPage(buildAddonsPage(), "Add-ons");
   }
 
   /** The user's CloudStream repositories changed: the marketplace lists their plugins. */
@@ -14589,10 +14666,13 @@ public final class CosmiStream {
       if (installedKodi != null) {
         KodiZipAddons.KodiZipAddon target = installedKodi;
         Theme.PillButton openBtn = new Theme.PillButton("Open", Theme.PillButton.Style.PRIMARY_GOLD).compact();
-        openBtn.addActionListener(ev -> kodiBrowser.open(target, "", () -> {
-          if ("Marketplace".equals(addonTab)) navigateTo("Add-ons");
-          else openSettingsSection("Marketplace");
-        }));
+        openBtn.addActionListener(ev -> {
+          boolean fromAddons = marketInAddons(); // where Back returns to
+          kodiBrowser.open(target, "", () -> {
+            if (fromAddons) navigateTo("Add-ons");
+            else openSettingsSection("Marketplace");
+          });
+        });
         controls.add(openBtn);
         Theme.PillButton un = new Theme.PillButton("Uninstall", Theme.PillButton.Style.DANGER).compact();
         un.addActionListener(ev -> {
@@ -14618,6 +14698,7 @@ public final class CosmiStream {
               KodiZipAddons.KodiZipAddon kz = KodiRuntime.installFromZipUrl(CONFIG_DIR, e.transportUrl(), e.id(), null);
               SwingUtilities.invokeLater(() -> {
                 toast("Installed " + kz.name() + " in CosmiStream", null, null);
+                rebuildAddonsPageBehindMarket();
                 fillMarketControls(controls, e);
               });
             } catch (IOException ex) {
@@ -18588,8 +18669,8 @@ public final class CosmiStream {
             boolean ep = media.season() != null && media.episode() != null && media.season() > 0;
             setWatched(ep ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.imdbId(), true, !traktOn("scrobble"));
           }
-          if (pageMap.containsKey("Home")) putPage(buildHomePage(), "Home");
-          if (pageMap.containsKey("Library") && "Downloaded".equals(libraryTypeFilter)) putPage(buildLibraryPage(), "Library");
+          refreshPages("Home");
+          if ("Downloaded".equals(libraryTypeFilter)) refreshPages("Library");
         });
       }
     };
@@ -18706,7 +18787,7 @@ public final class CosmiStream {
       refreshHomeIfShowing();
       if ("Downloaded".equals(libraryTypeFilter)) {
         if (pageVisible("Library")) navigateTo("Library");
-        else putPage(buildLibraryPage(), "Library");
+        else refreshPages("Library");
       }
     }
   }

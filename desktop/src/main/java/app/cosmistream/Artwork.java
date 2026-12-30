@@ -37,6 +37,7 @@ final class Artwork {
   private static final long MAX_CACHED_BYTES = 256L * 1024 * 1024;
   private static final int MAX_BYTES = 6 * 1024 * 1024;
   private static final int MAX_WIDTH = 1280;
+  private static final int MAX_HEIGHT = 1280;
   private static final long DISK_TTL_MS = 14L * 24 * 3600 * 1000; // 14 days
 
   /** Called on the EDT after any image finishes loading (typically a frame repaint). */
@@ -84,35 +85,45 @@ final class Artwork {
   /** True when {@code url} couldn't be loaded (it isn't tried again this run). */
   static boolean failed(String url) { return url != null && FAILED.contains(url); }
 
-  static BufferedImage get(String url) {
+  static BufferedImage get(String url) { return get(url, 0); }
+
+  /**
+   * As {@link #get(String)}, shrunk to fit {@code maxDim} pixels (0: not shrunk) and cached apart: logo tiles would
+   * otherwise keep megabytes of pixels to draw a few dozen.
+   */
+  static BufferedImage get(String url, int maxDim) {
     if (url == null) return null;
     String origin = trustedHttpOrigin;
     if (!url.startsWith("https://") && !(origin != null && url.startsWith(origin))) return null;
+    String key = maxDim > 0 ? url + "#max" + maxDim : url;
     BufferedImage img;
-    synchronized (CACHE) { img = CACHE.get(url); }
-    if (img != null || FAILED.contains(url) || !IN_FLIGHT.add(url)) return img;
+    synchronized (CACHE) { img = CACHE.get(key); }
+    if (img != null || FAILED.contains(url) || !IN_FLIGHT.add(key)) return img;
     POOL.execute(() -> {
       try {
         String diskKey = diskKey(url);
         BufferedImage loaded = readDiskCache(diskKey);
         if (loaded == null) {
-          loaded = fetchAndDecode(url);
-          if (loaded != null) {
-            loaded = downscale(loaded);
-            writeDiskCache(diskKey, loaded);
+          Fetched fetched = fetchAndDecode(url);
+          if (fetched != null) {
+            loaded = downscale(fetched.image(), MAX_WIDTH, MAX_HEIGHT);
+            writeDiskCache(diskKey, loaded, loaded == fetched.image() ? fetched.original() : null);
           }
+        } else {
+          loaded = downscale(loaded, MAX_WIDTH, MAX_HEIGHT);
         }
         if (loaded == null) {
           FAILED.add(url);
           return;
         }
-        cache(url, loaded);
+        if (maxDim > 0) loaded = shrink(loaded, maxDim);
+        cache(key, loaded);
         Runnable r = onLoaded;
         if (r != null) SwingUtilities.invokeLater(r);
       } catch (IOException | RuntimeException ex) {
         FAILED.add(url);
       } finally {
-        IN_FLIGHT.remove(url);
+        IN_FLIGHT.remove(key);
       }
     });
     return null;
@@ -184,14 +195,24 @@ final class Artwork {
     return known.replaceFirst("\\._V1_.*\\.jpg$", "._V1_QL75_UY" + h + "_.jpg");
   }
 
-  private static BufferedImage fetchAndDecode(String url) throws IOException {
+  /** A downloaded picture and, when the disk cache can keep them as they are, the bytes it came in. */
+  private record Fetched(BufferedImage image, byte[] original) {}
+
+  private static Fetched fetched(BufferedImage img, byte[] b) {
+    if (img == null) return null;
+    boolean jpeg = b.length > 3 && b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF;
+    boolean png = b.length > 3 && b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+    return new Fetched(img, jpeg || png ? b : null);
+  }
+
+  private static Fetched fetchAndDecode(String url) throws IOException {
     java.util.regex.Matcher mh = METAHUB_POSTER.matcher(url);
     if (mh.matches()) {
       String imdb = imdbPoster(mh.group(2), mh.group(1));
       if (imdb != null) {
         byte[] b = StremioAddons.fetchBytes(imdb, "image/jpeg,image/*;q=0.5", MAX_BYTES);
         BufferedImage img = b != null && b.length >= 4 ? ImageIO.read(new ByteArrayInputStream(b)) : null;
-        if (img != null) return img;
+        if (img != null) return fetched(img, b);
       }
     }
     // Fandom's image server (wiki logos) refuses clients that aren't browsers.
@@ -202,11 +223,12 @@ final class Artwork {
     if (img == null && url.contains("metahub.space/") && url.endsWith("/img")) {
       byte[] jpg = StremioAddons.fetchBytes(url + ".jpg", "image/jpeg,image/png;q=0.9,image/*;q=0.5", MAX_BYTES);
       if (jpg != null && jpg.length >= 4) img = ImageIO.read(new ByteArrayInputStream(jpg));
+      if (img != null) return fetched(img, jpg);
     }
     if (img == null && raw != null && isWebp(raw)) {
       img = decodeWebp(raw);
     }
-    return img;
+    return fetched(img, raw);
   }
 
   private static final java.net.http.HttpClient BROWSER_HTTP = java.net.http.HttpClient.newBuilder()
@@ -326,7 +348,26 @@ final class Artwork {
     } catch (IOException ignored) {
     }
     diskCacheDir = d;
+    Path dir = d;
+    Thread prune = new Thread(() -> prune(dir), "cosmistream-artwork-prune");
+    prune.setDaemon(true);
+    prune.start();
     return d;
+  }
+
+  /** Expired files are never read again: drop them, once a run. Only the names this cache writes. */
+  private static void prune(Path dir) {
+    long cutoff = System.currentTimeMillis() - DISK_TTL_MS;
+    try (java.nio.file.DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
+      for (Path f : files) {
+        if (!String.valueOf(f.getFileName()).matches("[0-9a-f]{32}\\.png.*")) continue;
+        try {
+          if (Files.getLastModifiedTime(f).toMillis() < cutoff) Files.deleteIfExists(f);
+        } catch (IOException ignored) {
+        }
+      }
+    } catch (IOException | java.nio.file.DirectoryIteratorException ignored) {
+    }
   }
 
   private static Path cachePathFor(String url) {
@@ -352,28 +393,44 @@ final class Artwork {
     }
   }
 
-  private static void writeDiskCache(String url, BufferedImage img) {
+  private static void writeDiskCache(String url, BufferedImage img, byte[] original) {
     Path p = cachePathFor(url);
     if (p == null || img == null) return;
     try {
-      Path tmp = p.resolveSibling(p.getFileName() + ".tmp");
-      if (ImageIO.write(img, "png", tmp.toFile())) {
-        Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      } else {
+      // Its own temporary file: a tile and a full-size request for one URL may write at the same time.
+      Path tmp = Files.createTempFile(p.getParent(), p.getFileName().toString(), ".tmp");
+      try {
+        boolean written = true;
+        if (original != null) Files.write(tmp, original);
+        else written = ImageIO.write(img, "png", tmp.toFile());
+        if (written) Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } finally {
         Files.deleteIfExists(tmp);
       }
     } catch (IOException ignored) {
     }
   }
 
-  private static BufferedImage downscale(BufferedImage src) {
-    if (src.getWidth() <= MAX_WIDTH) return src;
-    int h = (int) Math.round(src.getHeight() * (MAX_WIDTH / (double) src.getWidth()));
+  private static BufferedImage downscale(BufferedImage src, int maxW, int maxH) {
+    double k = Math.min(maxW / (double) src.getWidth(), maxH / (double) src.getHeight());
+    if (k >= 1) return src;
+    return resize(src, Math.max(1, (int) Math.round(src.getWidth() * k)), Math.max(1, (int) Math.round(src.getHeight() * k)));
+  }
+
+  /** {@link #downscale} to a tile: halving first, as one bilinear step over a large ratio skips most pixels. */
+  private static BufferedImage shrink(BufferedImage src, int maxDim) {
+    while (Math.max(src.getWidth(), src.getHeight()) >= 2 * maxDim && Math.min(src.getWidth(), src.getHeight()) >= 2) {
+      src = resize(src, src.getWidth() / 2, src.getHeight() / 2);
+    }
+    return downscale(src, maxDim, maxDim);
+  }
+
+  private static BufferedImage resize(BufferedImage src, int w, int h) {
     int type = src.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-    BufferedImage out = new BufferedImage(MAX_WIDTH, h, type);
+    BufferedImage out = new BufferedImage(w, h, type);
     Graphics2D g = out.createGraphics();
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-    g.drawImage(src, 0, 0, MAX_WIDTH, h, null);
+    g.drawImage(src, 0, 0, w, h, null);
     g.dispose();
     return out;
   }

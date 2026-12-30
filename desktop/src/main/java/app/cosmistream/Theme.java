@@ -5,6 +5,7 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.*;
 import java.io.IOException;
@@ -1525,6 +1526,8 @@ final class Theme {
   static void animateViewport(JViewport vp, Point to) {
     Component view = vp.getView();
     if (view == null) return;
+    // Wheel, remote and arrows glide through here: the user decides where the page is now, not a pending restore.
+    if (vp.getParent() instanceof JScrollPane sp) sp.putClientProperty("cs.restore", null);
     int maxX = Math.max(0, view.getWidth() - vp.getWidth());
     int maxY = Math.max(0, view.getHeight() - vp.getHeight());
     double[] target = {Math.max(0, Math.min(maxX, to.x)), Math.max(0, Math.min(maxY, to.y))};
@@ -1616,19 +1619,44 @@ final class Theme {
     if (!(vp.getView() instanceof JComponent view)) return;
     sp.putClientProperty("cs.restore", p);
     long until = System.currentTimeMillis() + 10_000;
+    // Scrolling keys that don't glide (the scroll pane's own, Tab to something off screen).
+    java.awt.KeyEventDispatcher keys = e -> {
+      if (e.getID() == KeyEvent.KEY_PRESSED) {
+        switch (e.getKeyCode()) {
+          case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_PAGE_UP,
+               KeyEvent.VK_PAGE_DOWN, KeyEvent.VK_HOME, KeyEvent.VK_END, KeyEvent.VK_SPACE, KeyEvent.VK_TAB ->
+              sp.putClientProperty("cs.restore", null);
+          default -> { }
+        }
+      }
+      return false;
+    };
+    java.awt.KeyboardFocusManager focus = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager();
+    focus.addKeyEventDispatcher(keys);
+    javax.swing.Timer expire = new javax.swing.Timer(10_000, null);
     java.awt.event.ComponentAdapter grow = new java.awt.event.ComponentAdapter() {
       @Override public void componentResized(java.awt.event.ComponentEvent e) {
         if (sp.getClientProperty("cs.restore") == p) {
-          int maxX = Math.max(0, view.getWidth() - vp.getWidth()), maxY = Math.max(0, view.getHeight() - vp.getHeight());
-          vp.setViewPosition(new Point(Math.min(p.x, maxX), Math.min(p.y, maxY)));
           boolean late = vp.getHeight() > 0 && System.currentTimeMillis() > until;
-          if ((maxX < p.x || maxY < p.y) && !late) return;
+          if (!late) {
+            int maxX = Math.max(0, view.getWidth() - vp.getWidth()), maxY = Math.max(0, view.getHeight() - vp.getHeight());
+            vp.setViewPosition(new Point(Math.min(p.x, maxX), Math.min(p.y, maxY)));
+            if (maxX < p.x || maxY < p.y) return;
+          }
           sp.putClientProperty("cs.restore", null);
         }
         view.removeComponentListener(this);
         vp.removeComponentListener(this);
+        focus.removeKeyEventDispatcher(keys);
+        expire.stop();
       }
     };
+    // Content that stays shorter never resizes again: give up after a while (a page not laid out yet keeps waiting).
+    expire.addActionListener(e -> {
+      if (sp.isDisplayable() && vp.getHeight() <= 0) return;
+      sp.putClientProperty("cs.restore", null);
+      grow.componentResized(null);
+    });
     view.addComponentListener(grow);
     vp.addComponentListener(grow);
     sp.addMouseWheelListener(e -> sp.putClientProperty("cs.restore", null));
@@ -1637,6 +1665,7 @@ final class Theme {
     };
     sp.getVerticalScrollBar().addMouseListener(press);
     sp.getHorizontalScrollBar().addMouseListener(press);
+    expire.start();
     grow.componentResized(null);
   }
 

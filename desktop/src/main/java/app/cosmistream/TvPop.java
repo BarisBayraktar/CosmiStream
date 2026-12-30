@@ -43,6 +43,7 @@ final class TvPop extends JComponent {
     float t, from, to;
     long start;
     Rectangle drawn;
+    Watch watch;
   }
 
   private static TvPop overlay;
@@ -119,6 +120,7 @@ final class TvPop extends JComponent {
       s.drawn = null;
       s.to = 0f;
       overlay.active.add(s);
+      overlay.watch(s);
     }
     if (overlay.active.contains(s)) overlay.go(s, in ? 1f : 0f);
   }
@@ -141,6 +143,7 @@ final class TvPop extends JComponent {
       float t = s.from + (s.to - s.from) * (1f - (1f - x) * (1f - x)); // decelerate
       if (!s.card.isShowing() || s.to == 0f && x >= 1f) { // done, or its page went away
         active.remove(s);
+        unwatch(s);
         s.t = 0f;
         s.to = 0f;
         if (s.drawn != null) repaint(s.drawn);
@@ -155,7 +158,33 @@ final class TvPop extends JComponent {
         s.drawn = r;
       }
     }
-    if (active.isEmpty()) timer.stop();
+    // Nothing left to animate: the watch wakes the timer when a grown card moves or goes.
+    if (active.stream().allMatch(s -> s.to != 0f && now - s.start >= MS * 1_000_000L)) timer.stop();
+  }
+
+  /** Scrolling, relayout and page changes under a grown card. */
+  private final class Watch extends java.awt.event.ComponentAdapter
+      implements java.awt.event.HierarchyListener, java.awt.event.HierarchyBoundsListener {
+    private void wake() { if (!timer.isRunning()) timer.start(); }
+    @Override public void componentMoved(java.awt.event.ComponentEvent e) { wake(); }
+    @Override public void componentResized(java.awt.event.ComponentEvent e) { wake(); }
+    @Override public void ancestorMoved(java.awt.event.HierarchyEvent e) { wake(); }
+    @Override public void ancestorResized(java.awt.event.HierarchyEvent e) { wake(); }
+    @Override public void hierarchyChanged(java.awt.event.HierarchyEvent e) { wake(); }
+  }
+
+  private void watch(Spec s) {
+    s.watch = new Watch();
+    s.card.addComponentListener(s.watch);
+    s.card.addHierarchyListener(s.watch);
+    s.card.addHierarchyBoundsListener(s.watch);
+  }
+
+  private static void unwatch(Spec s) {
+    s.card.removeComponentListener(s.watch);
+    s.card.removeHierarchyListener(s.watch);
+    s.card.removeHierarchyBoundsListener(s.watch);
+    s.watch = null;
   }
 
   private void refresh(Spec s) {

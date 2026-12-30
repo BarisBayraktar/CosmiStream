@@ -5591,6 +5591,33 @@ final class PlayerOverlay extends JPanel {
       opacity = 0f;
       animTimer.stop();
       setVisible(false);
+      vignette = null;
+    }
+
+    /** The full-screen radial vignette at device size: computed once, not 60 times a second while mpv starts. */
+    private BufferedImage vignette;
+
+    private void paintVignette(Graphics2D g2, int w, int h) {
+      java.awt.geom.AffineTransform at = g2.getTransform();
+      int dw = (int) Math.ceil(w * at.getScaleX()), dh = (int) Math.ceil(h * at.getScaleY());
+      if (vignette == null || vignette.getWidth() != dw || vignette.getHeight() != dh) {
+        vignette = g2.getDeviceConfiguration().createCompatibleImage(dw, dh, java.awt.Transparency.TRANSLUCENT);
+        Graphics2D v = vignette.createGraphics();
+        Theme.enableAA(v);
+        v.scale(at.getScaleX(), at.getScaleY());
+        float maxR = (float) (Math.hypot(w, h) * 0.58);
+        v.setPaint(new java.awt.RadialGradientPaint(
+            w / 2f, h / 2f, Math.max(1f, maxR),
+            new float[]{0f, 0.52f, 1f},
+            new Color[]{new Color(8, 10, 18, 95), new Color(8, 10, 18, 215), new Color(5, 6, 11, 250)}));
+        v.fillRect(0, 0, w, h);
+        v.dispose();
+      }
+      Graphics2D d = (Graphics2D) g2.create();
+      d.setTransform(java.awt.geom.AffineTransform.getTranslateInstance(
+          Math.round(at.getTranslateX()), Math.round(at.getTranslateY())));
+      d.drawImage(vignette, 0, 0, null);
+      d.dispose();
     }
 
     private void tick() {
@@ -5643,12 +5670,7 @@ final class PlayerOverlay extends JPanel {
       }
 
       // 3) Cinema radial vignette + subtle breathing nebula aura
-      float maxR = (float) (Math.hypot(w, h) * 0.58);
-      g2.setPaint(new java.awt.RadialGradientPaint(
-          w / 2f, h / 2f, Math.max(1f, maxR),
-          new float[]{0f, 0.52f, 1f},
-          new Color[]{new Color(8, 10, 18, 95), new Color(8, 10, 18, 215), new Color(5, 6, 11, 250)}));
-      g2.fillRect(0, 0, w, h);
+      paintVignette(g2, w, h);
 
       Color accent = Theme.GOLD;
       Color accentBright = Theme.GOLD_BRIGHT;
@@ -5661,7 +5683,8 @@ final class PlayerOverlay extends JPanel {
               Theme.alpha(accent, (int) (12 + 8 * breath)),
               new Color(0, 0, 0, 0)
           }));
-      g2.fillRect(0, 0, w, h);
+      // Transparent outside its radius: only that square needs painting.
+      g2.fill(new java.awt.geom.Rectangle2D.Float(w / 2f - auraR, h * 0.42f - auraR, auraR * 2, auraR * 2));
 
       // 4) Drifting starlight dust particles
       for (int i = 0; i < STAR_COUNT; i++) {
