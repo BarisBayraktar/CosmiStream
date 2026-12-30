@@ -80,6 +80,8 @@ internal class VlcBackend(
         opts += "--audio-language=" + audioLangs.joinToString(",")
         libVLC = LibVLC(context.applicationContext, opts)
         mediaPlayer = MediaPlayer(libVLC)
+        // Surround off: OpenSL ES takes stereo only, so libVLC mixes down to it.
+        if (!AudioOutput.surround(SplitPrefs.open(context))) mediaPlayer.setAudioOutput("opensles")
         mediaPlayer.setEventListener { event ->
             if (released) return@setEventListener
             when (event.type) {
@@ -368,12 +370,17 @@ internal class VlcBackend(
                 )
             }
         }
+        // libVLC keeps the first answer: ask only once its tracks are there.
+        val info = if (fileLoaded && curAud >= 0) audioInfo() else emptyMap()
         mediaPlayer.audioTracks?.forEach { td ->
             if (td.id >= 0) {
+                val a = info[td.id]
                 list += MpvPlayer.Track(
-                    type = "audio", id = td.id, lang = null, title = td.name, codec = null,
+                    type = "audio", id = td.id, lang = a?.language?.takeIf { it.isNotBlank() }, title = td.name,
+                    codec = AudioOutput.codecName(a?.let { fourccName(it.fourcc) }, null, td.name),
                     selected = td.id == curAud, isDefault = false, forced = false, external = false,
-                    width = null, height = null, channels = null, sampleRate = null, fps = null,
+                    width = null, height = null, channels = a?.channels?.takeIf { it > 0 },
+                    sampleRate = a?.rate?.takeIf { it > 0 }, fps = null,
                 )
             }
         }
@@ -388,6 +395,29 @@ internal class VlcBackend(
             }
         }
         tracks = list
+    }
+
+    /** Codec and channels of the media's audio tracks, by track id. */
+    private fun audioInfo(): Map<Int, IMedia.AudioTrack> = runCatching {
+        val media = mediaPlayer.media ?: return emptyMap()
+        try {
+            (0 until media.trackCount).mapNotNull { media.getTrack(it) as? IMedia.AudioTrack }.associateBy { it.id }
+        } finally {
+            media.release()
+        }
+    }.getOrDefault(emptyMap())
+
+    /** libVLC's four-character codec code (first character in the low byte). */
+    private fun fourccName(fourcc: Int): String? {
+        val s = String(CharArray(4) { ((fourcc ushr (8 * it)) and 0xff).toChar() }).trim().lowercase()
+        return when (s) {
+            "" -> null
+            "a52" -> "ac3"
+            "trhd", "mlp" -> "truehd"
+            "mp4a" -> "aac"
+            "mpga" -> "mp3"
+            else -> s.takeIf { c -> c.all { it.isLetterOrDigit() } }
+        }
     }
 
     private fun readChapters() {

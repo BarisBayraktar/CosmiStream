@@ -149,6 +149,9 @@ class MpvPlayer(
     private var surfaceHeight = 0
     /** Extra HTTP request headers ("Name: value") for every stream this player opens; see [setHttpHeaders]. */
     private var httpHeaders: List<String> = emptyList()
+    /** All of them, commas and all, for the relay (see [SignInRelay]); and the relay of the current load. */
+    private var allHeaders: List<String> = emptyList()
+    private var relay: SignInRelay? = null
     /** External subtitles added to every file once it is loaded; see [setExternalSubtitles]. */
     private var externalSubs: List<ExternalSub> = emptyList()
     /** Per-stream options remembered so a libVLC fallback receives the same parameters. */
@@ -274,7 +277,7 @@ class MpvPlayer(
     private fun addSubtitle(sub: ExternalSub, url: String): Boolean {
         val m = mpv ?: return false
         val before = m.getPropertyInt("track-list/count") ?: 0
-        val cmd = arrayListOf("sub-add", url, "auto")
+        val cmd = arrayListOf("sub-add", through(url), "auto")
         if (sub.title != null || sub.lang != null) cmd += sub.title.orEmpty()
         if (sub.lang != null) cmd += sub.lang
         runCatching { m.command(cmd.toTypedArray()) }
@@ -468,13 +471,13 @@ class MpvPlayer(
             }
             val backend = ensureVlc()
             usingVlc = true
-            backend.setExternalSubtitles(externalSubs)
+            backend.setExternalSubtitles(externalSubs.map { it.copy(url = through(it.url)) })
             backend.setVideoEnabled(videoEnabled)
             backend.fit = fit
             if (surfaceAttached && !audioOnly) {
                 backend.attachSurface(surfaceWidth, surfaceHeight)
             }
-            backend.load(url, startMs, streamUserAgent, streamReferrer, streamAudioFiles)
+            backend.load(through(url), startMs, streamUserAgent, streamReferrer, streamAudioFiles.map(::through))
             syncFromVlc()
             listener.onStateChanged()
             true
@@ -557,7 +560,7 @@ class MpvPlayer(
             val sp = ctx.getSharedPreferences("cosmistream_prefs", Context.MODE_PRIVATE)
             val hwdecOn = sp.getBoolean("player_hwdec", true)
             val transcode = sp.getString("streaming_transcode_profile", "Disabled") ?: "Disabled"
-            val surround = sp.getBoolean("player_surround_sound", true)
+            val surround = AudioOutput.surround(sp)
             val hdrPolicy = sp.getString("hdr_policy", "AUTO") ?: "AUTO"
             val cacheLbl = sp.getString("streaming_cache_size", "10 GiB") ?: "10 GiB"
             val constrainedTv = DeviceProfile.constrainedTv(ctx)
@@ -581,6 +584,8 @@ class MpvPlayer(
                 MpvShaders.applyToMpv(ctx, m, sp.getString("player_shader_preset", "off"))
             }
             m.setOptionString("audio-channels", if (surround) "auto-safe" else "stereo")
+            spdif = if (AudioOutput.passthrough(ctx, sp)) AudioOutput.deviceSpdif(ctx) else ""
+            if (spdif.isNotEmpty()) m.setOptionString("audio-spdif", spdif)
             m.setOptionString("ao", "audiotrack,opensles")
             // Never disable certificate checks. Without a CA bundle https loads are handed to libVLC (see loadNow).
             val caFile = caBundle(ctx)
@@ -661,6 +666,12 @@ class MpvPlayer(
         if (!mpvDeferred || mpv != null || released) return
         mpvDeferred = false
         mpv = runCatching { createMpv() }.onFailure { Log.w(TAG, "libmpv fallback failed to start: ${LogRedact.err(it)}") }.getOrNull()
+        // What was set while there was no mpv yet.
+        mpv?.let { m ->
+            runCatching { m.setPropertyString("user-agent", streamUserAgent) }
+            runCatching { m.setPropertyString("referrer", streamReferrer.orEmpty()) }
+            applyHttpHeaders()
+        }
     }
 
     // region control
@@ -691,13 +702,28 @@ class MpvPlayer(
         if (released) return
         httpHeaders = headers.filter { it.isNotBlank() && ',' !in it && '\n' !in it && '\r' !in it }
         // ExoPlayer reads them (with the stream options) at its next load.
-        runCatching { mpv?.setPropertyString("http-header-fields", httpHeaders.joinToString(",")) }
+        allHeaders = headers.filter { it.isNotBlank() && '\n' !in it && '\r' !in it }
+        applyHttpHeaders()
+    }
+
+    /** A sign-in is never given to mpv itself, which would send it to every host: [loadNow] relays such streams. */
+    private fun applyHttpHeaders() {
+        val signIn = allHeaders.any { isSignInHeader(it.substringBefore(':')) }
+        runCatching { mpv?.setPropertyString("http-header-fields", if (signIn) "" else httpHeaders.joinToString(",")) }
+    }
+
+    /** [url] as mpv / libVLC should open it. */
+    private fun through(url: String): String = relay?.wrap(url) ?: url
+
+    private fun stopRelay() {
+        relay?.stop()
+        relay = null
     }
 
     /** External subtitles added each time a file finishes loading. */
     fun setExternalSubtitles(subs: List<ExternalSub>) {
         externalSubs = subs
-        vlc?.setExternalSubtitles(subs)
+        vlc?.setExternalSubtitles(subs.map { it.copy(url = through(it.url)) })
         exo?.setExternalSubtitles(subs)
     }
 
@@ -754,12 +780,21 @@ class MpvPlayer(
             }
             leaveExo()
         }
-        if (mpv != null && !mpvCaReady && url.startsWith("https://", ignoreCase = true)) {
+        val relayed = relay != null
+        stopRelay()
+        if (SignInRelay.needed(url, allHeaders)) relay = SignInRelay.start(url, allHeaders)
+        val address = through(url)
+        val audio = streamAudioFiles.map(::through)
+        if (relayed || relay != null || audio.isNotEmpty()) mpv?.let { m ->
+            runCatching { m.command(arrayOf("change-list", "audio-files", "clr", "")) }
+            for (a in audio) runCatching { m.command(arrayOf("change-list", "audio-files", "append", a)) }
+        }
+        if (mpv != null && !mpvCaReady && address.startsWith("https://", ignoreCase = true)) {
             // mpv has no CA bundle (it would fail verification): play https through libVLC instead.
             val v = vlc
             if (usingVlc && v != null) {
                 vlcTriedForLoad = true
-                v.load(url, startMs, streamUserAgent, streamReferrer, streamAudioFiles)
+                v.load(address, startMs, streamUserAgent, streamReferrer, audio)
                 syncFromVlc()
                 return
             }
@@ -772,16 +807,16 @@ class MpvPlayer(
             eofReached = false
             m.setPropertyString("start", if (startMs > 0L) String.format(Locale.US, "%.3f", startMs / 1000.0) else "none")
             m.setPropertyBoolean("pause", false)
-            m.command(arrayOf("loadfile", url, "replace"))
+            m.command(arrayOf("loadfile", address, "replace"))
         } else {
             val backend = ensureVlc()
             usingVlc = true
             vlcTriedForLoad = true
-            backend.setExternalSubtitles(externalSubs)
+            backend.setExternalSubtitles(externalSubs.map { it.copy(url = through(it.url)) })
             backend.setVideoEnabled(videoEnabled)
             backend.fit = fit
             if (surfaceAttached && !audioOnly) backend.attachSurface(surfaceWidth, surfaceHeight)
-            backend.load(url, startMs, streamUserAgent, streamReferrer, streamAudioFiles)
+            backend.load(address, startMs, streamUserAgent, streamReferrer, audio)
             syncFromVlc()
         }
     }
@@ -792,6 +827,7 @@ class MpvPlayer(
         pendingUrl = null
         lastLoadedUrl = null
         stoppedLoad = loadsIssued
+        stopRelay()
         if (usingExo) {
             exo?.stop()
         } else if (usingVlc) {
@@ -935,8 +971,31 @@ class MpvPlayer(
                 exo?.speed = value
                 return
             }
-            if (usingVlc) vlc?.speed = value else mpv?.setPropertyDouble("speed", value)
+            if (usingVlc) {
+                vlc?.speed = value
+            } else {
+                applySpdif(value)
+                mpv?.setPropertyDouble("speed", value)
+            }
         }
+
+    /** What mpv may bitstream on this output ([AudioOutput.deviceSpdif]); empty when passthrough is off. */
+    private var spdif = ""
+
+    /** A bitstream can't be sped up: decode to PCM while the speed isn't 1×. */
+    private fun applySpdif(speed: Double) {
+        val m = mpv ?: return
+        if (spdif.isEmpty()) return
+        val want = if (speed == 1.0) spdif else ""
+        if (m.getPropertyString("audio-spdif").orEmpty() == want) return
+        m.setPropertyString("audio-spdif", want)
+        // The decoder is chosen when a track is selected: select it again.
+        val aid = m.getPropertyString("aid")
+        if (fileLoaded && aid != null && aid != "no") {
+            m.setPropertyString("aid", "no")
+            m.setPropertyString("aid", aid)
+        }
+    }
 
     /** The lift last asked for, set again when another engine takes over. */
     private var subtitleLift = 0f
@@ -1076,7 +1135,10 @@ class MpvPlayer(
                 id = id,
                 lang = m.getPropertyString(p + "lang")?.takeIf { it.isNotBlank() },
                 title = m.getPropertyString(p + "title")?.takeIf { it.isNotBlank() },
-                codec = m.getPropertyString(p + "codec"),
+                codec = m.getPropertyString(p + "codec").let { codec ->
+                    if (type != "audio") codec
+                    else AudioOutput.codecName(codec, m.getPropertyString(p + "codec-profile"), m.getPropertyString(p + "title"))
+                },
                 selected = m.getPropertyBoolean(p + "selected") ?: false,
                 isDefault = m.getPropertyBoolean(p + "default") ?: false,
                 forced = m.getPropertyBoolean(p + "forced") ?: false,
@@ -1172,6 +1234,7 @@ class MpvPlayer(
     fun release() {
         if (released) return
         released = true
+        stopRelay()
         main.removeCallbacksAndMessages(null)
         view.holder.removeCallback(this)
         exo?.release()

@@ -1237,7 +1237,11 @@ Optional Bearer Token	Bearer トークン（任意）
 Optional Server URL (for GraphQL history)	サーバー URL（任意、GraphQL の履歴用）
 Or existing JWT token	または既存の JWT トークン
 Others wait in the queue	その他はキューで待機
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	ステレオにダウンミックスせず、マルチチャンネル音声（5.1 / 7.1）をパススルー
+Play 5.1 / 7.1 when the output supports it	出力が対応している場合は 5.1 / 7.1 で再生
+Audio passthrough (bitstream)	音声パススルー（ビットストリーム）
+Send Dolby and DTS audio undecoded to a TV or receiver that plays them	Dolby と DTS の音声をデコードせずに、再生できるテレビやレシーバーへ送る
+A Chromecast can't play TrueHD or DTS audio: there may be no sound.	Chromecast は TrueHD や DTS の音声を再生できないため、音が出ない可能性があります。
+Cast anyway	それでもキャストする
 Password	パスワード
 Password (exchanged for token, never stored)	パスワード（トークンと交換され、保存されません）
 Paste a CloudStream repository link first	先に CloudStream リポジトリのリンクを貼り付けてください

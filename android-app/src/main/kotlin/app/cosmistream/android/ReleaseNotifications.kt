@@ -403,10 +403,11 @@ internal object ReleaseNotifications {
         val rawVapid = client.vapid()
         val vapid = normalizeVapid(rawVapid) ?: rawVapid
         val app = ctx.applicationContext
-        setStatus(app, "Server OK · waiting for the push distributor…", false) { ed ->
-            ed.putString(KEY_SERVER, server).putString(KEY_TOKEN, token).putString(KEY_VAPID, vapid)
-            if (server != server(app)) ed.putBoolean(KEY_REGISTERED, false)
-        }
+        val changed = server != server(app)
+        val ed = notifierPrefs(app).edit().putString(KEY_SERVER, server).putString(KEY_TOKEN, token).putString(KEY_VAPID, vapid)
+        if (changed) ed.putBoolean(KEY_REGISTERED, false)
+        ed.commitOrFail()
+        setStatus(app, "Server OK · waiting for the push distributor…", false)
         return vapid
     }
 

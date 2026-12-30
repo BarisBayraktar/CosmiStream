@@ -280,7 +280,7 @@ internal object Trackers {
                             JSONObject(ur.body).optJSONObject("user")?.optString("name").orEmpty()
                         }.getOrDefault("")
                         prefs(app).edit().putString("simkl.clientId", cid).putString("simkl.accessToken", tok)
-                            .putString("simkl.user", user).apply()
+                            .putString("simkl.user", user).commitOrFail()
                         credentialsChanged(app, "simkl")
                         main.post { onDone(true, null) }
                         return@post
@@ -303,7 +303,7 @@ internal object Trackers {
                     mapOf("simkl-api-key" to cid, "Authorization" to "Bearer $tok"), JSONObject())
                 if (r.code == 401) throw IOException("Simkl rejected the token")
                 val user = runCatching { JSONObject(r.body).optJSONObject("user")?.optString("name").orEmpty() }.getOrDefault("")
-                prefs(app).edit().putString("simkl.clientId", cid).putString("simkl.accessToken", tok).putString("simkl.user", user).apply()
+                prefs(app).edit().putString("simkl.clientId", cid).putString("simkl.accessToken", tok).putString("simkl.user", user).commitOrFail()
                 credentialsChanged(app, "simkl")
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
@@ -325,7 +325,7 @@ internal object Trackers {
                 if (r.code !in 200..299) throw IOException("MDBList rejected the API key (HTTP ${r.code})")
                 val o = runCatching { JSONObject(r.body) }.getOrNull()
                 val user = o?.optString("username")?.ifBlank { o.optString("patron_status") }.orEmpty().ifBlank { "Connected" }
-                prefs(app).edit().putString("mdblist.apiKey", key).putString("mdblist.user", user).apply()
+                prefs(app).edit().putString("mdblist.apiKey", key).putString("mdblist.user", user).commitOrFail()
                 credentialsChanged(app, "mdblist")
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
@@ -345,7 +345,7 @@ internal object Trackers {
                 val r = req("GET", "https://letterboxd.com/${enc(user)}/rss/", mapOf("Accept" to "application/rss+xml, application/xml, text/xml"))
                 if (r.code == 404) throw IOException("Letterboxd user \"$user\" not found (or private)")
                 if (r.code !in 200..299) throw IOException("Letterboxd returned HTTP ${r.code}")
-                prefs(app).edit().putString("letterboxd.username", user).apply()
+                prefs(app).edit().putString("letterboxd.username", user).commitOrFail()
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
         }
@@ -365,7 +365,7 @@ internal object Trackers {
                 if (r.code !in 200..299) throw IOException("MediaTracker returned HTTP ${r.code}")
                 val name = runCatching { JSONObject(r.body).optString("name") }.getOrDefault("").ifBlank { "Connected" }
                 prefs(app).edit().putString("mediatracker.url", base).putString("mediatracker.token", tok)
-                    .putString("mediatracker.user", name).apply()
+                    .putString("mediatracker.user", name).commitOrFail()
                 credentialsChanged(app, "mediatracker")
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
@@ -391,7 +391,7 @@ internal object Trackers {
                     if (r.code == 401 || r.code == 403) throw IOException("Ryot rejected the API token")
                     if (r.code !in 200..299) throw IOException("Ryot returned HTTP ${r.code}")
                 }
-                prefs(app).edit().putString("ryot.webhookUrl", wh).putString("ryot.url", srv).putString("ryot.token", tok).apply()
+                prefs(app).edit().putString("ryot.webhookUrl", wh).putString("ryot.url", srv).putString("ryot.token", tok).commitOrFail()
                 credentialsChanged(app, "ryot")
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
@@ -406,7 +406,8 @@ internal object Trackers {
     fun connectYamtrack(ctx: Context, rawWebhook: String, onDone: (String?) -> Unit) {
         val url = TrackersCore.normalizeUrl(rawWebhook)
         if (url == null) { onDone("Enter a valid Yamtrack Jellyfin webhook URL"); return }
-        prefs(ctx).edit().putString("yamtrack.webhookUrl", url).apply()
+        runCatching { prefs(ctx).edit().putString("yamtrack.webhookUrl", url).commitOrFail() }
+            .onFailure { onDone(it.message); return }
         credentialsChanged(ctx.applicationContext, "yamtrack")
         onDone(null)
     }
@@ -441,7 +442,7 @@ internal object Trackers {
                     finalUser = user.trim().ifBlank { "Token" }
                 }
                 prefs(app).edit().putString("watcharr.url", base).putString("watcharr.token", finalTok)
-                    .putString("watcharr.user", finalUser).apply()
+                    .putString("watcharr.user", finalUser).commitOrFail()
                 credentialsChanged(app, "watcharr")
             }.exceptionOrNull()?.message
             main.post { onDone(err) }
@@ -456,8 +457,10 @@ internal object Trackers {
     fun connectWebhook(ctx: Context, rawUrl: String, bearer: String, format: String, onDone: (String?) -> Unit) {
         val url = TrackersCore.normalizeUrl(rawUrl)
         if (url == null) { onDone("Enter a valid webhook URL"); return }
-        prefs(ctx).edit().putString("webhook.url", url).putString("webhook.token", bearer.trim())
-            .putString("webhook.format", if (format.equals("json", true)) "json" else "jellyfin").apply()
+        runCatching {
+            prefs(ctx).edit().putString("webhook.url", url).putString("webhook.token", bearer.trim())
+                .putString("webhook.format", if (format.equals("json", true)) "json" else "jellyfin").commitOrFail()
+        }.onFailure { onDone(it.message); return }
         credentialsChanged(ctx.applicationContext, "webhook")
         onDone(null)
     }

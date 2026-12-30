@@ -80,7 +80,7 @@ internal object AnimeTracking {
             val name = anilist("query { Viewer { name } }", JSONObject(), token)
                 .optJSONObject("data")?.optJSONObject("Viewer")?.optString("name").orEmpty()
             prefs(ctx).edit().putString("anilist.token", token).putString("anilist.expires", expires.toString())
-                .putString("anilist.user", name).apply()
+                .putString("anilist.user", name).commitOrFail()
             return if (name.isEmpty()) "AniList connected" else "AniList connected as $name"
         }
         val code = q["code"]?.takeIf { it.isNotBlank() } ?: throw IOException("MyAnimeList sent no code")
@@ -102,7 +102,7 @@ internal object AnimeTracking {
         val e = prefs(ctx).edit().putString("mal.access", access)
             .putString("mal.expires", (System.currentTimeMillis() / 1000 + t.optLong("expires_in", 2_600_000L)).toString())
         t.optString("refresh_token").takeIf { it.isNotEmpty() }?.let { e.putString("mal.refresh", it) }
-        e.apply()
+        e.commitOrFail()
     }
 
     private fun malAccess(ctx: Context): String {

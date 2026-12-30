@@ -1237,7 +1237,11 @@ Optional Bearer Token	可选 Bearer 令牌
 Optional Server URL (for GraphQL history)	可选服务器网址（用于 GraphQL 历史）
 Or existing JWT token	或现有 JWT 令牌
 Others wait in the queue	其他项在队列中等待
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	直通多声道音频（5.1 / 7.1），而不是缩混为立体声
+Play 5.1 / 7.1 when the output supports it	输出支持时播放 5.1 / 7.1
+Audio passthrough (bitstream)	音频直通（比特流）
+Send Dolby and DTS audio undecoded to a TV or receiver that plays them	将 Dolby 和 DTS 音频不经解码发送到可播放它的电视或功放
+A Chromecast can't play TrueHD or DTS audio: there may be no sound.	Chromecast 无法播放 TrueHD 或 DTS 音频，可能没有声音。
+Cast anyway	仍要投放
 Password	密码
 Password (exchanged for token, never stored)	密码（用于换取令牌，绝不保存）
 Paste a CloudStream repository link first	请先粘贴 CloudStream 存储库链接

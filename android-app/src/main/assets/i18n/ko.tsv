@@ -1237,7 +1237,11 @@ Optional Bearer Token	Bearer 토큰 (선택 사항)
 Optional Server URL (for GraphQL history)	서버 URL (선택 사항, GraphQL 기록용)
 Or existing JWT token	또는 기존 JWT 토큰
 Others wait in the queue	나머지는 대기열에서 기다립니다
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	스테레오로 다운믹스하지 않고 다채널 오디오(5.1 / 7.1) 패스스루
+Play 5.1 / 7.1 when the output supports it	출력이 지원하면 5.1 / 7.1로 재생
+Audio passthrough (bitstream)	오디오 패스스루(비트스트림)
+Send Dolby and DTS audio undecoded to a TV or receiver that plays them	Dolby 및 DTS 오디오를 디코딩하지 않고 재생할 수 있는 TV나 리시버로 보내기
+A Chromecast can't play TrueHD or DTS audio: there may be no sound.	Chromecast는 TrueHD 또는 DTS 오디오를 재생할 수 없어 소리가 나지 않을 수 있습니다.
+Cast anyway	그래도 전송
 Password	비밀번호
 Password (exchanged for token, never stored)	비밀번호 (토큰으로 교환되며 저장되지 않음)
 Paste a CloudStream repository link first	먼저 CloudStream 저장소 링크를 붙여넣으세요

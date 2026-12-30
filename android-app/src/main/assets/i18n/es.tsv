@@ -1237,7 +1237,11 @@ Optional Bearer Token	Bearer token opcional
 Optional Server URL (for GraphQL history)	URL de servidor opcional (para el historial GraphQL)
 Or existing JWT token	O un token JWT existente
 Others wait in the queue	Los demás esperan en la cola
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Enviar el audio multicanal (5.1 / 7.1) sin mezclarlo a estéreo
+Play 5.1 / 7.1 when the output supports it	Reproducir 5.1 / 7.1 cuando la salida lo admita
+Audio passthrough (bitstream)	Passthrough de audio (bitstream)
+Send Dolby and DTS audio undecoded to a TV or receiver that plays them	Enviar el audio Dolby y DTS sin decodificar a un televisor o receptor que lo reproduzca
+A Chromecast can't play TrueHD or DTS audio: there may be no sound.	Un Chromecast no puede reproducir audio TrueHD ni DTS: puede que no haya sonido.
+Cast anyway	Enviar de todos modos
 Password	Contraseña
 Password (exchanged for token, never stored)	Contraseña (se cambia por un token, nunca se guarda)
 Paste a CloudStream repository link first	Primero pega un enlace de repositorio de CloudStream

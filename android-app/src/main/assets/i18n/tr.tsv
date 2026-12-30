@@ -519,7 +519,11 @@ Optional Bearer Token	İsteğe bağlı Bearer Belirteci
 Optional Server URL (for GraphQL history)	İsteğe bağlı Sunucu URL'si (GraphQL geçmişi için)
 Or existing JWT token	Veya mevcut JWT belirteci
 Others wait in the queue	Diğerleri sırada bekler
-Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo	Çok kanallı sesi (5.1 / 7.1) stereoya indirmeden olduğu gibi aktar
+Play 5.1 / 7.1 when the output supports it	Çıkış destekliyorsa 5.1 / 7.1 çal
+Audio passthrough (bitstream)	Ses doğrudan aktarımı (bitstream)
+Send Dolby and DTS audio undecoded to a TV or receiver that plays them	Dolby ve DTS sesini çözmeden, onu çalabilen bir TV'ye veya alıcıya gönder
+A Chromecast can't play TrueHD or DTS audio: there may be no sound.	Chromecast TrueHD veya DTS sesini çalamaz: ses gelmeyebilir.
+Cast anyway	Yine de yayınla
 Password	Parola
 Password (exchanged for token, never stored)	Parola (belirteçle değiştirilir, asla saklanmaz)
 Paste a CloudStream repository link first	Önce bir CloudStream deposu bağlantısı yapıştırın

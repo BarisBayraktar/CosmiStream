@@ -10,7 +10,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.HttpUtil
 import java.io.IOException
 import java.io.InputStream
-import java.net.URI
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -25,12 +25,13 @@ internal fun isSignInHeader(name: String): Boolean {
  * count as the same), and never over plain http when they were given for https.
  */
 internal fun mayGetSignIn(given: String, url: String): Boolean = try {
-    val a = URI(given.trim().replace(" ", "%20"))
-    val b = URI(url.trim().replace(" ", "%20"))
-    fun usual(u: URI) = u.port == -1 || u.port == if (u.scheme.equals("https", true)) 443 else 80
-    a.host != null && a.host.equals(b.host, true) &&
+    // URL, not URI: stream addresses often carry characters URI refuses.
+    val a = URL(given.trim())
+    val b = URL(url.trim())
+    fun usual(u: URL) = u.port == -1 || u.port == u.defaultPort
+    a.host.isNotEmpty() && a.host.equals(b.host, true) &&
         (usual(a) && usual(b) || a.port == b.port) &&
-        !(a.scheme.equals("https", true) && !b.scheme.equals("https", true))
+        !(a.protocol.equals("https", true) && !b.protocol.equals("https", true))
 } catch (e: Exception) {
     false
 }

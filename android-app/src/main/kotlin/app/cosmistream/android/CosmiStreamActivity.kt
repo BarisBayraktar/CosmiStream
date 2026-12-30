@@ -14616,10 +14616,25 @@ class CosmiStreamActivity : AppCompatActivity() {
             },
             toggleRow(
                 "Surround sound",
-                "Pass through multi-channel audio (5.1 / 7.1) instead of downmixing to stereo",
-                "player_surround_sound",
+                "Play 5.1 / 7.1 when the output supports it",
+                AudioOutput.KEY_SURROUND,
                 true
             ),
+            run {
+                val values = listOf(AudioOutput.AUTO, AudioOutput.OFF)
+                val labels = listOf("Auto", "Off")
+                val cur = labels[values.indexOf(AudioOutput.passthroughMode(prefs, DeviceProfile.isTv(this))).coerceAtLeast(0)]
+                row(
+                    "Audio passthrough (bitstream)",
+                    "Send Dolby and DTS audio undecoded to a TV or receiver that plays them",
+                    trailing = valueText(cur)
+                ) {
+                    choose("Audio passthrough (bitstream)", labels, cur) {
+                        prefs.edit().putString(AudioOutput.KEY_PASSTHROUGH, values[it]).apply()
+                        renderShell()
+                    }
+                }
+            },
             toggleRow(
                 "Hardware-accelerated decoding",
                 "Use GPU video decoding (MediaCodec) via libmpv or libVLC",
@@ -21671,10 +21686,20 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun castTo(kind: CastKind) {
             val raw = rawPlayUrl() ?: return
             val fileName = if (torrent?.infoHash != null) currentUrl else ""
-            pickCastDevice(kind) { dev ->
+            fun cast() = pickCastDevice(kind) { dev ->
                 if (mpvPlayer !== player) return@pickCastDevice
                 startCasting(dev, raw, castHeaders(), jfDirectUrl(), fileName, title, player.positionMs, playHere)
             }
+            val release = listOfNotNull(torrent?.name, torrent?.title, SubtitlesCore.fileNameOfUrl(raw), title).joinToString(" ")
+            if (kind != CastKind.CHROMECAST || !AudioOutput.chromecastCantPlay(player.tracks, release)) {
+                cast()
+                return
+            }
+            AlertDialog.Builder(this)
+                .setMessage(AppI18n.t("A Chromecast can't play TrueHD or DTS audio: there may be no sound."))
+                .setPositiveButton(AppI18n.t("Cast anyway")) { _, _ -> if (mpvPlayer === player) cast() }
+                .setNegativeButton(AppI18n.t("Cancel"), null)
+                .show()
         }
         fun shareRows(): List<SheetRow> {
             val rows = ArrayList<SheetRow>()

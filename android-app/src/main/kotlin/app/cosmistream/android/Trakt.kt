@@ -288,6 +288,8 @@ internal object Trakt {
 
     private fun exchange(ctx: Context, code: String) {
         val creds = credentials(ctx) ?: throw IOException("No Trakt API app is configured")
+        // Before the one-time code is used up: the tokens couldn't be stored.
+        if (prefs(ctx).isLocked(KEY_TOKENS)) throw IOException(AppI18n.t("Failed") + " · " + AppI18n.t("Try again"))
         val pending = pendingSignIn(ctx) ?: throw IOException("This sign-in has expired. Start signing in again.")
         val (status, text, _) = raw(creds, null, "POST", "/oauth/token",
             TraktPkce.tokenRequest(code, creds.clientId, pending.redirectUri, pending.verifier))
@@ -295,7 +297,7 @@ internal object Trakt {
         val tokens = runCatching { TraktTokens.fromTokenResponse(JSONObject(text), System.currentTimeMillis() / 1000) }.getOrNull()
             ?: throw IOException("Trakt sent an unexpected answer. Try again.")
         clearAccount(ctx)
-        prefs(ctx).edit().putString(KEY_TOKENS, tokens.toJson()).putString(KEY_REDIRECT, pending.redirectUri).apply()
+        prefs(ctx).edit().putString(KEY_TOKENS, tokens.toJson()).putString(KEY_REDIRECT, pending.redirectUri).commitOrFail()
         val user = runCatching { TraktParse.username(JSONObject(call(ctx, "GET", "/users/settings"))) }.getOrNull()
         prefs(ctx).edit().putString(KEY_USER, user).apply()
     }

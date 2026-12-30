@@ -189,6 +189,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // FFmpeg audio decoders for ExoPlayer (TrueHD, DTS…), Jellyfin's build of Media3's extension. GPL-3.0.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:$media3+1")
     // BitTorrent streaming engine (Java API + 16 KB page-size aligned native libs per ABI)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")

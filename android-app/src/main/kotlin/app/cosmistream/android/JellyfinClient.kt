@@ -686,7 +686,7 @@ internal class JellyfinClient(
                 .put(JSONObject().put("Type", "Audio")))
             .put("TranscodingProfiles", JSONArray()
                 .put(JSONObject().put("Container", "ts").put("Type", "Video").put("Protocol", "hls").put("Context", "Streaming")
-                    .put("VideoCodec", "h264,hevc").put("AudioCodec", "aac,mp3,ac3,eac3").put("MaxAudioChannels", "6")
+                    .put("VideoCodec", "h264,hevc").put("AudioCodec", "aac,mp3,ac3,eac3").put("MaxAudioChannels", "8")
                     .put("MinSegments", 1).put("BreakOnNonKeyFrames", true))
                 .put(JSONObject().put("Container", "mp3").put("Type", "Audio").put("Protocol", "http").put("Context", "Streaming")
                     .put("AudioCodec", "mp3").put("MaxAudioChannels", "2")))

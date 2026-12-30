@@ -83,6 +83,11 @@ internal interface Lockable {
 internal fun SharedPreferences.isLocked(key: String): Boolean = (this as? Lockable)?.isLocked(key) == true
 internal fun SharedPreferences.anyLocked(): Boolean = (this as? Lockable)?.anyLocked() == true
 
+/** For sign-ins: a refused write (see [Lockable]) must be reported, not pass for a sign-in. */
+internal fun SharedPreferences.Editor.commitOrFail() {
+    if (!commit()) throw java.io.IOException(AppI18n.t("Failed") + " · " + AppI18n.t("Try again"))
+}
+
 /**
  * Loads the key once, keeps only a success: the Keystore often fails just after a start and works a little later,
  * so a failure is tried again after a short, growing pause.

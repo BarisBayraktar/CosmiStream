@@ -25,12 +25,12 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.SubtitleView
 import java.io.File
 import java.util.Locale
@@ -79,6 +79,9 @@ internal class ExoBackend(
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val trackSelector = DefaultTrackSelector(appContext)
+    private val renderers = SplitPrefs.open(appContext).let {
+        CosmiRenderersFactory(appContext, AudioOutput.passthrough(appContext, it), stereo = !AudioOutput.surround(it))
+    }
     private val httpFactory = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(30_000)
@@ -86,7 +89,9 @@ internal class ExoBackend(
     /** Set while the loaded stream's headers carry a sign-in (see [SignedInDataSource]). */
     @Volatile private var signedIn: DataSource.Factory? = null
     private val mediaSourceFactory = DefaultMediaSourceFactory(
-        DefaultDataSource.Factory(appContext, DataSource.Factory { (signedIn ?: httpFactory).createDataSource() }))
+        DefaultDataSource.Factory(appContext, DataSource.Factory { (signedIn ?: httpFactory).createDataSource() }),
+        // Only a bitstream cares which DTS it is; decoding handles both.
+        DefaultExtractorsFactory().let { if (renderers.passthrough) DtsHd.Factory(it) else it })
     private val player: ExoPlayer
     private val subtitleView = SubtitleView(view.context)
 
@@ -182,9 +187,6 @@ internal class ExoBackend(
     }
 
     init {
-        val renderers = DefaultRenderersFactory(appContext)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-            .setEnableDecoderFallback(true)
         val langs = preferredLanguages()
         val params = trackSelector.buildUponParameters()
         params.setTunnelingEnabled(false)
@@ -513,7 +515,7 @@ internal class ExoBackend(
                     id = id,
                     lang = f.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED },
                     title = f.label?.takeIf { it.isNotBlank() },
-                    codec = codecName(f),
+                    codec = if (type == "audio") AudioOutput.codecName(codecName(f), f.codecs, f.label) else codecName(f),
                     selected = g.isTrackSelected(i),
                     isDefault = (f.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0,
                     forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0,
@@ -582,7 +584,17 @@ internal class ExoBackend(
     var speed: Double
         get() = if (released) 1.0 else player.playbackParameters.speed.toDouble()
         set(value) {
-            if (!released && value > 0.0) player.setPlaybackSpeed(value.toFloat())
+            if (released || value <= 0.0) return
+            player.setPlaybackSpeed(value.toFloat())
+            val sink = renderers.bitstream ?: return
+            val pcmOnly = value != 1.0
+            if (sink.pcmOnly == pcmOnly) return
+            sink.pcmOnly = pcmOnly
+            // Renderers ask the sink again only when they are set up anew: restart where we are, if it matters.
+            if (activeLoad && player.audioFormat?.sampleMimeType in BITSTREAM_MIMES) {
+                player.stop()
+                player.prepare()
+            }
         }
 
     var fit: MpvPlayer.Fit
@@ -669,6 +681,10 @@ internal class ExoBackend(
         private const val TAG = "CosmiStreamExo"
         /** Track ids of side-loaded subtitles: [SIDE_ID_BASE] + their index (stable across re-prepares). */
         private const val SIDE_ID_BASE = 10_000
+        private val BITSTREAM_MIMES = setOf(
+            MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_AC4, MimeTypes.AUDIO_DTS,
+            MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS, MimeTypes.AUDIO_TRUEHD,
+        )
         private const val SIDE_ID_PREFIX = "csext"
         private val SIDE_ID_REGEX = Regex("""(?:^|:)csext(\d+)$""")
 
@@ -704,7 +720,10 @@ internal class ExoBackend(
                 MimeTypes.AUDIO_E_AC3 -> "eac3"
                 MimeTypes.AUDIO_AC3 -> "ac3"
                 MimeTypes.AUDIO_TRUEHD -> "truehd"
-                MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "dts"
+                MimeTypes.AUDIO_DTS -> "dts"
+                MimeTypes.AUDIO_DTS_HD -> "dts-hd"
+                MimeTypes.AUDIO_DTS_EXPRESS -> "dts express"
+                MimeTypes.AUDIO_DTS_X -> "dts:x"
                 MimeTypes.AUDIO_AAC -> "aac"
                 MimeTypes.AUDIO_OPUS -> "opus"
                 MimeTypes.AUDIO_FLAC -> "flac"
