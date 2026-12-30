@@ -93,10 +93,54 @@ class KodiSandboxTest {
         assertFalse(KodiProtocol.isLoopback("192.168.1.1") || KodiProtocol.isLoopback("127.0.0.1.example.com"))
     }
 
+    private val python3 by lazy { System.getenv("KODI_TEST_PYTHON") ?: "python3" }
+
+    private val hasPython by lazy {
+        runCatching { ProcessBuilder(python3, "--version").start().waitFor() == 0 }.getOrDefault(false)
+    }
+
+    private fun python(vararg args: String): Pair<Int, String> {
+        val out = tmp.newFile()
+        val builder = ProcessBuilder(listOf(python3) + args).redirectErrorStream(true).redirectOutput(out)
+        builder.environment()["PYTHONHASHSEED"] = "0"
+        val p = builder.start()
+        assertTrue("timed out", p.waitFor(60, TimeUnit.SECONDS))
+        return p.exitValue() to out.readText().trim()
+    }
+
+    /** The build step that precompiles the standard library, on the host's Python (not always the device's 3.12). */
+    @Test
+    fun theStandardLibraryIsCompiledWhereZipimportLooksForIt() {
+        assumeTrue(hasPython)
+        val script = listOf("tools", "android-app/tools").map { File("$it/kodi_compile_stdlib.py") }.first { it.isFile }.absolutePath
+        val plain = tmp.newFile()
+        java.util.zip.ZipOutputStream(plain.outputStream()).use { z ->
+            for ((name, text) in listOf("kpkg/__init__.py" to "", "kpkg/mod.py" to "def f():\n    pass\n", "bad.py" to "def (:\n")) {
+                z.putNextEntry(java.util.zip.ZipEntry(name))
+                z.write(text.toByteArray())
+            }
+        }
+        val out = tmp.newFile()
+        // The guard: only CPython 3.12 may compile for the device.
+        val is312 = python("-c", "import sys; print(sys.version_info[:2] == (3, 12))").second == "True"
+        assertEquals(if (is312) 0 else 3, python("-S", script, plain.path, out.path).first)
+        val (code, said) = python("-S", script, "--any-version-for-tests", plain.path, out.path)
+        assertEquals(said, 0, code)
+        val again = tmp.newFile()
+        python("-S", script, "--any-version-for-tests", plain.path, again.path)
+        assertTrue("same input, same bytes", out.readBytes().contentEquals(again.readBytes()))
+        java.util.zip.ZipFile(out).use { z ->
+            assertEquals(listOf("bad.py", "kpkg/__init__.pyc", "kpkg/mod.pyc"), z.entries().asSequence().map { it.name }.toList())
+        }
+        val loaded = python("-I", "-S", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import kpkg.mod as m; " +
+            "print(m.__file__.endswith('kpkg/mod.pyc'), m.f.__code__.co_filename)", out.path).second
+        assertEquals("True kpkg/mod.py", loaded)
+    }
+
     /** The bootstrap and the real shim, run by the host's python3 with a stand-in for the service. */
     @Test
     fun anAddonRunsFromMemoryWithBrokeredNetworking() {
-        assumeTrue(runCatching { ProcessBuilder("python3", "--version").start().waitFor() == 0 }.getOrDefault(false))
+        assumeTrue(hasPython)
         val root = tmp.newFolder()
         KodiRuntime.writeShim(File(root, "shim"))
         val addon = File(root, "addons/plugin.video.t").apply { File(this, "resources/lib").mkdirs() }
@@ -131,7 +175,7 @@ class KodiSandboxTest {
         val sandbox = listOf("src/main/assets", "android-app/src/main/assets")
             .map { File("$it/kodi/_cosmi_sandbox.py") }.first { it.isFile }
         val log = tmp.newFile()
-        val p = ProcessBuilder("python3", "-I", host.path, sandbox.absolutePath, bundle.path, out.path)
+        val p = ProcessBuilder(python3, "-I", host.path, sandbox.absolutePath, bundle.path, out.path)
             .redirectErrorStream(true).redirectOutput(log).start()
         assertTrue("timed out", p.waitFor(60, TimeUnit.SECONDS))
         val addonLog = File(out, "log.txt").takeIf { it.isFile }?.readText().orEmpty()

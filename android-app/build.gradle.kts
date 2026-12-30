@@ -1,3 +1,5 @@
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -254,9 +256,16 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 // Python for the isolated Kodi add-on process (KodiPluginService). That process can open none of the app's files, so
 // it loads CPython from the APK's native libraries: libraries and compiled modules are unpacked from
 // youtubedl-android's libpython.zip.so under lib*.so names, and the standard library is one stored (uncompressed,
-// so that nothing is needed to read it) zip that Python imports straight from there.
+// so that nothing is needed to read it) zip that Python imports straight from there. With a CPython 3.12 at hand
+// (KODI_PYTHON312, as a property or in the environment, else python3.12 on PATH) the zip holds bytecode, which the
+// add-on process would otherwise compile at every start (tools/kodi_compile_stdlib.py).
 abstract class ExtractKodiPython : DefaultTask() {
     @get:InputFiles abstract val jni: ConfigurableFileCollection
+    @get:InputFile abstract val compiler: RegularFileProperty
+    /** The build machine's Python 3.12, or "" when there is none. */
+    @get:Input abstract val python: Property<String>
+    /** Only for trying the task on another Python: its bytecode does not run on the device. */
+    @get:Input abstract val anyPythonForTests: Property<Boolean>
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction
@@ -266,6 +275,35 @@ abstract class ExtractKodiPython : DefaultTask() {
         val archives = jni.asFileTree.matching { include("**/libpython.zip.so") }.files
         check(archives.isNotEmpty()) { "libpython.zip.so not found in youtubedl-android" }
         for (archive in archives) unpack(archive, out.resolve(archive.parentFile.name).apply { mkdirs() })
+    }
+
+    /** [plain] (the stdlib as sources) as bytecode, or unchanged when that can't be done: a build never fails on it. */
+    private fun compile(plain: ByteArray): ByteArray {
+        fun unchanged(why: String): ByteArray {
+            logger.warn("WARNING: Kodi add-ons' Python library is not precompiled ($why): slower add-on starts. Set KODI_PYTHON312 to a CPython 3.12.")
+            return plain
+        }
+        return if (python.get().isEmpty()) {
+            unchanged("no python3.12 found")
+        } else {
+            val source = temporaryDir.resolve("plain.zip").apply { writeBytes(plain) }
+            val target = temporaryDir.resolve("compiled.zip").apply { delete() }
+            val command = mutableListOf(python.get(), "-S", "-B", "-P", compiler.get().asFile.path, source.path, target.path)
+            if (anyPythonForTests.get()) {
+                logger.warn("WARNING: kodiPythonAnyVersionForTests is set: this APK's add-on isolation may not work.")
+                command += "--any-version-for-tests"
+            }
+            try {
+                val builder = ProcessBuilder(command).redirectErrorStream(true)
+                builder.environment().keys.removeIf { it.startsWith("PYTHON") }
+                builder.environment()["PYTHONHASHSEED"] = "0"
+                val process = builder.start()
+                val said = process.inputStream.bufferedReader().readText().trim()
+                if (process.waitFor() == 0) target.readBytes() else unchanged(said.takeLast(300))
+            } catch (e: IOException) {
+                unchanged(e.message ?: "python could not be run")
+            }
+        }
     }
 
     private fun unpack(archive: File, dir: File) = ZipFile(archive).use { zip ->
@@ -304,7 +342,8 @@ abstract class ExtractKodiPython : DefaultTask() {
                 stdlib[rel] = read(name)
             }
         }
-        ZipOutputStream(dir.resolve("libkpy_stdlib.so").outputStream()).use { z ->
+        val plain = ByteArrayOutputStream()
+        ZipOutputStream(plain).use { z ->
             for ((name, data) in stdlib) {
                 val entry = ZipEntry(name)
                 entry.method = ZipEntry.STORED
@@ -315,6 +354,7 @@ abstract class ExtractKodiPython : DefaultTask() {
                 z.write(data)
             }
         }
+        dir.resolve("libkpy_stdlib.so").writeBytes(compile(plain.toByteArray()))
     }
 
     private companion object {
@@ -336,8 +376,26 @@ val extractKodiPython = tasks.register<ExtractKodiPython>("extractKodiPython") {
             componentFilter { it is ModuleComponentIdentifier && it.group == "io.github.junkfood02.youtubedl-android" && it.module == "library" }
         }.files
     })
+    compiler.set(layout.projectDirectory.file("tools/kodi_compile_stdlib.py"))
+    python.set(
+        providers.gradleProperty("KODI_PYTHON312")
+            .orElse(providers.environmentVariable("KODI_PYTHON312"))
+            .orElse(providers.environmentVariable("PATH").map { path ->
+                path.split(File.pathSeparator).map { File(it, "python3.12") }.firstOrNull { it.canExecute() }?.path ?: ""
+            })
+            .orElse("")
+    )
+    anyPythonForTests.set(providers.gradleProperty("kodiPythonAnyVersionForTests").map { true }.orElse(false))
     output.set(layout.buildDirectory.dir("generated/kodi-python"))
 }
 android { sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/kodi-python")) }
 tasks.matching { it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("NativeLibs")) }
     .configureEach { dependsOn(extractKodiPython) }
+
+// The licence texts ship inside the APKs, as assets/licences/.
+val noticeAssets = tasks.register<Copy>("noticeAssets") {
+    from(rootProject.file("LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+    into(layout.buildDirectory.dir("generated/notices/licences"))
+}
+android { sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/notices")) }
+tasks.named("preBuild") { dependsOn(noticeAssets) }

@@ -5,7 +5,7 @@
 #   packaging/android-kodi-vm-test.sh 35           only that API level
 #
 # Same emulators as android-plugin-vm-test.sh (its --delete removes them). Needs KVM and internet. Always rebuilds the
-# APKs. Only the emulator it starts itself is used and stopped. Reports: build/kodi-vm/report-<API>.txt
+# APKs (set KODI_PYTHON312 to a CPython 3.12 to build and check them with precompiled Python). Only the emulator it starts itself is used and stopped. Reports: build/kodi-vm/report-<API>.txt
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)/.." && pwd)" # a worktree uses the main checkout's .tools
@@ -19,6 +19,7 @@ mkdir -p "$ANDROID_AVD_HOME"
 [ -w /dev/kvm ] || die "/dev/kvm isn't usable: 'sudo modprobe kvm_intel' (and stop VirtualBox / other VMs first)"
 [ $# -gt 0 ] || set -- 34 26
 
+# The system images can't be pinned: sdkmanager installs Google's current revision (checked against its own manifest).
 OUT="$MAIN/build/kodi-vm"; mkdir -p "$OUT"
 APK="$ROOT/android-app/build/outputs/apk/mobile/debug/android-app-x86_64-debug.apk"
 TEST="$ROOT/android-app/build/outputs/apk/androidTest/mobile/debug/android-app-mobile-debug-androidTest.apk"
@@ -60,6 +61,15 @@ for api in "$@"; do
       | grep -E 'avc: *denied.*isolated_app|KodiVmTest|KodiPlugin|KodiSandbox|AndroidRuntime|:kodi|DEBUG *:|linker' | tail -n 150 || true
   } >>"$report"
   grep -q '^RESULT: ALL PASSED' "$report" || bad=1
+  if unzip -p "$APK" lib/x86_64/libkpy_stdlib.so >"$OUT/stdlib.zip" && unzip -l "$OUT/stdlib.zip" | grep ' json/__init__\.pyc$' >/dev/null; then
+    if adb -s "$SERIAL" logcat -d -s KodiPlugin:I 2>/dev/null | grep 'stdlib loaded from bytecode' >/dev/null; then
+      echo "PASS Python runs the precompiled standard library" | tee -a "$report"
+    else
+      echo "FAIL the APK holds bytecode, but the add-on process did not load it" | tee -a "$report"; bad=1
+    fi
+  else
+    echo "NOTE built without Python 3.12 (KODI_PYTHON312): the standard library is not precompiled" | tee -a "$report"
+  fi
   stop
 done
 echo "Reports: $OUT"

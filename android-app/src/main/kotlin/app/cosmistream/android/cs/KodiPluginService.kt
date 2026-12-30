@@ -148,6 +148,7 @@ open class KodiPluginService : Service() {
                         host.unlisten(port)
                     }
                     "results", "changes", "done" -> forward(host, frame)
+                    "info" -> Log.i(TAG, String(frame.payload).take(200))
                 }
             }
         } catch (e: Exception) {

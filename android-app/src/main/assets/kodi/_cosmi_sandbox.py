@@ -761,6 +761,9 @@ def main():
     broker = Broker(int(os.environ["KPY_CTL_FD"]))
     log = sys.stdout = sys.stderr = _Log()
     try:
+        # For the app's log: whether the build shipped the standard library precompiled, and Python loaded it so.
+        form = "bytecode" if str(getattr(json, "__file__", "")).endswith(".pyc") else "source"
+        broker.send({"op": "info"}, ("stdlib loaded from " + form).encode())
         with os.fdopen(int(os.environ["KPY_BUNDLE_FD"]), "rb") as f:
             bundle = zipfile.ZipFile(io.BytesIO(f.read()))
         meta = json.loads(bundle.read("meta.json"))
