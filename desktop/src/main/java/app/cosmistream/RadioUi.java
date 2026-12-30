@@ -557,7 +557,8 @@ final class RadioUi {
     Color b = Color.getHSBColor(((hash >>> 16) & 0xFF) / 255f, 0.40f, 0.16f);
     g.setPaint(new java.awt.GradientPaint(x, y, a, x + w, y + h, b));
     g.fillRect(x, y, w, h);
-    BufferedImage img = s.logo() == null ? null : Artwork.get(s.logo());
+    BufferedImage img = s.logo() == null ? null
+        : Artwork.get(s.logo(), (int) Math.ceil(2 * Math.max(w, h) * g2.getTransform().getScaleX()));
     if (img != null) {
       g.setColor(new Color(255, 255, 255, 235));
       g.fillRect(x, y, w, h);

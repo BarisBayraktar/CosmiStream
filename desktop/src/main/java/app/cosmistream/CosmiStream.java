@@ -419,6 +419,20 @@ public final class CosmiStream {
     if (args.length > 0 && forwardArgsToRunningInstance(args)) {
       return;
     }
+    // One instance per data folder: two would overwrite each other's settings, Library and queues.
+    if (!claimInstance()) {
+      // The first one may still be starting (no socket yet) or be closing.
+      long until = System.currentTimeMillis() + 15_000;
+      do {
+        if (forwardArgsToRunningInstance(args)) return;
+        try { Thread.sleep(250); } catch (InterruptedException e) { return; }
+        if (claimInstance()) break;
+      } while (System.currentTimeMillis() < until);
+      if (System.currentTimeMillis() >= until) {
+        System.err.println("CosmiStream is already running and didn't answer.");
+        return;
+      }
+    }
     launchArgs = List.of(args);
     // The config dir holds add-on URLs with API keys, tokens and backups: owner-only (0700).
     try {
@@ -479,6 +493,38 @@ public final class CosmiStream {
   }
 
   private static volatile CosmiStream instance;
+
+  /** Held for as long as the app runs; the system releases it when the process ends, crashed or not. */
+  private static java.nio.channels.FileLock instanceLock;
+  private static java.nio.channels.ServerSocketChannel ipcServer;
+
+  /** False when another running CosmiStream owns the data folder. */
+  private static boolean claimInstance() {
+    try {
+      SecureFiles.ownerOnlyDir(CONFIG_DIR);
+      java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(CONFIG_DIR.resolve("instance.lock"),
+          java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+      instanceLock = ch.tryLock();
+      if (instanceLock == null) ch.close();
+      return instanceLock != null;
+    } catch (IOException | RuntimeException ex) {
+      System.err.println("Could not lock the data folder: " + ex.getMessage());
+      return true; // a file system without locks must not keep the app from starting
+    }
+  }
+
+  /** Before a relaunch: the new process starts while this one is still exiting. */
+  private static void releaseInstance() {
+    try {
+      if (ipcServer != null) {
+        ipcServer.close();
+        ipcServer = null;
+        Files.deleteIfExists(CONFIG_DIR.resolve("ipc.sock"));
+      }
+      if (instanceLock != null) instanceLock.acquiredBy().close();
+    } catch (IOException ignored) {}
+    instanceLock = null;
+  }
 
   /**
    * macOS hands stremio:// links (and files opened from Finder) to the running app as Apple events, not as
@@ -669,6 +715,23 @@ public final class CosmiStream {
     return new ImageIcon(dst);
   }
 
+  private static final java.util.regex.Pattern BAD_ESCAPE =
+      java.util.regex.Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\u(?![0-9a-fA-F]{4})");
+
+  /** Properties.load, but a broken \\u escape (a hand edit, a cut-off write) doesn't stop the app from starting. */
+  static void loadLenient(Properties p, byte[] file) throws IOException {
+    Properties read = new Properties();
+    try {
+      read.load(new java.io.ByteArrayInputStream(file));
+    } catch (IllegalArgumentException ex) {
+      System.err.println("Settings file has a broken escape; reading the rest: " + ex.getMessage());
+      read.clear();
+      String text = new String(file, StandardCharsets.ISO_8859_1); // what Properties.load(InputStream) reads
+      read.load(new java.io.StringReader(BAD_ESCAPE.matcher(text).replaceAll("$1u")));
+    }
+    p.putAll(read);
+  }
+
   private static Properties loadPrefs() {
     Properties p = new Properties();
     p.setProperty("skip.intro", "PROMPT");
@@ -691,8 +754,8 @@ public final class CosmiStream {
     p.setProperty("meta.mdblistRatings", "true");
     p.setProperty("meta.episodeRatings", "true");
     if (Files.exists(PLAYBACK_PREFS_FILE)) {
-      try (InputStream in = Files.newInputStream(PLAYBACK_PREFS_FILE)) {
-        p.load(in);
+      try {
+        loadLenient(p, Files.readAllBytes(PLAYBACK_PREFS_FILE));
         SecretStore.openSettings(p);
       } catch (IOException ex) {
         System.err.println("Failed to load preferences: " + ex.getMessage());
@@ -764,6 +827,8 @@ public final class CosmiStream {
 
   /** The profile whose Library / watch history is in {@link #libraryIds} / {@link #watchedIds}. */
   private String dataProfile;
+  /** A file that exists but couldn't be read: not saved over, and not synced as if it were empty. */
+  private boolean libraryUnreadable, watchedUnreadable;
 
   /**
    * Each profile has its own Library and watch history. The first run of this version copies the old shared
@@ -782,9 +847,13 @@ public final class CosmiStream {
       savePrefs();
     }
     libraryIds.clear();
-    libraryIds.addAll(readIds(libraryFileFor(profile), false));
+    Set<String> read = readIds(libraryFileFor(profile), false);
+    libraryUnreadable = read == null;
+    if (read != null) libraryIds.addAll(read);
     watchedIds.clear();
-    watchedIds.addAll(readIds(watchedFileFor(profile), true));
+    read = readIds(watchedFileFor(profile), true);
+    watchedUnreadable = read == null;
+    if (read != null) watchedIds.addAll(read);
     // Trakt / trackers are per profile too: a new profile doesn't sync someone else's account into its Library.
     // The sign-ins that existed before stay with the original (first) profile.
     List<String> all = profiles();
@@ -803,7 +872,10 @@ public final class CosmiStream {
         if (s.isEmpty() || (watched && !s.matches("tt\\d+(:\\d+:\\d+)?"))) continue;
         ids.add(s);
       }
-    } catch (IOException ignored) {}
+    } catch (IOException ex) {
+      System.err.println("Could not read " + file.getFileName() + ": " + ex.getMessage());
+      return null; // not the same as empty
+    }
     return ids;
   }
 
@@ -841,7 +913,7 @@ public final class CosmiStream {
   }
 
   private void saveWatched() {
-    if (dataProfile == null) return; // nothing loaded for a profile yet
+    if (dataProfile == null || watchedUnreadable) return; // nothing loaded for a profile yet
     try {
       Files.createDirectories(CONFIG_DIR);
       SecureFiles.writeLines(watchedFileFor(dataProfile), watchedIds, StandardCharsets.UTF_8);
@@ -851,7 +923,7 @@ public final class CosmiStream {
   }
 
   private void saveLibrary() {
-    if (dataProfile == null) return;
+    if (dataProfile == null || libraryUnreadable) return;
     try {
       Files.createDirectories(CONFIG_DIR);
       SecureFiles.writeLines(libraryFileFor(dataProfile), libraryIds, StandardCharsets.UTF_8);
@@ -968,7 +1040,7 @@ public final class CosmiStream {
       text.setEditable(false);
       text.setOpaque(false);
       text.setBorder(null);
-      JOptionPane.showMessageDialog(frame, text, "Plugins are not sandboxed", JOptionPane.WARNING_MESSAGE);
+      JOptionPane.showMessageDialog(frame, text, I18n.t("Plugin sandbox"), JOptionPane.WARNING_MESSAGE);
     }));
     KodiRuntime.dependencyConsent = this::confirmKodiDependencies;
     Thread folderProbe = new Thread(() -> defaultDownloadFolder = Downloads.defaultFolder(), "cosmistream-xdg-videos");
@@ -3493,6 +3565,12 @@ public final class CosmiStream {
       openLocalPaths(List.of(p), true);
       return true;
     }
+    if (l.startsWith("cloudstreamrepo://")) {
+      if (Libre.ENABLED) showError(Libre.unavailable("CloudStream plugins"));
+      // Links also come from browsers: the dialog shows the real address, and nothing is fetched before "Add".
+      else openAddCloudStreamRepoModal(CloudStreamRepos.normalizeRepoUrl(link));
+      return true;
+    }
     if (l.startsWith("magnet:?")) {
       java.util.regex.Matcher m = BTIH_P.matcher(link);
       if (!m.find()) {
@@ -3549,7 +3627,7 @@ public final class CosmiStream {
       }
       return true;
     }
-    if (l.startsWith("cloudstreamrepo://") || l.endsWith("/repo.json") || l.endsWith("/plugins.json")) {
+    if (l.endsWith("/repo.json") || l.endsWith("/plugins.json")) {
       openAddCloudStreamRepoModal(link);
       return true;
     }
@@ -3943,6 +4021,11 @@ public final class CosmiStream {
       String error = err;
       SwingUtilities.invokeLater(() -> {
         trackersSyncing = false;
+        if (result != null && !trackers.isCurrent(result.profile())) {
+          if (done != null) done.accept(null);
+          trackersSync(null);
+          return;
+        }
         if (result != null) {
           seedHistoryCards(result.history());
           boolean watchedChanged = false;
@@ -3979,7 +4062,8 @@ public final class CosmiStream {
       String t = traktTypeOf(id);
       if (t != null) types.put(id, t);
     }
-    boolean syncWatchlist = traktOn("watchlist");
+    // An unreadable Library would look empty and empty the Trakt watchlist with it.
+    boolean syncWatchlist = traktOn("watchlist") && !libraryUnreadable;
     Trakt.IO.execute(() -> {
       Trakt.SyncResult r = null;
       String err = null;
@@ -3992,6 +4076,12 @@ public final class CosmiStream {
       String error = err;
       SwingUtilities.invokeLater(() -> {
         traktSyncing = false;
+        // The profile or account changed while this ran: sync the current one instead.
+        if (result != null && !trakt.isCurrent(result.profile())) {
+          if (done != null) done.accept(null);
+          traktSync(null);
+          return;
+        }
         boolean watchedChanged = false;
         boolean detailsMarksChanged = false;
         if (result != null) {
@@ -4113,12 +4203,15 @@ public final class CosmiStream {
       }
       @Override public void scrobble(String action, PlayerOverlay.Media media, double progress) {
         if (traktOn("scrobble")) {
+          Object owner = trakt.profile();
           Trakt.IO.execute(() -> {
             boolean recorded = trakt.scrobble(action, media, progress);
             if (recorded && media.imdbId() != null) {
               String key = media.isEpisode() && media.season() != null && media.episode() != null
                   ? media.imdbId() + ":" + media.season() + ":" + media.episode() : media.isEpisode() ? null : media.imdbId();
-              if (key != null) SwingUtilities.invokeLater(() -> setWatched(key, true, false));
+              if (key != null) SwingUtilities.invokeLater(() -> {
+                if (trakt.isCurrent(owner)) setWatched(key, true, false);
+              });
             }
           });
         }
@@ -9922,6 +10015,7 @@ public final class CosmiStream {
     String url = source.url();
     List<String> cmd = new ArrayList<>();
     Path ipcSocket = null;
+    Path headers = null;
     switch (which) {
       case "VLC" -> {
         cmd.add("vlc");
@@ -9958,10 +10052,9 @@ public final class CosmiStream {
         for (Map.Entry<String, String> o : PlayerOverlay.subtitleStyle(prefs).entrySet()) cmd.add("--" + o.getKey() + "=" + o.getValue());
         String slang = PlayerOverlay.subtitleLanguageCodes(prefs);
         if (!slang.isEmpty()) cmd.add("--slang=" + slang);
-        for (String k : List.of("http-header-fields", "user-agent", "referrer")) {
-          String v = source.props().get(k);
-          if (v != null && !v.isBlank()) cmd.add("--" + k + "=" + v);
-        }
+        // Cookies and tokens: every local user can read a command line, so these go in an owner-only file.
+        headers = externalHeaderFile(source.props());
+        if (headers != null) cmd.add("--include=" + headers);
         cmd.add(url);
       }
     }
@@ -9975,6 +10068,7 @@ public final class CosmiStream {
       proc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     } catch (IOException ex) {
       if (torrent != null) torrent.close();
+      if (headers != null) headers.toFile().delete();
       showError("Couldn't start the external player \u201C" + program + "\u201D:\n" + ex.getMessage()
           + "\n\nInstall it, or pick another player in Settings \u2192 Player.");
       return;
@@ -9982,6 +10076,7 @@ public final class CosmiStream {
     toast("Playing \u201C" + title + "\u201D in " + ("Custom command".equals(which) ? program : which), null, null);
     if (ctx != null) ctx.onLoaded(source);
     Path sock = ipcSocket;
+    Path headerFile = headers;
     double[] last = {Double.NaN, Double.NaN}; // position, duration (from IPC)
     if (sock != null) {
       Thread poll = new Thread(() -> {
@@ -9996,7 +10091,7 @@ public final class CosmiStream {
       poll.setDaemon(true);
       poll.start();
     }
-    if (torrent != null || ctx != null) {
+    if (torrent != null || ctx != null || headerFile != null) {
       Thread t = new Thread(() -> {
         try {
           proc.waitFor();
@@ -10004,6 +10099,7 @@ public final class CosmiStream {
           Thread.currentThread().interrupt();
         } finally {
           if (torrent != null) torrent.close();
+          if (headerFile != null) headerFile.toFile().delete();
           if (sock != null) {
             try { Files.deleteIfExists(sock); } catch (IOException ignored) {}
           }
@@ -10025,14 +10121,44 @@ public final class CosmiStream {
   private static Path externalIpcSocket() {
     if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return null;
     try {
-      String flatpak = System.getenv("FLATPAK_ID");
-      String runtime = System.getenv("XDG_RUNTIME_DIR");
-      Path dir = flatpak != null && runtime != null ? Paths.get(runtime, "app", flatpak)
-          : runtime != null ? Paths.get(runtime, "cosmistream") : CONFIG_DIR.resolve("run");
-      Files.createDirectories(dir);
-      SecureFiles.ownerOnlyDir(dir);
-      return dir.resolve("ext-" + Long.toHexString(System.nanoTime()) + ".sock");
+      return externalRunDir().resolve("ext-" + Long.toHexString(System.nanoTime()) + ".sock");
     } catch (IOException | RuntimeException ex) {
+      return null;
+    }
+  }
+
+  /** An owner-only folder for what an external player reads or serves; inside the Flatpak the host can reach it. */
+  private static Path externalRunDir() throws IOException {
+    String flatpak = System.getenv("FLATPAK_ID");
+    String runtime = System.getenv("XDG_RUNTIME_DIR");
+    Path dir = flatpak != null && runtime != null ? Paths.get(runtime, "app", flatpak)
+        : runtime != null ? Paths.get(runtime, "cosmistream") : CONFIG_DIR.resolve("run");
+    Files.createDirectories(dir);
+    SecureFiles.ownerOnlyDir(dir);
+    return dir;
+  }
+
+  /**
+   * An mpv config file (0600) with the stream's HTTP headers, for {@code --include}; null when there are none or it
+   * couldn't be written. The caller deletes it when the player exits.
+   */
+  static Path externalHeaderFile(Map<String, String> props) {
+    StringBuilder conf = new StringBuilder();
+    for (String k : List.of("http-header-fields", "user-agent", "referrer")) {
+      String v = props.get(k);
+      // %n%value: mpv takes the next n bytes as they are, so quotes, '#' and line breaks can't end the value.
+      if (v != null && !v.isBlank()) {
+        conf.append(k).append("=%").append(v.getBytes(StandardCharsets.UTF_8).length).append('%').append(v).append('\n');
+      }
+    }
+    if (conf.length() == 0) return null;
+    try {
+      Path f = externalRunDir().resolve("ext-" + Long.toHexString(System.nanoTime()) + ".conf");
+      SecureFiles.writeString(f, conf.toString());
+      f.toFile().deleteOnExit();
+      return f;
+    } catch (IOException | RuntimeException ex) {
+      System.err.println("Could not pass the stream's headers to the player: " + ex.getMessage());
       return null;
     }
   }
@@ -10149,6 +10275,7 @@ public final class CosmiStream {
     self[0] = new PlayerOverlay(frame, prefs, title, subtitle, source, torrent, ctx, () -> {
       if (activePlayer != self[0]) return; // a newer playback already replaced this one
       activePlayer = null;
+      SwingUtilities.invokeLater(this::openPendingLaunchFiles); // a link that arrived during playback
       if (back != null) {
         frame.setContentPane(back);
         frame.revalidate();
@@ -12180,11 +12307,10 @@ public final class CosmiStream {
           if (!qMatch || !tMatch) continue;
           List<JComponent> controls = new ArrayList<>();
           Theme.ToggleSwitch toggle = new Theme.ToggleSwitch(kz.enabled(), v -> {
-            List<KodiZipAddons.KodiZipAddon> updated = new ArrayList<>();
-            for (KodiZipAddons.KodiZipAddon item : KodiZipAddons.loadInstalled(CONFIG_DIR)) {
-              updated.add(item.id().equalsIgnoreCase(kz.id()) ? item.withEnabled(v) : item);
-            }
-            try { KodiZipAddons.saveInstalled(CONFIG_DIR, updated); } catch (IOException ignored) {}
+            try {
+              KodiZipAddons.update(CONFIG_DIR, all -> all.stream()
+                  .map(i -> i.id().equalsIgnoreCase(kz.id()) ? i.withEnabled(v) : i).toList());
+            } catch (IOException ignored) {}
             if (kz.isRepository()) loadMarketplace(true);
           });
           toggle.setToolTipText("Enable / disable");
@@ -12841,9 +12967,11 @@ public final class CosmiStream {
   private void startTvServer(boolean showErrors) {
     if (tvServer != null) return;
     String pin = prefs.getProperty(TvServer.PREF_PIN, "");
-    if (!pin.matches("\\d{6}")) {
+    // Apps before 0.7.3 sent the PIN in clear text, so a PIN from then is replaced once. Paired TVs don't need it.
+    if (!pin.matches("\\d{6}") || !"true".equals(prefs.getProperty("tvserver.pinSealed"))) {
       pin = TvServer.newPin();
       prefs.setProperty(TvServer.PREF_PIN, pin);
+      prefs.setProperty("tvserver.pinSealed", "true");
       savePrefs();
     }
     try {
@@ -14347,6 +14475,8 @@ public final class CosmiStream {
     body.add(urlField, BorderLayout.CENTER);
     body.add(footer, BorderLayout.SOUTH);
     dlg.setContentPane(body);
+    // Run once the dialog is up (focus moves the caret to the end): a long address must show its host.
+    SwingUtilities.invokeLater(() -> urlField.setCaretPosition(0));
     dlg.setVisible(true);
   }
 
@@ -14669,8 +14799,14 @@ public final class CosmiStream {
         openBtn.addActionListener(ev -> {
           boolean fromAddons = marketInAddons(); // where Back returns to
           kodiBrowser.open(target, "", () -> {
-            if (fromAddons) navigateTo("Add-ons");
-            else openSettingsSection("Marketplace");
+            // Rebuilt: add-ons may have been installed in the browser.
+            if (fromAddons) {
+              putPage(buildAddonsPage(), "Add-ons");
+              navigateTo("Add-ons");
+            } else {
+              rebuildAddonsPageBehindMarket();
+              openSettingsSection("Marketplace");
+            }
           });
         });
         controls.add(openBtn);
@@ -15753,6 +15889,7 @@ public final class CosmiStream {
       if (ok != JOptionPane.YES_OPTION) return;
       Set<String> chosenAddons = chooseAddonsToRestore(BackupManager.listAddons(backup));
       if (chosenAddons == null) return; // cancelled
+      localMedia.flush(); // a queued write must not land on the restored history
       String themeId = BackupManager.restoreBackup(CONFIG_DIR, backup, chosenAddons);
       reloadAfterRestore(themeId);
       showThemedInfo("Backup Restored", "Your profiles, library, themes and settings have been restored.");
@@ -15866,6 +16003,11 @@ public final class CosmiStream {
     Theme.loadCustomThemes(THEMES_DIR);
     prefs.clear();
     prefs.putAll(loadPrefs());
+    // Everything held in memory is read again, so none of it is written back over the restored files.
+    localMedia.reload();
+    webSources.clear();
+    webSources.addAll(loadWebSources());
+    liveTv.reload();
     dataProfile = null; // re-read this profile's Library / watch history (and split a pre-split backup)
     prefs.remove("profiles.dataSplit");
     ensureProfileData();
@@ -17198,9 +17340,12 @@ public final class CosmiStream {
                 Theme.PillButton.Style.PRIMARY_GOLD).compact().withIcon(Theme.Icon.PLAY);
             relaunchBtn.addActionListener(ev -> {
               try {
+                releaseInstance();
                 AutoUpdateClient.relaunch(mode, target);
                 System.exit(0);
               } catch (IOException ex) {
+                claimInstance();
+                startIpcServer();
                 detailLbl.setText("Please restart CosmiStream manually (" + ex.getMessage() + ").");
               }
             });
@@ -18407,9 +18552,18 @@ public final class CosmiStream {
     if (!Files.exists(sock)) return false;
     try (java.nio.channels.SocketChannel ch = java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) {
       ch.connect(java.net.UnixDomainSocketAddress.of(sock));
+      // A frozen first instance must not leave this one hanging invisibly: closing the channel ends the read.
+      Thread giveUp = new Thread(() -> {
+        try {
+          Thread.sleep(5_000);
+          ch.close();
+        } catch (InterruptedException | IOException ignored) {}
+      }, "cosmistream-ipc-timeout");
+      giveUp.setDaemon(true);
+      giveUp.start();
       StringBuilder payload = new StringBuilder();
       for (String a : args) {
-        if (a != null && !a.isBlank()) payload.append(a.replace('\n', ' ').replace('\r', ' ')).append('\n');
+        if (a != null && !a.isBlank()) payload.append(absoluteArg(a).replace('\n', ' ').replace('\r', ' ')).append('\n');
       }
       payload.append('\n');
       java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(payload.toString().getBytes(StandardCharsets.UTF_8));
@@ -18423,6 +18577,16 @@ public final class CosmiStream {
     }
   }
 
+  /** A relative file path made absolute: the running instance has another working folder. */
+  private static String absoluteArg(String a) {
+    try {
+      Path p = Paths.get(a);
+      return !p.isAbsolute() && Files.exists(p) ? p.toAbsolutePath().toString() : a;
+    } catch (java.nio.file.InvalidPathException ex) {
+      return a; // a link
+    }
+  }
+
   /** Listens on a per-user Unix socket so stremio:// links & "Open with" reuse the open window. */
   private void startIpcServer() {
     Path sock = CONFIG_DIR.resolve("ipc.sock");
@@ -18432,10 +18596,12 @@ public final class CosmiStream {
         Files.deleteIfExists(sock);
         java.nio.channels.ServerSocketChannel srv = java.nio.channels.ServerSocketChannel.open(java.net.StandardProtocolFamily.UNIX);
         srv.bind(java.net.UnixDomainSocketAddress.of(sock));
+        ipcServer = srv;
         try {
           Files.setPosixFilePermissions(sock, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
         } catch (UnsupportedOperationException | IOException ignored) {}
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+          if (!srv.isOpen()) return; // already handed over to a relaunched app, whose socket this must not delete
           try { srv.close(); } catch (IOException ignored) {}
           try { Files.deleteIfExists(sock); } catch (IOException ignored) {}
         }, "cosmistream-ipc-cleanup"));
@@ -18454,7 +18620,7 @@ public final class CosmiStream {
               if (!line.isBlank()) incoming.add(line.trim());
             }
             client.write(java.nio.ByteBuffer.wrap("OK\n".getBytes(StandardCharsets.UTF_8)));
-            if (!incoming.isEmpty()) {
+            { // a start without arguments only brings the window forward
               SwingUtilities.invokeLater(() -> {
                 if ((frame.getExtendedState() & Frame.ICONIFIED) != 0) {
                   frame.setExtendedState(frame.getExtendedState() & ~Frame.ICONIFIED);
@@ -18513,7 +18679,8 @@ public final class CosmiStream {
         continue;
       }
       String l = a.toLowerCase(Locale.ROOT);
-      if (l.startsWith("magnet:?") || l.startsWith("http://") || l.startsWith("https://") || l.startsWith("stremio://")) {
+      if (l.startsWith("magnet:?") || l.startsWith("http://") || l.startsWith("https://") || l.startsWith("stremio://")
+          || l.startsWith("cloudstreamrepo://")) {
         links.add(a);
       } else if (LocalMedia.looksLikeLocal(a)) {
         Path p = LocalMedia.toPath(a);
@@ -18546,8 +18713,10 @@ public final class CosmiStream {
 
   /** Plays the command-line files once the main shell (not the profile gate) is showing. */
   private void openPendingLaunchFiles() {
-    if (pageMap.isEmpty() || activePlayer != null) return;
-    if (pendingLink != null) {
+    if (pageMap.isEmpty()) return;
+    // Files and magnets take over from what is playing, like a dropped file. A link that opens a page would do so
+    // unseen behind the player, so it waits for playback to end.
+    if (pendingLink != null && (activePlayer == null || pendingLink.regionMatches(true, 0, "magnet:", 0, 7))) {
       String link = pendingLink;
       pendingLink = null;
       if (!openPastedLink(link)) applySearch(link);

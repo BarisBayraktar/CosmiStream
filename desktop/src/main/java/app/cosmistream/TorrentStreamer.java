@@ -690,6 +690,7 @@ final class TorrentStreamer {
     }
     checkCancelled(cancelled);
     Files.createDirectories(saveDir);
+    requireSpace(saveDir, fs, idx);
 
     Priority[] prios = Priority.array(Priority.IGNORE, ti.numFiles());
     prios[idx] = Priority.DEFAULT;
@@ -765,7 +766,9 @@ final class TorrentStreamer {
     if (cachedInfo != null) {
       // Seen before: add with the remembered metadata, so peers can be asked for data right away.
       Priority[] start = Priority.array(Priority.IGNORE, cachedInfo.numFiles());
-      start[chooseFile(cachedInfo.files(), fileIdx)] = Priority.DEFAULT;
+      int first = chooseFile(cachedInfo.files(), fileIdx);
+      requireSpace(saveDir, cachedInfo.files(), first);
+      start[first] = Priority.DEFAULT;
       sm.download(cachedInfo, saveDir.toFile(), null, start, null, TorrentFlags.SEQUENTIAL_DOWNLOAD);
     } else {
       sm.download(magnet, saveDir.toFile(), TorrentFlags.SEQUENTIAL_DOWNLOAD);
@@ -800,6 +803,7 @@ final class TorrentStreamer {
       if (cachedInfo == null) saveMetadata(hash, ti); // next time: no metadata fetch
       FileStorage fs = ti.files();
       int idx = chooseFile(fs, fileIdx);
+      requireSpace(saveDir, fs, idx);
       Priority[] prios = Priority.array(Priority.IGNORE, ti.numFiles());
       prios[idx] = Priority.DEFAULT;
       th.prioritizeFiles(prios);
@@ -825,6 +829,23 @@ final class TorrentStreamer {
       }
       throw ex;
     }
+  }
+
+  private static final long DISK_RESERVE = 64L * 1024 * 1024;
+
+  /** Refuses a file the disk can't hold, instead of failing part way through playback. */
+  private static void requireSpace(Path saveDir, FileStorage fs, int idx) throws IOException {
+    long size = fs.fileSize(idx), have = 0, free;
+    try {
+      Path file = saveDir.resolve(fs.filePath(idx));
+      if (Files.isRegularFile(file)) have = Math.min(size, Files.size(file));
+      free = Files.getFileStore(saveDir).getUsableSpace();
+      if (free + have >= size + DISK_RESERVE) return;
+    } catch (IOException | RuntimeException ex) {
+      return; // the free space is unknown: don't block playback on that
+    }
+    throw new IOException("Not enough disk space: needs " + Downloads.size(size) + ", " + Downloads.size(free)
+        + " free in " + saveDir);
   }
 
   private static void checkCancelled(BooleanSupplier cancelled) throws IOException {

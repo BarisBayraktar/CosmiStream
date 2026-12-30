@@ -143,6 +143,23 @@ final class LiveTv {
     this.favFile = configDir.resolve("livetv_favourites.tsv");
     this.customFile = configDir.resolve("livetv_custom.txt");
     this.pluto = new PlutoTv(configDir);
+    readSettings();
+    loadFavourites();
+    loadCustomStreams();
+  }
+
+  /** After a restore: what is held here is replaced by the restored files and settings, so it can't be written back. */
+  void reload() {
+    favourites.clear();
+    customStreams.clear();
+    loadFavourites();
+    loadCustomStreams();
+    readSettings();
+    famelackKind = null;
+    playlist = null;
+  }
+
+  private void readSettings() {
     java.util.Properties p = app.prefs;
     String s = p.getProperty("livetv.source", Src.COUNTRIES.name());
     Src chosen = Src.COUNTRIES;
@@ -152,8 +169,6 @@ final class LiveTv {
     String sys = Locale.getDefault().getCountry();
     countryCode = p.getProperty("livetv.country", sys != null && sys.matches("[A-Z]{2}") ? sys : "US");
     categoryId = p.getProperty("livetv.category", "news");
-    loadFavourites();
-    loadCustomStreams();
   }
 
   private boolean hideUnreliable() { return Boolean.parseBoolean(app.prefs.getProperty("livetv.hideUnreliable", "false")); }
@@ -2025,8 +2040,9 @@ final class LiveTv {
     Xtream.Login x = Xtream.parse(url);
     if (x != null) {
       try {
-        return Xtream.liveM3u(x, u -> new String(StremioAddons.fetchBytes(u, "application/json,*/*", Xtream.MAX_JSON_CHARS),
-            StandardCharsets.UTF_8));
+        // A big panel's channel list is slow to generate: a longer deadline than a normal reply's.
+        return Xtream.liveM3u(x, u -> new String(StremioAddons.fetchBytes(u, "application/json,*/*", Xtream.MAX_JSON_CHARS,
+            java.time.Duration.ofSeconds(300)), StandardCharsets.UTF_8));
       } catch (Xtream.LoginFailed e) {
         throw e;
       } catch (IOException e) {
@@ -2038,7 +2054,7 @@ final class LiveTv {
 
   private static String fetch(String url) throws IOException {
     return new String(StremioAddons.fetchBytes(url, "audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain,*/*",
-        MAX_PLAYLIST_BYTES), StandardCharsets.UTF_8);
+        MAX_PLAYLIST_BYTES, java.time.Duration.ofSeconds(120)), StandardCharsets.UTF_8);
   }
 
   private List<Country> countries() throws IOException {

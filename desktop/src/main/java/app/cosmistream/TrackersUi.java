@@ -218,6 +218,7 @@ final class TrackersUi {
         paste
     };
     int r = JOptionPane.showConfirmDialog(app.frame, msg, service + " sign-in", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+    if (r != JOptionPane.OK_OPTION && "AniList".equals(service)) app.anime.cancelAnilistSignIn();
     String link = paste.getText().trim();
     if (r == JOptionPane.OK_OPTION && AnimeTracking.isCallback(link)) app.finishAnimeSignIn(link);
   }

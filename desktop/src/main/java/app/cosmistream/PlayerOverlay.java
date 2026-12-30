@@ -1302,7 +1302,10 @@ final class PlayerOverlay extends JPanel {
     try {
       if (os.contains("win")) {
         // The "Cast" / Connect flyout (same as Win+K).
-        new ProcessBuilder("explorer.exe", "ms-settings-connectabledevices:devicediscovery").start();
+        // By full path: a bare name would also find a planted explorer.exe in the working folder.
+        String root = System.getenv("SystemRoot");
+        String explorer = root == null || root.isBlank() ? "explorer.exe" : root + "\\explorer.exe";
+        new ProcessBuilder(explorer, "ms-settings-connectabledevices:devicediscovery").start();
         return;
       }
       if (os.contains("mac")) {
@@ -2932,7 +2935,8 @@ final class PlayerOverlay extends JPanel {
             });
           }
           @Override public void onNotice(String message) {
-            SwingUtilities.invokeLater(() -> { if (!stopped) osd(message); });
+            // Only our own notices are translated: the others carry chat text and server messages.
+            SwingUtilities.invokeLater(() -> { if (!stopped) osd(noTls(message) ? I18n.display(message) : message); });
           }
           @Override public void onDisconnected(String reason) {
             SwingUtilities.invokeLater(() -> {
@@ -2941,12 +2945,17 @@ final class PlayerOverlay extends JPanel {
               wtBtn.setText("Watch Together");
         if (floating && streamActions.isVisible()) chromeLayer.relayout();
               chromeLayer.relayout();
-              osd("Watch Together disconnected: " + reason);
+              // A refused plain-text connection is its own complete, translated sentence.
+              osd(noTls(reason) ? I18n.display(reason) : "Watch Together disconnected: " + reason);
             });
           }
         });
     watchTogether = client;
     client.connectAsync();
+  }
+
+  private static boolean noTls(String s) {
+    return s.startsWith("Watch Together: ") && s.contains(" doesn't support TLS ");
   }
 
   /** Replaces the video canvas with a "playing in mpv's window" panel (remote-control mode). */
