@@ -5,9 +5,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
@@ -19,9 +22,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,6 +45,9 @@ import java.util.regex.Pattern;
  * treated as untrusted and validated. The worker is started on demand, restarted after a crash, and killed when
  * the app exits. Cloudflare challenges are solved here (the browser must run outside the sandbox) on the worker's
  * request.
+ *
+ * <p>Converted plugin code is made by a second, short-lived sandboxed JVM that loads no plugin, into a folder the
+ * worker can only read: a plugin can't replace another's classes, or leave changed ones behind when uninstalled.
  */
 final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   static final String WORKER_CLASS = "app.cosmistream.CloudStreamWorker";
@@ -67,15 +79,63 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   private volatile long lastCallNs;
 
   private final Object procLock = new Object();
-  private Process proc;
-  private OutputStream stdin;
+  private volatile Worker worker;
   private boolean startedWithSni;
-  private final Deque<Long> crashTimes = new ArrayDeque<>();
+  private final Deque<Long> crashTimes = new ArrayDeque<>(); // unexpected exits only
   private final Deque<String> stderrTail = new ArrayDeque<>();
 
   private final AtomicLong ids = new AtomicLong();
   private final Map<Long, Call> calls = new ConcurrentHashMap<>();
   private final Deque<Long> cfSolves = new ArrayDeque<>();
+  // Bounded: the worker chooses how many Cloudflare requests it sends.
+  private final ThreadPoolExecutor cfPool = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+      new ArrayBlockingQueue<>(8), r -> {
+        Thread t = new Thread(r, "cs-worker-cloudflare");
+        t.setDaemon(true);
+        return t;
+      });
+
+  private final Map<Path, Object> conversionLocks = new ConcurrentHashMap<>();
+  private final Semaphore converterSlots = new Semaphore(2);
+  private final Set<Process> converters = ConcurrentHashMap.newKeySet();
+
+  /**
+   * A running worker process. Only its writer thread touches stdin: a worker that stops reading would otherwise
+   * block whoever writes, and with procLock held also the timeout, the idle stop and the app's exit.
+   */
+  private static final class Worker {
+    final Process p;
+    final BlockingQueue<byte[]> out = new LinkedBlockingQueue<>(64);
+    final Thread writer;
+    volatile boolean killed; // on purpose, so not a crash
+    volatile boolean gone;
+
+    Worker(Process p) {
+      this.p = p;
+      writer = new Thread(this::write, "cs-worker-in");
+      writer.setDaemon(true);
+      writer.start();
+    }
+
+    private void write() {
+      try (OutputStream in = p.getOutputStream()) {
+        while (true) {
+          in.write(out.take());
+          in.flush();
+        }
+      } catch (IOException e) {
+        PluginSandbox.kill(p); // the reader then fails the pending calls
+      } catch (InterruptedException ignored) {
+        // the worker was stopped
+      }
+    }
+
+    void kill() {
+      if (p.isAlive()) killed = true;
+      PluginSandbox.kill(p);
+      writer.interrupt();
+    }
+  }
 
   private static final class Call {
     final CompletableFuture<Map<String, Object>> done = new CompletableFuture<>();
@@ -109,13 +169,14 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     Path file = cs3.toAbsolutePath().normalize();
     if (!file.startsWith(pluginsDir)) throw new IOException("Plugin is outside the plugins folder");
     String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+    Path classes = converted(file, sha, log);
     restartIfSettingsChanged();
     Map<String, Object> req = new LinkedHashMap<>();
     req.put("op", "findLinks");
     req.put("cs3", file.toString());
     req.put("sha256", sha);
     req.put("name", pluginName);
-    req.put("cache", this.jvmCacheDir.toString());
+    req.put("cache", classes.toString());
     req.put("titles", new ArrayList<Object>(titles == null ? List.of() : titles));
     req.put("year", year);
     req.put("series", isSeries);
@@ -136,6 +197,97 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     return call(req, null, 120_000);
   }
 
+  // ---------- Conversion ----------
+
+  /** The folder with this plugin file's JVM classes, converting it first if this runtime hasn't yet. */
+  private Path converted(Path cs3, String sha, Consumer<String> log) throws Exception {
+    String base = cs3.getFileName().toString().replaceFirst("\\.cs3$", "").replaceAll("[^A-Za-z0-9._-]", "_");
+    // Named after the runtime and bridge jars too, so an update converts again.
+    StringBuilder jars = new StringBuilder();
+    for (Path p : classpath) jars.append(p.getFileName()).append('\n');
+    String runtime = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+        .digest(jars.toString().getBytes(StandardCharsets.UTF_8))).substring(0, 12);
+    Path dir = jvmCacheDir.resolve(base + "-" + sha.substring(0, 16) + "-" + runtime);
+    Path done = dir.resolve(".done"); // written by the app, after the converter succeeded
+    synchronized (conversionLocks.computeIfAbsent(dir, d -> new Object())) {
+      if (Files.isRegularFile(done, LinkOption.NOFOLLOW_LINKS)) return dir;
+      if (log != null) log.accept("Converting " + base + " for desktop");
+      Files.createDirectories(jvmCacheDir);
+      deleteFolder(dir); // left by a conversion that was interrupted
+      converterSlots.acquire();
+      boolean converted = false;
+      try {
+        runConverter(cs3, sha, dir);
+        try (var list = Files.list(dir)) { // a bridge jar without the converter exits 0 too
+          if (list.noneMatch(p -> p.toString().endsWith(".jar"))) throw new IOException("worker failed");
+        }
+        converted = true;
+      } finally {
+        converterSlots.release();
+        if (!converted) deleteFolder(dir);
+      }
+      Files.createFile(done);
+      // Drop conversions of older versions of this plugin.
+      Pattern older = Pattern.compile(Pattern.quote(base) + "-[0-9a-f]{16}-[0-9a-f]{12}");
+      try (var list = Files.list(jvmCacheDir)) {
+        list.filter(p -> !p.equals(dir) && older.matcher(p.getFileName().toString()).matches())
+            .forEach(SandboxedCloudStreamEngine::deleteFolder);
+      }
+      return dir;
+    }
+  }
+
+  /** Runs dex2jar in its own sandbox, which may write only {@code dir}. */
+  private void runConverter(Path cs3, String sha, Path dir) throws IOException, InterruptedException {
+    Path home = sandboxHome.resolveSibling(sandboxHome.getFileName() + "-convert");
+    PluginSandbox.Spec spec = new PluginSandbox.Spec().ro(runtimeDir).ro(pluginsDir).rw(dir);
+    spec.home = home;
+    Map<String, Object> req = new LinkedHashMap<>();
+    req.put("op", "convert");
+    req.put("cs3", cs3.toString());
+    req.put("sha256", sha);
+    req.put("cache", dir.toString());
+    Process p = PluginSandbox.builder(spec, workerCommand(home, false))
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    converters.add(p);
+    try {
+      String[] reason = {"worker failed"};
+      Thread err = new Thread(() -> {
+        try (InputStream in = new BufferedInputStream(p.getErrorStream())) {
+          String line;
+          while ((line = readLine(in)) != null) {
+            if (line.startsWith("cs-convert: ")) reason[0] = line.substring(12);
+          }
+        } catch (IOException ignored) {}
+      }, "cs-converter-err");
+      err.setDaemon(true);
+      err.start();
+      try (OutputStream in = p.getOutputStream()) {
+        in.write((Json.write(req) + "\n").getBytes(StandardCharsets.UTF_8)); // fits the pipe's buffer
+      }
+      if (!p.waitFor(START_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+        throw new IOException("CloudStream plugin did not answer in time");
+      }
+      err.join(1000);
+      if (p.exitValue() != 0) throw new IOException(clean(reason[0], 600));
+    } finally {
+      PluginSandbox.kill(p);
+      converters.remove(p);
+    }
+  }
+
+  /** Removes a conversion folder (files only inside; links are removed, not followed). */
+  private static void deleteFolder(Path dir) {
+    try {
+      if (Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+        try (var list = Files.list(dir)) {
+          for (Path p : list.toList()) Files.deleteIfExists(p);
+        }
+      }
+      Files.deleteIfExists(dir);
+    } catch (IOException ignored) {}
+  }
+
   // ---------- Calls ----------
 
   private Map<String, Object> call(Map<String, Object> req, Consumer<String> log, long timeoutMs) throws IOException {
@@ -146,15 +298,14 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     try {
       byte[] line = (Json.write(req) + "\n").getBytes(StandardCharsets.UTF_8);
       synchronized (procLock) {
-        ensureRunning();
-        c.sentTo = proc;
-        try {
-          stdin.write(line);
-          stdin.flush();
-        } catch (IOException e) {
+        Worker w = ensureRunning();
+        c.sentTo = w.p;
+        if (!w.out.offer(line)) {
           killLocked();
-          throw new IOException("CloudStream plugin worker stopped: " + e.getMessage());
+          throw new IOException("CloudStream plugin did not answer in time");
         }
+        // The reader may have failed the pending calls before this one was marked as sent.
+        if (w.gone) c.done.completeExceptionally(new IOException("CloudStream plugin worker exited"));
       }
       Map<String, Object> res;
       try {
@@ -185,23 +336,23 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
    */
   private void stopIfIdle() {
     synchronized (procLock) {
-      if (proc == null || !calls.isEmpty() || System.nanoTime() - lastCallNs < IDLE_STOP_MS * 1_000_000) return;
+      if (worker == null || !calls.isEmpty() || System.nanoTime() - lastCallNs < IDLE_STOP_MS * 1_000_000) return;
       killLocked();
-      proc = null; // a normal end, not a crash
+      worker = null;
     }
   }
 
   private void restartIfSettingsChanged() {
     synchronized (procLock) {
-      if (proc != null && proc.isAlive() && startedWithSni != SniBypass.enabled() && calls.isEmpty()) killLocked();
+      if (worker != null && worker.p.isAlive() && startedWithSni != SniBypass.enabled() && calls.isEmpty()) killLocked();
     }
   }
 
-  private void ensureRunning() throws IOException {
-    if (proc != null && proc.isAlive()) return;
-    long now = System.currentTimeMillis();
-    if (proc != null) {
-      crashTimes.addLast(now);
+  private Worker ensureRunning() throws IOException {
+    Worker have = worker;
+    if (have != null && !have.killed && !have.gone && have.p.isAlive()) return have;
+    synchronized (crashTimes) {
+      long now = System.currentTimeMillis();
       while (!crashTimes.isEmpty() && now - crashTimes.peekFirst() > 120_000) crashTimes.removeFirst();
       if (crashTimes.size() >= 4) {
         throw new IOException("CloudStream plugin worker keeps crashing: " + tail());
@@ -209,31 +360,17 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     }
     Files.createDirectories(jvmCacheDir);
     Files.createDirectories(pluginsDir);
-    PluginSandbox.Spec spec = new PluginSandbox.Spec().ro(runtimeDir).ro(pluginsDir).rw(jvmCacheDir);
+    PluginSandbox.Spec spec = new PluginSandbox.Spec().ro(runtimeDir).ro(pluginsDir).ro(jvmCacheDir);
     spec.home = sandboxHome;
-    StringBuilder cp = new StringBuilder();
-    for (Path p : classpath) {
-      if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
-      cp.append(p.toAbsolutePath().normalize());
-    }
     boolean sni = SniBypass.enabled();
-    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
-    // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
-    List<String> cmd = new ArrayList<>(List.of(java,
-        "-Xmx1g", "-XX:+UseParallelGC", "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
-        "-XX:-UsePerfData", "-Xshare:auto",
-        "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
-        "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(sandboxHome),
-        "-Dcosmistream.sniBypass=" + sni,
-        "-cp", cp.toString(), WORKER_CLASS));
+    List<String> cmd = workerCommand(sandboxHome, sni);
     ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
     Process p = pb.start();
-    proc = p;
-    stdin = p.getOutputStream();
+    Worker w = new Worker(p);
+    worker = w;
     startedWithSni = sni;
     synchronized (stderrTail) { stderrTail.clear(); }
-    Thread out = new Thread(() -> readReplies(p), "cs-worker-out");
+    Thread out = new Thread(() -> readReplies(w), "cs-worker-out");
     out.setDaemon(true);
     out.start();
     Thread err = new Thread(() -> drainStderr(p), "cs-worker-err");
@@ -241,23 +378,41 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     err.start();
     PluginSandbox.noticeIfUnsandboxed();
     System.err.println("[cloudstream] plugin worker started (sandbox: " + PluginSandbox.status() + ")");
+    return w;
+  }
+
+  private List<String> workerCommand(Path home, boolean sni) {
+    StringBuilder cp = new StringBuilder();
+    for (Path p : classpath) {
+      if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
+      cp.append(p.toAbsolutePath().normalize());
+    }
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
+    // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
+    return List.of(java,
+        "-Xmx1g", "-XX:+UseParallelGC", "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
+        "-XX:-UsePerfData", "-Xshare:auto",
+        "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
+        "-Duser.home=" + home, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(home),
+        "-Dcosmistream.sniBypass=" + sni,
+        "-cp", cp.toString(), WORKER_CLASS);
   }
 
   private void killLocked() {
-    Process p = proc;
-    if (p == null) return;
-    try { stdin.close(); } catch (IOException ignored) {}
-    PluginSandbox.kill(p);
+    Worker w = worker;
+    if (w != null) w.kill();
   }
 
+  /** At exit; takes no lock, so nothing can keep the app from closing. */
   private void shutdown() {
-    synchronized (procLock) {
-      killLocked();
-      proc = null;
-    }
+    Worker w = worker;
+    if (w != null) w.kill();
+    converters.forEach(PluginSandbox::kill);
   }
 
-  private void readReplies(Process p) {
+  private void readReplies(Worker w) {
+    Process p = w.p;
     try (InputStream in = new BufferedInputStream(p.getInputStream())) {
       String line;
       while ((line = readLine(in)) != null) {
@@ -270,7 +425,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
         }
         if (m == null) continue;
         if (m.containsKey("cf")) {
-          handleCloudflare(m);
+          handleCloudflare(w, m);
           continue;
         }
         Long id = Json.num(m, "id");
@@ -286,6 +441,11 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     } catch (IOException ignored) {
       // fall through: the worker is gone
     }
+    if (!w.killed) {
+      synchronized (crashTimes) { crashTimes.addLast(System.currentTimeMillis()); }
+    }
+    w.gone = true;
+    w.kill(); // if it only closed its output
     String why = "CloudStream plugin worker exited" + (tail().isBlank() ? "" : ": " + tail());
     for (Call c : calls.values()) if (c.sentTo == p) c.done.completeExceptionally(new IOException(why));
   }
@@ -315,37 +475,52 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   }
 
   /** The worker hit a Cloudflare challenge: solve it with the real browser here and send the clearance back. */
-  private void handleCloudflare(Map<String, Object> m) {
+  private void handleCloudflare(Worker w, Map<String, Object> m) {
     Long k = Json.num(m, "cf");
     String url = Json.str(m, "url");
     if (k == null) return;
-    Thread t = new Thread(() -> {
-      CloudflareSolver.Clearance c = null;
-      if (url != null && safeUrl(url, false) && !calls.isEmpty() && allowSolve()) c = CloudflareSolver.solve(url);
-      Map<String, Object> reply = new LinkedHashMap<>();
-      reply.put("op", "cf");
-      reply.put("cf", k);
-      if (c != null) {
-        Map<String, Object> cm = new LinkedHashMap<>();
-        cm.put("ua", c.userAgent());
-        cm.put("cookies", new LinkedHashMap<String, Object>(c.cookies()));
-        cm.put("expires", c.expiresAtMs());
-        reply.put("clearance", cm);
-      } else {
-        reply.put("clearance", null);
+    try {
+      cfPool.execute(() -> {
+        boolean open = url != null && !calls.isEmpty() && publicHttps(url) && allowSolve();
+        sendClearance(w, k, open ? CloudflareSolver.solve(url) : null);
+      });
+    } catch (RejectedExecutionException e) {
+      sendClearance(w, k, null);
+    }
+  }
+
+  private static void sendClearance(Worker w, long k, CloudflareSolver.Clearance c) {
+    Map<String, Object> reply = new LinkedHashMap<>();
+    reply.put("op", "cf");
+    reply.put("cf", k);
+    if (c != null) {
+      Map<String, Object> cm = new LinkedHashMap<>();
+      cm.put("ua", c.userAgent());
+      cm.put("cookies", new LinkedHashMap<String, Object>(c.cookies()));
+      cm.put("expires", c.expiresAtMs());
+      reply.put("clearance", cm);
+    } else {
+      reply.put("clearance", null);
+    }
+    w.out.offer((Json.write(reply) + "\n").getBytes(StandardCharsets.UTF_8)); // dropped when it isn't reading
+  }
+
+  /**
+   * The plugin picks the page, and the browser runs outside the sandbox: only https sites on the internet, never
+   * this PC or the home network.
+   */
+  private static boolean publicHttps(String url) {
+    if (!safeUrl(url, false) || !url.regionMatches(true, 0, "https://", 0, 8)) return false;
+    try {
+      URI u = URI.create(url);
+      if (u.getRawUserInfo() != null) return false;
+      for (InetAddress a : InetAddress.getAllByName(u.getHost())) {
+        if (!CastRelay.isPublicAddress(a)) return false;
       }
-      byte[] line = (Json.write(reply) + "\n").getBytes(StandardCharsets.UTF_8);
-      synchronized (procLock) {
-        try {
-          if (proc != null && proc.isAlive()) {
-            stdin.write(line);
-            stdin.flush();
-          }
-        } catch (IOException ignored) {}
-      }
-    }, "cs-worker-cloudflare");
-    t.setDaemon(true);
-    t.start();
+      return true;
+    } catch (UnknownHostException | IllegalArgumentException e) {
+      return false;
+    }
   }
 
   /** Limits how often a plugin can make the app open a browser window. */

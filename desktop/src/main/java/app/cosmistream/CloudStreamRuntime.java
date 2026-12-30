@@ -88,7 +88,7 @@ final class CloudStreamRuntime {
                                                 Consumer<String> log) throws Exception {
     CloudStreamRepos.verifyInstalledPlugin(configDir, plugin); // refuse a .cs3 changed since install
     CloudStreamEngine e = engine(configDir);
-    return e.findLinks(Path.of(plugin.localPath()), plugin.name(), configDir.resolve("cloudstream-jvm"), titles, year,
+    return e.findLinks(Path.of(plugin.localPath()), plugin.name(), configDir.resolve("cloudstream-classes"), titles, year,
         isSeries, season, episode, 75_000, log);
   }
 
@@ -203,8 +203,9 @@ final class CloudStreamRuntime {
         jars.add(extractBridge(dir));
         if (!PluginSandbox.cloudStreamInProcess()) {
           // Default: plugins run in a separate, sandboxed JVM (see PluginSandbox / CloudStreamWorker).
+          dropOldClassCache(configDir.resolve("cloudstream-jvm"));
           SandboxedCloudStreamEngine sandboxed = new SandboxedCloudStreamEngine(jars, dir,
-              CloudStreamRepos.pluginsDir(configDir), configDir.resolve("cloudstream-jvm"),
+              CloudStreamRepos.pluginsDir(configDir), configDir.resolve("cloudstream-classes"),
               configDir.resolve("cloudstream-sandbox-home"));
           status = "Starting CloudStream plugin sandbox\u2026";
           try {
@@ -238,6 +239,24 @@ final class CloudStreamRuntime {
         throw new IOException(unavailable, t);
       }
     }
+  }
+
+  /**
+   * Deletes the converted plugins of earlier versions, which plugin code could rewrite. Only jars lying directly in
+   * that folder, and no link or junction is followed.
+   */
+  private static void dropOldClassCache(Path old) {
+    try {
+      var a = Files.readAttributes(old, java.nio.file.attribute.BasicFileAttributes.class,
+          java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      if (!a.isDirectory() || a.isOther()) return;
+      try (var list = Files.list(old)) {
+        for (Path p : list.toList()) {
+          if (p.getFileName().toString().endsWith(".jar")) Files.deleteIfExists(p);
+        }
+      }
+      Files.delete(old);
+    } catch (IOException ignored) {}
   }
 
   private record Pin(String sha256, String url, String file) {}

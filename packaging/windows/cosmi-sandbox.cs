@@ -61,7 +61,13 @@ static class CosmiSandbox
         IntPtr sid = ContainerSid(name);
         SecurityIdentifier container = new SecurityIdentifier(sid);
         foreach (string p in read) Grant(p, container, FileSystemRights.ReadAndExecute);
-        foreach (string p in write) Grant(p, container, FileSystemRights.Modify);
+        foreach (string p in write)
+        {
+            // A junction the program put in place of its folder would hand it access to the target.
+            if (Directory.Exists(p) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("writable folder is a link: " + p);
+            Grant(p, container, FileSystemRights.Modify);
+        }
         return Start(sid, command, cwd);
     }
 
@@ -144,7 +150,14 @@ static class CosmiSandbox
         IntPtr job = CreateJobObject(IntPtr.Zero, null);
         Check(job != IntPtr.Zero, "CreateJobObject");
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-        limits.BasicLimitInformation.LimitFlags = 0x2000; // KILL_ON_JOB_CLOSE
+        limits.BasicLimitInformation.LimitFlags = 0x2000 | 0x8; // KILL_ON_JOB_CLOSE | ACTIVE_PROCESS
+        limits.BasicLimitInformation.ActiveProcessLimit = 64;
+        // All processes together; far above the plugin worker's 1 GB heap. A 32-bit size can't say 4 GB.
+        if (IntPtr.Size == 8)
+        {
+            limits.BasicLimitInformation.LimitFlags |= 0x200; // JOB_MEMORY
+            limits.JobMemoryLimit = new UIntPtr(4UL << 30);
+        }
         IntPtr limitsPtr = Alloc(limits);
         Check(SetInformationJobObject(job, 9, limitsPtr, Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))), "job limits");
 

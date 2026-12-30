@@ -247,12 +247,24 @@ final class PluginSandbox {
 
   private static void prepare(Spec spec) throws IOException {
     if (spec.home != null) {
-      Files.createDirectories(spec.home);
-      if (Platform.isWindows() || Platform.isMac()) Files.createDirectories(tempDir(spec.home));
+      ownDirectory(spec.home);
+      if (Platform.isWindows() || Platform.isMac()) ownDirectory(tempDir(spec.home));
     }
-    for (Path p : spec.writable) Files.createDirectories(p);
+    for (Path p : spec.writable) ownDirectory(p);
     // Read-only paths that don't exist can't be bound (and there is nothing to read anyway).
     spec.readOnly.removeIf(p -> !Files.exists(p));
+  }
+
+  /**
+   * Creates a folder plugin code may write. It could have swapped its empty folder for a link (or a Windows
+   * junction) to somewhere private, which the next sandbox would then open: the link is removed, not followed.
+   */
+  static void ownDirectory(Path p) throws IOException {
+    if (Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
+      var a = Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (a.isSymbolicLink() || a.isDirectory() && a.isOther()) Files.delete(p);
+    }
+    Files.createDirectories(p);
   }
 
   private static Map<String, String> childEnv(Spec spec) {
@@ -398,7 +410,8 @@ final class PluginSandbox {
     try {
       byte[] d = java.security.MessageDigest.getInstance("SHA-256")
           .digest(String.valueOf(spec.home).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-      return "CosmiStream.Plugin." + java.util.HexFormat.of().formatHex(d, 0, 12);
+      // "2": containers made before may still hold access to other add-ons' folders and the class cache.
+      return "CosmiStream.Plugin2." + java.util.HexFormat.of().formatHex(d, 0, 12);
     } catch (java.security.NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
@@ -433,8 +446,8 @@ final class PluginSandbox {
       }
     }
     for (Path p : spec.readOnly) addReal(read, p);
-    for (Path p : spec.writable) addReal(write, p);
-    if (spec.home != null) addReal(write, spec.home);
+    for (Path p : spec.writable) addWritable(write, p);
+    if (spec.home != null) addWritable(write, spec.home);
     StringBuilder b = new StringBuilder("(version 1)\n(deny default)\n"
         + "(allow process-fork)\n(allow process-exec)\n(allow signal (target self))\n(allow process-info* (target self))\n"
         + "(allow sysctl-read)\n(allow file-read-metadata)\n(allow file-read* (literal \"/\"))\n"
@@ -468,6 +481,21 @@ final class PluginSandbox {
     } catch (IOException e) {
       to.add(p.toAbsolutePath().normalize());
     }
+  }
+
+  /**
+   * Like {@link #addReal}, but without following the folder itself: a link left there by the plugin (even after
+   * {@link #prepare}) must not make its target writable.
+   */
+  private static void addWritable(Set<Path> to, Path p) {
+    Path abs = p.toAbsolutePath().normalize();
+    Path parent = abs.getParent();
+    if (parent != null) {
+      try {
+        abs = parent.toRealPath().resolve(abs.getFileName());
+      } catch (IOException ignored) {}
+    }
+    to.add(abs);
   }
 
   /** A quoted profile string. */
@@ -686,7 +714,9 @@ final class PluginSandbox {
   static void kill(Process p) {
     if (p == null || !p.isAlive()) return;
     List<ProcessHandle> kids = p.descendants().toList();
-    p.destroy();
+    // Through the handle: Process.destroy() also closes the streams, and closing stdin waits for a blocked writer,
+    // which a process ignoring SIGTERM keeps blocked.
+    p.toHandle().destroy();
     try {
       if (!p.waitFor(2, TimeUnit.SECONDS)) {
         kids.forEach(ProcessHandle::destroyForcibly);

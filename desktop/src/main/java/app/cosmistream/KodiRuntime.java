@@ -122,13 +122,21 @@ final class KodiRuntime {
   static synchronized void stopActiveProxy() {
     Process p = activeProxyProcess;
     activeProxyProcess = null;
-    if (p != null && p.isAlive()) p.destroyForcibly();
+    if (p != null && p.isAlive()) killTree(p, Set.of());
   }
 
   private static synchronized void replaceActiveProxy(Process proc) {
     Process prev = activeProxyProcess;
     activeProxyProcess = proc;
-    if (prev != null && prev != proc && prev.isAlive()) prev.destroyForcibly();
+    if (prev != null && prev != proc && prev.isAlive()) killTree(prev, Set.of());
+  }
+
+  /** Kills the add-on and what it started ({@code seen}: children noted while it ran, orphaned once it exits). */
+  private static void killTree(Process p, Set<ProcessHandle> seen) {
+    Set<ProcessHandle> all = new LinkedHashSet<>(seen);
+    if (p.isAlive()) p.descendants().forEach(all::add);
+    all.forEach(ProcessHandle::destroyForcibly);
+    p.destroyForcibly();
   }
 
   static String lastSearchTrace(String addonId) {
@@ -304,15 +312,15 @@ final class KodiRuntime {
       }
 
       // Untrusted add-on code runs in PluginSandbox: it sees its own code, the shim and the module
-      // libraries read-only, and only its own profile/temp dirs (plus those of the modules it imports)
-      // writable. CosmiStream's config (tokens, other add-ons' data) and $HOME stay out of reach.
+      // libraries read-only, and only its own profile/temp dirs (plus the profiles of the script modules it
+      // imports) writable. CosmiStream's config (tokens, other add-ons' data) and $HOME stay out of reach.
       Path rt = runtimeRoot(configDir).toAbsolutePath().normalize();
       Path tempDir = rt.resolve("temp").resolve(addonId);
       Path sandboxHome = rt.resolve("sandbox-home").resolve(addonId);
-      Files.createDirectories(tempDir);
+      PluginSandbox.ownDirectory(tempDir);
       Path outFile = Files.createTempFile(tempDir, "cosmi-kodi-", ".json");
       try {
-        List<String> pyPaths = buildPythonPath(configDir, addonDir);
+        List<String> pyPaths = buildPythonPath(configDir, addonDir, addonId);
         PluginSandbox.Spec spec = new PluginSandbox.Spec();
         spec.home = sandboxHome;
         spec.workDir = addonDir;
@@ -356,49 +364,61 @@ final class KodiRuntime {
         reader.setDaemon(true);
         reader.start();
 
-        boolean keepAliveProxy = false;
-        long deadline = System.currentTimeMillis() + RUN_TIMEOUT_SEC * 1000L;
-        String jsonText = null;
-        while (System.currentTimeMillis() < deadline) {
-          if (!proc.isAlive()) break;
-          // If the plugin flushed a localhost proxy URL (e.g. seyirTURK's http://127.0.0.1:PORT/*.m3u8),
-          // return immediately and keep the Python proxy process alive while mpv streams from it!
-          if (isPlainFile(outFile) && Files.size(outFile) > 2) {
-            String candidate = readResults(outFile);
-            if (candidate.trim().endsWith("}")) {
-              RunResult probeRes = parseRunResult(candidate, "");
-              if (probeRes.resolved() != null && isLocalProxyUrl(probeRes.resolved().url())) {
-                jsonText = candidate;
-                keepAliveProxy = true;
-                break;
+        // Only bubblewrap, Flatpak and Windows' job object end an add-on's children with it.
+        PluginSandbox.Mode mode = PluginSandbox.mode();
+        boolean trackChildren = mode != PluginSandbox.Mode.BWRAP && mode != PluginSandbox.Mode.FLATPAK
+            && mode != PluginSandbox.Mode.APPCONTAINER;
+        Set<ProcessHandle> children = new LinkedHashSet<>();
+        boolean handedOver = false;
+        try {
+          boolean keepAliveProxy = false;
+          long deadline = System.currentTimeMillis() + RUN_TIMEOUT_SEC * 1000L;
+          String jsonText = null;
+          while (System.currentTimeMillis() < deadline) {
+            if (!proc.isAlive()) break;
+            if (trackChildren) proc.descendants().forEach(children::add);
+            // If the plugin flushed a localhost proxy URL (e.g. seyirTURK's http://127.0.0.1:PORT/*.m3u8),
+            // return immediately and keep the Python proxy process alive while mpv streams from it!
+            if (isPlainFile(outFile) && Files.size(outFile) > 2) {
+              String candidate = readResults(outFile);
+              if (candidate.trim().endsWith("}")) {
+                RunResult probeRes = parseRunResult(candidate, "", tempDir);
+                if (probeRes.resolved() != null && isLocalProxyUrl(probeRes.resolved().url())) {
+                  jsonText = candidate;
+                  keepAliveProxy = true;
+                  break;
+                }
               }
             }
+            try { Thread.sleep(100); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
           }
-          try { Thread.sleep(100); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
-        }
-        if (keepAliveProxy && PluginSandbox.mode() == PluginSandbox.Mode.APPCONTAINER) {
-          // Windows lets no other program connect to a container, so the player couldn't open this address.
-          PluginSandbox.kill(proc);
-          return errorResult("This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.", "");
-        }
-        if (keepAliveProxy) {
-          replaceActiveProxy(proc);
-          return parseRunResult(jsonText, logBuf.toString(StandardCharsets.UTF_8).trim());
-        }
-        if (proc.isAlive()) {
-          proc.destroyForcibly();
-          return errorResult("Kodi add-on timed out after " + RUN_TIMEOUT_SEC + "s.", logBuf.toString(StandardCharsets.UTF_8));
-        }
-        try { reader.join(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
-        String log = logBuf.toString(StandardCharsets.UTF_8).trim();
+          if (keepAliveProxy && PluginSandbox.mode() == PluginSandbox.Mode.APPCONTAINER) {
+            // Windows lets no other program connect to a container, so the player couldn't open this address.
+            PluginSandbox.kill(proc);
+            return errorResult("This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.", "");
+          }
+          if (keepAliveProxy) {
+            replaceActiveProxy(proc);
+            handedOver = true;
+            return parseRunResult(jsonText, logBuf.toString(StandardCharsets.UTF_8).trim(), tempDir);
+          }
+          if (proc.isAlive()) {
+            return errorResult("Kodi add-on timed out after " + RUN_TIMEOUT_SEC + "s.", logBuf.toString(StandardCharsets.UTF_8));
+          }
+          try { reader.join(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+          String log = logBuf.toString(StandardCharsets.UTF_8).trim();
 
-        if (!isPlainFile(outFile) || Files.size(outFile) == 0) {
-          String msg = log.isEmpty() ? "Add-on exited without returning any items (exit " + proc.exitValue() + ")."
-              : summarizePythonError(log);
-          return errorResult(msg, log);
+          if (!isPlainFile(outFile) || Files.size(outFile) == 0) {
+            String msg = log.isEmpty() ? "Add-on exited without returning any items (exit " + proc.exitValue() + ")."
+                : summarizePythonError(log);
+            return errorResult(msg, log);
+          }
+          jsonText = readResults(outFile);
+          return parseRunResult(jsonText, log, tempDir);
+        } finally {
+          // Every way out, so results that can't be read don't leave the add-on running.
+          if (!handedOver) killTree(proc, children);
         }
-        jsonText = readResults(outFile);
-        return parseRunResult(jsonText, log);
       } finally {
         try { Files.deleteIfExists(outFile); } catch (IOException ignored) {}
       }
@@ -915,11 +935,9 @@ final class KodiRuntime {
     if ((streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) && !props.containsKey("user-agent")) {
       props.put("user-agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     }
-    // Local proxy .m3u8 playlists need standard network protocols only (never local file:// reads from playlists).
-    if (!streamUrl.startsWith("http://") && !streamUrl.startsWith("https://")
-        && streamUrl.toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
-      props.put("demuxer-lavf-o", "protocol_whitelist=http,https,tcp,tls,crypto,data");
-    }
+    // The add-on chose this, and mpv runs outside its sandbox: web addresses only (its local proxy is one), never
+    // a file, a Windows share or one of mpv's own protocols.
+    if (!isWebUrl(streamUrl)) throw new IllegalArgumentException("unsupported link type");
     if (!extraHeaders.isEmpty()) {
       // EmbeddedMpv splits newline-separated http-header-fields into a JSON array so commas in headers stay intact.
       props.put("http-header-fields", String.join("\n", extraHeaders));
@@ -1216,37 +1234,56 @@ final class KodiRuntime {
     return s.replace("\r", "").replace("\n", "");
   }
 
-  private static List<String> buildPythonPath(Path configDir, Path addonDir) {
+  /**
+   * The add-on and everything it imports, directly or not: breadth first in the order declared, id → installed
+   * folder (null when not installed). Folders in CosmiStream's runtime win over {@code ~/.kodi/addons}.
+   */
+  private static Map<String, Path> dependencyClosure(Path configDir, String addonId) {
+    List<Path> roots = List.of(addonsDir(configDir).toAbsolutePath().normalize(),
+        Path.of(System.getProperty("user.home", "."), ".kodi", "addons").toAbsolutePath().normalize());
+    Map<String, Path> out = new LinkedHashMap<>();
+    ArrayDeque<String> todo = new ArrayDeque<>(List.of(addonId));
+    while (!todo.isEmpty() && out.size() < 256) {
+      String id = todo.removeFirst();
+      if (!KodiZipAddons.isValidAddonId(id) || out.containsKey(id)) continue;
+      out.put(id, null);
+      for (Path root : roots) {
+        Path dir = root.resolve(id).normalize();
+        if (!root.equals(dir.getParent()) || !Files.isRegularFile(dir.resolve("addon.xml"))) continue;
+        out.put(id, dir);
+        try {
+          for (String dep : parseRequires(Files.readString(dir.resolve("addon.xml"), StandardCharsets.UTF_8))) {
+            if (!dep.startsWith("xbmc.") && !dep.equals("kodi.resource")) todo.addLast(dep);
+          }
+        } catch (IOException ignored) {}
+        break;
+      }
+    }
+    return out;
+  }
+
+  /** The shim, the add-on, and the libraries of the modules it declares; no other installed module. */
+  private static List<String> buildPythonPath(Path configDir, Path addonDir, String addonId) {
     LinkedHashSet<String> paths = new LinkedHashSet<>();
     paths.add(shimDir(configDir).toAbsolutePath().toString());
     paths.add(addonDir.toAbsolutePath().toString());
-    addModuleLibsFromDir(addonsDir(configDir), paths);
-    // Also pick up any installed script.module.* libraries from local ~/.kodi/addons if present
-    Path localKodi = Path.of(System.getProperty("user.home", "."), ".kodi", "addons");
-    if (Files.isDirectory(localKodi)) addModuleLibsFromDir(localKodi, paths);
+    for (Path dir : dependencyClosure(configDir, addonId).values()) {
+      if (dir != null) addModuleLibs(dir, paths);
+    }
     return new ArrayList<>(paths);
   }
 
-  private static void addModuleLibsFromDir(Path root, Set<String> out) {
-    if (!Files.isDirectory(root)) return;
-    try (var stream = Files.list(root)) {
-      for (Path dir : stream.toList()) {
-        if (!Files.isDirectory(dir)) continue;
-        Path xmlPath = dir.resolve("addon.xml");
-        if (!Files.isRegularFile(xmlPath)) continue;
-        try {
-          String xml = Files.readString(xmlPath, StandardCharsets.UTF_8);
-          Matcher em = EXT_TAG_RE.matcher(xml);
-          while (em.find()) {
-            Map<String, String> attrs = parseAttrs(em.group(1));
-            if ("xbmc.python.module".equalsIgnoreCase(attrs.get("point"))) {
-              String lib = clean(attrs.get("library"));
-              Path normDir = dir.toAbsolutePath().normalize();
-              Path libPath = (lib.isEmpty() ? normDir.resolve("lib") : normDir.resolve(lib)).normalize();
-              if (libPath.startsWith(normDir) && Files.isDirectory(libPath)) out.add(libPath.toString());
-            }
-          }
-        } catch (IOException ignored) {}
+  private static void addModuleLibs(Path dir, Set<String> out) {
+    try {
+      String xml = Files.readString(dir.resolve("addon.xml"), StandardCharsets.UTF_8);
+      Matcher em = EXT_TAG_RE.matcher(xml);
+      while (em.find()) {
+        Map<String, String> attrs = parseAttrs(em.group(1));
+        if ("xbmc.python.module".equalsIgnoreCase(attrs.get("point"))) {
+          String lib = clean(attrs.get("library"));
+          Path libPath = (lib.isEmpty() ? dir.resolve("lib") : dir.resolve(lib)).normalize();
+          if (libPath.startsWith(dir) && Files.isDirectory(libPath)) out.add(libPath.toString());
+        }
       }
     } catch (IOException ignored) {}
   }
@@ -1289,25 +1326,16 @@ final class KodiRuntime {
   }
 
   /**
-   * Add-on ids whose profile ({@code userdata/addon_data/<id>}) this add-on may write: its own and those of the
-   * add-ons it imports (transitively, e.g. script.module.resolveurl keeps its settings there).
+   * Add-on ids whose profile ({@code userdata/addon_data/<id>}) this add-on may write: its own, and those of the
+   * script modules it imports (script.module.resolveurl keeps its settings there). Never another add-on's just
+   * because addon.xml names it: its settings hold that add-on's logins.
    */
   private static List<String> profileIdsFor(Path configDir, String addonId) {
-    LinkedHashSet<String> ids = new LinkedHashSet<>();
-    ArrayDeque<String> todo = new ArrayDeque<>(List.of(addonId));
-    Path base = addonsDir(configDir).toAbsolutePath().normalize();
-    while (!todo.isEmpty() && ids.size() < 64) {
-      String id = todo.removeFirst();
-      if (!KodiZipAddons.isValidAddonId(id) || !ids.add(id)) continue;
-      Path xml = base.resolve(id).resolve("addon.xml").normalize();
-      if (!xml.startsWith(base) || !Files.isRegularFile(xml)) continue;
-      try {
-        for (String dep : parseRequires(Files.readString(xml, StandardCharsets.UTF_8))) {
-          if (!dep.startsWith("xbmc.") && !dep.equals("kodi.resource")) todo.addLast(dep);
-        }
-      } catch (IOException ignored) {}
+    List<String> ids = new ArrayList<>(List.of(addonId));
+    for (String id : dependencyClosure(configDir, addonId).keySet()) {
+      if (!id.equals(addonId) && id.startsWith("script.module.")) ids.add(id);
     }
-    return new ArrayList<>(ids);
+    return ids;
   }
 
   /** python3 as an absolute path that also exists inside the sandbox (host /usr, or the Flatpak runtime). */
@@ -1355,7 +1383,7 @@ final class KodiRuntime {
     return null;
   }
 
-  private static RunResult parseRunResult(String jsonText, String log) {
+  private static RunResult parseRunResult(String jsonText, String log, Path tempDir) {
     try {
       Map<String, Object> root = Json.obj(Json.parse(jsonText, MAX_XML_BYTES));
       if (root == null) return errorResult("Unexpected plugin response.", log);
@@ -1363,11 +1391,11 @@ final class KodiRuntime {
       List<Object> arr = Json.arr(root.get("items"));
       if (arr != null) {
         for (Object o : arr) {
-          PluginItem pi = parseItem(Json.obj(o));
+          PluginItem pi = parseItem(Json.obj(o), tempDir);
           if (pi != null) items.add(pi);
         }
       }
-      PluginItem resolved = parseItem(Json.obj(root.get("resolved")));
+      PluginItem resolved = parseItem(Json.obj(root.get("resolved")), tempDir);
       String redirect = clean(Json.str(root, "redirect"));
       String inputHeading = clean(Json.str(root, "inputHeading"));
       String inputDefault = clean(Json.str(root, "inputDefault"));
@@ -1385,7 +1413,7 @@ final class KodiRuntime {
     }
   }
 
-  private static PluginItem parseItem(Map<String, Object> m) {
+  private static PluginItem parseItem(Map<String, Object> m, Path tempDir) {
     if (m == null) return null;
     String url = clean(Json.str(m, "url"));
     String label = stripKodiTags(clean(Json.str(m, "label")));
@@ -1393,7 +1421,7 @@ final class KodiRuntime {
     if (label.isEmpty()) label = url;
     List<String> subs = new ArrayList<>();
     List<Object> sa = Json.arr(m.get("subtitles"));
-    if (sa != null) for (Object x : sa) if (x instanceof String s && !s.isBlank()) subs.add(s);
+    if (sa != null) for (Object x : sa) if (x instanceof String s && isSafeSubtitle(s.trim(), tempDir)) subs.add(s);
     return new PluginItem(
         label,
         stripKodiTags(clean(Json.str(m, "label2"))),
@@ -1408,6 +1436,38 @@ final class KodiRuntime {
         subs,
         clean(Json.str(m, "streamHeaders"))
     );
+  }
+
+  private static boolean isWebUrl(String url) {
+    return url.regionMatches(true, 0, "http://", 0, 7) || url.regionMatches(true, 0, "https://", 0, 8);
+  }
+
+  /**
+   * A subtitle the player may open: a web address, or a subtitle file the add-on saved in its own temp folder.
+   * The content is checked too, because mpv goes by it, not the name: an EDL or playlist named .srt would open
+   * other files.
+   */
+  private static boolean isSafeSubtitle(String s, Path tempDir) {
+    if (s.startsWith("//") || isWebUrl(s)) return true; // "//host" gets "https:" in toPlayerSource
+    if (!s.toLowerCase(Locale.ROOT).matches("(?s).+\\.(srt|vtt|ass|ssa)")) return false;
+    try {
+      Path p = Path.of(s);
+      // Compared as text first: resolving a Windows share would already connect to it.
+      if (!p.isAbsolute() || !p.normalize().startsWith(tempDir)) return false;
+      Path real = p.toRealPath();
+      if (!real.startsWith(tempDir.toRealPath()) || !Files.isRegularFile(real)) return false;
+      try (InputStream in = Files.newInputStream(real)) {
+        byte[] head = in.readNBytes(512);
+        boolean utf16 = head.length > 1 && (head[0] == (byte) 0xFF && head[1] == (byte) 0xFE
+            || head[0] == (byte) 0xFE && head[1] == (byte) 0xFF);
+        String t = new String(head, utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8)
+            .replace("\uFEFF", "").stripLeading();
+        return t.startsWith("WEBVTT") || t.startsWith("[Script Info]")
+            || !t.isEmpty() && t.charAt(0) >= '0' && t.charAt(0) <= '9';
+      }
+    } catch (IOException | java.nio.file.InvalidPathException e) {
+      return false;
+    }
   }
 
   private static RunResult errorResult(String msg, String log) {

@@ -112,12 +112,19 @@ public final class CloudStreamBridge implements CloudStreamEngine {
 
   // ---------- Plugin loading ----------
 
-  private Loaded load(Path cs3, Path jvmCacheDir, Consumer<String> log) throws Exception {
-    byte[] archive = Files.readAllBytes(cs3);
-    String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(archive)).substring(0, 16);
-    String key = cs3.toAbsolutePath() + "@" + hash;
-    Loaded have = loaded.get(key);
-    if (have != null) return have;
+  private record Converted(Path jar, Path stubs, String pluginClass) {}
+
+  /**
+   * Translates the plugin's DEX into {@code jvmCacheDir} unless that is already there. Loads none of the plugin's
+   * code: the sandboxed worker runs this in a process of its own, the only one allowed to write the folder.
+   */
+  public static void convert(Path cs3, Path jvmCacheDir, Consumer<String> log) throws Exception {
+    translate(cs3, Files.readAllBytes(cs3), jvmCacheDir, log);
+  }
+
+  private static Converted translate(Path cs3, byte[] archive, Path jvmCacheDir, Consumer<String> log)
+      throws Exception {
+    String hash = hash(archive);
 
     byte[] dex = null;
     String manifest = null;
@@ -158,8 +165,26 @@ public final class CloudStreamBridge implements CloudStreamEngine {
 
     // Do-nothing stand-ins for Android classes the plugin mentions (settings dialogs, views …).
     Path stubs = jvmCacheDir.resolve(stem + ".android-stubs.jar");
-    int stubCount = AndroidStubs.generate(jar, stubs, CloudStreamBridge.class.getClassLoader());
-    if (stubCount > 0) log.accept(base + ": " + stubCount + " Android classes stubbed");
+    if (!Files.isRegularFile(stubs)) {
+      int stubCount = AndroidStubs.generate(jar, stubs, CloudStreamBridge.class.getClassLoader());
+      if (stubCount > 0) log.accept(base + ": " + stubCount + " Android classes stubbed");
+    }
+    return new Converted(jar, stubs, pluginClass);
+  }
+
+  private static String hash(byte[] archive) throws java.security.NoSuchAlgorithmException {
+    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(archive)).substring(0, 16);
+  }
+
+  private Loaded load(Path cs3, Path jvmCacheDir, Consumer<String> log) throws Exception {
+    byte[] archive = Files.readAllBytes(cs3);
+    String key = cs3.toAbsolutePath() + "@" + hash(archive);
+    Loaded have = loaded.get(key);
+    if (have != null) return have;
+
+    Converted converted = translate(cs3, archive, jvmCacheDir, log);
+    Path jar = converted.jar(), stubs = converted.stubs();
+    String pluginClass = converted.pluginClass();
     URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL(), stubs.toUri().toURL()},
         CloudStreamBridge.class.getClassLoader());
     Object instance = cl.loadClass(pluginClass).getDeclaredConstructor().newInstance();

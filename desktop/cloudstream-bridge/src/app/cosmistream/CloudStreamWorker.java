@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * stdout is reserved for the protocol ({@code System.out} is redirected to stderr, which the app only logs).
  *
  * <p>Requests (app → worker): {@code {"id":n,"op":"ping"}}, {@code {"id":n,"op":"findLinks",...}},
- * {@code {"id":n,"op":"selftest","url":...,"paths":[...]}}, and answers to Cloudflare requests
+ * {@code {"id":n,"op":"selftest","url":...,"paths":[...]}}, {@code {"op":"convert",...}} (the only request of a
+ * converter process, which exits with the result), and answers to Cloudflare requests
  * {@code {"op":"cf","cf":k,"clearance":{...}|null}}.
  * Replies (worker → app): {@code {"id":n,"log":"..."}}, {@code {"id":n,"ok":true,...}},
  * {@code {"id":n,"error":"..."}}, and Cloudflare requests {@code {"cf":k,"url":"..."}} (the app owns the
@@ -75,6 +76,7 @@ public final class CloudStreamWorker {
         if (f != null) f.complete(parseClearance(Json.obj(msg.get("clearance"))));
         continue;
       }
+      if ("convert".equals(op)) convertAndExit(msg);
       Long id = Json.num(msg, "id");
       if (id == null) continue;
       Map<String, Object> req = msg;
@@ -113,7 +115,18 @@ public final class CloudStreamWorker {
     }
   }
 
-  private static void findLinks(long id, Map<String, Object> req) throws Exception {
+  private static void convertAndExit(Map<String, Object> req) {
+    try {
+      CloudStreamBridge.convert(verifiedPlugin(req), Path.of(require(req, "cache")), System.err::println);
+      System.exit(0);
+    } catch (Throwable t) {
+      String m = t.getMessage();
+      System.err.println("cs-convert: " + (m == null || m.isBlank() ? t.getClass().getSimpleName() : m));
+      System.exit(1);
+    }
+  }
+
+  private static Path verifiedPlugin(Map<String, Object> req) throws Exception {
     Path cs3 = Path.of(require(req, "cs3"));
     String expected = Json.str(req, "sha256");
     if (expected != null && !expected.isBlank()) {
@@ -121,6 +134,11 @@ public final class CloudStreamWorker {
       String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(cs3)));
       if (!actual.equalsIgnoreCase(expected)) throw new IOException("plugin file changed after verification");
     }
+    return cs3;
+  }
+
+  private static void findLinks(long id, Map<String, Object> req) throws Exception {
+    Path cs3 = verifiedPlugin(req);
     List<String> titles = new ArrayList<>();
     List<Object> t = Json.arr(req.get("titles"));
     if (t != null) for (Object o : t) if (o instanceof String s) titles.add(s);
