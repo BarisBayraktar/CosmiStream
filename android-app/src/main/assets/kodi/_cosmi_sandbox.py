@@ -618,6 +618,7 @@ def install_network(broker):
             if not self.kpy_inet:
                 return super().connect(address)
             host, port = str(address[0]), int(address[1])
+            self._unlisten()  # bound first, to choose the outgoing address
             timeout = self.gettimeout()
             reply = broker.call({"op": "connect", "host": host, "port": port, "timeout": int((timeout or 0) * 1000)})
             self._adopt(reply["fd"])
@@ -635,16 +636,32 @@ def install_network(broker):
                 return super().bind(address)
             if address[0] not in _LOCAL:
                 raise OSError(errno.EADDRNOTAVAIL, "Add-ons can only serve this device")
-            self.kpy_name = ("127.0.0.1", int(address[1]))
+            self._open_port(int(address[1]))
 
         def listen(self, backlog=0):
             if not self.kpy_inet:
                 return super().listen(backlog)
-            if self.kpy_listening is None:
-                reply = broker.call({"op": "listen", "port": self.kpy_name[1]})
-                self._adopt(reply["fd"])
-                self.kpy_listening = reply["port"]
-                self.kpy_name = ("127.0.0.1", reply["port"])
+            self._open_port(0)
+
+        def _open_port(self, port):
+            """Already at bind(): HTTPServer and add-ons looking for a free port read the number before listen()."""
+            if self.kpy_listening is not None:
+                return
+            try:
+                reply = broker.call({"op": "listen", "port": port})
+            except ConnectionRefusedError as e:
+                raise OSError(errno.EADDRINUSE, e.strerror) from None
+            self._adopt(reply["fd"])
+            self.kpy_listening = reply["port"]
+            self.kpy_name = ("127.0.0.1", reply["port"])
+
+        def _unlisten(self):
+            port, self.kpy_listening = self.kpy_listening, None
+            if port is not None:
+                try:
+                    broker.send({"op": "unlisten", "port": port})
+                except OSError:
+                    pass
 
         def accept(self):
             if self.kpy_listening is None:
@@ -680,12 +697,7 @@ def install_network(broker):
                     raise
 
         def close(self):
-            port, self.kpy_listening = self.kpy_listening, None
-            if port is not None:
-                try:
-                    broker.send({"op": "unlisten", "port": port})
-                except OSError:
-                    pass
+            self._unlisten()
             super().close()
 
     def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
@@ -721,6 +733,17 @@ def install_ssl(vfs):
         return real(self, cafile, capath, cadata)
 
     ssl.SSLContext.load_verify_locations = load
+    real_defaults = ssl.SSLContext.set_default_verify_paths
+
+    def defaults(self):
+        # OpenSSL ignores SSL_CERT_FILE in Android's app processes (AT_SECURE, inherited from zygote).
+        cafile = os.environ.get("SSL_CERT_FILE")
+        if cafile:
+            self.load_verify_locations(cafile)
+        else:
+            real_defaults(self)
+
+    ssl.SSLContext.set_default_verify_paths = defaults
 
 
 def install_no_processes():

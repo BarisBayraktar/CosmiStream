@@ -11,6 +11,23 @@ import threading
 
 script, bundle, out = sys.argv[1:4]
 
+# One CA, named only in os.environ: OpenSSL can't see the variable, as in an Android app process.
+CA = """-----BEGIN CERTIFICATE-----
+MIIBTTCB9KADAgECAhQbwmxxsMNwtD/oA7Xke1sHi4z6rzAKBggqhkjOPQQDAjAM
+MQowCAYDVQQDDAF0MCAXDTI2MTIzMDE4NDU1NFoYDzIxMjYxMjA2MTg0NTU0WjAM
+MQowCAYDVQQDDAF0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeEf3zbQQyJ/A
+VzxLcfGpCblAXAq2p0gXYdSdxrOfLQ6XyJXe2cm7KoH5ijG1SntovpTe5Tk4Yd3N
+bVmT74avoaMyMDAwHQYDVR0OBBYEFJ2f6LE2X4H49j+JJBw0GLK++3PnMA8GA1Ud
+EwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgSg84CEl2od7GQzaCS3p5qY05
+jZKDp5AgIDAyfEDOe5MCIQCVZVrxnkbbPnYnx1dewIuyKXdDxBS0+UsQ7MVSCkb4
+fw==
+-----END CERTIFICATE-----
+"""
+os.environ["SSL_CERT_FILE"] = os.path.join(out, "ca.pem")
+with open(os.environ["SSL_CERT_FILE"], "w") as f:
+    f.write(CA)
+os.unsetenv("SSL_CERT_FILE")
+
 
 def pair():
     a, b = _socket.socketpair() if hasattr(_socket, "socketpair") else (None, None)
@@ -39,7 +56,7 @@ def read_until(fd, marker):
 
 control_host, control_python = pair()
 control = control_host.detach()
-connects, frames, served = [], [], []
+connects, frames, served, unlistened = [], [], [], []
 
 
 def reply(message):
@@ -89,10 +106,14 @@ def serve():
             elif op == "listen":
                 ours, theirs = pair()
                 listener = ours.detach()
-                reply({"id": head["id"], "port": 40123, "fd": theirs.detach()})
+                reply({"id": head["id"], "port": head["port"] or 40123, "fd": theirs.detach()})
+                if head["port"]:
+                    continue
                 player = threading.Thread(target=play, args=(listener,), daemon=True)
                 players.append(player)
                 player.start()
+            elif op == "unlisten":
+                unlistened.append(head["port"])
             elif op == "changes":
                 frames.append((head, payload))
             elif op == "results":
@@ -136,4 +157,4 @@ for i, (head, payload) in enumerate(frames):
     with real_open(os.path.join(out, "change%d.bin" % i), "wb") as f:
         f.write(payload)
 with real_open(os.path.join(out, "host.json"), "w") as f:
-    json.dump({"connects": connects, "served": served}, f)
+    json.dump({"connects": connects, "served": served, "unlistened": unlistened}, f)

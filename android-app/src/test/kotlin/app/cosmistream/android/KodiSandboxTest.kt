@@ -185,12 +185,15 @@ class KodiSandboxTest {
         assertEquals(results.toString() + addonLog, "", results.getString("error"))
         val checks = results.getJSONArray("notices").toString() + results.getJSONArray("items")
         for (want in listOf("helper 7", "old", "rows=2", "web=hello from /page", "blocked=ConnectionRefusedError",
-            "spawn=PermissionError", "udp=PermissionError", "lan=OSError", "listing=addon.xml,main.py,resources")) {
+            "spawn=PermissionError", "udp=PermissionError", "lan=OSError", "cas=1", "free=40555", "port=40123", "listing=addon.xml,main.py,resources")) {
             assertTrue("$want missing: $checks $addonLog", want in checks)
         }
         val seen = JSONObject(File(out, "host.json").readText())
         assertTrue(seen.toString(), "public.example:80" in seen.getJSONArray("connects").toString())
         assertTrue(seen.toString(), "served /stream" in seen.getJSONArray("served").toString())
+
+        val unlistened = seen.getJSONArray("unlistened").toString()
+        assertTrue("a bound socket gives its port back: $unlistened", "40555" in unlistened && "40556" in unlistened)
 
         // What it wrote comes back, confined to its own folders.
         File(out, "change0.json").let { assertTrue(addonLog, it.isFile) }
@@ -209,7 +212,7 @@ class KodiSandboxTest {
 
     private companion object {
         val ADDON = """
-            import os, socket, sqlite3, subprocess, sys, tempfile, threading, pathlib
+            import os, socket, sqlite3, ssl, subprocess, sys, tempfile, threading, pathlib
             from urllib.request import urlopen
             from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
             import xbmcaddon, xbmcgui, xbmcplugin, xbmcvfs
@@ -257,6 +260,12 @@ class KodiSandboxTest {
             refused('spawn', lambda: subprocess.run(['sh', '-c', 'true']))
             refused('udp', lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             refused('lan', lambda: socket.socket().bind(('192.168.1.5', 9000)))
+            note('cas=%d' % ssl.create_default_context().cert_store_stats()['x509'])
+            probe = socket.socket()
+            probe.bind(('127.0.0.1', 40555))
+            note('free=%d' % probe.getsockname()[1])
+            probe.close()
+            socket.create_connection(('public.example', 80), 3, source_address=('', 40556)).close()
 
             class Handler(BaseHTTPRequestHandler):
                 def do_GET(self):
@@ -271,6 +280,7 @@ class KodiSandboxTest {
 
             done = threading.Event()
             server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            note('port=%d' % server.server_port)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             done.wait(10)
             server.shutdown()
