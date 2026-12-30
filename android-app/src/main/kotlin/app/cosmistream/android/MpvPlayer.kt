@@ -170,6 +170,26 @@ class MpvPlayer(
     private var vlcTriedForLoad = false
     /** False when the CA bundle couldn't be exported: mpv then can't verify https, so https goes to libVLC. */
     private var mpvCaReady = true
+    /** Values mpv reports as they change (stored on its event thread), so [poll] never waits on mpv's core lock. */
+    @Volatile private var obsTime = -1.0
+    @Volatile private var obsDuration = -1.0
+    @Volatile private var obsCacheTime = -1.0
+    @Volatile private var obsCachePercent = 0
+    @Volatile private var obsPausedForCache = false
+    @Volatile private var obsSeeking = false
+    @Volatile private var obsCoreIdle = false
+    /** `Content-Type` the add-on says the stream really has. */
+    private var streamContentType: String? = null
+
+    private fun clearObserved() {
+        obsTime = -1.0
+        obsDuration = -1.0
+        obsCacheTime = -1.0
+        obsCachePercent = 0
+        obsPausedForCache = false
+        obsSeeking = false
+        obsCoreIdle = false
+    }
     /** A file is between START_FILE and END_FILE. */
     private var fileActive = false
     /**
@@ -188,13 +208,26 @@ class MpvPlayer(
                 "chapter-list" -> { readChapters(); listener.onChaptersChanged() }
             }
         }
-        override fun eventProperty(property: String, value: Long) {}
-        override fun eventProperty(property: String, value: Double) {}
-        override fun eventProperty(property: String, value: Boolean) = onMain {
-            if (usingVlc || usingExo) return@onMain
+        override fun eventProperty(property: String, value: Long) {
+            if (property == "cache-buffering-state") obsCachePercent = value.toInt()
+        }
+        override fun eventProperty(property: String, value: Double) {
             when (property) {
-                "pause" -> { paused = value; listener.onStateChanged() }
-                "eof-reached" -> { eofReached = value; listener.onStateChanged() }
+                "time-pos" -> obsTime = value
+                "duration" -> obsDuration = value
+                "demuxer-cache-time" -> obsCacheTime = value
+            }
+        }
+        override fun eventProperty(property: String, value: Boolean) {
+            when (property) {
+                "paused-for-cache" -> obsPausedForCache = value
+                "seeking" -> obsSeeking = value
+                "core-idle" -> obsCoreIdle = value
+                "pause", "eof-reached" -> onMain {
+                    if (usingVlc || usingExo) return@onMain
+                    if (property == "pause") paused = value else eofReached = value
+                    listener.onStateChanged()
+                }
             }
         }
         override fun eventProperty(property: String, value: String) {}
@@ -204,6 +237,7 @@ class MpvPlayer(
             if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) {
                 lastError = null
                 lastHttpStatus = 0
+                clearObserved()
             }
             val errorAtEnd = if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE) lastError else null
             val statusAtEnd = if (eventId == MPVLib.MpvEvent.MPV_EVENT_END_FILE) lastHttpStatus else 0
@@ -242,6 +276,8 @@ class MpvPlayer(
                 val resumeAt = if (wasLoaded && positionMs > 1_000L) positionMs else lastLoadStartMs
                 fileActive = false
                 fileLoaded = false
+                // A file replaced before mpv started it gives no START_FILE; an idle mpv means the latest one ended.
+                if (startsSeen < loadsIssued && mpv?.getPropertyBoolean("idle-active") == true) startsSeen = loadsIssued
                 if (startsSeen >= loadsIssued && stoppedLoad != loadsIssued) {
                     // keep-open=yes: a normal EOF pauses on the last frame, so an END_FILE we didn't ask for is a failure.
                     val reason = errorAtEnd ?: if (wasLoaded) "Playback stopped unexpectedly" else "Couldn't open the stream"
@@ -405,10 +441,20 @@ class MpvPlayer(
                 tracks = exo?.tracks.orEmpty()
                 listener.onTracksChanged()
             }
-            override fun onError(message: String, httpStatus: Int) {
+            override fun onError(message: String, httpStatus: Int, otherEngine: Boolean) {
                 if (released || !usingExo) return
                 // Not from inside ExoPlayer's own listener dispatch: the fallback releases that player.
-                onMain { if (usingExo) fallbackFromExo(message) }
+                onMain {
+                    if (!usingExo) return@onMain
+                    if (otherEngine) {
+                        fallbackFromExo(message)
+                    } else {
+                        // Network / server trouble: mpv would fare no better, and the next load stays on ExoPlayer.
+                        syncFromExo()
+                        listener.onError(message, httpStatus)
+                        listener.onStateChanged()
+                    }
+                }
             }
         }).also { exo = it }
     }
@@ -473,6 +519,7 @@ class MpvPlayer(
             }
             val backend = ensureVlc()
             usingVlc = true
+            relayFor(url, vlcEngine = true)
             backend.setExternalSubtitles(externalSubs.map { it.copy(url = through(it.url)) })
             backend.setVideoEnabled(videoEnabled)
             backend.fit = fit
@@ -643,6 +690,9 @@ class MpvPlayer(
             m.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
             m.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
             m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
+            for (p in listOf("time-pos", "duration", "demuxer-cache-time")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+            m.observeProperty("cache-buffering-state", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+            for (p in listOf("paused-for-cache", "seeking", "core-idle")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_FLAG)
             return m
         } catch (t: Throwable) {
             runCatching { m.destroy() }
@@ -720,6 +770,14 @@ class MpvPlayer(
     /** [url] as mpv / libVLC should open it. */
     private fun through(url: String): String = relay?.wrap(url) ?: url
 
+    /** Sends [url] through the relay when its headers need it; [vlcEngine] sends no extra headers of its own. */
+    private fun relayFor(url: String, vlcEngine: Boolean) {
+        if (relay != null) return
+        // mpv's header list can't hold a value with a comma.
+        val lost = if (vlcEngine) allHeaders.isNotEmpty() else httpHeaders.size < allHeaders.size
+        if (SignInRelay.needed(url, allHeaders, anyHeader = lost)) relay = SignInRelay.start(url, allHeaders)
+    }
+
     private fun stopRelay() {
         relay?.stop()
         relay = null
@@ -739,8 +797,9 @@ class MpvPlayer(
      * files played alongside the video (YouTube's separate DASH audio). Commas in values are fine here (unlike
      * [setHttpHeaders]): each value is set as a single list item.
      */
-    fun setStreamOptions(userAgent: String?, referrer: String?, audioFiles: List<String>) {
+    fun setStreamOptions(userAgent: String?, referrer: String?, audioFiles: List<String>, contentType: String? = null) {
         if (released) return
+        streamContentType = contentType
         streamUserAgent = userAgent ?: USER_AGENT
         streamReferrer = referrer
         streamAudioFiles = audioFiles
@@ -749,6 +808,26 @@ class MpvPlayer(
             runCatching { m.setPropertyString("referrer", referrer.orEmpty()) }
             runCatching { m.command(arrayOf("change-list", "audio-files", "clr", "")) }
             for (a in audioFiles) runCatching { m.command(arrayOf("change-list", "audio-files", "append", a)) }
+        }
+    }
+
+    /**
+     * Before another stream goes to this running player (a Live TV channel change): what belonged to the previous one
+     * goes (headers, side files, chosen tracks, delays, speed); how the viewer likes the picture stays.
+     */
+    fun resetForNewStream() {
+        if (released) return
+        pendingUrl = null
+        setExternalSubtitles(emptyList())
+        setStreamOptions(null, null, emptyList())
+        setHttpHeaders(emptyList())
+        speed = 1.0
+        subDelayMs = 0L
+        audioDelayMs = 0L
+        if (!usingVlc && !usingExo) mpv?.let { m ->
+            runCatching { m.setPropertyString("aid", "auto") }
+            runCatching { m.setPropertyString("sid", "auto") }
+            runCatching { m.setPropertyString("vid", if (videoEnabled) "auto" else "no") }
         }
     }
 
@@ -768,6 +847,16 @@ class MpvPlayer(
     // endregion
 
     private fun loadNow(url: String, startMs: Long) {
+        if (url != lastLoadedUrl && !usingVlc && !usingExo) {
+            // Another file: nothing of the previous one is reported while it opens.
+            positionMs = startMs.coerceAtLeast(0L)
+            durationMs = 0L
+            bufferedToMs = 0L
+            cachePercent = 0
+            tracks = emptyList()
+            chapters = emptyList()
+            hasCoverArt = false
+        }
         lastLoadedUrl = url
         lastLoadStartMs = startMs
         vlcTriedForLoad = false
@@ -779,7 +868,8 @@ class MpvPlayer(
                 e.setVideoEnabled(videoEnabled)
                 e.fit = fit
                 if (surfaceAttached) e.attachSurface()
-                e.load(url, startMs, streamUserAgent, streamReferrer, httpHeaders, streamAudioFiles)
+                // All of them: ExoPlayer has no trouble with commas.
+                e.load(url, startMs, streamUserAgent, streamReferrer, allHeaders, streamAudioFiles, streamContentType)
                 syncFromExo()
                 return
             }
@@ -787,7 +877,7 @@ class MpvPlayer(
         }
         val relayed = relay != null
         stopRelay()
-        if (SignInRelay.needed(url, allHeaders)) relay = SignInRelay.start(url, allHeaders)
+        relayFor(url, vlcEngine = usingVlc || mpv == null)
         val address = through(url)
         val audio = streamAudioFiles.map(::through)
         if (relayed || relay != null || audio.isNotEmpty()) mpv?.let { m ->
@@ -810,6 +900,9 @@ class MpvPlayer(
             val m = mpv!!
             loadsIssued++
             eofReached = false
+            fileLoaded = false
+            fileActive = true
+            clearObserved()
             m.setPropertyString("start", if (startMs > 0L) String.format(Locale.US, "%.3f", startMs / 1000.0) else "none")
             m.setPropertyBoolean("pause", false)
             m.command(arrayOf("loadfile", address, "replace"))
@@ -896,6 +989,7 @@ class MpvPlayer(
         }
         val target = if (durationMs > 0L) ms.coerceIn(0L, durationMs) else ms.coerceAtLeast(0L)
         positionMs = target
+        obsTime = target / 1000.0
         mpv?.command(arrayOf("seek", String.format(Locale.US, "%.3f", target / 1000.0), "absolute"))
     }
 
@@ -1107,17 +1201,12 @@ class MpvPlayer(
             return
         }
         val m = mpv ?: return
-        positionMs = ((m.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong().coerceAtLeast(0L)
-        durationMs = ((m.getPropertyDouble("duration") ?: 0.0) * 1000).toLong()
-        val cacheTime = m.getPropertyDouble("demuxer-cache-time")
-        bufferedToMs = if (cacheTime != null) (cacheTime * 1000).toLong() else 0L
-        cachePercent = m.getPropertyInt("cache-buffering-state") ?: 0
-        val forCache = m.getPropertyBoolean("paused-for-cache") ?: false
-        val seeking = m.getPropertyBoolean("seeking") ?: false
-        val idle = m.getPropertyBoolean("core-idle") ?: false
-        paused = m.getPropertyBoolean("pause") ?: paused
-        eofReached = m.getPropertyBoolean("eof-reached") ?: eofReached
-        buffering = forCache || seeking || (idle && !paused && !eofReached)
+        val time = obsTime
+        if (time >= 0.0) positionMs = (time * 1000).toLong()
+        durationMs = if (obsDuration > 0.0) (obsDuration * 1000).toLong() else 0L
+        bufferedToMs = if (obsCacheTime >= 0.0) (obsCacheTime * 1000).toLong() else 0L
+        cachePercent = obsCachePercent
+        buffering = obsPausedForCache || obsSeeking || (obsCoreIdle && !paused && !eofReached)
     }
 
     // endregion
@@ -1349,6 +1438,14 @@ class MpvPlayer(
                 .joinToString(" ") { w -> if (w.any { it.isUpperCase() }) w else w.replaceFirstChar { it.titlecase(Locale.ROOT) } }
             val base = displayLanguage(fromTitle) + (if (rest.isNotEmpty()) " · $rest" else "")
             return if (tag != null && iso3(tag) != iso3(fromTitle)) "$base (tagged ${displayLanguage(tag)})" else base
+        }
+
+        /** One spelling per language ("en", "eng" and a title's "EN …" alike), or null when a track names none. */
+        internal fun languageKey(lang: String?, title: String?): String? {
+            val tag = lang?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }
+            val named = title?.trim()?.split(Regex("[\\s._\\-\\[\\]()]+"))?.firstOrNull { it.isNotEmpty() }?.let { titleLanguage(it) }
+            val code = named ?: tag?.substringBefore('-') ?: return null
+            return iso3(code)
         }
 
         fun displayLanguage(code: String): String {

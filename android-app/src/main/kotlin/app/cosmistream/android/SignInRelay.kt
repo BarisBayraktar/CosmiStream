@@ -211,12 +211,15 @@ internal class SignInRelay private constructor(
         private val DASH_ELEMENT = Regex("""(<(?:\w+:)?(?:BaseURL|Location|PatchLocation)\b[^>]*>)([^<]*)(</)""")
         private val DASH_ATTRIBUTE = Regex("""\b(media|initialization|sourceURL|index|xlink:href)(\s*=\s*)(["'])(.*?)\3""")
 
-        /** Whether playing [url] with [headers] ("Name: value") must go through a relay. */
-        fun needed(url: String, headers: List<String>): Boolean {
+        /**
+         * Whether playing [url] with [headers] ("Name: value") must go through a relay: they carry a sign-in, or
+         * ([anyHeader]) the engine can't send them itself.
+         */
+        fun needed(url: String, headers: List<String>, anyHeader: Boolean = false): Boolean {
             val m = HTTP_URL.matchEntire(url.trim()) ?: return false
             val host = runCatching { URL(m.groupValues[1]).host }.getOrNull() ?: return false
             // The app's own loopback servers (torrents, local files) take no sign-in.
-            return host != "127.0.0.1" && host != "localhost" && headers.any { isSignInHeader(it.substringBefore(':')) }
+            return host != "127.0.0.1" && host != "localhost" && (anyHeader || headers.any { isSignInHeader(it.substringBefore(':')) })
         }
 
         fun start(url: String, headers: List<String>): SignInRelay? {

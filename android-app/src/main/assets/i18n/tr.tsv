@@ -1066,3 +1066,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	Yalnızca yerel ağınızdaki bir alıcı kullanılabilir (192.168.x.x gibi bir adres)
 Open-source licences	Açık kaynak lisansları
 What else CosmiStream includes, and under which licences	CosmiStream’in içinde başka neler var ve hangi lisanslarla
+No playable stream	Oynatılabilir yayın yok
+Pick a source for	Kaynak seçin:
+Open on another device	Başka bir cihazda aç
+No app can open this link	Bu bağlantıyı açabilecek uygulama yok
+No installed add-on has details for this title	Yüklü hiçbir eklentide bu yapımın bilgisi yok
+The add-on didn't answer	Eklenti yanıt vermedi
+Add-on catalogs	Eklenti katalogları
+Browse by genre	Türe göre göz at
+No add-on catalogs to browse	Göz atılacak eklenti kataloğu yok
+Genre	Tür
+Next episode	Sonraki bölüm
+This address is not a Stremio add-on manifest	Bu adres bir Stremio eklenti bildirimi değil
+Open this page on your phone	Bu sayfayı telefonunuzda açın
+Checking the add-on…	Eklenti denetleniyor…
+Couldn't install the add-on	Eklenti yüklenemedi
+This add-on has to be configured first. Install it from the page Configure opens.	Bu eklentinin önce yapılandırılması gerekiyor. Yapılandır'ın açtığı sayfadan yükleyin.
+This add-on has adult content.	Bu eklentide yetişkin içeriği var.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	Bu eklenti eşler arası (P2P) yayın kullanır: diğer eşler IP adresinizi görebilir.
+Couldn't reach it	Ulaşılamadı
+Sort sources by quality	Kaynakları kaliteye göre sırala
+Otherwise each add-on's own order is kept	Kapalıyken her eklentinin kendi sırası korunur
+Reload sources	Kaynakları yeniden yükle
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	Canlı TV daha hızlı açılsın diye oynatma listesinin ve TV rehberinin bir kopyası bu cihazda tutulur. Adresleri sağlayıcınızın kullanıcı adını ve parolasını içerebilir. Kopya şifrelenir, uygulamanın özel depolama alanında saklanır ve yedeklere dahil edilmez.
+Keep a copy on this device	Bu cihazda bir kopya tut
+Turning this off deletes the copy	Kapatınca kopya silinir

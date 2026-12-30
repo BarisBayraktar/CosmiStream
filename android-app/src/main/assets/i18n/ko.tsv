@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	로컬 네트워크의 수신기만 사용할 수 있습니다(192.168.x.x 같은 주소)
 Open-source licences	오픈 소스 라이선스
 What else CosmiStream includes, and under which licences	CosmiStream에 함께 포함된 소프트웨어와 그 라이선스
+No playable stream	재생할 수 있는 스트림이 없습니다
+Pick a source for	소스 선택:
+Open on another device	다른 기기에서 열기
+No app can open this link	이 링크를 열 수 있는 앱이 없습니다
+No installed add-on has details for this title	설치된 애드온 중 이 작품의 정보를 가진 것이 없습니다
+The add-on didn't answer	애드온이 응답하지 않았습니다
+Add-on catalogs	애드온 카탈로그
+Browse by genre	장르별 둘러보기
+No add-on catalogs to browse	둘러볼 애드온 카탈로그가 없습니다
+Genre	장르
+Next episode	다음 화
+This address is not a Stremio add-on manifest	이 주소는 Stremio 애드온 매니페스트가 아닙니다
+Open this page on your phone	휴대전화에서 이 페이지를 여세요
+Checking the add-on…	애드온 확인 중…
+Couldn't install the add-on	애드온을 설치할 수 없습니다
+This add-on has to be configured first. Install it from the page Configure opens.	이 애드온은 먼저 설정해야 합니다. '구성'으로 열리는 페이지에서 설치하세요.
+This add-on has adult content.	이 애드온에는 성인용 콘텐츠가 있습니다.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	이 애드온은 P2P 스트림을 사용합니다. 다른 피어가 IP 주소를 볼 수 있습니다.
+Couldn't reach it	연결할 수 없음
+Sort sources by quality	화질순으로 소스 정렬
+Otherwise each add-on's own order is kept	끄면 각 애드온의 순서를 유지
+Reload sources	소스 다시 불러오기
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	라이브 TV가 더 빨리 열리도록 재생목록과 TV 편성표의 사본을 이 기기에 보관합니다. 주소에는 제공업체의 사용자 이름과 비밀번호가 들어 있을 수 있습니다. 사본은 암호화되어 앱 전용 저장공간에 보관되며 백업에는 포함되지 않습니다.
+Keep a copy on this device	이 기기에 사본 보관
+Turning this off deletes the copy	끄면 사본이 삭제됩니다

@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
@@ -301,19 +302,30 @@ internal object ReleaseTexts {
 /** `cosmistream://details/{type}/{id}?season=&episode=` */
 internal data class DetailsLink(val type: String, val id: String, val season: Int? = null, val episode: Int? = null) {
     fun toUri(): String = buildString {
-        append("cosmistream://details/").append(type).append('/').append(id)
+        append("cosmistream://details/").append(type).append('/')
+            // An add-on's ids ("kitsu:1", "tmdb:5", a channel's own) may hold characters a path can't.
+            .append(URLEncoder.encode(id, "UTF-8").replace("+", "%20").replace("%3A", ":"))
         if (season != null && episode != null) append("?season=").append(season).append("&episode=").append(episode)
     }
 
     companion object {
+        private val LINK_TYPES = setOf("movie", "series", "tv", "channel", "anime")
+        /** "kitsu:12", "tmdb:5:1:2": a prefix and plain parts. */
+        private val ADDON_ID = Regex("^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)+$")
+
         fun parse(uri: String?): DetailsLink? {
             if (uri == null || uri.length > 512) return null
             val u = runCatching { URI(uri) }.getOrNull() ?: return null
             if (!u.scheme.equals("cosmistream", ignoreCase = true) || !u.host.equals("details", ignoreCase = true)) return null
-            val parts = u.path.orEmpty().split('/').filter { it.isNotEmpty() }
+            val parts = u.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
             if (parts.size != 2) return null
-            val (type, id) = parts
-            if (!FollowSet.isValidType(type) || !FollowSet.isValidId(id)) return null
+            val type = parts[0]
+            val id = runCatching { URLDecoder.decode(parts[1].replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return null
+            // IMDb ids as before; other ids come from add-ons, so they only have to be printable and short.
+            if (type !in LINK_TYPES || id.length > 200 || id.any { it.isISOControl() }) return null
+            // Channels have ids of their own, never IMDb's.
+            val fits = if (type == "tv" || type == "channel") !FollowSet.isValidId(id) else FollowSet.isValidId(id) || ADDON_ID.matches(id)
+            if (!fits) return null
             val query = u.rawQuery.orEmpty().split('&').mapNotNull { kv ->
                 val i = kv.indexOf('=')
                 if (i <= 0) null else kv.substring(0, i) to URLDecoder.decode(kv.substring(i + 1), "UTF-8")

@@ -274,15 +274,22 @@ internal object StreamLanguages {
     }
 
     /** `<language>tr</language>` of an installed Kodi add-on's addon.xml (its first non-English one), or null. */
-    fun kodiAddonLanguage(addonXml: java.io.File): String? = runCatching {
-        if (!addonXml.isFile) return null
-        for (m in Regex("<language>([^<]+)</language>").findAll(addonXml.readText())) {
-            for (code in m.groupValues[1].trim().split(Regex("""\s+"""))) {
-                if (code.isNotBlank() && !code.lowercase(java.util.Locale.ROOT).startsWith("en")) return code
-            }
-        }
-        null
-    }.getOrNull()
+    fun kodiAddonLanguage(addonXml: java.io.File): String? {
+        val stamp = "${addonXml.path}|${addonXml.lastModified()}|${addonXml.length()}"
+        kodiLanguages[stamp]?.let { return it.ifEmpty { null } }
+        val found = runCatching {
+            if (!addonXml.isFile) null
+            else LANGUAGE_TAG.findAll(addonXml.readText())
+                .flatMap { it.groupValues[1].trim().split(SPACES).asSequence() }
+                .firstOrNull { it.isNotBlank() && !it.lowercase(java.util.Locale.ROOT).startsWith("en") }
+        }.getOrNull()
+        kodiLanguages[stamp] = found.orEmpty()
+        return found
+    }
+
+    private val kodiLanguages = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val LANGUAGE_TAG = Regex("<language>([^<]+)</language>")
+    private val SPACES = Regex("""\s+""")
 
     private val QUALIFIED = Regex("""^(.+) \((dubbed|subtitles)\)$""")
 

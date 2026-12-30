@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	只能使用本地网络中的接收设备（形如 192.168.x.x 的地址）
 Open-source licences	开源许可证
 What else CosmiStream includes, and under which licences	CosmiStream 还包含哪些软件，以及各自的许可证
+No playable stream	没有可播放的流
+Pick a source for	请选择片源：
+Open on another device	在其他设备上打开
+No app can open this link	没有应用可以打开此链接
+No installed add-on has details for this title	已安装的插件中没有此影片的详细信息
+The add-on didn't answer	插件没有响应
+Add-on catalogs	插件目录
+Browse by genre	按类型浏览
+No add-on catalogs to browse	没有可浏览的插件目录
+Genre	类型
+Next episode	下一集
+This address is not a Stremio add-on manifest	此地址不是 Stremio 插件清单
+Open this page on your phone	请在手机上打开此页面
+Checking the add-on…	正在检查插件…
+Couldn't install the add-on	无法安装插件
+This add-on has to be configured first. Install it from the page Configure opens.	此插件需要先配置。请从“配置”打开的页面安装。
+This add-on has adult content.	此插件含有成人内容。
+This add-on uses peer-to-peer streams: other peers can see your IP address.	此插件使用点对点串流：其他用户可以看到你的 IP 地址。
+Couldn't reach it	无法连接
+Sort sources by quality	按画质排序来源
+Otherwise each add-on's own order is kept	否则保留各插件自身的顺序
+Reload sources	重新加载来源
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	为了更快打开电视直播，播放列表和节目单会在本设备上保留一份副本。它们的地址可能包含服务商的用户名和密码。副本经过加密，存放在应用的私有存储中，不会包含在备份里。
+Keep a copy on this device	在本设备上保留副本
+Turning this off deletes the copy	关闭后将删除副本

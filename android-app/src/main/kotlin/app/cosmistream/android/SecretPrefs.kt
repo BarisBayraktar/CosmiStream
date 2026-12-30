@@ -53,6 +53,23 @@ internal class SecretBox(key: ByteArray) {
         }
     }
 
+    /** nonce + ciphertext of [len] bytes of [plain], for files; [aad] must be given again to open them. */
+    fun sealBytes(aad: ByteArray, plain: ByteArray, len: Int = plain.size): ByteArray {
+        val nonce = ByteArray(NONCE).also { random.nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        c.updateAAD(aad)
+        return nonce + c.doFinal(plain, 0, len)
+    }
+
+    /** Throws [GeneralSecurityException] when [sealed] was changed or [aad] differs. */
+    fun openBytes(aad: ByteArray, sealed: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, NONCE))
+        c.updateAAD(aad)
+        return c.doFinal(sealed, NONCE, sealed.size - NONCE)
+    }
+
     private fun remember(name: String, stored: String, value: String) {
         if (opened.size > 300) opened.clear()
         opened[stored] = Opened(name, value)

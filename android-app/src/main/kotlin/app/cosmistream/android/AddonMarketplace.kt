@@ -69,10 +69,12 @@ object AddonMarketplace {
         val genre: String,
         val description: String,
         val poster: String?,
-        val background: String?
+        val background: String?,
+        /** The add-on's own type when it isn't "movie" / "series". */
+        val addonType: String? = null
     )
 
-    private fun httpsArt(url: String): String? = when {
+    internal fun httpsArt(url: String): String? = when {
         url.startsWith("https://", true) -> url
         url.startsWith("http://", true) -> "https://" + url.substring(7)
         else -> null
@@ -82,17 +84,10 @@ object AddonMarketplace {
         val title: String,
         val addonName: String,
         val type: String,
-        val items: List<AddonCatalogMeta>
-    )
-
-    data class ManifestSummary(
-        val manifestUrl: String,
-        val id: String,
-        val name: String,
-        val version: String,
-        val description: String,
-        val types: List<String>,
-        val resources: List<String>
+        val items: List<AddonCatalogMeta>,
+        /** Where the row comes from, for "See all". */
+        val manifestUrl: String = "",
+        val catalogId: String = ""
     )
 
     /**
@@ -123,32 +118,12 @@ object AddonMarketplace {
         return u
     }
 
-    /** Fetches and parses a single Stremio add-on manifest for confirmation UI. Blocking. */
-    fun fetchManifestSummary(rawUrl: String): ManifestSummary {
-        val url = normalizeManifestUrl(rawUrl)
-            ?: throw IOException("Enter a valid https:// or stremio:// add-on URL")
-        val host = runCatching { URI(url).host }.getOrNull().orEmpty()
-        if (isPrivateOrLoopbackHost(host)) {
-            throw IOException("Refusing to fetch manifest from private/local address: $host")
-        }
-        val text = fetchText(url, 512 * 1024)
-        val obj = JSONObject(text)
-        val name = clean(obj.optString("name")).ifEmpty {
-            runCatching { URI(url).host }.getOrNull() ?: "Add-on"
-        }
-        val id = clean(obj.optString("id")).ifEmpty { url }
-        val version = clean(obj.optString("version"))
-        val desc = clean(obj.optString("description"))
-        return ManifestSummary(
-            manifestUrl = url,
-            id = id,
-            name = name,
-            version = version,
-            description = desc,
-            types = parseNames(obj.optJSONArray("types")),
-            resources = parseNames(obj.optJSONArray("resources"))
-        )
-    }
+    /**
+     * Fetches and checks an add-on's manifest before installing it (typed by the user, or a link they agreed to; a
+     * manifest on the home network is allowed). Throws. Blocking.
+     */
+    internal fun checkManifest(rawUrl: String): AddonManifest = AddonManifests.fetch(
+        normalizeManifestUrl(rawUrl) ?: throw IOException("Enter a valid https:// or stremio:// add-on URL"))
 
     /** Loads official + community Stremio catalogs plus Kodi official add-ons (cache first unless [refresh]). Blocking. */
     fun load(context: Context, refresh: Boolean = false): List<Entry> {
@@ -293,10 +268,10 @@ object AddonMarketplace {
     /** An add-on's own details for one of its entries that is a list of titles (e.g. Based On's "Books"). */
     data class AddonList(val name: String, val description: String, val entries: List<AddonListEntry>)
 
-    private val manifestCache = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     private val listTarget = Regex("""stremio:///detail/(movie|series)/(tt\d+)""")
     private val idTarget = Regex("""(movie|series)[:/](tt\d+)""")
     private val anyImdb = Regex("""tt\d{5,}""")
+    private val episodeId = Regex(""":\d+:\d+$""")
 
     /**
      * Asks the installed add-ons whose manifest serves `meta` for [id]'s prefix for their details. Returns them when
@@ -304,39 +279,19 @@ object AddonMarketplace {
      * `stremio:///detail/{type}/{tt…}` link, or an IMDb id inside the entry's id). Null otherwise. Blocking.
      */
     fun fetchAddonList(manifestUrls: Collection<String>, type: String, id: String): AddonList? {
-        // Manifests Home already loaded first (no waiting on the others), then any not seen yet.
-        val urls = manifestUrls.mapNotNull { normalizeManifestUrl(it) }.sortedBy { if (manifestCache.containsKey(it)) 0 else 1 }
+        // Manifests already loaded first (no waiting on the others), then any not seen yet.
+        val urls = manifestUrls.mapNotNull { normalizeManifestUrl(it) }.sortedBy { if (AddonManifests.cached(it) != null) 0 else 1 }
         for (url in urls) {
-            val manifest = manifestCache[url] ?: runCatching { JSONObject(fetchText(url, 512 * 1024)) }.getOrNull()
-                ?.also { manifestCache[url] = it } ?: continue
-            if (!servesMeta(manifest, type, id)) continue
-            val base = url.removeSuffix("/manifest.json").removeSuffix("/")
-            val metaUrl = "$base/meta/${URLEncoder.encode(type, "UTF-8")}/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}.json"
+            val manifest = AddonManifests.get(url) ?: continue
+            // Only an add-on that names the id's prefix owns it (one without prefixes would be asked about every id).
+            if (!manifest.claims("meta", type, id)) continue
+            val metaUrl = manifest.resourceUrl("meta", type, id)
             val meta = runCatching { JSONObject(fetchText(metaUrl, 4 * 1024 * 1024)).optJSONObject("meta") }.getOrNull() ?: continue
             val list = parseAddonList(meta)
             if (list != null) return list
         }
         return null
     }
-
-    private fun servesMeta(manifest: JSONObject, type: String, id: String): Boolean {
-        val res = manifest.optJSONArray("resources") ?: return false
-        for (i in 0 until res.length()) {
-            val r = res.opt(i)
-            if (r is String) {
-                if (r == "meta") return prefixesMatch(manifest.optJSONArray("idPrefixes"), id)
-            } else if (r is JSONObject && r.optString("name") == "meta") {
-                val types = r.optJSONArray("types")
-                val typeOk = types == null || (0 until types.length()).any { types.optString(it) == type }
-                if (typeOk && prefixesMatch(r.optJSONArray("idPrefixes") ?: manifest.optJSONArray("idPrefixes"), id)) return true
-            }
-        }
-        return false
-    }
-
-    /** Only an add-on that names the id's prefix owns it (one without prefixes would be asked about every id). */
-    private fun prefixesMatch(prefixes: JSONArray?, id: String): Boolean =
-        prefixes != null && (0 until prefixes.length()).any { p -> prefixes.optString(p).let { it.isNotEmpty() && id.startsWith(it) } }
 
     internal fun parseAddonList(meta: JSONObject): AddonList? {
         val videos = meta.optJSONArray("videos") ?: return null
@@ -355,7 +310,8 @@ object AddonMarketplace {
             }
             val vid = v.optString("id")
             if (target == null) idTarget.find(vid)?.let { target = it.groupValues[1] to it.groupValues[2] }
-            if (target == null) anyImdb.find(vid)?.let { target = "movie" to it.value }
+            // An id that only contains an IMDb id names a title; "tt…:season:episode" is an episode of this one.
+            if (target == null && !episodeId.containsMatchIn(vid)) anyImdb.find(vid)?.let { target = "movie" to it.value }
             val (t, imdb) = target ?: continue
             if (!seen.add(imdb)) continue
             val rawTitle = clean(v.optString("title").ifBlank { v.optString("name") })
@@ -367,60 +323,61 @@ object AddonMarketplace {
         return AddonList(clean(meta.optString("name")), clean(meta.optString("description")), out)
     }
 
-    /** Fetches browsable catalog rows from an installed Stremio add-on manifest URL for the Home screen. */
+    /**
+     * The first [maxCatalogs] browsable catalog rows of an installed add-on, for the Home screen. Throws when the
+     * add-on can't be reached; a catalog that fails is left out. Blocking.
+     */
     fun fetchAddonCatalogRows(rawManifestUrl: String, maxCatalogs: Int = 4): List<AddonCatalogRow> {
         val url = normalizeManifestUrl(rawManifestUrl) ?: return emptyList()
-        val manifest = JSONObject(fetchText(url, 512 * 1024))
-        manifestCache[url] = manifest
-        val addonId = manifest.optString("id")
-        if (addonId.equals("com.linvo.cinemeta", ignoreCase = true)) return emptyList()
-        val addonName = clean(manifest.optString("name")).ifEmpty { runCatching { URI(url).host }.getOrNull() ?: "Add-on" }
-        val base = url.removeSuffix("/manifest.json").removeSuffix("/")
-        val catalogs = manifest.optJSONArray("catalogs") ?: return emptyList()
-        val yearRe = Regex("""(\d{4})""")
+        val manifest = AddonManifests.get(url) ?: throw IOException("The add-on didn't answer")
+        if (manifest.id.equals("com.linvo.cinemeta", ignoreCase = true)) return emptyList()
+        val addonName = clean(manifest.name)
         val rows = ArrayList<AddonCatalogRow>()
-        for (i in 0 until catalogs.length()) {
+        var failed: Throwable? = null
+        for (c in manifest.catalogs) {
             if (rows.size >= maxCatalogs) break
-            val c = catalogs.optJSONObject(i) ?: continue
-            val type = c.optString("type").trim()
-            val cid = c.optString("id").trim()
-            if (type.isEmpty() || cid.isEmpty()) continue
-            var hasRequired = (c.optJSONArray("extraRequired")?.length() ?: 0) > 0
-            c.optJSONArray("extra")?.let { ex ->
-                for (e in 0 until ex.length()) {
-                    if (ex.optJSONObject(e)?.optBoolean("isRequired", false) == true) hasRequired = true
-                }
-            }
-            if (hasRequired) continue
-            val cname = clean(c.optString("name")).ifEmpty { cid }
-            val catUrl = "$base/catalog/${URLEncoder.encode(type, "UTF-8").replace("+", "%20")}/${URLEncoder.encode(cid, "UTF-8").replace("+", "%20")}.json"
-            val metas = runCatching { JSONObject(fetchText(catUrl, 2 * 1024 * 1024)).optJSONArray("metas") }.getOrNull() ?: continue
-            val items = ArrayList<AddonCatalogMeta>()
-            for (j in 0 until metas.length()) {
-                if (items.size >= 24) break
-                val mo = metas.optJSONObject(j) ?: continue
-                val imdb = mo.optString("imdb_id").takeIf { it.startsWith("tt") } ?: mo.optString("id")
-                val name = clean(mo.optString("name"))
-                if (imdb.isBlank() || name.isEmpty()) continue
-                val mType = mo.optString("type").ifBlank { type }
-                val year = yearRe.find(mo.optString("releaseInfo").ifBlank { mo.optString("year") })?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                val rating = mo.optString("imdbRating").takeUnless { it.isBlank() || it == "0" || it == "0.0" || it == "null" }.orEmpty()
-                val genre = mo.optJSONArray("genres")?.optString(0)?.takeIf { it.isNotBlank() }
-                    ?: mo.optJSONArray("genre")?.optString(0).orEmpty()
-                // http:// artwork (Mubi's catalog) is tried over https: cleartext loads are off, so it showed no poster.
-                val poster = httpsArt(mo.optString("poster"))
-                val bg = httpsArt(mo.optString("background"))
-                items += AddonCatalogMeta(imdb, name, if (mType.equals("series", true)) "Series" else "Movie",
-                    year, rating, genre, clean(mo.optString("description")), poster, bg)
-            }
-            if (items.isNotEmpty()) {
-                val label = if (cname.equals("top", true) || cname.equals("popular", true)) {
-                    "${if (type.equals("series", true)) "Series" else "Movies"} · $cname"
-                } else cname
-                rows += AddonCatalogRow(label, addonName, type, items)
-            }
+            if (!c.browsable) continue
+            val items = runCatching { catalogPage(manifest, c).items.take(24) }.onFailure { failed = it }.getOrNull()
+            if (items.isNullOrEmpty()) continue
+            val cname = clean(c.name)
+            val label = if (cname.equals("top", true) || cname.equals("popular", true)) {
+                "${if (c.type.equals("series", true)) "Series" else "Movies"} · $cname"
+            } else cname
+            rows += AddonCatalogRow(label, addonName, c.type, items, url, c.id)
         }
+        if (rows.isEmpty()) failed?.let { throw it }
         return rows
+    }
+
+    /** One answer of a catalog: its titles, and how many entries it had (the next page's `skip` adds that). */
+    data class CatalogPage(val items: List<AddonCatalogMeta>, val received: Int)
+
+    /** One page of [catalog] with the given [extra] values (skip, search, genre). Throws. Blocking. */
+    internal fun catalogPage(manifest: AddonManifest, catalog: ManifestCatalog, extra: Map<String, String> = emptyMap()): CatalogPage {
+        val text = AddonManifests.httpText(manifest.catalogUrl(catalog, extra), 4 * 1024 * 1024)
+        val metas = JSONObject(text).optJSONArray("metas") ?: return CatalogPage(emptyList(), 0)
+        return CatalogPage(parseCatalogMetas(metas, catalog.type), metas.length())
+    }
+
+    internal fun parseCatalogMetas(metas: JSONArray, type: String): List<AddonCatalogMeta> {
+        val yearRe = Regex("""(\d{4})""")
+        val items = ArrayList<AddonCatalogMeta>()
+        for (j in 0 until minOf(metas.length(), 500)) {
+            val mo = metas.optJSONObject(j) ?: continue
+            val imdb = mo.optString("imdb_id").takeIf { it.startsWith("tt") } ?: mo.optString("id")
+            val name = clean(mo.optString("name"))
+            if (imdb.isBlank() || name.isEmpty()) continue
+            val mType = mo.optString("type").ifBlank { type }.lowercase(Locale.ROOT)
+            val year = yearRe.find(mo.optString("releaseInfo").ifBlank { mo.optString("year") })?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val rating = mo.optString("imdbRating").takeUnless { it.isBlank() || it == "0" || it == "0.0" || it == "null" }.orEmpty()
+            val genre = mo.optJSONArray("genres")?.optString(0)?.takeIf { it.isNotBlank() }
+                ?: mo.optJSONArray("genre")?.optString(0).orEmpty()
+            // http:// artwork (Mubi's catalog) is tried over https: cleartext loads are off, so it showed no poster.
+            items += AddonCatalogMeta(imdb, name, if (mType == "series" || mType == "channel") "Series" else "Movie",
+                year, rating, genre, clean(mo.optString("description")), httpsArt(mo.optString("poster")),
+                httpsArt(mo.optString("background")), mType.takeUnless { it == "movie" || it == "series" })
+        }
+        return items
     }
 
     private fun unescapeXml(s: String): String =

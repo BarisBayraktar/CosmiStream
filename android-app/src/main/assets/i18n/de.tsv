@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	Nur ein Empfänger im lokalen Netzwerk kann verwendet werden (eine Adresse wie 192.168.x.x)
 Open-source licences	Open-Source-Lizenzen
 What else CosmiStream includes, and under which licences	Was CosmiStream sonst noch enthält und unter welchen Lizenzen
+No playable stream	Kein abspielbarer Stream
+Pick a source for	Quelle wählen für
+Open on another device	Auf einem anderen Gerät öffnen
+No app can open this link	Keine App kann diesen Link öffnen
+No installed add-on has details for this title	Kein installiertes Add-on hat Details zu diesem Titel
+The add-on didn't answer	Das Add-on hat nicht geantwortet
+Add-on catalogs	Add-on-Kataloge
+Browse by genre	Nach Genre stöbern
+No add-on catalogs to browse	Keine Add-on-Kataloge zum Stöbern
+Genre	Genre
+Next episode	Nächste Folge
+This address is not a Stremio add-on manifest	Diese Adresse ist kein Stremio-Add-on-Manifest
+Open this page on your phone	Öffnen Sie diese Seite auf Ihrem Telefon
+Checking the add-on…	Add-on wird geprüft…
+Couldn't install the add-on	Add-on konnte nicht installiert werden
+This add-on has to be configured first. Install it from the page Configure opens.	Dieses Add-on muss zuerst konfiguriert werden. Installieren Sie es von der Seite, die „Konfigurieren“ öffnet.
+This add-on has adult content.	Dieses Add-on enthält Inhalte für Erwachsene.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	Dieses Add-on nutzt Peer-to-Peer-Streams: Andere Teilnehmer können Ihre IP-Adresse sehen.
+Couldn't reach it	Nicht erreichbar
+Sort sources by quality	Quellen nach Qualität sortieren
+Otherwise each add-on's own order is kept	Sonst bleibt die Reihenfolge des jeweiligen Add-ons erhalten
+Reload sources	Quellen neu laden
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	Eine Kopie der Wiedergabeliste und des TV-Programms bleibt auf diesem Gerät, damit Live-TV schneller öffnet. Ihre Adressen können Benutzername und Passwort Ihres Anbieters enthalten. Die Kopie ist verschlüsselt, liegt im privaten Speicher der App und ist in keiner Sicherung enthalten.
+Keep a copy on this device	Kopie auf diesem Gerät behalten
+Turning this off deletes the copy	Beim Ausschalten wird die Kopie gelöscht

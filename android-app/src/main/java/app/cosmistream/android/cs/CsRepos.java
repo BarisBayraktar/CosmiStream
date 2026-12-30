@@ -354,8 +354,23 @@ public final class CsRepos {
     writeText(reposFile(c), arr.toString());
   }
 
+  /** The list as last read, so pages don't parse the file again; dropped when the file changes. */
+  private static final class Installed {
+    final String stamp;
+    final List<Plugin> plugins;
+    Installed(String stamp, List<Plugin> plugins) { this.stamp = stamp; this.plugins = plugins; }
+  }
+
+  private static volatile Installed installedCache;
+
+  private static String stamp(File f) { return f.getPath() + "|" + f.lastModified() + "|" + f.length(); }
+
   public static List<Plugin> loadInstalled(Context c) {
+    // Outside the lock: an unchanged list never waits for an install in progress.
+    Installed kept = installedCache;
+    if (kept != null && kept.stamp.equals(stamp(installedFile(c)))) return new ArrayList<>(kept.plugins);
     synchronized (LOCK) {
+      String now = stamp(installedFile(c));
       List<Plugin> out = new ArrayList<>();
       try {
         JSONArray arr = new JSONArray(readText(installedFile(c)));
@@ -367,6 +382,7 @@ public final class CsRepos {
               m.optString("language", ""), strList(m.optJSONArray("tvTypes")), m.optInt("status", 1),
               m.optString("repoName", ""), m.optString("localPath", ""), m.optString("sha256", "")));
         }
+        installedCache = new Installed(now, new ArrayList<>(out));
       } catch (IOException | JSONException ignored) {}
       return out;
     }
@@ -384,7 +400,9 @@ public final class CsRepos {
     } catch (JSONException e) {
       throw new IOException(e);
     }
+    installedCache = null;
     writeText(installedFile(c), arr.toString());
+    installedCache = null;
   }
 
   /** True when {@code url} is an https:// URL (what restored-from-backup plugins must use; no localhost exception). */

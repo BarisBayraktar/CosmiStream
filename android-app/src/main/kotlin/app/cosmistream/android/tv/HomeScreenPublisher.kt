@@ -253,17 +253,26 @@ class HomeScreenPublisher(private val context: Context) {
         if (!isTvHomeSupported()) return
         val cr = appContext.contentResolver ?: return
         val existing = LinkedHashMap<String, Long>()
+        // Rows the user removed in the launcher (kept by the system, not shown): row id -> when last engaged with.
+        val removed = HashMap<Long, Long>()
         runCatching {
             val proj = arrayOf(
                 TvContractCompat.WatchNextPrograms._ID,
-                TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID
+                TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
+                TvContractCompat.WatchNextPrograms.COLUMN_BROWSABLE,
+                TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS
             )
             cr.query(TvContractCompat.WatchNextPrograms.CONTENT_URI, proj, null, null, null)?.use { c ->
                 val idIdx = c.getColumnIndex(TvContractCompat.WatchNextPrograms._ID)
                 val provIdx = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID)
+                val browsableIdx = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_BROWSABLE)
+                val engagedIdx = c.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS)
                 while (c.moveToNext()) {
                     if (idIdx < 0 || provIdx < 0) continue
                     val rowId = c.getLong(idIdx)
+                    if (browsableIdx >= 0 && !c.isNull(browsableIdx) && c.getInt(browsableIdx) == 0) {
+                        removed[rowId] = if (engagedIdx >= 0) c.getLong(engagedIdx) else 0L
+                    }
                     val provId = c.getString(provIdx)?.takeIf { it.isNotBlank() }
                     if (provId != null) {
                         val prev = existing.put(provId, rowId)
@@ -282,10 +291,18 @@ class HomeScreenPublisher(private val context: Context) {
         for (item in desired) {
             keepIds += item.id
             val program = buildWatchNextProgram(item)
-            val existingRowId = existing[item.id]
+            var existingRowId = existing[item.id]
+            val removedAt = existingRowId?.let { removed[it] }
+            // Removed in the launcher stays removed until the title is watched again; then it needs a new row.
+            if (removedAt != null && item.updatedMs <= removedAt) continue
             runCatching {
-                if (existingRowId != null) {
-                    val uri = TvContractCompat.buildWatchNextProgramUri(existingRowId)
+                if (removedAt != null) {
+                    cr.delete(TvContractCompat.buildWatchNextProgramUri(existingRowId!!), null, null)
+                    existingRowId = null
+                }
+                val rowId = existingRowId
+                if (rowId != null) {
+                    val uri = TvContractCompat.buildWatchNextProgramUri(rowId)
                     val updated = cr.update(uri, program.toContentValues(), null, null)
                     if (updated <= 0) helper.publishWatchNextProgram(program)
                 } else {

@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	Можно использовать только приёмник в вашей локальной сети (адрес вида 192.168.x.x)
 Open-source licences	Лицензии открытого ПО
 What else CosmiStream includes, and under which licences	Что ещё входит в CosmiStream и на каких лицензиях
+No playable stream	Нет воспроизводимого потока
+Pick a source for	Выберите источник для
+Open on another device	Открыть на другом устройстве
+No app can open this link	Ни одно приложение не может открыть эту ссылку
+No installed add-on has details for this title	Ни в одном установленном дополнении нет сведений об этом названии
+The add-on didn't answer	Дополнение не ответило
+Add-on catalogs	Каталоги дополнений
+Browse by genre	Обзор по жанрам
+No add-on catalogs to browse	Нет каталогов дополнений для просмотра
+Genre	Жанр
+Next episode	Следующая серия
+This address is not a Stremio add-on manifest	По этому адресу нет манифеста дополнения Stremio
+Open this page on your phone	Откройте эту страницу на телефоне
+Checking the add-on…	Проверка дополнения…
+Couldn't install the add-on	Не удалось установить дополнение
+This add-on has to be configured first. Install it from the page Configure opens.	Сначала это дополнение нужно настроить. Установите его со страницы, которую открывает «Настроить».
+This add-on has adult content.	В этом дополнении есть материалы для взрослых.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	Это дополнение использует P2P-потоки: другие участники видят ваш IP-адрес.
+Couldn't reach it	Нет связи
+Sort sources by quality	Сортировать источники по качеству
+Otherwise each add-on's own order is kept	Иначе сохраняется порядок самого дополнения
+Reload sources	Перезагрузить источники
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	Копия плейлиста и телепрограммы хранится на этом устройстве, чтобы прямой эфир открывался быстрее. Их адреса могут содержать имя пользователя и пароль вашего провайдера. Копия зашифрована, лежит в закрытом хранилище приложения и не попадает в резервные копии.
+Keep a copy on this device	Хранить копию на этом устройстве
+Turning this off deletes the copy	При отключении копия удаляется

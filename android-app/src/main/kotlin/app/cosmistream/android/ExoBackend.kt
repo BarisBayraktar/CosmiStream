@@ -57,8 +57,11 @@ internal class ExoBackend(
         fun onFileLoaded()
         fun onStateChanged()
         fun onTracksChanged()
-        /** Playback failed (or a track type can't be decoded on this device); [httpStatus] 0 when not an HTTP error. */
-        fun onError(message: String, httpStatus: Int)
+        /**
+         * Playback failed for good here, [httpStatus] 0 when not an HTTP error. [otherEngine]: the file (or a track of
+         * it) is something ExoPlayer can't play; false for network and server trouble that outlasted the retries.
+         */
+        fun onError(message: String, httpStatus: Int, otherEngine: Boolean)
     }
 
     var positionMs = 0L; private set
@@ -103,6 +106,8 @@ internal class ExoBackend(
     private val pendingSelections = HashMap<String, Int>()
     private var currentUrl: String? = null
     private var currentAudioFiles: List<String> = emptyList()
+    /** HLS / DASH when the add-on says so and the address doesn't. */
+    private var currentMime: String? = null
     private var videoEnabled = true
     private var currentFit = MpvPlayer.Fit.FIT
     private var videoWidth = 0
@@ -112,6 +117,10 @@ internal class ExoBackend(
     private var activeLoad = false
     private var reprepareScheduled = false
     private var parentWithListener: View? = null
+    private var everLoaded = false
+    private var retries = 0
+    private var lastErrorAt = 0L
+    private val retry = Runnable { if (!released && activeLoad) player.prepare() }
 
     private val parentLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
         if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post { applyFit() }
@@ -127,6 +136,7 @@ internal class ExoBackend(
                     eofReached = false
                     if (!fileLoaded && activeLoad) {
                         fileLoaded = true
+                        everLoaded = true
                         refreshTimes()
                         readTracks(player.currentTracks)
                         callbacks.onFileLoaded()
@@ -173,16 +183,36 @@ internal class ExoBackend(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (released) return
-            val wasActive = activeLoad
-            activeLoad = false
-            fileLoaded = false
-            buffering = false
-            if (!wasActive) return
+            if (released || !activeLoad) return
             val status = httpStatusOf(error)
             val message = "ExoPlayer: ${error.errorCodeName}" + (error.message?.let { " ($it)" } ?: "")
             Log.w(TAG, LogRedact.text(message))
-            callbacks.onError(message, status)
+            // Errors a minute apart are separate blips, each with its own retries.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastErrorAt > 60_000L) retries = 0
+            lastErrorAt = now
+            val action = ExoErrors.classify(error.errorCode, status, everLoaded, retries)
+            when (action) {
+                ExoErrors.Action.LIVE_EDGE -> {
+                    retries++
+                    buffering = true
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    callbacks.onStateChanged()
+                }
+                ExoErrors.Action.RETRY -> {
+                    buffering = true
+                    main.removeCallbacks(retry)
+                    main.postDelayed(retry, ExoErrors.delayMs(retries++))
+                    callbacks.onStateChanged()
+                }
+                ExoErrors.Action.FAIL, ExoErrors.Action.FALLBACK -> {
+                    activeLoad = false
+                    fileLoaded = false
+                    buffering = false
+                    callbacks.onError(message, status, action == ExoErrors.Action.FALLBACK)
+                }
+            }
         }
     }
 
@@ -304,8 +334,19 @@ internal class ExoBackend(
         referrer: String?,
         headers: List<String>,
         audioFiles: List<String>,
+        contentType: String? = null,
     ) {
         if (released) return
+        main.removeCallbacks(retry)
+        everLoaded = false
+        retries = 0
+        currentMime = contentType?.lowercase(Locale.ROOT)?.let {
+            when {
+                "mpegurl" in it -> MimeTypes.APPLICATION_M3U8
+                "dash+xml" in it -> MimeTypes.APPLICATION_MPD
+                else -> null
+            }
+        }
         activeLoad = true
         fileLoaded = false
         eofReached = false
@@ -366,6 +407,7 @@ internal class ExoBackend(
         val item = MediaItem.Builder()
             .setUri(toUri(currentUrl.orEmpty()))
             .setSubtitleConfigurations(subs)
+            .setMimeType(currentMime)
             .build()
         val mainSource = mediaSourceFactory.createMediaSource(item)
         if (currentAudioFiles.isEmpty()) return mainSource
@@ -380,6 +422,7 @@ internal class ExoBackend(
         if (released) return
         activeLoad = false
         reprepareScheduled = false
+        main.removeCallbacks(retry)
         runCatching { player.stop() }
         fileLoaded = false
         buffering = false
@@ -486,7 +529,7 @@ internal class ExoBackend(
         activeLoad = false
         val what = if (badVideo) "video" else "audio"
         Log.w(TAG, "No decoder on this device for the $what track")
-        callbacks.onError("ExoPlayer: no decoder for this $what format", 0)
+        callbacks.onError("ExoPlayer: no decoder for this $what format", 0, true)
         return false
     }
 
@@ -641,7 +684,8 @@ internal class ExoBackend(
         }
         refreshTimes()
         val state = player.playbackState
-        buffering = state == Player.STATE_BUFFERING
+        // Idle while loaded: waiting to retry after a network error.
+        buffering = state == Player.STATE_BUFFERING || (state == Player.STATE_IDLE && activeLoad)
         eofReached = state == Player.STATE_ENDED
         paused = !player.playWhenReady || eofReached
         cachePercent = if (buffering) ((bufferedToMs - positionMs).coerceAtLeast(0L) * 100 / 2_500L).toInt().coerceIn(0, 100) else 100

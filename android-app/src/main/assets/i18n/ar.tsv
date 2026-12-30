@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	يمكن استخدام جهاز استقبال على شبكتك المحلية فقط (عنوان مثل 192.168.x.x)
 Open-source licences	تراخيص المصادر المفتوحة
 What else CosmiStream includes, and under which licences	ما يتضمنه CosmiStream أيضًا، وبأي تراخيص
+No playable stream	لا يوجد بث قابل للتشغيل
+Pick a source for	اختر مصدرًا لـ
+Open on another device	الفتح على جهاز آخر
+No app can open this link	لا يوجد تطبيق يمكنه فتح هذا الرابط
+No installed add-on has details for this title	لا توجد إضافة مثبتة لديها تفاصيل لهذا العنوان
+The add-on didn't answer	لم تستجب الإضافة
+Add-on catalogs	فهارس الإضافات
+Browse by genre	تصفح حسب النوع
+No add-on catalogs to browse	لا توجد فهارس إضافات للتصفح
+Genre	النوع
+Next episode	الحلقة التالية
+This address is not a Stremio add-on manifest	هذا العنوان ليس ملف تعريف إضافة Stremio
+Open this page on your phone	افتح هذه الصفحة على هاتفك
+Checking the add-on…	جارٍ فحص الإضافة…
+Couldn't install the add-on	تعذر تثبيت الإضافة
+This add-on has to be configured first. Install it from the page Configure opens.	يجب إعداد هذه الإضافة أولاً. ثبّتها من الصفحة التي يفتحها زر الإعداد.
+This add-on has adult content.	تحتوي هذه الإضافة على محتوى للبالغين.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	تستخدم هذه الإضافة بثاً من نظير إلى نظير: يمكن للآخرين رؤية عنوان IP الخاص بك.
+Couldn't reach it	تعذر الوصول
+Sort sources by quality	ترتيب المصادر حسب الجودة
+Otherwise each add-on's own order is kept	وإلا يبقى ترتيب كل إضافة كما هو
+Reload sources	إعادة تحميل المصادر
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	تُحفظ نسخة من قائمة التشغيل ودليل التلفزيون على هذا الجهاز ليُفتح البث المباشر أسرع. قد تحتوي عناوينها على اسم المستخدم وكلمة المرور لدى مزود الخدمة. النسخة مشفرة ومحفوظة في تخزين التطبيق الخاص ولا تُضمَّن في النسخ الاحتياطية.
+Keep a copy on this device	الاحتفاظ بنسخة على هذا الجهاز
+Turning this off deletes the copy	إيقاف هذا الخيار يحذف النسخة

@@ -192,7 +192,14 @@ internal object KodiZipAddons {
 
     fun update(ctx: Context, change: (List<KodiZipAddon>) -> List<KodiZipAddon>) = update(store(ctx), change)
 
-    fun loadInstalled(ctx: Context): List<KodiZipAddon> = parseList(store(ctx).read())
+    fun loadInstalled(ctx: Context): List<KodiZipAddon> {
+        val raw = store(ctx).read()
+        // Asked for on every title page: parsed again only when the stored list changed.
+        parsed?.let { if (it.first == raw) return it.second }
+        return parseList(raw).also { parsed = raw to it }
+    }
+
+    @Volatile private var parsed: Pair<String?, List<KodiZipAddon>>? = null
 
     internal fun parseList(raw: String?): List<KodiZipAddon> {
         if (raw == null) return emptyList()

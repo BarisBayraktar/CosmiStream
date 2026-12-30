@@ -206,7 +206,8 @@ object XmltvEpg {
         return out.toList()
     }
 
-    fun fetchUrl(url: String, userAgent: String = "CosmiStream-Android"): Guide {
+    /** [copy] receives the whole download as it arrives (still zipped, if it is). */
+    fun fetchUrl(url: String, userAgent: String = "CosmiStream-Android", copy: java.io.OutputStream? = null): Guide {
         require(url.startsWith("https://") || url.startsWith("http://")) {
             "EPG URL must start with https:// or http://"
         }
@@ -220,9 +221,29 @@ object XmltvEpg {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            return conn.inputStream.use { parseStream(CappedInputStream(it, MAX_FILE_BYTES, "EPG download exceeds 512 MB")) }
+            return conn.inputStream.use {
+                val capped = CappedInputStream(it, MAX_FILE_BYTES, "EPG download exceeds 512 MB")
+                if (copy == null) return@use parseStream(capped)
+                val tee = CopyingInputStream(capped, copy)
+                // The parser may stop, or close its input, before the download's end: the copy needs all of it.
+                parseStream(object : java.io.FilterInputStream(tee) { override fun close() {} })
+                    .also { val rest = ByteArray(16 * 1024); while (tee.read(rest, 0, rest.size) >= 0) Unit }
+            }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private class CopyingInputStream(input: InputStream, private val copy: java.io.OutputStream) : java.io.FilterInputStream(input) {
+        override fun markSupported() = false
+        override fun read(): Int = super.read().also { if (it >= 0) copy.write(it) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            super.read(b, off, len).also { if (it > 0) copy.write(b, off, it) }
+        // Skipped bytes belong in the copy too.
+        override fun skip(n: Long): Long {
+            if (n <= 0) return 0
+            val buf = ByteArray(minOf(n, 8192L).toInt())
+            return maxOf(0, read(buf, 0, buf.size)).toLong()
         }
     }
 

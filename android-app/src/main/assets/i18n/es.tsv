@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	Solo se puede usar un receptor de tu red local (una dirección como 192.168.x.x)
 Open-source licences	Licencias de código abierto
 What else CosmiStream includes, and under which licences	Qué más incluye CosmiStream y con qué licencias
+No playable stream	No hay ninguna emisión reproducible
+Pick a source for	Elige una fuente para
+Open on another device	Abrir en otro dispositivo
+No app can open this link	Ninguna aplicación puede abrir este enlace
+No installed add-on has details for this title	Ningún complemento instalado tiene datos de este título
+The add-on didn't answer	El complemento no respondió
+Add-on catalogs	Catálogos de complementos
+Browse by genre	Explorar por género
+No add-on catalogs to browse	No hay catálogos de complementos
+Genre	Género
+Next episode	Siguiente episodio
+This address is not a Stremio add-on manifest	Esta dirección no es un manifiesto de complemento de Stremio
+Open this page on your phone	Abra esta página en su teléfono
+Checking the add-on…	Comprobando el complemento…
+Couldn't install the add-on	No se pudo instalar el complemento
+This add-on has to be configured first. Install it from the page Configure opens.	Este complemento debe configurarse primero. Instálelo desde la página que abre Configurar.
+This add-on has adult content.	Este complemento tiene contenido para adultos.
+This add-on uses peer-to-peer streams: other peers can see your IP address.	Este complemento usa transmisiones P2P: otros pares pueden ver su dirección IP.
+Couldn't reach it	No se pudo acceder
+Sort sources by quality	Ordenar fuentes por calidad
+Otherwise each add-on's own order is kept	Si no, se mantiene el orden de cada complemento
+Reload sources	Recargar fuentes
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	Se guarda en este dispositivo una copia de la lista y de la guía de TV para que la TV en directo se abra antes. Sus direcciones pueden contener el usuario y la contraseña de su proveedor. La copia está cifrada, se guarda en el almacenamiento privado de la app y no se incluye en las copias de seguridad.
+Keep a copy on this device	Guardar una copia en este dispositivo
+Turning this off deletes the copy	Al desactivarlo se borra la copia

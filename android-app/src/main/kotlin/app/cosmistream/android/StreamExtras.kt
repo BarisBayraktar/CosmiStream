@@ -10,9 +10,28 @@ internal data class StreamExtras(
     val audioUrls: List<String> = emptyList(),
     val subtitles: List<MpvPlayer.ExternalSub> = emptyList(),
     /** Other request headers ("Name: value"), e.g. from a CloudStream plugin's link. */
-    val headers: List<String> = emptyList()
+    val headers: List<String> = emptyList(),
+    /** What the file really is, when an add-on knows better than the server. */
+    val contentType: String? = null,
+    /** File name / size / hash an add-on gave, for the subtitle search. */
+    val subtitleQuery: Map<String, String> = emptyMap()
 ) {
     companion object {
+        /** An add-on stream's proxy headers, subtitles and file facts; null when it has none. */
+        fun forAddon(h: StreamHints): StreamExtras? {
+            val extras = StreamExtras(
+                userAgent = h.header("User-Agent"),
+                referrer = h.header("Referer"),
+                headers = h.otherHeaders(),
+                subtitles = h.subtitles.take(20).mapIndexed { i, s ->
+                    MpvPlayer.ExternalSub(s.url, s.lang?.let { MpvPlayer.displayLanguage(it) } ?: "Subtitle", s.lang, key = 9200 + i)
+                },
+                contentType = h.contentType,
+                subtitleQuery = h.subtitleQuery()
+            )
+            return extras.takeIf { it != StreamExtras() }
+        }
+
         fun forIptv(ch: IptvChannel): StreamExtras? =
             if (ch.userAgent == null && ch.referrer == null) null else StreamExtras(ch.userAgent, ch.referrer)
 

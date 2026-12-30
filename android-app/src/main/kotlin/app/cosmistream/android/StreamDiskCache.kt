@@ -36,6 +36,10 @@ internal object StreamDiskCache {
         }
     }
 
+    fun remove(key: String) {
+        fileFor(key)?.delete()
+    }
+
     fun clear() {
         dir?.listFiles()?.forEach { it.delete() }
     }

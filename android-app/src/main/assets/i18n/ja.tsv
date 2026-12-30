@@ -1783,3 +1783,28 @@ Classic cartoons from supercartoons.net on Home. Off: Home never contacts the si
 Only a receiver on your local network can be used (an address like 192.168.x.x)	ローカルネットワーク上の受信機のみ使用できます（192.168.x.x のようなアドレス）
 Open-source licences	オープンソースライセンス
 What else CosmiStream includes, and under which licences	CosmiStream に含まれるその他のソフトウェアとそのライセンス
+No playable stream	再生できるストリームがありません
+Pick a source for	ソースを選択：
+Open on another device	別のデバイスで開く
+No app can open this link	このリンクを開けるアプリがありません
+No installed add-on has details for this title	この作品の情報を持つアドオンがインストールされていません
+The add-on didn't answer	アドオンから応答がありませんでした
+Add-on catalogs	アドオンのカタログ
+Browse by genre	ジャンルで探す
+No add-on catalogs to browse	表示できるアドオンのカタログがありません
+Genre	ジャンル
+Next episode	次のエピソード
+This address is not a Stremio add-on manifest	このアドレスは Stremio アドオンのマニフェストではありません
+Open this page on your phone	このページをスマートフォンで開いてください
+Checking the add-on…	アドオンを確認しています…
+Couldn't install the add-on	アドオンをインストールできませんでした
+This add-on has to be configured first. Install it from the page Configure opens.	このアドオンは先に設定が必要です。「設定」で開くページからインストールしてください。
+This add-on has adult content.	このアドオンには成人向けコンテンツがあります。
+This add-on uses peer-to-peer streams: other peers can see your IP address.	このアドオンは P2P ストリームを使います。他のピアにあなたの IP アドレスが見えます。
+Couldn't reach it	接続できませんでした
+Sort sources by quality	ソースを画質順に並べる
+Otherwise each add-on's own order is kept	オフの場合は各アドオンの順番のまま
+Reload sources	ソースを再読み込み
+A copy of the playlist and TV guide is kept on this device so Live TV opens faster. Their addresses can contain your provider's username and password. The copy is encrypted, stored in the app's private storage and not included in backups.	ライブTVを速く開けるように、プレイリストと番組表のコピーをこの端末に保存します。これらのアドレスには、プロバイダーのユーザー名とパスワードが含まれる場合があります。コピーは暗号化してアプリの専用領域に保存し、バックアップには含めません。
+Keep a copy on this device	この端末にコピーを保存
+Turning this off deletes the copy	オフにするとコピーは削除されます
