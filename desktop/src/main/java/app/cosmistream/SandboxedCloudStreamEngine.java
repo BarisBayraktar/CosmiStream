@@ -218,8 +218,11 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     }
     boolean sni = SniBypass.enabled();
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
+    // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
     List<String> cmd = new ArrayList<>(List.of(java,
-        "-Xmx1g", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Xshare:auto",
+        "-Xmx1g", "-XX:+UseParallelGC", "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
+        "-XX:-UsePerfData", "-Xshare:auto",
         "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
         "-Duser.home=" + sandboxHome, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(sandboxHome),
         "-Dcosmistream.sniBypass=" + sni,
