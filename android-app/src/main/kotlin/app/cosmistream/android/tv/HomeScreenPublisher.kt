@@ -47,6 +47,13 @@ class HomeScreenPublisher(private val context: Context) {
         if (!isTvHomeSupported() || specs.isEmpty()) return
         val cr = appContext.contentResolver ?: return
         val existingChannels = runCatching { helper.allChannels }.getOrNull().orEmpty()
+        // Rewriting every programme is slow on TV boxes, so not when this process already published exactly this.
+        // The channels are still looked up: the launcher's data can be cleared under a running app.
+        val state = Published(specs, app.cosmistream.android.AppIcons.shownStyle(appContext).iconRes)
+        val present = existingChannels.map { it.internalProviderId }
+        if (state == published && specs.all { it.items.isEmpty() || it.providerId in present }) return
+        published = null
+        var complete = true
         val byProvider = LinkedHashMap<String, PreviewChannel>()
         val wantedIds = specs.map { it.providerId }.toSet()
 
@@ -87,7 +94,7 @@ class HomeScreenPublisher(private val context: Context) {
 
             val existing = byProvider[spec.providerId]
             val channelId = if (existing != null) {
-                runCatching { helper.updatePreviewChannel(existing.id, channel) }
+                runCatching { helper.updatePreviewChannel(existing.id, channel) }.onFailure { complete = false }
                 if (spec.isDefault && !existing.isBrowsable) {
                     runCatching { TvContractCompat.requestChannelBrowsable(appContext, existing.id) }
                 }
@@ -105,7 +112,10 @@ class HomeScreenPublisher(private val context: Context) {
                 created
             }
 
-            if (channelId <= 0L) continue
+            if (channelId <= 0L) {
+                complete = false
+                continue
+            }
 
             // Replace programs on this channel cleanly so order & posters stay fresh.
             runCatching {
@@ -121,10 +131,12 @@ class HomeScreenPublisher(private val context: Context) {
                         if (c.getLong(chIdx) == channelId) {
                             val progId = c.getLong(idIdx)
                             runCatching { cr.delete(TvContractCompat.buildPreviewProgramUri(progId), null, null) }
+                                .onFailure { complete = false }
                         }
                     }
                 }
             }.onFailure { err ->
+                complete = false
                 Log.w(TAG, "Preview channel cleanup failed for ${spec.providerId}: ${err.message}")
             }
 
@@ -175,10 +187,12 @@ class HomeScreenPublisher(private val context: Context) {
                     }
                     helper.publishPreviewProgram(builder.build())
                 }.onFailure { err ->
+                    complete = false
                     Log.w(TAG, "Preview program publish failed for ${item.id}: ${err.message}")
                 }
             }
         }
+        if (complete) published = state
     }
 
     /**
@@ -364,7 +378,12 @@ class HomeScreenPublisher(private val context: Context) {
         private const val MAX_WATCH_NEXT = 15
         private const val MAX_CHANNEL_PROGRAMS = 20
         private const val LOGO_SIZE = 256
+
+        /** What the last complete [syncChannels] of this process wrote; each process start publishes once. */
+        @Volatile private var published: Published? = null
     }
+
+    private data class Published(val specs: List<TvChannelSpec>, val icon: Int)
 }
 
 data class TvChannelSpec(

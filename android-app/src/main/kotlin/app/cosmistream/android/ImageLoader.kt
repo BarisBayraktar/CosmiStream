@@ -12,12 +12,34 @@ import java.util.concurrent.RejectedExecutionException
 
 /**
  * Tiny poster/backdrop loader: downloads on [executor], decodes downsampled (inSampleSize) to roughly the
- * requested size, and keeps decoded bitmaps in an in-memory LRU cache sized to 1/8 of the heap.
+ * requested size (card-sized requests are then scaled to what the card shows), and keeps decoded bitmaps in an
+ * in-memory LRU cache sized to 1/8 of the heap.
  *
  * [get] and [load] must be called on the main thread; callbacks are delivered on the main thread via [main].
  */
 private const val BROWSER_UA =
     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+/** Above this asked-for width an image is page art, which may be shown larger than asked for: never scaled. */
+private const val MAX_SHRINK_WIDTH = 640
+/** A focused TV card grows by this much. */
+private const val FOCUS_POP = 1.17f
+
+/**
+ * The size to scale a decoded [w]×[h] image down to for a [reqW]×[reqH] card: still covering the focused card,
+ * or null when it should stay as decoded (page art, unknown size, or too little to gain). Never upscales.
+ */
+internal fun shrunkSize(w: Int, h: Int, reqW: Int, reqH: Int): Pair<Int, Int>? {
+    if (w <= 0 || h <= 0 || reqW <= 0 || reqH <= 0 || reqW > MAX_SHRINK_WIDTH) return null
+    // By the width bucket the cache key is made of, so every request sharing an entry is covered.
+    val cardW = widthStep(reqW)
+    val cardH = reqH.toFloat() * cardW / reqW
+    val scale = maxOf(cardW * FOCUS_POP / w, cardH * FOCUS_POP / h)
+    if (scale >= 0.9f) return null
+    return kotlin.math.ceil(w * scale).toInt() to kotlin.math.ceil(h * scale).toInt()
+}
+
+private fun widthStep(reqW: Int): Int = (reqW + 31) / 32 * 32
 
 internal class ImageLoader(
     private val executor: ExecutorService,
@@ -32,11 +54,14 @@ internal class ImageLoader(
 ) {
     private val waiting = NewestBatchFirst(android.os.SystemClock::elapsedRealtime)
 
-    private val cache = object : LruCache<String, Bitmap>(
+    /** [shrunk] entries were scaled to one card, so a taller request for the same URL and width decodes again. */
+    private class Entry(val bitmap: Bitmap, val shrunk: Boolean)
+
+    private val cache = object : LruCache<String, Entry>(
         (Runtime.getRuntime().maxMemory() / 1024L / (if (lite) 12L else 8L)).toInt()
             .coerceIn(8 * 1024, if (lite) 40 * 1024 else 96 * 1024)
     ) {
-        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+        override fun sizeOf(key: String, value: Entry): Int = (value.bitmap.byteCount / 1024).coerceAtLeast(1)
     }
 
     /** Main-thread only: requests in flight, so the same image is fetched once. */
@@ -48,9 +73,10 @@ internal class ImageLoader(
     /** Dead artwork hosts are left alone for a while; after a Wi-Fi hiccup the posters still come back by themselves. */
     private val failureTtlMs = if (lite) 90_000L else 45_000L
 
-    private fun key(url: String, reqW: Int) = url + "|" + bucket(reqW)
+    /** Narrow width steps: a copy scaled for a small card must not be handed to a larger one. */
+    private fun key(url: String, reqW: Int) = url + "|" + widthStep(reqW)
 
-    /** Width buckets so a poster requested at slightly different sizes shares one cache entry. */
+    /** Width buckets for decoding (inSampleSize). */
     private fun bucket(reqW: Int): Int = when {
         reqW <= 200 -> 200
         reqW <= 400 -> 400
@@ -58,7 +84,7 @@ internal class ImageLoader(
         else -> 1600
     }
 
-    fun get(url: String, reqW: Int): Bitmap? = cache.get(key(url, reqW))
+    fun get(url: String, reqW: Int): Bitmap? = cache.get(key(url, reqW))?.bitmap
 
     fun clearFailures() = failed.clear()
 
@@ -75,29 +101,45 @@ internal class ImageLoader(
     /** Loads [url]; [onResult] gets the bitmap, or null on failure. May call back synchronously on a cache hit. */
     fun load(url: String, reqW: Int, reqH: Int, onResult: (Bitmap?) -> Unit) {
         val k = key(url, reqW)
-        cache.get(k)?.let { onResult(it); return }
+        cache.get(k)?.let {
+            if (!it.shrunk || shrunkCovers(it.bitmap, reqW, reqH)) { onResult(it.bitmap); return }
+        }
         failed[k]?.let { at ->
             if (android.os.SystemClock.elapsedRealtime() - at < failureTtlMs) { onResult(null); return }
             failed.remove(k)
         }
-        inFlight[k]?.let { it += onResult; return }
-        inFlight[k] = mutableListOf(onResult)
+        val flight = "$k|$reqH"
+        inFlight[flight]?.let { it += onResult; return }
+        inFlight[flight] = mutableListOf(onResult)
         val targetW = bucket(reqW)
         val targetH = if (reqW > 0) (reqH.toLong() * targetW / reqW).toInt() else reqH
         try {
             waiting.add {
-                val bmp = runCatching { fetch(url, targetW, targetH) }.getOrNull()
+                val entry = runCatching { fetch(url, targetW, targetH)?.let { finish(it, reqW, reqH) } }.getOrNull()
+                val bmp = entry?.bitmap
                 main.post {
-                    if (bmp != null) { cache.put(k, bmp); failed.remove(k) } else failed[k] = android.os.SystemClock.elapsedRealtime()
-                    val callbacks = inFlight.remove(k).orEmpty()
+                    if (entry != null) { cache.put(k, entry); failed.remove(k) } else failed[k] = android.os.SystemClock.elapsedRealtime()
+                    val callbacks = inFlight.remove(flight).orEmpty()
                     for (cb in callbacks) cb(bmp)
                 }
             }
             executor.execute { waiting.runNext() }
         } catch (e: RejectedExecutionException) {
-            inFlight.remove(k)
+            inFlight.remove(flight)
             onResult(null)
         }
+    }
+
+    private fun shrunkCovers(bmp: Bitmap, reqW: Int, reqH: Int): Boolean =
+        reqW <= 0 || reqH <= 0 || (bmp.width >= reqW && bmp.height >= reqH)
+
+    /** On the worker thread: scales to the card, and starts the GPU upload here rather than in the first frame. */
+    private fun finish(decoded: Bitmap, reqW: Int, reqH: Int): Entry {
+        val size = shrunkSize(decoded.width, decoded.height, reqW, reqH)
+        val out = if (size == null) decoded else Bitmap.createScaledBitmap(decoded, size.first, size.second, true)
+        if (out !== decoded) decoded.recycle()
+        out.prepareToDraw()
+        return Entry(out, size != null)
     }
 
     private fun fetch(url: String, reqW: Int, reqH: Int): Bitmap? {

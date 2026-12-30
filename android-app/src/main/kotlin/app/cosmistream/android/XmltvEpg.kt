@@ -406,23 +406,51 @@ object XmltvEpg {
             val min = s.substring(10, 12).toInt()
             val sec = if (s.length >= 14 && s[12].isDigit()) s.substring(12, 14).toInt() else 0
             val rest = if (s.length > 14) s.substring(14).trim() else ""
-            val tz = if (rest.length >= 5 && (rest[0] == '+' || rest[0] == '-')) {
-                TimeZone.getTimeZone("GMT${rest.substring(0, 3)}:${rest.substring(3, 5)}")
-            } else {
-                TimeZone.getTimeZone("UTC")
-            }
-            Calendar.getInstance(tz).apply {
+            val offset = if (rest.length >= 5 && (rest[0] == '+' || rest[0] == '-')) rest.substring(0, 5) else ""
+            calendar(zoneFor(offset)).apply {
                 clear()
                 set(year, month - 1, day, hour, min, sec)
             }.timeInMillis
         }.getOrDefault(0L)
     }
 
-    fun formatTime(epochMs: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
+    // A big guide has 200,000 programmes in a handful of offsets: don't build a zone and calendar for each.
+    private val zones = java.util.concurrent.ConcurrentHashMap<String, TimeZone>()
 
-    fun formatTimeRange(p: Programme?): String =
-        if (p == null) "" else "${formatTime(p.startMs)}–${formatTime(p.stopMs)}"
+    /** [offset] is "+0300", or "" for UTC. */
+    private fun zoneFor(offset: String): TimeZone = zones[offset] ?: TimeZone.getTimeZone(
+        if (offset.isEmpty()) "UTC" else "GMT${offset.substring(0, 3)}:${offset.substring(3, 5)}"
+    ).also { if (zones.size < 128) zones[offset] = it }
+
+    private val calendars = ThreadLocal<Pair<Locale, Calendar>>()
+
+    private fun calendar(tz: TimeZone): Calendar {
+        val locale = Locale.getDefault(Locale.Category.FORMAT)
+        val cal = calendars.get()?.takeIf { it.first == locale }?.second
+            ?: Calendar.getInstance(tz).also { calendars.set(locale to it) }
+        cal.timeZone = tz
+        return cal
+    }
+
+    private class TimeFormat(val locale: Locale, val zone: String, val format: SimpleDateFormat)
+
+    private val timeFormats = ThreadLocal<TimeFormat>()
+
+    /** One formatter per thread (they aren't thread-safe), remade when the device's language or zone changes. */
+    private fun timeFormat(): SimpleDateFormat {
+        val locale = Locale.getDefault()
+        val zone = TimeZone.getDefault().id
+        timeFormats.get()?.let { if (it.locale == locale && it.zone == zone) return it.format }
+        return SimpleDateFormat("HH:mm", locale).also { timeFormats.set(TimeFormat(locale, zone, it)) }
+    }
+
+    fun formatTime(epochMs: Long): String = timeFormat().format(Date(epochMs))
+
+    fun formatTimeRange(p: Programme?): String {
+        if (p == null) return ""
+        val f = timeFormat()
+        return "${f.format(Date(p.startMs))}–${f.format(Date(p.stopMs))}"
+    }
 
     fun stripDecorators(s: String): String {
         val t = PREFIX_RE.replaceFirst(s.trim(), "")

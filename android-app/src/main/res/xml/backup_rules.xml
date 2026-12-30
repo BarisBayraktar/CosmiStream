@@ -1,18 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6-11 (full backup). Keep the Jellyfin, notifier and Trakt access tokens (and the push keys) on this device only. -->
+<!-- Android 8-11. Only what is listed is backed up. Everything else stays on this device: sign-ins and keys (secrets, Jellyfin,
+     notifier, Trakt and tracker files, one set per profile, which a rule can't name by pattern), playlists and
+     add-on data with logins in them, and the large folders that would exceed the quota and stop the whole backup.
+     The app's own encrypted backup moves the rest. -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="cosmistream_jellyfin.xml" />
-    <exclude domain="sharedpref" path="cosmistream_notifier.xml" />
-    <!-- Watch Together password, add-on URLs (debrid keys), IPTV/Xtream logins, streaming server URLs (SplitPrefs). -->
-    <exclude domain="sharedpref" path="cosmistream_secrets.xml" />
-    <exclude domain="sharedpref" path="cosmistream_vault.xml" />
-    <exclude domain="sharedpref" path="cosmistream_recordings.xml" />
-    <!-- Trakt OAuth tokens (and the optional own API app secret). -->
-    <exclude domain="sharedpref" path="cosmistream_trakt.xml" />
-    <!-- Alternative watch trackers (Simkl, MDBList, MediaTracker, Ryot, Yamtrack, Watcharr, webhooks). -->
-    <exclude domain="sharedpref" path="cosmistream_trackers.xml" />
-    <!-- Download list: may hold Jellyfin auth headers; the files it points to aren't backed up anyway. -->
-    <exclude domain="file" path="downloads.json" />
-    <!-- Local JSON snapshots contain add-on URLs and IPTV logins. -->
-    <exclude domain="file" path="backups/" />
+    <!-- Settings, profiles, library and watch history. -->
+    <include domain="sharedpref" path="cosmistream_prefs.xml" />
+    <include domain="file" path="avatars/" />
+    <include domain="file" path="yt_subscriptions.json" />
+    <include domain="file" path="yt_history.json" />
+    <include domain="file" path="yt_watch_later.json" />
 </full-backup-content>

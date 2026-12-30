@@ -76,13 +76,18 @@ internal class CastRelay private constructor(
     }
 
     private fun handle(socket: Socket) {
-        socket.soTimeout = 60_000
+        // The head is read before the token is checked, from whoever is on the network: bounded in size and time,
+        // so a few connections can't hold memory or all of [MAX_CLIENTS].
+        socket.soTimeout = HEAD_TIMEOUT_MS
+        val deadline = System.nanoTime() + HEAD_TIMEOUT_MS * 1_000_000L
         val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
-        val requestLine = reader.readLine() ?: return
+        val requestLine = readHeadLine(reader, deadline) ?: return
         var range: String? = null
+        var count = 0
         while (true) {
-            val line = reader.readLine() ?: break
+            val line = readHeadLine(reader, deadline) ?: return
             if (line.isEmpty()) break
+            if (++count > MAX_HEADERS) return
             if (line.startsWith("Range:", ignoreCase = true)) range = line.substringAfter(':').trim()
         }
         val out = socket.getOutputStream()
@@ -90,7 +95,8 @@ internal class CastRelay private constructor(
         val method = parts.getOrNull(0).orEmpty()
         val path = parts.getOrNull(1).orEmpty().removePrefix("/")
         val reqToken = path.substringBefore('/')
-        val rest = path.substringAfter('/', "").substringBefore('?')
+        // With its query: HLS segment links often carry their access token there.
+        val rest = path.substringAfter('/', "")
         if (reqToken != token) {
             writeHead(out, "404 Not Found", listOf("Content-Length: 0", "Connection: close"))
             return
@@ -118,11 +124,24 @@ internal class CastRelay private constructor(
      * with [headers] attached. Null when refused. (Receivers fetch absolute playlist entries themselves.)
      */
     private fun resolve(rest: String): String? {
-        if (rest.isEmpty() || rest == safeName) return target
+        val name = rest.substringBefore('?')
+        if (name.isEmpty() || name == safeName) return target
         return runCatching {
             val base = URL(target)
             URL(base, rest).takeIf { sameOrigin(base, it) }?.toString()
         }.getOrNull()
+    }
+
+    /** One request head line without its CR LF, or null when it's too long, too slow or cut off. */
+    private fun readHeadLine(reader: BufferedReader, deadline: Long): String? {
+        val line = StringBuilder()
+        while (true) {
+            val c = reader.read()
+            if (c < 0 || System.nanoTime() > deadline) return null
+            if (c == '\n'.code) return line.toString().removeSuffix("\r")
+            if (line.length >= MAX_LINE) return null
+            line.append(c.toChar())
+        }
     }
 
     private fun sameOrigin(a: URL, b: URL): Boolean {
@@ -244,6 +263,9 @@ internal class CastRelay private constructor(
     companion object {
         private const val MAX_CLIENTS = 8
         private const val MAX_REDIRECTS = 8
+        private const val MAX_LINE = 8192
+        private const val MAX_HEADERS = 100
+        private const val HEAD_TIMEOUT_MS = 15_000
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private val CREDENTIALS = setOf("authorization", "cookie", "proxy-authorization", "x-emby-token", "x-mediabrowser-token")
         private val CORS = listOf(

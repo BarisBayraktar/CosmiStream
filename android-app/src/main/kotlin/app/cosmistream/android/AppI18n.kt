@@ -2,7 +2,6 @@ package app.cosmistream.android
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.AssetManager
 import android.os.Build
 import java.util.Locale
 
@@ -62,10 +61,12 @@ internal object AppI18n {
     fun sizesIn(text: String): String =
         if (currentCode !in COMMA_DECIMALS) text else SIZE_IN_TEXT.replace(text) { "${it.groupValues[1]},${it.groupValues[2]}${it.groupValues[3]}" }
 
+    private val DECIMAL_RE = Regex("""\d+\.\d+""")
+
     /** A decimal from a source ("7.5", an IMDb rating) with the app language's separator. */
     fun decimal(s: String): String {
         val t = s.trim()
-        return if (currentCode in COMMA_DECIMALS && Regex("""\d+\.\d+""").matches(t)) t.replace('.', ',') else s
+        return if (currentCode in COMMA_DECIMALS && DECIMAL_RE.matches(t)) t.replace('.', ',') else s
     }
 
     @Volatile
@@ -116,8 +117,9 @@ internal object AppI18n {
     fun init(ctx: Context, prefs: SharedPreferences) {
         val saved = prefs.getString(PREF_APP_LANGUAGE, AUTO) ?: AUTO
         prefCode = saved
-        currentCode = resolveEffectiveCode(saved, deviceLocale(ctx))
-        assets = ctx.applicationContext.assets
+        switchTo(resolveEffectiveCode(saved, deviceLocale(ctx)))
+        val manager = ctx.applicationContext.assets
+        openAsset = { name -> manager.open("i18n/$name") }
         loadGenres()
         loadAssetTables(currentCode)
     }
@@ -129,17 +131,45 @@ internal object AppI18n {
      * which match strings the code builds at runtime. `\n` and `\t` inside a field are escapes.
      * Only the languages actually used are read and compiled (normally one, none for English).
      */
-    @Volatile private var assets: AssetManager? = null
+    @Volatile private var openAsset: ((String) -> java.io.InputStream)? = null
     private val ASSET_TABLES = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
     private val ASSET_TEMPLATES = java.util.concurrent.ConcurrentHashMap<String, List<AssetTemplate>>()
 
-    /** [markers] are the English template's placeholder numbers in order of their capture groups. */
-    private class AssetTemplate(val regex: Regex, val markers: List<String>, val translation: String)
+    /**
+     * [markers] are the English template's placeholder numbers in order of their capture groups,
+     * [parts] the literal text around them. The regex is only compiled once a string has those
+     * pieces: there are hundreds of templates, and regex work is slow on TV boxes.
+     */
+    private class AssetTemplate(val parts: List<String>, val markers: List<String>, val translation: String) {
+        val regex: Regex? by lazy {
+            val sb = StringBuilder("^")
+            parts.forEachIndexed { i, p ->
+                if (p.isNotEmpty()) sb.append(Regex.escape(p))
+                if (i < parts.size - 1) sb.append("(.+?)")
+            }
+            sb.append('$')
+            runCatching { Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL) }.getOrNull()
+        }
+
+        /** False only when [regex] can't match: the pieces in order, each placeholder taking at least one char. */
+        fun mayMatch(s: String): Boolean {
+            val first = parts.first()
+            val last = parts.last()
+            if (!s.startsWith(first) || !s.endsWith(last)) return false
+            var end = first.length
+            for (i in 1 until parts.size - 1) {
+                val at = s.indexOf(parts[i], end + 1)
+                if (at <= end) return false
+                end = at + parts[i].length
+            }
+            return s.length - last.length > end
+        }
+    }
 
     private val MARKER_RE = Regex("""\{(\d+)\}""")
 
     private fun readAssetLines(name: String): List<String>? = runCatching {
-        assets?.open("i18n/$name")?.bufferedReader(Charsets.UTF_8)?.use { it.readLines() }
+        openAsset?.invoke(name)?.bufferedReader(Charsets.UTF_8)?.use { it.readLines() }
     }.getOrNull()
 
     private fun readPairs(name: String): List<Pair<String, String>> = readAssetLines(name).orEmpty().mapNotNull { line ->
@@ -150,7 +180,7 @@ internal object AppI18n {
 
     /** Reads [code]'s two tables once. Before [init] there are no assets, and nothing is remembered. */
     private fun loadAssetTables(code: String) {
-        if (assets == null || code == "en" || ASSET_TABLES.containsKey(code)) return
+        if (openAsset == null || code == "en" || ASSET_TABLES.containsKey(code)) return
         synchronized(ASSET_TABLES) {
             if (ASSET_TABLES.containsKey(code)) return
             // Most specific first: "{0} profile(s) on this device" before "{0} on this device".
@@ -233,26 +263,19 @@ internal object AppI18n {
 
     private fun unescapeTsv(s: String): String = s.replace("\\n", "\n").replace("\\t", "\t")
 
-    /** "{0} titles in library" → ^(.+?) titles in library$, capturing the placeholders in order. */
+    /** "{0} titles in library" → the literal pieces around the placeholders, which are captured in order. */
     private fun template(en: String, tr: String): AssetTemplate? {
         val markers = MARKER_RE.findAll(en).map { it.groupValues[1] }.toList()
         if (markers.isEmpty()) return null
-        val parts = MARKER_RE.split(en)
-        val sb = StringBuilder("^")
-        parts.forEachIndexed { i, p ->
-            if (p.isNotEmpty()) sb.append(Regex.escape(p))
-            if (i < parts.size - 1) sb.append("(.+?)")
-        }
-        sb.append('$')
-        val regex = runCatching { Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL) }.getOrNull() ?: return null
-        return AssetTemplate(regex, markers, tr)
+        return AssetTemplate(MARKER_RE.split(en), markers, tr)
     }
 
     private fun translateFromAssets(english: String, langCode: String): String? {
         loadAssetTables(langCode)
         ASSET_TABLES[langCode]?.get(english)?.let { return it }
         for (t in ASSET_TEMPLATES[langCode].orEmpty()) {
-            val m = t.regex.matchEntire(english) ?: continue
+            if (!t.mayMatch(english)) continue
+            val m = t.regex?.matchEntire(english) ?: continue
             var out = t.translation
             m.groupValues.drop(1).forEachIndexed { i, value ->
                 val n = t.markers.getOrNull(i) ?: return@forEachIndexed
@@ -266,7 +289,34 @@ internal object AppI18n {
 
     fun applyPref(savedPref: String, device: Locale) {
         prefCode = savedPref.ifBlank { AUTO }
-        currentCode = resolveEffectiveCode(prefCode, device)
+        switchTo(resolveEffectiveCode(prefCode, device))
+    }
+
+    private fun switchTo(code: String) {
+        if (code == currentCode) return
+        currentCode = code
+        synchronized(cache) { cache.clear() }
+    }
+
+    private const val CACHE_SIZE = 3000
+    private const val CACHE_MAX_LENGTH = 400
+
+    /**
+     * (language, English) → result for strings that aren't table keys. Misses are kept too (as the
+     * English text): most strings on screen are titles and names, asked for again on every redraw.
+     */
+    private val cache = object : LinkedHashMap<Pair<String, String>, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, String>?) = size > CACHE_SIZE
+    }
+
+    /** Unit tests have no AssetManager: they hand in the tsv files. Null goes back to none. */
+    internal fun useAssetsForTest(open: ((String) -> java.io.InputStream)?) {
+        synchronized(ASSET_TABLES) {
+            openAsset = open
+            ASSET_TABLES.clear()
+            ASSET_TEMPLATES.clear()
+        }
+        synchronized(cache) { cache.clear() }
     }
 
     fun languageByCode(code: String): Language =
@@ -287,40 +337,54 @@ internal object AppI18n {
     fun translate(english: String, langCode: String): String {
         if (langCode == "en" || english.isEmpty()) return english
         TABLES[langCode]?.get(english)?.let { return it }
-        if (langCode == "tr") translateDynamicTr(english)?.let { return it }
-        translateFromAssets(english, langCode)?.let { return it }
-        return english
+        val key = if (english.length <= CACHE_MAX_LENGTH) langCode to english else null
+        if (key != null) synchronized(cache) { cache[key] }?.let { return it }
+        val out = (if (langCode == "tr") translateDynamicTr(english) else null)
+            ?: translateFromAssets(english, langCode)
+            ?: english
+        // Before the asset tables are read a miss may only be temporary.
+        if (key != null && ASSET_TABLES.containsKey(langCode)) synchronized(cache) { cache[key] = out }
+        return out
     }
 
-    private val TR_FEATURED_RE = Regex("""^FEATURED\s*·\s*(\d+\s*/\s*\d+)$""")
-    private val TR_READY_INSTALL_RE = Regex("""^CosmiStream v(\S+) is ready to install$""")
-    private val TR_UP_TO_DATE_RE = Regex("""^CosmiStream v(\S+) is up to date\.$""")
-    private val TR_VER_AVAIL_RE = Regex("""^v(\S+) available · Backup & Restore$""")
-    private val TR_VER_UPDATES_RE = Regex("""^v(\S+) · Updates & Backup$""")
-    private val TR_PLAY_EP_RE = Regex("""^Play S(\d+) E(\d+)$""")
-    private val TR_SEASON_RE = Regex("""^Season (\d+)$""")
-    private val TR_SEASON_WATCHED_RE = Regex("""^Season (\d+)\s*·\s*(\d+/\d+) watched$""")
-    private val TR_ALL_COUNT_RE = Regex("""^All \((\d+)\)$""")
-    private val TR_LOADING_STREAMS_RE = Regex("""^Loading streams from (\d+) add-on\(s\)…$""")
-    private val TR_NO_STREAMS_FROM_RE = Regex("""^No streams from (.+) for this title\.$""")
-    private val TR_SEARCHING_RE = Regex("""^Searching (.+)…$""")
-    private val TR_BROWSE_RE = Regex("""^Browse (.+)$""")
-    private val TR_CAST_RE = Regex("""^Cast: (.+)$""")
-    private val TR_METADATA_RE = Regex("""^Metadata: (.+) · details from Cinemeta$""")
-    private val TR_LATEST_IN_RE = Regex("""^Latest in (.+)$""")
-    private val TR_FOLLOWED_RE = Regex("""^Followed titles \((\d+)\)$""")
-    private val TR_ADDON_COUNT_RE = Regex("""^(\d+) add-on\(s\)( · Refreshing…)?$""")
-    private val TR_CHANNELS_LOADED_RE = Regex("""^(\d+) channels loaded$""")
-    private val TR_MIN_LEFT_RE = Regex("""^(\d+)m left$""")
-    private val TR_PCT_WATCHED_RE = Regex("""^(\d+)% watched$""")
-    private val TR_NEXT_EP_RE = Regex("""^Next: (.+)$""")
-    private val TR_POPULAR_WEEK_RE = Regex("""^Popular This Week\s*·\s*(.+)$""")
-    private val TR_TITLES_COUNT_RE = Regex("""^(\d+) titles$""")
-    private val TR_CHARACTERS_COUNT_RE = Regex("""^(\d+) characters$""")
-    private val TR_PERFORMANCES_COUNT_RE = Regex("""^(\d+) performances$""")
-    private val TR_STATIONS_COUNT_RE = Regex("""^(\d+) stations$""")
+    private val TR_FEATURED_RE by lazy { Regex("""^FEATURED\s*·\s*(\d+\s*/\s*\d+)$""") }
+    private val TR_READY_INSTALL_RE by lazy { Regex("""^CosmiStream v(\S+) is ready to install$""") }
+    private val TR_UP_TO_DATE_RE by lazy { Regex("""^CosmiStream v(\S+) is up to date\.$""") }
+    private val TR_VER_AVAIL_RE by lazy { Regex("""^v(\S+) available · Backup & Restore$""") }
+    private val TR_VER_UPDATES_RE by lazy { Regex("""^v(\S+) · Updates & Backup$""") }
+    private val TR_PLAY_EP_RE by lazy { Regex("""^Play S(\d+) E(\d+)$""") }
+    private val TR_SEASON_RE by lazy { Regex("""^Season (\d+)$""") }
+    private val TR_SEASON_WATCHED_RE by lazy { Regex("""^Season (\d+)\s*·\s*(\d+/\d+) watched$""") }
+    private val TR_ALL_COUNT_RE by lazy { Regex("""^All \((\d+)\)$""") }
+    private val TR_LOADING_STREAMS_RE by lazy { Regex("""^Loading streams from (\d+) add-on\(s\)…$""") }
+    private val TR_NO_STREAMS_FROM_RE by lazy { Regex("""^No streams from (.+) for this title\.$""") }
+    private val TR_SEARCHING_RE by lazy { Regex("""^Searching (.+)…$""") }
+    private val TR_BROWSE_RE by lazy { Regex("""^Browse (.+)$""") }
+    private val TR_CAST_RE by lazy { Regex("""^Cast: (.+)$""") }
+    private val TR_METADATA_RE by lazy { Regex("""^Metadata: (.+) · details from Cinemeta$""") }
+    private val TR_LATEST_IN_RE by lazy { Regex("""^Latest in (.+)$""") }
+    private val TR_FOLLOWED_RE by lazy { Regex("""^Followed titles \((\d+)\)$""") }
+    private val TR_ADDON_COUNT_RE by lazy { Regex("""^(\d+) add-on\(s\)( · Refreshing…)?$""") }
+    private val TR_CHANNELS_LOADED_RE by lazy { Regex("""^(\d+) channels loaded$""") }
+    private val TR_MIN_LEFT_RE by lazy { Regex("""^(\d+)m left$""") }
+    private val TR_PCT_WATCHED_RE by lazy { Regex("""^(\d+)% watched$""") }
+    private val TR_NEXT_EP_RE by lazy { Regex("""^Next: (.+)$""") }
+    private val TR_POPULAR_WEEK_RE by lazy { Regex("""^Popular This Week\s*·\s*(.+)$""") }
+    private val TR_TITLES_COUNT_RE by lazy { Regex("""^(\d+) titles$""") }
+    private val TR_CHARACTERS_COUNT_RE by lazy { Regex("""^(\d+) characters$""") }
+    private val TR_PERFORMANCES_COUNT_RE by lazy { Regex("""^(\d+) performances$""") }
+    private val TR_STATIONS_COUNT_RE by lazy { Regex("""^(\d+) stations$""") }
+
+    /** How the TR_* patterns below begin; those not listed here begin with a number. */
+    private val TR_PREFIXES = arrayOf(
+        "FEATURED", "CosmiStream v", "v", "Play S", "Season ", "All (", "Loading streams from ", "No streams from ",
+        "Searching ", "Browse ", "Cast: ", "Metadata: ", "Latest in ", "Followed titles (", "Next: ", "Popular This Week",
+    )
 
     private fun translateDynamicTr(s: String): String? {
+        // Ahead of thirty regexes; \d also takes non-ASCII digits on Android, hence isDigit.
+        val c = s.first()
+        if (!c.isDigit() && !c.isSurrogate() && TR_PREFIXES.none { s.startsWith(it) }) return null
         TR_FEATURED_RE.matchEntire(s)?.let { return "ÖNE ÇIKAN  ·  ${it.groupValues[1]}" }
         TR_READY_INSTALL_RE.matchEntire(s)?.let { return "CosmiStream v${it.groupValues[1]} yüklemeye hazır" }
         TR_UP_TO_DATE_RE.matchEntire(s)?.let { return "CosmiStream v${it.groupValues[1]} güncel." }

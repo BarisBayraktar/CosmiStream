@@ -30,11 +30,23 @@ internal data class IptvChannel(
     val tags: List<String> = emptyList()
 ) {
     /** Name without the "(1080p)" / "[Geo-blocked]" decorations. */
-    val cleanName: String get() = name.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\(\\d{3,4}[pi]\\)"), "").trim().ifEmpty { name }
+    val cleanName: String
+        get() = cleanCache ?: name.replace(BRACKETS, "").replace(RESOLUTION_TAG, "").trim().ifEmpty { name }.also { cleanCache = it }
     /** "1080p", when the name says. */
-    val resolution: String? get() = Regex("\\((\\d{3,4}[pi])\\)").find(name)?.groupValues?.get(1)
+    val resolution: String?
+        get() = (resolutionCache ?: RESOLUTION.find(name)?.groupValues?.get(1).orEmpty().also { resolutionCache = it }).ifEmpty { null }
     /** Stable key for favourites. */
     val key: String get() = tvgId?.takeIf { it.isNotBlank() } ?: url
+
+    // Lists redraw on every keystroke. Not lazy {}: that is two more objects for each of thousands of channels.
+    private var cleanCache: String? = null
+    private var resolutionCache: String? = null
+
+    private companion object {
+        val BRACKETS = Regex("\\s*\\[[^]]*]")
+        val RESOLUTION_TAG = Regex("\\s*\\(\\d{3,4}[pi]\\)")
+        val RESOLUTION = Regex("\\((\\d{3,4}[pi])\\)")
+    }
 }
 
 internal object IptvOrg {

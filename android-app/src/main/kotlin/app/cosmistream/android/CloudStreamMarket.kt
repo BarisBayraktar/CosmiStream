@@ -1,6 +1,7 @@
 package app.cosmistream.android
 
 import app.cosmistream.android.cs.CsRepos
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -12,7 +13,6 @@ import java.util.concurrent.Executors
 internal object CloudStreamMarket {
     const val OFFICIAL_URL = "https://raw.githubusercontent.com/recloudstream/extensions/builds/plugins.json"
     const val OFFICIAL_NAME = "CloudStream"
-    private const val OFFICIAL_BASE = "https://raw.githubusercontent.com/recloudstream/extensions/"
 
     data class Source(val name: String, val lists: List<String>, val official: Boolean = false)
 
@@ -38,7 +38,10 @@ internal object CloudStreamMarket {
         installed: List<CsRepos.Plugin>,
         fetch: (url: String, repoName: String) -> List<CsRepos.Plugin> = CsRepos::fetchPluginList,
     ): Result {
-        val jobs = sources.flatMap { source -> source.lists.map { source to it } }
+        // Official is a matter of which list a plugin is in; its download link can be dressed up to look like one.
+        val jobs = sources.flatMap { source ->
+            source.lists.map { url -> source.copy(official = source.official || url == OFFICIAL_URL) to url }
+        }
         if (jobs.isEmpty()) return Result(emptyList(), emptyList())
         val pool = Executors.newFixedThreadPool(minOf(4, jobs.size))
         val done = try {
@@ -63,7 +66,7 @@ internal object CloudStreamMarket {
         val out = LinkedHashMap<String, Item>()
         for ((source, plugins) in lists) {
             for (p in plugins) {
-                val item = Item(p, source.official || p.url.startsWith(OFFICIAL_BASE, ignoreCase = true))
+                val item = Item(p, source.official && !hasDotSegments(p.url))
                 val current = out[item.key]
                 val own = mine[item.key]
                 if (current == null || (own != null && sameSource(p, own) && !sameSource(current.plugin, own))) {
@@ -74,11 +77,30 @@ internal object CloudStreamMarket {
         return out.values.toList()
     }
 
-    /** Same repository: the same repository name, or a download link in the same folder. */
+    /**
+     * Same author: the download links are in the same folder of the same server. Never the repository's name, which
+     * its own repo.json picks (and direct plugin lists are all named after their host).
+     */
     fun sameSource(a: CsRepos.Plugin, b: CsRepos.Plugin): Boolean {
-        if (a.repoName.isNotEmpty() && a.repoName.equals(b.repoName, ignoreCase = true)) return true
-        val folder = a.url.substringBeforeLast('/', "")
-        return folder.isNotEmpty() && folder.equals(b.url.substringBeforeLast('/', ""), ignoreCase = true)
+        val folder = folderOf(a.url) ?: return false
+        return folder == folderOf(b.url)
+    }
+
+    /** "https://host:443/dir", or null when there's no folder or the link can't be trusted to mean what it says. */
+    private fun folderOf(link: String): String? {
+        if (hasDotSegments(link)) return null
+        val url = runCatching { URL(link) }.getOrNull() ?: return null
+        val folder = url.path.substringBeforeLast('/', "")
+        if (url.host.isEmpty() || folder.isEmpty()) return null
+        val port = if (url.port == -1) url.defaultPort else url.port
+        return url.protocol.lowercase(Locale.ROOT) + "://" + url.host.lowercase(Locale.ROOT) + ":" + port + folder
+    }
+
+    /** "." or ".." in the path, also percent-encoded: the server would answer from another folder. */
+    private fun hasDotSegments(link: String): Boolean {
+        val path = link.substringBefore('?').substringBefore('#')
+            .replace("%2e", ".", ignoreCase = true).replace("%2f", "/", ignoreCase = true).replace('\\', '/')
+        return path.split('/').any { it == "." || it == ".." }
     }
 
     /**

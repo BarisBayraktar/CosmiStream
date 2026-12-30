@@ -81,6 +81,37 @@ class CastRelayTest {
     }
 
     @Test
+    fun segmentLinksKeepTheirQuery() {
+        val up = Upstream { ok() }
+        val relay = relay("http://127.0.0.1:${up.port}/dir/index.m3u8?token=list")
+        assertEquals(200, status(relay, "seg.ts?token=abc&x=1/2"))
+        // The published name is the target itself, whatever a receiver appends to it.
+        assertEquals(200, status(relay, "movie.mp4?cache=1"))
+        assertTrue(up.requests[0].startsWith("GET /dir/seg.ts?token=abc&x=1/2 "))
+        assertTrue(up.requests[1].startsWith("GET /dir/index.m3u8?token=list "))
+    }
+
+    @Test
+    fun oversizedRequestHeadsAreDropped() {
+        val up = Upstream { ok() }
+        val relay = relay("http://127.0.0.1:${up.port}/movie.mp4")
+        val u = URL(relay.url)
+        val token = u.path.split('/')[1]
+        fun answer(request: String): String? = Socket(loopback, u.port).use {
+            it.soTimeout = 10_000
+            // The relay may hang up while we are still sending: a reset is as good as no answer.
+            runCatching {
+                it.getOutputStream().write(request.toByteArray())
+                it.getInputStream().bufferedReader().readLine()
+            }.getOrNull()
+        }
+        assertEquals(null, answer("GET /$token/movie.mp4?" + "a".repeat(9000) + " HTTP/1.1\r\n\r\n"))
+        assertEquals(null, answer("GET /$token/movie.mp4 HTTP/1.1\r\n" + "X: 1\r\n".repeat(101) + "\r\n"))
+        assertTrue(up.requests.isEmpty())
+        assertTrue(answer("GET /$token/movie.mp4 HTTP/1.1\r\n" + "X: 1\r\n".repeat(100) + "\r\n")!!.contains(" 200 "))
+    }
+
+    @Test
     fun wrongTokenGetsNothing() {
         val up = Upstream { ok() }
         val relay = relay("http://127.0.0.1:${up.port}/movie.mp4")

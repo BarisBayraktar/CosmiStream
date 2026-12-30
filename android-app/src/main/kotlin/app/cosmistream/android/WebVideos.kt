@@ -835,16 +835,26 @@ internal object WebVideos {
     /** [stageCatalog] value for every brand together. */
     const val ALL_BRANDS = -1
 
-    private fun stageNorm(s: String?): String = Normalizer.normalize(s.orEmpty().lowercase(Locale.ROOT), Normalizer.Form.NFD)
-        .replace(Regex("""\p{M}"""), "").replace("’", "'").replace(Regex("""\s+"""), " ").trim()
+    private val MARK = Regex("""\p{M}""")
+    private val SPACES = Regex("""\s+""")
+
+    private fun stageNorm(s: String?): String {
+        var t = s.orEmpty().lowercase(Locale.ROOT)
+        // NFD leaves ASCII as it is, and most titles are: skip the costly ICU calls for them.
+        if (t.any { it.code > 127 }) t = Normalizer.normalize(t, Normalizer.Form.NFD).replace(MARK, "").replace("’", "'")
+        return t.replace(SPACES, " ").trim()
+    }
+
+    /** Each brand's markers, normalised once: [brandOf] runs for every catalog row. First = must start the title. */
+    private val BRAND_KEYS: List<List<Pair<Boolean, String>>> by lazy {
+        BRANDS.map { brand -> brand.markers.map { m -> m.startsWith("^") to stageNorm(m.removePrefix("^")) } }
+    }
 
     /** The brand a catalog title belongs to, or -1. */
     fun brandOf(title: String?): Int {
         val t = stageNorm(title)
-        for ((b, brand) in BRANDS.withIndex()) {
-            for (m in brand.markers) {
-                val start = m.startsWith("^")
-                val k = stageNorm(if (start) m.substring(1) else m)
+        for ((b, keys) in BRAND_KEYS.withIndex()) {
+            for ((start, k) in keys) {
                 if (if (start) t.startsWith(k) else t.contains(k)) return b
             }
         }

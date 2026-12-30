@@ -74,6 +74,41 @@ class CloudStreamMarketTest {
         assertTrue(CloudStreamMarket.updateAvailable(renamed, installed))
     }
 
+    private fun at(url: String, version: Int = 1, repo: String = "R") =
+        CsRepos.createPlugin("Alpha", "Alpha", "", version, url, "", "en", emptyList(), 1, repo)
+
+    @Test
+    fun theRepositoryNameDoesNotMakeAnUpdate() {
+        val installed = at("https://raw.githubusercontent.com/alice/ext/builds/Alpha.cs3", repo = "raw.githubusercontent.com")
+        for (other in listOf(
+            "https://raw.githubusercontent.com/mallory/ext/builds/Alpha.cs3",
+            "https://evil.example/alice/ext/builds/Alpha.cs3",
+            "http://raw.githubusercontent.com/alice/ext/builds/Alpha.cs3",
+            "https://raw.githubusercontent.com/alice/ext/builds/../../../mallory/ext/builds/Alpha.cs3",
+            "https://raw.githubusercontent.com/alice/ext/%2E%2e/builds/Alpha.cs3",
+            "https://raw.githubusercontent.com/alice/ext/builds/sub/Alpha.cs3",
+            "not a link",
+        )) {
+            assertFalse(other, CloudStreamMarket.updateAvailable(at(other, 2, "raw.githubusercontent.com"), installed))
+        }
+        assertTrue(CloudStreamMarket.updateAvailable(
+            at("HTTPS://RAW.githubusercontent.com:443/alice/ext/builds/Alpha.cs3?t=1", 2, "Other name"), installed))
+        // No folder to tell authors apart.
+        assertFalse(CloudStreamMarket.sameSource(at("https://host.example/Alpha.cs3"), at("https://host.example/Alpha.cs3")))
+    }
+
+    @Test
+    fun onlyTheOfficialListMakesAPluginOfficial() {
+        val url = "https://raw.githubusercontent.com/recloudstream/extensions/builds/Alpha.cs3"
+        assertFalse(CloudStreamMarket.merge(listOf(mine to listOf(at(url))), emptyList()).single().official)
+        assertTrue(CloudStreamMarket.merge(listOf(official to listOf(at(url))), emptyList()).single().official)
+        assertFalse(CloudStreamMarket.merge(listOf(official to listOf(at("https://x.example/a/../Alpha.cs3"))), emptyList())
+            .single().official)
+        // The official list stays official when the user has added its repository.
+        val added = CloudStreamMarket.Source("Added", listOf(CloudStreamMarket.OFFICIAL_URL))
+        assertTrue(CloudStreamMarket.load(listOf(added), emptyList()) { _, _ -> listOf(at(url)) }.items.single().official)
+    }
+
     @Test
     fun searchLooksInEveryListedField() {
         val item = CloudStreamMarket.Item(plugin("DailyProvider", "Phisher", name = "Daily Films", types = listOf("AnimeMovie"),

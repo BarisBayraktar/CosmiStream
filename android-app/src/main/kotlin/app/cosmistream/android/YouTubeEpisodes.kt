@@ -43,10 +43,26 @@ internal object YouTubeEpisodes {
 
     /** Lowercase, Turkish letters folded to ASCII, accents and punctuation removed, single spaces. */
     fun normalize(s: String): String {
+        normalized[s]?.let { return it }
+        val out = normalizeText(s)
+        // Emptied, not LRU: a channel search walks the same list in order, which would evict each entry before its reuse.
+        if (normalized.size >= NORMALIZED_MAX) normalized.clear()
+        if (s.length <= 200) normalized[s] = out
+        return out
+    }
+
+    /** Above the longest channel list (5000), so a search over it stays cached between keystrokes. */
+    private const val NORMALIZED_MAX = 12_000
+    private val normalized = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val MARKS = Regex("\\p{M}+")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+    private fun normalizeText(s: String): String {
         val folded = s.replace('İ', 'i').replace('I', 'i').replace('ı', 'i').lowercase(Locale.ROOT)
             .replace('ş', 's').replace('ğ', 'g').replace('ü', 'u').replace('ö', 'o').replace('ç', 'c')
-        val noMarks = Normalizer.normalize(folded, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        return noMarks.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        // NFD leaves ASCII as it is and it has no marks.
+        val noMarks = if (folded.all { it.code < 128 }) folded else Normalizer.normalize(folded, Normalizer.Form.NFD).replace(MARKS, "")
+        return noMarks.replace(NOT_WORD, " ").trim()
     }
 
     private val STOP_WORDS = setOf("the", "a", "an", "of", "and", "ve", "bir", "le", "la", "el", "de")
