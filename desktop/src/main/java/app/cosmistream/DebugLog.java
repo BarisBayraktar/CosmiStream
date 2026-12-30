@@ -56,9 +56,14 @@ final class DebugLog {
       "(?i)\\b([a-z][a-z0-9+.\\-]*://)([^\\s/?#@]*@)?([^\\s/?#]*)([^\\s?#]*)(\\?[^\\s#]*)?(#\\S*)?");
   private static final Pattern KV = Pattern.compile(
       "(?i)\\b(api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|password|passwd|pass|pwd|secret|auth|key|sig|"
-      + "signature|x-emby-token|x-mediabrowser-token|username|user)=([^&\\s\"',;]+)");
+      + "signature|x-emby-token|x-mediabrowser-token|username|user|mac)=([\"']?)([^&\\s\"',;]+)");
   private static final Pattern AUTH = Pattern.compile(
       "(?i)\\b(authorization|x-emby-token|x-mediabrowser-token)(\\s*[:=]\\s*)(bearer\\s+|basic\\s+|mediabrowser\\s+)?([^\\s,;\"']+)");
+  /** Secrets in JSON text (a parser's exception message quotes the server's whole answer). */
+  private static final Pattern JSON = Pattern.compile(
+      "(?i)\"(access_?token|refresh_?token|token|password|passwd|secret|client_secret|device_code|api_?key|mac)\"(\\s*:\\s*)\"[^\"]*(?:\"|$)");
+  private static final Pattern BEARER = Pattern.compile("(?i)\\b(bearer)\\s+[A-Za-z0-9._~+/=-]{8,}");
+  private static final Pattern MAC = Pattern.compile("(?i)\\b(?:[0-9a-f]{2}(?::|%3a)){5}[0-9a-f]{2}\\b");
   private static final Pattern MAGNET = Pattern.compile("(?i)magnet:\\?\\S+");
   private static final Pattern HASH = Pattern.compile("(?i)\\b[0-9a-f]{40}\\b");
   private static final Pattern IPV4 = Pattern.compile("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b");
@@ -78,7 +83,10 @@ final class DebugLog {
     s = sb.toString();
     s = AUTH.matcher(s).replaceAll(r -> Matcher.quoteReplacement(r.group(1) + r.group(2)
         + (r.group(3) == null ? "" : r.group(3)) + "***"));
-    s = KV.matcher(s).replaceAll(r -> Matcher.quoteReplacement(r.group(1) + "=***"));
+    s = KV.matcher(s).replaceAll(r -> Matcher.quoteReplacement(r.group(1) + "=" + r.group(2) + "***"));
+    s = JSON.matcher(s).replaceAll(r -> Matcher.quoteReplacement("\"" + r.group(1) + "\"" + r.group(2) + "\"***\""));
+    s = BEARER.matcher(s).replaceAll("$1 ***");
+    s = MAC.matcher(s).replaceAll("<mac>");
     s = MAGNET.matcher(s).replaceAll("magnet:?…");
     s = HASH.matcher(s).replaceAll("<hash>");
     s = IPV4.matcher(s).replaceAll("<ip>");

@@ -9,9 +9,18 @@ package app.cosmistream.android
 internal object LogRedact {
     private val URL_RE = Regex("""(?i)\b([a-z][a-z0-9+.\-]*://)([^\s/?#@]*@)?([^\s/?#]*)([^\s?#]*)(\?[^\s#]*)?(#\S*)?""")
     private val KV_RE = Regex(
-        """(?i)\b(api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|password|passwd|pass|pwd|secret|auth|key|sig|signature|x-emby-token|x-mediabrowser-token|username|user)=([^&\s"',;]+)"""
+        """(?i)\b(api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|password|passwd|pass|pwd|secret|auth|key|sig|signature|x-emby-token|x-mediabrowser-token|username|user|mac)=(["']?)([^&\s"',;]+)"""
     )
     private val AUTH_RE = Regex("""(?i)\b(authorization|x-emby-token|x-mediabrowser-token|x-cosmistream-device-key)(\s*[:=]\s*)(bearer\s+|basic\s+|mediabrowser\s+)?([^\s,;"']+)""")
+    /** Secrets in JSON text (a parser's exception message quotes the server's whole answer). */
+    private val JSON_RE = Regex(
+        """(?i)"(access_?token|refresh_?token|token|password|passwd|secret|client_secret|device_code|api_?key|mac)"(\s*:\s*)"[^"]*(?:"|$)"""
+    )
+    private val BEARER_RE = Regex("""(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}""")
+    /** Hardware addresses: a Stalker portal's sign-in. */
+    private val MAC_RE = Regex("""(?i)\b(?:[0-9a-f]{2}(?::|%3a)){5}[0-9a-f]{2}\b""")
+    /** Magnet links can carry a private tracker's passkey. */
+    private val MAGNET_RE = Regex("""(?i)magnet:\?\S+""")
 
     /** Redacts a single URL / URI string: keeps scheme, host and the last path segment only. */
     fun url(raw: String?): String {
@@ -42,7 +51,11 @@ internal object LogRedact {
             }
         }
         s = AUTH_RE.replace(s) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3] + "***" }
-        s = KV_RE.replace(s) { m -> m.groupValues[1] + "=***" }
+        s = KV_RE.replace(s) { m -> m.groupValues[1] + "=" + m.groupValues[2] + "***" }
+        s = JSON_RE.replace(s) { m -> "\"" + m.groupValues[1] + "\"" + m.groupValues[2] + "\"***\"" }
+        s = BEARER_RE.replace(s) { m -> m.groupValues[1] + " ***" }
+        s = MAC_RE.replace(s, "<mac>")
+        s = MAGNET_RE.replace(s, "magnet:?…")
         return s
     }
 

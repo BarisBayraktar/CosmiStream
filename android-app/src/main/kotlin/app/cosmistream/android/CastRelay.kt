@@ -1,5 +1,6 @@
 package app.cosmistream.android
 
+import app.cosmistream.net.NetworkAddressPolicy
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
@@ -24,7 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Receivers can't open 127.0.0.1 (the torrent server, local files served over loopback) and don't send our request
  * headers (User-Agent / Referer / auth). The relay listens on the device's Wi-Fi IPv4 under a random token path and
  * forwards GET/HEAD (with Range) to [target], adding [headers]; a plain file path is served directly. Relative
- * paths after the token (HLS segments / variant playlists) resolve against [target]. CORS is allowed because the
+ * paths after the token (HLS segments / variant playlists) resolve against [target] and stay on its server. A
+ * redirect from a server on the internet can't lead into the home network. CORS is allowed because the
  * Chromecast receiver fetches adaptive streams with XHR.
  */
 internal class CastRelay private constructor(
@@ -32,7 +34,8 @@ internal class CastRelay private constructor(
     private val token: String,
     private val target: String,
     private val headers: List<String>,
-    fileName: String
+    fileName: String,
+    private val isPrivateHost: (String) -> Boolean
 ) {
     private val active = AtomicInteger(0)
     private val safeName = URLEncoder.encode(fileName.ifBlank { "media" }, "UTF-8").replace("+", "%20")
@@ -100,28 +103,72 @@ internal class CastRelay private constructor(
             writeHead(out, "405 Method Not Allowed", listOf("Content-Length: 0", "Connection: close"))
             return
         }
-        if (target.startsWith("/")) serveFile(out, File(target), range, method == "HEAD")
-        else proxy(out, resolve(rest), range, method)
+        if (target.startsWith("/")) {
+            serveFile(out, File(target), range, method == "HEAD")
+            return
+        }
+        val to = resolve(rest)
+        if (to == null) writeHead(out, "404 Not Found", listOf("Content-Length: 0", "Connection: close"))
+        else proxy(out, to, range, method)
     }
 
-    /** The published name maps to [target]; anything else is relative to it (HLS segments, sub-playlists). */
-    private fun resolve(rest: String): String {
+    /**
+     * The published name maps to [target]; anything else is relative to it (HLS segments, sub-playlists) and must be
+     * on the same server: otherwise whoever knows the relay's address could fetch any address through this device,
+     * with [headers] attached. Null when refused. (Receivers fetch absolute playlist entries themselves.)
+     */
+    private fun resolve(rest: String): String? {
         if (rest.isEmpty() || rest == safeName) return target
-        return runCatching { URL(URL(target), rest).toString() }.getOrDefault(target)
+        return runCatching {
+            val base = URL(target)
+            URL(base, rest).takeIf { sameOrigin(base, it) }?.toString()
+        }.getOrNull()
     }
 
-    private fun proxy(out: OutputStream, to: String, range: String?, method: String) {
-        val conn = (URL(to).openConnection() as HttpURLConnection).apply {
+    private fun sameOrigin(a: URL, b: URL): Boolean {
+        fun port(u: URL) = if (u.port >= 0) u.port else u.defaultPort
+        return a.protocol.equals(b.protocol, true) && a.host.equals(b.host, true) && port(a) == port(b)
+    }
+
+    private fun connect(url: URL, range: String?, method: String, credentials: Boolean): HttpURLConnection =
+        (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 60_000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false // followed by [proxy], which checks each address
             for (h in headers) {
                 val name = h.substringBefore(':').trim()
                 val value = h.substringAfter(':', "").trim()
-                if (name.isNotEmpty()) setRequestProperty(name, value)
+                if (name.isNotEmpty() && (credentials || name.lowercase() !in CREDENTIALS)) setRequestProperty(name, value)
             }
             if (range != null) setRequestProperty("Range", range)
+        }
+
+    private fun proxy(out: OutputStream, to: String, range: String?, method: String) {
+        var url = URL(to)
+        var credentials = true
+        var conn = connect(url, range, method, credentials)
+        try {
+            var hops = 0
+            while (conn.responseCode in REDIRECTS) {
+                val location = conn.getHeaderField("Location") ?: break
+                val next = URL(url, location.trim())
+                // The user's own server may redirect within the home network; an internet one may not send us there.
+                val allowed = ++hops <= MAX_REDIRECTS && (next.protocol == "http" || next.protocol == "https") &&
+                    (!isPrivateHost(next.host) || isPrivateHost(URL(target).host))
+                if (!allowed) {
+                    conn.disconnect()
+                    writeHead(out, "502 Bad Gateway", listOf("Content-Length: 0", "Connection: close"))
+                    return
+                }
+                if (!sameOrigin(url, next)) credentials = false
+                conn.disconnect()
+                url = next
+                conn = connect(url, range, method, credentials)
+            }
+        } catch (e: IOException) {
+            conn.disconnect()
+            throw e
         }
         try {
             val code = conn.responseCode
@@ -196,6 +243,9 @@ internal class CastRelay private constructor(
 
     companion object {
         private const val MAX_CLIENTS = 8
+        private const val MAX_REDIRECTS = 8
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+        private val CREDENTIALS = setOf("authorization", "cookie", "proxy-authorization", "x-emby-token", "x-mediabrowser-token")
         private val CORS = listOf(
             "Access-Control-Allow-Origin: *",
             "Access-Control-Allow-Headers: Range, Content-Type",
@@ -208,12 +258,24 @@ internal class CastRelay private constructor(
          */
         fun start(target: String, headers: List<String>, fileName: String): CastRelay? {
             val addr = lanAddress() ?: return null
+            return start(target, headers, fileName, addr, ::isPrivateHost)
+        }
+
+        /** [start] on a given local address (tests use loopback). */
+        internal fun start(
+            target: String, headers: List<String>, fileName: String, addr: InetAddress, isPrivateHost: (String) -> Boolean
+        ): CastRelay? {
             val srv = runCatching { ServerSocket(0, 16, addr) }.getOrNull() ?: return null
             val b = ByteArray(16)
             SecureRandom().nextBytes(b)
             val token = b.joinToString("") { "%02x".format(it) }
-            return CastRelay(srv, token, target, headers, fileName)
+            return CastRelay(srv, token, target, headers, fileName, isPrivateHost)
         }
+
+        /** Not an address on the public internet (also when it can't be looked up). */
+        private fun isPrivateHost(host: String): Boolean = runCatching {
+            InetAddress.getAllByName(NetworkAddressPolicy.bareHost(host)).any { NetworkAddressPolicy.isNonPublic(it) }
+        }.getOrDefault(true)
 
         /** The first site-local IPv4 address of an up, non-loopback interface (Wi-Fi / Ethernet preferred). */
         fun lanAddress(): InetAddress? {

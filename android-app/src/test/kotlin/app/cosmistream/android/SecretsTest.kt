@@ -86,4 +86,25 @@ class SecretsTest {
         assertFalse("pw" in t || "abc" in t)
         assertTrue("at a.b.C.d(C.kt:1)" in t)
     }
+
+    @Test
+    fun logsHideSignInsOutsideAddresses() {
+        for (line in listOf(
+            "Cookie: mac=00%3A1A%3A79%3Aab%3Acd%3Aef; stb_lang=en", "portal refused 00:1A:79:AB:CD:EF",
+            """JSONException: End of input at character 40 of {"access_token": "s3cr3t", "refresh_token":"s3cr3t2""",
+            "MediaBrowser Client=\"x\", Token=\"s3cr3t\"", "sent Bearer s3cr3ts3cr3t",
+            "no peers for magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ft.example%2Fs3cr3t"
+        )) {
+            val t = LogRedact.text(line)
+            assertFalse(t, "s3cr3t" in t || "79%3Aab" in t || "79:AB" in t)
+        }
+        assertEquals("""{"name":"Film"} at 10:00:00.000""", LogRedact.text("""{"name":"Film"} at 10:00:00.000"""))
+    }
+
+    @Test
+    fun gzippedSubtitlesStopAtTheLimit() {
+        val bytes = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(ByteArray(100_000)) } }.toByteArray()
+        assertEquals(100_000, OnlineSubtitles.gunzipCapped(bytes, 100_000).size)
+        assertThrows(java.io.IOException::class.java) { OnlineSubtitles.gunzipCapped(bytes, 99_999) }
+    }
 }

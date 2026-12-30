@@ -46,6 +46,19 @@ internal object OnlineSubtitles {
 
     fun builtInEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_BUILTIN, true)
 
+    internal fun gunzipCapped(bytes: ByteArray, max: Int): ByteArray =
+        GZIPInputStream(ByteArrayInputStream(bytes)).use { gz ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = gz.read(buf)
+                if (n < 0) break
+                if (out.size() + n > max) throw IOException("Response too large")
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+
     private fun get(url: String, userAgent: String, maxBytes: Int): ByteArray {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
@@ -69,7 +82,7 @@ internal object OnlineSubtitles {
             }
             // Gzip either from Content-Encoding or a gzipped file (some subtitle hosts serve .gz).
             return if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
-                GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+                gunzipCapped(bytes, maxBytes * 8) // text packs well, but not without end
             } else bytes
         } finally {
             conn.disconnect()

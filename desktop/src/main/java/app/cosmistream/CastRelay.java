@@ -21,6 +21,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -28,8 +30,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * A short-lived HTTP proxy that lets a cast receiver on the LAN play a stream it could not fetch itself: the
@@ -39,13 +44,16 @@ import java.util.regex.Pattern;
  * <p>Binds only to the local address that routes to the receiver (never 0.0.0.0) and answers only under a random
  * token path. A local file (absolute path or {@code file:} URI) is served directly with Range support; an HTTP
  * upstream is forwarded (GET/HEAD with {@code Range}) with the extra headers. Paths after the token resolve relative
- * to the upstream (HLS segments / variant playlists), and HLS playlists are rewritten so every URI they reference
- * also goes through the relay. Close it when the cast ends.
+ * to the upstream (HLS segments / variant playlists) and stay on its server, and HLS playlists are rewritten so
+ * every URI they reference also goes through the relay, signed so that nobody else can name an address. A stream
+ * from the internet can't send the relay into the home network. Close it when the cast ends.
  */
 final class CastRelay implements Closeable {
   private static final int MAX_PLAYLIST = 8 << 20;
   /** Prefix for an absolute upstream URL carried in the path (base64url), used by rewritten playlists. */
   private static final String ABS = "_u/";
+  private static final Set<String> CREDENTIALS =
+      Set.of("authorization", "cookie", "proxy-authorization", "x-emby-token", "x-mediabrowser-token");
   private static final Pattern URI_ATTR = Pattern.compile("URI=\"([^\"]*)\"");
   private static final String CORS = "Access-Control-Allow-Origin: *\r\n"
       + "Access-Control-Allow-Headers: Range, Content-Type\r\n"
@@ -60,7 +68,16 @@ final class CastRelay implements Closeable {
   private final String safeName;
   /** The address was chosen by a client on the network: only fetch from the public internet, never this PC or the LAN. */
   private final boolean publicOnly;
+  /** Signs the addresses written into playlists: the only other servers the relay fetches from. */
+  private final SecretKeySpec signingKey;
+  private volatile Boolean guarded;
   private volatile boolean closed;
+  /** Host name lookup; replaced in tests. */
+  static volatile Lookup lookup = InetAddress::getAllByName;
+
+  interface Lookup {
+    InetAddress[] all(String host) throws java.net.UnknownHostException;
+  }
 
   private CastRelay(ServerSocket server, String upstream, Map<String, String> headers, String fileName, boolean publicOnly) {
     this.publicOnly = publicOnly;
@@ -73,6 +90,9 @@ final class CastRelay implements Closeable {
     byte[] rnd = new byte[16];
     new SecureRandom().nextBytes(rnd);
     this.token = HexFormat.of().formatHex(rnd);
+    byte[] key = new byte[32];
+    new SecureRandom().nextBytes(key);
+    this.signingKey = new SecretKeySpec(key, "HmacSHA256");
   }
 
   /** Starts a relay for {@code upstream} (http(s) URL, absolute file path or file: URI) reachable from {@code receiverHost}. */
@@ -160,8 +180,41 @@ final class CastRelay implements Closeable {
       host = null;
     }
     if (host == null || host.isEmpty()) throw new IOException("Not a web address");
-    for (InetAddress a : InetAddress.getAllByName(host)) {
+    for (InetAddress a : lookup.all(host)) {
       if (!isPublicAddress(a)) throw new IOException("Only channels on the internet can be played through the PC");
+    }
+  }
+
+  /** Whether every address fetched has to be on the internet: asked for, or the stream itself is from there. */
+  private boolean guarded() {
+    Boolean g = guarded;
+    if (g == null) {
+      boolean onInternet = true;
+      if (!publicOnly) {
+        try {
+          requirePublic(upstream);
+        } catch (IOException e) {
+          onInternet = false;
+        }
+      }
+      guarded = g = onInternet;
+    }
+    return g;
+  }
+
+  private static boolean sameOrigin(URI a, URI b) {
+    return a.getScheme() != null && a.getScheme().equalsIgnoreCase(b.getScheme()) && a.getRawAuthority() != null
+        && a.getRawAuthority().equalsIgnoreCase(b.getRawAuthority());
+  }
+
+  private String sign(String url) {
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(signingKey);
+      byte[] d = mac.doFinal(url.getBytes(StandardCharsets.UTF_8));
+      return Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Arrays.copyOf(d, 16));
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
     }
   }
 
@@ -263,16 +316,20 @@ final class CastRelay implements Closeable {
       String enc = noQuery.substring(ABS.length());
       int slash = enc.indexOf('/');
       if (slash >= 0) enc = enc.substring(0, slash);
+      int dot = enc.indexOf('.');
+      if (dot < 0) return null;
       try {
-        String abs = new String(Base64.getUrlDecoder().decode(enc), StandardCharsets.UTF_8);
-        return allowedTarget(abs) ? abs : null;
+        String abs = new String(Base64.getUrlDecoder().decode(enc.substring(0, dot)), StandardCharsets.UTF_8);
+        boolean ours = MessageDigest.isEqual(sign(abs).getBytes(StandardCharsets.US_ASCII),
+            enc.substring(dot + 1).getBytes(StandardCharsets.US_ASCII));
+        return ours && allowedTarget(abs) ? abs : null;
       } catch (IllegalArgumentException e) {
         return null;
       }
     }
     try {
-      String abs = URI.create(upstream).resolve(rest).toString();
-      return allowedTarget(abs) ? abs : null;
+      URI base = URI.create(upstream), abs = base.resolve(rest);
+      return sameOrigin(base, abs) && allowedTarget(abs.toString()) ? abs.toString() : null;
     } catch (IllegalArgumentException e) {
       return null;
     }
@@ -287,21 +344,25 @@ final class CastRelay implements Closeable {
     } catch (IllegalArgumentException ignored) {
       // Keep the generic name.
     }
-    return base() + ABS + Base64.getUrlEncoder().withoutPadding().encodeToString(url.getBytes(StandardCharsets.UTF_8)) + "/"
+    return base() + ABS + Base64.getUrlEncoder().withoutPadding().encodeToString(url.getBytes(StandardCharsets.UTF_8))
+        + "." + sign(url) + "/"
         + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
   }
 
   private void proxy(OutputStream out, String target, String range, boolean head) throws IOException {
     boolean playlistByName = isPlaylistName(target);
-    HttpURLConnection up = connect(target, playlistByName ? null : range, head);
+    HttpURLConnection up = connect(target, playlistByName ? null : range, head, true);
     try {
       int code = up.getResponseCode();
       // Follow redirects here when each address has to be checked first.
-      for (int hop = 0; publicOnly && hop < 8 && code >= 301 && code <= 308 && code != 304 && up.getHeaderField("Location") != null; hop++) {
-        String next = up.getURL().toURI().resolve(up.getHeaderField("Location").trim()).toString();
+      boolean credentials = true;
+      for (int hop = 0; guarded() && hop < 8 && code >= 301 && code <= 308 && code != 304 && up.getHeaderField("Location") != null; hop++) {
+        URI from = up.getURL().toURI();
+        String next = from.resolve(up.getHeaderField("Location").trim()).toString();
+        credentials &= sameOrigin(from, URI.create(next));
         up.disconnect();
         playlistByName |= isPlaylistName(next);
-        up = connect(next, playlistByName ? null : range, head);
+        up = connect(next, playlistByName ? null : range, head, credentials);
         code = up.getResponseCode();
       }
       String type = up.getHeaderField("Content-Type");
@@ -335,14 +396,17 @@ final class CastRelay implements Closeable {
     }
   }
 
-  private HttpURLConnection connect(String target, String range, boolean head) throws IOException {
-    if (publicOnly) requirePublic(target);
+  private HttpURLConnection connect(String target, String range, boolean head, boolean credentials) throws IOException {
+    if (guarded()) requirePublic(target);
     HttpURLConnection up = (HttpURLConnection) URI.create(target).toURL().openConnection();
-    up.setInstanceFollowRedirects(!publicOnly);
+    up.setInstanceFollowRedirects(!guarded());
     up.setConnectTimeout(15_000);
     up.setReadTimeout(180_000); // the torrent server blocks until pieces arrive
     up.setRequestMethod(head ? "HEAD" : "GET");
-    for (Map.Entry<String, String> h : headers.entrySet()) up.setRequestProperty(h.getKey(), h.getValue());
+    for (Map.Entry<String, String> h : headers.entrySet()) {
+      // Sign-ins don't follow a redirect to another server.
+      if (credentials || !CREDENTIALS.contains(h.getKey().toLowerCase(Locale.ROOT))) up.setRequestProperty(h.getKey(), h.getValue());
+    }
     if (range != null) up.setRequestProperty("Range", range);
     return up;
   }
