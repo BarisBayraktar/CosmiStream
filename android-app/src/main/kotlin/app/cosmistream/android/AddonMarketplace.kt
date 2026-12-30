@@ -166,6 +166,8 @@ object AddonMarketplace {
                 }
             } catch (ex: IOException) {
                 if (firstError == null) firstError = ex
+            } catch (ex: org.json.JSONException) {
+                if (firstError == null) firstError = IOException(ex.message, ex)
             }
         }
         try {

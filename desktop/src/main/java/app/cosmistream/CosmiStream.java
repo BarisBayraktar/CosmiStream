@@ -1626,7 +1626,7 @@ public final class CosmiStream {
     sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     sp.setWheelScrollingEnabled(false);
     // modernScroll's own wheel glide slid the row sideways while the wheel was scrolling the page.
-    for (MouseWheelListener l : sp.getMouseWheelListeners()) sp.removeMouseWheelListener(l);
+    for (java.awt.event.MouseWheelListener l : sp.getMouseWheelListeners()) sp.removeMouseWheelListener(l);
     JViewport vp = sp.getViewport();
     vp.putClientProperty("cs.row", row); // RemoteNav slides it under the focused card in the TV UI
     java.util.function.IntConsumer scrollBy = dx -> {

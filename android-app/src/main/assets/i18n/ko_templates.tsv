@@ -288,3 +288,4 @@ AniList connected as {0}	{0}(으)로 AniList 연결됨
 MyAnimeList connected as {0}	{0}(으)로 MyAnimeList 연결됨
 Connected as {0}  ·  episodes you finish update your list	{0}(으)로 연결됨  ·  다 본 에피소드가 목록에 반영됩니다
 Approve CosmiStream on the {0} page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	브라우저에서 열린 {0} 페이지에서 CosmiStream을 승인하세요. 브라우저가 CosmiStream을 열지 묻으면 허용하면 완료됩니다.
+Couldn't load some repositories: {0}	일부 저장소를 불러올 수 없습니다: {0}

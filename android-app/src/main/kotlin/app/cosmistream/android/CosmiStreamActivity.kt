@@ -517,6 +517,17 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var marketQuery: String = ""
     private var marketTypeFilter: String = "All"
     private var marketLimit: Int = 40
+    private var csMarket: CloudStreamMarket.Result? = null
+    /** The repositories [csMarket] was loaded from; a change (added, removed, restored) loads it again. */
+    private var csMarketKey: String? = null
+    private var csMarketLoading = false
+    /** The Add-ons page shows its Marketplace tab instead of the installed add-ons. */
+    private var addonsMarketTab = false
+    /** Redraws the Marketplace results on screen, leaving the search field (and its keyboard) alone. */
+    private var marketRefill: (() -> Boolean)? = null
+
+    /** A view's identity across rebuilds where its label repeats or changes (see [focusKeyOf]). */
+    private class FocusKey(val key: String)
     private var latestVersion: String? = null
     private var latestApkUrl: String? = null
     /** SHA256SUMS / SHA256SUMS.sig of the latest release (the APK's checksum and its Ed25519 signature). */
@@ -2388,6 +2399,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** A control's identity across rebuilds: its content description, else its first text. */
     private fun focusKeyOf(v: View): String? {
+        (v.tag as? FocusKey)?.let { return "k:${it.key}" }
         v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { return "d:$it" }
         fun firstText(x: View): String? = when (x) {
             is TextView -> x.text?.toString()?.takeIf { it.isNotBlank() }
@@ -12005,7 +12017,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         PAGE_ABOUT -> "App version, updates, backups, the app log and local data"
         PAGE_PROFILE -> "Profiles on this device"
         PAGE_THEME -> "Built-in dark, OLED and light themes plus custom palettes"
-        PAGE_MARKETPLACE -> "Community add-ons from stremio-addons.net and Stremio's official collection"
+        PAGE_MARKETPLACE -> "Stremio, Kodi and CloudStream add-ons from official and community catalogs"
         PAGE_CLOUDSTREAM -> "CloudStream repositories and .cs3 plugins, run on this device"
         else -> ""
     }
@@ -12624,10 +12636,23 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildContentPage(body: LinearLayout) {
+        val tabs = hbox().apply { setPadding(dp(16), dp(4), dp(16), dp(10)) }
+        for ((market, label) in listOf(false to "Installed", true to "Marketplace")) {
+            val tab = marketButton(label, addonsMarketTab == market, "addons-tab:$market") {
+                if (addonsMarketTab != market) {
+                    addonsMarketTab = market
+                    renderShell()
+                }
+            }
+            tabs.addView(tab, lp(0, WRAP) { weight = 1f; if (market) marginStart = dp(8) })
+        }
+        body.addView(tabs)
+        if (addonsMarketTab) {
+            buildMarketplacePage(body)
+            return
+        }
         body.addView(groupLabel("Add-ons"))
         body.addView(group(listOf(
-            row("Browse Marketplace", "Install Stremio & Kodi add-ons from official & community catalogs",
-                R.drawable.ic_extension, trailing = chevron()) { openSettings(PAGE_MARKETPLACE) },
             row("Upload Kodi ZIP add-on", "Import a local Kodi add-on or Kodi repository .zip file",
                 R.drawable.ic_add, trailing = chevron()) { pickAndUploadKodiZip() },
             row("CloudStream plugins", "Add CloudStream repositories and install .cs3 plugins; their streams play on Details",
@@ -12810,6 +12835,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     toast("Added ${r.name}")
                     csCatalog = null
                     loadCloudStreamCatalog()
+                    // The Marketplace sees the new repository list and loads its plugins.
+                    if (marketplaceShowing()) renderShell()
                 }.onFailure { toast("Couldn't add repository: ${it.message}") }
                 refreshCloudStreamPage()
             }
@@ -12845,12 +12872,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildCloudStreamPage(body: LinearLayout) {
-        val repos = app.cosmistream.android.cs.CsRepos.loadRepos(this)
-        body.addView(groupLabel("Repositories"))
+    /** The "paste a repository link" field and its Add button. */
+    private fun csRepoInputRow(): View {
         val inputRow = hbox().apply { setPadding(dp(16), dp(6), dp(16), dp(12)) }
         val urlField = EditText(this).apply {
-            hint = "Paste repo.json, plugins.json or cloudstreamrepo:// link…"
+            hint = AppI18n.t("Paste repo.json, plugins.json or cloudstreamrepo:// link…")
+            tag = FocusKey("cs-repo-url")
             setTextColor(textColor())
             setHintTextColor(mutedColor())
             textSize = 15f
@@ -12864,7 +12891,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             val raw = urlField.text.toString().trim()
             if (raw.isEmpty()) toast("Paste a CloudStream repository link first") else addCloudStreamRepo(raw)
         }, lp(WRAP, dp(52)) { marginStart = dp(10) })
-        body.addView(inputRow)
+        return inputRow
+    }
+
+    private fun buildCloudStreamPage(body: LinearLayout) {
+        val repos = app.cosmistream.android.cs.CsRepos.loadRepos(this)
+        body.addView(groupLabel("Repositories"))
+        body.addView(csRepoInputRow())
         if (repos.isNotEmpty()) {
             body.addView(group(repos.map { r ->
                 row(r.name, r.url, R.drawable.ic_globe, trailing = text("Remove", 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply {
@@ -13696,9 +13729,11 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Community Add-on Marketplace (matches PC Settings -> Marketplace). */
     private fun buildMarketplacePage(body: LinearLayout) {
+        marketRefill = { true } // the loads started below have nothing to redraw yet
         if (marketEntries == null && !marketLoading && marketError == null) {
             loadMarketplaceAsync(refresh = false)
         }
+        if (!csMarketLoading && csMarketKey != csRepositoriesKey()) loadCsMarket()
         val hMargin = dp(16)
 
         // Controls row: search input + Refresh button
@@ -13719,24 +13754,26 @@ class CosmiStreamActivity : AppCompatActivity() {
             setSingleLine()
             background = null
             inputType = InputType.TYPE_CLASS_TEXT
+            tag = FocusKey("market:search")
         }
         searchBox.addView(searchInput, lp(0, dp(44)) { weight = 1f })
         topBar.addView(searchBox, lp(0, dp(44)) { weight = 1f })
         topBar.addView(pill("Upload ZIP", primary = true) { pickAndUploadKodiZip() },
             lp(WRAP, dp(44)) { marginStart = dp(8) })
-        topBar.addView(pill("Refresh", primary = false) { loadMarketplaceAsync(refresh = true) },
+        topBar.addView(pill("Refresh", primary = false) { refreshMarketplace() },
             lp(WRAP, dp(44)) { marginStart = dp(8) })
         body.addView(topBar)
 
         // Type / resource filter chips
         val filterScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = hbox().apply { setPadding(hMargin, 0, hMargin, dp(10)) }
-        val filterTypes = listOf("All", "Kodi", "Stream", "Catalog", "Subtitles", "Movie", "Series", "TV", "Anime")
+        val filterTypes = listOf("All", "CloudStream", "Kodi", "Stream", "Catalog", "Subtitles", "Movie", "Series", "TV", "Anime")
         for (ft in filterTypes) {
             val active = ft == marketTypeFilter
             val chip = text(ft, 13f, if (active) onAccentColor() else textColor(), tfBold).apply {
                 background = interactiveBg(if (active) accentColor() else surfaceColor(), 999)
                 setPadding(dp(14), dp(8), dp(14), dp(8))
+                tag = FocusKey("market:type:$ft")
                 clickable(this) {
                     marketTypeFilter = ft
                     marketLimit = 40
@@ -13748,58 +13785,98 @@ class CosmiStreamActivity : AppCompatActivity() {
         filterScroll.addView(filterRow)
         body.addView(filterScroll, lp(MATCH, WRAP))
 
-        fun refillResults() {
+        if (marketTypeFilter == "CloudStream") {
+            body.addView(groupLabel("Add repository"))
+            body.addView(csRepoInputRow())
+        }
+
+        fun note(message: String) {
+            resultsHost.addView(text(message, 14f, mutedColor(), tfRegular).apply {
+                setPadding(dp(20), dp(10), dp(20), dp(10))
+            })
+        }
+
+        fun retry(key: String) {
+            resultsHost.addView(marketButton("Try again", true, key) { refreshMarketplace() },
+                lp(WRAP, WRAP) { setMargins(dp(20), 0, dp(20), dp(12)) })
+        }
+
+        /** [focusCard]: the card (by position) to focus, for "Load more"; otherwise focus stays where it was. */
+        fun refillResults(focusCard: Int = -1) {
+            val focused = resultsHost.findFocus()?.let { focusKeyOf(it) }
             resultsHost.removeAllViews()
             val entries = marketEntries
-            when {
-                marketLoading && entries == null -> {
-                    resultsHost.addView(text("Loading add-on catalog…", 14.5f, mutedColor(), tfRegular).apply {
-                        setPadding(dp(20), dp(24), dp(20), dp(24))
-                    })
-                    return
+            val plugins = csMarket
+            val wantsAddons = marketTypeFilter != "CloudStream"
+            val wantsPlugins = marketTypeFilter !in listOf("Kodi", "Catalog", "Subtitles")
+
+            if (wantsAddons && entries == null) {
+                if (marketLoading) note("Loading add-on catalog…")
+                else if (marketError != null) {
+                    note("Couldn't load Marketplace: $marketError")
+                    retry("market:retry")
                 }
-                marketError != null && entries == null -> {
-                    resultsHost.addView(text("Couldn't load Marketplace: $marketError", 14f, mutedColor(), tfRegular).apply {
-                        setPadding(dp(20), dp(18), dp(20), dp(10))
-                    })
-                    resultsHost.addView(pill("Try again", primary = true) { loadMarketplaceAsync(refresh = true) },
-                        lp(WRAP, WRAP) { setMargins(dp(20), 0, dp(20), dp(16)) })
-                    return
+            }
+            if (wantsPlugins) {
+                if (plugins == null) {
+                    if (csMarketLoading) note("Loading CloudStream plugins…")
+                } else if (plugins.failed.isNotEmpty()) {
+                    note("Couldn't load some repositories: ${plugins.failed.joinToString(", ")}")
+                    retry("market:retry-cs")
                 }
-                entries == null -> return
             }
 
-            val q = marketQuery.trim().lowercase()
-            val tf = marketTypeFilter.lowercase()
-            val filtered = entries.filter { e ->
-                val matchesType = tf == "all" ||
-                    (tf == "kodi" && e.kodi) ||
-                    e.types.any { it.equals(tf, ignoreCase = true) } ||
-                    e.resources.any { it.equals(tf, ignoreCase = true) }
-                val matchesQuery = q.isEmpty() ||
-                    e.name.lowercase().contains(q) ||
-                    e.description.lowercase().contains(q) ||
-                    e.id.lowercase().contains(q)
-                matchesType && matchesQuery
+            var col: LinearLayout? = null
+            if ((wantsAddons && entries != null) || (wantsPlugins && plugins != null)) {
+                val q = marketQuery.trim().lowercase()
+                val tf = marketTypeFilter.lowercase()
+                val addons = entries.orEmpty().filter { e ->
+                    val matchesType = tf == "all" ||
+                        (tf == "kodi" && e.kodi) ||
+                        e.types.any { it.equals(tf, ignoreCase = true) } ||
+                        e.resources.any { it.equals(tf, ignoreCase = true) }
+                    val matchesQuery = q.isEmpty() ||
+                        e.name.lowercase().contains(q) ||
+                        e.description.lowercase().contains(q) ||
+                        e.id.lowercase().contains(q)
+                    matchesType && matchesQuery
+                }
+                val csItems = plugins?.items.orEmpty().filter { CloudStreamMarket.matches(it, marketQuery, marketTypeFilter) }
+                val filtered: List<Any> = CloudStreamMarket.interleave<Any>(addons, csItems)
+
+                val refreshing = (wantsAddons && marketLoading) || (wantsPlugins && csMarketLoading)
+                resultsHost.addView(text(
+                    "${filtered.size} add-on(s)" + if (refreshing) " · Refreshing…" else "",
+                    12.5f, mutedColor(), tfMedium
+                ).apply { setPadding(dp(20), 0, dp(20), dp(8)) })
+
+                val shown = filtered.take(marketLimit)
+                val installed = app.cosmistream.android.cs.CsRepos.loadInstalled(this)
+                    .associateBy { it.internalName.lowercase(Locale.ROOT) }
+                val cards = vbox().apply { setPadding(hMargin, 0, hMargin, 0) }
+                for (e in shown) {
+                    cards.addView(
+                        if (e is CloudStreamMarket.Item) cloudStreamCard(e, installed[e.key])
+                        else marketplaceCard(e as AddonMarketplace.Entry)
+                    )
+                }
+                resultsHost.addView(cards)
+                col = cards
+
+                if (filtered.size > shown.size) {
+                    resultsHost.addView(marketButton("Load more (${filtered.size - shown.size} remaining)", false, "market:more") {
+                        marketLimit += 40
+                        refillResults(focusCard = shown.size)
+                    }, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(4), 0, dp(16)) })
+                }
             }
 
-            resultsHost.addView(text(
-                "${filtered.size} add-on(s)" + if (marketLoading) " · Refreshing…" else "",
-                12.5f, mutedColor(), tfMedium
-            ).apply { setPadding(dp(20), 0, dp(20), dp(8)) })
-
-            val shown = filtered.take(marketLimit)
-            val col = vbox().apply { setPadding(hMargin, 0, hMargin, 0) }
-            for (e in shown) {
-                col.addView(marketplaceCard(e))
-            }
-            resultsHost.addView(col)
-
-            if (filtered.size > shown.size) {
-                resultsHost.addView(pill("Load more (${filtered.size - shown.size} remaining)", primary = false) {
-                    marketLimit += 40
-                    refillResults()
-                }, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(4), 0, dp(16)) })
+            if (focusCard >= 0) col?.getChildAt(focusCard)?.requestFocus()
+            else if (focused != null) {
+                // Gone (a finished "Try again", a filtered-out card): stay in the results, or go back to the search.
+                val target = findByFocusKey(resultsHost, focused)
+                if (target != null) target.requestFocus()
+                else if (!resultsHost.requestFocus()) searchInput.requestFocus()
             }
         }
 
@@ -13815,6 +13892,155 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         refillResults()
         body.addView(resultsHost, lp(MATCH, WRAP))
+        marketRefill = {
+            resultsHost.isAttachedToWindow.also { if (it) refillResults() }
+        }
+    }
+
+    private fun marketplaceShowing(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS &&
+        (settingsPage == PAGE_MARKETPLACE || (settingsPage == PAGE_SOURCES && addonsMarketTab))
+
+    /** New data for the Marketplace on screen. */
+    private fun updateMarketplace() {
+        if (marketplaceShowing() && marketRefill?.invoke() != true) renderShell()
+    }
+
+    private fun refreshMarketplace() {
+        loadCsMarket()
+        loadMarketplaceAsync(refresh = true)
+        updateMarketplace()
+    }
+
+    private fun csRepositoriesKey(): String = app.cosmistream.android.cs.CsRepos.loadRepos(this)
+        .filter { it.enabled }
+        .joinToString("\n") { it.name + " " + it.url + " " + it.pluginLists.joinToString(" ") }
+
+    private fun loadCsMarket() {
+        if (csMarketLoading) return
+        csMarketLoading = true
+        val ctx = applicationContext
+        val key = csRepositoriesKey()
+        runNet {
+            val res = runCatching {
+                CloudStreamMarket.load(
+                    CloudStreamMarket.sources(app.cosmistream.android.cs.CsRepos.loadRepos(ctx)),
+                    app.cosmistream.android.cs.CsRepos.loadInstalled(ctx)
+                )
+            }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                csMarketLoading = false
+                csMarketKey = key
+                csMarket = res.getOrElse { CloudStreamMarket.Result(emptyList(), listOf(CloudStreamMarket.OFFICIAL_NAME)) }
+                // The repositories changed while this was loading: load the new list.
+                if (marketplaceShowing() && csRepositoriesKey() != key) loadCsMarket()
+                updateMarketplace()
+            }
+        }
+    }
+
+    /** A Marketplace button: the same control (and focus) across rebuilds; pops on TV focus, without a ring. */
+    private fun marketButton(label: String, primary: Boolean, key: String, onClick: () -> Unit): TextView {
+        val fill = if (primary) accentColor() else blend(surfaceColor(), textColor(), 0.14f)
+        return text(label, 13.5f, if (primary) onAccentColor() else textColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            background = marketBg(fill, 999)
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            tag = FocusKey(key)
+            clickable(this, onClick)
+            applyTvFocusScale(this, 1.08f)
+        }
+    }
+
+    private fun marketBg(fill: Int, radiusDp: Int, strokeColor: Int? = null): Drawable =
+        if (!isAndroidTv()) interactiveBg(fill, radiusDp, strokeColor)
+        else popBg(if (Color.alpha(fill) < 40) blend(surfaceColor(), textColor(), 0.14f) else fill, radiusDp)
+
+    private fun cloudStreamCard(
+        item: CloudStreamMarket.Item,
+        installed: app.cosmistream.android.cs.CsRepos.Plugin?
+    ): View {
+        val p = item.plugin
+        val card = vbox().apply {
+            background = rounded(surfaceColor(), 18)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        val top = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+        val logoBox = FrameLayout(this).apply { background = rounded(withAlpha(accentColor(), 36), 12) }
+        val fallbackIcon = icon(R.drawable.ic_extension, 24, accentColor())
+        logoBox.addView(fallbackIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        if (p.iconUrl.startsWith("https://", ignoreCase = true)) {
+            val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            logoBox.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+            images.load(p.iconUrl.replace("%size%", "128"), dp(44), dp(44)) { bmp ->
+                if (bmp != null) {
+                    img.setImageBitmap(bmp)
+                    fallbackIcon.visibility = View.GONE
+                }
+            }
+        }
+        top.addView(logoBox, lp(dp(44), dp(44)))
+
+        val titleCol = vbox().apply { setPadding(dp(12), 0, dp(6), 0) }
+        val headRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+        headRow.addView(text(p.name, 15.5f, textColor(), tfBold).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        }, lp(0, WRAP) { weight = 1f })
+        headRow.addView(text("v${p.version}", 12f, mutedColor(), tfMedium).apply { setPadding(dp(8), 0, 0, 0) })
+        titleCol.addView(headRow)
+        val badges = hbox().apply { setPadding(0, dp(4), 0, 0) }
+        listOfNotNull("CLOUDSTREAM", "OFFICIAL".takeIf { item.official }).forEachIndexed { idx, tag ->
+            badges.addView(text(tag, 10.5f, accentColor(), tfBold).apply {
+                background = rounded(withAlpha(textColor(), 14), 6)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+            }, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(5) })
+        }
+        titleCol.addView(badges)
+        top.addView(titleCol, lp(0, WRAP) { weight = 1f })
+        card.addView(top)
+
+        val about = listOfNotNull(
+            p.language.takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT),
+            p.tvTypes.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            p.repoName.takeIf { it.isNotEmpty() }
+        ).joinToString(" · ")
+        card.addView(text(about, 12.5f, mutedColor(), tfMedium).apply { setPadding(0, dp(8), 0, 0) })
+        val status = when (p.status) {
+            0 -> "Marked as down"
+            2 -> "Slow"
+            3 -> "Beta"
+            else -> null
+        }
+        if (status != null) {
+            card.addView(text(status, 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply { setPadding(0, dp(4), 0, 0) })
+        }
+        if (p.description.isNotEmpty()) {
+            card.addView(text(p.description.take(600), 13f, mutedColor(), tfRegular).apply {
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(8), 0, 0)
+                setLineSpacing(0f, 1.15f)
+            })
+        }
+
+        val actions = hbox().apply { setPadding(0, dp(10), 0, 0) }
+        fun action(label: String, primary: Boolean, slot: String, install: Boolean) {
+            val button = marketButton(label, primary, "cs:${item.key}:$slot") {
+                if (p.internalName !in csBusy) installCloudStreamPlugin(p, install) { _, _ -> updateMarketplace() }
+            }
+            actions.addView(button, lp(WRAP, WRAP) { marginEnd = dp(8) })
+        }
+        when {
+            p.internalName in csBusy -> action("…", false, "action", install = false)
+            installed == null -> action("+ Install", true, "action", install = true)
+            CloudStreamMarket.updateAvailable(p, installed) -> {
+                action("Update", true, "action", install = true)
+                action("Uninstall", false, "remove", install = false)
+            }
+            else -> action("Uninstall", false, "action", install = false)
+        }
+        card.addView(actions)
+        return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
     }
 
     private fun marketplaceCard(entry: AddonMarketplace.Entry): View {
@@ -13885,7 +14111,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             val installedKodi = KodiZipAddons.loadInstalled(this).firstOrNull { it.id.equals(entry.id, ignoreCase = true) }
             if (installedKodi != null) {
                 val browseBtn = text("Browse", 13.5f, onAccentColor(), tfBold).apply {
-                    background = interactiveBg(accentColor(), 999)
+                    tag = FocusKey("market:$normUrl:action")
+                    applyTvFocusScale(this, 1.08f)
+                    background = marketBg(accentColor(), 999)
                     setPadding(dp(16), dp(8), dp(16), dp(8))
                     clickable(this) {
                         if (installedKodi.isRepository) openKodiRepoBrowser(installedKodi) { renderShell() }
@@ -13893,9 +14121,26 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                 }
                 actions.addView(browseBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
+                val uninstallBtn = marketButton("Uninstall", false, "market:$normUrl:remove") {
+                    val tag = if (installedKodi.isRepository) "KODI REPO" else "KODI ZIP"
+                    AlertDialog.Builder(this@CosmiStreamActivity)
+                        .setTitle("Remove ${installedKodi.name}?")
+                        .setMessage("Deletes this $tag archive (${installedKodi.id}) from CosmiStream.")
+                        .setPositiveButton("Remove") { _, _ ->
+                            KodiZipAddons.remove(this@CosmiStreamActivity, installedKodi.id)
+                            browseBtn.requestFocus() // the rebuilt card's Install button takes this focus
+                            if (installedKodi.isRepository) loadMarketplaceAsync(refresh = true)
+                            renderShell()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+                actions.addView(uninstallBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
             } else if (entry.transportUrl.endsWith(".zip", ignoreCase = true)) {
                 val installBtn = text("+ Install", 13.5f, onAccentColor(), tfBold).apply {
-                    background = interactiveBg(accentColor(), 999)
+                    tag = FocusKey("market:$normUrl:action")
+                    applyTvFocusScale(this, 1.08f)
+                    background = marketBg(accentColor(), 999)
                     setPadding(dp(16), dp(8), dp(16), dp(8))
                     clickable(this) {
                         withAddonTrustAck {
@@ -13924,7 +14169,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 actions.addView(installBtn, lp(WRAP, WRAP) { marginEnd = dp(8) })
             }
             val openBtn = text("Kodi.tv", 13.5f, textColor(), tfBold).apply {
-                background = interactiveBg(Color.TRANSPARENT, 999, outlineColor())
+                tag = FocusKey("market:$normUrl:web")
+                applyTvFocusScale(this, 1.08f)
+                background = marketBg(Color.TRANSPARENT, 999, outlineColor())
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 clickable(this) { openUrl(entry.configureUrl()) }
             }
@@ -13935,7 +14182,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (!entry.configurationRequired || installed) {
             val btnLabel = if (installed) "Uninstall" else "+ Install"
             val btn = text(btnLabel, 13.5f, if (installed) textColor() else onAccentColor(), tfBold).apply {
-                background = interactiveBg(if (installed) blend(surfaceColor(), textColor(), 0.14f) else accentColor(), 999)
+                tag = FocusKey("market:$normUrl:action")
+                applyTvFocusScale(this, 1.08f)
+                background = marketBg(if (installed) blend(surfaceColor(), textColor(), 0.14f) else accentColor(), 999)
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 clickable(this) {
                     if (installed) {
@@ -13956,7 +14205,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (entry.configurable) {
             val cfgLabel = if (entry.configurationRequired && !installed) "Configure & Install" else "Configure"
             val cfgBtn = text(cfgLabel, 13.5f, if (entry.configurationRequired && !installed) onAccentColor() else textColor(), tfBold).apply {
-                background = interactiveBg(
+                tag = FocusKey("market:$normUrl:cfg")
+                applyTvFocusScale(this, 1.08f)
+                background = marketBg(
                     if (entry.configurationRequired && !installed) accentColor() else Color.TRANSPARENT,
                     999,
                     if (entry.configurationRequired && !installed) null else outlineColor()
@@ -13974,9 +14225,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (marketLoading) return
         marketLoading = true
         marketError = null
-        if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_MARKETPLACE) {
-            renderShell()
-        }
+        updateMarketplace()
         netExecutor.execute {
             val res = runCatching { AddonMarketplace.load(this, refresh) }
             mainHandler.post {
@@ -13988,9 +14237,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }.onFailure { err ->
                     marketError = err.message ?: "Network error"
                 }
-                if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_MARKETPLACE) {
-                    renderShell()
-                }
+                updateMarketplace()
             }
         }
     }
@@ -22870,6 +23117,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             Toast.makeText(this, "That add-on is already installed.", Toast.LENGTH_SHORT).show()
             activeTab = Tab.SETTINGS
             settingsPage = PAGE_SOURCES
+            addonsMarketTab = false
             renderShell()
             return
         }
@@ -22888,6 +23136,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             .setPositiveButton("Install") { _, _ ->
                 activeTab = Tab.SETTINGS
                 settingsPage = PAGE_SOURCES
+                addonsMarketTab = false
                 installCustomAddon(manifestUrl, resolvedName)
                 renderShell()
             }
