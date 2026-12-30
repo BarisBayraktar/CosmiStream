@@ -396,6 +396,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
     /** Storage Access Framework picker (videos, subtitles); [onDocumentPicked] is set right before launching. */
     private var onDocumentPicked: ((Uri?) -> Unit)? = null
+    /**
+     * What the open system picker is for. Saved with the instance state: the callbacks above are lost with the
+     * activity (low-RAM boxes), and [resumePicked] then finishes the action.
+     */
+    private var pendingPick: String? = null
     /** A system picker covers the activity: onStop must not tear the player down meanwhile. */
     private var pickingDocument = false
     // region Just Player (github.com/moneytoo/Player): external player with MX-style result (position / duration)
@@ -433,14 +438,48 @@ class CosmiStreamActivity : AppCompatActivity() {
         pickingDocument = false
         val cb = onDocumentPicked
         onDocumentPicked = null
-        cb?.invoke(uri)
+        val kind = pendingPick
+        pendingPick = null
+        if (cb != null) cb(uri) else if (uri != null && kind != null) resumePicked(kind, uri)
     }
     private var onBackupCreatePicked: ((Uri?) -> Unit)? = null
     private val createBackupDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         pickingDocument = false
         val cb = onBackupCreatePicked
         onBackupCreatePicked = null
-        cb?.invoke(uri)
+        val kind = pendingPick
+        pendingPick = null
+        if (cb != null) cb(uri) else if (uri != null && kind == PICK_BACKUP_CREATE) writeBackupTo(uri)
+    }
+
+    /** Finishes a picker action whose callback went with the previous activity. */
+    private fun resumePicked(kind: String, uri: Uri) {
+        val refreshLive = { if (screenTag == TAG_SHELL && activeTab == Tab.LIVE_TV) renderShell() }
+        when (kind) {
+            PICK_RESTORE -> restoreBackupFromUri(uri)
+            PICK_VIDEO -> openLocalMedia(uri, LocalMedia.persistRead(this, uri))
+            PICK_STUDIO -> importStudioFile(uri)
+            PICK_M3U -> importM3uFile(uri, refreshLive, refreshLive)
+            PICK_XMLTV -> importXmltvFile(uri, refreshLive, refreshLive)
+            PICK_KODI -> importKodiZipFile(uri)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingPick?.let { outState.putString("pending_pick", it) }
+        justPlayerItem?.let { item ->
+            outState.putStringArray("just_player_item", arrayOf(item.id, item.stremioType, item.title, item.poster, item.background,
+                item.epCode, item.epTitle))
+        }
+    }
+
+    /** After [loadSavedState]: what [onSaveInstanceState] kept, for results that arrive once the activity is back. */
+    private fun restorePendingResults(state: Bundle) {
+        pendingPick = state.getString("pending_pick")
+        val v = state.getStringArray("just_player_item") ?: return
+        val id = v[0] ?: return
+        justPlayerItem = itemForId(id, v[1], v[2], v[3], v[4]).copy(epCode = v[5], epTitle = v[6])
     }
     /** Opened local files / links with their resume position (persisted as "recent_files"). */
     private var recentFiles: List<RecentFile> = emptyList()
@@ -736,6 +775,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         MetaDiskCache.dir = java.io.File(noBackupFilesDir, "metadata-cache")
         StreamDiskCache.dir = java.io.File(cacheDir, "stream-cache")
         loadSavedState()
+        savedInstanceState?.let { restorePendingResults(it) }
         AppI18n.init(this, prefs)
         if (BuildConfig.TV_BUILD) android.util.Log.i("CosmiFrames", TvUiPerformance.diagnostic(this,
             prefs.getString(TvUiPerformance.PREF_PROFILE, TvUiPerformance.AUTO)))
@@ -10660,7 +10700,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         var onError: (String, Int) -> Unit = { _, _ -> }
         val player = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
-                override fun onStateChanged() = onState()
+                override fun onStateChanged() {
+                    onState()
+                    mpvPlayer?.let { playbackFocus.onState(it) }
+                }
                 override fun onTracksChanged() = Unit
                 override fun onChaptersChanged() = Unit
                 override fun onError(message: String, httpStatus: Int) = onError(message, httpStatus)
@@ -13126,26 +13169,30 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun doPickAndUploadKodiZip() {
         openDocument(
             arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"),
-            title = AppI18n.t("Upload Kodi ZIP add-on")
-        ) { uri ->
-            runNet {
-                val res = runCatching {
-                    KodiZipAddons.importZip(this) { contentResolver.openInputStream(uri) }
-                }
-                mainHandler.post {
-                    if (isDestroyed || isFinishing) return@post
-                    res.onSuccess { kz ->
-                        if (kz.isRepository) {
-                            toast("Uploaded Kodi repo \"${kz.name}\" · opening…")
-                            loadMarketplaceAsync(refresh = true)
-                            openKodiRepoBrowser(kz) { renderShell() }
-                        } else {
-                            toast("Uploaded Kodi add-on \"${kz.name}\"" + if (kz.version.isNotEmpty()) " v${kz.version}" else "")
-                            openKodiPluginBrowser(kz) { renderShell() }
-                        }
-                    }.onFailure { err ->
-                        toast("Couldn't import Kodi ZIP: ${err.message}")
+            title = AppI18n.t("Upload Kodi ZIP add-on"),
+            kind = PICK_KODI
+        ) { uri -> importKodiZipFile(uri) }
+    }
+
+    private fun importKodiZipFile(uri: Uri) {
+        val appContext = applicationContext
+        runNet {
+            val res = runCatching {
+                KodiZipAddons.importZip(appContext) { contentResolver.openInputStream(uri) }
+            }
+            mainHandler.post {
+                if (isDestroyed || isFinishing) return@post
+                res.onSuccess { kz ->
+                    if (kz.isRepository) {
+                        toast("Uploaded Kodi repo \"${kz.name}\" · opening…")
+                        loadMarketplaceAsync(refresh = true)
+                        openKodiRepoBrowser(kz) { renderShell() }
+                    } else {
+                        toast("Uploaded Kodi add-on \"${kz.name}\"" + if (kz.version.isNotEmpty()) " v${kz.version}" else "")
+                        openKodiPluginBrowser(kz) { renderShell() }
                     }
+                }.onFailure { err ->
+                    toast("Couldn't import Kodi ZIP: ${err.message}")
                 }
             }
         }
@@ -15059,7 +15106,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 exportAndroidBackup()
             },
             row("Restore from file", "Import a backup from Android, Android TV or Desktop", R.drawable.ic_sync) {
-                openDocument(arrayOf("application/json", "*/*")) { uri -> restoreBackupFromUri(uri) }
+                openDocument(arrayOf("application/json", "*/*"), kind = PICK_RESTORE) { uri -> restoreBackupFromUri(uri) }
             },
             row(
                 "Restore auto-backup",
@@ -15544,6 +15591,18 @@ class CosmiStreamActivity : AppCompatActivity() {
      * Loads desktop-compatible theme JSON (backgroundHex, sidebarHex, surfaceHex, accentHex, secondaryAccentHex,
      * textHex, mutedTextHex, name) into the studio. Missing optional keys get the same defaults as the desktop import.
      */
+    private fun importStudioFile(uri: Uri) {
+        val raw = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        }.getOrNull()
+        if (raw == null) {
+            Toast.makeText(this, AppI18n.t("Could not read file"), Toast.LENGTH_LONG).show()
+        } else if (applyStudioJson(raw)) {
+            Toast.makeText(this, AppI18n.t("Theme imported — review and save"), Toast.LENGTH_SHORT).show()
+            renderThemeStudio()
+        }
+    }
+
     private fun applyStudioJson(raw: String): Boolean {
         val result = runCatching {
             val o = JSONObject(raw.trim())
@@ -15581,17 +15640,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 showStudioPasteDialog()
             } else {
                 openDocument(arrayOf("application/json", "text/plain", "*/*"), title = AppI18n.t("Choose JSON file"),
-                    extraExtensions = setOf("json")) { uri ->
-                    val raw = runCatching {
-                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    }.getOrNull()
-                    if (raw == null) {
-                        Toast.makeText(this, AppI18n.t("Could not read file"), Toast.LENGTH_LONG).show()
-                    } else if (applyStudioJson(raw)) {
-                        Toast.makeText(this, AppI18n.t("Theme imported — review and save"), Toast.LENGTH_SHORT).show()
-                        renderThemeStudio()
-                    }
-                }
+                    extraExtensions = setOf("json"), kind = PICK_STUDIO) { uri -> importStudioFile(uri) }
             }
         }
     }
@@ -18940,26 +18989,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun doExportAndroidBackup() {
         val ts = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val suggested = "cosmistream-backup-$ts.json"
-        val writeToUri: (Uri) -> Unit = { uri ->
-            toast(AppI18n.t("Saving the backup…"))
-            val ctx = applicationContext
-            Thread {
-                val result = runCatching {
-                    val text = BackupManager.createBackupFile(prefs, CURRENT_VERSION, ctx) // encrypting takes a moment
-                    // "wt" also cuts off the rest of a longer file being replaced; not every provider knows it.
-                    (runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: contentResolver.openOutputStream(uri))?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                        ?: throw java.io.IOException("Could not open destination file")
-                    prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
-                }
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    result.onSuccess {
-                        Toast.makeText(this, AppI18n.t("Backup exported successfully"), Toast.LENGTH_SHORT).show()
-                        renderShell()
-                    }.onFailure { err -> Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show() }
-                }
-            }.start()
-        }
+        val writeToUri: (Uri) -> Unit = { uri -> writeBackupTo(uri) }
         val openBuiltInSave = {
             AndroidFilePicker.showSaveFile(this, AppI18n.t("Export Backup"), suggested, filePickerColors()) { uri ->
                 writeToUri(uri)
@@ -18972,33 +19002,57 @@ class CosmiStreamActivity : AppCompatActivity() {
         onBackupCreatePicked = { uri ->
             if (uri != null) writeToUri(uri)
         }
+        pendingPick = PICK_BACKUP_CREATE
         pickingDocument = true
         try {
             createBackupDocument.launch(suggested)
         } catch (_: Exception) {
             pickingDocument = false
             onBackupCreatePicked = null
+            pendingPick = null
             openBuiltInSave()
         }
     }
 
-    private fun restoreBackupFromUri(uri: Uri) {
-        val raw = runCatching {
-            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: throw java.io.IOException("Could not read file")
-        }.getOrElse { err ->
-            Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show()
-            return
-        }
-        confirmAndRestoreBackup(raw)
+    private fun writeBackupTo(uri: Uri) {
+        toast(AppI18n.t("Saving the backup…"))
+        val ctx = applicationContext
+        Thread {
+            val result = runCatching {
+                val text = BackupManager.createBackupFile(prefs, CURRENT_VERSION, ctx) // encrypting takes a moment
+                // "wt" also cuts off the rest of a longer file being replaced; not every provider knows it.
+                (runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: contentResolver.openOutputStream(uri))?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    ?: throw java.io.IOException("Could not open destination file")
+                prefs.edit().putLong("backup_last_at", System.currentTimeMillis()).apply()
+            }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                result.onSuccess {
+                    Toast.makeText(this, AppI18n.t("Backup exported successfully"), Toast.LENGTH_SHORT).show()
+                    renderShell()
+                }.onFailure { err -> Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
     }
 
-    private fun restoreBackupFromFile(file: File) {
-        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { err ->
-            Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show()
-            return
-        }
-        confirmAndRestoreBackup(raw)
+    private fun restoreBackupFromUri(uri: Uri) = readBackup {
+        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?: throw java.io.IOException("Could not read file")
+    }
+
+    private fun restoreBackupFromFile(file: File) = readBackup { file.readText(Charsets.UTF_8) }
+
+    /** A backup with Kodi ZIPs inside is many megabytes: read, parsed and restored off the main thread. */
+    private fun readBackup(read: () -> String) {
+        toast(AppI18n.t("Opening the backup…"))
+        Thread {
+            val result = runCatching(read)
+            mainHandler.post {
+                if (isDestroyed || isFinishing) return@post
+                result.onSuccess { confirmAndRestoreBackup(it) }
+                    .onFailure { err -> Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
     }
 
     /** Opens an encrypted backup first, with the password set here or else the one the user enters. */
@@ -19078,19 +19132,33 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun confirmAndRestorePlain(rawJson: String) {
-        val summary = runCatching { BackupManager.inspectBackup(rawJson) }.getOrElse { err ->
-            Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
-            return
-        }
+        Thread {
+            val result = runCatching {
+                val summary = BackupManager.inspectBackup(rawJson)
+                Triple(summary, BackupManager.extractBackedUpCloudStreamPlugins(rawJson), // https:// only
+                    BackupManager.extractEmbeddedKodiZips(rawJson) to BackupManager.extractDownloadableKodiAddons(rawJson))
+            }
+            mainHandler.post {
+                if (isDestroyed || isFinishing) return@post
+                result.onSuccess { (summary, csPlugins, kodi) -> askToRestore(rawJson, summary, csPlugins, kodi.first, kodi.second) }
+                    .onFailure { err -> Toast.makeText(this, err.message ?: "Invalid backup file", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun askToRestore(
+        rawJson: String,
+        summary: BackupManager.Summary,
+        csPlugins: List<app.cosmistream.android.cs.CsRepos.Plugin>,
+        kodiZips: List<BackupManager.EmbeddedKodiZip>,
+        kodiDownloads: List<BackupManager.DownloadableKodiAddon>,
+    ) {
         val extraAddons = listOfNotNull(
             summary.cloudStreamCount.takeIf { it > 0 }?.let { "$it CloudStream" },
             summary.kodiCount.takeIf { it > 0 }?.let { "$it Kodi" }
         ).joinToString(", ")
         val addonSummary = if (extraAddons.isNotEmpty()) "${summary.addonsCount} Stremio ($extraAddons)" else "${summary.addonsCount}"
         // Add-ons that contain code (CloudStream .cs3 plugins, Kodi ZIPs) are listed one by one and need consent.
-        val csPlugins = BackupManager.extractBackedUpCloudStreamPlugins(rawJson) // https:// only
-        val kodiZips = BackupManager.extractEmbeddedKodiZips(rawJson)
-        val kodiDownloads = BackupManager.extractDownloadableKodiAddons(rawJson)
         val csChecks = ArrayList<android.widget.CheckBox>()
         val kodiChecks = ArrayList<android.widget.CheckBox>()
         val kodiDlChecks = ArrayList<android.widget.CheckBox>()
@@ -19148,8 +19216,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                     .map { it.id.lowercase(Locale.ROOT) }.toSet()
                 val csToRestore = csPlugins.filterIndexed { i, _ -> csChecks[i].isChecked }
                 val kodiToDownload = kodiDownloads.filterIndexed { i, _ -> kodiDlChecks[i].isChecked }
+                // Importing add-on ZIPs takes a while: the app waits behind a spinner, so nothing is changed meanwhile.
+                val busy = AlertDialog.Builder(this)
+                    .setView(ProgressBar(this).apply { setPadding(dp(24), dp(24), dp(24), dp(24)) })
+                    .setCancelable(false)
+                    .show()
+                val appContext = applicationContext
+                Thread {
+                val restored = runCatching { BackupManager.restoreBackup(prefs, rawJson, appContext, allowedKodi) }
+                mainHandler.post {
+                if (isDestroyed || isFinishing) return@post
+                busy.dismiss()
                 runCatching {
-                    BackupManager.restoreBackup(prefs, rawJson, this, allowedKodi)
+                    restored.getOrThrow()
                     avatarCache.clear() // restored profile photos
                     loadSavedState()
                     csCatalog = null
@@ -19196,6 +19275,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }.onFailure { err ->
                     Toast.makeText(this, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
                 }
+                }
+                }.start()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -19740,19 +19821,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             dlg.dismiss()
             openDocument(
                 arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"),
-                title = AppI18n.t("Upload M3U")
-            ) { uri ->
-                val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
-                if (text.isNullOrBlank()) {
-                    Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
-                } else {
-                    val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
-                    runCatching { uploadedFile.writeText(text, Charsets.UTF_8) }
-                    prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
-                    loadLocalM3u(name, refreshIfLive) { text }
-                    refresh()
-                }
-            }
+                title = AppI18n.t("Upload M3U"),
+                kind = PICK_M3U
+            ) { uri -> importM3uFile(uri, refresh, refreshIfLive) }
         }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
         m3uBtns.addView(pill("Xtream Codes", primary = false) {
             dlg.dismiss()
@@ -19786,33 +19857,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             dlg.dismiss()
             openDocument(
                 arrayOf("application/xml", "text/xml", "application/gzip", "*/*"),
-                title = AppI18n.t("Upload XMLTV")
-            ) { uri ->
-                // Stream the pick straight to app storage off the UI thread: big guides must not be loaded into memory.
-                val tmp = java.io.File(uploadedEpgFile.parentFile, uploadedEpgFile.name + ".part")
-                runOfficial {
-                    val copied = runCatching {
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            XmltvEpg.CappedInputStream(input, XmltvEpg.MAX_FILE_BYTES, "XMLTV file exceeds 512 MB").use { capped ->
-                                tmp.outputStream().use { capped.copyTo(it, 64 * 1024) }
-                            }
-                        }
-                    }.getOrNull()
-                    val ok = copied != null && copied >= 4 && tmp.renameTo(uploadedEpgFile)
-                    if (!ok) tmp.delete()
-                    mainHandler.post {
-                        if (isDestroyed) return@post
-                        if (!ok) {
-                            Toast.makeText(this, "Couldn't read XMLTV file (or > 512 MB)", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "guide.xml" } ?: "guide.xml"
-                            prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
-                            loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
-                            refresh()
-                        }
-                    }
-                }
-            }
+                title = AppI18n.t("Upload XMLTV"),
+                kind = PICK_XMLTV
+            ) { uri -> importXmltvFile(uri, refresh, refreshIfLive) }
         }, lp(WRAP, dp(40)) { marginEnd = dp(8) })
         if (!liveEpgGuide.isEmpty || savedEpgUrl.isNotBlank()) {
             epgBtns.addView(pill("Clear EPG", primary = false) {
@@ -19852,6 +19899,47 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             .create()
         dlg.show()
+    }
+
+    private fun importM3uFile(uri: Uri, refresh: () -> Unit, refreshIfLive: () -> Unit) {
+        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
+        if (text.isNullOrBlank()) {
+            Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
+        } else {
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "playlist.m3u" } ?: "playlist.m3u"
+            runCatching { java.io.File(filesDir, "live_uploaded.m3u").writeText(text, Charsets.UTF_8) }
+            prefs.edit().putString("iptv_playlist_url", "local:m3u").putString("iptv_playlist_name", name).apply()
+            loadLocalM3u(name, refreshIfLive) { text }
+            refresh()
+        }
+    }
+
+    private fun importXmltvFile(uri: Uri, refresh: () -> Unit, refreshIfLive: () -> Unit) {
+        val uploadedEpgFile = java.io.File(filesDir, "live_uploaded.epg")
+        // Stream the pick straight to app storage off the UI thread: big guides must not be loaded into memory.
+        val tmp = java.io.File(uploadedEpgFile.parentFile, uploadedEpgFile.name + ".part")
+        runOfficial {
+            val copied = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    XmltvEpg.CappedInputStream(input, XmltvEpg.MAX_FILE_BYTES, "XMLTV file exceeds 512 MB").use { capped ->
+                        tmp.outputStream().use { capped.copyTo(it, 64 * 1024) }
+                    }
+                }
+            }.getOrNull()
+            val ok = copied != null && copied >= 4 && tmp.renameTo(uploadedEpgFile)
+            if (!ok) tmp.delete()
+            mainHandler.post {
+                if (isDestroyed) return@post
+                if (!ok) {
+                    Toast.makeText(this, "Couldn't read XMLTV file (or > 512 MB)", Toast.LENGTH_SHORT).show()
+                } else {
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "guide.xml" } ?: "guide.xml"
+                    prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
+                    loadLocalEpgFile(uploadedEpgFile, name, refreshIfLive)
+                    refresh()
+                }
+            }
+        }
     }
 
     private fun openChannelEpgDialog(ch: Channel, nowMs: Long, onCatchup: ((String, String) -> Unit)? = null, onWatch: () -> Unit) {
@@ -20464,12 +20552,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    /** Counts guide loads: a slow old one must not replace a newer guide. */
+    private var epgLoadSerial = 0
+
     private fun loadEpgUrl(url: String, onDone: () -> Unit) {
         liveEpgStatus = "Loading EPG…"
         liveEpgLoadedFrom = url
+        val serial = ++epgLoadSerial
         runOfficial {
             val res = runCatching { XmltvEpg.fetchUrl(url, USER_AGENT) }
             mainHandler.post {
+                // Also stale once the guide was cleared (liveEpgLoadedFrom is reset then).
+                if (serial != epgLoadSerial || liveEpgLoadedFrom != url) return@post
                 res.onSuccess { guide ->
                     liveEpgGuide = guide
                     liveEpgStatus = if (guide.isEmpty) "EPG loaded (no programmes)" else "EPG: ${guide.channelCount} ch"
@@ -20485,9 +20579,11 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun loadLocalEpgFile(file: java.io.File, name: String, onDone: () -> Unit) {
         liveEpgStatus = "Loading $name…"
         liveEpgLoadedFrom = "local:epg"
+        val serial = ++epgLoadSerial
         runOfficial {
             val res = runCatching { XmltvEpg.parseFile(file) }
             mainHandler.post {
+                if (serial != epgLoadSerial || liveEpgLoadedFrom != "local:epg") return@post
                 res.onSuccess { guide ->
                     liveEpgGuide = guide
                     liveEpgStatus = if (guide.isEmpty) "No programmes in $name" else "EPG: ${guide.channelCount} ch ($name)"
@@ -20832,7 +20928,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         var onPlayerError: (String, Int) -> Unit = { _, _ -> }
         val player = try {
             MpvPlayer(this, object : MpvPlayer.Listener {
-                override fun onStateChanged() = onState()
+                override fun onStateChanged() {
+                    onState()
+                    mpvPlayer?.let { playbackFocus.onState(it) }
+                }
                 override fun onTracksChanged() = onTracks()
                 override fun onChaptersChanged() = onChapters()
                 override fun onError(message: String, httpStatus: Int) = onPlayerError(message, httpStatus)
@@ -20867,13 +20966,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         var jfLastTickAt = 0L
         if (jellyfin != null) {
             player.setHttpHeaders(jellyfin.headers)
-            player.setExternalSubtitles(jellyfin.subtitles)
+            player.setExternalSubtitles(ownHostSubs(player, jellyfin.headers, jellyfin.url, jellyfin.subtitles, extras))
         }
         // region official sources: stream extras
         if (extras != null) {
             player.setStreamOptions(extras.userAgent, extras.referrer, extras.audioUrls)
             if (extras.headers.isNotEmpty()) player.setHttpHeaders(extras.headers)
-            if (extras.subtitles.isNotEmpty()) player.setExternalSubtitles(extras.subtitles)
+            if (extras.subtitles.isNotEmpty()) {
+                player.setExternalSubtitles(ownHostSubs(player, extras.headers, url.orEmpty(), extras.subtitles, extras))
+            }
         }
         // endregion
         // content:// documents go to mpv as a file descriptor, or (fallback) over the loopback server.
@@ -21912,7 +22013,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     jfLastPos = -1L
                     jfRestoreTracks = audioIdx to subIdx
                     resumeMs = reportPos
-                    player.setExternalSubtitles(jf.subtitles)
+                    player.setExternalSubtitles(ownHostSubs(player, jf.headers, jf.url, jf.subtitles, null))
                     player.load(jf.url, reportPos)
                     jfRefreshBadge()
                 }
@@ -21931,7 +22032,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 jfApiKey = true
                 jf.url = jf.client.withApiKey(jf.url)
                 jf.subtitles = jf.subtitles.map { it.copy(url = it.fallbackUrl ?: it.url) }
-                player.setExternalSubtitles(jf.subtitles)
+                player.setExternalSubtitles(ownHostSubs(player, jf.headers, jf.url, jf.subtitles, null))
                 player.load(jf.url, resumeMs)
                 return true
             }
@@ -22764,7 +22865,165 @@ class CosmiStreamActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    /**
+     * The subtitles the player may fetch itself. Its headers go with every request it makes, so when they carry a
+     * sign-in, subtitles on another host than [streamUrl] are fetched here without them and added once ready.
+     */
+    private fun ownHostSubs(
+        player: MpvPlayer, headers: List<String>, streamUrl: String, subs: List<MpvPlayer.ExternalSub>, extras: StreamExtras?,
+    ): List<MpvPlayer.ExternalSub> {
+        val signedIn = headers.any { line ->
+            val name = line.substringBefore(':').trim().lowercase(Locale.ROOT)
+            name == "cookie" || "auth" in name || "token" in name || "key" in name || "session" in name
+        }
+        if (!signedIn) return subs
+        val stream = Uri.parse(streamUrl)
+        fun port(u: Uri) = if (u.port != -1) u.port else if (u.scheme.equals("https", true)) 443 else 80
+        val (own, others) = subs.partition { sub ->
+            val u = Uri.parse(sub.url)
+            val web = u.scheme.equals("http", true) || u.scheme.equals("https", true)
+            !web || (u.host.equals(stream.host, true) && port(u) == port(stream))
+        }
+        if (others.isNotEmpty()) addSubsWithoutHeaders(player, others, extras)
+        return own
+    }
+
+    private fun addSubsWithoutHeaders(player: MpvPlayer, subs: List<MpvPlayer.ExternalSub>, extras: StreamExtras?) {
+        val dir = File(cacheDir, "subtitles-other")
+        runNet {
+            val files = subs.take(20).mapNotNull { sub ->
+                runCatching {
+                    val conn = URL(sub.url).openConnection() as HttpURLConnection
+                    try {
+                        conn.connectTimeout = 10_000
+                        conn.readTimeout = 20_000
+                        conn.setRequestProperty("User-Agent", extras?.userAgent ?: USER_AGENT)
+                        extras?.referrer?.let { conn.setRequestProperty("Referer", it) }
+                        check(conn.responseCode in 200..299)
+                        val ext = Uri.parse(sub.url).lastPathSegment?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+                            ?.takeIf { it in setOf("vtt", "srt", "ass", "ssa") } ?: "srt"
+                        dir.mkdirs()
+                        val file = File(dir, Integer.toHexString(sub.url.hashCode()) + "." + ext)
+                        conn.inputStream.use { input ->
+                            file.outputStream().use { out ->
+                                val buf = ByteArray(16 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    total += n
+                                    check(total <= 4 * 1024 * 1024)
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        sub to file
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+            }
+            // The player only takes them once its file is open (a torrent or slow source can take a while).
+            fun attach(tries: Int) {
+                if (isDestroyed || mpvPlayer !== player) return
+                if (!player.fileLoaded) {
+                    if (tries < 120) mainHandler.postDelayed({ attach(tries + 1) }, 500L)
+                    return
+                }
+                for ((sub, file) in files) player.addOnlineSubtitle(file.path, sub.title ?: "Subtitle", sub.lang, false)
+            }
+            if (files.isNotEmpty()) mainHandler.post { attach(0) }
+        }
+    }
+
+    /**
+     * Audio focus and unplugged headphones for video and Jellyfin audio (the radio's ExoPlayer handles its own): a call
+     * pauses and playback resumes after it, another player taking over or headphones coming out pauses for good.
+     * Ducking is left to the system: a notification sound never pauses the video.
+     */
+    private inner class PlaybackAudioFocus {
+        private val audio by lazy { getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+        private var request: android.media.AudioFocusRequest? = null
+        private var noisy: android.content.BroadcastReceiver? = null
+        private var playing = false
+        private var resumeOnGain = false
+
+        /** After every state change of the open player. */
+        fun onState(p: MpvPlayer) {
+            if (p.eofReached) {
+                release()
+                return
+            }
+            val now = p.fileLoaded && !p.paused
+            // Only on a change to playing: a pause asked for on losing focus may not have applied yet.
+            if (now && !playing) {
+                resumeOnGain = false
+                acquire()
+            }
+            playing = now
+        }
+
+        private fun acquire() {
+            if (noisy == null) {
+                val r = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                        resumeOnGain = false
+                        mpvPlayer?.pause()
+                    }
+                }
+                androidx.core.content.ContextCompat.registerReceiver(this@CosmiStreamActivity, r,
+                    android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+                noisy = r
+            }
+            if (request != null) return
+            val wanted = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                .setOnAudioFocusChangeListener({ change -> onFocusChange(change) }, mainHandler)
+                .build()
+            if (audio.requestAudioFocus(wanted) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) request = wanted
+        }
+
+        private fun onFocusChange(change: Int) {
+            val p = mpvPlayer ?: return
+            when (change) {
+                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (!p.paused) {
+                    resumeOnGain = true
+                    p.pause()
+                }
+                android.media.AudioManager.AUDIOFOCUS_LOSS -> {
+                    resumeOnGain = false
+                    p.pause()
+                    abandon()
+                }
+                android.media.AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) {
+                    resumeOnGain = false
+                    if (p.paused && !p.eofReached) p.play()
+                }
+            }
+        }
+
+        private fun abandon() {
+            request?.let { audio.abandonAudioFocusRequest(it) }
+            request = null
+        }
+
+        /** Playback ended or the player closed. */
+        fun release() {
+            playing = false
+            resumeOnGain = false
+            abandon()
+            noisy?.let { runCatching { unregisterReceiver(it) } }
+            noisy = null
+        }
+    }
+
+    private val playbackFocus = PlaybackAudioFocus()
+
     private fun releasePlayer() {
+        playbackFocus.release()
         radioBarSuppressed = false
         // The relay (and the torrent behind it) stops with the player, so end the cast too.
         stopCasting(sendStop = true)
@@ -22872,13 +23131,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 refreshPipParams()
             }
         }
-        val filter = android.content.IntentFilter(ACTION_PIP_TOGGLE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(r, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(r, filter)
-        }
+        // Not exported on every version (below 33 through androidx's own permission): only the app's PendingIntent reaches it.
+        androidx.core.content.ContextCompat.registerReceiver(this, r, android.content.IntentFilter(ACTION_PIP_TOGGLE),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         pipReceiver = r
     }
 
@@ -23404,46 +23659,35 @@ class CosmiStreamActivity : AppCompatActivity() {
             renderShell()
             return
         }
+        // Nothing is requested before the user agrees: a web page can point this link at a host on the home network.
         val box = vbox().apply { setPadding(dp(22), dp(12), dp(22), dp(4)) }
-        val nameView = text("Loading add-on manifest…", 16f, textColor(), tfBold)
-        val descView = text(manifestUrl, 13f, mutedColor(), tfRegular).apply {
+        val host = runCatching { Uri.parse(manifestUrl).host }.getOrNull() ?: "Custom add-on"
+        box.addView(text(host, 16f, textColor(), tfBold))
+        box.addView(text(manifestUrl, 13f, mutedColor(), tfRegular).apply {
             setPadding(0, dp(6), 0, 0)
             setLineSpacing(0f, 1.15f)
-        }
-        box.addView(nameView)
-        box.addView(descView)
-        var resolvedName: String? = null
-        val dlg = AlertDialog.Builder(this)
+        })
+        AlertDialog.Builder(this)
             .setTitle("Install Stremio Add-on")
             .setView(box)
             .setPositiveButton("Install") { _, _ ->
                 activeTab = Tab.SETTINGS
                 settingsPage = PAGE_SOURCES
                 addonsMarketTab = false
-                installCustomAddon(manifestUrl, resolvedName)
+                installCustomAddon(manifestUrl)
                 renderShell()
+                // Its own name for the list, now that asking the host is agreed to.
+                runNet {
+                    val name = runCatching { AddonMarketplace.fetchManifestSummary(manifestUrl).name }.getOrNull() ?: return@runNet
+                    mainHandler.post {
+                        if (isDestroyed) return@post
+                        rememberAddonName(manifestUrl, name)
+                        if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS && settingsPage == PAGE_SOURCES) renderShell()
+                    }
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()
-        runNet {
-            val res = runCatching { AddonMarketplace.fetchManifestSummary(manifestUrl) }
-            mainHandler.post {
-                if (isDestroyed || !dlg.isShowing) return@post
-                res.onSuccess { m ->
-                    resolvedName = m.name
-                    nameView.text = if (m.version.isNotEmpty()) "${m.name}  v${m.version}" else m.name
-                    val meta = buildString {
-                        if (m.description.isNotEmpty()) append(m.description).append("\n\n")
-                        if (m.resources.isNotEmpty()) append("Provides: ").append(m.resources.joinToString(", ")).append("\n")
-                        append(manifestUrl)
-                    }
-                    descView.text = meta
-                }.onFailure { err ->
-                    nameView.text = runCatching { Uri.parse(manifestUrl).host }.getOrNull() ?: "Custom add-on"
-                    descView.text = "$manifestUrl\n\nCouldn't preview manifest (${err.message ?: "network error"}). You can still install it."
-                }
-            }
-        }
     }
 
     /**
@@ -23454,6 +23698,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         types: Array<String>,
         title: String = AppI18n.t("Open file"),
         extraExtensions: Set<String> = emptySet(),
+        /** A PICK_ kind [resumePicked] can finish without [onPicked]. */
+        kind: String? = null,
         onPicked: (Uri) -> Unit
     ) {
         val openBuiltIn = {
@@ -23464,18 +23710,20 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         onDocumentPicked = { uri -> if (uri != null) onPicked(uri) }
+        pendingPick = kind
         pickingDocument = true
         try {
             pickDocument.launch(types)
         } catch (_: Exception) {
             pickingDocument = false
             onDocumentPicked = null
+            pendingPick = null
             openBuiltIn()
         }
     }
 
     private fun pickVideoFile() {
-        openDocument(LocalMedia.VIDEO_MIME_TYPES, title = AppI18n.t("Open video file")) { uri ->
+        openDocument(LocalMedia.VIDEO_MIME_TYPES, title = AppI18n.t("Open video file"), kind = PICK_VIDEO) { uri ->
             openLocalMedia(uri, LocalMedia.persistRead(this, uri))
         }
     }
@@ -25313,6 +25561,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val dl = a.optString("browser_download_url")
                         // Only this project's release downloads (CodeFloe or the GitHub mirror), like the desktop.
                         if (!isAllowedReleaseAssetUrl(dl)) continue
+                        // The checksum is looked up by the URL's file name: a listing must not name one file and point at another.
+                        if (Uri.parse(dl).lastPathSegment != name) continue
                         if (name == "SHA256SUMS") sumsUrl = dl
                         if (name == "SHA256SUMS.sig") sumsSigUrl = dl
                         // The phone app updates from android-app-<abi>-release.apk, CosmiStream TV from its own
@@ -25945,6 +26195,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val HOME_ROW_SIZE = 25
         private const val SEARCH_DEBOUNCE_MS = 400L
         private const val TYPING_PAUSE_MS = 180L
+        private const val PICK_RESTORE = "restore"
+        private const val PICK_VIDEO = "video"
+        private const val PICK_STUDIO = "studio"
+        private const val PICK_M3U = "m3u"
+        private const val PICK_XMLTV = "xmltv"
+        private const val PICK_KODI = "kodi-zip"
+        private const val PICK_BACKUP_CREATE = "backup-create"
         /** Add-on stream lists of a title: kept this long in memory and on disk (StreamDiskCache). */
         private const val STREAM_CACHE_MS = 30 * 60_000L
         /** CloudStream plugin results of a title: shorter, their links carry tokens that run out. */
