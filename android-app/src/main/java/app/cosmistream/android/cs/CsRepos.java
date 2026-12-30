@@ -229,6 +229,13 @@ public final class CsRepos {
     return new ArrayList<>(merged.values());
   }
 
+  /** One {@code plugins.json} list, for the Marketplace; throws when it can't be read. Blocking. */
+  public static List<Plugin> fetchPluginList(String url, String repoName) throws IOException {
+    String json = new String(fetch(url, MAX_JSON_BYTES), StandardCharsets.UTF_8).trim();
+    if (!json.startsWith("[")) throw new IOException("Not a plugins.json list");
+    return parsePluginsJson(json, repoName);
+  }
+
   static List<Plugin> parsePluginsJson(String json, String repoName) {
     List<Plugin> out = new ArrayList<>();
     try {

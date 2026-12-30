@@ -1761,3 +1761,10 @@ The details your IPTV provider gave you. Live channels and the TV guide load fro
 This screen doesn't report HDR support: HDR streams are tone-mapped to SDR	Esta tela não informa suporte a HDR: as transmissões HDR são convertidas para SDR por mapeamento de tons
 Troubleshooting	Solução de problemas
 Xtream Codes login	Login Xtream Codes
+Add repository	Adicionar repositório
+Paste repo.json, plugins.json or cloudstreamrepo:// link…	Cole um link repo.json, plugins.json ou cloudstreamrepo://…
+Loading CloudStream plugins…	Carregando plugins do CloudStream…
+Marked as down	Marcado como fora do ar
+Slow	Lento
+Beta	Beta
+Stremio, Kodi and CloudStream add-ons from official and community catalogs	Complementos do Stremio, Kodi e CloudStream de catálogos oficiais e da comunidade

@@ -1044,3 +1044,10 @@ Restore	Geri yükle
 Restore backup?	Yedek geri yüklensin mi?
 The device was off at that time	Cihaz o sırada kapalıydı
 Stopped: Android's time limit for background work	Durdu: Android'in arka plan süresi sınırı
+Add repository	Depo ekle
+Paste repo.json, plugins.json or cloudstreamrepo:// link…	repo.json, plugins.json veya cloudstreamrepo:// bağlantısı yapıştırın…
+Loading CloudStream plugins…	CloudStream eklentileri yükleniyor…
+Marked as down	Çalışmıyor olarak işaretli
+Slow	Yavaş
+Beta	Beta
+Stremio, Kodi and CloudStream add-ons from official and community catalogs	Resmi ve topluluk kataloglarından Stremio, Kodi ve CloudStream eklentileri
