@@ -17200,9 +17200,9 @@ public final class CosmiStream {
   /** X, then X (dubbed), then X (subtitles). */
   private static int variantRank(String key) { return key.endsWith("(dubbed)") ? 1 : key.endsWith("(subtitles)") ? 2 : 0; }
 
-  /** "Turkish (dubbed)" → "Turkish · dubbed" / Turkish UI "Türkçe dublaj". */
   private static final java.util.regex.Pattern LANG_VARIANT_P = java.util.regex.Pattern.compile("^(.+) \\((dubbed|subtitles)\\)$");
 
+  /** "Turkish (dubbed)" → "Turkish · dubbed" / Turkish UI "Türkçe dublaj". */
   static String languageLabel(String key) {
     java.util.regex.Matcher m = LANG_VARIANT_P.matcher(key);
     if (!m.matches()) return I18n.t(key);
